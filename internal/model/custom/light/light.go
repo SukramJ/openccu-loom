@@ -88,6 +88,12 @@ type Light struct {
 	// RF action channel — so it is held by capability, not by type.
 	groupLevel custom.GroupLevelDataPoint
 
+	// secondary marks a light on a secondary channel of its group — a
+	// virtual channel of an RF dimmer. Set by the profile constructor; such
+	// a channel's LEVEL_REAL follows the output every channel of the group
+	// drives together, so it is not the state of this channel.
+	secondary bool
+
 	// enableLastBrightness controls a plain turn-on. When true (the
 	// default, set from the device's per-central behavior in [New]) a
 	// turn-on without an explicit level restores [LastLevel]; when
@@ -439,17 +445,31 @@ func (l *Light) SubDataPointKeys() []hmtypes.DataPointKey {
 // short gap would otherwise cause a flicker (#3177 follow-up). The
 // state channel is preferred on a tie so the #3166 ramp behaviour
 // stays intact.
+//
+// The state channel counts as reported when an event arrives, even with an
+// unchanged value: the device sends LEVEL_REAL after every LEVEL event, and
+// with virtual channels the output can stay where it was while the primary
+// channel's own LEVEL changes — comparing against its modification time
+// showed the primary channel off while another channel held the output on.
+// As a consequence, during a ramp not started by a command the primary
+// channel shows the output it had until the ramp ends.
+//
+// A secondary (virtual) channel of an RF dimmer reads its own LEVEL: its
+// LEVEL_REAL follows the output all channels of the group drive together.
+// Only the primary channel reports the output.
 func (l *Light) effectiveLevel() (float64, bool) {
 	if l.Float == nil {
 		return 0, false
 	}
 	l.mu.RLock()
 	gl := l.groupLevel
+	secondary := l.secondary
 	l.mu.RUnlock()
 
 	// HmIP path (no group level, or group level is LEVEL not LEVEL_REAL):
 	// read the action channel directly. Value() applies optimistic first.
-	if gl == nil || gl.Parameter() != hmenum.ParameterLevelReal {
+	// A secondary RF channel reads its own LEVEL the same way.
+	if gl == nil || gl.Parameter() != hmenum.ParameterLevelReal || secondary {
 		return l.Value()
 	}
 
@@ -463,7 +483,7 @@ func (l *Light) effectiveLevel() (float64, bool) {
 	}
 	gv, gok := gl.Value()
 	if ok && gok {
-		if l.ModifiedAt().After(gl.ModifiedAt()) {
+		if l.ModifiedAt().After(gl.RefreshedAt()) {
 			return v, true
 		}
 		return gv, true
@@ -472,6 +492,28 @@ func (l *Light) effectiveLevel() (float64, bool) {
 		return gv, true
 	}
 	return v, ok
+}
+
+// StateMovedByRefresh reports whether the last report of key left that data
+// point's value unchanged and still moved this light's state. It is true for
+// the LEVEL_REAL of an RF dimmer's primary channel after a report that only
+// refreshed it: [Light.effectiveLevel] compares the own LEVEL's modification
+// with LEVEL_REAL's last report, so a repeat of the output can switch the
+// shown state although no value changed. The event bridge republishes the
+// light on such a report; a changed value reaches it as a value change anyway.
+func (l *Light) StateMovedByRefresh(key hmtypes.DataPointKey) bool {
+	l.mu.RLock()
+	gl := l.groupLevel
+	secondary := l.secondary
+	l.mu.RUnlock()
+	if gl == nil || secondary || gl.Parameter() != hmenum.ParameterLevelReal {
+		return false
+	}
+	own := gl.DataPointKey()
+	if own.ChannelAddress != key.ChannelAddress || own.Parameter != key.Parameter {
+		return false
+	}
+	return gl.RefreshedAt().After(gl.ModifiedAt())
 }
 
 // lastSentValue returns the most recent LEVEL the daemon wrote to the CCU
@@ -1011,21 +1053,50 @@ func (l *Light) NamePostfix() string { return "" }
 //
 // Returns true when no current value has been observed (first command always
 // goes through). Thread-safe.
+//
+// A command is dropped only when both the reported state and the channel it
+// writes (its own LEVEL) show the target. On the primary channel of an RF
+// dimmer the state follows LEVEL_REAL, the output of all virtual channels,
+// which can equal the target while the own LEVEL differs; dropping the
+// command then left the own channel off once the other channel let go. For
+// HmIP dimmers and secondary channels both values are the own LEVEL.
 func (l *Light) IsStateChange(turnOn, turnOff bool, brightness *uint8) bool {
+	ownOn := l.channelIsOn()
 	if on, ok := l.commandedIsOn(); !ok {
 		// Not yet observed — allow the command.
 		return true
-	} else if turnOn && !on {
+	} else if turnOn && (!on || !ownOn) {
 		return true
-	} else if turnOff && on {
+	} else if turnOff && (on || ownOn) {
 		return true
 	}
 	if brightness != nil {
 		if b, ok := l.commandedBrightness(); !ok || b.Byte() != *brightness {
 			return true
 		}
+		if b, ok := l.channelBrightness(); !ok || b.Byte() != *brightness {
+			return true
+		}
 	}
 	return false
+}
+
+// channelBrightness is the brightness of the channel's own LEVEL — the data
+// point a command writes — with the optimistic value applied, as [Light.Value]
+// does. Unlike [commandedBrightness] it never reads the group level.
+func (l *Light) channelBrightness() (custom.Brightness, bool) {
+	if l.Float == nil {
+		return custom.Brightness{}, false
+	}
+	v, ok := l.Value()
+	return custom.NewBrightness(v), ok
+}
+
+// channelIsOn reports whether the channel's own LEVEL is above off; false
+// while it is unobserved.
+func (l *Light) channelIsOn() bool {
+	b, ok := l.channelBrightness()
+	return ok && b.IsOn()
 }
 
 // StateChangeArgsFull bundles every field Python's
