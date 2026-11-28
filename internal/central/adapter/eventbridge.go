@@ -325,6 +325,9 @@ func (b *EventBridge) subscribeUnit(u *central.Unit) []func() {
 		bus.Subscribe(func(e hmevent.DataPointValueChangedEvent) {
 			b.onValueChanged(u.Name(), e)
 		}),
+		bus.Subscribe(func(e hmevent.DataPointValueReceivedEvent) {
+			b.onValueReceived(u.Name(), e)
+		}),
 		bus.Subscribe(func(e hmevent.CentralStateChangedEvent) {
 			b.onCentralState(u.Name(), e)
 		}),
@@ -588,6 +591,59 @@ func (b *EventBridge) detach() {
 		fanout.stop()
 	}
 	b.goroutineWG.Wait()
+}
+
+// refreshStateSource is a custom data point whose state can move on a report
+// that leaves the reported value unchanged — an RF dimmer whose primary
+// channel shows LEVEL_REAL by when it was last reported, not only by its
+// value ([light.Light.StateMovedByRefresh]).
+type refreshStateSource interface {
+	StateMovedByRefresh(key hmtypes.DataPointKey) bool
+}
+
+// onValueReceived republishes a custom data point whose state moved on an
+// unchanged report. The event coordinator publishes a value change only when
+// the value changed, so such a report reached no north-bound surface: the
+// model read the new state on REST while MQTT and the WebSocket kept the old
+// one. The custom data point decides whether the report moved it; the bridge
+// re-emits the report as a refresh through the regular dispatch, which
+// carries the custom data point's state to every plane.
+func (b *EventBridge) onValueReceived(centralName string, e hmevent.DataPointValueReceivedEvent) {
+	if b == nil || e.Value == nil {
+		return
+	}
+	key := hmtypes.DataPointKey{
+		InterfaceID:    e.InterfaceID,
+		ChannelAddress: e.ChannelAddress,
+		ParamsetKey:    hmenum.ParamsetKeyValues,
+		Parameter:      e.Parameter,
+	}
+	deviceAddr, _ := deviceAddrAndChannel(e.ChannelAddress)
+	dev := lookupDeviceObject(b.registry, centralName, deviceAddr)
+	if dev == nil {
+		return
+	}
+	host := dev.Channel(e.ChannelAddress)
+	if host == nil || host.CustomDataPoint() == nil {
+		host, _ = customDPHostChannel(b.registry, centralName, deviceAddr, key)
+	}
+	if host == nil {
+		return
+	}
+	src, ok := host.CustomDataPoint().(refreshStateSource)
+	if !ok || !src.StateMovedByRefresh(key) {
+		return
+	}
+	newVal, err := hmtypes.NewParamValue(e.Value)
+	if err != nil {
+		return
+	}
+	b.dispatchLive(centralName, ws.KindRefresh, hmevent.DataPointValueChangedEvent{
+		Base:     hmevent.NewBase(),
+		Key:      key,
+		OldValue: hmtypes.NoneValue(),
+		NewValue: newVal,
+	})
 }
 
 // onSourceChanged fans a lifecycle transition out through the same
