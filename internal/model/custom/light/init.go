@@ -184,6 +184,14 @@ func applyGroupLevel(l *Light, ch *device.Channel, rebased custom.RebasedChannel
 	if l == nil || ch == nil {
 		return
 	}
+	// A channel other than the group's primary one is a secondary (virtual)
+	// channel; the RF dimmer reads its own LEVEL there, see
+	// [Light.effectiveLevel].
+	if rebased.PrimaryChannel != nil && ch.Number != *rebased.PrimaryChannel {
+		l.mu.Lock()
+		l.secondary = true
+		l.mu.Unlock()
+	}
 	// The RF families declare GROUP_LEVEL group-wide, mapped to
 	// LEVEL_REAL on this very channel; the HmIP families declare it per
 	// channel, mapped to LEVEL on the group's state channel. Reading only

@@ -9,6 +9,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
 // VALUES→MASTER fallback rationale -------------------------------- Custom-DP
@@ -169,6 +170,9 @@ type GroupLevelDataPoint interface {
 	Value() (float64, bool)
 	Parameter() hmenum.Parameter
 	ModifiedAt() time.Time
+	// RefreshedAt is the time of the last report, changed value or not.
+	RefreshedAt() time.Time
+	DataPointKey() hmtypes.DataPointKey
 }
 
 var (

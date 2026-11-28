@@ -6,6 +6,23 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **RF dimmers with virtual channels (HM-LC-Dim1PWM-CV and the other
+  `RfDimmerWithVirtChannel` models) show each channel's own level and no
+  longer drop commands that are needed.** A virtual channel took
+  LEVEL_REAL — the output all channels drive together — as its own state:
+  with channel 1 on, channel 2 showed 100 % and a turn-on at full
+  brightness for channel 2 was dropped, so the light went off once
+  channel 1 was released. A virtual channel now reads its own LEVEL, and
+  a command is dropped only when both the shown state and the channel's
+  own LEVEL are at the target. The primary channel follows LEVEL_REAL
+  also when the device re-sends it unchanged after a LEVEL event, so it
+  no longer shows off while another channel holds the output; MQTT and
+  the WebSocket receive that state as well, although the value itself
+  did not change. Trade-off: during a ramp not started by a command the
+  primary channel shows the previous output until the ramp ends.
+
 ## [0.109.1] - 2026-11-28
 
 ### Fixed
