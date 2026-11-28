@@ -35,7 +35,7 @@ Every WebSocket frame the daemon emits follows the same shape:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `seq` | uint64 | Monotonic daemon-assigned cursor. Store the last value seen and pass it back as `since` to resume after a reconnect. |
+| `seq` | uint64 | Monotonic daemon-assigned cursor. Store the last value seen, together with the `epoch` of the connection's `hello` frame, and pass both back as `since` / `since_epoch` to resume after a reconnect. |
 | `kind` | enum | `initial` \| `change` \| `refresh`. Event-family discriminator; `change` is the dominant case ([ADR 0022](../adr/0022-ws-resume-and-kind.md)). |
 | `topic` | string | Present on broadcasts, absent on command replies; the field a subscription is matched against. |
 | `type` | string | Discriminator for the `payload` schema; matches the `name` of the broadcast entry in `wsapi.json`. |
@@ -68,26 +68,42 @@ active subscription pattern.
 
 ## Resume after reconnect
 
-Every broadcast envelope carries a monotonic `seq` cursor. Clients
-that store the last received `seq` can resume the stream after a
-reconnect:
+Every connection opens with one frame naming the daemon lifetime,
+sent before the client can subscribe:
 
 ```json
-{"op": "subscribe", "topics": ["device.*"], "since": 1247}
+{"op": "hello", "epoch": "LXZ3QJ6M2W7K5T4N"}
 ```
+
+The epoch is opaque — compare it for equality, never parse it. It
+changes with every daemon start, because `seq` restarts at 0 then.
+
+Every broadcast envelope carries a monotonic `seq` cursor. Clients
+that store the last received `seq` together with the epoch it was
+read under can resume the stream after a reconnect:
+
+```json
+{"op": "subscribe", "topics": ["device.*"], "since": 1247, "since_epoch": "LXZ3QJ6M2W7K5T4N"}
+```
+
+Send the epoch of the connection the cursor came from, not the one
+of the new connection's `hello` — then adopt the new epoch for the
+cursors you read from here on. `since_epoch` is optional; without it
+the daemon resumes on the cursor alone and cannot see a restart whose
+new sequence has already passed the cursor.
 
 The daemon then:
 
 1. Replays the buffered events with `seq > since` matching the
    supplied topic patterns (via the standard outbound event frames),
-2. Sends a `{"op": "replay_done", "seq": N}` control frame where
+2. Sends a `{"op": "replay_done", "seq": N, "epoch": "…"}` control frame where
    `N` is the last replayed seq (or the original `since` if nothing
    matched).
 
 If `since` precedes the oldest event still in the buffer:
 
 ```json
-{"op": "replay_lost", "oldest_seq": 901}
+{"op": "replay_lost", "oldest_seq": 901, "epoch": "LXZ3QJ6M2W7K5T4N"}
 ```
 
 In that case the client must perform a fresh `GET /snapshot` to
@@ -97,8 +113,10 @@ miss the events that aged out of the buffer.
 `replay_lost` is also sent outside a resume. Its causes:
 
 - `since` precedes the oldest buffered event.
-- `since` is above the daemon's current sequence — a cursor from before a
-  daemon restart, since the counter restarts at 0.
+- `since_epoch` names another daemon lifetime — a cursor from before a
+  restart, however it compares with the new sequence.
+- `since` is above the daemon's current sequence — how a restart looks
+  to a client that sends no epoch, since the counter restarts at 0.
 - The connection fell behind and the daemon dropped queued events to keep
   it open (one frame per overflow episode).
 - The daemon has just published a CCU's whole model once that CCU

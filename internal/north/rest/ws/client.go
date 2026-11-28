@@ -374,7 +374,23 @@ func (c *client) signalGap(topic string, dropped int) {
 	if c.hub != nil {
 		anchor = c.hub.CurrentSeq()
 	}
-	c.sendOp(outboundOp{Op: "replay_lost", OldestSeq: anchor})
+	c.sendOp(outboundOp{Op: "replay_lost", OldestSeq: anchor, Epoch: c.epoch()})
+}
+
+// epoch returns the hub's lifetime identifier, or "" for a client built
+// without a hub (unit fixtures).
+func (c *client) epoch() string {
+	if c.hub == nil {
+		return ""
+	}
+	return c.hub.Epoch()
+}
+
+// sendHello queues the connection's first frame, `{op:"hello", epoch}`.
+// It goes out before the client can subscribe, so the epoch is known
+// before any event and every seq the client stores can be paired with it.
+func (c *client) sendHello() {
+	c.sendOp(outboundOp{Op: "hello", Epoch: c.epoch()})
 }
 
 // noteDrained ends an overflow episode once the writer has emptied the
@@ -412,9 +428,10 @@ func (c *client) enqueueCtrl(op byte, payload []byte) {
 // replayFrom delivers buffered events with Seq > since that match
 // the client's current subscriptions, then sends a control-frame
 // acknowledgement: `{op: "replay_done", seq: lastSeq}` when the
-// resume succeeded, or `{op: "replay_lost", oldest_seq: M}` when
-// `since` precedes the oldest buffered event (client must take a
-// fresh /snapshot).
+// resume succeeded, or `{op: "replay_lost", oldest_seq: M}` when the
+// cursor cannot be placed — `since` precedes the oldest buffered event,
+// or epoch names another daemon lifetime (client must take a fresh
+// /snapshot). Both frames carry the current epoch.
 //
 // The success ack is queued on c.out — the same channel every replayed
 // event above just went through — via [client.enqueue], not on c.ctrl.
@@ -429,10 +446,10 @@ func (c *client) enqueueCtrl(op byte, payload []byte) {
 // the res.Lost case returns before anything is queued, and the overflow
 // case in [client.signalGap] already tells the client its buffered
 // events are unreliable regardless of interleaving.
-func (c *client) replayFrom(since uint64) {
-	res := c.hub.Replay(since, c.matches)
+func (c *client) replayFrom(epoch string, since uint64) {
+	res := c.hub.Resume(epoch, since, c.matches)
 	if res.Lost {
-		c.sendOp(outboundOp{Op: "replay_lost", OldestSeq: res.OldestSeq})
+		c.sendOp(outboundOp{Op: "replay_lost", OldestSeq: res.OldestSeq, Epoch: c.epoch()})
 		return
 	}
 	var last uint64
@@ -644,13 +661,17 @@ func (c *client) isClosed() bool {
 //   - call — RPC-style command dispatch (see [Router]); requires
 //     `id` for response correlation and `command` for routing
 type inboundMessage struct {
-	Op      string          `json:"op"`
-	Topics  []string        `json:"topics,omitempty"`
-	Since   *uint64         `json:"since,omitempty"`
-	Token   string          `json:"token,omitempty"`
-	ID      string          `json:"id,omitempty"`
-	Command string          `json:"command,omitempty"`
-	Args    json.RawMessage `json:"args,omitempty"`
+	Op     string   `json:"op"`
+	Topics []string `json:"topics,omitempty"`
+	Since  *uint64  `json:"since,omitempty"`
+	// SinceEpoch names the daemon lifetime `since` was read in — the
+	// epoch of the `hello` frame. Optional: an absent epoch resumes on
+	// the cursor alone (see [Hub.Resume]).
+	SinceEpoch string          `json:"since_epoch,omitempty"`
+	Token      string          `json:"token,omitempty"`
+	ID         string          `json:"id,omitempty"`
+	Command    string          `json:"command,omitempty"`
+	Args       json.RawMessage `json:"args,omitempty"`
 	// Classify, when present on a subscribe frame, toggles inline
 	// category / data_point_type on value-changed payloads for this
 	// client. Pointer so an absent field leaves the current preference
@@ -685,11 +706,15 @@ type outboundEvent struct {
 // replay control frames and protocol-level errors. Op-specific fields
 // are optional so a single struct covers every wire shape the client sees.
 type outboundOp struct {
-	Op        string        `json:"op"`
-	Seq       uint64        `json:"seq,omitempty"`
-	OldestSeq uint64        `json:"oldest_seq,omitempty"`
-	Topics    []string      `json:"topics,omitempty"`
-	Error     *CommandError `json:"error,omitempty"`
+	Op        string `json:"op"`
+	Seq       uint64 `json:"seq,omitempty"`
+	OldestSeq uint64 `json:"oldest_seq,omitempty"`
+	// Epoch names the daemon lifetime on `hello`, `replay_done` and
+	// `replay_lost`. A client stores it with the last seq it received and
+	// sends it back as `since_epoch`.
+	Epoch  string        `json:"epoch,omitempty"`
+	Topics []string      `json:"topics,omitempty"`
+	Error  *CommandError `json:"error,omitempty"`
 	// Echo is the opaque heartbeat token on a `ping` frame. Clients echo it
 	// back on their `pong` so the server can time the round-trip against its
 	// own clock alone — no clock agreement between the two ends is required.
@@ -820,7 +845,7 @@ func (c *client) dispatchMessage(opcode byte, payload []byte) bool {
 		c.subscribe(msg.Topics)
 		c.sendAck("subscribed", msg.Topics)
 		if msg.Since != nil {
-			c.replayFrom(*msg.Since)
+			c.replayFrom(msg.SinceEpoch, *msg.Since)
 		}
 	case "unsubscribe":
 		c.unsubscribe(msg.Topics)
@@ -901,7 +926,7 @@ func (c *client) writePump() {
 				// the FIFO order, not as a broadcast — write it as the
 				// documented {op:"replay_done"} control frame instead of
 				// an outboundEvent.
-				buf, err := json.Marshal(outboundOp{Op: "replay_done", Seq: ev.Seq})
+				buf, err := json.Marshal(outboundOp{Op: "replay_done", Seq: ev.Seq, Epoch: c.epoch()})
 				if err == nil {
 					if err := c.rawWrite(opText, buf); err != nil {
 						return

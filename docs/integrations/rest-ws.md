@@ -160,8 +160,9 @@ ws://<host>:8119/api/v1/events
 
 This is one multiplexed channel. The same connection carries command replies and topic broadcasts. The schema in [`assets/wsapi.json`](https://github.com/SukramJ/openccu-loom/blob/main/assets/wsapi.json) defines both invokable commands and server-pushed broadcasts in one `commands` array; run these against your checkout for the current counts rather than trusting a number here, since the catalogue grows every release: `jq '[.commands[] | select(.kind!="broadcast")] | length' assets/wsapi.json` for invokable commands, `jq '[.commands[] | select(.kind=="broadcast")] | length' assets/wsapi.json` for broadcasts.
 
-The protocol — envelope fields, subscribe/unsubscribe, resume with
-`since` and the `replay_lost` causes, connection limits, in-band `reauth`
+The protocol — envelope fields, the opening `hello` frame,
+subscribe/unsubscribe, resume with `since` / `since_epoch` and the
+`replay_lost` causes, connection limits, in-band `reauth`
 and the heartbeat with its round-trip measurement — is specified in the
 [External Client Wire Contract](../external-clients/topic-hierarchy.md);
 every broadcast and command is listed in the
@@ -175,11 +176,13 @@ every broadcast and command is listed in the
 const ws = new WebSocket("ws://localhost:8119/api/v1/events");
 
 ws.onopen = () => {
-  ws.send(JSON.stringify({ op: "subscribe", topics: ["device.*"], since: lastSeq }));
+  // lastEpoch is the epoch lastSeq was read under (previous connection).
+  ws.send(JSON.stringify({ op: "subscribe", topics: ["device.*"], since: lastSeq, since_epoch: lastEpoch }));
 };
 
 ws.onmessage = (ev) => {
   const frame = JSON.parse(ev.data);
+  if (frame.op === "hello") { lastEpoch = frame.epoch; return; }
   if (frame.op === "ping") { ws.send(JSON.stringify({ op: "pong" })); return; }
   if (frame.op === "replay_lost") { /* GET /api/v1/snapshot and resync */ return; }
   if (frame.seq !== undefined) lastSeq = frame.seq;

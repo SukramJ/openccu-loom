@@ -453,4 +453,63 @@ describe("connectEvents resume cursor", () => {
     expect(subscribeFrame(reconnect(sock)).since).toBe(3);
     stream.close();
   });
+
+  it("resumes with the epoch the cursor was read in", () => {
+    // seq restarts with the daemon. Without the epoch a cursor that lands
+    // inside a restarted daemon's sequence is answered with a replay of
+    // the new lifetime's events instead of replay_lost.
+    const stream = connectEvents();
+    const sock = MockWebSocket.instances[0];
+    sock.emit("open");
+    sock.emit("message", { data: JSON.stringify({ op: "hello", epoch: "A" }) });
+    sock.emit("message", {
+      data: JSON.stringify({ seq: 7, type: "hub.service_message", payload: {} }),
+    });
+
+    const next = reconnect(sock);
+
+    expect(subscribeFrame(next)).toEqual({
+      op: "subscribe",
+      topics: ["*"],
+      since: 7,
+      since_epoch: "A",
+    });
+    stream.close();
+  });
+
+  it("adopts the new connection's epoch for the cursors it reads", () => {
+    const stream = connectEvents();
+    const first = MockWebSocket.instances[0];
+    first.emit("open");
+    first.emit("message", { data: JSON.stringify({ op: "hello", epoch: "A" }) });
+    first.emit("message", {
+      data: JSON.stringify({ seq: 7, type: "hub.service_message", payload: {} }),
+    });
+
+    const second = reconnect(first);
+    second.emit("message", { data: JSON.stringify({ op: "hello", epoch: "B" }) });
+    second.emit("message", {
+      data: JSON.stringify({ op: "replay_lost", oldest_seq: 2, epoch: "B" }),
+    });
+
+    expect(subscribeFrame(reconnect(second))).toEqual({
+      op: "subscribe",
+      topics: ["*"],
+      since: 2,
+      since_epoch: "B",
+    });
+    stream.close();
+  });
+
+  it("does not surface the hello frame as a data event", () => {
+    const stream = connectEvents();
+    const sock = MockWebSocket.instances[0];
+    const seen: unknown[] = [];
+    stream.onMessage((e) => seen.push(e));
+    sock.emit("open");
+    sock.emit("message", { data: JSON.stringify({ op: "hello", epoch: "A" }) });
+
+    expect(seen).toEqual([]);
+    stream.close();
+  });
 });

@@ -6,6 +6,21 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A WebSocket resume across a daemon restart no longer skips the
+  resync.** The resume cursor `seq` restarts at 0 with the daemon, and the
+  daemon recognised a cursor from a previous run only when it was above the
+  new top. A restarted daemon that had already published more events than
+  the client's cursor (its bring-up alone can) replayed its own tail and
+  confirmed with `replay_done`; the client skipped the snapshot and missed
+  everything in between. Every connection now opens with
+  `{op:"hello", epoch}`, a client resumes with `since` and `since_epoch`,
+  and a foreign epoch is `replay_lost`. The Config UI resumes with the
+  epoch. API 19.2.0, wsapi 2.2 — additive: a client that sends no
+  `since_epoch` keeps the old behaviour, and the `hello` frame is the only
+  new frame it receives (#1195).
+
 ## [0.109.1] - 2026-11-28
 
 ### Fixed

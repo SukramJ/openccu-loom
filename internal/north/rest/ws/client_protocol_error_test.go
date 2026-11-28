@@ -29,7 +29,7 @@ func TestDispatchMessageAnswersMalformedFrameWithError(t *testing.T) {
 	conn := dialWS(t, server)
 	conn.send(map[string]any{"op": "subscribe", "topics": "notalist"})
 
-	raw := readServerText(t, conn.br)
+	raw := readServerTextAfterHello(t, conn.br)
 	var reply outboundOp
 	if err := json.Unmarshal(raw, &reply); err != nil {
 		t.Fatalf("decode reply: %v, raw=%s", err, string(raw))
@@ -55,7 +55,7 @@ func TestDispatchMessageAnswersUnknownOpWithError(t *testing.T) {
 	conn := dialWS(t, server)
 	conn.send(map[string]any{"op": "subscrbe", "topics": []string{"*"}})
 
-	raw := readServerText(t, conn.br)
+	raw := readServerTextAfterHello(t, conn.br)
 	var reply outboundOp
 	if err := json.Unmarshal(raw, &reply); err != nil {
 		t.Fatalf("decode reply: %v, raw=%s", err, string(raw))
@@ -83,7 +83,7 @@ func TestSubscribeWithEmptyTopicsStillGetsAcked(t *testing.T) {
 	conn.send(map[string]any{"op": "subscribe"})
 
 	_ = conn.conn.SetReadDeadline(time.Now().Add(3 * time.Second))
-	raw := readServerText(t, conn.br)
+	raw := readServerTextAfterHello(t, conn.br)
 	var reply outboundOp
 	if err := json.Unmarshal(raw, &reply); err != nil {
 		t.Fatalf("decode reply: %v, raw=%s", err, string(raw))
