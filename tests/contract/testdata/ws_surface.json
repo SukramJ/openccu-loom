@@ -1,5 +1,5 @@
 {
-  "wsapi_version": "2.1",
+  "wsapi_version": "2.2",
   "commands": {
     "addon_update.check": "",
     "addon_update.install": "",

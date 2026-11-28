@@ -1,9 +1,9 @@
 {
- "version": "2.1",
+ "version": "2.2",
  "envelope": {
   "description": "Shape of every WebSocket frame the daemon emits — both command replies and broadcasts. The `payload` member is replaced per-frame; broadcast entries below name the OpenAPI schema (in assets/openapi.yaml under components.schemas) that pins its structure.",
   "fields": {
-   "seq": "integer (uint64) — monotonic daemon-assigned cursor; clients store the last received value and pass it back as `since` on subscribe to resume the stream after a reconnect",
+   "seq": "integer (uint64) — monotonic daemon-assigned cursor; clients store the last received value together with the `epoch` of the connection's `hello` frame and pass both back as `since` / `since_epoch` on subscribe to resume the stream after a reconnect",
    "kind": "string enum (initial|change|refresh) — event family discriminator; default and dominant case is `change`. Named vocabulary: the `WSEnvelopeKind` enum in assets/schemas/enums.json",
    "topic": "string — routing key the client subscribed to (broadcasts only; absent on command replies)",
    "type": "string — discriminator naming the event family; matches the `name` field of the matching broadcast entry below",
@@ -11,8 +11,15 @@
    "payload": "object — see the per-broadcast `payload` field for the schema reference"
   }
  },
+ "hello": {
+  "description": "Server → client: the first frame of every connection, sent before the client can subscribe, so it precedes every event. `epoch` names the daemon lifetime: random, drawn once at daemon start, stable until the process ends. `seq` is process-local and restarts at 0, so a cursor alone cannot tell two lifetimes apart — a client stores the epoch with every `seq` it keeps and sends it back as `since_epoch` on its next resume. Never parse the epoch; compare it for equality only.",
+  "fields": {
+   "op": "string — always `hello`",
+   "epoch": "string — opaque identifier of the daemon lifetime"
+  }
+ },
  "resume": {
-  "description": "Client → server: append `since: N` to a subscribe op to request replay of buffered events with seq > N matching the supplied topic patterns. Server → client: after the replay completes, the daemon sends one of two control frames. `{op:\"replay_done\", seq:N}` confirms the replay finished and carries the last-replayed seq (or the original `since` when the cursor is already at the top and nothing matched). `{op:\"replay_lost\", oldest_seq:M}` signals a gap the client cannot reconstruct — it must take a fresh GET /snapshot to resync and resume above `oldest_seq`. A gap arises in four situations: `since` precedes the oldest buffered event; `since` is above the daemon's current top, which is what a cursor from before a daemon restart looks like (the sequence counter is process-local and restarts at 0, and the envelope carries no epoch a client could compare); replay is disabled (`replay_buffer_capacity` 0), which can never satisfy a resume; or the connection fell behind and the daemon dropped queued events to keep it alive (one frame per overflow episode, not per dropped event). The replay buffer ceiling defaults to 1024 events; the per-connection outbound queue holds 1000.",
+  "description": "Client → server: append `since: N` and `since_epoch: \"<epoch>\"` to a subscribe op to request replay of buffered events with seq > N matching the supplied topic patterns. Server → client: after the replay completes, the daemon sends one of two control frames. `{op:\"replay_done\", seq:N, epoch}` confirms the replay finished and carries the last-replayed seq (or the original `since` when the cursor is already at the top and nothing matched). `{op:\"replay_lost\", oldest_seq:M, epoch}` signals a gap the client cannot reconstruct — it must take a fresh GET /snapshot to resync and resume above `oldest_seq`. A gap arises in five situations: `since` precedes the oldest buffered event; `since_epoch` names another daemon lifetime than the current one (a restart, however the cursor compares with the new sequence); `since` is above the daemon's current top, which is how a restart looks to a client that sends no epoch; replay is disabled (`replay_buffer_capacity` 0), which can never satisfy a resume; or the connection fell behind and the daemon dropped queued events to keep it alive (one frame per overflow episode, not per dropped event). The replay buffer ceiling defaults to 1024 events; the per-connection outbound queue holds 1000. `since_epoch` is the epoch of the `hello` frame the cursor was read under; both control frames carry the current epoch, so a client adopts it with the anchor. `since_epoch` is optional: without it the daemon resumes on the cursor alone and cannot detect a restart whose new sequence has already passed the cursor.",
   "replay_buffer_capacity": 1024
  },
  "heartbeat": {

@@ -103,7 +103,7 @@ func (c *wsConn) recv(v any) json.RawMessage {
 			// any pending `call`, so it is skipped here exactly like ping:
 			// a caller waiting on a specific result must not mistake it
 			// for that result.
-			case "subscribed", "unsubscribed", "replay_done", "replay_lost", "ping", "error":
+			case "hello", "subscribed", "unsubscribed", "replay_done", "replay_lost", "ping", "error":
 				continue
 			}
 		}

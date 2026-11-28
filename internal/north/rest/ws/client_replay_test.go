@@ -74,7 +74,7 @@ func TestClientReplayFromStaleCursorSignalsLost(t *testing.T) {
 	}
 	c := newPipeClient(t, hub)
 
-	c.replayFrom(48211)
+	c.replayFrom("", 48211)
 
 	ops := drainCtrlOps(c)
 	if len(ops) != 1 {
@@ -104,7 +104,7 @@ func TestClientReplayFromCurrentCursorSignalsDone(t *testing.T) {
 	}
 	c := newPipeClient(t, hub)
 
-	c.replayFrom(3)
+	c.replayFrom("", 3)
 
 	if ops := drainCtrlOps(c); len(ops) != 0 {
 		t.Fatalf("control frames = %v, want none — replay_done travels through c.out now", ops)
@@ -149,7 +149,7 @@ func TestWritePumpOrdersReplayDoneAfterReplayedEvents(t *testing.T) {
 		<-writeDone
 	})
 
-	c.replayFrom(0)
+	c.replayFrom("", 0)
 
 	br := bufio.NewReader(clientConn)
 	eventsBeforeAck := 0

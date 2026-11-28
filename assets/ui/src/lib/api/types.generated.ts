@@ -10045,9 +10045,12 @@ export interface components {
              * Format: int64
              * @description Monotonic, daemon-assigned sequence number. Strictly
              *     increasing across the daemon's lifetime (resets to 0
-             *     on restart). Clients store the last received `seq` and
-             *     reconnect with `{op:"subscribe", topics:[...], since:N}`
-             *     to resume the stream.
+             *     on restart). Clients store the last received `seq`
+             *     together with the `epoch` of the connection's
+             *     `{op:"hello"}` frame and reconnect with
+             *     `{op:"subscribe", topics:[...], since:N, since_epoch:"<epoch>"}`
+             *     to resume the stream; a foreign epoch is answered
+             *     `replay_lost` (see wsapi.json `hello` and `resume`).
              */
             seq: number;
             kind: components["schemas"]["WsEnvelopeKind"];

@@ -127,13 +127,15 @@ events; no replay). The new `replay_done` and `replay_lost`
 control frames are only emitted in response to a `since`-bearing
 subscribe.
 
-`Seq` always starts at 1 after a daemon restart. Clients that store
-`since` across daemon restarts will see `replay_lost` on first
-reconnect (because the new `oldest_seq` is 1, smaller than the
-stored cursor's expected continuity) and recover via snapshot. This
-is intentional: the daemon doesn't promise replay continuity across
-its own lifetime; clients can use the `restarted_at` from
-`GET /info` to detect this.
+`Seq` always starts at 1 after a daemon restart. The original text
+of this ADR assumed a stored cursor would then always be answered
+with `replay_lost`. That holds only while the cursor is above the new
+top: once the restarted daemon has published more events than the
+cursor, the cursor lies inside the new sequence and the hub replayed
+the new lifetime's tail with `replay_done`. The
+[amendment below](#amendment-daemon-lifetime-epoch) closes that case
+with an epoch; the daemon still does not promise replay continuity
+across its own lifetime.
 
 ## Alternatives considered
 
@@ -182,3 +184,45 @@ them — both are backwards-compatible reads).
 The SPA today does not read `seq` or `kind`. Adding resume on the SPA
 side is a follow-up; the wire contract is in place so any external
 client can ship resume support immediately.
+
+## Amendment: daemon-lifetime epoch
+
+- **Date**: 2026-11-28
+- **Issue**: [#1195](https://github.com/SukramJ/openccu-loom/issues/1195)
+
+### Decision
+
+The hub draws a random **epoch** once at construction (`Hub.Epoch`).
+Every connection opens with `{op:"hello", epoch}`, sent before the
+client can subscribe, so it precedes every event. The subscribe op
+accepts `since_epoch` beside `since`; `replay_done` and `replay_lost`
+carry the current epoch. A `since_epoch` that is not the current one
+is answered `replay_lost` whatever the cursor says (`Hub.Resume`). An
+absent `since_epoch` resumes on the cursor alone, as before, and keeps
+the cursor-above-top check.
+
+### Why a hello frame, not a field on every event
+
+The epoch cannot change within a connection, so one frame per
+connection carries all of it. A field on every envelope costs bytes
+on every event for every client, and a field only on the subscribe
+acknowledgement races the events: acknowledgements and events leave
+through different queues with no ordering between them. The hello
+frame goes out before any subscription exists, so no event can
+overtake it. occulited's lite-rpc stream makes the same cut with a
+hello frame and `<boot>-<seq>` ids.
+
+### The three questions
+
+- **Better than the comparison targets?** occulited's lite-rpc stream,
+  as Loom's own client reads it
+  (`internal/client/transport/occulited/events.go`), tells lifetimes
+  apart through the boot part of its event ids; this brings the
+  WebSocket plane to the same guarantee.
+- **Better than before?** A restart that the cursor could not see
+  silently skipped the snapshot resync; it is now `replay_lost` for
+  every client that sends the epoch.
+- **Right split?** The hub owns the epoch and the decision; clients
+  only store and echo an opaque string. The SPA ships the client side
+  in the same change; the Python client and Node-RED follow in their
+  own repositories.

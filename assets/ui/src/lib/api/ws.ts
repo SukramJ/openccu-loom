@@ -106,6 +106,19 @@ function asControlPing(
 }
 
 /**
+ * The epoch of the daemon's `{op:"hello", epoch}` frame, or null for any
+ * other frame.
+ */
+export function helloEpoch(raw: unknown): string | null {
+  if (!raw || typeof raw !== "object") return null;
+  const frame = raw as { op?: unknown; epoch?: unknown };
+  if (frame.op !== "hello" || typeof frame.epoch !== "string" || frame.epoch === "") {
+    return null;
+  }
+  return frame.epoch;
+}
+
+/**
  * True for the daemon's resync signal `{op:"replay_lost"}` — the stream
  * has a gap this client cannot reconstruct and must reload from REST.
  */
@@ -269,6 +282,12 @@ export function connectEvents(): EventStream {
   // what closes the gap a laptop sleep, a WiFi blip or an Ingress
   // bounce opens. 0 means "no cursor yet" — seq starts at 1.
   let lastSeq = 0;
+  // The daemon lifetime `lastSeq` belongs to, from the `{op:"hello"}` frame
+  // every connection opens with. seq restarts at 0 with the daemon, so a
+  // cursor alone can land inside a restarted daemon's sequence and be
+  // answered with a replay of the wrong events; sending the epoch with it
+  // turns that into replay_lost. null until the first hello.
+  let lastEpoch: string | null = null;
   // A boot snapshot signals once per central, so a multi-CCU daemon
   // emits a short burst. Coalesce it into one reload.
   let resyncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -319,11 +338,19 @@ export function connectEvents(): EventStream {
       // the reload path below. A subscribe without `since` gets neither,
       // leaving the views holding pre-outage state. The first connect has
       // nothing to resume from.
-      const frame: { op: string; topics: string[]; since?: number } = {
+      const frame: {
+        op: string;
+        topics: string[];
+        since?: number;
+        since_epoch?: string;
+      } = {
         op: "subscribe",
         topics: ["*"],
       };
-      if (lastSeq > 0) frame.since = lastSeq;
+      if (lastSeq > 0) {
+        frame.since = lastSeq;
+        if (lastEpoch !== null) frame.since_epoch = lastEpoch;
+      }
       try {
         socket?.send(JSON.stringify(frame));
       } catch {
@@ -360,6 +387,14 @@ export function connectEvents(): EventStream {
           lastLatencyMs = ping.rtt_ms;
           for (const h of latencyHandlers) h(ping.rtt_ms);
         }
+        return;
+      }
+      const epoch = helloEpoch(parsed);
+      if (epoch !== null) {
+        // The hello is the connection's first frame, ahead of every event,
+        // so each seq noted from here on belongs to this epoch. The cursor
+        // the subscribe above carried was sent with the previous one.
+        lastEpoch = epoch;
         return;
       }
       noteSeq(parsed);

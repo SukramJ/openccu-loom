@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 8 of 576.
+Guards without a doc comment: 8 of 578.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -590,6 +590,8 @@ Guards without a doc comment: 8 of 576.
 | TestEveryBroadcastPayloadIsFieldChecked | ws_payload_field_parity_test.go | TestEveryBroadcastPayloadIsFieldChecked asserts that every payload named by a broadcast in assets/wsapi.json is either registered above or recorded as declared elsewhere. |
 | TestWSPayloadStructsMatchOpenAPISchemaFields | ws_payload_field_parity_test.go | TestWSPayloadStructsMatchOpenAPISchemaFields pins every registered broadcast payload struct to the fields of its OpenAPI component schema, in both directions. |
 | TestWSPayloadsDeclaredElsewhereStayUnreachable | ws_payload_field_parity_test.go | TestWSPayloadsDeclaredElsewhereStayUnreachable keeps the coverage-hole list honest. |
+| TestWSHelloFrameMatchesTheContract | ws_resume_epoch_test.go | TestWSHelloFrameMatchesTheContract holds the first frame of a real connection to the `hello` block of assets/wsapi.json: op `hello`, a non-empty epoch, and exactly the fields the contract declares. |
+| TestWSResumeHonoursSinceEpoch | ws_resume_epoch_test.go | TestWSResumeHonoursSinceEpoch drives the wire names of the resume contract through the real handler: a cursor inside the current sequence replays when `since_epoch` is this lifetime's and is `replay_lost` when it names another one. |
 | TestWSSurfaceChangesCarryTheRightBump | ws_surface_bump_test.go | TestWSSurfaceChangesCarryTheRightBump holds the WebSocket surface to the same policy the REST surface follows: a removal, rename or retype is a major bump, an addition is a minor one. |
 | TestWSBroadcastPayloadsHaveOpenAPISchema | wsapi_openapi_payload_parity_test.go | TestWSBroadcastPayloadsHaveOpenAPISchema asserts that every `kind: "broadcast"` entry in assets/wsapi.json names a non-empty `payload` and that the named schema exists under `components.schemas` in assets/openapi.yaml. |
 | TestWSCommandCatalogParity | wsapi_schema_test.go | TestWSCommandCatalogParity verifies that every non-broadcast entry in assets/wsapi.json (the client-callable commands) has a matching handler registered in the WS router source files. |

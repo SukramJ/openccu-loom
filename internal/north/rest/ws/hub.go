@@ -4,6 +4,7 @@
 package ws
 
 import (
+	"crypto/rand"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -72,10 +73,20 @@ const defaultReplayCapacity = 1024
 // across a reconnect. If `since` precedes the oldest buffered Seq,
 // the hub signals `replay_lost` so the client knows it must take a
 // fresh [/snapshot] instead of relying on the stream.
+//
+// Seq is process-local and restarts at 0, so a cursor alone cannot tell
+// two daemon lifetimes apart. The hub therefore draws a random epoch at
+// construction and sends it in the `hello` frame of every connection; a
+// client resumes with both, and a foreign epoch is `replay_lost` whatever
+// the cursor says (see [Hub.Resume]).
 type Hub struct {
 	mu      sync.RWMutex
 	clients map[*client]struct{}
 	router  *Router
+
+	// epoch names this hub's lifetime. Set once in [NewHub], never
+	// written afterwards, so it is read without a lock.
+	epoch string
 
 	seqMu    sync.Mutex
 	seqNext  uint64
@@ -133,7 +144,7 @@ func (h *Hub) SignalResync() int {
 
 	anchor := h.CurrentSeq()
 	for _, c := range targets {
-		c.sendOp(outboundOp{Op: "replay_lost", OldestSeq: anchor})
+		c.sendOp(outboundOp{Op: "replay_lost", OldestSeq: anchor, Epoch: h.epoch})
 	}
 	return len(targets)
 }
@@ -289,10 +300,16 @@ func NewHub() *Hub {
 	return &Hub{
 		clients:  make(map[*client]struct{}),
 		router:   NewRouter(),
+		epoch:    rand.Text(),
 		replay:   make([]Event, 0, defaultReplayCapacity),
 		replayMx: defaultReplayCapacity,
 	}
 }
+
+// Epoch returns the identifier of this hub's lifetime: random, drawn once
+// at construction, stable until the process ends. It is what lets a client
+// tell a cursor of the running daemon from one of a previous run.
+func (h *Hub) Epoch() string { return h.epoch }
 
 // Router returns the hub's command router. Daemons populate it at
 // boot via [Router.Register] before clients connect.
@@ -396,10 +413,11 @@ func (h *Hub) Replay(since uint64, match func(topic string) bool) ReplayResult {
 	defer h.seqMu.Unlock()
 	// seqNext is process-local and restarts at 0, so a cursor above the
 	// current top belongs to a previous daemon lifetime: the events it
-	// names cannot be reconstructed, and the envelope carries no epoch a
-	// client could notice the reset from. Reporting "caught up" here let
-	// a conforming client skip its /snapshot resync and keep rendering
-	// pre-restart state.
+	// names cannot be reconstructed. Reporting "caught up" here let a
+	// conforming client skip its /snapshot resync and keep rendering
+	// pre-restart state. This check sees only the restarts that left the
+	// cursor above the new top; [Hub.Resume] catches the rest through the
+	// epoch.
 	if since > h.seqNext {
 		return ReplayResult{Lost: true, OldestSeq: h.oldestBufferedSeqLocked()}
 	}
@@ -429,6 +447,23 @@ func (h *Hub) Replay(since uint64, match func(topic string) bool) ReplayResult {
 		out = append(out, e)
 	}
 	return ReplayResult{Events: out, OldestSeq: oldest}
+}
+
+// Resume is [Hub.Replay] for a cursor that names its lifetime. A non-empty
+// epoch that is not this hub's belongs to a previous daemon run: its events
+// cannot be reconstructed however the cursor compares with the current
+// sequence, so the result is Lost. This closes the case the cursor check in
+// Replay cannot see — a restarted daemon that has already published more
+// events than the old cursor, which puts that cursor inside the new
+// sequence space. An empty epoch comes from a client that predates the
+// field and falls back to Replay alone.
+func (h *Hub) Resume(epoch string, since uint64, match func(topic string) bool) ReplayResult {
+	if epoch != "" && epoch != h.epoch {
+		h.seqMu.Lock()
+		defer h.seqMu.Unlock()
+		return ReplayResult{Lost: true, OldestSeq: h.oldestBufferedSeqLocked()}
+	}
+	return h.Replay(since, match)
 }
 
 // oldestBufferedSeqLocked returns the oldest replayable Seq, falling back
