@@ -4,6 +4,13 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.111.0
+
+- **Version follows OpenCCU-Loom 0.111.0**: the device editor inside Home
+  Assistant edits and adds direct links, and shutters and blinds on the
+  group channel follow their position again; see the OpenCCU-Loom
+  changelog. The proxy itself is unchanged.
+
 # 0.110.0
 
 - **Version follows OpenCCU-Loom 0.110.0**: no events are missed after the

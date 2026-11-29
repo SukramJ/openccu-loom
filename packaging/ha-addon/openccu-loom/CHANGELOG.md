@@ -1,5 +1,19 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.111.0
+
+- **Direct links can be edited and added inside Home Assistant.** The
+  device editor in Home Assistant's Homematic panel now brings the link
+  profile page and the new-link wizard along, so opening a link's profile
+  or adding a link from the device's links tab no longer sends you to the
+  OpenCCU-Loom UI. The panel follows with the next Homematic(IP) Local
+  release.
+- **Shutters and blinds follow their position again.** HmIP shutter and
+  blind actuators that report their state on the group channel (HmIP-BROLL,
+  HmIP-FROLL, HmIP-BBL, HmIP-FBL, HmIP-DRBLI4, HmIPW-DRBL4) kept showing the
+  previous position after a move; every cover of the device now follows
+  the reported position.
+
 ## 0.110.0
 
 - **No events are missed after the daemon restarts.** A client that
