@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -529,10 +530,18 @@ func (b *Bridge) RESTPost(t *testing.T, path string, payload any) (body []byte, 
 // topology after the apply, so the suite's read/subscribe tests find
 // non-empty bridged endpoints to talk to.
 //
-// Returns the number of rows it flipped on. Returns an error when
-// the GET or PUT fails — the caller decides whether to fatal.
+// The exposure list is empty until the daemon has loaded the device
+// model, and an empty list would otherwise read as "everything already
+// enabled". So the call first waits, within ctx, for at least one row
+// that is not unmappable ([Bridge.WaitForExposableRows]), and after the
+// batch it waits for the node to serve a bridged endpoint
+// ([Bridge.WaitForBridgedEndpoints]).
+//
+// Returns the number of rows it flipped on (0 when every candidate was
+// already enabled). Returns an error when a request fails or ctx ends
+// before either condition holds — the caller decides whether to fatal.
 func (b *Bridge) EnableAllExposures(ctx context.Context) (int, error) {
-	items, err := b.fetchExposableCtx(ctx)
+	items, err := b.WaitForExposableRows(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -554,7 +563,7 @@ func (b *Bridge) EnableAllExposures(ctx context.Context) (int, error) {
 		updates = append(updates, updateItem{Key: c.Key, Enabled: true})
 	}
 	if len(updates) == 0 {
-		return 0, nil
+		return 0, b.WaitForBridgedEndpoints(ctx)
 	}
 
 	payload, err := json.Marshal(map[string]any{"items": updates})
@@ -578,7 +587,122 @@ func (b *Bridge) EnableAllExposures(ctx context.Context) (int, error) {
 		raw, _ := io.ReadAll(putResp.Body)
 		return 0, fmt.Errorf("PUT exposure: status=%d body=%s", putResp.StatusCode, raw)
 	}
+	if err := b.WaitForBridgedEndpoints(ctx); err != nil {
+		return 0, fmt.Errorf("after enabling %d exposures: %w", len(updates), err)
+	}
 	return len(updates), nil
+}
+
+// readinessPoll is how often the bring-up waits re-read the node API.
+const readinessPoll = 200 * time.Millisecond
+
+// WaitForExposableRows polls GET /api/v1/node/exposure until it lists at
+// least one row whose verdict is not `unmappable`, and returns that list.
+// When ctx ends first, the error names what the last read saw — the row
+// count by verdict, or the request error — so a setup that found nothing
+// to enable says so instead of degrading every dependent test to a skip.
+func (b *Bridge) WaitForExposableRows(ctx context.Context) ([]ExposureItem, error) {
+	var (
+		last    []ExposureItem
+		lastErr error
+	)
+	for {
+		items, err := b.fetchExposableCtx(ctx)
+		if err == nil {
+			for _, it := range items {
+				if it.Mappable != "unmappable" {
+					return items, nil
+				}
+			}
+			last, lastErr = items, nil
+		} else if ctx.Err() == nil {
+			lastErr = err
+		}
+		select {
+		case <-ctx.Done():
+			if lastErr != nil {
+				return nil, fmt.Errorf("no exposable row in GET /api/v1/node/exposure before %w; last read failed: %w", ctx.Err(), lastErr)
+			}
+			return nil, fmt.Errorf("no exposable row in GET /api/v1/node/exposure before %w; last list: %s", ctx.Err(), summarizeExposure(last))
+		case <-time.After(readinessPoll):
+		}
+	}
+}
+
+// WaitForBridgedEndpoints polls GET /api/v1/node/endpoints until its
+// `endpoints` list is non-empty. That list carries the bridged endpoints
+// only; the root and the Aggregator are listed apart under `structural`
+// (go-fabric-ui v0.16.1 fabricui/handlers_diagnostics.go:229-236).
+func (b *Bridge) WaitForBridgedEndpoints(ctx context.Context) error {
+	var lastErr error
+	for {
+		n, err := b.countBridgedEndpoints(ctx)
+		switch {
+		case err == nil && n > 0:
+			return nil
+		case err == nil:
+			lastErr = nil
+		case ctx.Err() == nil:
+			lastErr = err
+		}
+		select {
+		case <-ctx.Done():
+			if lastErr != nil {
+				return fmt.Errorf("no bridged endpoint in GET /api/v1/node/endpoints before %w; last read failed: %w", ctx.Err(), lastErr)
+			}
+			return fmt.Errorf("no bridged endpoint in GET /api/v1/node/endpoints before %w", ctx.Err())
+		case <-time.After(readinessPoll):
+		}
+	}
+}
+
+// countBridgedEndpoints reads GET /api/v1/node/endpoints once and returns
+// the length of its `endpoints` list.
+func (b *Bridge) countBridgedEndpoints(ctx context.Context) (int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.RESTBase()+"/api/v1/node/endpoints", http.NoBody)
+	if err != nil {
+		return 0, fmt.Errorf("build endpoints request: %w", err)
+	}
+	req.Header.Set("Authorization", b.AuthHeader())
+	req.Header.Set(fabricui.RequestHeader, "1")
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("GET /node/endpoints: %w", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("GET /node/endpoints: status=%d body=%s", resp.StatusCode, body)
+	}
+	var list struct {
+		Endpoints []json.RawMessage `json:"endpoints"`
+	}
+	if err := json.Unmarshal(body, &list); err != nil {
+		return 0, fmt.Errorf("parse endpoint list: %w", err)
+	}
+	return len(list.Endpoints), nil
+}
+
+// summarizeExposure renders an exposure list as its row count per
+// verdict, e.g. "3 rows (unmappable=3)" or "0 rows".
+func summarizeExposure(items []ExposureItem) string {
+	if len(items) == 0 {
+		return "0 rows"
+	}
+	counts := map[string]int{}
+	for _, it := range items {
+		counts[it.Mappable]++
+	}
+	states := make([]string, 0, len(counts))
+	for st := range counts {
+		states = append(states, st)
+	}
+	slices.Sort(states)
+	parts := make([]string, 0, len(states))
+	for _, st := range states {
+		parts = append(parts, fmt.Sprintf("%s=%d", st, counts[st]))
+	}
+	return fmt.Sprintf("%d rows (%s)", len(items), strings.Join(parts, ", "))
 }
 
 // RESTGet GETs a JSON body and decodes it into `into`. Used by the

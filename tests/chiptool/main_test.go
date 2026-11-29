@@ -73,24 +73,22 @@ func requireBridge(t *testing.T) *harness.Bridge {
 		}
 		sharedBridgeCleanup = cleanup
 
-		// Best-effort: light up every mappable exposure so chip-tool
-		// sees a non-empty PartsList under the Aggregator. Without it
-		// the bridge stays empty (no exposures = no bridged
-		// endpoints), and the per-cluster tests SKIP via
-		// discoverEndpointsWith. A failure here (currently observed:
-		// /node/exposure returns 500 on some daemon builds) is
-		// logged but does NOT abort the suite — the dependent tests
-		// degrade to SKIP, the rest still run.
-		expCtx, expCancel := context.WithTimeout(context.Background(), 15*time.Second)
-		if n, err := b.EnableAllExposures(expCtx); err != nil {
-			fmt.Fprintf(os.Stderr, "chiptool: enable exposures failed (%v) — cluster/subscribe/invoke tests will SKIP\n", err)
-		} else if n > 0 {
-			// Bridge reassembles asynchronously after the bulk
-			// update; give it a brief settle window before chip-tool
-			// commissions against a still-rebuilding topology.
-			time.Sleep(1500 * time.Millisecond)
-		}
+		// Light up every mappable exposure so chip-tool sees a
+		// non-empty PartsList under the Aggregator. Without it the
+		// bridge stays empty (no exposures = no bridged endpoints) and
+		// every per-cluster test would SKIP via discoverEndpointsWith,
+		// so a setup that cannot enable anything fails the suite here,
+		// naming what the exposure list held. EnableAllExposures waits
+		// for the device model to load and for the bridged endpoints
+		// to appear, both bounded by this context.
+		expCtx, expCancel := context.WithTimeout(context.Background(), 60*time.Second)
+		_, err = b.EnableAllExposures(expCtx)
 		expCancel()
+		if err != nil {
+			dumpDaemonLog(b, "enabling the exposures failed")
+			sharedBridgeErr = fmt.Errorf("enable exposures: %w", err)
+			return
+		}
 
 		// Commission the shared controller. PairFull exercises
 		// PASE→AddNOC→CASE Sigma1; subsequent reads/subscribes ride
@@ -115,12 +113,12 @@ func requireBridge(t *testing.T) *harness.Bridge {
 			// shared error is repeated by every t.Fatalf) so a CI
 			// failure shows the bridge-side view of the handshake,
 			// not just chip-tool's.
-			dumpDaemonLog(b)
+			dumpDaemonLog(b, "shared commissioning failed")
 			sharedBridgeErr = fmt.Errorf("commission shared fabric: %w\n%s", err, out)
 			return
 		}
 		if !harness.PairingSuccess(out) {
-			dumpDaemonLog(b)
+			dumpDaemonLog(b, "shared commissioning failed")
 			sharedBridgeErr = fmt.Errorf("shared-fabric pairing did not report success:\n%s", out)
 			return
 		}
@@ -137,11 +135,11 @@ func requireBridge(t *testing.T) *harness.Bridge {
 }
 
 // dumpDaemonLog writes the daemon's captured stdout + stderr to the
-// test binary's stderr. Called from the shared bring-up failure paths
-// where no per-test t.Logf exists yet and the daemon-side view is the
-// only way to attribute a silent handshake stall.
-func dumpDaemonLog(b *harness.Bridge) {
-	fmt.Fprintf(os.Stderr, "chiptool: shared commissioning failed — daemon stdout follows\n%s\n", b.Stdout())
+// test binary's stderr, headed by why. Called from the shared bring-up
+// failure paths where no per-test t.Logf exists yet and the daemon-side
+// view is the only way to attribute the failure from the CI log alone.
+func dumpDaemonLog(b *harness.Bridge, why string) {
+	fmt.Fprintf(os.Stderr, "chiptool: %s — daemon stdout follows\n%s\n", why, b.Stdout())
 	if se := b.Stderr(); se != "" {
 		fmt.Fprintf(os.Stderr, "chiptool: daemon stderr follows\n%s\n", se)
 	}
