@@ -189,5 +189,5 @@ sukramj.dev/godevccu v0.13.0 h1:taH8CzzqngACUdH4NAdrfPemXI4PI4lQ/ZgOpSYJb80=
 sukramj.dev/godevccu v0.13.0/go.mod h1:llI5Zk5Bsh/8aK9e0kLviLVPCqcuLh0nV76vxjR5EtU=
 thingfabric.dev/go-fabric v0.30.0 h1:VKk5zT1E6uud5bXTOMQskMhk2MLvdlR2decpODstTrM=
 thingfabric.dev/go-fabric v0.30.0/go.mod h1:cJBiwAeQVFyMegtNfk/REqGu5QvDt0H95A5zN6KV73k=
-thingfabric.dev/go-fabric-ui v0.16.0 h1:yWc0gu/oyKXnMze+tUN4CC0v8XDmmXUZgxUYJ3rEhWY=
-thingfabric.dev/go-fabric-ui v0.16.0/go.mod h1:FmzKAOiA3OdD1R/BNiXRAd0mcBFT36v+8lQp8juEJ58=
+thingfabric.dev/go-fabric-ui v0.16.1 h1:1yWxpLxapETSGLDHMElI2cwmlVNdYkLxKEldjLTscqQ=
+thingfabric.dev/go-fabric-ui v0.16.1/go.mod h1:GNdmH04/yt+hOpnuB8kLp5tcEaarvMGcr6jdkesZnOE=
