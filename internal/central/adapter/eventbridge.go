@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -623,15 +624,17 @@ func (b *EventBridge) onValueReceived(centralName string, e hmevent.DataPointVal
 	if dev == nil {
 		return
 	}
-	host := dev.Channel(e.ChannelAddress)
-	if host == nil || host.CustomDataPoint() == nil {
-		host, _ = customDPHostChannel(b.registry, centralName, deviceAddr, key)
+	hosts := []*device.Channel{dev.Channel(e.ChannelAddress)}
+	if hosts[0] == nil || hosts[0].CustomDataPoint() == nil {
+		hosts = customDPHostChannels(b.registry, centralName, deviceAddr, key)
 	}
-	if host == nil {
-		return
-	}
-	src, ok := host.CustomDataPoint().(refreshStateSource)
-	if !ok || !src.StateMovedByRefresh(key) {
+	// One refresh through the regular dispatch re-renders every hosting
+	// custom data point, so it is enough that one of them moved.
+	moved := slices.ContainsFunc(hosts, func(host *device.Channel) bool {
+		src, ok := host.CustomDataPoint().(refreshStateSource)
+		return ok && src.StateMovedByRefresh(key)
+	})
+	if !moved {
 		return
 	}
 	newVal, err := hmtypes.NewParamValue(e.Value)
@@ -1614,14 +1617,16 @@ func (b *EventBridge) publishValueChangedWS(centralName string, envKind hmenum.W
 	// cheap (in-memory) and only runs when a CDP exists.
 	//
 	// A slot on a sibling channel resolves to the channel that hosts
-	// the composing Custom-DP — see [customDPHostChannel].
-	cdpChannel, cdpChannelNo := ch, channelNo
+	// the composing Custom-DPs — see [customDPHostChannels].
+	cdpChannels := []*device.Channel{ch}
 	if ch == nil || ch.CustomDataPoint() == nil {
-		if host, hostNo := customDPHostChannel(b.registry, centralName, deviceAddr, e.Key); host != nil {
-			cdpChannel, cdpChannelNo = host, hostNo
-		}
+		cdpChannels = customDPHostChannels(b.registry, centralName, deviceAddr, e.Key)
 	}
-	if cdpChannel != nil {
+	for _, cdpChannel := range cdpChannels {
+		if cdpChannel == nil {
+			continue
+		}
+		cdpChannelNo := cdpChannel.Number
 		if cdp := cdpChannel.CustomDataPoint(); cdp != nil {
 			if state, ok := customDPStatePayload(cdp); ok {
 				// The wire NAME must match the identity the cdps
@@ -1789,9 +1794,9 @@ func (b *EventBridge) publishValueChangedMQTT(ctx context.Context, centralName s
 	// two calls above are no-ops for them — resolve the hosting channel
 	// and publish its aggregate as well.
 	if ch == nil || ch.CustomDataPoint() == nil {
-		if host, hostNo := customDPHostChannel(b.registry, centralName, deviceAddr, e.Key); host != nil {
-			b.publishCustomDPState(ctx, centralName, iface, deviceAddr, hostNo, host)
-			b.publishCustomDPConfig(ctx, centralName, iface, deviceAddr, hostNo, host)
+		for _, host := range customDPHostChannels(b.registry, centralName, deviceAddr, e.Key) {
+			b.publishCustomDPState(ctx, centralName, iface, deviceAddr, host.Number, host)
+			b.publishCustomDPConfig(ctx, centralName, iface, deviceAddr, host.Number, host)
 		}
 	}
 	return true
@@ -2925,7 +2930,7 @@ func customDPStatePayload(dp device.AttachableDataPoint) (map[string]any, bool) 
 	return state, true
 }
 
-// customDPHostChannel resolves the channel whose Custom-DP composes the
+// customDPHostChannels resolves the channels whose Custom-DPs compose the
 // given wire data point, for a data point whose own channel carries no
 // Custom-DP.
 //
@@ -2939,12 +2944,18 @@ func customDPStatePayload(dp device.AttachableDataPoint) (map[string]any, bool) 
 // previous value until some unrelated parameter on the primary channel
 // happens to change.
 //
-// Returns (nil, 0) when no Custom-DP on the device composes the key.
-func customDPHostChannel(reg *central.Registry, centralName, deviceAddr string, key hmtypes.DataPointKey) (host *device.Channel, channelNo int) {
+// Several Custom-DPs can compose the same key: the three covers of an
+// HmIP-BROLL all read their position from the transmitter channel's LEVEL.
+// Every one of them is returned, in the order of [device.Device.Channels] —
+// stopping at the first left the other covers on their previous position.
+//
+// Returns nil when no Custom-DP on the device composes the key.
+func customDPHostChannels(reg *central.Registry, centralName, deviceAddr string, key hmtypes.DataPointKey) []*device.Channel {
 	dev := lookupDeviceObject(reg, centralName, deviceAddr)
 	if dev == nil {
-		return nil, 0
+		return nil
 	}
+	var hosts []*device.Channel
 	for _, ch := range dev.Channels() {
 		cdp := ch.CustomDataPoint()
 		if cdp == nil {
@@ -2954,13 +2965,11 @@ func customDPHostChannel(reg *central.Registry, centralName, deviceAddr string, 
 		if !ok {
 			continue
 		}
-		for _, sub := range agg.SubDataPointKeys() {
-			if sameWireTarget(sub, key) {
-				return ch, ch.Number
-			}
+		if slices.ContainsFunc(agg.SubDataPointKeys(), func(sub hmtypes.DataPointKey) bool { return sameWireTarget(sub, key) }) {
+			hosts = append(hosts, ch)
 		}
 	}
-	return nil, 0
+	return hosts
 }
 
 // sameWireTarget reports whether two data-point keys address the same wire

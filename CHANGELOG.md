@@ -6,6 +6,21 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A cover that reads its position from the group channel now follows it.**
+  The HmIP shutter and blind actuators on the IPCover profile (HmIP-BROLL,
+  HmIP-FROLL, HmIP-BBL, HmIP-FBL, HmIP-DRBLI4, HmIPW-DRBL4) keep their
+  actuator state on the transmitter channel, and each cover reads its position from there
+  while `use_group_channel_for_cover_state` is on (the default). A write
+  lands on the cover's own channel before the device reports the
+  transmitter channel, so the cover was re-rendered with the old position
+  and the transmitter's report re-rendered nothing: the WebSocket
+  `custom_data_point.state_changed`, the MQTT `custom/<kind>/state` slot and
+  with them Home Assistant kept the previous position. A report of the group
+  LEVEL (and, on a blind, the group LEVEL_2) now re-renders every cover that
+  reads it — all three on an HmIP-BROLL, not only the first.
+
 ## [0.110.0] - 2026-11-29
 
 ### Changed
