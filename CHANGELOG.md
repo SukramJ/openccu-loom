@@ -6,6 +6,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.111.0] - 2026-11-29
+
 ### Added
 
 - **The editor component ships the link profile page and the link wizard.**
