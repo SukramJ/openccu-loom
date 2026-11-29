@@ -8,6 +8,7 @@
   // own edit lock, so "Übernehmen" is two writes, not one transaction:
   // both are attempted, and a side that fails is named in the result.
   import { api, friendlyError } from "$lib/api/client";
+  import { host } from "$lib/host/host";
   import type { Link } from "$lib/api/types";
   import ChannelPanel from "$lib/components/channel/ChannelPanel.svelte";
   import DeviceImage from "$lib/components/device/DeviceImage.svelte";
@@ -154,7 +155,7 @@
     if (!link || !(await deleteLink(link))) return;
     // The panels' unsaved edits belong to a link that no longer exists.
     discard();
-    location.hash = "#/links";
+    host().navigate("#/links");
   }
 
   const senderLabel = $derived(link ? partyLabel(link, "sender") : sender);

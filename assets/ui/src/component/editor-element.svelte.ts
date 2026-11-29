@@ -32,10 +32,17 @@ function registerPropertyRules(): void {
  * embedding page (ADR 0088 decision 3, ADR 0089).
  *
  * Properties: `transport` (required before the first render), `address`,
- * `channel`, `sub`, `locale` ("de" | "en"), `dark` and `skin` ("loom" |
- * "ha"). A move to another page of the editor (a link, a schedule, another
- * device) is reported as a `loom-navigate` event whose `detail.route` is
- * the SPA hash route; the host decides where it leads.
+ * `channel`, `sub`, `link`, `linkWizard`, `locale` ("de" | "en"), `dark`
+ * and `skin` ("loom" | "ha"). The host picks the page: `link`
+ * (`{sender, receiver}`, channel addresses) shows that direct link's profile
+ * page, `linkWizard` (the query of `#/links/new`, `""` for none) the link
+ * wizard, and with both `null` the element shows the device page of
+ * `address`. A move to another page of the editor (a link, the wizard, a
+ * schedule, another device) is reported as a `loom-navigate` event whose
+ * `detail.route` is the SPA hash route; the host decides where it leads and
+ * sets the properties, so its own address can carry the page. The overview
+ * of all links (`#/links`) is not part of the element: a move there is
+ * reported as the links tab of `address`.
  *
  * One element per page: the editor's stores are module singletons.
  */
@@ -45,7 +52,14 @@ export class LoomDeviceEditor extends HTMLElement {
   #mountPoint: HTMLDivElement;
   #portal: HTMLDivElement;
   #app: Record<string, unknown> | null = null;
-  #props = $state({ address: "", channel: undefined as number | undefined, sub: undefined as string | undefined, locale: "en" });
+  #props = $state({
+    address: "",
+    channel: undefined as number | undefined,
+    sub: undefined as string | undefined,
+    link: null as { sender: string; receiver: string } | null,
+    linkWizard: null as string | null,
+    locale: "en",
+  });
   #transport: EditorTransport | null = null;
   #dark = false;
   #skin: "loom" | "ha" = "ha";
@@ -97,6 +111,18 @@ export class LoomDeviceEditor extends HTMLElement {
   set sub(v: string | undefined) {
     this.#props.sub = v;
   }
+  set link(v: { sender: string; receiver: string } | null | undefined) {
+    this.#props.link = v ? { sender: v.sender, receiver: v.receiver } : null;
+  }
+  get link(): { sender: string; receiver: string } | null {
+    return this.#props.link;
+  }
+  set linkWizard(v: string | null | undefined) {
+    this.#props.linkWizard = v ?? null;
+  }
+  get linkWizard(): string | null {
+    return this.#props.linkWizard;
+  }
   set locale(v: string) {
     const loc = v === "de" ? "de" : "en";
     this.#props.locale = loc;
@@ -143,6 +169,11 @@ export class LoomDeviceEditor extends HTMLElement {
   }
 
   #navigate(route: string): void {
+    // The SPA's overview of all links has no page here; the link pages'
+    // way back to it leads to the links of the device they started from.
+    if (/^#\/links\/?$/.test(route) && this.#props.address) {
+      route = `#/devices/${encodeURIComponent(this.#props.address)}?tab=links`;
+    }
     this.dispatchEvent(new CustomEvent("loom-navigate", { detail: { route }, bubbles: true, composed: true }));
   }
 
@@ -163,6 +194,12 @@ export class LoomDeviceEditor extends HTMLElement {
         },
         get sub() {
           return props.sub;
+        },
+        get link() {
+          return props.link;
+        },
+        get linkWizard() {
+          return props.linkWizard;
         },
         get locale() {
           return props.locale;
