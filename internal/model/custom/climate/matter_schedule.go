@@ -26,18 +26,13 @@ import (
 // TemperatureSetpointHold (north.matter.thermostat_hold_and_running_state)
 // and the MatterScheduleConfiguration feature
 // (north.matter.thermostat_schedules), served on go-fabric's Thermostat
-// server (cluster/thermo). matter.js models MSCH but does not implement it
-// (packages/node/src/behaviors/thermostat/ThermostatServer.ts:82 at
-// 862ad75f); go-fabric's server follows connectedhomeip's
-// ThermostatClusterSchedules.cpp, and the HM mapping is recorded in
-// notes/parity/by_design.md.
-
-// MatterScheduleExtension is go-fabric's "Ahead of matter.js" register row
-// for MSCH (cluster/thermo/ahead.go, thermo.Ahead). go-fabric refuses a
-// Thermostat that selects MSCH unless the build's surface policies enable
-// this row (surface.ErrExtensionNotEnabled), so the bridge enables it
-// under the same flag that makes the climate request the feature.
-const MatterScheduleExtension = "BD-chip-Thermostat-Schedules"
+// server (cluster/thermo). matter.js implements MSCH
+// (packages/node/src/behaviors/thermostat/ThermostatServer.ts:141 at
+// db91886c) but only records the active schedule without running it
+// against the clock (:218-219); go-fabric's server follows connectedhomeip's
+// ThermostatClusterSchedules, and the HM mapping is recorded in
+// notes/parity/by_design.md. The feature needs no surface extension: the
+// schedules flag alone decides whether the climate requests it.
 
 // matterExtras is what a Climate's Thermostat serves beyond the base
 // surface, decided at every build of the device.

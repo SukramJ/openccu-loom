@@ -103,15 +103,11 @@ func scheduleRig(t *testing.T, loader *climateLoader, loaded bool) (*rig, *putWr
 	return r, w, wp
 }
 
-// buildWith builds c's device as the bridge does: the schedules flag
-// enables MSCH's register row in the surface policies
-// (cmd/openccu-loom matterSurfacePolicies), and the device is composed
-// under them (matteradapter buildDevice).
+// buildWith builds c's device as the bridge does: composed under the
+// build's surface policies (matteradapter buildDevice), which name no
+// extension (cmd/openccu-loom matterSurfacePolicies).
 func buildWith(t *testing.T, c *Climate, build interfaces.MatterBuildOptions) *thermo.ThermostatServer {
 	t.Helper()
-	if build.ThermostatSchedules {
-		build.Surface.Extensions = surface.NewExtensions(MatterScheduleExtension)
-	}
 	d, err := c.MatterDevice(interfaces.MatterDeviceRequest{
 		Options: fabricdevice.Options{
 			StableKey: fabricdevice.StringKey("climate-test"),
@@ -165,22 +161,15 @@ func TestMatterSchedulesAloneServeNoHold(t *testing.T) {
 	}
 }
 
-// TestMatterSchedulesNeedTheExtension pins go-fabric's gate as the second
-// line behind the schedules flag: a climate that requests MSCH under
-// policies that do not enable its register row is refused with
-// surface.ErrExtensionNotEnabled rather than served.
-func TestMatterSchedulesNeedTheExtension(t *testing.T) {
+// TestMatterSchedulesComposeWithoutAnExtension pins that MSCH is part of
+// the matter.js baseline go-fabric serves: a climate that requests it
+// under policies naming no extension is served with the feature, so the
+// schedules flag is the only gate.
+func TestMatterSchedulesComposeWithoutAnExtension(t *testing.T) {
 	r, _, _ := scheduleRig(t, &climateLoader{sched: twoProgramSchedule()}, true)
-	_, err := r.climate.MatterDevice(interfaces.MatterDeviceRequest{
-		Options: fabricdevice.Options{
-			StableKey: fabricdevice.StringKey("climate-test"),
-			Name:      "climate",
-			Surface:   surface.Policies{},
-		},
-		Build: interfaces.MatterBuildOptions{ThermostatSchedules: true},
-	})
-	if !errors.Is(err, surface.ErrExtensionNotEnabled) {
-		t.Fatalf("MatterDevice without the extension: err = %v, want surface.ErrExtensionNotEnabled", err)
+	srv := buildWith(t, r.climate, interfaces.MatterBuildOptions{ThermostatSchedules: true, Surface: surface.Policies{}})
+	if fm := readFeatureMap(t, srv); fm&uint32(thermostatspec.FeatureMatterScheduleConfiguration) == 0 {
+		t.Errorf("FeatureMap 0x%X lacks MSCH under policies without an extension", fm)
 	}
 }
 

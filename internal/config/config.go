@@ -907,7 +907,8 @@ type NorthMatter struct {
 
 	// ThermostatSchedules serves a thermostat's week programs as the
 	// MatterScheduleConfiguration feature: read, switched and written.
-	// matter.js models the feature but does not implement it.
+	// matter.js implements the feature but does not run a schedule against
+	// the clock (ThermostatServer.ts:218-219 at db91886c); the CCU does.
 	//
 	// Off by default. Off leaves the thermostat surface exactly as it was.
 	// Switching it — on or off — changes the thermostat's surface, and

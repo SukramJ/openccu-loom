@@ -6,6 +6,23 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **go-fabric 0.30.0** (was 0.28.0; go-fabric-ui stays 0.16.0). The Matter
+  stack follows matter.js at `db91886c`: an InvokeRequest or WriteRequest
+  without its false flags is answered instead of refused, a Busy answer
+  holds the controller for the wait it asked for, a subscription report
+  whose next chunk never comes ends the subscription, a host value that
+  encodes to a malformed element answers FAILURE for its path instead of
+  reaching the wire, and a topology the bridge refuses no longer resets the
+  served endpoints' DataVersion and Identify. Surface changes reach the node
+  page's observers after go-fabric released its locks.
+- **The thermostat week programs need no surface extension.** matter.js now
+  implements MatterScheduleConfiguration, so go-fabric serves it as part of
+  the baseline and retired the `BD-chip-Thermostat-Schedules` extension.
+  `north.matter.thermostat_schedules` alone switches the week programs on;
+  the node page's Surface row no longer lists an extension for it.
+
 ### Fixed
 
 - **A WebSocket resume across a daemon restart no longer skips the
