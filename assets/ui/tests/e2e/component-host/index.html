@@ -46,6 +46,12 @@
         },
       };
       el.address = params.get("address") ?? "";
+      // The host picks the page: a link's profile page by its two channel
+      // addresses, the link wizard by its query, the device page otherwise.
+      if (params.get("sender") && params.get("receiver")) {
+        el.link = { sender: params.get("sender"), receiver: params.get("receiver") };
+      }
+      if (params.has("wizard")) el.linkWizard = params.get("wizard");
       el.locale = params.get("locale") ?? "en";
       el.dark = params.get("dark") === "1";
       el.addEventListener("loom-navigate", (e) => window.__navigations.push(e.detail.route));

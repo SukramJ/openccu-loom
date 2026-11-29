@@ -185,6 +185,7 @@ var editorCoveredRoutes = []string{
 	"POST /devices/{addr}/central-links",
 	"POST /devices/{addr}/channels/{no}/paramsets/{key}/determine",
 	"POST /devices/{addr}/channels/{no}/schedule/active-profile",
+	"POST /devices/{addr}/links",
 	"POST /devices/{addr}/links/test",
 	"POST /devices/{addr}/paramsets/{key}/apply-to",
 	"POST /devices/{addr}/schedule/active-profile",

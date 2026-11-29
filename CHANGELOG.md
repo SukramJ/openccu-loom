@@ -6,6 +6,20 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **The editor component ships the link profile page and the link wizard.**
+  `<loom-device-editor>` showed the device page only, so opening a link's
+  profile or adding a link from the links tab ended at the host, which in
+  Home Assistant could only send the user to the openccu-loom UI. The
+  element now takes two more properties the host sets the same way as
+  `address`: `link` (`{sender, receiver}`) shows that link's profile page,
+  `linkWizard` (the query of `#/links/new`) the link wizard. Moves between
+  the pages are still reported as `loom-navigate`, so the host's own address
+  carries the page; the way back to the overview of all links leads to the
+  device's links tab. The editor's route list gains
+  `POST /devices/{addr}/links`, the call that creates a link (#1192).
+
 ### Fixed
 
 - **A cover that reads its position from the group channel now follows it.**

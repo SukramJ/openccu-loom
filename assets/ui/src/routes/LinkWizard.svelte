@@ -12,6 +12,7 @@
   // function come from the device list — the partner list itself does not
   // carry them.
   import { api, friendlyError } from "$lib/api/client";
+  import { host } from "$lib/host/host";
   import type { ChannelSummary, DeviceDetail, DeviceSummary, LinkableChannel } from "$lib/api/types";
   import Breadcrumb from "$lib/components/ui/Breadcrumb.svelte";
   import Button from "$lib/components/ui/Button.svelte";
@@ -227,7 +228,7 @@
       // applies it only on its next wakeup.
       const wakeupShown = await notifyWakeupPending([s.address, r.address]);
       if (!wakeupShown) toastStore.success(t("links.created"));
-      location.hash = edit ? linkHref(s.address, r.address) : backHref;
+      host().navigate(edit ? linkHref(s.address, r.address) : backHref);
     } catch (err) {
       toastStore.error(t("links.wizard.create_failed"), friendlyError(err, t));
     } finally {
@@ -482,7 +483,7 @@
     {/if}
 
     <div class="mt-6 flex flex-wrap items-center gap-2">
-      <Button variant="outline" onclick={() => (location.hash = backHref)}>{t("common.cancel")}</Button>
+      <Button variant="outline" onclick={() => host().navigate(backHref)}>{t("common.cancel")}</Button>
       {#if step > 1 && !(step === 2 && (anchorSender || anchorReceiver))}
         <Button variant="outline" onclick={back}>{t("links.add.back")}</Button>
       {/if}

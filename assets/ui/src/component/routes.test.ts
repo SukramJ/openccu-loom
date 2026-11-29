@@ -45,7 +45,6 @@ describe("routeAllowed", () => {
       ["POST", "/devices/A/replace"],
       ["POST", "/devices/A/config/restore"],
       ["POST", "/devices/A/reload"],
-      ["POST", "/devices/A/links"],
       ["GET", "/audit"],
       ["GET", "/backups"],
     ]) {

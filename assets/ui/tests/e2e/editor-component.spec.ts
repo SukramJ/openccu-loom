@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './helpers/fixtures';
 import { fixture, mockAllApis } from './helpers/mock-api';
 import { DEVICE_ADDRESS, EDIT_TOKEN, applyDeviceMocks } from './helpers/thermostat-device';
+import { DEVICE as LINK_DEVICE, RECEIVER, SENDER, mockDeviceLinkEditor } from './helpers/link-device';
 
 // The device editor runs in two hosts: the SPA's device route and the web
 // component an embedding page (Home Assistant) mounts (ADR 0088, ADR 0089).
@@ -231,5 +232,115 @@ test.describe('Device editor web component — embedding contract', () => {
     await expect(offsetLabel(page)).toBeVisible();
     const lightColor = await offsetLabel(page).evaluate((n) => getComputedStyle(n).color);
     expect(darkColor).not.toBe(lightColor);
+  });
+});
+
+// The link profile page and the link wizard ship in the component as well.
+// The host picks them through the element's `link` and `linkWizard`
+// properties, so its own address can carry the page; every move the pages
+// make is reported to the host.
+test.describe('Link pages in the web component', () => {
+  const HOST = 'http://localhost:5173/app/tests/e2e/component-host/index.html';
+  const LINK_PAGE = `${HOST}?address=${LINK_DEVICE}&sender=${encodeURIComponent(SENDER)}&receiver=${encodeURIComponent(RECEIVER)}`;
+  const calls = (page: Page) =>
+    page.evaluate(() => (window as unknown as { __transportCalls: string[] }).__transportCalls);
+  const navigations = (page: Page) =>
+    page.evaluate(() => (window as unknown as { __navigations: string[] }).__navigations);
+
+  test.beforeEach(async ({ page }) => {
+    await mockAllApis(page);
+  });
+
+  test('the link page writes its LINK paramset through the transport', async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    await mockDeviceLinkEditor(page, 0);
+    await page.goto(LINK_PAGE);
+
+    await expect(page.getByRole('heading', { name: 'Stairwell light' })).toBeVisible();
+    const input = page
+      .locator('[aria-labelledby="link-receiver-heading"] input[type="number"]')
+      .first();
+    await input.fill('75');
+    await page.getByRole('button', { name: 'Apply', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Review this write' })
+      .getByRole('button', { name: 'Write', exact: true })
+      .click();
+    await expect(page.getByText('Link saved.')).toBeVisible();
+
+    // The write left through the host's transport, inside the route list.
+    expect(await calls(page)).toContain(
+      `PUT /devices/${encodeURIComponent(RECEIVER)}/link-ps/${encodeURIComponent(SENDER)}`,
+    );
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("the link page's way back to the overview leads to the device's links", async ({ page }) => {
+    await mockDeviceLinkEditor(page, 0);
+    await page.goto(LINK_PAGE);
+    const before = page.url();
+    await page.getByRole('link', { name: 'Direct links', exact: true }).click();
+    await expect.poll(() => navigations(page)).toEqual([`#/devices/${LINK_DEVICE}?tab=links`]);
+    expect(page.url()).toBe(before);
+  });
+
+  test('the wizard creates a link through the transport and hands the new page to the host', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    await page.route('**/api/v1/devices/KEY', (route) =>
+      route.fulfill({
+        json: {
+          address: 'KEY',
+          name: 'Key',
+          model: 'HmIP-WRC2',
+          interface_id: 'HmIP-RF',
+          channels: [
+            {
+              address: 'KEY:1',
+              number: 1,
+              name: 'Key up',
+              type: 'KEY_TRANSCEIVER',
+              type_label: 'Key',
+              link_source_roles: ['KEYMATIC'],
+            },
+          ],
+        },
+      }),
+    );
+    await page.route('**/api/v1/devices/KEY/channels/1/linkable-channels*', (route) =>
+      route.fulfill({
+        json: [
+          {
+            address: 'LAMP:4',
+            channel_type_label: 'Switch actuator',
+            channel_name: 'Kitchen light',
+            device_address: 'LAMP',
+            device_name: 'Lamp',
+            device_model: 'HmIP-BSM',
+          },
+        ],
+      }),
+    );
+    let created: unknown = null;
+    await page.route('**/api/v1/devices/KEY/links', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      created = route.request().postDataJSON();
+      await route.fulfill({ status: 201, body: '' });
+    });
+
+    await page.goto(`${HOST}?address=KEY&wizard=${encodeURIComponent('device=KEY')}`);
+    const before = page.url();
+    await page.getByRole('button', { name: 'Select', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Select', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Create and edit', exact: true }).click();
+
+    await expect.poll(() => navigations(page)).toEqual(['#/links/KEY%3A1/LAMP%3A4']);
+    expect(created).toMatchObject({ sender_address: 'KEY:1', receiver_address: 'LAMP:4' });
+    expect(await calls(page)).toContain('POST /devices/KEY/links');
+    expect(page.url()).toBe(before);
+    expect(pageErrors).toEqual([]);
   });
 });

@@ -15,7 +15,7 @@
     { "method": "POST", "prefix": "/devices/*/central-links" },
     { "method": "POST", "prefix": "/devices/*/channels/*/paramsets" },
     { "method": "POST", "prefix": "/devices/*/channels/*/schedule/active-profile" },
-    { "method": "POST", "prefix": "/devices/*/links/test" },
+    { "method": "POST", "prefix": "/devices/*/links" },
     { "method": "POST", "prefix": "/devices/*/paramsets" },
     { "method": "POST", "prefix": "/devices/*/schedule/active-profile" },
     { "method": "POST", "prefix": "/functions" },
