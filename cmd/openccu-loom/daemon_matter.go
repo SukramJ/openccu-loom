@@ -32,7 +32,6 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/health"
 	"github.com/SukramJ/openccu-loom/internal/i18n"
-	"github.com/SukramJ/openccu-loom/internal/model/custom/climate"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/north/matteradapter"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/ws"
@@ -195,19 +194,14 @@ const matterSetupPasscodeMax = 99999998
 
 // matterSurfacePolicies are the surface policies the node and every device
 // are composed under. go-fabric serves the matter.js baseline and refuses
-// an ahead-of-matter.js feature whose register row is not enabled; the
-// week programs are the one such feature loom offers, enabled with
-// north.matter.thermostat_schedules. The climate source requests MSCH
-// itself under the same flag, so the policy is the second gate, not the
-// only one. The level and the controller profile are the operator's.
+// an ahead-of-matter.js feature whose register row is not enabled; loom
+// offers no such feature, so no extension is named. The week programs
+// (MatterScheduleConfiguration) are part of the baseline and gated by
+// north.matter.thermostat_schedules in the climate source alone. The level
+// and the controller profile are the operator's.
 func matterSurfacePolicies(mc config.NorthMatter) surface.Policies {
-	var extensions []string
-	if mc.ThermostatSchedules {
-		extensions = append(extensions, climate.MatterScheduleExtension)
-	}
 	p := surface.Policies{
-		Extensions: surface.NewExtensions(extensions...),
-		Level:      surface.Level(mc.SpecLevel),
+		Level: surface.Level(mc.SpecLevel),
 	}
 	if mc.ControllerProfile != "" {
 		p.Profiles = []string{mc.ControllerProfile}

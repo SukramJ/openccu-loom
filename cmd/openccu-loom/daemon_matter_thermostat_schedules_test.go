@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"slices"
 	"sync"
 	"testing"
 
@@ -207,10 +206,10 @@ func TestMatterThermostatSchedulesFollowTheConfigFlags(t *testing.T) {
 			if msch != tc.schedules {
 				t.Errorf("FeatureMap 0x%X: MSCH = %v, want %v", toUint32(fm), msch, tc.schedules)
 			}
-			// The node page's Surface row reads the enabled extensions from
-			// the node's report, so the flag has to reach it as well.
-			if got := slices.Contains(bundle.Node().Surface().Extensions, climate.MatterScheduleExtension); got != tc.schedules {
-				t.Errorf("node surface extensions = %v, %s enabled = %v, want %v", bundle.Node().Surface().Extensions, climate.MatterScheduleExtension, got, tc.schedules)
+			// MSCH is baseline: no flag enables an extension, so the node
+			// page's Surface row names none.
+			if ext := bundle.Node().Surface().Extensions; len(ext) != 0 {
+				t.Errorf("node surface extensions = %v, want none", ext)
 			}
 			for _, a := range []struct {
 				attr uint32

@@ -13187,7 +13187,7 @@ export interface components {
                 level_origin: string;
                 /** @description The selected controller profiles, sorted. */
                 profiles: string[];
-                /** @description The enabled ahead-of-matter.js register IDs, sorted. */
+                /** @description The enabled ahead-of-matter.js register IDs without the retired ones, sorted. */
                 extensions: string[];
                 /** @description The report reads the assembled topology (after the first assembly). */
                 assembled: boolean;
@@ -13651,7 +13651,7 @@ export interface components {
             /** @description Every decision of the policy chain, in its order. */
             decisions: components["schemas"]["SurfaceDecision"][];
             effective: components["schemas"]["SurfaceEffective"];
-            /** @description The enabled ahead-of-matter.js register IDs, sorted. */
+            /** @description The enabled ahead-of-matter.js register IDs without the retired ones, sorted. */
             extensions: string[];
             /** @description The specification level the surface is composed at. */
             level: string;

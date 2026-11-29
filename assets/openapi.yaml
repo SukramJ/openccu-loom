@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 19.2.0
+  version: 19.2.1
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -16787,7 +16787,7 @@ components:
             level: { type: string, description: "The specification level the surface is composed at (go-fabric surface.Report.Level), e.g. \"1.6.1\"." }
             level_origin: { type: string, description: "\"explicit\", \"profile <name>[, <name>…]\" or \"pin\" (surface.Report.LevelOrigin)." }
             profiles: { type: array, items: { type: string }, description: "The selected controller profiles, sorted." }
-            extensions: { type: array, items: { type: string }, description: "The enabled ahead-of-matter.js register IDs, sorted." }
+            extensions: { type: array, items: { type: string }, description: "The enabled ahead-of-matter.js register IDs without the retired ones, sorted." }
             assembled: { type: boolean, description: "The report reads the assembled topology (after the first assembly)." }
             withheld_count: { type: integer, description: "Elements the level policy withheld an endpoint for." }
             warning_count: { type: integer, description: "Warn decisions: elements a policy keeps and flags (surface.Warn)." }
@@ -17299,7 +17299,7 @@ components:
           description: Every decision of the policy chain, in its order.
           items: { $ref: "#/components/schemas/SurfaceDecision" }
         effective: { $ref: "#/components/schemas/SurfaceEffective" }
-        extensions: { type: array, items: { type: string }, description: 'The enabled ahead-of-matter.js register IDs, sorted.' }
+        extensions: { type: array, items: { type: string }, description: 'The enabled ahead-of-matter.js register IDs without the retired ones, sorted.' }
         level: { type: string, description: 'The specification level the surface is composed at.' }
         level_origin: { type: string, description: '"explicit", "profile <name>[, <name>…]" or "pin".' }
         policies: { type: string, description: 'The digest of the policies, 64 hex digits.' }
