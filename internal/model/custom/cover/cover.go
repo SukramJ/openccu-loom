@@ -299,12 +299,21 @@ func (c *Cover) Category() hmenum.DataPointCategory {
 	return c.Float.Category()
 }
 
-// SubDataPointKeys returns the wire identifier of the LEVEL slot.
+// SubDataPointKeys returns the wire identifiers of the slots the cover's
+// state is read from: its own LEVEL and, while the cover follows the group
+// channel, the group LEVEL. The event bridge re-renders the cover on an event
+// of any of them; a group LEVEL left out leaves the cover on the position it
+// had when its own channel last reported, because a write lands on the
+// cover's channel before the device reports the group channel.
 func (c *Cover) SubDataPointKeys() []hmtypes.DataPointKey {
 	if c.Float == nil {
 		return nil
 	}
-	return []hmtypes.DataPointKey{c.DataPointKey()}
+	keys := []hmtypes.DataPointKey{c.DataPointKey()}
+	if c.useGroupChannelForState && c.groupLevel != nil {
+		keys = append(keys, c.groupLevel.DataPointKey())
+	}
+	return keys
 }
 
 // Position returns the current domain-level position (1 = fully open)

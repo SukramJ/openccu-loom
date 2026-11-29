@@ -17,6 +17,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/internal/parameter"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
 // BlindKind discriminates between HM (LEVEL_COMBINED) and HmIP
@@ -171,6 +172,23 @@ func NewBlind(cfg BlindConfig) *Blind {
 // NamePostfix overrides [Cover.NamePostfix] when needed. Plain blinds
 // inherit the empty postfix; subtypes can override.
 func (b *Blind) NamePostfix() string { return "" }
+
+// SubDataPointKeys extends [Cover.SubDataPointKeys] with the tilt slots the
+// blind's state is read from: its own LEVEL_2 and, while the blind follows
+// the group channel, the group LEVEL_2.
+func (b *Blind) SubDataPointKeys() []hmtypes.DataPointKey {
+	if b.Cover == nil {
+		return nil
+	}
+	keys := b.Cover.SubDataPointKeys()
+	if b.level2 != nil {
+		keys = append(keys, b.level2.DataPointKey())
+	}
+	if b.useGroupChannelForState && b.groupLevel2 != nil {
+		keys = append(keys, b.groupLevel2.DataPointKey())
+	}
+	return keys
+}
 
 // TiltPosition returns the current slat-tilt position (0..1) and whether it
 // has been observed. Mirrors [Cover.observedLevel]: when the cover is
