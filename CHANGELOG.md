@@ -6,6 +6,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.110.0] - 2026-11-29
+
 ### Changed
 
 - **go-fabric 0.30.0** (was 0.28.0) **and go-fabric-ui 0.16.1** (was 0.16.0,

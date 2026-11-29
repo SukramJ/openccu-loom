@@ -4,6 +4,13 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.110.0
+
+- **Version follows OpenCCU-Loom 0.110.0**: no events are missed after the
+  daemon restarts, RF dimmers with virtual channels show each channel's own
+  level, and the Matter bridge runs on go-fabric 0.30; see the OpenCCU-Loom
+  changelog. The proxy itself is unchanged.
+
 # 0.109.1
 
 - **Version follows OpenCCU-Loom 0.109.1**, whose device editor inside
