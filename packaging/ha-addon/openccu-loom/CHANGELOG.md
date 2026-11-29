@@ -1,5 +1,20 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.110.0
+
+- **No events are missed after the daemon restarts.** A client that
+  reconnected after a restart could be handed events of the new run as if
+  nothing had happened in between and skip its reload; every connection
+  now names the daemon's run, and a client from an earlier run reloads.
+  The Config UI does this already; the Home Assistant integration follows
+  with its next client update.
+- **RF dimmers with virtual channels** (HM-LC-Dim1PWM-CV and the other
+  models of that kind) show each channel's own level, and a turn-on on a
+  second channel is no longer dropped while the first one is on.
+- **Matter:** the bridge runs on go-fabric 0.30. The thermostat week
+  programs (`north.matter.thermostat_schedules`) no longer need a surface
+  extension, so the node page lists none for them.
+
 ## 0.109.1
 
 - **The device editor inside Home Assistant's Homematic panel follows
