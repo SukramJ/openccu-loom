@@ -1146,7 +1146,7 @@ func redactBrokerURL(rawURL string) string {
 		return "<unparsable broker_url>"
 	}
 	if u.User == nil {
-		if i := strings.LastIndex(rawURL, "@"); i >= 0 && (strings.Contains(u.Opaque, "@") || strings.Contains(u.Host, "@")) {
+		if i := strings.LastIndex(rawURL, "@"); i >= 0 && strings.Contains(u.Opaque, "@") {
 			return "***@" + rawURL[i+1:]
 		}
 		return rawURL

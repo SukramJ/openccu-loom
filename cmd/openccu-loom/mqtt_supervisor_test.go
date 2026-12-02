@@ -1043,8 +1043,10 @@ func TestSupervisor_RefusedBrokerURLLogsOncePerURL(t *testing.T) {
 
 // TestSupervisor_RefusedBrokerURLLogsAgainAfterADisableOrAnAcceptedConfig:
 // the once-per-URL memory of a refusal is cleared by a configuration that is
-// not refused — a disabled one included — so a later refusal of the same URL
-// is logged again rather than swallowed.
+// not refused, so a later refusal of the same URL is logged again rather
+// than swallowed. The disabled case is the one that needs the refusal check
+// to run before the enabled check in Start and Swap; the accepted case held
+// before that and stays as a regression guard.
 func TestSupervisor_RefusedBrokerURLLogsAgainAfterADisableOrAnAcceptedConfig(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
