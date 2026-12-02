@@ -35,6 +35,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Home Assistant merged their devices, and the discovery publisher now
   refuses the second CCU's documents. A configuration that loaded before
   can fail to load now — it only worked by accident; rename one central.
+- **A `north.mqtt.broker_url` with a user name or password in it is
+  refused when the configuration is loaded or saved**
+  (`mqtt://user:secret@broker:1883`); set `username` and `password`
+  instead. The MQTT client refuses such a URL at connect, so the bridge
+  never came up.
 - **MQTT `maintenance/set/restart` has two guards now.** The shared
   instance publisher refuses a restart within 30 s after the daemon
   started and runs the daemon's restart path at most once until the MQTT

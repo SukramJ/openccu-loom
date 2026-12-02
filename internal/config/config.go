@@ -3012,6 +3012,14 @@ func validateMQTT(m *NorthMQTT) error {
 	if u.Hostname() == "" {
 		return errors.New("config: mqtt.broker_url: host must not be empty")
 	}
+	// The MQTT client refuses a URL with user information at connect, so
+	// such a bridge never comes up; refusing it here names the fix on save
+	// instead. The URL is not echoed: it
+	// carries the password.
+	if u.User != nil {
+		return errors.New("config: mqtt.broker_url: must not carry a user name or password " +
+			"(user:password@host); set mqtt.username and mqtt.password instead")
+	}
 	if err := validateMQTTTLS(m, u); err != nil {
 		return err
 	}

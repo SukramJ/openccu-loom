@@ -301,6 +301,27 @@ north:
 	}
 }
 
+// TestMQTTBrokerURLWithUserInfoRejected: the MQTT client refuses a broker
+// URL with user information at connect, so the config refuses it first,
+// with the fields to use instead and without echoing the password.
+func TestMQTTBrokerURLWithUserInfoRejected(t *testing.T) {
+	for _, url := range []string{"mqtt://loom:hunter2@broker.example:1883", "tcp://loom@broker.example:1883"} {
+		buf := []byte(minimalCentralYAML + `
+north:
+  mqtt:
+    enabled: true
+    broker_url: ` + url + `
+`)
+		_, err := Parse(buf)
+		if err == nil {
+			t.Fatalf("%s accepted; the MQTT client refuses it at connect", url)
+		}
+		if !strings.Contains(err.Error(), "mqtt.username") || strings.Contains(err.Error(), "hunter2") {
+			t.Fatalf("error must name the credential fields and not echo the password: %v", err)
+		}
+	}
+}
+
 // TestMQTTPayloadFormatKeyIsOrphaned pins the removal of the dead
 // north.mqtt.payload_format knob: no production code ever read it (only the
 // validator round-tripped it), so the field is gone from NorthMQTT and the
