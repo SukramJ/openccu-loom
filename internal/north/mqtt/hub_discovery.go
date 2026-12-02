@@ -5,6 +5,7 @@ package mqtt
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -70,6 +71,11 @@ type DiscoveryItem struct {
 	// the document that removes it describes the central's device and not
 	// the physical one.
 	HubFrame []byte
+	// Central names the central a linked entity's device belongs to, so the
+	// device document it is published in keeps the central's label on its
+	// counters and log lines. Empty for a hub-card entity, whose counters
+	// stay unlabeled as before.
+	Central string
 }
 
 // placeLinked fills the device-document placement of a hub entity linked to
@@ -78,6 +84,7 @@ func placeLinked(item DiscoveryItem, centralName, deviceAddress, kind string, un
 	if !item.OK || deviceAddress == "" {
 		return item
 	}
+	item.Central = centralName
 	item.DeviceNodeID = naming.PathData{Address: deviceAddress}.DiscoveryNodeID(centralName)
 	item.DeviceObjectID = kind + "_" + item.ObjectID
 	if unlinked.OK {
@@ -1373,20 +1380,28 @@ func (d *DefaultDiscoveryBuilder) BuildHubUpdateDiscovery(centralName string) Di
 // collision, a contained component) is otherwise invisible. The error names
 // topics and identifiers, never a payload or a credential.
 func (b *Bridge) PublishHubDiscovery(ctx context.Context, item DiscoveryItem) error {
-	err := b.publishHubDiscovery(ctx, item)
+	published, err := b.publishHubDiscovery(ctx, item)
 	if err != nil && b.logger != nil {
-		b.logger.Warn("mqtt.hub_discovery.publish_failed",
-			slog.String("component", item.Component),
-			slog.String("node", item.NodeID),
-			slog.String("object", item.ObjectID),
+		// A publish cut short by a shutdown is not a refused document.
+		level := slog.LevelWarn
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			level = slog.LevelDebug
+		}
+		b.logger.Log(ctx, level, "mqtt.hub_discovery.publish_failed",
+			slog.String("component", published.Component),
+			slog.String("node", published.NodeID),
+			slog.String("object", published.ObjectID),
 			slog.String("err", err.Error()))
 	}
 	return err
 }
 
-func (b *Bridge) publishHubDiscovery(ctx context.Context, item DiscoveryItem) error {
+// publishHubDiscovery publishes item and returns it as it was published:
+// a linked entity's node and object are its device document's (see
+// [Bridge.placeHubItem]).
+func (b *Bridge) publishHubDiscovery(ctx context.Context, item DiscoveryItem) (DiscoveryItem, error) {
 	if !item.OK || !b.cfg.HADiscoveryEnabled {
-		return nil
+		return item, nil
 	}
 	// A daemon-level plane ([daemonLevelNodeIDs]) has to declare itself
 	// before the orphan sweep may touch its namespace, exactly as the alarm
@@ -1410,17 +1425,17 @@ func (b *Bridge) publishHubDiscovery(ctx context.Context, item DiscoveryItem) er
 			legacy.Payload = item.HubFrame
 		}
 		if err := b.retractLegacyObject(ctx, legacy); err != nil {
-			return err
+			return item, err
 		}
 	}
 	if b.bundles != nil {
 		placed, err := b.placeHubItem(ctx, item)
 		if err != nil {
-			return err
+			return placed, err
 		}
 		item = placed
 	}
-	return b.publishDiscovery(ctx, "", item.Component, item.NodeID, item.ObjectID, item.Payload)
+	return item, b.publishDiscovery(ctx, item.Central, item.Component, item.NodeID, item.ObjectID, item.Payload)
 }
 
 // placeHubItem puts a hub entity in the device document it belongs to when
@@ -1451,7 +1466,7 @@ func (b *Bridge) placeHubItem(ctx context.Context, item DiscoveryItem) (Discover
 	}
 	if had && prev != target {
 		b.bundles.Remove(prev.node, prev.object)
-		if err := b.publishDeviceBundle(ctx, "", prev.node, b.bundles); err != nil {
+		if err := b.publishDeviceBundle(ctx, item.Central, prev.node, b.bundles); err != nil {
 			return item, fmt.Errorf("remove %s from %s: %w", prev.object, prev.node, err)
 		}
 		b.mu.Lock()
@@ -1469,7 +1484,7 @@ func (b *Bridge) placeHubItem(ctx context.Context, item DiscoveryItem) (Discover
 		if !b.bundles.TombstoneWithFrame(hub, item.ObjectID, item.Component, item.HubFrame) {
 			b.bundles.Remove(hub, item.ObjectID)
 		}
-		if err := b.publishDeviceBundle(ctx, "", hub, b.bundles); err != nil {
+		if err := b.publishDeviceBundle(ctx, item.Central, hub, b.bundles); err != nil {
 			return item, fmt.Errorf("move %s out of %s: %w", item.ObjectID, hub, err)
 		}
 		b.mu.Lock()

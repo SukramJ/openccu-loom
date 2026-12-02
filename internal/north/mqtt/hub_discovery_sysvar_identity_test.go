@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SukramJ/openccu-loom/internal/model/naming"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -416,5 +417,30 @@ func TestALinkedHubEntityMovesBetweenTheHubAndItsDeviceDocument(t *testing.T) {
 		if live(devDoc, linked.DeviceObjectID) != onDevice {
 			t.Errorf("step %d: live in the device document = %v, want %v", step, !onDevice, onDevice)
 		}
+	}
+}
+
+// TestALinkedHubEntityKeepsTheCentralLabelOnItsDeviceDocument: a linked hub
+// entity published into its device's document labels that document with the
+// device's central, as the device's own entities do, so its counters and
+// log lines keep the central.
+//
+// Falsifiability: route it with an empty central and the document's central
+// is overwritten with "".
+func TestALinkedHubEntityKeepsTheCentralLabelOnItsDeviceDocument(t *testing.T) {
+	t.Parallel()
+	b, _ := newTestBridge(t, func(c *BridgeConfig) { c.HADiscoveryBundles = true })
+	disco := b.DefaultBuilder()
+	disco.SetHubInfoFor("ccu-01", HubInfo{Name: "ccu-01", Serial: "3014F711A0001234"})
+	item := disco.BuildSysvarDiscovery("ccu-01", HubSysvarSpec{Name: "Heizung", Vid: 4711, ValueType: hmenum.HubValueTypeFloat, DeviceAddress: "0001ABCD"})
+	if err := b.PublishHubDiscovery(context.Background(), item); err != nil {
+		t.Fatal(err)
+	}
+	node := naming.ScopedDiscoveryNodeID(b.topics.Base, item.DeviceNodeID)
+	b.mu.Lock()
+	got := b.bundleCentral[node]
+	b.mu.Unlock()
+	if got != "ccu-01" {
+		t.Errorf("the device document %s is labelled %q, want ccu-01", node, got)
 	}
 }
