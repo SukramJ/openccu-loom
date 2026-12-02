@@ -1587,7 +1587,7 @@ const EN: Catalog = {
   "config.help.north.mqtt.protocol_version":
     'MQTT wire dialect: "5" (default) or "3.1.1" for brokers without MQTT 5.0 support. No silent downgrade — a v5 connect against a v3-only broker fails with a named error.',
   "config.help.north.mqtt.birth_topic":
-    "The topic Home Assistant announces itself on, as set in its MQTT integration's options (birth message). On \"online\" there the daemon republishes every discovery config. Empty means Home Assistant's default, homeassistant/status. A topic name without + or #.",
+    "The topic Home Assistant announces itself on, as set in its MQTT integration's options (birth message). On \"online\" there the daemon republishes every discovery config. Empty means Home Assistant's default, homeassistant/status. A topic name without + or #, without leading or trailing spaces, and outside this daemon's own topic base.",
   "config.help.north.mqtt.tls_ca_file":
     "Absolute path of a PEM CA bundle the broker certificate is verified against instead of the system roots — for a broker whose certificate a private CA issued. Requires a tls://, ssl:// or mqtts:// broker URL; a missing or unusable file is refused on save.",
   "config.help.north.mqtt.tls_insecure_skip_verify":
@@ -5824,7 +5824,7 @@ const DE: Catalog = {
   "config.help.north.mqtt.protocol_version":
     'MQTT-Dialekt: "5" (Standard) oder "3.1.1" für Broker ohne MQTT-5.0-Unterstützung. Kein stilles Downgrade — ein v5-Connect gegen einen v3-Broker schlägt mit benanntem Fehler fehl.',
   "config.help.north.mqtt.birth_topic":
-    "Das Topic, auf dem sich Home Assistant meldet, wie in den Optionen seiner MQTT-Integration eingestellt (Birth-Nachricht). Bei \"online\" dort veröffentlicht der Daemon alle Discovery-Konfigurationen erneut. Leer bedeutet den Standard von Home Assistant, homeassistant/status. Ein Topic-Name ohne + oder #.",
+    "Das Topic, auf dem sich Home Assistant meldet, wie in den Optionen seiner MQTT-Integration eingestellt (Birth-Nachricht). Bei \"online\" dort veröffentlicht der Daemon alle Discovery-Konfigurationen erneut. Leer bedeutet den Standard von Home Assistant, homeassistant/status. Ein Topic-Name ohne + oder #, ohne Leerzeichen am Anfang oder Ende und außerhalb der eigenen Topic-Basis dieses Daemons.",
   "config.help.north.mqtt.tls_ca_file":
     "Absoluter Pfad eines PEM-CA-Bundles, gegen das das Broker-Zertifikat statt gegen die System-Zertifikate geprüft wird — für einen Broker mit Zertifikat einer privaten CA. Erfordert eine tls://-, ssl://- oder mqtts://-Broker-URL; eine fehlende oder unbrauchbare Datei wird beim Speichern abgelehnt.",
   "config.help.north.mqtt.tls_insecure_skip_verify":

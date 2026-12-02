@@ -353,7 +353,8 @@ north:
     # Topic Home Assistant announces itself on (the birth message in the
     # options of its MQTT integration). On "online" there the daemon
     # republishes every discovery config. Empty = Home Assistant's default.
-    # A topic name, no + or #.  [default: "homeassistant/status"]
+    # A topic name: no + or #, no leading or trailing spaces, not inside
+    # topic_base.  [default: "homeassistant/status"]
     # birth_topic: "homeassistant/status"
 
     # Sub-devices: puts each channel group of a device with several, and a

@@ -367,15 +367,24 @@ func TestMQTTBirthTopic(t *testing.T) {
 	if got := (NorthMQTT{BirthTopic: "ha-main/status"}).EffectiveBirthTopic(); got != "ha-main/status" {
 		t.Errorf("configured birth topic = %q, want ha-main/status", got)
 	}
-	for _, ok := range []string{"", "ha-main/status", "homeassistant/status"} {
-		if err := validateMQTTBirthTopic(ok); err != nil {
+	for _, ok := range []string{"", "ha-main/status", "homeassistant/status", "openccu-loom-ha/status"} {
+		if err := validateMQTTBirthTopic(ok, "openccu-loom"); err != nil {
 			t.Errorf("birth topic %q refused: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"ha/+/status", "ha/#", "ha/\x00", string([]byte{0xff})} {
-		if err := validateMQTTBirthTopic(bad); err == nil {
+	for _, bad := range []string{
+		"ha/+/status", "ha/#", "ha/\x00", string([]byte{0xff}),
+		// Whitespace is part of a topic; trimming it would subscribe another one.
+		" homeassistant/status", "homeassistant/status ",
+		// The daemon's own tree, where it publishes its own retained online.
+		"openccu-loom/status", "openccu-loom", "openccu-loom/connected",
+	} {
+		if err := validateMQTTBirthTopic(bad, "openccu-loom"); err == nil {
 			t.Errorf("birth topic %q accepted", bad)
 		}
+	}
+	if got := (NorthMQTT{BirthTopic: " ha/status"}).EffectiveBirthTopic(); got != " ha/status" {
+		t.Errorf("the effective birth topic was trimmed to %q", got)
 	}
 	buf := []byte(minimalCentralYAML + `
 north:

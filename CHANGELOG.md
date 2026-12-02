@@ -17,8 +17,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   itself on, for an installation that changed the birth message in the
   options of Home Assistant's MQTT integration. The daemon republishes its
   discovery configs when Home Assistant reports `online` there. Empty keeps
-  Home Assistant's default, `homeassistant/status`; a topic with `+` or `#`
-  is refused.
+  Home Assistant's default, `homeassistant/status`; a topic with `+` or `#`,
+  with leading or trailing spaces, or inside the daemon's own `topic_base`
+  tree is refused.
 
 ### Changed
 

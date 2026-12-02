@@ -325,7 +325,10 @@ config again, so entities come back even when Home Assistant did not
 re-read the retained configs. Leave it empty unless you changed the birth
 message in the options of Home Assistant's MQTT integration; empty means
 Home Assistant's default, `homeassistant/status`, which does not follow a
-changed discovery prefix. It is a topic name, so `+` and `#` are refused.
+changed discovery prefix. It is a topic name, so `+` and `#` are refused,
+and so are leading or trailing spaces (they are part of an MQTT topic) and
+a topic inside the daemon's own `topic_base` tree, where the daemon
+publishes its own retained `online`.
 The broker's ACL must let the daemon subscribe to it.
 
 The two topic planes are not independent. `raw_enabled` publishes the
