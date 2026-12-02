@@ -49,10 +49,11 @@ type DiscoveryItem struct {
 	ObjectID  string
 	Payload   []byte
 	OK        bool
-	// LegacyObjectID is the object id an earlier build published this
-	// entity under, when it differs from ObjectID. [Bridge.PublishHubDiscovery]
-	// retracts it before the first publish under ObjectID; see
-	// [Bridge.retractLegacyObject].
+	// LegacyObjectID is an object id whose config an earlier build may have
+	// left holding this entity's place: the id it was published under when
+	// that differs from ObjectID, or ObjectID itself when another entity
+	// was published there too. [Bridge.PublishHubDiscovery] clears it once
+	// per bridge before the first publish; see [Bridge.retractLegacyObject].
 	LegacyObjectID string
 }
 
@@ -1337,8 +1338,8 @@ func (b *Bridge) PublishHubDiscovery(ctx context.Context, item DiscoveryItem) er
 	// NodeID already, and the one daemon-level caller (the add-on
 	// self-update entity) has none at all — so a publish_errors
 	// increment from here goes unlabeled rather than guessing.
-	if item.LegacyObjectID != "" && item.LegacyObjectID != item.ObjectID && len(item.Payload) > 0 {
-		if err := b.retractLegacyObject(ctx, item.Component, item.NodeID, item.LegacyObjectID); err != nil {
+	if item.LegacyObjectID != "" && len(item.Payload) > 0 {
+		if err := b.retractLegacyObject(ctx, item); err != nil {
 			return err
 		}
 	}
@@ -1369,15 +1370,34 @@ func (b *Bridge) PublishHubDiscovery(ctx context.Context, item DiscoveryItem) er
 // (discovery.py:652-694) — both as tasks it schedules, the removal first.
 //
 // The old id can belong to a live entity of its own: a sysvar named `x`,
-// `X` or `x!` slugs to `x` under the new rule too and publishes there. Its
-// config must not be cleared. The hub publisher drops the legacy id from an
-// item when the central's model holds such an owner
-// ([Bridge.LegacyObjectContested]); this function also skips a topic this
-// bridge has itself published a live config on (in a device document,
-// [discoveryBundleStore.Tombstone] skips a live key), which covers an owner
-// that reached the bridge before the model listed it.
-func (b *Bridge) retractLegacyObject(ctx context.Context, component, nodeID, objectID string) error {
+// `X` or `x!` slugs to `x` under the new rule too and publishes there. When
+// an earlier build published both on `x`, Home Assistant's entity there may
+// hold the moved sysvar's unique_id, and a config update never changes an
+// entity's unique_id (homeassistant/components/mqtt/entity.py:1840 sets it
+// once, :2029-2047 updates the rest): the owner's config would keep the
+// wrong entity alive, the moved sysvar's new config would be refused as its
+// duplicate, and the moved sysvar's history would take the owner's values.
+// The daemon cannot see which unique_id that entity holds without reading
+// the retained config, so in that contested case the hub publisher marks
+// the owner's item too (its LegacyObjectID is its own ObjectID), and
+// whichever of the two is published first clears `x` once per bridge: one
+// removal and re-add of the owner's entity per start, restored by Home
+// Assistant under its own unique_id. In a device document the owner's
+// clearing goes out as a document of its own, before the document that
+// carries the owner again, because one document cannot both remove and add
+// a key.
+//
+// An uncontested owner is never cleared: the hub publisher sets no legacy
+// id on it, and this function skips a topic this bridge has already
+// published a live config on (in a device document,
+// [discoveryBundleStore.Tombstone] skips a live key) — an owner published
+// before the model listed the moved sysvar.
+func (b *Bridge) retractLegacyObject(ctx context.Context, item DiscoveryItem) error {
+	component, nodeID, objectID := item.Component, item.NodeID, item.LegacyObjectID
 	key := component + "\x00" + nodeID + "\x00" + objectID
+	if b.bundles != nil {
+		key = "\x00\x00" + nodeID + "\x00" + objectID
+	}
 	b.mu.Lock()
 	done := b.legacyRetracted[key]
 	b.mu.Unlock()
@@ -1388,7 +1408,14 @@ func (b *Bridge) retractLegacyObject(ctx context.Context, component, nodeID, obj
 		return nil
 	}
 	if b.bundles != nil {
-		b.bundles.Tombstone(naming.ScopedDiscoveryNodeID(b.topics.Base, nodeID), objectID, component)
+		scoped := naming.ScopedDiscoveryNodeID(b.topics.Base, nodeID)
+		if objectID != item.ObjectID {
+			b.bundles.Tombstone(scoped, objectID, component)
+		} else if b.bundles.TombstoneWithFrame(scoped, objectID, component, item.Payload) {
+			if err := b.publishDeviceBundle(ctx, "", scoped, b.bundles); err != nil {
+				return fmt.Errorf("retract the legacy key %s of %s: %w", objectID, scoped, err)
+			}
+		}
 	} else if err := b.pub.Retract(ctx, b.topics.DiscoveryConfig(component, nodeID, objectID)); err != nil {
 		b.incPublishErrors("")
 		return fmt.Errorf("retract the legacy config %s/%s/%s: %w", component, nodeID, objectID, err)
@@ -1406,7 +1433,9 @@ func (b *Bridge) retractLegacyObject(ctx context.Context, component, nodeID, obj
 // legitimately holds the object id item would retract as its legacy one: the
 // same node and key, and — in the per-entity form, where the topic carries
 // the platform — the same platform. A device document has one key space for
-// every platform, so there any owner of the key contests it.
+// every platform, so there any owner of the key contests it. The hub
+// publisher then marks the owner's item for the one clearing of the key;
+// see [Bridge.retractLegacyObject].
 func (b *Bridge) LegacyObjectContested(item, owner DiscoveryItem) bool {
 	if item.LegacyObjectID == "" || !owner.OK || len(owner.Payload) == 0 {
 		return false

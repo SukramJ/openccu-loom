@@ -279,3 +279,38 @@ func TestLegacyObjectContestedFollowsTheKeySpace(t *testing.T) {
 		}
 	}
 }
+
+// TestTheBridgeNeverClearsAKeyItHasPublishedLive pins the bridge's own guard,
+// apart from the hub publisher's marks: a moved sysvar's legacy `x` is not
+// cleared once this bridge has published a live config on it — an owner
+// published before the model listed the moved sysvar. In the per-entity form
+// that is the runtime's declared set, in a device document the live key.
+//
+// Falsifiability: drop the declared-topic check from retractLegacyObject and
+// the per-entity case retracts the owner; drop the live-key check from
+// Tombstone and the document removes it.
+func TestTheBridgeNeverClearsAKeyItHasPublishedLive(t *testing.T) {
+	t.Parallel()
+	for _, bundles := range []bool{false, true} {
+		b, pub := newTestBridge(t, func(c *BridgeConfig) { c.HADiscoveryBundles = bundles })
+		ctx := context.Background()
+		owner := legacySysvarItem(t, b, "x", 4710)
+		moved := legacySysvarItem(t, b, "Температура", 4711)
+		if owner.ObjectID != "x" || owner.LegacyObjectID != "" || moved.LegacyObjectID != "x" {
+			t.Fatalf("fixture: owner %q/%q, moved legacy %q", owner.ObjectID, owner.LegacyObjectID, moved.LegacyObjectID)
+		}
+		for _, item := range []DiscoveryItem{owner, moved} {
+			if err := b.PublishHubDiscovery(ctx, item); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, rec := range pub.publications() {
+			if !bundles && strings.HasSuffix(rec.topic, "/x/config") && rec.payload == "" {
+				t.Errorf("per-entity: the live owner's config %s was retracted", rec.topic)
+			}
+			if bundles && strings.Contains(rec.payload, `"x":{"platform":"sensor"}`) {
+				t.Errorf("document: the live key x was removed: %s", rec.payload)
+			}
+		}
+	}
+}

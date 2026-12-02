@@ -1194,27 +1194,41 @@ func (p *HubMQTTPublisher) republishHubEntityDiscovery(
 	}
 }
 
-// sysvarDiscoveryItem builds sv's discovery item for a publish and drops its
-// legacy object id when another sysvar of the central legitimately owns it.
+// sysvarDiscoveryItem builds sv's discovery item for a publish and marks the
+// owner of a contested legacy key.
 //
 // The legacy id is the shared `x` earlier builds slugged every name without
-// a Latin letter or digit to. A sysvar named `x`, `X` or `x!` slugs to `x`
-// under the new rule as well and publishes there, so retracting `x` for a
-// moved sysvar would delete that live entity — and, the publish order being
-// stable, on every boot. The check reads the whole model at publish time
-// rather than the order the sysvars arrive in; the bridge adds its own check
-// for an owner it has already published ([mqtt.Bridge.LegacyObjectContested]).
+// a Latin letter or digit to; a moved sysvar's item carries it. A sysvar
+// named `x`, `X` or `x!` slugs to `x` under the new rule as well and
+// publishes there. Alone it is left untouched. Beside a moved sysvar whose
+// old config shared its key, Home Assistant's entity on `x` may hold the
+// moved sysvar's unique_id, so the owner's item is marked as well (its
+// LegacyObjectID is its own ObjectID) and the bridge clears `x` once,
+// before whichever of the two it publishes first
+// ([mqtt.Bridge.retractLegacyObject], [mqtt.Bridge.LegacyObjectContested]).
+// The check reads the whole model at publish time, so it does not depend on
+// the order the sysvars arrive in.
 func sysvarDiscoveryItem(centralName string, sv *hub.Sysvar, hubModel *hub.Hub, disco *mqtt.DefaultDiscoveryBuilder, b *mqtt.Bridge) mqtt.DiscoveryItem {
 	item := disco.BuildSysvarDiscovery(centralName, sysvarSpecFor(sv))
-	if item.LegacyObjectID == "" || hubModel == nil {
+	if item.LegacyObjectID != "" || hubModel == nil || !item.OK {
 		return item
 	}
 	for _, other := range hubModel.Sysvars() {
-		if other == nil || other == sv || naming.DiscoverySlugID(other.LegacyName()) != item.LegacyObjectID {
+		if other == nil || other == sv {
 			continue
 		}
-		if b.LegacyObjectContested(item, disco.BuildSysvarDiscovery(centralName, sysvarSpecFor(other))) {
-			item.LegacyObjectID = ""
+		// Cheap filter before a build: a moved sysvar's old id is its plain
+		// slug, and its new one differs from it.
+		name := other.LegacyName()
+		if naming.DiscoverySlug(name) != item.ObjectID || naming.DiscoverySlugID(name) == item.ObjectID {
+			continue
+		}
+		moved := disco.BuildSysvarDiscovery(centralName, sysvarSpecFor(other))
+		if moved.LegacyObjectID == "" {
+			continue
+		}
+		if b.LegacyObjectContested(moved, item) {
+			item.LegacyObjectID = item.ObjectID
 			return item
 		}
 	}

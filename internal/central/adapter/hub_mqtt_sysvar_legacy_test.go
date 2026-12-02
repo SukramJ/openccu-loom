@@ -57,46 +57,65 @@ func emptyRetainedOn(msgs []mqtt.Publication, topic string) int {
 	return n
 }
 
-// TestTheLegacyXRetractionSparesASysvarThatOwnsX pins that the move of a
-// sysvar without Latin letters off the shared `x` object id never deletes a
-// sysvar that legitimately publishes on `x` — one named `x`, `X!` or `温 x` —
-// whichever of the two the model lists first.
+// TestTheContestedLegacyXIsClearedOnceBeforeEitherPublish pins the
+// per-entity form of a central that has both a sysvar owning `x` (named `x`,
+// `X!` or `温 x`) and one that moved off `x`. Home Assistant's entity on
+// `x` may hold either's unique_id, so `x` is cleared exactly once, before
+// the owner's config and before the moved sysvar's new config go out,
+// whichever the model lists first. An owner alone is never cleared; a moved
+// sysvar alone clears `x` once.
 //
-// Falsifiability: a central with the non-Latin sysvar alone retracts `x`
-// once; drop the owner check from sysvarDiscoveryItem and the two-sysvar
-// cases retract it too, deleting the live `x` entity on every boot.
-func TestTheLegacyXRetractionSparesASysvarThatOwnsX(t *testing.T) {
+// The model lists sysvars by name: an ASCII owner sorts before the Cyrillic
+// name, `温 x` after it, so both orders are covered.
+//
+// Falsifiability: without the owner's mark (sysvarDiscoveryItem), the
+// owner-first cases publish the owner on `x` and the bridge then skips the
+// moved sysvar's clearing — no retraction at all, and the entity Home
+// Assistant holds on `x` keeps whichever unique_id it had.
+func TestTheContestedLegacyXIsClearedOnceBeforeEitherPublish(t *testing.T) {
 	t.Parallel()
-	// The model lists sysvars by name, so the order is set by the names: an
-	// ASCII owner sorts before the Cyrillic name, and `温 x` (which slugs to
-	// `x` as well) after it.
-	for name, order := range map[string][]string{
-		"owner first":    {"x", "Температура"},
-		"moved first":    {"Температура", "温 x"},
-		"owner spelt X!": {"X!", "Температура"},
+	for name, tc := range map[string]struct {
+		order []string
+		want  int
+	}{
+		"owner first":    {[]string{"x", "Температура"}, 1},
+		"moved first":    {[]string{"Температура", "温 x"}, 1},
+		"owner spelt X!": {[]string{"X!", "Температура"}, 1},
+		"owner alone":    {[]string{"x"}, 0},
+		"moved alone":    {[]string{"Температура"}, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			msgs := publishSysvars(t, false, order...)
-			if n := emptyRetainedOn(msgs, legacySysvarTopic); n != 0 {
-				t.Errorf("%s retracted %d time(s) although a live sysvar owns it", legacySysvarTopic, n)
+			msgs := publishSysvars(t, false, tc.order...)
+			if n := emptyRetainedOn(msgs, legacySysvarTopic); n != tc.want {
+				t.Fatalf("%s cleared %d time(s), want %d", legacySysvarTopic, n, tc.want)
+			}
+			if tc.want == 0 {
+				return
+			}
+			cleared := false
+			for _, m := range msgs {
+				if m.Topic == legacySysvarTopic && len(m.Payload) == 0 {
+					cleared = true
+					continue
+				}
+				if len(m.Payload) > 0 && strings.Contains(m.Topic, "/ccu-01_sysvars/x") && !cleared {
+					t.Fatalf("%s was published before %s was cleared", m.Topic, legacySysvarTopic)
+				}
 			}
 		})
 	}
-	t.Run("no owner", func(t *testing.T) {
-		t.Parallel()
-		if n := emptyRetainedOn(publishSysvars(t, false, "Температура"), legacySysvarTopic); n != 1 {
-			t.Errorf("%s retracted %d time(s), want once for the moved sysvar", legacySysvarTopic, n)
-		}
-	})
 }
 
-// TestTheLegacyXTombstoneSparesASysvarThatOwnsX is the device-document form:
-// the document never carries a removal entry for `x` while a sysvar owns
-// the key, in either order; with no owner it does.
-func TestTheLegacyXTombstoneSparesASysvarThatOwnsX(t *testing.T) {
+// TestTheContestedLegacyXIsRemovedByADocumentOfItsOwn is the device-document
+// form: in the contested case some document removes the key `x` before any
+// document carries `x` or the moved key live, in either order; an owner
+// alone is never removed.
+func TestTheContestedLegacyXIsRemovedByADocumentOfItsOwn(t *testing.T) {
 	t.Parallel()
-	tombstoned := func(msgs []mqtt.Publication) bool {
+	type docState struct{ removesX, liveX, liveMoved bool }
+	read := func(msgs []mqtt.Publication) []docState {
+		var out []docState
 		for _, m := range msgs {
 			if !strings.HasPrefix(m.Topic, "homeassistant/device/") || len(m.Payload) == 0 {
 				continue
@@ -107,27 +126,45 @@ func TestTheLegacyXTombstoneSparesASysvarThatOwnsX(t *testing.T) {
 			if err := json.Unmarshal(m.Payload, &doc); err != nil {
 				continue
 			}
-			if x, ok := doc.Components["x"]; ok && len(x) == 1 {
-				return true
+			var st docState
+			for k, c := range doc.Components {
+				switch {
+				case k == "x" && len(c) == 1:
+					st.removesX = true
+				case k == "x":
+					st.liveX = true
+				case strings.HasPrefix(k, "x_"):
+					st.liveMoved = true
+				}
 			}
+			out = append(out, st)
 		}
-		return false
+		return out
 	}
-	for name, order := range map[string][]string{
-		"owner first": {"x", "Температура"},
-		"moved first": {"Температура", "温 x"},
+	for name, tc := range map[string]struct {
+		order   []string
+		removal bool
+	}{
+		"owner first": {[]string{"x", "Температура"}, true},
+		"moved first": {[]string{"Температура", "温 x"}, true},
+		"owner alone": {[]string{"x"}, false},
+		"moved alone": {[]string{"Температура"}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if tombstoned(publishSysvars(t, true, order...)) {
-				t.Error("a document removed the key x although a live sysvar owns it")
+			docs := read(publishSysvars(t, true, tc.order...))
+			removed := false
+			for _, d := range docs {
+				if d.removesX {
+					removed = true
+				}
+				if (d.liveX || d.liveMoved) && !removed && tc.removal {
+					t.Fatalf("a document carried x or the moved key live before any document removed x: %+v", docs)
+				}
+			}
+			if removed != tc.removal {
+				t.Errorf("x removed = %v, want %v (%+v)", removed, tc.removal, docs)
 			}
 		})
 	}
-	t.Run("no owner", func(t *testing.T) {
-		t.Parallel()
-		if !tombstoned(publishSysvars(t, true, "Температура")) {
-			t.Error("no document removed the legacy key x for the moved sysvar")
-		}
-	})
 }
