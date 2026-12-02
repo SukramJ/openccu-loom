@@ -290,6 +290,11 @@ func validateSetup(req *setupRequest) string {
 		if req.MQTT.BrokerURL == "" {
 			return "mqtt.broker_url must not be empty"
 		}
+		// The wizard saves the MQTT section as the settings page does, so
+		// the save-only rule applies here too.
+		if err := (config.NorthMQTT{Enabled: true, BrokerURL: req.MQTT.BrokerURL}).ValidateForSave(); err != nil {
+			return err.Error()
+		}
 	}
 	return ""
 }

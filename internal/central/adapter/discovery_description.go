@@ -234,7 +234,8 @@ func (w *discoveryWalk) add(channelNo int, kind, key string, d mqtt.DiscoveryDes
 			Verdict: projection.VerdictWithheld, Reason: string(v.Reason),
 		})
 	}
-	for _, c := range d.Companions {
+	for i := range d.Companions {
+		c := &d.Companions[i]
 		w.announced(channelNo, DiscoveryKindCompanion, c.Component+"/"+c.ObjectID, c.Component, c.NodeID, c.ObjectID)
 	}
 }

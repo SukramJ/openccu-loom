@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -43,7 +44,19 @@ func (r *maintenanceRecorder) gotLevels() []slog.Level {
 // buildMaintenancePlane builds the command plane the way the daemon does —
 // through makeMQTTSubscriberBuilder — over a bridge whose maintenance hooks
 // record their effect.
+//
+// The bridge's process start lies an hour back, past the restart latch, as
+// on a daemon that has been running; [buildMaintenancePlaneStartedAt] sets
+// it.
 func buildMaintenancePlane(t *testing.T, supervised bool) (*mqtt.NoopClient, *maintenanceRecorder) {
+	t.Helper()
+	return buildMaintenancePlaneStartedAt(t, supervised, time.Now().Add(-time.Hour), nil)
+}
+
+// buildMaintenancePlaneStartedAt is [buildMaintenancePlane] for a daemon
+// that started at started, logging the bridge's diagnostics to logger (nil:
+// the bridge's default).
+func buildMaintenancePlaneStartedAt(t *testing.T, supervised bool, started time.Time, logger *slog.Logger) (*mqtt.NoopClient, *maintenanceRecorder) {
 	t.Helper()
 	ctx := context.Background()
 	reg := central.NewRegistry()
@@ -51,6 +64,8 @@ func buildMaintenancePlane(t *testing.T, supervised bool) (*mqtt.NoopClient, *ma
 	noop := mqtt.NewNoopClient()
 	bridge := mqtt.NewBridge(mqtt.BridgeConfig{
 		Base: "openccu-loom", CentralName: "ccu-01", RawEnabled: true,
+		StartedAt: started,
+		Logger:    logger,
 		Maintenance: mqtt.MaintenanceConfig{
 			SetLogLevel: rec.setLogLevel,
 			Supervised:  func() bool { return supervised },
@@ -123,6 +138,63 @@ func TestMQTTMaintenanceRestartFollowsTheSupervisorPredicate(t *testing.T) {
 		waitFor(t, func() bool { return rec.restarts.Load() > 0 }, "a supervised restart with an empty payload did nothing")
 	})
 }
+
+// TestMQTTMaintenanceRestartWithinTheLatchAfterTheStartIsRefused pins the
+// shared instance publisher's restart latch through the composition root: a
+// supervised daemon that started moments ago refuses a
+// `maintenance/set/restart`, so a command repeated at every start cannot
+// restart it once per supervisor delay. The daemon's own restart path keeps
+// its claim latch beside it, which the REST restart tests pin; this is the
+// guard in front of it that only the MQTT surface has.
+//
+// The test waits for the instance's refusal line, which names the latch as
+// its reason, so it cannot pass before the command was judged. The plane is
+// supervised, so the refusal is the latch's, not the supervisor predicate's.
+//
+// Falsifiability: a start an hour back, as in the supervised case above, and
+// the shutdown runs and no refusal is logged. The library's latch defaults to
+// 30 s when left at zero and is off only when negative; the daemon leaves it
+// at the default.
+func TestMQTTMaintenanceRestartWithinTheLatchAfterTheStartIsRefused(t *testing.T) {
+	t.Parallel()
+	logs := &refusalRecorder{}
+	noop, rec := buildMaintenancePlaneStartedAt(t, true, time.Now(), slog.New(logs))
+	if !noop.DeliverInbound(maintenanceFilter, "openccu-loom/maintenance/set/restart", nil) {
+		t.Fatal("the daemon does not subscribe to its own maintenance topics")
+	}
+	waitFor(t, logs.latchRefused, "the restart was never refused for the latch after the start")
+	if n := rec.restarts.Load(); n != 0 {
+		t.Fatalf("a restart right after the start ran the shutdown %d time(s); the latch must refuse it", n)
+	}
+}
+
+// refusalRecorder is a slog handler that notes whether the instance
+// publisher refused a restart for its latch after the start.
+type refusalRecorder struct {
+	refused atomic.Bool
+}
+
+func (*refusalRecorder) Enabled(context.Context, slog.Level) bool { return true }
+
+func (r *refusalRecorder) Handle(_ context.Context, rec slog.Record) error {
+	if rec.Message != "publisher.maintenance.restart_refused" {
+		return nil
+	}
+	rec.Attrs(func(a slog.Attr) bool {
+		if a.Key == "reason" && strings.Contains(a.Value.String(), "restart latch") {
+			r.refused.Store(true)
+			return false
+		}
+		return true
+	})
+	return nil
+}
+
+func (r *refusalRecorder) WithAttrs([]slog.Attr) slog.Handler { return r }
+
+func (r *refusalRecorder) WithGroup(string) slog.Handler { return r }
+
+func (r *refusalRecorder) latchRefused() bool { return r.refused.Load() }
 
 // TestMQTTMaintenanceHooksReachTheBridgeConfig pins the other half of the
 // wiring — what [mqttSupervisor.SetMaintenance] hands to buildMQTT — against

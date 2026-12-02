@@ -145,7 +145,7 @@ func (s *discoveryBundleStore) Put(nodeID, objectID, platform string, body []byt
 	// on the node's device — the schedule, with sub-devices off — sits in
 	// the node's document all the same. Kept because it arrived first, that
 	// block would move every entity of the device onto it.
-	if hasDevice && (node.device == nil || hangsOn(node.device, &dev)) {
+	if hasDevice && (node.device == nil || hangsOn(node.device, &dev) || fuller(node.device, &dev)) {
 		node.device = &dev
 	}
 	if node.origin == nil {
@@ -162,6 +162,89 @@ func (s *discoveryBundleStore) Put(nodeID, objectID, platform string, body []byt
 	}
 	delete(node.removed, objectID)
 	return nil
+}
+
+// Tombstone marks objectID deleted under nodeID with the given platform,
+// whether or not this store ever held it: the entry an earlier build
+// published under an object id this one no longer uses. Unlike [Remove] it
+// needs no earlier [Put], because the component to delete was written by
+// another process. A later Put of the same object id revives it.
+func (s *discoveryBundleStore) Tombstone(nodeID, objectID, platform string) {
+	if nodeID == "" || objectID == "" || platform == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	node, ok := s.nodes[nodeID]
+	if !ok {
+		node = &bundleNode{
+			components: map[string]map[string]any{},
+			platforms:  map[string]string{},
+			removed:    map[string]struct{}{},
+			children:   map[string]hadiscovery.ChildDeviceInfo{},
+			childOf:    map[string]string{},
+		}
+		s.nodes[nodeID] = node
+	}
+	if _, live := node.components[objectID]; live {
+		return
+	}
+	node.platforms[objectID] = platform
+	node.removed[objectID] = struct{}{}
+}
+
+// TombstoneWithFrame is [Tombstone] for the key's own live owner, published
+// before the owner is: it takes the document's device and origin from the
+// owner's body when the node has none yet, so the document that removes the
+// key can be rendered, and it marks the key removed only while it is not
+// live. It reports whether it marked it.
+func (s *discoveryBundleStore) TombstoneWithFrame(nodeID, objectID, platform string, body []byte) bool {
+	if nodeID == "" || objectID == "" || platform == "" {
+		return false
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	node, ok := s.nodes[nodeID]
+	if !ok {
+		node = &bundleNode{
+			components: map[string]map[string]any{},
+			platforms:  map[string]string{},
+			removed:    map[string]struct{}{},
+			children:   map[string]hadiscovery.ChildDeviceInfo{},
+			childOf:    map[string]string{},
+		}
+		s.nodes[nodeID] = node
+	}
+	if _, live := node.components[objectID]; live {
+		return false
+	}
+	if node.device == nil {
+		if dev, ok := decodeInto[hadiscovery.DeviceInfo](decoded["device"]); ok {
+			dev.ChildDevice = nil
+			node.device = &dev
+		}
+	}
+	if node.origin == nil {
+		if org, ok := decodeInto[hadiscovery.Origin](decoded["origin"]); ok {
+			node.origin = &org
+		}
+	}
+	node.platforms[objectID] = platform
+	node.removed[objectID] = struct{}{}
+	return true
+}
+
+// fuller reports whether next describes the same device as kept and kept is
+// only its bare identity: a hub entity linked to a physical device carries
+// the device's identifier and the central as via_device, nothing more, and
+// may reach the device's document before the device's own entities do.
+// Their block is the device's description, so it replaces the bare one.
+func fuller(kept, next *hadiscovery.DeviceInfo) bool {
+	return kept.Name == "" && next.Name != "" && slices.Equal(kept.Identifiers, next.Identifiers)
 }
 
 // decodeInto re-reads one decoded sub-object into a typed value. The frame

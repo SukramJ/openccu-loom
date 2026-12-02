@@ -235,7 +235,8 @@ func TestHubSystemTopicsShareTheCentralSegmentOfTheRestOfThePlane(t *testing.T) 
 // builder (none in this test's fixture) would not fail the walk.
 func collectHubDeclaredTopics(t *testing.T, out map[string]bool, items ...DiscoveryItem) {
 	t.Helper()
-	for _, item := range items {
+	for i := range items {
+		item := &items[i]
 		if !item.OK {
 			t.Errorf("hub discovery builder returned OK=false for a valid fixture (component=%q, objectID=%q)",
 				item.Component, item.ObjectID)

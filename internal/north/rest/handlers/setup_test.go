@@ -321,6 +321,26 @@ func TestSetup_MQTTStepEnablesTheBridge(t *testing.T) {
 	}
 }
 
+// TestSetup_RefusesCredentialsInTheBrokerURL: the wizard's MQTT step saves
+// the north.mqtt section, so a broker URL with user:password@ is refused
+// there as on the settings page, naming the fields to use instead.
+func TestSetup_RefusesCredentialsInTheBrokerURL(t *testing.T) {
+	svc := newFullSetupService(t)
+	body := strings.NewReader(`{
+		"admin":  {"username":"admin","password":"password123"},
+		"locale": {"locale":"en","theme":"dark"},
+		"mqtt":   {"broker_url":"tcp://mq:hunter2@broker.local:1883"}
+	}`)
+	w := httptest.NewRecorder()
+	Setup(svc).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/setup", body))
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("got %d body=%s, want 422 like every other invalid setup payload", w.Code, w.Body.String())
+	}
+	if b := w.Body.String(); !strings.Contains(b, "mqtt.username") || strings.Contains(b, "hunter2") {
+		t.Errorf("the refusal must name the credential fields and not echo the password: %s", b)
+	}
+}
+
 // TestSetup_MQTTStepEnablesDiscovery pins that the wizard's MQTT step turns on
 // Home Assistant discovery, not just the bridge connection.
 //

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	hapublisher "sukramj.dev/go-hamqtt/publisher"
 	hagomqtt "sukramj.dev/go-hamqtt/publisher/gomqtt"
@@ -212,6 +213,13 @@ type CDPInvokePayload struct {
 // that one interface stalled behind the retry stack does not stall unrelated
 // devices, low enough to bound the goroutine and CCU-request fan-out one
 // command burst can produce.
+//
+// The backlog is a soft depth: past it the router logs, it does not refuse.
+// The hard bounds are [hapublisher.DefaultCommandMaxQueued] (1 024 commands)
+// and [hapublisher.DefaultCommandMaxQueuedBytes] (4 MiB of topic and payload)
+// per worker, also left at the library's defaults; a command that finds its
+// worker's queue full is refused, logged once per overflow
+// (`publisher.command.overflow`) and counted by the router.
 
 // CommandSubscriber wires the bridge's inbound /set and /invoke topics
 // back into the domain. It owns the typed sinks, the central-name
@@ -277,6 +285,10 @@ type CommandSubscriber struct {
 	// constructor and Start — and [hapublisher.NewCommandRouter] starts no
 	// goroutines, so a subscriber that never reaches Start owns none either.
 	router *hapublisher.CommandRouter
+	// droppedSeen is the part of the router's [hapublisher.CommandRouter.Dropped]
+	// count already added to the collector's DroppedCommands; see
+	// [CommandSubscriber.syncDropped].
+	droppedSeen atomic.Uint64
 	// maintenance serves `<base>/maintenance/set/#` on the same router, so
 	// the maintenance commands share the plane's subscription QoS and its
 	// workers. Nil leaves the maintenance topics unrouted. See
@@ -307,8 +319,11 @@ func NewCommandSubscriber(sub Subscriber, topics *TopicBuilder, sink CommandSink
 }
 
 // Close unsubscribes every command route and blocks until every in-flight or
-// already-queued command has finished running. Safe to call on a
-// zero-value or nil *CommandSubscriber, before Start, and twice.
+// already-queued command has finished running, or until the shared router's
+// stop budget ([hapublisher.DefaultCommandStopDrain], 5 s) has run out: what
+// has not started by then is discarded, logged once
+// (`publisher.command.stop_discarded`) and counted by the router. Safe to
+// call on a zero-value or nil *CommandSubscriber, before Start, and twice.
 //
 // The context is deliberately [context.Background] and not the lifecycle
 // context: Close is a shutdown path, the lifecycle context is cancelled on
@@ -316,10 +331,10 @@ func NewCommandSubscriber(sub Subscriber, topics *TopicBuilder, sink CommandSink
 // before it reaches the broker. The unsubscribes are best-effort either way
 // — the supervisor's teardown disconnects the client right after, which
 // drops every filter — so an error is a debug breadcrumb rather than a
-// failure the caller can act on. The drain is not best-effort, and what it is
+// failure the caller can act on. The drain is bounded, and what it is
 // worth depends on which teardown this is: on a broker SWAP the lifecycle
 // context is still live, so draining is what keeps a queued CCU write from
-// being abandoned. On daemon stop the lifecycle context has already been
+// being abandoned within the budget. On daemon stop the lifecycle context has already been
 // cancelled by the time Close runs, so every drained job is born cancelled
 // and the drain buys an orderly exit rather than a completed write.
 func (c *CommandSubscriber) Close() {
@@ -332,6 +347,52 @@ func (c *CommandSubscriber) Close() {
 	}
 	if err := r.Stop(context.Background()); err != nil {
 		c.logger.Debug("mqtt.command.stop", slog.String("err", err.Error()))
+	}
+	c.syncDropped()
+}
+
+// syncingDropped runs [CommandSubscriber.syncDropped] before h, so the
+// collector catches up with the router's refusals whenever a command runs.
+func (c *CommandSubscriber) syncingDropped(h hapublisher.CommandHandler) hapublisher.CommandHandler {
+	return func(ctx context.Context, cmd hapublisher.Command) {
+		c.syncDropped()
+		h(ctx, cmd)
+	}
+}
+
+// syncDropped adds what the router dropped since the last call to the
+// collector's DroppedCommands.
+//
+// The router counts its refusals itself and offers no hook per refusal, so
+// the counter is brought up to date at the two moments that follow one: the
+// next command a worker runs — an overflow ends with an accepted command —
+// and [CommandSubscriber.Close], after the stop budget and a failed Start
+// have discarded what they discard. The maintenance routes are the
+// exception: the shared instance registers its handlers on the router
+// itself ([hapublisher.Instance.Register] takes the concrete router), so
+// they cannot be wrapped. A refusal on a maintenance topic is counted all
+// the same, because the router's count covers every route; it shows up with
+// the next `set` command or at Close. Each subscriber starts from zero with
+// its own router, and the collector outlives both, so a broker swap neither
+// loses nor repeats a count.
+func (c *CommandSubscriber) syncDropped() {
+	if c.collector == nil {
+		return
+	}
+	r := c.currentRouter()
+	if r == nil {
+		return
+	}
+	now := r.Dropped()
+	for {
+		seen := c.droppedSeen.Load()
+		if now <= seen {
+			return
+		}
+		if c.droppedSeen.CompareAndSwap(seen, now) {
+			c.collector.DroppedCommands.Add(now - seen)
+			return
+		}
 	}
 }
 
@@ -812,7 +873,7 @@ func (c *CommandSubscriber) Start(ctx context.Context) error {
 		},
 	)
 	for _, rt := range c.routeSet(base) {
-		if err := router.Handle(rt.filter, rt.handler); err != nil {
+		if err := router.Handle(rt.filter, c.syncingDropped(rt.handler)); err != nil {
 			return fmt.Errorf("mqtt/command: route %s: %w", rt.filter, err)
 		}
 	}

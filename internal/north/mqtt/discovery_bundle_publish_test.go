@@ -334,10 +334,14 @@ func TestCountersAreLabelledWithTheCentralThatOwnsTheNode(t *testing.T) {
 	b, _ := newTestBridge(t, func(c *BridgeConfig) { c.Collector = col })
 
 	ctx := context.Background()
-	if err := b.publishDeviceBundle(ctx, "ccu-a", "node_a", bundleStoreWith("node_a", "temperature")); err != nil {
+	storeA := newDiscoveryBundleStore()
+	storeA.Put("node_a", "temperature", "sensor", nodeBundleComponent("node_a", "temperature"))
+	storeB := newDiscoveryBundleStore()
+	storeB.Put("node_b", "temperature", "sensor", nodeBundleComponent("node_b", "temperature"))
+	if err := b.publishDeviceBundle(ctx, "ccu-a", "node_a", storeA); err != nil {
 		t.Fatalf("ccu-a: %v", err)
 	}
-	if err := b.publishDeviceBundle(ctx, "ccu-b", "node_b", bundleStoreWith("node_b", "temperature")); err != nil {
+	if err := b.publishDeviceBundle(ctx, "ccu-b", "node_b", storeB); err != nil {
 		t.Fatalf("ccu-b: %v", err)
 	}
 

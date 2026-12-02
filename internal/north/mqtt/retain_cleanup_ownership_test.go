@@ -33,6 +33,9 @@ type brokerClient struct {
 	// onSubscribe runs once, right after a subscription has been served
 	// the retained store — i.e. inside the sweep's snapshot window. It is
 	// how a test publishes "while the window is open" without a sleep.
+	// The sweep subscribes one filter per config topic form; with
+	// holdTopic set the hook waits for the filter that covers it, so the
+	// held publish is fanned out to the sweep's own subscription.
 	onSubscribe func()
 
 	// holdTopic models a PUBLISH the broker has accepted and fanned out
@@ -99,6 +102,12 @@ func (c *brokerClient) Subscribe(_ context.Context, filter string, _ QoS, handle
 	}
 	c.subs[filter] = handler
 	hook := c.onSubscribe
+	if hook != nil && c.holdTopic != "" && !topicMatchesFilter(c.holdTopic, filter) {
+		hook = nil
+	}
+	if hook != nil {
+		c.onSubscribe = nil
+	}
 	c.mu.Unlock()
 	for topic, payload := range replay {
 		handler(&Message{Topic: topic, Payload: payload, Retain: true})
@@ -158,7 +167,7 @@ func sysvarItem(t *testing.T, b *Bridge, centralName, name string) DiscoveryItem
 // open survives that sweep.
 //
 // The bridge records a topic as declared only once Publish returns, but the
-// broker has already delivered it to the sweep's own `homeassistant/#`
+// broker has already delivered it to the sweep's own config-topic
 // subscription by then. Judging the delivery against `declared` alone made
 // the sweep retract entities it had announced seconds earlier — and because
 // the hub pass runs once per boot, nothing re-announced them for the life of

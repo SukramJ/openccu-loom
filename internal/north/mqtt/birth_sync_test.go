@@ -145,13 +145,16 @@ func TestBirthOnlineReplaysOffTheReadLoop(t *testing.T) {
 	}
 }
 
-// TestBirthSyncCloseDrainsCleanly pins that Close blocks until the
-// in-flight replay finishes — no queued or running job is abandoned — and
-// that the worker behind it actually exits.
-func TestBirthSyncCloseDrainsCleanly(t *testing.T) {
+// TestBirthSyncCloseCancelsAnInFlightReplay pins the teardown contract of
+// the shared runtime: Close cancels a replay that is still running and
+// returns once the worker has, instead of waiting out a replay whose only
+// effect on a daemon that is going down is to delay the shutdown. The
+// replay's publish sees its context end; nothing has to release the broker.
+func TestBirthSyncCloseCancelsAnInFlightReplay(t *testing.T) {
 	t.Parallel()
 	broker := newBirthBroker(1)
 	_, bs := newBirthFixture(t, broker)
+	t.Cleanup(func() { close(broker.release) })
 
 	broker.blocking.Store(true)
 	broker.deliver(t, HABirthTopic, "online")
@@ -170,15 +173,8 @@ func TestBirthSyncCloseDrainsCleanly(t *testing.T) {
 
 	select {
 	case <-closeDone:
-		t.Fatal("Close returned while a replay was still in flight; it must drain, not abandon, running work")
-	case <-time.After(100 * time.Millisecond):
-	}
-
-	close(broker.release)
-	select {
-	case <-closeDone:
 	case <-time.After(2 * time.Second):
-		t.Fatal("Close never returned after the blocked Publish was released — the worker leaked")
+		t.Fatal("Close waited for a replay blocked in Publish; it must cancel it")
 	}
 
 	// Close is idempotent: a shutdown path reached from two places is the
@@ -251,5 +247,45 @@ func TestBirthBurstCollapsesOntoOnePendingReplay(t *testing.T) {
 	}
 	if replays < 2 {
 		t.Fatalf("%d writes of the declared config; the burst produced no replay at all", replays)
+	}
+}
+
+// TestBirthSyncListensOnTheConfiguredBirthTopic pins north.mqtt.birth_topic
+// at the bridge: an operator who changed Home Assistant's birth topic in its
+// MQTT integration's options gets the replay on that topic, and the default
+// topic is no longer watched.
+//
+// Falsifiability: drop BirthTopic from the runtime's configuration and the
+// watch sits on homeassistant/status, so nothing is subscribed to the
+// configured topic.
+func TestBirthSyncListensOnTheConfiguredBirthTopic(t *testing.T) {
+	t.Parallel()
+	const custom = "ha-main/status"
+	broker := newBirthBroker(1)
+	bridge := NewBridge(BridgeConfig{Base: "gh", HADiscoveryEnabled: true, BirthTopic: custom}, broker).WithSubscriber(broker)
+	seedDeclared(t, bridge, "homeassistant/switch/gh/obj1/config", []byte(`{"x":1}`))
+	bs := NewBirthSync(broker, bridge, nil)
+	if err := bs.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	t.Cleanup(bs.Close)
+	if got := bridge.BirthTopic(); got != custom {
+		t.Fatalf("bridge birth topic = %q, want %q", got, custom)
+	}
+
+	broker.mu.Lock()
+	_, onDefault := broker.handlers[HABirthTopic]
+	broker.mu.Unlock()
+	if onDefault {
+		t.Errorf("%s is still watched although the birth topic is %s", HABirthTopic, custom)
+	}
+	before := len(broker.publications())
+	broker.deliver(t, custom, "online")
+	deadline := time.Now().Add(2 * time.Second)
+	for len(broker.publications()) == before {
+		if time.Now().After(deadline) {
+			t.Fatal("an online on the configured birth topic replayed nothing")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }

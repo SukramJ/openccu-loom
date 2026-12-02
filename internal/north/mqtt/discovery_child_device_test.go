@@ -292,18 +292,37 @@ func TestBundleDeviceIsThePhysicalDeviceWhicheverEntityComesFirst(t *testing.T) 
 	entity := func(ctx context.Context, b *Bridge) error {
 		return b.PublishCombinedDiscovery(ctx, "ccu-01", childDeviceCombinedEvent(false))
 	}
-	orders := map[string][]func(context.Context, *Bridge) error{
-		"schedule first": {schedule, entity},
-		"entity first":   {entity, schedule},
+	// retractions is how many empty retained messages the node's document
+	// topic may see: the document is cleared only when it moves from the
+	// schedule's device to the physical one, never for a document that
+	// stays on its device, so a republish does not churn the entities in
+	// Home Assistant.
+	orders := map[string]struct {
+		steps       []func(context.Context, *Bridge) error
+		retractions int
+	}{
+		"schedule first":  {[]func(context.Context, *Bridge) error{schedule, entity}, 1},
+		"entity first":    {[]func(context.Context, *Bridge) error{entity, schedule}, 0},
+		"entity repeated": {[]func(context.Context, *Bridge) error{entity, schedule, entity, schedule}, 0},
 	}
-	for name, steps := range orders {
+	const documentTopic = "homeassistant/device/ccu-01_0003cafe/config"
+	for name, order := range orders {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			b, pub := newTestBridge(t, func(c *BridgeConfig) { c.HADiscoveryBundles = true })
-			for _, step := range steps {
+			for _, step := range order.steps {
 				if err := step(context.Background(), b); err != nil {
 					t.Fatalf("publish: %v", err)
 				}
+			}
+			cleared := 0
+			for _, rec := range pub.publications() {
+				if rec.topic == documentTopic && rec.retain && rec.payload == "" {
+					cleared++
+				}
+			}
+			if cleared != order.retractions {
+				t.Errorf("%d empty retained messages on %s, want %d", cleared, documentTopic, order.retractions)
 			}
 			doc := lastBundleDocument(t, b, pub)
 			if ids := doc.identifiers(t); !reflect.DeepEqual(ids, []string{physical}) {

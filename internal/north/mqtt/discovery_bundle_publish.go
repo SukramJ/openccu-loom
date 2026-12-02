@@ -8,9 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	hadiscovery "sukramj.dev/go-hamqtt/discovery"
+	hapublisher "sukramj.dev/go-hamqtt/publisher"
+
+	"github.com/SukramJ/openccu-loom/internal/model/naming"
 )
 
 // publishDeviceBundle puts one node's whole discovery document on the broker,
@@ -54,9 +58,31 @@ func (b *Bridge) publishDeviceBundle(ctx context.Context, centralName, nodeID st
 	if !ok {
 		return nil
 	}
+	// The hub card is split over one document per hub node, each with the
+	// central's device block; Home Assistant merges them into one device,
+	// which is the intent, so they share it explicitly. No other document
+	// does: a physical device has exactly one.
+	bundle.SharedDevice = isHubNode(bundle.NodeID) && isCentralDevice(bundle.Device)
 	b.rememberBundleCentral(bundle.NodeID, centralName)
-	published, err := b.pub.PublishBundle(ctx, bundle)
+	retracted, err := b.retractMovedBundle(ctx, centralName, bundle)
 	if err != nil {
+		return fmt.Errorf("publish bundle %s: %w", nodeID, err)
+	}
+	published, err := b.pub.PublishBundle(ctx, bundle)
+	if err == nil {
+		b.rememberBundleDevice(bundle)
+	}
+	if err != nil {
+		if retracted {
+			// The old document is gone and the new one did not land, so the
+			// node has no entities in Home Assistant until its next change or
+			// the next birth replay publishes it again.
+			b.logger.Warn("mqtt.bundle.moved_publish_failed",
+				slog.String("central", centralName),
+				slog.String("node", bundle.NodeID),
+				slog.String("err", err.Error()),
+				slog.String("effect", "the device's entities are absent from Home Assistant until the document is published again"))
+		}
 		b.incPublishErrors(centralName)
 		if errors.Is(err, hadiscovery.ErrUnpublishable) {
 			// Nothing reached the broker, so this is the only place the
@@ -71,6 +97,100 @@ func (b *Bridge) publishDeviceBundle(ctx context.Context, centralName, nodeID st
 	b.countInvalidComponents(centralName, bundle)
 	b.incDiscoverySent(centralName)
 	return nil
+}
+
+// retractMovedBundle clears a node's document before one for another device
+// replaces it.
+//
+// A document has room for one device, and which one depends on the entities
+// the store holds: with sub-devices off, a schedule entity's block describes
+// a device of its own, and the physical device takes the document over once
+// one of its own entities arrives. Outside a batch the two arrive as two
+// publishes, so the node's topic first carries the schedule's device and then
+// the physical one. The publisher runtime refuses the second document while
+// the first is still its own — Home Assistant would otherwise keep the first
+// device beside the second, silently — and expects the move to go through a
+// retraction. Retracting first lets the entities come back on the device the
+// store now names; their unique ids are unchanged, so Home Assistant restores
+// their registry entries: removing an entity keeps it in the registry's
+// deleted_entities, keyed on (domain, platform, unique_id), and creating one
+// with the same key takes its name, area, labels, options and, when it is
+// still free, its entity_id back
+// (homeassistant/helpers/entity_registry.py:1685-1710 and :1827-1845 at core
+// 2026.11.3).
+//
+// It reports whether it retracted, so a failed publish after it can say
+// that the node is now absent from Home Assistant.
+func (b *Bridge) retractMovedBundle(ctx context.Context, centralName string, bundle *hadiscovery.Bundle) (bool, error) {
+	b.mu.Lock()
+	prev, ok := b.bundleDevice[bundle.NodeID]
+	b.mu.Unlock()
+	if !ok || sharesIdentifier(prev, bundle.Device.Identifiers) {
+		return false, nil
+	}
+	if err := b.pub.Retract(ctx, hapublisher.BundleConfigTopic(naming.DiscoveryTopicPrefix, bundle.NodeID)); err != nil {
+		b.incPublishErrors(centralName)
+		return false, fmt.Errorf("retract the document of device %v: %w", prev, err)
+	}
+	b.mu.Lock()
+	delete(b.bundleDevice, bundle.NodeID)
+	b.mu.Unlock()
+	return true, nil
+}
+
+// isCentralDevice reports whether a document's device block is a central's
+// hub card: its one identifier is a [centralDeviceIdentifier] and it has no
+// connection. The prefix alone could match a physical device of a central
+// named `central`, whose scoped identifier starts the same way, which is
+// why the caller also asks [isHubNode].
+func isCentralDevice(dev hadiscovery.DeviceInfo) bool {
+	return len(dev.Identifiers) == 1 && len(dev.Connections) == 0 &&
+		strings.HasPrefix(dev.Identifiers[0], centralDeviceIdentifierPrefix)
+}
+
+// hubNodeKinds are the hub nodes [hubNodeID] names, each one document of
+// the central's hub card.
+var hubNodeKinds = []string{"central", "connectivity", "messages", "programs", "system", "sysvars"}
+
+// isHubNode reports whether a (scoped) node id is one of a central's hub
+// nodes. A device node id ends in the device's address, which none of the
+// kinds spells.
+func isHubNode(nodeID string) bool {
+	for _, kind := range hubNodeKinds {
+		if strings.HasSuffix(nodeID, "_"+kind) {
+			return true
+		}
+	}
+	return false
+}
+
+// rememberBundleDevice records the device identifiers of the document just
+// handed to the runtime, for [Bridge.retractMovedBundle].
+func (b *Bridge) rememberBundleDevice(bundle *hadiscovery.Bundle) {
+	if len(bundle.Device.Identifiers) == 0 {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.bundleDevice == nil {
+		b.bundleDevice = map[string][]string{}
+	}
+	b.bundleDevice[bundle.NodeID] = append([]string(nil), bundle.Device.Identifiers...)
+}
+
+// sharesIdentifier reports whether two identifier lists name one device, as
+// Home Assistant's device registry decides it: any identifier in common.
+// With no identifier on either side there is nothing to compare.
+func sharesIdentifier(a, b []string) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return true
+	}
+	for _, id := range a {
+		if slices.Contains(b, id) {
+			return true
+		}
+	}
+	return false
 }
 
 // countInvalidComponents raises mqtt_discovery_invalid once per component

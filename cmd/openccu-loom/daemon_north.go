@@ -553,7 +553,7 @@ func northTCPConfig(cfg *config.Config, logger *slog.Logger) (mqtt.TCPConfig, er
 func mqttTLSConfig(m config.NorthMQTT, logger *slog.Logger) (*tls.Config, error) {
 	u, err := url.Parse(m.BrokerURL)
 	if err != nil {
-		return nil, fmt.Errorf("mqtt: broker_url: %w", err)
+		return nil, config.BrokerURLParseError(m.BrokerURL, err)
 	}
 	if !config.MQTTTLSScheme(u.Scheme) {
 		return nil, nil
@@ -914,6 +914,7 @@ func buildMQTT(cfg *config.Config, logger *slog.Logger, collector *metrics.MqttC
 		RawEnabled:           cfg.North.MQTT.RawEnabled,
 		HADiscoveryEnabled:   cfg.North.MQTT.DiscoveryEnabled,
 		HADiscoveryBundles:   cfg.North.MQTT.DiscoveryBundles,
+		BirthTopic:           cfg.North.MQTT.EffectiveBirthTopic(),
 		// Off unless the operator asked for it: see BridgeConfig's field
 		// doc for what it deletes when a default-base sibling is present.
 		RetractUnscopedDiscovery: cfg.North.MQTT.DiscoveryRetractUnscoped,

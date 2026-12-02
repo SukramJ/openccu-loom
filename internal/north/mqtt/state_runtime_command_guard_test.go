@@ -17,9 +17,9 @@ import (
 
 // TestCommandFiltersMatchTheRoutesReallyRegistered is the anti-drift pin on
 // [commandFilters], which is now load-bearing at runtime: it arms
-// [hapublisher.StateConfig.CommandFilters] and
-// [hapublisher.AvailabilityConfig.CommandFilters], and a filter missing from
-// it is a hole in the guard rather than a cosmetic difference.
+// [hapublisher.StateConfig.CommandFilters] of the state and the availability
+// publishers, and a filter missing from it is a hole in the guard rather
+// than a cosmetic difference.
 //
 // The comparison is against a real [CommandSubscriber.Start] against a
 // recording subscriber, so the two cannot agree by both being copies of the
@@ -28,9 +28,8 @@ import (
 // It compares the two as SETS rather than as sequences, which is what this
 // guard was always about: every runtime reader of [commandFilters] asks
 // whether some topic is matched by one of them — [anyFilterMatches] here,
-// [hapublisher.StateConfig.CommandFilters] and
-// [hapublisher.AvailabilityConfig.CommandFilters] in the publishers — and a
-// membership test cannot observe order. The orders genuinely differ since
+// [hapublisher.StateConfig.CommandFilters] in the state and the
+// availability publishers — and a membership test cannot observe order. The orders genuinely differ since
 // go-hamqtt v0.30.0: [commandFilters] reports [CommandSubscriber.routes] as
 // declared, while Start subscribes most specific first. Requiring the
 // sequences to be equal would make this test fail on a library-side sort

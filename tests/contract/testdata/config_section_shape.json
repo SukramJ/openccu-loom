@@ -65,6 +65,7 @@
   "north.measurements.kind": "string,omitempty",
   "north.measurements.org": "string,omitempty",
   "north.measurements.token_env": "string,omitempty",
+  "north.mqtt.birth_topic": "string,omitempty",
   "north.mqtt.broker_url": "string",
   "north.mqtt.client_id": "string",
   "north.mqtt.discovery_bundles": "bool",

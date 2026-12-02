@@ -30,6 +30,25 @@ func bundleComponent(name string) []byte {
 	})
 }
 
+// nodeBundleComponent is bundleComponent for a fixture that publishes
+// several nodes: each node is its own device, with its own identifier and
+// unique ids, as the daemon renders two devices. The publisher refuses a
+// second document that claims a device identifier or a (platform,
+// unique_id) pair another published document already holds, because
+// Home Assistant would merge the two devices or drop the second entity.
+func nodeBundleComponent(nodeID, name string) []byte {
+	return marshalComponent(hadiscovery.Component{
+		Name:       name,
+		UniqueID:   "openccu-loom_" + nodeID + "_" + name,
+		StateTopic: "loom/ccu/" + nodeID + "/1/values/" + name,
+		Device: &hadiscovery.DeviceInfo{
+			Identifiers: []string{"openccu-loom_" + nodeID},
+			Name:        "Thermostat " + nodeID,
+		},
+		Origin: &hadiscovery.Origin{Name: "openccu-loom"},
+	})
+}
+
 func marshalComponent(c hadiscovery.Component) []byte {
 	raw, err := json.Marshal(c)
 	if err != nil {
@@ -453,5 +472,52 @@ func TestBundleChildAssignmentFollowsTheComponent(t *testing.T) {
 	want := map[string]map[string]any{"state_2": {"platform": "sensor"}}
 	if !reflect.DeepEqual(doc.Children[0].Components, want) {
 		t.Errorf("child components = %v, want %v", doc.Children[0].Components, want)
+	}
+}
+
+// TestABareDeviceFrameGivesWayToTheDevicesOwnBlock pins the order in which a
+// hub entity linked to a device reaches the device's document first: its
+// block names the device by identifier and the central as via_device,
+// nothing more. The device's own entity, put after it, carries the device's
+// description, and the document has to show that one — name included —
+// rather than keep the bare frame because it came first.
+//
+// Falsifiability: drop the fuller rule from Put and the document keeps the
+// bare frame without a name.
+func TestABareDeviceFrameGivesWayToTheDevicesOwnBlock(t *testing.T) {
+	t.Parallel()
+	s := newDiscoveryBundleStore()
+	bare := marshalComponent(hadiscovery.Component{
+		Name:     "Heizung Soll",
+		UniqueID: "loom_sysvar_4711",
+		Device: &hadiscovery.DeviceInfo{
+			Identifiers: []string{"openccu-loom_0001abcd"},
+			ViaDevice:   "openccu-loom_central_ccu-01",
+		},
+		Origin: &hadiscovery.Origin{Name: "openccu-loom"},
+	})
+	full := marshalComponent(hadiscovery.Component{
+		Name:     "temperature",
+		UniqueID: "loom_0001abcd_1_temperature",
+		Device: &hadiscovery.DeviceInfo{
+			Identifiers:  []string{"openccu-loom_0001abcd"},
+			Name:         "Thermostat",
+			Manufacturer: "eQ-3",
+			ViaDevice:    "openccu-loom_central_ccu-01",
+		},
+		Origin: &hadiscovery.Origin{Name: "openccu-loom"},
+	})
+	if err := s.Put("ccu-01_0001abcd", "sysvar_heizung_soll", "sensor", bare); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Put("ccu-01_0001abcd", "1_temperature", "sensor", full); err != nil {
+		t.Fatal(err)
+	}
+	bundle, ok := s.Bundle("ccu-01_0001abcd")
+	if !ok {
+		t.Fatal("no document")
+	}
+	if bundle.Device.Name != "Thermostat" || bundle.Device.Manufacturer != "eQ-3" {
+		t.Errorf("document device = %+v, want the device's own block", bundle.Device)
 	}
 }
