@@ -300,6 +300,21 @@ Fields: see [`north.mqtt` in the configuration reference](../reference/configura
 `tcp`, `mqtt`, `tls`, `ssl`, `mqtts` (or a bare `host:port`). For the
 topic layout see the [MQTT topic schema](../mqtt-topic-schema.md).
 
+Credentials go in `username` and `password`, never into the URL. A
+`broker_url` with user information (`mqtt://user:secret@broker:1883`) is
+refused when the client connects: the log names a bad broker URL with
+the user information redacted, and the bridge stays down until the URL is
+corrected. Earlier releases dropped
+the user information without a word and connected without credentials.
+
+With `protocol_version: "3.1.1"` the log shows the warning
+`mqtt.tcp.subscribe_options_ignored` once, when the MQTT client first
+subscribes. The command plane asks the broker not to send the daemon its
+own messages back (MQTT 5.0's No Local option), which MQTT 3.1.1 does not
+have. Nothing is lost: the command topics (`<topic_base>/set/…`) are
+disjoint from everything the daemon publishes, so there is nothing to
+echo.
+
 The two topic planes are not independent. `raw_enabled` publishes the
 state, availability and command topics; `discovery_enabled` publishes the
 Home Assistant discovery payloads, and every entity they declare points at
