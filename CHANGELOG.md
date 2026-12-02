@@ -24,8 +24,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - **go-hamqtt v0.41.0 → v0.43.0**: v0.42.0 closes go-hamqtt's review,
-  v0.43.0 lets several device documents describe one device on purpose
-  (used for the hub card, see below). What reaches the MQTT surface: a discovery document whose
+  v0.43.0 lets several device documents describe one device on purpose.
+  With `discovery_bundles: true` the hub card is one device document per
+  hub node (system variables, programs, messages, connectivity, system),
+  all describing the CCU's device; they declare that they share it, and
+  Home Assistant merges them into one card. What reaches the MQTT surface: a discovery document whose
   device identifier, connection or (platform, `unique_id`) pair another
   published document already holds is refused instead of letting Home
   Assistant merge or drop one of them; the retained-orphan sweep
@@ -101,16 +104,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- **With `discovery_bundles: true` every hub document reaches Home
-  Assistant again.** The hub card is published as one device document per
-  hub node (system variables, programs, messages, connectivity, system),
-  all describing the CCU's device; the stricter publisher refused every one
-  after the first, so those entities were missing. They now declare that
-  they share the device, which Home Assistant merges into one card.
 - **System variables and programs linked to a device appear on that
   device's card with `discovery_bundles: true`**, as they do without it,
-  instead of in the hub document (where a document of only linked entities
-  was refused as a second document of the device). The move is a one-time
+  instead of on the CCU's card. The move is a one-time
   removal and re-add in Home Assistant, which keeps the entities' ids and
   settings; a link that changes at runtime moves the entity the same way.
 - **A refused hub discovery publish is logged** as
