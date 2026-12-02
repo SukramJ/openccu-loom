@@ -58,7 +58,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   config before it publishes the first one under the new id (in a device
   document, a removal entry for `x` ahead of the new key), so Home
   Assistant removes the old entity before the new config arrives instead
-  of refusing the new one as a duplicate. The unique ids and the suggested
+  of refusing the new one as a duplicate. A system variable that owns `x`
+  itself (one named `x`, `X` or `x!`) keeps it; its config is never
+  cleared. The unique ids and the suggested
   entity ids (`default_entity_id`, built from the unique id) are unchanged,
   so Home Assistant restores each entity with its registry entry.
 - **MQTT `maintenance/set/restart` has two guards now.** The shared

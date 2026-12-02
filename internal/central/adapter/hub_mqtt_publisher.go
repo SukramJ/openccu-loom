@@ -13,6 +13,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
+	"github.com/SukramJ/openccu-loom/internal/model/naming"
 	"github.com/SukramJ/openccu-loom/internal/north/mqtt"
 	"github.com/SukramJ/openccu-loom/internal/payload"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -566,10 +567,10 @@ func (p *HubMQTTPublisher) wireOneCentral(ctx context.Context, u *central.Unit) 
 
 	// --- Sysvars ---
 	p.addUnsub(hubModel.OnSysvarRegistered(func(sv *hub.Sysvar) {
-		p.wireOneSysvar(ctx, centralName, sv, disco, b, w)
+		p.wireOneSysvar(ctx, centralName, sv, hubModel, disco, b, w)
 	}))
 	for _, sv := range hubModel.Sysvars() {
-		p.wireOneSysvar(ctx, centralName, sv, disco, b, w)
+		p.wireOneSysvar(ctx, centralName, sv, hubModel, disco, b, w)
 	}
 
 	// --- Device-link changes (sysvar/program → device) ---
@@ -1069,6 +1070,7 @@ func (p *HubMQTTPublisher) wireOneSysvar(
 	ctx context.Context,
 	centralName string,
 	sv *hub.Sysvar,
+	hubModel *hub.Hub,
 	disco *mqtt.DefaultDiscoveryBuilder,
 	b *mqtt.Bridge,
 	w *mqtt.Wiring,
@@ -1078,7 +1080,7 @@ func (p *HubMQTTPublisher) wireOneSysvar(
 	}
 	val, observed := sv.Value()
 	p.publish(func() {
-		_ = b.PublishHubDiscovery(ctx, disco.BuildSysvarDiscovery(centralName, sysvarSpecFor(sv)))
+		_ = b.PublishHubDiscovery(ctx, sysvarDiscoveryItem(centralName, sv, hubModel, disco, b))
 		if observed {
 			w.PublishSysvar(ctx, centralName, sv, sysvarStateForMQTT(sv, val.Unwrap()))
 		}
@@ -1188,8 +1190,35 @@ func (p *HubMQTTPublisher) republishHubEntityDiscovery(
 		if sv == nil {
 			continue
 		}
-		_ = b.PublishHubDiscovery(ctx, disco.BuildSysvarDiscovery(centralName, sysvarSpecFor(sv)))
+		_ = b.PublishHubDiscovery(ctx, sysvarDiscoveryItem(centralName, sv, hubModel, disco, b))
 	}
+}
+
+// sysvarDiscoveryItem builds sv's discovery item for a publish and drops its
+// legacy object id when another sysvar of the central legitimately owns it.
+//
+// The legacy id is the shared `x` earlier builds slugged every name without
+// a Latin letter or digit to. A sysvar named `x`, `X` or `x!` slugs to `x`
+// under the new rule as well and publishes there, so retracting `x` for a
+// moved sysvar would delete that live entity — and, the publish order being
+// stable, on every boot. The check reads the whole model at publish time
+// rather than the order the sysvars arrive in; the bridge adds its own check
+// for an owner it has already published ([mqtt.Bridge.LegacyObjectContested]).
+func sysvarDiscoveryItem(centralName string, sv *hub.Sysvar, hubModel *hub.Hub, disco *mqtt.DefaultDiscoveryBuilder, b *mqtt.Bridge) mqtt.DiscoveryItem {
+	item := disco.BuildSysvarDiscovery(centralName, sysvarSpecFor(sv))
+	if item.LegacyObjectID == "" || hubModel == nil {
+		return item
+	}
+	for _, other := range hubModel.Sysvars() {
+		if other == nil || other == sv || naming.DiscoverySlugID(other.LegacyName()) != item.LegacyObjectID {
+			continue
+		}
+		if b.LegacyObjectContested(item, disco.BuildSysvarDiscovery(centralName, sysvarSpecFor(other))) {
+			item.LegacyObjectID = ""
+			return item
+		}
+	}
+	return item
 }
 
 // connectivityTopicProvider returns the connectivity aggregate the bridge

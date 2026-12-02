@@ -248,3 +248,34 @@ func TestSysvarObjectIDMoveTombstonesTheOldKeyInTheDocument(t *testing.T) {
 		t.Errorf("the tombstone for x comes after the new key in %s", doc)
 	}
 }
+
+// TestLegacyObjectContestedFollowsTheKeySpace: in the per-entity form the
+// platform is part of the topic, so only an owner of the same platform holds
+// the legacy topic; in a device document every platform shares one key
+// space, so any owner of the key does.
+func TestLegacyObjectContestedFollowsTheKeySpace(t *testing.T) {
+	t.Parallel()
+	moved := DiscoveryItem{Component: "sensor", NodeID: "ccu-01_sysvars", ObjectID: "x_12345678", LegacyObjectID: "x", OK: true, Payload: []byte("{}")}
+	sameSensor := DiscoveryItem{Component: "sensor", NodeID: "ccu-01_sysvars", ObjectID: "x", OK: true, Payload: []byte("{}")}
+	aSwitch := DiscoveryItem{Component: "switch", NodeID: "ccu-01_sysvars", ObjectID: "x", OK: true, Payload: []byte("{}")}
+	otherNode := DiscoveryItem{Component: "sensor", NodeID: "ccu-02_sysvars", ObjectID: "x", OK: true, Payload: []byte("{}")}
+
+	perEntity, _ := newTestBridge(t)
+	bundles, _ := newTestBridge(t, func(c *BridgeConfig) { c.HADiscoveryBundles = true })
+	for _, tc := range []struct {
+		name  string
+		b     *Bridge
+		owner DiscoveryItem
+		want  bool
+	}{
+		{"per-entity, same platform", perEntity, sameSensor, true},
+		{"per-entity, other platform", perEntity, aSwitch, false},
+		{"per-entity, other node", perEntity, otherNode, false},
+		{"document, other platform", bundles, aSwitch, true},
+		{"document, other node", bundles, otherNode, false},
+	} {
+		if got := tc.b.LegacyObjectContested(moved, tc.owner); got != tc.want {
+			t.Errorf("%s: contested = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

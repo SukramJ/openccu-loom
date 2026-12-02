@@ -6,6 +6,7 @@ package mqtt
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -1364,14 +1365,26 @@ func (b *Bridge) PublishHubDiscovery(ctx context.Context, item DiscoveryItem) er
 // In a device document it is a platform-only entry for the old key, which
 // travels in the same document as the new key and ahead of it: the
 // components are encoded in key order, the old `x` sorts before its `x_…`
-// successor, and Home Assistant processes them in document order
-// (discovery.py:652-694).
+// successor, and Home Assistant dispatches them in document order
+// (discovery.py:652-694) — both as tasks it schedules, the removal first.
+//
+// The old id can belong to a live entity of its own: a sysvar named `x`,
+// `X` or `x!` slugs to `x` under the new rule too and publishes there. Its
+// config must not be cleared. The hub publisher drops the legacy id from an
+// item when the central's model holds such an owner
+// ([Bridge.LegacyObjectContested]); this function also skips a topic this
+// bridge has itself published a live config on (in a device document,
+// [discoveryBundleStore.Tombstone] skips a live key), which covers an owner
+// that reached the bridge before the model listed it.
 func (b *Bridge) retractLegacyObject(ctx context.Context, component, nodeID, objectID string) error {
 	key := component + "\x00" + nodeID + "\x00" + objectID
 	b.mu.Lock()
 	done := b.legacyRetracted[key]
 	b.mu.Unlock()
 	if done {
+		return nil
+	}
+	if b.bundles == nil && slices.Contains(b.pub.Declared(), b.topics.DiscoveryConfig(component, nodeID, objectID)) {
 		return nil
 	}
 	if b.bundles != nil {
@@ -1387,6 +1400,21 @@ func (b *Bridge) retractLegacyObject(ctx context.Context, component, nodeID, obj
 	b.legacyRetracted[key] = true
 	b.mu.Unlock()
 	return nil
+}
+
+// LegacyObjectContested reports whether owner is a live entity that
+// legitimately holds the object id item would retract as its legacy one: the
+// same node and key, and — in the per-entity form, where the topic carries
+// the platform — the same platform. A device document has one key space for
+// every platform, so there any owner of the key contests it.
+func (b *Bridge) LegacyObjectContested(item, owner DiscoveryItem) bool {
+	if item.LegacyObjectID == "" || !owner.OK || len(owner.Payload) == 0 {
+		return false
+	}
+	if owner.NodeID != item.NodeID || owner.ObjectID != item.LegacyObjectID {
+		return false
+	}
+	return b.bundles != nil || owner.Component == item.Component
 }
 
 // programUniqueSlug is the identity half of a program's unique_id.
