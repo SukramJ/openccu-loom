@@ -50,9 +50,13 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   discovery object id of their own** (`x_` and eight hex digits of the
   name's hash instead of `x`). Two such variables on one CCU shared one
   Home Assistant discovery topic, so only the one published last had an
-  entity. Their config topics move once; the orphan sweep clears the old
-  `x` topic. The unique ids are unchanged, but the entity ids Home
-  Assistant suggests for them may change.
+  entity. Their config topics move once: the daemon clears the old `x`
+  config before it publishes the first one under the new id (in a device
+  document, a removal entry for `x` ahead of the new key), so Home
+  Assistant removes the old entity before the new config arrives instead
+  of refusing the new one as a duplicate. The unique ids and the suggested
+  entity ids (`default_entity_id`, built from the unique id) are unchanged,
+  so Home Assistant restores each entity with its registry entry.
 - **MQTT `maintenance/set/restart` has two guards now.** The shared
   instance publisher refuses a restart within 30 s after the daemon
   started and runs the daemon's restart path at most once until the MQTT

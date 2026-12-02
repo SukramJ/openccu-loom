@@ -164,6 +164,35 @@ func (s *discoveryBundleStore) Put(nodeID, objectID, platform string, body []byt
 	return nil
 }
 
+// Tombstone marks objectID deleted under nodeID with the given platform,
+// whether or not this store ever held it: the entry an earlier build
+// published under an object id this one no longer uses. Unlike [Remove] it
+// needs no earlier [Put], because the component to delete was written by
+// another process. A later Put of the same object id revives it.
+func (s *discoveryBundleStore) Tombstone(nodeID, objectID, platform string) {
+	if nodeID == "" || objectID == "" || platform == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	node, ok := s.nodes[nodeID]
+	if !ok {
+		node = &bundleNode{
+			components: map[string]map[string]any{},
+			platforms:  map[string]string{},
+			removed:    map[string]struct{}{},
+			children:   map[string]hadiscovery.ChildDeviceInfo{},
+			childOf:    map[string]string{},
+		}
+		s.nodes[nodeID] = node
+	}
+	if _, live := node.components[objectID]; live {
+		return
+	}
+	node.platforms[objectID] = platform
+	node.removed[objectID] = struct{}{}
+}
+
 // decodeInto re-reads one decoded sub-object into a typed value. The frame
 // blocks are the only part of a component this store interprets rather than
 // carries through, because they are the only part it has to move.

@@ -641,6 +641,10 @@ type Bridge struct {
 	// last published for it, so [Bridge.publishDeviceBundle] can tell a
 	// document that moved to another device. Guarded by mu.
 	bundleDevice map[string][]string
+	// legacyRetracted names the legacy discovery configs
+	// [Bridge.retractLegacyObject] has already cleared on this bridge.
+	// Guarded by mu.
+	legacyRetracted map[string]bool
 
 	// holds names the discovery configs whose retraction is deferred until
 	// the central's model is whole again; see discovery_hold.go. It is not a

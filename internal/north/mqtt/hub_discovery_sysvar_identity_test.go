@@ -4,7 +4,9 @@
 package mqtt
 
 import (
+	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -117,5 +119,132 @@ func TestSysvarNamesWithoutLatinLettersKeepTheirOwnObjectIDs(t *testing.T) {
 	}
 	if got := sysvarObjectID(t, HubSysvarSpec{Name: "Alarm Küche", Vid: 4713, ValueType: hmenum.HubValueTypeFloat}); got != "alarm_kueche" {
 		t.Errorf("object id of a Latin name = %q, want the unchanged slug alarm_kueche", got)
+	}
+}
+
+// legacySysvarItem builds a sysvar item on b's own builder, with a serial so
+// the builder renders it.
+func legacySysvarItem(t *testing.T, b *Bridge, name string, vid int) DiscoveryItem {
+	t.Helper()
+	disco := b.DefaultBuilder()
+	if disco == nil {
+		t.Fatal("bridge has no default discovery builder")
+	}
+	disco.SetHubInfoFor("ccu-01", HubInfo{Name: "ccu-01", Serial: "3014F711A0001234"})
+	item := disco.BuildSysvarDiscovery("ccu-01", HubSysvarSpec{Name: name, Vid: vid, ValueType: hmenum.HubValueTypeFloat})
+	if !item.OK {
+		t.Fatalf("no discovery item for %q", name)
+	}
+	return item
+}
+
+// TestSysvarObjectIDMoveRetractsTheOldConfigFirst pins the order of the move
+// from the shared `x` object id to `x_<hash>` in the per-entity form: the old
+// config is cleared before the first config under the new id goes out, and
+// only once per bridge. Home Assistant would otherwise see the new config
+// while the old one still holds the entity, abort the add as a duplicate
+// unique_id, and keep the entity missing after the old topic is swept.
+//
+// Falsifiability: a Latin name keeps its object id and retracts nothing; drop
+// the retraction from PublishHubDiscovery and the first publish is the new
+// config.
+func TestSysvarObjectIDMoveRetractsTheOldConfigFirst(t *testing.T) {
+	t.Parallel()
+	b, pub := newTestBridge(t)
+	ctx := context.Background()
+	first := legacySysvarItem(t, b, "Температура", 4711)
+	second := legacySysvarItem(t, b, "温度", 4712)
+	if first.LegacyObjectID != "x" || second.LegacyObjectID != "x" {
+		t.Fatalf("legacy object ids %q, %q, want x", first.LegacyObjectID, second.LegacyObjectID)
+	}
+	for _, item := range []DiscoveryItem{first, second, first} {
+		if err := b.PublishHubDiscovery(ctx, item); err != nil {
+			t.Fatalf("PublishHubDiscovery: %v", err)
+		}
+	}
+	oldTopic := b.Topics().DiscoveryConfig(first.Component, first.NodeID, "x")
+	newTopic := b.Topics().DiscoveryConfig(first.Component, first.NodeID, first.ObjectID)
+	sent := pub.publications()
+	firstNew, retractions := -1, 0
+	for i, rec := range sent {
+		if rec.topic == oldTopic && rec.retain && rec.payload == "" {
+			retractions++
+			if firstNew >= 0 {
+				t.Errorf("the old config %s was retracted after the new one went out", oldTopic)
+			}
+		}
+		if rec.topic == newTopic && rec.payload != "" && firstNew < 0 {
+			firstNew = i
+		}
+	}
+	if retractions != 1 {
+		t.Errorf("%d retractions of %s, want exactly one before the first new config", retractions, oldTopic)
+	}
+	if firstNew < 0 {
+		t.Fatalf("nothing was published on %s", newTopic)
+	}
+
+	latin, latinPub := newTestBridge(t)
+	item := legacySysvarItem(t, latin, "Alarm Küche", 4713)
+	if item.LegacyObjectID != "" {
+		t.Errorf("a Latin name got the legacy object id %q", item.LegacyObjectID)
+	}
+	if err := latin.PublishHubDiscovery(ctx, item); err != nil {
+		t.Fatal(err)
+	}
+	for _, rec := range latinPub.publications() {
+		if rec.payload == "" {
+			t.Errorf("a Latin name retracted %s", rec.topic)
+		}
+	}
+}
+
+// TestSysvarObjectIDMoveTombstonesTheOldKeyInTheDocument is the bundle form
+// of the same move: the device document carries a platform-only entry for
+// the old `x` key ahead of the new `x_<hash>` key, so Home Assistant removes
+// the old entity before it adds the new one. The keys are encoded in order
+// and `x` sorts first.
+//
+// Falsifiability: without the tombstone the document carries the new key
+// alone and the old entity stays until it collides.
+func TestSysvarObjectIDMoveTombstonesTheOldKeyInTheDocument(t *testing.T) {
+	t.Parallel()
+	b, pub := newTestBridge(t, func(c *BridgeConfig) { c.HADiscoveryBundles = true })
+	item := legacySysvarItem(t, b, "Температура", 4711)
+	if err := b.PublishHubDiscovery(context.Background(), item); err != nil {
+		t.Fatalf("PublishHubDiscovery: %v", err)
+	}
+	sent := pub.publications()
+	if len(sent) == 0 {
+		t.Fatal("nothing published")
+	}
+	doc := sent[len(sent)-1].payload
+	var parsed struct {
+		Components map[string]map[string]any `json:"cmps"`
+	}
+	if err := json.Unmarshal([]byte(doc), &parsed); err != nil {
+		t.Fatalf("decode document: %v", err)
+	}
+	if parsed.Components == nil {
+		var long struct {
+			Components map[string]map[string]any `json:"components"`
+		}
+		if err := json.Unmarshal([]byte(doc), &long); err != nil {
+			t.Fatal(err)
+		}
+		parsed.Components = long.Components
+	}
+	old, ok := parsed.Components["x"]
+	if !ok {
+		t.Fatalf("the document carries no entry for the old key x: %s", doc)
+	}
+	if len(old) != 1 || (old["platform"] == nil && old["p"] == nil) {
+		t.Errorf("the old key is %v, want a platform-only tombstone", old)
+	}
+	if _, ok := parsed.Components[item.ObjectID]; !ok {
+		t.Fatalf("the document lacks the new key %s", item.ObjectID)
+	}
+	if strings.Index(doc, `"x":`) > strings.Index(doc, `"`+item.ObjectID+`":`) {
+		t.Errorf("the tombstone for x comes after the new key in %s", doc)
 	}
 }

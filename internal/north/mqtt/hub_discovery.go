@@ -5,6 +5,7 @@ package mqtt
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -47,6 +48,11 @@ type DiscoveryItem struct {
 	ObjectID  string
 	Payload   []byte
 	OK        bool
+	// LegacyObjectID is the object id an earlier build published this
+	// entity under, when it differs from ObjectID. [Bridge.PublishHubDiscovery]
+	// retracts it before the first publish under ObjectID; see
+	// [Bridge.retractLegacyObject].
+	LegacyObjectID string
 }
 
 // HubSysvarSpec is the narrow read-side contract on a sysvar that the
@@ -611,7 +617,13 @@ func (d *DefaultDiscoveryBuilder) BuildSysvarDiscovery(centralName string, sv Hu
 	entity.Binds = hubBinds(hubSlot(dev, centralName, "sysvar", sv.Name), true, writes)
 	layout := d.hubLayout(centralName, stateTopic)
 	layout.command = commandTopic
-	return d.renderHubItem(dev, entity, layout, uniqueID, hubNodeID(centralName, "sysvars"), objectID)
+	item := d.renderHubItem(dev, entity, layout, uniqueID, hubNodeID(centralName, "sysvars"), objectID)
+	// Earlier builds slugged the name to the shared `x`; that config has to
+	// go before this one arrives under the same unique_id.
+	if legacy := naming.DiscoverySlug(sv.Name); legacy != objectID {
+		item.LegacyObjectID = legacy
+	}
+	return item
 }
 
 func displaySysvarName(sv HubSysvarSpec) string {
@@ -1324,7 +1336,57 @@ func (b *Bridge) PublishHubDiscovery(ctx context.Context, item DiscoveryItem) er
 	// NodeID already, and the one daemon-level caller (the add-on
 	// self-update entity) has none at all — so a publish_errors
 	// increment from here goes unlabeled rather than guessing.
+	if item.LegacyObjectID != "" && item.LegacyObjectID != item.ObjectID && len(item.Payload) > 0 {
+		if err := b.retractLegacyObject(ctx, item.Component, item.NodeID, item.LegacyObjectID); err != nil {
+			return err
+		}
+	}
 	return b.publishDiscovery(ctx, "", item.Component, item.NodeID, item.ObjectID, item.Payload)
+}
+
+// retractLegacyObject clears the config an earlier build published under an
+// object id this one no longer uses, once per bridge, before the entity is
+// published under its new id.
+//
+// The order is the point. The entity keeps its unique_id across the move, so
+// a config under the new id that reaches Home Assistant while the old one
+// still holds the entity is a duplicate unique_id: Home Assistant aborts the
+// add without clearing the new topic's discovery hash
+// (homeassistant/components/mqtt/entity.py:1724-1746 at core 2026.11.3).
+// The orphan sweep then empties the old topic and the entity goes; every
+// later identical config on the new topic is dispatched as an update to an
+// entity that does not exist (discovery.py:770-805), so it stays missing
+// until Home Assistant restarts. Retracted first, the old entity is removed
+// before the new config arrives, and Home Assistant restores its registry
+// entry under the same unique_id.
+//
+// In the per-entity form that is an empty retained config on the old topic.
+// In a device document it is a platform-only entry for the old key, which
+// travels in the same document as the new key and ahead of it: the
+// components are encoded in key order, the old `x` sorts before its `x_…`
+// successor, and Home Assistant processes them in document order
+// (discovery.py:652-694).
+func (b *Bridge) retractLegacyObject(ctx context.Context, component, nodeID, objectID string) error {
+	key := component + "\x00" + nodeID + "\x00" + objectID
+	b.mu.Lock()
+	done := b.legacyRetracted[key]
+	b.mu.Unlock()
+	if done {
+		return nil
+	}
+	if b.bundles != nil {
+		b.bundles.Tombstone(naming.ScopedDiscoveryNodeID(b.topics.Base, nodeID), objectID, component)
+	} else if err := b.pub.Retract(ctx, b.topics.DiscoveryConfig(component, nodeID, objectID)); err != nil {
+		b.incPublishErrors("")
+		return fmt.Errorf("retract the legacy config %s/%s/%s: %w", component, nodeID, objectID, err)
+	}
+	b.mu.Lock()
+	if b.legacyRetracted == nil {
+		b.legacyRetracted = map[string]bool{}
+	}
+	b.legacyRetracted[key] = true
+	b.mu.Unlock()
+	return nil
 }
 
 // programUniqueSlug is the identity half of a program's unique_id.
