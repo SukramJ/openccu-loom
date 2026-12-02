@@ -168,7 +168,8 @@ func (b *Bridge) HoldHubDiscovery(centralName, group string, items []DiscoveryIt
 		return 0
 	}
 	n := 0
-	for _, item := range items {
+	for i := range items {
+		item := &items[i]
 		if !item.OK {
 			continue
 		}

@@ -239,12 +239,12 @@ func hubGoldenProgramCases(db *DefaultDiscoveryBuilder) []hubGoldenCase {
 	// Role order is the model's, and it is part of the pin: the principal
 	// role is the one that keeps the identity the program always had, so a
 	// reordering that made the button principal would re-key both entities.
-	for i, item := range built {
+	for i := range built {
 		name := "program/role-principal-switch"
 		if i > 0 {
 			name = "program/role-execute-button"
 		}
-		out = append(out, hubGoldenCase{name, item})
+		out = append(out, hubGoldenCase{name, built[i]})
 	}
 	return append(
 		out,

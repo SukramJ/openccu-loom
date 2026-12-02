@@ -461,7 +461,9 @@ func renderedHubEntries(t *testing.T) map[string]goldenEntry {
 	t.Helper()
 	out := map[string]goldenEntry{}
 	tb := &TopicBuilder{Base: hubGoldenBase}
-	for _, c := range hubGoldenCases() {
+	cases := hubGoldenCases()
+	for i := range cases {
+		c := &cases[i]
 		var body map[string]any
 		if err := json.Unmarshal(c.item.Payload, &body); err != nil {
 			t.Fatalf("%s: unmarshal: %v", c.name, err)

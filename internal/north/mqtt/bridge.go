@@ -1924,7 +1924,8 @@ func (b *Bridge) announce(ctx context.Context, central string, d DiscoveryDescri
 			return err
 		}
 	}
-	for _, item := range d.Companions {
+	for i := range d.Companions {
+		item := &d.Companions[i]
 		if err := b.publishDiscovery(ctx, central, item.Component, item.NodeID, item.ObjectID, item.Payload); err != nil {
 			b.incPublishErrors(central)
 		}

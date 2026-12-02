@@ -1022,8 +1022,9 @@ func (p *HubMQTTPublisher) wireOneProgram(
 	// Discovery, state and availability travel as one queued job so the
 	// entity's config always precedes its first state on the wire.
 	p.publish(func() {
-		for _, item := range disco.BuildProgramDiscoveryRoles(centralName, programSpecFor(prog), roles) {
-			_ = b.PublishHubDiscovery(ctx, item)
+		items := disco.BuildProgramDiscoveryRoles(centralName, programSpecFor(prog), roles)
+		for i := range items {
+			_ = b.PublishHubDiscovery(ctx, items[i])
 		}
 		w.PublishProgramState(ctx, centralName, prog, active)
 		p.publishProgramExecuteAvailability(ctx, b, roles, prog)
@@ -1054,10 +1055,11 @@ func (p *HubMQTTPublisher) wireOneProgram(
 // gone. Items the builder refused (`OK == false`) are skipped, exactly as on
 // the declare side.
 func retractHubDiscoveryItems(ctx context.Context, b *mqtt.Bridge, items []mqtt.DiscoveryItem) {
-	for _, item := range items {
-		if !item.OK {
+	for i := range items {
+		if !items[i].OK {
 			continue
 		}
+		item := items[i] // a copy: the caller's item keeps its payload
 		item.Payload = nil
 		_ = b.PublishHubDiscovery(ctx, item)
 	}
@@ -1180,10 +1182,11 @@ func (p *HubMQTTPublisher) republishHubEntityDiscovery(
 		if prog == nil || prog.Internal() {
 			continue
 		}
-		for _, item := range disco.BuildProgramDiscoveryRoles(
+		items := disco.BuildProgramDiscoveryRoles(
 			centralName, programSpecFor(prog), b.ProgramRoles(centralName, prog),
-		) {
-			_ = b.PublishHubDiscovery(ctx, item)
+		)
+		for i := range items {
+			_ = b.PublishHubDiscovery(ctx, items[i])
 		}
 	}
 	for _, sv := range hubModel.Sysvars() {
