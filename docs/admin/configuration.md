@@ -302,9 +302,12 @@ topic layout see the [MQTT topic schema](../mqtt-topic-schema.md).
 
 Credentials go in `username` and `password`, never into the URL. A
 `broker_url` with user information (`mqtt://user:secret@broker:1883`) is
-refused when the configuration is loaded or saved, with an error naming
-the two fields; the MQTT client would refuse it at connect anyway. Earlier
-releases dropped the user information without a word and connected
+refused when the MQTT settings are saved, with an error naming the two
+fields. A configuration that already carries one (an edited file) still
+loads: the log shows `mqtt.broker_url.credentials_refused` at error, the
+MQTT bridge stays off and everything else runs, so the UI is there to
+correct it. The MQTT client would refuse such a URL at connect anyway.
+Earlier releases dropped the user information without a word and connected
 without credentials.
 
 With `protocol_version: "3.1.1"` the log shows the warning

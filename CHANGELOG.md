@@ -42,10 +42,13 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   refuses the second CCU's documents. A configuration that loaded before
   can fail to load now — it only worked by accident; rename one central.
 - **A `north.mqtt.broker_url` with a user name or password in it is
-  refused when the configuration is loaded or saved**
-  (`mqtt://user:secret@broker:1883`); set `username` and `password`
-  instead. The MQTT client refuses such a URL at connect, so the bridge
-  never came up.
+  refused when the MQTT settings are saved** (`mqtt://user:secret@broker:1883`);
+  set `username` and `password` instead. A configuration that already has
+  one still loads: the daemon logs `mqtt.broker_url.credentials_refused`
+  at error, keeps the MQTT bridge off and runs everything else, so the UI
+  is there to correct it. The MQTT client refuses such a URL at connect,
+  so the bridge never came up with it anyway. A broker URL that does not
+  parse is reported without the URL, which could carry the password.
 - **System variables whose names have no Latin letter or digit get a
   discovery object id of their own** (`x_` and eight hex digits of the
   name's hash instead of `x`). Two such variables on one CCU shared one

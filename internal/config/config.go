@@ -3015,6 +3015,54 @@ func validateMQTTBirthTopic(topic string) error {
 	return nil
 }
 
+// brokerURLParseError reports a broker URL that does not parse without the
+// URL: [url.Parse]'s error quotes it whole, password included. The parser's
+// own reason is kept only when the URL carries no `@`, because the reason
+// can quote the part of the userinfo it stumbled on (`invalid URL escape
+// "%zz"`).
+func brokerURLParseError(raw string, err error) error {
+	if strings.Contains(raw, "@") {
+		return errors.New("config: mqtt.broker_url: not a valid URL (user information redacted)")
+	}
+	var uerr *url.Error
+	if errors.As(err, &uerr) {
+		err = uerr.Err
+	}
+	return fmt.Errorf("config: mqtt.broker_url: not a valid URL: %w", err)
+}
+
+// ErrMQTTBrokerURLCredentials is returned by [NorthMQTT.ValidateForSave] for
+// a broker_url with user information.
+var ErrMQTTBrokerURLCredentials = errors.New("config: mqtt.broker_url: must not carry a user name or password " +
+	"(user:password@host); set mqtt.username and mqtt.password instead")
+
+// BrokerURLHasCredentials reports whether BrokerURL carries user
+// information (`user:password@host`), which the MQTT client refuses at
+// connect. A URL that does not parse reports false; [Config.Validate]
+// refuses it on its own.
+func (m NorthMQTT) BrokerURLHasCredentials() bool {
+	u, err := url.Parse(m.BrokerURL)
+	return err == nil && u.User != nil
+}
+
+// ValidateForSave holds the checks that refuse a north.mqtt section an
+// operator is saving but must not stop a daemon from starting with one it
+// already has; [Config.Validate] runs on both paths, this one on the save
+// of the section alone.
+//
+// A broker_url with credentials is the one such check: the MQTT client
+// refuses it at connect, so on save it is refused with the fields to use
+// instead, while a daemon that loads it keeps running with the MQTT bridge
+// off and an error in the log (see the MQTT supervisor), because the CCU
+// side, the REST API and the UI do not depend on the broker and are where
+// the operator fixes it. A save of another section is not refused for it.
+func (m NorthMQTT) ValidateForSave() error {
+	if m.Enabled && m.BrokerURLHasCredentials() {
+		return ErrMQTTBrokerURLCredentials
+	}
+	return nil
+}
+
 // validateMQTT enforces MQTT-block invariants when MQTT is enabled.
 //
 // Required when enabled:
@@ -3043,7 +3091,7 @@ func validateMQTT(m *NorthMQTT) error {
 	}
 	u, err := url.Parse(m.BrokerURL)
 	if err != nil {
-		return fmt.Errorf("config: mqtt.broker_url: invalid URL: %w", err)
+		return brokerURLParseError(m.BrokerURL, err)
 	}
 	switch u.Scheme {
 	case "tcp", "mqtt", "tls", "ssl", "mqtts", "":
@@ -3052,15 +3100,11 @@ func validateMQTT(m *NorthMQTT) error {
 		return fmt.Errorf("config: mqtt.broker_url: unsupported scheme %q (use tcp, mqtt, tls, ssl or mqtts)", u.Scheme)
 	}
 	if u.Hostname() == "" {
+		if u.User != nil {
+			return errors.New("config: mqtt.broker_url: host must not be empty, and the URL carries a user " +
+				"name or password, which belongs in mqtt.username and mqtt.password")
+		}
 		return errors.New("config: mqtt.broker_url: host must not be empty")
-	}
-	// The MQTT client refuses a URL with user information at connect, so
-	// such a bridge never comes up; refusing it here names the fix on save
-	// instead. The URL is not echoed: it
-	// carries the password.
-	if u.User != nil {
-		return errors.New("config: mqtt.broker_url: must not carry a user name or password " +
-			"(user:password@host); set mqtt.username and mqtt.password instead")
 	}
 	if err := validateMQTTTLS(m, u); err != nil {
 		return err

@@ -4,10 +4,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
 	"net"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -952,5 +954,49 @@ func TestSwapNeverRunsTwoCommandSubscriberGenerationsAtOnce(t *testing.T) {
 			"both sets hold command subscriptions on their own connections, so the broker "+
 			"delivers every inbound write to both and a PRESS_SHORT, a program trigger or an "+
 			"alarm arm happens twice", peak)
+	}
+}
+
+// TestSupervisor_BrokerURLWithCredentialsKeepsTheBridgeOff pins the load half
+// of the broker_url credentials rule: a configuration loaded with
+// user:password@ in the URL — at start or through a reload — does not stop
+// the daemon. The supervisor logs one error that names neither the URL nor
+// the secret, builds no stack, and a running stack is taken down as on a
+// disable. The save half is refused in the config section handler.
+//
+// Falsifiability: drop brokerURLRefused from Start and the supervisor builds
+// a TCP client for the refused URL; drop it from Swap and the old stack keeps
+// running.
+func TestSupervisor_BrokerURLWithCredentialsKeepsTheBridgeOff(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	withCreds := mqttCfg(true)
+	withCreds.North.MQTT.BrokerURL = "mqtt://loom:hunter2@broker.example:1883"
+
+	var logs bytes.Buffer
+	s := newMQTTSupervisor(slog.New(slog.NewTextHandler(&logs, nil)), health.NewTracker(), nil)
+	if err := s.Start(ctx, withCreds); err != nil {
+		t.Fatalf("Start returned %v; a refused broker URL must not fail the daemon", err)
+	}
+	if s.CurrentClient() != nil || s.Wiring() == nil || s.Wiring().Bridge() != nil {
+		t.Fatal("a stack was built for a broker URL with credentials")
+	}
+	out := logs.String()
+	if !strings.Contains(out, "mqtt.broker_url.credentials_refused") || !strings.Contains(out, "level=ERROR") {
+		t.Errorf("no error line for the refused broker URL:\n%s", out)
+	}
+	if strings.Contains(out, "hunter2") || strings.Contains(out, "broker.example") {
+		t.Errorf("the log carries the URL or the secret:\n%s", out)
+	}
+
+	running := newSup(t)
+	if err := running.Start(ctx, mqttCfg(true)); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if err := running.Swap(ctx, withCreds); err != nil {
+		t.Fatalf("Swap to a refused URL: %v", err)
+	}
+	if running.CurrentClient() != nil || running.Wiring().Bridge() != nil {
+		t.Error("the running stack survived a reload to a broker URL with credentials")
 	}
 }

@@ -351,7 +351,7 @@ func (s *mqttSupervisor) Start(ctx context.Context, cfg *config.Config) error {
 	s.mu.Lock()
 	s.lifecycleCtx = ctx
 	s.mu.Unlock()
-	if cfg == nil || !cfg.North.MQTT.Enabled {
+	if cfg == nil || !cfg.North.MQTT.Enabled || s.brokerURLRefused(cfg) {
 		// The Wiring is allocated even with MQTT off, for the same reason the
 		// failed-connect branch below allocates it: every consumer binds this
 		// pointer once at composition time, so handing them nil is permanent.
@@ -361,6 +361,9 @@ func (s *mqttSupervisor) Start(ctx context.Context, cfg *config.Config) error {
 		// bridge into a Wiring nobody holds. A bridge-less Wiring publishes
 		// nowhere, so it costs nothing while MQTT stays off.
 		s.ensureWiring(nil)
+		if cfg != nil && cfg.North.MQTT.Enabled {
+			return nil // brokerURLRefused logged why
+		}
 		s.logger.Info("mqtt.supervisor.start.skipped",
 			slog.String("reason", "mqtt disabled in config"))
 		return nil
@@ -510,7 +513,7 @@ func (s *mqttSupervisor) Swap(ctx context.Context, newCfg *config.Config) error 
 
 	// Disabled → enabled and enabled → disabled are symmetric: build
 	// or tear down the stack. Both run through Swap.
-	if !newCfg.North.MQTT.Enabled {
+	if !newCfg.North.MQTT.Enabled || s.brokerURLRefused(newCfg) {
 		if oldSwap == nil {
 			return nil // already disabled
 		}
@@ -663,6 +666,25 @@ func (s *mqttSupervisor) Shutdown(ctx context.Context) {
 		}
 	}
 	s.teardown(ctx, swap)
+}
+
+// brokerURLRefused reports whether cfg enables MQTT with a broker_url that
+// carries a user name or password, and logs that at error once per call.
+//
+// The MQTT client refuses such a URL at connect. A save is refused for it
+// ([config.NorthMQTT.ValidateForSave]); a configuration loaded with it — an
+// edited file, an older database row — keeps the daemon running with the
+// bridge off, because the CCU side, the REST API and the UI do not need the
+// broker and are where the operator corrects it. The line names neither the
+// URL nor the secret.
+func (s *mqttSupervisor) brokerURLRefused(cfg *config.Config) bool {
+	if cfg == nil || !cfg.North.MQTT.Enabled || !cfg.North.MQTT.BrokerURLHasCredentials() {
+		return false
+	}
+	s.logger.Error("mqtt.broker_url.credentials_refused",
+		slog.String("effect", "the MQTT bridge stays off; the daemon, the UI, the REST API and the CCU side keep running"),
+		slog.String("fix", "remove user:password@ from north.mqtt.broker_url and set north.mqtt.username and north.mqtt.password"))
+	return true
 }
 
 // buildSwap constructs a fresh stack from cfg and starts its

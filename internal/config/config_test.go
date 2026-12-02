@@ -301,10 +301,12 @@ north:
 	}
 }
 
-// TestMQTTBrokerURLWithUserInfoRejected: the MQTT client refuses a broker
-// URL with user information at connect, so the config refuses it first,
-// with the fields to use instead and without echoing the password.
-func TestMQTTBrokerURLWithUserInfoRejected(t *testing.T) {
+// TestMQTTBrokerURLWithUserInfoLoadsButIsNotSaveable pins where a broker
+// URL with user information is refused: on save
+// ([NorthMQTT.ValidateForSave]), with the fields to use and without the
+// password, and not on load — a daemon that loads one keeps running with
+// the MQTT bridge off.
+func TestMQTTBrokerURLWithUserInfoLoadsButIsNotSaveable(t *testing.T) {
 	for _, url := range []string{"mqtt://loom:hunter2@broker.example:1883", "tcp://loom@broker.example:1883"} {
 		buf := []byte(minimalCentralYAML + `
 north:
@@ -312,13 +314,45 @@ north:
     enabled: true
     broker_url: ` + url + `
 `)
-		_, err := Parse(buf)
+		cfg, err := Parse(buf)
+		if err != nil {
+			t.Fatalf("%s refused on load: %v", url, err)
+		}
+		if !cfg.North.MQTT.BrokerURLHasCredentials() {
+			t.Errorf("%s: credentials not detected", url)
+		}
+		err = cfg.North.MQTT.ValidateForSave()
 		if err == nil {
-			t.Fatalf("%s accepted; the MQTT client refuses it at connect", url)
+			t.Fatalf("%s accepted for save", url)
 		}
 		if !strings.Contains(err.Error(), "mqtt.username") || strings.Contains(err.Error(), "hunter2") {
 			t.Fatalf("error must name the credential fields and not echo the password: %v", err)
 		}
+	}
+	if err := (NorthMQTT{Enabled: true, BrokerURL: "tcp://broker.example:1883"}).ValidateForSave(); err != nil {
+		t.Errorf("a URL without credentials refused for save: %v", err)
+	}
+}
+
+// TestMQTTBrokerURLErrorsDoNotCarryTheSecret: url.Parse quotes the whole
+// URL in its error, password included, and its reason can quote the part of
+// the userinfo it stumbled on. Neither may reach the error a save or a load
+// reports. A URL with credentials but no host names both problems.
+func TestMQTTBrokerURLErrorsDoNotCarryTheSecret(t *testing.T) {
+	t.Parallel()
+	err := validateMQTT(&NorthMQTT{Enabled: true, BrokerURL: "mqtt://u:p%zz@broker.example", TopicBase: "loom"})
+	if err == nil {
+		t.Fatal("an unparsable broker_url was accepted")
+	}
+	if msg := err.Error(); strings.Contains(msg, "p%zz") || strings.Contains(msg, "u:") || strings.Contains(msg, "broker.example") {
+		t.Errorf("the error carries the URL: %v", err)
+	}
+	err = validateMQTT(&NorthMQTT{Enabled: true, BrokerURL: "mqtt://u:pw@", TopicBase: "loom"})
+	if err == nil || !strings.Contains(err.Error(), "host") || !strings.Contains(err.Error(), "mqtt.username") {
+		t.Errorf("credentials without a host: want both problems named, got %v", err)
+	}
+	if err != nil && strings.Contains(err.Error(), "pw") {
+		t.Errorf("the error carries the password: %v", err)
 	}
 }
 
