@@ -257,7 +257,7 @@ func TestAFailedFlushKeepsTheNodeDirty(t *testing.T) {
 
 	b.BeginBundleBatch()
 	for _, node := range []string{"node_a", "node_b"} {
-		if err := b.publishDiscovery(ctx, "ccu-01", "sensor", node, "x", bundleComponent("x")); err != nil {
+		if err := b.publishDiscovery(ctx, "ccu-01", "sensor", node, "x", nodeBundleComponent(node, "x")); err != nil {
 			t.Fatalf("publish %s: %v", node, err)
 		}
 	}

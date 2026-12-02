@@ -30,6 +30,25 @@ func bundleComponent(name string) []byte {
 	})
 }
 
+// nodeBundleComponent is bundleComponent for a fixture that publishes
+// several nodes: each node is its own device, with its own identifier and
+// unique ids, as the daemon renders two devices. The publisher refuses a
+// second document that claims a device identifier or a (platform,
+// unique_id) pair another published document already holds, because
+// Home Assistant would merge the two devices or drop the second entity.
+func nodeBundleComponent(nodeID, name string) []byte {
+	return marshalComponent(hadiscovery.Component{
+		Name:       name,
+		UniqueID:   "openccu-loom_" + nodeID + "_" + name,
+		StateTopic: "loom/ccu/" + nodeID + "/1/values/" + name,
+		Device: &hadiscovery.DeviceInfo{
+			Identifiers: []string{"openccu-loom_" + nodeID},
+			Name:        "Thermostat " + nodeID,
+		},
+		Origin: &hadiscovery.Origin{Name: "openccu-loom"},
+	})
+}
+
 func marshalComponent(c hadiscovery.Component) []byte {
 	raw, err := json.Marshal(c)
 	if err != nil {
