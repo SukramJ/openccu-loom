@@ -160,7 +160,7 @@ your entities keep their IDs either way, but switching migrates every
 retained config, so decide once — see
 [Configuration](../admin/configuration.md#discovery_bundles-and-what-turning-it-back-off-costs).
 When Home Assistant restarts and announces `online` on
-`homeassistant/status`, the daemon re-publishes all discovery configs,
+`homeassistant/status` (or `north.mqtt.birth_topic`), the daemon re-publishes all discovery configs,
 because Home Assistant does not reliably re-read the retained ones after
 every update or reload.
 
