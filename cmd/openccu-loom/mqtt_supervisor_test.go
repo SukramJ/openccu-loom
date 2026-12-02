@@ -311,6 +311,9 @@ func TestSupervisor_RedactBrokerURL(t *testing.T) {
 		{"tcp://user:p@ss@broker:1883", "tcp://***@broker:1883"},
 		// A URL that does not parse is not logged at all.
 		{"mqtt://u:p%zz@broker:1883", "<unparsable broker_url>"},
+		// No scheme: url.Parse reads the user name as the scheme and the
+		// rest as an opaque part.
+		{"user:pass@host:1883", "***@host:1883"},
 	}
 	for _, c := range cases {
 		got := redactBrokerURL(c.in)
@@ -1035,5 +1038,38 @@ func TestSupervisor_RefusedBrokerURLLogsOncePerURL(t *testing.T) {
 	}
 	if n := strings.Count(logs.String(), "mqtt.broker_url.credentials_refused"); n != 2 {
 		t.Errorf("%d refusal lines after a different refused URL, want 2", n)
+	}
+}
+
+// TestSupervisor_RefusedBrokerURLLogsAgainAfterADisableOrAnAcceptedConfig:
+// the once-per-URL memory of a refusal is cleared by a configuration that is
+// not refused — a disabled one included — so a later refusal of the same URL
+// is logged again rather than swallowed.
+func TestSupervisor_RefusedBrokerURLLogsAgainAfterADisableOrAnAcceptedConfig(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	refused := mqttCfg(true)
+	refused.North.MQTT.BrokerURL = "mqtt://loom:hunter2@broker.example:1883"
+	count := func(b *bytes.Buffer) int { return strings.Count(b.String(), "mqtt.broker_url.credentials_refused") }
+
+	for name, between := range map[string]*config.Config{
+		"disabled": mqttCfg(false),
+		"accepted": mqttCfg(true),
+	} {
+		var logs bytes.Buffer
+		s := newMQTTSupervisor(slog.New(slog.NewTextHandler(&logs, nil)), health.NewTracker(), nil)
+		if err := s.Start(ctx, refused); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Swap(ctx, between); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Swap(ctx, refused); err != nil {
+			t.Fatal(err)
+		}
+		if n := count(&logs); n != 2 {
+			t.Errorf("%s in between: %d refusal lines, want 2 — the second refusal of the same URL was swallowed", name, n)
+		}
+		s.Shutdown(ctx)
 	}
 }

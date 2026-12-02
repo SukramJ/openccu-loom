@@ -3057,11 +3057,16 @@ var ErrMQTTBrokerURLCredentials = errors.New("config: mqtt.broker_url: must not 
 
 // BrokerURLHasCredentials reports whether BrokerURL carries user
 // information (`user:password@host`), which the MQTT client refuses at
-// connect. A URL that does not parse reports false; [Config.Validate]
-// refuses it on its own.
+// connect. A URL without a scheme (`user:pass@host:1883`) parses with the
+// user name as its scheme and no userinfo, so an `@` in the opaque or host
+// part counts as credentials too. A URL that does not parse reports false;
+// [Config.Validate] refuses it on its own.
 func (m NorthMQTT) BrokerURLHasCredentials() bool {
 	u, err := url.Parse(m.BrokerURL)
-	return err == nil && u.User != nil
+	if err != nil {
+		return false
+	}
+	return u.User != nil || strings.Contains(u.Opaque, "@") || strings.Contains(u.Host, "@")
 }
 
 // ValidateForSave holds the checks that refuse a north.mqtt section an

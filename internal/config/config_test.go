@@ -329,6 +329,11 @@ north:
 			t.Fatalf("error must name the credential fields and not echo the password: %v", err)
 		}
 	}
+	// Without a scheme the user name parses as the scheme and nothing as
+	// userinfo; the `@` still marks credentials.
+	if err := (NorthMQTT{Enabled: true, BrokerURL: "user:pass@host:1883"}).ValidateForSave(); err == nil {
+		t.Error("a scheme-less URL with credentials accepted for save")
+	}
 	if err := (NorthMQTT{Enabled: true, BrokerURL: "tcp://broker.example:1883"}).ValidateForSave(); err != nil {
 		t.Errorf("a URL without credentials refused for save: %v", err)
 	}

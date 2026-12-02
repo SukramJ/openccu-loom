@@ -43,9 +43,12 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   refuses the second CCU's documents. A configuration that loaded before
   can fail to load now — it only worked by accident; rename one central.
 - **A `north.mqtt.broker_url` with a user name or password in it is
-  refused when the MQTT settings are saved** — on the settings page, in the
-  first-run wizard and by `config import` (`mqtt://user:secret@broker:1883`);
-  set `username` and `password` instead. A configuration that already has
+  refused when the MQTT settings are saved** (`mqtt://user:secret@broker:1883`,
+  also `user:secret@broker:1883` without a scheme); set `username` and
+  `password` instead. The settings page and the first-run wizard refuse it
+  while the section enables MQTT; `config import` refuses it in any
+  north.mqtt section it imports, enabled or not, because a section that
+  leaves `enabled` out takes it from the stored row. A configuration that already has
   one still loads: the daemon logs `mqtt.broker_url.credentials_refused`
   at error, keeps the MQTT bridge off and runs everything else, so the UI
   is there to correct it. The MQTT client refuses such a URL at connect,
@@ -94,6 +97,15 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **go-fabric v0.30.0 → v0.31.0.** Stopping the Matter bridge ends a
   running Identify countdown, so a device's identify indication no longer
   outlives the bridge.
+
+### Fixed
+
+- **A broker password containing `@` was partly written to the log.** Up
+  to 0.111.0 the broker URL in `mqtt.connect.failed` and
+  `daemon.reload.mqtt_swapped` was masked up to its first `@`, so
+  `tcp://user:p@ss@broker` was logged as `tcp://***@ss@broker`. The whole
+  user information is masked now, and a broker URL that does not parse is
+  not logged at all.
 
 ## [0.111.0] - 2026-11-29
 

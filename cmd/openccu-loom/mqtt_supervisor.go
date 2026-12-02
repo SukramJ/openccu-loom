@@ -360,7 +360,10 @@ func (s *mqttSupervisor) Start(ctx context.Context, cfg *config.Config) error {
 	s.mu.Lock()
 	s.lifecycleCtx = ctx
 	s.mu.Unlock()
-	if cfg == nil || !cfg.North.MQTT.Enabled || s.brokerURLRefused(cfg) {
+	// Asked first, so a disabled configuration clears the memory of the
+	// last refused URL: a later re-enable with the same URL logs again.
+	refused := s.brokerURLRefused(cfg)
+	if cfg == nil || !cfg.North.MQTT.Enabled || refused {
 		// The Wiring is allocated even with MQTT off, for the same reason the
 		// failed-connect branch below allocates it: every consumer binds this
 		// pointer once at composition time, so handing them nil is permanent.
@@ -522,7 +525,9 @@ func (s *mqttSupervisor) Swap(ctx context.Context, newCfg *config.Config) error 
 
 	// Disabled → enabled and enabled → disabled are symmetric: build
 	// or tear down the stack. Both run through Swap.
-	if !newCfg.North.MQTT.Enabled || s.brokerURLRefused(newCfg) {
+	// Asked first, for the reason Start gives.
+	refused := s.brokerURLRefused(newCfg)
+	if !newCfg.North.MQTT.Enabled || refused {
 		if oldSwap == nil {
 			return nil // already disabled
 		}
@@ -1093,7 +1098,6 @@ func makeMQTTSubscriberBuilder(
 	}
 }
 
-// redactBrokerURL strips credentials before logging.
 // logConnectFailure records everything needed to place a rejected CONNECT
 // without touching the broker or the daemon's config: which broker was dialled,
 // under which identity and dialect, and — decisively — whether a username and
@@ -1123,10 +1127,16 @@ func logConnectFailure(logger *slog.Logger, cfg config.NorthMQTT, err error) {
 		slog.Int("password_len", len(cfg.Password)))
 }
 
+// redactBrokerURL renders a broker URL for a log line without its
+// credentials.
+//
 // The userinfo is split off as [url.Parse] splits it, at the LAST `@` before
 // the host, so a password with an `@` in it (`user:p@ss@broker`) is masked
-// whole rather than cut at its own `@`. A URL that does not parse is not
-// logged at all: there is no telling which part of it is the secret.
+// whole rather than cut at its own `@`. A URL without a scheme
+// (`user:pass@host:1883`) parses with the user name as its scheme and the
+// rest as an opaque part; everything up to its last `@` is masked. A URL
+// that does not parse is not logged at all: there is no telling which part
+// of it is the secret.
 func redactBrokerURL(rawURL string) string {
 	if rawURL == "" {
 		return ""
@@ -1136,6 +1146,9 @@ func redactBrokerURL(rawURL string) string {
 		return "<unparsable broker_url>"
 	}
 	if u.User == nil {
+		if i := strings.LastIndex(rawURL, "@"); i >= 0 && (strings.Contains(u.Opaque, "@") || strings.Contains(u.Host, "@")) {
+			return "***@" + rawURL[i+1:]
+		}
 		return rawURL
 	}
 	u.User = nil
