@@ -87,3 +87,35 @@ func TestSysvarUniqueIDFallsBackToTheSlugWithoutAnID(t *testing.T) {
 		t.Errorf("a resolved id must produce a different key than the slug fallback, both were %q", uid)
 	}
 }
+
+// sysvarObjectID builds one sysvar discovery item and returns its object id.
+func sysvarObjectID(t *testing.T, spec HubSysvarSpec) string {
+	t.Helper()
+	b := NewDefaultDiscoveryBuilder(NewTopicBuilder("openccu-loom"), "ccu-01")
+	b.SetHubInfoFor("ccu-01", HubInfo{Serial: "3014F711A0001234"})
+	item := b.BuildSysvarDiscovery("ccu-01", spec)
+	if !item.OK {
+		t.Fatalf("expected an OK discovery item for %q", spec.Name)
+	}
+	return item.ObjectID
+}
+
+// TestSysvarNamesWithoutLatinLettersKeepTheirOwnObjectIDs: a sysvar name the
+// discovery slug keeps nothing of — Cyrillic, CJK, symbols alone — slugged
+// to the shared `x`, so two of them on one central shared one config topic
+// and Home Assistant kept only the entity published last. Each gets an
+// object id of its own now; a name the slug can spell keeps its object id.
+//
+// Falsifiability: build the object id with the plain discovery slug and the
+// two names collapse onto `x`.
+func TestSysvarNamesWithoutLatinLettersKeepTheirOwnObjectIDs(t *testing.T) {
+	t.Parallel()
+	a := sysvarObjectID(t, HubSysvarSpec{Name: "Температура", Vid: 4711, ValueType: hmenum.HubValueTypeFloat})
+	b := sysvarObjectID(t, HubSysvarSpec{Name: "温度", Vid: 4712, ValueType: hmenum.HubValueTypeFloat})
+	if a == b || a == "x" || b == "x" {
+		t.Errorf("object ids %q and %q: two sysvars without Latin letters must not share one", a, b)
+	}
+	if got := sysvarObjectID(t, HubSysvarSpec{Name: "Alarm Küche", Vid: 4713, ValueType: hmenum.HubValueTypeFloat}); got != "alarm_kueche" {
+		t.Errorf("object id of a Latin name = %q, want the unchanged slug alarm_kueche", got)
+	}
+}

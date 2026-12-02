@@ -40,6 +40,13 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`mqtt://user:secret@broker:1883`); set `username` and `password`
   instead. The MQTT client refuses such a URL at connect, so the bridge
   never came up.
+- **System variables whose names have no Latin letter or digit get a
+  discovery object id of their own** (`x_` and eight hex digits of the
+  name's hash instead of `x`). Two such variables on one CCU shared one
+  Home Assistant discovery topic, so only the one published last had an
+  entity. Their config topics move once; the orphan sweep clears the old
+  `x` topic. The unique ids are unchanged, but the entity ids Home
+  Assistant suggests for them may change.
 - **MQTT `maintenance/set/restart` has two guards now.** The shared
   instance publisher refuses a restart within 30 s after the daemon
   started and runs the daemon's restart path at most once until the MQTT

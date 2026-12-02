@@ -461,7 +461,10 @@ func (d *DefaultDiscoveryBuilder) BuildSysvarDiscovery(centralName string, sv Hu
 	stateTopic := naming.MQTTHubSysvarState(d.BridgeBase, centralName, sv.Name)
 	commandTopic := naming.MQTTHubSysvarCommand(d.BridgeBase, centralName, sv.Name)
 	uniqueID := sysvarUniqueID(serial10, sv)
-	objectID := safeLower(sv.Name)
+	// SlugID rather than the plain slug: a sysvar name of no Latin letter
+	// or digit slugs to `x`, and two of them on one central would share a
+	// config topic, so one entity would overwrite the other.
+	objectID := naming.DiscoverySlugID(sv.Name)
 
 	entity := &hubEntity{
 		EntityKey: objectID,

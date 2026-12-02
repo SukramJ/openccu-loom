@@ -66,3 +66,12 @@ import "sukramj.dev/go-hamqtt/topic"
 //   - Empty input or input that reduces to "" returns "x" so callers
 //     never emit a zero-length segment that HA would reject.
 func DiscoverySlug(s string) string { return topic.Slug(s) }
+
+// DiscoverySlugID is [DiscoverySlug] for a name that identifies one of
+// several siblings: identical to it, except for a non-empty name the slug
+// keeps nothing of (no Latin letter, digit or hyphen — a Cyrillic or CJK
+// name, or one of symbols alone), where it returns `x_` plus eight hex
+// digits of the name's SHA-256 instead of the shared `x`. Two such names
+// would otherwise share one object id, one config topic and one entity in
+// Home Assistant. It delegates to `topic.SlugID`, the shared model's rule.
+func DiscoverySlugID(s string) string { return topic.SlugID(s) }
