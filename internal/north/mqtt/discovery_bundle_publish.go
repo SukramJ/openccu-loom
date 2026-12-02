@@ -59,7 +59,8 @@ func (b *Bridge) publishDeviceBundle(ctx context.Context, centralName, nodeID st
 		return nil
 	}
 	b.rememberBundleCentral(bundle.NodeID, centralName)
-	if err := b.retractMovedBundle(ctx, centralName, bundle); err != nil {
+	retracted, err := b.retractMovedBundle(ctx, centralName, bundle)
+	if err != nil {
 		return fmt.Errorf("publish bundle %s: %w", nodeID, err)
 	}
 	published, err := b.pub.PublishBundle(ctx, bundle)
@@ -67,6 +68,16 @@ func (b *Bridge) publishDeviceBundle(ctx context.Context, centralName, nodeID st
 		b.rememberBundleDevice(bundle)
 	}
 	if err != nil {
+		if retracted {
+			// The old document is gone and the new one did not land, so the
+			// node has no entities in Home Assistant until its next change or
+			// the next birth replay publishes it again.
+			b.logger.Warn("mqtt.bundle.moved_publish_failed",
+				slog.String("central", centralName),
+				slog.String("node", bundle.NodeID),
+				slog.String("err", err.Error()),
+				slog.String("effect", "the device's entities are absent from Home Assistant until the document is published again"))
+		}
 		b.incPublishErrors(centralName)
 		if errors.Is(err, hadiscovery.ErrUnpublishable) {
 			// Nothing reached the broker, so this is the only place the
@@ -96,22 +107,30 @@ func (b *Bridge) publishDeviceBundle(ctx context.Context, centralName, nodeID st
 // device beside the second, silently — and expects the move to go through a
 // retraction. Retracting first lets the entities come back on the device the
 // store now names; their unique ids are unchanged, so Home Assistant restores
-// their registry entries.
-func (b *Bridge) retractMovedBundle(ctx context.Context, centralName string, bundle *hadiscovery.Bundle) error {
+// their registry entries: removing an entity keeps it in the registry's
+// deleted_entities, keyed on (domain, platform, unique_id), and creating one
+// with the same key takes its name, area, labels, options and, when it is
+// still free, its entity_id back
+// (homeassistant/helpers/entity_registry.py:1685-1710 and :1827-1845 at core
+// 2026.11.3).
+//
+// It reports whether it retracted, so a failed publish after it can say
+// that the node is now absent from Home Assistant.
+func (b *Bridge) retractMovedBundle(ctx context.Context, centralName string, bundle *hadiscovery.Bundle) (bool, error) {
 	b.mu.Lock()
 	prev, ok := b.bundleDevice[bundle.NodeID]
 	b.mu.Unlock()
 	if !ok || sharesIdentifier(prev, bundle.Device.Identifiers) {
-		return nil
+		return false, nil
 	}
 	if err := b.pub.Retract(ctx, hapublisher.BundleConfigTopic(naming.DiscoveryTopicPrefix, bundle.NodeID)); err != nil {
 		b.incPublishErrors(centralName)
-		return fmt.Errorf("retract the document of device %v: %w", prev, err)
+		return false, fmt.Errorf("retract the document of device %v: %w", prev, err)
 	}
 	b.mu.Lock()
 	delete(b.bundleDevice, bundle.NodeID)
 	b.mu.Unlock()
-	return nil
+	return true, nil
 }
 
 // rememberBundleDevice records the device identifiers of the document just
