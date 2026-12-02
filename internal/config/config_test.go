@@ -1201,6 +1201,12 @@ func TestCentralNamesThatShareADiscoverySlugAreRefused(t *testing.T) {
 	if err := validateCentralNames([]CentralConfig{{Name: "ccu-a"}, {Name: "ccu_a"}, {Name: "ccu-b"}}); err != nil {
 		t.Errorf("distinct slugs refused: %v", err)
 	}
+	// A name outside the character set is refused for its spelling, not
+	// reported as the slug collision it would also be.
+	err := validateCentralNames([]CentralConfig{{Name: "Kueche"}, {Name: "Küche"}})
+	if err == nil || strings.Contains(err.Error(), "discovery") || !strings.Contains(err.Error(), "only letters") {
+		t.Errorf("Kueche and Küche: want the character-set error, got %v", err)
+	}
 }
 
 // TestNorthMQTTMaintenanceDefaults pins the maintenance switch's defaults:

@@ -2712,7 +2712,9 @@ var centralHostLabel = regexp.MustCompile(`^[a-zA-Z0-9_]([a-zA-Z0-9_-]*[a-zA-Z0-
 //     underscores): the slug is part of every Home Assistant device
 //     identifier a central's devices carry, so `CCU` and `ccu` would share
 //     their device identifiers, which the discovery publisher refuses and
-//     Home Assistant would merge.
+//     Home Assistant would merge. That one check runs after the character
+//     set below, which already refuses the names it would otherwise report
+//     as a collision first.
 //   - Every individual name has to be routable south-bound: it becomes a
 //     path segment of the XML-RPC callback URL announced to that CCU
 //     (`/RPC2/<central_name>`), so a name outside the allowlist the
@@ -2744,16 +2746,6 @@ func validateCentralNames(centrals []CentralConfig) error {
 			)
 		}
 		segments[seg] = name
-		slug := naming.DiscoverySlug(name)
-		if other, dup := slugs[slug]; dup {
-			return fmt.Errorf(
-				"config: centrals[%d].name %q collides with %q in the Home Assistant discovery identifier %q "+
-					"(case and repeated or edge underscores do not count there): the two CCUs would share their "+
-					"devices' identifiers and Home Assistant would merge them; rename one of them",
-				i, name, other, slug,
-			)
-		}
-		slugs[slug] = name
 		if reservedCentralSegment(seg) {
 			return fmt.Errorf(
 				"config: centrals[%d].name %q: its MQTT topic segment %q is reserved — it sits at the level of "+
@@ -2767,6 +2759,22 @@ func validateCentralNames(centrals []CentralConfig) error {
 		if err := hmtypes.ValidateCentralName(centrals[i].Name); err != nil {
 			return fmt.Errorf("config: centrals[%d].name: %w", i, err)
 		}
+	}
+	// After the character set: the slug folds characters the set refuses
+	// anyway (`Küche` and `Kueche`), and the name's own fault is the more
+	// useful error there.
+	for i := range centrals {
+		name := centrals[i].Name
+		slug := naming.DiscoverySlug(name)
+		if other, dup := slugs[slug]; dup {
+			return fmt.Errorf(
+				"config: centrals[%d].name %q collides with %q in the Home Assistant discovery identifier %q "+
+					"(case and repeated or edge underscores do not count there): the two CCUs would share their "+
+					"devices' identifiers and Home Assistant would merge them; rename one of them",
+				i, name, other, slug,
+			)
+		}
+		slugs[slug] = name
 	}
 	return nil
 }
