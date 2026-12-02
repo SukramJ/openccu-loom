@@ -53,15 +53,21 @@ a Basic user over a token.
 | `mqtt_discovery_invalid` | `central` | discovery payloads Home Assistant would refuse or strip a key from |
 | `mqtt_publish_errors` | `central` | broker-level publish failures |
 | `mqtt_received_commands` | `central` | inbound commands dispatched to the CCU side |
-| `mqtt_dropped_commands` | — | inbound commands refused because a command worker's queue was full (1 024 commands or 4 MiB per worker), or discarded when the command plane stopped (after 5 s of draining) or failed to start |
+| `mqtt_dropped_commands` | — | inbound commands refused because a command worker's queue was full (1 024 commands or 4 MiB per worker), or discarded when the command plane stopped (after 5 s of draining) or failed to start — `set` commands and the `maintenance/set/…` commands alike |
 | `mqtt_subscribe_failures` | — | subscriptions the broker refused |
 | `mqtt_circuit_breaker_opened` | — | times the publish circuit opened |
 
-`mqtt_dropped_commands` is brought up to date when the next command runs
-and when the command plane stops, so a burst of refusals shows up with
-the next command that runs. Anything above zero means commands
-from Home Assistant or another client never reached the CCU; the log
-names the overflow as `publisher.command.overflow`.
+`mqtt_dropped_commands` is brought up to date when the next `set` command
+runs and when the command plane stops, so a burst of refusals shows up
+with the next command that runs (a refused `maintenance/set/…` command is
+counted too, and shows up with the next `set` command). Anything above
+zero means commands from Home Assistant or another client were never
+carried out: a `set` command never reached the CCU, a maintenance command
+never changed the log level or restarted the daemon. The log names each
+cause: `publisher.command.overflow` for a full queue,
+`publisher.command.stop_discarded` for commands discarded when the command
+plane stopped, `publisher.command.start_discarded` for commands discarded
+when it failed to start.
 
 ## Health
 

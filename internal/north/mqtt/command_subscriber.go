@@ -367,7 +367,12 @@ func (c *CommandSubscriber) syncingDropped(h hapublisher.CommandHandler) hapubli
 // the counter is brought up to date at the two moments that follow one: the
 // next command a worker runs — an overflow ends with an accepted command —
 // and [CommandSubscriber.Close], after the stop budget and a failed Start
-// have discarded what they discard. Each subscriber starts from zero with
+// have discarded what they discard. The maintenance routes are the
+// exception: the shared instance registers its handlers on the router
+// itself ([hapublisher.Instance.Register] takes the concrete router), so
+// they cannot be wrapped. A refusal on a maintenance topic is counted all
+// the same, because the router's count covers every route; it shows up with
+// the next `set` command or at Close. Each subscriber starts from zero with
 // its own router, and the collector outlives both, so a broker swap neither
 // loses nor repeats a count.
 func (c *CommandSubscriber) syncDropped() {
