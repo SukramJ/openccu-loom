@@ -553,7 +553,7 @@ func northTCPConfig(cfg *config.Config, logger *slog.Logger) (mqtt.TCPConfig, er
 func mqttTLSConfig(m config.NorthMQTT, logger *slog.Logger) (*tls.Config, error) {
 	u, err := url.Parse(m.BrokerURL)
 	if err != nil {
-		return nil, fmt.Errorf("mqtt: broker_url: %w", err)
+		return nil, config.BrokerURLParseError(m.BrokerURL, err)
 	}
 	if !config.MQTTTLSScheme(u.Scheme) {
 		return nil, nil

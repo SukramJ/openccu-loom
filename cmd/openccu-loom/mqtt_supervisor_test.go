@@ -306,6 +306,11 @@ func TestSupervisor_RedactBrokerURL(t *testing.T) {
 		{"tcp://host:1883", "tcp://host:1883"},
 		{"", ""},
 		{"host:1883", "host:1883"},
+		// A password with an `@`: the userinfo ends at the last one, as
+		// url.Parse splits it, so nothing of the password survives.
+		{"tcp://user:p@ss@broker:1883", "tcp://***@broker:1883"},
+		// A URL that does not parse is not logged at all.
+		{"mqtt://u:p%zz@broker:1883", "<unparsable broker_url>"},
 	}
 	for _, c := range cases {
 		got := redactBrokerURL(c.in)
@@ -998,5 +1003,37 @@ func TestSupervisor_BrokerURLWithCredentialsKeepsTheBridgeOff(t *testing.T) {
 	}
 	if running.CurrentClient() != nil || running.Wiring().Bridge() != nil {
 		t.Error("the running stack survived a reload to a broker URL with credentials")
+	}
+}
+
+// TestSupervisor_RefusedBrokerURLLogsOncePerURL: a reload of the same
+// refused configuration — the config watcher, an unrelated section save —
+// keeps the bridge off without another error line; a different refused URL
+// logs again.
+func TestSupervisor_RefusedBrokerURLLogsOncePerURL(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	var logs bytes.Buffer
+	s := newMQTTSupervisor(slog.New(slog.NewTextHandler(&logs, nil)), health.NewTracker(), nil)
+	refused := mqttCfg(true)
+	refused.North.MQTT.BrokerURL = "mqtt://loom:hunter2@broker.example:1883"
+	if err := s.Start(ctx, refused); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if err := s.Swap(ctx, refused); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := strings.Count(logs.String(), "mqtt.broker_url.credentials_refused"); n != 1 {
+		t.Errorf("%d refusal lines for one refused URL, want 1", n)
+	}
+	other := mqttCfg(true)
+	other.North.MQTT.BrokerURL = "mqtt://loom:other@broker.example:1883"
+	if err := s.Swap(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(logs.String(), "mqtt.broker_url.credentials_refused"); n != 2 {
+		t.Errorf("%d refusal lines after a different refused URL, want 2", n)
 	}
 }

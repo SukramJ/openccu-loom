@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -48,6 +50,13 @@ type mqttSupervisor struct {
 	// nothing that could ever tear them down. Held across the build so a
 	// transition is atomic end to end.
 	lifecycleMu sync.Mutex
+
+	// refusedURL is the broker_url of the last configuration
+	// [mqttSupervisor.brokerURLRefused] refused and logged, so a reload of
+	// the same refused configuration does not log again; an accepted
+	// configuration clears it. Guarded by lifecycleMu, which every caller
+	// holds.
+	refusedURL string
 
 	mu     sync.Mutex
 	logger *slog.Logger
@@ -677,14 +686,30 @@ func (s *mqttSupervisor) Shutdown(ctx context.Context) {
 // bridge off, because the CCU side, the REST API and the UI do not need the
 // broker and are where the operator corrects it. The line names neither the
 // URL nor the secret.
+//
+// It logs once per refused URL: a reload of the same configuration — the
+// config watcher, an unrelated section save — leaves the bridge off without
+// another line, and the next refusal after an accepted configuration logs
+// again.
 func (s *mqttSupervisor) brokerURLRefused(cfg *config.Config) bool {
-	if cfg == nil || !cfg.North.MQTT.Enabled || !cfg.North.MQTT.BrokerURLHasCredentials() {
+	if cfg == nil || !mqttBrokerURLRefused(cfg.North.MQTT) {
+		s.refusedURL = ""
 		return false
 	}
-	s.logger.Error("mqtt.broker_url.credentials_refused",
-		slog.String("effect", "the MQTT bridge stays off; the daemon, the UI, the REST API and the CCU side keep running"),
-		slog.String("fix", "remove user:password@ from north.mqtt.broker_url and set north.mqtt.username and north.mqtt.password"))
+	if cfg.North.MQTT.BrokerURL != s.refusedURL {
+		s.refusedURL = cfg.North.MQTT.BrokerURL
+		s.logger.Error("mqtt.broker_url.credentials_refused",
+			slog.String("effect", "the MQTT bridge stays off; the daemon, the UI, the REST API and the CCU side keep running"),
+			slog.String("fix", "remove user:password@ from north.mqtt.broker_url and set north.mqtt.username and north.mqtt.password"))
+	}
 	return true
+}
+
+// mqttBrokerURLRefused reports whether m enables MQTT with a broker_url the
+// supervisor refuses to connect: one with user information. The reload path
+// asks it too, so it does not report a refused configuration as swapped.
+func mqttBrokerURLRefused(m config.NorthMQTT) bool {
+	return m.Enabled && m.BrokerURLHasCredentials()
 }
 
 // buildSwap constructs a fresh stack from cfg and starts its
@@ -1098,35 +1123,25 @@ func logConnectFailure(logger *slog.Logger, cfg config.NorthMQTT, err error) {
 		slog.Int("password_len", len(cfg.Password)))
 }
 
+// The userinfo is split off as [url.Parse] splits it, at the LAST `@` before
+// the host, so a password with an `@` in it (`user:p@ss@broker`) is masked
+// whole rather than cut at its own `@`. A URL that does not parse is not
+// logged at all: there is no telling which part of it is the secret.
 func redactBrokerURL(rawURL string) string {
-	// Naive but sufficient for log redaction: strip everything from
-	// "://" to the next "@", which is where userinfo lives in a
-	// well-formed broker URL. Operators can always re-derive the
-	// host from the config file if they need it.
-	at := -1
-	scheme := -1
-	for i := 0; i+2 < len(rawURL); i++ {
-		if rawURL[i] == ':' && rawURL[i+1] == '/' && rawURL[i+2] == '/' {
-			scheme = i + 3
-			break
-		}
+	if rawURL == "" {
+		return ""
 	}
-	if scheme < 0 {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "<unparsable broker_url>"
+	}
+	if u.User == nil {
 		return rawURL
 	}
-	for i := scheme; i < len(rawURL); i++ {
-		if rawURL[i] == '@' {
-			at = i
-			break
-		}
-		if rawURL[i] == '/' {
-			break
-		}
-	}
-	if at < 0 {
-		return rawURL
-	}
-	return rawURL[:scheme] + "***@" + rawURL[at+1:]
+	u.User = nil
+	rest := u.String()
+	scheme := u.Scheme + "://"
+	return scheme + "***@" + strings.TrimPrefix(rest, scheme)
 }
 
 // PublishLatency summarises how long the live broker connection is taking to

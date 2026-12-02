@@ -347,6 +347,12 @@ func TestMQTTBrokerURLErrorsDoNotCarryTheSecret(t *testing.T) {
 	if msg := err.Error(); strings.Contains(msg, "p%zz") || strings.Contains(msg, "u:") || strings.Contains(msg, "broker.example") {
 		t.Errorf("the error carries the URL: %v", err)
 	}
+	// Without a scheme, url.Parse reads the user name as the scheme; the
+	// error must not quote it.
+	err = validateMQTT(&NorthMQTT{Enabled: true, BrokerURL: "loomuser:secret@broker.example:1883", TopicBase: "loom"})
+	if err == nil || strings.Contains(err.Error(), "loomuser") || strings.Contains(err.Error(), "secret") {
+		t.Errorf("a scheme-less URL with credentials: the error quotes them or is missing: %v", err)
+	}
 	err = validateMQTT(&NorthMQTT{Enabled: true, BrokerURL: "mqtt://u:pw@", TopicBase: "loom"})
 	if err == nil || !strings.Contains(err.Error(), "host") || !strings.Contains(err.Error(), "mqtt.username") {
 		t.Errorf("credentials without a host: want both problems named, got %v", err)

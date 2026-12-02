@@ -3034,12 +3034,12 @@ func validateMQTTBirthTopic(topic, topicBase string) error {
 	return nil
 }
 
-// brokerURLParseError reports a broker URL that does not parse without the
+// BrokerURLParseError reports a broker URL that does not parse without the
 // URL: [url.Parse]'s error quotes it whole, password included. The parser's
 // own reason is kept only when the URL carries no `@`, because the reason
 // can quote the part of the userinfo it stumbled on (`invalid URL escape
 // "%zz"`).
-func brokerURLParseError(raw string, err error) error {
+func BrokerURLParseError(raw string, err error) error {
 	if strings.Contains(raw, "@") {
 		return errors.New("config: mqtt.broker_url: not a valid URL (user information redacted)")
 	}
@@ -3110,12 +3110,18 @@ func validateMQTT(m *NorthMQTT) error {
 	}
 	u, err := url.Parse(m.BrokerURL)
 	if err != nil {
-		return brokerURLParseError(m.BrokerURL, err)
+		return BrokerURLParseError(m.BrokerURL, err)
 	}
 	switch u.Scheme {
 	case "tcp", "mqtt", "tls", "ssl", "mqtts", "":
 		// all accepted
 	default:
+		// `user:pass@host` parses with `user` as its scheme, so the scheme of
+		// a URL that carries an `@` is not quoted.
+		if strings.Contains(m.BrokerURL, "@") {
+			return errors.New("config: mqtt.broker_url: unsupported scheme (use tcp, mqtt, tls, ssl or mqtts; " +
+				"a user name or password belongs in mqtt.username and mqtt.password)")
+		}
 		return fmt.Errorf("config: mqtt.broker_url: unsupported scheme %q (use tcp, mqtt, tls, ssl or mqtts)", u.Scheme)
 	}
 	if u.Hostname() == "" {
