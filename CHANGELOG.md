@@ -6,6 +6,32 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **go-hamqtt v0.41.0 → v0.42.0**, the release that closes go-hamqtt's
+  review. What reaches the MQTT surface: a discovery document whose
+  device identifier, connection or (platform, `unique_id`) pair another
+  published document already holds is refused instead of letting Home
+  Assistant merge or drop one of them; the retained-orphan sweep
+  subscribes the config topics only (`homeassistant/+/+/config` and
+  `homeassistant/+/+/+/config`) instead of the whole prefix, so a retained
+  birth no longer starts a replay on every sweep; the birth watch listens on
+  `homeassistant/status` whatever the discovery prefix; a
+  `maintenance/set/restart` within 30 s after start is refused by the
+  library as well; the command router bounds the commands waiting per worker
+  and stops draining them 5 s into a shutdown; a NaN or infinity is
+  published as "no value" instead of failing the publish.
+- **go-mqtt v1.8.0 → v1.9.0.** A broker URL with credentials in it
+  (`mqtt://user:pass@host`) or without a host is refused at connect; a
+  publish refused while the link is down no longer opens the publish
+  circuit; a panicking message handler is recovered and logged instead of
+  ending the process.
+- **go-ha-catalog v0.4.0 → v0.5.0**, the Home Assistant 2026.11.3 tables.
+- **go-fabric v0.30.0 → v0.31.0.** `Bridge.Stop` ends a running Identify
+  countdown; v0.29.0 and v0.30.0 bring the matter.js pin db91886c, requests
+  without their false flags answered instead of refused, and a topology the
+  bridge refuses no longer releases the served endpoints' state.
+
 ## [0.111.0] - 2026-11-29
 
 ### Added
