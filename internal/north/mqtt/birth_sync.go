@@ -12,8 +12,9 @@ import (
 )
 
 // HABirthTopic is the topic Home Assistant publishes its lifecycle events
-// on. HA emits "online" once the integration boots and "offline" before the
-// broker disconnects it. The daemon listens there and re-publishes every
+// on unless its MQTT integration's options name another
+// ([BridgeConfig.BirthTopic]). HA emits "online" once the integration boots
+// and "offline" before the broker disconnects it. The daemon listens there and re-publishes every
 // Discovery payload whenever HA comes back online — the retained configs
 // stay in the broker, but HA does not reliably re-read them across every
 // addon reload and firmware update.
@@ -24,11 +25,13 @@ import (
 // from the configured discovery prefix; this daemon's prefix is that same
 // constant, so the two spellings agree. TestHABirthTopicMatchesRuntime pins
 // it against [hapublisher.Runtime.BirthTopic], the topic the subscription
-// actually uses.
+// actually uses when no other is configured.
 const HABirthTopic = naming.DiscoveryTopicPrefix + "status"
 
-// BirthSync subscribes to `homeassistant/status` and re-publishes every
-// declared Discovery config on the rising edge ("online").
+// BirthSync subscribes to Home Assistant's birth topic
+// ([BridgeConfig.BirthTopic], `homeassistant/status` by default) and
+// re-publishes every declared Discovery config on the rising edge
+// ("online").
 //
 // It is a seam now rather than an implementation. The subscription, the
 // payload check, the hand-off off the read loop and the replay itself are
@@ -87,6 +90,10 @@ func (b *BirthSync) Start(ctx context.Context) error {
 	if err := b.bridge.pub.WatchBirth(ctx); err != nil {
 		return err
 	}
-	b.logger.Debug("mqtt.birth_sync.watching", slog.String("topic", HABirthTopic))
+	b.logger.Debug("mqtt.birth_sync.watching", slog.String("topic", b.bridge.BirthTopic()))
 	return nil
 }
+
+// BirthTopic is the topic the bridge's birth replay listens on:
+// [BridgeConfig.BirthTopic], or Home Assistant's default [HABirthTopic].
+func (b *Bridge) BirthTopic() string { return b.pub.BirthTopic() }

@@ -216,3 +216,27 @@ func TestTeardownClosesTheSweepConnection(t *testing.T) {
 			"`<base>/#` on it keeps overlapping the new generation's command filters")
 	}
 }
+
+// TestBuildMQTTCarriesTheBirthTopic pins north.mqtt.birth_topic through the
+// composition root: the bridge buildMQTT assembles watches the configured
+// topic, and Home Assistant's default when the field is empty.
+//
+// Falsifiability: drop BirthTopic from buildMQTT's BridgeConfig and the
+// configured case reads homeassistant/status.
+func TestBuildMQTTCarriesTheBirthTopic(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ configured, want string }{
+		{"", "homeassistant/status"},
+		{"ha-main/status", "ha-main/status"},
+	} {
+		cfg := northSweepTestConfig()
+		cfg.North.MQTT.BirthTopic = tc.configured
+		stack := mustBuildMQTT(t, cfg, slog.Default(), nil, nil, func() []string { return nil }, mqttMaintenanceHooks{})
+		if stack == nil {
+			t.Fatal("buildMQTT returned nil with MQTT enabled")
+		}
+		if got := stack.wiring.Bridge().BirthTopic(); got != tc.want {
+			t.Errorf("birth_topic %q: the bridge watches %q, want %q", tc.configured, got, tc.want)
+		}
+	}
+}

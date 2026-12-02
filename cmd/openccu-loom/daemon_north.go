@@ -914,6 +914,7 @@ func buildMQTT(cfg *config.Config, logger *slog.Logger, collector *metrics.MqttC
 		RawEnabled:           cfg.North.MQTT.RawEnabled,
 		HADiscoveryEnabled:   cfg.North.MQTT.DiscoveryEnabled,
 		HADiscoveryBundles:   cfg.North.MQTT.DiscoveryBundles,
+		BirthTopic:           cfg.North.MQTT.EffectiveBirthTopic(),
 		// Off unless the operator asked for it: see BridgeConfig's field
 		// doc for what it deletes when a default-base sibling is present.
 		RetractUnscopedDiscovery: cfg.North.MQTT.DiscoveryRetractUnscoped,

@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 
@@ -1682,6 +1683,14 @@ type NorthMQTT struct {
 	// docs/external-clients/ha-unique-id-migration.md.
 	DiscoveryRetractUnscoped bool `yaml:"discovery_retract_unscoped,omitempty" json:"discovery_retract_unscoped,omitempty" cfg:"expert"`
 
+	// BirthTopic is the topic Home Assistant announces itself on, as set in
+	// its MQTT integration's options; on "online" there the daemon
+	// republishes every discovery config. Empty means Home Assistant's
+	// default, `homeassistant/status` ([DefaultMQTTBirthTopic]), which it
+	// keeps whatever its discovery prefix is. A topic name, so no `+` or
+	// `#`; [Config.Validate] refuses one.
+	BirthTopic string `yaml:"birth_topic,omitempty" json:"birth_topic,omitempty" cfg:"expert"`
+
 	// ProtocolVersion selects the MQTT wire dialect: "5" (default when
 	// empty) or "3.1.1" for brokers without MQTT 5.0 support. There is
 	// no silent downgrade — a v5 connect against a v3-only broker
@@ -2973,6 +2982,39 @@ func validateMQTTTLS(m *NorthMQTT, u *url.URL) error {
 	return nil
 }
 
+// DefaultMQTTBirthTopic is the birth topic Home Assistant uses unless its
+// MQTT integration's options name another: derived from its constant
+// default discovery prefix, not from the configured one.
+const DefaultMQTTBirthTopic = "homeassistant/status"
+
+// EffectiveBirthTopic returns BirthTopic, or [DefaultMQTTBirthTopic] when it
+// is empty.
+func (m NorthMQTT) EffectiveBirthTopic() string {
+	if t := strings.TrimSpace(m.BirthTopic); t != "" {
+		return t
+	}
+	return DefaultMQTTBirthTopic
+}
+
+// validateMQTTBirthTopic refuses a birth topic the daemon could not
+// subscribe to as one topic: a wildcard would hear every message below it
+// as a birth, and MQTT forbids a NUL, invalid UTF-8 and more than 65 535
+// bytes in any topic. Empty means the default.
+func validateMQTTBirthTopic(topic string) error {
+	t := strings.TrimSpace(topic)
+	switch {
+	case t == "":
+		return nil
+	case strings.ContainsAny(t, "+#"):
+		return fmt.Errorf("config: mqtt.birth_topic %q: a topic name, not a filter — no `+` or `#`", topic)
+	case !utf8.ValidString(t) || strings.ContainsRune(t, 0):
+		return errors.New("config: mqtt.birth_topic: must be valid UTF-8 without NUL characters")
+	case len(t) > 65535:
+		return errors.New("config: mqtt.birth_topic: longer than the 65 535 bytes MQTT allows in a topic")
+	}
+	return nil
+}
+
 // validateMQTT enforces MQTT-block invariants when MQTT is enabled.
 //
 // Required when enabled:
@@ -3021,6 +3063,9 @@ func validateMQTT(m *NorthMQTT) error {
 			"(user:password@host); set mqtt.username and mqtt.password instead")
 	}
 	if err := validateMQTTTLS(m, u); err != nil {
+		return err
+	}
+	if err := validateMQTTBirthTopic(m.BirthTopic); err != nil {
 		return err
 	}
 	if m.TopicBase == "" {

@@ -92,6 +92,11 @@ type BridgeConfig struct {
 	// 2026-09-10 — but neither direction is free.
 	HADiscoveryBundles bool
 
+	// BirthTopic is where Home Assistant announces itself, as configured in
+	// its MQTT integration's options; the birth replay listens there. Empty
+	// means Home Assistant's default, [HABirthTopic].
+	BirthTopic string
+
 	// RetractUnscopedDiscovery lets the retained-config sweeps claim the
 	// UNSCOPED node-id namespace (`<central-slug>_…`, `alarm`, `security`,
 	// `daemon`) in addition to this daemon's own `<base-slug>_…` one.

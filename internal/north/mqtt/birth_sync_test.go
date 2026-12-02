@@ -249,3 +249,43 @@ func TestBirthBurstCollapsesOntoOnePendingReplay(t *testing.T) {
 		t.Fatalf("%d writes of the declared config; the burst produced no replay at all", replays)
 	}
 }
+
+// TestBirthSyncListensOnTheConfiguredBirthTopic pins north.mqtt.birth_topic
+// at the bridge: an operator who changed Home Assistant's birth topic in its
+// MQTT integration's options gets the replay on that topic, and the default
+// topic is no longer watched.
+//
+// Falsifiability: drop BirthTopic from the runtime's configuration and the
+// watch sits on homeassistant/status, so nothing is subscribed to the
+// configured topic.
+func TestBirthSyncListensOnTheConfiguredBirthTopic(t *testing.T) {
+	t.Parallel()
+	const custom = "ha-main/status"
+	broker := newBirthBroker(1)
+	bridge := NewBridge(BridgeConfig{Base: "gh", HADiscoveryEnabled: true, BirthTopic: custom}, broker).WithSubscriber(broker)
+	seedDeclared(t, bridge, "homeassistant/switch/gh/obj1/config", []byte(`{"x":1}`))
+	bs := NewBirthSync(broker, bridge, nil)
+	if err := bs.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	t.Cleanup(bs.Close)
+	if got := bridge.BirthTopic(); got != custom {
+		t.Fatalf("bridge birth topic = %q, want %q", got, custom)
+	}
+
+	broker.mu.Lock()
+	_, onDefault := broker.handlers[HABirthTopic]
+	broker.mu.Unlock()
+	if onDefault {
+		t.Errorf("%s is still watched although the birth topic is %s", HABirthTopic, custom)
+	}
+	before := len(broker.publications())
+	broker.deliver(t, custom, "online")
+	deadline := time.Now().Add(2 * time.Second)
+	for len(broker.publications()) == before {
+		if time.Now().After(deadline) {
+			t.Fatal("an online on the configured birth topic replayed nothing")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}

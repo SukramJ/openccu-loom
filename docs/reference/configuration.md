@@ -196,6 +196,7 @@ and API tokens, navigation profiles) are not part of this list.
 
 | Key | Type | Default | Class | Restart | Description |
 |---|---|---|---|---|---|
+| `north.mqtt.birth_topic` | `string` |  | expert | no | The topic Home Assistant announces itself on, as set in its MQTT integration's options (birth message). On "online" there the daemon republishes every discovery config. Empty means Home Assistant's default, homeassistant/status. A topic name without + or #. |
 | `north.mqtt.broker_url` | `string` |  | basic | no | tcp://host:port (plain), tls://host:port (TLS), or mqtt:// / mqtts:// scheme aliases. Required when MQTT is enabled. |
 | `north.mqtt.client_id` | `string` |  | basic | no | MQTT client identifier the daemon registers with. Must be unique per broker connection. |
 | `north.mqtt.discovery_bundles` | `bool` |  | expert | no | Publish one retained document per device instead of one per entity. Your entities keep their IDs, history, areas and automations either way — Home Assistant keys them on the unique id, not on the topic. Switching this migrates every retained config on the broker, and switching it back migrates them again, so change it deliberately rather than in passing. |

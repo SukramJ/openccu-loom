@@ -302,10 +302,10 @@ topic layout see the [MQTT topic schema](../mqtt-topic-schema.md).
 
 Credentials go in `username` and `password`, never into the URL. A
 `broker_url` with user information (`mqtt://user:secret@broker:1883`) is
-refused when the client connects: the log names a bad broker URL with
-the user information redacted, and the bridge stays down until the URL is
-corrected. Earlier releases dropped
-the user information without a word and connected without credentials.
+refused when the configuration is loaded or saved, with an error naming
+the two fields; the MQTT client would refuse it at connect anyway. Earlier
+releases dropped the user information without a word and connected
+without credentials.
 
 With `protocol_version: "3.1.1"` the log shows the warning
 `mqtt.tcp.subscribe_options_ignored` once, when the MQTT client first
@@ -314,6 +314,16 @@ own messages back (MQTT 5.0's No Local option), which MQTT 3.1.1 does not
 have. Nothing is lost: the command topics (`<topic_base>/set/…`) are
 disjoint from everything the daemon publishes, so there is nothing to
 echo.
+
+`birth_topic` (expert) is the topic Home Assistant announces itself on.
+When Home Assistant publishes `online` there — after its own restart or a
+reload of its MQTT integration — the daemon publishes every discovery
+config again, so entities come back even when Home Assistant did not
+re-read the retained configs. Leave it empty unless you changed the birth
+message in the options of Home Assistant's MQTT integration; empty means
+Home Assistant's default, `homeassistant/status`, which does not follow a
+changed discovery prefix. It is a topic name, so `+` and `#` are refused.
+The broker's ACL must let the daemon subscribe to it.
 
 The two topic planes are not independent. `raw_enabled` publishes the
 state, availability and command topics; `discovery_enabled` publishes the

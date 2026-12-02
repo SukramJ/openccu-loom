@@ -13,6 +13,12 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   queue was full (1 024 commands or 4 MiB per worker), or discarded when
   the command plane stopped after 5 s of draining or failed to start. The
   MQTT counters are now listed in the observability guide.
+- **`north.mqtt.birth_topic`** (expert): the topic Home Assistant announces
+  itself on, for an installation that changed the birth message in the
+  options of Home Assistant's MQTT integration. The daemon republishes its
+  discovery configs when Home Assistant reports `online` there. Empty keeps
+  Home Assistant's default, `homeassistant/status`; a topic with `+` or `#`
+  is refused.
 
 ### Changed
 

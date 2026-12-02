@@ -322,6 +322,39 @@ north:
 	}
 }
 
+// TestMQTTBirthTopic pins north.mqtt.birth_topic: empty means Home
+// Assistant's default, a topic name is taken as written, and a filter is
+// refused — a wildcard would hear every message below it as a birth.
+func TestMQTTBirthTopic(t *testing.T) {
+	t.Parallel()
+	if got := (NorthMQTT{}).EffectiveBirthTopic(); got != "homeassistant/status" {
+		t.Errorf("default birth topic = %q, want homeassistant/status", got)
+	}
+	if got := (NorthMQTT{BirthTopic: "ha-main/status"}).EffectiveBirthTopic(); got != "ha-main/status" {
+		t.Errorf("configured birth topic = %q, want ha-main/status", got)
+	}
+	for _, ok := range []string{"", "ha-main/status", "homeassistant/status"} {
+		if err := validateMQTTBirthTopic(ok); err != nil {
+			t.Errorf("birth topic %q refused: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"ha/+/status", "ha/#", "ha/\x00", string([]byte{0xff})} {
+		if err := validateMQTTBirthTopic(bad); err == nil {
+			t.Errorf("birth topic %q accepted", bad)
+		}
+	}
+	buf := []byte(minimalCentralYAML + `
+north:
+  mqtt:
+    enabled: true
+    broker_url: tcp://broker.example:1883
+    birth_topic: "ha/#"
+`)
+	if _, err := Parse(buf); err == nil || !strings.Contains(err.Error(), "birth_topic") {
+		t.Errorf("a wildcard birth topic passed the config validation: %v", err)
+	}
+}
+
 // TestMQTTPayloadFormatKeyIsOrphaned pins the removal of the dead
 // north.mqtt.payload_format knob: no production code ever read it (only the
 // validator round-tripped it), so the field is gone from NorthMQTT and the

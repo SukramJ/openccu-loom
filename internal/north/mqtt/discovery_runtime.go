@@ -56,6 +56,9 @@ func discoveryRuntimeConfig(b *Bridge, logger *slog.Logger) hapublisher.Config {
 		// with nothing on the wire naming the cause.
 		Layout: bridgeStatusLayout{base: b.topics.Base},
 		QoS:    runtimeQoS(b.cfg.QoS.Discovery),
+		// Empty leaves the runtime's default, Home Assistant's own
+		// `homeassistant/status`.
+		BirthTopic: b.cfg.BirthTopic,
 		OnResync: func(replayed int, err error) {
 			if err != nil {
 				logger.Warn("mqtt.birth_sync.republish", slog.String("err", err.Error()))
