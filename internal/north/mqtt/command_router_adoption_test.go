@@ -6,6 +6,7 @@ package mqtt
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -211,7 +212,8 @@ func TestCommandTransportCanAttributeSoTheDisjointnessGuardIsLoadBearing(t *test
 // broken CCU rather than a broken subscribe.
 //
 // [hapublisher.CommandRouter.Start] unsubscribes what it already registered,
-// so a failed start leaves the broker holding nothing. Driven once per
+// and the filter the broker refused, so a failed start leaves the broker
+// holding nothing. Driven once per
 // filter index, because the interesting case is a refusal in the middle and
 // the interesting property is that everything BEFORE it comes back down.
 func TestCommandStartRollsBackWhatItAlreadySubscribed(t *testing.T) {
@@ -241,14 +243,14 @@ func TestCommandStartRollsBackWhatItAlreadySubscribed(t *testing.T) {
 				"they would deliver commands into a subscriber whose start failed",
 				failAt, len(live), live)
 		}
-		if len(unsubscribed) != failAt {
-			t.Errorf("failAt %d: %d rollback unsubscribes, want %d (every filter registered before the refusal)",
-				failAt, len(unsubscribed), failAt)
+		// The refused filter is unsubscribed too: a SUBSCRIBE that failed —
+		// a timeout above all — may still have been applied at the broker.
+		if len(unsubscribed) != failAt+1 {
+			t.Errorf("failAt %d: %d rollback unsubscribes, want %d (every filter registered before the refusal, and the refused one)",
+				failAt, len(unsubscribed), failAt+1)
 		}
-		for i, f := range unsubscribed {
-			if want := filters[i]; f != want {
-				t.Errorf("failAt %d: rollback %d unsubscribed %q, want %q", failAt, i, f, want)
-			}
+		if got, want := sortedCopy(unsubscribed), sortedCopy(filters); !slices.Equal(got, want) {
+			t.Errorf("failAt %d: rollback unsubscribed %q, want every attempted filter %q", failAt, got, want)
 		}
 		sub.Close()
 	}
@@ -354,4 +356,11 @@ func TestRouteWildcardArityGuardDropsAMisboundRoute(t *testing.T) {
 	if got := cdp.calls.Load(); got != 0 {
 		t.Errorf("a mis-bound route reached the custom-DP sink %d time(s)", got)
 	}
+}
+
+// sortedCopy returns a sorted copy of list.
+func sortedCopy(list []string) []string {
+	out := slices.Clone(list)
+	slices.Sort(out)
+	return out
 }
