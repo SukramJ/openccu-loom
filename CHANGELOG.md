@@ -44,10 +44,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   circuit; a panicking message handler is recovered and logged instead of
   ending the process.
 - **go-ha-catalog v0.4.0 → v0.5.0**, the Home Assistant 2026.11.3 tables.
-- **go-fabric v0.30.0 → v0.31.0.** `Bridge.Stop` ends a running Identify
-  countdown; v0.29.0 and v0.30.0 bring the matter.js pin db91886c, requests
-  without their false flags answered instead of refused, and a topology the
-  bridge refuses no longer releases the served endpoints' state.
+- **go-fabric v0.30.0 → v0.31.0.** Stopping the Matter bridge ends a
+  running Identify countdown, so a device's identify indication no longer
+  outlives the bridge.
 
 ## [0.111.0] - 2026-11-29
 
