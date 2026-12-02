@@ -145,13 +145,16 @@ func TestBirthOnlineReplaysOffTheReadLoop(t *testing.T) {
 	}
 }
 
-// TestBirthSyncCloseDrainsCleanly pins that Close blocks until the
-// in-flight replay finishes — no queued or running job is abandoned — and
-// that the worker behind it actually exits.
-func TestBirthSyncCloseDrainsCleanly(t *testing.T) {
+// TestBirthSyncCloseCancelsAnInFlightReplay pins the teardown contract of
+// the shared runtime: Close cancels a replay that is still running and
+// returns once the worker has, instead of waiting out a replay whose only
+// effect on a daemon that is going down is to delay the shutdown. The
+// replay's publish sees its context end; nothing has to release the broker.
+func TestBirthSyncCloseCancelsAnInFlightReplay(t *testing.T) {
 	t.Parallel()
 	broker := newBirthBroker(1)
 	_, bs := newBirthFixture(t, broker)
+	t.Cleanup(func() { close(broker.release) })
 
 	broker.blocking.Store(true)
 	broker.deliver(t, HABirthTopic, "online")
@@ -170,15 +173,8 @@ func TestBirthSyncCloseDrainsCleanly(t *testing.T) {
 
 	select {
 	case <-closeDone:
-		t.Fatal("Close returned while a replay was still in flight; it must drain, not abandon, running work")
-	case <-time.After(100 * time.Millisecond):
-	}
-
-	close(broker.release)
-	select {
-	case <-closeDone:
 	case <-time.After(2 * time.Second):
-		t.Fatal("Close never returned after the blocked Publish was released — the worker leaked")
+		t.Fatal("Close waited for a replay blocked in Publish; it must cancel it")
 	}
 
 	// Close is idempotent: a shutdown path reached from two places is the

@@ -93,21 +93,32 @@ func TestBirthSyncHandleOnlineRepublishes(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	// Deliver "online" → a replay. It runs off the read loop, so Close is
-	// what waits for it: doing it inline would self-deadlock in production
-	// on the PUBACK only that same goroutine could deliver.
+	// Deliver "online" → a replay. It runs off the read loop — doing it
+	// inline would self-deadlock in production on the PUBACK only that same
+	// goroutine could deliver — and Close cancels a replay still running,
+	// so the test waits for the republish before it tears down.
 	sub.deliver(HABirthTopic, []byte("online"))
-	bs.Close()
+	defer bs.Close()
 
-	pubs := mp.publications()
-	found := false
-	for _, p := range pubs {
-		if p.topic == "homeassistant/switch/gh/obj1/config" {
-			found = true
-		}
+	if !waitForPublication(mp, "homeassistant/switch/gh/obj1/config", 2*time.Second) {
+		t.Fatalf("expected re-publish of discovery topic; got %v", mp.publications())
 	}
-	if !found {
-		t.Fatalf("expected re-publish of discovery topic; got %v", pubs)
+}
+
+// waitForPublication polls mp until topic has been published or d has
+// passed, and reports which came first.
+func waitForPublication(mp *mockPublisher, topic string, d time.Duration) bool {
+	deadline := time.Now().Add(d)
+	for {
+		for _, p := range mp.publications() {
+			if p.topic == topic {
+				return true
+			}
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
@@ -1400,7 +1411,7 @@ func TestWiringPublishSysvarLogsError(t *testing.T) {
 // a replay that dies with the message that triggered it replays nothing. A
 // cancelled context on the subscription must therefore neither block the
 // delivery nor suppress the replay — teardown is [BirthSync.Close], which
-// drains.
+// cancels it.
 func TestBirthReplayOutlivesTheDeliveryContext(t *testing.T) {
 	t.Parallel()
 	cancelled, cancel := context.WithCancel(context.Background())
@@ -1417,14 +1428,11 @@ func TestBirthReplayOutlivesTheDeliveryContext(t *testing.T) {
 	}
 	cancel()
 	sub.deliver(HABirthTopic, []byte("online"))
-	bs.Close()
+	defer bs.Close()
 
-	for _, p := range mp.publications() {
-		if p.topic == "homeassistant/switch/gh/obj1/config" {
-			return
-		}
+	if !waitForPublication(mp, "homeassistant/switch/gh/obj1/config", 2*time.Second) {
+		t.Fatal("the replay was suppressed by a cancelled context it must not read")
 	}
-	t.Fatal("the replay was suppressed by a cancelled context it must not read")
 }
 
 // ---------------------------------------------------------------------------

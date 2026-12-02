@@ -7,8 +7,6 @@ import (
 	"context"
 	"slices"
 	"testing"
-
-	hapublisher "sukramj.dev/go-hamqtt/publisher"
 )
 
 // seedDeclared puts one retained discovery config into the bridge's claim
@@ -44,7 +42,8 @@ func isDeclared(b *Bridge, topic string) bool {
 // the daemon simply never replays its configs.
 func TestHABirthTopicMatchesRuntime(t *testing.T) {
 	t.Parallel()
-	if got := hapublisher.BirthTopic(discoveryPrefixForTest); got != HABirthTopic {
+	b, _ := newTestBridge(t)
+	if got := b.pub.BirthTopic(); got != HABirthTopic {
 		t.Fatalf("runtime birth topic = %q, HABirthTopic = %q", got, HABirthTopic)
 	}
 }

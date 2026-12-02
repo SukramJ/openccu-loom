@@ -928,9 +928,10 @@ func makeMQTTSubscriberBuilder(
 		// The birth replay is deliberately not bound to a context this
 		// layer owns: the shared runtime detaches it from the delivery,
 		// because a replay that dies with the message that triggered it
-		// replays nothing. Close is the teardown, and it drains — bounded
-		// in practice, since every publish fails fast once the client is
-		// down.
+		// replays nothing. Close is the teardown: it cancels a replay still
+		// running and closes the bridge's runtime for good, which is safe
+		// because every swap builds a fresh bridge and stops this
+		// generation's subscribers before the next one watches.
 		//
 		// Every early return from here on closes what it already built.
 		// The command plane's worker pool now belongs to its Start rather
@@ -1022,8 +1023,10 @@ func makeMQTTSubscriberBuilder(
 		//
 		// Their worker pools are not: each subscriber owns goroutines that
 		// exit only on Close, and every stack swap builds a fresh pair.
-		// Closing them here — after the queued republishes and commands have
-		// drained — keeps a reload from leaking a pool per generation. The
+		// Closing them here keeps a reload from leaking a pool per
+		// generation: the command plane runs the commands it accepted for
+		// at most the shared router's stop budget, the birth replay is
+		// cancelled. The
 		// command plane's Close additionally unsubscribes every route before
 		// it drains, which is the one thing the old hand-rolled subscriber
 		// never did. The addon-update OnChange subscription is bound to the
