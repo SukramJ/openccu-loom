@@ -28,6 +28,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   one; the publisher now refuses a document that silently replaces another
   device's, so the daemon clears the node's document first and the
   entities come back on the physical device with their unique ids.
+- **A text entity can still be cleared from Home Assistant.** go-hamqtt
+  v0.42.0 drops `{"val":""}` as an empty `set`; the daemon reads the
+  wrapped string itself, so an empty display line or string system
+  variable still reaches the CCU.
 - **go-mqtt v1.8.0 → v1.9.0.** A broker URL with credentials in it
   (`mqtt://user:pass@host`) or without a host is refused at connect; a
   publish refused while the link is down no longer opens the publish

@@ -36,7 +36,9 @@ type payloadRedactor func([]byte) string
 //     logged at debug: an empty message is also what clearing a retained
 //     topic looks like on a live subscription, so it is not a request;
 //   - malformed JSON is a rejected request and logged at warn with its topic
-//     and payload (spec §3.3).
+//     and payload (spec §3.3);
+//   - a string wrapped as `{"val": "…"}` arrives as sent, the empty one
+//     included (see [wrappedString]).
 //
 // Retained `set` messages never get here: the router drops them
 // ([hapublisher.CommandConfig.DeliverRetained] is off).
@@ -49,6 +51,11 @@ func (c *CommandSubscriber) normalized(h hapublisher.CommandHandler) hapublisher
 // redact.
 func (c *CommandSubscriber) normalizedRedacted(h hapublisher.CommandHandler, redact payloadRedactor) hapublisher.CommandHandler {
 	return func(ctx context.Context, cmd hapublisher.Command) {
+		if text, ok := wrappedString(cmd.Payload); ok {
+			cmd.Payload = []byte(text)
+			h(ctx, cmd)
+			return
+		}
 		v, err := hapublisher.ParseSet(cmd.Payload)
 		switch {
 		case errors.Is(err, hapublisher.ErrEmptySet):
@@ -68,6 +75,41 @@ func (c *CommandSubscriber) normalizedRedacted(h hapublisher.CommandHandler, red
 		}
 		h(ctx, cmd)
 	}
+}
+
+// wrappedString returns the string a `{"val": "…"}` payload carries,
+// verbatim, and whether the payload is one.
+//
+// It is the one form the shared parser does not hand over as sent: it trims
+// the unwrapped string and drops a blank one as an empty `set`. A `text`
+// entity's command template wraps every value this way precisely so that
+// the empty string — clearing a display line or a string system variable —
+// reaches the CCU (see textCommandTemplate). An empty bare payload is still
+// not a request; only the wrapped form is read as one.
+func wrappedString(payload []byte) (string, bool) {
+	trimmed := bytes.TrimSpace(payload)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return "", false
+	}
+	// Wire-decoded JSON before type-dispatch: the members of a `set` object
+	// are whatever the sender chose to put there.
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(trimmed, &obj); err != nil {
+		return "", false
+	}
+	raw, ok := obj["val"]
+	if !ok {
+		return "", false
+	}
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || raw[0] != '"' {
+		return "", false
+	}
+	var text string
+	if err := json.Unmarshal(raw, &text); err != nil {
+		return "", false
+	}
+	return text, true
 }
 
 // setAttrs are the attributes every rejected or failed `set` is logged with:
