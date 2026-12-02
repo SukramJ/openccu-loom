@@ -23,8 +23,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **go-hamqtt v0.41.0 → v0.42.0**, the release that closes go-hamqtt's
-  review. What reaches the MQTT surface: a discovery document whose
+- **go-hamqtt v0.41.0 → v0.43.0**: v0.42.0 closes go-hamqtt's review,
+  v0.43.0 lets several device documents describe one device on purpose
+  (used for the hub card, see below). What reaches the MQTT surface: a discovery document whose
   device identifier, connection or (platform, `unique_id`) pair another
   published document already holds is refused instead of letting Home
   Assistant merge or drop one of them; the retained-orphan sweep
