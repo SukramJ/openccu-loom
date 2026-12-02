@@ -6,6 +6,7 @@ package mqtt
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -55,6 +56,34 @@ type DiscoveryItem struct {
 	// was published there too. [Bridge.PublishHubDiscovery] clears it once
 	// per bridge before the first publish; see [Bridge.retractLegacyObject].
 	LegacyObjectID string
+
+	// DeviceNodeID and DeviceObjectID place a hub entity linked to a
+	// physical device (a sysvar or program with a device link) in that
+	// device's own document when the bridge publishes device documents:
+	// its device block names the physical device, which only that
+	// document may claim. Empty for an unlinked entity. The per-entity form
+	// keeps NodeID and ObjectID. See [Bridge.PublishHubDiscovery].
+	DeviceNodeID   string
+	DeviceObjectID string
+	// HubFrame is the same entity rendered unlinked, on the central's
+	// device: the frame of the hub document the entity is moved out of, so
+	// the document that removes it describes the central's device and not
+	// the physical one.
+	HubFrame []byte
+}
+
+// placeLinked fills the device-document placement of a hub entity linked to
+// deviceAddress; unlinked is the same entity rendered without the link.
+func placeLinked(item DiscoveryItem, centralName, deviceAddress, kind string, unlinked DiscoveryItem) DiscoveryItem {
+	if !item.OK || deviceAddress == "" {
+		return item
+	}
+	item.DeviceNodeID = naming.PathData{Address: deviceAddress}.DiscoveryNodeID(centralName)
+	item.DeviceObjectID = kind + "_" + item.ObjectID
+	if unlinked.OK {
+		item.HubFrame = unlinked.Payload
+	}
+	return item
 }
 
 // HubSysvarSpec is the narrow read-side contract on a sysvar that the
@@ -625,6 +654,11 @@ func (d *DefaultDiscoveryBuilder) BuildSysvarDiscovery(centralName string, sv Hu
 	if legacy := naming.DiscoverySlug(sv.Name); legacy != objectID {
 		item.LegacyObjectID = legacy
 	}
+	if sv.DeviceAddress != "" {
+		unlinked := sv
+		unlinked.DeviceAddress = ""
+		item = placeLinked(item, centralName, sv.DeviceAddress, "sysvar", d.BuildSysvarDiscovery(centralName, unlinked))
+	}
 	return item
 }
 
@@ -750,7 +784,13 @@ func (d *DefaultDiscoveryBuilder) buildProgramRole(
 	}
 	entity.Binds = hubBinds(hubSlot(dev, centralName, "program", p.ID, role.Component),
 		role.Topics.State != "", layout.command != "")
-	return d.renderHubItem(dev, entity, layout, uniqueID, hubNodeID(centralName, "programs"), objectID)
+	item := d.renderHubItem(dev, entity, layout, uniqueID, hubNodeID(centralName, "programs"), objectID)
+	if p.DeviceAddress != "" {
+		unlinked := p
+		unlinked.DeviceAddress = ""
+		item = placeLinked(item, centralName, p.DeviceAddress, "program", d.buildProgramRole(centralName, unlinked, role))
+	}
+	return item
 }
 
 // BuildProgramDiscovery emits one HA `switch` per CCU program.
@@ -798,7 +838,13 @@ func (d *DefaultDiscoveryBuilder) BuildProgramDiscovery(centralName string, p Hu
 	}
 	layout := d.hubLayout(centralName, stateTopic)
 	layout.command = commandTopic
-	return d.renderHubItem(dev, entity, layout, uniqueID, hubNodeID(centralName, "programs"), objectID)
+	item := d.renderHubItem(dev, entity, layout, uniqueID, hubNodeID(centralName, "programs"), objectID)
+	if p.DeviceAddress != "" {
+		unlinked := p
+		unlinked.DeviceAddress = ""
+		item = placeLinked(item, centralName, p.DeviceAddress, "program", d.BuildProgramDiscovery(centralName, unlinked))
+	}
+	return item
 }
 
 // ------------------- AlarmMessages / ServiceMessages -------------
@@ -1320,7 +1366,25 @@ func (d *DefaultDiscoveryBuilder) BuildHubUpdateDiscovery(centralName string) Di
 // dedup-cache path as the per-DP discovery. An [DiscoveryItem] with
 // `OK=false` is a quiet no-op — the caller can pipe builder output
 // straight in without checking.
+//
+// A failure is logged here, at warn with the node, the object and the
+// error, and returned: the hub publisher fires these from its worker and
+// has nothing to hand the error to, and a refused document (a device
+// collision, a contained component) is otherwise invisible. The error names
+// topics and identifiers, never a payload or a credential.
 func (b *Bridge) PublishHubDiscovery(ctx context.Context, item DiscoveryItem) error {
+	err := b.publishHubDiscovery(ctx, item)
+	if err != nil && b.logger != nil {
+		b.logger.Warn("mqtt.hub_discovery.publish_failed",
+			slog.String("component", item.Component),
+			slog.String("node", item.NodeID),
+			slog.String("object", item.ObjectID),
+			slog.String("err", err.Error()))
+	}
+	return err
+}
+
+func (b *Bridge) publishHubDiscovery(ctx context.Context, item DiscoveryItem) error {
 	if !item.OK || !b.cfg.HADiscoveryEnabled {
 		return nil
 	}
@@ -1339,12 +1403,99 @@ func (b *Bridge) PublishHubDiscovery(ctx context.Context, item DiscoveryItem) er
 	// self-update entity) has none at all — so a publish_errors
 	// increment from here goes unlabeled rather than guessing.
 	if item.LegacyObjectID != "" && len(item.Payload) > 0 {
-		if err := b.retractLegacyObject(ctx, item); err != nil {
+		legacy := item
+		if len(item.HubFrame) > 0 {
+			// The legacy key lives in the hub document, whose frame is the
+			// central's device.
+			legacy.Payload = item.HubFrame
+		}
+		if err := b.retractLegacyObject(ctx, legacy); err != nil {
 			return err
 		}
 	}
+	if b.bundles != nil {
+		placed, err := b.placeHubItem(ctx, item)
+		if err != nil {
+			return err
+		}
+		item = placed
+	}
 	return b.publishDiscovery(ctx, "", item.Component, item.NodeID, item.ObjectID, item.Payload)
 }
+
+// placeHubItem puts a hub entity in the device document it belongs to when
+// the bridge publishes device documents, and moves it there.
+//
+// An entity linked to a physical device carries that device's block, so it
+// belongs in the device's own document: a hub document claiming the
+// physical device beside the device's document would be refused
+// (ErrDeviceCollision), and the hub card is the central's. Earlier builds
+// put it in the hub document, so the first publish of a linked entity on
+// this bridge removes its key from the hub document first, in a document of
+// its own: Home Assistant would otherwise refuse the device document's
+// component as a duplicate unique_id while the hub document still holds it.
+// A link that moves at runtime — to another device, or back to the hub card
+// — removes the entity from the device document it left, also before it is
+// published at its new place. The one-time move is a removal and an add of
+// the entity in Home Assistant, which restores it with its registry entry.
+func (b *Bridge) placeHubItem(ctx context.Context, item DiscoveryItem) (DiscoveryItem, error) {
+	key := item.Component + "\x00" + item.NodeID + "\x00" + item.ObjectID
+	b.mu.Lock()
+	prev, had := b.hubPlacement[key]
+	moved := b.hubMovedOut[key]
+	b.mu.Unlock()
+
+	var target hubPlace
+	if item.DeviceNodeID != "" {
+		target = hubPlace{node: naming.ScopedDiscoveryNodeID(b.topics.Base, item.DeviceNodeID), object: item.DeviceObjectID}
+	}
+	if had && prev != target {
+		b.bundles.Remove(prev.node, prev.object)
+		if err := b.publishDeviceBundle(ctx, "", prev.node, b.bundles); err != nil {
+			return item, fmt.Errorf("remove %s from %s: %w", prev.object, prev.node, err)
+		}
+		b.mu.Lock()
+		delete(b.hubPlacement, key)
+		b.mu.Unlock()
+	}
+	if item.DeviceNodeID == "" {
+		b.mu.Lock()
+		delete(b.hubMovedOut, key)
+		b.mu.Unlock()
+		return item, nil
+	}
+	if !moved {
+		hub := naming.ScopedDiscoveryNodeID(b.topics.Base, item.NodeID)
+		if !b.bundles.TombstoneWithFrame(hub, item.ObjectID, item.Component, item.HubFrame) {
+			b.bundles.Remove(hub, item.ObjectID)
+		}
+		if err := b.publishDeviceBundle(ctx, "", hub, b.bundles); err != nil {
+			return item, fmt.Errorf("move %s out of %s: %w", item.ObjectID, hub, err)
+		}
+		b.mu.Lock()
+		if b.hubMovedOut == nil {
+			b.hubMovedOut = map[string]bool{}
+		}
+		b.hubMovedOut[key] = true
+		b.mu.Unlock()
+	}
+	b.mu.Lock()
+	if len(item.Payload) > 0 {
+		if b.hubPlacement == nil {
+			b.hubPlacement = map[string]hubPlace{}
+		}
+		b.hubPlacement[key] = target
+	} else {
+		delete(b.hubPlacement, key)
+	}
+	b.mu.Unlock()
+	item.NodeID, item.ObjectID = item.DeviceNodeID, item.DeviceObjectID
+	return item, nil
+}
+
+// hubPlace is the device document and key a linked hub entity was last
+// published under on this bridge.
+type hubPlace struct{ node, object string }
 
 // retractLegacyObject clears the config an earlier build published under an
 // object id this one no longer uses, once per bridge, before the entity is

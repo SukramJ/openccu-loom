@@ -58,6 +58,11 @@ func (b *Bridge) publishDeviceBundle(ctx context.Context, centralName, nodeID st
 	if !ok {
 		return nil
 	}
+	// The hub card is split over one document per hub node, each with the
+	// central's device block; Home Assistant merges them into one device,
+	// which is the intent, so they share it explicitly. No other document
+	// does: a physical device has exactly one.
+	bundle.SharedDevice = isHubNode(bundle.NodeID) && isCentralDevice(bundle.Device)
 	b.rememberBundleCentral(bundle.NodeID, centralName)
 	retracted, err := b.retractMovedBundle(ctx, centralName, bundle)
 	if err != nil {
@@ -131,6 +136,32 @@ func (b *Bridge) retractMovedBundle(ctx context.Context, centralName string, bun
 	delete(b.bundleDevice, bundle.NodeID)
 	b.mu.Unlock()
 	return true, nil
+}
+
+// isCentralDevice reports whether a document's device block is a central's
+// hub card: its one identifier is a [centralDeviceIdentifier] and it has no
+// connection. The prefix alone could match a physical device of a central
+// named `central`, whose scoped identifier starts the same way, which is
+// why the caller also asks [isHubNode].
+func isCentralDevice(dev hadiscovery.DeviceInfo) bool {
+	return len(dev.Identifiers) == 1 && len(dev.Connections) == 0 &&
+		strings.HasPrefix(dev.Identifiers[0], centralDeviceIdentifierPrefix)
+}
+
+// hubNodeKinds are the hub nodes [hubNodeID] names, each one document of
+// the central's hub card.
+var hubNodeKinds = []string{"central", "connectivity", "messages", "programs", "system", "sysvars"}
+
+// isHubNode reports whether a (scoped) node id is one of a central's hub
+// nodes. A device node id ends in the device's address, which none of the
+// kinds spells.
+func isHubNode(nodeID string) bool {
+	for _, kind := range hubNodeKinds {
+		if strings.HasSuffix(nodeID, "_"+kind) {
+			return true
+		}
+	}
+	return false
 }
 
 // rememberBundleDevice records the device identifiers of the document just

@@ -365,3 +365,56 @@ func TestTheContestedKeyIsRemovedInsideTheBootBatch(t *testing.T) {
 		t.Fatal("no document removed the contested key x")
 	}
 }
+
+// TestALinkedHubEntityMovesBetweenTheHubAndItsDeviceDocument pins a device
+// link that changes at runtime in the device-document form: a sysvar linked
+// to a device moves from the hub document to the device's document, and
+// back when the link goes, each time removed from the document it leaves
+// before it is published at its new place, and never refused by the runtime.
+//
+// Falsifiability: skip the removal from the previous device document and
+// the entity stays live there beside its re-add on the hub card.
+func TestALinkedHubEntityMovesBetweenTheHubAndItsDeviceDocument(t *testing.T) {
+	t.Parallel()
+	b, pub := newTestBridge(t, func(c *BridgeConfig) { c.HADiscoveryBundles = true })
+	ctx := context.Background()
+	disco := b.DefaultBuilder()
+	disco.SetHubInfoFor("ccu-01", HubInfo{Name: "ccu-01", Serial: "3014F711A0001234"})
+	spec := HubSysvarSpec{Name: "Heizung", Vid: 4711, ValueType: hmenum.HubValueTypeFloat}
+	unlinked := disco.BuildSysvarDiscovery("ccu-01", spec)
+	spec.DeviceAddress = "0001ABCD"
+	linked := disco.BuildSysvarDiscovery("ccu-01", spec)
+	if linked.DeviceNodeID == "" || len(linked.HubFrame) == 0 {
+		t.Fatalf("fixture: the linked item has no device placement: %+v", linked)
+	}
+
+	const hubDoc, devDoc = "homeassistant/device/ccu-01_sysvars/config", "homeassistant/device/ccu-01_0001abcd/config"
+	live := func(topic, key string) bool {
+		sent := pub.publications()
+		for i := len(sent) - 1; i >= 0; i-- {
+			if sent[i].topic == topic {
+				var doc struct {
+					Components map[string]map[string]any `json:"components"`
+				}
+				if err := json.Unmarshal([]byte(sent[i].payload), &doc); err != nil {
+					t.Fatal(err)
+				}
+				c, ok := doc.Components[key]
+				return ok && len(c) > 1
+			}
+		}
+		return false
+	}
+	for step, item := range []DiscoveryItem{unlinked, linked, unlinked} {
+		if err := b.PublishHubDiscovery(ctx, item); err != nil {
+			t.Fatalf("step %d: %v", step, err)
+		}
+		onDevice := item.DeviceNodeID != ""
+		if live(hubDoc, unlinked.ObjectID) == onDevice {
+			t.Errorf("step %d: live in the hub document = %v, want %v", step, onDevice, !onDevice)
+		}
+		if live(devDoc, linked.DeviceObjectID) != onDevice {
+			t.Errorf("step %d: live in the device document = %v, want %v", step, !onDevice, onDevice)
+		}
+	}
+}

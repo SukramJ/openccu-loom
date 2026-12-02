@@ -145,7 +145,7 @@ func (s *discoveryBundleStore) Put(nodeID, objectID, platform string, body []byt
 	// on the node's device — the schedule, with sub-devices off — sits in
 	// the node's document all the same. Kept because it arrived first, that
 	// block would move every entity of the device onto it.
-	if hasDevice && (node.device == nil || hangsOn(node.device, &dev)) {
+	if hasDevice && (node.device == nil || hangsOn(node.device, &dev) || fuller(node.device, &dev)) {
 		node.device = &dev
 	}
 	if node.origin == nil {
@@ -236,6 +236,15 @@ func (s *discoveryBundleStore) TombstoneWithFrame(nodeID, objectID, platform str
 	node.platforms[objectID] = platform
 	node.removed[objectID] = struct{}{}
 	return true
+}
+
+// fuller reports whether next describes the same device as kept and kept is
+// only its bare identity: a hub entity linked to a physical device carries
+// the device's identifier and the central as via_device, nothing more, and
+// may reach the device's document before the device's own entities do.
+// Their block is the device's description, so it replaces the bare one.
+func fuller(kept, next *hadiscovery.DeviceInfo) bool {
+	return kept.Name == "" && next.Name != "" && slices.Equal(kept.Identifiers, next.Identifiers)
 }
 
 // decodeInto re-reads one decoded sub-object into a typed value. The frame

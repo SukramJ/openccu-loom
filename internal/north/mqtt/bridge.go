@@ -645,6 +645,11 @@ type Bridge struct {
 	// [Bridge.retractLegacyObject] has already cleared on this bridge.
 	// Guarded by mu.
 	legacyRetracted map[string]bool
+	// hubPlacement and hubMovedOut track the linked hub entities this
+	// bridge placed in device documents; see [Bridge.placeHubItem]. Keyed
+	// by component, hub node and hub object id. Guarded by mu.
+	hubPlacement map[string]hubPlace
+	hubMovedOut  map[string]bool
 
 	// holds names the discovery configs whose retraction is deferred until
 	// the central's model is whole again; see discovery_hold.go. It is not a

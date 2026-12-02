@@ -1312,8 +1312,11 @@ func physicalDeviceIdentifier(centralName, deviceAddress string) string {
 // halves; a plain lower-casing left space and umlaut untouched and broke the
 // hierarchy for every such CCU.
 func centralDeviceIdentifier(centralName string) string {
-	return "openccu-loom_central_" + safeLower(centralName)
+	return centralDeviceIdentifierPrefix + safeLower(centralName)
 }
+
+// centralDeviceIdentifierPrefix opens every central's hub-card identifier.
+const centralDeviceIdentifierPrefix = "openccu-loom_central_"
 
 // deviceDescriptor builds the HA `device` block. hubURL, when
 // non-empty, is propagated into the `configuration_url` field; callers

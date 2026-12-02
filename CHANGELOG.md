@@ -101,6 +101,21 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **With `discovery_bundles: true` every hub document reaches Home
+  Assistant again.** The hub card is published as one device document per
+  hub node (system variables, programs, messages, connectivity, system),
+  all describing the CCU's device; the stricter publisher refused every one
+  after the first, so those entities were missing. They now declare that
+  they share the device, which Home Assistant merges into one card.
+- **System variables and programs linked to a device appear on that
+  device's card with `discovery_bundles: true`**, as they do without it,
+  instead of in the hub document (where a document of only linked entities
+  was refused as a second document of the device). The move is a one-time
+  removal and re-add in Home Assistant, which keeps the entities' ids and
+  settings; a link that changes at runtime moves the entity the same way.
+- **A refused hub discovery publish is logged** as
+  `mqtt.hub_discovery.publish_failed` at warn, with the node, the object and
+  the error; it was dropped without a word.
 - **A broker password containing `@` was partly written to the log.** Up
   to 0.111.0 the broker URL in `mqtt.connect.failed` and
   `daemon.reload.mqtt_swapped` was masked up to its first `@`, so
