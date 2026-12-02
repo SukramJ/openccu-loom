@@ -43,7 +43,18 @@ func (r *maintenanceRecorder) gotLevels() []slog.Level {
 // buildMaintenancePlane builds the command plane the way the daemon does —
 // through makeMQTTSubscriberBuilder — over a bridge whose maintenance hooks
 // record their effect.
+//
+// The bridge's process start lies an hour back, past the restart latch, as
+// on a daemon that has been running; [buildMaintenancePlaneStartedAt] sets
+// it.
 func buildMaintenancePlane(t *testing.T, supervised bool) (*mqtt.NoopClient, *maintenanceRecorder) {
+	t.Helper()
+	return buildMaintenancePlaneStartedAt(t, supervised, time.Now().Add(-time.Hour))
+}
+
+// buildMaintenancePlaneStartedAt is [buildMaintenancePlane] for a daemon
+// that started at started.
+func buildMaintenancePlaneStartedAt(t *testing.T, supervised bool, started time.Time) (*mqtt.NoopClient, *maintenanceRecorder) {
 	t.Helper()
 	ctx := context.Background()
 	reg := central.NewRegistry()
@@ -51,6 +62,7 @@ func buildMaintenancePlane(t *testing.T, supervised bool) (*mqtt.NoopClient, *ma
 	noop := mqtt.NewNoopClient()
 	bridge := mqtt.NewBridge(mqtt.BridgeConfig{
 		Base: "openccu-loom", CentralName: "ccu-01", RawEnabled: true,
+		StartedAt: started,
 		Maintenance: mqtt.MaintenanceConfig{
 			SetLogLevel: rec.setLogLevel,
 			Supervised:  func() bool { return supervised },
@@ -122,6 +134,30 @@ func TestMQTTMaintenanceRestartFollowsTheSupervisorPredicate(t *testing.T) {
 		}
 		waitFor(t, func() bool { return rec.restarts.Load() > 0 }, "a supervised restart with an empty payload did nothing")
 	})
+}
+
+// TestMQTTMaintenanceRestartWithinTheLatchAfterTheStartIsRefused pins the
+// shared instance publisher's restart latch through the composition root: a
+// supervised daemon that started moments ago refuses a
+// `maintenance/set/restart`, so a command repeated at every start cannot
+// restart it once per supervisor delay. The daemon's own restart path keeps
+// its claim latch beside it, which the REST restart tests pin; this is the
+// guard in front of it that only the MQTT surface has.
+//
+// Falsifiability: a latch of zero (or a start an hour back, as in the
+// supervised case above) and the shutdown runs.
+func TestMQTTMaintenanceRestartWithinTheLatchAfterTheStartIsRefused(t *testing.T) {
+	t.Parallel()
+	noop, rec := buildMaintenancePlaneStartedAt(t, true, time.Now())
+	if !noop.DeliverInbound(maintenanceFilter, "openccu-loom/maintenance/set/restart", nil) {
+		t.Fatal("the daemon does not subscribe to its own maintenance topics")
+	}
+	// The plane is supervised, so the supervisor gate passes: a refusal
+	// here is the latch's, not the predicate's.
+	time.Sleep(200 * time.Millisecond)
+	if n := rec.restarts.Load(); n != 0 {
+		t.Fatalf("a restart %v after the start ran the shutdown %d time(s); the latch must refuse it", 200*time.Millisecond, n)
+	}
 }
 
 // TestMQTTMaintenanceHooksReachTheBridgeConfig pins the other half of the

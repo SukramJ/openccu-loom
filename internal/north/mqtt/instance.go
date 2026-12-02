@@ -27,7 +27,13 @@ const InstanceName = "openccu-loom"
 //   - `<base>/maintenance/set/restart` — Shutdown, only while Supervised
 //     answers true, refused and logged at warn otherwise. It is the one
 //     `set`-shaped topic that fires on an empty payload, because the
-//     management tool the convention exists for publishes it empty;
+//     management tool the convention exists for publishes it empty. The
+//     instance refuses it within its restart latch after StartedAt (30 s
+//     by default), so a command repeated at every start cannot restart a
+//     supervised daemon once per supervisor delay, and calls Shutdown at
+//     most once per bridge. Shutdown is the daemon's restart path, which
+//     keeps its own latch: one signal per grace window across the REST and
+//     MQTT surfaces;
 //   - `<base>/maintenance/stats` — retained process statistics every
 //     StatsInterval.
 //
@@ -47,7 +53,9 @@ type MaintenanceConfig struct {
 	// Supervised answers whether a supervisor restarts the process after a
 	// clean exit. Nil, or false, refuses `maintenance/set/restart`.
 	Supervised func() bool
-	// Shutdown starts the graceful shutdown a restart is.
+	// Shutdown starts the graceful shutdown a restart is. The instance
+	// calls it at most once, and not within its restart latch after
+	// [BridgeConfig.StartedAt].
 	Shutdown func()
 }
 

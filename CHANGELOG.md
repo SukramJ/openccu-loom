@@ -21,6 +21,12 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   library as well; the command router bounds the commands waiting per worker
   and stops draining them 5 s into a shutdown; a NaN or infinity is
   published as "no value" instead of failing the publish.
+- **MQTT `maintenance/set/restart` has two guards now.** The shared
+  instance publisher refuses a restart within 30 s after the daemon
+  started and runs the daemon's restart path at most once until the MQTT
+  settings are next applied; the daemon's own latch stays in front of the
+  SIGTERM, so a restart requested on REST and MQTT at once still signals
+  once.
 - **A device document that changes device is retracted before it is
   republished** (`discovery_bundles: true`). Outside the boot batch a
   device's schedule entity can be published before its own entities, so

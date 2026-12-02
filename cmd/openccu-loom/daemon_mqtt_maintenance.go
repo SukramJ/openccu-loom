@@ -26,8 +26,13 @@ type mqttMaintenanceHooks struct {
 	// supervised is the predicate the REST restart endpoint is mounted
 	// behind. A restart without a supervisor is a stop, so it is refused.
 	supervised func() bool
-	// restart is the REST restart's own path: the 30 s latch, the audit
-	// entry and the SIGTERM.
+	// restart is the REST restart's own path: the claim latch shared with
+	// the REST endpoint (one SIGTERM per 30 s grace window, whichever
+	// surface asked), the audit entry and the SIGTERM. Before it runs, the
+	// shared instance publisher has already applied its own guards to the
+	// MQTT command: it refuses a restart within its restart latch after
+	// the process start (30 s by default), and calls this at most once per
+	// bridge.
 	restart func()
 }
 
