@@ -2698,7 +2698,12 @@ var centralHostLabel = regexp.MustCompile(`^[a-zA-Z0-9_]([a-zA-Z0-9_-]*[a-zA-Z0-
 //     segment the north-bound planes address them through. Two names that
 //     collapse onto the same segment would share every state topic, and an
 //     inbound command on that segment could not be attributed to a CCU at
-//     all.
+//     all. Nor may two collapse onto one discovery slug
+//     ([naming.DiscoverySlug], which folds case and collapses and trims
+//     underscores): the slug is part of every Home Assistant device
+//     identifier a central's devices carry, so `CCU` and `ccu` would share
+//     their device identifiers, which the discovery publisher refuses and
+//     Home Assistant would merge.
 //   - Every individual name has to be routable south-bound: it becomes a
 //     path segment of the XML-RPC callback URL announced to that CCU
 //     (`/RPC2/<central_name>`), so a name outside the allowlist the
@@ -2712,6 +2717,7 @@ var centralHostLabel = regexp.MustCompile(`^[a-zA-Z0-9_]([a-zA-Z0-9_-]*[a-zA-Z0-
 func validateCentralNames(centrals []CentralConfig) error {
 	names := make(map[string]struct{}, len(centrals))
 	segments := make(map[string]string, len(centrals))
+	slugs := make(map[string]string, len(centrals))
 	for i := range centrals {
 		name := centrals[i].Name
 		if name == "" {
@@ -2729,6 +2735,16 @@ func validateCentralNames(centrals []CentralConfig) error {
 			)
 		}
 		segments[seg] = name
+		slug := naming.DiscoverySlug(name)
+		if other, dup := slugs[slug]; dup {
+			return fmt.Errorf(
+				"config: centrals[%d].name %q collides with %q in the Home Assistant discovery identifier %q "+
+					"(case and repeated or edge underscores do not count there): the two CCUs would share their "+
+					"devices' identifiers and Home Assistant would merge them; rename one of them",
+				i, name, other, slug,
+			)
+		}
+		slugs[slug] = name
 		if reservedCentralSegment(seg) {
 			return fmt.Errorf(
 				"config: centrals[%d].name %q: its MQTT topic segment %q is reserved — it sits at the level of "+

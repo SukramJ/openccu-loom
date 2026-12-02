@@ -1094,6 +1094,27 @@ func TestCentralNameReservedTopicSegmentIsRefused(t *testing.T) {
 	}
 }
 
+// TestCentralNamesThatShareADiscoverySlugAreRefused: two names the
+// topic-segment check tells apart can still collapse onto one discovery slug
+// — case and repeated or edge underscores do not count there — and so onto
+// one Home Assistant device identifier. The error names both centrals.
+func TestCentralNamesThatShareADiscoverySlugAreRefused(t *testing.T) {
+	t.Parallel()
+	for _, pair := range [][2]string{{"CCU", "ccu"}, {"ccu_a", "ccu__a"}, {"ccu", "_ccu_"}} {
+		err := validateCentralNames([]CentralConfig{{Name: pair[0]}, {Name: pair[1]}})
+		if err == nil {
+			t.Fatalf("%q and %q accepted; they share the discovery slug", pair[0], pair[1])
+		}
+		if !strings.Contains(err.Error(), pair[0]) || !strings.Contains(err.Error(), pair[1]) ||
+			!strings.Contains(err.Error(), "discovery") {
+			t.Fatalf("error does not name both centrals and the discovery identifier: %v", err)
+		}
+	}
+	if err := validateCentralNames([]CentralConfig{{Name: "ccu-a"}, {Name: "ccu_a"}, {Name: "ccu-b"}}); err != nil {
+		t.Errorf("distinct slugs refused: %v", err)
+	}
+}
+
 // TestNorthMQTTMaintenanceDefaults pins the maintenance switch's defaults:
 // enabled unless set false, stats every 60 s unless set, 0 meaning off.
 func TestNorthMQTTMaintenanceDefaults(t *testing.T) {
