@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/build"
+	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/configstore"
 	"github.com/SukramJ/openccu-loom/internal/secret"
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
@@ -236,6 +237,10 @@ func configImport(args []string, stdout, stderr io.Writer) error { //nolint:funl
 		return fmt.Errorf("config import: parse: %w", err)
 	}
 
+	if err := validateImportedMQTT(doc); err != nil {
+		return err
+	}
+
 	// Warn that a redacted document cannot carry credentials back.
 	if doc.Redacted {
 		_, _ = fmt.Fprintln(stderr,
@@ -307,6 +312,27 @@ func configImport(args []string, stdout, stderr io.Writer) error { //nolint:funl
 
 	_, _ = fmt.Fprintf(stdout, "config import: imported %d section(s) and %d central(s)\n",
 		len(doc.Sections), len(doc.Centrals))
+	return nil
+}
+
+// validateImportedMQTT applies the save-only MQTT checks to the north.mqtt
+// section of an import: an import writes the section as a save on the
+// settings page does, so it is refused for what a save is refused for — a
+// broker_url with a user name or password — before anything is written.
+// The check runs on the URL whether or not the section enables MQTT, since
+// a section that leaves `enabled` out takes it from the stored row.
+func validateImportedMQTT(doc configExportDoc) error {
+	raw, ok := doc.Sections[string(configstore.SectionMQTT)]
+	if !ok || len(raw) == 0 {
+		return nil
+	}
+	var m config.NorthMQTT
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return fmt.Errorf("config import: section %s: %w", configstore.SectionMQTT, err)
+	}
+	if m.BrokerURLHasCredentials() {
+		return fmt.Errorf("config import: %w", config.ErrMQTTBrokerURLCredentials)
+	}
 	return nil
 }
 

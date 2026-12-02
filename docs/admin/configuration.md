@@ -300,6 +300,37 @@ Fields: see [`north.mqtt` in the configuration reference](../reference/configura
 `tcp`, `mqtt`, `tls`, `ssl`, `mqtts` (or a bare `host:port`). For the
 topic layout see the [MQTT topic schema](../mqtt-topic-schema.md).
 
+Credentials go in `username` and `password`, never into the URL. A
+`broker_url` with user information (`mqtt://user:secret@broker:1883`) is
+refused when the MQTT settings are saved, with an error naming the two
+fields. A configuration that already carries one (an edited file) still
+loads: the log shows `mqtt.broker_url.credentials_refused` at error, the
+MQTT bridge stays off and everything else runs, so the UI is there to
+correct it. The MQTT client would refuse such a URL at connect anyway.
+Earlier releases dropped the user information without a word and connected
+without credentials.
+
+With `protocol_version: "3.1.1"` the log shows the warning
+`mqtt.tcp.subscribe_options_ignored` once, when the MQTT client first
+subscribes. The command plane asks the broker not to send the daemon its
+own messages back (MQTT 5.0's No Local option), which MQTT 3.1.1 does not
+have. Nothing is lost: the command topics (`<topic_base>/set/…`) are
+disjoint from everything the daemon publishes, so there is nothing to
+echo.
+
+`birth_topic` (expert) is the topic Home Assistant announces itself on.
+When Home Assistant publishes `online` there — after its own restart or a
+reload of its MQTT integration — the daemon publishes every discovery
+config again, so entities come back even when Home Assistant did not
+re-read the retained configs. Leave it empty unless you changed the birth
+message in the options of Home Assistant's MQTT integration; empty means
+Home Assistant's default, `homeassistant/status`, which does not follow a
+changed discovery prefix. It is a topic name, so `+` and `#` are refused,
+and so are leading or trailing spaces (they are part of an MQTT topic) and
+a topic inside the daemon's own `topic_base` tree, where the daemon
+publishes its own retained `online`.
+The broker's ACL must let the daemon subscribe to it.
+
 The two topic planes are not independent. `raw_enabled` publishes the
 state, availability and command topics; `discovery_enabled` publishes the
 Home Assistant discovery payloads, and every entity they declare points at

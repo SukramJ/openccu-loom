@@ -35,7 +35,7 @@ type availabilityWrite struct {
 // on one publisher, so they cannot drift apart again, and the level is read
 // back off the transport call rather than trusted.
 //
-// Falsifiability: set [hapublisher.AvailabilityConfig.QoS] in
+// Falsifiability: set [hapublisher.StateConfig.QoS] in
 // [newAvailabilityPublisher] to `hapublisher.QoSAtMostOnce` and every row
 // fails; route [Bridge.RetractAlarmAvailability] back through
 // `b.client.Publish(..., b.cfg.QoS.State, true)` and the alarm retraction row
@@ -157,8 +157,8 @@ func TestEveryAvailabilityWriteIsAtLeastOnce(t *testing.T) {
 // [hapublisher.New] compares [hapublisher.Config.StatusTopic] against its
 // layout and panics at the composition root on a disagreement, which is what
 // #797 wired the discovery runtime's layout up for.
-// [hapublisher.AvailabilityConfig] carries no status topic, so its
-// constructor has nothing to compare — and this is the one string every
+// The availability publisher's [hapublisher.StateConfig] carries no status
+// topic, so its constructor has nothing to compare — and this is the one string every
 // entity's `availability` list references, where under the default
 // `availability_mode: all` a single typo greys out the whole fleet with
 // nothing on the wire naming the cause. So the comparison is made here, over

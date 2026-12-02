@@ -28,10 +28,13 @@ func sweepRetainedConfig(t *testing.T, b *mqtt.Bridge, pub *mqtt.NoopClient, cen
 		_, err := b.RunDiscoveryOrphanCleanupOnce(context.Background(), centralName, window)
 		done <- err
 	}()
+	// The sweep subscribes the config topics by form; a
+	// `<platform>/<node>/<object>/config` topic arrives on the four-level one.
+	const filter = "homeassistant/+/+/+/config"
 	deadline := time.Now().Add(5 * time.Second)
-	for !pub.DeliverInboundRetained("homeassistant/#", topic, []byte(`{"unique_id":"loom_0123456789_sysvar_gone"}`)) {
+	for !pub.DeliverInboundRetained(filter, topic, []byte(`{"unique_id":"loom_0123456789_sysvar_gone"}`)) {
 		if time.Now().After(deadline) {
-			t.Fatal("the sweep never installed its homeassistant/# subscription")
+			t.Fatalf("the sweep never installed its %s subscription", filter)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}

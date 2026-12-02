@@ -92,6 +92,39 @@ func TestPutConfigSection_ValidSemanticSectionPersists(t *testing.T) {
 	}
 }
 
+// TestPutConfigSection_RefusesCredentialsInTheBrokerURLOnSave pins the
+// save half of the broker_url credentials rule: a north.mqtt save whose URL
+// carries user:password@ is refused with 400, names the fields to use and
+// does not echo the password. The load half — a daemon that loads such a
+// URL keeps running with the bridge off — is the MQTT supervisor's.
+//
+// A save of another section is not refused for a URL the daemon already
+// runs with: the operator must be able to save elsewhere while the MQTT
+// section is being corrected.
+func TestPutConfigSection_RefusesCredentialsInTheBrokerURLOnSave(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeConfigAdminSvc{effectiveResult: &configstore.EffectiveResult{Config: config.Default()}}
+	w := putSection(fake, "north.mqtt", `{"enabled":true,"broker_url":"mqtt://loom:hunter2@broker.example:1883"}`)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("want 400 for credentials in broker_url, got %d: %s", w.Code, w.Body.String())
+	}
+	if fake.putCalled {
+		t.Fatal("a broker_url with credentials was persisted")
+	}
+	if body := w.Body.String(); !strings.Contains(body, "mqtt.username") || strings.Contains(body, "hunter2") {
+		t.Errorf("the refusal must name the credential fields and not echo the password: %s", body)
+	}
+
+	loaded := config.Default()
+	loaded.North.MQTT.Enabled = true
+	loaded.North.MQTT.BrokerURL = "mqtt://loom:hunter2@broker.example:1883"
+	other := &fakeConfigAdminSvc{effectiveResult: &configstore.EffectiveResult{Config: loaded}}
+	if w := putSection(other, "callback", `{"port":8120}`); w.Code != http.StatusOK {
+		t.Errorf("a callback save was refused for the loaded broker_url: %d %s", w.Code, w.Body.String())
+	}
+}
+
 // TestPutConfigSection_RestartRequiredPerField pins that the PUT response's
 // restart_required is computed per changed field: a hot-appliable change (the
 // MQTT broker, which the reload path re-wires) reports false, while a change

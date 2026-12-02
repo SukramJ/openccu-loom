@@ -6,6 +6,119 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`mqtt_dropped_commands`**, a daemon-wide counter of the inbound MQTT
+  commands that never reached the CCU: refused because a command worker's
+  queue was full (1 024 commands or 4 MiB per worker), or discarded when
+  the command plane stopped after 5 s of draining or failed to start. The
+  MQTT counters are now listed in the observability guide.
+- **`north.mqtt.birth_topic`** (expert): the topic Home Assistant announces
+  itself on, for an installation that changed the birth message in the
+  options of Home Assistant's MQTT integration. The daemon republishes its
+  discovery configs when Home Assistant reports `online` there. Empty keeps
+  Home Assistant's default, `homeassistant/status`; a topic with `+` or `#`,
+  with leading or trailing spaces, or inside the daemon's own `topic_base`
+  tree is refused.
+
+### Changed
+
+- **go-hamqtt v0.41.0 → v0.43.0**: v0.42.0 closes go-hamqtt's review,
+  v0.43.0 lets several device documents describe one device on purpose.
+  With `discovery_bundles: true` the hub card is one device document per
+  hub node (system variables, programs, messages, connectivity, system),
+  all describing the CCU's device; they declare that they share it, and
+  Home Assistant merges them into one card. What reaches the MQTT surface: a discovery document whose
+  device identifier, connection or (platform, `unique_id`) pair another
+  published document already holds is refused instead of letting Home
+  Assistant merge or drop one of them; the retained-orphan sweep
+  subscribes the config topics only (`homeassistant/+/+/config` and
+  `homeassistant/+/+/+/config`) instead of the whole prefix, so a retained
+  birth no longer starts a replay on every sweep; the birth watch listens on
+  `homeassistant/status` whatever the discovery prefix; a
+  `maintenance/set/restart` within 30 s after start is refused by the
+  library as well; the command router bounds the commands waiting per worker
+  and stops draining them 5 s into a shutdown; a NaN or infinity is
+  published as "no value" instead of failing the publish.
+- **Two centrals whose names differ only in case or in repeated, leading
+  or trailing underscores are refused** (`CCU` and `ccu`, `ccu_a` and
+  `ccu__a`). Their Home Assistant device identifiers were the same, so
+  Home Assistant merged their devices, and the discovery publisher now
+  refuses the second CCU's documents. A configuration that loaded before
+  can fail to load now — it only worked by accident; rename one central.
+- **A `north.mqtt.broker_url` with a user name or password in it is
+  refused when the MQTT settings are saved** (`mqtt://user:secret@broker:1883`,
+  also `user:secret@broker:1883` without a scheme); set `username` and
+  `password` instead. The settings page and the first-run wizard refuse it
+  while the section enables MQTT; `config import` refuses it in any
+  north.mqtt section it imports, enabled or not, because a section that
+  leaves `enabled` out takes it from the stored row. A configuration that already has
+  one still loads: the daemon logs `mqtt.broker_url.credentials_refused`
+  at error, keeps the MQTT bridge off and runs everything else, so the UI
+  is there to correct it. The MQTT client refuses such a URL at connect,
+  so the bridge never came up with it anyway. A broker URL that does not
+  parse is reported without the URL, which could carry the password.
+- **System variables whose names have no Latin letter or digit get a
+  discovery object id of their own** (`x_` and eight hex digits of the
+  name's hash instead of `x`). Two such variables on one CCU shared one
+  Home Assistant discovery topic, so only the one published last had an
+  entity. Their config topics move once: the daemon clears the old `x`
+  config before it publishes the first one under the new id (in a device
+  document, a removal entry for `x` ahead of the new key), so Home
+  Assistant removes the old entity before the new config arrives instead
+  of refusing the new one as a duplicate. A system variable that owns `x`
+  itself (one named `x`, `X` or `x!`) keeps it. When such a variable and
+  a moved one are on the same CCU, Home Assistant's entity on `x` may hold
+  the moved variable's unique id from an older build, so the daemon clears
+  `x` once at every start before it publishes either of them: the owner's
+  entity is removed and added again, and Home Assistant restores it with
+  its own registry entry. The unique ids and the suggested
+  entity ids (`default_entity_id`, built from the unique id) are unchanged,
+  so Home Assistant restores each entity with its registry entry.
+- **MQTT `maintenance/set/restart` has two guards now.** The shared
+  instance publisher refuses a restart within 30 s after the daemon
+  started and runs the daemon's restart path at most once until the MQTT
+  settings are next applied; the daemon's own latch stays in front of the
+  SIGTERM, so a restart requested on REST and MQTT at once still signals
+  once.
+- **A device document that changes device is retracted before it is
+  republished** (`discovery_bundles: true`). Outside the boot batch a
+  device's schedule entity can be published before its own entities, so
+  its document first names the schedule's device and then the physical
+  one; the publisher now refuses a document that silently replaces another
+  device's, so the daemon clears the node's document first and the
+  entities come back on the physical device with their unique ids.
+- **A text entity can still be cleared from Home Assistant.** go-hamqtt
+  v0.42.0 drops `{"val":""}` as an empty `set`; the daemon reads the
+  wrapped string itself, so an empty display line or string system
+  variable still reaches the CCU.
+- **go-mqtt v1.8.0 → v1.9.0.** A broker URL with credentials in it
+  (`mqtt://user:pass@host`) or without a host is refused at connect; a
+  publish refused while the link is down no longer opens the publish
+  circuit; a panicking message handler is recovered and logged instead of
+  ending the process.
+- **go-ha-catalog v0.4.0 → v0.5.0**, the Home Assistant 2026.11.3 tables.
+- **go-fabric v0.30.0 → v0.31.0.** Stopping the Matter bridge ends a
+  running Identify countdown, so a device's identify indication no longer
+  outlives the bridge.
+
+### Fixed
+
+- **System variables and programs linked to a device appear on that
+  device's card with `discovery_bundles: true`**, as they do without it,
+  instead of on the CCU's card. The move is a one-time
+  removal and re-add in Home Assistant, which keeps the entities' ids and
+  settings; a link that changes at runtime moves the entity the same way.
+- **A refused hub discovery publish is logged** as
+  `mqtt.hub_discovery.publish_failed` at warn, with the node, the object and
+  the error; it was dropped without a word.
+- **A broker password containing `@` was partly written to the log.** Up
+  to 0.111.0 the broker URL in `mqtt.connect.failed` and
+  `daemon.reload.mqtt_swapped` was masked up to its first `@`, so
+  `tcp://user:p@ss@broker` was logged as `tcp://***@ss@broker`. The whole
+  user information is masked now, and a broker URL that does not parse is
+  not logged at all.
+
 ## [0.111.0] - 2026-11-29
 
 ### Added

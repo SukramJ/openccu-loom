@@ -273,7 +273,7 @@ is ever wired, and so the shape stays pinned rather than drifting.
 |---|---|
 | Discovery config | `homeassistant/<component>/<node_id>/<object_id>/config` |
 | Device-bundle config (with `north.mqtt.discovery_bundles`) | `homeassistant/device/<node_id>/config` |
-| Home Assistant birth (subscribed) | `homeassistant/status` |
+| Home Assistant birth (subscribed) | `homeassistant/status` (or `north.mqtt.birth_topic`) |
 
 Go builder method: `TopicBuilder.DiscoveryConfig`.
 
@@ -312,7 +312,8 @@ configs on the broker in either direction — read
 before you change it.
 
 **Home Assistant restarts.** The daemon subscribes to
-`homeassistant/status`, where Home Assistant announces itself. Each
+`homeassistant/status` (or `north.mqtt.birth_topic`), where Home
+Assistant announces itself. Each
 time it publishes `online`, the daemon re-publishes every discovery
 config it currently declares. The retained configs stay on the broker
 anyway; the re-publish covers the cases where Home Assistant does not

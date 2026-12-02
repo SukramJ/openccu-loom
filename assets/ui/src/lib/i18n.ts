@@ -1354,6 +1354,7 @@ const EN: Catalog = {
   "config.field.north.mqtt.discovery_retract_unscoped":
     "Clear discovery configs from before the topic base scope",
   "config.field.north.mqtt.protocol_version": "MQTT protocol version",
+  "config.field.north.mqtt.birth_topic": "Home Assistant birth topic",
   "config.field.north.mqtt.tls_ca_file": "Broker CA file",
   "config.field.north.mqtt.tls_insecure_skip_verify":
     "Skip broker certificate verification",
@@ -1585,6 +1586,8 @@ const EN: Catalog = {
     "Publish one retained document per device instead of one per entity. Your entities keep their IDs, history, areas and automations either way — Home Assistant keys them on the unique id, not on the topic. Switching this migrates every retained config on the broker, and switching it back migrates them again, so change it deliberately rather than in passing.",
   "config.help.north.mqtt.protocol_version":
     'MQTT wire dialect: "5" (default) or "3.1.1" for brokers without MQTT 5.0 support. No silent downgrade — a v5 connect against a v3-only broker fails with a named error.',
+  "config.help.north.mqtt.birth_topic":
+    "The topic Home Assistant announces itself on, as set in its MQTT integration's options (birth message). On \"online\" there the daemon republishes every discovery config. Empty means Home Assistant's default, homeassistant/status. A topic name without + or #, without leading or trailing spaces, and outside this daemon's own topic base.",
   "config.help.north.mqtt.tls_ca_file":
     "Absolute path of a PEM CA bundle the broker certificate is verified against instead of the system roots — for a broker whose certificate a private CA issued. Requires a tls://, ssl:// or mqtts:// broker URL; a missing or unusable file is refused on save.",
   "config.help.north.mqtt.tls_insecure_skip_verify":
@@ -5585,6 +5588,7 @@ const DE: Catalog = {
   "config.field.north.mqtt.discovery_retract_unscoped":
     "Discovery-Configs von vor dem Topic-Base-Scope aufräumen",
   "config.field.north.mqtt.protocol_version": "MQTT-Protokollversion",
+  "config.field.north.mqtt.birth_topic": "Home-Assistant-Birth-Topic",
   "config.field.north.mqtt.tls_ca_file": "CA-Datei des Brokers",
   "config.field.north.mqtt.tls_insecure_skip_verify":
     "Broker-Zertifikat nicht prüfen",
@@ -5819,6 +5823,8 @@ const DE: Catalog = {
     "Veröffentlicht ein retained Dokument pro Gerät statt eines pro Entity. Die Entities behalten so oder so ihre IDs, Historie, Bereiche und Automationen — Home Assistant schlüsselt sie auf der unique_id, nicht auf dem Topic. Das Umschalten migriert jede retained Config auf dem Broker, das Zurückschalten erneut; also bewusst ändern, nicht nebenbei.",
   "config.help.north.mqtt.protocol_version":
     'MQTT-Dialekt: "5" (Standard) oder "3.1.1" für Broker ohne MQTT-5.0-Unterstützung. Kein stilles Downgrade — ein v5-Connect gegen einen v3-Broker schlägt mit benanntem Fehler fehl.',
+  "config.help.north.mqtt.birth_topic":
+    "Das Topic, auf dem sich Home Assistant meldet, wie in den Optionen seiner MQTT-Integration eingestellt (Birth-Nachricht). Bei \"online\" dort veröffentlicht der Daemon alle Discovery-Konfigurationen erneut. Leer bedeutet den Standard von Home Assistant, homeassistant/status. Ein Topic-Name ohne + oder #, ohne Leerzeichen am Anfang oder Ende und außerhalb der eigenen Topic-Basis dieses Daemons.",
   "config.help.north.mqtt.tls_ca_file":
     "Absoluter Pfad eines PEM-CA-Bundles, gegen das das Broker-Zertifikat statt gegen die System-Zertifikate geprüft wird — für einen Broker mit Zertifikat einer privaten CA. Erfordert eine tls://-, ssl://- oder mqtts://-Broker-URL; eine fehlende oder unbrauchbare Datei wird beim Speichern abgelehnt.",
   "config.help.north.mqtt.tls_insecure_skip_verify":

@@ -244,11 +244,13 @@ func evicted(client *mqtt.NoopClient, topic string) bool {
 }
 
 // sweepSubscriptionOpen reports whether either retained-orphan sweep currently
-// holds its snapshot subscription. Both messages are inert: the discovery
-// handler ignores a topic outside the daemon's node-id namespace, and the raw
-// handler ignores one that names no data point.
+// holds its snapshot subscription. The discovery sweep subscribes the config
+// topics by form, one filter per form, so each form is probed. Every message
+// is inert: the discovery handler ignores a topic outside the daemon's
+// node-id namespace, and the raw handler ignores one that names no data point.
 func sweepSubscriptionOpen(client *mqtt.NoopClient) bool {
-	discovery := client.DeliverInbound("homeassistant/#", "homeassistant/sensor/foreign/entity/config", []byte("{}"))
+	entity := client.DeliverInbound("homeassistant/+/+/+/config", "homeassistant/sensor/foreign/entity/config", []byte("{}"))
+	short := client.DeliverInbound("homeassistant/+/+/config", "homeassistant/sensor/foreign/config", []byte("{}"))
 	raw := client.DeliverInbound("test/#", "test/unrelated", []byte("{}"))
-	return discovery || raw
+	return entity || short || raw
 }

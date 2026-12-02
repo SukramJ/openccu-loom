@@ -301,6 +301,114 @@ north:
 	}
 }
 
+// TestMQTTBrokerURLWithUserInfoLoadsButIsNotSaveable pins where a broker
+// URL with user information is refused: on save
+// ([NorthMQTT.ValidateForSave]), with the fields to use and without the
+// password, and not on load — a daemon that loads one keeps running with
+// the MQTT bridge off.
+func TestMQTTBrokerURLWithUserInfoLoadsButIsNotSaveable(t *testing.T) {
+	for _, url := range []string{"mqtt://loom:hunter2@broker.example:1883", "tcp://loom@broker.example:1883"} {
+		buf := []byte(minimalCentralYAML + `
+north:
+  mqtt:
+    enabled: true
+    broker_url: ` + url + `
+`)
+		cfg, err := Parse(buf)
+		if err != nil {
+			t.Fatalf("%s refused on load: %v", url, err)
+		}
+		if !cfg.North.MQTT.BrokerURLHasCredentials() {
+			t.Errorf("%s: credentials not detected", url)
+		}
+		err = cfg.North.MQTT.ValidateForSave()
+		if err == nil {
+			t.Fatalf("%s accepted for save", url)
+		}
+		if !strings.Contains(err.Error(), "mqtt.username") || strings.Contains(err.Error(), "hunter2") {
+			t.Fatalf("error must name the credential fields and not echo the password: %v", err)
+		}
+	}
+	// Without a scheme the user name parses as the scheme and nothing as
+	// userinfo; the `@` still marks credentials.
+	if err := (NorthMQTT{Enabled: true, BrokerURL: "user:pass@host:1883"}).ValidateForSave(); err == nil {
+		t.Error("a scheme-less URL with credentials accepted for save")
+	}
+	if err := (NorthMQTT{Enabled: true, BrokerURL: "tcp://broker.example:1883"}).ValidateForSave(); err != nil {
+		t.Errorf("a URL without credentials refused for save: %v", err)
+	}
+}
+
+// TestMQTTBrokerURLErrorsDoNotCarryTheSecret: url.Parse quotes the whole
+// URL in its error, password included, and its reason can quote the part of
+// the userinfo it stumbled on. Neither may reach the error a save or a load
+// reports. A URL with credentials but no host names both problems.
+func TestMQTTBrokerURLErrorsDoNotCarryTheSecret(t *testing.T) {
+	t.Parallel()
+	err := validateMQTT(&NorthMQTT{Enabled: true, BrokerURL: "mqtt://u:p%zz@broker.example", TopicBase: "loom"})
+	if err == nil {
+		t.Fatal("an unparsable broker_url was accepted")
+	}
+	if msg := err.Error(); strings.Contains(msg, "p%zz") || strings.Contains(msg, "u:") || strings.Contains(msg, "broker.example") {
+		t.Errorf("the error carries the URL: %v", err)
+	}
+	// Without a scheme, url.Parse reads the user name as the scheme; the
+	// error must not quote it.
+	err = validateMQTT(&NorthMQTT{Enabled: true, BrokerURL: "loomuser:secret@broker.example:1883", TopicBase: "loom"})
+	if err == nil || strings.Contains(err.Error(), "loomuser") || strings.Contains(err.Error(), "secret") {
+		t.Errorf("a scheme-less URL with credentials: the error quotes them or is missing: %v", err)
+	}
+	err = validateMQTT(&NorthMQTT{Enabled: true, BrokerURL: "mqtt://u:pw@", TopicBase: "loom"})
+	if err == nil || !strings.Contains(err.Error(), "host") || !strings.Contains(err.Error(), "mqtt.username") {
+		t.Errorf("credentials without a host: want both problems named, got %v", err)
+	}
+	if err != nil && strings.Contains(err.Error(), "pw") {
+		t.Errorf("the error carries the password: %v", err)
+	}
+}
+
+// TestMQTTBirthTopic pins north.mqtt.birth_topic: empty means Home
+// Assistant's default, a topic name is taken as written, and a filter is
+// refused — a wildcard would hear every message below it as a birth.
+func TestMQTTBirthTopic(t *testing.T) {
+	t.Parallel()
+	if got := (NorthMQTT{}).EffectiveBirthTopic(); got != "homeassistant/status" {
+		t.Errorf("default birth topic = %q, want homeassistant/status", got)
+	}
+	if got := (NorthMQTT{BirthTopic: "ha-main/status"}).EffectiveBirthTopic(); got != "ha-main/status" {
+		t.Errorf("configured birth topic = %q, want ha-main/status", got)
+	}
+	for _, ok := range []string{"", "ha-main/status", "homeassistant/status", "openccu-loom-ha/status"} {
+		if err := validateMQTTBirthTopic(ok, "openccu-loom"); err != nil {
+			t.Errorf("birth topic %q refused: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{
+		"ha/+/status", "ha/#", "ha/\x00", string([]byte{0xff}),
+		// Whitespace is part of a topic; trimming it would subscribe another one.
+		" homeassistant/status", "homeassistant/status ",
+		// The daemon's own tree, where it publishes its own retained online.
+		"openccu-loom/status", "openccu-loom", "openccu-loom/connected",
+	} {
+		if err := validateMQTTBirthTopic(bad, "openccu-loom"); err == nil {
+			t.Errorf("birth topic %q accepted", bad)
+		}
+	}
+	if got := (NorthMQTT{BirthTopic: " ha/status"}).EffectiveBirthTopic(); got != " ha/status" {
+		t.Errorf("the effective birth topic was trimmed to %q", got)
+	}
+	buf := []byte(minimalCentralYAML + `
+north:
+  mqtt:
+    enabled: true
+    broker_url: tcp://broker.example:1883
+    birth_topic: "ha/#"
+`)
+	if _, err := Parse(buf); err == nil || !strings.Contains(err.Error(), "birth_topic") {
+		t.Errorf("a wildcard birth topic passed the config validation: %v", err)
+	}
+}
+
 // TestMQTTPayloadFormatKeyIsOrphaned pins the removal of the dead
 // north.mqtt.payload_format knob: no production code ever read it (only the
 // validator round-tripped it), so the field is gone from NorthMQTT and the
@@ -1091,6 +1199,33 @@ func TestCentralNameReservedTopicSegmentIsRefused(t *testing.T) {
 		if err := validateCentralNames([]CentralConfig{{Name: name}}); err != nil {
 			t.Errorf("central %q refused: %v", name, err)
 		}
+	}
+}
+
+// TestCentralNamesThatShareADiscoverySlugAreRefused: two names the
+// topic-segment check tells apart can still collapse onto one discovery slug
+// — case and repeated or edge underscores do not count there — and so onto
+// one Home Assistant device identifier. The error names both centrals.
+func TestCentralNamesThatShareADiscoverySlugAreRefused(t *testing.T) {
+	t.Parallel()
+	for _, pair := range [][2]string{{"CCU", "ccu"}, {"ccu_a", "ccu__a"}, {"ccu", "_ccu_"}} {
+		err := validateCentralNames([]CentralConfig{{Name: pair[0]}, {Name: pair[1]}})
+		if err == nil {
+			t.Fatalf("%q and %q accepted; they share the discovery slug", pair[0], pair[1])
+		}
+		if !strings.Contains(err.Error(), pair[0]) || !strings.Contains(err.Error(), pair[1]) ||
+			!strings.Contains(err.Error(), "discovery") {
+			t.Fatalf("error does not name both centrals and the discovery identifier: %v", err)
+		}
+	}
+	if err := validateCentralNames([]CentralConfig{{Name: "ccu-a"}, {Name: "ccu_a"}, {Name: "ccu-b"}}); err != nil {
+		t.Errorf("distinct slugs refused: %v", err)
+	}
+	// A name outside the character set is refused for its spelling, not
+	// reported as the slug collision it would also be.
+	err := validateCentralNames([]CentralConfig{{Name: "Kueche"}, {Name: "Küche"}})
+	if err == nil || strings.Contains(err.Error(), "discovery") || !strings.Contains(err.Error(), "only letters") {
+		t.Errorf("Kueche and Küche: want the character-set error, got %v", err)
 	}
 }
 

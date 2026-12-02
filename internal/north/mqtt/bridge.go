@@ -92,6 +92,11 @@ type BridgeConfig struct {
 	// 2026-09-10 — but neither direction is free.
 	HADiscoveryBundles bool
 
+	// BirthTopic is where Home Assistant announces itself, as configured in
+	// its MQTT integration's options; the birth replay listens there. Empty
+	// means Home Assistant's default, [HABirthTopic].
+	BirthTopic string
+
 	// RetractUnscopedDiscovery lets the retained-config sweeps claim the
 	// UNSCOPED node-id namespace (`<central-slug>_…`, `alarm`, `security`,
 	// `daemon`) in addition to this daemon's own `<base-slug>_…` one.
@@ -632,6 +637,19 @@ type Bridge struct {
 	// id alone, so this is how [Bridge.logContained] names the central.
 	// Guarded by mu.
 	bundleCentral map[string]string
+	// bundleDevice maps a node id to the device identifiers of the document
+	// last published for it, so [Bridge.publishDeviceBundle] can tell a
+	// document that moved to another device. Guarded by mu.
+	bundleDevice map[string][]string
+	// legacyRetracted names the legacy discovery configs
+	// [Bridge.retractLegacyObject] has already cleared on this bridge.
+	// Guarded by mu.
+	legacyRetracted map[string]bool
+	// hubPlacement and hubMovedOut track the linked hub entities this
+	// bridge placed in device documents; see [Bridge.placeHubItem]. Keyed
+	// by component, hub node and hub object id. Guarded by mu.
+	hubPlacement map[string]hubPlace
+	hubMovedOut  map[string]bool
 
 	// holds names the discovery configs whose retraction is deferred until
 	// the central's model is whole again; see discovery_hold.go. It is not a
@@ -1906,7 +1924,8 @@ func (b *Bridge) announce(ctx context.Context, central string, d DiscoveryDescri
 			return err
 		}
 	}
-	for _, item := range d.Companions {
+	for i := range d.Companions {
+		item := &d.Companions[i]
 		if err := b.publishDiscovery(ctx, central, item.Component, item.NodeID, item.ObjectID, item.Payload); err != nil {
 			b.incPublishErrors(central)
 		}

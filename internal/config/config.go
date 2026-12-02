@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 
@@ -1682,6 +1683,15 @@ type NorthMQTT struct {
 	// docs/external-clients/ha-unique-id-migration.md.
 	DiscoveryRetractUnscoped bool `yaml:"discovery_retract_unscoped,omitempty" json:"discovery_retract_unscoped,omitempty" cfg:"expert"`
 
+	// BirthTopic is the topic Home Assistant announces itself on, as set in
+	// its MQTT integration's options; on "online" there the daemon
+	// republishes every discovery config. Empty means Home Assistant's
+	// default, `homeassistant/status` ([DefaultMQTTBirthTopic]), which it
+	// keeps whatever its discovery prefix is. A topic name, so no `+` or
+	// `#`, no leading or trailing whitespace and nothing inside TopicBase;
+	// [Config.Validate] refuses each.
+	BirthTopic string `yaml:"birth_topic,omitempty" json:"birth_topic,omitempty" cfg:"expert"`
+
 	// ProtocolVersion selects the MQTT wire dialect: "5" (default when
 	// empty) or "3.1.1" for brokers without MQTT 5.0 support. There is
 	// no silent downgrade — a v5 connect against a v3-only broker
@@ -2698,7 +2708,14 @@ var centralHostLabel = regexp.MustCompile(`^[a-zA-Z0-9_]([a-zA-Z0-9_-]*[a-zA-Z0-
 //     segment the north-bound planes address them through. Two names that
 //     collapse onto the same segment would share every state topic, and an
 //     inbound command on that segment could not be attributed to a CCU at
-//     all.
+//     all. Nor may two collapse onto one discovery slug
+//     ([naming.DiscoverySlug], which folds case and collapses and trims
+//     underscores): the slug is part of every Home Assistant device
+//     identifier a central's devices carry, so `CCU` and `ccu` would share
+//     their device identifiers, which the discovery publisher refuses and
+//     Home Assistant would merge. That one check runs after the character
+//     set below, which already refuses the names it would otherwise report
+//     as a collision first.
 //   - Every individual name has to be routable south-bound: it becomes a
 //     path segment of the XML-RPC callback URL announced to that CCU
 //     (`/RPC2/<central_name>`), so a name outside the allowlist the
@@ -2712,6 +2729,7 @@ var centralHostLabel = regexp.MustCompile(`^[a-zA-Z0-9_]([a-zA-Z0-9_-]*[a-zA-Z0-
 func validateCentralNames(centrals []CentralConfig) error {
 	names := make(map[string]struct{}, len(centrals))
 	segments := make(map[string]string, len(centrals))
+	slugs := make(map[string]string, len(centrals))
 	for i := range centrals {
 		name := centrals[i].Name
 		if name == "" {
@@ -2742,6 +2760,22 @@ func validateCentralNames(centrals []CentralConfig) error {
 		if err := hmtypes.ValidateCentralName(centrals[i].Name); err != nil {
 			return fmt.Errorf("config: centrals[%d].name: %w", i, err)
 		}
+	}
+	// After the character set: the slug folds characters the set refuses
+	// anyway (`Küche` and `Kueche`), and the name's own fault is the more
+	// useful error there.
+	for i := range centrals {
+		name := centrals[i].Name
+		slug := naming.DiscoverySlug(name)
+		if other, dup := slugs[slug]; dup {
+			return fmt.Errorf(
+				"config: centrals[%d].name %q collides with %q in the Home Assistant discovery identifier %q "+
+					"(case and repeated or edge underscores do not count there): the two CCUs would share their "+
+					"devices' identifiers and Home Assistant would merge them; rename one of them",
+				i, name, other, slug,
+			)
+		}
+		slugs[slug] = name
 	}
 	return nil
 }
@@ -2957,6 +2991,102 @@ func validateMQTTTLS(m *NorthMQTT, u *url.URL) error {
 	return nil
 }
 
+// DefaultMQTTBirthTopic is the birth topic Home Assistant uses unless its
+// MQTT integration's options name another: derived from its constant
+// default discovery prefix, not from the configured one.
+const DefaultMQTTBirthTopic = "homeassistant/status"
+
+// EffectiveBirthTopic returns BirthTopic, or [DefaultMQTTBirthTopic] when it
+// is empty.
+func (m NorthMQTT) EffectiveBirthTopic() string {
+	if m.BirthTopic != "" {
+		return m.BirthTopic
+	}
+	return DefaultMQTTBirthTopic
+}
+
+// validateMQTTBirthTopic refuses a birth topic the daemon could not
+// subscribe to as one topic: a wildcard would hear every message below it
+// as a birth, and MQTT forbids a NUL, invalid UTF-8 and more than 65 535
+// bytes in any topic. Leading or trailing whitespace is refused rather than
+// trimmed: it is part of an MQTT topic, so a trimmed topic would be another
+// one than the operator typed. A topic inside the daemon's own tree is
+// refused too: the daemon publishes `online` there itself, retained, so it
+// would hear its own message as Home Assistant's birth. Empty means the
+// default.
+func validateMQTTBirthTopic(topic, topicBase string) error {
+	t := topic
+	base := strings.Trim(topicBase, "/")
+	switch {
+	case t == "":
+		return nil
+	case strings.TrimSpace(t) != t:
+		return fmt.Errorf("config: mqtt.birth_topic %q: leading or trailing whitespace is part of an MQTT topic; remove it", topic)
+	case base != "" && (t == base || strings.HasPrefix(t, base+"/")):
+		return fmt.Errorf("config: mqtt.birth_topic %q: inside the daemon's own topic tree %q, where it publishes its own retained online", topic, base+"/")
+	case strings.ContainsAny(t, "+#"):
+		return fmt.Errorf("config: mqtt.birth_topic %q: a topic name, not a filter — no `+` or `#`", topic)
+	case !utf8.ValidString(t) || strings.ContainsRune(t, 0):
+		return errors.New("config: mqtt.birth_topic: must be valid UTF-8 without NUL characters")
+	case len(t) > 65535:
+		return errors.New("config: mqtt.birth_topic: longer than the 65 535 bytes MQTT allows in a topic")
+	}
+	return nil
+}
+
+// BrokerURLParseError reports a broker URL that does not parse without the
+// URL: [url.Parse]'s error quotes it whole, password included. The parser's
+// own reason is kept only when the URL carries no `@`, because the reason
+// can quote the part of the userinfo it stumbled on (`invalid URL escape
+// "%zz"`).
+func BrokerURLParseError(raw string, err error) error {
+	if strings.Contains(raw, "@") {
+		return errors.New("config: mqtt.broker_url: not a valid URL (user information redacted)")
+	}
+	var uerr *url.Error
+	if errors.As(err, &uerr) {
+		err = uerr.Err
+	}
+	return fmt.Errorf("config: mqtt.broker_url: not a valid URL: %w", err)
+}
+
+// ErrMQTTBrokerURLCredentials is returned by [NorthMQTT.ValidateForSave] for
+// a broker_url with user information.
+var ErrMQTTBrokerURLCredentials = errors.New("config: mqtt.broker_url: must not carry a user name or password " +
+	"(user:password@host); set mqtt.username and mqtt.password instead")
+
+// BrokerURLHasCredentials reports whether BrokerURL carries user
+// information (`user:password@host`), which the MQTT client refuses at
+// connect. A URL without a scheme (`user:pass@host:1883`) parses with the
+// user name as its scheme and no userinfo, so an `@` in the opaque part
+// counts as credentials too. A URL that does not parse reports false;
+// [Config.Validate] refuses it on its own.
+func (m NorthMQTT) BrokerURLHasCredentials() bool {
+	u, err := url.Parse(m.BrokerURL)
+	if err != nil {
+		return false
+	}
+	return u.User != nil || strings.Contains(u.Opaque, "@")
+}
+
+// ValidateForSave holds the checks that refuse a north.mqtt section an
+// operator is saving but must not stop a daemon from starting with one it
+// already has; [Config.Validate] runs on both paths, this one on the save
+// of the section alone.
+//
+// A broker_url with credentials is the one such check: the MQTT client
+// refuses it at connect, so on save it is refused with the fields to use
+// instead, while a daemon that loads it keeps running with the MQTT bridge
+// off and an error in the log (see the MQTT supervisor), because the CCU
+// side, the REST API and the UI do not depend on the broker and are where
+// the operator fixes it. A save of another section is not refused for it.
+func (m NorthMQTT) ValidateForSave() error {
+	if m.Enabled && m.BrokerURLHasCredentials() {
+		return ErrMQTTBrokerURLCredentials
+	}
+	return nil
+}
+
 // validateMQTT enforces MQTT-block invariants when MQTT is enabled.
 //
 // Required when enabled:
@@ -2985,18 +3115,31 @@ func validateMQTT(m *NorthMQTT) error {
 	}
 	u, err := url.Parse(m.BrokerURL)
 	if err != nil {
-		return fmt.Errorf("config: mqtt.broker_url: invalid URL: %w", err)
+		return BrokerURLParseError(m.BrokerURL, err)
 	}
 	switch u.Scheme {
 	case "tcp", "mqtt", "tls", "ssl", "mqtts", "":
 		// all accepted
 	default:
+		// `user:pass@host` parses with `user` as its scheme, so the scheme of
+		// a URL that carries an `@` is not quoted.
+		if strings.Contains(m.BrokerURL, "@") {
+			return errors.New("config: mqtt.broker_url: unsupported scheme (use tcp, mqtt, tls, ssl or mqtts; " +
+				"a user name or password belongs in mqtt.username and mqtt.password)")
+		}
 		return fmt.Errorf("config: mqtt.broker_url: unsupported scheme %q (use tcp, mqtt, tls, ssl or mqtts)", u.Scheme)
 	}
 	if u.Hostname() == "" {
+		if u.User != nil {
+			return errors.New("config: mqtt.broker_url: host must not be empty, and the URL carries a user " +
+				"name or password, which belongs in mqtt.username and mqtt.password")
+		}
 		return errors.New("config: mqtt.broker_url: host must not be empty")
 	}
 	if err := validateMQTTTLS(m, u); err != nil {
+		return err
+	}
+	if err := validateMQTTBirthTopic(m.BirthTopic, m.TopicBase); err != nil {
 		return err
 	}
 	if m.TopicBase == "" {

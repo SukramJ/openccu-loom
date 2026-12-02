@@ -168,15 +168,21 @@ func (b *Bridge) HoldHubDiscovery(centralName, group string, items []DiscoveryIt
 		return 0
 	}
 	n := 0
-	for _, item := range items {
+	for i := range items {
+		item := &items[i]
 		if !item.OK {
 			continue
 		}
 		var key string
 		entry := heldDiscovery{central: centralName, group: group}
 		if b.bundles != nil {
-			entry.node = naming.ScopedDiscoveryNodeID(b.topics.Base, item.NodeID)
-			entry.object = item.ObjectID
+			// A linked hub entity lives in its device's document.
+			node, object := item.NodeID, item.ObjectID
+			if item.DeviceNodeID != "" {
+				node, object = item.DeviceNodeID, item.DeviceObjectID
+			}
+			entry.node = naming.ScopedDiscoveryNodeID(b.topics.Base, node)
+			entry.object = object
 			key = bundleHoldKey(entry.node, entry.object)
 		} else {
 			entry.topic = b.topics.DiscoveryConfig(item.Component, item.NodeID, item.ObjectID)

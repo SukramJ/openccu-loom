@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // lockedBuffer is a log sink the router's workers can write to concurrently.
@@ -186,6 +187,9 @@ func TestMaintenanceRoutesRideTheCommandPlane(t *testing.T) {
 		noop := NewNoopClient()
 		bridge := NewBridge(BridgeConfig{
 			Base: "gh", CentralName: "ccu", RawEnabled: true,
+			// A daemon that has run past the restart latch; the latch has
+			// its own test in the composition root.
+			StartedAt: time.Now().Add(-time.Hour),
 			Maintenance: MaintenanceConfig{
 				SetLogLevel: func(l slog.Level) { level.Store(int64(l)) },
 				Supervised:  func() bool { return supervised },

@@ -180,10 +180,16 @@ func hotReloadHandler(logger *slog.Logger, deps *reloadDeps) config.ReloadHandle
 						slog.String("hint", "previous MQTT stack remains active"))
 					return fmt.Errorf("mqtt swap: %w", err)
 				}
-				applied++
-				logger.Info("daemon.reload.mqtt_swapped",
-					slog.String("broker", redactBrokerURL(swapCfg.North.MQTT.BrokerURL)),
-					slog.Bool("enabled", swapCfg.North.MQTT.Enabled))
+				// A refused broker URL keeps the bridge off; the supervisor
+				// has logged why, and there is no swapped stack to report or
+				// to re-seed.
+				refused := mqttBrokerURLRefused(swapCfg.North.MQTT)
+				if !refused {
+					applied++
+					logger.Info("daemon.reload.mqtt_swapped",
+						slog.String("broker", redactBrokerURL(swapCfg.North.MQTT.BrokerURL)),
+						slog.Bool("enabled", swapCfg.North.MQTT.Enabled))
+				}
 
 				// Re-seed the snapshot. Swap rebuilt the bridge from
 				// scratch, so its Discovery cache and per-DP slot state
@@ -193,7 +199,7 @@ func hotReloadHandler(logger *slog.Logger, deps *reloadDeps) config.ReloadHandle
 				// edit) at runtime leaves the new bridge publishing
 				// nothing until a full daemon restart. Only meaningful
 				// when MQTT stays enabled; a disable-swap has no bridge.
-				if swapCfg.North.MQTT.Enabled {
+				if swapCfg.North.MQTT.Enabled && !refused {
 					if reseed := deps.MQTTReseed(); reseed != nil {
 						seedCtx, seedCancel := context.WithTimeout(context.Background(), 60*time.Second)
 						reseed(seedCtx)

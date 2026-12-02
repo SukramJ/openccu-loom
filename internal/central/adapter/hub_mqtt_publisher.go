@@ -13,6 +13,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
+	"github.com/SukramJ/openccu-loom/internal/model/naming"
 	"github.com/SukramJ/openccu-loom/internal/north/mqtt"
 	"github.com/SukramJ/openccu-loom/internal/payload"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -566,10 +567,10 @@ func (p *HubMQTTPublisher) wireOneCentral(ctx context.Context, u *central.Unit) 
 
 	// --- Sysvars ---
 	p.addUnsub(hubModel.OnSysvarRegistered(func(sv *hub.Sysvar) {
-		p.wireOneSysvar(ctx, centralName, sv, disco, b, w)
+		p.wireOneSysvar(ctx, centralName, sv, hubModel, disco, b, w)
 	}))
 	for _, sv := range hubModel.Sysvars() {
-		p.wireOneSysvar(ctx, centralName, sv, disco, b, w)
+		p.wireOneSysvar(ctx, centralName, sv, hubModel, disco, b, w)
 	}
 
 	// --- Device-link changes (sysvar/program → device) ---
@@ -1021,8 +1022,9 @@ func (p *HubMQTTPublisher) wireOneProgram(
 	// Discovery, state and availability travel as one queued job so the
 	// entity's config always precedes its first state on the wire.
 	p.publish(func() {
-		for _, item := range disco.BuildProgramDiscoveryRoles(centralName, programSpecFor(prog), roles) {
-			_ = b.PublishHubDiscovery(ctx, item)
+		items := disco.BuildProgramDiscoveryRoles(centralName, programSpecFor(prog), roles)
+		for i := range items {
+			_ = b.PublishHubDiscovery(ctx, items[i])
 		}
 		w.PublishProgramState(ctx, centralName, prog, active)
 		p.publishProgramExecuteAvailability(ctx, b, roles, prog)
@@ -1053,10 +1055,11 @@ func (p *HubMQTTPublisher) wireOneProgram(
 // gone. Items the builder refused (`OK == false`) are skipped, exactly as on
 // the declare side.
 func retractHubDiscoveryItems(ctx context.Context, b *mqtt.Bridge, items []mqtt.DiscoveryItem) {
-	for _, item := range items {
-		if !item.OK {
+	for i := range items {
+		if !items[i].OK {
 			continue
 		}
+		item := items[i] // a copy: the caller's item keeps its payload
 		item.Payload = nil
 		_ = b.PublishHubDiscovery(ctx, item)
 	}
@@ -1069,6 +1072,7 @@ func (p *HubMQTTPublisher) wireOneSysvar(
 	ctx context.Context,
 	centralName string,
 	sv *hub.Sysvar,
+	hubModel *hub.Hub,
 	disco *mqtt.DefaultDiscoveryBuilder,
 	b *mqtt.Bridge,
 	w *mqtt.Wiring,
@@ -1078,7 +1082,7 @@ func (p *HubMQTTPublisher) wireOneSysvar(
 	}
 	val, observed := sv.Value()
 	p.publish(func() {
-		_ = b.PublishHubDiscovery(ctx, disco.BuildSysvarDiscovery(centralName, sysvarSpecFor(sv)))
+		_ = b.PublishHubDiscovery(ctx, sysvarDiscoveryItem(centralName, sv, hubModel, disco, b))
 		if observed {
 			w.PublishSysvar(ctx, centralName, sv, sysvarStateForMQTT(sv, val.Unwrap()))
 		}
@@ -1178,18 +1182,60 @@ func (p *HubMQTTPublisher) republishHubEntityDiscovery(
 		if prog == nil || prog.Internal() {
 			continue
 		}
-		for _, item := range disco.BuildProgramDiscoveryRoles(
+		items := disco.BuildProgramDiscoveryRoles(
 			centralName, programSpecFor(prog), b.ProgramRoles(centralName, prog),
-		) {
-			_ = b.PublishHubDiscovery(ctx, item)
+		)
+		for i := range items {
+			_ = b.PublishHubDiscovery(ctx, items[i])
 		}
 	}
 	for _, sv := range hubModel.Sysvars() {
 		if sv == nil {
 			continue
 		}
-		_ = b.PublishHubDiscovery(ctx, disco.BuildSysvarDiscovery(centralName, sysvarSpecFor(sv)))
+		_ = b.PublishHubDiscovery(ctx, sysvarDiscoveryItem(centralName, sv, hubModel, disco, b))
 	}
+}
+
+// sysvarDiscoveryItem builds sv's discovery item for a publish and marks the
+// owner of a contested legacy key.
+//
+// The legacy id is the shared `x` earlier builds slugged every name without
+// a Latin letter or digit to; a moved sysvar's item carries it. A sysvar
+// named `x`, `X` or `x!` slugs to `x` under the new rule as well and
+// publishes there. Alone it is left untouched. Beside a moved sysvar whose
+// old config shared its key, Home Assistant's entity on `x` may hold the
+// moved sysvar's unique_id, so the owner's item is marked as well (its
+// LegacyObjectID is its own ObjectID) and the bridge clears `x` once,
+// before whichever of the two it publishes first
+// ([mqtt.Bridge.retractLegacyObject], [mqtt.Bridge.LegacyObjectContested]).
+// The check reads the whole model at publish time, so it does not depend on
+// the order the sysvars arrive in.
+func sysvarDiscoveryItem(centralName string, sv *hub.Sysvar, hubModel *hub.Hub, disco *mqtt.DefaultDiscoveryBuilder, b *mqtt.Bridge) mqtt.DiscoveryItem {
+	item := disco.BuildSysvarDiscovery(centralName, sysvarSpecFor(sv))
+	if item.LegacyObjectID != "" || hubModel == nil || !item.OK {
+		return item
+	}
+	for _, other := range hubModel.Sysvars() {
+		if other == nil || other == sv {
+			continue
+		}
+		// Cheap filter before a build: a moved sysvar's old id is its plain
+		// slug, and its new one differs from it.
+		name := other.LegacyName()
+		if naming.DiscoverySlug(name) != item.ObjectID || naming.DiscoverySlugID(name) == item.ObjectID {
+			continue
+		}
+		moved := disco.BuildSysvarDiscovery(centralName, sysvarSpecFor(other))
+		if moved.LegacyObjectID == "" {
+			continue
+		}
+		if b.LegacyObjectContested(moved, item) {
+			item.LegacyObjectID = item.ObjectID
+			return item
+		}
+	}
+	return item
 }
 
 // connectivityTopicProvider returns the connectivity aggregate the bridge

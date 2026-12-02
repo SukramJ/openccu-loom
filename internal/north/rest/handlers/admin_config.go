@@ -738,6 +738,15 @@ func PutConfigSection(svc ConfigAdminService, rec audit.Recorder, applier Sectio
 				problem.New(problem.TypeValidation, r, "Section validation failed", err.Error()))
 			return
 		}
+		// The save-only checks: refused here, tolerated (with the bridge
+		// off) when a daemon loads them.
+		if section == configstore.SectionMQTT {
+			if err := candidate.North.MQTT.ValidateForSave(); err != nil {
+				problem.Write(w, http.StatusBadRequest,
+					problem.New(problem.TypeValidation, r, "Section validation failed", err.Error()))
+				return
+			}
+		}
 		restartRequired := len(config.RestartRequiredDiff(base, candidate)) > 0
 		// Persist what was validated. PutSection replaces the row, so
 		// storing the request fragment would silently drop every field the

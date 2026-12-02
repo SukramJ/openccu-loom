@@ -4,10 +4,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
 	"net"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -304,6 +306,14 @@ func TestSupervisor_RedactBrokerURL(t *testing.T) {
 		{"tcp://host:1883", "tcp://host:1883"},
 		{"", ""},
 		{"host:1883", "host:1883"},
+		// A password with an `@`: the userinfo ends at the last one, as
+		// url.Parse splits it, so nothing of the password survives.
+		{"tcp://user:p@ss@broker:1883", "tcp://***@broker:1883"},
+		// A URL that does not parse is not logged at all.
+		{"mqtt://u:p%zz@broker:1883", "<unparsable broker_url>"},
+		// No scheme: url.Parse reads the user name as the scheme and the
+		// rest as an opaque part.
+		{"user:pass@host:1883", "***@host:1883"},
 	}
 	for _, c := range cases {
 		got := redactBrokerURL(c.in)
@@ -952,5 +962,116 @@ func TestSwapNeverRunsTwoCommandSubscriberGenerationsAtOnce(t *testing.T) {
 			"both sets hold command subscriptions on their own connections, so the broker "+
 			"delivers every inbound write to both and a PRESS_SHORT, a program trigger or an "+
 			"alarm arm happens twice", peak)
+	}
+}
+
+// TestSupervisor_BrokerURLWithCredentialsKeepsTheBridgeOff pins the load half
+// of the broker_url credentials rule: a configuration loaded with
+// user:password@ in the URL — at start or through a reload — does not stop
+// the daemon. The supervisor logs one error that names neither the URL nor
+// the secret, builds no stack, and a running stack is taken down as on a
+// disable. The save half is refused in the config section handler.
+//
+// Falsifiability: drop brokerURLRefused from Start and the supervisor builds
+// a TCP client for the refused URL; drop it from Swap and the old stack keeps
+// running.
+func TestSupervisor_BrokerURLWithCredentialsKeepsTheBridgeOff(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	withCreds := mqttCfg(true)
+	withCreds.North.MQTT.BrokerURL = "mqtt://loom:hunter2@broker.example:1883"
+
+	var logs bytes.Buffer
+	s := newMQTTSupervisor(slog.New(slog.NewTextHandler(&logs, nil)), health.NewTracker(), nil)
+	if err := s.Start(ctx, withCreds); err != nil {
+		t.Fatalf("Start returned %v; a refused broker URL must not fail the daemon", err)
+	}
+	if s.CurrentClient() != nil || s.Wiring() == nil || s.Wiring().Bridge() != nil {
+		t.Fatal("a stack was built for a broker URL with credentials")
+	}
+	out := logs.String()
+	if !strings.Contains(out, "mqtt.broker_url.credentials_refused") || !strings.Contains(out, "level=ERROR") {
+		t.Errorf("no error line for the refused broker URL:\n%s", out)
+	}
+	if strings.Contains(out, "hunter2") || strings.Contains(out, "broker.example") {
+		t.Errorf("the log carries the URL or the secret:\n%s", out)
+	}
+
+	running := newSup(t)
+	if err := running.Start(ctx, mqttCfg(true)); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if err := running.Swap(ctx, withCreds); err != nil {
+		t.Fatalf("Swap to a refused URL: %v", err)
+	}
+	if running.CurrentClient() != nil || running.Wiring().Bridge() != nil {
+		t.Error("the running stack survived a reload to a broker URL with credentials")
+	}
+}
+
+// TestSupervisor_RefusedBrokerURLLogsOncePerURL: a reload of the same
+// refused configuration — the config watcher, an unrelated section save —
+// keeps the bridge off without another error line; a different refused URL
+// logs again.
+func TestSupervisor_RefusedBrokerURLLogsOncePerURL(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	var logs bytes.Buffer
+	s := newMQTTSupervisor(slog.New(slog.NewTextHandler(&logs, nil)), health.NewTracker(), nil)
+	refused := mqttCfg(true)
+	refused.North.MQTT.BrokerURL = "mqtt://loom:hunter2@broker.example:1883"
+	if err := s.Start(ctx, refused); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if err := s.Swap(ctx, refused); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := strings.Count(logs.String(), "mqtt.broker_url.credentials_refused"); n != 1 {
+		t.Errorf("%d refusal lines for one refused URL, want 1", n)
+	}
+	other := mqttCfg(true)
+	other.North.MQTT.BrokerURL = "mqtt://loom:other@broker.example:1883"
+	if err := s.Swap(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(logs.String(), "mqtt.broker_url.credentials_refused"); n != 2 {
+		t.Errorf("%d refusal lines after a different refused URL, want 2", n)
+	}
+}
+
+// TestSupervisor_RefusedBrokerURLLogsAgainAfterADisableOrAnAcceptedConfig:
+// the once-per-URL memory of a refusal is cleared by a configuration that is
+// not refused, so a later refusal of the same URL is logged again rather
+// than swallowed. The disabled case is the one that needs the refusal check
+// to run before the enabled check in Start and Swap; the accepted case held
+// before that and stays as a regression guard.
+func TestSupervisor_RefusedBrokerURLLogsAgainAfterADisableOrAnAcceptedConfig(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	refused := mqttCfg(true)
+	refused.North.MQTT.BrokerURL = "mqtt://loom:hunter2@broker.example:1883"
+	count := func(b *bytes.Buffer) int { return strings.Count(b.String(), "mqtt.broker_url.credentials_refused") }
+
+	for name, between := range map[string]*config.Config{
+		"disabled": mqttCfg(false),
+		"accepted": mqttCfg(true),
+	} {
+		var logs bytes.Buffer
+		s := newMQTTSupervisor(slog.New(slog.NewTextHandler(&logs, nil)), health.NewTracker(), nil)
+		if err := s.Start(ctx, refused); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Swap(ctx, between); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Swap(ctx, refused); err != nil {
+			t.Fatal(err)
+		}
+		if n := count(&logs); n != 2 {
+			t.Errorf("%s in between: %d refusal lines, want 2 — the second refusal of the same URL was swallowed", name, n)
+		}
+		s.Shutdown(ctx)
 	}
 }

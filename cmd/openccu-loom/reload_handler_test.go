@@ -617,3 +617,48 @@ func TestHotReloadHandlerMQTTSwapRebuildsFromTheAssembledConfig(t *testing.T) {
 		t.Fatalf("the rebuilt bridge publishes under %q — the reload discarded the database-tier section", status)
 	}
 }
+
+// TestHotReloadHandler_MQTT_RefusedBrokerURLIsNotReportedAsSwapped: a reload
+// to a broker URL with credentials leaves the bridge off. The handler must
+// not report it as swapped, and nothing it logs carries the URL's
+// credentials — the supervisor's own error line names neither.
+func TestHotReloadHandler_MQTT_RefusedBrokerURLIsNotReportedAsSwapped(t *testing.T) {
+	ctx := context.Background()
+	var supLogs bytes.Buffer
+	sup := newMQTTSupervisor(slog.New(slog.NewTextHandler(&supLogs, nil)), health.NewTracker(), nil)
+	startCfg := config.Default()
+	startCfg.North.MQTT.Enabled = true
+	startCfg.North.MQTT.BrokerURL = ""
+	startCfg.North.MQTT.TopicBase = "oldbase"
+	if err := sup.Start(ctx, startCfg); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	t.Cleanup(func() { sup.Shutdown(ctx) })
+
+	deps := newReloadDeps()
+	deps.SetMQTTSupervisor(sup)
+	var buf bytes.Buffer
+	h := hotReloadHandler(makeLogger(&buf), deps)
+
+	prev := config.Default()
+	prev.North.MQTT.Enabled = true
+	prev.North.MQTT.BrokerURL = ""
+	prev.North.MQTT.TopicBase = "oldbase"
+	next := config.Default()
+	next.North.MQTT.Enabled = true
+	next.North.MQTT.TopicBase = "oldbase"
+	next.North.MQTT.BrokerURL = "tcp://user:p@ss@broker.example:1883"
+	if err := h(prev, next); err != nil {
+		t.Fatalf("handler: %v", err)
+	}
+	out := buf.String() + supLogs.String()
+	if strings.Contains(buf.String(), "mqtt_swapped") {
+		t.Errorf("a refused broker URL was reported as swapped:\n%s", buf.String())
+	}
+	if strings.Contains(out, "p@ss") || strings.Contains(out, "ss@broker") {
+		t.Errorf("the logs carry the password:\n%s", out)
+	}
+	if sup.CurrentBridge() != nil {
+		t.Error("the bridge is still up after a reload to a refused broker URL")
+	}
+}

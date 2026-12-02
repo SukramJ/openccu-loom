@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	hapublisher "sukramj.dev/go-hamqtt/publisher"
+
 	"github.com/SukramJ/openccu-loom/internal/metrics"
 	"github.com/SukramJ/openccu-loom/internal/model/naming"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -1041,5 +1043,61 @@ func TestCommandSubscriberReportsEverySubscribeFailure(t *testing.T) {
 		if got := col.SubscribeFailures.Value(); got != 1 {
 			t.Fatalf("filter %q: subscribe_failures = %d, want 1", filter, got)
 		}
+	}
+}
+
+// blockingSysvarSink holds every SetSysvar until release is closed, and
+// signals each call on started.
+type blockingSysvarSink struct {
+	fakeSink
+	started chan struct{}
+	release chan struct{}
+}
+
+func (s *blockingSysvarSink) SetSysvar(ctx context.Context, centralName, name string, v any) error {
+	s.started <- struct{}{}
+	<-s.release
+	return s.fakeSink.SetSysvar(ctx, centralName, name, v)
+}
+
+// TestDroppedCommandsReachTheCollector pins mqtt_dropped_commands: commands
+// the shared router refuses because their worker's queue is full are
+// counted on the collector, once each, by the time the worker runs again —
+// and Close, which brings the counter up to date a last time, does not
+// count them twice.
+//
+// Commands for one topic share one worker. With the first one held in the
+// sink, the queue takes the router's default bound of waiting commands, and
+// every further delivery is refused.
+//
+// Falsifiability: drop the syncingDropped wrapper and the counter reads 0
+// after the queue has drained; drop the compare-and-swap bookkeeping and
+// Close counts the refusals a second time.
+func TestDroppedCommandsReachTheCollector(t *testing.T) {
+	t.Parallel()
+	const extra = 6
+	col := metrics.NewMqttCollector(metrics.NewRegistry())
+	sink := &blockingSysvarSink{started: make(chan struct{}, 1+hapublisher.DefaultCommandMaxQueued+extra), release: make(chan struct{})}
+	noop := NewNoopClient()
+	sub := NewCommandSubscriber(noop, NewTopicBuilder("gh"), sink, nil).WithCollector(col)
+	if err := sub.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	const filter, topic = "gh/set/+/hub/sysvars/+", "gh/set/ccu/hub/sysvars/flag"
+	if !noop.DeliverInbound(filter, topic, []byte("on")) {
+		t.Fatal("no sysvar route")
+	}
+	<-sink.started
+	for range hapublisher.DefaultCommandMaxQueued + extra {
+		noop.DeliverInbound(filter, topic, []byte("on"))
+	}
+	close(sink.release)
+	sub.WaitIdle()
+	if got := col.DroppedCommands.Value(); got != extra {
+		t.Errorf("mqtt_dropped_commands = %d after the queue drained, want %d", got, extra)
+	}
+	sub.Close()
+	if got := col.DroppedCommands.Value(); got != extra {
+		t.Errorf("mqtt_dropped_commands = %d after Close, want %d — counted twice", got, extra)
 	}
 }

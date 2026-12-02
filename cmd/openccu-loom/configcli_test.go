@@ -251,6 +251,42 @@ func TestConfigImportDryRunDoesNotMutate(t *testing.T) {
 	}
 }
 
+// TestConfigImportRefusesCredentialsInTheBrokerURL: an import writes the
+// north.mqtt section as a save on the settings page does, so a broker_url
+// with user:password@ is refused before anything is written, with the
+// fields to use and without the password.
+func TestConfigImportRefusesCredentialsInTheBrokerURL(t *testing.T) {
+	dir := t.TempDir()
+	cfgFile := makeConfigDB(t, dir)
+	importDoc := configExportDoc{
+		Sections: map[string]json.RawMessage{
+			"north.mqtt": json.RawMessage(`{"enabled":true,"broker_url":"tcp://loom:hunter2@broker.example:1883"}`),
+		},
+	}
+	importFile := filepath.Join(t.TempDir(), "import.json")
+	data, _ := json.MarshalIndent(importDoc, "", "  ")
+	if err := os.WriteFile(importFile, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	err := runConfigCLI([]string{"import", "--config", cfgFile, importFile}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("an import with credentials in broker_url succeeded")
+	}
+	if !strings.Contains(err.Error(), "mqtt.username") || strings.Contains(err.Error(), "hunter2") {
+		t.Errorf("the refusal must name the credential fields and not echo the password: %v", err)
+	}
+	ctx := context.Background()
+	db, oerr := sqlite.Open(ctx, filepath.Join(dir, "openccu-loom.db"))
+	if oerr != nil {
+		t.Fatal(oerr)
+	}
+	defer func() { _ = db.Close() }()
+	if _, gerr := sqlite.NewConfigSectionStore(db).Get(ctx, "north.mqtt"); gerr == nil {
+		t.Error("the refused section was written")
+	}
+}
+
 // TestConfigImportMergeWritesSections verifies that --merge upserts sections.
 func TestConfigImportMergeWritesSections(t *testing.T) {
 	dir := t.TempDir()
