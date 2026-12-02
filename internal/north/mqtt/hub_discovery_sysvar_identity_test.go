@@ -314,3 +314,54 @@ func TestTheBridgeNeverClearsAKeyItHasPublishedLive(t *testing.T) {
 		}
 	}
 }
+
+// TestTheContestedKeyIsRemovedInsideTheBootBatch pins the device-document
+// form inside the boot batch, where a node's document goes out only at the
+// flush: with the moved sysvar published first and its owner after it (an
+// owner like `温 x` sorts after the Cyrillic name), a removal left in the
+// store would be revived by the owner's put before the flush, and the flushed
+// document would carry `x` and the moved key live side by side — the
+// duplicate unique_id Home Assistant refuses. The removal goes out in a
+// document of its own before the flush.
+//
+// Falsifiability: leave the moved sysvar's removal in the store only
+// (Tombstone without the immediate publish) and no document removes `x`.
+func TestTheContestedKeyIsRemovedInsideTheBootBatch(t *testing.T) {
+	t.Parallel()
+	b, pub := newTestBridge(t, func(c *BridgeConfig) { c.HADiscoveryBundles = true })
+	ctx := context.Background()
+	moved := legacySysvarItem(t, b, "Температура", 4711)
+	owner := legacySysvarItem(t, b, "温 x", 4712)
+	if owner.ObjectID != "x" || moved.LegacyObjectID != "x" {
+		t.Fatalf("fixture: owner %q, moved legacy %q", owner.ObjectID, moved.LegacyObjectID)
+	}
+	// The hub publisher marks a contested owner this way.
+	owner.LegacyObjectID = owner.ObjectID
+
+	b.BeginBundleBatch()
+	for _, item := range []DiscoveryItem{moved, owner} {
+		if err := b.PublishHubDiscovery(ctx, item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := b.FlushBundles(ctx); err != nil {
+		t.Fatalf("FlushBundles: %v", err)
+	}
+
+	removed := false
+	for _, rec := range pub.publications() {
+		if !strings.HasPrefix(rec.topic, "homeassistant/device/") || rec.payload == "" {
+			continue
+		}
+		if strings.Contains(rec.payload, `"x":{"platform":"sensor"}`) {
+			removed = true
+			continue
+		}
+		if !removed && (strings.Contains(rec.payload, `"x":{`) || strings.Contains(rec.payload, `"`+moved.ObjectID+`":{`)) {
+			t.Fatalf("a document carried x or the moved key live before any removed x: %s", rec.payload)
+		}
+	}
+	if !removed {
+		t.Fatal("no document removed the contested key x")
+	}
+}

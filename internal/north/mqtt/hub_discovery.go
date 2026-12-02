@@ -1385,7 +1385,9 @@ func (b *Bridge) PublishHubDiscovery(ctx context.Context, item DiscoveryItem) er
 // Assistant under its own unique_id. In a device document the owner's
 // clearing goes out as a document of its own, before the document that
 // carries the owner again, because one document cannot both remove and add
-// a key.
+// a key. So does the moved sysvar's: inside the boot batch the node's
+// document goes out only at the flush, by which time an owner put into the
+// store would have revived the key and dropped its removal.
 //
 // An uncontested owner is never cleared: the hub publisher sets no legacy
 // id on it, and this function skips a topic this bridge has already
@@ -1408,10 +1410,11 @@ func (b *Bridge) retractLegacyObject(ctx context.Context, item DiscoveryItem) er
 		return nil
 	}
 	if b.bundles != nil {
+		// Published at once, batch or not: inside the boot batch the node's
+		// document goes out only at the flush, and an owner of the key put
+		// into the store before then would revive it and drop the removal.
 		scoped := naming.ScopedDiscoveryNodeID(b.topics.Base, nodeID)
-		if objectID != item.ObjectID {
-			b.bundles.Tombstone(scoped, objectID, component)
-		} else if b.bundles.TombstoneWithFrame(scoped, objectID, component, item.Payload) {
+		if b.bundles.TombstoneWithFrame(scoped, objectID, component, item.Payload) {
 			if err := b.publishDeviceBundle(ctx, "", scoped, b.bundles); err != nil {
 				return fmt.Errorf("retract the legacy key %s of %s: %w", objectID, scoped, err)
 			}
