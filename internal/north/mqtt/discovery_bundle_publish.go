@@ -8,9 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	hadiscovery "sukramj.dev/go-hamqtt/discovery"
+	hapublisher "sukramj.dev/go-hamqtt/publisher"
+
+	"github.com/SukramJ/openccu-loom/internal/model/naming"
 )
 
 // publishDeviceBundle puts one node's whole discovery document on the broker,
@@ -55,7 +59,13 @@ func (b *Bridge) publishDeviceBundle(ctx context.Context, centralName, nodeID st
 		return nil
 	}
 	b.rememberBundleCentral(bundle.NodeID, centralName)
+	if err := b.retractMovedBundle(ctx, centralName, bundle); err != nil {
+		return fmt.Errorf("publish bundle %s: %w", nodeID, err)
+	}
 	published, err := b.pub.PublishBundle(ctx, bundle)
+	if err == nil {
+		b.rememberBundleDevice(bundle)
+	}
 	if err != nil {
 		b.incPublishErrors(centralName)
 		if errors.Is(err, hadiscovery.ErrUnpublishable) {
@@ -71,6 +81,66 @@ func (b *Bridge) publishDeviceBundle(ctx context.Context, centralName, nodeID st
 	b.countInvalidComponents(centralName, bundle)
 	b.incDiscoverySent(centralName)
 	return nil
+}
+
+// retractMovedBundle clears a node's document before one for another device
+// replaces it.
+//
+// A document has room for one device, and which one depends on the entities
+// the store holds: with sub-devices off, a schedule entity's block describes
+// a device of its own, and the physical device takes the document over once
+// one of its own entities arrives. Outside a batch the two arrive as two
+// publishes, so the node's topic first carries the schedule's device and then
+// the physical one. The publisher runtime refuses the second document while
+// the first is still its own — Home Assistant would otherwise keep the first
+// device beside the second, silently — and expects the move to go through a
+// retraction. Retracting first lets the entities come back on the device the
+// store now names; their unique ids are unchanged, so Home Assistant restores
+// their registry entries.
+func (b *Bridge) retractMovedBundle(ctx context.Context, centralName string, bundle *hadiscovery.Bundle) error {
+	b.mu.Lock()
+	prev, ok := b.bundleDevice[bundle.NodeID]
+	b.mu.Unlock()
+	if !ok || sharesIdentifier(prev, bundle.Device.Identifiers) {
+		return nil
+	}
+	if err := b.pub.Retract(ctx, hapublisher.BundleConfigTopic(naming.DiscoveryTopicPrefix, bundle.NodeID)); err != nil {
+		b.incPublishErrors(centralName)
+		return fmt.Errorf("retract the document of device %v: %w", prev, err)
+	}
+	b.mu.Lock()
+	delete(b.bundleDevice, bundle.NodeID)
+	b.mu.Unlock()
+	return nil
+}
+
+// rememberBundleDevice records the device identifiers of the document just
+// handed to the runtime, for [Bridge.retractMovedBundle].
+func (b *Bridge) rememberBundleDevice(bundle *hadiscovery.Bundle) {
+	if len(bundle.Device.Identifiers) == 0 {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.bundleDevice == nil {
+		b.bundleDevice = map[string][]string{}
+	}
+	b.bundleDevice[bundle.NodeID] = append([]string(nil), bundle.Device.Identifiers...)
+}
+
+// sharesIdentifier reports whether two identifier lists name one device, as
+// Home Assistant's device registry decides it: any identifier in common.
+// With no identifier on either side there is nothing to compare.
+func sharesIdentifier(a, b []string) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return true
+	}
+	for _, id := range a {
+		if slices.Contains(b, id) {
+			return true
+		}
+	}
+	return false
 }
 
 // countInvalidComponents raises mqtt_discovery_invalid once per component

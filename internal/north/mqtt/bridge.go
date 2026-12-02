@@ -632,6 +632,10 @@ type Bridge struct {
 	// id alone, so this is how [Bridge.logContained] names the central.
 	// Guarded by mu.
 	bundleCentral map[string]string
+	// bundleDevice maps a node id to the device identifiers of the document
+	// last published for it, so [Bridge.publishDeviceBundle] can tell a
+	// document that moved to another device. Guarded by mu.
+	bundleDevice map[string][]string
 
 	// holds names the discovery configs whose retraction is deferred until
 	// the central's model is whole again; see discovery_hold.go. It is not a

@@ -21,6 +21,13 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   library as well; the command router bounds the commands waiting per worker
   and stops draining them 5 s into a shutdown; a NaN or infinity is
   published as "no value" instead of failing the publish.
+- **A device document that changes device is retracted before it is
+  republished** (`discovery_bundles: true`). Outside the boot batch a
+  device's schedule entity can be published before its own entities, so
+  its document first names the schedule's device and then the physical
+  one; the publisher now refuses a document that silently replaces another
+  device's, so the daemon clears the node's document first and the
+  entities come back on the physical device with their unique ids.
 - **go-mqtt v1.8.0 → v1.9.0.** A broker URL with credentials in it
   (`mqtt://user:pass@host`) or without a host is refused at connect; a
   publish refused while the link is down no longer opens the publish
