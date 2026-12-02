@@ -6,6 +6,14 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`mqtt_dropped_commands`**, a daemon-wide counter of the inbound MQTT
+  commands that never reached the CCU: refused because a command worker's
+  queue was full (1 024 commands or 4 MiB per worker), or discarded when
+  the command plane stopped after 5 s of draining or failed to start. The
+  MQTT counters are now listed in the observability guide.
+
 ### Changed
 
 - **go-hamqtt v0.41.0 → v0.42.0**, the release that closes go-hamqtt's

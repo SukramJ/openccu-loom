@@ -44,6 +44,25 @@ scrape_configs:
 Basic auth works too, via Prometheus's `basic_auth` block, if you prefer
 a Basic user over a token.
 
+### MQTT counters
+
+| Counter | Labels | Counts |
+|---|---|---|
+| `mqtt_messages_sent` | `central` | state messages published to the broker |
+| `mqtt_discovery_sent` | `central` | Home Assistant discovery configs published |
+| `mqtt_discovery_invalid` | `central` | discovery payloads Home Assistant would refuse or strip a key from |
+| `mqtt_publish_errors` | `central` | broker-level publish failures |
+| `mqtt_received_commands` | `central` | inbound commands dispatched to the CCU side |
+| `mqtt_dropped_commands` | — | inbound commands refused because a command worker's queue was full (1 024 commands or 4 MiB per worker), or discarded when the command plane stopped (after 5 s of draining) or failed to start |
+| `mqtt_subscribe_failures` | — | subscriptions the broker refused |
+| `mqtt_circuit_breaker_opened` | — | times the publish circuit opened |
+
+`mqtt_dropped_commands` is brought up to date when the next command runs
+and when the command plane stops, so a burst of refusals shows up with
+the next command that runs. Anything above zero means commands
+from Home Assistant or another client never reached the CCU; the log
+names the overflow as `publisher.command.overflow`.
+
 ## Health
 
 There are two health surfaces: a JSON endpoint on the REST API and a

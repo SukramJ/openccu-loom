@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	hapublisher "sukramj.dev/go-hamqtt/publisher"
 	hagomqtt "sukramj.dev/go-hamqtt/publisher/gomqtt"
@@ -284,6 +285,10 @@ type CommandSubscriber struct {
 	// constructor and Start — and [hapublisher.NewCommandRouter] starts no
 	// goroutines, so a subscriber that never reaches Start owns none either.
 	router *hapublisher.CommandRouter
+	// droppedSeen is the part of the router's [hapublisher.CommandRouter.Dropped]
+	// count already added to the collector's DroppedCommands; see
+	// [CommandSubscriber.syncDropped].
+	droppedSeen atomic.Uint64
 	// maintenance serves `<base>/maintenance/set/#` on the same router, so
 	// the maintenance commands share the plane's subscription QoS and its
 	// workers. Nil leaves the maintenance topics unrouted. See
@@ -342,6 +347,47 @@ func (c *CommandSubscriber) Close() {
 	}
 	if err := r.Stop(context.Background()); err != nil {
 		c.logger.Debug("mqtt.command.stop", slog.String("err", err.Error()))
+	}
+	c.syncDropped()
+}
+
+// syncingDropped runs [CommandSubscriber.syncDropped] before h, so the
+// collector catches up with the router's refusals whenever a command runs.
+func (c *CommandSubscriber) syncingDropped(h hapublisher.CommandHandler) hapublisher.CommandHandler {
+	return func(ctx context.Context, cmd hapublisher.Command) {
+		c.syncDropped()
+		h(ctx, cmd)
+	}
+}
+
+// syncDropped adds what the router dropped since the last call to the
+// collector's DroppedCommands.
+//
+// The router counts its refusals itself and offers no hook per refusal, so
+// the counter is brought up to date at the two moments that follow one: the
+// next command a worker runs — an overflow ends with an accepted command —
+// and [CommandSubscriber.Close], after the stop budget and a failed Start
+// have discarded what they discard. Each subscriber starts from zero with
+// its own router, and the collector outlives both, so a broker swap neither
+// loses nor repeats a count.
+func (c *CommandSubscriber) syncDropped() {
+	if c.collector == nil {
+		return
+	}
+	r := c.currentRouter()
+	if r == nil {
+		return
+	}
+	now := r.Dropped()
+	for {
+		seen := c.droppedSeen.Load()
+		if now <= seen {
+			return
+		}
+		if c.droppedSeen.CompareAndSwap(seen, now) {
+			c.collector.DroppedCommands.Add(now - seen)
+			return
+		}
 	}
 }
 
@@ -822,7 +868,7 @@ func (c *CommandSubscriber) Start(ctx context.Context) error {
 		},
 	)
 	for _, rt := range c.routeSet(base) {
-		if err := router.Handle(rt.filter, rt.handler); err != nil {
+		if err := router.Handle(rt.filter, c.syncingDropped(rt.handler)); err != nil {
 			return fmt.Errorf("mqtt/command: route %s: %w", rt.filter, err)
 		}
 	}
