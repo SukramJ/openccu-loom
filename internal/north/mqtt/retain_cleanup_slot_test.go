@@ -6,6 +6,7 @@ package mqtt
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -96,32 +97,53 @@ func TestRetainCleanupReportsSlotBusyRatherThanADeadline(t *testing.T) {
 // trickleRetainClient keeps delivering retained messages on its own
 // goroutine until the sweep unsubscribes, which is how a real broker
 // behaves: deliveries do not stop at the window's edge, they stop when
-// the subscription is taken down.
+// the subscription is taken down. Each filter gets its own delivery loop
+// and carries only the messages it matches, since the sweep subscribes
+// several filters per window and takes each down on its own.
 type trickleRetainClient struct {
 	mockRetainClient
 
+	subMu sync.Mutex
+	subs  map[string]*trickleSub
+}
+
+type trickleSub struct {
 	stop chan struct{}
 	done chan struct{}
 }
 
 func newTrickleRetainClient(topics ...string) *trickleRetainClient {
-	c := &trickleRetainClient{stop: make(chan struct{}), done: make(chan struct{})}
+	c := &trickleRetainClient{subs: map[string]*trickleSub{}}
 	for _, topic := range topics {
 		c.retained = append(c.retained, retainedMsg{topic: topic, payload: []byte("{}")})
 	}
 	return c
 }
 
-func (c *trickleRetainClient) Subscribe(_ context.Context, _ string, _ QoS, handler MessageHandler, _ ...SubscribeOption) (SubscribeResult, error) {
+func (c *trickleRetainClient) Subscribe(_ context.Context, filter string, _ QoS, handler MessageHandler, _ ...SubscribeOption) (SubscribeResult, error) {
+	var matched []retainedMsg
+	for _, msg := range c.retained {
+		if topicMatchesFilter(msg.topic, filter) {
+			matched = append(matched, msg)
+		}
+	}
+	sub := &trickleSub{stop: make(chan struct{}), done: make(chan struct{})}
+	c.subMu.Lock()
+	c.subs[filter] = sub
+	c.subMu.Unlock()
 	go func() {
-		defer close(c.done)
+		defer close(sub.done)
 		for {
 			select {
-			case <-c.stop:
+			case <-sub.stop:
 				return
 			default:
 			}
-			for _, msg := range c.retained {
+			if len(matched) == 0 {
+				<-sub.stop
+				return
+			}
+			for _, msg := range matched {
 				handler(&Message{Topic: msg.topic, Payload: msg.payload, Retain: true})
 			}
 		}
@@ -129,13 +151,16 @@ func (c *trickleRetainClient) Subscribe(_ context.Context, _ string, _ QoS, hand
 	return SubscribeResult{}, nil
 }
 
-func (c *trickleRetainClient) Unsubscribe(_ context.Context, _ string) error {
-	select {
-	case <-c.stop:
-	default:
-		close(c.stop)
+func (c *trickleRetainClient) Unsubscribe(_ context.Context, filter string) error {
+	c.subMu.Lock()
+	sub, ok := c.subs[filter]
+	delete(c.subs, filter)
+	c.subMu.Unlock()
+	if !ok {
+		return nil
 	}
-	<-c.done
+	close(sub.stop)
+	<-sub.done
 	return nil
 }
 
