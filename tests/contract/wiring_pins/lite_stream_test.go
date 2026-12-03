@@ -283,3 +283,57 @@ func TestLiteStreamFirmwareMessageRefreshesDescriptions(t *testing.T) {
 		t.Errorf("listDevices calls for %d firmware messages = %d: the refreshes are not coalesced", burst, got)
 	}
 }
+
+// TestLiteReconnectPrunesADeviceRemovedWhileTheStreamWasDown pins the
+// read-back after a stream gap: a device the box dropped while no stream
+// was attached sends no deleteDevices the central could have seen, so the
+// central deletes it from the listing it reads once the stream is back.
+//
+// The gap is built from the box's own knobs: the token is revoked so the
+// stream ends and cannot reattach, the device is removed (its
+// deleteDevices lands on a ring nobody reads), the ring is emptied so the
+// resume answers a gap, and only then does the token come back. A second
+// device is added first, because an interface that lists nothing is read
+// as not loaded yet and prunes nothing.
+func TestLiteReconnectPrunesADeviceRemovedWhileTheStreamWasDown(t *testing.T) {
+	fake := startFake(t, litefake.Options{HeartbeatInterval: 100 * time.Millisecond})
+	unit := startLiteCentralWith(t, fake, litefake.DefaultToken,
+		config.CentralBehavior{DelayNewDeviceCreation: new(false)})
+	waitLiteReady(t, unit)
+	rpc := fake.V().InterfaceRPC("HmIP-RF")
+	var gone string
+	for _, d := range unit.ModelRegistry.List() {
+		if d.Interface == hmenum.InterfaceHmIPRF {
+			gone = d.Address
+		}
+	}
+	if gone == "" {
+		t.Fatal("no HmIP-RF device in the model")
+	}
+	if err := rpc.AddDevices(t.Context(), []string{"HmIP-PS"}); err != nil {
+		t.Fatalf("AddDevices: %v", err)
+	}
+	waitFor(t, 20*time.Second, "the added device in the model", func() bool {
+		for _, d := range unit.ModelRegistry.List() {
+			if strings.EqualFold(d.Model, "HmIP-PS") {
+				return true
+			}
+		}
+		return false
+	})
+	time.Sleep(300 * time.Millisecond) // let the stream settle
+
+	fake.SetTokens(map[string][]string{})
+	waitFor(t, 10*time.Second, "the stream to end", func() bool { return fake.OpenStreams() == 0 })
+	rpc.DeleteDevice(t.Context(), gone, 0)
+	fake.ForceGap()
+	if _, ok := unit.ModelRegistry.Get(gone); !ok {
+		t.Fatal("the central dropped the device while the stream was down: the gap is not silent")
+	}
+	fake.SetTokens(map[string][]string{litefake.DefaultToken: {"*"}})
+
+	waitFor(t, 30*time.Second, "the removed device to leave the central", func() bool {
+		_, ok := unit.ModelRegistry.Get(gone)
+		return !ok
+	})
+}
