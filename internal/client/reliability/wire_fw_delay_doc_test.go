@@ -4,14 +4,14 @@
 package reliability
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/pkg/hmerr"
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmreliability"
 )
 
@@ -81,18 +81,6 @@ func TestWireFwSpecialDelayDocsMatchTheFirmware(t *testing.T) {
 				"unverified",
 			},
 		},
-		{
-			name: "retry.go",
-			path: "retry.go",
-			banned: []string{
-				"the ccu itself enforces these windows",
-				"so the rf window has time to drain",
-			},
-			required: []string{
-				"rfdevice.cpp:1492",
-				"unverified",
-			},
-		},
 	}
 
 	for _, tc := range cases {
@@ -136,23 +124,14 @@ func TestWireFwSpecialDelayBehaviourIsUnchanged(t *testing.T) {
 		t.Errorf("RetryTransmissionPendingDelay = %v, want 5s", hmreliability.RetryTransmissionPendingDelay)
 	}
 
-	r := NewRetrier(RetryConfig{MaxAttempts: 3})
-	cases := []struct {
-		code int
-		want time.Duration
-	}{
-		{int(hmerr.XMLRPCFaultDutyCycle), hmreliability.RetryDutyCycleDelay},
-		{int(hmerr.XMLRPCFaultTransmissionPending), hmreliability.RetryTransmissionPendingDelay},
-		{int(hmerr.XMLRPCFaultGeneral), 0},
-		{int(hmerr.XMLRPCFaultDeviceOutOfRange), 0},
+	// The retrier that applies them is go-hmrpc's: it must run with the
+	// same values this package documents.
+	p := rpcrel.DefaultPolicy()
+	if p.Retry.DutyCycleDelay != hmreliability.RetryDutyCycleDelay {
+		t.Errorf("go-hmrpc DutyCycleDelay = %v, want %v", p.Retry.DutyCycleDelay, hmreliability.RetryDutyCycleDelay)
 	}
-	for _, tc := range cases {
-		err := error(&hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultCode(tc.code), Message: "fault"})
-		if got := r.specialDelayFor(err); got != tc.want {
-			t.Errorf("specialDelayFor(fault %d) = %v, want %v", tc.code, got, tc.want)
-		}
-	}
-	if got := r.specialDelayFor(errors.New("plain")); got != 0 {
-		t.Errorf("specialDelayFor(non-fault) = %v, want 0", got)
+	if p.Retry.TransmissionPendingDelay != hmreliability.RetryTransmissionPendingDelay {
+		t.Errorf("go-hmrpc TransmissionPendingDelay = %v, want %v",
+			p.Retry.TransmissionPendingDelay, hmreliability.RetryTransmissionPendingDelay)
 	}
 }

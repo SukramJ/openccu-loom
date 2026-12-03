@@ -4,6 +4,7 @@
 package reliability_test
 
 import (
+	"fmt"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -140,4 +141,26 @@ func TestCommandTrackerClear(t *testing.T) {
 	if tr.Size() != 0 {
 		t.Fatalf("expected empty after Clear, got %d", tr.Size())
 	}
+}
+
+// TestCommandTrackerLazyCleanupDropsExpiredPastTheThreshold pins that a
+// write recorded after the tracker grew past CleanupThreshold drops the
+// entries whose TTL has run out, and only those.
+func TestCommandTrackerLazyCleanupDropsExpiredPastTheThreshold(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ct := reliability.NewCommandTracker("iface1", reliability.CommandTrackerConfig{
+			TTL:              time.Minute,
+			MaxSize:          2000,
+			CleanupThreshold: 10,
+		})
+		for i := range 11 {
+			ct.AddSetValue(fmt.Sprintf("OLD:%d", i), hmenum.Parameter("STATE"), hmenum.ParamsetKeyValues, true)
+		}
+		time.Sleep(2 * time.Minute)
+		ct.AddSetValue("NEW:1", hmenum.Parameter("STATE"), hmenum.ParamsetKeyValues, true)
+		if got := ct.Size(); got != 1 {
+			t.Fatalf("Size after crossing the threshold = %d, want 1 (only the fresh entry)", got)
+		}
+	})
 }

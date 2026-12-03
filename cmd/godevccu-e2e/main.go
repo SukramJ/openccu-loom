@@ -112,7 +112,11 @@ func run() error {
 		// exercised at all — and the channel ids of rooms and functions, which
 		// makes every room/function assignment point at nothing. Simulating a
 		// CCU without them is the less realistic default, not the safer one.
-		Realism: godevccu.Realism{RegaIDs: true},
+		//
+		// A CCU answers an unknown paramset with -3 and an unknown device
+		// with -2 (godevccu internal/ccu/faults.go, measured on CCU 3.87);
+		// the simulator's -1 default is a code a client retries.
+		Realism: godevccu.Realism{RegaIDs: true, FaultCodes: true},
 		// Real HmIP actuator firmware aggregates the virtual-receiver group
 		// onto the state (…_TRANSMITTER) channel; consumers that read state
 		// there (the reference stack's custom data points) never see a

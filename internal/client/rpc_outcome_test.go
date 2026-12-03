@@ -8,7 +8,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
 
@@ -37,9 +38,10 @@ func TestClassifyRPCOutcomeAgreesWithCircuitBreaker(t *testing.T) {
 		{"generic wire error is failed", context.Background(), errors.New("connection reset"), RPCOutcomeFailed},
 		{"caller cancellation is ignored, not failed", cancelledCtx, context.Canceled, RPCOutcomeIgnored},
 		{"permanent semantic fault is ignored, not failed", context.Background(), fault, RPCOutcomeIgnored},
-		{"throttle queue full is ignored, not failed", context.Background(), reliability.ErrThrottleQueueFull, RPCOutcomeIgnored},
-		{"throttle closed is ignored, not failed", context.Background(), reliability.ErrThrottleClosed, RPCOutcomeIgnored},
-		{"superseded command is ignored, not failed", context.Background(), reliability.ErrSuperseded, RPCOutcomeIgnored},
+		{"throttle queue full is ignored, not failed", context.Background(), rpcrel.ErrQueueFull, RPCOutcomeIgnored},
+		{"throttle closed is ignored, not failed", context.Background(), rpcrel.ErrThrottleClosed, RPCOutcomeIgnored},
+		{"superseded command is ignored, not failed", context.Background(), rpcrel.ErrSuperseded, RPCOutcomeIgnored},
+		{"cleared coalesced read is ignored, not failed", context.Background(), rpcrel.ErrCoalescerCleared, RPCOutcomeIgnored},
 	}
 
 	for _, tc := range cases {
@@ -51,12 +53,12 @@ func TestClassifyRPCOutcomeAgreesWithCircuitBreaker(t *testing.T) {
 			}
 			// Cross-check against the breaker's own classifier directly:
 			// classifyRPCOutcome must return Failed if and only if
-			// reliability.IsWireFailure says the error is wire evidence
+			// rpcrel.IsWireFailure says the error is wire evidence
 			// (open-breaker rejection aside, which the breaker excludes for
 			// a different reason — it is the breaker's own state, not an
 			// unclassified error).
 			if tc.err != nil && !errors.Is(tc.err, hmerr.ErrCircuitBreakerOpen) {
-				wire := reliability.IsWireFailure(tc.ctx, tc.err)
+				wire := rpcrel.IsWireFailure(tc.ctx, tc.err)
 				isFailed := got == RPCOutcomeFailed
 				if wire != isFailed {
 					t.Errorf("IsWireFailure=%v but classifyRPCOutcome=%v (mismatch) for %v", wire, got, tc.err)

@@ -14,12 +14,11 @@ import (
 // forbiddenReliabilityDeps are the package prefixes internal/client/reliability
 // must not reach, transitively or directly.
 //
-// The reliability primitives are meant to be composable in isolation: a
-// circuit breaker, a retry, a throttle, a coalescer, a ping/pong tracker
-// and a command tracker that [client.InterfaceClient] wires together. Its
-// package doc states the property outright — "Each primitive is an
-// independent Go type with no transport dependencies" — and the property
-// had already been lost: CommandTracker.AddCombinedParameter called into
+// What the daemon keeps of its reliability bookkeeping — the ping/pong
+// tracker, the command tracker and the in-flight tracker — is meant to
+// know nothing about the wire. Its package doc states the property
+// outright — "Nothing here depends on a transport" — and the property had
+// already been lost once: CommandTracker.AddCombinedParameter called into
 // internal/client/backends to parse a combined-parameter wire string,
 // which pulled the whole backend surface (and internal/httpx with it) into
 // a package that is supposed to know nothing about the wire.
@@ -98,9 +97,8 @@ func TestReliabilityPrimitivesCarryNoTransportDependency(t *testing.T) {
 		t.Errorf(
 			"internal/client/reliability transitively imports %s.\n"+
 				"Its package doc (internal/client/reliability/doc.go) states: "+
-				"\"Each primitive is an independent Go type with no transport dependencies; "+
-				"[InterfaceClient] composes them.\" Parse wire shapes in the composing layer "+
-				"and hand the primitive plain values.",
+				"\"Nothing here depends on a transport.\" Parse wire shapes in the "+
+				"composing layer and hand the trackers plain values.",
 			strings.Join(violations, ", "),
 		)
 	}

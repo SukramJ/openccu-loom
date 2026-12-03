@@ -1758,9 +1758,9 @@ Go path: `internal/client/backends/cuxd_backend.go`, `internal/central/callback/
 
 Python uses a single shared `Throttle` instance per interface client.
 
-Go splits the throttle into three independent per-class channels: `ReadThrottle`, `WriteThrottle`, and `ControlThrottle` (`internal/client/reliability/throttle.go`). This prevents high-frequency read traffic (e.g. bulk paramset fetches at boot) from starving urgent write commands, which is important for large fleets where the read burst at reconnect can saturate a single-channel throttle for several seconds.
+Go splits the throttle into three independent per-class channels: read, write and control (`rpcrel.ThrottlePolicy` in go-hmrpc `reliability/policy.go`; the class comes from the method catalogue's effect and the control-method list, `reliability/caller.go` `Caller.Call`). This prevents high-frequency read traffic (e.g. bulk paramset fetches at boot) from starving urgent write commands, which is important for large fleets where the read burst at reconnect can saturate a single-channel throttle for several seconds.
 
-Go path: `internal/client/reliability/throttle.go`.
+Go path: go-hmrpc v0.2.3 `reliability/caller.go`, `reliability/throttle.go`; policy built in `internal/central/adapter/reliability_wiring.go::reliabilityPolicy`.
 
 ---
 
@@ -2076,7 +2076,7 @@ Python's `CommandThrottle` has no configurable queue depth cap; the asyncio heap
 
 The addition is by design (SPECIFICATION §8.4 backpressure requirement): without a cap, a stalled CCU fills the heap until OOM. The 4× factor is a conservative default that prevents runaway growth while still allowing reasonable burst absorption. Python's no-cap default was acceptable under asyncio's GIL-constrained single-thread execution model, where the heap growth rate is bounded by the event-loop tick rate.
 
-Go path: `internal/client/reliability/throttle.go::ThrottleConfig.MaxQueueDepth`.
+Go path: go-hmrpc v0.2.3 `reliability/policy.go::ThrottleConfig.MaxQueueDepth` (`DefaultQueueDepthFactor` = 4).
 
 ---
 
@@ -2147,11 +2147,11 @@ Go path: `internal/client/interface_client_orchestration.go::WriteUnconfirmedVal
 
 ### A4-P02 — Paramset description coalescer: single shared coalescer vs. two dedicated coalescers
 
-Python `InterfaceClient.__init__` creates two separate `RequestCoalescer` instances: `_device_description_coalescer` and `_paramset_description_coalescer` (interface_client.py:156–165). Go uses one shared coalescer; `FetchParamsetDescriptions` calls the backend directly without routing through the coalescer.
+Python `InterfaceClient.__init__` creates two separate `RequestCoalescer` instances: `_device_description_coalescer` and `_paramset_description_coalescer` (interface_client.py:156–165). Go has one coalescer per interface, inside the go-hmrpc reliability stack every call runs through, and it coalesces every method the method catalogue marks as a read (`reliability/caller.go` `Caller.Call`) — `getDeviceDescription` and `getParamsetDescription` included (`catalog_gen.go`, `EffectRead`).
 
-The single-coalescer approach is by design: Go's `InterfaceClient` is already bounded to a single `(central, interface)` pair, and paramset fetches are batched at the coordinator level before the client sees them. Adding a second coalescer would halve the coalescing benefit while adding memory pressure. In practice, concurrent paramset fetches are rare on the Go path because the device-creation pipeline batches all paramset fetches before returning. If concurrent fetch storms are observed in production this can be revisited.
+The single-coalescer approach is by design: one key space per `(central, interface)` covers both description kinds, because the key carries the method and its arguments (`reliability/coalesce.go::CoalesceKey`), so the two never collide. Writes are never coalesced.
 
-Go path: `internal/client/reliability/coalesce.go`, `internal/client/interface_client_orchestration.go`.
+Go path: go-hmrpc v0.2.3 `reliability/coalesce.go`, `reliability/caller.go`; `internal/client/interface_client_orchestration.go`.
 
 ---
 
@@ -2781,11 +2781,11 @@ Go path: `sukramj.dev/go-hmrpc/jsonrpc` `methods_gen.go`.
 
 ### A4-BD03 — Session-method CB-bypass list is defensive-only
 
-`circuit.go:60-62` (`internal/client/reliability/circuit.go`) lists `Session.login`, `Session.logout`, and `Session.renew` as circuit-breaker bypass operations. In the current production wiring, session calls are made directly by the JSON-RPC transport layer without passing through the circuit breaker, so the bypass list is never consulted.
+go-hmrpc's `reliability.DefaultControlMethods` (`reliability/policy.go`) lists `Session.login`, `Session.logout`, and `Session.renew` as control methods, which pass the circuit breaker in every state. In the current production wiring, session calls are made directly by the JSON-RPC transport layer without passing through the circuit breaker, so the bypass list is never consulted.
 
 This is by design: the bypass list is a defensive safeguard for a future refactor that routes session calls through the `InterfaceClient` circuit-breaker path. If that refactor lands without the bypass list, a closed circuit would block login — a hard-to-diagnose failure. The list costs nothing at runtime and documents the intent explicitly.
 
-Go path: `internal/client/reliability/circuit.go::bypassOps`.
+Go path: go-hmrpc v0.2.3 `reliability/policy.go::DefaultControlMethods`.
 
 Go path: `internal/central/statemachine/connection_state.go`, `internal/central/statemachine/central.go::MarkInterfaceDegraded`.
 
@@ -3223,34 +3223,30 @@ with `behavior.delay_new_device_creation: false`.
 
 ## Per-class southbound throttles — independent bounded pools in production
 
-`InterfaceClient` exposes three per-RPC-class throttle slots —
-`ReadThrottle`, `WriteThrottle`, `ControlThrottle` — so reads are
-paced independently of writes. Production wiring
-(`internal/central/adapter/ccu_wiring.go` +
-`cuxd_wiring.go` via `perClassThrottlePools` in
-`internal/central/adapter/throttle_pools.go`) now fills all three
-slots with independent bounded pools instead of aliasing them to one
-shared pool. Read and write keep an in-flight capacity of 1 (matching
-the historic single-pool capacity) but no longer share a permit;
-control is sized near-unbounded (capacity 8) so a reconnect storm does
-not stall device traffic. Each pool bounds its pending-waiter heap at
-4× its capacity (`ThrottleConfig.MaxQueueDepth`) so a stalled CCU fails
-non-critical work fast (`ErrThrottleQueueFull` → the retrier's backoff)
-instead of growing the queue until the daemon OOMs. The operator's
-`command_throttle_inter_command_delay` paces the **write** pool only —
-RF duty cycle is a transmit-side concern, so reads and control are not
-gated by it.
+Every interface's calls run through the go-hmrpc reliability stack
+(`internal/central/adapter/reliability_wiring.go::newReliableCaller`,
+called from `ccu_wiring.go` and `cuxd_wiring.go`), which holds one
+independent bounded throttle per class of call — read, write and control
+(`rpcrel.ThrottlePolicy`). Read and write keep an in-flight capacity of 1
+(matching the historic single-pool capacity) but do not share a permit;
+control is sized at 8 so a reconnect storm does not stall device
+traffic (`rpcrel.DefaultPolicy`). Each throttle bounds its waiting
+calls at 4× its capacity (`ThrottleConfig.MaxQueueDepth`) so a stalled
+CCU fails non-critical work fast (`rpcrel.ErrQueueFull` → the retrier's
+backoff) instead of growing the queue until the daemon OOMs. The
+operator's `command_throttle_inter_command_delay` paces the **write**
+class only (`reliabilityPolicy`) — RF duty cycle is a transmit-side
+concern, so reads and control are not gated by it.
 
 **Rationale:** The reference stack (aiohomematic) shares one
 `InterCommandDelay` across all CCU RPCs, but that couples unrelated
 traffic: a write backing off on a CCU `DUTY_CYCLE` fault (tens of
 seconds) parked the sole shared permit and blocked every read and
 liveness ping behind it. Splitting into independent pools decouples the
-classes; combined with acquiring the throttle permit per wire-attempt
-inside the retry loop (released before each backoff sleep, see
-`InterfaceClient.Call` / `SetValue` / `PutParamset`) and checking the
-circuit breaker before taking a permit, a backing-off or shed command
-no longer starves independent traffic. Capacities are conservative
+classes; combined with holding the throttle permit per attempt and
+returning it before each backoff sleep, and checking the circuit breaker
+before taking a permit (go-hmrpc `reliability/caller.go` `Caller.Call`),
+a backing-off or shed command no longer starves independent traffic. Capacities are conservative
 (read/write = 1, matching the historic single pool) rather than tuned
 ratios; a future operator surface can expose them without an API break.
 

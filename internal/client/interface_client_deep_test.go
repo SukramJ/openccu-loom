@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
+
 	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
@@ -200,7 +202,7 @@ func TestInterfaceClientCallInvokesCaller(t *testing.T) {
 	c := newTestClient(t, caller)
 
 	params := []any{"arg1", 42}
-	got, err := c.Call(context.Background(), "getValue", params, hmenum.CommandPriorityHigh, "")
+	got, err := c.Call(context.Background(), "getValue", params, hmenum.CommandPriorityHigh)
 	if err != nil {
 		t.Fatalf("Call: %v", err)
 	}
@@ -223,22 +225,22 @@ func TestInterfaceClientCallReturnsErrorFromCaller(t *testing.T) {
 	caller := CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) {
 		return nil, wantErr
 	})
+	// What is asserted is that the caller's error survives the reliability
+	// stack — not how often it is retried on the way out.
+	p := fastPolicy()
+	p.Retry.MaxAttempts = 1
+	guarded, rel := guardedCaller(caller, rpcrel.WithPolicy(p))
 	c, err := New(Config{
 		CentralName: "test-central",
 		Interface:   hmenum.InterfaceHmIPRF,
-		Caller:      caller,
-		// What is asserted is that the caller's error survives the
-		// reliability stack — not how often it is retried on the way out.
-		// Without an explicit Retrier the default one applies and the
-		// always-failing caller is retried across the production 2s/4s
-		// backoff.
-		Retrier: reliability.NewRetrier(reliability.RetryConfig{MaxAttempts: 1}),
+		Caller:      guarded,
+		Reliability: rel,
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 
-	_, gotErr := c.Call(context.Background(), "setValue", nil, hmenum.CommandPriorityHigh, "")
+	_, gotErr := c.Call(context.Background(), "setValue", nil, hmenum.CommandPriorityHigh)
 	if gotErr == nil {
 		t.Fatal("expected error from Call, got nil")
 	}
@@ -491,7 +493,7 @@ func TestInterfaceClientCloseReleasesResources(t *testing.T) {
 	c := newTestClient(t, minimalCaller("ok"))
 
 	// A call before close must succeed.
-	if _, err := c.Call(context.Background(), "listMethods", nil, hmenum.CommandPriorityHigh, ""); err != nil {
+	if _, err := c.Call(context.Background(), "listMethods", nil, hmenum.CommandPriorityHigh); err != nil {
 		t.Fatalf("pre-close Call: %v", err)
 	}
 
@@ -503,7 +505,7 @@ func TestInterfaceClientCloseReleasesResources(t *testing.T) {
 	}
 
 	// After close all Calls must return an error.
-	_, err := c.Call(context.Background(), "listMethods", nil, hmenum.CommandPriorityHigh, "")
+	_, err := c.Call(context.Background(), "listMethods", nil, hmenum.CommandPriorityHigh)
 	if err == nil {
 		t.Fatal("expected error after Close, got nil")
 	}

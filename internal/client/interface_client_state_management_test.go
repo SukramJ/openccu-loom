@@ -102,7 +102,7 @@ func TestDisablePreventsCall(t *testing.T) {
 		t.Error("Enabled() = true after Disable(); want false")
 	}
 
-	_, err := c.Call(context.Background(), "ping", nil, hmenum.CommandPriorityHigh, "")
+	_, err := c.Call(context.Background(), "ping", nil, hmenum.CommandPriorityHigh)
 	if err == nil {
 		t.Error("Call() succeeded on disabled client; want error")
 	}
@@ -117,7 +117,7 @@ func TestEnableRestoresCall(t *testing.T) {
 		t.Error("Enabled() = false after Enable(); want true")
 	}
 
-	_, err := c.Call(context.Background(), "ping", nil, hmenum.CommandPriorityHigh, "")
+	_, err := c.Call(context.Background(), "ping", nil, hmenum.CommandPriorityHigh)
 	if err != nil {
 		t.Errorf("Call() after Enable() returned error: %v", err)
 	}

@@ -96,6 +96,10 @@ func startMockCCUWithOptions(t *testing.T, devices []string, onSetValue func(add
 		AuthEnabled: false,
 		Devices:     devices,
 		OnSetValue:  onSetValue,
+		// A CCU answers an unknown paramset with -3 and an unknown device
+		// with -2 (godevccu internal/ccu/faults.go, measured on CCU 3.87);
+		// the simulator's -1 default is a code a client retries.
+		Realism: godevccu.Realism{FaultCodes: true},
 	})
 	if err != nil {
 		t.Fatalf("godevccu.New: %v", err)
@@ -140,6 +144,10 @@ func startMockCCUOpenCCU(t *testing.T) *mockCCU {
 		Devices:       defaultMockDevices,
 		Serial:        "GODEVCCU0001",
 		SetupDefaults: true,
+		// A CCU answers an unknown paramset with -3 and an unknown device
+		// with -2 (godevccu internal/ccu/faults.go, measured on CCU 3.87);
+		// the simulator's -1 default is a code a client retries.
+		Realism: godevccu.Realism{FaultCodes: true},
 	})
 	if err != nil {
 		t.Fatalf("godevccu.New (OpenCCU): %v", err)

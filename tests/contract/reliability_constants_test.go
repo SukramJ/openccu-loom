@@ -6,16 +6,16 @@ package contract
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
+	hmrpc "sukramj.dev/go-hmrpc"
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
+
 	"github.com/SukramJ/openccu-loom/internal/north/rest/handlers"
-	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"github.com/SukramJ/openccu-loom/pkg/hmreliability"
 )
@@ -28,32 +28,32 @@ import (
 func TestCircuitBreakerNeedsTwoSuccessesToClose(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		cb := reliability.NewCircuit(reliability.CircuitConfig{
+		// Only the failure threshold and the open timeout are shortened; the
+		// number of successes that close the breaker is the default the
+		// daemon runs with.
+		cb := rpcrel.NewBreaker(rpcrel.BreakerConfig{
 			FailureThreshold: 1,
-			ResetTimeout:     time.Millisecond,
+			OpenTimeout:      time.Millisecond,
 		})
+		ctx := context.Background()
 
-		// One failure trips the breaker into OPEN.
-		_ = cb.Do(context.Background(), "setValue", func(_ context.Context) error { return errors.New("boom") })
-		if cb.State() != hmenum.CircuitStateOpen {
+		_ = cb.Do(ctx, rpcrel.PriorityLow, func(context.Context) error { return hmrpc.ErrNoConnection })
+		if cb.State() != rpcrel.StateOpen {
 			t.Fatalf("breaker did not open: %s", cb.State())
 		}
 
-		// After the reset timeout we transition to HALF_OPEN on the next
-		// call. One success there must NOT yet close the breaker.
 		synctest.Sleep(2 * time.Millisecond)
-		if err := cb.Do(context.Background(), "setValue", func(_ context.Context) error { return nil }); err != nil {
+		if err := cb.Do(ctx, rpcrel.PriorityLow, func(context.Context) error { return nil }); err != nil {
 			t.Fatalf("first half-open success returned err=%v", err)
 		}
-		if got := cb.State(); got == hmenum.CircuitStateClosed {
-			t.Fatalf("breaker closed after only ONE success, want HALF_OPEN; got %s", got)
+		if got := cb.State(); got == rpcrel.StateClosed {
+			t.Fatalf("breaker closed after only ONE success, want half-open; got %s", got)
 		}
 
-		// The second consecutive success closes it.
-		if err := cb.Do(context.Background(), "setValue", func(_ context.Context) error { return nil }); err != nil {
+		if err := cb.Do(ctx, rpcrel.PriorityLow, func(context.Context) error { return nil }); err != nil {
 			t.Fatalf("second success returned err=%v", err)
 		}
-		if got := cb.State(); got != hmenum.CircuitStateClosed {
+		if got := cb.State(); got != rpcrel.StateClosed {
 			t.Fatalf("breaker did not close after two successes: %s", got)
 		}
 	})
@@ -123,9 +123,10 @@ func TestXMLRPCFaultCodeRetryability(t *testing.T) {
 // TestConfigSchemaCommandRetryInitialDelayDefaultMatchesReliabilityStack
 // pins the SPA-facing placeholder for `reliability.command_retry_initial_delay`
 // against the constant it actually falls back to. The two drifted before: the
-// schema advertised 250ms while newClientRetrier's zero-value fallback
-// (internal/client/reliability.NewRetrier) resolves to
-// [hmreliability.RetryInitialBackoff], a production-hardened 2s — so an
+// schema advertised 250ms while the retrier's fallback for an unset value
+// resolved to [hmreliability.RetryInitialBackoff], a production-hardened 2s
+// (today go-hmrpc's default, kept by reliabilityPolicy in
+// internal/central/adapter for a non-positive override) — so an
 // operator who read the hint and typed "2s" believing they were making the
 // retrier 8x gentler changed nothing at all.
 func TestConfigSchemaCommandRetryInitialDelayDefaultMatchesReliabilityStack(t *testing.T) {
@@ -165,17 +166,16 @@ func TestConfigSchemaCommandRetryInitialDelayDefaultMatchesReliabilityStack(t *t
 func TestCircuitBreakerHalfOpenFailReopens(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		cb := reliability.NewCircuit(reliability.CircuitConfig{
+		cb := rpcrel.NewBreaker(rpcrel.BreakerConfig{
 			FailureThreshold: 1,
-			ResetTimeout:     time.Millisecond,
+			OpenTimeout:      time.Millisecond,
 		})
-		_ = cb.Do(context.Background(), "setValue", func(_ context.Context) error { return errors.New("boom") })
+		ctx := context.Background()
+		_ = cb.Do(ctx, rpcrel.PriorityLow, func(context.Context) error { return hmrpc.ErrNoConnection })
 		synctest.Sleep(2 * time.Millisecond)
-		// HALF_OPEN reached on the next call; a failure there must
-		// re-open the breaker, not close it.
-		_ = cb.Do(context.Background(), "setValue", func(_ context.Context) error { return errors.New("still down") })
-		if got := cb.State(); got != hmenum.CircuitStateOpen {
-			t.Fatalf("breaker must re-open after HALF_OPEN failure: %s", got)
+		_ = cb.Do(ctx, rpcrel.PriorityLow, func(context.Context) error { return hmrpc.ErrNoConnection })
+		if got := cb.State(); got != rpcrel.StateOpen {
+			t.Fatalf("breaker must re-open after a half-open failure: %s", got)
 		}
 	})
 }

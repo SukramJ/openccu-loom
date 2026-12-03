@@ -6,25 +6,28 @@ package client
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
 
 func TestInterfaceClientCoalescesByKey(t *testing.T) {
 	var calls atomic.Int32
-	caller := CallerFunc(func(context.Context, string, []any) (any, error) {
+	caller, rel := guardedCaller(func(context.Context, string, []any) (any, error) {
 		calls.Add(1)
 		return 42, nil
-	})
+	}, rpcrel.WithPolicy(fastPolicy()))
 	c, err := New(Config{
 		CentralName: "main",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      caller,
+		Reliability: rel,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +36,7 @@ func TestInterfaceClientCoalescesByKey(t *testing.T) {
 	done := make(chan struct{}, 5)
 	for range 5 {
 		go func() {
-			_, _ = c.Call(ctx, "getValue", nil, hmenum.CommandPriorityHigh, "k")
+			_, _ = c.Call(ctx, "getValue", nil, hmenum.CommandPriorityHigh)
 			done <- struct{}{}
 		}()
 	}
@@ -47,22 +50,26 @@ func TestInterfaceClientCoalescesByKey(t *testing.T) {
 	}
 }
 
+// TestInterfaceClientRetriesTransient pins that a call whose first attempt
+// fails on the transport is attempted again. The failure carries
+// [hmerr.ErrNoConnection], the shape every go-hmrpc transport gives a link
+// failure; the stack retries only errors it can classify as transient.
 func TestInterfaceClientRetriesTransient(t *testing.T) {
 	var attempts atomic.Int32
-	caller := CallerFunc(func(context.Context, string, []any) (any, error) {
+	caller, rel := guardedCaller(func(context.Context, string, []any) (any, error) {
 		n := attempts.Add(1)
 		if n < 2 {
-			return nil, errors.New("transient")
+			return nil, fmt.Errorf("transient: %w", hmerr.ErrNoConnection)
 		}
 		return "ok", nil
-	})
+	}, rpcrel.WithPolicy(fastPolicy()))
 	c, _ := New(Config{
 		CentralName: "main",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      caller,
-		Retrier:     reliability.NewRetrier(reliability.RetryConfig{MaxAttempts: 3, Initial: 1}),
+		Reliability: rel,
 	})
-	got, err := c.Call(context.Background(), "getValue", nil, hmenum.CommandPriorityHigh, "")
+	got, err := c.Call(context.Background(), "getValue", nil, hmenum.CommandPriorityHigh)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,20 +79,25 @@ func TestInterfaceClientRetriesTransient(t *testing.T) {
 }
 
 func TestInterfaceClientCircuitRejectsAfterThreshold(t *testing.T) {
-	caller := CallerFunc(func(context.Context, string, []any) (any, error) {
+	p := fastPolicy()
+	p.Breaker.FailureThreshold = 1
+	p.Retry.MaxAttempts = 1
+	caller, rel := guardedCaller(func(context.Context, string, []any) (any, error) {
 		return nil, errors.New("boom")
-	})
+	}, rpcrel.WithPolicy(p))
 	c, _ := New(Config{
 		CentralName: "main",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      caller,
-		Circuit:     reliability.NewCircuit(reliability.CircuitConfig{FailureThreshold: 1}),
-		Retrier:     reliability.NewRetrier(reliability.RetryConfig{MaxAttempts: 1, Initial: 1}),
+		Reliability: rel,
 	})
-	_, _ = c.Call(context.Background(), "x", nil, hmenum.CommandPriorityHigh, "")
-	_, err := c.Call(context.Background(), "x", nil, hmenum.CommandPriorityHigh, "")
+	_, _ = c.Call(context.Background(), "x", nil, hmenum.CommandPriorityHigh)
+	_, err := c.Call(context.Background(), "x", nil, hmenum.CommandPriorityHigh)
 	if !errors.Is(err, hmerr.ErrCircuitBreakerOpen) {
 		t.Fatalf("got %v, want ErrCircuitBreakerOpen", err)
+	}
+	if got := c.CircuitState(); got != hmenum.CircuitStateOpen {
+		t.Fatalf("CircuitState() = %v, want open", got)
 	}
 }
 
@@ -112,7 +124,7 @@ func TestInterfaceClientClosedRejectsCalls(t *testing.T) {
 		Caller:      CallerFunc(func(context.Context, string, []any) (any, error) { return nil, nil }),
 	})
 	c.Close()
-	_, err := c.Call(context.Background(), "x", nil, hmenum.CommandPriorityHigh, "")
+	_, err := c.Call(context.Background(), "x", nil, hmenum.CommandPriorityHigh)
 	if err == nil {
 		t.Fatal("expected error after Close")
 	}
@@ -165,48 +177,90 @@ func TestInterfaceClientClearJSONRPCSessionHook(t *testing.T) {
 	}
 }
 
-// TestInterfaceClientCloseReleasesCoalescedCallers pins that Close leaves no
-// caller parked on a coalesced call. Their transport is gone, so the result
-// they wait for can never arrive; Close releases them with
-// [reliability.ErrCoalescerCleared] so the abandoned call is reported as the
-// failure it is instead of hanging or reading as a success.
-func TestInterfaceClientCloseReleasesCoalescedCallers(t *testing.T) {
-	started := make(chan struct{})
+// TestInterfaceClientCloseReleasesWaitingCallers pins that Close leaves no
+// caller parked in the reliability stack. Their transport is gone, so the
+// result they wait for can never arrive; Close releases them with the
+// stack's shutdown error, so the abandoned call is reported as the failure
+// it is instead of hanging or reading as a success. A read waits on its
+// coalesced call, a write queued behind another one waits in the write
+// throttle.
+func TestInterfaceClientCloseReleasesWaitingCallers(t *testing.T) {
+	writeStarted := make(chan struct{})
+	readStarted := make(chan struct{})
 	release := make(chan struct{})
 	defer close(release)
+	p := fastPolicy()
+	p.Retry.MaxAttempts = 1
+	caller, rel := guardedCaller(func(ctx context.Context, method string, params []any) (any, error) {
+		switch {
+		case method == "getValue":
+			close(readStarted)
+		case len(params) > 0 && params[0] == "VCU1234567:1":
+			close(writeStarted)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-release:
+			return nil, nil
+		}
+	}, rpcrel.WithPolicy(p))
 	c, err := New(Config{
 		CentralName: "main",
 		Interface:   hmenum.InterfaceHmIPRF,
-		Caller: CallerFunc(func(ctx context.Context, _ string, _ []any) (any, error) {
-			close(started)
-			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-release:
-				return nil, nil
-			}
-		}),
+		Caller:      caller,
+		Reliability: rel,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	callDone := make(chan error, 1)
+	// The first write holds the single write permit; the second one queues
+	// behind it.
 	go func() {
-		_, callErr := c.Call(context.Background(), "setValue", []any{"VCU1234567:1", "STATE", true},
-			hmenum.CommandPriorityLow, "setValue|0|VCU1234567:1|STATE|bool|true")
-		callDone <- callErr
+		_, _ = c.Call(context.Background(), "setValue", []any{"VCU1234567:1", "STATE", true}, hmenum.CommandPriorityLow)
 	}()
-	<-started
+	<-writeStarted
+	queuedDone := make(chan error, 1)
+	go func() {
+		_, callErr := c.Call(context.Background(), "setValue", []any{"VCU1234567:2", "STATE", true}, hmenum.CommandPriorityLow)
+		queuedDone <- callErr
+	}()
+	readDone := make(chan error, 1)
+	go func() {
+		_, callErr := c.Call(context.Background(), "getValue", []any{"VCU1234567:1", "STATE"}, hmenum.CommandPriorityLow)
+		readDone <- callErr
+	}()
+	<-readStarted
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		st, _ := c.CallStats()
+		if st.Write.Waiting == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the second write never queued behind the first")
+		}
+		time.Sleep(time.Millisecond)
+	}
 
 	c.Close()
 
-	select {
-	case callErr := <-callDone:
-		if !errors.Is(callErr, reliability.ErrCoalescerCleared) {
-			t.Fatalf("Call after Close returned %v, want %v", callErr, reliability.ErrCoalescerCleared)
+	for _, tc := range []struct {
+		name string
+		done chan error
+		want error
+	}{
+		{"read on its coalesced call", readDone, rpcrel.ErrCoalescerCleared},
+		{"write queued in the throttle", queuedDone, rpcrel.ErrThrottleClosed},
+	} {
+		select {
+		case callErr := <-tc.done:
+			if !errors.Is(callErr, tc.want) {
+				t.Fatalf("%s: Call after Close returned %v, want %v", tc.name, callErr, tc.want)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s: caller was never released by Close", tc.name)
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("coalesced caller was never released by Close")
 	}
 }

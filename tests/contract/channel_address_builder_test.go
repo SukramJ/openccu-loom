@@ -39,7 +39,6 @@ var channelAddressHandRolledBuilders = map[string]string{
 	"internal/north/rest/handlers/schedules.go":     ":315 schedule copy source address",
 	"internal/north/rest/handlers/values_batch.go":  ":91 batch query channel address",
 	"internal/north/rest/ws/device_trigger.go":      ":98 trigger fan-out channel address",
-	"internal/client/reliability/coalesce.go":       ":129 joins call arguments into a coalescing key — not an address at all",
 }
 
 // TestChannelAddressBuildersAreRecorded fails when a file grows a new

@@ -6,6 +6,8 @@ package hmreliability
 import (
 	"testing"
 	"time"
+
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
 )
 
 // TestRecordedReliabilityDefaults pins every public default to a hard
@@ -45,6 +47,53 @@ func TestRecordedReliabilityDefaults(t *testing.T) {
 		if c.got != c.want {
 			t.Errorf("hmreliability.%s drifted: got %v, want %v — update the reference pin and notes/parity/by_design.md if intentional",
 				c.name, c.got, c.want)
+		}
+	}
+}
+
+// TestReliabilityDefaultsAreTheStackInForce pins every default this package
+// documents to the value the southbound call path actually runs with:
+// go-hmrpc's [rpcrel.DefaultPolicy], which every interface's reliability
+// stack starts from. A constant here that the stack does not use would
+// document a value nothing enforces.
+//
+// The burst constants are absent on purpose: the burst guard is off in the
+// policy in force, and the constants describe the reference pacing only.
+// PingPongTTL belongs to the daemon's own ping/pong tracker.
+func TestReliabilityDefaultsAreTheStackInForce(t *testing.T) {
+	t.Parallel()
+	p := rpcrel.DefaultPolicy()
+	cases := []struct {
+		name      string
+		here, got any
+	}{
+		{"CircuitFailureThreshold", CircuitFailureThreshold, p.Breaker.FailureThreshold},
+		{"CircuitResetTimeout", CircuitResetTimeout, p.Breaker.OpenTimeout},
+		{"CircuitHalfOpenSuccess", CircuitHalfOpenSuccess, p.Breaker.SuccessesToClose},
+		{"RetryInitialBackoff", RetryInitialBackoff, p.Retry.Initial},
+		{"RetryMaxBackoff", RetryMaxBackoff, p.Retry.Max},
+		{"RetryJitterFraction", RetryJitterFraction, p.Retry.Jitter},
+		{"RetryDutyCycleDelay", RetryDutyCycleDelay, p.Retry.DutyCycleDelay},
+		{"RetryTransmissionPendingDelay", RetryTransmissionPendingDelay, p.Retry.TransmissionPendingDelay},
+		{"RetryRecoveryWait", RetryRecoveryWait, p.Retry.RecoveryWait},
+		{"ThrottleInterCommandDelay", ThrottleInterCommandDelay, p.Throttle.Write.InterCommandDelay},
+		{"ThrottleMaxQueueDepthFactor", ThrottleMaxQueueDepthFactor, rpcrel.DefaultQueueDepthFactor},
+	}
+	for _, c := range cases {
+		if c.here != c.got {
+			t.Errorf("hmreliability.%s = %v, but the reliability stack in force runs with %v", c.name, c.here, c.got)
+		}
+	}
+	for name, tc := range map[string]rpcrel.ThrottleConfig{
+		"read": p.Throttle.Read, "write": p.Throttle.Write, "control": p.Throttle.Control,
+	} {
+		if tc.MaxQueueDepth != tc.MaxInFlight*ThrottleMaxQueueDepthFactor {
+			t.Errorf("%s throttle queue depth %d is not %d× its in-flight capacity %d",
+				name, tc.MaxQueueDepth, ThrottleMaxQueueDepthFactor, tc.MaxInFlight)
+		}
+		if tc.BurstThreshold != 0 || tc.BurstWindow != 0 {
+			t.Errorf("%s throttle has the burst guard on (%d per %v); the constants here document it as off",
+				name, tc.BurstThreshold, tc.BurstWindow)
 		}
 	}
 }

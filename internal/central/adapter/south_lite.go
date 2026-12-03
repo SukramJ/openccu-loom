@@ -13,7 +13,9 @@ import (
 	"strconv"
 	"sync"
 
+	hmrpc "sukramj.dev/go-hmrpc"
 	"sukramj.dev/go-hmrpc/occulited"
+	"sukramj.dev/go-hmrpc/value"
 	"sukramj.dev/go-hmrpc/xmlrpc"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
@@ -221,11 +223,11 @@ func (t *liteTransports) ConfigureBackend(_ *central.Unit, iface hmenum.Interfac
 // WrapCaller implements [InterfaceTransports]: the proxy's refusals arrive
 // as XML-RPC faults; classifying them below the reliability stack keeps a
 // missing scope from being retried or counted by the circuit breaker.
-func (*liteTransports) WrapCaller(next CallFunc) CallFunc {
-	return func(ctx context.Context, method string, args ...any) (any, error) {
-		v, err := next(ctx, method, args...)
+func (*liteTransports) WrapCaller(next hmrpc.Caller) hmrpc.Caller {
+	return rpcCallerFunc(func(ctx context.Context, method string, params ...value.Value) (value.Value, error) {
+		v, err := next.Call(ctx, method, params...)
 		return v, occulited.ClassifyFault(err)
-	}
+	})
 }
 
 // liteBackendSet holds a session's per-interface backends.

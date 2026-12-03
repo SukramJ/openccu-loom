@@ -11,7 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -59,7 +60,7 @@ func TestInterfaceClientMetricsSurfaceLiveCounters(t *testing.T) {
 	}
 
 	for range 3 {
-		_, _ = ic.Call(context.Background(), "x", nil, hmenum.CommandPriorityLow, "")
+		_, _ = ic.Call(context.Background(), "x", nil, hmenum.CommandPriorityLow)
 	}
 	if got := ic.MetricsTotalRequests(); got != 3 {
 		t.Errorf("total=%d, want 3", got)
@@ -75,13 +76,15 @@ func TestInterfaceClientMetricsSurfaceLiveCounters(t *testing.T) {
 func TestInterfaceClientMetricsLastFailureTimestamp(t *testing.T) {
 	t.Parallel()
 
-	caller := &metricsFakeCaller{err: errors.New("boom")}
+	// A single attempt, so no retry pads the duration.
+	p := fastPolicy()
+	p.Retry.MaxAttempts = 1
+	caller, rel := guardedCaller((&metricsFakeCaller{err: errors.New("boom")}).Call, rpcrel.WithPolicy(p))
 	ic, err := New(Config{
 		CentralName: "ccu-A",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      caller,
-		// Avoid retry padding the duration.
-		Retrier: reliability.NewRetrier(reliability.RetryConfig{MaxAttempts: 1}),
+		Reliability: rel,
 	})
 	if err != nil {
 		t.Fatalf("new: %v", err)
@@ -89,7 +92,7 @@ func TestInterfaceClientMetricsLastFailureTimestamp(t *testing.T) {
 	defer ic.Close()
 
 	before := time.Now()
-	_, _ = ic.Call(context.Background(), "x", nil, hmenum.CommandPriorityLow, "")
+	_, _ = ic.Call(context.Background(), "x", nil, hmenum.CommandPriorityLow)
 
 	failedAt, ok := ic.MetricsLastFailureTime()
 	if !ok {
@@ -113,7 +116,7 @@ func TestInterfaceClientMetricsRaceSafe(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for range calls {
-				_, _ = ic.Call(context.Background(), "m", nil, hmenum.CommandPriorityLow, "")
+				_, _ = ic.Call(context.Background(), "m", nil, hmenum.CommandPriorityLow)
 			}
 		}()
 	}
@@ -185,5 +188,78 @@ func TestMetricsClientProviderMultiCCUScopes(t *testing.T) {
 	}
 	if got := pb.Snapshot(); len(got) != 1 || got[0].CentralName() != "ccu-B" {
 		t.Errorf("ccu-B snapshot wrong: %+v", got)
+	}
+}
+
+// TestInterfaceClientMetricsExecutedExcludesCoalescedReads pins that a read
+// answered by an identical read already in flight counts as a request but
+// not as an executed one: the executed/total ratio is the coalescing ratio
+// the metrics section reports.
+func TestInterfaceClientMetricsExecutedExcludesCoalescedReads(t *testing.T) {
+	t.Parallel()
+
+	const participants = 4
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	var wire atomic.Int32
+	caller, rel := guardedCaller(func(ctx context.Context, _ string, _ []any) (any, error) {
+		wire.Add(1)
+		once.Do(func() { close(started) })
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-release:
+			return 0.5, nil
+		}
+	}, rpcrel.WithPolicy(fastPolicy()))
+	ic, err := New(Config{
+		CentralName: "ccu-A",
+		Interface:   hmenum.InterfaceHmIPRF,
+		Caller:      caller,
+		Reliability: rel,
+	})
+	if err != nil {
+		t.Fatalf("new: %v", err)
+	}
+	t.Cleanup(ic.Close)
+
+	params := []any{"VCU0000001:1", "LEVEL"}
+	errs := make(chan error, participants)
+	call := func() {
+		_, err := ic.Call(context.Background(), "getValue", params, hmenum.CommandPriorityLow)
+		errs <- err
+	}
+	go call()
+	<-started
+	for range participants - 1 {
+		go call()
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		st, _ := ic.CallStats()
+		if st.Coalescer.Coalesced == participants-1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("only %d of %d followers joined the read in flight", st.Coalescer.Coalesced, participants-1)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(release)
+	for range participants {
+		if err := <-errs; err != nil {
+			t.Fatalf("coalesced read: %v", err)
+		}
+	}
+
+	if got := wire.Load(); got != 1 {
+		t.Fatalf("wire saw %d reads, want 1 — the reads did not coalesce", got)
+	}
+	if got := ic.MetricsTotalRequests(); got != participants {
+		t.Errorf("total=%d, want %d", got, participants)
+	}
+	if got := ic.MetricsExecutedRequests(); got != 1 {
+		t.Errorf("executed=%d, want 1: coalesced followers never reached the transport", got)
 	}
 }

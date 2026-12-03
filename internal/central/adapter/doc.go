@@ -60,8 +60,7 @@
 //     values_source_lifecycle, master_values_evict, channel_flags_evict,
 //     recording_override_evict, paramsets.
 //   - Reliability & background jobs: reconnector, connectivity_probe,
-//     auto_refresh, unobserved_sweep, unobserved_sweep_job,
-//     throttle_pools, safego.
+//     auto_refresh, unobserved_sweep, unobserved_sweep_job, safego.
 //   - Incidents: incidents, incident_publisher.
 //   - North-bound sinks: mqtt_sink, mqtt_fanout, eventbridge,
 //     eventbridge_live_subs, event_source_feed.

@@ -11,10 +11,10 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
-	"time"
+
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
 
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
@@ -41,13 +41,14 @@ func newFlakyWireIC(t *testing.T, firstErr error) (backends.Operations, *Interfa
 		}
 		return "", nil
 	})
+	p := fastPolicy()
+	p.Retry.MaxAttempts = 3
+	guarded, rel := guardedCaller(caller, rpcrel.WithPolicy(p))
 	ic, err := New(Config{
 		CentralName: "c",
 		Interface:   hmenum.InterfaceHmIPRF,
-		Caller:      caller,
-		Retrier: reliability.NewRetrier(reliability.RetryConfig{
-			MaxAttempts: 3, Initial: time.Millisecond, Max: time.Millisecond,
-		}),
+		Caller:      guarded,
+		Reliability: rel,
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -99,7 +100,7 @@ func TestInterfaceClientRepeatsALostReplyOnlyForReads(t *testing.T) {
 			name:     "method the classifier does not know is sent once",
 			firstErr: errLostReply,
 			call: func(_ backends.Operations, ic *InterfaceClient) error {
-				_, err := ic.Call(ctx, "installFirmware", []any{"0001D3C99C3C93"}, hmenum.CommandPriorityLow, "")
+				_, err := ic.Call(ctx, "installFirmware", []any{"0001D3C99C3C93"}, hmenum.CommandPriorityLow)
 				return err
 			},
 			want:    1,

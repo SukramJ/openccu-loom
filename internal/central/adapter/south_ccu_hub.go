@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	hmrpc "sukramj.dev/go-hmrpc"
 	"sukramj.dev/go-hmrpc/xmlrpc"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
@@ -208,7 +209,7 @@ func (t *ccuTransports) ReconnectGate() func(context.Context) bool {
 
 // WrapCaller implements [InterfaceTransports]: a CCU's faults need no
 // system-specific classification.
-func (*ccuTransports) WrapCaller(next CallFunc) CallFunc { return next }
+func (*ccuTransports) WrapCaller(next hmrpc.Caller) hmrpc.Caller { return next }
 
 // ConfigureBackend implements [InterfaceTransports].
 func (t *ccuTransports) ConfigureBackend(unit *central.Unit, _ hmenum.Interface, b backends.Operations) {

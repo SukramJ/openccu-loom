@@ -23,6 +23,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
+
 	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
@@ -106,37 +108,20 @@ type Config struct {
 	// transports/tests that do not need it; CallOrdered then errors.
 	OrderedCaller OrderedCaller
 
-	// Circuit, Retry, Throttle, Coalescer, PingPong — constructor
-	// defaults apply when left nil.
-	Circuit *reliability.CircuitBreaker
-	Retrier *reliability.Retrier
+	// Reliability is the go-hmrpc reliability stack Caller runs through:
+	// circuit breaker, retry, one throttle per class of call, coalescing of
+	// identical reads. The calls reach it through Caller; the client keeps
+	// the handle to read and reset the breaker and to report its counters.
+	// Nil leaves Caller unguarded, which only tests construct.
+	Reliability *rpcrel.Caller
 
-	// Throttle is the legacy single-pool throttle. When set, it is
-	// used as a *fallback* for any RPC class whose dedicated pool
-	// (ReadThrottle / WriteThrottle / ControlThrottle) is left nil.
-	// In greenfield wiring callers should fill the per-class pools
-	// instead so reads do not get blocked behind writes.
-	Throttle *reliability.CommandThrottle
+	// ProbeCaller is the unguarded transport the connectivity probe sends
+	// its ping through, inside the breaker's admission but without a
+	// retry: the probe asks whether the link answers now, and a retried
+	// probe answers a different question. Nil falls back to Caller.
+	ProbeCaller Caller
 
-	// ReadThrottle paces RPCs classified as [reliability.RPCClassRead]
-	// (getValue, getParamset, listDevices, …). Nil falls back to
-	// [Throttle] or, if that is also nil, a fresh single-pool throttle.
-	ReadThrottle *reliability.CommandThrottle
-
-	// WriteThrottle paces RPCs classified as [reliability.RPCClassWrite]
-	// (setValue, putParamset, addLink, …) and unknown methods (treated
-	// as writes for safety). Nil falls back to [Throttle] or a fresh
-	// single-pool throttle.
-	WriteThrottle *reliability.CommandThrottle
-
-	// ControlThrottle paces RPCs classified as
-	// [reliability.RPCClassControl] (init, ping, session.*). Nil falls
-	// back to [Throttle] or a fresh single-pool throttle. In typical
-	// deployments callers wire a near-unbounded throttle here so a
-	// reconnect storm does not stall device traffic.
-	ControlThrottle *reliability.CommandThrottle
-
-	Coalescer    *reliability.Coalescer
+	// PingPong — the constructor default applies when left nil.
 	PingPong     *reliability.PingPongTracker
 	Capabilities backends.Capabilities
 	Logger       *slog.Logger
@@ -179,8 +164,11 @@ type Config struct {
 	// CCU-communication trace — reads and writes alike, as far as they go
 	// through Call. It fires after
 	// the reliability stack has finished: once per logical call however many
-	// attempts the retrier needed, only for the leader of a coalesced group,
-	// and never for a failed call. [InterfaceClient.CallOrdered] does not
+	// attempts the retrier needed, never for a failed call, and never for a
+	// read that joined an identical read in flight — that call never reached
+	// the CCU. The last needs the transport under [Config.Reliability]
+	// wrapped in [MarkWire]; a client without a stack reports every
+	// successful call. [InterfaceClient.CallOrdered] does not
 	// report to it. The hook is a plain function, not an interface, to keep
 	// the client package free of a dependency on the coordinators or store
 	// packages.
@@ -225,8 +213,8 @@ const (
 	// measured about the CCU, only about this daemon's own back-pressure.
 	RPCOutcomeRejected
 	// RPCOutcomeIgnored means the call ended in an error that is not
-	// evidence about the CCU link — the same classes [reliability.
-	// IsWireFailure] excludes from tripping the circuit breaker: a
+	// evidence about the CCU link — the same classes [rpcrel.IsWireFailure]
+	// excludes from tripping the circuit breaker: a
 	// permanent semantic fault, the caller's own context going away, or
 	// the daemon shedding its own load (throttle full/closed, superseded).
 	// Counting these as failures would make a metric named after the
@@ -236,7 +224,7 @@ const (
 
 // classifyRPCOutcome maps a reliability-stack error onto an [RPCOutcome].
 // ctx is the caller's context, forwarded unchanged to
-// [reliability.IsWireFailure] so a cancelled caller is recognised the same
+// [rpcrel.IsWireFailure] so a cancelled caller is recognised the same
 // way the circuit breaker recognises it.
 func classifyRPCOutcome(ctx context.Context, err error) RPCOutcome {
 	switch {
@@ -244,7 +232,7 @@ func classifyRPCOutcome(ctx context.Context, err error) RPCOutcome {
 		return RPCOutcomeSuccess
 	case errors.Is(err, hmerr.ErrCircuitBreakerOpen):
 		return RPCOutcomeRejected
-	case !reliability.IsWireFailure(ctx, err):
+	case !rpcrel.IsWireFailure(ctx, err):
 		return RPCOutcomeIgnored
 	default:
 		return RPCOutcomeFailed
@@ -292,9 +280,8 @@ type InterfaceClient struct {
 	// counters surfaced on the metrics aggregator. They are
 	// incremented around every [Call] and read lock-free by the
 	// metrics provider in interface_client_metrics.go.
-	totalRequests    atomic.Int64
-	executedRequests atomic.Int64
-	pendingRequests  atomic.Int64
+	totalRequests   atomic.Int64
+	pendingRequests atomic.Int64
 
 	// failureMu guards lastFailureAt — written from the call hot
 	// path on every error and read by the metrics provider.
@@ -349,49 +336,6 @@ func New(cfg Config) (*InterfaceClient, error) {
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
-	}
-	if cfg.Circuit == nil {
-		cfg.Circuit = reliability.NewCircuit(reliability.CircuitConfig{})
-		// Default incident listener: log the state change on trip / recovery, so
-		// a breaker transition is visible in the log even where nothing else
-		// listens. The event bus and the incident record attach their own
-		// listeners (WireCircuitBus / WireCircuitIncidents, called from
-		// internal/central/adapter/reliability_wiring.go); this one only logs.
-		ifaceID := string(cfg.Interface)
-		centralName := cfg.CentralName
-		logger := cfg.Logger
-		cfg.Circuit.AddOnStateChange(func(from, to hmenum.CircuitState) {
-			logger.Info(
-				"circuit-breaker state changed",
-				slog.String("central", centralName),
-				slog.String("interface_id", ifaceID),
-				slog.String("from", from.String()),
-				slog.String("to", to.String()),
-			)
-		})
-	}
-	if cfg.Retrier == nil {
-		cfg.Retrier = reliability.NewRetrier(reliability.RetryConfig{})
-	}
-	if cfg.Throttle == nil {
-		cfg.Throttle = reliability.NewThrottle(reliability.ThrottleConfig{})
-	}
-	// Per-class throttles fall back to the single-pool [Config.Throttle]
-	// to keep older callers working unchanged. When operators want
-	// separate read/write pacing they fill ReadThrottle / WriteThrottle
-	// explicitly — the fallback below ensures nil means "share the
-	// legacy pool" rather than "pass everything through unthrottled".
-	if cfg.ReadThrottle == nil {
-		cfg.ReadThrottle = cfg.Throttle
-	}
-	if cfg.WriteThrottle == nil {
-		cfg.WriteThrottle = cfg.Throttle
-	}
-	if cfg.ControlThrottle == nil {
-		cfg.ControlThrottle = cfg.Throttle
-	}
-	if cfg.Coalescer == nil {
-		cfg.Coalescer = reliability.NewCoalescer()
 	}
 	if cfg.PingPong == nil {
 		cfg.PingPong = reliability.NewPingPongTracker(reliability.PingPongConfig{})
@@ -451,98 +395,62 @@ func (c *InterfaceClient) observeRPCOutcome(ctx context.Context, method string, 
 	hook(method, time.Since(started), classifyRPCOutcome(ctx, err))
 }
 
-// Call executes method/params through the reliability stack.
-// Priority governs throttle ordering. coalesceKey, when non-empty,
-// deduplicates concurrent in-flight calls against the same key.
+// Call executes method/params through the reliability stack at priority.
 //
-// Every Call increments [TotalRequests] and [PendingRequests] (the
-// latter is decremented when the inner stack returns). [ExecutedRequests]
-// is bumped only when the call actually reaches the transport — i.e.
-// the leader of a coalesce group, never the followers. Errors stamp
-// [LastFailureTime] so the metrics aggregator can surface the most
-// recent failure across a fleet of clients.
+// Every Call increments [TotalRequests] and [PendingRequests] (the latter
+// is decremented when the stack returns). A read that joins an identical
+// read already in flight is answered by that call and never reaches the
+// transport; [MetricsExecutedRequests] subtracts those. Errors stamp
+// [LastFailureTime] so the metrics aggregator can surface the most recent
+// failure across a fleet of clients.
 func (c *InterfaceClient) Call(
 	ctx context.Context,
 	method string,
 	params []any,
 	priority hmenum.CommandPriority,
-	coalesceKey string,
 ) (any, error) {
-	c.mu.Lock()
-	if c.closed {
-		c.mu.Unlock()
-		return nil, errors.New("client: closed")
+	if err := c.admit(); err != nil {
+		return nil, err
 	}
-	if !c.enabled {
-		c.mu.Unlock()
-		return nil, errors.New("client: disabled")
-	}
-	c.mu.Unlock()
 
 	started := time.Now()
 	c.totalRequests.Add(1)
 	c.pendingRequests.Add(1)
 	defer c.pendingRequests.Add(-1)
 
-	throttle := c.throttleForMethod(method)
-
-	execute := func(ctx context.Context) (any, error) {
-		c.executedRequests.Add(1)
-
-		var result any
-		// Check the circuit BEFORE acquiring a throttle permit: an OPEN
-		// breaker sheds the call immediately (ErrCircuitBreakerOpen) instead
-		// of parking the caller in the throttle queue behind other doomed
-		// work. The permit is then acquired per wire-attempt INSIDE the retry
-		// loop and released (via defer) before each backoff sleep, so a
-		// command that is backing off — e.g. a CCU DUTY_CYCLE fault parking a
-		// write for tens of seconds — does not hold the pool permit hostage
-		// while unrelated reads/writes wait.
-		// DoMethod, not Do: a reply lost after the call went out is
-		// repeated only for a read, so an ACTION press or a firmware
-		// install whose answer the connection dropped is not sent twice.
-		err := c.cfg.Circuit.DoWithPriority(ctx, method, priority, func(ctx context.Context) error {
-			return c.cfg.Retrier.DoMethod(ctx, method, func(ctx context.Context, _ int) error {
-				if err := throttle.Acquire(ctx, priority); err != nil {
-					return err
-				}
-				defer throttle.Release()
-				v, err := c.cfg.Caller.Call(ctx, method, params)
-				if err != nil {
-					return err
-				}
-				result = v
-				return nil
-			})
-		})
-		// Reported here, once the whole reliability stack has succeeded and
-		// outside the throttle permit: once per logical call (not per retry
-		// attempt), and only by the leader of a coalesced group, since
-		// followers never run execute.
-		if err == nil {
-			if hook := c.cfg.SessionRecorderHook; hook != nil {
-				hook(rpcTypeLabel(c.cfg.BackendKind), method, params, result)
-			}
+	callCtx, reached := withWireMark(withCallPriority(ctx, priority))
+	out, err := c.cfg.Caller.Call(callCtx, method, params)
+	if err == nil && (reached.Load() || c.cfg.Reliability == nil) {
+		// Once per logical call that reached the CCU, however many attempts
+		// the retrier needed.
+		if hook := c.cfg.SessionRecorderHook; hook != nil {
+			hook(rpcTypeLabel(c.cfg.BackendKind), method, params, out)
 		}
-		return result, err
-	}
-
-	var (
-		out any
-		err error
-	)
-	if coalesceKey != "" {
-		out, err = c.cfg.Coalescer.Do(ctx, coalesceKey, execute)
 	} else {
-		out, err = execute(ctx)
-	}
-	if err != nil {
-		c.failureMu.Lock()
-		c.lastFailureAt = time.Now()
-		c.failureMu.Unlock()
+		c.noteFailure()
 	}
 	c.observeRPCOutcome(ctx, method, started, err)
 	return out, err
+}
+
+// admit refuses calls on a closed or disabled client.
+func (c *InterfaceClient) admit() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return errors.New("client: closed")
+	}
+	if !c.enabled {
+		return errors.New("client: disabled")
+	}
+	return nil
+}
+
+// noteFailure stamps the time of the most recent failed call.
+func (c *InterfaceClient) noteFailure() {
+	c.failureMu.Lock()
+	c.lastFailureAt = time.Now()
+	c.failureMu.Unlock()
 }
 
 // rpcTypeLabel names the transport the session-recorder hook is reporting
@@ -560,31 +468,22 @@ func rpcTypeLabel(k backends.Kind) string {
 }
 
 // CallOrdered issues a read through the same reliability stack as [Call]
-// (throttle, circuit breaker, retry) but returns the reply as an
-// order-preserving [orderedjson] value via the configured [OrderedCaller].
-// It exists for the device-definition export, which must reproduce the CCU's
-// wire member order. Returns an error when no OrderedCaller is configured.
-//
-// Reads are never coalesced (only setValue is), so this method does not take
-// a coalesce key.
+// but returns the reply as an order-preserving [orderedjson] value via the
+// configured [OrderedCaller]. It exists for the device-definition export,
+// which must reproduce the CCU's wire member order. Returns an error when
+// no OrderedCaller is configured.
 func (c *InterfaceClient) CallOrdered(
 	ctx context.Context,
 	method string,
 	params []any,
 	priority hmenum.CommandPriority,
 ) (any, error) {
+	if err := c.admit(); err != nil {
+		return nil, err
+	}
 	c.mu.Lock()
-	if c.closed {
-		c.mu.Unlock()
-		return nil, errors.New("client: closed")
-	}
-	if !c.enabled {
-		c.mu.Unlock()
-		return nil, errors.New("client: disabled")
-	}
 	oc := c.cfg.OrderedCaller
 	c.mu.Unlock()
-
 	if oc == nil {
 		return nil, fmt.Errorf("client: ordered calls unsupported on interface %s", c.cfg.Interface)
 	}
@@ -594,32 +493,9 @@ func (c *InterfaceClient) CallOrdered(
 	c.pendingRequests.Add(1)
 	defer c.pendingRequests.Add(-1)
 
-	throttle := c.throttleForMethod(method)
-
-	// Counted once per logical call, outside the retrier, so the counter
-	// keeps the meaning [Call] gives it and the executed/total ratio stays
-	// a coalescing ratio rather than a wire-attempt count.
-	c.executedRequests.Add(1)
-
-	var result any
-	err := c.cfg.Circuit.DoWithPriority(ctx, method, priority, func(ctx context.Context) error {
-		return c.cfg.Retrier.DoMethod(ctx, method, func(ctx context.Context, _ int) error {
-			if err := throttle.Acquire(ctx, priority); err != nil {
-				return err
-			}
-			defer throttle.Release()
-			v, err := oc.CallOrdered(ctx, method, params)
-			if err != nil {
-				return err
-			}
-			result = v
-			return nil
-		})
-	})
+	result, err := oc.CallOrdered(withCallPriority(ctx, priority), method, params)
 	if err != nil {
-		c.failureMu.Lock()
-		c.lastFailureAt = time.Now()
-		c.failureMu.Unlock()
+		c.noteFailure()
 	}
 	c.observeRPCOutcome(ctx, method, started, err)
 	return result, err
@@ -696,20 +572,22 @@ func (c *InterfaceClient) PingPong() *reliability.PingPongTracker {
 	return c.cfg.PingPong
 }
 
-// Circuit exposes the circuit breaker guarding this client's calls so
-// callers can install observability hooks (e.g.
-// [reliability.WireCircuitBus]) after construction. The returned
-// pointer is stable for the lifetime of the client.
-func (c *InterfaceClient) Circuit() *reliability.CircuitBreaker {
-	return c.cfg.Circuit
+// CircuitState reports the state of the circuit breaker guarding this
+// client's calls; a client without a reliability stack reports closed.
+func (c *InterfaceClient) CircuitState() hmenum.CircuitState {
+	if c.cfg.Reliability == nil {
+		return hmenum.CircuitStateClosed
+	}
+	return CircuitStateOf(c.cfg.Reliability.Breaker().State())
 }
 
-// Coalescer exposes the request coalescer deduplicating identical
-// concurrent reads so callers can install observability hooks (e.g.
-// [reliability.WireCoalesceBus]) after construction. The returned
-// pointer is stable for the lifetime of the client.
-func (c *InterfaceClient) Coalescer() *reliability.Coalescer {
-	return c.cfg.Coalescer
+// CallStats returns the counters of the reliability stack, and false when
+// the client has none.
+func (c *InterfaceClient) CallStats() (rpcrel.Stats, bool) {
+	if c.cfg.Reliability == nil {
+		return rpcrel.Stats{}, false
+	}
+	return c.cfg.Reliability.Stats(), true
 }
 
 // SetPublishHook installs the threshold-crossing callback on the
@@ -727,9 +605,9 @@ func (c *InterfaceClient) SetConnectionIssueGate(fn func() bool) {
 	c.cfg.PingPong.SetConnectionIssueGate(fn)
 }
 
-// Close marks the client permanently stopped, releases callers parked on a
-// coalesced call, and closes its throttles. Subsequent Call invocations
-// return an error.
+// Close marks the client permanently stopped and closes its reliability
+// stack, which releases every call still waiting in a throttle or on a
+// coalesced read. Subsequent Call invocations return an error.
 func (c *InterfaceClient) Close() {
 	c.mu.Lock()
 	c.closed = true
@@ -740,49 +618,11 @@ func (c *InterfaceClient) Close() {
 	// the same-state no-op keeps a second Close silent.
 	_ = c.sm.TransitionTo(hmenum.ClientStateStopping, "close", true, hmenum.FailureReasonNone)
 	_ = c.sm.TransitionTo(hmenum.ClientStateStopped, "close", true, hmenum.FailureReasonNone)
-	// Release everyone parked on a coalesced call. Their transport is gone,
-	// so waiting for a result that can no longer arrive only holds the
-	// caller — the shutdown error tells them the call was not carried out.
-	if c.cfg.Coalescer != nil {
-		c.cfg.Coalescer.Clear()
-	}
-	c.closeThrottles()
-}
-
-// throttleForMethod returns the per-class throttle for method, falling
-// back to [Config.Throttle] for methods the classifier does not
-// recognise (treated as writes — same conservative default as
-// [reliability.RPCClassUnknown]).
-func (c *InterfaceClient) throttleForMethod(method string) *reliability.CommandThrottle {
-	switch reliability.ClassifyMethod(method) {
-	case reliability.RPCClassRead:
-		return c.cfg.ReadThrottle
-	case reliability.RPCClassControl:
-		return c.cfg.ControlThrottle
-	case reliability.RPCClassWrite, reliability.RPCClassUnknown:
-		return c.cfg.WriteThrottle
-	default:
-		return c.cfg.WriteThrottle
-	}
-}
-
-// closeThrottles closes every distinct throttle attached to the
-// client. Identity-deduplicated so the legacy single-pool layout (one
-// throttle aliased to all three slots) does not call Close three times
-// — CommandThrottle.Close is idempotent but unnecessary work.
-func (c *InterfaceClient) closeThrottles() {
-	seen := make(map[*reliability.CommandThrottle]struct{}, 4)
-	for _, t := range []*reliability.CommandThrottle{
-		c.cfg.Throttle, c.cfg.ReadThrottle, c.cfg.WriteThrottle, c.cfg.ControlThrottle,
-	} {
-		if t == nil {
-			continue
-		}
-		if _, dup := seen[t]; dup {
-			continue
-		}
-		seen[t] = struct{}{}
-		t.Close()
+	// Release everyone waiting in the stack. Their transport is gone, so
+	// waiting for a result that can no longer arrive only holds the caller
+	// — the shutdown error tells them the call was not carried out.
+	if c.cfg.Reliability != nil {
+		c.cfg.Reliability.Close()
 	}
 }
 
@@ -973,11 +813,10 @@ func (c *InterfaceClient) ClearJSONRPCSession() {
 }
 
 // AllCircuitBreakersClosed reports whether every circuit breaker attached to
-// this client is currently CLOSED (i.e. the circuit is healthy). In the Go
-// implementation each InterfaceClient has exactly one CircuitBreaker, so this
-// is equivalent to cb.State() == CLOSED.
+// this client is currently CLOSED (i.e. the circuit is healthy). Each
+// InterfaceClient has exactly one breaker, so this is its state == CLOSED.
 func (c *InterfaceClient) AllCircuitBreakersClosed() bool {
-	return c.cfg.Circuit.State() == hmenum.CircuitStateClosed
+	return c.CircuitState() == hmenum.CircuitStateClosed
 }
 
 // IsInitialized reports whether the client has completed its initialization
@@ -1034,8 +873,8 @@ func (c *InterfaceClient) CanReconnect() bool {
 // so the client can resume without waiting for the lazy OPEN→HALF_OPEN→CLOSED
 // cycle.
 func (c *InterfaceClient) ResetCircuitBreakers() {
-	if c.cfg.Circuit != nil {
-		c.cfg.Circuit.Reset()
+	if c.cfg.Reliability != nil {
+		c.cfg.Reliability.Breaker().Reset()
 	}
 }
 
@@ -1105,9 +944,6 @@ func (c *InterfaceClient) ReinitProxy(ctx context.Context, b backends.Operations
 // back through [InterfaceClient.RecordConnectivityProbe] for the client's own
 // lifecycle state to follow the wire.
 func (c *InterfaceClient) CheckConnectionAvailability(ctx context.Context, handlePingPong bool) bool {
-	if c.cfg.Circuit == nil {
-		return false
-	}
 	// Build the caller_id. When ping_pong correlation is requested and the
 	// backend supports it, embed a unique token so the CCU's PONG echo can
 	// be matched back to this probe. The base is the wire-boundary triple (not
@@ -1121,16 +957,13 @@ func (c *InterfaceClient) CheckConnectionAvailability(ctx context.Context, handl
 		token = strconv.FormatUint(seq, 10)
 		callerID = FormatPingCallerID(c.WireBoundaryID(), token)
 	}
-	// Use the circuit breaker's PROBE path — operation name
-	// "check_connection" is deliberately NOT on the bypass list so
-	// the call drives the state machine: while the breaker is OPEN
-	// the call is rejected with ErrCircuitBreakerOpen (CCU unreachable
-	// → we report false); once ResetTimeout has elapsed Do() flips
-	// the breaker to HALF_OPEN and lets the ping through, and the
-	// recorded success advances HALF_OPEN → CLOSED on the second
-	// successful probe. "ping" itself is still on the bypass list so
-	// other call sites (detection, init) keep their unconditional
-	// path.
+	// The probe goes through the circuit breaker's admission, not around
+	// it, so it drives the breaker: while the breaker is OPEN the probe is
+	// rejected (CCU unreachable → false); once the open timeout has passed
+	// the breaker lets it through as HALF_OPEN probe, and successful probes
+	// close it again. It is sent on the unguarded transport, so the
+	// retrier does not repeat it and the control-method bypass that lets
+	// "ping" past an open breaker elsewhere does not apply here.
 	// A backend that declares no ping/pong (Homegear — see
 	// [backends.CapabilityFor]) has no ping RPC at all; probing it with one
 	// yields a fault, not a connectivity verdict. Use the same call its
@@ -1140,8 +973,19 @@ func (c *InterfaceClient) CheckConnectionAvailability(ctx context.Context, handl
 	if !c.cfg.Capabilities.PingPong {
 		probeMethod = "clientServerInitialized"
 	}
+	probe := c.cfg.ProbeCaller
+	if probe == nil {
+		probe = c.cfg.Caller
+	}
+	admit := func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+	if c.cfg.Reliability != nil {
+		breaker := c.cfg.Reliability.Breaker()
+		admit = func(ctx context.Context, fn func(context.Context) error) error {
+			return breaker.Do(ctx, rpcrel.PriorityLow, fn)
+		}
+	}
 	var callErr error
-	err := c.cfg.Circuit.Do(ctx, "check_connection", func(ctx context.Context) error {
+	err := admit(ctx, func(ctx context.Context) error {
 		// Record the pending ping inside the breaker's admission, and
 		// immediately before the call: the CCU may deliver the PONG event
 		// before Call returns on fast transports, so the tracker needs the
@@ -1157,7 +1001,7 @@ func (c *InterfaceClient) CheckConnectionAvailability(ctx context.Context, handl
 				c.notePingOnWire(token)
 			}
 		}
-		_, callErr = c.cfg.Caller.Call(ctx, probeMethod, []any{callerID})
+		_, callErr = probe.Call(ctx, probeMethod, []any{callerID})
 		return callErr
 	})
 	return err == nil && callErr == nil

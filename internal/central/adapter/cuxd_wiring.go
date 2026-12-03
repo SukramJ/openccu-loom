@@ -75,7 +75,11 @@ func wireCUxDInterface( //nolint:funlen,gocognit // composition/wiring: long seq
 		return nil, false, fmt.Errorf("binrpc client: %w", err)
 	}
 
-	binCaller := &binrpcCaller{client: binClient}
+	// The reliability stack wraps the transport; the Go-value bridge sits
+	// on top of it, so the backend keeps speaking plain Go values.
+	rel := newReliableCaller(unit, wireID, client.MarkWire(binClient), relCfg, logger) //nolint:contextcheck // incident hooks are fire-and-forget and outlive the wiring ctx by design
+	binCaller := &binrpcCaller{client: rel}
+	probeCaller := &binrpcCaller{client: binClient}
 	announcer := newBINRPCAnnouncer(binClient)
 
 	binSliceCaller := client.CallerFunc(func(ctx context.Context, method string, params []any) (any, error) {
@@ -100,11 +104,15 @@ func wireCUxDInterface( //nolint:funlen,gocognit // composition/wiring: long seq
 	}
 
 	icCfg := client.Config{
-		CentralName:         cc.Name,
-		Interface:           iface,
-		InitInterfaceID:     initID,
-		Caller:              binSliceCaller,
-		OrderedCaller:       binOrderedCaller,
+		CentralName:     cc.Name,
+		Interface:       iface,
+		InitInterfaceID: initID,
+		Caller:          binSliceCaller,
+		OrderedCaller:   binOrderedCaller,
+		Reliability:     rel,
+		ProbeCaller: client.CallerFunc(func(ctx context.Context, method string, params []any) (any, error) {
+			return probeCaller.Call(ctx, method, params...)
+		}),
 		Enabled:             true,
 		Logger:              logger.With(slog.String("interface", wireID)),
 		SessionRecorderHook: sessionHook,
@@ -112,14 +120,6 @@ func wireCUxDInterface( //nolint:funlen,gocognit // composition/wiring: long seq
 		// [newRPCOutcomeHook] for why the observer is resolved per call.
 		RPCOutcomeHook: newRPCOutcomeHook(unit, wireID),
 	}
-	// The retrier is always built here (not defaulted inside
-	// client.New) so its exhausted-chain incident sink is installed
-	// from the start.
-	icCfg.Retrier = newClientRetrier(unit, wireID, relCfg.CommandRetryInitialDelay) //nolint:contextcheck // incident hooks are fire-and-forget and outlive the wiring ctx by design
-	// Independent per-RPC-class throttle pools (read / write / control) so a
-	// backing-off write does not block reads or liveness pings behind one
-	// permit. See [perClassThrottlePools].
-	icCfg.ReadThrottle, icCfg.WriteThrottle, icCfg.ControlThrottle = perClassThrottlePools(relCfg.CommandThrottleInterCommandDelay)
 	ic, err := client.New(icCfg)
 	if err != nil {
 		return nil, false, fmt.Errorf("interface client: %w", err)

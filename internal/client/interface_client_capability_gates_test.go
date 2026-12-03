@@ -16,11 +16,13 @@ import (
 	"testing"
 	"time"
 
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
+
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/internal/payload"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 )
 
@@ -111,22 +113,26 @@ func TestAllCircuitBreakersClosedInitially(t *testing.T) {
 
 func TestAllCircuitBreakersClosedAfterTrip(t *testing.T) {
 	t.Parallel()
+	p := client.FastPolicy()
+	p.Retry.MaxAttempts = 1
+	caller, rel := client.GuardedCaller(func(_ context.Context, _ string, _ []any) (any, error) {
+		return nil, errors.New("err")
+	}, rpcrel.WithPolicy(p))
 	ic, _ := client.New(client.Config{
 		CentralName: "ccu",
 		Interface:   hmenum.InterfaceHmIPRF,
-		Caller: client.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) {
-			return nil, errors.New("err")
-		}),
-		Retrier: reliability.NewRetrier(reliability.RetryConfig{MaxAttempts: 1}),
+		Caller:      caller,
+		Reliability: rel,
 	})
 	defer ic.Close()
 
-	// Force the circuit open by calling until it trips.
+	// Force the circuit open by calling well past the failure threshold.
 	for range 20 {
-		_, _ = ic.Call(context.Background(), "m", nil, hmenum.CommandPriorityLow, "")
+		_, _ = ic.Call(context.Background(), "m", nil, hmenum.CommandPriorityLow)
 	}
-	// May or may not be open depending on threshold; ensure method does not panic.
-	_ = ic.AllCircuitBreakersClosed()
+	if ic.AllCircuitBreakersClosed() {
+		t.Error("AllCircuitBreakersClosed() = true after 20 consecutive wire failures")
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -202,23 +208,25 @@ func TestRPCServerTypeForInterfaceUnknown(t *testing.T) {
 
 func TestMetricsCircuitStateOpen(t *testing.T) {
 	t.Parallel()
-	cb := reliability.NewCircuit(reliability.CircuitConfig{
-		FailureThreshold: 1,
-		ResetTimeout:     time.Hour,
-	})
+	p := client.FastPolicy()
+	p.Breaker.FailureThreshold = 1
+	p.Breaker.OpenTimeout = time.Hour
+	p.Retry.MaxAttempts = 1
+	caller, rel := client.GuardedCaller(func(_ context.Context, _ string, _ []any) (any, error) {
+		return nil, errors.New("err")
+	}, rpcrel.WithPolicy(p))
 	ic, _ := client.New(client.Config{
 		CentralName: "ccu",
 		Interface:   hmenum.InterfaceHmIPRF,
-		Caller: client.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) {
-			return nil, errors.New("err")
-		}),
-		Circuit: cb,
-		Retrier: reliability.NewRetrier(reliability.RetryConfig{MaxAttempts: 1}),
+		Caller:      caller,
+		Reliability: rel,
 	})
 	defer ic.Close()
 
 	// Force open.
-	cb.RecordFailure()
+	_ = rel.Breaker().Do(context.Background(), rpcrel.PriorityLow, func(context.Context) error {
+		return hmerr.ErrNoConnection
+	})
 	if got := ic.MetricsCircuitState(); got != 1 {
 		t.Errorf("MetricsCircuitState()=%d, want 1 (open)", got)
 	}

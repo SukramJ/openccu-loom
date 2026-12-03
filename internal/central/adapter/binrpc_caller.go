@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 
+	hmrpc "sukramj.dev/go-hmrpc"
 	"sukramj.dev/go-hmrpc/value"
 
 	"sukramj.dev/go-hmrpc/binrpc"
@@ -16,7 +17,10 @@ import (
 // interface. BIN-RPC uses the same value types as XML-RPC but with a
 // compact binary codec; the xmlrpcCaller conversion helpers are reused
 // here because BIN-RPC values share the value.Value hierarchy.
-type binrpcCaller struct{ client *binrpc.Client }
+//
+// client is the reliability stack in production, or the bare transport
+// for the connectivity probe.
+type binrpcCaller struct{ client hmrpc.Caller }
 
 func (c *binrpcCaller) Call(ctx context.Context, method string, args ...any) (any, error) {
 	reply, err := c.callRaw(ctx, method, args)

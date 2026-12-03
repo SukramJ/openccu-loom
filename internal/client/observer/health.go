@@ -28,8 +28,9 @@ type HealthRecorder interface {
 // treated as successful from the wire's perspective: they describe
 // the device, not the transport. Counting them as failures would
 // drag a perfectly healthy interface to "unhealthy" the first time
-// the daemon polls a write-only data point. Mirrors the circuit
-// breaker's semantic-fault filter in `reliability/circuit.go`.
+// the daemon polls a write-only data point. The circuit breaker goes
+// further and counts no fault at all (go-hmrpc reliability.IsWireFailure):
+// a fault is an answer, so the CCU is reachable.
 type Health struct {
 	tracker      HealthRecorder
 	overrideName string
@@ -94,8 +95,7 @@ func (h *Health) End(span interfaces.RequestSpan, result interfaces.RequestResul
 // isSemanticFault reports whether err is a permanent CCU-side
 // classification (Unknown Parameter, missing entity, validation
 // rejection) that should not be counted against the interface's
-// failure metric. Mirrors the same predicate in
-// `internal/client/reliability/circuit.go`.
+// failure metric.
 func isSemanticFault(err error) bool {
 	var fault *hmerr.XMLRPCFault
 	if !errors.As(err, &fault) {

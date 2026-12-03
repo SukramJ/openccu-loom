@@ -154,3 +154,23 @@ func TestPin_ConfigureBackend_CalledInInterfaceWiring(t *testing.T) {
 		"transports", "ConfigureBackend",
 	)
 }
+
+// TestPin_ReliableCaller_BuiltInInterfaceWiring pins that every XML-RPC and
+// BIN-RPC interface runs its calls through the go-hmrpc reliability stack,
+// and that the stack carries the daemon's observers. Without the call the
+// interface still works — unguarded: no breaker, no retry, no throttle,
+// and no breaker event for connection recovery to react to.
+func TestPin_ReliableCaller_BuiltInInterfaceWiring(t *testing.T) {
+	for _, file := range []string{
+		"internal/central/adapter/ccu_wiring.go",
+		"internal/central/adapter/cuxd_wiring.go",
+	} {
+		contract.MustFindCallerInFile(t, file, "internal/central/adapter", "newReliableCaller")
+		// The transport under the stack is marked, so the session recorder
+		// leaves out reads that joined a call in flight.
+		contract.MustFindCallerInFile(t, file, "internal/client", "MarkWire")
+		// The client needs the handle for the breaker state it reports,
+		// the manual reset and the call counters.
+		contract.MustFindStructLiteralField(t, file, "client.Config", "Reliability")
+	}
+}

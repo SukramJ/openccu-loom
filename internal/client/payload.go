@@ -76,7 +76,7 @@ func (c *InterfaceClient) State() payload.StatePayload {
 		State:            string(state),
 		Closed:           closed,
 		TotalRequests:    c.totalRequests.Load(),
-		ExecutedRequests: c.executedRequests.Load(),
+		ExecutedRequests: c.executedRequests(),
 		PendingRequests:  c.pendingRequests.Load(),
 	}
 	c.failureMu.Lock()

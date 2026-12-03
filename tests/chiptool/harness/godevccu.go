@@ -121,6 +121,10 @@ func startMockCCUShared(devices []string) (*MockCCU, func(), error) {
 		Devices:       devices,
 		Serial:        "CHIPTOOLDEV001",
 		SetupDefaults: true,
+		// A CCU answers an unknown paramset with -3 and an unknown device
+		// with -2 (godevccu internal/ccu/faults.go, measured on CCU 3.87);
+		// the simulator's -1 default is a code a client retries.
+		Realism: godevccu.Realism{FaultCodes: true},
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("godevccu.New: %w", err)
