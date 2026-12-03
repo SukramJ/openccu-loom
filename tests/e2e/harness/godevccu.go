@@ -161,6 +161,10 @@ func startMockCCU(t *testing.T, devices []string, notReady bool, interfaces []st
 		Serial:         "GODEVCCU0001",
 		SetupDefaults:  true,
 		StartNotReady:  notReady,
+		// A CCU answers an unknown paramset with -3 and an unknown device
+		// with -2 (godevccu internal/ccu/faults.go, measured on CCU 3.87);
+		// the simulator's -1 default is a code a client retries.
+		Realism: godevccu.Realism{FaultCodes: true},
 	})
 	if err != nil {
 		t.Fatalf("godevccu.New: %v", err)

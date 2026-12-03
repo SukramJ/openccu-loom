@@ -122,7 +122,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - Log levels for the transports are set under `go-hmrpc.<package>`
     (for example `go-hmrpc.jsonrpc`); the former
     `openccu-loom.client.transport.*` paths no longer match anything.
-- **go-hmrpc v0.2.2 → v0.2.3; every CCU call runs through go-hmrpc's
+- **go-hmrpc v0.2.2 → v0.2.4; every CCU call runs through go-hmrpc's
   reliability stack** (ADR 0094 step 2, first slice). The circuit
   breaker, the retry, the read/write/control throttles and the coalescing
   of identical calls are the module's now; the daemon's own copies are
@@ -143,6 +143,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     `setLinkInfo`, `setMetadata`, `reportValueUsage`, `setInstallMode`
     and `deleteDevice`, whose second run changes nothing; `setValue`,
     `putParamset` and every other write are still sent once.
+  - A fault `-1` that names an unknown method (BidCos-RF and CUxD answer
+    an unknown method that way) is not retried; any other `-1` still is.
   - Homegear's keep-alive `clientServerInitialized` is not in the
     catalogue and now shares the write queue; it is no longer repeated
     after a lost reply.
