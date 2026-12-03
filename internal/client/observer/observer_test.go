@@ -59,18 +59,18 @@ func defaultInfo() interfaces.RequestInfo {
 // Logging observer
 // =============================================================================
 
-// TestLogging_Lifecycle verifies OnRequestStart returns a non-nil span and
-// that OnRequestEnd consumes it without panicking.
+// TestLogging_Lifecycle verifies Start returns a non-nil span and
+// that End consumes it without panicking.
 func TestLogging_Lifecycle(t *testing.T) {
 	var buf bytes.Buffer
 	obs := observer.NewLogging(observer.WithLogger(newJSONLogger(&buf)))
 
-	span := obs.OnRequestStart(context.Background(), defaultInfo())
+	span := obs.Start(context.Background(), defaultInfo())
 	if span == nil {
-		t.Fatal("OnRequestStart must return a non-nil span")
+		t.Fatal("Start must return a non-nil span")
 	}
 	// Must not panic.
-	obs.OnRequestEnd(span, interfaces.RequestResult{})
+	obs.End(span, interfaces.RequestResult{})
 }
 
 // TestLogging_StartRecord checks that the start record is Debug-level with
@@ -79,12 +79,12 @@ func TestLogging_StartRecord(t *testing.T) {
 	var buf bytes.Buffer
 	obs := observer.NewLogging(observer.WithLogger(newJSONLogger(&buf)))
 
-	span := obs.OnRequestStart(context.Background(), defaultInfo())
-	defer obs.OnRequestEnd(span, interfaces.RequestResult{})
+	span := obs.Start(context.Background(), defaultInfo())
+	defer obs.End(span, interfaces.RequestResult{})
 
 	records := parseLines(t, &buf)
 	if len(records) < 1 {
-		t.Fatal("expected at least one log record after OnRequestStart")
+		t.Fatal("expected at least one log record after Start")
 	}
 	r := records[0]
 
@@ -118,8 +118,8 @@ func TestLogging_EndRecord_Success(t *testing.T) {
 	var buf bytes.Buffer
 	obs := observer.NewLogging(observer.WithLogger(newJSONLogger(&buf)))
 
-	span := obs.OnRequestStart(context.Background(), defaultInfo())
-	obs.OnRequestEnd(span, interfaces.RequestResult{Err: nil})
+	span := obs.Start(context.Background(), defaultInfo())
+	obs.End(span, interfaces.RequestResult{Err: nil})
 
 	records := parseLines(t, &buf)
 	if len(records) < 2 {
@@ -155,8 +155,8 @@ func TestLogging_EndRecord_Error(t *testing.T) {
 	var buf bytes.Buffer
 	obs := observer.NewLogging(observer.WithLogger(newJSONLogger(&buf)))
 
-	span := obs.OnRequestStart(context.Background(), defaultInfo())
-	obs.OnRequestEnd(span, interfaces.RequestResult{Err: errors.New("connection refused")})
+	span := obs.Start(context.Background(), defaultInfo())
+	obs.End(span, interfaces.RequestResult{Err: errors.New("connection refused")})
 
 	records := parseLines(t, &buf)
 	if len(records) < 2 {
@@ -188,9 +188,9 @@ func TestLogging_SlowThreshold(t *testing.T) {
 		observer.WithSlowThreshold(1*time.Nanosecond),
 	)
 
-	span := obs.OnRequestStart(context.Background(), defaultInfo())
+	span := obs.Start(context.Background(), defaultInfo())
 	time.Sleep(1 * time.Millisecond)
-	obs.OnRequestEnd(span, interfaces.RequestResult{Err: nil})
+	obs.End(span, interfaces.RequestResult{Err: nil})
 
 	records := parseLines(t, &buf)
 	if len(records) < 2 {
@@ -215,8 +215,8 @@ func TestLogging_WithLogger(t *testing.T) {
 	_ = newJSONLogger(&bufB)
 
 	obs := observer.NewLogging(observer.WithLogger(loggerA))
-	span := obs.OnRequestStart(context.Background(), defaultInfo())
-	obs.OnRequestEnd(span, interfaces.RequestResult{})
+	span := obs.Start(context.Background(), defaultInfo())
+	obs.End(span, interfaces.RequestResult{})
 
 	if bufA.Len() == 0 {
 		t.Error("expected output in bufA (the configured logger buffer)")
@@ -226,12 +226,12 @@ func TestLogging_WithLogger(t *testing.T) {
 	}
 }
 
-// TestLogging_NilSpanInOnRequestEnd checks that passing nil to OnRequestEnd
+// TestLogging_NilSpanInEnd checks that passing nil to End
 // does not panic.
-func TestLogging_NilSpanInOnRequestEnd(t *testing.T) {
+func TestLogging_NilSpanInEnd(t *testing.T) {
 	obs := observer.NewLogging()
 	// Must not panic.
-	obs.OnRequestEnd(nil, interfaces.RequestResult{})
+	obs.End(nil, interfaces.RequestResult{})
 }
 
 // TestLogging_EmptyInterfaceAndHost checks that interface_id and host
@@ -246,8 +246,8 @@ func TestLogging_EmptyInterfaceAndHost(t *testing.T) {
 		Host:      "",
 		Interface: "",
 	}
-	span := obs.OnRequestStart(context.Background(), info)
-	defer obs.OnRequestEnd(span, interfaces.RequestResult{})
+	span := obs.Start(context.Background(), info)
+	defer obs.End(span, interfaces.RequestResult{})
 
 	records := parseLines(t, &buf)
 	if len(records) < 1 {
@@ -274,7 +274,7 @@ func TestLogging_EmptyInterfaceAndHost(t *testing.T) {
 // Multi observer
 // =============================================================================
 
-// TestMulti_FanOut verifies that OnRequestStart on a Multi with two observers
+// TestMulti_FanOut verifies that Start on a Multi with two observers
 // delivers a start record to both.
 func TestMulti_FanOut(t *testing.T) {
 	var bufA, bufB bytes.Buffer
@@ -282,8 +282,8 @@ func TestMulti_FanOut(t *testing.T) {
 	obsB := observer.NewLogging(observer.WithLogger(newJSONLogger(&bufB)))
 
 	m := observer.NewMulti(obsA, obsB)
-	span := m.OnRequestStart(context.Background(), defaultInfo())
-	defer m.OnRequestEnd(span, interfaces.RequestResult{})
+	span := m.Start(context.Background(), defaultInfo())
+	defer m.End(span, interfaces.RequestResult{})
 
 	if bufA.Len() == 0 {
 		t.Error("obsA must have received a start record")
@@ -302,16 +302,16 @@ func TestMulti_FanOut(t *testing.T) {
 	}
 }
 
-// TestMulti_EndDistribution verifies that after OnRequestStart, calling
-// OnRequestEnd distributes the result to both observers.
+// TestMulti_EndDistribution verifies that after Start, calling
+// End distributes the result to both observers.
 func TestMulti_EndDistribution(t *testing.T) {
 	var bufA, bufB bytes.Buffer
 	obsA := observer.NewLogging(observer.WithLogger(newJSONLogger(&bufA)))
 	obsB := observer.NewLogging(observer.WithLogger(newJSONLogger(&bufB)))
 
 	m := observer.NewMulti(obsA, obsB)
-	span := m.OnRequestStart(context.Background(), defaultInfo())
-	m.OnRequestEnd(span, interfaces.RequestResult{Err: nil})
+	span := m.Start(context.Background(), defaultInfo())
+	m.End(span, interfaces.RequestResult{Err: nil})
 
 	recsA := parseLines(t, &bufA)
 	if len(recsA) < 2 {
@@ -337,7 +337,7 @@ func TestMulti_EndDistribution(t *testing.T) {
 }
 
 // TestMulti_NilEntriesSkipped verifies that nil entries passed to NewMulti
-// are silently dropped and do not cause a panic in OnRequestStart.
+// are silently dropped and do not cause a panic in Start.
 func TestMulti_NilEntriesSkipped(t *testing.T) {
 	var bufA, bufB bytes.Buffer
 	obsA := observer.NewLogging(observer.WithLogger(newJSONLogger(&bufA)))
@@ -345,8 +345,8 @@ func TestMulti_NilEntriesSkipped(t *testing.T) {
 
 	m := observer.NewMulti(obsA, nil, obsB)
 	// Must not panic.
-	span := m.OnRequestStart(context.Background(), defaultInfo())
-	m.OnRequestEnd(span, interfaces.RequestResult{})
+	span := m.Start(context.Background(), defaultInfo())
+	m.End(span, interfaces.RequestResult{})
 
 	// Both real observers must have received records.
 	if bufA.Len() == 0 {
@@ -358,20 +358,20 @@ func TestMulti_NilEntriesSkipped(t *testing.T) {
 }
 
 // TestMulti_EmptyList verifies that NewMulti() with no observers returns nil
-// from OnRequestStart and that OnRequestEnd is a no-op.
+// from Start and that End is a no-op.
 func TestMulti_EmptyList(t *testing.T) {
 	m := observer.NewMulti()
 
-	span := m.OnRequestStart(context.Background(), defaultInfo())
+	span := m.Start(context.Background(), defaultInfo())
 	if span != nil {
-		t.Errorf("OnRequestStart on empty Multi must return nil, got %v", span)
+		t.Errorf("Start on empty Multi must return nil, got %v", span)
 	}
 	// Must not panic.
-	m.OnRequestEnd(span, interfaces.RequestResult{})
+	m.End(span, interfaces.RequestResult{})
 }
 
 // TestMulti_EndDistribution_TypeMismatchedSpan verifies that passing a
-// type-mismatched (nil) span to OnRequestEnd calls each observer with nil
+// type-mismatched (nil) span to End calls each observer with nil
 // and does not panic.
 func TestMulti_EndDistribution_TypeMismatchedSpan(t *testing.T) {
 	var bufA, bufB bytes.Buffer
@@ -379,7 +379,7 @@ func TestMulti_EndDistribution_TypeMismatchedSpan(t *testing.T) {
 	obsB := observer.NewLogging(observer.WithLogger(newJSONLogger(&bufB)))
 
 	m := observer.NewMulti(obsA, obsB)
-	// Skip OnRequestStart — pass nil directly to simulate a type-mismatched span.
+	// Skip Start — pass nil directly to simulate a type-mismatched span.
 	// Must not panic; each observer receives nil and should be a no-op.
-	m.OnRequestEnd(nil, interfaces.RequestResult{Err: errors.New("transport error")})
+	m.End(nil, interfaces.RequestResult{Err: errors.New("transport error")})
 }

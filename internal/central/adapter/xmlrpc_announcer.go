@@ -7,7 +7,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // xmlrpcAnnouncer speaks the CCU `init(url, interface_id)` method on
@@ -30,10 +32,11 @@ func newXMLRPCAnnouncer(c *xmlrpc.Client) *xmlrpcAnnouncer {
 // Init registers the callback URL on the CCU. Safe to call on every
 // reconnect — the CCU is idempotent.
 func (a *xmlrpcAnnouncer) Init(ctx context.Context, interfaceID, callbackURL string) error {
-	_, err := a.client.Call(ctx, "init", []xmlrpc.Value{
-		xmlrpc.StringValue(callbackURL),
-		xmlrpc.StringValue(interfaceID),
-	})
+	_, err := a.client.Call(
+		ctx, "init",
+		value.String(callbackURL),
+		value.String(interfaceID),
+	)
 	if err != nil {
 		return fmt.Errorf("xmlrpc init: %w", err)
 	}
@@ -51,9 +54,10 @@ func (a *xmlrpcAnnouncer) Init(ctx context.Context, interfaceID, callbackURL str
 // Measured against a live rfd and a live CUxD: after the inverse shape the
 // keepalive PONGs kept arriving, after this one they stopped.
 func (a *xmlrpcAnnouncer) Deinit(ctx context.Context, callbackURL string) error {
-	_, err := a.client.Call(ctx, "init", []xmlrpc.Value{
-		xmlrpc.StringValue(callbackURL),
-	})
+	_, err := a.client.Call(
+		ctx, "init",
+		value.String(callbackURL),
+	)
 	if err != nil {
 		return fmt.Errorf("xmlrpc deinit: %w", err)
 	}

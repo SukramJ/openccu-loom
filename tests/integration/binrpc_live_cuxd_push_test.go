@@ -44,9 +44,11 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/binrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/binrpc"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 )
 
 // liveCuxdPushEnv returns the CUxD address and the reachable callback host,
@@ -68,15 +70,15 @@ type capturingHandlers struct {
 	events [][]string
 }
 
-func (h *capturingHandlers) Event(_ context.Context, iface, addr, param string, v xmlrpc.Value) error {
-	val, _ := xmlrpc.AsString(v)
+func (h *capturingHandlers) Event(_ context.Context, iface, addr, param string, v value.Value) error {
+	val, _ := value.AsString(v)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.events = append(h.events, []string{iface, addr, param, val})
 	return nil
 }
 
-func (h *capturingHandlers) NewDevices(context.Context, string, xmlrpc.ArrayValue) error { return nil }
+func (h *capturingHandlers) NewDevices(context.Context, string, []value.Value) error { return nil }
 
 func (h *capturingHandlers) DeleteDevices(context.Context, string, []string) error { return nil }
 
@@ -89,10 +91,10 @@ func (h *capturingHandlers) FirmwareUpdateStatusChanged(context.Context, string,
 	return nil
 }
 
-func (h *capturingHandlers) Error(context.Context, string, int, string) error { return nil }
+func (h *capturingHandlers) Error(context.Context, string, int, string) {}
 
-func (h *capturingHandlers) ListDevices(context.Context, string) (xmlrpc.ArrayValue, error) {
-	return xmlrpc.ArrayValue{}, nil
+func (h *capturingHandlers) ListDevices(context.Context, string) ([]value.Value, error) {
+	return value.Array{}, nil
 }
 
 func (h *capturingHandlers) snapshot() [][]string {
@@ -127,21 +129,21 @@ func TestCuxdLivePushReachesCallbackServer(t *testing.T) {
 	port := srv.Addr().(*net.TCPAddr).Port
 	callbackURL := "xmlrpc_bin://" + net.JoinHostPort(callbackHost, itoa(port))
 
-	client, err := binrpc.NewClient(binrpc.Config{Addr: cuxdAddr, Interface: interfaceID})
+	client, err := binrpc.NewClient(cuxdAddr, binrpc.WithInterface(interfaceID))
 	if err != nil {
 		t.Fatalf("binrpc.NewClient: %v", err)
 	}
 
 	// Register. The deferred deregistration uses the URL-only shape — the
 	// only form CUxD honours; see the announcer wire-shape guards.
-	if _, err := client.Call(context.Background(), "init", []xmlrpc.Value{
-		xmlrpc.StringValue(callbackURL), xmlrpc.StringValue(interfaceID),
-	}); err != nil {
+	if _, err := client.Call(context.Background(), "init", []value.Value{
+		value.String(callbackURL), value.String(interfaceID),
+	}...); err != nil {
 		t.Fatalf("init: %v", err)
 	}
 	t.Cleanup(func() {
 		if _, err := client.Call(context.Background(), "init",
-			[]xmlrpc.Value{xmlrpc.StringValue(callbackURL)}); err != nil {
+			[]value.Value{value.String(callbackURL)}...); err != nil {
 			t.Errorf("deregistration failed — a stale callback registration may remain on CUxD: %v", err)
 		}
 	})
@@ -150,7 +152,7 @@ func TestCuxdLivePushReachesCallbackServer(t *testing.T) {
 	// pseudo-address, wrapped in system.multicall.
 	token := interfaceID + "#livepush"
 	if _, err := client.Call(context.Background(), "ping",
-		[]xmlrpc.Value{xmlrpc.StringValue(token)}); err != nil {
+		[]value.Value{value.String(token)}...); err != nil {
 		t.Fatalf("ping: %v", err)
 	}
 

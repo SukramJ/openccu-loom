@@ -46,11 +46,11 @@ func TestHealth_HappyPath_RecordsSuccess(t *testing.T) {
 	rec := &recordingTracker{}
 	h := observer.NewHealth(rec)
 
-	span := h.OnRequestStart(context.Background(), interfaces.RequestInfo{
+	span := h.Start(context.Background(), interfaces.RequestInfo{
 		Interface: "HmIP-RF",
 		Method:    "listDevices",
 	})
-	h.OnRequestEnd(span, interfaces.RequestResult{Err: nil})
+	h.End(span, interfaces.RequestResult{Err: nil})
 
 	got := rec.snapshot()
 	if len(got) != 1 {
@@ -68,9 +68,9 @@ func TestHealth_TransientFault_RecordsFailure(t *testing.T) {
 
 	// XMLRPCFaultGeneral (-1) IS retryable → counts as a real
 	// transport failure on the interface health metric.
-	transient := &hmerr.XMLRPCFault{Code: int(hmerr.XMLRPCFaultGeneral), Message: "Unreach"}
-	span := h.OnRequestStart(context.Background(), interfaces.RequestInfo{Interface: "HmIP-RF"})
-	h.OnRequestEnd(span, interfaces.RequestResult{Err: transient})
+	transient := &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultGeneral, Message: "Unreach"}
+	span := h.Start(context.Background(), interfaces.RequestInfo{Interface: "HmIP-RF"})
+	h.End(span, interfaces.RequestResult{Err: transient})
 
 	got := rec.snapshot()
 	if len(got) != 1 || got[0].Success {
@@ -87,9 +87,9 @@ func TestHealth_SemanticFault_RecordsSuccess(t *testing.T) {
 	// the device, not the wire. The observer treats this as
 	// success so a healthy CCU doesn't trip to "degraded" the
 	// first time a write-only DP gets polled.
-	semantic := &hmerr.XMLRPCFault{Code: int(hmerr.XMLRPCFaultInvalidParameter), Message: "Unknown Parameter"}
-	span := h.OnRequestStart(context.Background(), interfaces.RequestInfo{Interface: "HmIP-RF"})
-	h.OnRequestEnd(span, interfaces.RequestResult{Err: semantic})
+	semantic := &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultInvalidParameter, Message: "Unknown Parameter"}
+	span := h.Start(context.Background(), interfaces.RequestInfo{Interface: "HmIP-RF"})
+	h.End(span, interfaces.RequestResult{Err: semantic})
 
 	got := rec.snapshot()
 	if len(got) != 1 || !got[0].Success {
@@ -102,8 +102,8 @@ func TestHealth_NonXMLRPCError_RecordsFailure(t *testing.T) {
 	rec := &recordingTracker{}
 	h := observer.NewHealth(rec)
 
-	span := h.OnRequestStart(context.Background(), interfaces.RequestInfo{Interface: "HmIP-RF"})
-	h.OnRequestEnd(span, interfaces.RequestResult{Err: errors.New("connection refused")})
+	span := h.Start(context.Background(), interfaces.RequestInfo{Interface: "HmIP-RF"})
+	h.End(span, interfaces.RequestResult{Err: errors.New("connection refused")})
 
 	got := rec.snapshot()
 	if len(got) != 1 || got[0].Success {
@@ -115,8 +115,8 @@ func TestHealth_NilTracker_NoOp(t *testing.T) {
 	t.Parallel()
 	// nil tracker disables recording without panicking.
 	h := observer.NewHealth(nil)
-	span := h.OnRequestStart(context.Background(), interfaces.RequestInfo{Interface: "HmIP-RF"})
-	h.OnRequestEnd(span, interfaces.RequestResult{Err: nil})
+	span := h.Start(context.Background(), interfaces.RequestInfo{Interface: "HmIP-RF"})
+	h.End(span, interfaces.RequestResult{Err: nil})
 	// No panic = pass.
 }
 
@@ -125,11 +125,11 @@ func TestHealth_WithComponentName_OverridesInterface(t *testing.T) {
 	rec := &recordingTracker{}
 	h := observer.NewHealth(rec, observer.WithComponentName("hub-session"))
 
-	span := h.OnRequestStart(context.Background(), interfaces.RequestInfo{
+	span := h.Start(context.Background(), interfaces.RequestInfo{
 		Interface: "HmIP-RF", // overridden
 		Method:    "listMethods",
 	})
-	h.OnRequestEnd(span, interfaces.RequestResult{Err: nil})
+	h.End(span, interfaces.RequestResult{Err: nil})
 
 	got := rec.snapshot()
 	if len(got) != 1 || got[0].Name != "hub-session" {
@@ -143,9 +143,9 @@ func TestHealth_EmptyInterfaceName_SkipsRecord(t *testing.T) {
 	h := observer.NewHealth(rec)
 
 	// Empty Interface + no override → healthSpan.iface == "" →
-	// OnRequestEnd short-circuits without calling RecordRequest.
-	span := h.OnRequestStart(context.Background(), interfaces.RequestInfo{Method: "listMethods"})
-	h.OnRequestEnd(span, interfaces.RequestResult{Err: nil})
+	// End short-circuits without calling RecordRequest.
+	span := h.Start(context.Background(), interfaces.RequestInfo{Method: "listMethods"})
+	h.End(span, interfaces.RequestResult{Err: nil})
 
 	if got := rec.snapshot(); len(got) != 0 {
 		t.Fatalf("expected no record for empty iface, got %+v", got)
@@ -159,8 +159,8 @@ func TestHealth_NilOption_Tolerated(t *testing.T) {
 	// option-applier skips nils.
 	h := observer.NewHealth(rec, nil, observer.WithComponentName("x"))
 
-	span := h.OnRequestStart(context.Background(), interfaces.RequestInfo{Interface: "HmIP-RF"})
-	h.OnRequestEnd(span, interfaces.RequestResult{Err: nil})
+	span := h.Start(context.Background(), interfaces.RequestInfo{Interface: "HmIP-RF"})
+	h.End(span, interfaces.RequestResult{Err: nil})
 
 	got := rec.snapshot()
 	if len(got) != 1 || got[0].Name != "x" {
@@ -175,7 +175,7 @@ func TestHealth_MismatchedSpan_NoOp(t *testing.T) {
 
 	// A non-healthSpan (e.g. nil from a buggy multi observer) must
 	// not panic and must not produce a record.
-	h.OnRequestEnd(nil, interfaces.RequestResult{Err: nil})
+	h.End(nil, interfaces.RequestResult{Err: nil})
 
 	if got := rec.snapshot(); len(got) != 0 {
 		t.Fatalf("expected no record from nil span, got %+v", got)

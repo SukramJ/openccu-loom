@@ -15,5 +15,5 @@
 //     JSON-RPC) at composition time.
 //
 // The types are transport-agnostic: they have no dependency on the
-// client/transport packages.
+// go-hmrpc transport packages.
 package hub

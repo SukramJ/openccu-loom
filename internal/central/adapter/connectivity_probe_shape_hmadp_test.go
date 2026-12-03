@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
+	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // TestHmAdpProbeOnTheFirmwareResponseShapeReportsMembershipOnly feeds the
@@ -27,7 +27,7 @@ func TestHmAdpProbeOnTheFirmwareResponseShapeReportsMembershipOnly(t *testing.T)
 		{"name":"HmIP-RF","port":2010,"info":"HmIP-RF"},
 		{"name":"VirtualDevices","port":9292,"info":"Virtual Devices"}
 	]}`)
-	jc, err := jsonrpc.New(jsonrpc.Config{Endpoint: srv.URL})
+	jc, err := jsonrpc.NewClient(srv.URL)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}

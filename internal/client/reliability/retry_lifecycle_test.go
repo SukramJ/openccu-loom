@@ -10,6 +10,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
 
@@ -135,7 +137,7 @@ func TestRetrierIsRetryableTable(t *testing.T) {
 	}{
 		{"auth failure not retryable", hmerr.ErrAuthFailure, true},
 		{"permission denied not retryable", hmerr.ErrPermissionDenied, true},
-		{"json-rpc code 400 not retryable", &hmerr.JSONRPCError{Code: 400, Message: "access denied"}, true},
+		{"json-rpc code 400 not retryable", &jsonrpc.Error{Code: 400, Message: "access denied"}, true},
 		{"circuit breaker not retryable (without waiter)", hmerr.ErrCircuitBreakerOpen, true},
 		{"unsupported not retryable", hmerr.ErrUnsupported, true},
 		{"general fault retryable", &hmerr.XMLRPCFault{Code: -1}, false},

@@ -4,7 +4,8 @@
 package adapter
 
 import (
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
@@ -13,22 +14,22 @@ import (
 // the sum type. Lives in the adapter layer, which owns the xmlrpc
 // import; the domain EventCoordinator receives a [hmtypes.ParamValue]
 // directly and remains free of transport dependencies.
-func ParamValueFromWire(v xmlrpc.Value) hmtypes.ParamValue {
+func ParamValueFromWire(v value.Value) hmtypes.ParamValue {
 	switch x := v.(type) {
-	case nil, xmlrpc.NilValue:
+	case nil, value.Nil:
 		return hmtypes.NoneValue()
-	case xmlrpc.BoolValue:
+	case value.Bool:
 		return hmtypes.BoolValue(bool(x))
-	case xmlrpc.IntValue:
+	case value.Int:
 		return hmtypes.IntValue(int(x))
-	case xmlrpc.DoubleValue:
+	case value.Double:
 		return hmtypes.FloatValue(float64(x))
-	case xmlrpc.StringValue:
+	case value.String:
 		return hmtypes.StringValue(string(x))
-	case xmlrpc.ArrayValue:
+	case value.Array:
 		out := make([]string, 0, len(x))
 		for _, e := range x {
-			if s, ok := e.(xmlrpc.StringValue); ok {
+			if s, ok := e.(value.String); ok {
 				out = append(out, string(s))
 			}
 		}

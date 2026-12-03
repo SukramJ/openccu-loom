@@ -391,7 +391,7 @@ The full ban list, the rewrite pattern and the exceptions are in
 ```
 Outside world → northbound adapters (north/mqtt, north/rest, north/ui)
               → domain core (central + model + client + store + health)
-              → southbound adapter (client/transport/{xmlrpc,binrpc,jsonrpc})
+              → southbound adapter (go-hmrpc: xmlrpc, binrpc, jsonrpc, occulited)
               → CCU
 ```
 

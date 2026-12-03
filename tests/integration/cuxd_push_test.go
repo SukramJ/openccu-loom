@@ -25,12 +25,14 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"sukramj.dev/godevccu/pkg/godevccu"
+
+	"sukramj.dev/go-hmrpc/binrpc"
 
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/binrpc"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 )
 
 // mockCUxD is a simulator instance with the BIN-RPC transport enabled,
@@ -84,7 +86,7 @@ func newPushRecorder() *pushRecorder {
 	return &pushRecorder{events: make(chan deliveredEvent, 32)}
 }
 
-func (r *pushRecorder) Event(_ context.Context, iface, addr, param string, _ xmlrpc.Value) error {
+func (r *pushRecorder) Event(_ context.Context, iface, addr, param string, _ value.Value) error {
 	select {
 	case r.events <- deliveredEvent{interfaceID: iface, address: addr, parameter: param}:
 	default:
@@ -92,7 +94,7 @@ func (r *pushRecorder) Event(_ context.Context, iface, addr, param string, _ xml
 	return nil
 }
 
-func (r *pushRecorder) NewDevices(context.Context, string, xmlrpc.ArrayValue) error { return nil }
+func (r *pushRecorder) NewDevices(context.Context, string, []value.Value) error     { return nil }
 func (r *pushRecorder) DeleteDevices(context.Context, string, []string) error       { return nil }
 func (r *pushRecorder) UpdateDevice(context.Context, string, string, int) error     { return nil }
 func (r *pushRecorder) ReplaceDevice(context.Context, string, string, string) error { return nil }
@@ -100,12 +102,12 @@ func (r *pushRecorder) ReaddedDevice(context.Context, string, []string) error   
 func (r *pushRecorder) FirmwareUpdateStatusChanged(context.Context, string, string, int) error {
 	return nil
 }
-func (r *pushRecorder) Error(context.Context, string, int, string) error { return nil }
+func (r *pushRecorder) Error(context.Context, string, int, string) {}
 
-func (r *pushRecorder) ListDevices(context.Context, string) (xmlrpc.ArrayValue, error) {
+func (r *pushRecorder) ListDevices(context.Context, string) ([]value.Value, error) {
 	// The daemon's real handler answers empty so the peer re-announces
 	// everything; mirror that here.
-	return xmlrpc.ArrayValue{}, nil
+	return value.Array{}, nil
 }
 
 // waitForEvent blocks until an event for the given parameter arrives.
@@ -154,16 +156,17 @@ func TestCuxdMulticallPushReachesCallbackHandlers(t *testing.T) {
 	interfaceID := adapter.InitInterfaceID("loom-test", "ccu-1", "CUxD")
 	callbackAddr := startBINRPCCallbackServer(t, interfaceID, recorder)
 
-	client, err := binrpc.NewClient(binrpc.Config{Addr: cuxd.addr, Interface: interfaceID})
+	client, err := binrpc.NewClient(cuxd.addr, binrpc.WithInterface(interfaceID))
 	if err != nil {
 		t.Fatalf("binrpc.NewClient: %v", err)
 	}
 	ctx := context.Background()
 
 	callbackURL := "xmlrpc_bin://" + callbackAddr
-	if _, err := client.Call(ctx, "init", []xmlrpc.Value{
-		xmlrpc.StringValue(callbackURL), xmlrpc.StringValue(interfaceID),
-	}); err != nil {
+	if _, err := client.Call(
+		ctx, "init",
+		value.String(callbackURL), value.String(interfaceID),
+	); err != nil {
 		t.Fatalf("init: %v", err)
 	}
 
@@ -192,14 +195,15 @@ func TestCuxdDeinitStopsPush(t *testing.T) {
 	callbackAddr := startBINRPCCallbackServer(t, interfaceID, recorder)
 	callbackURL := "xmlrpc_bin://" + callbackAddr
 
-	client, err := binrpc.NewClient(binrpc.Config{Addr: cuxd.addr, Interface: interfaceID})
+	client, err := binrpc.NewClient(cuxd.addr, binrpc.WithInterface(interfaceID))
 	if err != nil {
 		t.Fatalf("binrpc.NewClient: %v", err)
 	}
 	ctx := context.Background()
-	if _, err := client.Call(ctx, "init", []xmlrpc.Value{
-		xmlrpc.StringValue(callbackURL), xmlrpc.StringValue(interfaceID),
-	}); err != nil {
+	if _, err := client.Call(
+		ctx, "init",
+		value.String(callbackURL), value.String(interfaceID),
+	); err != nil {
 		t.Fatalf("init: %v", err)
 	}
 	channel, parameter := firstEventTarget(t, cuxd)
@@ -209,7 +213,7 @@ func TestCuxdDeinitStopsPush(t *testing.T) {
 	recorder.waitForEvent(t, parameter)
 
 	// Deregister with the URL alone — the shape the CCU honours.
-	if _, err := client.Call(ctx, "init", []xmlrpc.Value{xmlrpc.StringValue(callbackURL)}); err != nil {
+	if _, err := client.Call(ctx, "init", value.String(callbackURL)); err != nil {
 		t.Fatalf("deinit: %v", err)
 	}
 	drain(recorder)
@@ -241,21 +245,21 @@ func drain(r *pushRecorder) {
 // devices defaultMockDevices happens to list.
 func firstEventTarget(t *testing.T, cuxd *mockCUxD) (channel, parameter string) {
 	t.Helper()
-	client, err := binrpc.NewClient(binrpc.Config{Addr: cuxd.addr, Interface: "probe"})
+	client, err := binrpc.NewClient(cuxd.addr, binrpc.WithInterface("probe"))
 	if err != nil {
 		t.Fatalf("binrpc.NewClient: %v", err)
 	}
 	ctx := context.Background()
-	res, err := client.Call(ctx, "listDevices", nil)
+	res, err := client.Call(ctx, "listDevices")
 	if err != nil {
 		t.Fatalf("listDevices: %v", err)
 	}
-	arr, err := xmlrpc.AsArray(res)
+	arr, err := value.AsArray(res)
 	if err != nil {
 		t.Fatalf("listDevices result: %v", err)
 	}
 	for _, e := range arr {
-		st, err := xmlrpc.AsStruct(e)
+		st, err := value.AsStruct(e)
 		if err != nil {
 			continue
 		}
@@ -263,9 +267,9 @@ func firstEventTarget(t *testing.T, cuxd *mockCUxD) (channel, parameter string) 
 		for _, m := range st.Members {
 			switch m.Name {
 			case "ADDRESS":
-				addr, _ = xmlrpc.AsString(m.Value)
+				addr, _ = value.AsString(m.Value)
 			case "TYPE":
-				typ, _ = xmlrpc.AsString(m.Value)
+				typ, _ = value.AsString(m.Value)
 			}
 		}
 		// Only channels carry a VALUES paramset, and MAINTENANCE holds
@@ -274,11 +278,11 @@ func firstEventTarget(t *testing.T, cuxd *mockCUxD) (channel, parameter string) 
 			continue
 		}
 		desc, err := client.Call(ctx, "getParamsetDescription",
-			[]xmlrpc.Value{xmlrpc.StringValue(addr), xmlrpc.StringValue("VALUES")})
+			[]value.Value{value.String(addr), value.String("VALUES")}...)
 		if err != nil {
 			continue
 		}
-		params, err := xmlrpc.AsStruct(desc)
+		params, err := value.AsStruct(desc)
 		if err != nil || len(params.Members) == 0 {
 			continue
 		}

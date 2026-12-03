@@ -46,7 +46,7 @@ and they fail in opposite directions:
   diff and the read-back comparison stable
   (`internal/parameter/coerce.go`, `coerceEnum`).
 - FLOAT values go out as an explicit XML-RPC `<double>`
-  (`internal/client/transport/xmlrpc/value.go`); requests are encoded
+  (`sukramj.dev/go-hmrpc/value`); requests are encoded
   ISO-8859-1 end to end (`message.go`), matching what the CCU stores.
 - `SPECIAL` values pass validation although they lie outside
   `MIN`..`MAX` (`internal/parameter/validate.go`) — clamping them would

@@ -25,10 +25,11 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/xmlrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/internal/model/custom/cdpkind"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -273,7 +274,7 @@ func (h *spaHarness) readWireValue(channelAddress string, parameter hmenum.Param
 	defer cancel()
 	addr, _ := goToXMLRPCValue(channelAddress)
 	param, _ := goToXMLRPCValue(string(parameter))
-	v, err := h.xmlClient.Call(ctx, "getValue", []xmlrpc.Value{addr, param})
+	v, err := h.xmlClient.Call(ctx, "getValue", addr, param)
 	if err != nil {
 		h.t.Fatalf("godevccu getValue %s/%s: %v", channelAddress, parameter, err)
 	}

@@ -19,7 +19,8 @@ import (
 
 	"sukramj.dev/godevccu/pkg/litefake"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/occulited"
+	"sukramj.dev/go-hmrpc/occulited"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )

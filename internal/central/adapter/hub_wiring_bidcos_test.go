@@ -14,10 +14,11 @@ import (
 	"errors"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/central/events"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 

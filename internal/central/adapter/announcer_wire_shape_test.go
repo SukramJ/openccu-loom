@@ -31,8 +31,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/binrpc"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/binrpc"
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 const (
@@ -162,7 +164,7 @@ func (f *fakeBINRPCCUxD) handle(conn net.Conn) {
 	}
 	rec := recordedCall{method: req.Method}
 	for _, p := range req.Params {
-		s, _ := xmlrpc.AsString(p)
+		s, _ := value.AsString(p)
 		rec.params = append(rec.params, s)
 	}
 	f.mu.Lock()
@@ -173,7 +175,7 @@ func (f *fakeBINRPCCUxD) handle(conn net.Conn) {
 	_ = binrpc.WriteResponse(writerFunc(func(p []byte) (int, error) {
 		buf = append(buf, p...)
 		return len(p), nil
-	}), xmlrpc.StringValue(""))
+	}), value.String(""))
 	_, _ = conn.Write(buf)
 }
 
@@ -231,7 +233,7 @@ func TestXMLRPCAnnouncerDeinitSendsURLOnly(t *testing.T) {
 	t.Parallel()
 
 	ccu := newFakeXMLRPCCCU(t)
-	client, err := xmlrpc.NewClient(xmlrpc.Config{URL: ccu.srv.URL, Interface: "BidCos-RF"})
+	client, err := xmlrpc.NewClient(ccu.srv.URL, xmlrpc.WithInterface("BidCos-RF"))
 	if err != nil {
 		t.Fatalf("xmlrpc.NewClient: %v", err)
 	}
@@ -252,7 +254,7 @@ func TestBINRPCAnnouncerDeinitSendsURLOnly(t *testing.T) {
 	t.Parallel()
 
 	cuxd := newFakeBINRPCCUxD(t)
-	client, err := binrpc.NewClient(binrpc.Config{Addr: cuxd.addr, Interface: "CUxD"})
+	client, err := binrpc.NewClient(cuxd.addr, binrpc.WithInterface("CUxD"))
 	if err != nil {
 		t.Fatalf("binrpc.NewClient: %v", err)
 	}

@@ -14,10 +14,11 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
 	hubmodel "github.com/SukramJ/openccu-loom/internal/model/hub"
 )
 

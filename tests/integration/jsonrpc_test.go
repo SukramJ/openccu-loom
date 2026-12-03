@@ -11,7 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
 
@@ -19,11 +20,10 @@ import (
 // the given credentials. Auth fields may be empty for unauthenticated access.
 func newJSONRPCClient(t *testing.T, endpoint, username, password string) *jsonrpc.Client {
 	t.Helper()
-	c, err := jsonrpc.New(jsonrpc.Config{
-		Endpoint: endpoint,
-		Username: username,
-		Password: password,
-	})
+	c, err := jsonrpc.NewClient(
+		endpoint,
+		jsonrpc.WithCredentials(username, password),
+	)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}
@@ -175,10 +175,10 @@ func TestOpenCCUSysVarRoundTrip(t *testing.T) {
 //
 // Note: godevccu's session error is returned as a JSON-RPC error payload
 // (not an HTTP 401), so it arrives via the wireError path in callOnce rather
-// than the HTTP-status path. openccu-loom wraps it as *hmerr.JSONRPCError.
+// than the HTTP-status path. openccu-loom wraps it as *jsonrpc.Error.
 // The session error code from godevccu is -32002 (ErrSessionExpired), which
 // is not explicitly mapped to ErrAuthFailure in the current client — the call
-// will surface as a *hmerr.JSONRPCError rather than ErrAuthFailure directly.
+// will surface as a *jsonrpc.Error rather than ErrAuthFailure directly.
 //
 // TODO(client): map godevccu's -32001 (ErrAuthRequired) and -32002
 // (ErrSessionExpired) codes to ErrAuthFailure in jsonrpc.Client.callOnce so
@@ -205,13 +205,13 @@ func TestOpenCCUAuthFailureMapsToErrAuthFailure(t *testing.T) {
 	}
 
 	// The server returns a JSON-RPC session error; the client wraps it in
-	// hmerr.Context but the inner type is *hmerr.JSONRPCError (code -32000).
-	var jrpcErr *hmerr.JSONRPCError
+	// hmerr.Context but the inner type is *jsonrpc.Error (code -32000).
+	var jrpcErr *jsonrpc.Error
 	if !errors.As(err, &jrpcErr) {
 		// Also accept ErrAuthFailure directly in case a future client
 		// version maps the session code explicitly.
 		if !errors.Is(err, hmerr.ErrAuthFailure) {
-			t.Fatalf("expected *hmerr.JSONRPCError or ErrAuthFailure, got %T: %v", err, err)
+			t.Fatalf("expected *jsonrpc.Error or ErrAuthFailure, got %T: %v", err, err)
 		}
 		t.Logf("got ErrAuthFailure (direct mapping): %v", err)
 		return

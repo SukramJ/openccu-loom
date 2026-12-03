@@ -15,8 +15,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 )
 
@@ -183,7 +184,7 @@ func (m *sysvarMockServer) detailPayload() []map[string]any {
 
 func newWriterAgainst(t *testing.T, srvURL string) *hubJSONRPCWriter {
 	t.Helper()
-	jc, err := jsonrpc.New(jsonrpc.Config{Endpoint: srvURL})
+	jc, err := jsonrpc.NewClient(srvURL)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}
@@ -735,7 +736,7 @@ func TestLoadSysvarsParsesLabelsAndFlags(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	jc, err := jsonrpc.New(jsonrpc.Config{Endpoint: srv.URL})
+	jc, err := jsonrpc.NewClient(srv.URL)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}
@@ -776,7 +777,7 @@ func TestLoadSysvarsParsesFlagsFalseAndNoLabels(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	jc, err := jsonrpc.New(jsonrpc.Config{Endpoint: srv.URL})
+	jc, err := jsonrpc.NewClient(srv.URL)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}
@@ -817,7 +818,7 @@ func TestLoadSysvarsAlarmTypeParsesLabels(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	jc, err := jsonrpc.New(jsonrpc.Config{Endpoint: srv.URL})
+	jc, err := jsonrpc.NewClient(srv.URL)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}
@@ -843,7 +844,7 @@ func TestLoadSysvarsAlarmTypeParsesLabels(t *testing.T) {
 func TestLoadSysvarsPropagatesCCUError(t *testing.T) {
 	url := newErrorJSONRPCServer(t, "backend temporarily unavailable")
 
-	jc, err := jsonrpc.New(jsonrpc.Config{Endpoint: url})
+	jc, err := jsonrpc.NewClient(url)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}

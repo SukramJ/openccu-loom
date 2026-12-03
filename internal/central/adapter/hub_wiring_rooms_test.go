@@ -12,7 +12,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
+	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // ---------------------------------------------------------------------------
@@ -53,7 +53,7 @@ func newJSONRPCFake(t *testing.T, routes map[string]func(params map[string]any) 
 // newJSONRPCClient creates a jsonrpc.Client pointed at the given URL.
 func newJSONRPCClient(t *testing.T, url string) *jsonrpc.Client {
 	t.Helper()
-	jc, err := jsonrpc.New(jsonrpc.Config{Endpoint: url})
+	jc, err := jsonrpc.NewClient(url)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}

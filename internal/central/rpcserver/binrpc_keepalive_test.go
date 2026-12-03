@@ -9,8 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/binrpc"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/binrpc"
 )
 
 // TestBINRPCServerServesEveryRequestOnOneConnection pins that a peer which
@@ -41,9 +42,9 @@ func TestBINRPCServerServesEveryRequestOnOneConnection(t *testing.T) {
 	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 
 	for i, param := range []string{"STATE", "LEVEL", "PRESS_SHORT"} {
-		if err := binrpc.WriteRequest(conn, "event", []xmlrpc.Value{
-			xmlrpc.StringValue(ifaceID), xmlrpc.StringValue("CUX2801001:1"),
-			xmlrpc.StringValue(param), xmlrpc.StringValue("1"),
+		if err := binrpc.WriteRequest(conn, "event", []value.Value{
+			value.String(ifaceID), value.String("CUX2801001:1"),
+			value.String(param), value.String("1"),
 		}); err != nil {
 			t.Fatalf("request %d: write: %v", i, err)
 		}

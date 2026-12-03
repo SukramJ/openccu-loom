@@ -11,14 +11,23 @@ import (
 	"sync"
 )
 
-// modulePathPrefix is the import prefix every daemon package shares. A
-// call site outside it belongs to a dependency, which has no subsystem
-// path an operator could address.
+// modulePathPrefix is the import prefix every daemon package shares.
 const modulePathPrefix = "github.com/SukramJ/openccu-loom/"
 
-// subsystemRoot prefixes every derived path, matching the namespace the
-// diagnostics endpoint documents (`openccu-loom.client.transport.xmlrpc`).
+// subsystemRoot prefixes every path derived from a daemon package, matching
+// the namespace the diagnostics endpoint documents (`openccu-loom.central`).
 const subsystemRoot = "openccu-loom"
+
+// hmrpcModulePath is the go-hmrpc module, which carries the daemon's
+// Homematic transports and callback servers. Its records are addressed
+// under their own root, [hmrpcSubsystemRoot], named after the module, so a
+// path never claims a package the daemon does not have. A call site in any
+// other dependency has no subsystem path an operator could address.
+const hmrpcModulePath = "sukramj.dev/go-hmrpc"
+
+// hmrpcSubsystemRoot prefixes every path derived from a go-hmrpc package
+// (`go-hmrpc.jsonrpc`).
+const hmrpcSubsystemRoot = "go-hmrpc"
 
 // levelFilterHandler applies the per-subsystem level to each record.
 //
@@ -140,18 +149,33 @@ func subsystemPathForPC(pc uintptr) string {
 }
 
 // subsystemPathForFunc maps a fully qualified function name to its
-// subsystem path: the package's position in the repository tree, with the
+// subsystem path: the package's position in its module's tree, with the
 // `internal/` and `pkg/` layering prefixes dropped because they say
 // nothing about which subsystem a record came from.
 //
-//	internal/client/transport/xmlrpc → openccu-loom.client.transport.xmlrpc
-//	pkg/hmlog                        → openccu-loom.hmlog
-//	cmd/openccu-loom                 → openccu-loom.cmd.openccu-loom
+//	internal/central/rpcserver → openccu-loom.central.rpcserver
+//	pkg/hmlog                  → openccu-loom.hmlog
+//	cmd/openccu-loom           → openccu-loom.cmd.openccu-loom
+//	go-hmrpc's jsonrpc         → go-hmrpc.jsonrpc
+//	go-hmrpc's root package    → go-hmrpc
 func subsystemPathForFunc(fn string) string {
-	rest, ok := strings.CutPrefix(fn, modulePathPrefix)
-	if !ok {
-		return ""
+	if rest, ok := strings.CutPrefix(fn, modulePathPrefix); ok {
+		return packageSubsystemPath(subsystemRoot, rest)
 	}
+	if rest, ok := strings.CutPrefix(fn, hmrpcModulePath); ok {
+		if strings.HasPrefix(rest, ".") {
+			return hmrpcSubsystemRoot
+		}
+		if rest, ok := strings.CutPrefix(rest, "/"); ok {
+			return packageSubsystemPath(hmrpcSubsystemRoot, rest)
+		}
+	}
+	return ""
+}
+
+// packageSubsystemPath derives the path of a function named relative to its
+// module root ("internal/central.(*Unit).Start"), under root.
+func packageSubsystemPath(root, rest string) string {
 	// The package name is the segment up to the first dot after the last
 	// slash; everything past that dot is the receiver and function name.
 	dir := ""
@@ -175,7 +199,7 @@ func subsystemPathForFunc(fn string) string {
 		}
 	}
 	if pkgPath == "" {
-		return subsystemRoot
+		return root
 	}
-	return subsystemRoot + "." + strings.ReplaceAll(pkgPath, "/", ".")
+	return root + "." + strings.ReplaceAll(pkgPath, "/", ".")
 }

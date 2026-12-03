@@ -14,8 +14,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
@@ -115,7 +116,7 @@ func newProgramSummaryServerWith(t *testing.T, regaOut string, programs []map[st
 
 func newProgramSummaryRunner(t *testing.T, srv *httptest.Server) (*jsonrpc.Client, *rega.Runner) {
 	t.Helper()
-	jc, err := jsonrpc.New(jsonrpc.Config{Endpoint: srv.URL})
+	jc, err := jsonrpc.NewClient(srv.URL)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}

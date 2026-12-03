@@ -7,7 +7,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
@@ -55,7 +56,7 @@ func TestBreakerNoteLiteralDrivesTheCircuitScore(t *testing.T) {
 		To:          hmenum.ClientStateConnected,
 	})
 	h := NewCallbackHandlers(c, nil)
-	if err := h.Event(context.Background(), wireID, "0001ABCD:1", "STATE", xmlrpc.BoolValue(true)); err != nil {
+	if err := h.Event(context.Background(), wireID, "0001ABCD:1", "STATE", value.Bool(true)); err != nil {
 		t.Fatalf("Event: %v", err)
 	}
 

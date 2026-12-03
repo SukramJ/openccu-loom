@@ -24,9 +24,10 @@ import (
 
 	"sukramj.dev/godevccu/pkg/godevccu"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -63,10 +64,10 @@ func startRealisticCCU(t *testing.T) *godevccu.VirtualCCU {
 func loggedInClient(t *testing.T, v *godevccu.VirtualCCU) *jsonrpc.Client {
 	t.Helper()
 
-	c, err := jsonrpc.New(jsonrpc.Config{
-		Endpoint: "http://" + v.JSONRPCAddr().String() + "/api/homematic.cgi",
-		Username: "Admin",
-	})
+	c, err := jsonrpc.NewClient(
+		"http://"+v.JSONRPCAddr().String()+"/api/homematic.cgi",
+		jsonrpc.WithCredentials("Admin", ""),
+	)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}

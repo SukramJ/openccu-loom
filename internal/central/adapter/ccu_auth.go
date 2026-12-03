@@ -10,8 +10,9 @@ import (
 	"log/slog"
 	"time"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
 	"github.com/SukramJ/openccu-loom/internal/config"
 )
 
@@ -76,14 +77,13 @@ func (d *CCUAuthDomain) ValidateCredentials(ctx context.Context, centralName, us
 	}
 	// A fresh client per validation: its own session, its own login
 	// back-off counter; never the shared service client.
-	jc, err := jsonrpc.New(jsonrpc.Config{
-		Endpoint:   jsonrpcEndpoint(cc),
-		Username:   username,
-		Password:   password,
-		Host:       cc.Host,
-		HTTPClient: jsonrpcHTTPClient(cc),
-		Logger:     d.logger.With(slog.String("transport", "jsonrpc"), slog.String("purpose", "ccu-auth")),
-	})
+	jc, err := jsonrpc.NewClient(
+		jsonrpcEndpoint(cc),
+		jsonrpc.WithCredentials(username, password),
+		jsonrpc.WithHost(cc.Host),
+		jsonrpc.WithHTTPClient(jsonrpcHTTPClient(cc)),
+		jsonrpc.WithLogger(d.logger.With(slog.String("transport", "jsonrpc"), slog.String("purpose", "ccu-auth"))),
+	)
 	if err != nil {
 		return fmt.Errorf("ccu-auth: client: %w", err)
 	}

@@ -9,8 +9,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/internal/central/registry"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
@@ -64,7 +65,7 @@ func TestEventForwardsToBus(t *testing.T) {
 	defer unsub()
 
 	h := NewCallbackHandlers(c, nil)
-	if err := h.Event(context.Background(), "HmIP-RF", "0001ABCD:1", "STATE", xmlrpc.BoolValue(true)); err != nil {
+	if err := h.Event(context.Background(), "HmIP-RF", "0001ABCD:1", "STATE", value.Bool(true)); err != nil {
 		t.Fatalf("Event: %v", err)
 	}
 
@@ -106,7 +107,7 @@ func TestEventForwardsToBusNoDoubleFireOnSameValue(t *testing.T) {
 	// Deliver the same value twice.
 	for range 2 {
 		if err := h.Event(context.Background(), "HmIP-RF", "0001ABCD:1",
-			string(hmenum.ParameterLevel), xmlrpc.DoubleValue(0.5)); err != nil {
+			string(hmenum.ParameterLevel), value.Double(0.5)); err != nil {
 			t.Fatalf("Event: %v", err)
 		}
 	}
@@ -177,7 +178,7 @@ func TestCallbackHandlersNewDevicesEmptyDescs(t *testing.T) {
 		t.Fatalf("central.New: %v", err)
 	}
 	h := NewCallbackHandlers(c, nil)
-	if err := h.NewDevices(context.Background(), "HmIP-RF", xmlrpc.ArrayValue{}); err != nil {
+	if err := h.NewDevices(context.Background(), "HmIP-RF", value.Array{}); err != nil {
 		t.Fatalf("NewDevices empty descs: %v", err)
 	}
 }
@@ -352,9 +353,7 @@ func TestCallbackHandlersErrorPublishesSystemStatus(t *testing.T) {
 	defer unsub()
 
 	h := NewCallbackHandlers(c, nil)
-	if err := h.Error(context.Background(), "HmIP-RF", 42, "link error"); err != nil {
-		t.Fatalf("Error: %v", err)
-	}
+	h.Error(context.Background(), "HmIP-RF", 42, "link error")
 
 	if fired != 1 {
 		t.Fatalf("expected 1 SystemStatusChangedEvent, got %d", fired)
@@ -384,9 +383,7 @@ func TestCallbackHandlersErrorBoundsUntrustedStrings(t *testing.T) {
 
 	huge := strings.Repeat("A", 100_000)
 	h := NewCallbackHandlers(c, nil)
-	if err := h.Error(context.Background(), huge, 7, huge); err != nil {
-		t.Fatalf("Error: %v", err)
-	}
+	h.Error(context.Background(), huge, 7, huge)
 
 	if len(got.Reason) > 1024 {
 		t.Fatalf("event reason len = %d, want bounded", len(got.Reason))
@@ -401,9 +398,7 @@ func TestCallbackHandlersErrorBoundsUntrustedStrings(t *testing.T) {
 func TestCallbackHandlersErrorNilCentralNoOp(t *testing.T) {
 	t.Parallel()
 	h := NewCallbackHandlers(nil, nil)
-	if err := h.Error(context.Background(), "HmIP-RF", 1, "boom"); err != nil {
-		t.Fatalf("Error with nil central must not error: %v", err)
-	}
+	h.Error(context.Background(), "HmIP-RF", 1, "boom")
 }
 
 // TestCallbackHandlersErrorNilBusNoOp verifies Error does not panic
@@ -417,9 +412,7 @@ func TestCallbackHandlersErrorNilBusNoOp(t *testing.T) {
 	// Overwrite the bus with nil.
 	c.EventBus = nil
 	h := NewCallbackHandlers(c, nil)
-	if err := h.Error(context.Background(), "HmIP-RF", 5, "no bus"); err != nil {
-		t.Fatalf("Error with nil bus must not error: %v", err)
-	}
+	h.Error(context.Background(), "HmIP-RF", 5, "no bus")
 }
 
 // TestCallbackHandlersEventUnknownDevice verifies that an event for a
@@ -431,7 +424,7 @@ func TestCallbackHandlersEventUnknownDevice(t *testing.T) {
 		t.Fatalf("central.New: %v", err)
 	}
 	h := NewCallbackHandlers(c, nil)
-	if err := h.Event(context.Background(), "HmIP-RF", "UNKNOWN:1", "STATE", xmlrpc.BoolValue(true)); err != nil {
+	if err := h.Event(context.Background(), "HmIP-RF", "UNKNOWN:1", "STATE", value.Bool(true)); err != nil {
 		t.Fatalf("Event for unknown device must not error: %v", err)
 	}
 }
@@ -444,7 +437,7 @@ func TestCallbackHandlersEventUnknownChannel(t *testing.T) {
 	c := registryOf(t, dev)
 	h := NewCallbackHandlers(c, nil)
 	// No channel added — address 0001ABCD:99 does not exist.
-	if err := h.Event(context.Background(), "HmIP-RF", "0001ABCD:99", "STATE", xmlrpc.BoolValue(true)); err != nil {
+	if err := h.Event(context.Background(), "HmIP-RF", "0001ABCD:99", "STATE", value.Bool(true)); err != nil {
 		t.Fatalf("Event for unknown channel must not error: %v", err)
 	}
 }

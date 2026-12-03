@@ -12,13 +12,14 @@ import (
 	"sync/atomic"
 	"time"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 	clientpkg "github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/client/reliability"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	modevent "github.com/SukramJ/openccu-loom/internal/model/event"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -248,7 +249,7 @@ func (h *CallbackHandlers) goBackground(fn func()) bool {
 // source-IP allow-list is off by default, so without this gate any LAN peer
 // could grow those maps until the daemon is out of memory.
 func (h *CallbackHandlers) noteCallbackAndRoutePong(
-	ctx context.Context, interfaceID, channelAddress, parameter string, value xmlrpc.Value,
+	ctx context.Context, interfaceID, channelAddress, parameter string, v value.Value,
 ) bool {
 	registered := h.noteAlive(interfaceID)
 	if parameter != string(hmenum.ParameterPong) {
@@ -260,7 +261,7 @@ func (h *CallbackHandlers) noteCallbackAndRoutePong(
 		return true
 	}
 	if h.unit != nil && h.unit.Events != nil {
-		h.unit.Events.HandleRawEventNormalized(ctx, interfaceID, channelAddress, parameter, ParamValueFromWire(value))
+		h.unit.Events.HandleRawEventNormalized(ctx, interfaceID, channelAddress, parameter, ParamValueFromWire(v))
 	}
 	return true
 }
@@ -306,12 +307,12 @@ func (h *CallbackHandlers) noteAlive(interfaceID string) bool {
 // publishes [hmevent.DataPointValueChangedEvent] on the central bus
 // without that publish the EventBridge (REST/WS/MQTT) sees nothing
 // and downstream topics never appear at the broker.
-func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddress, parameter string, value xmlrpc.Value) error {
+func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddress, parameter string, v value.Value) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
 
 	// Stamp liveness and route PONG before the device-existence guard below.
 	// Returns true when the event was a PONG (fully handled here).
-	if h.noteCallbackAndRoutePong(ctx, interfaceID, channelAddress, parameter, value) {
+	if h.noteCallbackAndRoutePong(ctx, interfaceID, channelAddress, parameter, v) {
 		return nil
 	}
 
@@ -325,7 +326,7 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 		return nil
 	}
 	if backends.IsCombinedParameter(parameter) {
-		h.dispatchCombined(interfaceID, channelAddress, parameter, value)
+		h.dispatchCombined(interfaceID, channelAddress, parameter, v)
 		// Combined-parameter values are decomposed and dispatched on
 		// the model side; the EventCoordinator sees nothing because
 		// the wire never carries the constituent parameters as their
@@ -350,7 +351,7 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 				slog.String("status_param", parameter),
 				slog.String("base_param", string(base)))
 			if su, ok := baseDP.(interface{ UpdateStatusFromWire(any) }); ok {
-				su.UpdateStatusFromWire(xmlRPCValueToGo(value))
+				su.UpdateStatusFromWire(xmlRPCValueToGo(v))
 			}
 		}
 	}
@@ -368,10 +369,10 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 		// broadcast, and no record on the channel's event group. Only a
 		// keypress ever arrived, because a PRESS_* parameter is writable and
 		// therefore does have a data point.
-		h.forwardDataPointLessEvent(ctx, interfaceID, channelAddress, parameter, value)
+		h.forwardDataPointLessEvent(ctx, interfaceID, channelAddress, parameter, v)
 		return nil
 	}
-	goValue := xmlRPCValueToGo(value)
+	goValue := xmlRPCValueToGo(v)
 	// CCU quirk: for a numeric (INTEGER/FLOAT) descriptor the CCU
 	// sometimes ships an empty string instead of the numeric default.
 	// That's an "absent value" sentinel, not a coerce failure — skip
@@ -446,7 +447,7 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 	// and no broker topic is ever published; PONG events would also never
 	// reach the ping-pong tracker.
 	if h.unit.Events != nil {
-		h.unit.Events.HandleRawEventNormalized(ctx, interfaceID, channelAddress, parameter, ParamValueFromWire(value))
+		h.unit.Events.HandleRawEventNormalized(ctx, interfaceID, channelAddress, parameter, ParamValueFromWire(v))
 	}
 	return nil
 }
@@ -456,8 +457,8 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 // individual data points. Unparseable payloads are silently dropped
 // at DEBUG level — the model layer never observes a partial/garbled
 // combined update.
-func (h *CallbackHandlers) dispatchCombined(interfaceID, channelAddress, parameter string, value xmlrpc.Value) {
-	raw, err := xmlrpc.AsString(value)
+func (h *CallbackHandlers) dispatchCombined(interfaceID, channelAddress, parameter string, v value.Value) {
+	raw, err := value.AsString(v)
 	if err != nil || raw == "" {
 		h.logger.Debug("callback.event.combined.non_string",
 			slog.String("interface", interfaceID),
@@ -574,7 +575,7 @@ func (h *CallbackHandlers) scheduleSelfReload(d *device.Device, channelAddress, 
 // resolve the device in the model when the event fires. It dedups against
 // the device registry on the same grounds, so the re-announcement passes
 // through it without emitting an event per device.
-func (h *CallbackHandlers) NewDevices(_ context.Context, interfaceID string, descs xmlrpc.ArrayValue) error {
+func (h *CallbackHandlers) NewDevices(_ context.Context, interfaceID string, descs []value.Value) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
 	h.logger.Info("callback.new_devices",
 		slog.String("interface", interfaceID),
@@ -970,11 +971,11 @@ var _ coordinators.DeviceDescriptionFetcher = (*callbackDescFetcher)(nil)
 // Returning an empty array means "you (CCU) are authoritative" which
 // is exactly what we want — the CCU will then announce everything via
 // NewDevices on the next reconnect.
-func (h *CallbackHandlers) ListDevices(_ context.Context, interfaceID string) (xmlrpc.ArrayValue, error) {
+func (h *CallbackHandlers) ListDevices(_ context.Context, interfaceID string) ([]value.Value, error) {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
 	h.logger.Debug("callback.list_devices",
 		slog.String("interface", interfaceID))
-	return xmlrpc.ArrayValue{}, nil
+	return value.Array{}, nil
 }
 
 // Error logs the CCU-reported wire failure, forwards it to the central event
@@ -983,7 +984,7 @@ func (h *CallbackHandlers) ListDevices(_ context.Context, interfaceID string) (x
 //
 // Always returns nil — the CCU does not interpret a non-nil response and a
 // failed local handler must not break the callback channel.
-func (h *CallbackHandlers) Error(ctx context.Context, interfaceID string, errorCode int, msg string) error {
+func (h *CallbackHandlers) Error(ctx context.Context, interfaceID string, errorCode int, msg string) {
 	interfaceID = truncateWireID(h.canonicalInterfaceID(interfaceID))
 	// Both strings arrive from the callback listener, which takes no
 	// authentication and whose source-IP allow-list is off by default. Bound
@@ -995,7 +996,7 @@ func (h *CallbackHandlers) Error(ctx context.Context, interfaceID string, errorC
 		slog.Int("error_code", errorCode),
 		slog.String("msg", msg))
 	if h.unit == nil {
-		return nil
+		return
 	}
 	centralName := h.unit.Name()
 	bus := h.unit.EventBus
@@ -1019,7 +1020,6 @@ func (h *CallbackHandlers) Error(ctx context.Context, interfaceID string, errorC
 			Message:     fmt.Sprintf("callback error (code %d): %s", errorCode, msg),
 		})
 	}
-	return nil
 }
 
 // Compile-time interface check.
@@ -1040,7 +1040,7 @@ var _ rpcserver.Handlers = (*CallbackHandlers)(nil)
 func (h *CallbackHandlers) forwardDataPointLessEvent(
 	ctx context.Context,
 	interfaceID, channelAddress, parameter string,
-	value xmlrpc.Value,
+	v value.Value,
 ) {
 	if h.unit == nil || h.unit.Events == nil {
 		return
@@ -1053,6 +1053,6 @@ func (h *CallbackHandlers) forwardDataPointLessEvent(
 	h.unit.Events.PublishDeviceTriggerEvent(
 		ctx,
 		interfaceID, deviceAddress, channelNo,
-		hmenum.DeviceTriggerEventType(kind), parameter, ParamValueFromWire(value),
+		hmenum.DeviceTriggerEventType(kind), parameter, ParamValueFromWire(v),
 	)
 }

@@ -9,8 +9,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
@@ -52,14 +53,14 @@ func TestNewDevicesBuildsTheFleetBeforeTheInventoryIsBaselined(t *testing.T) {
 	c.Devices.StoreDelayedDeviceDescriptions(context.Background(), wire,
 		[]hmproto.DeviceDescription{{Address: "HELD0001", Type: "HmIP-PS"}})
 
-	fleet := xmlrpc.ArrayValue{
-		xmlrpc.StructValue{Members: []xmlrpc.Member{
-			{Name: "ADDRESS", Value: xmlrpc.StringValue("FLEET001")},
-			{Name: "TYPE", Value: xmlrpc.StringValue("HmIP-STH")},
+	fleet := value.Array{
+		value.Struct{Members: []value.Member{
+			{Name: "ADDRESS", Value: value.String("FLEET001")},
+			{Name: "TYPE", Value: value.String("HmIP-STH")},
 		}},
-		xmlrpc.StructValue{Members: []xmlrpc.Member{
-			{Name: "ADDRESS", Value: xmlrpc.StringValue("HELD0001")},
-			{Name: "TYPE", Value: xmlrpc.StringValue("HmIP-PS")},
+		value.Struct{Members: []value.Member{
+			{Name: "ADDRESS", Value: value.String("HELD0001")},
+			{Name: "TYPE", Value: value.String("HmIP-PS")},
 		}},
 	}
 	if err := h.NewDevices(context.Background(), "HmIP-RF", fleet); err != nil {
@@ -99,12 +100,12 @@ func TestNewDevicesBuildsTheFleetBeforeTheInventoryIsBaselined(t *testing.T) {
 	}
 }
 
-func newDeviceDescs() xmlrpc.ArrayValue {
-	return xmlrpc.ArrayValue{
-		xmlrpc.StructValue{
-			Members: []xmlrpc.Member{
-				{Name: "ADDRESS", Value: xmlrpc.StringValue("DELAY001")},
-				{Name: "TYPE", Value: xmlrpc.StringValue("HmIP-STH")},
+func newDeviceDescs() value.Array {
+	return value.Array{
+		value.Struct{
+			Members: []value.Member{
+				{Name: "ADDRESS", Value: value.String("DELAY001")},
+				{Name: "TYPE", Value: value.String("HmIP-STH")},
 			},
 		},
 	}

@@ -13,8 +13,9 @@ import (
 	"strings"
 	"sync"
 
+	"sukramj.dev/go-hmrpc/occulited"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/occulited"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/deployment"
 	"github.com/SukramJ/openccu-loom/internal/health"

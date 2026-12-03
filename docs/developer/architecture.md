@@ -26,7 +26,7 @@ flowchart TB
         store[store · SQLite]
         health[health]
     end
-    subgraph South["South-bound transports (internal/client/transport)"]
+    subgraph South["South-bound transports (go-hmrpc)"]
         xmlrpc[xmlrpc]
         binrpc[binrpc]
         jsonrpc[jsonrpc]

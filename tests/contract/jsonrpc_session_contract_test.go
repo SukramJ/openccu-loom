@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
+	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // The CCU's session pool is a small, shared, daemon-external resource: it is
@@ -99,11 +99,10 @@ func (s *ccuSessionStub) openSessions() int {
 // contract test.
 func TestJSONRPCClientHoldsExactlyOneCCUSession(t *testing.T) {
 	stub := &ccuSessionStub{}
-	c, err := jsonrpc.New(jsonrpc.Config{
-		Endpoint: stub.server(t).URL,
-		Username: "Admin",
-		Password: "secret",
-	})
+	c, err := jsonrpc.NewClient(
+		stub.server(t).URL,
+		jsonrpc.WithCredentials("Admin", "secret"),
+	)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}
@@ -147,11 +146,10 @@ func TestJSONRPCClientHoldsExactlyOneCCUSession(t *testing.T) {
 // down hands its slot back. The central's teardown path relies on this.
 func TestJSONRPCClientReleasesSessionOnLogout(t *testing.T) {
 	stub := &ccuSessionStub{}
-	c, err := jsonrpc.New(jsonrpc.Config{
-		Endpoint: stub.server(t).URL,
-		Username: "Admin",
-		Password: "secret",
-	})
+	c, err := jsonrpc.NewClient(
+		stub.server(t).URL,
+		jsonrpc.WithCredentials("Admin", "secret"),
+	)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}

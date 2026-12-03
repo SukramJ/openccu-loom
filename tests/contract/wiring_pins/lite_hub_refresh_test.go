@@ -10,11 +10,14 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"sukramj.dev/godevccu/pkg/litefake"
 
+	"sukramj.dev/go-hmrpc/occulited"
+	"sukramj.dev/go-hmrpc/xmlrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/occulited"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
@@ -98,24 +101,24 @@ func TestLiteDutyCycleFromListBidcosInterfaces(t *testing.T) {
 	if err != nil {
 		t.Fatalf("occulited.New: %v", err)
 	}
-	xc, err := xmlrpc.NewClient(xmlrpc.Config{URL: oc.XMLRPCURL("BidCos-RF"), HTTPClient: oc.HTTPClient()})
+	xc, err := xmlrpc.NewClient(oc.XMLRPCURL("BidCos-RF"), xmlrpc.WithHTTPClient(oc.HTTPClient()))
 	if err != nil {
 		t.Fatalf("xmlrpc.NewClient: %v", err)
 	}
-	raw, err := xc.Call(context.Background(), "listBidcosInterfaces", nil)
+	raw, err := xc.Call(context.Background(), "listBidcosInterfaces")
 	if err != nil {
 		t.Fatalf("listBidcosInterfaces: %v", err)
 	}
-	gateways, ok := raw.(xmlrpc.ArrayValue)
+	gateways, ok := raw.(value.Array)
 	if !ok || len(gateways) == 0 {
 		t.Fatalf("listBidcosInterfaces answered %#v, want at least one gateway", raw)
 	}
 	var want int
 	found := false
-	if st, ok := gateways[0].(xmlrpc.StructValue); ok {
+	if st, ok := gateways[0].(value.Struct); ok {
 		for _, m := range st.Members {
 			if m.Name == "DUTY_CYCLE" {
-				if v, ok := m.Value.(xmlrpc.IntValue); ok {
+				if v, ok := m.Value.(value.Int); ok {
 					want, found = int(v), true
 				}
 			}

@@ -187,7 +187,7 @@
   }
 
   // Log-Level toggle form state
-  let newLevelPath = $state("openccu-loom.client.transport.xmlrpc");
+  let newLevelPath = $state("go-hmrpc.jsonrpc");
   let newLevel = $state<"debug" | "info" | "warn" | "error">("debug");
   let newLevelTTL = $state(300);
   let levelSaving = $state(false);

@@ -20,6 +20,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+	"sukramj.dev/go-hmrpc/xmlrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/central/registry"
@@ -27,7 +30,6 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/client/observer"
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/i18n"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
@@ -129,18 +131,17 @@ func WireHub( //nolint:funlen // composition/wiring: long sequential setup
 ) (*rega.Runner, HubData, func(), error) {
 	endpoint := jsonrpcEndpoint(cc)
 	hubComponent := "hub." + cc.Name
-	jc, err := jsonrpc.New(jsonrpc.Config{
-		Endpoint:   endpoint,
-		Username:   cc.Username,
-		Password:   cc.Password,
-		Host:       cc.Host,
-		HTTPClient: jsonrpcHTTPClient(cc),
-		Logger:     logger.With(slog.String("transport", "jsonrpc")),
-		Observer: observer.NewMulti(
+	jc, err := jsonrpc.NewClient(
+		endpoint,
+		jsonrpc.WithCredentials(cc.Username, cc.Password),
+		jsonrpc.WithHost(cc.Host),
+		jsonrpc.WithHTTPClient(jsonrpcHTTPClient(cc)),
+		jsonrpc.WithLogger(logger.With(slog.String("transport", "jsonrpc"))),
+		jsonrpc.WithObserver(observer.NewMulti(
 			observer.NewLogging(observer.WithLogger(logger), observer.WithSlowThreshold(2*time.Second)),
 			observer.NewHealth(unit.Health, observer.WithComponentName(hubComponent)),
-		),
-	})
+		)),
+	)
 	if err != nil {
 		return nil, HubData{}, nil, fmt.Errorf("jsonrpc.New: %w", err)
 	}
@@ -866,6 +867,28 @@ func jsonrpcHTTPClient(cc config.CentralConfig) *http.Client {
 		Timeout: 30 * time.Second,
 		Transport: &http.Transport{
 			TLSClientConfig: &tls.Config{
+				InsecureSkipVerify: true, //nolint:gosec // explicit opt-in via config; see #20
+			},
+		},
+	}
+}
+
+// xmlrpcHTTPClient picks the HTTP client of an interface process's XML-RPC
+// client. A south profile's own client wins; otherwise the operator's
+// opt-in to a self-signed CCU certificate needs a client that skips
+// verification. Nil keeps go-hmrpc's default client.
+func xmlrpcHTTPClient(profile *http.Client, insecureSkipVerify bool) *http.Client {
+	if profile != nil {
+		return profile
+	}
+	if !insecureSkipVerify {
+		return nil
+	}
+	return &http.Client{
+		Timeout: xmlrpc.DefaultTimeout,
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{
+				MinVersion:         tls.VersionTLS12,
 				InsecureSkipVerify: true, //nolint:gosec // explicit opt-in via config; see #20
 			},
 		},

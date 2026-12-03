@@ -11,7 +11,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
+	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // JSONRPCConnectivityProbe wraps `Interface.listInterfaces` and hands its
@@ -42,7 +42,7 @@ func TestJSONRPCConnectivityProbeMapsNames(t *testing.T) {
 		{"name":"HmIP-RF"},
 		{"name":"VirtualDevices"}
 	]}`)
-	jc, _ := jsonrpc.New(jsonrpc.Config{Endpoint: srv.URL})
+	jc, _ := jsonrpc.NewClient(srv.URL)
 	probe := NewJSONRPCConnectivityProbe(jc)
 
 	got, err := probe.Probe(context.Background())
@@ -67,7 +67,7 @@ func TestJSONRPCConnectivityProbeHonorsConnectedField(t *testing.T) {
 		{"name":"BidCos-RF","connected":true},
 		{"name":"HmIP-RF","connected":false}
 	]}`)
-	jc, _ := jsonrpc.New(jsonrpc.Config{Endpoint: srv.URL})
+	jc, _ := jsonrpc.NewClient(srv.URL)
 	probe := NewJSONRPCConnectivityProbe(jc)
 
 	got, err := probe.Probe(context.Background())
@@ -84,7 +84,7 @@ func TestJSONRPCConnectivityProbeSkipsAnonymousEntries(t *testing.T) {
 		{"name":"BidCos-RF"},
 		{"info":"missing name"}
 	]}`)
-	jc, _ := jsonrpc.New(jsonrpc.Config{Endpoint: srv.URL})
+	jc, _ := jsonrpc.NewClient(srv.URL)
 	probe := NewJSONRPCConnectivityProbe(jc)
 
 	got, err := probe.Probe(context.Background())

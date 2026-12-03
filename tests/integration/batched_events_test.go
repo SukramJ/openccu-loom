@@ -21,11 +21,12 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"sukramj.dev/godevccu/pkg/godevccu"
 
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 )
 
 // startBatchingCCU boots a simulator that delivers events the way a CCU
@@ -89,9 +90,10 @@ func TestBatchedEventsReachTheCallbackHandlers(t *testing.T) {
 
 	client := newXMLRPCClient(t, "http://"+v.XMLRPCAddr().String()+"/")
 	ctx := context.Background()
-	if _, err := client.Call(ctx, "init", []xmlrpc.Value{
-		xmlrpc.StringValue(callbackURL), xmlrpc.StringValue(interfaceID),
-	}); err != nil {
+	if _, err := client.Call(
+		ctx, "init",
+		value.String(callbackURL), value.String(interfaceID),
+	); err != nil {
 		t.Fatalf("init: %v", err)
 	}
 

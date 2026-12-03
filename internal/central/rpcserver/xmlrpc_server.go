@@ -16,7 +16,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/callback"
+	"sukramj.dev/go-hmrpc/xmlrpc"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
@@ -30,7 +32,7 @@ type XMLRPCServer struct {
 	logger *slog.Logger
 
 	mu       sync.RWMutex
-	routes   map[string]Handlers // central_name → handlers
+	routes   map[string]http.Handler // central_name → the central's XML-RPC callback server
 	listener net.Listener
 	srv      *http.Server
 	shutdown time.Duration
@@ -104,7 +106,7 @@ func NewXMLRPCServer(cfg XMLRPCConfig) (*XMLRPCServer, error) {
 	ln = limitListener(ln, cfg.MaxConnections)
 	s := &XMLRPCServer{
 		logger:   logger,
-		routes:   make(map[string]Handlers),
+		routes:   make(map[string]http.Handler),
 		listener: ln,
 		shutdown: cfg.ShutdownTimeout,
 		metrics:  cfg.Metrics,
@@ -143,8 +145,9 @@ func (s *XMLRPCServer) NoCentralAssigned() bool {
 // Register binds the given handlers under centralName. Overwrites a
 // previous registration for the same name.
 func (s *XMLRPCServer) Register(centralName string, h Handlers) {
+	srv := xmlrpc.NewServer(callback.NewMux(h), xmlrpc.WithLogger(s.logger))
 	s.mu.Lock()
-	s.routes[centralName] = h
+	s.routes[centralName] = srv
 	s.mu.Unlock()
 }
 
@@ -215,9 +218,9 @@ func (s *XMLRPCServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.RLock()
-	handlers := s.routes[centralName]
+	srv := s.routes[centralName]
 	s.mu.RUnlock()
-	if handlers == nil {
+	if srv == nil {
 		s.errorCount.Add(1)
 		s.logger.Warn("xmlrpc callback: no central registered for path, request dropped",
 			slog.String("central", centralName),
@@ -228,12 +231,8 @@ func (s *XMLRPCServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	finish := observeCallbackStart(s.metrics, centralName)
 
-	// Build a scoped xmlrpc.Handler that dispatches through handlers.
-	h := xmlrpc.NewHandler()
-	h.Logger = s.logger
-	bindXMLRPCMethods(h.Mux, handlers)
 	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
-	h.ServeHTTP(rec, r)
+	srv.ServeHTTP(rec, r)
 	finish(rec.status >= http.StatusBadRequest)
 }
 
@@ -332,180 +331,4 @@ func routeFromPath(p string) (string, bool) {
 		return "", false
 	}
 	return rest, true
-}
-
-// bindXMLRPCMethods wires the CCU callback methods into mux. Every method
-// extracts its positional arguments from the XML-RPC params array and
-// delegates to the central's [Handlers]; setReadyConfig is only acknowledged.
-func bindXMLRPCMethods(mux *xmlrpc.Mux, h Handlers) { //nolint:gocognit,funlen // wire/dispatch table over many attribute/opcode cases
-	mux.Handle("event", func(ctx context.Context, params []xmlrpc.Value) (xmlrpc.Value, error) {
-		if len(params) != 4 {
-			return nil, fmt.Errorf("event: want 4 params, got %d", len(params))
-		}
-		iface, err := xmlrpc.AsString(params[0])
-		if err != nil {
-			return nil, err
-		}
-		addr, err := xmlrpc.AsString(params[1])
-		if err != nil {
-			return nil, err
-		}
-		param, err := xmlrpc.AsString(params[2])
-		if err != nil {
-			return nil, err
-		}
-		if err := h.Event(ctx, iface, addr, param, params[3]); err != nil {
-			return nil, err
-		}
-		return xmlrpc.NilValue{}, nil
-	})
-
-	mux.Handle("newDevices", func(ctx context.Context, params []xmlrpc.Value) (xmlrpc.Value, error) {
-		if len(params) != 2 {
-			return nil, fmt.Errorf("newDevices: want 2 params, got %d", len(params))
-		}
-		iface, err := xmlrpc.AsString(params[0])
-		if err != nil {
-			return nil, err
-		}
-		descs, err := xmlrpc.AsArray(params[1])
-		if err != nil {
-			return nil, err
-		}
-		if err := h.NewDevices(ctx, iface, descs); err != nil {
-			return nil, err
-		}
-		return xmlrpc.NilValue{}, nil
-	})
-
-	mux.Handle("deleteDevices", func(ctx context.Context, params []xmlrpc.Value) (xmlrpc.Value, error) {
-		if len(params) != 2 {
-			return nil, fmt.Errorf("deleteDevices: want 2 params, got %d", len(params))
-		}
-		iface, err := xmlrpc.AsString(params[0])
-		if err != nil {
-			return nil, err
-		}
-		addrs, err := xmlrpc.AsStrings(params[1])
-		if err != nil {
-			return nil, err
-		}
-		if err := h.DeleteDevices(ctx, iface, addrs); err != nil {
-			return nil, err
-		}
-		return xmlrpc.NilValue{}, nil
-	})
-
-	mux.Handle("updateDevice", func(ctx context.Context, params []xmlrpc.Value) (xmlrpc.Value, error) {
-		if len(params) != 3 {
-			return nil, fmt.Errorf("updateDevice: want 3 params, got %d", len(params))
-		}
-		iface, _ := xmlrpc.AsString(params[0])
-		addr, _ := xmlrpc.AsString(params[1])
-		hint, err := xmlrpc.AsInt(params[2])
-		if err != nil {
-			return nil, err
-		}
-		if err := h.UpdateDevice(ctx, iface, addr, hint); err != nil {
-			return nil, err
-		}
-		return xmlrpc.NilValue{}, nil
-	})
-
-	// replaceDevice must stay registered, and must stay visible to
-	// system.listMethods: HSSManager::PlatformInit probes our callback with
-	// system.listMethods and scans the returned array for exactly this name
-	// (OpenCCU-Base src/libhsscomm/HSSManager.cpp:255-267). A fault, a
-	// non-array, or a missing entry all silently yield
-	// supportReplaceDevice=false, after which a replaced device reaches us as
-	// deleteDevices + newDevices instead of replaceDevice (:321-331).
-	mux.Handle("replaceDevice", func(ctx context.Context, params []xmlrpc.Value) (xmlrpc.Value, error) {
-		if len(params) != 3 {
-			return nil, fmt.Errorf("replaceDevice: want 3 params, got %d", len(params))
-		}
-		iface, _ := xmlrpc.AsString(params[0])
-		oldAddr, _ := xmlrpc.AsString(params[1])
-		newAddr, _ := xmlrpc.AsString(params[2])
-		if err := h.ReplaceDevice(ctx, iface, oldAddr, newAddr); err != nil {
-			return nil, err
-		}
-		return xmlrpc.NilValue{}, nil
-	})
-
-	mux.Handle("readdedDevice", func(ctx context.Context, params []xmlrpc.Value) (xmlrpc.Value, error) {
-		if len(params) != 2 {
-			return nil, fmt.Errorf("readdedDevice: want 2 params, got %d", len(params))
-		}
-		iface, _ := xmlrpc.AsString(params[0])
-		addrs, err := xmlrpc.AsStrings(params[1])
-		if err != nil {
-			return nil, err
-		}
-		if err := h.ReaddedDevice(ctx, iface, addrs); err != nil {
-			return nil, err
-		}
-		return xmlrpc.NilValue{}, nil
-	})
-
-	// firmwareUpdateStatusChanged is one of the callbacks the HmIP server
-	// sends to its registered clients. It must be registered: an unknown
-	// method answers a fault, and the server counts every fault toward
-	// evicting the callback client.
-	mux.Handle("firmwareUpdateStatusChanged", func(ctx context.Context, params []xmlrpc.Value) (xmlrpc.Value, error) {
-		if len(params) != 3 {
-			return nil, fmt.Errorf("firmwareUpdateStatusChanged: want 3 params, got %d", len(params))
-		}
-		iface, _ := xmlrpc.AsString(params[0])
-		addr, _ := xmlrpc.AsString(params[1])
-		status, err := xmlrpc.AsInt(params[2])
-		if err != nil {
-			return nil, err
-		}
-		if err := h.FirmwareUpdateStatusChanged(ctx, iface, addr, status); err != nil {
-			return nil, err
-		}
-		return xmlrpc.NilValue{}, nil
-	})
-
-	// setReadyConfig(interface_id, address) is one of the callbacks the HmIP
-	// server's virtual-device service sends to its registered clients. On
-	// registration, after newDevices, the service calls it once for every new
-	// device that has channels and does not use the result; a fault ends that
-	// loop for every device after it. The daemon keeps no per-device "config
-	// ready" state, so the call is only acknowledged. The answer is true
-	// rather than nil: the server cannot read a <nil> followed by another
-	// value.
-	mux.Handle("setReadyConfig", func(_ context.Context, params []xmlrpc.Value) (xmlrpc.Value, error) {
-		if len(params) != 2 {
-			return nil, fmt.Errorf("setReadyConfig: want 2 params, got %d", len(params))
-		}
-		return xmlrpc.BoolValue(true), nil
-	})
-
-	// error(interface_id, error_code, msg) — CCU notifies us of a wire- level
-	// failure. The CCU does not expect a response payload; we always return Nil
-	// so the connection stays up even when our local handler fails.
-	mux.Handle("error", func(ctx context.Context, params []xmlrpc.Value) (xmlrpc.Value, error) {
-		if len(params) != 3 {
-			return nil, fmt.Errorf("error: want 3 params, got %d", len(params))
-		}
-		iface, _ := xmlrpc.AsString(params[0])
-		code := decodeErrorCode(params[1])
-		msg, _ := xmlrpc.AsString(params[2])
-		_ = h.Error(ctx, iface, code, msg)
-		return xmlrpc.NilValue{}, nil
-	})
-
-	mux.Handle("listDevices", func(ctx context.Context, params []xmlrpc.Value) (xmlrpc.Value, error) {
-		if len(params) != 1 {
-			return nil, fmt.Errorf("listDevices: want 1 param, got %d", len(params))
-		}
-		iface, _ := xmlrpc.AsString(params[0])
-		arr, err := h.ListDevices(ctx, iface)
-		if err != nil {
-			return nil, err
-		}
-		return arr, nil
-	})
-	mux.RegisterSystemMethods()
 }

@@ -7,7 +7,7 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
+	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // jsonClientAdapter bridges the production [*jsonrpc.Client] to the

@@ -7,8 +7,9 @@ import (
 	"context"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
@@ -110,19 +111,19 @@ func TestIngestedFleetIsNotParkedInTheInbox(t *testing.T) {
 
 // fleetArrayValue is fleetDescriptions in the XML-RPC shape a newDevices
 // callback carries.
-func fleetArrayValue() xmlrpc.ArrayValue {
+func fleetArrayValue() value.Array {
 	descs := fleetDescriptions()
-	out := make(xmlrpc.ArrayValue, 0, len(descs))
+	out := make(value.Array, 0, len(descs))
 	for i := range descs {
 		d := &descs[i]
-		members := []xmlrpc.Member{
-			{Name: "ADDRESS", Value: xmlrpc.StringValue(d.Address)},
-			{Name: "TYPE", Value: xmlrpc.StringValue(d.Type)},
+		members := []value.Member{
+			{Name: "ADDRESS", Value: value.String(d.Address)},
+			{Name: "TYPE", Value: value.String(d.Type)},
 		}
 		if d.Parent != "" {
-			members = append(members, xmlrpc.Member{Name: "PARENT", Value: xmlrpc.StringValue(d.Parent)})
+			members = append(members, value.Member{Name: "PARENT", Value: value.String(d.Parent)})
 		}
-		out = append(out, xmlrpc.StructValue{Members: members})
+		out = append(out, value.Struct{Members: members})
 	}
 	return out
 }

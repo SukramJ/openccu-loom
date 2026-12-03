@@ -149,8 +149,28 @@ func TestSubsystemPathMapsThePackageTree(t *testing.T) {
 		want string
 	}{
 		{
-			fn:   "github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc.(*Client).Call",
-			want: "openccu-loom.client.transport.xmlrpc",
+			fn:   "github.com/SukramJ/openccu-loom/internal/central/rpcserver.(*BINRPCServer).ServeRPC",
+			want: "openccu-loom.central.rpcserver",
+		},
+		{
+			// The Homematic transports live in go-hmrpc; their records are
+			// addressed under the module's own root.
+			fn:   "sukramj.dev/go-hmrpc/jsonrpc.(*Client).Call",
+			want: "go-hmrpc.jsonrpc",
+		},
+		{
+			fn:   "sukramj.dev/go-hmrpc/internal/httpx.OwnTransport",
+			want: "go-hmrpc.httpx",
+		},
+		{
+			fn:   "sukramj.dev/go-hmrpc.(*Mux).ServeRPC",
+			want: "go-hmrpc",
+		},
+		{
+			// A module whose path merely starts like go-hmrpc's is another
+			// dependency.
+			fn:   "sukramj.dev/go-hmrpcx/foo.Bar",
+			want: "",
 		},
 		{
 			// The Matter stack moved to the go-fabric module, so no loom

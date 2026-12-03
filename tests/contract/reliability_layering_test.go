@@ -28,7 +28,19 @@ import (
 // doc comment measurable.
 var forbiddenReliabilityDeps = []string{
 	"github.com/SukramJ/openccu-loom/internal/client/backends",
-	"github.com/SukramJ/openccu-loom/internal/client/transport",
+	// go-hmrpc's transports and connection packages. Its root package (the
+	// error model, the fault codes) and its value package are wire
+	// vocabulary, not transports, and stay allowed.
+	"sukramj.dev/go-hmrpc/binrpc",
+	"sukramj.dev/go-hmrpc/callback",
+	"sukramj.dev/go-hmrpc/ccu",
+	"sukramj.dev/go-hmrpc/internal/httpx",
+	"sukramj.dev/go-hmrpc/jsonrpc",
+	"sukramj.dev/go-hmrpc/occulited",
+	"sukramj.dev/go-hmrpc/proc",
+	"sukramj.dev/go-hmrpc/receiver",
+	"sukramj.dev/go-hmrpc/rega",
+	"sukramj.dev/go-hmrpc/xmlrpc",
 	"github.com/SukramJ/openccu-loom/internal/httpx",
 	"github.com/SukramJ/openccu-loom/pkg/hmproto",
 	"github.com/SukramJ/openccu-loom/pkg/hmapi",

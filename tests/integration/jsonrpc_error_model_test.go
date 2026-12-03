@@ -24,7 +24,8 @@ import (
 
 	"sukramj.dev/godevccu/pkg/godevccu"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
 
@@ -93,11 +94,10 @@ func assertWrongPasswordIsAuthFailure(t *testing.T, ccuEnvelope bool) {
 
 	v := startErrorModelCCU(t, ccuEnvelope)
 
-	client, err := jsonrpc.New(jsonrpc.Config{
-		Endpoint: "http://" + v.JSONRPCAddr().String() + "/api/homematic.cgi",
-		Username: "Admin",
-		Password: "the-wrong-one",
-	})
+	client, err := jsonrpc.NewClient(
+		"http://"+v.JSONRPCAddr().String()+"/api/homematic.cgi",
+		jsonrpc.WithCredentials("Admin", "the-wrong-one"),
+	)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}
@@ -111,7 +111,7 @@ func assertWrongPasswordIsAuthFailure(t *testing.T, ccuEnvelope bool) {
 	}
 
 	if !errors.Is(callErr, hmerr.ErrAuthFailure) {
-		var jsonErr *hmerr.JSONRPCError
+		var jsonErr *jsonrpc.Error
 		code := 0
 		if errors.As(callErr, &jsonErr) {
 			code = jsonErr.Code

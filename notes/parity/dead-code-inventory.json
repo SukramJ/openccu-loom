@@ -1,15 +1,15 @@
 {
-  "generated": "ef3c697f",
-  "head": "ef3c697f",
+  "generated": "5e463ef4",
+  "head": "5e463ef4",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 6299,
-    "reachable": 4239,
-    "whitelisted": 2004,
+    "total_exported": 6014,
+    "reachable": 3964,
+    "whitelisted": 1994,
     "unreachable": 56
   },
   "by_package": [
@@ -435,7 +435,7 @@
       "package": "internal/north/mqtt",
       "identifier": "IgnoreMultipleChannelsForNameInspector",
       "file": "internal/north/mqtt/bridge.go",
-      "line": 476,
+      "line": 481,
       "kind": "type"
     },
     {
@@ -806,10 +806,10 @@
     },
     {
       "package": "internal/central/rpcserver",
-      "identifier": "NewBINRPCServer",
-      "reason": "constructed in daemon.go WireDeps setup for the BIN-RPC callback listener used by CUxD interfaces",
-      "file": "internal/central/rpcserver/binrpc_server.go",
-      "line": 116
+      "identifier": "Handlers",
+      "reason": "auto-whitelist:pattern=type-alias",
+      "file": "internal/central/rpcserver/handlers.go",
+      "line": 17
     },
     {
       "package": "internal/central/statemachine",
@@ -886,14 +886,14 @@
       "identifier": "AlarmMessage",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 316
+      "line": 317
     },
     {
       "package": "internal/client/rega",
       "identifier": "BackendInfo",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 382
+      "line": 383
     },
     {
       "package": "internal/client/rega",
@@ -907,77 +907,77 @@
       "identifier": "Config",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 35
+      "line": 36
     },
     {
       "package": "internal/client/rega",
       "identifier": "EscapeString",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 670
+      "line": 671
     },
     {
       "package": "internal/client/rega",
       "identifier": "InboxDevice",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 289
+      "line": 290
     },
     {
       "package": "internal/client/rega",
       "identifier": "NewRunner",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 50
+      "line": 51
     },
     {
       "package": "internal/client/rega",
       "identifier": "ProgramDescription",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 481
+      "line": 482
     },
     {
       "package": "internal/client/rega",
       "identifier": "Runner",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 44
+      "line": 45
     },
     {
       "package": "internal/client/rega",
       "identifier": "SanitizeJSONControls",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 731
+      "line": 732
     },
     {
       "package": "internal/client/rega",
       "identifier": "ServiceMessage",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 345
+      "line": 346
     },
     {
       "package": "internal/client/rega",
       "identifier": "SystemUpdateInfo",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 264
+      "line": 265
     },
     {
       "package": "internal/client/rega",
       "identifier": "SystemVariableDescription",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 551
+      "line": 552
     },
     {
       "package": "internal/client/rega",
       "identifier": "SysvarUsageProgram",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 527
+      "line": 528
     },
     {
       "package": "internal/client/reliability",
@@ -1421,193 +1421,32 @@
       "line": 173
     },
     {
-      "package": "internal/client/transport/jsonrpc",
-      "identifier": "DeviceDetail",
-      "reason": "auto-whitelist:pattern=type-alias",
-      "file": "internal/client/transport/jsonrpc/methods.go",
-      "line": 41
-    },
-    {
-      "package": "internal/client/transport/occulited",
-      "identifier": "GroupTypeRef",
-      "reason": "the element type of GroupDetail.Types, decoded with every group detail the lite heating-group port reads; a method-less struct reached through a field, which the analyzer's type heuristic cannot see used",
-      "file": "internal/client/transport/occulited/system.go",
-      "line": 456
-    },
-    {
-      "package": "internal/client/transport/occulited",
-      "identifier": "HealthMeta",
-      "reason": "the type of Health.Meta, decoded with every GET /health the lite readiness probe and identity read make; a method-less struct reached through a field, which the analyzer's type heuristic cannot see used",
-      "file": "internal/client/transport/occulited/system.go",
-      "line": 39
-    },
-    {
-      "package": "internal/client/transport/occulited",
-      "identifier": "HelloBuffer",
-      "reason": "the type of Hello.Buffer, decoded with every hello frame the lite event stream consumes; a method-less struct reached through a field, which the analyzer's type heuristic cannot see used",
-      "file": "internal/client/transport/occulited/events.go",
-      "line": 105
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "AsArray",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/extract.go",
-      "line": 88
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "AsBool",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/extract.go",
-      "line": 34
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "AsBytes",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/extract.go",
-      "line": 70
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "AsDouble",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/extract.go",
-      "line": 52
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "AsInt",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/extract.go",
-      "line": 16
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "AsInt32",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/extract.go",
-      "line": 25
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "AsString",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/extract.go",
-      "line": 43
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "AsStrings",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/extract.go",
-      "line": 99
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "AsStruct",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/extract.go",
-      "line": 79
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "AsTime",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/extract.go",
-      "line": 61
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "DecodeCall",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/message.go",
-      "line": 115
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "DecodeResponse",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/message.go",
-      "line": 160
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "DefaultResponseLimit",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/message.go",
-      "line": 21
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "EncodeCall",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/message.go",
-      "line": 39
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "EncodeResponse",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/message.go",
-      "line": 77
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "MarshalBytes",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/message.go",
-      "line": 419
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "MethodCall",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/message.go",
-      "line": 24
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "MethodResponse",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/message.go",
-      "line": 31
-    },
-    {
-      "package": "internal/client/transport/xmlrpc",
-      "identifier": "StructField",
-      "reason": "auto-whitelist:pattern=xmlrpc-extract-helper",
-      "file": "internal/client/transport/xmlrpc/extract.go",
-      "line": 118
-    },
-    {
       "package": "internal/config",
       "identifier": "AddonUpdateConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 248
+      "line": 249
     },
     {
       "package": "internal/config",
       "identifier": "AlarmConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 307
+      "line": 308
     },
     {
       "package": "internal/config",
       "identifier": "AuthConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1804
+      "line": 1816
     },
     {
       "package": "internal/config",
       "identifier": "BackupConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 279
+      "line": 280
     },
     {
       "package": "internal/config",
@@ -1632,52 +1471,59 @@
     },
     {
       "package": "internal/config",
+      "identifier": "BrokerURLParseError",
+      "reason": "auto-whitelist:pattern=generic-model-helper",
+      "file": "internal/config/config.go",
+      "line": 3043
+    },
+    {
+      "package": "internal/config",
       "identifier": "CCUAuthConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1919
+      "line": 1931
     },
     {
       "package": "internal/config",
       "identifier": "CCUDataConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 424
+      "line": 425
     },
     {
       "package": "internal/config",
       "identifier": "CallbackConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 502
+      "line": 504
     },
     {
       "package": "internal/config",
       "identifier": "CentralBehavior",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2040
+      "line": 2052
     },
     {
       "package": "internal/config",
       "identifier": "CentralConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1967
+      "line": 1979
     },
     {
       "package": "internal/config",
       "identifier": "CentralFieldGroups",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2590
+      "line": 2602
     },
     {
       "package": "internal/config",
       "identifier": "CentralFieldsOf",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2607
+      "line": 2619
     },
     {
       "package": "internal/config",
@@ -1705,14 +1551,14 @@
       "identifier": "Clone",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2281
+      "line": 2293
     },
     {
       "package": "internal/config",
       "identifier": "Config",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 221
+      "line": 222
     },
     {
       "package": "internal/config",
@@ -1726,7 +1572,7 @@
       "identifier": "Default",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2261
+      "line": 2273
     },
     {
       "package": "internal/config",
@@ -1744,10 +1590,17 @@
     },
     {
       "package": "internal/config",
+      "identifier": "DefaultMQTTBirthTopic",
+      "reason": "auto-whitelist:pattern=generic-model-helper",
+      "file": "internal/config/config.go",
+      "line": 2998
+    },
+    {
+      "package": "internal/config",
       "identifier": "DefaultMaintenanceStatsIntervalSeconds",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1757
+      "line": 1769
     },
     {
       "package": "internal/config",
@@ -1775,21 +1628,21 @@
       "identifier": "EmbeddedScope",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1504
+      "line": 1507
     },
     {
       "package": "internal/config",
       "identifier": "EmbeddedScopeAlways",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1514
+      "line": 1517
     },
     {
       "package": "internal/config",
       "identifier": "EmbeddedScopeInsideHA",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1511
+      "line": 1514
     },
     {
       "package": "internal/config",
@@ -1814,17 +1667,24 @@
     },
     {
       "package": "internal/config",
+      "identifier": "ErrMQTTBrokerURLCredentials",
+      "reason": "auto-whitelist:pattern=generic-model-helper",
+      "file": "internal/config/config.go",
+      "line": 3056
+    },
+    {
+      "package": "internal/config",
       "identifier": "ErrNoConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2199
+      "line": 2211
     },
     {
       "package": "internal/config",
       "identifier": "ErrRemovedKey",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2232
+      "line": 2244
     },
     {
       "package": "internal/config",
@@ -1873,21 +1733,21 @@
       "identifier": "HAIngressConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1870
+      "line": 1882
     },
     {
       "package": "internal/config",
       "identifier": "InterfaceSpec",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 63
+      "line": 64
     },
     {
       "package": "internal/config",
       "identifier": "Load",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2203
+      "line": 2215
     },
     {
       "package": "internal/config",
@@ -1915,63 +1775,63 @@
       "identifier": "LoggingConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 437
+      "line": 439
     },
     {
       "package": "internal/config",
       "identifier": "MQTTTLSScheme",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2919
+      "line": 2955
     },
     {
       "package": "internal/config",
       "identifier": "MatterTCPBoth",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 822
+      "line": 824
     },
     {
       "package": "internal/config",
       "identifier": "MatterTCPIncoming",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 820
+      "line": 822
     },
     {
       "package": "internal/config",
       "identifier": "MatterTCPModes",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 827
+      "line": 829
     },
     {
       "package": "internal/config",
       "identifier": "MatterTCPOff",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 819
+      "line": 821
     },
     {
       "package": "internal/config",
       "identifier": "MatterTCPOutgoing",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 821
+      "line": 823
     },
     {
       "package": "internal/config",
       "identifier": "MeasurementsKindInfluxDB",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 580
+      "line": 582
     },
     {
       "package": "internal/config",
       "identifier": "MinHubScanInterval",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2454
+      "line": 2466
     },
     {
       "package": "internal/config",
@@ -1985,154 +1845,154 @@
       "identifier": "NorthConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 516
+      "line": 518
     },
     {
       "package": "internal/config",
       "identifier": "NorthDiscovery",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 744
+      "line": 746
     },
     {
       "package": "internal/config",
       "identifier": "NorthDiscoveryMDNS",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 787
+      "line": 789
     },
     {
       "package": "internal/config",
       "identifier": "NorthDiscoverySSDP",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 757
+      "line": 759
     },
     {
       "package": "internal/config",
       "identifier": "NorthMCP",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 688
+      "line": 690
     },
     {
       "package": "internal/config",
       "identifier": "NorthMQTT",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1632
+      "line": 1635
     },
     {
       "package": "internal/config",
       "identifier": "NorthMQTTMaintenance",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1747
+      "line": 1759
     },
     {
       "package": "internal/config",
       "identifier": "NorthMatter",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 833
+      "line": 835
     },
     {
       "package": "internal/config",
       "identifier": "NorthMatterAttestation",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1093
+      "line": 1096
     },
     {
       "package": "internal/config",
       "identifier": "NorthMatterCASE",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1267
+      "line": 1270
     },
     {
       "package": "internal/config",
       "identifier": "NorthMatterCommissioning",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1115
+      "line": 1118
     },
     {
       "package": "internal/config",
       "identifier": "NorthMeasurements",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 538
+      "line": 540
     },
     {
       "package": "internal/config",
       "identifier": "NorthREST",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1286
+      "line": 1289
     },
     {
       "package": "internal/config",
       "identifier": "NorthRESTRateLimit",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1378
+      "line": 1381
     },
     {
       "package": "internal/config",
       "identifier": "NorthRESTWS",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1362
+      "line": 1365
     },
     {
       "package": "internal/config",
       "identifier": "NorthUI",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1419
+      "line": 1422
     },
     {
       "package": "internal/config",
       "identifier": "NorthWebhook",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 617
+      "line": 619
     },
     {
       "package": "internal/config",
       "identifier": "NorthWebhookInbound",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 672
+      "line": 674
     },
     {
       "package": "internal/config",
       "identifier": "OIDCConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1947
+      "line": 1959
     },
     {
       "package": "internal/config",
       "identifier": "OcculiteSSOConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1904
+      "line": 1916
     },
     {
       "package": "internal/config",
       "identifier": "PairingAuthConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1831
+      "line": 1843
     },
     {
       "package": "internal/config",
       "identifier": "Parse",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2215
+      "line": 2227
     },
     {
       "package": "internal/config",
@@ -2153,35 +2013,35 @@
       "identifier": "PersistenceConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 360
+      "line": 361
     },
     {
       "package": "internal/config",
       "identifier": "ProfileEmbedded",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1528
+      "line": 1531
     },
     {
       "package": "internal/config",
       "identifier": "ProfileLite",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1531
+      "line": 1534
     },
     {
       "package": "internal/config",
       "identifier": "ProfileStandalone",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1525
+      "line": 1528
     },
     {
       "package": "internal/config",
       "identifier": "ReliabilityConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 406
+      "line": 407
     },
     {
       "package": "internal/config",
@@ -2230,63 +2090,63 @@
       "identifier": "SurfaceHidden",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1498
+      "line": 1501
     },
     {
       "package": "internal/config",
       "identifier": "SurfaceProfiles",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1537
+      "line": 1540
     },
     {
       "package": "internal/config",
       "identifier": "SurfaceState",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1492
+      "line": 1495
     },
     {
       "package": "internal/config",
       "identifier": "SurfaceVisible",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1496
+      "line": 1499
     },
     {
       "package": "internal/config",
       "identifier": "TracingConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1279
+      "line": 1282
     },
     {
       "package": "internal/config",
       "identifier": "UIOrigin",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1545
+      "line": 1548
     },
     {
       "package": "internal/config",
       "identifier": "UIOriginDirect",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1549
+      "line": 1552
     },
     {
       "package": "internal/config",
       "identifier": "UIOriginHomeAssistant",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1552
+      "line": 1555
     },
     {
       "package": "internal/config",
       "identifier": "UIOriginLiteShell",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 1555
+      "line": 1558
     },
     {
       "package": "internal/config",
@@ -2300,35 +2160,35 @@
       "identifier": "ValidateCentralHost",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2798
+      "line": 2834
     },
     {
       "package": "internal/config",
       "identifier": "ValidateCentralSystem",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2554
+      "line": 2566
     },
     {
       "package": "internal/config",
       "identifier": "ValidateCentralSystemToken",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2562
+      "line": 2574
     },
     {
       "package": "internal/config",
       "identifier": "ValuesCacheConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 372
+      "line": 373
     },
     {
       "package": "internal/config",
       "identifier": "VisibilityConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2179
+      "line": 2191
     },
     {
       "package": "internal/config",
@@ -2699,7 +2559,7 @@
       "identifier": "GroupLevelDataPoint",
       "reason": "the field type of Light.groupLevel and Cover.groupLevel and the return type of GroupLevelField, which the light and cover constructors call on every hydration; an interface reached through its implementations, which the analyzer's type heuristic (reachable only via its own methods) cannot see used",
       "file": "internal/model/custom/resolve.go",
-      "line": 168
+      "line": 169
     },
     {
       "package": "internal/model/custom",
@@ -2846,7 +2706,7 @@
       "identifier": "NewBlind",
       "reason": "auto-whitelist:pattern=custom-mixin-factory",
       "file": "internal/model/custom/cover/blind.go",
-      "line": 121
+      "line": 122
     },
     {
       "package": "internal/model/custom/cover",
@@ -2874,7 +2734,7 @@
       "identifier": "New",
       "reason": "auto-whitelist:pattern=custom-mixin-factory",
       "file": "internal/model/custom/light/light.go",
-      "line": 147
+      "line": 153
     },
     {
       "package": "internal/model/custom/light",
@@ -5303,7 +5163,7 @@
       "identifier": "CustomDPDisplayNamer",
       "reason": "satisfied by *device.Channel and reached only through a type assertion in displayChannelName; RTA cannot follow an interface reached by assertion",
       "file": "internal/north/mqtt/bridge.go",
-      "line": 465
+      "line": 470
     },
     {
       "package": "internal/north/mqtt",
@@ -5646,7 +5506,7 @@
       "identifier": "ValueListLabeler",
       "reason": "the event bridge asserts its labeler against this interface (b.labels.(mqtt.ValueListLabeler)) before stamping localised enum options, and the labeler the daemon wires in satisfies it; a type reached only through an interface assertion, which the analyzer's callgraph does not resolve",
       "file": "internal/north/mqtt/bridge.go",
-      "line": 513
+      "line": 518
     },
     {
       "package": "internal/north/mqtt",
@@ -6682,7 +6542,7 @@
       "identifier": "DeleteConfigSection",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/admin_config.go",
-      "line": 808
+      "line": 817
     },
     {
       "package": "internal/north/rest/handlers",
@@ -11015,7 +10875,7 @@
       "identifier": "Event",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/hub.go",
-      "line": 24
+      "line": 25
     },
     {
       "package": "internal/north/rest/ws",
@@ -11085,7 +10945,7 @@
       "identifier": "Hub",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/hub.go",
-      "line": 75
+      "line": 82
     },
     {
       "package": "internal/north/rest/ws",
@@ -11183,21 +11043,21 @@
       "identifier": "KindChange",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/hub.go",
-      "line": 43
+      "line": 44
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "KindInitial",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/hub.go",
-      "line": 42
+      "line": 43
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "KindRefresh",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/hub.go",
-      "line": 44
+      "line": 45
     },
     {
       "package": "internal/north/rest/ws",
@@ -11274,7 +11134,7 @@
       "identifier": "NewHub",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/hub.go",
-      "line": 288
+      "line": 299
     },
     {
       "package": "internal/north/rest/ws",
@@ -11421,7 +11281,7 @@
       "identifier": "ReplayResult",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/hub.go",
-      "line": 380
+      "line": 397
     },
     {
       "package": "internal/north/rest/ws",
@@ -13587,6 +13447,41 @@
       "line": 18
     },
     {
+      "package": "pkg/hmerr",
+      "identifier": "Context",
+      "reason": "auto-whitelist:pattern=type-alias",
+      "file": "pkg/hmerr/errors.go",
+      "line": 207
+    },
+    {
+      "package": "pkg/hmerr",
+      "identifier": "ContextualError",
+      "reason": "auto-whitelist:pattern=type-alias",
+      "file": "pkg/hmerr/errors.go",
+      "line": 213
+    },
+    {
+      "package": "pkg/hmerr",
+      "identifier": "ScopeMissingError",
+      "reason": "auto-whitelist:pattern=type-alias",
+      "file": "pkg/hmerr/feature.go",
+      "line": 61
+    },
+    {
+      "package": "pkg/hmerr",
+      "identifier": "XMLRPCFault",
+      "reason": "auto-whitelist:pattern=type-alias",
+      "file": "pkg/hmerr/errors.go",
+      "line": 325
+    },
+    {
+      "package": "pkg/hmerr",
+      "identifier": "XMLRPCFaultCode",
+      "reason": "auto-whitelist:pattern=type-alias",
+      "file": "pkg/hmerr/errors.go",
+      "line": 230
+    },
+    {
       "package": "pkg/hmproto",
       "identifier": "DeviceDescription",
       "reason": "auto-whitelist:pattern=generic-model-helper",
@@ -14222,6 +14117,41 @@
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/interfaces/matter.go",
       "line": 251
+    },
+    {
+      "package": "pkg/interfaces",
+      "identifier": "NoopObserver",
+      "reason": "auto-whitelist:pattern=type-alias",
+      "file": "pkg/interfaces/observer.go",
+      "line": 30
+    },
+    {
+      "package": "pkg/interfaces",
+      "identifier": "RequestInfo",
+      "reason": "auto-whitelist:pattern=type-alias",
+      "file": "pkg/interfaces/observer.go",
+      "line": 20
+    },
+    {
+      "package": "pkg/interfaces",
+      "identifier": "RequestResult",
+      "reason": "auto-whitelist:pattern=type-alias",
+      "file": "pkg/interfaces/observer.go",
+      "line": 23
+    },
+    {
+      "package": "pkg/interfaces",
+      "identifier": "RequestSpan",
+      "reason": "auto-whitelist:pattern=type-alias",
+      "file": "pkg/interfaces/observer.go",
+      "line": 27
+    },
+    {
+      "package": "pkg/interfaces",
+      "identifier": "TransportObserver",
+      "reason": "auto-whitelist:pattern=type-alias",
+      "file": "pkg/interfaces/observer.go",
+      "line": 16
     },
     {
       "package": "tests/chiptool/harness",

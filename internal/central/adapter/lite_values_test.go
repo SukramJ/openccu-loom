@@ -8,7 +8,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 )
@@ -25,24 +26,24 @@ func TestTypedValueUsesParamsetDescription(t *testing.T) {
 		pd    hmproto.ParameterData
 		known bool
 		raw   string
-		want  xmlrpc.Value
+		want  value.Value
 	}{
-		{"float from integral json", pd(hmenum.ParameterTypeFloat), true, `1`, xmlrpc.DoubleValue(1)},
-		{"float", pd(hmenum.ParameterTypeFloat), true, `21.5`, xmlrpc.DoubleValue(21.5)},
-		{"integer", pd(hmenum.ParameterTypeInteger), true, `3`, xmlrpc.IntValue(3)},
-		{"integer rounds half away", pd(hmenum.ParameterTypeInteger), true, `2.5`, xmlrpc.IntValue(3)},
-		{"enum", pd(hmenum.ParameterTypeEnum), true, `2`, xmlrpc.IntValue(2)},
-		{"bool", pd(hmenum.ParameterTypeBool), true, `true`, xmlrpc.BoolValue(true)},
-		{"bool from number", pd(hmenum.ParameterTypeBool), true, `0`, xmlrpc.BoolValue(false)},
-		{"action", pd(hmenum.ParameterTypeAction), true, `true`, xmlrpc.BoolValue(true)},
-		{"string", pd(hmenum.ParameterTypeString), true, `"x"`, xmlrpc.StringValue("x")},
-		{"string from number", pd(hmenum.ParameterTypeString), true, `1.25`, xmlrpc.StringValue("1.25")},
-		{"unknown integral", hmproto.ParameterData{}, false, `7`, xmlrpc.IntValue(7)},
-		{"unknown fractional", hmproto.ParameterData{}, false, `7.5`, xmlrpc.DoubleValue(7.5)},
-		{"unknown string", hmproto.ParameterData{}, false, `"a"`, xmlrpc.StringValue("a")},
-		{"unknown null", hmproto.ParameterData{}, false, `null`, xmlrpc.NilValue{}},
-		{"unknown array", hmproto.ParameterData{}, false, `[1,"a"]`, xmlrpc.ArrayValue{xmlrpc.IntValue(1), xmlrpc.StringValue("a")}},
-		{"not json", pd(hmenum.ParameterTypeFloat), true, `{`, xmlrpc.NilValue{}},
+		{"float from integral json", pd(hmenum.ParameterTypeFloat), true, `1`, value.Double(1)},
+		{"float", pd(hmenum.ParameterTypeFloat), true, `21.5`, value.Double(21.5)},
+		{"integer", pd(hmenum.ParameterTypeInteger), true, `3`, value.Int(3)},
+		{"integer rounds half away", pd(hmenum.ParameterTypeInteger), true, `2.5`, value.Int(3)},
+		{"enum", pd(hmenum.ParameterTypeEnum), true, `2`, value.Int(2)},
+		{"bool", pd(hmenum.ParameterTypeBool), true, `true`, value.Bool(true)},
+		{"bool from number", pd(hmenum.ParameterTypeBool), true, `0`, value.Bool(false)},
+		{"action", pd(hmenum.ParameterTypeAction), true, `true`, value.Bool(true)},
+		{"string", pd(hmenum.ParameterTypeString), true, `"x"`, value.String("x")},
+		{"string from number", pd(hmenum.ParameterTypeString), true, `1.25`, value.String("1.25")},
+		{"unknown integral", hmproto.ParameterData{}, false, `7`, value.Int(7)},
+		{"unknown fractional", hmproto.ParameterData{}, false, `7.5`, value.Double(7.5)},
+		{"unknown string", hmproto.ParameterData{}, false, `"a"`, value.String("a")},
+		{"unknown null", hmproto.ParameterData{}, false, `null`, value.Nil{}},
+		{"unknown array", hmproto.ParameterData{}, false, `[1,"a"]`, value.Array{value.Int(1), value.String("a")}},
+		{"not json", pd(hmenum.ParameterTypeFloat), true, `{`, value.Nil{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -9,8 +9,9 @@ import (
 	"fmt"
 	"time"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
 )
 
 // JSONRPCConnectivityProbe implements [coordinators.ConnectivityProbe]

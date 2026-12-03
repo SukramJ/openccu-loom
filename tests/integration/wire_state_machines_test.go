@@ -21,10 +21,11 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"sukramj.dev/godevccu/pkg/godevccu"
 
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -58,9 +59,9 @@ func registerCallback(t *testing.T, v *godevccu.VirtualCCU, interfaceID string) 
 	recorder := newPushRecorder()
 	callbackURL := startXMLRPCCallbackServer(t, "ccu-1", recorder)
 	client := newXMLRPCClient(t, "http://"+v.XMLRPCAddr().String()+"/")
-	if _, err := client.Call(context.Background(), "init", []xmlrpc.Value{
-		xmlrpc.StringValue(callbackURL), xmlrpc.StringValue(interfaceID),
-	}); err != nil {
+	if _, err := client.Call(context.Background(), "init", []value.Value{
+		value.String(callbackURL), value.String(interfaceID),
+	}...); err != nil {
 		t.Fatalf("init: %v", err)
 	}
 	return recorder
@@ -86,7 +87,7 @@ func TestPingProducesAPongEvent(t *testing.T) {
 	client := newXMLRPCClient(t, "http://"+v.XMLRPCAddr().String()+"/")
 	callerID := interfaceID + "#probe"
 	if _, err := client.Call(context.Background(), "ping",
-		[]xmlrpc.Value{xmlrpc.StringValue(callerID)}); err != nil {
+		[]value.Value{value.String(callerID)}...); err != nil {
 		t.Fatalf("ping: %v", err)
 	}
 

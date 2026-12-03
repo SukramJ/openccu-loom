@@ -29,8 +29,9 @@ import (
 
 	"sukramj.dev/godevccu/pkg/godevccu"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -39,11 +40,10 @@ import (
 // client before invoking scripts that require an authenticated session.
 func newRegaRunner(t *testing.T, endpoint, username, password string) (*rega.Runner, *jsonrpc.Client) {
 	t.Helper()
-	c, err := jsonrpc.New(jsonrpc.Config{
-		Endpoint: endpoint,
-		Username: username,
-		Password: password,
-	})
+	c, err := jsonrpc.NewClient(
+		endpoint,
+		jsonrpc.WithCredentials(username, password),
+	)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}

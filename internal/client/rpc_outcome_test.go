@@ -24,7 +24,7 @@ func TestClassifyRPCOutcomeAgreesWithCircuitBreaker(t *testing.T) {
 	cancelledCtx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	fault := &hmerr.XMLRPCFault{Code: int(hmerr.XMLRPCFaultInvalidParameter), Message: "Unknown Parameter"}
+	fault := &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultInvalidParameter, Message: "Unknown Parameter"}
 
 	cases := []struct {
 		name string

@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/xmlrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/config"
 )
 
@@ -17,11 +20,11 @@ import (
 // dispatched end-to-end without a CCU or a loaded model.
 type callbackStubHandlers struct{}
 
-func (callbackStubHandlers) Event(context.Context, string, string, string, xmlrpc.Value) error {
+func (callbackStubHandlers) Event(context.Context, string, string, string, value.Value) error {
 	return nil
 }
 
-func (callbackStubHandlers) NewDevices(context.Context, string, xmlrpc.ArrayValue) error { return nil }
+func (callbackStubHandlers) NewDevices(context.Context, string, []value.Value) error { return nil }
 
 func (callbackStubHandlers) DeleteDevices(context.Context, string, []string) error { return nil }
 
@@ -34,10 +37,10 @@ func (callbackStubHandlers) FirmwareUpdateStatusChanged(context.Context, string,
 	return nil
 }
 
-func (callbackStubHandlers) ListDevices(context.Context, string) (xmlrpc.ArrayValue, error) {
-	return xmlrpc.ArrayValue{}, nil
+func (callbackStubHandlers) ListDevices(context.Context, string) ([]value.Value, error) {
+	return value.Array{}, nil
 }
-func (callbackStubHandlers) Error(context.Context, string, int, string) error { return nil }
+func (callbackStubHandlers) Error(context.Context, string, int, string) {}
 
 // TestCallbackMetricsReachTheCentralsAggregator pins the metrics wiring by
 // its effect: the listener is stood up through the production wiring
@@ -67,19 +70,20 @@ func TestCallbackMetricsReachTheCentralsAggregator(t *testing.T) {
 	}
 	cb.srv.Register("ccu-alpha", callbackStubHandlers{})
 
-	client, err := xmlrpc.NewClient(xmlrpc.Config{
-		URL:       "http://" + cb.srv.Addr().String() + "/RPC2/ccu-alpha",
-		Interface: "HmIP-RF",
-	})
+	client, err := xmlrpc.NewClient(
+		"http://"+cb.srv.Addr().String()+"/RPC2/ccu-alpha",
+		xmlrpc.WithInterface("HmIP-RF"),
+	)
 	if err != nil {
 		t.Fatalf("xmlrpc.NewClient: %v", err)
 	}
-	if _, err := client.Call(ctx, "event", []xmlrpc.Value{
-		xmlrpc.StringValue("ccu-alpha-HmIP-RF"),
-		xmlrpc.StringValue("ABC0000001:1"),
-		xmlrpc.StringValue("STATE"),
-		xmlrpc.BoolValue(true),
-	}); err != nil {
+	if _, err := client.Call(
+		ctx, "event",
+		value.String("ccu-alpha-HmIP-RF"),
+		value.String("ABC0000001:1"),
+		value.String("STATE"),
+		value.Bool(true),
+	); err != nil {
 		t.Fatalf("callback call: %v", err)
 	}
 

@@ -9,9 +9,10 @@ import (
 	"errors"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"sukramj.dev/godevccu/pkg/godevccu"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
 
@@ -53,11 +54,11 @@ func faultFor(t *testing.T, v *godevccu.VirtualCCU, method string, args ...strin
 	t.Helper()
 
 	client := newXMLRPCClient(t, "http://"+v.XMLRPCAddr().String()+"/")
-	params := make([]xmlrpc.Value, 0, len(args))
+	params := make([]value.Value, 0, len(args))
 	for _, a := range args {
-		params = append(params, xmlrpc.StringValue(a))
+		params = append(params, value.String(a))
 	}
-	_, err := client.Call(t.Context(), method, params)
+	_, err := client.Call(t.Context(), method, params...)
 	if err == nil {
 		t.Fatalf("%s(%v) succeeded; expected a fault", method, args)
 	}
@@ -77,7 +78,7 @@ func TestUnknownParameterIsNotRetried(t *testing.T) {
 
 	fault := faultFor(t, v, "getValue", "VCU8537918:4", "NOSUCHPARAM")
 
-	if fault.FaultCode().IsRetryable() {
+	if hmerr.IsRetryableFaultCode(fault.Code) {
 		t.Errorf("fault %d (%q) classifies as retryable — a parameter the device does not "+
 			"have cannot appear on a retry, so the call is repeated through the whole backoff "+
 			"before the operator sees the error", fault.Code, fault.Message)
@@ -108,7 +109,7 @@ func TestUnknownDeviceIsNotRetried(t *testing.T) {
 	if fault.Code != wireCode {
 		t.Fatalf("simulator answered an unknown device with %d, want %d", fault.Code, wireCode)
 	}
-	if fault.FaultCode().IsRetryable() {
+	if hmerr.IsRetryableFaultCode(fault.Code) {
 		t.Errorf("fault %d (%q) classifies as retryable — the address will not start existing "+
 			"between attempts, so every repeat spends radio time and delays the error the "+
 			"operator needs to see", fault.Code, fault.Message)

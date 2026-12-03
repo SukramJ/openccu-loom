@@ -1087,7 +1087,7 @@ func isCCUScheduleFalsePositive(err error) bool {
 	if !errors.As(err, &fault) {
 		return false
 	}
-	return fault.FaultCode() == hmerr.XMLRPCFaultInvalidParameter
+	return fault.Code == hmerr.XMLRPCFaultInvalidParameter
 }
 
 // PutClimateSchedule serialises the schedule (climate or simple,

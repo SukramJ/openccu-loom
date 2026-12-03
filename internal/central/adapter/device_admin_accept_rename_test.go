@@ -10,8 +10,9 @@ import (
 	"sync"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
@@ -21,25 +22,25 @@ import (
 // multiChannelDescs is the announcement shape the CCU sends for a
 // multi-channel device: the root carries CHILDREN, every channel carries
 // PARENT and INDEX.
-func multiChannelDescs(address string, channels []int) xmlrpc.ArrayValue {
-	children := make(xmlrpc.ArrayValue, 0, len(channels))
-	out := make(xmlrpc.ArrayValue, 0, len(channels)+1)
+func multiChannelDescs(address string, channels []int) value.Array {
+	children := make(value.Array, 0, len(channels))
+	out := make(value.Array, 0, len(channels)+1)
 	for _, no := range channels {
 		chAddr := fmt.Sprintf("%s:%d", address, no)
-		children = append(children, xmlrpc.StringValue(chAddr))
-		out = append(out, xmlrpc.StructValue{Members: []xmlrpc.Member{
-			{Name: "ADDRESS", Value: xmlrpc.StringValue(chAddr)},
-			{Name: "TYPE", Value: xmlrpc.StringValue("SWITCH_VIRTUAL_RECEIVER")},
-			{Name: "PARENT", Value: xmlrpc.StringValue(address)},
-			{Name: "INDEX", Value: xmlrpc.IntValue(no)},
+		children = append(children, value.String(chAddr))
+		out = append(out, value.Struct{Members: []value.Member{
+			{Name: "ADDRESS", Value: value.String(chAddr)},
+			{Name: "TYPE", Value: value.String("SWITCH_VIRTUAL_RECEIVER")},
+			{Name: "PARENT", Value: value.String(address)},
+			{Name: "INDEX", Value: value.Int(no)},
 		}})
 	}
-	root := xmlrpc.StructValue{Members: []xmlrpc.Member{
-		{Name: "ADDRESS", Value: xmlrpc.StringValue(address)},
-		{Name: "TYPE", Value: xmlrpc.StringValue("HmIP-BSM")},
+	root := value.Struct{Members: []value.Member{
+		{Name: "ADDRESS", Value: value.String(address)},
+		{Name: "TYPE", Value: value.String("HmIP-BSM")},
 		{Name: "CHILDREN", Value: children},
 	}}
-	return append(xmlrpc.ArrayValue{root}, out...)
+	return append(value.Array{root}, out...)
 }
 
 // materialisingIngestFn is a stand-in for the production hot-plug

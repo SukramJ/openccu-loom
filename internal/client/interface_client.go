@@ -2,8 +2,8 @@
 // Copyright (C) 2026 SukramJ.
 
 // Package client orchestrates one reliable southbound channel per
-// (central, interface) pair: it composes the transport-level clients
-// from internal/client/transport with the reliability primitives from
+// (central, interface) pair: it composes go-hmrpc's transport-level
+// clients with the reliability primitives from
 // internal/client/reliability.
 //
 // The orchestrator is deliberately small — it does not know about

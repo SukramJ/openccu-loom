@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // toXMLRPCInt32 narrows a Go integer to the int32 range XML-RPC `<i4>`
@@ -29,9 +31,9 @@ func toXMLRPCInt32(n int64) int32 {
 
 // xmlrpcCaller bridges the XML-RPC transport client to the
 // [backends.Caller] interface expected by the backend factory. It
-// normalises Go scalars/slices into xmlrpc.Value, calls the wire, and
+// normalises Go scalars/slices into value.Value, calls the wire, and
 // flattens the reply back into plain Go types so backend wrappers can
-// reflect over maps/slices/scalars without knowing the xmlrpc.Value
+// reflect over maps/slices/scalars without knowing the value.Value
 // hierarchy.
 //
 // The type intentionally supports only the argument shapes that the
@@ -48,11 +50,11 @@ func (c *xmlrpcCaller) Call(ctx context.Context, method string, args ...any) (an
 	return xmlRPCValueToGo(reply), nil
 }
 
-// callRaw encodes the Go args into xmlrpc.Value params and returns the
+// callRaw encodes the Go args into value.Value params and returns the
 // decoded reply Value untouched, so callers can flatten it to plain Go
 // (Call) or preserve member order (CallOrdered).
-func (c *xmlrpcCaller) callRaw(ctx context.Context, method string, args []any) (xmlrpc.Value, error) {
-	params := make([]xmlrpc.Value, 0, len(args))
+func (c *xmlrpcCaller) callRaw(ctx context.Context, method string, args []any) (value.Value, error) {
+	params := make([]value.Value, 0, len(args))
 	for _, arg := range args {
 		v, err := goToXMLRPCValue(arg)
 		if err != nil {
@@ -60,35 +62,35 @@ func (c *xmlrpcCaller) callRaw(ctx context.Context, method string, args []any) (
 		}
 		params = append(params, v)
 	}
-	return c.client.Call(ctx, method, params)
+	return c.client.Call(ctx, method, params...)
 }
 
-func goToXMLRPCValue(v any) (xmlrpc.Value, error) {
+func goToXMLRPCValue(v any) (value.Value, error) {
 	switch x := v.(type) {
 	case nil:
-		return xmlrpc.NilValue{}, nil
+		return value.Nil{}, nil
 	case string:
-		return xmlrpc.StringValue(x), nil
+		return value.String(x), nil
 	case int:
-		return xmlrpc.IntValue(toXMLRPCInt32(int64(x))), nil
+		return value.Int(toXMLRPCInt32(int64(x))), nil
 	case int32:
-		return xmlrpc.IntValue(x), nil
+		return value.Int(x), nil
 	case int64:
-		return xmlrpc.IntValue(toXMLRPCInt32(x)), nil
+		return value.Int(toXMLRPCInt32(x)), nil
 	case bool:
-		return xmlrpc.BoolValue(x), nil
+		return value.Bool(x), nil
 	case float64:
-		return xmlrpc.DoubleValue(x), nil
+		return value.Double(x), nil
 	case float32:
-		return xmlrpc.DoubleValue(x), nil
+		return value.Double(x), nil
 	case []string:
-		out := make(xmlrpc.ArrayValue, 0, len(x))
+		out := make(value.Array, 0, len(x))
 		for _, s := range x {
-			out = append(out, xmlrpc.StringValue(s))
+			out = append(out, value.String(s))
 		}
 		return out, nil
 	case []any:
-		out := make(xmlrpc.ArrayValue, 0, len(x))
+		out := make(value.Array, 0, len(x))
 		for _, e := range x {
 			ev, err := goToXMLRPCValue(e)
 			if err != nil {
@@ -98,42 +100,42 @@ func goToXMLRPCValue(v any) (xmlrpc.Value, error) {
 		}
 		return out, nil
 	case map[string]any:
-		members := make([]xmlrpc.Member, 0, len(x))
+		members := make([]value.Member, 0, len(x))
 		for k, val := range x {
 			mv, err := goToXMLRPCValue(val)
 			if err != nil {
 				return nil, err
 			}
-			members = append(members, xmlrpc.Member{Name: k, Value: mv})
+			members = append(members, value.Member{Name: k, Value: mv})
 		}
-		return xmlrpc.StructValue{Members: members}, nil
+		return value.Struct{Members: members}, nil
 	}
 	return nil, fmt.Errorf("unsupported arg %T", v)
 }
 
-func xmlRPCValueToGo(v xmlrpc.Value) any {
+func xmlRPCValueToGo(v value.Value) any {
 	switch x := v.(type) {
-	case xmlrpc.NilValue:
+	case value.Nil:
 		return nil
-	case xmlrpc.StringValue:
+	case value.String:
 		return string(x)
-	case xmlrpc.IntValue:
+	case value.Int:
 		return int(x)
-	case xmlrpc.BoolValue:
+	case value.Bool:
 		return bool(x)
-	case xmlrpc.DoubleValue:
+	case value.Double:
 		return float64(x)
-	case xmlrpc.DateTimeValue:
+	case value.DateTime:
 		return x.Time().Format(xmlrpc.ISO8601CompactLayout)
-	case xmlrpc.Base64Value:
+	case value.Base64:
 		return base64.StdEncoding.EncodeToString([]byte(x))
-	case xmlrpc.ArrayValue:
+	case value.Array:
 		out := make([]any, 0, len(x))
 		for _, e := range x {
 			out = append(out, xmlRPCValueToGo(e))
 		}
 		return out
-	case xmlrpc.StructValue:
+	case value.Struct:
 		out := make(map[string]any, len(x.Members))
 		for _, m := range x.Members {
 			out[m.Name] = xmlRPCValueToGo(m.Value)

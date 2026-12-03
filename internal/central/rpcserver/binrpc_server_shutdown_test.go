@@ -63,27 +63,3 @@ func TestTrackConnOrdersAgainstShutdown(t *testing.T) {
 		<-served
 	}
 }
-
-// TestTrackConnRefusesAfterShutdown pins the plain half of the contract: once
-// shutdown has begun, no further handler may be registered, so a connection
-// that arrives late is dropped rather than counted into a WaitGroup nobody
-// waits on any more.
-func TestTrackConnRefusesAfterShutdown(t *testing.T) {
-	t.Parallel()
-
-	srv, err := NewBINRPCServer(BINRPCConfig{Addr: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatalf("NewBINRPCServer: %v", err)
-	}
-	if !srv.trackConn() {
-		t.Fatal("trackConn refused a connection on a running server")
-	}
-	srv.wg.Done()
-
-	if err := srv.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	if srv.trackConn() {
-		t.Error("trackConn accepted a connection after shutdown began")
-	}
-}

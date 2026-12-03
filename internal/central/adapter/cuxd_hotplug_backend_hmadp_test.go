@@ -11,12 +11,15 @@ import (
 	"sync"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc"
+	"sukramj.dev/go-hmrpc/binrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/binrpc"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
@@ -120,40 +123,40 @@ func (e *hmAdpCUxDEndpoint) sawAddress(addr string) bool {
 func hmAdpStartCUxDEndpoint(t *testing.T) (endpoint *hmAdpCUxDEndpoint, port int) {
 	t.Helper()
 	ep := &hmAdpCUxDEndpoint{}
-	srv, err := binrpc.NewServer(binrpc.ServerConfig{Addr: "127.0.0.1:0", Logger: slog.New(slog.DiscardHandler)})
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		t.Fatalf("binrpc.NewServer: %v", err)
+		t.Fatalf("listen: %v", err)
 	}
-	record := func(method string) func(context.Context, []xmlrpc.Value) (xmlrpc.Value, error) {
-		return func(_ context.Context, params []xmlrpc.Value) (xmlrpc.Value, error) {
+	mux := hmrpc.NewMux()
+	record := func(method string) func(context.Context, []value.Value) (value.Value, error) {
+		return func(_ context.Context, params []value.Value) (value.Value, error) {
 			arg := ""
 			if len(params) > 0 {
-				arg, _ = xmlrpc.AsString(params[0])
+				arg, _ = value.AsString(params[0])
 			}
 			ep.mu.Lock()
 			ep.calls = append(ep.calls, method+"("+arg+")")
 			ep.mu.Unlock()
-			return xmlrpc.StructValue{}, nil
+			return value.Struct{}, nil
 		}
 	}
-	srv.Mux().Handle("listDevices", func(context.Context, []xmlrpc.Value) (xmlrpc.Value, error) {
-		return xmlrpc.ArrayValue(nil), nil
+	mux.Handle("listDevices", func(context.Context, []value.Value) (value.Value, error) {
+		return value.Array(nil), nil
 	})
 	for _, m := range []string{
 		"getDeviceDescription", "getParamsetDescription", "getParamset",
 		"getValue", "init", "ping", "getVersion",
 	} {
-		srv.Mux().Handle(m, record(m))
+		mux.Handle(m, record(m))
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	srv := binrpc.NewServer(mux, binrpc.WithLogger(slog.New(slog.DiscardHandler)))
 	served := make(chan error, 1)
-	go func() { served <- srv.Serve(ctx) }()
+	go func() { served <- srv.Serve(ln) }()
 	t.Cleanup(func() {
-		cancel()
 		_ = srv.Close()
 		<-served
 	})
-	return ep, srv.Addr().(*net.TCPAddr).Port
+	return ep, ln.Addr().(*net.TCPAddr).Port
 }
 
 // TestHmAdpCUxDWiringInstallsAPerInterfaceHotplugResolver guards the caller,

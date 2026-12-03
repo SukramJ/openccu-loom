@@ -134,14 +134,14 @@ func TestMatterMeasurementClassClusterID(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// NoopObserver — OnRequestStart / OnRequestEnd (currently 0 %)
+// NoopObserver — Start / End (currently 0 %)
 // ---------------------------------------------------------------------------
 
 func TestNoopObserver(t *testing.T) {
 	t.Parallel()
 	var obs interfaces.NoopObserver
 
-	span := obs.OnRequestStart(context.Background(), interfaces.RequestInfo{
+	span := obs.Start(context.Background(), interfaces.RequestInfo{
 		Protocol:  "xml-rpc",
 		Method:    "getParamset",
 		Host:      "ccu:2001",
@@ -149,7 +149,7 @@ func TestNoopObserver(t *testing.T) {
 	})
 	// span may be nil — just must not panic.
 
-	obs.OnRequestEnd(span, interfaces.RequestResult{
+	obs.End(span, interfaces.RequestResult{
 		Duration: 5 * time.Millisecond,
 		Err:      nil,
 	})

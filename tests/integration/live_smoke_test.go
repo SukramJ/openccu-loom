@@ -47,10 +47,13 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/xmlrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/north/mqtt"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -92,10 +95,10 @@ func liveCCUXMLRPCURL(host string) string {
 func buildLivePipeline(t *testing.T, env liveCCUEnv) *central.Unit {
 	t.Helper()
 
-	xmlClient, err := xmlrpc.NewClient(xmlrpc.Config{
-		URL:       liveCCUXMLRPCURL(env.host),
-		Interface: "HmIP-RF",
-	})
+	xmlClient, err := xmlrpc.NewClient(
+		liveCCUXMLRPCURL(env.host),
+		xmlrpc.WithInterface("HmIP-RF"),
+	)
 	if err != nil {
 		t.Fatalf("xmlrpc.NewClient: %v", err)
 	}
@@ -128,7 +131,7 @@ func buildLivePipeline(t *testing.T, env liveCCUEnv) *central.Unit {
 type liveBECaller struct{ client *xmlrpc.Client }
 
 func (c *liveBECaller) Call(ctx context.Context, method string, args ...any) (any, error) {
-	params := make([]xmlrpc.Value, 0, len(args))
+	params := make([]value.Value, 0, len(args))
 	for _, arg := range args {
 		v, err := liveGoToXMLRPC(arg)
 		if err != nil {
@@ -136,56 +139,56 @@ func (c *liveBECaller) Call(ctx context.Context, method string, args ...any) (an
 		}
 		params = append(params, v)
 	}
-	reply, err := c.client.Call(ctx, method, params)
+	reply, err := c.client.Call(ctx, method, params...)
 	if err != nil {
 		return nil, err
 	}
 	return liveXMLRPCToGo(reply), nil
 }
 
-func liveGoToXMLRPC(v any) (xmlrpc.Value, error) {
+func liveGoToXMLRPC(v any) (value.Value, error) {
 	switch x := v.(type) {
 	case nil:
-		return xmlrpc.NilValue{}, nil
+		return value.Nil{}, nil
 	case string:
-		return xmlrpc.StringValue(x), nil
+		return value.String(x), nil
 	case int:
-		return xmlrpc.IntValue(x), nil //nolint:gosec // test-scope range
+		return value.Int(x), nil //nolint:gosec // test-scope range
 	case int32:
-		return xmlrpc.IntValue(x), nil
+		return value.Int(x), nil
 	case bool:
-		return xmlrpc.BoolValue(x), nil
+		return value.Bool(x), nil
 	case float64:
-		return xmlrpc.DoubleValue(x), nil
+		return value.Double(x), nil
 	case []string:
-		out := make(xmlrpc.ArrayValue, 0, len(x))
+		out := make(value.Array, 0, len(x))
 		for _, s := range x {
-			out = append(out, xmlrpc.StringValue(s))
+			out = append(out, value.String(s))
 		}
 		return out, nil
 	}
 	return nil, fmt.Errorf("unsupported arg type %T", v)
 }
 
-func liveXMLRPCToGo(v xmlrpc.Value) any {
+func liveXMLRPCToGo(v value.Value) any {
 	switch x := v.(type) {
-	case xmlrpc.NilValue:
+	case value.Nil:
 		return nil
-	case xmlrpc.StringValue:
+	case value.String:
 		return string(x)
-	case xmlrpc.IntValue:
+	case value.Int:
 		return int(x)
-	case xmlrpc.BoolValue:
+	case value.Bool:
 		return bool(x)
-	case xmlrpc.DoubleValue:
+	case value.Double:
 		return float64(x)
-	case xmlrpc.ArrayValue:
+	case value.Array:
 		out := make([]any, 0, len(x))
 		for _, e := range x {
 			out = append(out, liveXMLRPCToGo(e))
 		}
 		return out
-	case xmlrpc.StructValue:
+	case value.Struct:
 		out := make(map[string]any, len(x.Members))
 		for _, m := range x.Members {
 			out[m.Name] = liveXMLRPCToGo(m.Value)

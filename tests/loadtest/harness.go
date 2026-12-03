@@ -23,14 +23,17 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/go-chi/chi/v5"
 
 	"sukramj.dev/godevccu/pkg/godevccu"
 
+	"sukramj.dev/go-hmrpc/xmlrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/handlers"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
@@ -286,10 +289,10 @@ func startMockCCU(t *testing.T, devices []string) *mockCCU {
 // newXMLRPCClient builds an XML-RPC client pointed at the simulator.
 func newXMLRPCClient(t *testing.T, url string) *xmlrpc.Client {
 	t.Helper()
-	c, err := xmlrpc.NewClient(xmlrpc.Config{
-		URL:       url,
-		Interface: "HmIP-RF",
-	})
+	c, err := xmlrpc.NewClient(
+		url,
+		xmlrpc.WithInterface("HmIP-RF"),
+	)
 	if err != nil {
 		t.Fatalf("xmlrpc.NewClient: %v", err)
 	}
@@ -310,10 +313,10 @@ func (w backendValueWriter) SetValue(
 	_ string, // interface id (CcuBackend.SetValue ignores it)
 	channelAddress string,
 	parameter hmenum.Parameter,
-	value any,
+	v any,
 	priority hmenum.CommandPriority,
 ) error {
-	return w.backend.SetValue(ctx, channelAddress, parameter, value, priority, hmenum.CommandRxModeUnset)
+	return w.backend.SetValue(ctx, channelAddress, parameter, v, priority, hmenum.CommandRxModeUnset)
 }
 
 // xmlrpcBackendCaller bridges the XML-RPC client to backends.Caller,
@@ -335,7 +338,7 @@ func (c *xmlrpcBackendCaller) CallAt(
 }
 
 func (c *xmlrpcBackendCaller) Call(ctx context.Context, method string, args ...any) (any, error) {
-	params := make([]xmlrpc.Value, 0, len(args))
+	params := make([]value.Value, 0, len(args))
 	for _, arg := range args {
 		v, err := goToXMLRPCValue(arg)
 		if err != nil {
@@ -343,45 +346,45 @@ func (c *xmlrpcBackendCaller) Call(ctx context.Context, method string, args ...a
 		}
 		params = append(params, v)
 	}
-	reply, err := c.client.Call(ctx, method, params)
+	reply, err := c.client.Call(ctx, method, params...)
 	if err != nil {
 		return nil, err
 	}
 	return xmlRPCValueToGo(reply), nil
 }
 
-func goToXMLRPCValue(v any) (xmlrpc.Value, error) {
+func goToXMLRPCValue(v any) (value.Value, error) {
 	switch x := v.(type) {
 	case nil:
-		return xmlrpc.NilValue{}, nil
+		return value.Nil{}, nil
 	case string:
-		return xmlrpc.StringValue(x), nil
+		return value.String(x), nil
 	case int:
-		return xmlrpc.IntValue(x), nil //nolint:gosec // test-scope range
+		return value.Int(x), nil //nolint:gosec // test-scope range
 	case int32:
-		return xmlrpc.IntValue(x), nil
+		return value.Int(x), nil
 	case bool:
-		return xmlrpc.BoolValue(x), nil
+		return value.Bool(x), nil
 	case float64:
-		return xmlrpc.DoubleValue(x), nil
+		return value.Double(x), nil
 	case []string:
-		out := make(xmlrpc.ArrayValue, 0, len(x))
+		out := make(value.Array, 0, len(x))
 		for _, s := range x {
-			out = append(out, xmlrpc.StringValue(s))
+			out = append(out, value.String(s))
 		}
 		return out, nil
 	case map[string]any:
-		members := make([]xmlrpc.Member, 0, len(x))
+		members := make([]value.Member, 0, len(x))
 		for k, val := range x {
 			sub, err := goToXMLRPCValue(val)
 			if err != nil {
 				return nil, fmt.Errorf("struct member %q: %w", k, err)
 			}
-			members = append(members, xmlrpc.Member{Name: k, Value: sub})
+			members = append(members, value.Member{Name: k, Value: sub})
 		}
-		return xmlrpc.StructValue{Members: members}, nil
+		return value.Struct{Members: members}, nil
 	case []any:
-		out := make(xmlrpc.ArrayValue, 0, len(x))
+		out := make(value.Array, 0, len(x))
 		for _, e := range x {
 			sub, err := goToXMLRPCValue(e)
 			if err != nil {
@@ -394,25 +397,25 @@ func goToXMLRPCValue(v any) (xmlrpc.Value, error) {
 	return nil, fmt.Errorf("unsupported arg %T", v)
 }
 
-func xmlRPCValueToGo(v xmlrpc.Value) any {
+func xmlRPCValueToGo(v value.Value) any {
 	switch x := v.(type) {
-	case xmlrpc.NilValue:
+	case value.Nil:
 		return nil
-	case xmlrpc.StringValue:
+	case value.String:
 		return string(x)
-	case xmlrpc.IntValue:
+	case value.Int:
 		return int(x)
-	case xmlrpc.BoolValue:
+	case value.Bool:
 		return bool(x)
-	case xmlrpc.DoubleValue:
+	case value.Double:
 		return float64(x)
-	case xmlrpc.ArrayValue:
+	case value.Array:
 		out := make([]any, 0, len(x))
 		for _, e := range x {
 			out = append(out, xmlRPCValueToGo(e))
 		}
 		return out
-	case xmlrpc.StructValue:
+	case value.Struct:
 		out := make(map[string]any, len(x.Members))
 		for _, m := range x.Members {
 			out[m.Name] = xmlRPCValueToGo(m.Value)

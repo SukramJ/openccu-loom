@@ -7,7 +7,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/occulited"
+	"sukramj.dev/go-hmrpc/occulited"
 )
 
 // liteAccountLevels maps an openccu-lite account level to the CCU user

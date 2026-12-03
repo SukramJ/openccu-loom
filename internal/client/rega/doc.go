@@ -16,8 +16,7 @@
 // JSON robust to the stray \r/\n/\t the runtime sometimes injects into
 // device names.
 //
-// The enclosing JSON-RPC transport lives in
-// internal/client/transport/jsonrpc.
+// The enclosing JSON-RPC transport is go-hmrpc's jsonrpc package.
 //
 // # Decoding ReGa string fields takes two steps, not one
 //

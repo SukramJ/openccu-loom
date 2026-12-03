@@ -7,7 +7,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
@@ -64,7 +65,7 @@ func TestSouthboundCallbackFeedsHealthActivity(t *testing.T) {
 	}
 
 	h := NewCallbackHandlers(c, nil)
-	if err := h.Event(context.Background(), wireID, "0001ABCD:1", "STATE", xmlrpc.BoolValue(true)); err != nil {
+	if err := h.Event(context.Background(), wireID, "0001ABCD:1", "STATE", value.Bool(true)); err != nil {
 		t.Fatalf("Event: %v", err)
 	}
 
@@ -81,7 +82,7 @@ func TestSouthboundCallbackFeedsHealthActivity(t *testing.T) {
 	// suppresses the value-change event for it; the activity signal must
 	// survive that filter, or a device reporting a stable reading looks silent.
 	before := c.Health.ClientScore(wireID)
-	if err := h.Event(context.Background(), wireID, "0001ABCD:1", "STATE", xmlrpc.BoolValue(true)); err != nil {
+	if err := h.Event(context.Background(), wireID, "0001ABCD:1", "STATE", value.Bool(true)); err != nil {
 		t.Fatalf("Event (repeat): %v", err)
 	}
 	if !c.Health.CanReceiveEvents(wireID, 0) || c.Health.ClientScore(wireID) < before {

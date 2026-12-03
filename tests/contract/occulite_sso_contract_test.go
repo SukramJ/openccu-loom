@@ -12,9 +12,10 @@ import (
 
 	"sukramj.dev/godevccu/pkg/litefake"
 
+	"sukramj.dev/go-hmrpc/occulited"
+
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/auth/occulitebox"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/occulited"
 )
 
 // The box-shell single sign-on (ADR 0079), pinned end to end against the

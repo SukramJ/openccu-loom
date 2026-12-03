@@ -3,55 +3,28 @@
 
 package interfaces
 
-import (
-	"context"
-	"time"
-)
+import "sukramj.dev/go-hmrpc"
 
 // TransportObserver receives per-request lifecycle callbacks from a
-// southbound transport (XML-RPC, BIN-RPC, JSON-RPC). Implementations
-// fan out to the circuit breaker, Prometheus metrics, and the optional
-// session recorder.
+// southbound transport (XML-RPC, BIN-RPC, JSON-RPC). It is go-hmrpc's
+// [hmrpc.Observer], so an observer Loom builds plugs into the module's
+// clients without an adapter. Implementations fan out to health
+// recording and slow-call logging.
 //
-// Every method receives the same ctx the transport used; implementations
-// must honour cancellation. Methods run on the calling goroutine and
-// must not block on I/O — state updates should be O(1) or deferred to
-// a worker the observer owns.
-type TransportObserver interface {
-	// OnRequestStart is called after validation but before the wire call.
-	// The returned [RequestSpan] is completed by the transport via
-	// OnRequestEnd on the same span.
-	OnRequestStart(ctx context.Context, info RequestInfo) RequestSpan
+// Start runs on the calling goroutine with the call's ctx; neither method
+// may block on I/O.
+type TransportObserver = hmrpc.Observer
 
-	// OnRequestEnd is called exactly once per OnRequestStart span.
-	// err is nil on success; otherwise it carries the same error the
-	// transport returns to its caller, already wrapped with hmerr.Context.
-	OnRequestEnd(span RequestSpan, result RequestResult)
-}
+// RequestInfo identifies one observed call: protocol, method, host and
+// interface.
+type RequestInfo = hmrpc.Context
 
-// RequestInfo describes a southbound request before it is sent.
-type RequestInfo struct {
-	Protocol  string // "xml-rpc", "bin-rpc", "json-rpc"
-	Method    string // remote method name
-	Host      string // e.g. "ccu-host:2010"
-	Interface string // optional; "HmIP-RF", "CUxD", ...
-}
+// RequestResult is the outcome of one observed call.
+type RequestResult = hmrpc.Result
 
-// RequestResult carries the outcome of a completed request.
-type RequestResult struct {
-	Duration time.Duration
-	Err      error
-}
+// RequestSpan is the observer's own handle for one call; the transport
+// passes it back to End unchanged.
+type RequestSpan = hmrpc.Span
 
-// RequestSpan is an observer-private handle returned by OnRequestStart
-// and passed back to OnRequestEnd. The transport treats it as opaque.
-type RequestSpan any
-
-// NoopObserver is a zero-overhead TransportObserver useful as a default.
-type NoopObserver struct{}
-
-// OnRequestStart implements TransportObserver.
-func (NoopObserver) OnRequestStart(_ context.Context, _ RequestInfo) RequestSpan { return nil }
-
-// OnRequestEnd implements TransportObserver.
-func (NoopObserver) OnRequestEnd(_ RequestSpan, _ RequestResult) {}
+// NoopObserver observes nothing.
+type NoopObserver = hmrpc.NopObserver

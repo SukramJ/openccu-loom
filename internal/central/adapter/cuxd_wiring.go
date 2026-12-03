@@ -12,13 +12,14 @@ import (
 	"sync/atomic"
 	"time"
 
+	"sukramj.dev/go-hmrpc/binrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/client/observer"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/binrpc"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/store/session"
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
@@ -62,15 +63,14 @@ func wireCUxDInterface( //nolint:funlen,gocognit // composition/wiring: long seq
 	wireID := WireInterfaceID(cc.Name, iface)
 	initID := InitInterfaceID(unit.InstanceName(), cc.Name, iface)
 
-	binClient, err := binrpc.NewClient(binrpc.Config{
-		Addr:      addr,
-		Interface: initID,
-		Logger:    logger.With(slog.String("interface", wireID)),
-		Observer: observer.NewMulti(
+	binClient, err := binrpc.NewClient(
+		addr,
+		binrpc.WithInterface(initID),
+		binrpc.WithObserver(observer.NewMulti(
 			observer.NewLogging(observer.WithLogger(logger), observer.WithSlowThreshold(2*time.Second)),
 			observer.NewHealth(unit.Health),
-		),
-	})
+		)),
+	)
 	if err != nil {
 		return nil, false, fmt.Errorf("binrpc client: %w", err)
 	}
