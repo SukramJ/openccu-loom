@@ -1,16 +1,16 @@
 # Dead-Code Summary
 
-Generated: ae0cfca1
-HEAD: ae0cfca1
+Generated: 5e463ef4
+HEAD: 5e463ef4
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6015 |
+| Total Exported | 6014 |
 | Reachable | 3964 |
 | Whitelisted | 1994 |
-| **Unreachable** | **57** |
+| **Unreachable** | **56** |
 
 ## What these numbers cannot see
 
@@ -48,7 +48,6 @@ live. Each needs a different question than "is there an edge to it".
 | Package | Funcs | Types | Other |
 |---|---|---|---|
 | internal/model/optimistic | 1 | 3 | 0 |
-| pkg/hmerr | 1 | 0 | 0 |
 | pkg/hmlog | 1 | 0 | 0 |
 | internal/auth | 0 | 0 | 1 |
 | internal/central/adapter | 0 | 3 | 0 |
@@ -72,7 +71,6 @@ live. Each needs a different question than "is there an edge to it".
 | Package | Identifier | File | Line |
 |---|---|---|---|
 | internal/model/optimistic | New | internal/model/optimistic/tracker.go | 107 |
-| pkg/hmerr | FaultFromError | pkg/hmerr/errors.go | 387 |
 | pkg/hmlog | ForSubsystem | pkg/hmlog/factory.go | 131 |
 
 ## Full By-Package Breakdown
@@ -80,7 +78,6 @@ live. Each needs a different question than "is there an edge to it".
 | Package | Funcs | Types | Other |
 |---|---|---|---|
 | internal/model/optimistic | 1 | 3 | 0 |
-| pkg/hmerr | 1 | 0 | 0 |
 | pkg/hmlog | 1 | 0 | 0 |
 | internal/auth | 0 | 0 | 1 |
 | internal/central/adapter | 0 | 3 | 0 |

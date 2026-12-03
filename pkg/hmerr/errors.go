@@ -376,16 +376,6 @@ func isPermanentFaultMessage(msg string) bool {
 	return false
 }
 
-// FaultFromError collapses an arbitrary error into the XML-RPC fault a
-// CCU-facing surface answers with. An error that already carries a typed
-// fault passes through untouched; anything else becomes code -1, the
-// CCU's catch-all.
-//
-// It lives here because [XMLRPCFault] does: the callback server and the
-// client-side handler each had a byte-identical copy, and a fault code is
-// the kind of value two copies drift on without anything failing.
-func FaultFromError(err error) *XMLRPCFault { return hmrpc.FaultFrom(err) }
-
 // SanitizeErrorMessage redacts IP addresses, hostnames that look like device
 // addresses, and session IDs from msg to prevent credential or topology
 // leakage in logs.

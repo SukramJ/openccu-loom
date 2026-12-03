@@ -1,28 +1,22 @@
 {
-  "generated": "ae0cfca1",
-  "head": "ae0cfca1",
+  "generated": "5e463ef4",
+  "head": "5e463ef4",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 6015,
+    "total_exported": 6014,
     "reachable": 3964,
     "whitelisted": 1994,
-    "unreachable": 57
+    "unreachable": 56
   },
   "by_package": [
     {
       "package": "internal/model/optimistic",
       "unreachable_funcs": 1,
       "unreachable_types": 3,
-      "unreachable_other": 0
-    },
-    {
-      "package": "pkg/hmerr",
-      "unreachable_funcs": 1,
-      "unreachable_types": 0,
       "unreachable_other": 0
     },
     {
@@ -515,13 +509,6 @@
       "kind": "type"
     },
     {
-      "package": "pkg/hmerr",
-      "identifier": "FaultFromError",
-      "file": "pkg/hmerr/errors.go",
-      "line": 387,
-      "kind": "func"
-    },
-    {
       "package": "pkg/hmlog",
       "identifier": "ForSubsystem",
       "file": "pkg/hmlog/factory.go",
@@ -899,14 +886,14 @@
       "identifier": "AlarmMessage",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 316
+      "line": 317
     },
     {
       "package": "internal/client/rega",
       "identifier": "BackendInfo",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 382
+      "line": 383
     },
     {
       "package": "internal/client/rega",
@@ -920,77 +907,77 @@
       "identifier": "Config",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 35
+      "line": 36
     },
     {
       "package": "internal/client/rega",
       "identifier": "EscapeString",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 670
+      "line": 671
     },
     {
       "package": "internal/client/rega",
       "identifier": "InboxDevice",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 289
+      "line": 290
     },
     {
       "package": "internal/client/rega",
       "identifier": "NewRunner",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 50
+      "line": 51
     },
     {
       "package": "internal/client/rega",
       "identifier": "ProgramDescription",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 481
+      "line": 482
     },
     {
       "package": "internal/client/rega",
       "identifier": "Runner",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 44
+      "line": 45
     },
     {
       "package": "internal/client/rega",
       "identifier": "SanitizeJSONControls",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 731
+      "line": 732
     },
     {
       "package": "internal/client/rega",
       "identifier": "ServiceMessage",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 345
+      "line": 346
     },
     {
       "package": "internal/client/rega",
       "identifier": "SystemUpdateInfo",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 264
+      "line": 265
     },
     {
       "package": "internal/client/rega",
       "identifier": "SystemVariableDescription",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 551
+      "line": 552
     },
     {
       "package": "internal/client/rega",
       "identifier": "SysvarUsageProgram",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 527
+      "line": 528
     },
     {
       "package": "internal/client/reliability",
