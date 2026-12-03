@@ -1,0 +1,155 @@
+# ADR 0094 step 2: Loom's connection onto `ccu.Connection`
+
+- **Status**: plan, decisions taken by the owner on 2026-12-03.
+- **Base**: Loom `f83411ce` (step 1 merged, go-hmrpc v0.2.2 pinned), go-hmrpc `b0df255`.
+- **Inputs**: [ADR 0094](../../docs/adr/0094-ccu-connection-owned-by-go-hmrpc.md),
+  the [connection inventory](./go-hmrpc-connection-inventory.md) (taken before
+  step 1), go-hmrpc `docs/ccu.md`, `docs/receiver.md`, `docs/reliability.md`.
+- **How it was made**: a read-only gap analysis (88 rows, Loom vs go-hmrpc,
+  `file:line` on both sides). These load-bearing rows were rechecked by hand:
+  - ingest before `init`: `internal/central/adapter/ccu_wiring.go:1131` calls
+    `IngestFromBackend`, and `Init` comes at `:1261`;
+  - an `init` timeout counts as success when a callback arrived: `:1262-1276`;
+  - an open breaker triggers a recovery:
+    `internal/central/coordinators/connection_recovery.go:584-590`;
+  - `ccu/policy.go:166` fills only zero values, so a negative
+    `CheckInterval` reaches `time.NewTicker` at `ccu/iface.go:137`.
+
+  `hm:` below means the go-hmrpc tree.
+
+## Owner decisions (2026-12-03)
+
+| # | Question | Decision |
+|---|---|---|
+| D1 | When does Loom ingest devices? Today it pulls `listDevices` before `init`; `ccu.Connection` refuses calls until the interface is registered (`hm:ccu/iface.go:472-476`). | On the first `StateConnected`, on a goroutine of Loom's own (never inside `Watcher.Notify`). `BeforeRegister` loads the hub names, so names still arrive before devices. |
+| D2 | Recovery stage vocabulary: go-hmrpc has 5 stages (`hm:ccu/watch.go:89-102`); Loom pins 8 `hmenum.RecoveryStage` values and their order (`tests/contract/connection_recovery_contract_test.go:78-99`, `:372-391`). | **Switch to go-hmrpc's vocabulary.** `hmenum.RecoveryStage` takes go-hmrpc's stages. This is a REST/WS contract change: `APIVersion` bump, `make export-schemas`, client and Node-RED follow-ups. |
+| D3 | Should an open breaker, or a central evaluated FAILED, trigger a reconnect (`connection_recovery.go:584-646`)? | **Drop it.** Only PONG, freshness and ping decide that a registration is lost. |
+| D4 | Coalescing of identical `setValue` writes (`internal/client/backend_caller.go:85-99`); go-hmrpc coalesces reads only (`hm:reliability/caller.go:100-101`). | **Drop it.** Before S1, a test shows what the in-flight tracker (`internal/client/reliability/in_flight_tracker.go`) covers. |
+| D5 | PONG mismatch type `unknown` (foreign PONGs). | **No longer emitted.** The enum value stays. Foreign PONGs are a documented wire fact (`hm:docs/ccu.md`, "Wire facts"). |
+| D6 | Read-through mode when no callback host resolves (`ccu_wiring.go:1316-1335`). | **Dropped.** The interface goes into recovery, and the host is looked up again on every attempt (`hm:ccu/iface.go:250-251`). |
+
+## go-hmrpc v0.2.3 (slice S0)
+
+Each addition comes with its bite proof:
+
+1. **Typed cause.** An `Err` (or a cause enum) on `StateChanged` and
+   `ConnectionLost`. Today `Reason` is a string (`hm:ccu/watch.go:165`,
+   `:182`) and the ping error is flattened at `hm:ccu/iface.go:218`. Loom
+   needs it to fill `hmenum.FailureReason`.
+2. **`Config.CallbackObserver`.** `registerRoutes` would pass it to
+   `receiver.WithObserver`; today it passes no options
+   (`hm:ccu/connection.go:286`, `:298`). Loom's per-route callback metrics
+   need it (`cmd/openccu-loom/callback_metrics.go:97`).
+3. **PONG round-trip time.** `pong()` records no timing
+   (`hm:ccu/iface.go:224-229`). Loom needs it for its RTT metric
+   (`pingpong_wiring.go:63-65`).
+4. **Call statistics and an exhausted-retry signal.** A per-interface
+   `CallStats` plus an exhausted-retry hook or event. Loom needs them for the
+   `retry_exhausted` incident and the interface-client metrics. Today only
+   the counter `RetryStats.Exhausted` exists (`hm:reliability/retry.go:28-40`),
+   and the caller is unexported.
+5. **Negative `CheckInterval`.** Either validate it in `New`, or define a
+   negative value as "supervision off". Loom's
+   `check_connection_interval < 0` means "disabled"
+   (`internal/config/config.go:2037-2042`).
+6. **An `init` timeout with a callback for its id counts as registered.**
+   Loom does this today (`ccu_wiring.go:1262-1276`; seen with
+   VirtualDevices). Without it, such an interface cycles through recovery
+   and can end `Failed` while its events still flow.
+
+## Slices (one green PR each)
+
+- **S0 — go-hmrpc v0.2.3.** The six additions above; tag; proxy check.
+- **S1 — Loom: pin bump and call path.**
+  - `InterfaceClient.Call` runs through `reliability`, with a policy built
+    from `reliability.DefaultPolicy()`. A partial `Policy.Calls` is not
+    merged field by field (`hm:ccu/policy.go:163-165`).
+  - `CommandPriority` is mapped by name: Loom's numbering is inverted
+    (`pkg/hmenum/command.go:14-16` vs `hm:reliability/policy.go:20-30`).
+  - Deleted: `internal/client/reliability/{circuit,retry,throttle,coalesce,classifier}.go`,
+    `adapter/throttle_pools.go`, `coalesceKeyFor`, `newClientRetrier`, and the
+    circuit and coalesce parts of `incident.go`.
+  - Kept: `command_tracker`, `in_flight_tracker`, `pingpong`.
+  - Pins: `reliability_constants`, `reliability_layering` (deleted),
+    `reliability_observability`, and the `pkg/hmreliability` drift test
+    (compared against `reliability.DefaultPolicy()`).
+- **S2 — `receiver` replaces `rpcserver`.**
+  - Covers: `daemon_helpers.go` and `daemon_boot.go`, `/health` via
+    `receiver.Config.Fallback`, the allow-list func (Loom keeps its DNS
+    refresh), the legacy init id as an extra BIN-RPC route, and the route
+    observer.
+  - `max_connections` now also caps the BIN-RPC listener.
+  - Unverified: whether every allowed central name passes
+    `receiver.ValidName`. Check it in S2.
+  - Pins: `south_profile_events`, `daemon_wiring`, `callback_url_routing`.
+- **S3 — Watcher→`hmevent` adapter package.**
+  - State mapping: Idle→created, WaitingForCCU→initializing,
+    Registering→connecting, Connected, Reconnecting, Failed, Stopped.
+  - The new stage vocabulary (D2), including the API bump.
+  - `RecoveryFailed` per attempt, built from `RecoveryAttempted`, and a
+    recovery history rebuilt from the events.
+  - `PingPongMismatch` from `PongMissed`.
+  - A REST-reconnect waiter (`Connection.Reconnect` is asynchronous).
+  - A `Caller` wrapper for the session recorder and the RPC outcome.
+  - Unit-tested with synthetic events; nothing is deleted yet.
+- **S4 — CCU and CUxD onto `ccu.Connection`.**
+  - Wiring:
+    - `BeforeRegister` runs the hub loop; it retries inside itself until the
+      hub loads or ctx ends.
+    - Ingest on the first Connected (D1).
+    - `AfterReconnect` runs `recovery_load_data`.
+    - The hub uses `Connection.JSONRPC()`, which keeps the
+      exactly-one-session pin.
+    - `system_type: auto` is detected before `ccu.New`.
+    - `Config.InterfaceID` is set to `InitInterfaceID`.
+    - `Interface.URL` comes from `ports` and `remote_path`.
+    - `TLS` is passed non-nil even when an `HTTPClient` is set.
+  - Deleted:
+    - the probe goroutine (`ccu_wiring.go:1008-1100`) and the body of the
+      `check_connection` job;
+    - `pingpong_wiring.go`, `reliability_wiring.go`, `ccu_readiness.go`, the
+      `rega_liveness` probe, `shutdown_deinit.go`, `xmlrpc_announcer.go`, the
+      `binrpc_caller` announcer, `connectivity_probe.go`;
+    - the per-interface pipelines;
+    - the supervision parts of `InterfaceClient`, and the backends'
+      `LifecycleOps`;
+    - `client/reliability/pingpong.go`.
+  - `EvaluateCentralState`: IsAlive := Connected. The "connected but stale"
+    DEGRADED branch (`central.go:1380-1386`) becomes unreachable. Check
+    `tests/e2e/degraded_state_test.go` against this.
+  - Pins: `callback_liveness`, `ping_pong_caller_id`,
+    `recovery_bringup_gate`, `central_wiring`, `south_profile_readiness`,
+    `cuxd_recorder`, `connection_recovery`.
+- **S5 — openccu-lite onto `SystemLite`.**
+  - Deleted: the connection parts of `lite_events.go`, `liteAnnouncer`, and
+    the `south_lite` readiness and liveness probes.
+  - Firmware goes through `FirmwareStateHandler`.
+  - Avoid a double inventory ingest: the connection runs
+    `ListDevices`/`NewDevices` on every connect.
+  - Pins: the 7 tests of `lite_stream_test`.
+- **S6 — cleanup.**
+  - Deleted: `coordinators/connection_recovery.go`, `recovery_stages.go`,
+    `client/state_machine.go`, `backends/detection.go`, the
+    `pkg/hmreliability` defaults, and the duplicates left in `observer/`.
+  - Docs: ADR 0094 status, the inventory, `docs/caching.md` where it
+    mentions the recovery.
+
+The e2e and integration tests (`boot_order`, `reconnect*`, `pong_liveness`,
+`degraded_state`, `cuxd_push`, `security_boot_order`, `interface_ports`,
+`ccu_readiness_gate`) assert effects and stay unchanged throughout. Live
+runs against .39 belong to S4 and S5.
+
+## Rows that stay Loom adapter work (summary)
+
+- **Observer mapping:** state mapping, `FailureReason` (once S0/1 lands),
+  the `DurationInOldStageMs` bookkeeping, the readiness phases
+  `loading_hub` and `loading_devices`, the RPC outcome classification
+  (`reliability.IsWireFailure`, `ErrCircuitOpen`, `ErrQueueFull`), and the
+  session recorder (go-hmrpc's Observer carries neither params nor result).
+- **Translating config into `ccu.Config`:** inter-command delay and initial
+  retry delay; the priority mapping.
+- **Receiver:** the legacy BIN-RPC route registered by Loom; closing the old
+  Connection before a new `Start` on re-adopt (`ErrRouteExists`).
+- **Lifecycle:** the CUxD ingest backoff stays in Loom; HmIP-Wired URLs
+  come from Loom's port table; `device_availability` and `jobs.gatedRun`
+  read `States()`.
