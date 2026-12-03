@@ -198,6 +198,34 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - The hub uses the connection's JSON-RPC session: one session per CCU.
   - A REST reconnect of a CCU interface waits at most two minutes for the
     outcome; the connection keeps recovering past that.
+- **An openccu-lite central runs on go-hmrpc's connection too** (ADR 0094
+  step 2, fifth slice), and with it go-hmrpc v0.2.4 → v0.2.5. Following
+  the box's event stream, the device inventory exchange after every
+  (re)connect and the read-back after a gap are go-hmrpc's `ccu.Connection`
+  in its openccu-lite mode; the daemon keeps the hub, the device ingest and
+  the value typing from its paramset descriptions. Every central now has
+  one bring-up path. What an operator can notice:
+  - Recovery of a lite interface reports go-hmrpc's stages (`register`,
+    `after_reconnect`). An interface the box reports down is lost at once
+    and comes back through the same read-back as after a stream gap.
+  - The bring-up waits for the stream's first `hello` instead of polling
+    the box's health and interface list; the hub loads right after it.
+  - An `updateDevice` message without its hint is dropped and logged; it
+    was handled as a description refresh before.
+  - A call the token lacks the tier for is refused once instead of being
+    retried through the whole backoff (go-hmrpc v0.2.5 classifies the
+    proxy's refusal beneath its retrier).
+  - The hub plane's reachability sensor still polls the box's health.
+  - The cache snapshot of the diagnostics no longer carries
+    `ping_pong_tracker`: the keep-alive and its PONG bookkeeping are the
+    connection's.
+- **After a reconnect, devices the system no longer lists are removed** —
+  on a CCU as on an openccu-lite box. A device deleted while the daemon's
+  registration was lost (or while a box's stream had a gap) sends no
+  `deleteDevices` the daemon could see, and the inventory exchange that
+  follows a registration only announces devices. A listing that is empty
+  while the daemon holds devices of that interface removes nothing and is
+  logged as `wire.reconnect.empty_listing`.
 - **The fuzz smoke check covers the daemon's own parsers**: the
   groups.gson decoder, the combined-parameter parser and the conversion
   of a callback value. The transport codecs are fuzzed in go-hmrpc.
