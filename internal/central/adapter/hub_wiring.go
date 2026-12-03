@@ -21,7 +21,6 @@ import (
 	"unicode/utf8"
 
 	"sukramj.dev/go-hmrpc/jsonrpc"
-	"sukramj.dev/go-hmrpc/xmlrpc"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
@@ -892,28 +891,6 @@ func jsonrpcHTTPClient(cc config.CentralConfig) *http.Client {
 		Timeout: 30 * time.Second,
 		Transport: &http.Transport{
 			TLSClientConfig: &tls.Config{
-				InsecureSkipVerify: true, //nolint:gosec // explicit opt-in via config; see #20
-			},
-		},
-	}
-}
-
-// xmlrpcHTTPClient picks the HTTP client of an interface process's XML-RPC
-// client. A south profile's own client wins; otherwise the operator's
-// opt-in to a self-signed CCU certificate needs a client that skips
-// verification. Nil keeps go-hmrpc's default client.
-func xmlrpcHTTPClient(profile *http.Client, insecureSkipVerify bool) *http.Client {
-	if profile != nil {
-		return profile
-	}
-	if !insecureSkipVerify {
-		return nil
-	}
-	return &http.Client{
-		Timeout: xmlrpc.DefaultTimeout,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{
-				MinVersion:         tls.VersionTLS12,
 				InsecureSkipVerify: true, //nolint:gosec // explicit opt-in via config; see #20
 			},
 		},

@@ -60,25 +60,6 @@ func TestPin_ConnectivityProbe_WiredInHubWiring(t *testing.T) {
 
 // --- D2: ping-pong PONG correlation ---
 
-// TestPin_SetPingPongTracker_WiredInPingPongBus pins that the PONG-ingest hook
-// is installed on the EventCoordinator. Without it inbound PONG callbacks are
-// dropped and the keepalive watchdog never correlates a real PONG.
-func TestPin_SetPingPongTracker_WiredInPingPongBus(t *testing.T) {
-	contract.MustFindMethodCall(t,
-		"internal/central/adapter/pingpong_wiring.go",
-		"Events", "SetPingPongTracker")
-}
-
-// TestPin_RecordPong_WiredInPingPongBus pins that the PONG tracker routes to
-// the per-interface client's RecordPong. Without this call RecordPing
-// accumulates unmatched pending pings and mismatch/health detection is driven
-// only by sweep timeouts, never by actual PONG correlation.
-func TestPin_RecordPong_WiredInPingPongBus(t *testing.T) {
-	contract.MustFindMethodCall(t,
-		"internal/central/adapter/pingpong_wiring.go",
-		"Client", "RecordPong")
-}
-
 // TestPin_NotifyCallback_WiredInCallbackHandler pins that the inbound callback
 // handler stamps the per-client callback-liveness timestamp for every event.
 // Without this call the timestamp is refreshed only on reconnect, so on a

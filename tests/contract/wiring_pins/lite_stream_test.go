@@ -66,11 +66,11 @@ func TestLiteStreamEventReachesDataPoint(t *testing.T) {
 	}
 }
 
-// TestLiteStreamStampsLivenessOnHeartbeat pins that a quiet interface stays
-// alive on the stream's heartbeat alone: without it a lite interface with no
-// device events would go stale after the callback freshness window and
-// recovery would loop.
-func TestLiteStreamStampsLivenessOnHeartbeat(t *testing.T) {
+// TestLiteQuietInterfaceStaysConnected pins that a quiet interface stays
+// connected on the stream's heartbeat alone: a lite interface with no device
+// events must neither be reported lost nor read as dead, or recovery would
+// loop on a box that is fine.
+func TestLiteQuietInterfaceStaysConnected(t *testing.T) {
 	fake := startFake(t, litefake.Options{HeartbeatInterval: 100 * time.Millisecond})
 	unit := startLiteCentral(t, fake, litefake.DefaultToken)
 	waitLiteReady(t, unit)
@@ -78,10 +78,19 @@ func TestLiteStreamStampsLivenessOnHeartbeat(t *testing.T) {
 	if !ok || entry.Client == nil {
 		t.Fatal("no HmIP-RF client registered")
 	}
-	first := entry.Client.LastCallbackAt()
-	waitFor(t, 3*time.Second, "a heartbeat to stamp the quiet interface", func() bool {
-		return entry.Client.LastCallbackAt().After(first)
-	})
+	lost := make(chan hmevent.ConnectionLostEvent, 4)
+	t.Cleanup(unit.EventBus.Subscribe(func(e hmevent.ConnectionLostEvent) { lost <- e }))
+	select {
+	case e := <-lost:
+		t.Fatalf("quiet interface reported lost: %+v", e)
+	case <-time.After(2 * time.Second):
+	}
+	if got := entry.Client.ClientState(); got != hmenum.ClientStateConnected {
+		t.Errorf("state = %v, want connected", got)
+	}
+	if !entry.Client.IsCallbackAlive() {
+		t.Error("quiet interface reads as dead")
+	}
 }
 
 // TestLiteInterfaceDownForcesUnavailable pins that an interface the box

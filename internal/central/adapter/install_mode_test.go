@@ -168,8 +168,8 @@ func buildWireFixture(t *testing.T) (*central.Unit, *clientpkg.ValueWriter) {
 		t.Fatalf("central.New: %v", err)
 	}
 
-	icPairing := newTestInterfaceClient(t, centralName, "HmIP-RF", 5)
-	icNoPairing := newTestInterfaceClient(t, centralName, "VirtualDevices", 5)
+	icPairing := newTestInterfaceClient(t, centralName, "HmIP-RF")
+	icNoPairing := newTestInterfaceClient(t, centralName, "VirtualDevices")
 
 	if err := c.Clients.Register(&coordinators.ClientEntry{
 		InterfaceID: "HmIP-RF",

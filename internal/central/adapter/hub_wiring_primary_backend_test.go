@@ -33,7 +33,7 @@ func registerBackendInterface(
 ) *fakeOperations {
 	t.Helper()
 	wireID := hmtypes.NewWireInterfaceID(unit.Name(), iface)
-	ic := newTestInterfaceClient(t, unit.Name(), string(iface), 5)
+	ic := newTestInterfaceClient(t, unit.Name(), string(iface))
 	if err := unit.Clients.Register(&coordinators.ClientEntry{
 		InterfaceID: wireID.String(),
 		Interface:   iface,

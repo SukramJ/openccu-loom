@@ -86,7 +86,7 @@ func buildSysvarCreatorFixture(t *testing.T) (
 	w.Register("ccu-01", "HmIP-RF", ops)
 
 	// Register a minimal client entry so the CCU backend lookup finds one.
-	ic := newTestInterfaceClient(t, "ccu-01", "HmIP-RF", 5)
+	ic := newTestInterfaceClient(t, "ccu-01", "HmIP-RF")
 	if err := c.Clients.Register(&coordinators.ClientEntry{
 		InterfaceID: "HmIP-RF",
 		Interface:   hmenum.InterfaceHmIPRF,
@@ -195,7 +195,7 @@ func TestSysvarCreatorNoBackendRegisteredReturnsError(t *testing.T) {
 	}
 
 	// Register a client entry but don't register any backend in the writer.
-	ic := newTestInterfaceClient(t, "ccu-04", "HmIP-RF", 5)
+	ic := newTestInterfaceClient(t, "ccu-04", "HmIP-RF")
 	if err := c.Clients.Register(&coordinators.ClientEntry{
 		InterfaceID: "HmIP-RF",
 		Interface:   hmenum.InterfaceHmIPRF,

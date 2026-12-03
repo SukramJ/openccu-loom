@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package adapter
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"strings"
+	"sync"
+
+	"sukramj.dev/go-hmrpc/ccu"
+	"sukramj.dev/go-hmrpc/value"
+
+	"github.com/SukramJ/openccu-loom/internal/central"
+	"github.com/SukramJ/openccu-loom/internal/client"
+	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
+)
+
+// configureConnection implements [SouthProfile]: the connection reads the
+// box's event stream instead of registering, and reaches every interface
+// through the box's XML-RPC proxy with the central's token. Every
+// configured interface is served; one the box does not run waits for the
+// stream to report it up.
+func (p *liteProfile) configureConnection(g *ccuGeneration, cfg *ccu.Config) map[hmenum.Interface]bool {
+	cfg.SystemType = ccu.SystemLite
+	cfg.Lite = &ccu.Lite{
+		Client:    p.client,
+		Events:    p.eventsOptions,
+		TypeValue: liteTypeValue(g.unit, g.cc.Name),
+	}
+	served := make(map[hmenum.Interface]bool, len(g.cc.Interfaces))
+	for _, spec := range g.cc.Interfaces {
+		iface := hmenum.Interface(strings.TrimSpace(spec.Name))
+		if iface == "" {
+			continue
+		}
+		served[iface] = true
+		cfg.Interfaces = append(cfg.Interfaces, ccu.Interface{Name: string(iface)})
+	}
+	fw := newLiteFirmwareRefresher(g.ctx, g.unit, g.deps.Writer, g.logger)
+	g.addClose(fw.wait)
+	cfg.Handler = liteHandler{CallbackHandlers: g.handlers, firmware: fw}
+	return served
+}
+
+// connectionStarted implements [SouthProfile]: nothing to add.
+func (*liteProfile) connectionStarted(*ccuGeneration) {}
+
+// liteTypeValue rebuilds the wire type of a value the box's stream delivers
+// as JSON from the parameter's description in the paramset registry, which
+// the ingest has already filled: no request to the box. A parameter the
+// registry does not know is passed on in its JSON form; the data point's
+// own coercion decides what to make of it.
+func liteTypeValue(unit *central.Unit, centralName string) func(ctx context.Context, iface, address, parameter string, raw json.RawMessage) (value.Value, error) {
+	return func(_ context.Context, iface, address, parameter string, raw json.RawMessage) (value.Value, error) {
+		wire := hmtypes.ParseWireInterfaceID(WireInterfaceID(centralName, hmenum.Interface(iface)))
+		pd, known := unit.ParamsetReg.GetParameterData(wire, address, hmenum.ParamsetKeyValues, parameter)
+		return typedValue(pd, known, raw), nil
+	}
+}
+
+// liteHandler is the callback handler of an openccu-lite connection: the
+// central's handlers, plus the box's firmware messages, which a CCU sends
+// as numeric firmwareUpdateStatusChanged callbacks instead.
+type liteHandler struct {
+	*CallbackHandlers
+	firmware *liteFirmwareRefresher
+}
+
+// FirmwareUpdateStateChanged implements [ccu.FirmwareStateHandler]. The
+// message says that a device's firmware state moved, not what every
+// firmware field of its description now is; the interface's descriptions
+// are read again instead (see [liteFirmwareRefresher]).
+func (h liteHandler) FirmwareUpdateStateChanged(_ context.Context, interfaceID, _, _ string) error {
+	h.firmware.refresh(hmtypes.ParseWireInterfaceID(h.canonicalInterfaceID(interfaceID))) //nolint:contextcheck // the refresh outlives this callback and runs on the generation's context
+	return nil
+}
+
+// liteFirmwareRefresher re-reads an interface's device descriptions and
+// applies their firmware fields to the live devices, so a device's firmware
+// state follows the box instead of the next scheduled refresh. A transfer
+// sends one message for many devices in a row; the refreshes are therefore
+// coalesced: at most one runs per interface, and whatever arrives while it
+// runs asks for one more after it. Each refresh runs on a goroutine of its
+// own: the connection calls the handler from its stream reader.
+type liteFirmwareRefresher struct {
+	ctx    context.Context //nolint:containedctx // the generation's lifetime; refreshes started from the stream reader run under it
+	unit   *central.Unit
+	writer *client.ValueWriter
+	logger *slog.Logger
+
+	mu      sync.Mutex
+	running map[hmtypes.WireInterfaceID]bool
+	pending map[hmtypes.WireInterfaceID]bool
+	wg      sync.WaitGroup
+}
+
+func newLiteFirmwareRefresher(ctx context.Context, unit *central.Unit, writer *client.ValueWriter, logger *slog.Logger) *liteFirmwareRefresher {
+	return &liteFirmwareRefresher{
+		ctx: ctx, unit: unit, writer: writer, logger: logger,
+		running: map[hmtypes.WireInterfaceID]bool{}, pending: map[hmtypes.WireInterfaceID]bool{},
+	}
+}
+
+// refresh starts a refresh of wire's descriptions, or asks the running one
+// for one more.
+func (r *liteFirmwareRefresher) refresh(wire hmtypes.WireInterfaceID) {
+	if r.writer == nil || r.unit == nil || r.unit.Devices == nil {
+		return
+	}
+	r.mu.Lock()
+	if r.ctx.Err() != nil {
+		r.mu.Unlock()
+		return
+	}
+	if r.running[wire] {
+		r.pending[wire] = true
+		r.mu.Unlock()
+		return
+	}
+	r.running[wire] = true
+	r.wg.Add(1)
+	r.mu.Unlock()
+
+	SafeGo("lite_firmware."+r.unit.Name(), func() {
+		defer r.wg.Done()
+		fetcher := &writerDescFetcher{writer: r.writer, central: r.unit.Name()}
+		for {
+			ctx, cancel := context.WithTimeout(r.ctx, deviceRefreshTimeout)
+			err := r.unit.Devices.RefreshDeviceDescriptionsAndCreateMissingDevices(ctx, fetcher, wire)
+			cancel()
+			if err != nil {
+				r.logger.Warn("lite.firmware.refresh_failed", slog.String("central", r.unit.Name()),
+					slog.String("interface", string(wire)), slog.String("err", err.Error()))
+			} else {
+				applyFirmwareFromDescriptions(r.unit)
+			}
+			r.mu.Lock()
+			again := r.pending[wire] && r.ctx.Err() == nil
+			r.pending[wire] = false
+			if !again {
+				r.running[wire] = false
+				r.mu.Unlock()
+				return
+			}
+			r.mu.Unlock()
+		}
+	})
+}
+
+// wait blocks until every running refresh has returned; the generation's
+// context has ended by then, so none starts again.
+func (r *liteFirmwareRefresher) wait() { r.wg.Wait() }

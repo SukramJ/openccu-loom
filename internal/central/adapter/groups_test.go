@@ -51,7 +51,7 @@ func registerCentralWithClient(t *testing.T, reg *central.Registry, w *clientpkg
 	if err := reg.Register(c); err != nil {
 		t.Fatalf("reg.Register(%s): %v", name, err)
 	}
-	ic := newTestInterfaceClient(t, name, "HmIP-RF", 5)
+	ic := newTestInterfaceClient(t, name, "HmIP-RF")
 	if err := c.Clients.Register(&coordinators.ClientEntry{
 		InterfaceID: "HmIP-RF",
 		Interface:   hmenum.InterfaceHmIPRF,

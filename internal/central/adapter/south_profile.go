@@ -8,13 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 
+	"sukramj.dev/go-hmrpc/ccu"
 	"sukramj.dev/go-hmrpc/jsonrpc"
 
-	hmrpc "sukramj.dev/go-hmrpc"
 	"sukramj.dev/go-hmrpc/occulited"
-	"sukramj.dev/go-hmrpc/xmlrpc"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client"
@@ -37,19 +35,10 @@ import (
 type SouthProfile interface {
 	// SystemType reports which system this profile talks to.
 	SystemType() hmenum.SystemType
-	// Readiness decides when the system serves names and devices. It gates
-	// the boot bring-up, the pre-announce re-check, the recovery reconnect
-	// and the InterfaceClient reconnect; each site keeps its own timeout.
-	Readiness() ReadinessProbe
 	// Liveness is the probe the MQTT hub publisher polls to decide whether
 	// the central's hub plane is live. Nil means "no probe": the plane folds
 	// to reachable on the interface state alone.
 	Liveness() LivenessProbe
-	// Events wires the central's inbound events. It is attached once per
-	// central, when its bring-up handle is built, and outlives every
-	// bring-up generation: the callback route (or the stream that replaces
-	// it) survives a re-init.
-	Events() EventIngress
 	// SystemServices returns the central's management ports (power, the
 	// astro position, the firmware download). They are installed once, when
 	// the central's bring-up handle is built, so a request made while the
@@ -57,9 +46,18 @@ type SouthProfile interface {
 	// each resolves what it needs at call time.
 	SystemServices(unit *central.Unit, deps WireDeps) central.SystemServices
 	// BringUpHub is the first step of every bring-up generation: identity,
-	// hub model and metadata. An error returns the central to the readiness
-	// gate before anything else is wired, so a retry starts clean.
+	// hub model and metadata. It runs in the connection's BeforeRegister
+	// hook, which retries it until it succeeds; nothing else is wired before
+	// it, so a retry starts clean.
 	BringUpHub(ctx context.Context, in HubBringUpInput) (HubSession, error)
+	// configureConnection completes cfg, the go-hmrpc connection of one
+	// bring-up generation, with the system's part: its system type, where
+	// its interfaces are, how it authenticates and how its events arrive.
+	// It returns the configured interfaces the connection serves; the
+	// generation settles every other one as not loaded.
+	configureConnection(g *ccuGeneration, cfg *ccu.Config) (served map[hmenum.Interface]bool)
+	// connectionStarted runs once the generation's connection has started.
+	connectionStarted(g *ccuGeneration)
 }
 
 // HubBringUpInput is what a profile's hub bring-up needs from the
@@ -101,35 +99,16 @@ type HubSession interface {
 }
 
 // InterfaceTransports is the per-interface transport strategy of a hub
-// session: where an interface's XML-RPC endpoint is, how the daemon
-// announces itself to it, and which backend kind speaks to it.
+// session: which backend kind speaks to an interface and what the system
+// adds to it.
 type InterfaceTransports interface {
-	Endpoint(iface hmenum.Interface) (InterfaceEndpoint, error)
-	Announcer(c *xmlrpc.Client, iface hmenum.Interface) backends.Announcer
 	BackendKind(iface hmenum.Interface) backends.Kind
 	// JSONCaller is the caller a backend dispatches JSON-only operations
 	// on, or nil when the system has none.
 	JSONCaller() backends.Caller
-	// ReconnectGate is the readiness wait an InterfaceClient reconnect
-	// performs before re-registering, or nil for none.
-	ReconnectGate() func(context.Context) bool
 	// ConfigureBackend applies system-specific extras to a freshly built
 	// backend (script runner, HTTP transport, rename hooks).
 	ConfigureBackend(unit *central.Unit, iface hmenum.Interface, b backends.Operations)
-	// WrapCaller wraps the raw XML-RPC transport below the reliability
-	// stack, so a system-specific error classification is seen by the
-	// retrier and the circuit breaker. The CCU returns next unchanged.
-	WrapCaller(next hmrpc.Caller) hmrpc.Caller
-}
-
-// InterfaceEndpoint is where one interface's XML-RPC calls go.
-type InterfaceEndpoint struct {
-	URL      string
-	Username string // XML-RPC Basic auth; empty sends none
-	Password string
-	// HTTPClient overrides the XML-RPC client's own; nil keeps the default
-	// built from the central's TLS posture.
-	HTTPClient *http.Client
 }
 
 // ValueSeeder returns the current wire values of one interface, keyed by
@@ -138,14 +117,6 @@ type InterfaceEndpoint struct {
 // way.
 type ValueSeeder interface {
 	SeedValues(ctx context.Context, iface hmenum.Interface, depth SeedDepth) (map[string]map[string]any, error)
-}
-
-// generationAware is implemented by an EventIngress that needs the current
-// bring-up generation's pipeline: the lite stream reseeds values after it
-// may have missed events. bringUpCentral binds it once the pipeline exists
-// and registers the unbind as a generation closer.
-type generationAware interface {
-	BindGeneration(reseed func(ctx context.Context, iface hmenum.Interface) error) (unbind func())
 }
 
 // SeedDepth tells a seeder how much a caller is willing to pay.
@@ -157,26 +128,6 @@ const (
 	// SeedFull is a boot ingest, a hot-plug or a post-resync reseed.
 	SeedFull
 )
-
-// EventIngress constructs a central's [CallbackHandlers] and starts feeding
-// them. One handler serves every interface of the central. callbackURL is
-// what the per-interface announcers of the generic bring-up advertise; a
-// CCU central's connection announces its own and returns "". handlers is
-// nil when nothing can deliver events. detach is a permanent closer, nil
-// when nothing was attached.
-type EventIngress interface {
-	Attach(cc *config.CentralConfig, unit *central.Unit, deps WireDeps, logger *slog.Logger) (
-		handlers *CallbackHandlers, callbackURL string, detach func())
-}
-
-// ReadinessProbe performs ONE readiness check. reason names why the system is
-// not ready ("checkrega.cgi answered 503", "unreachable: …") and is logged
-// when the gate starts waiting.
-type ReadinessProbe interface {
-	Probe(ctx context.Context) (ready bool, reason string)
-	// Target names what is probed, for the log line that reports a wait.
-	Target() string
-}
 
 // LivenessProbe classifies one hub-plane liveness poll. It separates "the
 // system answered that it is not serving" from "no answer" from "this

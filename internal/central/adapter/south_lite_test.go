@@ -5,22 +5,17 @@ package adapter
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net"
 	"net/url"
 	"slices"
 	"strconv"
-	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"sukramj.dev/godevccu/pkg/litefake"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
-	"github.com/SukramJ/openccu-loom/internal/central/registry"
-	clientpkg "github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -53,51 +48,6 @@ func liteCentralFor(t *testing.T, f *litefake.Fake, token string) *config.Centra
 		Name: "box", Host: host, JSONRPCPort: port, SystemType: hmenum.SystemTypeOpenCCULite,
 		APIToken: token, Interfaces: []config.InterfaceSpec{{Name: "HmIP-RF"}, {Name: "BidCos-RF"}},
 	}
-}
-
-// TestLiteReadinessReasons pins what the lite readiness probe reports in
-// each state an operator meets: a starting box, a rejected token, a token
-// without the read tier, no configured interface running, and ready.
-func TestLiteReadinessReasons(t *testing.T) {
-	t.Parallel()
-	const (
-		metaOnly = "olt_dddddddddddddddddddddddddddddddd"
-		unknown  = "olt_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
-	)
-	f := startTestFake(t, litefake.Options{
-		StartNotReady: true,
-		Tokens:        map[string][]string{litefake.DefaultToken: {"*"}, metaOnly: {"meta:read"}},
-	})
-	probe := func(token string) (bool, string) {
-		p, err := newLiteProfile(liteCentralFor(t, f, token), nil)
-		if err != nil {
-			t.Fatalf("newLiteProfile: %v", err)
-		}
-		return p.Readiness().Probe(context.Background())
-	}
-	expect := func(name, token string, wantReady bool, wantReason string) {
-		t.Helper()
-		ready, reason := probe(token)
-		if ready != wantReady || !strings.Contains(reason, wantReason) {
-			t.Errorf("%s: ready=%v reason=%q, want ready=%v reason containing %q", name, ready, reason, wantReady, wantReason)
-		}
-	}
-
-	expect("starting", litefake.DefaultToken, false, "occulited starting (503)")
-	f.SetReady(true)
-	expect("unknown token", unknown, false, "token rejected (401)")
-	expect("no read tier", metaOnly, false, "token lacks rpc:read (403)")
-	if err := f.SetInterfaceDown("HmIP-RF", true); err != nil {
-		t.Fatalf("SetInterfaceDown: %v", err)
-	}
-	if err := f.SetInterfaceDown("BidCos-RF", true); err != nil {
-		t.Fatalf("SetInterfaceDown: %v", err)
-	}
-	expect("interfaces down", litefake.DefaultToken, false, "no configured interface is running")
-	if err := f.SetInterfaceDown("BidCos-RF", false); err != nil {
-		t.Fatalf("SetInterfaceDown: %v", err)
-	}
-	expect("ready", litefake.DefaultToken, true, "")
 }
 
 // TestLiteHubPlaneNotOfflineFromCheckrega pins that a lite central's hub
@@ -209,155 +159,6 @@ func TestLiteValueSeederFillsOnlyWhatTheStateStoreLacks(t *testing.T) {
 	if out["DEV1:2"]["ENERGY"] != 12.5 {
 		t.Errorf("ENERGY = %v, want 12.5 from the paramset read", out["DEV1:2"]["ENERGY"])
 	}
-}
-
-// TestLiteAnnouncerBlocksUntilInterfaceUp pins the announcement that
-// replaces init on a lite interface: it waits while the stream is not live
-// or the interface is down, returns once both hold, and gives up with an
-// error when the caller's context ends first.
-func TestLiteAnnouncerBlocksUntilInterfaceUp(t *testing.T) {
-	t.Parallel()
-	s := &liteStream{
-		up: map[hmenum.Interface]bool{}, changed: make(chan struct{}),
-		ctx: context.Background(), attachCovered: map[hmenum.Interface]bool{},
-	}
-	in := &liteEventIngress{stream: s}
-	a := &liteAnnouncer{ingress: in, iface: hmenum.InterfaceHmIPRF}
-
-	short, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
-	if err := a.Init(short, "", ""); !errors.Is(err, errLiteInterfaceNotUp) {
-		t.Fatalf("Init on a stream that is not live = %v, want errLiteInterfaceNotUp", err)
-	}
-
-	done := make(chan error, 1)
-	go func() { done <- a.Init(context.Background(), "", "") }()
-	s.setLive(true)
-	select {
-	case err := <-done:
-		t.Fatalf("Init returned (%v) while the interface was still down", err)
-	case <-time.After(50 * time.Millisecond):
-	}
-	s.setUp(hmenum.InterfaceHmIPRF, true)
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("Init = %v once live and up", err)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("Init did not return once the interface came up")
-	}
-	if err := a.Deinit(context.Background(), ""); err != nil {
-		t.Errorf("Deinit = %v, want nil (the box owns the subscription)", err)
-	}
-}
-
-// reconcileOps lists a fixed inventory.
-type reconcileOps struct {
-	fakeOperations
-	listed []hmproto.DeviceDescription
-}
-
-func (r *reconcileOps) ListDevices(context.Context) ([]hmproto.DeviceDescription, error) {
-	return r.listed, nil
-}
-
-// TestLiteReconcileDeletesVanishedDevices pins the part of the lite
-// reconciliation a CCU re-init does not need: a device the central knows
-// but the interface no longer lists — its deleteDevices may have fallen
-// into a gap of the stream — is deleted.
-func TestLiteReconcileDeletesVanishedDevices(t *testing.T) {
-	t.Parallel()
-	_, unit := registryWithUnit(t, "box")
-	wireID := WireInterfaceID("box", hmenum.InterfaceHmIPRF)
-	wire := hmtypes.ParseWireInterfaceID(wireID)
-	for _, addr := range []string{"KEEP1", "GONE1"} {
-		unit.DeviceRegistry.Put(registry.DeviceEntry{Interface: wire, Address: addr, Model: "HmIP-X"})
-	}
-	ops := &reconcileOps{listed: []hmproto.DeviceDescription{{Address: "KEEP1", Type: "HmIP-X"}}}
-	w := clientpkg.NewValueWriter()
-	w.Register("box", wire, ops)
-	h := NewCallbackHandlers(unit, nil)
-	t.Cleanup(h.Stop)
-	s := &liteStream{
-		cc: config.CentralConfig{Name: "box"}, unit: unit, writer: w, handlers: h,
-		logger:  slog.New(slog.DiscardHandler),
-		initIDs: map[hmenum.Interface]string{hmenum.InterfaceHmIPRF: InitInterfaceID(unit.InstanceName(), "box", hmenum.InterfaceHmIPRF)},
-		wireIDs: map[hmenum.Interface]string{hmenum.InterfaceHmIPRF: wireID},
-		up:      map[hmenum.Interface]bool{}, changed: make(chan struct{}),
-	}
-	s.reconcile(context.Background(), hmenum.InterfaceHmIPRF)
-	s.wg.Wait()
-	if unit.DeviceRegistry.Has(wire, "GONE1") {
-		t.Error("a device the interface no longer lists survived the reconciliation")
-	}
-	if !unit.DeviceRegistry.Has(wire, "KEEP1") {
-		t.Error("a listed device was deleted")
-	}
-}
-
-// TestLiteFirstAnnouncementReconcilesTheAttachGap pins the reconciliation
-// that covers a device paired between the bring-up's inventory pull and
-// the stream's first hello: the box replays nothing to a first attach, so
-// the first successful announcement per interface lists the inventory once
-// and parks the unknown device while the hold is on. A known device is not
-// parked, and a later announcement does not reconcile again.
-func TestLiteFirstAnnouncementReconcilesTheAttachGap(t *testing.T) {
-	t.Parallel()
-	_, unit := registryWithUnit(t, "box")
-	wireID := WireInterfaceID("box", hmenum.InterfaceHmIPRF)
-	wire := hmtypes.ParseWireInterfaceID(wireID)
-	known := hmproto.DeviceDescription{Address: "KNOWN1", Type: "HmIP-X"}
-	unit.DeviceRegistry.Put(registry.DeviceEntry{Interface: wire, Address: known.Address, Model: known.Type})
-	unit.DescRegistry.Put(wire, known)
-	ops := &countingListOps{reconcileOps: reconcileOps{listed: []hmproto.DeviceDescription{
-		known, {Address: "NEW1", Type: "HmIP-eTRV-2"},
-	}}}
-	w := clientpkg.NewValueWriter()
-	w.Register("box", wire, ops)
-	h := NewCallbackHandlers(unit, nil)
-	t.Cleanup(h.Stop)
-	h.SetDelayNewDeviceCreation(true)
-	unit.Devices.MarkInventoryBaselined(wire) // the bring-up's pull succeeded
-	s := &liteStream{
-		cc: config.CentralConfig{Name: "box"}, unit: unit, writer: w, handlers: h,
-		logger:  slog.New(slog.DiscardHandler),
-		initIDs: map[hmenum.Interface]string{hmenum.InterfaceHmIPRF: InitInterfaceID(unit.InstanceName(), "box", hmenum.InterfaceHmIPRF)},
-		wireIDs: map[hmenum.Interface]string{hmenum.InterfaceHmIPRF: wireID},
-		up:      map[hmenum.Interface]bool{hmenum.InterfaceHmIPRF: true}, changed: make(chan struct{}),
-		live: true, ctx: context.Background(), attachCovered: map[hmenum.Interface]bool{},
-	}
-	a := &liteAnnouncer{ingress: &liteEventIngress{stream: s}, iface: hmenum.InterfaceHmIPRF}
-	for range 2 {
-		if err := a.Init(context.Background(), "", ""); err != nil {
-			t.Fatalf("Init = %v on a live stream with the interface up", err)
-		}
-		s.wg.Wait()
-	}
-	if got := ops.lists.Load(); got != 1 {
-		t.Errorf("inventory listed %d times over two announcements, want 1", got)
-	}
-	parked := map[string]bool{}
-	for _, d := range unit.Devices.PendingDevices() {
-		parked[d.Address] = true
-	}
-	if !parked["NEW1"] {
-		t.Errorf("the device paired before the first hello is not parked; parked = %v", parked)
-	}
-	if parked[known.Address] {
-		t.Errorf("a known device was parked by the reconciliation; parked = %v", parked)
-	}
-}
-
-// countingListOps counts inventory reads.
-type countingListOps struct {
-	reconcileOps
-	lists atomic.Int32
-}
-
-func (c *countingListOps) ListDevices(ctx context.Context) ([]hmproto.DeviceDescription, error) {
-	c.lists.Add(1)
-	return c.reconcileOps.ListDevices(ctx)
 }
 
 // TestLiteBringUpLoadsMetadataBeforeReturning pins the order the device

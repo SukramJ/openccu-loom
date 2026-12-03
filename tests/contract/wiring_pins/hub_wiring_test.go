@@ -102,7 +102,7 @@ func TestPin_WireServiceMessageSuppressor_CalledInCcuWiring(t *testing.T) {
 func TestPin_HubSessionWireLate_CalledInBringUp(t *testing.T) {
 	contract.MustFindMethodCall(
 		t,
-		"internal/central/adapter/ccu_wiring.go",
+		"internal/central/adapter/ccu_connection.go",
 		"hub", "WireLate",
 	)
 }

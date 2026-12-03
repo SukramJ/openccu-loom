@@ -141,49 +141,24 @@ func TestPin_SetInstallModeHMIP_InCcuBackend(t *testing.T) {
 // backends silently fall back to XML-RPC-only mode, losing
 // JSON-RPC-exclusive operations (e.g. install-mode via JSON-RPC).
 func TestPin_FactoryInput_JSONRPCField_SetInCCUWiring(t *testing.T) {
-	for _, file := range []string{
-		"internal/central/adapter/ccu_wiring.go",
-		"internal/central/adapter/ccu_connection.go",
-	} {
-		contract.MustFindStructLiteralField(t, file, "FactoryInput", "JSONRPC")
-	}
+	contract.MustFindStructLiteralField(t, "internal/central/adapter/ccu_connection.go", "FactoryInput", "JSONRPC")
 }
 
 // TestPin_ConfigureBackend_CalledInInterfaceWiring pins the link between the
-// per-interface wiring and the CCU backend extras pinned above: wireInterface
-// hands every freshly built backend to its hub session's transport strategy.
+// per-interface wiring and the CCU backend extras pinned above: the
+// generation's wireInterface hands every freshly built backend to its hub session's transport strategy.
 // Without this call the extras exist in south_ccu_hub.go and are never
 // applied — every pin above stays green while none of them runs.
 func TestPin_ConfigureBackend_CalledInInterfaceWiring(t *testing.T) {
-	for _, file := range []string{
-		"internal/central/adapter/ccu_wiring.go",
-		"internal/central/adapter/ccu_connection.go",
-	} {
-		contract.MustFindMethodCall(t, file, "transports", "ConfigureBackend")
-	}
+	contract.MustFindMethodCall(t, "internal/central/adapter/ccu_connection.go", "transports", "ConfigureBackend")
 }
 
-// TestPin_ReliableCaller_BuiltInInterfaceWiring pins that every XML-RPC and
-// BIN-RPC interface runs its calls through the go-hmrpc reliability stack,
-// and that the stack carries the daemon's observers. Without the call the
-// interface still works — unguarded: no breaker, no retry, no throttle,
-// and no breaker event for connection recovery to react to.
-//
-// The generic bring-up builds the stack itself. A CCU central's connection
-// runs every interface call through its own; the interface client then
-// reads the breaker and the counters from the connection, and the
-// connection's observer chain marks the wire calls for the session
-// recorder.
+// TestPin_ReliableCaller_BuiltInInterfaceWiring pins that every interface
+// client reads the breaker and the call counters from the central's
+// connection, which runs every interface call through go-hmrpc's
+// reliability stack, and that the connection's observer chain marks the
+// wire calls for the session recorder.
 func TestPin_ReliableCaller_BuiltInInterfaceWiring(t *testing.T) {
-	const generic = "internal/central/adapter/ccu_wiring.go"
-	contract.MustFindCallerInFile(t, generic, "internal/central/adapter", "newReliableCaller")
-	// The transport under the stack is marked, so the session recorder
-	// leaves out reads that joined a call in flight.
-	contract.MustFindCallerInFile(t, generic, "internal/client", "MarkWire")
-	// The client needs the handle for the breaker state it reports,
-	// the manual reset and the call counters.
-	contract.MustFindStructLiteralField(t, generic, "client.Config", "Reliability")
-
 	const conn = "internal/central/adapter/ccu_connection.go"
 	contract.MustFindStructLiteralField(t, conn, "client.Config", "Supervision")
 	contract.MustFindCallerInFile(t, conn, "internal/client", "WireMarkObserver")

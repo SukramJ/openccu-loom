@@ -140,54 +140,6 @@ func TestEventStampsCallbackLivenessForUnmirroredDevice(t *testing.T) {
 	}
 }
 
-// TestEventRoutesPongToTracker is the regression tripwire for the ping/pong
-// pending pile-up. PONG callbacks arrive on the pseudo-address "CENTRAL",
-// which is not a mirrored device, so CallbackHandlers.Event's
-// device-existence guard dropped them before the PONG-token routing at the
-// bottom of the method could run. The ping-pong tracker therefore never
-// matched a PONG, pending grew to its cap (100) on every interface, and
-// health stayed permanently degraded.
-//
-// Mirrors the reference event-coordinator data_point_event flow, which routes
-// PONG before any device-specific logic.
-func TestEventRoutesPongToTracker(t *testing.T) {
-	t.Parallel()
-
-	c := newTestCentralNamed(t, "ccu-01")
-	ic := pingPongClient(t, "ccu-01", "HmIP-RF")
-	if err := c.Clients.Register(&coordinators.ClientEntry{
-		InterfaceID: "HmIP-RF",
-		Interface:   hmenum.InterfaceHmIPRF,
-		Client:      ic,
-	}); err != nil {
-		t.Fatalf("register client: %v", err)
-	}
-
-	// Wire the PONG-ingest hook onto the EventCoordinator (normally done by
-	// WirePingPongBus during central bring-up).
-	WirePingPongBus(c, ic, "HmIP-RF", nil)
-
-	// Record an outbound PING, exactly as CheckConnectionAvailability does:
-	// caller_id = "<interface>#<token>".
-	ic.RecordPing("42")
-	if got := ic.PingPong().PendingCount(); got != 1 {
-		t.Fatalf("precondition: PendingCount=%d, want 1", got)
-	}
-
-	// The CCU echoes the caller_id back as a PONG event on the CENTRAL
-	// pseudo-address.
-	h := NewCallbackHandlers(c, nil)
-	if err := h.Event(context.Background(), "HmIP-RF", "CENTRAL", "PONG", value.String("HmIP-RF#42")); err != nil {
-		t.Fatalf("Event(PONG): %v", err)
-	}
-
-	if got := ic.PingPong().PendingCount(); got != 0 {
-		t.Fatalf("PONG must close the pending ping: PendingCount=%d, want 0 — "+
-			"CallbackHandlers.Event must route PONG to the ping-pong tracker "+
-			"before the device-existence guard", got)
-	}
-}
-
 // TestPongForUnregisteredInterfaceLeavesNoEventClock pins that the one
 // callback which runs before the device-existence guard cannot create
 // per-interface state for an interface this central never registered.

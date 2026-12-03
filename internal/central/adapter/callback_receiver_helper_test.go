@@ -56,7 +56,8 @@ func startTestCCUConnection(t *testing.T, deps WireDeps, cc config.CentralConfig
 		cc.Interfaces = []config.InterfaceSpec{{Name: "HmIP-RF", Port: 1}}
 	}
 	logger := slog.New(slog.DiscardHandler)
-	handlers, _, detach := ccuEventIngress{}.Attach(&cc, unit, deps, logger)
+	handlers = newCentralHandlers(&cc, unit, deps, logger)
+	detach := handlers.Stop
 	ctx, cancel := context.WithCancel(t.Context())
 	var mu sync.Mutex
 	var closers []func()

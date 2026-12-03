@@ -13,9 +13,6 @@ import (
 	"strings"
 	"sync"
 
-	hmrpc "sukramj.dev/go-hmrpc"
-	"sukramj.dev/go-hmrpc/xmlrpc"
-
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
@@ -46,7 +43,7 @@ func (p *ccuProfile) BringUpHub(ctx context.Context, in HubBringUpInput) (HubSes
 	// The hub bring-up has resolved the product, which is what the one
 	// model-dependent feature (recovery mode) needs.
 	in.Unit.SetFeatures(ccuFeatures(in.Unit.SystemInformation().Model))
-	return newCCUHubSession(*in.CC, in.Unit, runner, data, closer, p.readiness, in.Logger), nil
+	return newCCUHubSession(*in.CC, in.Unit, runner, data, closer, in.Logger), nil
 }
 
 // ccuFeatures is what a CCU offers: everything the daemon has always done
@@ -89,13 +86,12 @@ func ccuFeatures(model string) central.Features {
 // (through the ReGa runner) is what the value seed, the metadata refresh,
 // the backup restorer and the backends' JSON-only operations all share.
 type ccuHubSession struct {
-	cc        config.CentralConfig
-	unit      *central.Unit
-	runner    *rega.Runner // nil only in tests that exercise no JSON-RPC surface
-	data      HubData
-	closer    func()
-	readiness ReadinessProbe
-	logger    *slog.Logger
+	cc     config.CentralConfig
+	unit   *central.Unit
+	runner *rega.Runner // nil only in tests that exercise no JSON-RPC surface
+	data   HubData
+	closer func()
+	logger *slog.Logger
 
 	loaderOnce sync.Once
 	loader     *devicedetails.Loader
@@ -104,11 +100,11 @@ type ccuHubSession struct {
 // newCCUHubSession wraps the products of one hub bring-up. runner may be nil
 // for a test that wires interfaces without a JSON-RPC surface; every
 // consumer then degrades the way it did before the session existed.
-func newCCUHubSession(cc config.CentralConfig, unit *central.Unit, runner *rega.Runner, data HubData, closer func(), readiness ReadinessProbe, logger *slog.Logger) *ccuHubSession {
+func newCCUHubSession(cc config.CentralConfig, unit *central.Unit, runner *rega.Runner, data HubData, closer func(), logger *slog.Logger) *ccuHubSession {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &ccuHubSession{cc: cc, unit: unit, runner: runner, data: data, closer: closer, readiness: readiness, logger: logger}
+	return &ccuHubSession{cc: cc, unit: unit, runner: runner, data: data, closer: closer, logger: logger}
 }
 
 // Data implements [HubSession].
@@ -116,7 +112,7 @@ func (s *ccuHubSession) Data() HubData { return s.data }
 
 // Transports implements [HubSession].
 func (s *ccuHubSession) Transports() InterfaceTransports {
-	return &ccuTransports{cc: s.cc, runner: s.runner, readiness: s.readiness, logger: s.logger}
+	return &ccuTransports{cc: s.cc, runner: s.runner}
 }
 
 // ValueSeeder implements [HubSession].
@@ -170,28 +166,12 @@ func (s *ccuHubSession) Close() {
 	}
 }
 
-// ccuTransports is the CCU's per-interface transport strategy: XML-RPC to
-// the interface port with Basic auth, `init` as the announcement, and the
-// session's JSON-RPC client for the JSON-only backend operations.
+// ccuTransports is the CCU's per-interface transport strategy: the backend
+// kind of each interface, and the session's JSON-RPC client for the
+// JSON-only backend operations.
 type ccuTransports struct {
-	cc        config.CentralConfig
-	runner    *rega.Runner
-	readiness ReadinessProbe
-	logger    *slog.Logger
-}
-
-// Endpoint implements [InterfaceTransports].
-func (t *ccuTransports) Endpoint(iface hmenum.Interface) (InterfaceEndpoint, error) {
-	u, err := interfaceURL(t.cc, iface)
-	if err != nil {
-		return InterfaceEndpoint{}, err
-	}
-	return InterfaceEndpoint{URL: u, Username: t.cc.Username, Password: t.cc.Password}, nil
-}
-
-// Announcer implements [InterfaceTransports].
-func (*ccuTransports) Announcer(c *xmlrpc.Client, _ hmenum.Interface) backends.Announcer {
-	return newXMLRPCAnnouncer(c)
+	cc     config.CentralConfig
+	runner *rega.Runner
 }
 
 // BackendKind implements [InterfaceTransports].
@@ -206,20 +186,6 @@ func (t *ccuTransports) JSONCaller() backends.Caller {
 	}
 	return &jsonrpcCaller{client: t.runner.Client()}
 }
-
-// ReconnectGate implements [InterfaceTransports]. Gate the reconnect
-// re-registration on the same boot marker that gates the initial bring-up.
-// Without it a reconnect racing a rebooting CCU registers a second time (see
-// [client.Config]). Bounded, unlike the boot gate: the reconnect loop retries
-// with backoff, so a long wait here would stall the client state machine
-// instead of letting it cycle.
-func (t *ccuTransports) ReconnectGate() func(context.Context) bool {
-	return newReconnectReadinessGate(t.cc, t.readiness, t.logger)
-}
-
-// WrapCaller implements [InterfaceTransports]: a CCU's faults need no
-// system-specific classification.
-func (*ccuTransports) WrapCaller(next hmrpc.Caller) hmrpc.Caller { return next }
 
 // ConfigureBackend implements [InterfaceTransports].
 func (t *ccuTransports) ConfigureBackend(unit *central.Unit, _ hmenum.Interface, b backends.Operations) {
