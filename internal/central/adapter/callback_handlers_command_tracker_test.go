@@ -7,9 +7,10 @@ import (
 	"context"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/client"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
@@ -82,7 +83,7 @@ func TestEventClearsCommandTrackerOnCoercedEcho(t *testing.T) {
 
 	h := NewCallbackHandlers(c, nil)
 	if err := h.Event(context.Background(), InitInterfaceID("ccu-01", "ccu-01", hmenum.InterfaceHmIPRF),
-		"0001ABCD:1", "STATE", xmlrpc.BoolValue(true)); err != nil {
+		"0001ABCD:1", "STATE", value.Bool(true)); err != nil {
 		t.Fatalf("Event: %v", err)
 	}
 
@@ -147,7 +148,7 @@ func TestEventKeepsCommandTrackerOnCoerceFailure(t *testing.T) {
 	// Struct-typed xmlrpc value is non-coercible to bool; OnWireValue
 	// returns false and the !coerced branch fires.
 	if err := h.Event(context.Background(), InitInterfaceID("ccu-01", "ccu-01", hmenum.InterfaceHmIPRF),
-		"0001ABCD:1", "STATE", xmlrpc.StructValue{Members: nil}); err != nil {
+		"0001ABCD:1", "STATE", value.Struct{Members: nil}); err != nil {
 		t.Fatalf("Event: %v", err)
 	}
 

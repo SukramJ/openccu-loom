@@ -21,8 +21,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/binrpc"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/binrpc"
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // ─── Test 1: Health endpoint shape ───────────────────────────────────────────
@@ -83,25 +85,25 @@ func TestXMLRPCServerRoutesMultipleCentralsIndependently(t *testing.T) {
 	base := "http://" + srv.Addr().String()
 
 	// Fire an event to central-a.
-	clientA, _ := xmlrpc.NewClient(xmlrpc.Config{URL: base + "/RPC2/central-a"})
-	_, err = clientA.Call(context.Background(), "event", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.StringValue("A:1"),
-		xmlrpc.StringValue("LEVEL"),
-		xmlrpc.DoubleValue(0.25),
-	})
+	clientA, _ := xmlrpc.NewClient(base + "/RPC2/central-a")
+	_, err = clientA.Call(context.Background(), "event", []value.Value{
+		value.String("HmIP-RF"),
+		value.String("A:1"),
+		value.String("LEVEL"),
+		value.Double(0.25),
+	}...)
 	if err != nil {
 		t.Fatalf("clientA event: %v", err)
 	}
 
 	// Fire an event to central-b.
-	clientB, _ := xmlrpc.NewClient(xmlrpc.Config{URL: base + "/RPC2/central-b"})
-	_, _ = clientB.Call(context.Background(), "event", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.StringValue("B:1"),
-		xmlrpc.StringValue("STATE"),
-		xmlrpc.BoolValue(true),
-	})
+	clientB, _ := xmlrpc.NewClient(base + "/RPC2/central-b")
+	_, _ = clientB.Call(context.Background(), "event", []value.Value{
+		value.String("HmIP-RF"),
+		value.String("B:1"),
+		value.String("STATE"),
+		value.Bool(true),
+	}...)
 
 	if h1.events.Load() != 1 {
 		t.Errorf("central-a received %d events, want 1", h1.events.Load())
@@ -131,13 +133,13 @@ func TestXMLRPCServerBareRootRoutesFallsBackToSingleCentral(t *testing.T) {
 	t.Cleanup(func() { cancel(); <-done })
 
 	// Use the bare / path — no /RPC2/<name>.
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: "http://" + srv.Addr().String() + "/"})
-	_, err = client.Call(context.Background(), "event", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.StringValue("X:1"),
-		xmlrpc.StringValue("STATE"),
-		xmlrpc.BoolValue(false),
-	})
+	client, _ := xmlrpc.NewClient("http://" + srv.Addr().String() + "/")
+	_, err = client.Call(context.Background(), "event", []value.Value{
+		value.String("HmIP-RF"),
+		value.String("X:1"),
+		value.String("STATE"),
+		value.Bool(false),
+	}...)
 	if err != nil {
 		t.Fatalf("bare-root event: %v", err)
 	}
@@ -162,13 +164,13 @@ func TestXMLRPCServerBareRootRejectedForMultipleCentrals(t *testing.T) {
 	go func() { done <- srv.Serve(ctx) }()
 	t.Cleanup(func() { cancel(); <-done })
 
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: "http://" + srv.Addr().String() + "/"})
-	_, err = client.Call(context.Background(), "event", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.StringValue("X:1"),
-		xmlrpc.StringValue("STATE"),
-		xmlrpc.IntValue(0),
-	})
+	client, _ := xmlrpc.NewClient("http://" + srv.Addr().String() + "/")
+	_, err = client.Call(context.Background(), "event", []value.Value{
+		value.String("HmIP-RF"),
+		value.String("X:1"),
+		value.String("STATE"),
+		value.Int(0),
+	}...)
 	if err == nil {
 		t.Fatal("bare-root with multiple centrals must return error")
 	}
@@ -190,15 +192,15 @@ func TestXMLRPCServerDeregisterRemovesCentral(t *testing.T) {
 	go func() { done <- srv.Serve(ctx) }()
 	t.Cleanup(func() { cancel(); <-done })
 
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: "http://" + srv.Addr().String() + "/RPC2/temp"})
+	client, _ := xmlrpc.NewClient("http://" + srv.Addr().String() + "/RPC2/temp")
 
 	// Before deregister — must work.
-	_, err = client.Call(context.Background(), "event", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.StringValue("D:1"),
-		xmlrpc.StringValue("STATE"),
-		xmlrpc.BoolValue(true),
-	})
+	_, err = client.Call(context.Background(), "event", []value.Value{
+		value.String("HmIP-RF"),
+		value.String("D:1"),
+		value.String("STATE"),
+		value.Bool(true),
+	}...)
 	if err != nil {
 		t.Fatalf("before deregister: %v", err)
 	}
@@ -206,12 +208,12 @@ func TestXMLRPCServerDeregisterRemovesCentral(t *testing.T) {
 	srv.Deregister("temp")
 
 	// After deregister — must fail.
-	_, err = client.Call(context.Background(), "event", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.StringValue("D:1"),
-		xmlrpc.StringValue("STATE"),
-		xmlrpc.BoolValue(true),
-	})
+	_, err = client.Call(context.Background(), "event", []value.Value{
+		value.String("HmIP-RF"),
+		value.String("D:1"),
+		value.String("STATE"),
+		value.Bool(true),
+	}...)
 	if err == nil {
 		t.Fatal("expected error after Deregister")
 	}
@@ -235,28 +237,28 @@ func TestBINRPCServerSystemListMethodsReturnsExpectedMethods(t *testing.T) {
 	// Close while the Serve goroutine is still unwinding races its wg.Wait.
 	t.Cleanup(func() { cancel(); <-done; _ = srv.Close() })
 
-	client, err := binrpc.NewClient(binrpc.Config{
-		Addr:      srv.Addr().String(),
-		Interface: "CUxD",
-	})
+	client, err := binrpc.NewClient(
+		srv.Addr().String(),
+		binrpc.WithInterface("CUxD"),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	v, err := client.Call(context.Background(), "system.listMethods", []xmlrpc.Value{
-		xmlrpc.StringValue("CUxD"),
-	})
+	v, err := client.Call(context.Background(), "system.listMethods", []value.Value{
+		value.String("CUxD"),
+	}...)
 	if err != nil {
 		t.Fatalf("system.listMethods: %v", err)
 	}
 
-	arr, err := xmlrpc.AsArray(v)
+	arr, err := value.AsArray(v)
 	if err != nil {
 		t.Fatalf("result not array: %v", err)
 	}
 	names := make([]string, 0, len(arr))
 	for _, item := range arr {
-		s, _ := xmlrpc.AsString(item)
+		s, _ := value.AsString(item)
 		names = append(names, s)
 	}
 
@@ -323,16 +325,16 @@ func TestXMLRPCServerErrorCallbackIsDispatched(t *testing.T) {
 	h := &errorCapturingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
 
-	client, err := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, err := xmlrpc.NewClient(url)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = client.Call(context.Background(), "error", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.IntValue(-7),
-		xmlrpc.StringValue("device offline"),
-	})
+	_, err = client.Call(context.Background(), "error", []value.Value{
+		value.String("HmIP-RF"),
+		value.Int(-7),
+		value.String("device offline"),
+	}...)
 	if err != nil {
 		t.Fatalf("error callback: %v", err)
 	}
@@ -348,9 +350,8 @@ type errorCapturingHandlers struct {
 	errorCode atomicInt32
 }
 
-func (e *errorCapturingHandlers) Error(_ context.Context, _ string, errorCode int, _ string) error {
+func (e *errorCapturingHandlers) Error(_ context.Context, _ string, errorCode int, _ string) {
 	e.errorCode.Store(int32(errorCode)) //nolint:gosec // G115: errorCode is an XML-RPC fault code; range matches int32 by protocol convention
-	return nil
 }
 
 // atomicInt32 is a simple atomic int32 wrapper for this test.
@@ -426,16 +427,16 @@ func TestBINRPCServerPeerAllowlistAcceptsListedPeer(t *testing.T) {
 	go func() { done <- srv.Serve(ctx) }()
 	t.Cleanup(func() { cancel(); <-done; _ = srv.Close() })
 
-	client, err := binrpc.NewClient(binrpc.Config{
-		Addr:      srv.Addr().String(),
-		Interface: "CUxD",
-	})
+	client, err := binrpc.NewClient(
+		srv.Addr().String(),
+		binrpc.WithInterface("CUxD"),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = client.Call(context.Background(), "system.listMethods", []xmlrpc.Value{
-		xmlrpc.StringValue("CUxD"),
-	})
+	_, err = client.Call(context.Background(), "system.listMethods", []value.Value{
+		value.String("CUxD"),
+	}...)
 	if err != nil {
 		t.Fatalf("expected listed peer to succeed, got: %v", err)
 	}
@@ -457,16 +458,16 @@ func TestBINRPCServerEmptyAllowlistAcceptsAll(t *testing.T) {
 	go func() { done <- srv.Serve(ctx) }()
 	t.Cleanup(func() { cancel(); <-done; _ = srv.Close() })
 
-	client, err := binrpc.NewClient(binrpc.Config{
-		Addr:      srv.Addr().String(),
-		Interface: "CUxD",
-	})
+	client, err := binrpc.NewClient(
+		srv.Addr().String(),
+		binrpc.WithInterface("CUxD"),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = client.Call(context.Background(), "system.listMethods", []xmlrpc.Value{
-		xmlrpc.StringValue("CUxD"),
-	})
+	_, err = client.Call(context.Background(), "system.listMethods", []value.Value{
+		value.String("CUxD"),
+	}...)
 	if err != nil {
 		t.Fatalf("empty allowlist must accept all peers, got: %v", err)
 	}

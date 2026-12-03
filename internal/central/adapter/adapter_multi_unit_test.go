@@ -6,7 +6,6 @@ package adapter
 import (
 	"context"
 	"encoding/json"
-	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/ccudata"
 	"github.com/SukramJ/openccu-loom/internal/central"
@@ -28,8 +29,6 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/health"
 	"github.com/SukramJ/openccu-loom/internal/model/calculated"
@@ -46,6 +45,8 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
+	"sukramj.dev/go-hmrpc/jsonrpc"
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // loadTr is a package-level helper that loads embedded translations once.
@@ -3522,7 +3523,7 @@ func TestDispatchCombined_DevNil(t *testing.T) {
 	t.Parallel()
 	h, _ := newCBH(t, "ccu-b19-dc1")
 	// "UNKNOWN:1" → deviceAddressOf = "UNKNOWN" → not in registry → dev==nil
-	h.dispatchCombined("HmIP-RF", "UNKNOWN:1", "COMBINED_PARAMETER", xmlrpc.StringValue("L=50,L2=0"))
+	h.dispatchCombined("HmIP-RF", "UNKNOWN:1", "COMBINED_PARAMETER", value.String("L=50,L2=0"))
 	// Must not panic.
 }
 
@@ -3536,7 +3537,7 @@ func TestDispatchCombined_DevFoundChNil(t *testing.T) {
 	h, cu := newCBH(t, "ccu-b19-dc2")
 	registerPlainDevice(cu, "DCDEV1B19")
 	// channel "DCDEV1B19:1" does not exist
-	h.dispatchCombined("HmIP-RF", "DCDEV1B19:1", "COMBINED_PARAMETER", xmlrpc.StringValue("L=50,L2=0"))
+	h.dispatchCombined("HmIP-RF", "DCDEV1B19:1", "COMBINED_PARAMETER", value.String("L=50,L2=0"))
 	// Must not panic.
 }
 
@@ -3551,7 +3552,7 @@ func TestDispatchCombined_SubParamDpNil(t *testing.T) {
 	d := registerPlainDevice(cu, "DCDEV2B19")
 	d.AddChannel("DCDEV2B19:1", 1, "THERMOSTAT", hmenum.ParamsetKeyValues)
 	// Channel exists but no LEVEL DP → dp loop iterates, dp==nil → continue
-	h.dispatchCombined("HmIP-RF", "DCDEV2B19:1", "COMBINED_PARAMETER", xmlrpc.StringValue("L=50,L2=0"))
+	h.dispatchCombined("HmIP-RF", "DCDEV2B19:1", "COMBINED_PARAMETER", value.String("L=50,L2=0"))
 	// Must not panic.
 }
 
@@ -3608,7 +3609,7 @@ func TestDispatchCombined_OnWireValueCalled(t *testing.T) {
 	h := NewCallbackHandlers(c, nil)
 	// LEVEL_COMBINED parses to {"LEVEL": float, "LEVEL_SLATS": float}.
 	// LEVEL DP exists on the channel → OnWireValue is called.
-	h.dispatchCombined("HmIP-RF", "DCDEV3B19:1", "LEVEL_COMBINED", xmlrpc.StringValue("0.5,0.2"))
+	h.dispatchCombined("HmIP-RF", "DCDEV3B19:1", "LEVEL_COMBINED", value.String("0.5,0.2"))
 	// Must not panic.
 }
 
@@ -4156,7 +4157,7 @@ func TestEvent_OnWireValue_CoerceFail(t *testing.T) {
 
 	// "LEVEL" is a float DP; StringValue("not-a-number") coercion will fail.
 	err := h.Event(context.Background(), "HmIP-RF", "EVDEV1B21:1", "LEVEL",
-		xmlrpc.StringValue("not-a-number"))
+		value.String("not-a-number"))
 	if err != nil {
 		t.Fatalf("Event returned unexpected error: %v", err)
 	}
@@ -4219,7 +4220,7 @@ func TestDispatchCombined_OnWireValue_CoerceFail(t *testing.T) {
 
 	// "COMBINED_PARAMETER" "L=50,L2=0" → {LEVEL: 0.5, LEVEL_2: 0.0}
 	// LEVEL DP is bool, receives float 0.5 → OnWireValue returns false.
-	h.dispatchCombined("HmIP-RF", "DCDEV4B21:1", "COMBINED_PARAMETER", xmlrpc.StringValue("L=50,L2=0"))
+	h.dispatchCombined("HmIP-RF", "DCDEV4B21:1", "COMBINED_PARAMETER", value.String("L=50,L2=0"))
 	// Must not panic.
 }
 
@@ -4247,7 +4248,7 @@ func TestDispatchCombined_DpNoOnWireValue_Skipped(t *testing.T) {
 
 	// LEVEL_COMBINED → {LEVEL: 0.5, LEVEL_SLATS: 0.2}.
 	// "LEVEL" DP found but no OnWireValue → !ok → continue.
-	h.dispatchCombined("HmIP-RF", "DCDEV5B21:1", "LEVEL_COMBINED", xmlrpc.StringValue("0.5,0.2"))
+	h.dispatchCombined("HmIP-RF", "DCDEV5B21:1", "LEVEL_COMBINED", value.String("0.5,0.2"))
 	// Must not panic.
 }
 
@@ -11853,7 +11854,7 @@ func TestCallbackHandlers_ScheduleSelfReloadBody(t *testing.T) {
 		"HmIP-RF",
 		"B48RELOAD01:1",
 		string(hmenum.ParameterTemperature),
-		xmlrpc.StringValue("INVALID"),
+		value.String("INVALID"),
 	)
 	if err != nil {
 		t.Fatalf("Event: unexpected error: %v", err)
@@ -12408,7 +12409,7 @@ func newXMLRPCServerAlwaysFault(t *testing.T) *httptest.Server {
 
 func newXMLRPCClient(t *testing.T, serverURL string) *xmlrpc.Client {
 	t.Helper()
-	c, err := xmlrpc.NewClient(xmlrpc.Config{URL: serverURL})
+	c, err := xmlrpc.NewClient(serverURL)
 	if err != nil {
 		t.Fatalf("xmlrpc.NewClient: %v", err)
 	}
@@ -12553,7 +12554,7 @@ func newBoost6JSONRPCServerAlwaysOK(t *testing.T, result any) *httptest.Server {
 
 func newBoost6JSONRPCClient(t *testing.T, serverURL string) *jsonrpc.Client {
 	t.Helper()
-	c, err := jsonrpc.New(jsonrpc.Config{Endpoint: serverURL})
+	c, err := jsonrpc.NewClient(serverURL)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}
@@ -14898,24 +14899,6 @@ func TestLinksDomainFindDeviceEmptyAddress(t *testing.T) {
 	d := NewLinksDomain(reg, nil, nil)
 	if got := d.findDevice(context.Background(), ""); got != nil {
 		t.Errorf("findDevice empty address = %v, want nil", got)
-	}
-}
-
-// ============================================================
-// xmlRPCValueToGo — unknown type (nil) fallback
-// ============================================================
-
-type unknownXMLRPCValue struct{}
-
-func (u unknownXMLRPCValue) Kind() xmlrpc.Kind                                   { return xmlrpc.Kind(999) }
-func (u unknownXMLRPCValue) MarshalXML(_ *xml.Encoder, _ xml.StartElement) error { return nil }
-
-func TestXMLRPCValueToGoUnknownType(t *testing.T) {
-	t.Parallel()
-	// An xmlrpc.Value type not handled by the switch → returns nil
-	got := xmlRPCValueToGo(unknownXMLRPCValue{})
-	if got != nil {
-		t.Errorf("xmlRPCValueToGo unknown type = %v, want nil", got)
 	}
 }
 

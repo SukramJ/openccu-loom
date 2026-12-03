@@ -1033,7 +1033,7 @@ func (b *CcuBackend) GetLinkInfo(ctx context.Context, iface, senderAddress, rece
 // Wire: Interface.setLinkInfo, params: {interface, sender, receiver, name,
 // description} — the SHORT address keys, which is what the CCU declares for
 // this method and not what it declares for getLinkInfo. See
-// [github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc.Client.SetLinkInfo]
+// [sukramj.dev/go-hmrpc/jsonrpc.Client.SetLinkInfo]
 // for the firmware citation and why this diverges from the reference.
 func (b *CcuBackend) SetLinkInfo(ctx context.Context, iface, senderAddress, receiverAddress, name, description string) (bool, error) {
 	if b.json == nil {

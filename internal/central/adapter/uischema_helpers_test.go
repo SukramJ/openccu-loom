@@ -8,9 +8,10 @@ import (
 	"encoding/json"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/internal/ccudata"
 	"github.com/SukramJ/openccu-loom/internal/central"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/internal/payload"
@@ -360,11 +361,11 @@ func TestCallbackHandlersNewDevicesNonEmptyDescs(t *testing.T) {
 	// Pass a non-empty ArrayValue with a struct (minimal device descriptor)
 	// Even if the struct doesn't parse as a full DeviceDescription,
 	// the code still iterates over it — must not panic.
-	descs := xmlrpc.ArrayValue{
-		xmlrpc.StructValue{
-			Members: []xmlrpc.Member{
-				{Name: "ADDRESS", Value: xmlrpc.StringValue("TEST001")},
-				{Name: "TYPE", Value: xmlrpc.StringValue("HmIP-STH")},
+	descs := value.Array{
+		value.Struct{
+			Members: []value.Member{
+				{Name: "ADDRESS", Value: value.String("TEST001")},
+				{Name: "TYPE", Value: value.String("HmIP-STH")},
 			},
 		},
 	}

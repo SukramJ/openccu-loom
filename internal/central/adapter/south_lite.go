@@ -15,10 +15,10 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/occulited"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"sukramj.dev/go-hmrpc/occulited"
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // liteProfile is the south profile of an openccu-lite system: everything

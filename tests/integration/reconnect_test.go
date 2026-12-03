@@ -29,7 +29,7 @@ func TestReconnectCycleAgainstMockCCU(t *testing.T) {
 
 	step := func(context.Context) error {
 		client := newXMLRPCClient(t, srv.URL())
-		_, err := client.Call(ctx, "system.listMethods", nil)
+		_, err := client.Call(ctx, "system.listMethods")
 		return err
 	}
 	result := c.Recovery.Run(ctx, "HmIP-RF", []coordinators.Pipeline{{Stage: hmenum.RecoveryStage("ping"), Run: step}})
@@ -48,7 +48,7 @@ func TestReconnectCycleAgainstMockCCU(t *testing.T) {
 
 	stoppedStep := func(context.Context) error {
 		client := newXMLRPCClient(t, stoppedURL)
-		_, err := client.Call(ctx, "system.listMethods", nil)
+		_, err := client.Call(ctx, "system.listMethods")
 		return err
 	}
 	result2 := c.Recovery.Run(ctx, "HmIP-RF", []coordinators.Pipeline{{Stage: hmenum.RecoveryStage("ping"), Run: stoppedStep}})
@@ -60,7 +60,7 @@ func TestReconnectCycleAgainstMockCCU(t *testing.T) {
 	fresh := startMockCCU(t)
 	step2 := func(context.Context) error {
 		client := newXMLRPCClient(t, fresh.URL())
-		_, err := client.Call(ctx, "system.listMethods", nil)
+		_, err := client.Call(ctx, "system.listMethods")
 		return err
 	}
 	result3 := c.Recovery.Run(ctx, "HmIP-RF", []coordinators.Pipeline{{Stage: hmenum.RecoveryStage("ping"), Run: step2}})

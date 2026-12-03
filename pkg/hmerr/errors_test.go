@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -71,7 +73,7 @@ func TestXMLRPCFaultIsClientException(t *testing.T) {
 }
 
 func TestJSONRPCErrorClassification(t *testing.T) {
-	internal := &JSONRPCError{Code: -32603, Message: "boom"}
+	internal := &jsonrpc.Error{Code: -32603, Message: "boom"}
 	if !errors.Is(internal, ErrInternalBackendException) {
 		t.Fatal("code -32603 should be ErrInternalBackendException")
 	}
@@ -79,7 +81,7 @@ func TestJSONRPCErrorClassification(t *testing.T) {
 		t.Fatal("code -32603 must not also classify as ErrClientException")
 	}
 
-	client := &JSONRPCError{Code: -32600, Message: "bad request"}
+	client := &jsonrpc.Error{Code: -32600, Message: "bad request"}
 	if !errors.Is(client, ErrClientException) {
 		t.Fatal("non-internal code should classify as ErrClientException")
 	}
@@ -90,7 +92,7 @@ func TestJSONRPCErrorClassification(t *testing.T) {
 	// CCU code 400 ("access denied") is a privilege-level mismatch: it
 	// classifies as ErrPermissionDenied so callers can single it out,
 	// while still matching the broad ErrClientException category.
-	denied := &JSONRPCError{Code: 400, Message: "access denied"}
+	denied := &jsonrpc.Error{Code: 400, Message: "access denied"}
 	if !errors.Is(denied, ErrPermissionDenied) {
 		t.Fatal("code 400 should classify as ErrPermissionDenied")
 	}
@@ -364,7 +366,7 @@ func TestXMLRPCFaultAllRetryableCodes(t *testing.T) {
 func TestJSONRPCErrorErrorWithData(t *testing.T) {
 	t.Parallel()
 
-	e := &JSONRPCError{Code: -32600, Message: "Invalid Request", Data: "extra detail"}
+	e := &jsonrpc.Error{Code: -32600, Message: "Invalid Request", Data: "extra detail"}
 	want := "json-rpc error -32600: Invalid Request (extra detail)"
 	if got := e.Error(); got != want {
 		t.Fatalf("JSONRPCError.Error() with Data = %q, want %q", got, want)
@@ -374,7 +376,7 @@ func TestJSONRPCErrorErrorWithData(t *testing.T) {
 func TestJSONRPCErrorErrorWithoutData(t *testing.T) {
 	t.Parallel()
 
-	e := &JSONRPCError{Code: -32601, Message: "Method not found"}
+	e := &jsonrpc.Error{Code: -32601, Message: "Method not found"}
 	want := "json-rpc error -32601: Method not found"
 	if got := e.Error(); got != want {
 		t.Fatalf("JSONRPCError.Error() without Data = %q, want %q", got, want)
@@ -384,7 +386,7 @@ func TestJSONRPCErrorErrorWithoutData(t *testing.T) {
 func TestJSONRPCErrorInternalErrorWithData(t *testing.T) {
 	t.Parallel()
 
-	e := &JSONRPCError{Code: -32603, Message: "Internal error", Data: "stack trace"}
+	e := &jsonrpc.Error{Code: -32603, Message: "Internal error", Data: "stack trace"}
 	want := "json-rpc error -32603: Internal error (stack trace)"
 	if got := e.Error(); got != want {
 		t.Fatalf("JSONRPCError.Error() with internal code + Data = %q, want %q", got, want)
@@ -585,7 +587,7 @@ func TestErrorChainXMLRPCFaultWrappedInContextual(t *testing.T) {
 
 func TestErrorChainJSONRPCError32603(t *testing.T) {
 	t.Parallel()
-	e := &JSONRPCError{Code: -32603, Message: "Internal error"}
+	e := &jsonrpc.Error{Code: -32603, Message: "Internal error"}
 	wrapped := WithContext(e, Context{Protocol: "json-rpc", Method: "Session.login", Host: "ccu"})
 
 	if !errors.Is(wrapped, ErrInternalBackendException) {
@@ -603,7 +605,7 @@ func TestErrorChainJSONRPCError32603(t *testing.T) {
 
 func TestErrorChainJSONRPCErrorNonInternal(t *testing.T) {
 	t.Parallel()
-	e := &JSONRPCError{Code: -32600, Message: "Invalid Request"}
+	e := &jsonrpc.Error{Code: -32600, Message: "Invalid Request"}
 	wrapped := WithContext(e, Context{Protocol: "json-rpc", Method: "getParamset", Host: "ccu"})
 
 	if !errors.Is(wrapped, ErrClientException) {

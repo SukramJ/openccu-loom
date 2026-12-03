@@ -8,7 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
@@ -55,7 +56,7 @@ func TestEvent_EmptyStringForIntegerIsSilentlyAbsorbed(t *testing.T) {
 
 	h := NewCallbackHandlers(c, nil)
 	if err := h.Event(context.Background(), "HmIP-RF", "0001ABCD:3",
-		string(hmenum.ParameterSection), xmlrpc.StringValue("")); err != nil {
+		string(hmenum.ParameterSection), value.String("")); err != nil {
 		t.Fatalf("Event: %v", err)
 	}
 
@@ -94,7 +95,7 @@ func TestEvent_EmptyStringForFloatIsSilentlyAbsorbed(t *testing.T) {
 	c := reg.List()[0]
 	h := NewCallbackHandlers(c, nil)
 	if err := h.Event(context.Background(), "HmIP-RF", "0001ABCD:4",
-		string(hmenum.ParameterActualTemperature), xmlrpc.StringValue("")); err != nil {
+		string(hmenum.ParameterActualTemperature), value.String("")); err != nil {
 		t.Fatalf("Event: %v", err)
 	}
 

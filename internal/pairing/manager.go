@@ -7,7 +7,7 @@
 // administrator compares and TYPES that code in the Config UI, and the
 // waiting client receives its token exactly once. The protocol mirrors the
 // occulited pairing this daemon already speaks as a client
-// (internal/client/transport/occulited), with loom's role model in place of
+// (go-hmrpc's occulited package), with loom's role model in place of
 // scope areas; the wire contract is documented in
 // docs/adr/0076-client-pairing.md.
 package pairing

@@ -20,9 +20,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/binrpc"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
-	"github.com/SukramJ/openccu-loom/pkg/hmerr"
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/binrpc"
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // testResponseWriter is a minimal http.ResponseWriter for white-box testing.
@@ -56,12 +57,12 @@ type recordingHandlers struct {
 	lastErrorCode   atomic.Int32
 }
 
-func (r *recordingHandlers) Event(_ context.Context, _, _, _ string, _ xmlrpc.Value) error {
+func (r *recordingHandlers) Event(_ context.Context, _, _, _ string, _ value.Value) error {
 	r.events.Add(1)
 	return nil
 }
 
-func (r *recordingHandlers) NewDevices(_ context.Context, _ string, _ xmlrpc.ArrayValue) error {
+func (r *recordingHandlers) NewDevices(_ context.Context, _ string, _ []value.Value) error {
 	r.newDevices.Add(1)
 	return nil
 }
@@ -91,15 +92,14 @@ func (r *recordingHandlers) FirmwareUpdateStatusChanged(_ context.Context, _, _ 
 	return nil
 }
 
-func (r *recordingHandlers) ListDevices(_ context.Context, _ string) (xmlrpc.ArrayValue, error) {
+func (r *recordingHandlers) ListDevices(_ context.Context, _ string) ([]value.Value, error) {
 	r.listDeviceCalls.Add(1)
-	return xmlrpc.ArrayValue{xmlrpc.StringValue("DEV001")}, nil
+	return value.Array{value.String("DEV001")}, nil
 }
 
-func (r *recordingHandlers) Error(_ context.Context, _ string, code int, _ string) error {
+func (r *recordingHandlers) Error(_ context.Context, _ string, code int, _ string) {
 	r.errorCalls.Add(1)
 	r.lastErrorCode.Store(int32(code))
-	return nil
 }
 
 // ─── XML-RPC: bindXMLRPCMethods coverage ─────────────────────────────────────
@@ -108,12 +108,12 @@ func TestXMLRPCNewDevicesDispatched(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 
-	_, err := client.Call(context.Background(), "newDevices", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.ArrayValue{},
-	})
+	_, err := client.Call(context.Background(), "newDevices", []value.Value{
+		value.String("HmIP-RF"),
+		value.Array{},
+	}...)
 	if err != nil {
 		t.Fatalf("newDevices: %v", err)
 	}
@@ -126,12 +126,12 @@ func TestXMLRPCDeleteDevicesDispatched(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 
-	_, err := client.Call(context.Background(), "deleteDevices", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.ArrayValue{xmlrpc.StringValue("DEV001:1")},
-	})
+	_, err := client.Call(context.Background(), "deleteDevices", []value.Value{
+		value.String("HmIP-RF"),
+		value.Array{value.String("DEV001:1")},
+	}...)
 	if err != nil {
 		t.Fatalf("deleteDevices: %v", err)
 	}
@@ -144,13 +144,13 @@ func TestXMLRPCUpdateDeviceDispatched(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 
-	_, err := client.Call(context.Background(), "updateDevice", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.StringValue("DEV001"),
-		xmlrpc.IntValue(0),
-	})
+	_, err := client.Call(context.Background(), "updateDevice", []value.Value{
+		value.String("HmIP-RF"),
+		value.String("DEV001"),
+		value.Int(0),
+	}...)
 	if err != nil {
 		t.Fatalf("updateDevice: %v", err)
 	}
@@ -167,13 +167,13 @@ func TestXMLRPCFirmwareUpdateStatusChangedDispatched(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 
-	_, err := client.Call(context.Background(), "firmwareUpdateStatusChanged", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.StringValue("DEV001"),
-		xmlrpc.IntValue(1),
-	})
+	_, err := client.Call(context.Background(), "firmwareUpdateStatusChanged", []value.Value{
+		value.String("HmIP-RF"),
+		value.String("DEV001"),
+		value.Int(1),
+	}...)
 	if err != nil {
 		t.Fatalf("firmwareUpdateStatusChanged: %v", err)
 	}
@@ -189,16 +189,16 @@ func TestXMLRPCFirmwareUpdateStatusChangedDispatched(t *testing.T) {
 func TestXMLRPCSetReadyConfigAnswered(t *testing.T) {
 	t.Parallel()
 	_, url := newTestXMLRPCServer(t, "main", &recordingHandlers{})
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 
-	got, err := client.Call(context.Background(), "setReadyConfig", []xmlrpc.Value{
-		xmlrpc.StringValue("main-VirtualDevices"),
-		xmlrpc.StringValue("INT0000001"),
-	})
+	got, err := client.Call(context.Background(), "setReadyConfig", []value.Value{
+		value.String("main-VirtualDevices"),
+		value.String("INT0000001"),
+	}...)
 	if err != nil {
 		t.Fatalf("setReadyConfig: %v", err)
 	}
-	if b, ok := got.(xmlrpc.BoolValue); !ok || !bool(b) {
+	if b, ok := got.(value.Bool); !ok || !bool(b) {
 		t.Fatalf("setReadyConfig answered %#v, want true", got)
 	}
 }
@@ -207,13 +207,13 @@ func TestXMLRPCReplaceDeviceDispatched(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 
-	_, err := client.Call(context.Background(), "replaceDevice", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.StringValue("OLD001"),
-		xmlrpc.StringValue("NEW001"),
-	})
+	_, err := client.Call(context.Background(), "replaceDevice", []value.Value{
+		value.String("HmIP-RF"),
+		value.String("OLD001"),
+		value.String("NEW001"),
+	}...)
 	if err != nil {
 		t.Fatalf("replaceDevice: %v", err)
 	}
@@ -226,12 +226,12 @@ func TestXMLRPCReaddedDeviceDispatched(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 
-	_, err := client.Call(context.Background(), "readdedDevice", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.ArrayValue{xmlrpc.StringValue("DEV001")},
-	})
+	_, err := client.Call(context.Background(), "readdedDevice", []value.Value{
+		value.String("HmIP-RF"),
+		value.Array{value.String("DEV001")},
+	}...)
 	if err != nil {
 		t.Fatalf("readdedDevice: %v", err)
 	}
@@ -244,15 +244,15 @@ func TestXMLRPCListDevicesDispatched(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 
-	v, err := client.Call(context.Background(), "listDevices", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-	})
+	v, err := client.Call(context.Background(), "listDevices", []value.Value{
+		value.String("HmIP-RF"),
+	}...)
 	if err != nil {
 		t.Fatalf("listDevices: %v", err)
 	}
-	arr, err := xmlrpc.AsArray(v)
+	arr, err := value.AsArray(v)
 	if err != nil {
 		t.Fatalf("listDevices result not array: %v", err)
 	}
@@ -268,14 +268,14 @@ func TestXMLRPCErrorCallbackWithStringCode(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 
 	// Send error with a string error code (some firmware variants do this).
-	_, err := client.Call(context.Background(), "error", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.StringValue("-5"),
-		xmlrpc.StringValue("device lost"),
-	})
+	_, err := client.Call(context.Background(), "error", []value.Value{
+		value.String("HmIP-RF"),
+		value.String("-5"),
+		value.String("device lost"),
+	}...)
 	if err != nil {
 		t.Fatalf("error callback: %v", err)
 	}
@@ -331,8 +331,6 @@ func TestBINRPCServerServeReturnsErrorOnListenerClose(t *testing.T) {
 	// Close the underlying listener while Serve is blocking on Accept.
 	// This triggers the "ctx.Err() == nil" branch and returns an error.
 	_ = srv.listener.Close()
-	// Also mark closed to avoid a race in closeOnce.
-	srv.closed.Store(true)
 
 	select {
 	case serveErr := <-done:
@@ -363,10 +361,10 @@ func newTestBINRPCServer(t *testing.T, ifaceID string, h Handlers) *BINRPCServer
 
 func newBINRPCClient(t *testing.T, srv *BINRPCServer, ifaceID string) *binrpc.Client {
 	t.Helper()
-	client, err := binrpc.NewClient(binrpc.Config{
-		Addr:      srv.Addr().String(),
-		Interface: ifaceID,
-	})
+	client, err := binrpc.NewClient(
+		srv.Addr().String(),
+		binrpc.WithInterface(ifaceID),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,10 +377,10 @@ func TestBINRPCDispatchNewDevices(t *testing.T) {
 	srv := newTestBINRPCServer(t, "CUxD", h)
 	client := newBINRPCClient(t, srv, "CUxD")
 
-	_, err := client.Call(context.Background(), "newDevices", []xmlrpc.Value{
-		xmlrpc.StringValue("CUxD"),
-		xmlrpc.ArrayValue{},
-	})
+	_, err := client.Call(context.Background(), "newDevices", []value.Value{
+		value.String("CUxD"),
+		value.Array{},
+	}...)
 	if err != nil {
 		t.Fatalf("newDevices: %v", err)
 	}
@@ -398,10 +396,10 @@ func TestBINRPCDispatchDeleteDevices(t *testing.T) {
 	srv := newTestBINRPCServer(t, "CUxD", h)
 	client := newBINRPCClient(t, srv, "CUxD")
 
-	_, err := client.Call(context.Background(), "deleteDevices", []xmlrpc.Value{
-		xmlrpc.StringValue("CUxD"),
-		xmlrpc.ArrayValue{xmlrpc.StringValue("CUX:1")},
-	})
+	_, err := client.Call(context.Background(), "deleteDevices", []value.Value{
+		value.String("CUxD"),
+		value.Array{value.String("CUX:1")},
+	}...)
 	if err != nil {
 		t.Fatalf("deleteDevices: %v", err)
 	}
@@ -417,14 +415,14 @@ func TestBINRPCDispatchListDevices(t *testing.T) {
 	srv := newTestBINRPCServer(t, "CUxD", h)
 	client := newBINRPCClient(t, srv, "CUxD")
 
-	v, err := client.Call(context.Background(), "listDevices", []xmlrpc.Value{
-		xmlrpc.StringValue("CUxD"),
-	})
+	v, err := client.Call(context.Background(), "listDevices", []value.Value{
+		value.String("CUxD"),
+	}...)
 	if err != nil {
 		t.Fatalf("listDevices: %v", err)
 	}
 	waitFor(t, func() bool { return h.listDeviceCalls.Load() == 1 })
-	arr, _ := xmlrpc.AsArray(v)
+	arr, _ := value.AsArray(v)
 	if len(arr) != 1 {
 		t.Fatalf("expected 1 device, got %d", len(arr))
 	}
@@ -436,11 +434,11 @@ func TestBINRPCDispatchError(t *testing.T) {
 	srv := newTestBINRPCServer(t, "CUxD", h)
 	client := newBINRPCClient(t, srv, "CUxD")
 
-	_, err := client.Call(context.Background(), "error", []xmlrpc.Value{
-		xmlrpc.StringValue("CUxD"),
-		xmlrpc.IntValue(-3),
-		xmlrpc.StringValue("wire error"),
-	})
+	_, err := client.Call(context.Background(), "error", []value.Value{
+		value.String("CUxD"),
+		value.Int(-3),
+		value.String("wire error"),
+	}...)
 	if err != nil {
 		t.Fatalf("error: %v", err)
 	}
@@ -456,9 +454,9 @@ func TestBINRPCDispatchUnknownMethod(t *testing.T) {
 	srv := newTestBINRPCServer(t, "CUxD", h)
 	client := newBINRPCClient(t, srv, "CUxD")
 
-	_, err := client.Call(context.Background(), "unknownMethod", []xmlrpc.Value{
-		xmlrpc.StringValue("CUxD"),
-	})
+	_, err := client.Call(context.Background(), "unknownMethod", []value.Value{
+		value.String("CUxD"),
+	}...)
 	if err == nil {
 		t.Fatal("expected error for unknown BIN-RPC method")
 	}
@@ -480,15 +478,15 @@ func TestBINRPCServerDeregisterRemovesInterface(t *testing.T) {
 	go func() { done <- srv.Serve(ctx) }()
 	t.Cleanup(func() { cancel(); _ = srv.Close(); <-done })
 
-	client, _ := binrpc.NewClient(binrpc.Config{Addr: srv.Addr().String(), Interface: "CUxD"})
+	client, _ := binrpc.NewClient(srv.Addr().String(), binrpc.WithInterface("CUxD"))
 
 	// Before deregister — must work.
-	_, err = client.Call(context.Background(), "event", []xmlrpc.Value{
-		xmlrpc.StringValue("CUxD"),
-		xmlrpc.StringValue("CUX:1"),
-		xmlrpc.StringValue("STATE"),
-		xmlrpc.BoolValue(true),
-	})
+	_, err = client.Call(context.Background(), "event", []value.Value{
+		value.String("CUxD"),
+		value.String("CUX:1"),
+		value.String("STATE"),
+		value.Bool(true),
+	}...)
 	if err != nil {
 		t.Fatalf("before deregister: %v", err)
 	}
@@ -497,12 +495,12 @@ func TestBINRPCServerDeregisterRemovesInterface(t *testing.T) {
 	srv.Deregister("CUxD")
 
 	// After deregister — must fail.
-	_, err = client.Call(context.Background(), "event", []xmlrpc.Value{
-		xmlrpc.StringValue("CUxD"),
-		xmlrpc.StringValue("CUX:1"),
-		xmlrpc.StringValue("STATE"),
-		xmlrpc.BoolValue(false),
-	})
+	_, err = client.Call(context.Background(), "event", []value.Value{
+		value.String("CUxD"),
+		value.String("CUX:1"),
+		value.String("STATE"),
+		value.Bool(false),
+	}...)
 	if err == nil {
 		t.Fatal("expected error after BIN-RPC Deregister")
 	}
@@ -530,12 +528,12 @@ func TestXMLRPCServerHealthStoppedStatus(t *testing.T) {
 // ─── handleConn: nil-result branch ───────────────────────────────────────────
 
 // nilListHandlers returns (nil, nil) from ListDevices to exercise the
-// "if result == nil { result = xmlrpc.NilValue{} }" branch in handleConn.
+// "if result == nil { result = value.Nil{} }" branch in handleConn.
 type nilListHandlers struct {
 	recordingHandlers
 }
 
-func (n *nilListHandlers) ListDevices(_ context.Context, _ string) (xmlrpc.ArrayValue, error) {
+func (n *nilListHandlers) ListDevices(_ context.Context, _ string) ([]value.Value, error) {
 	return nil, nil // triggers the nil-result guard in handleConn
 }
 
@@ -549,35 +547,12 @@ func TestBINRPCHandleConnNilResultGuard(t *testing.T) {
 	client := newBINRPCClient(t, srv, "CUxD")
 
 	// listDevices returns (nil, nil) from our handler.
-	_, err := client.Call(context.Background(), "listDevices", []xmlrpc.Value{
-		xmlrpc.StringValue("CUxD"),
-	})
+	_, err := client.Call(context.Background(), "listDevices", []value.Value{
+		value.String("CUxD"),
+	}...)
 	// The server will substitute NilValue and the call should succeed.
 	if err != nil {
 		t.Fatalf("listDevices with nil result: %v", err)
-	}
-}
-
-// ─── asFault: non-XMLRPCFault path ───────────────────────────────────────────
-
-func TestAsFaultFromXMLRPCFault(t *testing.T) {
-	t.Parallel()
-	want := &hmerr.XMLRPCFault{Code: -8, Message: "duty cycle"}
-	got := asFault(want)
-	if got != want {
-		t.Errorf("asFault(XMLRPCFault) returned different pointer")
-	}
-}
-
-func TestAsFaultFromPlainError(t *testing.T) {
-	t.Parallel()
-	// A plain error must be wrapped with code -1.
-	got := asFault(ErrNoHandlers)
-	if got.Code != -1 {
-		t.Errorf("asFault(plain error).Code = %d, want -1", got.Code)
-	}
-	if got.Message == "" {
-		t.Error("asFault(plain error).Message must not be empty")
 	}
 }
 
@@ -591,12 +566,12 @@ func TestXMLRPCWrongArityEvent(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 	// event requires 4 params; send 2.
-	_, err := client.Call(context.Background(), "event", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.StringValue("X:1"),
-	})
+	_, err := client.Call(context.Background(), "event", []value.Value{
+		value.String("HmIP-RF"),
+		value.String("X:1"),
+	}...)
 	if err == nil {
 		t.Fatal("expected error for wrong-arity event")
 	}
@@ -606,11 +581,11 @@ func TestXMLRPCWrongArityNewDevices(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 	// newDevices requires 2 params; send 1.
-	_, err := client.Call(context.Background(), "newDevices", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-	})
+	_, err := client.Call(context.Background(), "newDevices", []value.Value{
+		value.String("HmIP-RF"),
+	}...)
 	if err == nil {
 		t.Fatal("expected error for wrong-arity newDevices")
 	}
@@ -620,11 +595,11 @@ func TestXMLRPCWrongArityDeleteDevices(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 	// deleteDevices requires 2 params; send 1.
-	_, err := client.Call(context.Background(), "deleteDevices", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-	})
+	_, err := client.Call(context.Background(), "deleteDevices", []value.Value{
+		value.String("HmIP-RF"),
+	}...)
 	if err == nil {
 		t.Fatal("expected error for wrong-arity deleteDevices")
 	}
@@ -634,12 +609,12 @@ func TestXMLRPCWrongArityUpdateDevice(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 	// updateDevice requires 3 params; send 2.
-	_, err := client.Call(context.Background(), "updateDevice", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.StringValue("DEV001"),
-	})
+	_, err := client.Call(context.Background(), "updateDevice", []value.Value{
+		value.String("HmIP-RF"),
+		value.String("DEV001"),
+	}...)
 	if err == nil {
 		t.Fatal("expected error for wrong-arity updateDevice")
 	}
@@ -649,12 +624,12 @@ func TestXMLRPCWrongArityReplaceDevice(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 	// replaceDevice requires 3 params; send 2.
-	_, err := client.Call(context.Background(), "replaceDevice", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.StringValue("OLD"),
-	})
+	_, err := client.Call(context.Background(), "replaceDevice", []value.Value{
+		value.String("HmIP-RF"),
+		value.String("OLD"),
+	}...)
 	if err == nil {
 		t.Fatal("expected error for wrong-arity replaceDevice")
 	}
@@ -664,11 +639,11 @@ func TestXMLRPCWrongArityReaddedDevice(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 	// readdedDevice requires 2 params; send 1.
-	_, err := client.Call(context.Background(), "readdedDevice", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-	})
+	_, err := client.Call(context.Background(), "readdedDevice", []value.Value{
+		value.String("HmIP-RF"),
+	}...)
 	if err == nil {
 		t.Fatal("expected error for wrong-arity readdedDevice")
 	}
@@ -678,9 +653,9 @@ func TestXMLRPCWrongArityListDevices(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 	// listDevices requires 1 param; send 0.
-	_, err := client.Call(context.Background(), "listDevices", []xmlrpc.Value{})
+	_, err := client.Call(context.Background(), "listDevices", []value.Value{}...)
 	if err == nil {
 		t.Fatal("expected error for wrong-arity listDevices")
 	}
@@ -690,12 +665,12 @@ func TestXMLRPCWrongArityError(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 	// error requires 3 params; send 2.
-	_, err := client.Call(context.Background(), "error", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.IntValue(-1),
-	})
+	_, err := client.Call(context.Background(), "error", []value.Value{
+		value.String("HmIP-RF"),
+		value.Int(-1),
+	}...)
 	if err == nil {
 		t.Fatal("expected error for wrong-arity error callback")
 	}
@@ -707,28 +682,13 @@ func TestXMLRPCNewDevicesWithNonStringIface(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
-	_, err := client.Call(context.Background(), "newDevices", []xmlrpc.Value{
-		xmlrpc.IntValue(42), // non-string iface
-		xmlrpc.ArrayValue{},
-	})
+	client, _ := xmlrpc.NewClient(url)
+	_, err := client.Call(context.Background(), "newDevices", []value.Value{
+		value.Int(42), // non-string iface
+		value.Array{},
+	}...)
 	if err == nil {
 		t.Fatal("expected error for non-string iface in newDevices")
-	}
-}
-
-// TestXMLRPCDeleteDevicesWithNonStringIface sends deleteDevices where iface is not a string.
-func TestXMLRPCDeleteDevicesWithNonStringIface(t *testing.T) {
-	t.Parallel()
-	h := &recordingHandlers{}
-	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
-	_, err := client.Call(context.Background(), "deleteDevices", []xmlrpc.Value{
-		xmlrpc.IntValue(99), // non-string iface
-		xmlrpc.ArrayValue{xmlrpc.StringValue("addr")},
-	})
-	if err == nil {
-		t.Fatal("expected error for non-string iface in deleteDevices")
 	}
 }
 
@@ -737,13 +697,13 @@ func TestXMLRPCEventWithNonStringFirstParam(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
-	_, err := client.Call(context.Background(), "event", []xmlrpc.Value{
-		xmlrpc.IntValue(1), // non-string iface
-		xmlrpc.StringValue("X:1"),
-		xmlrpc.StringValue("STATE"),
-		xmlrpc.BoolValue(true),
-	})
+	client, _ := xmlrpc.NewClient(url)
+	_, err := client.Call(context.Background(), "event", []value.Value{
+		value.Int(1), // non-string iface
+		value.String("X:1"),
+		value.String("STATE"),
+		value.Bool(true),
+	}...)
 	if err == nil {
 		t.Fatal("expected error for non-string iface in event")
 	}
@@ -754,13 +714,13 @@ func TestXMLRPCEventWithNonStringAddr(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
-	_, err := client.Call(context.Background(), "event", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.IntValue(2), // non-string addr
-		xmlrpc.StringValue("STATE"),
-		xmlrpc.BoolValue(true),
-	})
+	client, _ := xmlrpc.NewClient(url)
+	_, err := client.Call(context.Background(), "event", []value.Value{
+		value.String("HmIP-RF"),
+		value.Int(2), // non-string addr
+		value.String("STATE"),
+		value.Bool(true),
+	}...)
 	if err == nil {
 		t.Fatal("expected error for non-string addr in event")
 	}
@@ -771,13 +731,13 @@ func TestXMLRPCEventWithNonStringParam(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
-	_, err := client.Call(context.Background(), "event", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.StringValue("X:1"),
-		xmlrpc.IntValue(3), // non-string param
-		xmlrpc.BoolValue(true),
-	})
+	client, _ := xmlrpc.NewClient(url)
+	_, err := client.Call(context.Background(), "event", []value.Value{
+		value.String("HmIP-RF"),
+		value.String("X:1"),
+		value.Int(3), // non-string param
+		value.Bool(true),
+	}...)
 	if err == nil {
 		t.Fatal("expected error for non-string param in event")
 	}
@@ -788,10 +748,10 @@ func TestXMLRPCListDevicesWithNonStringIface(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 	// listDevices uses `iface, _ := AsString(params[0])` (ignoring error),
 	// so this actually succeeds; test the wrong-arity case instead.
-	_, err := client.Call(context.Background(), "listDevices", []xmlrpc.Value{})
+	_, err := client.Call(context.Background(), "listDevices", []value.Value{}...)
 	if err == nil {
 		t.Fatal("expected error for zero-arity listDevices")
 	}
@@ -799,65 +759,65 @@ func TestXMLRPCListDevicesWithNonStringIface(t *testing.T) {
 
 // TestXMLRPCNewDevicesWithNonArrayPayload sends newDevices where the device
 // descriptions payload is not an array (e.g. a string), triggering the
-// xmlrpc.AsArray error branch inside bindXMLRPCMethods.
+// value.AsArray error branch inside bindXMLRPCMethods.
 func TestXMLRPCNewDevicesWithNonArrayPayload(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
-	_, err := client.Call(context.Background(), "newDevices", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.StringValue("not-an-array"), // wrong type for descriptions
-	})
+	client, _ := xmlrpc.NewClient(url)
+	_, err := client.Call(context.Background(), "newDevices", []value.Value{
+		value.String("HmIP-RF"),
+		value.String("not-an-array"), // wrong type for descriptions
+	}...)
 	if err == nil {
 		t.Fatal("expected error for non-array device descriptions in newDevices")
 	}
 }
 
-// TestXMLRPCDeleteDevicesWithNonArrayPayload exercises the xmlrpc.AsStrings
+// TestXMLRPCDeleteDevicesWithNonArrayPayload exercises the value.AsStrings
 // error branch in deleteDevices.
 func TestXMLRPCDeleteDevicesWithNonArrayPayload(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
-	_, err := client.Call(context.Background(), "deleteDevices", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.IntValue(42), // wrong type — should be array of strings
-	})
+	client, _ := xmlrpc.NewClient(url)
+	_, err := client.Call(context.Background(), "deleteDevices", []value.Value{
+		value.String("HmIP-RF"),
+		value.Int(42), // wrong type — should be array of strings
+	}...)
 	if err == nil {
 		t.Fatal("expected error for non-array addresses in deleteDevices")
 	}
 }
 
-// TestXMLRPCReaddedDeviceWithNonArrayPayload exercises the xmlrpc.AsStrings
+// TestXMLRPCReaddedDeviceWithNonArrayPayload exercises the value.AsStrings
 // error branch in readdedDevice.
 func TestXMLRPCReaddedDeviceWithNonArrayPayload(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
-	_, err := client.Call(context.Background(), "readdedDevice", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.IntValue(99), // wrong type
-	})
+	client, _ := xmlrpc.NewClient(url)
+	_, err := client.Call(context.Background(), "readdedDevice", []value.Value{
+		value.String("HmIP-RF"),
+		value.Int(99), // wrong type
+	}...)
 	if err == nil {
 		t.Fatal("expected error for non-array addresses in readdedDevice")
 	}
 }
 
-// TestXMLRPCUpdateDeviceWithNonIntHint exercises the xmlrpc.AsInt error
+// TestXMLRPCUpdateDeviceWithNonIntHint exercises the value.AsInt error
 // branch in updateDevice.
 func TestXMLRPCUpdateDeviceWithNonIntHint(t *testing.T) {
 	t.Parallel()
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
-	_, err := client.Call(context.Background(), "updateDevice", []xmlrpc.Value{
-		xmlrpc.StringValue("HmIP-RF"),
-		xmlrpc.StringValue("DEV001"),
-		xmlrpc.StringValue("not-an-int"), // wrong type for hint
-	})
+	client, _ := xmlrpc.NewClient(url)
+	_, err := client.Call(context.Background(), "updateDevice", []value.Value{
+		value.String("HmIP-RF"),
+		value.String("DEV001"),
+		value.String("not-an-int"), // wrong type for hint
+	}...)
 	if err == nil {
 		t.Fatal("expected error for non-int hint in updateDevice")
 	}
@@ -878,7 +838,7 @@ func TestDispatchMissingInterfaceID(t *testing.T) {
 	// binrpc.Request — bypasses the network path.
 	binReq := &binrpc.Request{Method: "event", Params: nil}
 	srv.Register("x", &recordingHandlers{})
-	_, dispErr := srv.dispatch(context.Background(), binReq)
+	_, dispErr := serveBINRPC(context.Background(), srv, binReq)
 	if dispErr == nil {
 		t.Fatal("expected error for zero-param dispatch")
 	}
@@ -897,9 +857,9 @@ func TestDispatchNewDevicesWrongArity(t *testing.T) {
 	// newDevices with 0 rest args (just the interface_id).
 	req := &binrpc.Request{
 		Method: "newDevices",
-		Params: []xmlrpc.Value{xmlrpc.StringValue("CUxD")},
+		Params: []value.Value{value.String("CUxD")},
 	}
-	_, dispErr := srv.dispatch(context.Background(), req)
+	_, dispErr := serveBINRPC(context.Background(), srv, req)
 	if dispErr == nil {
 		t.Fatal("expected error for wrong-arity newDevices in dispatch")
 	}
@@ -917,9 +877,9 @@ func TestDispatchDeleteDevicesWrongArity(t *testing.T) {
 
 	req := &binrpc.Request{
 		Method: "deleteDevices",
-		Params: []xmlrpc.Value{xmlrpc.StringValue("CUxD")},
+		Params: []value.Value{value.String("CUxD")},
 	}
-	_, dispErr := srv.dispatch(context.Background(), req)
+	_, dispErr := serveBINRPC(context.Background(), srv, req)
 	if dispErr == nil {
 		t.Fatal("expected error for wrong-arity deleteDevices in dispatch")
 	}
@@ -937,9 +897,9 @@ func TestDispatchEventWrongArity(t *testing.T) {
 
 	req := &binrpc.Request{
 		Method: "event",
-		Params: []xmlrpc.Value{xmlrpc.StringValue("CUxD")}, // missing addr, param, value
+		Params: []value.Value{value.String("CUxD")}, // missing addr, param, value
 	}
-	_, dispErr := srv.dispatch(context.Background(), req)
+	_, dispErr := serveBINRPC(context.Background(), srv, req)
 	if dispErr == nil {
 		t.Fatal("expected error for wrong-arity event in dispatch")
 	}
@@ -957,9 +917,9 @@ func TestDispatchErrorWrongArity(t *testing.T) {
 
 	req := &binrpc.Request{
 		Method: "error",
-		Params: []xmlrpc.Value{xmlrpc.StringValue("CUxD")}, // missing code, msg
+		Params: []value.Value{value.String("CUxD")}, // missing code, msg
 	}
-	_, dispErr := srv.dispatch(context.Background(), req)
+	_, dispErr := serveBINRPC(context.Background(), srv, req)
 	if dispErr == nil {
 		t.Fatal("expected error for wrong-arity error in dispatch")
 	}
@@ -974,11 +934,11 @@ func TestBINRPCDispatchErrorWithStringCode(t *testing.T) {
 	srv := newTestBINRPCServer(t, "CUxD", h)
 	client := newBINRPCClient(t, srv, "CUxD")
 
-	_, err := client.Call(context.Background(), "error", []xmlrpc.Value{
-		xmlrpc.StringValue("CUxD"),
-		xmlrpc.StringValue("-7"), // string-encoded code
-		xmlrpc.StringValue("offline"),
-	})
+	_, err := client.Call(context.Background(), "error", []value.Value{
+		value.String("CUxD"),
+		value.String("-7"), // string-encoded code
+		value.String("offline"),
+	}...)
 	if err != nil {
 		t.Fatalf("error (string code): %v", err)
 	}

@@ -13,8 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/binrpc"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/binrpc"
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 type stubHandlers struct {
@@ -22,14 +24,14 @@ type stubHandlers struct {
 	lastIface atomic.Value
 }
 
-func (s *stubHandlers) Event(_ context.Context, iface, addr, param string, _ xmlrpc.Value) error {
+func (s *stubHandlers) Event(_ context.Context, iface, addr, param string, _ value.Value) error {
 	s.events.Add(1)
 	s.lastIface.Store(iface)
 	_ = addr
 	_ = param
 	return nil
 }
-func (s *stubHandlers) NewDevices(context.Context, string, xmlrpc.ArrayValue) error { return nil }
+func (s *stubHandlers) NewDevices(context.Context, string, []value.Value) error     { return nil }
 func (s *stubHandlers) DeleteDevices(context.Context, string, []string) error       { return nil }
 func (s *stubHandlers) UpdateDevice(context.Context, string, string, int) error     { return nil }
 func (s *stubHandlers) ReplaceDevice(context.Context, string, string, string) error { return nil }
@@ -38,10 +40,10 @@ func (s *stubHandlers) FirmwareUpdateStatusChanged(context.Context, string, stri
 	return nil
 }
 
-func (s *stubHandlers) ListDevices(context.Context, string) (xmlrpc.ArrayValue, error) {
-	return xmlrpc.ArrayValue{xmlrpc.StringValue("stub")}, nil
+func (s *stubHandlers) ListDevices(context.Context, string) ([]value.Value, error) {
+	return value.Array{value.String("stub")}, nil
 }
-func (s *stubHandlers) Error(context.Context, string, int, string) error { return nil }
+func (s *stubHandlers) Error(context.Context, string, int, string) {}
 
 func TestXMLRPCServerRoutesByCentralName(t *testing.T) {
 	srv, err := NewXMLRPCServer(XMLRPCConfig{Addr: "127.0.0.1:0"})
@@ -55,20 +57,20 @@ func TestXMLRPCServerRoutesByCentralName(t *testing.T) {
 	h := &stubHandlers{}
 	srv.Register("main", h)
 
-	client, err := xmlrpc.NewClient(xmlrpc.Config{
-		URL:       "http://" + srv.Addr().String() + "/RPC2/main",
-		Interface: "HmIP-RF",
-	})
+	client, err := xmlrpc.NewClient(
+		"http://"+srv.Addr().String()+"/RPC2/main",
+		xmlrpc.WithInterface("HmIP-RF"),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, err = client.Call(context.Background(), "event",
-		[]xmlrpc.Value{
-			xmlrpc.StringValue("HmIP-RF"),
-			xmlrpc.StringValue("ABC:1"),
-			xmlrpc.StringValue("LEVEL"),
-			xmlrpc.DoubleValue(0.5),
-		})
+		[]value.Value{
+			value.String("HmIP-RF"),
+			value.String("ABC:1"),
+			value.String("LEVEL"),
+			value.Double(0.5),
+		}...)
 	if err != nil {
 		t.Fatalf("Call event: %v", err)
 	}
@@ -92,12 +94,12 @@ func TestXMLRPCServerUnknownCentralReturns404(t *testing.T) {
 	go func() { done <- srv.Serve(ctx) }()
 	defer func() { cancel(); <-done }()
 
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{
-		URL:       "http://" + srv.Addr().String() + "/RPC2/ghost",
-		Interface: "HmIP-RF",
-	})
+	client, _ := xmlrpc.NewClient(
+		"http://"+srv.Addr().String()+"/RPC2/ghost",
+		xmlrpc.WithInterface("HmIP-RF"),
+	)
 	_, err = client.Call(context.Background(), "event",
-		[]xmlrpc.Value{xmlrpc.StringValue("HmIP-RF"), xmlrpc.StringValue("X"), xmlrpc.StringValue("P"), xmlrpc.IntValue(0)})
+		[]value.Value{value.String("HmIP-RF"), value.String("X"), value.String("P"), value.Int(0)}...)
 	if err == nil {
 		t.Fatal("expected error on unknown central")
 	}
@@ -115,19 +117,19 @@ func TestBINRPCServerRoutesByInterfaceID(t *testing.T) {
 	h := &stubHandlers{}
 	srv.Register("CUxD", h)
 
-	client, err := binrpc.NewClient(binrpc.Config{
-		Addr:      srv.Addr().String(),
-		Interface: "CUxD",
-	})
+	client, err := binrpc.NewClient(
+		srv.Addr().String(),
+		binrpc.WithInterface("CUxD"),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = client.Call(context.Background(), "event", []xmlrpc.Value{
-		xmlrpc.StringValue("CUxD"),
-		xmlrpc.StringValue("CUX:1"),
-		xmlrpc.StringValue("STATE"),
-		xmlrpc.BoolValue(true),
-	})
+	_, err = client.Call(context.Background(), "event", []value.Value{
+		value.String("CUxD"),
+		value.String("CUX:1"),
+		value.String("STATE"),
+		value.Bool(true),
+	}...)
 	if err != nil {
 		t.Fatalf("Call: %v", err)
 	}
@@ -155,13 +157,13 @@ func TestBINRPCServerRejectsUnknownInterface(t *testing.T) {
 	go func() { done <- srv.Serve(ctx) }()
 	defer func() { cancel(); _ = srv.Close(); <-done }()
 
-	client, _ := binrpc.NewClient(binrpc.Config{Addr: srv.Addr().String()})
-	_, err = client.Call(context.Background(), "event", []xmlrpc.Value{
-		xmlrpc.StringValue("ghost"),
-		xmlrpc.StringValue("X"),
-		xmlrpc.StringValue("P"),
-		xmlrpc.IntValue(0),
-	})
+	client, _ := binrpc.NewClient(srv.Addr().String())
+	_, err = client.Call(context.Background(), "event", []value.Value{
+		value.String("ghost"),
+		value.String("X"),
+		value.String("P"),
+		value.Int(0),
+	}...)
 	if err == nil {
 		t.Fatal("expected error")
 	}

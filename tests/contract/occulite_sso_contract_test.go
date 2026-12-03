@@ -14,7 +14,7 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/auth/occulitebox"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/occulited"
+	"sukramj.dev/go-hmrpc/occulited"
 )
 
 // The box-shell single sign-on (ADR 0079), pinned end to end against the

@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // TestXMLRPCListMethodsOnMockCCU verifies that the XML-RPC client can
@@ -23,11 +25,11 @@ func TestXMLRPCListMethodsOnMockCCU(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	v, err := client.Call(ctx, "system.listMethods", nil)
+	v, err := client.Call(ctx, "system.listMethods")
 	if err != nil {
 		t.Fatalf("system.listMethods: %v", err)
 	}
-	names, err := xmlrpc.AsStrings(v)
+	names, err := value.AsStrings(v)
 	if err != nil {
 		t.Fatalf("AsStrings: %v", err)
 	}
@@ -55,11 +57,11 @@ func TestXMLRPCListDevicesOnMockCCU(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	v, err := client.Call(ctx, "listDevices", nil)
+	v, err := client.Call(ctx, "listDevices")
 	if err != nil {
 		t.Fatalf("listDevices: %v", err)
 	}
-	arr, err := xmlrpc.AsArray(v)
+	arr, err := value.AsArray(v)
 	if err != nil {
 		t.Fatalf("AsArray: %v", err)
 	}
@@ -78,11 +80,11 @@ func TestXMLRPCGetVersionOnMockCCU(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	v, err := client.Call(ctx, "getVersion", nil)
+	v, err := client.Call(ctx, "getVersion")
 	if err != nil {
 		t.Fatalf("getVersion: %v", err)
 	}
-	s, err := xmlrpc.AsString(v)
+	s, err := value.AsString(v)
 	if err != nil {
 		t.Fatalf("AsString: %v", err)
 	}
@@ -96,10 +98,10 @@ func TestXMLRPCGetVersionOnMockCCU(t *testing.T) {
 
 func newXMLRPCClient(t *testing.T, url string) *xmlrpc.Client {
 	t.Helper()
-	c, err := xmlrpc.NewClient(xmlrpc.Config{
-		URL:       url,
-		Interface: "HmIP-RF",
-	})
+	c, err := xmlrpc.NewClient(
+		url,
+		xmlrpc.WithInterface("HmIP-RF"),
+	)
 	if err != nil {
 		t.Fatalf("xmlrpc.NewClient: %v", err)
 	}

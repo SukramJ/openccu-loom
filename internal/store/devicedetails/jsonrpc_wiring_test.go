@@ -12,7 +12,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
+	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // ---------------------------------------------------------------------------
@@ -52,9 +52,9 @@ func newAdapterTestServer(t *testing.T, handlers map[string]func() any) *httptes
 
 func TestNewLoaderForJSONRPC(t *testing.T) {
 	t.Parallel()
-	jc, err := jsonrpc.New(jsonrpc.Config{
-		Endpoint: "http://127.0.0.1:9999/api", // unreachable — we never call it
-	})
+	jc, err := jsonrpc.NewClient(
+		"http://127.0.0.1:9999/api",
+	)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}
@@ -82,7 +82,7 @@ func TestJsonClientAdapterGetDeviceDetails(t *testing.T) {
 	})
 	defer srv.Close()
 
-	jc, err := jsonrpc.New(jsonrpc.Config{Endpoint: srv.URL})
+	jc, err := jsonrpc.NewClient(srv.URL)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}
@@ -106,7 +106,7 @@ func TestJsonClientAdapterGetAllRoomsRaw(t *testing.T) {
 	})
 	defer srv.Close()
 
-	jc, err := jsonrpc.New(jsonrpc.Config{Endpoint: srv.URL})
+	jc, err := jsonrpc.NewClient(srv.URL)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}
@@ -130,7 +130,7 @@ func TestJsonClientAdapterGetAllFunctionsRaw(t *testing.T) {
 	})
 	defer srv.Close()
 
-	jc, err := jsonrpc.New(jsonrpc.Config{Endpoint: srv.URL})
+	jc, err := jsonrpc.NewClient(srv.URL)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}
@@ -156,7 +156,7 @@ func TestJsonClientAdapterGetAllRoomsRaw_Error(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	jc, err := jsonrpc.New(jsonrpc.Config{Endpoint: srv.URL})
+	jc, err := jsonrpc.NewClient(srv.URL)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}
@@ -178,7 +178,7 @@ func TestJsonClientAdapterGetAllFunctionsRaw_Error(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	jc, err := jsonrpc.New(jsonrpc.Config{Endpoint: srv.URL})
+	jc, err := jsonrpc.NewClient(srv.URL)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}

@@ -7,7 +7,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -33,7 +34,7 @@ func TestCallbackHandlersStatusPairFallback(t *testing.T) {
 	// the value made every HA sensor oscillate between the real value
 	// and 0 (one bogus zero per CCU burst).
 	if err := h.Event(context.Background(), "HmIP-RF", "0001ABCD:1",
-		"LEVEL_STATUS", xmlrpc.IntValue(0)); err != nil {
+		"LEVEL_STATUS", value.Int(0)); err != nil {
 		t.Fatalf("Event: %v", err)
 	}
 	if v, ok := level.Value(); !ok || v != 19.6 {
@@ -61,7 +62,7 @@ func TestCallbackHandlersStatusPairPrefersDedicatedDP(t *testing.T) {
 	// Seed a real measurement, then deliver the paired status (0 = NORMAL).
 	level.OnWireValue(19.6)
 	if err := h.Event(context.Background(), "HmIP-RF", "0001ABCD:1",
-		"LEVEL_STATUS", xmlrpc.IntValue(0)); err != nil {
+		"LEVEL_STATUS", value.Int(0)); err != nil {
 		t.Fatalf("Event: %v", err)
 	}
 	if v, ok := level.Value(); !ok || v != 19.6 {
@@ -82,7 +83,7 @@ func TestCallbackHandlersStatusPairUnknownPair(t *testing.T) {
 	c := reg.List()[0]
 	h := NewCallbackHandlers(c, nil)
 	if err := h.Event(context.Background(), "HmIP-RF", "0001ABCD:1",
-		"FOOBAR_STATUS", xmlrpc.DoubleValue(0.42)); err != nil {
+		"FOOBAR_STATUS", value.Double(0.42)); err != nil {
 		t.Fatalf("Event must not error on unknown pair: %v", err)
 	}
 }

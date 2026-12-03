@@ -9,11 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/client/reliability"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
@@ -92,7 +93,7 @@ func TestEventStampsCallbackLiveness(t *testing.T) {
 
 	h := NewCallbackHandlers(c, nil)
 	before := time.Now()
-	if err := h.Event(context.Background(), "HmIP-RF", "0001ABCD:1", "STATE", xmlrpc.BoolValue(true)); err != nil {
+	if err := h.Event(context.Background(), "HmIP-RF", "0001ABCD:1", "STATE", value.Bool(true)); err != nil {
 		t.Fatalf("Event: %v", err)
 	}
 
@@ -131,7 +132,7 @@ func TestEventStampsCallbackLivenessForUnmirroredDevice(t *testing.T) {
 	}
 
 	h := NewCallbackHandlers(c, nil)
-	if err := h.Event(context.Background(), "HmIP-RF", "UNKNOWN:1", "STATE", xmlrpc.BoolValue(true)); err != nil {
+	if err := h.Event(context.Background(), "HmIP-RF", "UNKNOWN:1", "STATE", value.Bool(true)); err != nil {
 		t.Fatalf("Event for unmirrored device must not error: %v", err)
 	}
 	if ic.LastCallbackAt().IsZero() {
@@ -176,7 +177,7 @@ func TestEventRoutesPongToTracker(t *testing.T) {
 	// The CCU echoes the caller_id back as a PONG event on the CENTRAL
 	// pseudo-address.
 	h := NewCallbackHandlers(c, nil)
-	if err := h.Event(context.Background(), "HmIP-RF", "CENTRAL", "PONG", xmlrpc.StringValue("HmIP-RF#42")); err != nil {
+	if err := h.Event(context.Background(), "HmIP-RF", "CENTRAL", "PONG", value.String("HmIP-RF#42")); err != nil {
 		t.Fatalf("Event(PONG): %v", err)
 	}
 
@@ -215,7 +216,7 @@ func TestPongForUnregisteredInterfaceLeavesNoEventClock(t *testing.T) {
 	h := NewCallbackHandlers(c, nil)
 	fabricated := strings.Repeat("A", 4096)
 	if err := h.Event(context.Background(), fabricated, "CENTRAL", "PONG",
-		xmlrpc.StringValue(fabricated+"#1")); err != nil {
+		value.String(fabricated+"#1")); err != nil {
 		t.Fatalf("Event(PONG) for an unregistered interface must not error: %v", err)
 	}
 	if _, observed := c.Events.LastEventMonotonicForInterface(fabricated); observed {
@@ -226,7 +227,7 @@ func TestPongForUnregisteredInterfaceLeavesNoEventClock(t *testing.T) {
 
 	// The registered interface keeps its liveness signal.
 	if err := h.Event(context.Background(), "HmIP-RF", "CENTRAL", "PONG",
-		xmlrpc.StringValue("HmIP-RF#1")); err != nil {
+		value.String("HmIP-RF#1")); err != nil {
 		t.Fatalf("Event(PONG): %v", err)
 	}
 	if _, observed := c.Events.LastEventMonotonicForInterface("HmIP-RF"); !observed {

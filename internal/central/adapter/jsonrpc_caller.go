@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
+	"sukramj.dev/go-hmrpc/jsonrpc"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )

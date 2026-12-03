@@ -16,13 +16,13 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/addonupdate"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/occulited"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/handlers"
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/internal/warnings"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
+	"sukramj.dev/go-hmrpc/occulited"
 )
 
 // Add-on auto-onboarding (ADR 0077). When the daemon runs as the add-on

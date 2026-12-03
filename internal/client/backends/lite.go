@@ -9,11 +9,11 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/occulited"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
+	"sukramj.dev/go-hmrpc/occulited"
 )
 
 // LiteBackend talks to one interface process of an openccu-lite box

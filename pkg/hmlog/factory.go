@@ -106,7 +106,7 @@ func BuildFullStack(opts StackOptions, defaultLevel slog.Level) Stack {
 // still sees these records.
 //
 // Use a dotted, lowercase path that describes the subsystem uniquely,
-// e.g. `openccu-loom.client.transport.xmlrpc` or
+// e.g. `openccu-loom.central.rpcserver`, `go-hmrpc.jsonrpc` or
 // `openccu-loom.north.matter.bridge`. The registry resolves the effective
 // level hierarchically — a debug override on `openccu-loom.client` covers
 // every descendant.

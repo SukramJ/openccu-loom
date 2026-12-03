@@ -10,7 +10,8 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 )
@@ -22,10 +23,10 @@ import (
 // flip the north-bound value type. The parameter's VALUES description
 // (known false when there is none: PONG, a parameter not yet hydrated)
 // supplies the type; without it the JSON value keeps its natural type.
-func typedValue(pd hmproto.ParameterData, known bool, raw json.RawMessage) xmlrpc.Value {
+func typedValue(pd hmproto.ParameterData, known bool, raw json.RawMessage) value.Value {
 	v, ok := decodeNumberJSON(raw)
 	if !ok {
-		return xmlrpc.NilValue{}
+		return value.Nil{}
 	}
 	if !known {
 		return nativeValue(v)
@@ -33,28 +34,28 @@ func typedValue(pd hmproto.ParameterData, known bool, raw json.RawMessage) xmlrp
 	switch pd.Type {
 	case hmenum.ParameterTypeFloat:
 		if f, ok := asFloat(v); ok {
-			return xmlrpc.DoubleValue(f)
+			return value.Double(f)
 		}
 	case hmenum.ParameterTypeInteger, hmenum.ParameterTypeEnum:
 		if f, ok := asFloat(v); ok {
-			return xmlrpc.IntValue(clampInt32(math.Round(f)))
+			return value.Int(clampInt32(math.Round(f)))
 		}
 	case hmenum.ParameterTypeBool, hmenum.ParameterTypeAction:
 		switch x := v.(type) {
 		case bool:
-			return xmlrpc.BoolValue(x)
+			return value.Bool(x)
 		case json.Number:
 			if f, err := x.Float64(); err == nil {
-				return xmlrpc.BoolValue(f != 0)
+				return value.Bool(f != 0)
 			}
 		}
 	case hmenum.ParameterTypeString:
 		switch x := v.(type) {
 		case string:
-			return xmlrpc.StringValue(x)
+			return value.String(x)
 		case json.Number:
 			if f, err := x.Float64(); err == nil {
-				return xmlrpc.StringValue(strconv.FormatFloat(f, 'f', -1, 64))
+				return value.String(strconv.FormatFloat(f, 'f', -1, 64))
 			}
 		}
 	default:
@@ -82,24 +83,24 @@ func decodeNumberJSON(raw json.RawMessage) (any, bool) {
 
 // nativeValue types a JSON value by its own shape: an integral number that
 // fits int32 is an integer, any other number a double.
-func nativeValue(v any) xmlrpc.Value {
+func nativeValue(v any) value.Value {
 	switch x := v.(type) {
 	case nil:
-		return xmlrpc.NilValue{}
+		return value.Nil{}
 	case bool:
-		return xmlrpc.BoolValue(x)
+		return value.Bool(x)
 	case string:
-		return xmlrpc.StringValue(x)
+		return value.String(x)
 	case json.Number:
 		if i, err := x.Int64(); err == nil && i >= math.MinInt32 && i <= math.MaxInt32 {
-			return xmlrpc.IntValue(int32(i))
+			return value.Int(int32(i))
 		}
 		if f, err := x.Float64(); err == nil {
-			return xmlrpc.DoubleValue(f)
+			return value.Double(f)
 		}
-		return xmlrpc.StringValue(x.String())
+		return value.String(x.String())
 	case []any:
-		out := make(xmlrpc.ArrayValue, 0, len(x))
+		out := make(value.Array, 0, len(x))
 		for _, e := range x {
 			out = append(out, nativeValue(e))
 		}
@@ -110,13 +111,13 @@ func nativeValue(v any) xmlrpc.Value {
 			names = append(names, k)
 		}
 		sort.Strings(names)
-		st := xmlrpc.StructValue{Members: make([]xmlrpc.Member, 0, len(x))}
+		st := value.Struct{Members: make([]value.Member, 0, len(x))}
 		for _, k := range names {
-			st.Members = append(st.Members, xmlrpc.Member{Name: k, Value: nativeValue(x[k])})
+			st.Members = append(st.Members, value.Member{Name: k, Value: nativeValue(x[k])})
 		}
 		return st
 	}
-	return xmlrpc.NilValue{}
+	return value.Nil{}
 }
 
 // asFloat reads a JSON number (or a boolean as 0/1) as a float.

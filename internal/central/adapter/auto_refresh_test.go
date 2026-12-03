@@ -10,9 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/internal/model/schedule"
@@ -158,7 +159,7 @@ func TestWireConfigPendingHookIgnoresClassicHM(t *testing.T) {
 	initID := InitInterfaceID(c.InstanceName(), centralName, hmenum.InterfaceBidCosRF)
 	for _, v := range []bool{true, false} {
 		if err := handlers.Event(context.Background(), initID, "0001CCCC:0",
-			string(hmenum.ParameterConfigPending), xmlrpc.BoolValue(v)); err != nil {
+			string(hmenum.ParameterConfigPending), value.Bool(v)); err != nil {
 			t.Fatalf("Event(CONFIG_PENDING=%v): %v", v, err)
 		}
 	}
@@ -233,7 +234,7 @@ func TestWireConfigPendingHookSettlesOnWireInterfaceID(t *testing.T) {
 	initID := InitInterfaceID(c.InstanceName(), centralName, hmenum.InterfaceHmIPRF)
 	for _, v := range []bool{true, false} {
 		if err := handlers.Event(context.Background(), initID, "0006ABCD:0",
-			string(hmenum.ParameterConfigPending), xmlrpc.BoolValue(v)); err != nil {
+			string(hmenum.ParameterConfigPending), value.Bool(v)); err != nil {
 			t.Fatalf("Event(CONFIG_PENDING=%v): %v", v, err)
 		}
 	}
@@ -306,7 +307,7 @@ func TestWireConfigPendingHookReloadsSimpleWeekProfile(t *testing.T) {
 	initID := InitInterfaceID(c.InstanceName(), centralName, hmenum.InterfaceHmIPRF)
 	for _, v := range []bool{true, false} {
 		if err := handlers.Event(context.Background(), initID, "000SIMPLE:0",
-			string(hmenum.ParameterConfigPending), xmlrpc.BoolValue(v)); err != nil {
+			string(hmenum.ParameterConfigPending), value.Bool(v)); err != nil {
 			t.Fatalf("Event(CONFIG_PENDING=%v): %v", v, err)
 		}
 	}

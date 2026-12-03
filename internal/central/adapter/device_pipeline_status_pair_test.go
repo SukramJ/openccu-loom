@@ -9,8 +9,9 @@ import (
 	"log/slog"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 )
@@ -93,7 +94,7 @@ func TestIngestPairsStatusParameterSoWireStatusReachesTheBaseDataPoint(t *testin
 
 	h := NewCallbackHandlers(c, nil)
 	ctx := context.Background()
-	if err := h.Event(ctx, "HmIP-RF", "0001ABCD:0", "OPERATING_VOLTAGE", xmlrpc.DoubleValue(2.9)); err != nil {
+	if err := h.Event(ctx, "HmIP-RF", "0001ABCD:0", "OPERATING_VOLTAGE", value.Double(2.9)); err != nil {
 		t.Fatalf("Event(OPERATING_VOLTAGE): %v", err)
 	}
 	if !paired.IsStatusValid() || !paired.IsValid() {
@@ -102,7 +103,7 @@ func TestIngestPairsStatusParameterSoWireStatusReachesTheBaseDataPoint(t *testin
 	}
 
 	// VALUE_LIST index 2 → OVERFLOW: the device says the reading is unusable.
-	if err := h.Event(ctx, "HmIP-RF", "0001ABCD:0", "OPERATING_VOLTAGE_STATUS", xmlrpc.IntValue(2)); err != nil {
+	if err := h.Event(ctx, "HmIP-RF", "0001ABCD:0", "OPERATING_VOLTAGE_STATUS", value.Int(2)); err != nil {
 		t.Fatalf("Event(OPERATING_VOLTAGE_STATUS): %v", err)
 	}
 	if paired.IsStatusValid() {
@@ -113,7 +114,7 @@ func TestIngestPairsStatusParameterSoWireStatusReachesTheBaseDataPoint(t *testin
 	}
 
 	// Index 0 → NORMAL restores validity.
-	if err := h.Event(ctx, "HmIP-RF", "0001ABCD:0", "OPERATING_VOLTAGE_STATUS", xmlrpc.IntValue(0)); err != nil {
+	if err := h.Event(ctx, "HmIP-RF", "0001ABCD:0", "OPERATING_VOLTAGE_STATUS", value.Int(0)); err != nil {
 		t.Fatalf("Event(OPERATING_VOLTAGE_STATUS): %v", err)
 	}
 	if !paired.IsStatusValid() || !paired.IsValid() {

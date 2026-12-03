@@ -8,9 +8,8 @@
 //
 // # Purpose
 //
-// The local self-roundtrip tests in
-// internal/client/transport/binrpc/client_test.go prove encoder ↔ decoder
-// symmetry. They do not prove that what we put on the wire is what CUxD
+// go-hmrpc's binrpc tests prove encoder ↔ decoder symmetry, and its
+// golden corpus was captured from a live CUxD. They do not prove that what we put on the wire is what CUxD
 // actually expects. This test closes that gap: it dials a live CUxD
 // daemon and exchanges read-only frames with it.
 //
@@ -47,8 +46,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/binrpc"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/binrpc"
 )
 
 // liveCuxdAddr returns the configured CUxD address or skips the test if
@@ -64,12 +64,12 @@ func liveCuxdAddr(t *testing.T) string {
 
 func newLiveCuxdClient(t *testing.T) *binrpc.Client {
 	t.Helper()
-	c, err := binrpc.NewClient(binrpc.Config{
-		Addr:        liveCuxdAddr(t),
-		Interface:   "CUxD",
-		IOTimeout:   10 * time.Second,
-		DialTimeout: 5 * time.Second,
-	})
+	c, err := binrpc.NewClient(
+		liveCuxdAddr(t),
+		binrpc.WithInterface("CUxD"),
+		binrpc.WithIOTimeout(10*time.Second),
+		binrpc.WithDialTimeout(5*time.Second),
+	)
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)
 	}
@@ -85,12 +85,12 @@ func TestCuxdLive_ListMethods(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	v, err := c.Call(ctx, "system.listMethods", nil)
+	v, err := c.Call(ctx, "system.listMethods")
 	if err != nil {
 		t.Fatalf("system.listMethods: %v", err)
 	}
 
-	arr, err := xmlrpc.AsArray(v)
+	arr, err := value.AsArray(v)
 	if err != nil {
 		t.Fatalf("response not an array: %v (raw=%v)", err, v)
 	}
@@ -100,7 +100,7 @@ func TestCuxdLive_ListMethods(t *testing.T) {
 
 	seen := make(map[string]bool, len(arr))
 	for i, elem := range arr {
-		s, err := xmlrpc.AsString(elem)
+		s, err := value.AsString(elem)
 		if err != nil {
 			t.Fatalf("element %d not a string: %v", i, err)
 		}
@@ -137,14 +137,14 @@ func TestCuxdLive_MethodHelp(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	v, err := c.Call(ctx, "system.methodHelp", []xmlrpc.Value{
-		xmlrpc.StringValue("ping"),
-	})
+	v, err := c.Call(ctx, "system.methodHelp",
+		value.String("ping"),
+	)
 	if err != nil {
 		t.Fatalf("system.methodHelp(ping): %v", err)
 	}
 
-	s, err := xmlrpc.AsString(v)
+	s, err := value.AsString(v)
 	if err != nil {
 		t.Fatalf("response not a string: %v (raw=%v)", err, v)
 	}

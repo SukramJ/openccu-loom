@@ -17,8 +17,8 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/central/events"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // fakeBidcosLister is a test double for bidcosInterfaceLister. It records the

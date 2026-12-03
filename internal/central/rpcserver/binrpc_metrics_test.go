@@ -9,8 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/binrpc"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/binrpc"
 )
 
 // recordingCallbackObserver captures the route keys a listener observed.
@@ -42,11 +43,11 @@ func (o *recordingCallbackObserver) snapshot() (started, finished []string) {
 func binrpcCall(method, interfaceID string) *binrpc.Request {
 	return &binrpc.Request{
 		Method: method,
-		Params: []xmlrpc.Value{
-			xmlrpc.StringValue(interfaceID),
-			xmlrpc.StringValue("CENTRAL"),
-			xmlrpc.StringValue("PONG"),
-			xmlrpc.StringValue("tok1"),
+		Params: []value.Value{
+			value.String(interfaceID),
+			value.String("CENTRAL"),
+			value.String("PONG"),
+			value.String("tok1"),
 		},
 	}
 }
@@ -75,7 +76,7 @@ func TestBINRPCServerObservesOnlyRoutableCallbacks(t *testing.T) {
 	srv.Register(ifaceID, &binrpcRecordingHandlers{})
 
 	ctx := context.Background()
-	if _, err := srv.dispatch(ctx, binrpcCall("event", ifaceID)); err != nil {
+	if _, err := serveBINRPC(ctx, srv, binrpcCall("event", ifaceID)); err != nil {
 		t.Fatalf("dispatch of a routable callback: %v", err)
 	}
 	started, finished := obs.snapshot()
@@ -85,12 +86,12 @@ func TestBINRPCServerObservesOnlyRoutableCallbacks(t *testing.T) {
 	}
 
 	// An interface id the listener has no route for.
-	if _, err := srv.dispatch(ctx, binrpcCall("event", "loom-ccu-Orphan")); err == nil {
+	if _, err := serveBINRPC(ctx, srv, binrpcCall("event", "loom-ccu-Orphan")); err == nil {
 		t.Fatal("dispatch of an unregistered interface id succeeded, want ErrNoHandlers")
 	}
 	// A registration the daemon dropped while the CCU kept pushing.
 	srv.Deregister(ifaceID)
-	if _, err := srv.dispatch(ctx, binrpcCall("event", ifaceID)); err == nil {
+	if _, err := serveBINRPC(ctx, srv, binrpcCall("event", ifaceID)); err == nil {
 		t.Fatal("dispatch after deregistration succeeded, want ErrNoHandlers")
 	}
 
@@ -115,10 +116,16 @@ func TestBINRPCServerDoesNotObserveIntrospection(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 
-	if _, err := srv.dispatch(context.Background(), &binrpc.Request{Method: "system.listMethods"}); err != nil {
+	if _, err := srv.ServeRPC(context.Background(), "system.listMethods", nil); err != nil {
 		t.Fatalf("dispatch of system.listMethods: %v", err)
 	}
 	if started, finished := obs.snapshot(); len(started) != 0 || len(finished) != 0 {
 		t.Errorf("introspection observed as started=%v finished=%v, want neither", started, finished)
 	}
+}
+
+// serveBINRPC hands one decoded request to the server's dispatch, the
+// way the binrpc.Server does for a request read off a connection.
+func serveBINRPC(ctx context.Context, srv *BINRPCServer, req *binrpc.Request) (value.Value, error) {
+	return srv.ServeRPC(ctx, req.Method, req.Params)
 }

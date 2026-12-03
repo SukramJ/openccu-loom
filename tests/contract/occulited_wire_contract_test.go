@@ -14,15 +14,17 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"sukramj.dev/godevccu/pkg/litefake"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/occulited"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
+	"sukramj.dev/go-hmrpc/occulited"
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // The openccu-lite wire contract, pinned against the production client
-// (internal/client/transport/occulited) driving the MIT fake box
+// (go-hmrpc's occulited package) driving the MIT fake box
 // (godevccu's pkg/litefake). Every fact comes from the condensed contract
 // in notes/plans/openccu-lite-backend.md, Appendix A. Each test also runs
 // with the fake deviating from the pinned fact and asserts that the
@@ -71,7 +73,7 @@ func liteClient(t *testing.T, f *litefake.Fake, token string) *occulited.Client 
 func liteXMLRPC(t *testing.T, f *litefake.Fake, iface, token string) *xmlrpc.Client {
 	t.Helper()
 	c := liteClient(t, f, token)
-	x, err := xmlrpc.NewClient(xmlrpc.Config{URL: c.XMLRPCURL(iface), HTTPClient: c.HTTPClient(), Interface: iface})
+	x, err := xmlrpc.NewClient(c.XMLRPCURL(iface), xmlrpc.WithHTTPClient(c.HTTPClient()), xmlrpc.WithInterface(iface))
 	if err != nil {
 		t.Fatalf("xmlrpc.NewClient: %v", err)
 	}
@@ -161,10 +163,10 @@ func lastProxyCall(t *testing.T, f *litefake.Fake) litefake.Call {
 // exact text "init is not available remotely on openccu-lite: subscribe
 // to /api/rpc/v1/events - see docs/rpc-remote.md".
 func TestLiteRPCInitIsRefusedAsFaultOver200(t *testing.T) {
-	initParams := []xmlrpc.Value{xmlrpc.StringValue("http://127.0.0.1:1/"), xmlrpc.StringValue("loom")}
-	multicall := []xmlrpc.Value{xmlrpc.ArrayValue{xmlrpc.StructValue{Members: []xmlrpc.Member{
-		{Name: "methodName", Value: xmlrpc.StringValue("init")},
-		{Name: "params", Value: xmlrpc.ArrayValue(initParams)},
+	initParams := []value.Value{value.String("http://127.0.0.1:1/"), value.String("loom")}
+	multicall := []value.Value{value.Array{value.Struct{Members: []value.Member{
+		{Name: "methodName", Value: value.String("init")},
+		{Name: "params", Value: value.Array(initParams)},
 	}}}}
 
 	t.Run("contract", func(t *testing.T) {
@@ -172,9 +174,9 @@ func TestLiteRPCInitIsRefusedAsFaultOver200(t *testing.T) {
 		x := liteXMLRPC(t, f, liteHmIPRF, litefake.DefaultToken)
 		for _, c := range []struct {
 			method string
-			params []xmlrpc.Value
+			params []value.Value
 		}{{"init", initParams}, {"system.multicall", multicall}} {
-			_, err := x.Call(context.Background(), c.method, c.params)
+			_, err := x.Call(context.Background(), c.method, c.params...)
 			if !errors.Is(occulited.ClassifyFault(err), occulited.ErrInitRefused) {
 				t.Errorf("%s: %v, want the init refusal", c.method, err)
 			}
@@ -186,7 +188,7 @@ func TestLiteRPCInitIsRefusedAsFaultOver200(t *testing.T) {
 	t.Run("deviation", func(t *testing.T) {
 		f := startLiteFake(t, litefake.Options{})
 		f.Deviate(litefake.DeviateInitFaultText, true)
-		_, err := liteXMLRPC(t, f, liteHmIPRF, litefake.DefaultToken).Call(context.Background(), "init", initParams)
+		_, err := liteXMLRPC(t, f, liteHmIPRF, litefake.DefaultToken).Call(context.Background(), "init", initParams...)
 		if err == nil || errors.Is(occulited.ClassifyFault(err), occulited.ErrInitRefused) {
 			t.Errorf("a different fault text still classified as the init refusal: %v", err)
 		}
@@ -204,7 +206,7 @@ func TestLiteRPCDownIs503JSONAndClassifiedAsNoConnection(t *testing.T) {
 		if err := f.SetInterfaceDown(liteBidCosRF, true); err != nil {
 			t.Fatal(err)
 		}
-		_, err := liteXMLRPC(t, f, liteBidCosRF, litefake.DefaultToken).Call(context.Background(), "listDevices", nil)
+		_, err := liteXMLRPC(t, f, liteBidCosRF, litefake.DefaultToken).Call(context.Background(), "listDevices")
 		if call := lastProxyCall(t, f); call.Status != http.StatusServiceUnavailable {
 			t.Fatalf("proxy answered %d, want 503", call.Status)
 		}
@@ -229,12 +231,12 @@ func TestLiteRPCDownIs503JSONAndClassifiedAsNoConnection(t *testing.T) {
 // <method> needs rpc:<tier>", which the client turns into
 // hmerr.ErrScopeMissing carrying the scope.
 func TestLiteRPCTierFaultBecomesScopeMissing(t *testing.T) {
-	setValue := []xmlrpc.Value{xmlrpc.StringValue(liteSwitch), xmlrpc.StringValue("STATE"), xmlrpc.BoolValue(true)}
+	setValue := []value.Value{value.String(liteSwitch), value.String("STATE"), value.Bool(true)}
 	run := func(t *testing.T, deviate bool) error {
 		t.Helper()
 		f := startLiteFake(t, litefake.Options{})
 		f.Deviate(litefake.DeviateTierFaultText, deviate)
-		_, err := liteXMLRPC(t, f, liteBidCosRF, liteReader).Call(context.Background(), "setValue", setValue)
+		_, err := liteXMLRPC(t, f, liteBidCosRF, liteReader).Call(context.Background(), "setValue", setValue...)
 		return occulited.ClassifyFault(err)
 	}
 	t.Run("contract", func(t *testing.T) {

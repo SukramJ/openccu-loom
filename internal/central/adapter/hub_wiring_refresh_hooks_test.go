@@ -17,8 +17,8 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
 	hubmodel "github.com/SukramJ/openccu-loom/internal/model/hub"
+	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // ============================================================

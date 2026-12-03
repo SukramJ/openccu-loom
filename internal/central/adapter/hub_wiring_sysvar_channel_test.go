@@ -12,9 +12,9 @@ import (
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // sysvarChannelServer serves SysVar.getAll plus the sysvar-description ReGa
@@ -59,7 +59,7 @@ func newSysvarChannelServer(t *testing.T, regaOut string) *sysvarChannelServer {
 
 func newSysvarChannelRunner(t *testing.T, srv *httptest.Server) (*jsonrpc.Client, *rega.Runner) {
 	t.Helper()
-	jc, err := jsonrpc.New(jsonrpc.Config{Endpoint: srv.URL})
+	jc, err := jsonrpc.NewClient(srv.URL)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}

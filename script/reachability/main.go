@@ -166,7 +166,6 @@ const (
 	autoWhitelistCustomMixin     autoWhitelistReason = "auto-whitelist:pattern=custom-mixin-factory"
 	autoWhitelistGenericHelper   autoWhitelistReason = "auto-whitelist:pattern=generic-model-helper"
 	autoWhitelistTestSeam        autoWhitelistReason = "auto-whitelist:pattern=test-seam-with-clock"
-	autoWhitelistXMLRPCExtract   autoWhitelistReason = "auto-whitelist:pattern=xmlrpc-extract-helper"
 )
 
 func main() {
@@ -742,11 +741,6 @@ func checkAutoWhitelist(relFile, identifier string) (autoWhitelistReason, bool) 
 		(strings.HasSuffix(identifier, "Capped") && strings.Contains(relFile, "internal/audit/")) ||
 		strings.HasSuffix(identifier, "CappedWithClock") {
 		return autoWhitelistTestSeam, true
-	}
-	// XML-RPC extract helpers: As* functions called via XML-RPC response parsing.
-	if strings.Contains(relFile, "internal/client/transport/xmlrpc/extract.go") ||
-		strings.Contains(relFile, "internal/client/transport/xmlrpc/message.go") {
-		return autoWhitelistXMLRPCExtract, true
 	}
 	// Hub model constructors: NewAlarmMessagesWithCentral and similar
 	// multi-CCU variants are called via the legacy no-central wrappers

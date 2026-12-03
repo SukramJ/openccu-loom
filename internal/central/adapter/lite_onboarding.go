@@ -17,12 +17,12 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/build"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/occulited"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/i18n"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
+	"sukramj.dev/go-hmrpc/occulited"
 )
 
 // liteSessionTTL bounds how long a pairing session — and the token an

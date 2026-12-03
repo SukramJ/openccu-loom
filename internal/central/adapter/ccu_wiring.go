@@ -23,7 +23,6 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/client/observer"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/i18n"
 	"github.com/SukramJ/openccu-loom/internal/store/session"
@@ -34,6 +33,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 	"github.com/SukramJ/openccu-loom/pkg/hmlog"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // centralScopedValuesCache returns deps.ValuesCache when the filter
@@ -760,20 +760,18 @@ func wireInterface(
 	wireID := WireInterfaceID(cc.Name, iface)
 	initID := InitInterfaceID(unit.InstanceName(), cc.Name, iface)
 
-	xmlClient, err := xmlrpc.NewClient(xmlrpc.Config{
-		URL:                endpoint.URL,
-		Username:           endpoint.Username,
-		Password:           endpoint.Password,
-		HTTPClient:         endpoint.HTTPClient,
-		Interface:          initID,
-		Host:               cc.Host,
-		InsecureSkipVerify: cc.TLSInsecureSkipVerify,
-		Logger:             logger.With(slog.String("interface", wireID)),
-		Observer: observer.NewMulti(
+	xmlOpts := []xmlrpc.Option{
+		xmlrpc.WithBasicAuth(endpoint.Username, endpoint.Password),
+		xmlrpc.WithInterface(initID),
+		xmlrpc.WithObserver(observer.NewMulti(
 			observer.NewLogging(observer.WithLogger(logger), observer.WithSlowThreshold(2*time.Second)),
 			observer.NewHealth(unit.Health),
-		),
-	})
+		)),
+	}
+	if hc := xmlrpcHTTPClient(endpoint.HTTPClient, cc.TLSInsecureSkipVerify); hc != nil {
+		xmlOpts = append(xmlOpts, xmlrpc.WithHTTPClient(hc))
+	}
+	xmlClient, err := xmlrpc.NewClient(endpoint.URL, xmlOpts...)
 	if err != nil {
 		return nil, false, fmt.Errorf("xmlrpc client: %w", err)
 	}

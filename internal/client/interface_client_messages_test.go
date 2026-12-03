@@ -13,9 +13,9 @@ import (
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
+	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // newAckServer builds a minimal fake CCU that returns the supplied JSON
@@ -35,7 +35,7 @@ func newAckServer(t *testing.T, result any) *httptest.Server {
 
 func newRegaRunner(t *testing.T, srvURL string) *rega.Runner {
 	t.Helper()
-	c, err := jsonrpc.New(jsonrpc.Config{Endpoint: srvURL})
+	c, err := jsonrpc.NewClient(srvURL)
 	if err != nil {
 		t.Fatal(err)
 	}

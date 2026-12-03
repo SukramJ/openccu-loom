@@ -134,7 +134,7 @@ logging:
   level: info        # debug | info | warn | error (default: info)
   format: json       # json | text | text-color (default: json)
   overrides:         # optional per-subsystem static overrides
-    openccu-loom.client.transport.xmlrpc: debug
+    go-hmrpc.jsonrpc: debug
 ```
 
 - `level` sets the global default; invalid values are rejected at config
@@ -144,6 +144,11 @@ logging:
 - `overrides` maps a dot-separated subsystem path to a level. Overrides
   resolve hierarchically — an override on `openccu-loom.client` applies
   to every descendant unless that descendant has its own override.
+  The daemon's own packages sit under `openccu-loom.`; the Homematic
+  transports (XML-RPC, BIN-RPC, JSON-RPC, openccu-lite) come from the
+  go-hmrpc module and sit under `go-hmrpc.` (`go-hmrpc.jsonrpc`,
+  `go-hmrpc.binrpc`, …). The older `openccu-loom.client.transport.*`
+  paths no longer match anything.
 
 ### Dynamic per-subsystem log levels
 

@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
+	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 func TestEscapeStringHandlesBackslashAndQuote(t *testing.T) {
@@ -279,7 +279,7 @@ func newFakeCCU(t *testing.T, capture *scriptCapture, result any) *httptest.Serv
 
 func newRunner(t *testing.T, srvURL string) *Runner {
 	t.Helper()
-	c, err := jsonrpc.New(jsonrpc.Config{Endpoint: srvURL})
+	c, err := jsonrpc.NewClient(srvURL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func newFakeServer(t *testing.T, fn func(script string) any) (*httptest.Server, 
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(data)
 	}))
-	c, err := jsonrpc.New(jsonrpc.Config{Endpoint: srv.URL})
+	c, err := jsonrpc.NewClient(srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1280,7 +1280,7 @@ func TestRunReturnsContextErrorOnCancellation(t *testing.T) {
 	}))
 	t.Cleanup(func() { close(block); srv.Close() })
 
-	c, err := jsonrpc.New(jsonrpc.Config{Endpoint: srv.URL})
+	c, err := jsonrpc.NewClient(srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}

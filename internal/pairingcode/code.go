@@ -5,7 +5,7 @@
 // protocol (docs/adr/0076-client-pairing.md). It is a stdlib-only leaf so
 // every side that speaks the protocol shares one formula: the daemon's own
 // pairing server (internal/pairing), its client towards an openccu-lite box
-// (internal/client/transport/occulited) and the remote add-on's proxy
+// (go-hmrpc's occulited package) and the remote add-on's proxy
 // (internal/remoteproxy), which must stay free of the daemon's auth stack.
 package pairingcode
 

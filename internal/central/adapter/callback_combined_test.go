@@ -7,7 +7,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
@@ -30,7 +31,7 @@ func TestCallbackHandlersDispatchesCombinedParameter(t *testing.T) {
 	c := reg.List()[0]
 	h := NewCallbackHandlers(c, nil)
 	if err := h.Event(context.Background(), "HmIP-RF", "0001ABCD:1",
-		"COMBINED_PARAMETER", xmlrpc.StringValue("L=80,L2=20")); err != nil {
+		"COMBINED_PARAMETER", value.String("L=80,L2=20")); err != nil {
 		t.Fatalf("Event: %v", err)
 	}
 
@@ -56,7 +57,7 @@ func TestCallbackHandlersDispatchesLevelCombined(t *testing.T) {
 	c := reg.List()[0]
 	h := NewCallbackHandlers(c, nil)
 	if err := h.Event(context.Background(), "HmIP-RF", "0001ABCD:1",
-		"LEVEL_COMBINED", xmlrpc.StringValue("0xc8,0x32")); err != nil {
+		"LEVEL_COMBINED", value.String("0xc8,0x32")); err != nil {
 		t.Fatalf("Event: %v", err)
 	}
 
@@ -81,7 +82,7 @@ func TestCallbackHandlersCombinedUnparseableSilentlyDrops(t *testing.T) {
 	h := NewCallbackHandlers(c, nil)
 	// Missing '=' triggers parseCombined to abort.
 	if err := h.Event(context.Background(), "HmIP-RF", "0001ABCD:1",
-		"COMBINED_PARAMETER", xmlrpc.StringValue("garbage")); err != nil {
+		"COMBINED_PARAMETER", value.String("garbage")); err != nil {
 		t.Fatalf("Event: %v", err)
 	}
 	if _, observed := level.Value(); observed {
@@ -101,7 +102,7 @@ func TestCallbackHandlersCombinedSkipsUnknownSubParam(t *testing.T) {
 	c := reg.List()[0]
 	h := NewCallbackHandlers(c, nil)
 	if err := h.Event(context.Background(), "HmIP-RF", "0001ABCD:1",
-		"COMBINED_PARAMETER", xmlrpc.StringValue("L=42,L2=99")); err != nil {
+		"COMBINED_PARAMETER", value.String("L=42,L2=99")); err != nil {
 		t.Fatalf("Event: %v", err)
 	}
 	if v, ok := level.Value(); !ok || v != 0.42 {

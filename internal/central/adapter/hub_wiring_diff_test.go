@@ -10,8 +10,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
+	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // staleProgServer returns a server that serves two programs on the first
@@ -59,7 +59,7 @@ func TestLoadProgramsDiffPassRemovesStalePrograms(t *testing.T) {
 	srv := staleProgServer(t)
 	defer srv.Close()
 
-	jc, err := jsonrpc.New(jsonrpc.Config{Endpoint: srv.URL})
+	jc, err := jsonrpc.NewClient(srv.URL)
 	if err != nil {
 		t.Fatalf("jsonrpc.New: %v", err)
 	}

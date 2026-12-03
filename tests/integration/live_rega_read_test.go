@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
+	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // Live read-only verification of the ReGa scripts.
@@ -64,24 +64,22 @@ func liveRegaClient(t *testing.T, env liveCCUEnv) *jsonrpc.Client {
 		scheme = "http"
 	}
 
-	cfg := jsonrpc.Config{
-		Endpoint: scheme + "://" + env.host + "/api/homematic.cgi",
-		Username: env.user,
-		Password: env.pass,
-		Host:     env.host,
+	opts := []jsonrpc.Option{
+		jsonrpc.WithCredentials(env.user, env.pass),
+		jsonrpc.WithHost(env.host),
 	}
 	if scheme == "https" {
 		// A CCU serves its own self-signed certificate; this test targets
 		// an operator-named host on the local network.
-		cfg.HTTPClient = &http.Client{
+		opts = append(opts, jsonrpc.WithHTTPClient(&http.Client{
 			Timeout:   30 * time.Second,
 			Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, //nolint:gosec // self-signed CCU certificate
-		}
+		}))
 	}
 
-	client, err := jsonrpc.New(cfg)
+	client, err := jsonrpc.NewClient(scheme+"://"+env.host+"/api/homematic.cgi", opts...)
 	if err != nil {
-		t.Fatalf("jsonrpc.New: %v", err)
+		t.Fatalf("jsonrpc.NewClient: %v", err)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

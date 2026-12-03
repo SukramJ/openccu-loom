@@ -12,7 +12,7 @@ import (
 	"context"
 
 	"github.com/SukramJ/openccu-loom/internal/auth"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/occulited"
+	"sukramj.dev/go-hmrpc/occulited"
 )
 
 // Verifier implements [auth.OcculiteSessionVerifier] over a box client:

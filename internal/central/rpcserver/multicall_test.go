@@ -7,7 +7,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // newTestXMLRPCServer starts an XMLRPCServer on 127.0.0.1:0, registers
@@ -35,14 +37,14 @@ func newTestXMLRPCServer(t *testing.T, centralName string, h Handlers) (server *
 
 // makeEventCall returns a single multicall sub-call struct for the
 // "event" method with the given interface/channel/param/value.
-func makeEventCall(iface, channel, param string, value xmlrpc.Value) xmlrpc.StructValue {
-	return xmlrpc.StructValue{Members: []xmlrpc.Member{
-		{Name: "methodName", Value: xmlrpc.StringValue("event")},
-		{Name: "params", Value: xmlrpc.ArrayValue{
-			xmlrpc.StringValue(iface),
-			xmlrpc.StringValue(channel),
-			xmlrpc.StringValue(param),
-			value,
+func makeEventCall(iface, channel, param string, v value.Value) value.Struct {
+	return value.Struct{Members: []value.Member{
+		{Name: "methodName", Value: value.String("event")},
+		{Name: "params", Value: value.Array{
+			value.String(iface),
+			value.String(channel),
+			value.String(param),
+			v,
 		}},
 	}}
 }
@@ -55,23 +57,23 @@ func TestSystemMulticallDispatchesAllSubCalls(t *testing.T) {
 	h := &stubHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
 
-	client, err := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, err := xmlrpc.NewClient(url)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	calls := xmlrpc.ArrayValue{
-		makeEventCall("HmIP-RF", "ABC:1", "LEVEL", xmlrpc.DoubleValue(0.5)),
-		makeEventCall("HmIP-RF", "ABC:2", "STATE", xmlrpc.BoolValue(true)),
-		makeEventCall("HmIP-RF", "ABC:3", "RSSI_DEVICE", xmlrpc.IntValue(-60)),
+	calls := value.Array{
+		makeEventCall("HmIP-RF", "ABC:1", "LEVEL", value.Double(0.5)),
+		makeEventCall("HmIP-RF", "ABC:2", "STATE", value.Bool(true)),
+		makeEventCall("HmIP-RF", "ABC:3", "RSSI_DEVICE", value.Int(-60)),
 	}
 
-	v, err := client.Call(context.Background(), "system.multicall", []xmlrpc.Value{calls})
+	v, err := client.Call(context.Background(), "system.multicall", []value.Value{calls}...)
 	if err != nil {
 		t.Fatalf("system.multicall: %v", err)
 	}
 
-	results, err := xmlrpc.AsArray(v)
+	results, err := value.AsArray(v)
 	if err != nil {
 		t.Fatalf("result not array: %v", err)
 	}
@@ -82,7 +84,7 @@ func TestSystemMulticallDispatchesAllSubCalls(t *testing.T) {
 	// Every sub-call succeeded: each result must be a single-element
 	// array (XML-RPC multicall success convention).
 	for i, r := range results {
-		if _, err := xmlrpc.AsArray(r); err != nil {
+		if _, err := value.AsArray(r); err != nil {
 			t.Errorf("result[%d]: expected success array, got %T (%v)", i, r, r)
 		}
 	}
@@ -100,27 +102,27 @@ func TestSystemMulticallContinuesAfterUnknownMethod(t *testing.T) {
 	h := &stubHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
 
-	client, err := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, err := xmlrpc.NewClient(url)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	calls := xmlrpc.ArrayValue{
-		makeEventCall("HmIP-RF", "ABC:1", "LEVEL", xmlrpc.DoubleValue(1.0)),
+	calls := value.Array{
+		makeEventCall("HmIP-RF", "ABC:1", "LEVEL", value.Double(1.0)),
 		// unknown method
-		xmlrpc.StructValue{Members: []xmlrpc.Member{
-			{Name: "methodName", Value: xmlrpc.StringValue("nosuchmethod")},
-			{Name: "params", Value: xmlrpc.ArrayValue{}},
+		value.Struct{Members: []value.Member{
+			{Name: "methodName", Value: value.String("nosuchmethod")},
+			{Name: "params", Value: value.Array{}},
 		}},
-		makeEventCall("HmIP-RF", "ABC:3", "STATE", xmlrpc.BoolValue(false)),
+		makeEventCall("HmIP-RF", "ABC:3", "STATE", value.Bool(false)),
 	}
 
-	v, err := client.Call(context.Background(), "system.multicall", []xmlrpc.Value{calls})
+	v, err := client.Call(context.Background(), "system.multicall", []value.Value{calls}...)
 	if err != nil {
 		t.Fatalf("system.multicall: %v", err)
 	}
 
-	results, err := xmlrpc.AsArray(v)
+	results, err := value.AsArray(v)
 	if err != nil {
 		t.Fatalf("result not array: %v", err)
 	}
@@ -129,16 +131,16 @@ func TestSystemMulticallContinuesAfterUnknownMethod(t *testing.T) {
 	}
 
 	// Position 0 — success.
-	if _, err := xmlrpc.AsArray(results[0]); err != nil {
+	if _, err := value.AsArray(results[0]); err != nil {
 		t.Errorf("result[0]: expected success array, got %T", results[0])
 	}
 
 	// Position 1 — fault struct (unknown method).
-	faultStruct, err := xmlrpc.AsStruct(results[1])
+	faultStruct, err := value.AsStruct(results[1])
 	if err != nil {
 		t.Fatalf("result[1]: expected fault struct, got %T (%v)", results[1], results[1])
 	}
-	code, err := xmlrpc.StructField[xmlrpc.IntValue](faultStruct, "faultCode")
+	code, err := value.Field[value.Int](faultStruct, "faultCode")
 	if err != nil {
 		t.Fatalf("result[1] faultCode: %v", err)
 	}
@@ -147,7 +149,7 @@ func TestSystemMulticallContinuesAfterUnknownMethod(t *testing.T) {
 	}
 
 	// Position 2 — success.
-	if _, err := xmlrpc.AsArray(results[2]); err != nil {
+	if _, err := value.AsArray(results[2]); err != nil {
 		t.Errorf("result[2]: expected success array, got %T", results[2])
 	}
 
@@ -164,36 +166,36 @@ func TestSystemMulticallWithMalformedSubCall(t *testing.T) {
 	h := &stubHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
 
-	client, err := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, err := xmlrpc.NewClient(url)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Sub-call without "params" field.
-	malformed := xmlrpc.ArrayValue{
-		xmlrpc.StructValue{Members: []xmlrpc.Member{
-			{Name: "methodName", Value: xmlrpc.StringValue("event")},
+	malformed := value.Array{
+		value.Struct{Members: []value.Member{
+			{Name: "methodName", Value: value.String("event")},
 			// "params" intentionally omitted
 		}},
 	}
 
 	// The server returns either a top-level error or a fault in the
 	// result array — either is acceptable since the call is malformed.
-	v, callErr := client.Call(context.Background(), "system.multicall", []xmlrpc.Value{malformed})
+	v, callErr := client.Call(context.Background(), "system.multicall", []value.Value{malformed}...)
 	if callErr != nil {
 		// Top-level error is fine — malformed input.
 		return
 	}
 
 	// If a value was returned it must contain a fault struct.
-	results, err := xmlrpc.AsArray(v)
+	results, err := value.AsArray(v)
 	if err != nil {
 		t.Fatalf("unexpected result shape: %v", err)
 	}
 	if len(results) == 0 {
 		t.Fatal("expected at least one result entry for the malformed sub-call")
 	}
-	if _, err := xmlrpc.AsStruct(results[0]); err != nil {
+	if _, err := value.AsStruct(results[0]); err != nil {
 		t.Errorf("expected fault struct for malformed sub-call, got %T", results[0])
 	}
 }
@@ -204,19 +206,19 @@ func TestSystemMulticallEmptyArray(t *testing.T) {
 	h := &stubHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
 
-	client, err := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, err := xmlrpc.NewClient(url)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	v, err := client.Call(context.Background(), "system.multicall", []xmlrpc.Value{
-		xmlrpc.ArrayValue{}, // empty calls list
-	})
+	v, err := client.Call(context.Background(), "system.multicall", []value.Value{
+		value.Array{}, // empty calls list
+	}...)
 	if err != nil {
 		t.Fatalf("system.multicall with empty array: %v", err)
 	}
 
-	results, err := xmlrpc.AsArray(v)
+	results, err := value.AsArray(v)
 	if err != nil {
 		t.Fatalf("result not array: %v", err)
 	}

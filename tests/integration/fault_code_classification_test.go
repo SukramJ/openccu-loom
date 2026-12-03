@@ -9,9 +9,10 @@ import (
 	"errors"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"sukramj.dev/godevccu/pkg/godevccu"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
 
@@ -53,11 +54,11 @@ func faultFor(t *testing.T, v *godevccu.VirtualCCU, method string, args ...strin
 	t.Helper()
 
 	client := newXMLRPCClient(t, "http://"+v.XMLRPCAddr().String()+"/")
-	params := make([]xmlrpc.Value, 0, len(args))
+	params := make([]value.Value, 0, len(args))
 	for _, a := range args {
-		params = append(params, xmlrpc.StringValue(a))
+		params = append(params, value.String(a))
 	}
-	_, err := client.Call(t.Context(), method, params)
+	_, err := client.Call(t.Context(), method, params...)
 	if err == nil {
 		t.Fatalf("%s(%v) succeeded; expected a fault", method, args)
 	}

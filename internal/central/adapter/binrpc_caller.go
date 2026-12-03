@@ -7,14 +7,15 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/binrpc"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/binrpc"
 )
 
 // binrpcCaller bridges a [binrpc.Client] to the [backends.Caller]
 // interface. BIN-RPC uses the same value types as XML-RPC but with a
 // compact binary codec; the xmlrpcCaller conversion helpers are reused
-// here because BIN-RPC values share the xmlrpc.Value hierarchy.
+// here because BIN-RPC values share the value.Value hierarchy.
 type binrpcCaller struct{ client *binrpc.Client }
 
 func (c *binrpcCaller) Call(ctx context.Context, method string, args ...any) (any, error) {
@@ -25,10 +26,10 @@ func (c *binrpcCaller) Call(ctx context.Context, method string, args ...any) (an
 	return xmlRPCValueToGo(reply), nil
 }
 
-// callRaw encodes the Go args into xmlrpc.Value params (CUxD shares the
+// callRaw encodes the Go args into value.Value params (CUxD shares the
 // XML-RPC value set) and returns the decoded reply Value untouched.
-func (c *binrpcCaller) callRaw(ctx context.Context, method string, args []any) (xmlrpc.Value, error) {
-	params := make([]xmlrpc.Value, 0, len(args))
+func (c *binrpcCaller) callRaw(ctx context.Context, method string, args []any) (value.Value, error) {
+	params := make([]value.Value, 0, len(args))
 	for _, arg := range args {
 		v, err := goToXMLRPCValue(arg)
 		if err != nil {
@@ -36,7 +37,7 @@ func (c *binrpcCaller) callRaw(ctx context.Context, method string, args []any) (
 		}
 		params = append(params, v)
 	}
-	return c.client.Call(ctx, method, params)
+	return c.client.Call(ctx, method, params...)
 }
 
 // binrpcAnnouncer sends CUxD init/deinit calls via the outbound
@@ -50,10 +51,10 @@ func newBINRPCAnnouncer(c *binrpc.Client) *binrpcAnnouncer {
 
 // Init registers the BIN-RPC callback URL with CUxD.
 func (a *binrpcAnnouncer) Init(ctx context.Context, interfaceID, callbackURL string) error {
-	_, err := a.client.Call(ctx, "init", []xmlrpc.Value{
-		xmlrpc.StringValue(callbackURL),
-		xmlrpc.StringValue(interfaceID),
-	})
+	_, err := a.client.Call(ctx, "init",
+		value.String(callbackURL),
+		value.String(interfaceID),
+	)
 	if err != nil {
 		return fmt.Errorf("binrpc init: %w", err)
 	}
@@ -63,9 +64,9 @@ func (a *binrpcAnnouncer) Init(ctx context.Context, interfaceID, callbackURL str
 // Deinit deregisters callbackURL with CUxD. The second parameter is omitted
 // — see [xmlrpcAnnouncer.Deinit] for why the interface id must not be sent.
 func (a *binrpcAnnouncer) Deinit(ctx context.Context, callbackURL string) error {
-	_, err := a.client.Call(ctx, "init", []xmlrpc.Value{
-		xmlrpc.StringValue(callbackURL),
-	})
+	_, err := a.client.Call(ctx, "init",
+		value.String(callbackURL),
+	)
 	if err != nil {
 		return fmt.Errorf("binrpc deinit: %w", err)
 	}

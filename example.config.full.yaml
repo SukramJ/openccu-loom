@@ -96,7 +96,7 @@ logging:
   # Runtime overrides (with TTL) are available via REST /api/v1/diagnostics/log-level
   # without modifying the YAML file.
   overrides: {}
-  #   openccu-loom.client.transport.xmlrpc: debug
+  #   go-hmrpc.jsonrpc: debug
   #   openccu-loom.central.callback: warn
 
 # Security toggles for the first-run setup wizard.

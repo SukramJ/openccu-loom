@@ -21,7 +21,7 @@ import (
 // log line is enough to identify a misbehaving call.
 //
 // Logging operates in tandem with [hmlog.StartOp]: a child span is
-// opened in OnRequestStart and closed in OnRequestEnd, so the full
+// opened in Start and closed in End, so the full
 // trace tree shows the RPC as a leaf of whichever request triggered
 // it (REST handler, scheduler job, etc.).
 type Logging struct {
@@ -59,20 +59,20 @@ func NewLogging(opts ...LoggingOption) *Logging {
 }
 
 // loggingSpan is the opaque RequestSpan carried between
-// OnRequestStart and OnRequestEnd.
+// Start and End.
 type loggingSpan struct {
 	closer hmlog.SpanCloser
 	method string
 	iface  string
 }
 
-// OnRequestStart implements [interfaces.TransportObserver]. The
+// Start implements [interfaces.TransportObserver]. The
 // returned [interfaces.RequestSpan] holds the [hmlog.SpanCloser] that
-// OnRequestEnd uses to record the outcome.
-func (o *Logging) OnRequestStart(ctx context.Context, info interfaces.RequestInfo) interfaces.RequestSpan {
-	op := info.Protocol + "." + info.Method
+// End uses to record the outcome.
+func (o *Logging) Start(ctx context.Context, info interfaces.RequestInfo) interfaces.RequestSpan {
+	op := string(info.Protocol) + "." + info.Method
 	attrs := []slog.Attr{
-		slog.String("protocol", info.Protocol),
+		slog.String("protocol", string(info.Protocol)),
 		slog.String("rpc_method", info.Method),
 	}
 	if info.Interface != "" {
@@ -89,7 +89,7 @@ func (o *Logging) OnRequestStart(ctx context.Context, info interfaces.RequestInf
 	return &loggingSpan{closer: closer, method: info.Method, iface: info.Interface}
 }
 
-// OnRequestEnd implements [interfaces.TransportObserver]. A non-span
+// End implements [interfaces.TransportObserver]. A non-span
 // argument (e.g. nil from a buggy caller) is a no-op so the transport
 // can never deadlock on a stuck closer.
 //
@@ -99,7 +99,7 @@ func (o *Logging) OnRequestStart(ctx context.Context, info interfaces.RequestInf
 // transport. Counting them as errors would flood the log with
 // Error-level records the operator cannot act on. Mirrors the same
 // predicate the circuit breaker and the Health observer use.
-func (o *Logging) OnRequestEnd(span interfaces.RequestSpan, result interfaces.RequestResult) {
+func (o *Logging) End(span interfaces.RequestSpan, result interfaces.RequestResult) {
 	ls, ok := span.(*loggingSpan)
 	if !ok || ls == nil {
 		return

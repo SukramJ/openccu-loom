@@ -14,11 +14,13 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"sukramj.dev/godevccu/pkg/litefake"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // liteReadOnlyToken is a token that carries rpc:read and nothing else.
@@ -33,7 +35,7 @@ const liteReadOnlyToken = "olt_readonly0123456789abcdef012345"
 type liteXMLRPCCaller struct{ client *xmlrpc.Client }
 
 func (c *liteXMLRPCCaller) Call(ctx context.Context, method string, args ...any) (any, error) {
-	params := make([]xmlrpc.Value, 0, len(args))
+	params := make([]value.Value, 0, len(args))
 	for _, a := range args {
 		v, err := liteGoToXMLRPC(a)
 		if err != nil {
@@ -41,7 +43,7 @@ func (c *liteXMLRPCCaller) Call(ctx context.Context, method string, args ...any)
 		}
 		params = append(params, v)
 	}
-	reply, err := c.client.Call(ctx, method, params)
+	reply, err := c.client.Call(ctx, method, params...)
 	if err != nil {
 		return nil, err
 	}
@@ -52,20 +54,20 @@ func (c *liteXMLRPCCaller) CallAt(ctx context.Context, _ hmenum.CommandPriority,
 	return c.Call(ctx, method, args...)
 }
 
-func liteGoToXMLRPC(v any) (xmlrpc.Value, error) {
+func liteGoToXMLRPC(v any) (value.Value, error) {
 	switch x := v.(type) {
 	case nil:
-		return xmlrpc.NilValue{}, nil
+		return value.Nil{}, nil
 	case string:
-		return xmlrpc.StringValue(x), nil
+		return value.String(x), nil
 	case int:
-		return xmlrpc.IntValue(int32(x)), nil //nolint:gosec // test values are small
+		return value.Int(int32(x)), nil //nolint:gosec // test values are small
 	case bool:
-		return xmlrpc.BoolValue(x), nil
+		return value.Bool(x), nil
 	case float64:
-		return xmlrpc.DoubleValue(x), nil
+		return value.Double(x), nil
 	case []any:
-		out := make(xmlrpc.ArrayValue, 0, len(x))
+		out := make(value.Array, 0, len(x))
 		for _, e := range x {
 			ev, err := liteGoToXMLRPC(e)
 			if err != nil {
@@ -75,38 +77,38 @@ func liteGoToXMLRPC(v any) (xmlrpc.Value, error) {
 		}
 		return out, nil
 	case map[string]any:
-		members := make([]xmlrpc.Member, 0, len(x))
+		members := make([]value.Member, 0, len(x))
 		for k, e := range x {
 			ev, err := liteGoToXMLRPC(e)
 			if err != nil {
 				return nil, err
 			}
-			members = append(members, xmlrpc.Member{Name: k, Value: ev})
+			members = append(members, value.Member{Name: k, Value: ev})
 		}
-		return xmlrpc.StructValue{Members: members}, nil
+		return value.Struct{Members: members}, nil
 	}
 	return nil, fmt.Errorf("unsupported arg %T", v)
 }
 
-func liteXMLRPCToGo(v xmlrpc.Value) any {
+func liteXMLRPCToGo(v value.Value) any {
 	switch x := v.(type) {
-	case xmlrpc.StringValue:
+	case value.String:
 		return string(x)
-	case xmlrpc.IntValue:
+	case value.Int:
 		return int(x)
-	case xmlrpc.BoolValue:
+	case value.Bool:
 		return bool(x)
-	case xmlrpc.DoubleValue:
+	case value.Double:
 		return float64(x)
-	case xmlrpc.Base64Value:
+	case value.Base64:
 		return base64.StdEncoding.EncodeToString([]byte(x))
-	case xmlrpc.ArrayValue:
+	case value.Array:
 		out := make([]any, 0, len(x))
 		for _, e := range x {
 			out = append(out, liteXMLRPCToGo(e))
 		}
 		return out
-	case xmlrpc.StructValue:
+	case value.Struct:
 		out := make(map[string]any, len(x.Members))
 		for _, m := range x.Members {
 			out[m.Name] = liteXMLRPCToGo(m.Value)
@@ -137,11 +139,10 @@ func startLiteFake(t *testing.T) *litefake.Fake {
 // authenticating with token.
 func liteBackendOn(t *testing.T, f *litefake.Fake, iface hmenum.Interface, token string) *LiteBackend {
 	t.Helper()
-	c, err := xmlrpc.NewClient(xmlrpc.Config{
-		URL:      f.URL() + "/api/rpc/v1/xmlrpc/" + string(iface),
-		Username: "x",
-		Password: token,
-	})
+	c, err := xmlrpc.NewClient(
+		f.URL()+"/api/rpc/v1/xmlrpc/"+string(iface),
+		xmlrpc.WithBasicAuth("x", token),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,19 +171,19 @@ func lastProxyCall(t *testing.T, f *litefake.Fake, iface hmenum.Interface, metho
 
 // paramKinds renders each parameter's XML-RPC type, so a test can pin the
 // argument shape.
-func paramKinds(params []xmlrpc.Value) string {
+func paramKinds(params []value.Value) string {
 	kinds := make([]string, 0, len(params))
 	for _, p := range params {
 		switch p.(type) {
-		case xmlrpc.StringValue:
+		case value.String:
 			kinds = append(kinds, "string")
-		case xmlrpc.IntValue:
+		case value.Int:
 			kinds = append(kinds, "int")
-		case xmlrpc.BoolValue:
+		case value.Bool:
 			kinds = append(kinds, "bool")
-		case xmlrpc.ArrayValue:
+		case value.Array:
 			kinds = append(kinds, "array")
-		case xmlrpc.StructValue:
+		case value.Struct:
 			kinds = append(kinds, "struct")
 		default:
 			kinds = append(kinds, fmt.Sprintf("%T", p))
@@ -191,9 +192,9 @@ func paramKinds(params []xmlrpc.Value) string {
 	return strings.Join(kinds, ",")
 }
 
-func mustString(t *testing.T, v xmlrpc.Value) string {
+func mustString(t *testing.T, v value.Value) string {
 	t.Helper()
-	s, err := xmlrpc.AsString(v)
+	s, err := value.AsString(v)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +232,7 @@ func TestLiteBackendMapsTierFaultToScopeMissing(t *testing.T) {
 		t.Error("errors.Is(err, hmerr.ErrScopeMissing) = false")
 	}
 	mc := lastProxyCall(t, f, hmenum.InterfaceHmIPRF, "setValue")
-	if got := paramKinds(mc.Params); got != "string,string,xmlrpc.DoubleValue" {
+	if got := paramKinds(mc.Params); got != "string,string,value.Double" {
 		t.Errorf("setValue params = %s, want string,string,double", got)
 	}
 }
@@ -337,16 +338,16 @@ func TestLiteBackendClassBWireShapes(t *testing.T) {
 		if got := paramKinds(mc.Params); got != "bool,int,array" {
 			t.Fatalf("setInstallModeWithWhitelist params = %s, want bool,int,array", got)
 		}
-		on, _ := xmlrpc.AsBool(mc.Params[0])
-		secs, _ := xmlrpc.AsInt(mc.Params[1])
-		arr, _ := xmlrpc.AsArray(mc.Params[2])
+		on, _ := value.AsBool(mc.Params[0])
+		secs, _ := value.AsInt(mc.Params[1])
+		arr, _ := value.AsArray(mc.Params[2])
 		if !on || secs != 120 || len(arr) != 1 {
 			t.Fatalf("setInstallModeWithWhitelist args = %v", mc.Params)
 		}
 		for field, want := range map[string]string{
 			"ADDRESS": "3014F711A0000000000000AB", "KEY": "00112233445566778899AABBCCDDEEFF", "KEY_MODE": "LOCAL",
 		} {
-			got, err := xmlrpc.StructField[xmlrpc.StringValue](arr[0], field)
+			got, err := value.Field[value.String](arr[0], field)
 			if err != nil || string(got) != want {
 				t.Errorf("whitelist %s = %q (%v), want %q", field, got, err, want)
 			}

@@ -22,7 +22,6 @@ import (
 	"strings"
 
 	"sukramj.dev/go-hmrpc"
-	"sukramj.dev/go-hmrpc/jsonrpc"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
@@ -532,11 +531,6 @@ func isTimeoutError(err error) bool {
 	var netErr net.Error
 	return errors.As(err, &netErr) && netErr.Timeout()
 }
-
-// JSONRPCError is the typed representation of a JSON-RPC error object.
-// Distinguishes -32603 ("internal error") from everything else via
-// [errors.Is].
-type JSONRPCError = jsonrpc.Error
 
 // GroupMembersNotAssignedError names the members of a heating-group write
 // the system did not assign. It matches [ErrGroupMembersNotAssigned].

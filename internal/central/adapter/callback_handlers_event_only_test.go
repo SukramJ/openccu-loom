@@ -8,7 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
@@ -35,25 +36,25 @@ func TestEventForwardsDataPointLessEventParameters(t *testing.T) {
 	cases := []struct {
 		name      string
 		parameter string
-		value     xmlrpc.Value
+		value     value.Value
 		wantKind  hmenum.DeviceTriggerEventType
 	}{
 		{
 			name:      "device error integer",
 			parameter: "ERROR_CODE",
-			value:     xmlrpc.IntValue(5),
+			value:     value.Int(5),
 			wantKind:  hmenum.DeviceTriggerEventType("homematic.device_error"),
 		},
 		{
 			name:      "device error boolean",
 			parameter: "ERROR_OVERHEAT",
-			value:     xmlrpc.BoolValue(true),
+			value:     value.Bool(true),
 			wantKind:  hmenum.DeviceTriggerEventType("homematic.device_error"),
 		},
 		{
 			name:      "impulse",
 			parameter: string(hmenum.ParameterSequenceOK),
-			value:     xmlrpc.BoolValue(true),
+			value:     value.Bool(true),
 			wantKind:  hmenum.DeviceTriggerEventType("homematic.impulse"),
 		},
 	}
@@ -118,7 +119,7 @@ func TestEventStillDropsUnknownDataPointLessParameters(t *testing.T) {
 
 	h := NewCallbackHandlers(c, nil)
 	if err := h.Event(context.Background(), "HmIP-RF", "0001ABCD:1", "SOME_UNMODELLED_PARAM",
-		xmlrpc.IntValue(1)); err != nil {
+		value.Int(1)); err != nil {
 		t.Fatalf("Event: %v", err)
 	}
 

@@ -5,8 +5,8 @@ package adapter
 
 import (
 	"github.com/SukramJ/openccu-loom/internal/central"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/occulited"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"sukramj.dev/go-hmrpc/occulited"
 )
 
 // liteRequirement is what an openccu-lite system needs for one feature.

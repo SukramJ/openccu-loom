@@ -17,10 +17,10 @@ import (
 	"strings"
 
 	"github.com/SukramJ/openccu-loom/internal/client/reliability"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
 	"github.com/SukramJ/openccu-loom/internal/routingkey"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
+	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // regaRunScriptMethod is the JSON-RPC method the CCU exposes for

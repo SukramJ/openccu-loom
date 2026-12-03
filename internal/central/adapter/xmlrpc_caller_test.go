@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // ============================================================
@@ -21,7 +23,7 @@ func TestGoToXMLRPCValueNil(t *testing.T) {
 	if err != nil {
 		t.Fatalf("nil: %v", err)
 	}
-	if _, ok := v.(xmlrpc.NilValue); !ok {
+	if _, ok := v.(value.Nil); !ok {
 		t.Errorf("nil → %T, want NilValue", v)
 	}
 }
@@ -33,7 +35,7 @@ func TestGoToXMLRPCValueString(t *testing.T) {
 	if err != nil {
 		t.Fatalf("string: %v", err)
 	}
-	if s, ok := v.(xmlrpc.StringValue); !ok || string(s) != "hello" {
+	if s, ok := v.(value.String); !ok || string(s) != "hello" {
 		t.Errorf("string → %T(%v), want StringValue(hello)", v, v)
 	}
 }
@@ -45,7 +47,7 @@ func TestGoToXMLRPCValueInt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("int: %v", err)
 	}
-	if n, ok := v.(xmlrpc.IntValue); !ok || int(n) != 42 {
+	if n, ok := v.(value.Int); !ok || int(n) != 42 {
 		t.Errorf("int → %T(%v), want IntValue(42)", v, v)
 	}
 }
@@ -57,7 +59,7 @@ func TestGoToXMLRPCValueInt32(t *testing.T) {
 	if err != nil {
 		t.Fatalf("int32: %v", err)
 	}
-	if n, ok := v.(xmlrpc.IntValue); !ok || int(n) != 7 {
+	if n, ok := v.(value.Int); !ok || int(n) != 7 {
 		t.Errorf("int32 → %T(%v), want IntValue(7)", v, v)
 	}
 }
@@ -69,7 +71,7 @@ func TestGoToXMLRPCValueInt64(t *testing.T) {
 	if err != nil {
 		t.Fatalf("int64: %v", err)
 	}
-	if n, ok := v.(xmlrpc.IntValue); !ok || int(n) != 100 {
+	if n, ok := v.(value.Int); !ok || int(n) != 100 {
 		t.Errorf("int64 → %T(%v), want IntValue(100)", v, v)
 	}
 }
@@ -81,7 +83,7 @@ func TestGoToXMLRPCValueBool(t *testing.T) {
 	if err != nil {
 		t.Fatalf("bool: %v", err)
 	}
-	if b, ok := v.(xmlrpc.BoolValue); !ok || !bool(b) {
+	if b, ok := v.(value.Bool); !ok || !bool(b) {
 		t.Errorf("bool → %T(%v), want BoolValue(true)", v, v)
 	}
 }
@@ -93,7 +95,7 @@ func TestGoToXMLRPCValueFloat64(t *testing.T) {
 	if err != nil {
 		t.Fatalf("float64: %v", err)
 	}
-	if f, ok := v.(xmlrpc.DoubleValue); !ok || float64(f) != 3.14 {
+	if f, ok := v.(value.Double); !ok || float64(f) != 3.14 {
 		t.Errorf("float64 → %T(%v), want DoubleValue(3.14)", v, v)
 	}
 }
@@ -105,7 +107,7 @@ func TestGoToXMLRPCValueFloat32(t *testing.T) {
 	if err != nil {
 		t.Fatalf("float32: %v", err)
 	}
-	if _, ok := v.(xmlrpc.DoubleValue); !ok {
+	if _, ok := v.(value.Double); !ok {
 		t.Errorf("float32 → %T, want DoubleValue", v)
 	}
 }
@@ -117,7 +119,7 @@ func TestGoToXMLRPCValueStringSlice(t *testing.T) {
 	if err != nil {
 		t.Fatalf("[]string: %v", err)
 	}
-	arr, ok := v.(xmlrpc.ArrayValue)
+	arr, ok := v.(value.Array)
 	if !ok {
 		t.Fatalf("[]string → %T, want ArrayValue", v)
 	}
@@ -133,7 +135,7 @@ func TestGoToXMLRPCValueAnySlice(t *testing.T) {
 	if err != nil {
 		t.Fatalf("[]any: %v", err)
 	}
-	arr, ok := v.(xmlrpc.ArrayValue)
+	arr, ok := v.(value.Array)
 	if !ok {
 		t.Fatalf("[]any → %T, want ArrayValue", v)
 	}
@@ -149,7 +151,7 @@ func TestGoToXMLRPCValueMapStringAny(t *testing.T) {
 	if err != nil {
 		t.Fatalf("map: %v", err)
 	}
-	sv, ok := v.(xmlrpc.StructValue)
+	sv, ok := v.(value.Struct)
 	if !ok {
 		t.Fatalf("map → %T, want StructValue", v)
 	}
@@ -175,7 +177,7 @@ func TestGoToXMLRPCValueUnsupportedType(t *testing.T) {
 // TestXMLRPCValueToGoNilValue verifies NilValue → nil.
 func TestXMLRPCValueToGoNilValue(t *testing.T) {
 	t.Parallel()
-	if got := xmlRPCValueToGo(xmlrpc.NilValue{}); got != nil {
+	if got := xmlRPCValueToGo(value.Nil{}); got != nil {
 		t.Errorf("NilValue → %v, want nil", got)
 	}
 }
@@ -183,7 +185,7 @@ func TestXMLRPCValueToGoNilValue(t *testing.T) {
 // TestXMLRPCValueToGoStringValue verifies StringValue → string.
 func TestXMLRPCValueToGoStringValue(t *testing.T) {
 	t.Parallel()
-	if got := xmlRPCValueToGo(xmlrpc.StringValue("hello")); got != "hello" {
+	if got := xmlRPCValueToGo(value.String("hello")); got != "hello" {
 		t.Errorf("StringValue → %v, want hello", got)
 	}
 }
@@ -191,7 +193,7 @@ func TestXMLRPCValueToGoStringValue(t *testing.T) {
 // TestXMLRPCValueToGoIntValue verifies IntValue → int.
 func TestXMLRPCValueToGoIntValue(t *testing.T) {
 	t.Parallel()
-	if got := xmlRPCValueToGo(xmlrpc.IntValue(7)); got != 7 {
+	if got := xmlRPCValueToGo(value.Int(7)); got != 7 {
 		t.Errorf("IntValue → %v, want 7", got)
 	}
 }
@@ -199,7 +201,7 @@ func TestXMLRPCValueToGoIntValue(t *testing.T) {
 // TestXMLRPCValueToGoBoolValue verifies BoolValue → bool.
 func TestXMLRPCValueToGoBoolValue(t *testing.T) {
 	t.Parallel()
-	if got := xmlRPCValueToGo(xmlrpc.BoolValue(true)); got != true {
+	if got := xmlRPCValueToGo(value.Bool(true)); got != true {
 		t.Errorf("BoolValue → %v, want true", got)
 	}
 }
@@ -207,7 +209,7 @@ func TestXMLRPCValueToGoBoolValue(t *testing.T) {
 // TestXMLRPCValueToGoDoubleValue verifies DoubleValue → float64.
 func TestXMLRPCValueToGoDoubleValue(t *testing.T) {
 	t.Parallel()
-	if got := xmlRPCValueToGo(xmlrpc.DoubleValue(1.5)); got != 1.5 {
+	if got := xmlRPCValueToGo(value.Double(1.5)); got != 1.5 {
 		t.Errorf("DoubleValue → %v, want 1.5", got)
 	}
 }
@@ -215,7 +217,7 @@ func TestXMLRPCValueToGoDoubleValue(t *testing.T) {
 // TestXMLRPCValueToGoArrayValue verifies ArrayValue → []any (recursive).
 func TestXMLRPCValueToGoArrayValue(t *testing.T) {
 	t.Parallel()
-	arr := xmlrpc.ArrayValue{xmlrpc.IntValue(1), xmlrpc.StringValue("two")}
+	arr := value.Array{value.Int(1), value.String("two")}
 	got, ok := xmlRPCValueToGo(arr).([]any)
 	if !ok {
 		t.Fatalf("ArrayValue → %T, want []any", xmlRPCValueToGo(arr))
@@ -228,8 +230,8 @@ func TestXMLRPCValueToGoArrayValue(t *testing.T) {
 // TestXMLRPCValueToGoStructValue verifies StructValue → map[string]any.
 func TestXMLRPCValueToGoStructValue(t *testing.T) {
 	t.Parallel()
-	sv := xmlrpc.StructValue{Members: []xmlrpc.Member{
-		{Name: "k", Value: xmlrpc.IntValue(99)},
+	sv := value.Struct{Members: []value.Member{
+		{Name: "k", Value: value.Int(99)},
 	}}
 	got, ok := xmlRPCValueToGo(sv).(map[string]any)
 	if !ok {
@@ -243,7 +245,7 @@ func TestXMLRPCValueToGoStructValue(t *testing.T) {
 // TestXMLRPCValueToGoEmptyArray verifies empty ArrayValue → empty []any.
 func TestXMLRPCValueToGoEmptyArray(t *testing.T) {
 	t.Parallel()
-	got := xmlRPCValueToGo(xmlrpc.ArrayValue{})
+	got := xmlRPCValueToGo(value.Array{})
 	arr, ok := got.([]any)
 	if !ok {
 		t.Fatalf("empty ArrayValue → %T, want []any", got)
@@ -264,7 +266,7 @@ func TestXMLRPCValueToGoDateTimeValue(t *testing.T) {
 	t.Parallel()
 	ts := time.Date(2026, 9, 3, 14, 5, 6, 0, time.UTC)
 	want := ts.Format(xmlrpc.ISO8601CompactLayout)
-	if got := xmlRPCValueToGo(xmlrpc.DateTimeValue(ts)); got != want {
+	if got := xmlRPCValueToGo(value.DateTime(ts)); got != want {
 		t.Errorf("DateTimeValue → %v, want %q", got, want)
 	}
 }
@@ -272,7 +274,7 @@ func TestXMLRPCValueToGoDateTimeValue(t *testing.T) {
 // TestXMLRPCValueToGoBase64Value pins the base64 kind for the same reason.
 func TestXMLRPCValueToGoBase64Value(t *testing.T) {
 	t.Parallel()
-	if got := xmlRPCValueToGo(xmlrpc.Base64Value([]byte("hi"))); got != "aGk=" {
+	if got := xmlRPCValueToGo(value.Base64([]byte("hi"))); got != "aGk=" {
 		t.Errorf("Base64Value → %v, want %q", got, "aGk=")
 	}
 }

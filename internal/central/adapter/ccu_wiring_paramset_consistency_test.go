@@ -47,15 +47,17 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // The fixture fleet: one HmIP device with one channel whose MASTER
@@ -94,38 +96,38 @@ func (f *staleParamsetCCU) handle(w http.ResponseWriter, r *http.Request) {
 	call, err := xmlrpc.DecodeCall(bytes.NewReader(body))
 	w.Header().Set("Content-Type", "text/xml")
 	if err != nil {
-		f.respond(w, xmlrpc.StringValue(""))
+		f.respond(w, value.String(""))
 		return
 	}
 	switch call.Method {
 	case "listDevices":
-		f.respond(w, xmlrpc.ArrayValue{
-			xmlrpc.StructValue{Members: []xmlrpc.Member{
-				{Name: "ADDRESS", Value: xmlrpc.StringValue(staleDeviceAddress)},
-				{Name: "TYPE", Value: xmlrpc.StringValue("HmIP-BSM")},
-				{Name: "PARAMSETS", Value: xmlrpc.ArrayValue{xmlrpc.StringValue("MASTER")}},
-				{Name: "CHILDREN", Value: xmlrpc.ArrayValue{xmlrpc.StringValue(staleChannelAddress)}},
+		f.respond(w, value.Array{
+			value.Struct{Members: []value.Member{
+				{Name: "ADDRESS", Value: value.String(staleDeviceAddress)},
+				{Name: "TYPE", Value: value.String("HmIP-BSM")},
+				{Name: "PARAMSETS", Value: value.Array{value.String("MASTER")}},
+				{Name: "CHILDREN", Value: value.Array{value.String(staleChannelAddress)}},
 			}},
-			xmlrpc.StructValue{Members: []xmlrpc.Member{
-				{Name: "ADDRESS", Value: xmlrpc.StringValue(staleChannelAddress)},
-				{Name: "TYPE", Value: xmlrpc.StringValue("SWITCH_VIRTUAL_RECEIVER")},
-				{Name: "PARENT", Value: xmlrpc.StringValue(staleDeviceAddress)},
-				{Name: "PARAMSETS", Value: xmlrpc.ArrayValue{
-					xmlrpc.StringValue("MASTER"), xmlrpc.StringValue("VALUES"),
+			value.Struct{Members: []value.Member{
+				{Name: "ADDRESS", Value: value.String(staleChannelAddress)},
+				{Name: "TYPE", Value: value.String("SWITCH_VIRTUAL_RECEIVER")},
+				{Name: "PARENT", Value: value.String(staleDeviceAddress)},
+				{Name: "PARAMSETS", Value: value.Array{
+					value.String("MASTER"), value.String("VALUES"),
 				}},
 			}},
 		})
 	case "getParamsetDescription":
 		address, key := callArgs(call)
 		if address == staleChannelAddress && key == string(hmenum.ParamsetKeyMaster) {
-			f.respond(w, xmlrpc.StructValue{Members: []xmlrpc.Member{
-				{Name: staleParameter, Value: xmlrpc.StructValue{Members: []xmlrpc.Member{
-					{Name: "TYPE", Value: xmlrpc.StringValue("INTEGER")},
-					{Name: "OPERATIONS", Value: xmlrpc.IntValue(3)},
-					{Name: "FLAGS", Value: xmlrpc.IntValue(1)},
-					{Name: "MIN", Value: xmlrpc.IntValue(0)},
-					{Name: "MAX", Value: xmlrpc.IntValue(3)},
-					{Name: "DEFAULT", Value: xmlrpc.IntValue(0)},
+			f.respond(w, value.Struct{Members: []value.Member{
+				{Name: staleParameter, Value: value.Struct{Members: []value.Member{
+					{Name: "TYPE", Value: value.String("INTEGER")},
+					{Name: "OPERATIONS", Value: value.Int(3)},
+					{Name: "FLAGS", Value: value.Int(1)},
+					{Name: "MIN", Value: value.Int(0)},
+					{Name: "MAX", Value: value.Int(3)},
+					{Name: "DEFAULT", Value: value.Int(0)},
 				}}},
 			}})
 			return
@@ -142,14 +144,14 @@ func (f *staleParamsetCCU) handle(w http.ResponseWriter, r *http.Request) {
 		}
 		// The stale half of the fixture: the CCU serves no value for the
 		// parameter its own description still advertises.
-		f.respond(w, xmlrpc.StructValue{})
+		f.respond(w, value.Struct{})
 	default:
-		f.respond(w, xmlrpc.StringValue(""))
+		f.respond(w, value.String(""))
 	}
 }
 
-func (f *staleParamsetCCU) respond(w http.ResponseWriter, v xmlrpc.Value) {
-	_ = xmlrpc.EncodeResponse(w, &xmlrpc.MethodResponse{Params: []xmlrpc.Value{v}})
+func (f *staleParamsetCCU) respond(w http.ResponseWriter, v value.Value) {
+	_ = xmlrpc.EncodeResponse(w, &xmlrpc.MethodResponse{Params: []value.Value{v}})
 }
 
 func (f *staleParamsetCCU) fault(w http.ResponseWriter, code int, message string) {
@@ -169,12 +171,12 @@ func (f *staleParamsetCCU) readsOfMasterValues() []string {
 // callArgs pulls the (address, paramsetKey) pair both paramset calls carry.
 func callArgs(call *xmlrpc.MethodCall) (address, key string) {
 	if len(call.Params) > 0 {
-		if s, ok := call.Params[0].(xmlrpc.StringValue); ok {
+		if s, ok := call.Params[0].(value.String); ok {
 			address = string(s)
 		}
 	}
 	if len(call.Params) > 1 {
-		if s, ok := call.Params[1].(xmlrpc.StringValue); ok {
+		if s, ok := call.Params[1].(value.String); ok {
 			key = string(s)
 		}
 	}

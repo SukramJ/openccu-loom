@@ -24,8 +24,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/binrpc"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/binrpc"
 )
 
 // binrpcRecordingHandlers captures what the dispatch delivered, so a test can
@@ -37,15 +38,15 @@ type binrpcRecordingHandlers struct {
 	newDeviceSets int
 }
 
-func (h *binrpcRecordingHandlers) Event(_ context.Context, iface, addr, param string, v xmlrpc.Value) error {
-	val, _ := xmlrpc.AsString(v)
+func (h *binrpcRecordingHandlers) Event(_ context.Context, iface, addr, param string, v value.Value) error {
+	val, _ := value.AsString(v)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.events = append(h.events, []string{iface, addr, param, val})
 	return nil
 }
 
-func (h *binrpcRecordingHandlers) NewDevices(context.Context, string, xmlrpc.ArrayValue) error {
+func (h *binrpcRecordingHandlers) NewDevices(context.Context, string, []value.Value) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.newDeviceSets++
@@ -68,10 +69,10 @@ func (h *binrpcRecordingHandlers) FirmwareUpdateStatusChanged(context.Context, s
 	return nil
 }
 
-func (h *binrpcRecordingHandlers) Error(context.Context, string, int, string) error { return nil }
+func (h *binrpcRecordingHandlers) Error(context.Context, string, int, string) {}
 
-func (h *binrpcRecordingHandlers) ListDevices(context.Context, string) (xmlrpc.ArrayValue, error) {
-	return xmlrpc.ArrayValue{}, nil
+func (h *binrpcRecordingHandlers) ListDevices(context.Context, string) ([]value.Value, error) {
+	return value.Array{}, nil
 }
 
 func (h *binrpcRecordingHandlers) recordedEvents() [][]string {
@@ -84,10 +85,10 @@ func (h *binrpcRecordingHandlers) recordedEvents() [][]string {
 
 // subCall builds one multicall member in the layout CUxD uses: a struct with
 // `methodName` and a `params` array whose first element is the interface_id.
-func subCall(method string, params ...xmlrpc.Value) xmlrpc.StructValue {
-	return xmlrpc.StructValue{Members: []xmlrpc.Member{
-		{Name: "methodName", Value: xmlrpc.StringValue(method)},
-		{Name: "params", Value: xmlrpc.ArrayValue(params)},
+func subCall(method string, params ...value.Value) value.Struct {
+	return value.Struct{Members: []value.Member{
+		{Name: "methodName", Value: value.String(method)},
+		{Name: "params", Value: value.Array(params)},
 	}}
 }
 
@@ -100,14 +101,14 @@ func subCall(method string, params ...xmlrpc.Value) xmlrpc.StructValue {
 // The PONG is the case that matters most: it is what refreshes the
 // callback-liveness timestamp, so a daemon that cannot parse this envelope
 // declares a perfectly healthy CUxD dead after callbackFreshness.
-func cuxdPongEnvelope(interfaceID string) []xmlrpc.Value {
-	return []xmlrpc.Value{xmlrpc.ArrayValue{
+func cuxdPongEnvelope(interfaceID string) []value.Value {
+	return []value.Value{value.Array{
 		subCall(
 			"event",
-			xmlrpc.StringValue(interfaceID),
-			xmlrpc.StringValue("CENTRAL"),
-			xmlrpc.StringValue("PONG"),
-			xmlrpc.StringValue(interfaceID+"#tok1"),
+			value.String(interfaceID),
+			value.String("CENTRAL"),
+			value.String("PONG"),
+			value.String(interfaceID+"#tok1"),
 		),
 	}}
 }
@@ -127,7 +128,7 @@ func newBINRPCTestServer(t *testing.T, interfaceID string, h Handlers) *binrpc.C
 	go func() { done <- srv.Serve(ctx) }()
 	t.Cleanup(func() { cancel(); <-done; _ = srv.Close() })
 
-	client, err := binrpc.NewClient(binrpc.Config{Addr: srv.Addr().String(), Interface: interfaceID})
+	client, err := binrpc.NewClient(srv.Addr().String(), binrpc.WithInterface(interfaceID))
 	if err != nil {
 		t.Fatalf("binrpc.NewClient: %v", err)
 	}
@@ -145,7 +146,7 @@ func TestBINRPCServerDispatchesCUxDMulticallEnvelope(t *testing.T) {
 	h := &binrpcRecordingHandlers{}
 	client := newBINRPCTestServer(t, ifaceID, h)
 
-	if _, err := client.Call(context.Background(), "system.multicall", cuxdPongEnvelope(ifaceID)); err != nil {
+	if _, err := client.Call(context.Background(), "system.multicall", cuxdPongEnvelope(ifaceID)...); err != nil {
 		t.Fatalf("CUxD multicall envelope must dispatch, got fault: %v", err)
 	}
 
@@ -173,20 +174,20 @@ func TestBINRPCServerMulticallBatchesAndIsolatesFailures(t *testing.T) {
 	h := &binrpcRecordingHandlers{}
 	client := newBINRPCTestServer(t, ifaceID, h)
 
-	batch := []xmlrpc.Value{xmlrpc.ArrayValue{
-		subCall("event", xmlrpc.StringValue(ifaceID),
-			xmlrpc.StringValue("CUX2801001:1"), xmlrpc.StringValue("STATE"), xmlrpc.StringValue("1")),
-		subCall("event", xmlrpc.StringValue("some-other-daemon-CUxD"),
-			xmlrpc.StringValue("CUX2801001:1"), xmlrpc.StringValue("STATE"), xmlrpc.StringValue("0")),
-		subCall("event", xmlrpc.StringValue(ifaceID),
-			xmlrpc.StringValue("CUX2801001:2"), xmlrpc.StringValue("STATE"), xmlrpc.StringValue("1")),
+	batch := []value.Value{value.Array{
+		subCall("event", value.String(ifaceID),
+			value.String("CUX2801001:1"), value.String("STATE"), value.String("1")),
+		subCall("event", value.String("some-other-daemon-CUxD"),
+			value.String("CUX2801001:1"), value.String("STATE"), value.String("0")),
+		subCall("event", value.String(ifaceID),
+			value.String("CUX2801001:2"), value.String("STATE"), value.String("1")),
 	}}
 
-	res, err := client.Call(context.Background(), "system.multicall", batch)
+	res, err := client.Call(context.Background(), "system.multicall", batch...)
 	if err != nil {
 		t.Fatalf("a batch with one unroutable member must not fault as a whole: %v", err)
 	}
-	arr, err := xmlrpc.AsArray(res)
+	arr, err := value.AsArray(res)
 	if err != nil {
 		t.Fatalf("multicall result must be an array: %v", err)
 	}
@@ -217,17 +218,26 @@ func TestBINRPCListedMethodsAreDispatchable(t *testing.T) {
 	// One well-formed call per advertised method. The arguments only need to
 	// satisfy each method's arity; the assertion is that dispatch routes it,
 	// not what the handler does with it.
-	args := map[string][]xmlrpc.Value{
+	args := map[string][]value.Value{
 		"event": {
-			xmlrpc.StringValue(ifaceID), xmlrpc.StringValue("CUX0:1"),
-			xmlrpc.StringValue("STATE"), xmlrpc.StringValue("1"),
+			value.String(ifaceID), value.String("CUX0:1"),
+			value.String("STATE"), value.String("1"),
 		},
-		"newDevices":         {xmlrpc.StringValue(ifaceID), xmlrpc.ArrayValue{}},
-		"deleteDevices":      {xmlrpc.StringValue(ifaceID), xmlrpc.ArrayValue{}},
-		"listDevices":        {xmlrpc.StringValue(ifaceID)},
-		"error":              {xmlrpc.StringValue(ifaceID), xmlrpc.IntValue(1), xmlrpc.StringValue("boom")},
-		"system.listMethods": {xmlrpc.StringValue(ifaceID)},
+		"newDevices":         {value.String(ifaceID), value.Array{}},
+		"deleteDevices":      {value.String(ifaceID), value.Array{}},
+		"listDevices":        {value.String(ifaceID)},
+		"error":              {value.String(ifaceID), value.Int(1), value.String("boom")},
+		"updateDevice":       {value.String(ifaceID), value.String("CUX0"), value.Int(0)},
+		"replaceDevice":      {value.String(ifaceID), value.String("CUX0"), value.String("CUX1")},
+		"readdedDevice":      {value.String(ifaceID), value.Array{}},
+		"setReadyConfig":     {value.String(ifaceID), value.String("CUX0")},
+		"system.listMethods": {value.String(ifaceID)},
+		"system.methodHelp":  {value.String(ifaceID)},
 		"system.multicall":   cuxdPongEnvelope(ifaceID),
+		"firmwareUpdateStatusChanged": {
+			value.String(ifaceID), value.String("CUX0"), value.Int(0),
+		},
+		"system.methodSignature": {value.String(ifaceID)},
 	}
 
 	advertised := BINRPCSupportedMethods()
@@ -240,7 +250,7 @@ func TestBINRPCListedMethodsAreDispatchable(t *testing.T) {
 			t.Fatalf("no probe arguments defined for advertised method %q — "+
 				"add a case here when adding a method to BINRPCSupportedMethods", method)
 		}
-		if _, err := client.Call(context.Background(), method, params); err != nil {
+		if _, err := client.Call(context.Background(), method, params...); err != nil {
 			t.Errorf("system.listMethods advertises %q but dispatch rejects it: %v", method, err)
 		}
 	}
@@ -261,16 +271,16 @@ func TestBINRPCListMethodsWithoutInterfaceID(t *testing.T) {
 
 	for _, tc := range []struct {
 		name   string
-		params []xmlrpc.Value
+		params []value.Value
 	}{
 		{name: "no params", params: nil},
-		{name: "unregistered interface", params: []xmlrpc.Value{xmlrpc.StringValue("loom-other-CUxD")}},
+		{name: "unregistered interface", params: []value.Value{value.String("loom-other-CUxD")}},
 	} {
-		res, err := client.Call(context.Background(), "system.listMethods", tc.params)
+		res, err := client.Call(context.Background(), "system.listMethods", tc.params...)
 		if err != nil {
 			t.Fatalf("%s: system.listMethods must answer, got fault: %v", tc.name, err)
 		}
-		arr, err := xmlrpc.AsStrings(res)
+		arr, err := value.AsStrings(res)
 		if err != nil {
 			t.Fatalf("%s: listMethods result is not a string array: %v", tc.name, err)
 		}

@@ -62,15 +62,15 @@ func NewHealth(tracker HealthRecorder, opts ...HealthOption) *Health {
 }
 
 // healthSpan is the opaque RequestSpan carried between
-// OnRequestStart and OnRequestEnd. We pass the interface ID through
-// so OnRequestEnd does not have to repeat the lookup the transport
+// Start and End. We pass the interface ID through
+// so End does not have to repeat the lookup the transport
 // already did.
 type healthSpan struct {
 	iface string
 }
 
-// OnRequestStart implements [interfaces.TransportObserver].
-func (h *Health) OnRequestStart(_ context.Context, info interfaces.RequestInfo) interfaces.RequestSpan {
+// Start implements [interfaces.TransportObserver].
+func (h *Health) Start(_ context.Context, info interfaces.RequestInfo) interfaces.RequestSpan {
 	name := info.Interface
 	if h.overrideName != "" {
 		name = h.overrideName
@@ -78,8 +78,8 @@ func (h *Health) OnRequestStart(_ context.Context, info interfaces.RequestInfo) 
 	return &healthSpan{iface: name}
 }
 
-// OnRequestEnd implements [interfaces.TransportObserver].
-func (h *Health) OnRequestEnd(span interfaces.RequestSpan, result interfaces.RequestResult) {
+// End implements [interfaces.TransportObserver].
+func (h *Health) End(span interfaces.RequestSpan, result interfaces.RequestResult) {
 	if h.tracker == nil {
 		return
 	}

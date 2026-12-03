@@ -22,7 +22,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // ---------------------------------------------------------------------------
@@ -419,16 +421,16 @@ func TestXMLRPCServerLoopbackOnlyWhenHostIsLoopback(t *testing.T) {
 	// Verify the server is actually reachable on the loopback addr.
 	srv.Register("probe", &stubHandlers{})
 
-	client, err := xmlrpc.NewClient(xmlrpc.Config{
-		URL:       fmt.Sprintf("http://%s/RPC2/probe", srv.Addr().String()),
-		Interface: "HmIP-RF",
-	})
+	client, err := xmlrpc.NewClient(
+		fmt.Sprintf("http://%s/RPC2/probe", srv.Addr().String()),
+		xmlrpc.WithInterface("HmIP-RF"),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	dialCtx, dialCancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer dialCancel()
-	_, err = client.Call(dialCtx, "listDevices", []xmlrpc.Value{xmlrpc.StringValue("HmIP-RF")})
+	_, err = client.Call(dialCtx, "listDevices", value.String("HmIP-RF"))
 	if err != nil {
 		t.Fatalf("loopback dial failed: %v — effective addr was %s", err, srv.Addr())
 	}

@@ -17,9 +17,11 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/value"
+
 	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/jsonrpc"
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/jsonrpc"
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 func ctx5s(t *testing.T) (context.Context, context.CancelFunc) {
@@ -27,20 +29,20 @@ func ctx5s(t *testing.T) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), 5*time.Second)
 }
 
-// vals is a shorthand to build a []xmlrpc.Value param slice from native values.
+// vals is a shorthand to build a []value.Value param slice from native values.
 // Supported types: string, bool, int, int32.
-func vals(args ...any) []xmlrpc.Value {
-	out := make([]xmlrpc.Value, 0, len(args))
+func vals(args ...any) []value.Value {
+	out := make([]value.Value, 0, len(args))
 	for _, a := range args {
 		switch v := a.(type) {
 		case string:
-			out = append(out, xmlrpc.StringValue(v))
+			out = append(out, value.String(v))
 		case bool:
-			out = append(out, xmlrpc.BoolValue(v))
+			out = append(out, value.Bool(v))
 		case int:
-			out = append(out, xmlrpc.IntValue(int32(v))) //nolint:gosec // test arguments are small literals that fit int32
+			out = append(out, value.Int(int32(v))) //nolint:gosec // test arguments are small literals that fit int32
 		case int32:
-			out = append(out, xmlrpc.IntValue(v))
+			out = append(out, value.Int(v))
 		}
 	}
 	return out
@@ -58,7 +60,7 @@ func TestCapability_ping(t *testing.T) {
 	ctx, cancel := ctx5s(t)
 	defer cancel()
 
-	if _, err := c.Call(ctx, "ping", vals("openccu-loom-test")); err != nil {
+	if _, err := c.Call(ctx, "ping", vals("openccu-loom-test")...); err != nil {
 		t.Fatalf("ping: %v", err)
 	}
 }
@@ -71,11 +73,11 @@ func TestCapability_getVersion(t *testing.T) {
 	ctx, cancel := ctx5s(t)
 	defer cancel()
 
-	v, err := c.Call(ctx, "getVersion", nil)
+	v, err := c.Call(ctx, "getVersion")
 	if err != nil {
 		t.Fatalf("getVersion: %v", err)
 	}
-	s, err := xmlrpc.AsString(v)
+	s, err := value.AsString(v)
 	if err != nil || s == "" {
 		t.Fatalf("getVersion: expected non-empty string, got %v / %v", v, err)
 	}
@@ -89,11 +91,11 @@ func TestCapability_listDevices(t *testing.T) {
 	ctx, cancel := ctx5s(t)
 	defer cancel()
 
-	v, err := c.Call(ctx, "listDevices", nil)
+	v, err := c.Call(ctx, "listDevices")
 	if err != nil {
 		t.Fatalf("listDevices: %v", err)
 	}
-	arr, err := xmlrpc.AsArray(v)
+	arr, err := value.AsArray(v)
 	if err != nil {
 		t.Fatalf("listDevices: not an array: %v", err)
 	}
@@ -116,11 +118,11 @@ func TestCapability_getDeviceDescription(t *testing.T) {
 		t.Skip("no device address available from listDevices")
 	}
 
-	d, err := c.Call(ctx, "getDeviceDescription", vals(addr))
+	d, err := c.Call(ctx, "getDeviceDescription", vals(addr)...)
 	if err != nil {
 		t.Fatalf("getDeviceDescription(%q): %v", addr, err)
 	}
-	s, err := xmlrpc.AsStruct(d)
+	s, err := value.AsStruct(d)
 	if err != nil || len(s.Members) == 0 {
 		t.Fatalf("getDeviceDescription(%q): expected non-empty struct, got %v / %v", addr, d, err)
 	}
@@ -139,11 +141,11 @@ func TestCapability_getParamsetDescription(t *testing.T) {
 		t.Skip("no channel address available")
 	}
 
-	d, err := c.Call(ctx, "getParamsetDescription", vals(addr, "VALUES"))
+	d, err := c.Call(ctx, "getParamsetDescription", vals(addr, "VALUES")...)
 	if err != nil {
 		t.Fatalf("getParamsetDescription(%q, VALUES): %v", addr, err)
 	}
-	s, err := xmlrpc.AsStruct(d)
+	s, err := value.AsStruct(d)
 	if err != nil {
 		t.Fatalf("getParamsetDescription: not a struct: %v", err)
 	}
@@ -165,11 +167,11 @@ func TestCapability_getParamset_VALUES(t *testing.T) {
 		t.Skip("no channel address available")
 	}
 
-	d, err := c.Call(ctx, "getParamset", vals(addr, "VALUES"))
+	d, err := c.Call(ctx, "getParamset", vals(addr, "VALUES")...)
 	if err != nil {
 		t.Fatalf("getParamset(%q, VALUES): %v", addr, err)
 	}
-	if _, err := xmlrpc.AsStruct(d); err != nil {
+	if _, err := value.AsStruct(d); err != nil {
 		t.Fatalf("getParamset(%q, VALUES): not a struct: %v", addr, err)
 	}
 }
@@ -187,7 +189,7 @@ func TestCapability_getParamset_MASTER(t *testing.T) {
 		t.Skip("no channel address available")
 	}
 
-	_, err := c.Call(ctx, "getParamset", vals(addr, "MASTER"))
+	_, err := c.Call(ctx, "getParamset", vals(addr, "MASTER")...)
 	if err != nil {
 		// Some channels have no MASTER paramset — that's not a capability gap.
 		t.Logf("getParamset(%q, MASTER) returned error (may be expected for this channel): %v", addr, err)
@@ -216,17 +218,17 @@ func TestCapability_getParamset_LINK(t *testing.T) {
 
 	// addLink so a LINK paramset entry exists for the (addr, addr) pair.
 	// Using the same address for sender and receiver is valid for the simulator.
-	if _, err := c.Call(ctx, "addLink", vals(addr, addr, "test-link", "")); err != nil {
+	if _, err := c.Call(ctx, "addLink", vals(addr, addr, "test-link", "")...); err != nil {
 		t.Fatalf("addLink: %v", err)
 	}
 
 	// getParamset(addr, peerAddr) — peer-address LINK form.
-	d, err := c.Call(ctx, "getParamset", vals(addr, addr))
+	d, err := c.Call(ctx, "getParamset", vals(addr, addr)...)
 	if err != nil {
 		t.Fatalf("getParamset(addr, peerAddr): %v", err)
 	}
 	// The result must be a struct (map), possibly empty if the channel has no LINK description.
-	if _, err := xmlrpc.AsStruct(d); err != nil {
+	if _, err := value.AsStruct(d); err != nil {
 		t.Fatalf("getParamset(addr, peerAddr): expected struct, got %T / %v: %v", d, d, err)
 	}
 }
@@ -249,7 +251,7 @@ func TestCapability_getValue(t *testing.T) {
 		t.Skip("no VALUES parameter available on channel " + addr)
 	}
 
-	_, err := c.Call(ctx, "getValue", vals(addr, key))
+	_, err := c.Call(ctx, "getValue", vals(addr, key)...)
 	if err != nil {
 		t.Fatalf("getValue(%q, %q): %v", addr, key, err)
 	}
@@ -266,7 +268,7 @@ func TestCapability_getServiceMessages(t *testing.T) {
 	ctx, cancel := ctx5s(t)
 	defer cancel()
 
-	v, err := c.Call(ctx, "getServiceMessages", nil)
+	v, err := c.Call(ctx, "getServiceMessages")
 	if err != nil {
 		t.Fatalf("getServiceMessages: %v", err)
 	}
@@ -274,14 +276,14 @@ func TestCapability_getServiceMessages(t *testing.T) {
 		t.Fatal("getServiceMessages: nil response")
 	}
 	// Response must be a top-level ArrayValue (not a StringValue fallback).
-	outer, ok := v.(xmlrpc.ArrayValue)
+	outer, ok := v.(value.Array)
 	if !ok {
 		t.Fatalf("getServiceMessages: expected ArrayValue, got %T", v)
 	}
 	// Each element of the outer array must also be an ArrayValue (one row per
 	// service message).
 	for i, elem := range outer {
-		if _, ok := elem.(xmlrpc.ArrayValue); !ok {
+		if _, ok := elem.(value.Array); !ok {
 			t.Errorf("getServiceMessages: row %d is %T, want ArrayValue", i, elem)
 		}
 	}
@@ -296,7 +298,7 @@ func TestCapability_addLink(t *testing.T) {
 	ctx, cancel := ctx5s(t)
 	defer cancel()
 
-	_, err := c.Call(ctx, "addLink", vals("VCU0000001:1", "VCU0000002:1", "test-link", ""))
+	_, err := c.Call(ctx, "addLink", vals("VCU0000001:1", "VCU0000002:1", "test-link", "")...)
 	if err != nil {
 		t.Fatalf("addLink: %v", err)
 	}
@@ -310,7 +312,7 @@ func TestCapability_removeLink(t *testing.T) {
 	ctx, cancel := ctx5s(t)
 	defer cancel()
 
-	_, err := c.Call(ctx, "removeLink", vals("VCU0000001:1", "VCU0000002:1"))
+	_, err := c.Call(ctx, "removeLink", vals("VCU0000001:1", "VCU0000002:1")...)
 	if err != nil {
 		t.Fatalf("removeLink: %v", err)
 	}
@@ -324,11 +326,11 @@ func TestCapability_getLinkPeers(t *testing.T) {
 	ctx, cancel := ctx5s(t)
 	defer cancel()
 
-	v, err := c.Call(ctx, "getLinkPeers", vals("VCU0000001:1"))
+	v, err := c.Call(ctx, "getLinkPeers", vals("VCU0000001:1")...)
 	if err != nil {
 		t.Fatalf("getLinkPeers: %v", err)
 	}
-	if _, err := xmlrpc.AsArray(v); err != nil {
+	if _, err := value.AsArray(v); err != nil {
 		t.Fatalf("getLinkPeers: expected array, got %v: %v", v, err)
 	}
 }
@@ -341,11 +343,11 @@ func TestCapability_getLinks(t *testing.T) {
 	ctx, cancel := ctx5s(t)
 	defer cancel()
 
-	v, err := c.Call(ctx, "getLinks", vals("VCU0000001:1", 0))
+	v, err := c.Call(ctx, "getLinks", vals("VCU0000001:1", 0)...)
 	if err != nil {
 		t.Fatalf("getLinks: %v", err)
 	}
-	if _, err := xmlrpc.AsArray(v); err != nil {
+	if _, err := value.AsArray(v); err != nil {
 		t.Fatalf("getLinks: expected array, got %v: %v", v, err)
 	}
 }
@@ -358,7 +360,7 @@ func TestCapability_reportValueUsage(t *testing.T) {
 	ctx, cancel := ctx5s(t)
 	defer cancel()
 
-	_, err := c.Call(ctx, "reportValueUsage", vals("VCU0000001:1", "STATE", 1))
+	_, err := c.Call(ctx, "reportValueUsage", vals("VCU0000001:1", "STATE", 1)...)
 	if err != nil {
 		t.Fatalf("reportValueUsage: %v", err)
 	}
@@ -372,7 +374,7 @@ func TestCapability_getInstallMode(t *testing.T) {
 	ctx, cancel := ctx5s(t)
 	defer cancel()
 
-	v, err := c.Call(ctx, "getInstallMode", nil)
+	v, err := c.Call(ctx, "getInstallMode")
 	if err != nil {
 		t.Fatalf("getInstallMode: %v", err)
 	}
@@ -389,7 +391,7 @@ func TestCapability_setInstallMode(t *testing.T) {
 	ctx, cancel := ctx5s(t)
 	defer cancel()
 
-	_, err := c.Call(ctx, "setInstallMode", vals(true, 60, 1, ""))
+	_, err := c.Call(ctx, "setInstallMode", vals(true, 60, 1, "")...)
 	if err != nil {
 		t.Fatalf("setInstallMode: %v", err)
 	}
@@ -403,11 +405,11 @@ func TestCapability_clientServerInitialized(t *testing.T) {
 	ctx, cancel := ctx5s(t)
 	defer cancel()
 
-	v, err := c.Call(ctx, "clientServerInitialized", vals("nonexistent-id"))
+	v, err := c.Call(ctx, "clientServerInitialized", vals("nonexistent-id")...)
 	if err != nil {
 		t.Fatalf("clientServerInitialized: %v", err)
 	}
-	b, err := xmlrpc.AsBool(v)
+	b, err := value.AsBool(v)
 	if err != nil {
 		t.Fatalf("clientServerInitialized: not a bool: %v", err)
 	}
@@ -430,7 +432,7 @@ func TestCapability_getMetadata(t *testing.T) {
 		t.Skip("no root device available")
 	}
 
-	_, err := c.Call(ctx, "getMetadata", vals(addr, "NAME"))
+	_, err := c.Call(ctx, "getMetadata", vals(addr, "NAME")...)
 	if err != nil {
 		t.Fatalf("getMetadata(%q, NAME): %v", addr, err)
 	}
@@ -444,11 +446,11 @@ func TestCapability_systemListMethods(t *testing.T) {
 	ctx, cancel := ctx5s(t)
 	defer cancel()
 
-	v, err := c.Call(ctx, "system.listMethods", nil)
+	v, err := c.Call(ctx, "system.listMethods")
 	if err != nil {
 		t.Fatalf("system.listMethods: %v", err)
 	}
-	names, err := xmlrpc.AsStrings(v)
+	names, err := value.AsStrings(v)
 	if err != nil {
 		t.Fatalf("system.listMethods: not string array: %v", err)
 	}
@@ -490,18 +492,18 @@ func TestCapability_deleteDevice(t *testing.T) {
 	}
 
 	// Call deleteDevice(address, 0) — shape used by openccu-loom's CcuBackend.
-	if _, err := c.Call(ctx, "deleteDevice", vals(addr, 0)); err != nil {
+	if _, err := c.Call(ctx, "deleteDevice", vals(addr, 0)...); err != nil {
 		t.Fatalf("deleteDevice(%q, 0): unexpected fault: %v", addr, err)
 	}
 
 	// The device must no longer appear in listDevices.
-	v, err := c.Call(ctx, "listDevices", nil)
+	v, err := c.Call(ctx, "listDevices")
 	if err != nil {
 		t.Fatalf("listDevices after deleteDevice: %v", err)
 	}
-	arr, _ := xmlrpc.AsArray(v)
+	arr, _ := value.AsArray(v)
 	for _, entry := range arr {
-		st, stErr := xmlrpc.AsStruct(entry)
+		st, stErr := value.AsStruct(entry)
 		if stErr != nil {
 			continue
 		}
@@ -509,14 +511,14 @@ func TestCapability_deleteDevice(t *testing.T) {
 		if !ok {
 			continue
 		}
-		s, sErr := xmlrpc.AsString(addrVal)
+		s, sErr := value.AsString(addrVal)
 		if sErr == nil && s == addr {
 			t.Fatalf("device %q still present in listDevices after deleteDevice", addr)
 		}
 	}
 
 	// Unknown address must also succeed (idempotent).
-	if _, err := c.Call(ctx, "deleteDevice", vals("NO_SUCH_DEVICE_XYZ", 0)); err != nil {
+	if _, err := c.Call(ctx, "deleteDevice", vals("NO_SUCH_DEVICE_XYZ", 0)...); err != nil {
 		t.Fatalf("deleteDevice unknown address returned fault: %v", err)
 	}
 }
@@ -530,11 +532,11 @@ func TestCapability_listBidcosInterfaces(t *testing.T) {
 	ctx, cancel := ctx5s(t)
 	defer cancel()
 
-	v, err := c.Call(ctx, "listBidcosInterfaces", nil)
+	v, err := c.Call(ctx, "listBidcosInterfaces")
 	if err != nil {
 		t.Fatalf("listBidcosInterfaces: %v", err)
 	}
-	if _, err := xmlrpc.AsArray(v); err != nil {
+	if _, err := value.AsArray(v); err != nil {
 		t.Fatalf("listBidcosInterfaces: expected array, got %T / %v: %v", v, v, err)
 	}
 }
@@ -557,11 +559,11 @@ type readdedDeviceArgs struct {
 	addresses   []string
 }
 
-func (h *recordingHandlers) Event(_ context.Context, _, _, _ string, _ xmlrpc.Value) error {
+func (h *recordingHandlers) Event(_ context.Context, _, _, _ string, _ value.Value) error {
 	return nil
 }
 
-func (h *recordingHandlers) NewDevices(_ context.Context, _ string, _ xmlrpc.ArrayValue) error {
+func (h *recordingHandlers) NewDevices(_ context.Context, _ string, _ []value.Value) error {
 	return nil
 }
 
@@ -587,12 +589,11 @@ func (h *recordingHandlers) ReaddedDevice(_ context.Context, interfaceID string,
 	return nil
 }
 
-func (h *recordingHandlers) ListDevices(_ context.Context, _ string) (xmlrpc.ArrayValue, error) {
+func (h *recordingHandlers) ListDevices(_ context.Context, _ string) ([]value.Value, error) {
 	return nil, nil
 }
 
-func (h *recordingHandlers) Error(_ context.Context, _ string, _ int, _ string) error {
-	return nil
+func (h *recordingHandlers) Error(_ context.Context, _ string, _ int, _ string) {
 }
 
 // startCallbackServer starts an XML-RPC callback server, registers fake under
@@ -678,13 +679,13 @@ func TestCapability_readdedDevice(t *testing.T) {
 // channel criterion (channelOnly=true → addr contains ":", false → no ":").
 func firstDeviceAddr(ctx context.Context, t *testing.T, c *xmlrpc.Client, channelOnly bool) string {
 	t.Helper()
-	v, err := c.Call(ctx, "listDevices", nil)
+	v, err := c.Call(ctx, "listDevices")
 	if err != nil {
 		return ""
 	}
-	arr, _ := xmlrpc.AsArray(v)
+	arr, _ := value.AsArray(v)
 	for _, entry := range arr {
-		st, err := xmlrpc.AsStruct(entry)
+		st, err := value.AsStruct(entry)
 		if err != nil {
 			continue
 		}
@@ -692,7 +693,7 @@ func firstDeviceAddr(ctx context.Context, t *testing.T, c *xmlrpc.Client, channe
 		if !ok {
 			continue
 		}
-		addr, err := xmlrpc.AsString(addrVal)
+		addr, err := value.AsString(addrVal)
 		if err != nil || addr == "" {
 			continue
 		}
@@ -708,11 +709,11 @@ func firstDeviceAddr(ctx context.Context, t *testing.T, c *xmlrpc.Client, channe
 // of the given channel address, or "" if unavailable.
 func firstParamKey(ctx context.Context, t *testing.T, c *xmlrpc.Client, addr string) string {
 	t.Helper()
-	v, err := c.Call(ctx, "getParamsetDescription", vals(addr, "VALUES"))
+	v, err := c.Call(ctx, "getParamsetDescription", vals(addr, "VALUES")...)
 	if err != nil {
 		return ""
 	}
-	s, err := xmlrpc.AsStruct(v)
+	s, err := value.AsStruct(v)
 	if err != nil {
 		return ""
 	}
@@ -876,9 +877,8 @@ func TestOpenCCUCapability_interfaceListDevices(t *testing.T) {
 // without a *testing.T dependency at construction time. It uses "Admin"/"" as
 // credentials, matching the OpenCCU fixture defaults.
 func newJSONRPCClientDirect(endpoint string) (*jsonrpc.Client, error) {
-	return jsonrpc.New(jsonrpc.Config{
-		Endpoint: endpoint,
-		Username: "Admin",
-		Password: "",
-	})
+	return jsonrpc.NewClient(
+		endpoint,
+		jsonrpc.WithCredentials("Admin", ""),
+	)
 }

@@ -8,7 +8,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/client/transport/xmlrpc"
+	"sukramj.dev/go-hmrpc/value"
+
+	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // TestCallbackListMethodsAdvertisesReplaceDevice drives system.listMethods
@@ -27,19 +29,19 @@ func TestCallbackListMethodsAdvertisesReplaceDevice(t *testing.T) {
 
 	h := &recordingHandlers{}
 	_, url := newTestXMLRPCServer(t, "main", h)
-	client, _ := xmlrpc.NewClient(xmlrpc.Config{URL: url})
+	client, _ := xmlrpc.NewClient(url)
 
-	res, err := client.Call(context.Background(), "system.listMethods", nil)
+	res, err := client.Call(context.Background(), "system.listMethods")
 	if err != nil {
 		t.Fatalf("system.listMethods: %v", err)
 	}
-	arr, err := xmlrpc.AsArray(res)
+	arr, err := value.AsArray(res)
 	if err != nil {
 		t.Fatalf("system.listMethods did not answer an array (%T): %v", res, err)
 	}
 	names := make([]string, 0, len(arr))
 	for _, v := range arr {
-		s, err := xmlrpc.AsString(v)
+		s, err := value.AsString(v)
 		if err != nil {
 			continue
 		}
