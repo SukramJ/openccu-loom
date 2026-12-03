@@ -24,7 +24,7 @@ var wiringFuncsWithoutSeam = map[string]string{
 	"wireAddonUpdate":               "constructs a value and returns it; the caller decides where it goes, so there is no handover here to declare",
 	"wireAlarmService":              "constructs a value and returns it; the caller decides where it goes, so there is no handover here to declare",
 	"wireAuditPersistenceWithDB":    "constructs a value and returns it; the caller decides where it goes, so there is no handover here to declare",
-	"wireBINRPCCallback":            "constructs a value and returns it; the caller decides where it goes, so there is no handover here to declare",
+	"wireCallbackReceiver":          "constructs a value and returns it; the caller decides where it goes, so there is no handover here to declare",
 	"wireCentralNorthbound":         "runs once per central, from the boot walk and the live-adopt path alike; the manifest records daemon-level seams, and a name declared per central would collide",
 	"wireConfigAssemblerFn":         "installs the attach for the seam its caller declares; a second declaration would collide on the name",
 	"wireConfigStoreCrypto":         "serves the daemon binary's own `config export/import` subcommand (main.go -> runConfigCLI), which builds no central registry and therefore has no manifest; nothing in cmd/hmcli references it",
@@ -48,7 +48,6 @@ var wiringFuncsWithoutSeam = map[string]string{
 	"wireValuesCacheStore":          "constructs a value and returns it; the caller decides where it goes, so there is no handover here to declare",
 	"wireVisibilityUnIgnoreStore":   "constructs a value and returns it; the caller decides where it goes, so there is no handover here to declare",
 	"wireWSCommands":                "hands over logging context (logger, central name), not a collaborator whose absence stops a feature",
-	"wireXMLRPCCallback":            "constructs a value and returns it; the caller decides where it goes, so there is no handover here to declare",
 }
 
 // TestEveryWiringFunctionDeclaresOrExplainsItself is the guard that makes

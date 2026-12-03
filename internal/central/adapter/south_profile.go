@@ -153,12 +153,12 @@ const (
 
 // EventIngress constructs a central's [CallbackHandlers] and starts feeding
 // them. callbackURL is what the per-interface announcers advertise ("" means
-// read-through mode: nothing pushes). binRPCAddr is the BIN-RPC callback
-// address (CUxD). handlers is nil when nothing can deliver events. detach is
+// read-through mode: nothing pushes). binRPCCallbackURL is the BIN-RPC callback
+// URL (CUxD). handlers is nil when nothing can deliver events. detach is
 // a permanent closer, nil when nothing was attached.
 type EventIngress interface {
 	Attach(cc *config.CentralConfig, unit *central.Unit, deps WireDeps, logger *slog.Logger) (
-		handlers *CallbackHandlers, callbackURL, binRPCAddr string, detach func())
+		handlers *CallbackHandlers, callbackURL, binRPCCallbackURL string, detach func())
 }
 
 // ReadinessProbe performs ONE readiness check. reason names why the system is

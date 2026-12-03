@@ -10,7 +10,6 @@ package main
 //   - visibility_wiring.go: blocked DataDir (lines 34-39), closed-DB seed/patterns/loadUnIgnore errors
 //   - matter_status_adapter.go: window non-nil with open status (lines 49-52)
 //   - matter_ephemeral_provider.go: nil bridge/opMgr GenerateAndInstall error (lines 87-89)
-//   - daemon.go: startCallbackServer port-range parse error (lines 1254-1256)
 //   - daemon.go: loadTranslations file-load error (lines 1318-1329)
 //   - daemon.go: loadPersistentCaseIdentity empty-fabrics (line 2234-2235), GetIdentity error (2242-2247)
 //   - daemon.go: buildCaseAdapter error propagation from loadPersistentCaseIdentity (2165-2167)
@@ -300,23 +299,6 @@ func TestMatterStatusReaderAdapter_WindowOpen_ReportsRequestedDuration(t *testin
 }
 
 // ── matter_ephemeral_provider.go: nil bridge/opMgr (lines 87-89) ─────────────
-
-// TestStartCallbackServer_InvalidPortRange_ReturnsError exercises the
-// `if err != nil { return nil, "", fmt.Errorf("callback: %w", err) }` path
-// at lines 1254-1256 of daemon.go when the PortRange string is malformed.
-func TestStartCallbackServer_InvalidPortRange_ReturnsError(t *testing.T) {
-	t.Parallel()
-	cfg := config.Default()
-	cfg.Callback.Port = 0                // forces PortRange path
-	cfg.Callback.PortRange = "notarange" // malformed → ParsePortRange fails
-	logger := slog.New(slog.DiscardHandler)
-
-	ctx := context.Background()
-	_, _, err := startCallbackServer(ctx, cfg, nil, nil, logger)
-	if err == nil {
-		t.Fatal("expected error from invalid port range, got nil")
-	}
-}
 
 // ── daemon.go: loadTranslations file-load error (lines 1318-1322) ────────────
 

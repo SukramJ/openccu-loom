@@ -38,17 +38,16 @@ package integration
 
 import (
 	"context"
-	"net"
 	"os"
 	"sync"
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/receiver"
+
 	"sukramj.dev/go-hmrpc/value"
 
 	"sukramj.dev/go-hmrpc/binrpc"
-
-	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 )
 
 // liveCuxdPushEnv returns the CUxD address and the reachable callback host,
@@ -113,21 +112,24 @@ func (h *capturingHandlers) snapshot() [][]string {
 func TestCuxdLivePushReachesCallbackServer(t *testing.T) {
 	cuxdAddr, callbackHost := liveCuxdPushEnv(t)
 
-	srv, err := rpcserver.NewBINRPCServer(rpcserver.BINRPCConfig{Addr: "0.0.0.0:0"})
+	recv, err := receiver.New(receiver.Config{BINRPC: &receiver.Listen{Host: "0.0.0.0"}})
 	if err != nil {
-		t.Fatalf("NewBINRPCServer: %v", err)
+		t.Fatalf("receiver.New: %v", err)
 	}
 	handlers := &capturingHandlers{}
 	interfaceID := "loom-livetest-CUxD"
-	srv.Register(interfaceID, handlers)
+	if err := recv.RegisterBINRPC(interfaceID, handlers); err != nil {
+		t.Fatalf("RegisterBINRPC: %v", err)
+	}
+	if err := recv.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	t.Cleanup(func() { _ = recv.Close() })
 
-	ctx, cancel := context.WithCancel(context.Background())
-	served := make(chan error, 1)
-	go func() { served <- srv.Serve(ctx) }()
-	t.Cleanup(func() { cancel(); <-served; _ = srv.Close() })
-
-	port := srv.Addr().(*net.TCPAddr).Port
-	callbackURL := "xmlrpc_bin://" + net.JoinHostPort(callbackHost, itoa(port))
+	callbackURL, err := recv.BINRPCURL(callbackHost)
+	if err != nil {
+		t.Fatalf("BINRPCURL: %v", err)
+	}
 
 	client, err := binrpc.NewClient(cuxdAddr, binrpc.WithInterface(interfaceID))
 	if err != nil {
@@ -171,19 +173,4 @@ func TestCuxdLivePushReachesCallbackServer(t *testing.T) {
 	}
 	t.Fatalf("no PONG reached the callback server within 20s; delivered events: %v",
 		handlers.snapshot())
-}
-
-// itoa avoids pulling strconv in for one call site.
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var buf [8]byte
-	i := len(buf)
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(buf[i:])
 }

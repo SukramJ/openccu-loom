@@ -9,21 +9,20 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"strconv"
 	"strings"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/receiver"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
-	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 	"github.com/SukramJ/openccu-loom/internal/config"
 )
 
 // TestCCUProfileAttachRegistersCallbackRoute pins that the composition entry
 // point attaches a CCU central's inbound events through its south profile:
-// the per-central route on the shared XML-RPC callback server answers as soon
+// the per-central route on the shared callback receiver answers as soon
 // as the central is wired (before the CCU is even ready — the route is
 // permanent and precedes every announcement), and it is gone after the
 // manager tears the central down.
@@ -32,24 +31,16 @@ import (
 // unregistered: the CCU's first callback after `init` 404s and no push event
 // ever arrives, while everything else looks healthy.
 func TestCCUProfileAttachRegistersCallbackRoute(t *testing.T) {
-	srv, err := rpcserver.NewXMLRPCServer(rpcserver.XMLRPCConfig{Addr: "127.0.0.1:0"})
+	recv, err := receiver.New(receiver.Config{XMLRPC: &receiver.Listen{Host: "127.0.0.1"}})
 	if err != nil {
-		t.Fatalf("NewXMLRPCServer: %v", err)
+		t.Fatalf("receiver.New: %v", err)
 	}
-	ts := httptest.NewServer(srv)
-	t.Cleanup(ts.Close)
-	u, err := url.Parse(ts.URL)
-	if err != nil {
-		t.Fatalf("parse test server URL: %v", err)
+	if err := recv.Start(t.Context()); err != nil {
+		t.Fatalf("receiver.Start: %v", err)
 	}
-	host, portStr, err := net.SplitHostPort(u.Host)
-	if err != nil {
-		t.Fatalf("split host: %v", err)
-	}
-	port, err := strconv.Atoi(portStr)
-	if err != nil {
-		t.Fatalf("parse port: %v", err)
-	}
+	t.Cleanup(func() { _ = recv.Close() })
+	host := "127.0.0.1"
+	portStr := strconv.Itoa(int(recv.XMLRPCAddr().Port()))
 
 	const name = "route-pin"
 	cfg := &config.Config{Centrals: []config.CentralConfig{{
@@ -71,9 +62,8 @@ func TestCCUProfileAttachRegistersCallbackRoute(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	mgr, err := adapter.WireCentrals(ctx, cfg, reg, adapter.WireDeps{
-		CallbackServer:  srv,
-		CallbackPort:    port,
-		CallbackHostFor: func(*config.CentralConfig) string { return host },
+		CallbackReceiver: recv,
+		CallbackHostFor:  func(*config.CentralConfig) string { return host },
 	}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("WireCentrals: %v", err)

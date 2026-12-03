@@ -25,6 +25,9 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/callback"
+	"sukramj.dev/go-hmrpc/receiver"
+
 	"sukramj.dev/go-hmrpc/value"
 
 	"sukramj.dev/godevccu/pkg/godevccu"
@@ -32,7 +35,6 @@ import (
 	"sukramj.dev/go-hmrpc/binrpc"
 
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
-	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 )
 
 // mockCUxD is a simulator instance with the BIN-RPC transport enabled,
@@ -126,20 +128,22 @@ func (r *pushRecorder) waitForEvent(t *testing.T, parameter string) deliveredEve
 	}
 }
 
-// startBINRPCCallbackServer runs the production BIN-RPC callback server with
+// startBINRPCCallbackServer runs the production callback receiver with
 // handlers registered under interfaceID and returns its address.
-func startBINRPCCallbackServer(t *testing.T, interfaceID string, h rpcserver.Handlers) string {
+func startBINRPCCallbackServer(t *testing.T, interfaceID string, h callback.Handler) string {
 	t.Helper()
-	srv, err := rpcserver.NewBINRPCServer(rpcserver.BINRPCConfig{Addr: "127.0.0.1:0"})
+	recv, err := receiver.New(receiver.Config{BINRPC: &receiver.Listen{Host: "127.0.0.1"}})
 	if err != nil {
-		t.Fatalf("NewBINRPCServer: %v", err)
+		t.Fatalf("receiver.New: %v", err)
 	}
-	srv.Register(interfaceID, h)
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- srv.Serve(ctx) }()
-	t.Cleanup(func() { cancel(); <-done; _ = srv.Close() })
-	return srv.Addr().String()
+	if err := recv.RegisterBINRPC(interfaceID, h); err != nil {
+		t.Fatalf("RegisterBINRPC: %v", err)
+	}
+	if err := recv.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	t.Cleanup(func() { _ = recv.Close() })
+	return recv.BINRPCAddr().String()
 }
 
 // TestCuxdMulticallPushReachesCallbackHandlers is the hermetic twin of

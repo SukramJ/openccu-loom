@@ -261,7 +261,7 @@ func TestCallbackAllowlistRestrictDisabledReturnsNil(t *testing.T) {
 
 	got := newCallbackAllowlist(context.Background(), cfg, nil, logger)
 	if got != nil {
-		t.Errorf("expected nil allowlist when RestrictSourceIPs=false, got %v", got)
+		t.Error("expected nil allowlist when RestrictSourceIPs=false")
 	}
 }
 

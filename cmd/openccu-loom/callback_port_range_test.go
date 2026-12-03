@@ -4,20 +4,12 @@
 package main
 
 import (
-	"context"
 	"fmt"
-	"log/slog"
 	"net"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/config"
 )
-
-// quietLogger keeps the callback server's bring-up chatter out of the
-// test output.
-func quietLogger() *slog.Logger {
-	return slog.New(slog.DiscardHandler)
-}
 
 // TestStartCallbackServerBindsInsideTheConfiguredPortRange is the guard
 // for a setting that was accepted, badged restart-required in the schema,
@@ -38,13 +30,11 @@ func TestStartCallbackServerBindsInsideTheConfiguredPortRange(t *testing.T) {
 	cfg.Callback.Port = 8120
 	cfg.Callback.PortRange = fmt.Sprintf("%d-%d", lo, hi)
 
-	// The listener is released when Serve observes the cancelled context,
-	// so the test's own context is the teardown.
-	ctx, cancel := context.WithCancel(t.Context())
-	t.Cleanup(cancel)
-	_, port, err := startCallbackServer(ctx, cfg, nil, nil, quietLogger())
+	cfg.Callback.BinPort = 0
+	cb := bindTestCallbackReceiver(t, cfg)
+	port, err := cb.xmlrpcPort(), cb.xmlrpcErr
 	if err != nil {
-		t.Fatalf("startCallbackServer: %v", err)
+		t.Fatalf("wireCallbackReceiver: %v", err)
 	}
 
 	if port < lo || port > hi {
@@ -66,13 +56,11 @@ func TestStartCallbackServerUsesTheFixedPortWhenNoRangeIsConfigured(t *testing.T
 	cfg.Callback.Port = lo
 	cfg.Callback.PortRange = ""
 
-	// The listener is released when Serve observes the cancelled context,
-	// so the test's own context is the teardown.
-	ctx, cancel := context.WithCancel(t.Context())
-	t.Cleanup(cancel)
-	_, port, err := startCallbackServer(ctx, cfg, nil, nil, quietLogger())
+	cfg.Callback.BinPort = 0
+	cb := bindTestCallbackReceiver(t, cfg)
+	port, err := cb.xmlrpcPort(), cb.xmlrpcErr
 	if err != nil {
-		t.Fatalf("startCallbackServer: %v", err)
+		t.Fatalf("wireCallbackReceiver: %v", err)
 	}
 
 	if port != lo {
@@ -88,9 +76,8 @@ func TestStartCallbackServerRejectsAMalformedPortRange(t *testing.T) {
 	cfg.Callback.Host = "127.0.0.1"
 	cfg.Callback.PortRange = "not-a-range"
 
-	ctx, cancel := context.WithCancel(t.Context())
-	t.Cleanup(cancel)
-	if _, _, err := startCallbackServer(ctx, cfg, nil, nil, quietLogger()); err == nil {
+	cfg.Callback.BinPort = 0
+	if err := bindTestCallbackReceiver(t, cfg).xmlrpcErr; err == nil {
 		t.Fatal("a malformed port_range must fail the callback bring-up")
 	}
 }

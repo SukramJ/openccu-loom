@@ -11,11 +11,12 @@ import (
 	"sync"
 	"time"
 
+	"sukramj.dev/go-hmrpc/receiver"
+
 	"github.com/SukramJ/openccu-loom/internal/ccudata"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/central/events"
-	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 	"github.com/SukramJ/openccu-loom/internal/channelflags"
 	clientpkg "github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/config"
@@ -39,11 +40,9 @@ type southboundWiringDeps struct {
 	logger              *slog.Logger
 	valueWriter         *clientpkg.ValueWriter
 	translations        *ccudata.Translations
-	callbackSrv         *rpcserver.XMLRPCServer
-	callbackPort        int
+	callbackReceiver    *receiver.Receiver
+	callbackObserver    func(centralName string) receiver.Observer
 	callbackHost        func(*config.CentralConfig) string
-	binRPCSrv           *rpcserver.BINRPCServer
-	binRPCPort          int
 	catalogs            *i18n.Catalogs
 	visReg              *visibility.Registry
 	masterValuesStore   *sqlite.MasterValuesStore
@@ -277,21 +276,19 @@ func wireSouthbound(ctx context.Context, d southboundWiringDeps, availClosers *[
 	// co-booting CCU is waited on indefinitely (the bring-up is bounded by the
 	// daemon-lifetime ctx + the teardown closer, not a fixed window).
 	bringUpMgr, wireErr := adapter.WireCentrals(ctx, cfg, reg, adapter.WireDeps{
-		Writer:               d.valueWriter,
-		Translations:         d.translations,
-		Catalogs:             d.catalogs,
-		CallbackServer:       d.callbackSrv,
-		CallbackPort:         d.callbackPort,
-		CallbackHostFor:      d.callbackHost,
-		BINRPCCallbackServer: d.binRPCSrv,
-		BINRPCCallbackPort:   d.binRPCPort,
-		Backup:               backupAdapter,
-		Visibility:           d.visReg,
-		MasterValues:         d.masterValuesStore,
-		ChannelFlags:         d.channelFlagsOverlay,
-		ValuesCache:          d.valuesCacheStore,
-		Descriptors:          d.descriptorStores,
-		PendingDevices:       d.pendingDeviceStores,
+		Writer:              d.valueWriter,
+		Translations:        d.translations,
+		Catalogs:            d.catalogs,
+		CallbackReceiver:    d.callbackReceiver,
+		CallbackObserverFor: d.callbackObserver,
+		CallbackHostFor:     d.callbackHost,
+		Backup:              backupAdapter,
+		Visibility:          d.visReg,
+		MasterValues:        d.masterValuesStore,
+		ChannelFlags:        d.channelFlagsOverlay,
+		ValuesCache:         d.valuesCacheStore,
+		Descriptors:         d.descriptorStores,
+		PendingDevices:      d.pendingDeviceStores,
 		ValuesCacheCentralFilter: func(centralName string) bool {
 			return cfg.Persistence.ValuesCache.ValuesCacheEnabled(centralName)
 		},

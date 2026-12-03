@@ -148,12 +148,33 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - Homegear's keep-alive `clientServerInitialized` is not in the
     catalogue and now shares the write queue; it is no longer repeated
     after a lost reply.
+- **The callback listeners are go-hmrpc's receiver** (ADR 0094 step 2,
+  second slice). One receiver holds the XML-RPC listener (port 8120,
+  routed by `/RPC2/<central>`) and the BIN-RPC listener for CUxD (port
+  8129, routed by interface id); the daemon's own listener package is
+  gone. Ports, the port range, the connection cap, the source-IP allowlist
+  and `GET /health` on the callback port are unchanged, and a port that is
+  taken still costs only its own listener. What an operator can notice:
+  - The `rpc_server` diagnostics of a central count a callback as an error
+    when the daemon answered it with a fault. Before, an XML-RPC callback
+    counted only when the HTTP request itself failed.
+  - The BIN-RPC listener answers a callback method it does not know with
+    fault `-32601` instead of `-1`, a `system.multicall` entry without a
+    result with `true` instead of an empty value, and also answers
+    `system.methodHelp` and `system.methodSignature`.
+  - Log levels for the listeners are set under `go-hmrpc.receiver`; the
+    former `openccu-loom.central.rpcserver` path no longer matches
+    anything.
 - **The fuzz smoke check covers the daemon's own parsers**: the
   groups.gson decoder, the combined-parameter parser and the conversion
   of a callback value. The transport codecs are fuzzed in go-hmrpc.
 
 ### Fixed
 
+- **A CCU reached over IPv6 is announced a usable callback URL.** The
+  daemon wrote the IPv6 address into the URL without brackets
+  (`http://fd00::5:8120/RPC2/ccu`), which no CCU can call back on; the
+  address is bracketed now, for XML-RPC and BIN-RPC alike.
 - **System variables and programs linked to a device appear on that
   device's card with `discovery_bundles: true`**, as they do without it,
   instead of on the CCU's card. The move is a one-time

@@ -430,8 +430,8 @@ type CCUDataConfig struct {
 // LoggingConfig controls structured logging.
 //
 // Overrides maps a dot-separated logger subsystem path
-// (e.g. `openccu-loom.central.rpcserver`, or `go-hmrpc.jsonrpc` for the
-// Homematic transports) to one of
+// (e.g. `openccu-loom.central.adapter`, or `go-hmrpc.receiver` for the
+// callback listeners) to one of
 // debug|info|warn|error. Static config-time overrides are useful for
 // reproducing a known-noisy subsystem at boot; the diagnostics REST
 // endpoint installs additional runtime overrides on top, with a TTL,

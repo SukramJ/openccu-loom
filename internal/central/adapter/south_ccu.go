@@ -60,10 +60,10 @@ type ccuEventIngress struct{}
 
 // Attach implements [EventIngress].
 func (ccuEventIngress) Attach(cc *config.CentralConfig, unit *central.Unit, deps WireDeps, logger *slog.Logger) (
-	handlers *CallbackHandlers, callbackURL, binRPCAddr string, detach func(),
+	handlers *CallbackHandlers, callbackURL, binRPCCallbackURL string, detach func(),
 ) {
-	callbackURL, binRPCAddr, handlers, detach = registerCentralCallbacks(deps, cc, unit, logger)
-	return handlers, callbackURL, binRPCAddr, detach
+	callbackURL, binRPCCallbackURL, handlers, detach = registerCentralCallbacks(deps, cc, unit, logger)
+	return handlers, callbackURL, binRPCCallbackURL, detach
 }
 
 // ccuLivenessProbe polls the boot marker CGI and classifies the answer with

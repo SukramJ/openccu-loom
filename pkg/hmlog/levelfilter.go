@@ -153,7 +153,7 @@ func subsystemPathForPC(pc uintptr) string {
 // `internal/` and `pkg/` layering prefixes dropped because they say
 // nothing about which subsystem a record came from.
 //
-//	internal/central/rpcserver → openccu-loom.central.rpcserver
+//	internal/central/adapter   → openccu-loom.central.adapter
 //	pkg/hmlog                  → openccu-loom.hmlog
 //	cmd/openccu-loom           → openccu-loom.cmd.openccu-loom
 //	go-hmrpc's jsonrpc         → go-hmrpc.jsonrpc

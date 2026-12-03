@@ -40,9 +40,9 @@ type centralBringUp struct {
 	registeredOnce sync.Once
 	// profile is the central's south strategy, selected once when the
 	// handle is built; every bring-up generation reads readiness through it.
-	profile            SouthProfile
-	callbackURL        string
-	binRPCCallbackAddr string
+	profile           SouthProfile
+	callbackURL       string
+	binRPCCallbackURL string
 	// cbHandlers is the XML-RPC callback handler registered for this
 	// central (nil without a callback route). The gated bring-up installs
 	// the hot-plug ingestor on it once the pipeline and backends exist.
@@ -151,7 +151,7 @@ func (b *centralBringUp) start() {
 	SafeGo("central_bringup."+b.cc.Name, func() {
 		defer b.wg.Done()
 		ccCopy := b.cc
-		gatedCentralBringUp(ctx, b.cfg, &ccCopy, b.unit, b.deps, b.profile, b.callbackURL, b.binRPCCallbackAddr,
+		gatedCentralBringUp(ctx, b.cfg, &ccCopy, b.unit, b.deps, b.profile, b.callbackURL, b.binRPCCallbackURL,
 			b.cbHandlers, b.adoptBINRPCHandlers, b.addCloser, b.logger)
 	})
 }
@@ -498,18 +498,18 @@ func (m *BringUpManager) buildAndStart(cc *config.CentralConfig, unit *central.U
 		return &centralBringUp{cfg: m.cfg, cc: *cc, unit: unit, deps: m.deps, logger: m.logger, parentCtx: m.parentCtx}
 	}
 	unit.SetSystemServices(profile.SystemServices(unit, m.deps))
-	cbHandlers, callbackURL, binRPCCallbackAddr, deregister := profile.Events().Attach(cc, unit, m.deps, m.logger)
+	cbHandlers, callbackURL, binRPCCallbackURL, deregister := profile.Events().Attach(cc, unit, m.deps, m.logger)
 	b := &centralBringUp{
-		cfg:                m.cfg,
-		cc:                 *cc,
-		unit:               unit,
-		deps:               m.deps,
-		profile:            profile,
-		callbackURL:        callbackURL,
-		binRPCCallbackAddr: binRPCCallbackAddr,
-		cbHandlers:         cbHandlers,
-		logger:             m.logger,
-		parentCtx:          m.parentCtx,
+		cfg:               m.cfg,
+		cc:                *cc,
+		unit:              unit,
+		deps:              m.deps,
+		profile:           profile,
+		callbackURL:       callbackURL,
+		binRPCCallbackURL: binRPCCallbackURL,
+		cbHandlers:        cbHandlers,
+		logger:            m.logger,
+		parentCtx:         m.parentCtx,
 	}
 	b.addPermanentCloser(deregister)
 	//nolint:contextcheck // start runs the gated bring-up on the handle's teardown-bounded parent ctx, not a short-lived caller ctx

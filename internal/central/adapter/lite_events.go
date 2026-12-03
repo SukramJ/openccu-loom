@@ -59,7 +59,7 @@ type liteEventIngress struct {
 // Attach implements [EventIngress]: it builds the handlers and starts the
 // stream supervisor, which reconnects on its own until detach.
 func (in *liteEventIngress) Attach(cc *config.CentralConfig, unit *central.Unit, deps WireDeps, logger *slog.Logger) (
-	handlers *CallbackHandlers, callbackURL, binRPCAddr string, detach func(),
+	handlers *CallbackHandlers, callbackURL, binRPCCallbackURL string, detach func(),
 ) {
 	if logger == nil {
 		logger = slog.Default()

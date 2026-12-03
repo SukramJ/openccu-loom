@@ -500,39 +500,29 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	}
 	defer northBridges.StopAll(context.Background()) //nolint:contextcheck // shutdown teardown must not hang on the already-cancelled daemon ctx; a fresh background ctx lets each bridge drain cleanly
 
-	// --- XML-RPC callback server -------------------------------
-	// Extracted into wireXMLRPCCallback (daemon_boot.go). The returned
-	// teardown cancels the callback context (folds the original
-	// `defer cancelCallback()`).
+	// --- callback receiver ------------------------------------
+	// One receiver holds both callback listeners: XML-RPC (routed by
+	// `/RPC2/<central_name>`) and BIN-RPC for CUxD (routed by interface id).
+	// The teardown stops them and waits for callbacks in flight.
 	//
 	// One allowlist instance serves both listeners; it re-resolves the CCU
 	// set on its own so a central adopted at runtime is not refused until the
 	// next restart.
-	// Both listeners report every dispatched callback to the per-central
+	callbackAllow := newCallbackAllowlist(ctx, cfg, sqCentrals, logger)
+	cb, stopCallback := wireCallbackReceiver(ctx, cfg, callbackAllow, logger)
+	defer stopCallback()
+	// Every route reports its dispatched callbacks to the per-central
 	// metrics observers through this sink; it is what makes the `rpc_server`
 	// diagnostics section carry real numbers instead of permanent zeroes.
 	// It resolves centrals through the registry on each call, so a CCU
 	// adopted after the listeners are up is measured too.
-	callbackAllow := newCallbackAllowlist(ctx, cfg, sqCentrals, logger)
 	callbackObs := newCallbackMetrics(reg)
-	cb, cancelCallback := wireXMLRPCCallback(ctx, cfg, callbackAllow, callbackObs, logger)
-	defer cancelCallback()
-	callbackCtx := cb.ctx
-	callbackSrv := cb.srv
-	callbackPort := cb.port
-
-	// --- BIN-RPC callback server --------------------------------
-	// Extracted into wireBINRPCCallback (daemon_boot.go). Serves on
-	// callbackCtx so it shuts down with the XML-RPC callback server.
-	binCB := wireBINRPCCallback(callbackCtx, cfg, callbackAllow, callbackObs, logger) //nolint:contextcheck // callbackCtx is the cancellable callback context the BIN-RPC listener serves on; it is intentionally not re-derived from the daemon ctx
-	binRPCSrv := binCB.srv
-	binRPCPort := binCB.port
 
 	// Make a dead push path visible. Both listeners are non-fatal on a bind
 	// failure so the daemon stays reachable and reconfigurable, but until this
 	// the condition showed only as a boot WARN: /health stayed 200 and every
 	// central reached readiness.ready while no CCU event could arrive.
-	recordCallbackHealth(healthTracker, metricsReg, cb.bindErr, binCB.bindErr)
+	recordCallbackHealth(healthTracker, metricsReg, cb.xmlrpcErr, cb.binrpcErr)
 
 	// Resolve the host advertised to each CCU per-central: loopback for a
 	// co-located CCU, the LAN IP for an external one (or PublicHost when
@@ -565,11 +555,9 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 		valueWriter:             valueWriter,
 		translations:            translations,
 		catalogs:                catalogs,
-		callbackSrv:             callbackSrv,
-		callbackPort:            callbackPort,
+		callbackReceiver:        cb.recv,
+		callbackObserver:        callbackObs.ForCentral,
 		callbackHost:            callbackHost,
-		binRPCSrv:               binRPCSrv,
-		binRPCPort:              binRPCPort,
 		visReg:                  visReg,
 		masterValuesStore:       masterValuesStore,
 		valuesCacheStore:        valuesCacheStore,
@@ -661,7 +649,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// configured value, which differs when the XML-RPC listener picks a
 	// port from callback.port_range — so GET /api/v1/config reflects what
 	// the CCU was actually told to push to.
-	configAdapter.SetEffectiveCallbackPorts(callbackPort, binRPCPort)
+	configAdapter.SetEffectiveCallbackPorts(cb.xmlrpcPort(), cb.binrpcPort())
 	healthAdapter := adapter.NewHealthAdapter(reg, healthTracker)
 
 	// Auth stores — a minimal in-memory state fed from

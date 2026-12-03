@@ -6,9 +6,7 @@ package main
 import (
 	"context"
 	gosql "database/sql"
-	"fmt"
 	"log/slog"
-	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,7 +17,6 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/ccudata"
-	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/configstore"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/handlers"
@@ -402,98 +399,4 @@ func loadCCUArchive(cfg *config.Config, logger *slog.Logger) *ccuArchive {
 		easymode:     loadEasymode(cfg, logger),
 		profiles:     loadProfiles(logger),
 	}
-}
-
-// xmlrpcCallback bundles the XML-RPC callback listener and the cancellable
-// context the listener (and the BIN-RPC listener that follows) is served on.
-// The ctx field is consumed by the BIN-RPC phase, which serves its own
-// listener on the same cancellable context so both shut down together.
-type xmlrpcCallback struct {
-	ctx  context.Context
-	srv  *rpcserver.XMLRPCServer
-	port int
-	// bindErr is the listen failure, when there was one. Non-nil means the
-	// daemon has no XML-RPC push path at all.
-	bindErr error
-}
-
-// wireXMLRPCCallback stands up the shared XML-RPC callback server (routes by
-// `/RPC2/<central_name>`). A binding failure is logged but not fatal — the
-// daemon would otherwise silently lose every CCU value-change event, so the
-// caller continues with a nil server. The returned teardown cancels the
-// callback context (folded from the original `defer cancelCallback()`); the
-// caller defers it.
-func wireXMLRPCCallback(ctx context.Context, cfg *config.Config, allowlist rpcserver.PeerAllowlist, obs rpcserver.CallbackObserver, logger *slog.Logger) (cb *xmlrpcCallback, teardown func()) {
-	callbackCtx, cancelCallback := context.WithCancel(ctx)
-	cb = &xmlrpcCallback{ctx: callbackCtx}
-	srv, port, err := startCallbackServer(callbackCtx, cfg, allowlist, obs, logger)
-	if err != nil {
-		logger.Warn("callback.start.failed", slog.String("err", err.Error()))
-		// Kept on the struct, not only logged: the caller records it as a
-		// /health component, because a daemon with no callback listener
-		// reports ready and healthy while no CCU event can ever arrive.
-		cb.bindErr = err
-	}
-	cb.srv = srv
-	cb.port = port
-	if srv != nil {
-		logger.Info("callback.listen",
-			slog.String("addr", srv.Addr().String()),
-			slog.Int("port", port))
-	}
-	return cb, cancelCallback
-}
-
-// binrpcCallback bundles the shared BIN-RPC callback listener (CUxD) and
-// its effective port. The host advertised to CUxD is resolved per-central
-// by the caller (callbackHostFor), like the XML-RPC path. A nil server is
-// a valid degraded state — WireCentrals skips CUxD registration when
-// BINRPCCallbackServer is nil.
-type binrpcCallback struct {
-	srv  *rpcserver.BINRPCServer
-	port int
-	// bindErr is the listen failure, when there was one. Non-nil means CUxD
-	// events cannot arrive.
-	bindErr error
-}
-
-// wireBINRPCCallback stands up the shared BIN-RPC callback listener for CUxD
-// interfaces. Routing uses the interface_id carried inside every BIN-RPC
-// envelope. The listener serves on callbackCtx so it shuts down together with
-// the XML-RPC callback server. A binding failure is logged and degraded to a
-// nil server.
-func wireBINRPCCallback(callbackCtx context.Context, cfg *config.Config, allowlist rpcserver.PeerAllowlist, obs rpcserver.CallbackObserver, logger *slog.Logger) *binrpcCallback {
-	cb := &binrpcCallback{}
-	binHost := cfg.Callback.Host
-	if binHost == "" {
-		binHost = "0.0.0.0"
-	}
-	binAddr := fmt.Sprintf("%s:%d", binHost, cfg.Callback.BinPort)
-	binCfg := rpcserver.BINRPCConfig{
-		Addr:           binAddr,
-		Logger:         logger.With(slog.String("component", "callback.binrpc")),
-		MaxConnections: cfg.Callback.MaxConnections,
-		Metrics:        obs,
-		PeerAllowlist:  allowlist,
-	}
-	srv, binErr := rpcserver.NewBINRPCServer(binCfg) //nolint:contextcheck // NewBINRPCServer/bindAddr has no ctx parameter; bind is instantaneous
-	if binErr != nil {
-		logger.Warn("callback.binrpc.start.failed", slog.String("err", binErr.Error()))
-		cb.bindErr = binErr
-		return cb
-	}
-	cb.srv = srv
-	go func() {
-		if serveErr := srv.Serve(callbackCtx); serveErr != nil {
-			logger.Warn("callback.binrpc.serve", slog.String("err", serveErr.Error()))
-		}
-	}()
-	cb.port = cfg.Callback.BinPort
-	if tcpAddr, ok := srv.Addr().(*net.TCPAddr); ok {
-		cb.port = tcpAddr.Port
-	}
-	logger.Info("callback.binrpc.listen",
-		slog.String("addr", srv.Addr().String()),
-		slog.Int("port", cb.port))
-	return cb
 }
