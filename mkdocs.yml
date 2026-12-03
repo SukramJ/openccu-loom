@@ -199,6 +199,7 @@ nav:
           - ADR 0091 — The remote add-on pairs with an openccu-lite box: adr/0091-remote-addon-box-pairing.md
           - ADR 0092 — Matter secrets sealed at rest under the master key: adr/0092-matter-secrets-sealed-at-rest.md
           - ADR 0093 — The Homematic RPC transports move into go-hmrpc: adr/0093-homematic-rpc-shared-module.md
+          - ADR 0094 — The CCU connection is owned by go-hmrpc: adr/0094-ccu-connection-owned-by-go-hmrpc.md
   - Credits: attribution.md
 
 # Only the mkdocs machinery itself is excluded. Everything else under
