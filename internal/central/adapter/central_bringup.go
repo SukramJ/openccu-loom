@@ -40,29 +40,13 @@ type centralBringUp struct {
 	registeredOnce sync.Once
 	// profile is the central's south strategy, selected once when the
 	// handle is built; every bring-up generation reads readiness through it.
-	profile           SouthProfile
-	callbackURL       string
-	binRPCCallbackURL string
+	profile     SouthProfile
+	callbackURL string
 	// cbHandlers is the XML-RPC callback handler registered for this
 	// central (nil without a callback route). The gated bring-up installs
 	// the hot-plug ingestor on it once the pipeline and backends exist.
 	cbHandlers *CallbackHandlers
-	// binCbHandlers holds the BIN-RPC callback handlers this central's
-	// bring-up registered — one per CUxD interface, created deep inside
-	// [wireCUxDInterface] rather than by [registerCentralCallbacks].
-	//
-	// They carry the same per-instance operator state as cbHandlers, above
-	// all the delay-new-device-creation flag that
-	// [BringUpManager.ApplyDeferredCreationBehavior] flips at runtime. While
-	// only the XML-RPC instance was reachable, flipping the toggle left the
-	// CUxD instance on its boot-time value, and the branch in
-	// [CallbackHandlers.NewDevices] that decides park-versus-ingest answered
-	// differently depending on which transport announced the device.
-	//
-	// Reset per bring-up generation: a re-init builds new handlers, and a
-	// stale one would keep receiving toggle writes it can no longer act on.
-	binCbHandlers []*CallbackHandlers
-	logger        *slog.Logger
+	logger     *slog.Logger
 
 	parentCtx context.Context //nolint:containedctx // teardown-bounded daemon-lifetime ctx; the handle re-derives a child per (re)start
 
@@ -133,9 +117,6 @@ func (b *centralBringUp) start() {
 	if b.closed.Load() {
 		return
 	}
-	b.mu.Lock()
-	b.binCbHandlers = nil
-	b.mu.Unlock()
 	if b.profile == nil {
 		// No profile: the system type is not supported by this build, which
 		// buildAndStart already reported. There is no generation to start.
@@ -151,35 +132,25 @@ func (b *centralBringUp) start() {
 	SafeGo("central_bringup."+b.cc.Name, func() {
 		defer b.wg.Done()
 		ccCopy := b.cc
-		gatedCentralBringUp(ctx, b.cfg, &ccCopy, b.unit, b.deps, b.profile, b.callbackURL, b.binRPCCallbackURL,
-			b.cbHandlers, b.adoptBINRPCHandlers, b.addCloser, b.logger)
+		if _, ok := b.profile.(*ccuProfile); ok {
+			// A CCU central runs on a go-hmrpc ccu.Connection (ADR 0094),
+			// which owns readiness, registration and recovery.
+			runCCUConnection(ctx, b.cfg, &ccCopy, b.unit, b.deps, b.profile, b.cbHandlers, b.addCloser, b.logger)
+			return
+		}
+		gatedCentralBringUp(ctx, b.cfg, &ccCopy, b.unit, b.deps, b.profile, b.callbackURL,
+			b.cbHandlers, b.addCloser, b.logger)
 	})
 }
 
-// adoptBINRPCHandlers records a BIN-RPC callback handler this central's
-// bring-up registered, so runtime operator state reaches every live handler of
-// the central and not only the XML-RPC one. See the field comment on
-// [centralBringUp.binCbHandlers].
-func (b *centralBringUp) adoptBINRPCHandlers(h *CallbackHandlers) {
-	if h == nil {
-		return
-	}
-	b.mu.Lock()
-	b.binCbHandlers = append(b.binCbHandlers, h)
-	b.mu.Unlock()
-}
-
-// callbackHandlers returns every live callback handler of this central: the
-// XML-RPC one plus every BIN-RPC one the bring-up adopted.
+// callbackHandlers returns the central's callback handlers: the one
+// handler every interface delivers to, XML-RPC and BIN-RPC alike, or none
+// when nothing can deliver events.
 func (b *centralBringUp) callbackHandlers() []*CallbackHandlers {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	out := make([]*CallbackHandlers, 0, len(b.binCbHandlers)+1)
-	if b.cbHandlers != nil {
-		out = append(out, b.cbHandlers)
+	if b.cbHandlers == nil {
+		return nil
 	}
-	out = append(out, b.binCbHandlers...)
-	return out
+	return []*CallbackHandlers{b.cbHandlers}
 }
 
 // teardown cancels the current generation, waits for its goroutine to drain,
@@ -315,6 +286,13 @@ func (b *centralBringUp) clearModel() {
 		// inside the removal itself, in the order it already guarantees.
 		b.unit.RemoveDeviceForTeardown(d.Address)
 	}
+	// The baselines describe the model just cleared. Kept, they would turn
+	// the CCU's re-announcement of the fleet after the next init — it asks
+	// which devices the daemon knows, and the answer is none — into a
+	// parked pairing per device, withheld from the re-pull itself.
+	if b.unit.Devices != nil {
+		b.unit.Devices.ForgetInventoryBaselines()
+	}
 }
 
 // BringUpManager holds every central's restartable bring-up handle and is the
@@ -383,11 +361,6 @@ func (m *BringUpManager) ApplyDeferredCreationBehavior(ctx context.Context, cfg 
 			continue
 		}
 		want := cc.Behavior.DelayNewDeviceCreationEnabled()
-		// Every live handler of the central, not only the XML-RPC one: a
-		// CUxD interface registers its own instance on the BIN-RPC callback
-		// server, and the park-versus-ingest branch is per instance. Writing
-		// only one of them made the same operator decision answer differently
-		// depending on which transport announced the device.
 		handlers := h.callbackHandlers()
 		flipped := false
 		for _, cb := range handlers {
@@ -498,18 +471,17 @@ func (m *BringUpManager) buildAndStart(cc *config.CentralConfig, unit *central.U
 		return &centralBringUp{cfg: m.cfg, cc: *cc, unit: unit, deps: m.deps, logger: m.logger, parentCtx: m.parentCtx}
 	}
 	unit.SetSystemServices(profile.SystemServices(unit, m.deps))
-	cbHandlers, callbackURL, binRPCCallbackURL, deregister := profile.Events().Attach(cc, unit, m.deps, m.logger)
+	cbHandlers, callbackURL, deregister := profile.Events().Attach(cc, unit, m.deps, m.logger)
 	b := &centralBringUp{
-		cfg:               m.cfg,
-		cc:                *cc,
-		unit:              unit,
-		deps:              m.deps,
-		profile:           profile,
-		callbackURL:       callbackURL,
-		binRPCCallbackURL: binRPCCallbackURL,
-		cbHandlers:        cbHandlers,
-		logger:            m.logger,
-		parentCtx:         m.parentCtx,
+		cfg:         m.cfg,
+		cc:          *cc,
+		unit:        unit,
+		deps:        m.deps,
+		profile:     profile,
+		callbackURL: callbackURL,
+		cbHandlers:  cbHandlers,
+		logger:      m.logger,
+		parentCtx:   m.parentCtx,
 	}
 	b.addPermanentCloser(deregister)
 	//nolint:contextcheck // start runs the gated bring-up on the handle's teardown-bounded parent ctx, not a short-lived caller ctx

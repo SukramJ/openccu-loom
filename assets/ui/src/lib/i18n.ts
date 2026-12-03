@@ -1860,7 +1860,7 @@ const EN: Catalog = {
   "config.help.centrals.interfaces.remote_path": "URL path this interface's XML-RPC requests are sent to. Leave empty for the CCU default (/RPC2, or /groups for VirtualDevices); set an absolute path only when a reverse proxy re-routes the interface.",
   "config.help.centrals.interfaces.rpc_type": "Transport of this interface. It follows the interface name — CUxD speaks BIN-RPC, every other interface XML-RPC — so this only confirms that derivation; a contradicting value is rejected when the configuration is loaded.",
   "config.help.centrals.check_connection_interval":
-    "How often the daemon pings the CCU in the background; zero uses the compiled-in default of 30 s, negative disables the check entirely.",
+    "How often the daemon checks the connection in the background. A CCU is pinged at least every 15 s; a shorter value pings more often, and neither zero nor a negative value turns that keep-alive off. On an openccu-lite box it sets the check job instead: zero uses 30 s, negative disables it.",
   "config.help.centrals.behavior.delay_new_device_creation":
     "Hold a newly-paired device until you accept it under New devices (it is then built and can be named and configured) and release it (it then reaches MQTT / Home Assistant, Matter and webhooks). Devices already known are never held. Switching it off publishes new devices immediately under their factory name. Default: on.",
   "config.help.centrals.behavior.enable_device_firmware_check":
@@ -6097,7 +6097,7 @@ const DE: Catalog = {
   "config.help.centrals.interfaces.remote_path": "URL-Pfad, an den die XML-RPC-Aufrufe dieser Schnittstelle gehen. Leer lassen für den CCU-Standard (/RPC2, bei VirtualDevices /groups); einen absoluten Pfad nur setzen, wenn ein Reverse-Proxy die Schnittstelle umleitet.",
   "config.help.centrals.interfaces.rpc_type": "Transport dieser Schnittstelle. Er ergibt sich aus dem Schnittstellennamen — CUxD spricht BIN-RPC, alle anderen XML-RPC — dieses Feld bestätigt das nur; ein widersprüchlicher Wert wird beim Laden der Konfiguration abgelehnt.",
   "config.help.centrals.check_connection_interval":
-    "Wie oft der Daemon die CCU im Hintergrund anpingt; 0 = Compiler-Standard von 30 s, negativ = Prüfung deaktiviert.",
+    "Wie oft der Daemon die Verbindung im Hintergrund prüft. Eine CCU wird mindestens alle 15 s angepingt; ein kürzerer Wert pingt häufiger, und weder 0 noch ein negativer Wert schaltet diesen Keep-alive ab. Bei einer openccu-lite-Box steuert der Wert stattdessen den Prüf-Job: 0 = 30 s, negativ = aus.",
   "config.help.centrals.behavior.delay_new_device_creation":
     "Neu angelernte Geräte zurückhalten, bis du sie unter Neue Geräte übernimmst (dann werden sie angelegt und lassen sich benennen und konfigurieren) und freigibst (dann erreichen sie MQTT / Home Assistant, Matter und Webhooks). Bereits bekannte Geräte werden nie zurückgehalten. Ausgeschaltet werden neue Geräte sofort unter ihrem Werksnamen veröffentlicht. Standard: an.",
   "config.help.centrals.behavior.enable_device_firmware_check":

@@ -29,7 +29,17 @@ import (
 // BringUpHub implements [SouthProfile]: the JSON-RPC session, the ReGa
 // runner and the hub model, exactly as [WireHub] builds them.
 func (p *ccuProfile) BringUpHub(ctx context.Context, in HubBringUpInput) (HubSession, error) {
-	runner, data, closer, err := WireHub(ctx, *in.CC, in.Unit, in.Logger, in.Deps.Catalogs, in.Cfg.Locale)
+	var (
+		runner *rega.Runner
+		data   HubData
+		closer func()
+		err    error
+	)
+	if in.JSONRPC != nil {
+		runner, data, closer, err = wireHubSession(ctx, *in.CC, in.Unit, in.JSONRPC, false, in.Logger, in.Deps.Catalogs, in.Cfg.Locale)
+	} else {
+		runner, data, closer, err = WireHub(ctx, *in.CC, in.Unit, in.Logger, in.Deps.Catalogs, in.Cfg.Locale)
+	}
 	if err != nil {
 		return nil, err
 	}

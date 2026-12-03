@@ -38,6 +38,10 @@ type Config struct {
 	// not translate. Nil discards them.
 	Logger *slog.Logger
 
+	// OnStateChanged receives every interface state transition before it
+	// is published as [hmevent.ClientStateChangedEvent], so state a
+	// subscriber reads back while handling the event already carries it.
+	OnStateChanged func(interfaceID string, iface hmenum.Interface, from, to hmenum.ClientState, reason hmenum.FailureReason)
 	// OnPongRTT receives the round-trip time of a keep-alive PONG that
 	// answered the latest ping. A PONG that followed missed ones is not
 	// reported: it may answer an earlier ping, so its time is only a lower
@@ -234,6 +238,10 @@ func (w *Watcher) dispatch(q queued) {
 func (w *Watcher) stateChanged(e ccu.StateChanged) {
 	id := w.interfaceID(e.Interface)
 	w.withRecovery(id, func(r *ifaceRecovery) { r.enter(e.To, e.Cause) })
+	from, to, reason := ClientState(e.From), ClientState(e.To), FailureReason(e.Cause, e.Err)
+	if w.cfg.OnStateChanged != nil {
+		w.cfg.OnStateChanged(id, hmenum.Interface(e.Interface), from, to, reason)
+	}
 	if w.cfg.Bus == nil {
 		return
 	}
@@ -242,9 +250,9 @@ func (w *Watcher) stateChanged(e ccu.StateChanged) {
 		CentralName: w.cfg.CentralName,
 		InterfaceID: id,
 		Interface:   hmenum.Interface(e.Interface),
-		From:        ClientState(e.From),
-		To:          ClientState(e.To),
-		Reason:      FailureReason(e.Cause, e.Err),
+		From:        from,
+		To:          to,
+		Reason:      reason,
 	})
 }
 

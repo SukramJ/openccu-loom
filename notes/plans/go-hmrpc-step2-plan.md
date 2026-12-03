@@ -160,6 +160,39 @@ Each addition comes with its bite proof:
   - Pins: `callback_liveness`, `ping_pong_caller_id`,
     `recovery_bringup_gate`, `central_wiring`, `south_profile_readiness`,
     `cuxd_recorder`, `connection_recovery`.
+  - **S4 outcome (2026-12-03, branch `claude/s4-ccu-connection`):**
+    - `adapter/ccu_connection.go` runs one generation per bring-up: watcher
+      hooks, `BeforeRegister` (hub loop, then pipeline and per-interface
+      wiring), first-Connected ingest on a tracked goroutine, readiness
+      latch once every interface settled, `AfterReconnect` =
+      `recovery_load_data`. The recovery coordinator reads the watcher
+      through `SetSupervised` (pin `supervised_recovery_test.go`); the IC
+      follows the connection's state (`FollowConnectionState`) and reads
+      breaker/counters through `Config.Supervision`.
+    - Deviations: the keep-alive is at least every 15 s (the old probe's
+      cadence) and a negative `check_connection_interval` no longer turns
+      it off — `pong_liveness_test.go` stays unchanged that way; the
+      connection's ReGa probe is off (`hub_mqtt_publisher` keeps its own);
+      an interface whose listener did not bind is left out of the
+      connection (go-hmrpc's `New` refuses the whole config otherwise,
+      `ccu/config.go:353-367`); `connectivity_probe.go` stays (a data
+      feature: interface reconciler, not supervision).
+    - Found on the way: the inventory baseline survived a re-init, and with
+      the ingest after `init` the CCU's re-announcement parked the fleet;
+      `clearModel` now forgets the baselines.
+    - Deleted in S4: `cuxd_wiring.go`, the `binrpc` announcer,
+      `registerCentralCallbacks`, the BIN-RPC handler adoption, the CUxD
+      branch of the generic `wireInterface`. Still on disk because the
+      generic path lite uses until S5 calls them: `pingpong_wiring.go`,
+      `reliability_wiring.go`, `ccu_readiness.go`, `shutdown_deinit.go`,
+      `xmlrpc_announcer.go` (and `ccuTransports.Announcer`/`Endpoint`/
+      `ReconnectGate`/`WrapCaller`, `ccuProfile.Readiness`), the
+      per-interface pipelines, IC supervision parts, `LifecycleOps`,
+      `client/reliability/pingpong.go`. They go in S5/S6.
+    - Live .39 (OpenCCU + CUxD): 4 interfaces connected and ingested in
+      seconds, no warning; REST reconnect 202 in 3.7 s with reseed; a
+      deinit sent to HmIP-RF from outside was noticed after 37 s (3 missed
+      PONGs at 10 s) and re-registered 3 s later; clean shutdown.
 - **S5 — openccu-lite onto `SystemLite`.**
   - Deleted: the connection parts of `lite_events.go`, `liteAnnouncer`, and
     the `south_lite` readiness and liveness probes.

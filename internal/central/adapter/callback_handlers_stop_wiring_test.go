@@ -63,20 +63,19 @@ const eventMethodCall = `<?xml version="1.0"?>` +
 	`<param><value><string>not-a-number</string></value></param>` +
 	`</params></methodCall>`
 
-// TestRegisterCentralCallbacksDeregisterDrainsHandler verifies that the
-// deregister closure returned by registerCentralCallbacks drains the callback
-// handler's in-flight background goroutines — i.e. it calls
-// CallbackHandlers.Stop() alongside the route deregistration. Without that
+// TestCCUEventIngressDetachDrainsHandler verifies that the detach closure the
+// CCU profile's event ingress returns drains the callback handler's in-flight
+// background goroutines — i.e. it calls CallbackHandlers.Stop(). Without that
 // call Stop() is dead code and the self-reload / device-refresh goroutines
 // leak past a live RemoveCentral or shutdown.
 //
 // The reproducer drives a real self-reload through the registered callback
 // route: a coerce-failing `event` on a readable INTEGER DP starts a background
-// LoadValue that blocks in the (context-bound) value loader. deregister() must
-// then block until Stop() cancels the handler context and the goroutine
-// drains; on the un-wired code deregister() returns immediately with the
+// LoadValue that blocks in the (context-bound) value loader. Tearing the
+// central down must then block until Stop() cancels the handler context and
+// the goroutine drains; without the wiring it returns immediately with the
 // goroutine still blocked.
-func TestRegisterCentralCallbacksDeregisterDrainsHandler(t *testing.T) {
+func TestCCUEventIngressDetachDrainsHandler(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 
 	unit, err := central.New(central.Config{Name: "drain-ccu", Logger: logger})
@@ -104,15 +103,13 @@ func TestRegisterCentralCallbacksDeregisterDrainsHandler(t *testing.T) {
 	}))
 	d.SetValueLoader(loader)
 
+	recv := newTestReceiver(t, true, false)
 	deps := WireDeps{
-		CallbackReceiver: newTestReceiver(t, true, false),
+		CallbackReceiver: recv,
 		CallbackHostFor:  func(*config.CentralConfig) string { return "127.0.0.1" },
 	}
-	cc := &config.CentralConfig{Name: "drain-ccu"}
-	callbackURL, _, _, deregister := registerCentralCallbacks(deps, cc, unit, logger)
-	if deregister == nil {
-		t.Fatal("registerCentralCallbacks returned a nil deregister closure")
-	}
+	_, deregister := startTestCCUConnection(t, deps, config.CentralConfig{Name: "drain-ccu"}, unit)
+	callbackURL := xmlrpcRouteURL(t, recv, "drain-ccu")
 
 	// Deliver the coerce-failing event through the registered route so the
 	// handler kicks off its background self-reload.
@@ -132,10 +129,10 @@ func TestRegisterCentralCallbacksDeregisterDrainsHandler(t *testing.T) {
 
 	select {
 	case <-loader.returned:
-		// deregister() drained the in-flight self-reload — Stop() is wired.
+		// The teardown drained the in-flight self-reload — Stop() is wired.
 	case <-time.After(2 * time.Second):
-		t.Fatal("deregister() returned without draining the in-flight self-reload goroutine; " +
-			"CallbackHandlers.Stop() must be wired into the deregister closure")
+		t.Fatal("the teardown returned without draining the in-flight self-reload goroutine; " +
+			"CallbackHandlers.Stop() must be the event ingress's detach")
 	}
 }
 

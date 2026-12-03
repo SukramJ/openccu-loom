@@ -9,8 +9,6 @@ import (
 
 	hmrpc "sukramj.dev/go-hmrpc"
 	"sukramj.dev/go-hmrpc/value"
-
-	"sukramj.dev/go-hmrpc/binrpc"
 )
 
 // binrpcCaller bridges a [binrpc.Client] to the [backends.Caller]
@@ -42,39 +40,4 @@ func (c *binrpcCaller) callRaw(ctx context.Context, method string, args []any) (
 		params = append(params, v)
 	}
 	return c.client.Call(ctx, method, params...)
-}
-
-// binrpcAnnouncer sends CUxD init/deinit calls via the outbound
-// BIN-RPC client. CUxD expects the same two-arg init(callbackURL,
-// interfaceID) shape as XML-RPC.
-type binrpcAnnouncer struct{ client *binrpc.Client }
-
-func newBINRPCAnnouncer(c *binrpc.Client) *binrpcAnnouncer {
-	return &binrpcAnnouncer{client: c}
-}
-
-// Init registers the BIN-RPC callback URL with CUxD.
-func (a *binrpcAnnouncer) Init(ctx context.Context, interfaceID, callbackURL string) error {
-	_, err := a.client.Call(
-		ctx, "init",
-		value.String(callbackURL),
-		value.String(interfaceID),
-	)
-	if err != nil {
-		return fmt.Errorf("binrpc init: %w", err)
-	}
-	return nil
-}
-
-// Deinit deregisters callbackURL with CUxD. The second parameter is omitted
-// — see [xmlrpcAnnouncer.Deinit] for why the interface id must not be sent.
-func (a *binrpcAnnouncer) Deinit(ctx context.Context, callbackURL string) error {
-	_, err := a.client.Call(
-		ctx, "init",
-		value.String(callbackURL),
-	)
-	if err != nil {
-		return fmt.Errorf("binrpc deinit: %w", err)
-	}
-	return nil
 }

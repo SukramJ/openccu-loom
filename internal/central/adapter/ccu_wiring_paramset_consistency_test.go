@@ -310,8 +310,6 @@ func TestWireInterfaceReportsStaleHmIPParamsetDescriptors(t *testing.T) {
 		config.ReliabilityConfig{},
 		nil, // masterValues: HmIP-RF is gated to a nil MasterPoller
 		newBackendRegistry(),
-		binrpcCallbacks{}, // BIN-RPC callbacks: CUxD only
-		nil,               // adoptBINRPCHandlers: CUxD only
 		logger,
 	)
 	if closer != nil {

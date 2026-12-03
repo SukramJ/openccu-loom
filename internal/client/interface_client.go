@@ -115,6 +115,11 @@ type Config struct {
 	// Nil leaves Caller unguarded, which only tests construct.
 	Reliability *rpcrel.Caller
 
+	// Supervision, when set, is the connection that supervises the
+	// interface; see [Supervision]. Reliability and ProbeCaller are then
+	// unused: the connection's own reliability layer sits under Caller.
+	Supervision Supervision
+
 	// ProbeCaller is the unguarded transport the connectivity probe sends
 	// its ping through, inside the breaker's admission but without a
 	// retry: the probe asks whether the link answers now, and a retried
@@ -423,7 +428,7 @@ func (c *InterfaceClient) Call(
 	switch {
 	case err != nil:
 		c.noteFailure()
-	case reached.Load() || c.cfg.Reliability == nil:
+	case reached.Load() || (c.cfg.Reliability == nil && c.cfg.Supervision == nil):
 		// Once per logical call that reached the CCU, however many attempts
 		// the retrier needed. A read that joined one in flight succeeded
 		// too, but reported nothing of its own to the CCU.
@@ -577,6 +582,13 @@ func (c *InterfaceClient) PingPong() *reliability.PingPongTracker {
 // CircuitState reports the state of the circuit breaker guarding this
 // client's calls; a client without a reliability stack reports closed.
 func (c *InterfaceClient) CircuitState() hmenum.CircuitState {
+	if c.cfg.Supervision != nil {
+		st, ok := c.cfg.Supervision.CallStats()
+		if !ok {
+			return hmenum.CircuitStateClosed
+		}
+		return CircuitStateOf(st.Breaker.State)
+	}
 	if c.cfg.Reliability == nil {
 		return hmenum.CircuitStateClosed
 	}
@@ -586,6 +598,9 @@ func (c *InterfaceClient) CircuitState() hmenum.CircuitState {
 // CallStats returns the counters of the reliability stack, and false when
 // the client has none.
 func (c *InterfaceClient) CallStats() (rpcrel.Stats, bool) {
+	if c.cfg.Supervision != nil {
+		return c.cfg.Supervision.CallStats()
+	}
 	if c.cfg.Reliability == nil {
 		return rpcrel.Stats{}, false
 	}
@@ -770,6 +785,12 @@ func (c *InterfaceClient) LastCallbackAt() time.Time {
 //     scheduler tick during init would trip ConnectionLost).
 //   - Otherwise: last callback within [callbackFreshness].
 func (c *InterfaceClient) IsCallbackAlive() bool {
+	if c.cfg.Supervision != nil {
+		// The connection judges PONG and freshness itself and reports a
+		// silent interface as lost, which the state then carries.
+		s := c.ClientState()
+		return s != hmenum.ClientStateFailed && s != hmenum.ClientStateReconnecting
+	}
 	if !c.cfg.Capabilities.PingPong {
 		return true
 	}
@@ -946,6 +967,11 @@ func (c *InterfaceClient) ReinitProxy(ctx context.Context, b backends.Operations
 // back through [InterfaceClient.RecordConnectivityProbe] for the client's own
 // lifecycle state to follow the wire.
 func (c *InterfaceClient) CheckConnectionAvailability(ctx context.Context, handlePingPong bool) bool {
+	if c.cfg.Supervision != nil {
+		// The connection pings the interface itself; a second ping from
+		// here would only add a PONG nobody waits for.
+		return c.IsConnected()
+	}
 	// Build the caller_id. When ping_pong correlation is requested and the
 	// backend supports it, embed a unique token so the CCU's PONG echo can
 	// be matched back to this probe. The base is the wire-boundary triple (not
@@ -1040,6 +1066,10 @@ const connectivityErrorThreshold = 1
 // other state either already reports the outage or belongs to the
 // initial-connect path.
 func (c *InterfaceClient) RecordConnectivityProbe(alive bool) {
+	if c.cfg.Supervision != nil {
+		// The connection's own verdict moves the state.
+		return
+	}
 	if alive {
 		c.connectivityErrors.Store(0)
 		return

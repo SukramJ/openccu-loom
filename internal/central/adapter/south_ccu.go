@@ -54,16 +54,23 @@ func (*ccuProfile) SystemServices(unit *central.Unit, deps WireDeps) central.Sys
 	return newCCUSystemServices(unit, deps.Writer)
 }
 
-// ccuEventIngress registers the central's route on the shared callback
-// server; the per-interface announcers then advertise it with `init`.
+// ccuEventIngress builds the central's callback handler. It registers no
+// route and announces nothing: each bring-up generation's ccu.Connection
+// registers the routes on the shared receiver and announces them with
+// `init`. The handler outlives the generations, so operator state set on it
+// at runtime (the deferred device creation) survives a re-init.
 type ccuEventIngress struct{}
 
 // Attach implements [EventIngress].
 func (ccuEventIngress) Attach(cc *config.CentralConfig, unit *central.Unit, deps WireDeps, logger *slog.Logger) (
-	handlers *CallbackHandlers, callbackURL, binRPCCallbackURL string, detach func(),
+	handlers *CallbackHandlers, callbackURL string, detach func(),
 ) {
-	callbackURL, binRPCCallbackURL, handlers, detach = registerCentralCallbacks(deps, cc, unit, logger)
-	return handlers, callbackURL, binRPCCallbackURL, detach
+	handlers = NewCallbackHandlers(unit, logger)
+	if deps.Writer != nil {
+		handlers.SetWriter(deps.Writer)
+	}
+	handlers.SetDelayNewDeviceCreation(cc.Behavior.DelayNewDeviceCreationEnabled())
+	return handlers, "", handlers.Stop
 }
 
 // ccuLivenessProbe polls the boot marker CGI and classifies the answer with

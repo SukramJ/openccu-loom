@@ -173,6 +173,31 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`GET /diagnostics/eventbus/tap`) once the connection moves to go-hmrpc,
   and the old stages are removed with the old recovery in a later major
   API version.
+- **A CCU central runs on go-hmrpc's connection** (ADR 0094 step 2,
+  fourth slice). Waiting for the CCU's readiness, registering every
+  interface (CUxD over BIN-RPC included), the keep-alive and the recovery of
+  a lost registration are go-hmrpc's `ccu.Connection`; the daemon keeps the
+  hub, the device ingest and the read-back after a reconnect. openccu-lite
+  centrals are unchanged. What an operator can notice:
+  - Recovery of a CCU interface reports go-hmrpc's stages (`readiness`,
+    `probe`, `cooldown`, `register`, `after_reconnect`). An open circuit
+    breaker no longer starts a recovery on its own; a lost registration
+    does: a failed keep-alive ping, three missed PONGs, no callback for
+    180 s, or the interface missing from the CCU's interface list.
+  - A CCU interface is pinged at least every 15 s, the cadence of the probe
+    the keep-alive replaces. `check_connection_interval` shortens that for
+    a CCU; zero or a negative value leaves it at 15 s.
+  - The device ingest of an interface starts once its registration
+    succeeded, not before it. A re-init (cache reset) builds the
+    re-announced fleet rather than holding it as new pairings.
+  - An interface whose callback listener did not bind (BIN-RPC port taken:
+    CUxD; XML-RPC port taken: all others) is not served and is logged as
+    `wire.interface.no_callback_listener`; the other interfaces of the
+    central still come up. A central has no read-through mode any more: an
+    interface without push events is not brought up.
+  - The hub uses the connection's JSON-RPC session: one session per CCU.
+  - A REST reconnect of a CCU interface waits at most two minutes for the
+    outcome; the connection keeps recovering past that.
 - **The fuzz smoke check covers the daemon's own parsers**: the
   groups.gson decoder, the combined-parameter parser and the conversion
   of a callback value. The transport codecs are fuzzed in go-hmrpc.

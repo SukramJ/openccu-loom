@@ -62,14 +62,17 @@ func TestCoordinatorSetIsStable(t *testing.T) {
 		"client.go":              {},
 		"configuration.go":       {},
 		"connection_recovery.go": {},
-		"device.go":              {},
-		"doc.go":                 {},
-		"event.go":               {},
-		"hub.go":                 {},
-		"hub_refresh.go":         {},
-		"link.go":                {},
-		"reconciler.go":          {},
-		"recovery_stages.go":     {},
+		// The read side of the recovery a ccu.Connection supervises: the
+		// coordinator's view of interfaces it does not drive itself.
+		"connection_recovery_supervised.go": {},
+		"device.go":                         {},
+		"doc.go":                            {},
+		"event.go":                          {},
+		"hub.go":                            {},
+		"hub_refresh.go":                    {},
+		"link.go":                           {},
+		"reconciler.go":                     {},
+		"recovery_stages.go":                {},
 	}
 	dir := coordinatorsDir(t)
 	entries, err := os.ReadDir(dir)

@@ -5,7 +5,6 @@ package adapter
 
 import (
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -34,8 +33,9 @@ const listDevicesCall = `<?xml version="1.0"?><methodCall><methodName>listDevice
 func TestCallbackURLRoundTripsThroughTheCallbackRouter(t *testing.T) {
 	t.Parallel()
 
+	recv := newTestReceiver(t, true, false)
 	deps := WireDeps{
-		CallbackReceiver: newTestReceiver(t, true, false),
+		CallbackReceiver: recv,
 		CallbackHostFor:  func(*config.CentralConfig) string { return "127.0.0.1" },
 	}
 
@@ -43,15 +43,8 @@ func TestCallbackURLRoundTripsThroughTheCallbackRouter(t *testing.T) {
 		if err := hmtypes.ValidateCentralName(name); err != nil {
 			t.Fatalf("fixture name %q is not a valid central name: %v", name, err)
 		}
-		cc := config.CentralConfig{Name: name, Host: "10.0.0.5"}
-		unit := newTestCentralNamed(t, name)
-		callbackURL, _, _, deregister := registerCentralCallbacks(deps, &cc, unit, slog.New(slog.DiscardHandler))
-		if deregister != nil {
-			t.Cleanup(deregister)
-		}
-		if callbackURL == "" {
-			t.Fatalf("%s: no callback URL was announced", name)
-		}
+		startTestCCUConnection(t, deps, config.CentralConfig{Name: name}, newTestCentralNamed(t, name))
+		callbackURL := xmlrpcRouteURL(t, recv, name)
 
 		resp, err := http.Post(callbackURL, "text/xml", strings.NewReader(listDevicesCall)) //nolint:noctx // short-lived local round trip
 		if err != nil {
