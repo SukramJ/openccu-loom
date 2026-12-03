@@ -32,7 +32,8 @@ func newXMLRPCAnnouncer(c *xmlrpc.Client) *xmlrpcAnnouncer {
 // Init registers the callback URL on the CCU. Safe to call on every
 // reconnect — the CCU is idempotent.
 func (a *xmlrpcAnnouncer) Init(ctx context.Context, interfaceID, callbackURL string) error {
-	_, err := a.client.Call(ctx, "init",
+	_, err := a.client.Call(
+		ctx, "init",
 		value.String(callbackURL),
 		value.String(interfaceID),
 	)
@@ -53,7 +54,8 @@ func (a *xmlrpcAnnouncer) Init(ctx context.Context, interfaceID, callbackURL str
 // Measured against a live rfd and a live CUxD: after the inverse shape the
 // keepalive PONGs kept arriving, after this one they stopped.
 func (a *xmlrpcAnnouncer) Deinit(ctx context.Context, callbackURL string) error {
-	_, err := a.client.Call(ctx, "init",
+	_, err := a.client.Call(
+		ctx, "init",
 		value.String(callbackURL),
 	)
 	if err != nil {

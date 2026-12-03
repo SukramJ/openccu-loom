@@ -90,7 +90,8 @@ func TestBatchedEventsReachTheCallbackHandlers(t *testing.T) {
 
 	client := newXMLRPCClient(t, "http://"+v.XMLRPCAddr().String()+"/")
 	ctx := context.Background()
-	if _, err := client.Call(ctx, "init",
+	if _, err := client.Call(
+		ctx, "init",
 		value.String(callbackURL), value.String(interfaceID),
 	); err != nil {
 		t.Fatalf("init: %v", err)

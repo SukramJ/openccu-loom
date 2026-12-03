@@ -51,7 +51,8 @@ func newBINRPCAnnouncer(c *binrpc.Client) *binrpcAnnouncer {
 
 // Init registers the BIN-RPC callback URL with CUxD.
 func (a *binrpcAnnouncer) Init(ctx context.Context, interfaceID, callbackURL string) error {
-	_, err := a.client.Call(ctx, "init",
+	_, err := a.client.Call(
+		ctx, "init",
 		value.String(callbackURL),
 		value.String(interfaceID),
 	)
@@ -64,7 +65,8 @@ func (a *binrpcAnnouncer) Init(ctx context.Context, interfaceID, callbackURL str
 // Deinit deregisters callbackURL with CUxD. The second parameter is omitted
 // — see [xmlrpcAnnouncer.Deinit] for why the interface id must not be sent.
 func (a *binrpcAnnouncer) Deinit(ctx context.Context, callbackURL string) error {
-	_, err := a.client.Call(ctx, "init",
+	_, err := a.client.Call(
+		ctx, "init",
 		value.String(callbackURL),
 	)
 	if err != nil {

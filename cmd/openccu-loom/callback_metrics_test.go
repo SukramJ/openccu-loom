@@ -77,7 +77,8 @@ func TestCallbackMetricsReachTheCentralsAggregator(t *testing.T) {
 	if err != nil {
 		t.Fatalf("xmlrpc.NewClient: %v", err)
 	}
-	if _, err := client.Call(ctx, "event",
+	if _, err := client.Call(
+		ctx, "event",
 		value.String("ccu-alpha-HmIP-RF"),
 		value.String("ABC0000001:1"),
 		value.String("STATE"),

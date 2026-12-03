@@ -137,7 +137,8 @@ func TestCuxdLive_MethodHelp(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	v, err := c.Call(ctx, "system.methodHelp",
+	v, err := c.Call(
+		ctx, "system.methodHelp",
 		value.String("ping"),
 	)
 	if err != nil {

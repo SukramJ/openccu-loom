@@ -87,7 +87,8 @@ func newBINRPCServerOn(ln net.Listener, logger *slog.Logger, ioTimeout time.Dura
 		listener: ln,
 		routes:   make(map[string]*hmrpc.Mux),
 	}
-	s.srv = binrpc.NewServer(s,
+	s.srv = binrpc.NewServer(
+		s,
 		binrpc.WithServerIOTimeout(ioTimeout),
 		binrpc.WithLogger(logger),
 		binrpc.WithPeerFilter(func(a net.Addr) bool { return peerAllowed(allow, a) }),

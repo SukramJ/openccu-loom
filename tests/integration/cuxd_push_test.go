@@ -163,7 +163,8 @@ func TestCuxdMulticallPushReachesCallbackHandlers(t *testing.T) {
 	ctx := context.Background()
 
 	callbackURL := "xmlrpc_bin://" + callbackAddr
-	if _, err := client.Call(ctx, "init",
+	if _, err := client.Call(
+		ctx, "init",
 		value.String(callbackURL), value.String(interfaceID),
 	); err != nil {
 		t.Fatalf("init: %v", err)
@@ -199,7 +200,8 @@ func TestCuxdDeinitStopsPush(t *testing.T) {
 		t.Fatalf("binrpc.NewClient: %v", err)
 	}
 	ctx := context.Background()
-	if _, err := client.Call(ctx, "init",
+	if _, err := client.Call(
+		ctx, "init",
 		value.String(callbackURL), value.String(interfaceID),
 	); err != nil {
 		t.Fatalf("init: %v", err)
