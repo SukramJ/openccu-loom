@@ -30,6 +30,7 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/receiver"
 	"sukramj.dev/godevccu/pkg/godevccu"
 
 	"github.com/SukramJ/openccu-loom/internal/ccudata"
@@ -186,9 +187,22 @@ func TestCentralOrchestratorAdoptsAndRemovesSecondCentralWithoutRestart(t *testi
 		t.Fatalf("reg.StartAll: %v", err)
 	}
 
+	// A CCU central is brought up only with a receiver to announce; the
+	// adopted central B registers its route on the same one.
+	recv, err := receiver.New(receiver.Config{XMLRPC: &receiver.Listen{Host: "127.0.0.1"}})
+	if err != nil {
+		t.Fatalf("receiver.New: %v", err)
+	}
+	if err := recv.Start(ctx); err != nil {
+		t.Fatalf("receiver.Start: %v", err)
+	}
+	t.Cleanup(func() { _ = recv.Close() })
+
 	mgr, err := adapter.WireCentrals(ctx, cfg, reg, adapter.WireDeps{
-		Writer:       writer,
-		Translations: translations,
+		Writer:           writer,
+		Translations:     translations,
+		CallbackReceiver: recv,
+		CallbackHostFor:  func(*config.CentralConfig) string { return "127.0.0.1" },
 	}, logger)
 	if err != nil {
 		t.Fatalf("adapter.WireCentrals: %v", err)
