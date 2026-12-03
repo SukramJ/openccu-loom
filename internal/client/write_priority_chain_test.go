@@ -8,10 +8,10 @@ import (
 	"errors"
 	"sync"
 	"testing"
-	"time"
+
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
 
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -111,21 +111,17 @@ func TestACriticalWriteIsAttemptedWhileTheBreakerIsOpen(t *testing.T) {
 // to break.
 func priorityChainWriter(t *testing.T, tr *countingTransport) *ValueWriter {
 	t.Helper()
+	// This test counts attempts, not seconds, so the backoffs are
+	// shortened; the breaker opens after three wire failures.
+	p := fastPolicy()
+	p.Breaker.FailureThreshold = 3
+	p.Retry.MaxAttempts = 3
+	caller, rel := guardedCaller(CallerFunc(tr.call), rpcrel.WithPolicy(p))
 	ic, err := New(Config{
 		CentralName: "ccu-prio",
 		Interface:   hmenum.InterfaceHmIPRF,
-		Caller:      CallerFunc(tr.call),
-		Circuit: reliability.NewCircuit(reliability.CircuitConfig{
-			FailureThreshold: 3,
-		}),
-		// A non-positive backoff is normalised back to the production
-		// 2s/30s, so "do not sleep" has to be spelled as the shortest
-		// positive delay. This test counts attempts, not seconds.
-		Retrier: reliability.NewRetrier(reliability.RetryConfig{
-			MaxAttempts: 3,
-			Initial:     time.Microsecond,
-			Max:         time.Microsecond,
-		}),
+		Caller:      caller,
+		Reliability: rel,
 	})
 	if err != nil {
 		t.Fatalf("New IC: %v", err)

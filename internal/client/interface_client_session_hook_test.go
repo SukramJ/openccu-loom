@@ -10,16 +10,18 @@ package client_test
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"reflect"
 	"sync"
 	"testing"
 	"time"
 
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
+
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
 
 // hookRecord is one observed SessionRecorderHook invocation.
@@ -49,14 +51,13 @@ func (s *hookSpy) snapshot() []hookRecord {
 	return append([]hookRecord(nil), s.records...)
 }
 
-// fastRetrier retries up to maxAttempts with no meaningful backoff.
-func fastRetrier(maxAttempts int) *reliability.Retrier {
-	return reliability.NewRetrier(reliability.RetryConfig{
-		MaxAttempts: maxAttempts,
-		Initial:     time.Microsecond,
-		Max:         time.Microsecond,
-		Jitter:      -1,
-	})
+// guarded puts a real reliability stack over fn that retries up to
+// maxAttempts with no meaningful backoff, and returns cfg wired to it.
+func guarded(cfg client.Config, fn client.CallerFunc, maxAttempts int) client.Config {
+	p := client.FastPolicy()
+	p.Retry.MaxAttempts = maxAttempts
+	cfg.Caller, cfg.Reliability = client.GuardedCaller(fn, rpcrel.WithPolicy(p))
+	return cfg
 }
 
 func newHookClient(t *testing.T, cfg client.Config) *client.InterfaceClient {
@@ -87,7 +88,7 @@ func TestSessionRecorderHookFiresOncePerSuccessfulCall(t *testing.T) {
 	})
 
 	params := []any{"MEQ0123456:1", "LEVEL", 0.5}
-	if _, err := ic.Call(context.Background(), "setValue", params, hmenum.CommandPriorityHigh, ""); err != nil {
+	if _, err := ic.Call(context.Background(), "setValue", params, hmenum.CommandPriorityHigh); err != nil {
 		t.Fatalf("Call: %v", err)
 	}
 
@@ -108,15 +109,12 @@ func TestSessionRecorderHookSkipsAFailedCall(t *testing.T) {
 	t.Parallel()
 
 	spy := &hookSpy{}
-	ic := newHookClient(t, client.Config{
-		Caller: client.CallerFunc(func(context.Context, string, []any) (any, error) {
-			return nil, errors.New("transport down")
-		}),
-		Retrier:             fastRetrier(2),
-		SessionRecorderHook: spy.hook,
-	})
+	ic := newHookClient(t, guarded(client.Config{SessionRecorderHook: spy.hook},
+		func(context.Context, string, []any) (any, error) {
+			return nil, fmt.Errorf("transport down: %w", hmerr.ErrNoConnection)
+		}, 2))
 
-	if _, err := ic.Call(context.Background(), "listDevices", nil, hmenum.CommandPriorityHigh, ""); err == nil {
+	if _, err := ic.Call(context.Background(), "listDevices", nil, hmenum.CommandPriorityHigh); err == nil {
 		t.Fatal("Call with a failing caller returned nil error")
 	}
 	if got := spy.snapshot(); len(got) != 0 {
@@ -135,21 +133,18 @@ func TestSessionRecorderHookFiresOnceAfterRetries(t *testing.T) {
 		mu       sync.Mutex
 		attempts int
 	)
-	ic := newHookClient(t, client.Config{
-		Caller: client.CallerFunc(func(context.Context, string, []any) (any, error) {
+	ic := newHookClient(t, guarded(client.Config{SessionRecorderHook: spy.hook},
+		func(context.Context, string, []any) (any, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			attempts++
 			if attempts < 3 {
-				return nil, errors.New("transient")
+				return nil, fmt.Errorf("transient: %w", hmerr.ErrNoConnection)
 			}
 			return "ok", nil
-		}),
-		Retrier:             fastRetrier(5),
-		SessionRecorderHook: spy.hook,
-	})
+		}, 5))
 
-	if _, err := ic.Call(context.Background(), "listDevices", nil, hmenum.CommandPriorityHigh, ""); err != nil {
+	if _, err := ic.Call(context.Background(), "listDevices", nil, hmenum.CommandPriorityHigh); err != nil {
 		t.Fatalf("Call: %v", err)
 	}
 	mu.Lock()
@@ -178,8 +173,8 @@ func TestSessionRecorderHookFiresOncePerCoalescedGroup(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
 	var once sync.Once
-	ic := newHookClient(t, client.Config{
-		Caller: client.CallerFunc(func(ctx context.Context, _ string, _ []any) (any, error) {
+	ic := newHookClient(t, guarded(client.Config{SessionRecorderHook: spy.hook},
+		func(ctx context.Context, _ string, _ []any) (any, error) {
 			once.Do(func() { close(started) })
 			select {
 			case <-ctx.Done():
@@ -187,15 +182,13 @@ func TestSessionRecorderHookFiresOncePerCoalescedGroup(t *testing.T) {
 			case <-release:
 				return nil, nil
 			}
-		}),
-		SessionRecorderHook: spy.hook,
-	})
+		}, 1))
 
-	const key = "setValue|0|VCU1234567:1|STATE|bool|true"
-	params := []any{"VCU1234567:1", "STATE", true}
+	// Only reads coalesce; identical writes each reach the wire.
+	params := []any{"VCU1234567:1", "STATE"}
 	errs := make(chan error, participants)
 	call := func() {
-		_, err := ic.Call(context.Background(), "setValue", params, hmenum.CommandPriorityLow, key)
+		_, err := ic.Call(context.Background(), "getValue", params, hmenum.CommandPriorityLow)
 		errs <- err
 	}
 	go call()
@@ -203,10 +196,14 @@ func TestSessionRecorderHookFiresOncePerCoalescedGroup(t *testing.T) {
 	for range participants - 1 {
 		go call()
 	}
+	coalescer := func() rpcrel.CoalescerStats {
+		st, _ := ic.CallStats()
+		return st.Coalescer
+	}
 	deadline := time.Now().Add(5 * time.Second)
-	for ic.Coalescer().Stats().Total < participants {
+	for coalescer().Total < participants {
 		if time.Now().After(deadline) {
-			t.Fatalf("only %d of %d callers joined the coalesced group", ic.Coalescer().Stats().Total, participants)
+			t.Fatalf("only %d of %d callers joined the coalesced group", coalescer().Total, participants)
 		}
 		time.Sleep(time.Millisecond)
 	}
@@ -217,7 +214,7 @@ func TestSessionRecorderHookFiresOncePerCoalescedGroup(t *testing.T) {
 		}
 	}
 
-	if st := ic.Coalescer().Stats(); st.Executed != 1 {
+	if st := coalescer(); st.Executed != 1 {
 		t.Fatalf("coalescer executed %d wire calls, want 1 — the group did not form", st.Executed)
 	}
 	if got := spy.snapshot(); len(got) != 1 {
@@ -235,7 +232,7 @@ func TestSessionRecorderHookNilIsANoOp(t *testing.T) {
 			return "ok", nil
 		}),
 	})
-	out, err := ic.Call(context.Background(), "listDevices", nil, hmenum.CommandPriorityHigh, "")
+	out, err := ic.Call(context.Background(), "listDevices", nil, hmenum.CommandPriorityHigh)
 	if err != nil {
 		t.Fatalf("Call (nil hook): %v", err)
 	}
@@ -272,7 +269,7 @@ func TestSessionRecorderHookLabelsTheTransport(t *testing.T) {
 				BackendKind:         tc.kind,
 				SessionRecorderHook: spy.hook,
 			})
-			if _, err := ic.Call(context.Background(), "listDevices", nil, hmenum.CommandPriorityHigh, ""); err != nil {
+			if _, err := ic.Call(context.Background(), "listDevices", nil, hmenum.CommandPriorityHigh); err != nil {
 				t.Fatalf("Call: %v", err)
 			}
 			got := spy.snapshot()

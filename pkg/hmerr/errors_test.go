@@ -413,7 +413,7 @@ func TestContextualErrorFormatVariants(t *testing.T) {
 			name: "empty_host",
 			ctx:  Context{Protocol: "json-rpc", Method: "login", Host: ""},
 			err:  ErrCircuitBreakerOpen,
-			want: "json-rpc login @ : circuit breaker open",
+			want: "json-rpc login @ : reliability: circuit breaker open",
 		},
 		{
 			name: "empty_protocol_method",

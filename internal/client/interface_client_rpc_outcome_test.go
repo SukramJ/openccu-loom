@@ -10,7 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
@@ -65,29 +66,36 @@ func TestCallReportsEveryRPCOutcome(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			col := &outcomeCollector{}
-			breaker := reliability.NewCircuit(reliability.CircuitConfig{FailureThreshold: 1, ResetTimeout: time.Hour})
+			// A single attempt: this test is about the reported outcome, not
+			// about the retry ladder above it. One wire failure opens the
+			// breaker, and it stays open for the test's lifetime.
+			p := fastPolicy()
+			p.Retry.MaxAttempts = 1
+			p.Breaker.FailureThreshold = 1
+			p.Breaker.OpenTimeout = time.Hour
+			caller, rel := guardedCaller(CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) {
+				return "ok", tc.callErr
+			}), rpcrel.WithPolicy(p))
 			c, err := New(Config{
-				CentralName: "ccu1",
-				Interface:   hmenum.InterfaceHmIPRF,
-				Enabled:     true,
-				Circuit:     breaker,
-				// A single fast attempt: this test is about the reported
-				// outcome, not about the retry ladder above it.
-				Retrier: reliability.NewRetrier(reliability.RetryConfig{MaxAttempts: 1}),
-				Caller: CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) {
-					return "ok", tc.callErr
-				}),
+				CentralName:    "ccu1",
+				Interface:      hmenum.InterfaceHmIPRF,
+				Enabled:        true,
+				Caller:         caller,
+				Reliability:    rel,
 				RPCOutcomeHook: col.hook,
 			})
 			if err != nil {
 				t.Fatalf("New: %v", err)
 			}
 			if tc.open {
-				// Trip the breaker so the next call is shed before the wire.
-				breaker.RecordFailure()
+				// Trip the breaker beside the client, so the next call is shed
+				// before the wire and the trip itself reports no outcome.
+				_ = rel.Breaker().Do(t.Context(), rpcrel.PriorityLow, func(context.Context) error {
+					return hmerr.ErrNoConnection
+				})
 			}
 
-			_, callErr := c.Call(t.Context(), "getValue", nil, hmenum.CommandPriorityLow, "")
+			_, callErr := c.Call(t.Context(), "getValue", nil, hmenum.CommandPriorityLow)
 
 			seen := col.snapshot()
 			if len(seen) != 1 {
@@ -123,7 +131,7 @@ func TestCallWithoutOutcomeHookStillWorks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	if _, err := c.Call(t.Context(), "getValue", nil, hmenum.CommandPriorityLow, ""); err != nil {
+	if _, err := c.Call(t.Context(), "getValue", nil, hmenum.CommandPriorityLow); err != nil {
 		t.Fatalf("Call: %v", err)
 	}
 }

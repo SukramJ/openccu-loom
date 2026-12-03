@@ -12,14 +12,18 @@ import (
 	"testing"
 )
 
-// TestReliabilityInstrumentCoverage verifies that every core reliability
-// component (Coalescer, Throttle, Retrier, CircuitBreaker, PingPong tracker)
-// exposes an observability interface.
+// TestReliabilityInstrumentCoverage verifies that every reliability
+// component the daemon still owns exposes an observability interface.
 //
-// In Go the interface is not a decorator but a hook callback (e.g. `SetHook`,
-// `AddOnStateChange`, `SetPublishHook`) or a `Stats()` method for metrics.
-// Without a hook, latency/counter data are missing and are only noticed
-// during live debugging.
+// In Go the interface is not a decorator but a hook callback (e.g.
+// `SetPublishHook`) or a `Stats()` method for metrics. Without a hook,
+// latency/counter data are missing and are only noticed during live
+// debugging.
+//
+// The call-path primitives (breaker, retrier, throttles, coalescer) are
+// go-hmrpc's; their counters reach the daemon through the stack's
+// `Stats()` (InterfaceClient.CallStats) and its state, coalesce and
+// exhausted-retry hooks, installed where the stack is built.
 func TestReliabilityInstrumentCoverage(t *testing.T) {
 	t.Parallel()
 
@@ -27,12 +31,6 @@ func TestReliabilityInstrumentCoverage(t *testing.T) {
 	relDir := filepath.Join(repoRoot, "internal", "client", "reliability")
 
 	requirements := map[string][]string{
-		// file → at least one of these functions must exist as a method
-		// (either a stats reporter or a hook setter).
-		"coalesce.go": {"Stats", "SetHook", "Hook"},
-		"throttle.go": {"Stats", "Snapshot", "SetTelemetry", "BurstCount", "ThrottledCount", "BurstDowngraded"},
-		"retry.go":    {"Snapshot", "Stats"},
-		"circuit.go":  {"AddOnStateChange", "OnStateChange", "State"},
 		"pingpong.go": {"Stats", "SetPublishHook", "OnPublish"},
 	}
 

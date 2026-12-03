@@ -10,9 +10,25 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
+
+// newTwoWritePermitClient builds a client over a reliability stack whose
+// write pool admits two calls at once, so two writes parked on the wire do
+// not wait for each other's permit.
+func newTwoWritePermitClient(fn CallerFunc) (*InterfaceClient, error) {
+	p := fastPolicy()
+	p.Throttle.Write.MaxInFlight = 2
+	caller, rel := guardedCaller(fn, rpcrel.WithPolicy(p))
+	return New(Config{
+		CentralName: "c",
+		Interface:   hmenum.InterfaceHmIPRF,
+		Caller:      caller,
+		Reliability: rel,
+	})
+}
 
 // TestBackendCallerPriorityIsNonCritical guards the zero-value trap: the
 // backend wire path must not run at CommandPriorityCritical (the enum's zero
@@ -30,61 +46,9 @@ func TestBackendCallerPriorityIsNonCritical(t *testing.T) {
 	}
 }
 
-// TestCoalesceKeyForIsValueInclusive locks in that the setValue coalesce key
-// includes the value. The wire layout is [address, parameter, value], so two
-// concurrent writes to the same data point with DIFFERENT values must produce
-// DIFFERENT keys — otherwise the coalescer collapses them into one wire call
-// and silently drops the follower's value (last-write-lost).
-func TestCoalesceKeyForIsValueInclusive(t *testing.T) {
-	t.Parallel()
-
-	const addr, param = "VCU0000001:1", "LEVEL"
-
-	// Different float values → different, non-empty keys.
-	k1 := coalesceKeyFor("setValue", []any{addr, param, 0.3}, hmenum.CommandPriorityLow)
-	k2 := coalesceKeyFor("setValue", []any{addr, param, 0.7}, hmenum.CommandPriorityLow)
-	if k1 == "" || k2 == "" {
-		t.Fatalf("float-value writes produced empty keys (coalescing disabled): %q %q", k1, k2)
-	}
-	if k1 == k2 {
-		t.Fatalf("different values share coalesce key %q — writes would collapse (last-write-lost)", k1)
-	}
-
-	// Identical (address, parameter, value) → equal keys (dedup benefit).
-	if k3 := coalesceKeyFor("setValue", []any{addr, param, 0.3}, hmenum.CommandPriorityLow); k1 != k3 {
-		t.Fatalf("identical writes produced different keys: %q vs %q", k1, k3)
-	}
-
-	// Non-string value types are supported. The previous implementation type-
-	// asserted args[2] to string and returned "" for bool/int/float, disabling
-	// coalescing for the most common cases (STATE, LEVEL).
-	kTrue := coalesceKeyFor("setValue", []any{addr, "STATE", true}, hmenum.CommandPriorityLow)
-	kFalse := coalesceKeyFor("setValue", []any{addr, "STATE", false}, hmenum.CommandPriorityLow)
-	if kTrue == "" || kFalse == "" {
-		t.Fatalf("bool STATE writes produced empty keys: %q %q", kTrue, kFalse)
-	}
-	if kTrue == kFalse {
-		t.Fatal("STATE=true and STATE=false must not share a coalesce key")
-	}
-
-	// Type is encoded so bool true and string "true" never collide.
-	if coalesceKeyFor("setValue", []any{addr, param, true}, hmenum.CommandPriorityLow) ==
-		coalesceKeyFor("setValue", []any{addr, param, "true"}, hmenum.CommandPriorityLow) {
-		t.Fatal("bool true and string \"true\" must not produce the same key")
-	}
-
-	// Non-setValue methods and short arg lists never coalesce.
-	if got := coalesceKeyFor("getValue", []any{addr, param, 1}, hmenum.CommandPriorityLow); got != "" {
-		t.Errorf("getValue coalesce key = %q, want empty", got)
-	}
-	if got := coalesceKeyFor("setValue", []any{addr}, hmenum.CommandPriorityLow); got != "" {
-		t.Errorf("short-arg setValue coalesce key = %q, want empty", got)
-	}
-}
-
 // TestBackendCallerDifferentValuesBothReachWire drives two concurrent setValue
 // calls with different values through the full BackendCaller → InterfaceClient
-// coalescer path and asserts BOTH values reach the transport. The transport
+// → reliability stack path and asserts BOTH values reach the transport. The transport
 // blocks on a two-arrival barrier: if the two writes were coalesced only one
 // arrival would occur and the barrier would never open (ctx timeout), so the
 // test fails if the follower's write is dropped.
@@ -110,12 +74,7 @@ func TestBackendCallerDifferentValuesBothReachWire(t *testing.T) {
 	})
 
 	// Write pool must admit both writes concurrently for the barrier to open.
-	ic, err := New(Config{
-		CentralName:   "c",
-		Interface:     hmenum.InterfaceHmIPRF,
-		Caller:        caller,
-		WriteThrottle: reliability.NewThrottle(reliability.ThrottleConfig{MaxInFlight: 2}),
-	})
+	ic, err := newTwoWritePermitClient(caller)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -171,12 +130,7 @@ func TestBackendCallerCriticalWriteDoesNotAttachToLowPriorityLeader(t *testing.T
 		return nil, nil
 	})
 
-	ic, err := New(Config{
-		CentralName:   "c",
-		Interface:     hmenum.InterfaceHmIPRF,
-		Caller:        caller,
-		WriteThrottle: reliability.NewThrottle(reliability.ThrottleConfig{MaxInFlight: 2}),
-	})
+	ic, err := newTwoWritePermitClient(caller)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

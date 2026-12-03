@@ -9,9 +9,11 @@ import (
 	"testing"
 	"time"
 
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
+
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
 
 // pongLivenessHarness drives the keepalive of one client through
@@ -19,29 +21,37 @@ import (
 // reached the wire, so a test can answer exactly the PONGs it wants to.
 type pongLivenessHarness struct {
 	c      *InterfaceClient
+	rel    *rpcrel.Caller
 	mu     sync.Mutex
 	tokens []string
 }
 
-func newPongLivenessHarness(t *testing.T, kind backends.Kind, circuit *reliability.CircuitBreaker) *pongLivenessHarness {
+// newPongLivenessHarness wires the client the way the composition root does:
+// calls go through a reliability stack built from policy, the probe goes
+// out on the unguarded transport underneath it.
+func newPongLivenessHarness(t *testing.T, kind backends.Kind, policy rpcrel.Policy) *pongLivenessHarness {
 	t.Helper()
 	h := &pongLivenessHarness{}
-	c, err := New(Config{
-		CentralName: "ccu-pong",
-		Interface:   hmenum.InterfaceHmIPRF,
-		Circuit:     circuit,
-		Caller: CallerFunc(func(_ context.Context, _ string, params []any) (any, error) {
-			if len(params) == 1 {
-				if callerID, ok := params[0].(string); ok {
-					if _, token, tokenized := ParsePingCallerID(callerID); tokenized {
-						h.mu.Lock()
-						h.tokens = append(h.tokens, token)
-						h.mu.Unlock()
-					}
+	transport := CallerFunc(func(_ context.Context, _ string, params []any) (any, error) {
+		if len(params) == 1 {
+			if callerID, ok := params[0].(string); ok {
+				if _, token, tokenized := ParsePingCallerID(callerID); tokenized {
+					h.mu.Lock()
+					h.tokens = append(h.tokens, token)
+					h.mu.Unlock()
 				}
 			}
-			return nil, nil
-		}),
+		}
+		return nil, nil
+	})
+	caller, rel := guardedCaller(transport, rpcrel.WithPolicy(policy))
+	h.rel = rel
+	c, err := New(Config{
+		CentralName:  "ccu-pong",
+		Interface:    hmenum.InterfaceHmIPRF,
+		Caller:       caller,
+		Reliability:  rel,
+		ProbeCaller:  transport,
 		Capabilities: backends.CapabilityFor(kind),
 	})
 	if err != nil {
@@ -77,7 +87,7 @@ func (h *pongLivenessHarness) token(t *testing.T, n int) string {
 // the interface dead, long before the callback freshness window expires.
 func TestIsCallbackAliveFalseAfterThreeMissedPongs(t *testing.T) {
 	t.Parallel()
-	h := newPongLivenessHarness(t, backends.KindCCU, nil)
+	h := newPongLivenessHarness(t, backends.KindCCU, fastPolicy())
 
 	// Pings 1–3: by the third admission two earlier PONGs are missing.
 	for range 3 {
@@ -105,7 +115,7 @@ func TestIsCallbackAliveFalseAfterThreeMissedPongs(t *testing.T) {
 // the interface alive.
 func TestMissedPongsWithCallbacksArrivingStayAlive(t *testing.T) {
 	t.Parallel()
-	h := newPongLivenessHarness(t, backends.KindCCU, nil)
+	h := newPongLivenessHarness(t, backends.KindCCU, fastPolicy())
 
 	h.ping(t)
 	h.c.NotifyCallback() // an event arrives after the first unanswered ping
@@ -123,7 +133,7 @@ func TestMissedPongsWithCallbacksArrivingStayAlive(t *testing.T) {
 // starts counting from zero.
 func TestMatchedPongResetsMissedPongs(t *testing.T) {
 	t.Parallel()
-	h := newPongLivenessHarness(t, backends.KindCCU, nil)
+	h := newPongLivenessHarness(t, backends.KindCCU, fastPolicy())
 	for range 4 {
 		h.ping(t)
 	}
@@ -150,7 +160,7 @@ func TestMatchedPongResetsMissedPongs(t *testing.T) {
 // later pings went out still proves the CCU delivers callbacks.
 func TestLateMatchOfOlderPongResetsMissedPongs(t *testing.T) {
 	t.Parallel()
-	h := newPongLivenessHarness(t, backends.KindCCU, nil)
+	h := newPongLivenessHarness(t, backends.KindCCU, fastPolicy())
 	for range 4 {
 		h.ping(t)
 	}
@@ -170,7 +180,7 @@ func TestLateMatchOfOlderPongResetsMissedPongs(t *testing.T) {
 // ping (another daemon's, or a stale one) is no proof of our registration.
 func TestUnmatchedPongDoesNotResetMissedPongs(t *testing.T) {
 	t.Parallel()
-	h := newPongLivenessHarness(t, backends.KindCCU, nil)
+	h := newPongLivenessHarness(t, backends.KindCCU, fastPolicy())
 	for range 4 {
 		h.ping(t)
 	}
@@ -186,17 +196,19 @@ func TestUnmatchedPongDoesNotResetMissedPongs(t *testing.T) {
 // never reaches the CCU, so no PONG can be owed for it.
 func TestShedPingDoesNotCountAsMissedPong(t *testing.T) {
 	t.Parallel()
-	circuit := reliability.NewCircuit(reliability.CircuitConfig{
-		FailureThreshold: 1,
-		ResetTimeout:     time.Hour, // stay OPEN for the test
-	})
-	h := newPongLivenessHarness(t, backends.KindCCU, circuit)
+	p := fastPolicy()
+	p.Breaker.FailureThreshold = 1
+	p.Breaker.OpenTimeout = time.Hour // stay OPEN for the test
+	h := newPongLivenessHarness(t, backends.KindCCU, p)
 
 	// One ping on the wire whose PONG never arrives.
 	h.ping(t)
-	circuit.RecordFailure() // trip OPEN
-	if circuit.State() != hmenum.CircuitStateOpen {
-		t.Fatalf("circuit state = %v, want OPEN", circuit.State())
+	// Trip OPEN beside the client.
+	_ = h.rel.Breaker().Do(context.Background(), rpcrel.PriorityLow, func(context.Context) error {
+		return hmerr.ErrNoConnection
+	})
+	if got := h.c.CircuitState(); got != hmenum.CircuitStateOpen {
+		t.Fatalf("circuit state = %v, want OPEN", got)
 	}
 	for range 5 {
 		h.ping(t)
@@ -217,7 +229,7 @@ func TestShedPingDoesNotCountAsMissedPong(t *testing.T) {
 // must not be owed either.
 func TestGatedPingDoesNotCountAsMissedPong(t *testing.T) {
 	t.Parallel()
-	h := newPongLivenessHarness(t, backends.KindCCU, nil)
+	h := newPongLivenessHarness(t, backends.KindCCU, fastPolicy())
 	h.c.SetConnectionIssueGate(func() bool { return true })
 	for range 5 {
 		h.ping(t)
@@ -231,7 +243,7 @@ func TestGatedPingDoesNotCountAsMissedPong(t *testing.T) {
 // (Homegear) is never judged by PONGs.
 func TestMissedPongsIgnoredWithoutPingPong(t *testing.T) {
 	t.Parallel()
-	h := newPongLivenessHarness(t, backends.KindHomegear, nil)
+	h := newPongLivenessHarness(t, backends.KindHomegear, fastPolicy())
 	for range 5 {
 		h.ping(t)
 	}
@@ -264,7 +276,7 @@ func TestFreshClientIsCallbackAlive(t *testing.T) {
 // none of the dead session's PONGs.
 func TestSystemStatusRestoredResetsMissedPongs(t *testing.T) {
 	t.Parallel()
-	h := newPongLivenessHarness(t, backends.KindCCU, nil)
+	h := newPongLivenessHarness(t, backends.KindCCU, fastPolicy())
 	for range 4 {
 		h.ping(t)
 	}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 
+	hmrpc "sukramj.dev/go-hmrpc"
 	"sukramj.dev/go-hmrpc/value"
 
 	"sukramj.dev/go-hmrpc/xmlrpc"
@@ -40,7 +41,10 @@ func toXMLRPCInt32(n int64) int32 {
 // CCU backends actually send (strings, ints, bools, floats, []string,
 // maps of the same). If future backends need richer encodings, extend
 // goToXMLRPCValue.
-type xmlrpcCaller struct{ client *xmlrpc.Client }
+//
+// client is the reliability stack in production, or the bare transport
+// for the connectivity probe.
+type xmlrpcCaller struct{ client hmrpc.Caller }
 
 func (c *xmlrpcCaller) Call(ctx context.Context, method string, args ...any) (any, error) {
 	reply, err := c.callRaw(ctx, method, args)

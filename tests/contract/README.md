@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 8 of 579.
+Guards without a doc comment: 8 of 580.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -324,7 +324,7 @@ Guards without a doc comment: 8 of 579.
 | TestXMLRPCFaultCodeRetryability | reliability_constants_test.go | TestXMLRPCFaultCodeRetryability pins the retry classifier in both directions: the four codes describing a condition that can pass are retryable, and every other catalogue code is not. |
 | TestXMLRPCFaultCodeValues | reliability_constants_test.go | TestXMLRPCFaultCodeValues pins the wire-level CCU fault codes the retry layer treats as retryable. |
 | TestReliabilityPrimitivesCarryNoTransportDependency | reliability_layering_test.go | TestReliabilityPrimitivesCarryNoTransportDependency walks the transitive import graph of internal/client/reliability and fails when it reaches any transport, backend or wire-DTO package. |
-| TestReliabilityInstrumentCoverage | reliability_observability_test.go | TestReliabilityInstrumentCoverage verifies that every core reliability component (Coalescer, Throttle, Retrier, CircuitBreaker, PingPong tracker) exposes an observability interface. |
+| TestReliabilityInstrumentCoverage | reliability_observability_test.go | TestReliabilityInstrumentCoverage verifies that every reliability component the daemon still owns exposes an observability interface. |
 | TestReloadDepsFieldsAreOnlyTouchedByItsAccessors | reload_deps_nil_safety_test.go | TestReloadDepsFieldsAreOnlyTouchedByItsAccessors asserts that no code outside reload_deps.go reads or writes a field of the daemon's late-bound dependency bag directly. |
 | TestRepetitionsLabelIsOneRuleAcrossCustomProfiles | repetitions_label_parity_test.go | TestRepetitionsLabelIsOneRuleAcrossCustomProfiles pins the two custom profiles that turn a numeric repetition count into a REPETITIONS wire label against each other. |
 | TestRESTRouteTiersMatchOpenAPIScopes | rest_authz_scope_test.go | TestRESTRouteTiersMatchOpenAPIScopes pins the two halves of the authorization contract to each other: the scope assets/openapi.yaml publishes for an operation, and the gate the chi router actually wraps that route in. |
@@ -462,6 +462,7 @@ Guards without a doc comment: 8 of 579.
 | TestPin_CcuBackend_SetScriptRunner_CalledInWiring | wiring_pins/ccu_wiring_test.go | TestPin_CcuBackend_SetScriptRunner_CalledInWiring pins that the CCU hub session (south_ccu_hub.go) calls SetScriptRunner on the CcuBackend after construction. |
 | TestPin_ConfigureBackend_CalledInInterfaceWiring | wiring_pins/ccu_wiring_test.go | TestPin_ConfigureBackend_CalledInInterfaceWiring pins the link between the per-interface wiring and the CCU backend extras pinned above: wireInterface hands every freshly built backend to its hub session's transport strategy. |
 | TestPin_FactoryInput_JSONRPCField_SetInCCUWiring | wiring_pins/ccu_wiring_test.go | TestPin_FactoryInput_JSONRPCField_SetInCCUWiring pins that ccu_wiring.go sets the JSONRPC field of backends.FactoryInput. |
+| TestPin_ReliableCaller_BuiltInInterfaceWiring | wiring_pins/ccu_wiring_test.go | TestPin_ReliableCaller_BuiltInInterfaceWiring pins that every XML-RPC and BIN-RPC interface runs its calls through the go-hmrpc reliability stack, and that the stack carries the daemon's observers. |
 | TestPin_SetInstallModeHMIP_InCcuBackend | wiring_pins/ccu_wiring_test.go | TestPin_SetInstallModeHMIP_InCcuBackend pins that ccu_extended.go passes the JSON-RPC method name "Interface.setInstallModeHMIP" for HmIP-RF install-mode requests. |
 | TestPin_wireCUxDInterface_CalledInCCUWiring | wiring_pins/ccu_wiring_test.go | TestPin_wireCUxDInterface_CalledInCCUWiring pins that ccu_wiring.go calls wireCUxDInterface for CUxD interfaces. |
 | TestPin_OptionPresetVal_LabelKey_InEasymodeDecoder | wiring_pins/ccudata_wiring_test.go | TestPin_OptionPresetVal_LabelKey_InEasymodeDecoder pins that OptionPresetVal in ccudata/easymode.go declares LabelKey AND binds it to the `label_key` JSON field. |

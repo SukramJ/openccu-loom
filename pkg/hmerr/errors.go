@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"sukramj.dev/go-hmrpc"
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
@@ -60,8 +61,9 @@ var (
 	ErrReplyLost = hmrpc.ErrReplyLost
 
 	// ErrCircuitBreakerOpen signals that the client-side breaker is
-	// holding requests off; the caller should not retry immediately.
-	ErrCircuitBreakerOpen = errors.New("circuit breaker open")
+	// holding requests off; the caller should not retry immediately. It is
+	// the error the go-hmrpc reliability stack sheds a call with.
+	ErrCircuitBreakerOpen = rpcrel.ErrCircuitOpen
 
 	// ErrClientException is the catch-all wire-level failure used when
 	// no more specific sentinel applies.

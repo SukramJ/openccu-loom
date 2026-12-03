@@ -122,6 +122,30 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - Log levels for the transports are set under `go-hmrpc.<package>`
     (for example `go-hmrpc.jsonrpc`); the former
     `openccu-loom.client.transport.*` paths no longer match anything.
+- **go-hmrpc v0.2.2 → v0.2.3; every CCU call runs through go-hmrpc's
+  reliability stack** (ADR 0094 step 2, first slice). The circuit
+  breaker, the retry, the read/write/control throttles and the coalescing
+  of identical calls are the module's now; the daemon's own copies are
+  gone. Thresholds, backoffs, queue sizes and the two `reliability.*`
+  settings are unchanged. What an operator can notice:
+  - Identical reads issued at the same time share one call to the CCU;
+    before, only identical `setValue` writes did.
+  - Identical `setValue` writes issued at the same time are each sent;
+    they are no longer merged into one.
+  - The faults the CCU answers for a passing condition (`-1` general,
+    `-8` duty cycle, `-9` device out of range, `-10` transmission
+    pending) are still retried, but no longer count towards opening the
+    circuit breaker: the CCU answered, so it is reachable. Only
+    connection failures and timeouts open it now.
+  - When the connection breaks after a call went out, the call is sent
+    again only if go-hmrpc's method catalogue marks it safe to repeat.
+    Besides the reads that now also covers `addLink`, `removeLink`,
+    `setLinkInfo`, `setMetadata`, `reportValueUsage`, `setInstallMode`
+    and `deleteDevice`, whose second run changes nothing; `setValue`,
+    `putParamset` and every other write are still sent once.
+  - Homegear's keep-alive `clientServerInitialized` is not in the
+    catalogue and now shares the write queue; it is no longer repeated
+    after a lost reply.
 - **The fuzz smoke check covers the daemon's own parsers**: the
   groups.gson decoder, the combined-parameter parser and the conversion
   of a callback value. The transport codecs are fuzzed in go-hmrpc.

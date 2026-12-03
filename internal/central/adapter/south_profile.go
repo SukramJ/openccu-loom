@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	hmrpc "sukramj.dev/go-hmrpc"
 	"sukramj.dev/go-hmrpc/occulited"
 	"sukramj.dev/go-hmrpc/xmlrpc"
 
@@ -108,14 +109,11 @@ type InterfaceTransports interface {
 	// ConfigureBackend applies system-specific extras to a freshly built
 	// backend (script runner, HTTP transport, rename hooks).
 	ConfigureBackend(unit *central.Unit, iface hmenum.Interface, b backends.Operations)
-	// WrapCaller wraps the raw XML-RPC caller below the reliability stack,
-	// so a system-specific error classification is seen by the retrier and
-	// the circuit breaker. The CCU returns next unchanged.
-	WrapCaller(next CallFunc) CallFunc
+	// WrapCaller wraps the raw XML-RPC transport below the reliability
+	// stack, so a system-specific error classification is seen by the
+	// retrier and the circuit breaker. The CCU returns next unchanged.
+	WrapCaller(next hmrpc.Caller) hmrpc.Caller
 }
-
-// CallFunc is one raw XML-RPC call to an interface.
-type CallFunc func(ctx context.Context, method string, args ...any) (any, error)
 
 // InterfaceEndpoint is where one interface's XML-RPC calls go.
 type InterfaceEndpoint struct {

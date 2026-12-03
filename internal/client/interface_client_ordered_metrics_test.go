@@ -10,13 +10,14 @@ package client_test
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"testing"
-	"time"
+
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
 
 	"github.com/SukramJ/openccu-loom/internal/client"
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
 
 // TestCallOrderedCountsOneExecutionPerLogicalCall drives one CallOrdered
@@ -27,13 +28,18 @@ func TestCallOrderedCountsOneExecutionPerLogicalCall(t *testing.T) {
 	t.Parallel()
 
 	attempts := 0
-	oc := client.OrderedCallerFunc(func(_ context.Context, _ string, _ []any) (any, error) {
+	// The ordered transport goes through the same reliability stack as the
+	// plain one, the way the composition root wires it.
+	p := client.FastPolicy()
+	p.Retry.MaxAttempts = 3
+	guardedOrdered, rel := client.GuardedCaller(func(_ context.Context, _ string, _ []any) (any, error) {
 		attempts++
 		if attempts < 3 {
-			return nil, errors.New("transport: temporary")
+			return nil, fmt.Errorf("transport: temporary: %w", hmerr.ErrNoConnection)
 		}
 		return "ok", nil
-	})
+	}, rpcrel.WithPolicy(p))
+	oc := client.OrderedCallerFunc(guardedOrdered.Call)
 	nop := client.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) {
 		return nil, nil
 	})
@@ -43,11 +49,7 @@ func TestCallOrderedCountsOneExecutionPerLogicalCall(t *testing.T) {
 		Interface:     hmenum.InterfaceHmIPRF,
 		Caller:        nop,
 		OrderedCaller: oc,
-		Retrier: reliability.NewRetrier(reliability.RetryConfig{
-			MaxAttempts: 3,
-			Initial:     time.Millisecond,
-			Max:         time.Millisecond,
-		}),
+		Reliability:   rel,
 	})
 	if err != nil {
 		t.Fatalf("client.New: %v", err)

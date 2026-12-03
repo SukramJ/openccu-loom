@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
+
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -39,22 +41,20 @@ func w2CliNewDutyCycleWriter(t *testing.T, failures int64, dutyCycleDelay, ttl t
 	t.Helper()
 
 	w := &w2CliDutyCycleWriter{}
-	retrier := reliability.NewRetrier(reliability.RetryConfig{
-		MaxAttempts:    3,
-		Initial:        time.Microsecond,
-		Max:            time.Microsecond,
-		DutyCycleDelay: dutyCycleDelay,
-	})
+	p := fastPolicy()
+	p.Retry.MaxAttempts = 3
+	p.Retry.DutyCycleDelay = dutyCycleDelay
+	caller, rel := guardedCaller(CallerFunc(func(_ context.Context, method string, _ []any) (any, error) {
+		if method == "setValue" && w.calls.Add(1) <= failures {
+			return nil, &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultDutyCycle, Message: "not enough DutyCycle free"}
+		}
+		return nil, nil
+	}), rpcrel.WithPolicy(p))
 	ic, err := New(Config{
 		CentralName: w2CliCentral,
 		Interface:   hmenum.InterfaceHmIPRF,
-		Caller: CallerFunc(func(_ context.Context, method string, _ []any) (any, error) {
-			if method == "setValue" && w.calls.Add(1) <= failures {
-				return nil, &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultDutyCycle, Message: "not enough DutyCycle free"}
-			}
-			return nil, nil
-		}),
-		Retrier: retrier,
+		Caller:      caller,
+		Reliability: rel,
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)

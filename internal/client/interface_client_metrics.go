@@ -27,14 +27,14 @@ func (c *InterfaceClient) MetricsPendingRequests() int {
 // MetricsExecutedRequests returns the number of calls that actually
 // reached the transport (excludes coalesced followers). Lock-free.
 func (c *InterfaceClient) MetricsExecutedRequests() int {
-	return int(c.executedRequests.Load())
+	return int(c.executedRequests())
 }
 
 // MetricsCircuitState returns 0=closed, 1=open, 2=half-open. Mirrors
 // The numeric encoding
 // `MetricsAggregator.rpc()`.
 func (c *InterfaceClient) MetricsCircuitState() int {
-	switch c.cfg.Circuit.State() {
+	switch c.CircuitState() {
 	case hmenum.CircuitStateOpen:
 		return 1
 	case hmenum.CircuitStateHalfOpen:
@@ -119,4 +119,15 @@ func (p *MetricsClientProvider) Snapshot() []*InterfaceClient {
 		out = append(out, ic)
 	}
 	return out
+}
+
+// executedRequests is the number of calls that reached the reliability
+// stack's transport side: every call made, less the reads that joined an
+// identical read already in flight and were answered by it.
+func (c *InterfaceClient) executedRequests() int64 {
+	total := c.totalRequests.Load()
+	if stats, ok := c.CallStats(); ok {
+		return max(total-stats.Coalescer.Coalesced, 0)
+	}
+	return total
 }

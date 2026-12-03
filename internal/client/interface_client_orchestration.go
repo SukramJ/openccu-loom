@@ -65,8 +65,8 @@ func (c *ReconnectConfig) applyDefaults() {
 }
 
 // reconnectJitterFraction bounds the random wiggle applied to the reconnect
-// backoff. It reads the same [hmreliability.RetryJitterFraction] the retrier
-// applies (internal/client/reliability/retry.go applyJitter): without jitter
+// backoff. It reads the same [hmreliability.RetryJitterFraction] the call
+// retrier applies (go-hmrpc reliability.DefaultJitter): without jitter
 // every interface of one central computes the same deterministic backoff and
 // reconnects in lockstep, hammering a just-booted CCU (thundering herd).
 const reconnectJitterFraction = hmreliability.RetryJitterFraction
@@ -438,30 +438,20 @@ func (c *InterfaceClient) FetchParamsetDescriptions(
 }
 
 // GetDeviceDescriptionWithCoalescing fetches the raw device description for
-// address using the request coalescer to deduplicate concurrent in-flight
-// calls. Returns nil, nil on ErrUnsupported.
+// address. Concurrent identical reads share one wire call: the reliability
+// stack coalesces every read the method catalogue marks as such, and
+// getDeviceDescription is one. Returns nil, nil on ErrUnsupported.
 func (c *InterfaceClient) GetDeviceDescriptionWithCoalescing(
 	ctx context.Context,
 	b backends.Operations,
 	address string,
 ) (map[string]any, error) {
-	key := reliability.MakeCoalesceKey("getDeviceDescription", []any{address})
-	result, err := c.cfg.Coalescer.Do(ctx, key, func(ctx context.Context) (any, error) {
-		m, e := b.GetDeviceDescription(ctx, address)
-		return m, e
-	})
+	m, err := b.GetDeviceDescription(ctx, address)
 	if err != nil {
 		if isUnsupported(err) {
 			return nil, nil
 		}
 		return nil, err
-	}
-	if result == nil {
-		return nil, nil
-	}
-	m, ok := result.(map[string]any)
-	if !ok {
-		return nil, nil
 	}
 	return m, nil
 }

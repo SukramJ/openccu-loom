@@ -1,24 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-// Package hmreliability is the single source of truth for the timing
-// and threshold defaults used by the southbound reliability layer
-// (`internal/client/reliability`). The constants mirror the Python
-// reference implementation's `client/_send_request.py` defaults so
-// the two stacks stay behaviourally aligned.
+// Package hmreliability documents the timing and threshold defaults of the
+// southbound reliability layer. The values in force are go-hmrpc's
+// reliability.DefaultPolicy, which every interface's stack starts from;
+// [TestReliabilityDefaultsAreTheStackInForce] pins each constant here to
+// it, and [TestRecordedReliabilityDefaults] pins the values themselves, so
+// a change on either side fails CI and needs an explicit decision (and a
+// notes/parity/by_design.md entry where it diverges from the reference).
 //
-// Why a public package: the per-component defaults were historically
-// scattered across `circuit.go`, `retry.go`, `throttle.go`, and
-// `pingpong.go`. That made silent drift against the Python reference
-// implementation possible and invisible to CI. Centralising them here
-// lets the [TestRecordedReliabilityDefaults] snapshot lock the
-// values; any drift triggers a CI failure that demands an explicit
-// by-design entry (notes/parity/by_design.md) before the change lands.
-//
-// Drift policy: when the Python reference implementation advances and
-// a default genuinely changes upstream, update the constant *and* the
-// snapshot in the same commit, with a reference in the commit
-// message.
+// The constants first mirrored the Python reference implementation's
+// `client/_send_request.py` defaults so the two stacks stayed behaviourally
+// aligned; go-hmrpc carried them over unchanged.
 package hmreliability
 
 import "time"

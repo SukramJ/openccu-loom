@@ -777,25 +777,28 @@ func wireInterface(
 		return nil, false, fmt.Errorf("xmlrpc client: %w", err)
 	}
 
-	xmlCaller := &xmlrpcCaller{client: xmlClient}
-	wrappedCall := transports.WrapCaller(xmlCaller.Call)
+	// The system's error classification sits directly on the transport,
+	// below the reliability stack, so the retrier and the breaker see the
+	// classified error. The stack wraps the result; the Go-value bridge
+	// sits on top, so the backends keep speaking plain Go values.
+	transport := client.MarkWire(transports.WrapCaller(xmlClient))
+	rel := newReliableCaller(unit, wireID, transport, relCfg, logger)
+	xmlCaller := &xmlrpcCaller{client: rel}
+	probeCaller := &xmlrpcCaller{client: transport}
 	announcer := transports.Announcer(xmlClient, iface)
 
 	backendKind := transports.BackendKind(iface)
 
-	// W5/W6: create an InterfaceClient that wraps the transport caller
-	// with the reliability stack (circuit breaker, retry, throttle,
-	// coalescer, ping-pong). The BackendCaller bridges the IC's Call()
-	// into the backends.Caller interface expected by the factory.
-	//
-	// client.Caller uses a []any params slice; xmlrpcCaller uses ...any
-	// (backends.Caller convention). Bridge with CallerFunc so both
-	// interfaces are satisfied without duplicating the transport.
+	// The InterfaceClient drives every call through the reliability stack
+	// and keeps the ping/pong tracking; the BackendCaller bridges its Call
+	// into the backends.Caller interface the factory expects. client.Caller
+	// takes a []any params slice, xmlrpcCaller takes ...any (the
+	// backends.Caller convention); CallerFunc bridges the two.
 	xmlSliceCaller := client.CallerFunc(func(ctx context.Context, method string, params []any) (any, error) {
-		return wrappedCall(ctx, method, params...)
+		return xmlCaller.Call(ctx, method, params...)
 	})
 	// Order-preserving sibling used only by the device-definition export, which
-	// must reproduce the CCU's wire member order. Same transport, different
+	// must reproduce the CCU's wire member order. Same stack, different
 	// reply shape (orderedjson value instead of a flattened map).
 	xmlOrderedCaller := client.OrderedCallerFunc(func(ctx context.Context, method string, params []any) (any, error) {
 		return xmlCaller.CallOrdered(ctx, method, params...)
@@ -818,11 +821,15 @@ func wireInterface(
 	}
 
 	icCfg := client.Config{
-		CentralName:         cc.Name,
-		Interface:           iface,
-		InitInterfaceID:     initID,
-		Caller:              xmlSliceCaller,
-		OrderedCaller:       xmlOrderedCaller,
+		CentralName:     cc.Name,
+		Interface:       iface,
+		InitInterfaceID: initID,
+		Caller:          xmlSliceCaller,
+		OrderedCaller:   xmlOrderedCaller,
+		Reliability:     rel,
+		ProbeCaller: client.CallerFunc(func(ctx context.Context, method string, params []any) (any, error) {
+			return probeCaller.Call(ctx, method, params...)
+		}),
 		Enabled:             true,
 		Logger:              logger.With(slog.String("interface", wireID)),
 		SessionRecorderHook: sessionHook,
@@ -838,19 +845,6 @@ func wireInterface(
 		// [newRPCOutcomeHook] for why the observer is resolved per call.
 		RPCOutcomeHook: newRPCOutcomeHook(unit, wireID),
 	}
-	// Operator-supplied reliability overrides default to
-	// openccu-loom's Go-idiomatic values when zero; a positive
-	// duration pins behaviour. See `example.config.yaml`
-	// (reliability: section) for the reference values. The retrier is
-	// always built here (not defaulted inside client.New) so its
-	// exhausted-chain incident sink is installed from the start.
-	icCfg.Retrier = newClientRetrier(unit, wireID, relCfg.CommandRetryInitialDelay)
-	// Wire independent per-RPC-class throttle pools (read / write / control)
-	// instead of a single shared pool, so a backing-off write does not block
-	// reads or liveness pings behind one permit. Each pool bounds its waiter
-	// queue; the operator-configured inter-command delay paces writes only.
-	// See [perClassThrottlePools].
-	icCfg.ReadThrottle, icCfg.WriteThrottle, icCfg.ControlThrottle = perClassThrottlePools(relCfg.CommandThrottleInterCommandDelay)
 	ic, err := client.New(icCfg)
 	if err != nil {
 		return nil, false, fmt.Errorf("interface client: %w", err)

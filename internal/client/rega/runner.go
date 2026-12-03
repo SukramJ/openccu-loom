@@ -18,7 +18,6 @@ import (
 
 	"sukramj.dev/go-hmrpc/jsonrpc"
 
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/internal/routingkey"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
@@ -68,9 +67,9 @@ func (r *Runner) Client() *jsonrpc.Client { return r.client }
 // callOptions marks a script run as safe to resend after a lost reply
 // when the script only reads. ReGa.runScript is one JSON-RPC method for
 // every script, so the method name cannot decide it; the script identity
-// does, through [reliability.RepeatableScriptAfterLostReply].
+// does, through [repeatableAfterLostReply].
 func callOptions(script hmenum.RegaScript) []jsonrpc.CallOption {
-	if reliability.RepeatableScriptAfterLostReply(script) {
+	if repeatableAfterLostReply(script) {
 		return []jsonrpc.CallOption{jsonrpc.RepeatAfterLostReply()}
 	}
 	return nil

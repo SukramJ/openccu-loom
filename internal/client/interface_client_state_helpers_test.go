@@ -10,10 +10,12 @@ import (
 	"testing"
 	"time"
 
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
+
 	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
 
@@ -130,19 +132,32 @@ func TestCanReconnect(t *testing.T) {
 	}
 }
 
-// TestResetCircuitBreakers verifies ResetCircuitBreakers calls Reset
-// on the attached CircuitBreaker.
+// TestResetCircuitBreakers verifies ResetCircuitBreakers closes the breaker
+// of the attached reliability stack.
 func TestResetCircuitBreakers(t *testing.T) {
-	c := newTestClientForState(t)
-	// Trip the breaker.
-	for range 10 {
-		c.cfg.Circuit.RecordFailure()
+	p := fastPolicy()
+	p.Retry.MaxAttempts = 1
+	caller, rel := guardedCaller(func(context.Context, string, []any) (any, error) {
+		return nil, hmerr.ErrNoConnection
+	}, rpcrel.WithPolicy(p))
+	c, err := New(Config{
+		CentralName: "test",
+		Interface:   hmenum.InterfaceHmIPRF,
+		Caller:      caller,
+		Reliability: rel,
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if c.cfg.Circuit.State() == hmenum.CircuitStateClosed {
+	// Trip the breaker through the client's own calls.
+	for range 10 {
+		_, _ = c.Call(context.Background(), "getValue", nil, hmenum.CommandPriorityLow)
+	}
+	if c.CircuitState() == hmenum.CircuitStateClosed || c.AllCircuitBreakersClosed() {
 		t.Fatal("expected circuit to be open after forced failures")
 	}
 	c.ResetCircuitBreakers()
-	if c.cfg.Circuit.State() != hmenum.CircuitStateClosed {
+	if c.CircuitState() != hmenum.CircuitStateClosed || !c.AllCircuitBreakersClosed() {
 		t.Error("ResetCircuitBreakers did not close the circuit")
 	}
 }
@@ -339,28 +354,34 @@ func TestCheckConnectionAvailabilityNoPingPongWhenFlagFalse(t *testing.T) {
 func TestCheckConnectionAvailabilityShedProbeRecordsNoPing(t *testing.T) {
 	t.Parallel()
 
-	circuit := reliability.NewCircuit(reliability.CircuitConfig{
-		FailureThreshold: 1,
-		ResetTimeout:     time.Hour, // stay OPEN for the test
-	})
-	circuit.RecordFailure()
-	if circuit.State() != hmenum.CircuitStateOpen {
-		t.Fatalf("circuit state = %v, want OPEN", circuit.State())
-	}
-
+	p := fastPolicy()
+	p.Breaker.FailureThreshold = 1
+	p.Breaker.OpenTimeout = time.Hour // stay OPEN for the test
 	var calls int
+	transport := CallerFunc(func(context.Context, string, []any) (any, error) {
+		calls++
+		return nil, nil
+	})
+	caller, rel := guardedCaller(transport, rpcrel.WithPolicy(p))
+	_ = rel.Breaker().Do(context.Background(), rpcrel.PriorityLow, func(context.Context) error {
+		return hmerr.ErrNoConnection
+	})
+
+	// The composition root's shape: calls through the stack, the probe on
+	// the unguarded transport inside the breaker's admission.
 	c, err := New(Config{
-		CentralName: "ccu-shed",
-		Interface:   hmenum.InterfaceHmIPRF,
-		Caller: CallerFunc(func(context.Context, string, []any) (any, error) {
-			calls++
-			return nil, nil
-		}),
-		Circuit:      circuit,
+		CentralName:  "ccu-shed",
+		Interface:    hmenum.InterfaceHmIPRF,
+		Caller:       caller,
+		Reliability:  rel,
+		ProbeCaller:  transport,
 		Capabilities: backends.CapabilityFor(backends.KindCCU),
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
+	}
+	if got := c.CircuitState(); got != hmenum.CircuitStateOpen {
+		t.Fatalf("circuit state = %v, want OPEN", got)
 	}
 
 	if c.CheckConnectionAvailability(context.Background(), true) {

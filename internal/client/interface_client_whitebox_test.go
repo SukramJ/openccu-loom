@@ -2,9 +2,9 @@
 // Copyright (C) 2026 SukramJ.
 
 // White-box tests for internal/client unexported functions:
-// coalesceKeyFor, isUnsupported, valuesMatch, toFloat64,
-// MetricsCircuitState half-open branch, throttleForMethod, closeThrottles.
-// These live in the `client` package (not `client_test`) to access unexported symbols.
+// isUnsupported, valuesMatch, toFloat64, MetricsCircuitState half-open
+// branch. These live in the `client` package (not `client_test`) to access
+// unexported symbols.
 package client
 
 import (
@@ -15,49 +15,14 @@ import (
 	"testing/synctest"
 	"time"
 
+	rpcrel "sukramj.dev/go-hmrpc/reliability"
+
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 )
-
-// ---------------------------------------------------------------------------
-// coalesceKeyFor
-// ---------------------------------------------------------------------------
-
-func TestCoalesceKeyForSetValue(t *testing.T) {
-	t.Parallel()
-	// method = "setValue", 3+ string args → returns a non-empty key.
-	key := coalesceKeyFor("setValue", []any{"HmIP-RF", "VCU001:1", "LEVEL", float64(0.5)}, hmenum.CommandPriorityLow)
-	if key == "" {
-		t.Error("expected non-empty coalesce key for setValue")
-	}
-}
-
-func TestCoalesceKeyForNonSetValue(t *testing.T) {
-	t.Parallel()
-	// method ≠ "setValue" → always ""
-	if key := coalesceKeyFor("getValue", []any{"HmIP-RF", "VCU001:1", "LEVEL"}, hmenum.CommandPriorityLow); key != "" {
-		t.Errorf("expected empty key for getValue, got %q", key)
-	}
-}
-
-func TestCoalesceKeyForTooFewArgs(t *testing.T) {
-	t.Parallel()
-	// method = "setValue" but < 3 args → ""
-	if key := coalesceKeyFor("setValue", []any{"HmIP-RF"}, hmenum.CommandPriorityLow); key != "" {
-		t.Errorf("expected empty key for < 3 args, got %q", key)
-	}
-}
-
-func TestCoalesceKeyForNonStringArgs(t *testing.T) {
-	t.Parallel()
-	// method = "setValue", 3 args, but not all strings → ""
-	if key := coalesceKeyFor("setValue", []any{1, 2, 3}, hmenum.CommandPriorityLow); key != "" {
-		t.Errorf("expected empty key for non-string args, got %q", key)
-	}
-}
 
 // ---------------------------------------------------------------------------
 // isUnsupported
@@ -271,93 +236,36 @@ func TestGetParamsetDescriptionOnDemandUnsupported(t *testing.T) {
 func TestMetricsCircuitStateHalfOpen(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		// To reach HALF_OPEN the bubble clock is advanced past the reset
+		// To reach HALF_OPEN the bubble clock is advanced past the open
 		// timeout after the circuit has been tripped OPEN.
-		cb := reliability.NewCircuit(reliability.CircuitConfig{
-			FailureThreshold: 1,
-			ResetTimeout:     time.Second,
-		})
+		p := fastPolicy()
+		p.Breaker.FailureThreshold = 1
+		p.Breaker.OpenTimeout = time.Second
+		caller, rel := guardedCaller(func(_ context.Context, _ string, _ []any) (any, error) { return nil, nil },
+			rpcrel.WithPolicy(p))
 		ic, _ := New(Config{
 			CentralName: "ccu",
 			Interface:   hmenum.InterfaceHmIPRF,
-			Caller:      CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) { return nil, nil }),
-			Circuit:     cb,
+			Caller:      caller,
+			Reliability: rel,
 		})
 		defer ic.Close()
 
 		// Trip the circuit open.
-		cb.RecordFailure()
+		_ = rel.Breaker().Do(context.Background(), rpcrel.PriorityLow, func(context.Context) error {
+			return hmerr.ErrNoConnection
+		})
 		if got := ic.MetricsCircuitState(); got != 1 {
 			t.Fatalf("want open (1), got %d", got)
 		}
 
-		// Advance the clock past the reset timeout → next State() call returns HALF_OPEN.
+		// Advance the clock past the open timeout → the next look at the state
+		// returns HALF_OPEN.
 		synctest.Sleep(2 * time.Second)
 		if got := ic.MetricsCircuitState(); got != 2 {
 			t.Errorf("MetricsCircuitState()=%d, want 2 (half-open)", got)
 		}
 	})
-}
-
-// ---------------------------------------------------------------------------
-// throttleForMethod — classification branches
-// ---------------------------------------------------------------------------
-
-func TestThrottleForMethodClassification(t *testing.T) {
-	t.Parallel()
-	// Build an IC with per-class throttles so the switch branches fire.
-	rt := newThrottleForTest()
-	wt := newThrottleForTest()
-	ct := newThrottleForTest()
-	defer rt.Close()
-	defer wt.Close()
-	defer ct.Close()
-
-	ic, err := New(Config{
-		CentralName:     "ccu",
-		Interface:       hmenum.InterfaceHmIPRF,
-		Caller:          CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) { return nil, nil }),
-		ReadThrottle:    rt,
-		WriteThrottle:   wt,
-		ControlThrottle: ct,
-	})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	defer ic.Close()
-
-	// Issue calls in each class to exercise throttleForMethod's switch.
-	// "getValue" is read, "setValue" is write, "init" is control.
-	ctx := context.Background()
-	_, _ = ic.Call(ctx, "getValue", nil, hmenum.CommandPriorityLow, "")
-	_, _ = ic.Call(ctx, "setValue", nil, hmenum.CommandPriorityLow, "")
-	_, _ = ic.Call(ctx, "init", nil, hmenum.CommandPriorityLow, "")
-	// unknown method → write throttle
-	_, _ = ic.Call(ctx, "unknownMethodXYZ", nil, hmenum.CommandPriorityLow, "")
-}
-
-// ---------------------------------------------------------------------------
-// closeThrottles — deduplicated path (same throttle aliased to all slots)
-// ---------------------------------------------------------------------------
-
-func TestCloseThrottlesDeduplicated(t *testing.T) {
-	t.Parallel()
-	shared := newThrottleForTest()
-	// Note: do NOT close `shared` manually; ic.Close() will close it.
-	ic, err := New(Config{
-		CentralName:     "ccu",
-		Interface:       hmenum.InterfaceHmIPRF,
-		Caller:          CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) { return nil, nil }),
-		Throttle:        shared,
-		ReadThrottle:    shared,
-		WriteThrottle:   shared,
-		ControlThrottle: shared,
-	})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	// Closing once must not panic even though the same pointer is in 4 slots.
-	ic.Close()
 }
 
 // ---------------------------------------------------------------------------
@@ -376,11 +284,6 @@ func newWhiteBoxIC(t *testing.T, iface hmenum.Interface) *InterfaceClient {
 	}
 	t.Cleanup(ic.Close)
 	return ic
-}
-
-// newThrottleForTest returns a CommandThrottle suitable for tests.
-func newThrottleForTest() *reliability.CommandThrottle {
-	return reliability.NewThrottle(reliability.ThrottleConfig{MaxInFlight: 10})
 }
 
 // orchBackendStub is a minimal backends.Operations implementation that returns
