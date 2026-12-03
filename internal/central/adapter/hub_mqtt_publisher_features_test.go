@@ -8,9 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/occulited"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/north/mqtt"
-	"sukramj.dev/go-hmrpc/occulited"
 )
 
 // configState reports whether the discovery config of item was declared

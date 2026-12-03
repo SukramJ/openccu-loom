@@ -68,7 +68,7 @@ func TestHealth_TransientFault_RecordsFailure(t *testing.T) {
 
 	// XMLRPCFaultGeneral (-1) IS retryable → counts as a real
 	// transport failure on the interface health metric.
-	transient := &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultCode(hmerr.XMLRPCFaultGeneral), Message: "Unreach"}
+	transient := &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultGeneral, Message: "Unreach"}
 	span := h.Start(context.Background(), interfaces.RequestInfo{Interface: "HmIP-RF"})
 	h.End(span, interfaces.RequestResult{Err: transient})
 
@@ -87,7 +87,7 @@ func TestHealth_SemanticFault_RecordsSuccess(t *testing.T) {
 	// the device, not the wire. The observer treats this as
 	// success so a healthy CCU doesn't trip to "degraded" the
 	// first time a write-only DP gets polled.
-	semantic := &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultCode(hmerr.XMLRPCFaultInvalidParameter), Message: "Unknown Parameter"}
+	semantic := &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultInvalidParameter, Message: "Unknown Parameter"}
 	span := h.Start(context.Background(), interfaces.RequestInfo{Interface: "HmIP-RF"})
 	h.End(span, interfaces.RequestResult{Err: semantic})
 

@@ -19,9 +19,10 @@ import (
 
 	"sukramj.dev/godevccu/pkg/litefake"
 
+	"sukramj.dev/go-hmrpc/occulited"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
-	"sukramj.dev/go-hmrpc/occulited"
 )
 
 func fakeHostPort(t *testing.T, f *litefake.Fake) (host string, port int) {

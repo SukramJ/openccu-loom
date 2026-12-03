@@ -14,12 +14,13 @@ import (
 
 	"sukramj.dev/godevccu/pkg/litefake"
 
+	"sukramj.dev/go-hmrpc/occulited"
+	"sukramj.dev/go-hmrpc/xmlrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
-	"sukramj.dev/go-hmrpc/occulited"
-	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 const liteDimmer = "VCU2128127" // the fake's HmIP-BSM on HmIP-RF

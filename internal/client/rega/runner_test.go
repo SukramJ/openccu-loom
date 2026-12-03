@@ -19,9 +19,10 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
-	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 func TestEscapeStringHandlesBackslashAndQuote(t *testing.T) {

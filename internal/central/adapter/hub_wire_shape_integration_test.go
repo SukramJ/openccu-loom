@@ -24,10 +24,11 @@ import (
 
 	"sukramj.dev/godevccu/pkg/godevccu"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
-	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // startRealisticCCU boots a simulator answering with the CCU's own

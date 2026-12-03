@@ -9,8 +9,9 @@ import (
 
 	"sukramj.dev/go-hmrpc/value"
 
-	"github.com/SukramJ/openccu-loom/internal/orderedjson"
 	"sukramj.dev/go-hmrpc/xmlrpc"
+
+	"github.com/SukramJ/openccu-loom/internal/orderedjson"
 )
 
 // xmlRPCValueToOrdered converts a decoded value.Value into the

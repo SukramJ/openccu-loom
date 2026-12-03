@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"sukramj.dev/go-hmrpc/binrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
@@ -23,7 +25,6 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
-	"sukramj.dev/go-hmrpc/binrpc"
 )
 
 // wireCUxDInterface wires the BIN-RPC outbound client, CuxdBackend,

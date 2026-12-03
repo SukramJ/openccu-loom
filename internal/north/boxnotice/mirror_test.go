@@ -14,9 +14,10 @@ import (
 
 	"sukramj.dev/godevccu/pkg/litefake"
 
+	"sukramj.dev/go-hmrpc/occulited"
+
 	"github.com/SukramJ/openccu-loom/internal/north/boxnotice"
 	"github.com/SukramJ/openccu-loom/internal/warnings"
-	"sukramj.dev/go-hmrpc/occulited"
 )
 
 // source is a warning list a test sets.

@@ -49,13 +49,14 @@ import (
 
 	"sukramj.dev/go-hmrpc/value"
 
+	"sukramj.dev/go-hmrpc/xmlrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/north/mqtt"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
-	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // ─────────────────────────────────────────────────────────────────────────────

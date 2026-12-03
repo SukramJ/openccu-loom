@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"sukramj.dev/go-hmrpc/occulited"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -20,7 +22,6 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/scheduler"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
-	"sukramj.dev/go-hmrpc/occulited"
 )
 
 // liteScopeRefreshInterval is how often an openccu-lite central re-reads

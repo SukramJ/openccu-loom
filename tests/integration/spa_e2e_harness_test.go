@@ -25,6 +25,8 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/xmlrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
@@ -32,7 +34,6 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
-	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // spaHarness holds the in-process daemon stack used by the SPA-E2E

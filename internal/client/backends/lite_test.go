@@ -11,9 +11,10 @@ import (
 	"sync"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/occulited"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
-	"sukramj.dev/go-hmrpc/occulited"
 )
 
 // liteScriptedCaller answers each method with a scripted reply (nil when

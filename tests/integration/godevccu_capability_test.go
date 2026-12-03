@@ -19,9 +19,10 @@ import (
 
 	"sukramj.dev/go-hmrpc/value"
 
-	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 	"sukramj.dev/go-hmrpc/jsonrpc"
 	"sukramj.dev/go-hmrpc/xmlrpc"
+
+	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 )
 
 func ctx5s(t *testing.T) (context.Context, context.CancelFunc) {

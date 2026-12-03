@@ -24,8 +24,9 @@ import (
 
 	"sukramj.dev/godevccu/pkg/godevccu"
 
-	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"sukramj.dev/go-hmrpc/jsonrpc"
+
+	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
 
 // startErrorModelCCU boots a simulator answering in the CCU's own

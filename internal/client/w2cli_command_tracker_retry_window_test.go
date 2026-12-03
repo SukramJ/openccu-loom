@@ -50,7 +50,7 @@ func w2CliNewDutyCycleWriter(t *testing.T, failures int64, dutyCycleDelay, ttl t
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller: CallerFunc(func(_ context.Context, method string, _ []any) (any, error) {
 			if method == "setValue" && w.calls.Add(1) <= failures {
-				return nil, &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultCode(hmerr.XMLRPCFaultDutyCycle), Message: "not enough DutyCycle free"}
+				return nil, &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultDutyCycle, Message: "not enough DutyCycle free"}
 			}
 			return nil, nil
 		}),

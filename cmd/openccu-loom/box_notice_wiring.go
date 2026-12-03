@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 
+	"sukramj.dev/go-hmrpc/occulited"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/deployment"
@@ -24,7 +26,6 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/warnings"
 	"github.com/SukramJ/openccu-loom/internal/wiring"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
-	"sukramj.dev/go-hmrpc/occulited"
 )
 
 const (

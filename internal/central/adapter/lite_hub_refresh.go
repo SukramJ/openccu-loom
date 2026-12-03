@@ -9,13 +9,14 @@ import (
 	"strings"
 	"time"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+	"sukramj.dev/go-hmrpc/occulited"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/i18n"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
-	"sukramj.dev/go-hmrpc/jsonrpc"
-	"sukramj.dev/go-hmrpc/occulited"
 )
 
 // liteHubRefresh is the periodic read side of an openccu-lite central's

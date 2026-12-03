@@ -49,6 +49,8 @@ import (
 
 	"sukramj.dev/go-hmrpc/value"
 
+	"sukramj.dev/go-hmrpc/xmlrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/config"
@@ -57,7 +59,6 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
-	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // The fixture fleet: one HmIP device with one channel whose MASTER

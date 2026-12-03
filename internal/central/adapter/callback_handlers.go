@@ -249,7 +249,7 @@ func (h *CallbackHandlers) goBackground(fn func()) bool {
 // source-IP allow-list is off by default, so without this gate any LAN peer
 // could grow those maps until the daemon is out of memory.
 func (h *CallbackHandlers) noteCallbackAndRoutePong(
-	ctx context.Context, interfaceID, channelAddress, parameter string, value value.Value,
+	ctx context.Context, interfaceID, channelAddress, parameter string, v value.Value,
 ) bool {
 	registered := h.noteAlive(interfaceID)
 	if parameter != string(hmenum.ParameterPong) {
@@ -261,7 +261,7 @@ func (h *CallbackHandlers) noteCallbackAndRoutePong(
 		return true
 	}
 	if h.unit != nil && h.unit.Events != nil {
-		h.unit.Events.HandleRawEventNormalized(ctx, interfaceID, channelAddress, parameter, ParamValueFromWire(value))
+		h.unit.Events.HandleRawEventNormalized(ctx, interfaceID, channelAddress, parameter, ParamValueFromWire(v))
 	}
 	return true
 }
@@ -307,12 +307,12 @@ func (h *CallbackHandlers) noteAlive(interfaceID string) bool {
 // publishes [hmevent.DataPointValueChangedEvent] on the central bus
 // without that publish the EventBridge (REST/WS/MQTT) sees nothing
 // and downstream topics never appear at the broker.
-func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddress, parameter string, value value.Value) error {
+func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddress, parameter string, v value.Value) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
 
 	// Stamp liveness and route PONG before the device-existence guard below.
 	// Returns true when the event was a PONG (fully handled here).
-	if h.noteCallbackAndRoutePong(ctx, interfaceID, channelAddress, parameter, value) {
+	if h.noteCallbackAndRoutePong(ctx, interfaceID, channelAddress, parameter, v) {
 		return nil
 	}
 
@@ -326,7 +326,7 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 		return nil
 	}
 	if backends.IsCombinedParameter(parameter) {
-		h.dispatchCombined(interfaceID, channelAddress, parameter, value)
+		h.dispatchCombined(interfaceID, channelAddress, parameter, v)
 		// Combined-parameter values are decomposed and dispatched on
 		// the model side; the EventCoordinator sees nothing because
 		// the wire never carries the constituent parameters as their
@@ -351,7 +351,7 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 				slog.String("status_param", parameter),
 				slog.String("base_param", string(base)))
 			if su, ok := baseDP.(interface{ UpdateStatusFromWire(any) }); ok {
-				su.UpdateStatusFromWire(xmlRPCValueToGo(value))
+				su.UpdateStatusFromWire(xmlRPCValueToGo(v))
 			}
 		}
 	}
@@ -369,10 +369,10 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 		// broadcast, and no record on the channel's event group. Only a
 		// keypress ever arrived, because a PRESS_* parameter is writable and
 		// therefore does have a data point.
-		h.forwardDataPointLessEvent(ctx, interfaceID, channelAddress, parameter, value)
+		h.forwardDataPointLessEvent(ctx, interfaceID, channelAddress, parameter, v)
 		return nil
 	}
-	goValue := xmlRPCValueToGo(value)
+	goValue := xmlRPCValueToGo(v)
 	// CCU quirk: for a numeric (INTEGER/FLOAT) descriptor the CCU
 	// sometimes ships an empty string instead of the numeric default.
 	// That's an "absent value" sentinel, not a coerce failure — skip
@@ -447,7 +447,7 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 	// and no broker topic is ever published; PONG events would also never
 	// reach the ping-pong tracker.
 	if h.unit.Events != nil {
-		h.unit.Events.HandleRawEventNormalized(ctx, interfaceID, channelAddress, parameter, ParamValueFromWire(value))
+		h.unit.Events.HandleRawEventNormalized(ctx, interfaceID, channelAddress, parameter, ParamValueFromWire(v))
 	}
 	return nil
 }
@@ -1040,7 +1040,7 @@ var _ rpcserver.Handlers = (*CallbackHandlers)(nil)
 func (h *CallbackHandlers) forwardDataPointLessEvent(
 	ctx context.Context,
 	interfaceID, channelAddress, parameter string,
-	value value.Value,
+	v value.Value,
 ) {
 	if h.unit == nil || h.unit.Events == nil {
 		return
@@ -1053,6 +1053,6 @@ func (h *CallbackHandlers) forwardDataPointLessEvent(
 	h.unit.Events.PublishDeviceTriggerEvent(
 		ctx,
 		interfaceID, deviceAddress, channelNo,
-		hmenum.DeviceTriggerEventType(kind), parameter, ParamValueFromWire(value),
+		hmenum.DeviceTriggerEventType(kind), parameter, ParamValueFromWire(v),
 	)
 }

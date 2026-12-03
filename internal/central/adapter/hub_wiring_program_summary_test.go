@@ -14,10 +14,11 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
-	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // TestTruncateRuleSummary verifies the display cap keeps short summaries

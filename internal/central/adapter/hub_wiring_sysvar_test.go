@@ -15,9 +15,10 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
-	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // CreateSysvar / DeleteSysvar prefer the CCU's native JSON-RPC methods

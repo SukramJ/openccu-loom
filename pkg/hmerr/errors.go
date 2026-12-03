@@ -307,7 +307,7 @@ const (
 	XMLRPCFaultInvalidParameter = hmrpc.FaultInvalidParameter
 )
 
-// IsRetryable reports whether c is a transient fault that the Retrier
+// IsRetryableFaultCode reports whether c is a transient fault that the Retrier
 // should re-issue. Defaults to false for unknown codes — being
 // conservative avoids hammering the CCU on permanent failures.
 //
@@ -324,7 +324,7 @@ func IsRetryableFaultCode(c XMLRPCFaultCode) bool { return c.Transient() }
 // specific code.
 type XMLRPCFault = hmrpc.Fault
 
-// IsRetryable reports whether the fault classifies as transient.
+// IsRetryableFault reports whether the fault classifies as transient.
 // Combines the typed fault-code classification with a message-content
 // override: even a normally-retryable code (e.g. -1 / Unreach) is
 // treated as permanent when the message indicates a definitively

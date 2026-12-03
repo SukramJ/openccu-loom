@@ -17,11 +17,12 @@ import (
 
 	"sukramj.dev/godevccu/pkg/litefake"
 
+	"sukramj.dev/go-hmrpc/occulited"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
-	"sukramj.dev/go-hmrpc/occulited"
 )
 
 func liteAccountsFake(t *testing.T) (*litefake.Fake, liteAccountVerifier) {

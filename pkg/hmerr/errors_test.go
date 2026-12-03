@@ -132,18 +132,6 @@ func TestErrDescriptionNotFoundSentinel(t *testing.T) {
 	}
 }
 
-// contains is a helper for substring checks so we don't import strings.
-func contains(s, substr string) bool {
-	return len(s) >= len(substr) && func() bool {
-		for i := 0; i <= len(s)-len(substr); i++ {
-			if s[i:i+len(substr)] == substr {
-				return true
-			}
-		}
-		return false
-	}()
-}
-
 func TestErrNoClients_IsDistinct(t *testing.T) {
 	if errors.Is(ErrNoClients, ErrClientException) {
 		t.Error("ErrNoClients must not match ErrClientException")

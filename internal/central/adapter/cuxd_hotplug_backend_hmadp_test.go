@@ -13,6 +13,9 @@ import (
 
 	"sukramj.dev/go-hmrpc/value"
 
+	"sukramj.dev/go-hmrpc"
+	"sukramj.dev/go-hmrpc/binrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 	"github.com/SukramJ/openccu-loom/internal/client"
@@ -20,8 +23,6 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
-	"sukramj.dev/go-hmrpc"
-	"sukramj.dev/go-hmrpc/binrpc"
 )
 
 // hmAdpFakeBackend is a distinguishable [backends.Operations] stand-in. Only

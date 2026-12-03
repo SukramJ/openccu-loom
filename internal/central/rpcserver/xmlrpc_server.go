@@ -16,9 +16,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 	"sukramj.dev/go-hmrpc/callback"
 	"sukramj.dev/go-hmrpc/xmlrpc"
+
+	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
 // XMLRPCServer hosts the shared XML-RPC HTTP callback listener. One

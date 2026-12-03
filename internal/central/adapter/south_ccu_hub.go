@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 
+	"sukramj.dev/go-hmrpc/xmlrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
@@ -21,7 +23,6 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/httpx"
 	"github.com/SukramJ/openccu-loom/internal/store/devicedetails"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
-	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // BringUpHub implements [SouthProfile]: the JSON-RPC session, the ReGa

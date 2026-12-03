@@ -10,8 +10,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"sukramj.dev/go-hmrpc/jsonrpc"
+
+	"github.com/SukramJ/openccu-loom/internal/model/hub"
 )
 
 // staleProgServer returns a server that serves two programs on the first

@@ -12,6 +12,8 @@ import (
 	"slices"
 	"sort"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
@@ -19,7 +21,6 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
-	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // DefaultReceiverMarginDB is the minimum advantage in dB another RF gateway

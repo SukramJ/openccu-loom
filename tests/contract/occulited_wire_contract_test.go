@@ -18,9 +18,10 @@ import (
 
 	"sukramj.dev/godevccu/pkg/litefake"
 
-	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"sukramj.dev/go-hmrpc/occulited"
 	"sukramj.dev/go-hmrpc/xmlrpc"
+
+	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
 
 // The openccu-lite wire contract, pinned against the production client

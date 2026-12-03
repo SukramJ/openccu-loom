@@ -268,7 +268,7 @@ func (s *BINRPCServer) dispatch(ctx context.Context, method string, params []val
 
 // route finds the mux of the call's interface id. The route key is empty
 // for system.listMethods and for an id no central registered.
-func (s *BINRPCServer) route(method string, params []value.Value) (*hmrpc.Mux, string) {
+func (s *BINRPCServer) route(method string, params []value.Value) (mux *hmrpc.Mux, id string) {
 	if method == "system.listMethods" || len(params) == 0 {
 		return nil, ""
 	}
@@ -277,7 +277,7 @@ func (s *BINRPCServer) route(method string, params []value.Value) (*hmrpc.Mux, s
 		return nil, ""
 	}
 	s.mu.RLock()
-	mux := s.routes[id]
+	mux = s.routes[id]
 	s.mu.RUnlock()
 	if mux == nil {
 		return nil, ""

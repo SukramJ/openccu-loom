@@ -10,9 +10,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
-	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // hubScanServer serves one internal and one normal program + sysvar.

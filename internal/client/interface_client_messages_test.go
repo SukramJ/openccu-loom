@@ -12,10 +12,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
-	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // newAckServer builds a minimal fake CCU that returns the supplied JSON

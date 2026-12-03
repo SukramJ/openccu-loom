@@ -20,6 +20,9 @@ import (
 
 	"sukramj.dev/go-hmrpc/value"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+	"sukramj.dev/go-hmrpc/xmlrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/ccudata"
 	"github.com/SukramJ/openccu-loom/internal/central"
@@ -45,8 +48,6 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
-	"sukramj.dev/go-hmrpc/jsonrpc"
-	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // loadTr is a package-level helper that loads embedded translations once.
@@ -12176,7 +12177,7 @@ func TestIsCCUScheduleFalsePositive_NonFault(t *testing.T) {
 // non-InvalidParameter code → false.
 func TestIsCCUScheduleFalsePositive_WrongCode(t *testing.T) {
 	t.Parallel()
-	fault := &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultCode(hmerr.XMLRPCFaultGeneral), Message: "unreachable"}
+	fault := &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultGeneral, Message: "unreachable"}
 	if isCCUScheduleFalsePositive(fault) {
 		t.Error("isCCUScheduleFalsePositive(Unreach fault) = true, want false")
 	}
@@ -12186,7 +12187,7 @@ func TestIsCCUScheduleFalsePositive_WrongCode(t *testing.T) {
 // XMLRPCFaultInvalidParameter (-5) → true.
 func TestIsCCUScheduleFalsePositive_MatchCode(t *testing.T) {
 	t.Parallel()
-	fault := &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultCode(hmerr.XMLRPCFaultInvalidParameter), Message: "Invalid parameter or value"}
+	fault := &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultInvalidParameter, Message: "Invalid parameter or value"}
 	if !isCCUScheduleFalsePositive(fault) {
 		t.Error("isCCUScheduleFalsePositive(InvalidParameter fault) = false, want true")
 	}

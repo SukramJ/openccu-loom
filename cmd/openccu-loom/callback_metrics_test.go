@@ -11,8 +11,9 @@ import (
 
 	"sukramj.dev/go-hmrpc/value"
 
-	"github.com/SukramJ/openccu-loom/internal/config"
 	"sukramj.dev/go-hmrpc/xmlrpc"
+
+	"github.com/SukramJ/openccu-loom/internal/config"
 )
 
 // callbackStubHandlers is a minimal [rpcserver.Handlers] so a callback can be

@@ -10,9 +10,10 @@ import (
 	"log/slog"
 	"time"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/config"
-	"sukramj.dev/go-hmrpc/jsonrpc"
 )
 
 // ErrCCUAuthCentralNotFound is returned when the configured auth central

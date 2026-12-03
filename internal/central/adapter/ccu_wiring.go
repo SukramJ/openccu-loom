@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"sukramj.dev/go-hmrpc/xmlrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/ccudata"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
@@ -33,7 +35,6 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 	"github.com/SukramJ/openccu-loom/pkg/hmlog"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
-	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // centralScopedValuesCache returns deps.ValuesCache when the filter

@@ -4,8 +4,9 @@
 package adapter
 
 import (
-	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 	"sukramj.dev/go-hmrpc/value"
+
+	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
 // ParamValueFromWire collapses a typed XML-RPC value into a

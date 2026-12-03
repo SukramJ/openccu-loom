@@ -20,6 +20,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+	"sukramj.dev/go-hmrpc/xmlrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/central/registry"
@@ -37,8 +40,6 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
-	"sukramj.dev/go-hmrpc/jsonrpc"
-	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // NameMap maps a CCU device or channel address to its operator-

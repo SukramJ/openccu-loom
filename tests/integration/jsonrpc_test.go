@@ -11,8 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"sukramj.dev/go-hmrpc/jsonrpc"
+
+	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
 
 // newJSONRPCClient constructs a JSON-RPC client pointed at endpoint with

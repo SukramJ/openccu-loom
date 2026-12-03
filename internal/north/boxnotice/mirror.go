@@ -24,8 +24,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/warnings"
 	"sukramj.dev/go-hmrpc/occulited"
+
+	"github.com/SukramJ/openccu-loom/internal/warnings"
 )
 
 const (

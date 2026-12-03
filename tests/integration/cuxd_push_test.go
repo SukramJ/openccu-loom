@@ -29,9 +29,10 @@ import (
 
 	"sukramj.dev/godevccu/pkg/godevccu"
 
+	"sukramj.dev/go-hmrpc/binrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
-	"sukramj.dev/go-hmrpc/binrpc"
 )
 
 // mockCUxD is a simulator instance with the BIN-RPC transport enabled,

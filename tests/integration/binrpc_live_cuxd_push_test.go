@@ -46,8 +46,9 @@ import (
 
 	"sukramj.dev/go-hmrpc/value"
 
-	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 	"sukramj.dev/go-hmrpc/binrpc"
+
+	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 )
 
 // liveCuxdPushEnv returns the CUxD address and the reachable callback host,

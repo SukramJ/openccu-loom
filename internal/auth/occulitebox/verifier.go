@@ -11,8 +11,9 @@ package occulitebox
 import (
 	"context"
 
-	"github.com/SukramJ/openccu-loom/internal/auth"
 	"sukramj.dev/go-hmrpc/occulited"
+
+	"github.com/SukramJ/openccu-loom/internal/auth"
 )
 
 // Verifier implements [auth.OcculiteSessionVerifier] over a box client:

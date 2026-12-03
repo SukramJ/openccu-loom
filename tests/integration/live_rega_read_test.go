@@ -16,8 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/client/rega"
 	"sukramj.dev/go-hmrpc/jsonrpc"
+
+	"github.com/SukramJ/openccu-loom/internal/client/rega"
 )
 
 // Live read-only verification of the ReGa scripts.

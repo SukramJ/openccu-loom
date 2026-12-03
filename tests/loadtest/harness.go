@@ -29,13 +29,14 @@ import (
 
 	"sukramj.dev/godevccu/pkg/godevccu"
 
+	"sukramj.dev/go-hmrpc/xmlrpc"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/handlers"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
-	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
 // harness bundles the in-process daemon stack plus the device fleet
@@ -312,10 +313,10 @@ func (w backendValueWriter) SetValue(
 	_ string, // interface id (CcuBackend.SetValue ignores it)
 	channelAddress string,
 	parameter hmenum.Parameter,
-	value any,
+	v any,
 	priority hmenum.CommandPriority,
 ) error {
-	return w.backend.SetValue(ctx, channelAddress, parameter, value, priority, hmenum.CommandRxModeUnset)
+	return w.backend.SetValue(ctx, channelAddress, parameter, v, priority, hmenum.CommandRxModeUnset)
 }
 
 // xmlrpcBackendCaller bridges the XML-RPC client to backends.Caller,
