@@ -3105,6 +3105,10 @@
       "name": "RecoveryStage",
       "values": [
         {
+          "go_name": "RecoveryStageAfterReconnect",
+          "wire_value": "after_reconnect"
+        },
+        {
           "go_name": "RecoveryStageCooldown",
           "wire_value": "cooldown"
         },
@@ -3129,8 +3133,16 @@
           "wire_value": "idle"
         },
         {
+          "go_name": "RecoveryStageProbe",
+          "wire_value": "probe"
+        },
+        {
           "go_name": "RecoveryStageRPCChecking",
           "wire_value": "rpc_checking"
+        },
+        {
+          "go_name": "RecoveryStageReadiness",
+          "wire_value": "readiness"
         },
         {
           "go_name": "RecoveryStageReconnecting",
@@ -3139,6 +3151,10 @@
         {
           "go_name": "RecoveryStageRecovered",
           "wire_value": "recovered"
+        },
+        {
+          "go_name": "RecoveryStageRegister",
+          "wire_value": "register"
         },
         {
           "go_name": "RecoveryStageStabilityCheck",

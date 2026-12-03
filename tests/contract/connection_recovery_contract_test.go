@@ -93,6 +93,11 @@ func TestRecoveryContractStageEnumValuesAreStable(t *testing.T) {
 		{hmenum.RecoveryStageFailed, "failed"},
 		{hmenum.RecoveryStageHeartbeat, "heartbeat"},
 		{hmenum.RecoveryStageDetecting, "detecting"},
+		// go-hmrpc's recovery stages, carried under go-hmrpc's names.
+		{hmenum.RecoveryStageReadiness, "readiness"},
+		{hmenum.RecoveryStageProbe, "probe"},
+		{hmenum.RecoveryStageRegister, "register"},
+		{hmenum.RecoveryStageAfterReconnect, "after_reconnect"},
 	}
 	for _, tc := range cases {
 		if got := tc.stage.String(); got != tc.want {

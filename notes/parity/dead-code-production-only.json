@@ -1,18 +1,24 @@
 {
-  "generated": "5e463ef4",
-  "head": "5e463ef4",
+  "generated": "71de706b",
+  "head": "71de706b",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 6014,
-    "reachable": 3894,
-    "whitelisted": 1994,
-    "unreachable": 126
+    "total_exported": 5973,
+    "reachable": 3887,
+    "whitelisted": 1950,
+    "unreachable": 136
   },
   "by_package": [
+    {
+      "package": "internal/central/connwatch",
+      "unreachable_funcs": 4,
+      "unreachable_types": 5,
+      "unreachable_other": 0
+    },
     {
       "package": "pkg/hmerr",
       "unreachable_funcs": 4,
@@ -101,6 +107,12 @@
       "package": "internal/central/coordinators",
       "unreachable_funcs": 0,
       "unreachable_types": 2,
+      "unreachable_other": 0
+    },
+    {
+      "package": "internal/client",
+      "unreachable_funcs": 0,
+      "unreachable_types": 1,
       "unreachable_other": 0
     },
     {
@@ -265,6 +277,69 @@
       "kind": "type"
     },
     {
+      "package": "internal/central/connwatch",
+      "identifier": "ClientState",
+      "file": "internal/central/connwatch/mapping.go",
+      "line": 19,
+      "kind": "func"
+    },
+    {
+      "package": "internal/central/connwatch",
+      "identifier": "Config",
+      "file": "internal/central/connwatch/watcher.go",
+      "line": 22,
+      "kind": "type"
+    },
+    {
+      "package": "internal/central/connwatch",
+      "identifier": "FailureReason",
+      "file": "internal/central/connwatch/mapping.go",
+      "line": 72,
+      "kind": "func"
+    },
+    {
+      "package": "internal/central/connwatch",
+      "identifier": "HistoryEntry",
+      "file": "internal/central/connwatch/recovery.go",
+      "line": 19,
+      "kind": "type"
+    },
+    {
+      "package": "internal/central/connwatch",
+      "identifier": "New",
+      "file": "internal/central/connwatch/watcher.go",
+      "line": 93,
+      "kind": "func"
+    },
+    {
+      "package": "internal/central/connwatch",
+      "identifier": "Reconnecter",
+      "file": "internal/central/connwatch/reconnect.go",
+      "line": 15,
+      "kind": "type"
+    },
+    {
+      "package": "internal/central/connwatch",
+      "identifier": "RecoveryStage",
+      "file": "internal/central/connwatch/mapping.go",
+      "line": 44,
+      "kind": "func"
+    },
+    {
+      "package": "internal/central/connwatch",
+      "identifier": "RecoveryState",
+      "file": "internal/central/connwatch/recovery.go",
+      "line": 32,
+      "kind": "type"
+    },
+    {
+      "package": "internal/central/connwatch",
+      "identifier": "Watcher",
+      "file": "internal/central/connwatch/watcher.go",
+      "line": 71,
+      "kind": "type"
+    },
+    {
       "package": "internal/central/coordinators",
       "identifier": "MaintenanceData",
       "file": "internal/central/coordinators/configuration.go",
@@ -298,6 +373,13 @@
       "file": "internal/central/events/bus.go",
       "line": 59,
       "kind": "func"
+    },
+    {
+      "package": "internal/client",
+      "identifier": "WireMarkObserver",
+      "file": "internal/client/reliability_bridge.go",
+      "line": 98,
+      "kind": "type"
     },
     {
       "package": "internal/client/backends",
@@ -947,7 +1029,7 @@
       "package": "pkg/hmenum",
       "identifier": "UpdateDeviceHint",
       "file": "pkg/hmenum/recovery.go",
-      "line": 76,
+      "line": 91,
       "kind": "type"
     },
     {
@@ -968,42 +1050,42 @@
       "package": "pkg/hmerr",
       "identifier": "ErrCommandSuperseded",
       "file": "pkg/hmerr/errors.go",
-      "line": 130,
+      "line": 132,
       "kind": "var"
     },
     {
       "package": "pkg/hmerr",
       "identifier": "ErrNoClients",
       "file": "pkg/hmerr/errors.go",
-      "line": 124,
+      "line": 126,
       "kind": "var"
     },
     {
       "package": "pkg/hmerr",
       "identifier": "ErrorContext",
       "file": "pkg/hmerr/errors.go",
-      "line": 220,
+      "line": 222,
       "kind": "func"
     },
     {
       "package": "pkg/hmerr",
       "identifier": "IsRetryableFaultCode",
       "file": "pkg/hmerr/errors.go",
-      "line": 319,
+      "line": 321,
       "kind": "func"
     },
     {
       "package": "pkg/hmerr",
       "identifier": "SanitizeErrorMessage",
       "file": "pkg/hmerr/errors.go",
-      "line": 386,
+      "line": 388,
       "kind": "func"
     },
     {
       "package": "pkg/hmerr",
       "identifier": "WithContext",
       "file": "pkg/hmerr/errors.go",
-      "line": 216,
+      "line": 218,
       "kind": "func"
     },
     {
@@ -1373,13 +1455,6 @@
       "line": 62
     },
     {
-      "package": "internal/central/rpcserver",
-      "identifier": "Handlers",
-      "reason": "auto-whitelist:pattern=type-alias",
-      "file": "internal/central/rpcserver/handlers.go",
-      "line": 17
-    },
-    {
       "package": "internal/central/statemachine",
       "identifier": "Central",
       "reason": "auto-whitelist:pattern=generic-model-helper",
@@ -1454,14 +1529,14 @@
       "identifier": "AlarmMessage",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 317
+      "line": 316
     },
     {
       "package": "internal/client/rega",
       "identifier": "BackendInfo",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 383
+      "line": 382
     },
     {
       "package": "internal/client/rega",
@@ -1475,161 +1550,77 @@
       "identifier": "Config",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 36
+      "line": 35
     },
     {
       "package": "internal/client/rega",
       "identifier": "EscapeString",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 671
+      "line": 670
     },
     {
       "package": "internal/client/rega",
       "identifier": "InboxDevice",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 290
+      "line": 289
     },
     {
       "package": "internal/client/rega",
       "identifier": "NewRunner",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 51
+      "line": 50
     },
     {
       "package": "internal/client/rega",
       "identifier": "ProgramDescription",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 482
+      "line": 481
     },
     {
       "package": "internal/client/rega",
       "identifier": "Runner",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 45
+      "line": 44
     },
     {
       "package": "internal/client/rega",
       "identifier": "SanitizeJSONControls",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 732
+      "line": 731
     },
     {
       "package": "internal/client/rega",
       "identifier": "ServiceMessage",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 346
+      "line": 345
     },
     {
       "package": "internal/client/rega",
       "identifier": "SystemUpdateInfo",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 265
+      "line": 264
     },
     {
       "package": "internal/client/rega",
       "identifier": "SystemVariableDescription",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 552
+      "line": 551
     },
     {
       "package": "internal/client/rega",
       "identifier": "SysvarUsageProgram",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/rega/runner.go",
-      "line": 528
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "CircuitBreaker",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/circuit.go",
-      "line": 109
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "CircuitConfig",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/circuit.go",
-      "line": 59
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "CircuitEventPublisher",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/incident.go",
-      "line": 20
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "CircuitEventPublisherFunc",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/incident.go",
-      "line": 26
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "ClassifyMethod",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/classifier.go",
-      "line": 156
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "CoalesceEventPublisher",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/incident.go",
-      "line": 35
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "CoalesceEventPublisherFunc",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/incident.go",
-      "line": 41
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "CoalesceHook",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/coalesce.go",
-      "line": 46
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "Coalescer",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/coalesce.go",
-      "line": 55
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "CoalescerStats",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/coalesce.go",
-      "line": 24
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "CommandRetryMetrics",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/retry.go",
-      "line": 110
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "CommandThrottle",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/throttle.go",
-      "line": 95
+      "line": 527
     },
     {
       "package": "internal/client/reliability",
@@ -1647,48 +1638,6 @@
     },
     {
       "package": "internal/client/reliability",
-      "identifier": "DefaultInterCommandDelay",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/throttle.go",
-      "line": 43
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "ErrCoalescedCallPanicked",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/coalesce.go",
-      "line": 21
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "ErrCoalescerCleared",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/coalesce.go",
-      "line": 17
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "ErrSuperseded",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/throttle.go",
-      "line": 23
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "ErrThrottleClosed",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/throttle.go",
-      "line": 19
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "ErrThrottleQueueFull",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/throttle.go",
-      "line": 35
-    },
-    {
-      "package": "internal/client/reliability",
       "identifier": "InFlightTracker",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/reliability/in_flight_tracker.go",
@@ -1699,35 +1648,14 @@
       "identifier": "IncidentRecord",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/reliability/incident.go",
-      "line": 115
+      "line": 30
     },
     {
       "package": "internal/client/reliability",
       "identifier": "IncidentRecorder",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/reliability/incident.go",
-      "line": 105
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "IncidentSink",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/incident.go",
-      "line": 156
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "IncidentSinkFunc",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/incident.go",
-      "line": 165
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "IsWireFailure",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/circuit.go",
-      "line": 363
+      "line": 20
     },
     {
       "package": "internal/client/reliability",
@@ -1780,38 +1708,10 @@
     },
     {
       "package": "internal/client/reliability",
-      "identifier": "MakeCoalesceKey",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/coalesce.go",
-      "line": 121
-    },
-    {
-      "package": "internal/client/reliability",
       "identifier": "Mismatch",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/reliability/pingpong.go",
       "line": 309
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "NewCircuit",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/circuit.go",
-      "line": 129
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "NewCircuitRecoveryWaiter",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/retry.go",
-      "line": 397
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "NewCoalescer",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/coalesce.go",
-      "line": 109
     },
     {
       "package": "internal/client/reliability",
@@ -1836,20 +1736,6 @@
     },
     {
       "package": "internal/client/reliability",
-      "identifier": "NewRetrier",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/retry.go",
-      "line": 159
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "NewThrottle",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/throttle.go",
-      "line": 138
-    },
-    {
-      "package": "internal/client/reliability",
       "identifier": "PingPongConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/reliability/pingpong.go",
@@ -1864,83 +1750,6 @@
     },
     {
       "package": "internal/client/reliability",
-      "identifier": "RPCClass",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/classifier.go",
-      "line": 15
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "RPCClassControl",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/classifier.go",
-      "line": 36
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "RPCClassRead",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/classifier.go",
-      "line": 26
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "RPCClassUnknown",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/classifier.go",
-      "line": 21
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "RPCClassWrite",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/classifier.go",
-      "line": 30
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "RecoveryWaiter",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/retry.go",
-      "line": 85
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "RecoveryWaiterFunc",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/retry.go",
-      "line": 91
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "RepeatableAfterLostReply",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/classifier.go",
-      "line": 179
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "RepeatableScriptAfterLostReply",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/classifier.go",
-      "line": 211
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "Retrier",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/retry.go",
-      "line": 136
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "RetryConfig",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/retry.go",
-      "line": 20
-    },
-    {
-      "package": "internal/client/reliability",
       "identifier": "Stats",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/reliability/pingpong.go",
@@ -1948,45 +1757,10 @@
     },
     {
       "package": "internal/client/reliability",
-      "identifier": "ThrottleConfig",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/throttle.go",
-      "line": 46
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "WireCircuitBus",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/incident.go",
-      "line": 82
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "WireCircuitIncidents",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/incident.go",
-      "line": 201
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "WireCoalesceBus",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/incident.go",
-      "line": 55
-    },
-    {
-      "package": "internal/client/reliability",
       "identifier": "WirePingPongIncidents",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/reliability/incident.go",
-      "line": 130
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "WireRetryIncidents",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/incident.go",
-      "line": 173
+      "line": 45
     },
     {
       "package": "internal/config",
@@ -14019,14 +13793,14 @@
       "identifier": "Context",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/hmerr/errors.go",
-      "line": 207
+      "line": 209
     },
     {
       "package": "pkg/hmerr",
       "identifier": "ContextualError",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/hmerr/errors.go",
-      "line": 213
+      "line": 215
     },
     {
       "package": "pkg/hmerr",
@@ -14040,14 +13814,14 @@
       "identifier": "XMLRPCFault",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/hmerr/errors.go",
-      "line": 325
+      "line": 327
     },
     {
       "package": "pkg/hmerr",
       "identifier": "XMLRPCFaultCode",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "pkg/hmerr/errors.go",
-      "line": 230
+      "line": 232
     },
     {
       "package": "pkg/hmproto",

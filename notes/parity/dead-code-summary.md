@@ -1,15 +1,15 @@
 # Dead-Code Summary
 
-Generated: 5e463ef4
-HEAD: 5e463ef4
+Generated: 71de706b
+HEAD: 71de706b
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6014 |
-| Reachable | 3964 |
-| Whitelisted | 1994 |
+| Total Exported | 5973 |
+| Reachable | 3967 |
+| Whitelisted | 1950 |
 | **Unreachable** | **56** |
 
 ## What these numbers cannot see
