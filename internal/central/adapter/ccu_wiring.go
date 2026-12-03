@@ -71,18 +71,17 @@ type WireDeps struct {
 	// CallbackReceiver is the daemon's shared callback receiver: the
 	// XML-RPC listener every CCU interface process calls back on, routed by
 	// `/RPC2/<central_name>`, and the BIN-RPC listener CUxD calls back on,
-	// routed by interface id. Optional — nil, or a listener that did not
-	// bind, leaves the central without push events over that protocol.
+	// routed by interface id. A CCU central needs it: an interface whose
+	// listener did not bind is not served, and without a receiver the
+	// central is not brought up — it would receive no event at all.
 	CallbackReceiver *receiver.Receiver
 	// CallbackObserverFor returns the observer for one central's callback
 	// routes (its callback metrics). Optional.
 	CallbackObserverFor func(centralName string) receiver.Observer
 	// CallbackHostFor returns the host the given central should push
 	// callbacks to (loopback for a co-located CCU, the LAN IP for an
-	// external one, or an explicit PublicHost override). Required when
-	// CallbackReceiver is non-nil. Returning "" for a central skips
-	// callback registration for it — that central still works, just
-	// without push events.
+	// external one, or an explicit PublicHost override). Returning "" lets
+	// the receiver pick the address toward the CCU at every registration.
 	CallbackHostFor func(cc *config.CentralConfig) string
 
 	// Backup, when non-nil, gets one [HTTPBackupRestorer] wired per
@@ -244,9 +243,8 @@ func gatedCentralBringUp(
 	unit *central.Unit,
 	deps WireDeps,
 	profile SouthProfile,
-	callbackURL, binRPCCallbackURL string,
+	callbackURL string,
 	cbHandlers *CallbackHandlers,
-	adoptBINRPCHandlers func(*CallbackHandlers),
 	addCloser func(func()),
 	logger *slog.Logger,
 ) {
@@ -256,7 +254,7 @@ func gatedCentralBringUp(
 		if !waitReady(ctx, cc.Name, profile.Readiness(), CCUReadinessConfig{Timeout: -1}, logger) {
 			return // teardown
 		}
-		if loaded, err := bringUpCentral(ctx, cfg, cc, unit, deps, profile, callbackURL, binRPCCallbackURL, cbHandlers, adoptBINRPCHandlers, addCloser, logger); err == nil {
+		if loaded, err := bringUpCentral(ctx, cfg, cc, unit, deps, profile, callbackURL, cbHandlers, addCloser, logger); err == nil {
 			// Bring-up done: clear the transient "waiting for CCU" component so it
 			// does not linger and decay to UNKNOWN (which would drag the overall
 			// health verdict down forever even though the central is now healthy).
@@ -445,9 +443,8 @@ func bringUpCentral( //nolint:funlen // composition/wiring: long sequential setu
 	unit *central.Unit,
 	deps WireDeps,
 	profile SouthProfile,
-	callbackURL, binRPCCallbackURL string,
+	callbackURL string,
 	cbHandlers *CallbackHandlers,
-	adoptBINRPCHandlers func(*CallbackHandlers),
 	addCloser func(func()),
 	logger *slog.Logger,
 ) (loaded int, err error) {
@@ -533,7 +530,7 @@ func bringUpCentral( //nolint:funlen // composition/wiring: long sequential setu
 	recordCentralReadiness(unit, hmenum.ReadinessLoadingDevices, loaded, total)
 	for _, ifaceSpec := range cc.Interfaces {
 		iface := hmenum.Interface(strings.TrimSpace(ifaceSpec.Name))
-		closer, ingested, ifErr := wireInterface(ctx, *cc, iface, unit, pipeline, writer, hub, profile.Readiness(), callbackURL, cfg.Reliability, deps.MasterValues, backendsByInterface, binrpcCallbacks{recv: deps.CallbackReceiver, url: binRPCCallbackURL, opts: callbackRouteOptions(deps, cc.Name)}, adoptBINRPCHandlers, logger)
+		closer, ingested, ifErr := wireInterface(ctx, *cc, iface, unit, pipeline, writer, hub, profile.Readiness(), callbackURL, cfg.Reliability, deps.MasterValues, backendsByInterface, logger)
 		if ifErr != nil {
 			logger.Warn("wire.interface.failed",
 				slog.String("central", cc.Name),
@@ -639,73 +636,6 @@ func (r *backendRegistry) getter(interfaceID string) backends.MasterGetter {
 	return b
 }
 
-// registerCentralCallbacks resolves the host this central should push
-// callbacks to (loopback for a co-located CCU, the LAN IP for an external
-// one, or an explicit PublicHost override — see [WireDeps.CallbackHostFor]),
-// registers the XML-RPC callback handler, and returns the per-central
-// XML-RPC callback URL, the BIN-RPC (CUxD) callback URL (same host so
-// an external CCU's CUxD reaches us too), the registered handler (nil when
-// no XML-RPC callback was registered — the bring-up installs the hot-plug
-// ingestor on it once the pipeline exists), and a deregister closure (nil
-// when no XML-RPC callback was registered). An empty host skips callback
-// registration for the central — it still works, just without push events.
-func registerCentralCallbacks(deps WireDeps, cc *config.CentralConfig, unit *central.Unit, logger *slog.Logger) (callbackURL, binRPCCallbackURL string, handlers *CallbackHandlers, deregister func()) {
-	recv := deps.CallbackReceiver
-	if recv == nil {
-		return "", "", nil, nil
-	}
-	callbackHost := ""
-	if deps.CallbackHostFor != nil {
-		callbackHost = deps.CallbackHostFor(cc)
-	}
-	if callbackHost == "" {
-		logger.Warn("wire.callback.no_host",
-			slog.String("central", cc.Name),
-			slog.String("detail", "could not resolve a reachable callback host; CCU will not push events"))
-		return "", "", nil, nil
-	}
-
-	// A receiver whose BIN-RPC listener did not bind answers
-	// ErrListenerDisabled; CUxD then runs without push.
-	if u, err := recv.BINRPCURL(callbackHost); err == nil {
-		binRPCCallbackURL = u
-	}
-
-	url, err := recv.XMLRPCURL(callbackHost, cc.Name)
-	if err != nil {
-		if !errors.Is(err, receiver.ErrListenerDisabled) {
-			logger.Warn("wire.callback.url", slog.String("central", cc.Name), slog.String("err", err.Error()))
-		}
-		return "", binRPCCallbackURL, nil, nil
-	}
-	handlers = NewCallbackHandlers(unit, logger)
-	if deps.Writer != nil {
-		handlers.SetWriter(deps.Writer)
-	}
-	handlers.SetDelayNewDeviceCreation(cc.Behavior.DelayNewDeviceCreationEnabled())
-	if err := recv.Register(cc.Name, handlers, callbackRouteOptions(deps, cc.Name)...); err != nil {
-		// The central name is validated with the receiver's own rule, so
-		// only a route the name already holds lands here: a second wiring
-		// of a central whose first was never detached. Its callbacks
-		// would reach the first wiring's handlers, so nothing is announced.
-		logger.Warn("wire.callback.route",
-			slog.String("central", cc.Name),
-			slog.String("err", err.Error()))
-		handlers.Stop()
-		return "", binRPCCallbackURL, nil, nil
-	}
-	centralName := cc.Name
-	// Deregister the route first so no new callback can be dispatched, then
-	// Stop() the handler to cancel its context and drain the in-flight
-	// self-reload / device-refresh goroutines. Without the Stop() call those
-	// background goroutines would leak past a live RemoveCentral / shutdown.
-	deregister = func() {
-		recv.Deregister(centralName)
-		handlers.Stop()
-	}
-	return url, binRPCCallbackURL, handlers, deregister
-}
-
 // callbackRouteOptions are the options every callback route of the central
 // named centralName is registered with: its metrics observer, when the
 // daemon wired one.
@@ -719,13 +649,12 @@ func callbackRouteOptions(deps WireDeps, centralName string) []receiver.RouteOpt
 	return nil
 }
 
-// binrpcCallbacks is what a CUxD interface needs to receive its callbacks:
-// the shared receiver, the URL to announce in init ("" when no BIN-RPC push
-// is possible) and the options of the central's routes.
-type binrpcCallbacks struct {
-	recv *receiver.Receiver
-	url  string
-	opts []receiver.RouteOption
+// ingestBackoff is the boot-time ingest retry schedule: a handful of short
+// waits that cover the window in which the interface is still starting up
+// behind a CCU that already reports ready. Read-only — the activation
+// runners take their schedule as a parameter, so tests inject their own.
+var ingestBackoff = []time.Duration{
+	1 * time.Second, 2 * time.Second, 5 * time.Second, 10 * time.Second, 15 * time.Second,
 }
 
 // ingestAttemptContext returns the context for one boot-time ingest
@@ -765,20 +694,12 @@ func wireInterface(
 	relCfg config.ReliabilityConfig,
 	masterValues *sqlite.MasterValuesStore,
 	backendReg *backendRegistry,
-	binCallbacks binrpcCallbacks,
-	adoptBINRPCHandlers func(*CallbackHandlers),
 	logger *slog.Logger,
 ) (closer func(), ingested bool, err error) {
-	// CUxD speaks BIN-RPC natively. It gets its own dedicated wiring
-	// path: a BIN-RPC client (outbound calls), a BIN-RPC callback
-	// registration (inbound push), and no XML-RPC client at all.
+	// CUxD exists only on a CCU, whose centrals run on a ccu.Connection
+	// (ccu_connection.go); no profile on this path offers it.
 	if iface == hmenum.InterfaceCUxD {
-		// ingested mirrors the XML-RPC path's runXMLRPCActivation result: it
-		// reflects whether runCUxDActivation actually ingested devices, not
-		// merely whether the client/backend wiring succeeded — a CUxD
-		// interface that exhausts every retry is wired but empty, and must
-		// not count toward the "interfaces loaded" tally.
-		return wireCUxDInterface(ctx, cc, unit, pipeline, writer, hub, readiness, relCfg, masterValues, backendReg, binCallbacks, adoptBINRPCHandlers, logger)
+		return nil, false, fmt.Errorf("interface %s: not served on the %s path", iface, cc.Name)
 	}
 
 	transports := hub.Transports()

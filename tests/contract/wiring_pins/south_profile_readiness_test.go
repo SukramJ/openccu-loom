@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/receiver"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/config"
@@ -76,7 +78,20 @@ func TestWireCentralsGatesOnProfileReadiness(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	mgr, err := adapter.WireCentrals(ctx, cfg, reg, adapter.WireDeps{}, slog.New(slog.DiscardHandler))
+	// A CCU central is brought up only with a receiver its connection can
+	// announce; nothing calls back in this test.
+	recv, err := receiver.New(receiver.Config{XMLRPC: &receiver.Listen{Host: "127.0.0.1"}})
+	if err != nil {
+		t.Fatalf("receiver.New: %v", err)
+	}
+	if err := recv.Start(ctx); err != nil {
+		t.Fatalf("receiver.Start: %v", err)
+	}
+	t.Cleanup(func() { _ = recv.Close() })
+	mgr, err := adapter.WireCentrals(ctx, cfg, reg, adapter.WireDeps{
+		CallbackReceiver: recv,
+		CallbackHostFor:  func(*config.CentralConfig) string { return "127.0.0.1" },
+	}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("WireCentrals: %v", err)
 	}

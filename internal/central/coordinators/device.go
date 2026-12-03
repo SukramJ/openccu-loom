@@ -288,6 +288,17 @@ func (c *DeviceCoordinator) MarkInventoryBaselined(iface hmtypes.WireInterfaceID
 	c.baselined[string(iface)] = struct{}{}
 }
 
+// ForgetInventoryBaselines drops every interface's baseline. A re-init
+// that clears the model calls it: the stock it recorded was taken of the
+// model just cleared, and the CCU re-announces the whole fleet to a daemon
+// that answers its listDevices with nothing — announcements the next
+// ingest must build, not hold as pairings.
+func (c *DeviceCoordinator) ForgetInventoryBaselines() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	clear(c.baselined)
+}
+
 // SplitParked separates the descriptions whose device root is parked from
 // the rest. Channels follow their root, so a held device is never half
 // built.

@@ -105,15 +105,21 @@ func TestPin_CcuBackend_GetIseIDsByAddresses_UsedInCCUWiring(t *testing.T) {
 	)
 }
 
-// TestPin_wireCUxDInterface_CalledInCCUWiring pins that ccu_wiring.go calls
-// wireCUxDInterface for CUxD interfaces.  Removing this call would silently
-// fall through to the XML-RPC path, violating the CUxD-must-use-BIN-RPC
-// contract.
-func TestPin_wireCUxDInterface_CalledInCCUWiring(t *testing.T) {
-	contract.MustFindCallerInFile(
+// TestPin_CUxDRunsOnBINRPCInCCUWiring pins that a CCU central's connection
+// reaches CUxD over BIN-RPC: the interface is handed over under the CCU's
+// xmlrpc_bin:// notation and called through the BIN-RPC caller. Losing
+// either would put CUxD on the XML-RPC path, violating the
+// CUxD-must-use-BIN-RPC contract.
+func TestPin_CUxDRunsOnBINRPCInCCUWiring(t *testing.T) {
+	contract.MustFindStringLiteralInFile(
 		t,
-		"internal/central/adapter/ccu_wiring.go",
-		"internal/central/adapter", "wireCUxDInterface",
+		"internal/central/adapter/ccu_connection.go",
+		"xmlrpc_bin://",
+	)
+	contract.MustFindStructLiteralField(
+		t,
+		"internal/central/adapter/ccu_connection.go",
+		"binrpcCaller", "client",
 	)
 }
 
@@ -130,16 +136,17 @@ func TestPin_SetInstallModeHMIP_InCcuBackend(t *testing.T) {
 	)
 }
 
-// TestPin_FactoryInput_JSONRPCField_SetInCCUWiring pins that ccu_wiring.go
-// sets the JSONRPC field of backends.FactoryInput.  If omitted, CCU backends
-// silently fall back to XML-RPC-only mode, losing JSON-RPC-exclusive
-// operations (e.g. install-mode via JSON-RPC).
+// TestPin_FactoryInput_JSONRPCField_SetInCCUWiring pins that both bring-up
+// paths set the JSONRPC field of backends.FactoryInput.  If omitted, CCU
+// backends silently fall back to XML-RPC-only mode, losing
+// JSON-RPC-exclusive operations (e.g. install-mode via JSON-RPC).
 func TestPin_FactoryInput_JSONRPCField_SetInCCUWiring(t *testing.T) {
-	contract.MustFindStructLiteralField(
-		t,
+	for _, file := range []string{
 		"internal/central/adapter/ccu_wiring.go",
-		"FactoryInput", "JSONRPC",
-	)
+		"internal/central/adapter/ccu_connection.go",
+	} {
+		contract.MustFindStructLiteralField(t, file, "FactoryInput", "JSONRPC")
+	}
 }
 
 // TestPin_ConfigureBackend_CalledInInterfaceWiring pins the link between the
@@ -148,11 +155,12 @@ func TestPin_FactoryInput_JSONRPCField_SetInCCUWiring(t *testing.T) {
 // Without this call the extras exist in south_ccu_hub.go and are never
 // applied — every pin above stays green while none of them runs.
 func TestPin_ConfigureBackend_CalledInInterfaceWiring(t *testing.T) {
-	contract.MustFindMethodCall(
-		t,
+	for _, file := range []string{
 		"internal/central/adapter/ccu_wiring.go",
-		"transports", "ConfigureBackend",
-	)
+		"internal/central/adapter/ccu_connection.go",
+	} {
+		contract.MustFindMethodCall(t, file, "transports", "ConfigureBackend")
+	}
 }
 
 // TestPin_ReliableCaller_BuiltInInterfaceWiring pins that every XML-RPC and
@@ -160,17 +168,23 @@ func TestPin_ConfigureBackend_CalledInInterfaceWiring(t *testing.T) {
 // and that the stack carries the daemon's observers. Without the call the
 // interface still works — unguarded: no breaker, no retry, no throttle,
 // and no breaker event for connection recovery to react to.
+//
+// The generic bring-up builds the stack itself. A CCU central's connection
+// runs every interface call through its own; the interface client then
+// reads the breaker and the counters from the connection, and the
+// connection's observer chain marks the wire calls for the session
+// recorder.
 func TestPin_ReliableCaller_BuiltInInterfaceWiring(t *testing.T) {
-	for _, file := range []string{
-		"internal/central/adapter/ccu_wiring.go",
-		"internal/central/adapter/cuxd_wiring.go",
-	} {
-		contract.MustFindCallerInFile(t, file, "internal/central/adapter", "newReliableCaller")
-		// The transport under the stack is marked, so the session recorder
-		// leaves out reads that joined a call in flight.
-		contract.MustFindCallerInFile(t, file, "internal/client", "MarkWire")
-		// The client needs the handle for the breaker state it reports,
-		// the manual reset and the call counters.
-		contract.MustFindStructLiteralField(t, file, "client.Config", "Reliability")
-	}
+	const generic = "internal/central/adapter/ccu_wiring.go"
+	contract.MustFindCallerInFile(t, generic, "internal/central/adapter", "newReliableCaller")
+	// The transport under the stack is marked, so the session recorder
+	// leaves out reads that joined a call in flight.
+	contract.MustFindCallerInFile(t, generic, "internal/client", "MarkWire")
+	// The client needs the handle for the breaker state it reports,
+	// the manual reset and the call counters.
+	contract.MustFindStructLiteralField(t, generic, "client.Config", "Reliability")
+
+	const conn = "internal/central/adapter/ccu_connection.go"
+	contract.MustFindStructLiteralField(t, conn, "client.Config", "Supervision")
+	contract.MustFindCallerInFile(t, conn, "internal/client", "WireMarkObserver")
 }

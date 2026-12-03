@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/receiver"
+
 	"github.com/SukramJ/openccu-loom/internal/ccudata"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
@@ -106,9 +108,22 @@ func TestCacheResetReinitRepullsModel(t *testing.T) {
 
 	writer := client.NewValueWriter()
 
+	// The central's connection registers its callback route here: a CCU
+	// central is brought up only with a receiver to announce.
+	recv, err := receiver.New(receiver.Config{XMLRPC: &receiver.Listen{Host: "127.0.0.1"}})
+	if err != nil {
+		t.Fatalf("receiver.New: %v", err)
+	}
+	if err := recv.Start(ctx); err != nil {
+		t.Fatalf("receiver.Start: %v", err)
+	}
+	t.Cleanup(func() { _ = recv.Close() })
+
 	mgr, err := adapter.WireCentrals(ctx, cfg, reg, adapter.WireDeps{
-		Writer:       writer,
-		Translations: translations,
+		Writer:           writer,
+		Translations:     translations,
+		CallbackReceiver: recv,
+		CallbackHostFor:  func(*config.CentralConfig) string { return "127.0.0.1" },
 	}, logger)
 	if err != nil {
 		t.Fatalf("adapter.WireCentrals: %v", err)

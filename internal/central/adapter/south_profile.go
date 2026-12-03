@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"sukramj.dev/go-hmrpc/jsonrpc"
+
 	hmrpc "sukramj.dev/go-hmrpc"
 	"sukramj.dev/go-hmrpc/occulited"
 	"sukramj.dev/go-hmrpc/xmlrpc"
@@ -68,6 +70,11 @@ type HubBringUpInput struct {
 	Unit   *central.Unit
 	Deps   WireDeps
 	Logger *slog.Logger
+	// JSONRPC is the JSON-RPC session the hub runs on when the central's
+	// connection already holds one (ccu.Connection.JSONRPC): the CCU then
+	// sees one session per central rather than one per consumer. Nil lets
+	// the hub open its own.
+	JSONRPC *jsonrpc.Client
 }
 
 // HubSession is one bring-up generation's south-side state: the metadata the
@@ -152,13 +159,14 @@ const (
 )
 
 // EventIngress constructs a central's [CallbackHandlers] and starts feeding
-// them. callbackURL is what the per-interface announcers advertise ("" means
-// read-through mode: nothing pushes). binRPCCallbackURL is the BIN-RPC callback
-// URL (CUxD). handlers is nil when nothing can deliver events. detach is
-// a permanent closer, nil when nothing was attached.
+// them. One handler serves every interface of the central. callbackURL is
+// what the per-interface announcers of the generic bring-up advertise; a
+// CCU central's connection announces its own and returns "". handlers is
+// nil when nothing can deliver events. detach is a permanent closer, nil
+// when nothing was attached.
 type EventIngress interface {
 	Attach(cc *config.CentralConfig, unit *central.Unit, deps WireDeps, logger *slog.Logger) (
-		handlers *CallbackHandlers, callbackURL, binRPCCallbackURL string, detach func())
+		handlers *CallbackHandlers, callbackURL string, detach func())
 }
 
 // ReadinessProbe performs ONE readiness check. reason names why the system is

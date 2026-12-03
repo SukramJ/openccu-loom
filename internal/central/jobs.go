@@ -500,7 +500,10 @@ func RegisterStandardJobs(unit *Unit, cfg StandardJobs) ([]string, error) { //no
 			Run: func(ctx context.Context) error {
 				centralName := unit.cfg.Name
 				for _, entry := range unit.Clients.List() {
-					if entry.Client == nil {
+					// A supervised interface is pinged, judged and
+					// recovered by its connection; this job would only
+					// add a second ping and a second verdict.
+					if entry.Client == nil || entry.Client.Supervised() {
 						continue
 					}
 					// Probe the CCU on every tick so the circuit

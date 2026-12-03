@@ -145,6 +145,31 @@ func WireHub( //nolint:funlen // composition/wiring: long sequential setup
 	if err != nil {
 		return nil, HubData{}, nil, fmt.Errorf("jsonrpc.New: %w", err)
 	}
+	return wireHubSession(ctx, cc, unit, jc, true, logger, catalogs, locale)
+}
+
+// wireHubSession is [WireHub] over a given JSON-RPC client. ownSession says
+// whether the session is the hub's own: only then do the error paths and
+// the closer log it out. A session borrowed from the central's connection
+// (ccu.Connection.JSONRPC) is the connection's to end — logging it out
+// here would cut the connection's own interface-list probe off with it.
+//
+//nolint:funlen // composition/wiring: long sequential setup
+func wireHubSession(
+	ctx context.Context,
+	cc config.CentralConfig,
+	unit *central.Unit,
+	jc *jsonrpc.Client,
+	ownSession bool,
+	logger *slog.Logger,
+	catalogs *i18n.Catalogs,
+	locale string,
+) (*rega.Runner, HubData, func(), error) {
+	logout := func(ctx context.Context) {
+		if ownSession {
+			_ = jc.Logout(ctx)
+		}
+	}
 	if err := jc.Login(ctx); err != nil {
 		return nil, HubData{}, nil, fmt.Errorf("jsonrpc.Login: %w", err)
 	}
@@ -152,7 +177,7 @@ func WireHub( //nolint:funlen // composition/wiring: long sequential setup
 	runner, err := rega.NewRunner(rega.Config{Client: jc, Logger: logger})
 	if err != nil {
 		//nolint:contextcheck // error path cleanup: ctx may have been consumed; use a detached logout to ensure the session is closed
-		_ = jc.Logout(context.Background())
+		logout(context.Background())
 		return nil, HubData{}, nil, fmt.Errorf("rega.NewRunner: %w", err)
 	}
 
@@ -236,7 +261,7 @@ func WireHub( //nolint:funlen // composition/wiring: long sequential setup
 	serial, serialErr := resolveCCUSerial(ctx, runner, logger)
 	if serialErr != nil {
 		//nolint:contextcheck // error path cleanup: detached logout closes the session regardless of ctx state
-		_ = jc.Logout(context.Background())
+		logout(context.Background())
 		return nil, HubData{}, nil, fmt.Errorf("hub serial unresolved (central-id slot of every hub/internal/virtual-remote unique_id): %w", serialErr)
 	}
 	si.Serial = serial
@@ -310,7 +335,7 @@ func WireHub( //nolint:funlen // composition/wiring: long sequential setup
 	names, iseToAddress, err := loadDeviceNames(ctx, jc)
 	if err != nil {
 		//nolint:contextcheck // error path cleanup: detached logout closes the session regardless of ctx state
-		_ = jc.Logout(context.Background())
+		logout(context.Background())
 		return nil, HubData{}, nil, fmt.Errorf("hub device names (name/room/function source for every device): %w", err)
 	}
 	logger.Info("hub.device_names.ok",
@@ -329,7 +354,7 @@ func WireHub( //nolint:funlen // composition/wiring: long sequential setup
 	rooms, roomEntries, err := loadRoomAssignments(ctx, jc, iseToAddress)
 	if err != nil {
 		//nolint:contextcheck // error path cleanup: detached logout closes the session regardless of ctx state
-		_ = jc.Logout(context.Background())
+		logout(context.Background())
 		return nil, HubData{}, nil, fmt.Errorf("hub room assignments (room source for every channel): %w", err)
 	}
 	logger.Info("hub.rooms.ok",
@@ -339,7 +364,7 @@ func WireHub( //nolint:funlen // composition/wiring: long sequential setup
 	functions, functionEntries, err := loadFunctionAssignments(ctx, jc, iseToAddress)
 	if err != nil {
 		//nolint:contextcheck // error path cleanup: detached logout closes the session regardless of ctx state
-		_ = jc.Logout(context.Background())
+		logout(context.Background())
 		return nil, HubData{}, nil, fmt.Errorf("hub function assignments (function source for every channel): %w", err)
 	}
 	logger.Info("hub.functions.ok",
@@ -477,7 +502,7 @@ func WireHub( //nolint:funlen // composition/wiring: long sequential setup
 		generationActive.Store(false)
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		_ = jc.Logout(shutdownCtx)
+		logout(shutdownCtx)
 	}
 	return runner, HubData{Names: names, Rooms: rooms, Functions: functions}, closer, nil
 }

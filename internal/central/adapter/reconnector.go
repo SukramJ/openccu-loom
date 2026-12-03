@@ -5,6 +5,7 @@ package adapter
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
@@ -47,6 +48,18 @@ func (rc *RecoveryReconnector) Reconnect(ctx context.Context, centralName, inter
 	// to RUNNING without a single byte reaching the CCU. That is worse
 	// than doing nothing, because it masks the outage the operator was
 	// trying to clear.
+	//
+	// An interface a supervised connection owns has no pipeline here: the
+	// connection registers it again and the request waits for the outcome.
+	if rc.step == nil {
+		err := c.Recovery.ReconnectSupervised(ctx, interfaceID)
+		if !errors.Is(err, coordinators.ErrNotSupervised) {
+			if err != nil {
+				return fmt.Errorf("reconnector: %w", err)
+			}
+			return nil
+		}
+	}
 	pipeline, ok := c.Recovery.PipelineFor(interfaceID)
 	if rc.step != nil {
 		// An explicitly injected step wins — the seam exists so a caller

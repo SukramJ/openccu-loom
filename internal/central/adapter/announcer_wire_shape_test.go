@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-// announcer_wire_shape_test.go pins the exact init/deinit calls the daemon
-// puts on the wire, for both transports.
+// announcer_wire_shape_test.go pins the exact init/deinit calls the XML-RPC
+// announcer puts on the wire. The BIN-RPC side of a CCU's CUxD is announced
+// by go-hmrpc's ccu.Connection, which carries the same rule.
 //
 // Deregistration is the reason this file exists. The CCU keys it on the
 // callback URL alone: `init(url)` with the second parameter omitted removes
@@ -23,17 +24,12 @@ package adapter
 import (
 	"context"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
-	"sukramj.dev/go-hmrpc/value"
-
-	"sukramj.dev/go-hmrpc/binrpc"
 	"sukramj.dev/go-hmrpc/xmlrpc"
 )
 
@@ -125,72 +121,6 @@ func (f *fakeXMLRPCCCU) recorded() []recordedCall {
 	return out
 }
 
-// --- BIN-RPC ----------------------------------------------------------------
-
-// fakeBINRPCCUxD is a BIN-RPC endpoint that records every call, standing in
-// for CUxD.
-type fakeBINRPCCUxD struct {
-	mu    sync.Mutex
-	calls []recordedCall
-	addr  string
-}
-
-func newFakeBINRPCCUxD(t *testing.T) *fakeBINRPCCUxD {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	t.Cleanup(func() { _ = ln.Close() })
-	f := &fakeBINRPCCUxD{addr: ln.Addr().String()}
-	go func() {
-		for {
-			conn, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go f.handle(conn)
-		}
-	}()
-	return f
-}
-
-func (f *fakeBINRPCCUxD) handle(conn net.Conn) {
-	defer func() { _ = conn.Close() }()
-	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
-	req, err := binrpc.ReadRequest(io.LimitReader(conn, binrpc.MaxMessageSize+8))
-	if err != nil {
-		return
-	}
-	rec := recordedCall{method: req.Method}
-	for _, p := range req.Params {
-		s, _ := value.AsString(p)
-		rec.params = append(rec.params, s)
-	}
-	f.mu.Lock()
-	f.calls = append(f.calls, rec)
-	f.mu.Unlock()
-
-	var buf []byte
-	_ = binrpc.WriteResponse(writerFunc(func(p []byte) (int, error) {
-		buf = append(buf, p...)
-		return len(p), nil
-	}), value.String(""))
-	_, _ = conn.Write(buf)
-}
-
-type writerFunc func([]byte) (int, error)
-
-func (w writerFunc) Write(p []byte) (int, error) { return w(p) }
-
-func (f *fakeBINRPCCUxD) recorded() []recordedCall {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	out := make([]recordedCall, len(f.calls))
-	copy(out, f.calls)
-	return out
-}
-
 // --- the guards -------------------------------------------------------------
 
 // assertInitDeinitShape holds the shared contract: init carries (url, id),
@@ -247,25 +177,4 @@ func TestXMLRPCAnnouncerDeinitSendsURLOnly(t *testing.T) {
 		t.Fatalf("Deinit: %v", err)
 	}
 	assertInitDeinitShape(t, "xml-rpc", ccu.recorded())
-}
-
-// TestBINRPCAnnouncerDeinitSendsURLOnly pins the CUxD-facing wire shape.
-func TestBINRPCAnnouncerDeinitSendsURLOnly(t *testing.T) {
-	t.Parallel()
-
-	cuxd := newFakeBINRPCCUxD(t)
-	client, err := binrpc.NewClient(cuxd.addr, binrpc.WithInterface("CUxD"))
-	if err != nil {
-		t.Fatalf("binrpc.NewClient: %v", err)
-	}
-	a := newBINRPCAnnouncer(client)
-	ctx := context.Background()
-
-	if err := a.Init(ctx, announcerTestInitID, announcerTestCallbackURL); err != nil {
-		t.Fatalf("Init: %v", err)
-	}
-	if err := a.Deinit(ctx, announcerTestCallbackURL); err != nil {
-		t.Fatalf("Deinit: %v", err)
-	}
-	assertInitDeinitShape(t, "bin-rpc", cuxd.recorded())
 }

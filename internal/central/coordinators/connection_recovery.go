@@ -219,6 +219,10 @@ type ConnectionRecoveryCoordinator struct {
 	// JSON-RPC session before the first recovery stage. Guarded by mu.
 	jsonRPCSessionClearer JSONRPCSessionClearer
 
+	// supervised is the source of the interfaces a supervised connection
+	// recovers itself; see [SupervisedRecovery]. Guarded by mu.
+	supervised SupervisedRecovery
+
 	// logger emits diagnostic log lines for the recovery pipeline:
 	// which event triggered a recovery, when stages start / fail /
 	// complete, and whether a fresh init() actually went out to the
@@ -461,8 +465,12 @@ func (c *ConnectionRecoveryCoordinator) interfaceIDs() []string {
 // given interface. Use [InRecovery] to check whether any recovery is active.
 func (c *ConnectionRecoveryCoordinator) InRecoveryFor(interfaceID string) bool {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	_, ok := c.active[interfaceID]
+	sup := c.supervised
+	c.mu.Unlock()
+	if !ok && sup != nil && sup.Owns(interfaceID) {
+		return sup.InRecoveryFor(interfaceID)
+	}
 	return ok
 }
 
@@ -471,8 +479,10 @@ func (c *ConnectionRecoveryCoordinator) InRecoveryFor(interfaceID string) bool {
 // property which checks `bool(self._active_recoveries)`.
 func (c *ConnectionRecoveryCoordinator) InRecovery() bool {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	return len(c.active) > 0
+	active := len(c.active) > 0
+	sup := c.supervised
+	c.mu.Unlock()
+	return active || (sup != nil && sup.InRecovery())
 }
 
 // triggerRecovery fires an async recovery for interfaceID using the
@@ -489,6 +499,17 @@ func (c *ConnectionRecoveryCoordinator) triggerRecovery(interfaceID string) {
 			slog.String("central", c.centralName),
 			slog.String("interface", interfaceID),
 			slog.String("reason", "coordinator_stopped"))
+		return
+	}
+
+	if c.ownedBySupervised(interfaceID) {
+		// The supervised connection noticed the loss and recovers it
+		// itself; a pipeline here would register the interface a second
+		// time underneath it.
+		c.log().Debug("recovery.skip",
+			slog.String("central", c.centralName),
+			slog.String("interface", interfaceID),
+			slog.String("reason", "supervised_connection"))
 		return
 	}
 
@@ -771,6 +792,12 @@ func (c *ConnectionRecoveryCoordinator) resetCircuitBreakers(interfaceID string)
 // State returns a snapshot of the recovery counters for interfaceID.
 // Returns the zero value when the interface has no recorded history.
 func (c *ConnectionRecoveryCoordinator) State(interfaceID string) InterfaceRecoveryState {
+	if sup := c.supervisedSource(); sup != nil && sup.Owns(interfaceID) {
+		if st, ok := sup.States()[interfaceID]; ok {
+			return st.InterfaceRecoveryState
+		}
+		return InterfaceRecoveryState{InterfaceID: interfaceID}
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if s, ok := c.state[interfaceID]; ok {
@@ -861,9 +888,7 @@ func (c *ConnectionRecoveryCoordinator) AttemptCount(interfaceID string) int {
 // only reflects its own interfaces, scoped by the owning
 // [Unit.Name].
 func (c *ConnectionRecoveryCoordinator) MetricsInRecovery() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return len(c.active) > 0
+	return c.InRecovery()
 }
 
 // RecoveryStateView is an immutable per-interface view exposed via
@@ -900,9 +925,23 @@ func (c *ConnectionRecoveryCoordinator) SetActiveForTest(interfaceID string) {
 // MetricsRecoveryStates returns a per-interface snapshot of the recovery
 // counters keyed by interfaceID.
 func (c *ConnectionRecoveryCoordinator) MetricsRecoveryStates() map[string]RecoveryStateView {
+	// The supervised states are read outside the coordinator's lock: the
+	// source has a lock of its own and must never be entered under this one.
+	var supervised map[string]SupervisedRecoveryState
+	if s := c.supervisedSource(); s != nil {
+		supervised = s.States()
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	out := make(map[string]RecoveryStateView, len(c.state))
+	out := make(map[string]RecoveryStateView, len(c.state)+len(supervised))
+	for id := range supervised {
+		st := supervised[id]
+		out[id] = RecoveryStateView{
+			attempts:            st.Attempts,
+			consecutiveFailures: st.ConsecutiveFailures,
+			canRetry:            !st.Exhausted,
+		}
+	}
 	for id, s := range c.state {
 		canRetry := true
 		if c.maxAttempts > 0 && c.attempts[id] >= c.maxAttempts {
