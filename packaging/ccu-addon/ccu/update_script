@@ -13,9 +13,9 @@
 # carries the same product key. It is a value we RECEIVE, not a name we give,
 # so it stays; HM-OPENCCU is accepted alongside for the day that changes.
 #
-# The tarball ships both ARM builds (openccu-loom.armv7 + .arm64); the
-# matching one is selected here from `uname -m` so a single package
-# installs on CCU3 (armv7l) and 64-bit OpenCCU (aarch64).
+# The tarball ships the 64-bit builds (openccu-loom.amd64 + .arm64); the
+# matching one is selected here from `uname -m`. 32-bit systems (CCU3,
+# 32-bit Pi) are refused before anything is touched.
 
 set -e
 
@@ -42,15 +42,14 @@ elif [ "$1" = "HM-RASPBERRYMATIC" ] || [ "$1" = "HM-OPENCCU" ] || [ "$1" = "CCU3
   mount /usr/local 2>/dev/null || true
 fi
 
-# Select the binary for this CPU architecture. OpenCCU ships for
-# armv7 (CCU3 / Pi), aarch64 (64-bit Pi) and x86-64 (OVA / generic).
+# Select the binary for this CPU architecture: aarch64 (64-bit Pi) and
+# x86-64 (OVA / generic). There is no 32-bit build.
 ARCH=$(uname -m)
 case "${ARCH}" in
   x86_64|amd64)         ADDON_BIN=openccu-loom.amd64 ;;
   aarch64|arm64)        ADDON_BIN=openccu-loom.arm64 ;;
-  armv7l|armv6l|armhf)  ADDON_BIN=openccu-loom.armv7 ;;
   *)
-    echo "Unsupported architecture: ${ARCH}"
+    echo "Unsupported architecture: ${ARCH} (${ADDON_NAME} needs a 64-bit system: aarch64 or x86-64)"
     exit 1
   ;;
 esac

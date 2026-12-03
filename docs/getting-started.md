@@ -57,8 +57,8 @@ full operator walkthrough see the [User Guide](user-guide.md).
     Download `openccu-loom-ccu-<version>.tar.gz` from the
     [releases page](https://github.com/SukramJ/openccu-loom/releases)
     and install it on the CCU under **Settings → Control panel →
-    Additional software**. Supported platforms are CCU3 (armv7l) and
-    OpenCCU (armv7l, aarch64, x86-64); CCU1 and CCU2
+    Additional software**. Supported platforms are OpenCCU on aarch64 and
+    x86-64; 32-bit systems (CCU3, 32-bit Pi), CCU1 and CCU2
     are not supported.
 
     This install defaults to CCU-delegated login and can update itself

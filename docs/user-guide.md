@@ -25,7 +25,7 @@ docker run -d --restart unless-stopped \
   ghcr.io/sukramj/openccu-loom:latest run --config /app/config.yaml
 ```
 
-Multi-arch images (amd64, arm64, armv7) are published to
+Multi-arch images (amd64, arm64) are published to
 `ghcr.io/sukramj/openccu-loom`.
 
 `--restart unless-stopped` (already set in the repository's
@@ -76,8 +76,8 @@ On OpenCCU the add-on installs and starts in place with
 no reboot; stock CCU3 firmware restarts its WebUI as part of every
 add-on install.
 
-Supported platforms are CCU3 (armv7l) and OpenCCU in
-all flavours (armv7l, aarch64, x86-64). CCU1 and CCU2 are not supported.
+Supported platforms are OpenCCU on aarch64 and x86-64. 32-bit systems
+(CCU3, 32-bit Pi), CCU1 and CCU2 are not supported.
 
 Two behaviours are specific to this install: it defaults to
 CCU-delegated login (see [Authentication](admin/auth.md)), and it can

@@ -62,7 +62,7 @@ and MCP.
 ## Single static binary
 
 OpenCCU-Loom ships as a single static binary (`CGO_ENABLED=0`) and as
-multi-arch Docker images (amd64, arm64, armv7). Persistence is pure-Go
+multi-arch Docker images (amd64, arm64). Persistence is pure-Go
 SQLite plus the filesystem — no external database, no CGo.
 
 ---

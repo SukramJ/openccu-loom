@@ -22,13 +22,12 @@ builds:
       - -X github.com/SukramJ/openccu-loom/internal/build.Version={{.Version}}
       - -X github.com/SukramJ/openccu-loom/internal/build.Commit={{.ShortCommit}}
       - -X github.com/SukramJ/openccu-loom/internal/build.BuildDate={{.Date}}
-    # Dev builds drop darwin/windows to save resources. The three linux
-    # arches stay: the CCU/OpenCCU add-on (build_ccu_addon.sh) bundles
-    # amd64 + arm64 + armv7 and must not be changed. Re-add darwin/windows
-    # here to restore the full release matrix.
+    # Dev builds drop darwin/windows to save resources. Both linux arches
+    # stay: the CCU/OpenCCU add-on (build_ccu_addon.sh) bundles amd64 +
+    # arm64. 32-bit targets are not built. Re-add darwin/windows here to
+    # restore the full release matrix.
     goos: [linux]
-    goarch: [amd64, arm64, arm]
-    goarm: ["7"]
+    goarch: [amd64, arm64]
 
   - id: hmcli
     main: ./cmd/hmcli
@@ -135,8 +134,8 @@ dockers:
     extra_files:
       - assets/openapi.yaml
 
-# Dev builds are restricted to linux/amd64 — the arm64 + armv7 image blocks
-# were removed here to save resources. The manifests below carry the single
+# Dev builds are restricted to linux/amd64 — the arm64 image block
+# was removed here to save resources. The manifests below carry the single
 # amd64 image so the unsuffixed `:{{ .Version }}` / `:latest` tags (which the
 # HA add-on and users pull) keep working. Re-add the arm blocks + their
 # manifest entries to restore the multi-arch release.

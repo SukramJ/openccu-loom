@@ -496,10 +496,10 @@ the topology the split architecture was designed for.
   loopback benefit; the others are back on the LAN. With a large fleet, a
   neutral host is the more honest topology — or put the daemon on the CCU
   that carries the most devices.
-- **You want the heavy optional features on stronger hardware.** A stock
-  CCU3 is the weakest supported platform (armv7l); the Matter bridge and
-  large device fleets are more comfortable on OpenCCU on a Pi 4 / x86 box, or off-CCU
-  entirely. Start on the CCU, move if you actually feel it.
+- **You want the heavy optional features on stronger hardware.** The
+  add-on needs a 64-bit OpenCCU (aarch64 or x86-64); a CCU3 is not
+  supported. The Matter bridge and large device fleets are more
+  comfortable on a Pi 4 / x86 box, or off-CCU entirely. Start on the CCU, move if you actually feel it.
 - **Storage matters to you.** Persistent state (SQLite + files) lives in
   `/usr/local/addons/openccu-loom/var` — on the CCU's own SD card or
   eMMC. Measurement history is the one feature that turns that into

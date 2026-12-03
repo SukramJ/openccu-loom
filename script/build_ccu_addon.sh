@@ -5,20 +5,19 @@
 # Assemble the CCU / OpenCCU add-on tarball:
 #   openccu-loom-ccu-<version>.tar.gz
 #
-# The tarball bundles every supported build (amd64 + arm64 + armv7); the
-# add-on's update_script picks the matching one from `uname -m` at install
-# time, mirroring OpenCCU's own platform matrix (x86-64 OVA /
-# generic, 64-bit Pi, CCU3 / 32-bit Pi).
+# The tarball bundles every supported build (amd64 + arm64); the add-on's
+# update_script picks the matching one from `uname -m` at install time:
+# x86-64 (OVA / generic) and aarch64 (64-bit Pi). 32-bit systems are not
+# supported.
 #
 # Usage:
 #   script/build_ccu_addon.sh [version]
 #
 # Reuse goreleaser's cross-compiled binaries instead of rebuilding by
-# pointing BIN_AMD64 / BIN_ARM64 / BIN_ARMV7 at them (the release workflow
+# pointing BIN_AMD64 / BIN_ARM64 at them (the release workflow
 # does this):
 #   BIN_AMD64=dist/openccu-loom_linux_amd64*/openccu-loom \
 #   BIN_ARM64=dist/openccu-loom_linux_arm64*/openccu-loom \
-#   BIN_ARMV7=dist/openccu-loom_linux_arm_7/openccu-loom \
 #   script/build_ccu_addon.sh 1.2.3
 #
 # When rebuilding from source (no BIN_* set), the SPA must already be
@@ -83,7 +82,6 @@ mkdir -p "$STAGE/addon/assets"
 
 build_bin amd64 "" "$STAGE/addon/openccu-loom.amd64" BIN_AMD64
 build_bin arm64 "" "$STAGE/addon/openccu-loom.arm64" BIN_ARM64
-build_bin arm   7  "$STAGE/addon/openccu-loom.armv7" BIN_ARMV7
 
 echo "${VERSION}" > "$STAGE/addon/VERSION"
 # The daemon reads assets/openapi.yaml from its working dir at runtime.
@@ -91,13 +89,11 @@ cp "$ROOT/assets/openapi.yaml" "$STAGE/addon/assets/openapi.yaml"
 
 chmod 755 "$STAGE/update_script" "$STAGE/rc.d/"* "$STAGE/www/"*.cgi
 chmod 755 "$STAGE/addon/openccu-loom.amd64" \
-          "$STAGE/addon/openccu-loom.arm64" \
-          "$STAGE/addon/openccu-loom.armv7"
+          "$STAGE/addon/openccu-loom.arm64"
 
 # Embed a *.sha256 sidecar for every staged binary + asset (ADR 0057).
 write_sha256 "$STAGE/addon/openccu-loom.amd64"
 write_sha256 "$STAGE/addon/openccu-loom.arm64"
-write_sha256 "$STAGE/addon/openccu-loom.armv7"
 write_sha256 "$STAGE/addon/assets/openapi.yaml"
 
 mkdir -p "$OUT"

@@ -8,7 +8,7 @@ description: >-
   Home Assistant sidebar via Ingress — no local daemon required.
 url: https://github.com/SukramJ/openccu-loom
 # Mirrors the main add-on's dev restriction; build.yaml already lists the
-# aarch64 + armv7 base images for the multi-arch restore.
+# aarch64 base image for the multi-arch restore.
 arch:
   - amd64
 

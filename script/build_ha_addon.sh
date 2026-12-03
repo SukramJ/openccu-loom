@@ -5,7 +5,7 @@
 # Build the Home Assistant add-on image locally for testing.
 #
 # This builds the HOST architecture only, as a quick smoke build. The
-# multi-arch publish (amd64 + aarch64 + armv7) is done in CI by the official
+# multi-arch publish (amd64 + aarch64) is done in CI by the official
 # `home-assistant/builder` action, which reads packaging/ha-addon/openccu-loom/
 # {config.yaml,build.yaml} and pushes one tag per arch
 # (ghcr.io/sukramj/openccu-loom-ha-<arch>:<version>). See .github/workflows/release.yml.
@@ -56,7 +56,6 @@ fi
 case "$(uname -m)" in
   x86_64|amd64)        HA_ARCH=amd64;   BUILD_FROM=ghcr.io/home-assistant/amd64-base:3.19 ;;
   aarch64|arm64)       HA_ARCH=aarch64; BUILD_FROM=ghcr.io/home-assistant/aarch64-base:3.19 ;;
-  armv7l|armv7|armhf)  HA_ARCH=armv7;   BUILD_FROM=ghcr.io/home-assistant/armv7-base:3.19 ;;
   *) echo "unsupported host arch: $(uname -m)" >&2; exit 1 ;;
 esac
 
