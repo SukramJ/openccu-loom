@@ -7,13 +7,10 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
@@ -37,26 +34,9 @@ const listDevicesCall = `<?xml version="1.0"?><methodCall><methodName>listDevice
 func TestCallbackURLRoundTripsThroughTheCallbackRouter(t *testing.T) {
 	t.Parallel()
 
-	srv, err := rpcserver.NewXMLRPCServer(rpcserver.XMLRPCConfig{Addr: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatalf("NewXMLRPCServer: %v", err)
-	}
-	ts := httptest.NewServer(srv)
-	t.Cleanup(ts.Close)
-
-	host, portStr, err := splitHostPort(ts.URL)
-	if err != nil {
-		t.Fatalf("parse test server URL: %v", err)
-	}
-	port, err := strconv.Atoi(portStr)
-	if err != nil {
-		t.Fatalf("parse test server port: %v", err)
-	}
-
 	deps := WireDeps{
-		CallbackServer:  srv,
-		CallbackPort:    port,
-		CallbackHostFor: func(*config.CentralConfig) string { return host },
+		CallbackReceiver: newTestReceiver(t, true, false),
+		CallbackHostFor:  func(*config.CentralConfig) string { return "127.0.0.1" },
 	}
 
 	for _, name := range []string{"ccu-01", "CCU_Wohnzimmer", "ccuMain42"} {

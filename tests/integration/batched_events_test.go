@@ -17,16 +17,17 @@ package integration
 
 import (
 	"context"
-	"net"
 	"testing"
 	"time"
+
+	"sukramj.dev/go-hmrpc/callback"
+	"sukramj.dev/go-hmrpc/receiver"
 
 	"sukramj.dev/go-hmrpc/value"
 
 	"sukramj.dev/godevccu/pkg/godevccu"
 
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
-	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 )
 
 // startBatchingCCU boots a simulator that delivers events the way a CCU
@@ -51,26 +52,27 @@ func startBatchingCCU(t *testing.T) *godevccu.VirtualCCU {
 	return v
 }
 
-// startXMLRPCCallbackServer runs the production XML-RPC callback server
+// startXMLRPCCallbackServer runs the production callback receiver
 // with handlers registered for centralName and returns its base URL.
-func startXMLRPCCallbackServer(t *testing.T, centralName string, h rpcserver.Handlers) string {
+func startXMLRPCCallbackServer(t *testing.T, centralName string, h callback.Handler) string {
 	t.Helper()
 
-	srv, err := rpcserver.NewXMLRPCServer(rpcserver.XMLRPCConfig{Addr: "127.0.0.1:0"})
+	recv, err := receiver.New(receiver.Config{XMLRPC: &receiver.Listen{Host: "127.0.0.1"}})
 	if err != nil {
-		t.Fatalf("NewXMLRPCServer: %v", err)
+		t.Fatalf("receiver.New: %v", err)
 	}
-	srv.Register(centralName, h)
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- srv.Serve(ctx) }()
-	t.Cleanup(func() { cancel(); <-done })
-
-	addr, ok := srv.Addr().(*net.TCPAddr)
-	if !ok || addr == nil {
-		t.Fatalf("callback server address unresolved: %v", srv.Addr())
+	if err := recv.Register(centralName, h); err != nil {
+		t.Fatalf("Register: %v", err)
 	}
-	return "http://" + addr.String() + "/RPC2/" + centralName
+	if err := recv.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	t.Cleanup(func() { _ = recv.Close() })
+	u, err := recv.XMLRPCURL("127.0.0.1", centralName)
+	if err != nil {
+		t.Fatalf("XMLRPCURL: %v", err)
+	}
+	return u
 }
 
 // TestBatchedEventsReachTheCallbackHandlers pins the delivery of the

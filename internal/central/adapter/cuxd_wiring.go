@@ -16,7 +16,6 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
-	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/client/observer"
@@ -33,8 +32,8 @@ import (
 // CUxD speaks BIN-RPC natively — the XML-RPC wiring path used for
 // HmIP-RF / BidCos / VirtualDevices is not applicable here. Each
 // CUxD interface gets its own outbound [binrpc.Client] plus a
-// registration on the shared [rpcserver.BINRPCServer] callback listener.
-func wireCUxDInterface( //nolint:funlen,gocognit // composition/wiring: long sequential setup
+// BIN-RPC route on the shared callback receiver.
+func wireCUxDInterface( //nolint:funlen,gocognit,gocyclo // composition/wiring: long sequential setup
 	ctx context.Context,
 	cc config.CentralConfig,
 	unit *central.Unit,
@@ -45,8 +44,7 @@ func wireCUxDInterface( //nolint:funlen,gocognit // composition/wiring: long seq
 	relCfg config.ReliabilityConfig,
 	masterValues *sqlite.MasterValuesStore,
 	backendReg *backendRegistry,
-	binrpcCallbackServer *rpcserver.BINRPCServer,
-	binrpcCallbackAddr string,
+	binCallbacks binrpcCallbacks,
 	adoptBINRPCHandlers func(*CallbackHandlers),
 	logger *slog.Logger,
 ) (closer func(), ingested bool, err error) {
@@ -171,7 +169,7 @@ func wireCUxDInterface( //nolint:funlen,gocognit // composition/wiring: long seq
 	// Register BIN-RPC callback handlers so CUxD push events land.
 	var callbackURL string
 	var cbHandlers *CallbackHandlers
-	if binrpcCallbackServer != nil && binrpcCallbackAddr != "" {
+	if binCallbacks.recv != nil && binCallbacks.url != "" {
 		handlers := NewCallbackHandlers(unit, logger)
 		if writer != nil {
 			handlers.SetWriter(writer)
@@ -184,24 +182,35 @@ func wireCUxDInterface( //nolint:funlen,gocognit // composition/wiring: long seq
 		if adoptBINRPCHandlers != nil {
 			adoptBINRPCHandlers(handlers)
 		}
-		binrpcCallbackServer.Register(initID, handlers)
-		// Also answer under the id a pre-prefix release registered. CUxD
-		// keys its callback registrations in a way the URL-only deinit does
-		// not clear, so that registration survives the upgrade and CUxD
-		// delivers every event twice — once here, once to the orphan. Left
-		// unregistered the orphan's copy is rejected and logged for the life
-		// of the daemon; registered, it is a duplicate the ingest pipeline
-		// already collapses. Skipped when the two ids coincide.
-		if legacyID := LegacyInitInterfaceID(unit.InstanceName(), cc.Name, iface); legacyID != initID {
-			binrpcCallbackServer.Register(legacyID, handlers)
+		if regErr := binCallbacks.recv.RegisterBINRPC(initID, handlers, binCallbacks.opts...); regErr != nil {
+			// Only a route the same id already holds lands here: CUxD would
+			// call back into a handler that is not this interface's, so it
+			// is not announced at all, and the interface runs without push.
+			logger.Warn("wire.cuxd.callback_route",
+				slog.String("central", cc.Name),
+				slog.String("interface_id", initID),
+				slog.String("err", regErr.Error()))
+			handlers.Stop()
+		} else {
+			// Also answer under the id a pre-prefix release registered. CUxD
+			// keys its callback registrations in a way the URL-only deinit
+			// does not clear, so that registration survives the upgrade and
+			// CUxD delivers every event twice — once here, once to the
+			// orphan. Left unregistered the orphan's copy is rejected and
+			// logged for the life of the daemon; registered, it is a
+			// duplicate the ingest pipeline already collapses. Skipped when
+			// the two ids coincide.
+			if legacyID := LegacyInitInterfaceID(unit.InstanceName(), cc.Name, iface); legacyID != initID {
+				if regErr := binCallbacks.recv.RegisterBINRPC(legacyID, handlers, binCallbacks.opts...); regErr != nil {
+					logger.Warn("wire.cuxd.legacy_callback_route",
+						slog.String("central", cc.Name),
+						slog.String("interface_id", legacyID),
+						slog.String("err", regErr.Error()))
+				}
+			}
+			callbackURL = binCallbacks.url
+			cbHandlers = handlers
 		}
-		// xmlrpc_bin:// is the scheme every CCU-side component uses for a
-		// BIN-RPC callback endpoint, and the one the CCU prints in its own
-		// handler lists. CUxD itself accepts anything here — it speaks no
-		// other protocol — but an unrecognised scheme makes the entry
-		// unreadable for an operator comparing handler lists.
-		callbackURL = "xmlrpc_bin://" + binrpcCallbackAddr
-		cbHandlers = handlers
 	}
 
 	wireCUxDRecovery(unit, cuxdRecoveryTarget{
@@ -296,11 +305,11 @@ func wireCUxDInterface( //nolint:funlen,gocognit // composition/wiring: long seq
 	// must still be releasable on teardown.
 	//nolint:contextcheck // shutdown path must not inherit the already-expired wiring ctx; see deinitOnShutdown
 	closer = func() {
-		if binrpcCallbackServer != nil {
+		if cbHandlers != nil {
 			deinitOnShutdown(backend, callbackURL, cc.Name, initID, logger)
-			binrpcCallbackServer.Deregister(initID)
+			binCallbacks.recv.DeregisterBINRPC(initID)
 			if legacyID := LegacyInitInterfaceID(unit.InstanceName(), cc.Name, iface); legacyID != initID {
-				binrpcCallbackServer.Deregister(legacyID)
+				binCallbacks.recv.DeregisterBINRPC(legacyID)
 			}
 		}
 		// Drain the callback handler's background goroutines (self-reload /

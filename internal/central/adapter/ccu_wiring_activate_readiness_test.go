@@ -223,8 +223,8 @@ func TestWireInterfaceActivateRetryGatesOnCCUReadiness(t *testing.T) {
 			// newMasterPollerForInterface), so it is never
 			// dereferenced.
 			newBackendRegistry(),
-			nil, "", // BIN-RPC callback server/addr: unused outside the CUxD branch.
-			nil, // adoptBINRPCHandlers: only the CUxD branch registers one.
+			binrpcCallbacks{}, // BIN-RPC callbacks: unused outside the CUxD branch.
+			nil,               // adoptBINRPCHandlers: only the CUxD branch registers one.
 			logger,
 		)
 		resultCh <- wireResult{closer, err}

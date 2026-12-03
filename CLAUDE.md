@@ -295,7 +295,7 @@ openccu-loom/
 │                              hmreliability, hmui, interfaces, hmproto
 ├── internal/
 │   ├── central/             — CentralUnit, coordinators, registries,
-│   │                          rpcserver (XML-RPC + BIN-RPC callbacks)
+│   │                          adapter (callback routes on go-hmrpc's receiver)
 │   ├── client/              — InterfaceClient, backends, transports, ReGa
 │   ├── model/               — devices, data points, custom profiles,
 │   │                          calculated, combined, schedule, hub

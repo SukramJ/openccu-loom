@@ -227,7 +227,7 @@ func TestDaemonServe_WithCASEConfigured(t *testing.T) {
 	}
 }
 
-// ── startCallbackServer — additional branches ─────────────────────────────────
+// ── wireCallbackReceiver — additional branches ─────────────────────────────────
 
 // TestStartCallbackServer_PublicHostConfigured verifies that when
 // cfg.Callback.PublicHost is set the server starts and callbackHostFor
@@ -238,12 +238,11 @@ func TestStartCallbackServer_PublicHostConfigured(t *testing.T) {
 	cfg.Callback.Host = "127.0.0.1"
 	cfg.Callback.Port = 0
 	cfg.Callback.PublicHost = "192.0.2.1"
-	logger := slog.New(slog.DiscardHandler)
-	ctx := t.Context()
-
-	srv, port, err := startCallbackServer(ctx, cfg, nil, nil, logger)
+	cfg.Callback.BinPort = 0
+	cb := bindTestCallbackReceiver(t, cfg)
+	srv, port, err := cb.recv, cb.xmlrpcPort(), cb.xmlrpcErr
 	if err != nil {
-		t.Fatalf("startCallbackServer with public host: %v", err)
+		t.Fatalf("wireCallbackReceiver with public host: %v", err)
 	}
 	if srv == nil {
 		t.Fatal("expected non-nil server")
@@ -261,7 +260,7 @@ func TestStartCallbackServer_PublicHostConfigured(t *testing.T) {
 }
 
 // TestStartCallbackServer_NoCentralsNoPublicHost verifies that when there are
-// no centrals and no public host configured, startCallbackServer still
+// no centrals and no public host configured, wireCallbackReceiver still
 // succeeds — host resolution is now deferred to the per-central wiring phase.
 // callbackHostFor returns "" for a central with an unreachable host, which
 // causes the wiring layer to skip callbacks for that central.
@@ -272,12 +271,11 @@ func TestStartCallbackServer_NoCentralsNoPublicHost(t *testing.T) {
 	cfg.Callback.Port = 0
 	cfg.Callback.PublicHost = ""
 	cfg.Centrals = nil
-	logger := slog.New(slog.DiscardHandler)
-	ctx := t.Context()
-
-	srv, port, err := startCallbackServer(ctx, cfg, nil, nil, logger)
+	cfg.Callback.BinPort = 0
+	cb := bindTestCallbackReceiver(t, cfg)
+	srv, port, err := cb.recv, cb.xmlrpcPort(), cb.xmlrpcErr
 	if err != nil {
-		t.Fatalf("startCallbackServer must succeed even without centrals: %v", err)
+		t.Fatalf("wireCallbackReceiver must succeed even without centrals: %v", err)
 	}
 	if srv == nil {
 		t.Error("expected non-nil srv")
@@ -302,36 +300,17 @@ func TestStartCallbackServer_WithPortRange(t *testing.T) {
 	cfg.Callback.Port = 0
 	cfg.Callback.PortRange = "19000-19100"
 	cfg.Callback.PublicHost = "127.0.0.1"
-	logger := slog.New(slog.DiscardHandler)
-	ctx := t.Context()
-
-	srv, port, err := startCallbackServer(ctx, cfg, nil, nil, logger)
+	cfg.Callback.BinPort = 0
+	cb := bindTestCallbackReceiver(t, cfg)
+	srv, port, err := cb.recv, cb.xmlrpcPort(), cb.xmlrpcErr
 	if err != nil {
-		t.Fatalf("startCallbackServer with port range: %v", err)
+		t.Fatalf("wireCallbackReceiver with port range: %v", err)
 	}
 	if srv == nil {
 		t.Fatal("expected non-nil server")
 	}
 	if port == 0 {
 		t.Error("expected non-zero effective port")
-	}
-}
-
-// TestStartCallbackServer_InvalidPortRange verifies malformed port range string
-// is rejected.
-func TestStartCallbackServer_InvalidPortRange(t *testing.T) {
-	t.Parallel()
-	cfg := config.Default()
-	cfg.Callback.Host = "127.0.0.1"
-	cfg.Callback.Port = 0
-	cfg.Callback.PortRange = "not-a-range"
-	cfg.Callback.PublicHost = "127.0.0.1"
-	logger := slog.New(slog.DiscardHandler)
-	ctx := t.Context()
-
-	_, _, err := startCallbackServer(ctx, cfg, nil, nil, logger)
-	if err == nil {
-		t.Error("expected error for invalid port range")
 	}
 }
 

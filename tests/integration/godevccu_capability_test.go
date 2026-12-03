@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
+	"sukramj.dev/go-hmrpc/receiver"
+
 	"sukramj.dev/go-hmrpc/value"
 
 	"sukramj.dev/go-hmrpc/jsonrpc"
 	"sukramj.dev/go-hmrpc/xmlrpc"
-
-	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 )
 
 func ctx5s(t *testing.T) (context.Context, context.CancelFunc) {
@@ -542,7 +542,7 @@ func TestCapability_listBidcosInterfaces(t *testing.T) {
 	}
 }
 
-// recordingHandlers is a minimal rpcserver.Handlers fake that records
+// recordingHandlers is a minimal callback.Handler fake that records
 // replaceDevice and readdedDevice callbacks for assertion in tests.
 type recordingHandlers struct {
 	replaced chan replaceDeviceArgs
@@ -606,15 +606,21 @@ func startCallbackServer(t *testing.T, srv *mockCCU, centralName, interfaceID st
 		replaced: make(chan replaceDeviceArgs, 1),
 		readded:  make(chan readdedDeviceArgs, 1),
 	}
-	cb, err := rpcserver.NewXMLRPCServer(rpcserver.XMLRPCConfig{Addr: "127.0.0.1:0"})
+	cb, err := receiver.New(receiver.Config{XMLRPC: &receiver.Listen{Host: "127.0.0.1"}})
 	if err != nil {
-		t.Fatalf("rpcserver.NewXMLRPCServer: %v", err)
+		t.Fatalf("receiver.New: %v", err)
 	}
-	cb.Register(centralName, fake)
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	go func() { _ = cb.Serve(ctx) }()
-	callbackURL := "http://" + cb.Addr().String() + "/RPC2/" + centralName
+	if err := cb.Register(centralName, fake); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	if err := cb.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	t.Cleanup(func() { _ = cb.Close() })
+	callbackURL, err := cb.XMLRPCURL("127.0.0.1", centralName)
+	if err != nil {
+		t.Fatalf("XMLRPCURL: %v", err)
+	}
 	srv.v.RPC().Init(callbackURL, interfaceID)
 	return fake
 }

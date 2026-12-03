@@ -12,11 +12,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"sukramj.dev/go-hmrpc/callback"
 	"sukramj.dev/go-hmrpc/value"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
-	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 	clientpkg "github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/client/reliability"
@@ -28,7 +28,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
-// CallbackHandlers implements [rpcserver.Handlers] for one central. It routes
+// CallbackHandlers implements [callback.Handler] for one central. It routes
 // every incoming CCU callback into the central's registry and notifies the
 // matching data point via [generic.DataPoint.OnWireValue].
 //
@@ -1023,7 +1023,7 @@ func (h *CallbackHandlers) Error(ctx context.Context, interfaceID string, errorC
 }
 
 // Compile-time interface check.
-var _ rpcserver.Handlers = (*CallbackHandlers)(nil)
+var _ callback.Handler = (*CallbackHandlers)(nil)
 
 // forwardDataPointLessEvent publishes the device-trigger event for a
 // parameter that has no data point but does classify as one of the CCU's

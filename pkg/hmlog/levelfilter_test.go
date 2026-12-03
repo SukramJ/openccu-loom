@@ -149,8 +149,13 @@ func TestSubsystemPathMapsThePackageTree(t *testing.T) {
 		want string
 	}{
 		{
-			fn:   "github.com/SukramJ/openccu-loom/internal/central/rpcserver.(*BINRPCServer).ServeRPC",
-			want: "openccu-loom.central.rpcserver",
+			fn:   "github.com/SukramJ/openccu-loom/internal/central/adapter.(*CallbackHandlers).Event",
+			want: "openccu-loom.central.adapter",
+		},
+		{
+			// The callback listeners are go-hmrpc's receiver.
+			fn:   "sukramj.dev/go-hmrpc/receiver.xmlrpcRouter.ServeHTTP",
+			want: "go-hmrpc.receiver",
 		},
 		{
 			// The Homematic transports live in go-hmrpc; their records are

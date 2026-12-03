@@ -7,14 +7,12 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
-	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
@@ -106,29 +104,23 @@ func TestRegisterCentralCallbacksDeregisterDrainsHandler(t *testing.T) {
 	}))
 	d.SetValueLoader(loader)
 
-	// The listener is only bound (127.0.0.1:0), never Serve()'d — callbacks are
-	// dispatched directly through ServeHTTP, so no Serve/Close lifecycle is needed.
-	srv, err := rpcserver.NewXMLRPCServer(rpcserver.XMLRPCConfig{Addr: "127.0.0.1:0", Logger: logger})
-	if err != nil {
-		t.Fatalf("NewXMLRPCServer: %v", err)
-	}
-
 	deps := WireDeps{
-		CallbackServer:  srv,
-		CallbackPort:    8120,
-		CallbackHostFor: func(*config.CentralConfig) string { return "127.0.0.1" },
+		CallbackReceiver: newTestReceiver(t, true, false),
+		CallbackHostFor:  func(*config.CentralConfig) string { return "127.0.0.1" },
 	}
 	cc := &config.CentralConfig{Name: "drain-ccu"}
-	_, _, _, deregister := registerCentralCallbacks(deps, cc, unit, logger)
+	callbackURL, _, _, deregister := registerCentralCallbacks(deps, cc, unit, logger)
 	if deregister == nil {
 		t.Fatal("registerCentralCallbacks returned a nil deregister closure")
 	}
 
 	// Deliver the coerce-failing event through the registered route so the
 	// handler kicks off its background self-reload.
-	req := httptest.NewRequest(http.MethodPost, "/RPC2/drain-ccu", strings.NewReader(eventMethodCall))
-	req.Header.Set("Content-Type", "text/xml")
-	srv.ServeHTTP(httptest.NewRecorder(), req)
+	resp, err := http.Post(callbackURL, "text/xml", strings.NewReader(eventMethodCall)) //nolint:noctx // short-lived local round trip
+	if err != nil {
+		t.Fatalf("POST %s: %v", callbackURL, err)
+	}
+	_ = resp.Body.Close()
 
 	select {
 	case <-loader.entered:

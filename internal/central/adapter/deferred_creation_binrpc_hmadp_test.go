@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
-	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -149,11 +148,11 @@ func TestHmAdpCUxDWiringAdoptsItsCallbackHandler(t *testing.T) {
 		t.Fatalf("central.New: %v", err)
 	}
 	logger := slog.New(slog.DiscardHandler)
-	cbServer, err := rpcserver.NewBINRPCServer(rpcserver.BINRPCConfig{Addr: "127.0.0.1:0", Logger: logger})
+	cbRecv := newTestReceiver(t, false, true)
+	cbURL, err := cbRecv.BINRPCURL("")
 	if err != nil {
-		t.Fatalf("NewBINRPCServer: %v", err)
+		t.Fatalf("BINRPCURL: %v", err)
 	}
-	t.Cleanup(func() { _ = cbServer.Close() })
 
 	cc := config.CentralConfig{
 		Name:  "ccu-cuxd-adopt",
@@ -175,7 +174,7 @@ func TestHmAdpCUxDWiringAdoptsItsCallbackHandler(t *testing.T) {
 		config.ReliabilityConfig{},
 		nil, // masterValues: the CUxD poller tolerates a nil store
 		newBackendRegistry(),
-		cbServer, "127.0.0.1:8129",
+		binrpcCallbacks{recv: cbRecv, url: cbURL},
 		h.adoptBINRPCHandlers,
 		logger,
 	)

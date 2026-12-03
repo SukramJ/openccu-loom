@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 8 of 581.
+Guards without a doc comment: 8 of 582.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -480,8 +480,9 @@ Guards without a doc comment: 8 of 581.
 | TestPin_CUxDWiring_InstallsSessionHook | wiring_pins/cuxd_recorder_test.go | TestPin_CUxDWiring_InstallsSessionHook pins that cuxd_wiring.go sets the SessionRecorderHook field on the InterfaceClient Config. |
 | TestPin_CUxDWiring_RecordsAsBINRPC | wiring_pins/cuxd_recorder_test.go | TestPin_CUxDWiring_RecordsAsBINRPC pins that the CUxD session hook records under session.RPCTypeBIN, not RPCTypeXML. |
 | TestPin_AddOnStopHook_CalledInDaemon | wiring_pins/daemon_wiring_test.go | TestPin_AddOnStopHook_CalledInDaemon pins that daemon.go registers at least one AddOnStopHook on a Unit. |
-| TestPin_BINRPCCallbackServer_Started | wiring_pins/daemon_wiring_test.go | TestPin_BINRPCCallbackServer_Started pins that daemon.go constructs a BINRPCServer and populates WireDeps.BINRPCCallbackServer. |
-| TestPin_BINRPCCallbackServer_WiredToDeps | wiring_pins/daemon_wiring_test.go | TestPin_BINRPCCallbackServer_WiredToDeps pins that daemon.go sets BINRPCCallbackServer on WireDeps so every CUxD-backed central gets the shared listener registered at interface init time. |
+| TestPin_CallbackObserverFor_WiredToDeps | wiring_pins/daemon_wiring_test.go | TestPin_CallbackObserverFor_WiredToDeps pins that the daemon hands the per-central callback metrics to WireDeps. |
+| TestPin_CallbackReceiver_Started | wiring_pins/daemon_wiring_test.go | TestPin_CallbackReceiver_Started pins that the daemon stands up the shared callback receiver. |
+| TestPin_CallbackReceiver_WiredToDeps | wiring_pins/daemon_wiring_test.go | TestPin_CallbackReceiver_WiredToDeps pins that the daemon sets CallbackReceiver on WireDeps so every central registers its XML-RPC route and every CUxD interface its BIN-RPC route on the shared receiver. |
 | TestPin_NewMqttCollector_CalledInDaemon | wiring_pins/daemon_wiring_test.go | TestPin_NewMqttCollector_CalledInDaemon pins that daemon.go constructs the MQTT metrics collector via NewMqttCollector. |
 | TestPin_SetCollector_CalledInDaemon | wiring_pins/daemon_wiring_test.go | TestPin_SetCollector_CalledInDaemon pins that daemon.go hands the mqttCollector to the MQTT supervisor via SetCollector. |
 | TestPin_IdentifyMissingDeviceDescriptions_CalledInHandleNewDevices | wiring_pins/device_coordinator_wiring_test.go | TestPin_IdentifyMissingDeviceDescriptions_CalledInHandleNewDevices pins that the DeviceCoordinator calls IdentifyMissingDeviceDescriptions during HandleNewDevices. |
@@ -579,7 +580,7 @@ Guards without a doc comment: 8 of 581.
 | TestWSHandlerAcceptsAllowedOrigins | wiring_pins/security_csrf_origin_test.go | TestWSHandlerAcceptsAllowedOrigins pins that ws.Handler takes an allowedOrigins parameter (the third argument). |
 | TestWSHandlerOriginCheckWiredInDaemon | wiring_pins/security_csrf_origin_test.go | TestWSHandlerOriginCheckWiredInDaemon pins that cmd/openccu-loom passes a non-nil origin list to ws.Handler via the wsAllowedOrigins helper. |
 | TestCSRFMiddlewareMountedInRouter | wiring_pins/security_csrf_test.go | TestCSRFMiddlewareMountedInRouter pins that NewRouter calls auth.CSRFMiddleware when Deps.CSRFEnabled is true. |
-| TestCCUProfileAttachRegistersCallbackRoute | wiring_pins/south_profile_events_test.go | TestCCUProfileAttachRegistersCallbackRoute pins that the composition entry point attaches a CCU central's inbound events through its south profile: the per-central route on the shared XML-RPC callback server answers as soon as the central is wired (before the CCU is even ready — the route is permanent and precedes every announcement), and it is gone after the manager tears the central down. |
+| TestCCUProfileAttachRegistersCallbackRoute | wiring_pins/south_profile_events_test.go | TestCCUProfileAttachRegistersCallbackRoute pins that the composition entry point attaches a CCU central's inbound events through its south profile: the per-central route on the shared callback receiver answers as soon as the central is wired (before the CCU is even ready — the route is permanent and precedes every announcement), and it is gone after the manager tears the central down. |
 | TestWireCentralsGatesOnProfileReadiness | wiring_pins/south_profile_readiness_test.go | TestWireCentralsGatesOnProfileReadiness pins that the boot bring-up built by the real composition entry point waits on the central's south-profile readiness before it touches the system. |
 | TestUnscopedDiscoveryCleanupRunsBeforeTheInitialSnapshot | wiring_pins/unscoped_discovery_cleanup_order_test.go | TestUnscopedDiscoveryCleanupRunsBeforeTheInitialSnapshot pins the one property that makes the sweep work at all: it clears retained discovery configs whose entity id carries an empty CCU-serial slot, and the snapshot is what re-announces those entities under a corrected id. |
 | TestWarningsSilenceRoundTripThroughTheRouter | wiring_pins/warnings_silence_roundtrip_test.go | TestWarningsSilenceRoundTripThroughTheRouter pins the whole collaboration the way production wires it: the warnings aggregator over a health source, the sqlite silence store, and the REST routes behind the real auth middleware. |

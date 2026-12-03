@@ -17,7 +17,6 @@ import (
 	"sukramj.dev/go-hmrpc/binrpc"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
-	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/config"
@@ -192,11 +191,11 @@ func TestHmAdpCUxDWiringInstallsAPerInterfaceHotplugResolver(t *testing.T) {
 	// installed inside the branch that registers the callback handler, so
 	// wiring without one installs no seam at all and every assertion below
 	// would hold vacuously.
-	cbServer, err := rpcserver.NewBINRPCServer(rpcserver.BINRPCConfig{Addr: "127.0.0.1:0", Logger: logger})
+	cbRecv := newTestReceiver(t, false, true)
+	cbURL, err := cbRecv.BINRPCURL("")
 	if err != nil {
-		t.Fatalf("NewBINRPCServer: %v", err)
+		t.Fatalf("BINRPCURL: %v", err)
 	}
-	t.Cleanup(func() { _ = cbServer.Close() })
 
 	closer, ingested, err := wireCUxDInterface(
 		context.Background(), cc, c,
@@ -208,7 +207,7 @@ func TestHmAdpCUxDWiringInstallsAPerInterfaceHotplugResolver(t *testing.T) {
 		config.ReliabilityConfig{},
 		nil, // masterValues: the CUxD poller tolerates a nil store
 		newBackendRegistry(),
-		cbServer, cbServer.Addr().String(),
+		binrpcCallbacks{recv: cbRecv, url: cbURL},
 		nil, // adoptBINRPCHandlers: pinned separately in the deferred-creation test
 		logger,
 	)

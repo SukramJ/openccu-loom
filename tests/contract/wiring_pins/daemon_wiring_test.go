@@ -25,26 +25,40 @@ func TestPin_AddOnStopHook_CalledInDaemon(t *testing.T) {
 	)
 }
 
-// TestPin_BINRPCCallbackServer_Started pins that daemon.go constructs a
-// BINRPCServer and populates WireDeps.BINRPCCallbackServer. Without this
-// CUxD interfaces cannot receive push callbacks — only XML-RPC would be
-// started, violating the critical rule that CUxD uses BIN-RPC exclusively.
-func TestPin_BINRPCCallbackServer_Started(t *testing.T) {
+// TestPin_CallbackReceiver_Started pins that the daemon stands up the
+// shared callback receiver. That it binds the BIN-RPC listener as well as
+// the XML-RPC one — without it CUxD, which speaks BIN-RPC exclusively,
+// receives no push callback — is pinned by its effect in
+// cmd/openccu-loom (TestCallbackReceiverBindsBothListeners).
+func TestPin_CallbackReceiver_Started(t *testing.T) {
 	contract.MustFindCallerInFile(
 		t,
 		"cmd/openccu-loom",
-		"internal/central/rpcserver", "NewBINRPCServer",
+		"", "wireCallbackReceiver",
 	)
 }
 
-// TestPin_BINRPCCallbackServer_WiredToDeps pins that daemon.go sets
-// BINRPCCallbackServer on WireDeps so every CUxD-backed central gets the
-// shared listener registered at interface init time.
-func TestPin_BINRPCCallbackServer_WiredToDeps(t *testing.T) {
+// TestPin_CallbackReceiver_WiredToDeps pins that the daemon sets
+// CallbackReceiver on WireDeps so every central registers its XML-RPC route
+// and every CUxD interface its BIN-RPC route on the shared receiver.
+func TestPin_CallbackReceiver_WiredToDeps(t *testing.T) {
 	contract.MustFindStructLiteralField(
 		t,
 		"cmd/openccu-loom",
-		"WireDeps", "BINRPCCallbackServer",
+		"WireDeps", "CallbackReceiver",
+	)
+}
+
+// TestPin_CallbackObserverFor_WiredToDeps pins that the daemon hands the
+// per-central callback metrics to WireDeps. The adapter attaches the
+// observer to every route it registers (pinned by its effect in
+// TestCentralCallbackRouteReportsToTheCentralsObserver); without the field
+// the central's rpc_server diagnostics stay at zero.
+func TestPin_CallbackObserverFor_WiredToDeps(t *testing.T) {
+	contract.MustFindStructLiteralField(
+		t,
+		"cmd/openccu-loom",
+		"WireDeps", "CallbackObserverFor",
 	)
 }
 

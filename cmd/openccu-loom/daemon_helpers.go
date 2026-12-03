@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
-	"github.com/SukramJ/openccu-loom/internal/central/rpcserver"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/handlers"
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
@@ -56,69 +54,6 @@ func liveCentralNames(cfg *config.Config, reg *central.Registry) []string {
 	return names
 }
 
-// startCallbackServer binds the XML-RPC callback listener on
-// `cfg.Callback.{Host,Port}` and returns the effective port. The host
-// advertised to each CCU is NOT computed here — it is resolved
-// per-central by the caller (see callbackHostFor) so a daemon serving a
-// local and an external CCU advertises loopback to the former and its
-// LAN IP to the latter. Baking one global host into the URL (the former
-// behaviour) was wrong for any central reached over a different
-// interface than central[0].
-//
-// When cfg.Callback.PortRange is set (e.g. "30000-30099"), the server
-// scans the range and binds the first available port; the configured
-// Port is then not used. The range has to win rather than defer to
-// "Port == 0" because config.applyDefaults fills Port with 8120 on every
-// load — under the old rule the range branch was unreachable in every
-// installation, so an operator behind a narrow firewall got the default
-// port and no indication that the setting had been ignored.
-//
-// The effective port is always read from srv.Addr() after construction,
-// never from the configured value.
-func startCallbackServer(ctx context.Context, cfg *config.Config, allowlist rpcserver.PeerAllowlist, obs rpcserver.CallbackObserver, logger *slog.Logger) (*rpcserver.XMLRPCServer, int, error) {
-	host := cfg.Callback.Host
-	if host == "" {
-		host = "0.0.0.0"
-	}
-	// A port of 0 in the address is what makes bindAddr consult the range.
-	bindPort := cfg.Callback.Port
-	var portRange *rpcserver.PortRange
-	if cfg.Callback.PortRange != "" {
-		lo, hi, err := config.ParsePortRange(cfg.Callback.PortRange)
-		if err != nil {
-			return nil, 0, fmt.Errorf("callback: %w", err)
-		}
-		portRange = rpcserver.NewPortRange(lo, hi)
-		bindPort = 0
-	}
-	addr := fmt.Sprintf("%s:%d", host, bindPort)
-
-	xcfg := rpcserver.XMLRPCConfig{
-		Addr:           addr,
-		Logger:         logger.With(slog.String("component", "callback.xmlrpc")),
-		MaxConnections: cfg.Callback.MaxConnections,
-		Metrics:        obs,
-		PeerAllowlist:  allowlist,
-		PortRange:      portRange,
-	}
-
-	srv, err := rpcserver.NewXMLRPCServer(xcfg) //nolint:contextcheck // NewXMLRPCServer/bindAddr has no ctx parameter; bind is instantaneous
-	if err != nil {
-		return nil, 0, fmt.Errorf("callback listen %s: %w", addr, err)
-	}
-	go func() {
-		if err := srv.Serve(ctx); err != nil {
-			logger.Warn("callback.serve", slog.String("err", err.Error()))
-		}
-	}()
-
-	port := cfg.Callback.Port
-	if tcpAddr, ok := srv.Addr().(*net.TCPAddr); ok {
-		port = tcpAddr.Port
-	}
-	return srv, port, nil
-}
-
 // callbackAllowlistRefresh is how often the source-IP allowlist is
 // re-derived. It bounds two windows: how long a CCU adopted through the
 // admin surface is refused, and how long a CCU whose DHCP lease or DNS
@@ -154,7 +89,7 @@ func newCallbackAllowlist(
 	cfg *config.Config,
 	centrals *sqlitestore.CentralsStore,
 	logger *slog.Logger,
-) rpcserver.PeerAllowlist {
+) func() []netip.Prefix {
 	if !cfg.Callback.RestrictSourceIPs {
 		return nil
 	}
@@ -170,7 +105,7 @@ func newLiveCallbackAllowlist(
 	centrals *sqlitestore.CentralsStore,
 	logger *slog.Logger,
 	refresh time.Duration,
-) rpcserver.PeerAllowlist {
+) func() []netip.Prefix {
 	live := &callbackAllowlist{cfg: cfg, centrals: centrals, logger: logger}
 	live.store(live.resolve(ctx))
 	go live.run(ctx, refresh)
@@ -190,7 +125,7 @@ type callbackAllowlist struct {
 }
 
 // prefixes reports the current allowlist. It satisfies
-// [rpcserver.PeerAllowlist].
+// [receiver.Config.PeerAllowlist].
 func (a *callbackAllowlist) prefixes() []netip.Prefix {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
