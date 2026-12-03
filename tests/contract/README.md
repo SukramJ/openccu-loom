@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 8 of 580.
+Guards without a doc comment: 8 of 581.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -318,6 +318,7 @@ Guards without a doc comment: 8 of 580.
 | TestReachabilitySnapshotWhitelistFormat | reachability_test.go | TestReachabilitySnapshotWhitelistFormat verifies that all whitelist entries have the required JSON fields populated (package, identifier, reason, file, line). |
 | TestEveryRegistryWalkerHasAnAdoptSeam | registry_walker_adopt_seam_test.go | TestEveryRegistryWalkerHasAnAdoptSeam asserts that every collaborator which subscribes to a central's event bus by walking the shared registry also exposes a per-central seam the composition root calls when a CCU is adopted at runtime. |
 | TestUnobservedSweepLoadsTheSharedRelevantInitSet | relevant_init_shared_set_test.go | TestUnobservedSweepLoadsTheSharedRelevantInitSet pins the reconciler's unobserved sweep to [hmenum.RelevantInitParameters], the single definition of the channel-0 bootstrap set that the CCU/CUxD/hotplug seed also walks. |
+| TestReliabilityCatalogueTreatsDaemonWritesAsWrites | reliability_catalogue_test.go | TestReliabilityCatalogueTreatsDaemonWritesAsWrites pins the method catalogue the reliability stack classifies by. |
 | TestCircuitBreakerHalfOpenFailReopens | reliability_constants_test.go | — (no doc comment) |
 | TestCircuitBreakerNeedsTwoSuccessesToClose | reliability_constants_test.go | — (no doc comment) |
 | TestConfigSchemaCommandRetryInitialDelayDefaultMatchesReliabilityStack | reliability_constants_test.go | TestConfigSchemaCommandRetryInitialDelayDefaultMatchesReliabilityStack pins the SPA-facing placeholder for `reliability.command_retry_initial_delay` against the constant it actually falls back to. |
