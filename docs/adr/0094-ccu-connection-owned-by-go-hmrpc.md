@@ -1,6 +1,6 @@
 # ADR 0094 — The CCU connection is owned by `go-hmrpc`
 
-- **Status**: proposed (2026-12-03)
+- **Status**: accepted (2026-12-03)
 - **Supersedes**: the "What stays in Loom" part of [ADR 0093](./0093-homematic-rpc-shared-module.md)
   (routing and policy); the rest of 0093 stands.
 - **Related**: [ADR 0002 — multi-CCU first class](./0002-multi-ccu-first-class.md),
@@ -145,9 +145,12 @@ the same effect through the `Watcher`.
 - The operator-facing configuration and the `hmevent` vocabulary do not
   change.
 
-## Open questions
+## Resolved questions
 
-1. Package names in go-hmrpc: `ccu`, `receiver`, `reliability`.
-2. Whether Loom's current operating values become go-hmrpc's defaults or are
-   passed by Loom explicitly.
-3. The schedule of the go-mqtt follow-up.
+Accepted by the owner on 2026-12-03 without amendment, so the design's
+proposals stand:
+
+1. The package names are `ccu`, `receiver` and `reliability`.
+2. Loom's current operating values become go-hmrpc's defaults. Loom passes
+   only what an operator configured.
+3. The go-mqtt follow-up stays open and is scheduled separately.
