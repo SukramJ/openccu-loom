@@ -33,10 +33,25 @@ func (s ConnectionStage) DisplayName() string {
 	}
 }
 
-// RecoveryStage names a step of the unified recovery pipeline.
+// RecoveryStage names a step of a recovery attempt.
+//
+// Readiness, probe, cooldown, register and after_reconnect are the stages
+// of go-hmrpc's ccu.Connection, in the order an attempt runs them; idle is
+// an interface between attempts. The remaining values belong to the
+// recovery pipeline the daemon ran before it handed the connection to
+// go-hmrpc (ADR 0094) and leave the vocabulary together with that pipeline.
 type RecoveryStage string
 
-// RecoveryStage values.
+// RecoveryStage values of go-hmrpc's recovery attempt.
+const (
+	RecoveryStageReadiness      RecoveryStage = "readiness"
+	RecoveryStageProbe          RecoveryStage = "probe"
+	RecoveryStageRegister       RecoveryStage = "register"
+	RecoveryStageAfterReconnect RecoveryStage = "after_reconnect"
+)
+
+// RecoveryStage values shared by both pipelines, and those of the
+// daemon's own recovery pipeline.
 const (
 	RecoveryStageIdle           RecoveryStage = "idle"
 	RecoveryStageDetecting      RecoveryStage = "detecting"

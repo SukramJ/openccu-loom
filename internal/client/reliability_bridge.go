@@ -84,3 +84,32 @@ func withWireMark(ctx context.Context) (context.Context, *atomic.Bool) {
 	reached := new(atomic.Bool)
 	return context.WithValue(ctx, wireMarkKey{}, reached), reached
 }
+
+// WireMarkObserver is the transport observer that sets the same flag as
+// [MarkWire], for a client whose reliability stack Loom does not assemble
+// itself and so cannot slide [MarkWire] underneath: a go-hmrpc
+// ccu.Connection builds the stack around its own transports and takes only
+// an observer for them. The transports call the observer once per wire
+// attempt with the context of the call that runs, which the coalescer
+// hands on from the leading call, so a read that joined an identical read
+// in flight stays unmarked exactly as under [MarkWire].
+//
+// Only a successful attempt marks the call, again as [MarkWire] does.
+type WireMarkObserver struct{}
+
+// Start implements [hmrpc.Observer]. The span is the call's flag, or nil
+// when the call carries none (the connection's own init, ping and probe
+// calls).
+func (WireMarkObserver) Start(ctx context.Context, _ hmrpc.Context) hmrpc.Span {
+	if reached, ok := ctx.Value(wireMarkKey{}).(*atomic.Bool); ok {
+		return reached
+	}
+	return nil
+}
+
+// End implements [hmrpc.Observer].
+func (WireMarkObserver) End(span hmrpc.Span, result hmrpc.Result) {
+	if reached, ok := span.(*atomic.Bool); ok && result.Err == nil {
+		reached.Store(true)
+	}
+}

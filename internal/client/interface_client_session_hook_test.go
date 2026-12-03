@@ -220,6 +220,11 @@ func TestSessionRecorderHookFiresOncePerCoalescedGroup(t *testing.T) {
 	if got := spy.snapshot(); len(got) != 1 {
 		t.Errorf("hook called %d times for one coalesced group of %d callers, want 1", len(got), participants)
 	}
+	// Every caller succeeded; a follower that did not reach the wire is
+	// not a failure.
+	if at, ok := ic.MetricsLastFailureTime(); ok {
+		t.Errorf("last failure stamped at %s although every coalesced call succeeded", at)
+	}
 }
 
 // TestSessionRecorderHookNilIsANoOp pins that an unwired hook costs nothing

@@ -165,12 +165,25 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - Log levels for the listeners are set under `go-hmrpc.receiver`; the
     former `openccu-loom.central.rpcserver` path no longer matches
     anything.
+- **Recovery stages: go-hmrpc's vocabulary joins the enum** (ADR 0094
+  step 2, third slice; API 19.3.0). `RecoveryStage` gains `readiness`,
+  `probe`, `register` and `after_reconnect`, the stages of go-hmrpc's
+  connection under its names. The daemon still runs its own recovery and
+  reports its own stages; the new values appear on the event-bus tap
+  (`GET /diagnostics/eventbus/tap`) once the connection moves to go-hmrpc,
+  and the old stages are removed with the old recovery in a later major
+  API version.
 - **The fuzz smoke check covers the daemon's own parsers**: the
   groups.gson decoder, the combined-parameter parser and the conversion
   of a callback value. The transport codecs are fuzzed in go-hmrpc.
 
 ### Fixed
 
+- **A read that joined an identical read in flight no longer counts as a
+  failure.** Since the call path moved onto go-hmrpc's reliability stack,
+  such a read stamped the interface's last-failure time although it
+  succeeded, so `last_failure_at` in the interface state and the
+  diagnostics' last failure moved forward on healthy traffic.
 - **A CCU reached over IPv6 is announced a usable callback URL.** The
   daemon wrote the IPv6 address into the URL without brackets
   (`http://fd00::5:8120/RPC2/ccu`), which no CCU can call back on; the

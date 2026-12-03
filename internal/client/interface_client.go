@@ -420,14 +420,16 @@ func (c *InterfaceClient) Call(
 
 	callCtx, reached := withWireMark(withCallPriority(ctx, priority))
 	out, err := c.cfg.Caller.Call(callCtx, method, params)
-	if err == nil && (reached.Load() || c.cfg.Reliability == nil) {
+	switch {
+	case err != nil:
+		c.noteFailure()
+	case reached.Load() || c.cfg.Reliability == nil:
 		// Once per logical call that reached the CCU, however many attempts
-		// the retrier needed.
+		// the retrier needed. A read that joined one in flight succeeded
+		// too, but reported nothing of its own to the CCU.
 		if hook := c.cfg.SessionRecorderHook; hook != nil {
 			hook(rpcTypeLabel(c.cfg.BackendKind), method, params, out)
 		}
-	} else {
-		c.noteFailure()
 	}
 	c.observeRPCOutcome(ctx, method, started, err)
 	return out, err

@@ -92,6 +92,46 @@ Each addition comes with its bite proof:
   - A REST-reconnect waiter (`Connection.Reconnect` is asynchronous).
   - A `Caller` wrapper for the session recorder and the RPC outcome.
   - Unit-tested with synthetic events; nothing is deleted yet.
+  - **Done** (branch `claude/s3-watcher-adapter`): package
+    `internal/central/connwatch` (`Watcher`, `Watcher.Reconnect`, the
+    recovery bookkeeping) and `client.WireMarkObserver`. Cuts made here:
+    - D2 is additive in S3: the four go-hmrpc stages joined
+      `hmenum.RecoveryStage` (API 19.3.0); `cooldown` and `idle` are
+      shared. The old pipeline's stages go with that pipeline in S6, and
+      that removal is the major bump with the client and Node-RED
+      follow-ups.
+    - The session recorder keeps running in `InterfaceClient.Call`. Under
+      `ccu.Connection` Loom cannot put `MarkWire` beneath the stack, so
+      `client.WireMarkObserver` sets the same flag from the transports'
+      observer (`ccu.Config.Observer`). S4 adds it to the observer chain
+      and drops the `cfg.Reliability == nil` short cut in `Call`, or every
+      coalesced read is recorded again.
+    - `PongMissed` maps to a pending `PingPongMismatchEvent` on every
+      miss: go-hmrpc decides the loss with `MissedPongs`. A PONG that
+      followed misses gives no RTT sample (lower bound only).
+    - Central-level signals (readiness, ReGa liveness, RTT, breaker and
+      coalesce counters, retry-exhausted incidents) are hooks on
+      `connwatch.Config`; S4 points them at the code that today sits in
+      `reliability_wiring.go`, `pingpong_wiring.go` and `rega_liveness.go`.
+    - The new exports are unreachable until S4 wires them; the
+      dead-code baseline was raised by exactly those ten, not annotated.
+    - "In recovery" is read from the interface state (reconnecting or
+      failed), not from the recovery events: the openccu-lite connection
+      runs recovery stages and reports failed attempts for its boot
+      read-back and for a read-back while connected, without
+      `RecoveryStarted`/`RecoveryCompleted` (go-hmrpc v0.2.4
+      `ccu/lite.go` `liteSettle`, `liteReadBack`, `liteConnected`).
+      Outside a recovery no stage, start or failed-run event is
+      published; a failed read-back keeps only its
+      `RecoveryAttemptedEvent`.
+    - `RecoveryStartedEvent` is published per attempt, as the old
+      pipeline did per run: the health tracker sets its recovery flag on
+      it and clears it on every `RecoveryFailedEvent`
+      (`internal/central/adapter/health_wiring.go`), while go-hmrpc reports
+      `RecoveryStarted` once per recovery.
+    - `Watcher.Reconnect` waits for ctx when an openccu-lite interface is
+      down on the box (go-hmrpc reports nothing until it comes back); the
+      REST handler in S4 needs a deadline.
 - **S4 — CCU and CUxD onto `ccu.Connection`.**
   - Wiring:
     - `BeforeRegister` runs the hub loop; it retries inside itself until the
