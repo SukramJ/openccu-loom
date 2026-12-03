@@ -412,7 +412,7 @@ fuzz: ## run each fuzz target for $(FUZZTIME) executions as a smoke test
 	@# pattern turns this loop into a no-op that still reports success. Capture
 	@# the list, fail on a bad pattern, and fail again on an empty result — the
 	@# Matter im/tlv patterns rotted here unnoticed when that stack moved out.
-	@pkgs=$$($(GO) list ./internal/client/transport/xmlrpc/... ./internal/client/transport/binrpc/... ./internal/client/transport/jsonrpc/...) || exit 1; \
+	@pkgs=$$($(GO) list ./internal/model/group ./internal/client/backends ./internal/central/adapter) || exit 1; \
 	if [ -z "$$pkgs" ]; then echo "fuzz: no packages matched — the pattern list is stale"; exit 1; fi; \
 	for pkg in $$pkgs; do \
 		for fn in $$($(GO) test -list 'Fuzz.*' $$pkg 2>/dev/null | grep '^Fuzz'); do \
