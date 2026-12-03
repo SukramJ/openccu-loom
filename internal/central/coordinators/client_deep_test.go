@@ -26,6 +26,7 @@ var nopCaller = client.CallerFunc(func(_ context.Context, _ string, _ []any) (an
 // signatures even though the new ClientEntry does not consume it.
 func makeEntry(_ *events.Bus, ifaceID string, iface hmenum.Interface) *ClientEntry {
 	ic, _ := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: "test-central",
 		Interface:   iface,
 		Caller:      nopCaller,

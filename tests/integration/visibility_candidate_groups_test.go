@@ -42,7 +42,7 @@ func fleetQueryFacade(t *testing.T) *central.QueryFacade {
 	srv := startMockCCUWithDevices(t, nil) // nil = every embedded model
 	xmlClient := newXMLRPCClient(t, srv.URL())
 	caller := &xmlrpcBackendCaller{client: xmlClient}
-	backend := backends.NewCcuBackend(caller, nil, nil)
+	backend := backends.NewCcuBackend(caller, nil)
 
 	c, err := central.New(central.Config{Name: "ccu-fleet"})
 	if err != nil {

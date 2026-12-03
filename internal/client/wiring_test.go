@@ -26,6 +26,7 @@ func (f *fakeCall) Call(_ context.Context, _ string, _ []any) (any, error) {
 
 func TestBackendCallerDispatchesViaReliability(t *testing.T) {
 	ic, err := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "ccu-01", Interface: hmenum.InterfaceHmIPRF,
 		Caller: &fakeCall{reply: "ok"},
 	})
@@ -51,7 +52,7 @@ func TestValueWriterRoutesByCentralInterface(t *testing.T) {
 		t.Fatalf("unwired err=%v", err)
 	}
 	// Use a real backend with a fake caller.
-	bc := backends.NewCcuBackend(&fakeCcuCall{}, nil, nil)
+	bc := backends.NewCcuBackend(&fakeCcuCall{}, nil)
 	w.Register("ccu-01", "HmIP-RF", bc)
 	if err := w.SetValue(context.Background(), "ccu-01", "HmIP-RF", "0001:1",
 		hmenum.ParameterState, true, hmenum.CommandPriorityHigh); err != nil {

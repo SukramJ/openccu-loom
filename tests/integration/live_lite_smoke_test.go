@@ -112,7 +112,7 @@ func TestLiveLite_Smoke(t *testing.T) {
 			t.Fatalf("%s: xmlrpc.NewClient: %v", name, err)
 		}
 		caller := &liveLiteCaller{liveBECaller{client: xc}}
-		backend := backends.NewLiteBackend(hmenum.Interface(name), caller, nil)
+		backend := backends.NewLiteBackend(hmenum.Interface(name), caller)
 		before := len(c.ModelRegistry.List())
 		if err := pipeline.IngestFromBackend(ctx, name, hmenum.Interface(name), backend, nil, nil, slog.New(slog.DiscardHandler)); err != nil {
 			t.Errorf("%s: IngestFromBackend: %v", name, err)

@@ -36,9 +36,6 @@ type InterfaceClientMetrics interface {
 	// CommandTrackerSize returns the number of entries currently held in
 	// this client's optimistic-update command tracker.
 	CommandTrackerSize() int
-	// PingPongSize returns the number of pending/unknown entries currently
-	// held in this client's ping/pong tracker.
-	PingPongSize() int
 }
 
 // DeviceForMetrics is the minimal interface needed to collect model metrics.

@@ -81,7 +81,7 @@ func TestCallReportsEveryRPCOutcome(t *testing.T) {
 				Interface:      hmenum.InterfaceHmIPRF,
 				Enabled:        true,
 				Caller:         caller,
-				Reliability:    rel,
+				Supervision:    stackSupervision{rel},
 				RPCOutcomeHook: col.hook,
 			})
 			if err != nil {
@@ -121,6 +121,7 @@ func TestCallWithoutOutcomeHookStillWorks(t *testing.T) {
 	t.Parallel()
 
 	c, err := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "ccu1",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Enabled:     true,

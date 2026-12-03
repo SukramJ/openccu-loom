@@ -221,51 +221,6 @@ func (h *CallbackHandlers) goBackground(fn func()) bool {
 	return true
 }
 
-// noteCallbackAndRoutePong refreshes the per-client callback-liveness
-// timestamp and routes a PONG callback to the ping-pong tracker. It runs
-// before [Event]'s device-existence guard so neither signal is lost for
-// callbacks that do not map to a mirrored device.
-//
-// Every inbound callback — including a PONG and an event for a device we do
-// not mirror — is proof the callback channel is alive. Stamping liveness here
-// (not only on reconnect) is what stops IsCallbackAlive from going stale
-// callbackFreshness (180 s) after each reconnect on a quiet CCU, which would
-// otherwise make the check_connection watchdog reconnect in an endless loop.
-// Mirrors the reference set_last_event_seen_for_interface call at the top of
-// the event-coordinator's data_point_event flow.
-//
-// PONG arrives on the "CENTRAL" pseudo-address, which is not a mirrored
-// device, so Event's device-existence guard would otherwise drop it and the
-// tracker would never correlate the round-trip (pending piles to its cap and
-// health stays degraded). Returns true when the event was a PONG and is fully
-// handled.
-//
-// Because it runs ahead of that guard, the Clients registry is the only thing
-// left that constrains the interface_id a PONG may name — and the registry is
-// exactly the set of interfaces this central brought up. A PONG for anything
-// else can carry no liveness signal for us, so it is dropped here instead of
-// creating a per-interface event clock that is only released when the central
-// is torn down. The callback listener takes no authentication and its
-// source-IP allow-list is off by default, so without this gate any LAN peer
-// could grow those maps until the daemon is out of memory.
-func (h *CallbackHandlers) noteCallbackAndRoutePong(
-	ctx context.Context, interfaceID, channelAddress, parameter string, v value.Value,
-) bool {
-	registered := h.noteAlive(interfaceID)
-	if parameter != string(hmenum.ParameterPong) {
-		return false
-	}
-	if !registered {
-		h.logger.Debug("callback.pong.unregistered_interface",
-			slog.String("interface", truncateWireID(interfaceID)))
-		return true
-	}
-	if h.unit != nil && h.unit.Events != nil {
-		h.unit.Events.HandleRawEventNormalized(ctx, interfaceID, channelAddress, parameter, ParamValueFromWire(v))
-	}
-	return true
-}
-
 // NoteAlive stamps callback liveness on the client of interfaceID without an
 // event, for an event source whose transport carries its own heartbeat: a
 // quiet interface would otherwise look dead once the callback freshness
@@ -310,11 +265,11 @@ func (h *CallbackHandlers) noteAlive(interfaceID string) bool {
 func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddress, parameter string, v value.Value) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
 
-	// Stamp liveness and route PONG before the device-existence guard below.
-	// Returns true when the event was a PONG (fully handled here).
-	if h.noteCallbackAndRoutePong(ctx, interfaceID, channelAddress, parameter, v) {
-		return nil
-	}
+	// Stamp liveness before the device-existence guard below: every inbound
+	// callback, an event for a device we do not mirror included, is proof
+	// the callback channel is alive. Keep-alive PONGs never arrive here;
+	// the go-hmrpc connection takes them out before its handler runs.
+	h.noteAlive(interfaceID)
 
 	deviceAddr := deviceAddressOf(channelAddress)
 	dev, ok := h.unit.ModelRegistry.Get(deviceAddr)
@@ -441,11 +396,8 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 			entry.Client.CommandTracker().ClearForKey(dpk)
 		}
 	}
-	// Forward to the EventCoordinator via the normalized variant so that
-	// _STATUS suffix stripping and PONG-token correlation both run on the
-	// live callback path. Without this call the model is updated silently
-	// and no broker topic is ever published; PONG events would also never
-	// reach the ping-pong tracker.
+	// Forward to the EventCoordinator. Without this call the model is
+	// updated silently and no broker topic is ever published.
 	if h.unit.Events != nil {
 		h.unit.Events.HandleRawEventNormalized(ctx, interfaceID, channelAddress, parameter, ParamValueFromWire(v))
 	}

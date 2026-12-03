@@ -4,7 +4,6 @@
 package backends
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -13,10 +12,9 @@ import (
 // FactoryInput bundles the transports the factory can wire. The
 // factory picks the right ones based on the interface's [Kind].
 type FactoryInput struct {
-	XMLRPC    Caller
-	BINRPC    Caller
-	JSONRPC   Caller
-	Announcer Announcer
+	XMLRPC  Caller
+	BINRPC  Caller
+	JSONRPC Caller
 }
 
 // Factory returns the backend suited for iface. The Homegear variant is
@@ -34,36 +32,24 @@ func FactoryWithKind(iface hmenum.Interface, kind Kind, in FactoryInput) (Operat
 		if in.XMLRPC == nil {
 			return nil, fmt.Errorf("backends: %s requires XML-RPC caller", iface)
 		}
-		return NewCcuBackendForInterface(iface, in.XMLRPC, in.JSONRPC, in.Announcer), nil
+		return NewCcuBackendForInterface(iface, in.XMLRPC, in.JSONRPC), nil
 	case KindCUxD:
 		if in.BINRPC == nil {
 			return nil, fmt.Errorf("backends: %s requires BIN-RPC caller", iface)
 		}
-		return NewCuxdBackend(in.BINRPC, in.Announcer), nil
+		return NewCuxdBackend(in.BINRPC), nil
 	case KindHomegear:
 		if in.XMLRPC == nil {
 			return nil, fmt.Errorf("backends: %s requires XML-RPC caller", iface)
 		}
 		// Homegear is XML-RPC-only — JSON-RPC is not forwarded.
-		return NewHomegearBackend(in.XMLRPC, in.Announcer), nil
+		return NewHomegearBackend(in.XMLRPC), nil
 	case KindOpenCCULite:
 		if in.XMLRPC == nil {
 			return nil, fmt.Errorf("backends: %s requires XML-RPC caller", iface)
 		}
 		// The box has no JSON-RPC surface; in.JSONRPC is not forwarded.
-		return NewLiteBackend(iface, in.XMLRPC, in.Announcer), nil
+		return NewLiteBackend(iface, in.XMLRPC), nil
 	}
 	return nil, fmt.Errorf("backends: no backend for %s", iface)
-}
-
-// MaybeInitialize calls [Initializer.Initialize] when the backend
-// implements [Initializer], and returns nil otherwise. A soft probe
-// failure is logged but not returned — conservative static defaults
-// remain in effect. Callers should invoke this once after construction
-// and before the first operation so probed capabilities are available.
-func MaybeInitialize(ctx context.Context, b Operations) error {
-	if init, ok := b.(Initializer); ok {
-		return init.Initialize(ctx)
-	}
-	return nil
 }

@@ -31,7 +31,7 @@ func TestScheduleBareSchemaRoundTrip(t *testing.T) {
 	h := newSPAHarness(t, []string{"HM-CC-RT-DN"})
 	dev := h.findDevice("HM-CC-RT-DN")
 
-	backend := backends.NewCcuBackend(h.caller, nil, nil)
+	backend := backends.NewCcuBackend(h.caller, nil)
 	w := client.NewValueWriter()
 	w.Register(h.central.Name(), hmtypes.ParseWireInterfaceID(dev.InterfaceID), backend)
 	reg := central.NewRegistry()

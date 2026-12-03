@@ -169,6 +169,7 @@ func TestWireHealthInitialSync(t *testing.T) {
 
 	// Register a client in CONNECTED state before WireHealth is called.
 	ic, err := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: "test-sync",
 		Interface:   hmenum.InterfaceBidCosRF,
 		Caller:      client.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) { return nil, nil }),

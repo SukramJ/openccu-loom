@@ -9,7 +9,6 @@ import (
 
 	"sukramj.dev/go-hmrpc"
 	rpcrel "sukramj.dev/go-hmrpc/reliability"
-	"sukramj.dev/go-hmrpc/value"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
@@ -55,46 +54,26 @@ func CircuitStateOf(s rpcrel.State) hmenum.CircuitState {
 	}
 }
 
-// wireMarkKey carries the flag [MarkWire] sets for one call.
+// wireMarkKey carries the flag [WireMarkObserver] sets for one call.
 type wireMarkKey struct{}
 
-// MarkWire wraps the transport underneath the reliability stack so the
-// client learns which of its calls reached the transport. A read that joins
-// an identical read in flight is answered without one; the session
-// recorder must not report such a call as CCU traffic. The flag travels in
-// the call's context, which the coalescer hands on from the call that runs.
-func MarkWire(next hmrpc.Caller) hmrpc.Caller {
-	return markedCaller{next: next}
-}
-
-type markedCaller struct{ next hmrpc.Caller }
-
-func (m markedCaller) Call(ctx context.Context, method string, params ...value.Value) (value.Value, error) {
-	v, err := m.next.Call(ctx, method, params...)
-	if err == nil {
-		if reached, ok := ctx.Value(wireMarkKey{}).(*atomic.Bool); ok {
-			reached.Store(true)
-		}
-	}
-	return v, err
-}
-
-// withWireMark returns ctx carrying a fresh flag for [MarkWire].
+// withWireMark returns ctx carrying a fresh flag for [WireMarkObserver].
 func withWireMark(ctx context.Context) (context.Context, *atomic.Bool) {
 	reached := new(atomic.Bool)
 	return context.WithValue(ctx, wireMarkKey{}, reached), reached
 }
 
-// WireMarkObserver is the transport observer that sets the same flag as
-// [MarkWire], for a client whose reliability stack Loom does not assemble
-// itself and so cannot slide [MarkWire] underneath: a go-hmrpc
-// ccu.Connection builds the stack around its own transports and takes only
-// an observer for them. The transports call the observer once per wire
-// attempt with the context of the call that runs, which the coalescer
-// hands on from the leading call, so a read that joined an identical read
-// in flight stays unmarked exactly as under [MarkWire].
+// WireMarkObserver is the transport observer that lets the client learn
+// which of its calls reached the transport. A read that joins an identical
+// read in flight is answered without one; the session recorder must not
+// report such a call as CCU traffic. A go-hmrpc ccu.Connection builds the
+// reliability stack around its own transports and takes only an observer
+// for them. The transports call the observer once per wire attempt with
+// the context of the call that runs, which the coalescer hands on from the
+// leading call, so a read that joined an identical read in flight stays
+// unmarked.
 //
-// Only a successful attempt marks the call, again as [MarkWire] does.
+// Only a successful attempt marks the call.
 type WireMarkObserver struct{}
 
 // Start implements [hmrpc.Observer]. The span is the call's flag, or nil

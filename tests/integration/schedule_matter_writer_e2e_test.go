@@ -29,7 +29,7 @@ func TestSchedulesDomainPutClimateProfileWritesOneProgram(t *testing.T) {
 	h := newSPAHarness(t, []string{"HmIP-BWTH"})
 	dev := h.findDevice("HmIP-BWTH")
 
-	backend := backends.NewCcuBackend(h.caller, nil, nil)
+	backend := backends.NewCcuBackend(h.caller, nil)
 	w := client.NewValueWriter()
 	w.Register(h.central.Name(), hmtypes.ParseWireInterfaceID(dev.InterfaceID), backend)
 	reg := central.NewRegistry()

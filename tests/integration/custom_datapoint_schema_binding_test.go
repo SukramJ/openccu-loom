@@ -105,7 +105,7 @@ func TestEverySchemaFieldTheDeviceCarriesIsBound(t *testing.T) {
 	srv := startMockCCUWithDevices(t, snapshotDevices(t))
 
 	xmlClient := newXMLRPCClient(t, srv.URL())
-	backend := backends.NewCcuBackend(&xmlrpcBackendCaller{client: xmlClient}, nil, nil)
+	backend := backends.NewCcuBackend(&xmlrpcBackendCaller{client: xmlClient}, nil)
 
 	c, err := central.New(central.Config{Name: "schema-binding-ccu"})
 	if err != nil {

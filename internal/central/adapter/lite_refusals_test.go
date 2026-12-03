@@ -52,7 +52,7 @@ func TestLiteFeatureTableMatchesRefusingPorts(t *testing.T) {
 		hmenum.FeatureSystemSafeMode: func() error { return services.Power.EnterSafeMode(ctx) },
 		hmenum.FeatureSystemPosition: func() error { return services.Position.SetPosition(ctx, 1, 1) },
 		hmenum.FeatureDeviceCommunicationTest: func() error {
-			_, err := backends.NewLiteBackend(hmenum.InterfaceHmIPRF, nil, nil).TestDevice(ctx, "VCU0000001", 0, 0)
+			_, err := backends.NewLiteBackend(hmenum.InterfaceHmIPRF, nil).TestDevice(ctx, "VCU0000001", 0, 0)
 			return err
 		},
 	}

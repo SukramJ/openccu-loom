@@ -56,7 +56,8 @@ func (s *hookSpy) snapshot() []hookRecord {
 func guarded(cfg client.Config, fn client.CallerFunc, maxAttempts int) client.Config {
 	p := client.FastPolicy()
 	p.Retry.MaxAttempts = maxAttempts
-	cfg.Caller, cfg.Reliability = client.GuardedCaller(fn, rpcrel.WithPolicy(p))
+	caller, rel := client.GuardedCaller(fn, rpcrel.WithPolicy(p))
+	cfg.Caller, cfg.Supervision = caller, stackSupervision{rel}
 	return cfg
 }
 
@@ -80,12 +81,8 @@ func TestSessionRecorderHookFiresOncePerSuccessfulCall(t *testing.T) {
 
 	spy := &hookSpy{}
 	reply := []any{map[string]any{"ADDRESS": "MEQ0123456"}}
-	ic := newHookClient(t, client.Config{
-		Caller: client.CallerFunc(func(context.Context, string, []any) (any, error) {
-			return reply, nil
-		}),
-		SessionRecorderHook: spy.hook,
-	})
+	ic := newHookClient(t, guarded(client.Config{SessionRecorderHook: spy.hook},
+		func(context.Context, string, []any) (any, error) { return reply, nil }, 1))
 
 	params := []any{"MEQ0123456:1", "LEVEL", 0.5}
 	if _, err := ic.Call(context.Background(), "setValue", params, hmenum.CommandPriorityHigh); err != nil {
@@ -233,6 +230,7 @@ func TestSessionRecorderHookNilIsANoOp(t *testing.T) {
 	t.Parallel()
 
 	ic := newHookClient(t, client.Config{
+		Supervision: testSupervision{},
 		Caller: client.CallerFunc(func(context.Context, string, []any) (any, error) {
 			return "ok", nil
 		}),
@@ -267,13 +265,8 @@ func TestSessionRecorderHookLabelsTheTransport(t *testing.T) {
 			t.Parallel()
 
 			spy := &hookSpy{}
-			ic := newHookClient(t, client.Config{
-				Caller: client.CallerFunc(func(context.Context, string, []any) (any, error) {
-					return nil, nil
-				}),
-				BackendKind:         tc.kind,
-				SessionRecorderHook: spy.hook,
-			})
+			ic := newHookClient(t, guarded(client.Config{BackendKind: tc.kind, SessionRecorderHook: spy.hook},
+				func(context.Context, string, []any) (any, error) { return nil, nil }, 1))
 			if _, err := ic.Call(context.Background(), "listDevices", nil, hmenum.CommandPriorityHigh); err != nil {
 				t.Fatalf("Call: %v", err)
 			}

@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 8 of 578.
+Guards without a doc comment: 8 of 575.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -295,7 +295,6 @@ Guards without a doc comment: 8 of 578.
 | TestOpenAPIVersion | openapi_test.go | — (no doc comment) |
 | TestOperatorMosquittoCommandsAreRunnable | operator_mosquitto_commands_test.go | TestOperatorMosquittoCommandsAreRunnable walks every Markdown file under docs/ and checks each mosquitto_pub / mosquitto_sub invocation in a fenced code block for the two errors that make it fail on execution. |
 | TestPendingDevicePhaseVocabularyIsOneVocabulary | pending_device_phase_vocabulary_test.go | TestPendingDevicePhaseVocabularyIsOneVocabulary pins the three copies of the onboarding phase vocabulary against each other. |
-| TestPingPongCallerIDDistinguishesDaemons | ping_pong_caller_id_contract_test.go | TestPingPongCallerIDDistinguishesDaemons asserts that two daemons with the same CentralName and Interface but different InitInterfaceID values produce distinct WireBoundaryID values, and that neither degenerates to the bare interface name. |
 | TestPkgDoesNotImportInternal | pkg_imports_no_internal_test.go | TestPkgDoesNotImportInternal pins what `pkg/` is for. |
 | TestProfileArchivesHaveOneSource | profile_archive_single_source_test.go | TestProfileArchivesHaveOneSource asserts that no package carries its own copy of the eQ-3 profile archives. |
 | TestProfilesArchiveConstraintGrammarIsFullyDecoded | profiles_archive_constraint_grammar_test.go | TestProfilesArchiveConstraintGrammarIsFullyDecoded pins the typed constraint struct against the archive it decodes. |
@@ -323,7 +322,6 @@ Guards without a doc comment: 8 of 578.
 | TestXMLRPCFaultCodeRetryability | reliability_constants_test.go | TestXMLRPCFaultCodeRetryability pins the retry classifier in both directions: the four codes describing a condition that can pass are retryable, and every other catalogue code is not. |
 | TestXMLRPCFaultCodeValues | reliability_constants_test.go | TestXMLRPCFaultCodeValues pins the wire-level CCU fault codes the retry layer treats as retryable. |
 | TestReliabilityPrimitivesCarryNoTransportDependency | reliability_layering_test.go | TestReliabilityPrimitivesCarryNoTransportDependency walks the transitive import graph of internal/client/reliability and fails when it reaches any transport, backend or wire-DTO package. |
-| TestReliabilityInstrumentCoverage | reliability_observability_test.go | TestReliabilityInstrumentCoverage verifies that every reliability component the daemon still owns exposes an observability interface. |
 | TestReloadDepsFieldsAreOnlyTouchedByItsAccessors | reload_deps_nil_safety_test.go | TestReloadDepsFieldsAreOnlyTouchedByItsAccessors asserts that no code outside reload_deps.go reads or writes a field of the daemon's late-bound dependency bag directly. |
 | TestRepetitionsLabelIsOneRuleAcrossCustomProfiles | repetitions_label_parity_test.go | TestRepetitionsLabelIsOneRuleAcrossCustomProfiles pins the two custom profiles that turn a numeric repetition count into a REPETITIONS wire label against each other. |
 | TestRESTRouteTiersMatchOpenAPIScopes | rest_authz_scope_test.go | TestRESTRouteTiersMatchOpenAPIScopes pins the two halves of the authorization contract to each other: the scope assets/openapi.yaml publishes for an operation, and the gate the chi router actually wraps that route in. |
@@ -491,7 +489,6 @@ Guards without a doc comment: 8 of 578.
 | TestPin_DeviceRefreshedSubscriber_StartedInDaemon | wiring_pins/device_refreshed_wiring_test.go | TestPin_DeviceRefreshedSubscriber_StartedInDaemon pins that the composition root constructs the WebSocket relay for DeviceRefreshedEvent. |
 | TestPin_WireDeviceRefreshedToBus_CalledInDevicePipeline | wiring_pins/device_refreshed_wiring_test.go | TestPin_WireDeviceRefreshedToBus_CalledInDevicePipeline pins that device_pipeline.go runs the device-level refresh bridge over every device it materialises. |
 | TestPin_ConnectivityProbe_WiredInHubWiring | wiring_pins/dormant_capability_wiring_test.go | TestPin_ConnectivityProbe_WiredInHubWiring pins that the hub wiring installs the Interface.listInterfaces probe as the Reconciler's Connect source. |
-| TestPin_KeepaliveEnablesPingPong | wiring_pins/dormant_capability_wiring_test.go | TestPin_KeepaliveEnablesPingPong pins that the periodic keepalive probes with ping-pong tracking ON. |
 | TestPin_NotifyCallback_WiredInCallbackHandler | wiring_pins/dormant_capability_wiring_test.go | TestPin_NotifyCallback_WiredInCallbackHandler pins that the inbound callback handler stamps the per-client callback-liveness timestamp for every event. |
 | TestPin_SetLoadAndRefreshFn_WiredInCCUWiring | wiring_pins/dormant_capability_wiring_test.go | TestPin_SetLoadAndRefreshFn_WiredInCCUWiring pins that the southbound wiring installs the data-point reload handler via wireLoadAndRefresh. |
 | TestPin_SetOriginVersion_WiredInDaemon | wiring_pins/dormant_capability_wiring_test.go | TestPin_SetOriginVersion_WiredInDaemon pins that the daemon stamps the build version onto the MQTT Discovery origin block. |

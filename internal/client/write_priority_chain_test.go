@@ -121,7 +121,7 @@ func priorityChainWriter(t *testing.T, tr *countingTransport) *ValueWriter {
 		CentralName: "ccu-prio",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      caller,
-		Reliability: rel,
+		Supervision: stackSupervision{rel},
 	})
 	if err != nil {
 		t.Fatalf("New IC: %v", err)

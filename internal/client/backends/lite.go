@@ -33,7 +33,6 @@ import (
 // [liteFaultCaller]).
 type LiteBackend struct {
 	xml       Caller // fault-mapping wrapper around the proxy caller; nil when unwired
-	ann       Announcer
 	ifaceType hmenum.Interface
 	// batch reads many paramset descriptions in one request; nil when the
 	// session has not wired it. See [LiteBackend.SetParamsetDescriptionBatch].
@@ -94,12 +93,10 @@ func (b *LiteBackend) GetParamsetDescriptions(
 }
 
 // NewLiteBackend constructs a backend for the interface iface. xml is the
-// caller bound to that interface's proxy URL; ann replaces the callback
-// registration (the lite announcer subscribes to the event stream instead
-// of calling `init`) — pass nil to make Init/Deinit no-ops. There is no
-// JSON-RPC caller: the box has no JSON-RPC surface.
-func NewLiteBackend(iface hmenum.Interface, xml Caller, ann Announcer) *LiteBackend {
-	b := &LiteBackend{ann: ann, ifaceType: iface}
+// caller bound to that interface's proxy URL. There is no JSON-RPC caller:
+// the box has no JSON-RPC surface.
+func NewLiteBackend(iface hmenum.Interface, xml Caller) *LiteBackend {
+	b := &LiteBackend{ifaceType: iface}
 	if xml != nil {
 		b.xml = &liteFaultCaller{next: xml}
 	}
@@ -144,31 +141,6 @@ func (b *LiteBackend) Kind() Kind { return KindOpenCCULite }
 
 // Capabilities implements Operations. The profile is static.
 func (b *LiteBackend) Capabilities() Capabilities { return CapabilityFor(KindOpenCCULite) }
-
-// Init implements Operations by delegating to the announcer.
-func (b *LiteBackend) Init(ctx context.Context, interfaceID, callbackURL string) error {
-	if b.ann == nil {
-		return nil
-	}
-	return b.ann.Init(ctx, interfaceID, callbackURL)
-}
-
-// Deinit implements Operations by delegating to the announcer.
-func (b *LiteBackend) Deinit(ctx context.Context, callbackURL string) error {
-	if b.ann == nil {
-		return nil
-	}
-	return b.ann.Deinit(ctx, callbackURL)
-}
-
-// Ping implements Operations via XML-RPC `ping(interfaceID)`.
-func (b *LiteBackend) Ping(ctx context.Context, interfaceID string) error {
-	if b.xml == nil {
-		return ErrNotWired
-	}
-	_, err := b.xml.Call(ctx, "ping", interfaceID)
-	return err
-}
 
 // --- class a: pure XML-RPC, the CCU wire shapes ----------------------
 

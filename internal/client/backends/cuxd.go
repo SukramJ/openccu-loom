@@ -16,12 +16,11 @@ import (
 // TestCUxDUsesBINRPCBackend in tests/contract enforces it.
 type CuxdBackend struct {
 	bin Caller
-	ann Announcer
 }
 
 // NewCuxdBackend constructs a backend.
-func NewCuxdBackend(bin Caller, ann Announcer) *CuxdBackend {
-	return &CuxdBackend{bin: bin, ann: ann}
+func NewCuxdBackend(bin Caller) *CuxdBackend {
+	return &CuxdBackend{bin: bin}
 }
 
 // Kind implements Operations.
@@ -29,36 +28,6 @@ func (b *CuxdBackend) Kind() Kind { return KindCUxD }
 
 // Capabilities implements Operations.
 func (b *CuxdBackend) Capabilities() Capabilities { return CapabilityFor(KindCUxD) }
-
-// Initialize implements [Initializer]. CUxD is BIN-RPC only with a fixed
-// capability set; no probing is required.
-func (b *CuxdBackend) Initialize(_ context.Context) error { return nil }
-
-// Init implements [Operations]. Like Deinit, Ping and ListDevices below it
-// follows the same BIN-RPC shape as the CCU backend.
-func (b *CuxdBackend) Init(ctx context.Context, interfaceID, callbackURL string) error {
-	if b.ann == nil {
-		return nil
-	}
-	return b.ann.Init(ctx, interfaceID, callbackURL)
-}
-
-// Deinit implements Operations.
-func (b *CuxdBackend) Deinit(ctx context.Context, callbackURL string) error {
-	if b.ann == nil {
-		return nil
-	}
-	return b.ann.Deinit(ctx, callbackURL)
-}
-
-// Ping implements Operations.
-func (b *CuxdBackend) Ping(ctx context.Context, interfaceID string) error {
-	if b.bin == nil {
-		return ErrNotWired
-	}
-	_, err := b.bin.Call(ctx, "ping", interfaceID)
-	return err
-}
 
 // ListDevices implements Operations.
 func (b *CuxdBackend) ListDevices(ctx context.Context) ([]hmproto.DeviceDescription, error) {

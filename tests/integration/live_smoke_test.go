@@ -107,7 +107,7 @@ func buildLivePipeline(t *testing.T, env liveCCUEnv) *central.Unit {
 	// interface inline so the live test does not depend on the
 	// xmlrpcBackendCaller type defined under the `integration` tag.
 	caller := &liveBECaller{client: xmlClient}
-	backend := backends.NewCcuBackend(caller, nil, nil)
+	backend := backends.NewCcuBackend(caller, nil)
 
 	c, err := central.New(central.Config{Name: "live-ccu"})
 	if err != nil {

@@ -13,7 +13,6 @@ import (
 
 	rpcrel "sukramj.dev/go-hmrpc/reliability"
 
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -29,6 +28,7 @@ func minimalCaller(v any) CallerFunc {
 func newTestClient(t *testing.T, caller Caller) *InterfaceClient {
 	t.Helper()
 	c, err := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "test-central",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      caller,
@@ -234,7 +234,7 @@ func TestInterfaceClientCallReturnsErrorFromCaller(t *testing.T) {
 		CentralName: "test-central",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      guarded,
-		Reliability: rel,
+		Supervision: stackSupervision{rel},
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -303,6 +303,7 @@ func TestInterfaceClientCapabilitiesDefaultsFromInterface(t *testing.T) {
 		t.Run(string(tc.iface), func(t *testing.T) {
 			t.Parallel()
 			c, err := New(Config{
+				Supervision: testSupervision{},
 				CentralName: "test-central",
 				Interface:   tc.iface,
 				Caller:      minimalCaller(nil),
@@ -390,69 +391,6 @@ func TestInterfaceClientIsCallbackAliveStaleLogicVerified(t *testing.T) {
 	}
 	if c.IsCallbackAlive() {
 		t.Fatal("IsCallbackAlive should be false in RECONNECTING state")
-	}
-}
-
-// TestInterfaceClientPingPongIntegration verifies the full ping/pong flow
-// through InterfaceClient's delegation to PingPongTracker:
-// - RecordPing stores an ID.
-// - RecordPong matches it and returns matched=true with a non-negative RTT.
-// - SweepPingPong on a fully matched tracker returns no mismatches.
-func TestInterfaceClientPingPongIntegration(t *testing.T) {
-	t.Parallel()
-	c := newTestClient(t, minimalCaller(nil))
-
-	const pingID = "ping-001"
-	c.RecordPing(pingID)
-
-	matched, rtt := c.RecordPong(pingID)
-	if !matched {
-		t.Fatal("RecordPong: matched=false, want true")
-	}
-	if rtt < 0 {
-		t.Fatalf("RecordPong: rtt=%v, want >= 0", rtt)
-	}
-
-	mismatches := c.SweepPingPong()
-	if len(mismatches) != 0 {
-		t.Fatalf("SweepPingPong after matched pair = %v, want empty", mismatches)
-	}
-}
-
-// TestInterfaceClientPingWithoutPongReportsMismatchOnSweep verifies the
-// "orphan ping" path: a sent ping that never receives a matching pong is
-// eventually reported as a PingPongMismatchPending anomaly by SweepPingPong.
-// We use a very short PendingTTL so the test does not sleep long.
-func TestInterfaceClientPingWithoutPongReportsMismatchOnSweep(t *testing.T) {
-	t.Parallel()
-
-	// Build a tracker with a very short TTL so we can trigger expiry quickly
-	// without sleeping long. Inject it via Config.PingPong.
-	tracker := reliability.NewPingPongTracker(reliability.PingPongConfig{
-		PendingTTL: time.Millisecond,
-		UnknownTTL: time.Millisecond,
-	})
-	c, err := New(Config{
-		CentralName: "test-central",
-		Interface:   hmenum.InterfaceHmIPRF,
-		Caller:      minimalCaller(nil),
-		PingPong:    tracker,
-	})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-
-	c.RecordPing("orphan-ping")
-
-	// Wait for the TTL to expire.
-	time.Sleep(10 * time.Millisecond)
-
-	mismatches := c.SweepPingPong()
-	if len(mismatches) == 0 {
-		t.Fatal("SweepPingPong: want at least one mismatch for orphan ping, got none")
-	}
-	if mismatches[0].ID != "orphan-ping" {
-		t.Errorf("mismatch ID = %q, want %q", mismatches[0].ID, "orphan-ping")
 	}
 }
 
@@ -548,6 +486,7 @@ func TestInterfaceClientCloseUnblocksWaiters(t *testing.T) {
 func TestInterfaceClientNewRejectsEmptyCentralName(t *testing.T) {
 	t.Parallel()
 	_, err := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      minimalCaller(nil),
@@ -562,6 +501,7 @@ func TestInterfaceClientNewRejectsEmptyCentralName(t *testing.T) {
 func TestInterfaceClientNewRejectsEmptyInterface(t *testing.T) {
 	t.Parallel()
 	_, err := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "central",
 		Interface:   "",
 		Caller:      minimalCaller(nil),
@@ -576,12 +516,28 @@ func TestInterfaceClientNewRejectsEmptyInterface(t *testing.T) {
 func TestInterfaceClientNewRejectsNilCaller(t *testing.T) {
 	t.Parallel()
 	_, err := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "central",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      nil,
 	})
 	if err == nil {
 		t.Fatal("New with nil Caller must return error")
+	}
+}
+
+// TestInterfaceClientNewRejectsNilSupervision pins that a client cannot be
+// built without the connection that supervises its interface: nothing else
+// registers the interface, keeps it alive or reports its call counters.
+func TestInterfaceClientNewRejectsNilSupervision(t *testing.T) {
+	t.Parallel()
+	_, err := New(Config{
+		CentralName: "central",
+		Interface:   hmenum.InterfaceHmIPRF,
+		Caller:      CallerFunc(func(context.Context, string, []any) (any, error) { return nil, nil }),
+	})
+	if err == nil {
+		t.Fatal("New with nil Supervision must return error")
 	}
 }
 
@@ -641,6 +597,7 @@ func TestInterfaceClientConcurrentSetStateAndStateRead(t *testing.T) {
 func TestInterfaceClientInterfaceAndCentralNameAccessors(t *testing.T) {
 	t.Parallel()
 	c, err := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "my-central",
 		Interface:   hmenum.InterfaceBidCosWired,
 		Caller:      minimalCaller(nil),

@@ -221,7 +221,7 @@ func TestInstallModeReportsARemainingCountdown(t *testing.T) {
 		t.Fatalf("rega.NewRunner: %v", err)
 	}
 	backend := backends.NewCcuBackendForInterface(hmenum.InterfaceHmIPRF,
-		nil, &jsonrpcCaller{client: runner.Client()}, nil)
+		nil, &jsonrpcCaller{client: runner.Client()})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()

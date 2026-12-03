@@ -17,6 +17,7 @@ import (
 func newVersionModelClient(t *testing.T, version string, kind backends.Kind) *InterfaceClient {
 	t.Helper()
 	c, err := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "test-central",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      CallerFunc(func(context.Context, string, []any) (any, error) { return nil, nil }),
@@ -42,6 +43,7 @@ func TestGetVersionReturnsConfiguredValue(t *testing.T) {
 
 func TestGetVersionDefaultsToEmpty(t *testing.T) {
 	c, err := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "test-central",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      CallerFunc(func(context.Context, string, []any) (any, error) { return nil, nil }),
@@ -119,6 +121,7 @@ func TestModelCUxD(t *testing.T) {
 
 func TestModelDefaultsToKindCCUWhenBackendKindNotSet(t *testing.T) {
 	c, err := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "test-central",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      CallerFunc(func(context.Context, string, []any) (any, error) { return nil, nil }),

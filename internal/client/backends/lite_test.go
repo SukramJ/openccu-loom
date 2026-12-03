@@ -175,7 +175,7 @@ func TestLiteBackendClassCReturnsFeatureUnavailable(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			caller := &liteScriptedCaller{}
-			b := NewLiteBackend(hmenum.InterfaceHmIPRF, caller, nil)
+			b := NewLiteBackend(hmenum.InterfaceHmIPRF, caller)
 			err := tc.call(context.Background(), b)
 			if !errors.Is(err, ErrUnsupported) {
 				t.Fatalf("errors.Is(err, ErrUnsupported) = false; err = %v", err)
@@ -203,7 +203,7 @@ func TestLiteBackendClassCReturnsFeatureUnavailable(t *testing.T) {
 func TestLiteBackendKeylessRefusalsStayBareSentinel(t *testing.T) {
 	t.Parallel()
 	caller := &liteScriptedCaller{}
-	b := NewLiteBackend(hmenum.InterfaceHmIPRF, caller, nil)
+	b := NewLiteBackend(hmenum.InterfaceHmIPRF, caller)
 	ctx := context.Background()
 	if _, err := b.GetAllDeviceData(ctx); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("GetAllDeviceData: %v, want ErrUnsupported", err)
@@ -229,13 +229,10 @@ type liteCapabilityProbe struct {
 func liteCapabilityProbes() map[string]*liteCapabilityProbe {
 	rf := hmenum.InterfaceHmIPRF
 	return map[string]*liteCapabilityProbe{
-		"RPCCallback": {rf, func(ctx context.Context, b *LiteBackend) error {
-			if err := b.Init(ctx, "id", "http://cb"); err != nil {
-				return err
-			}
-			return b.Deinit(ctx, "http://cb")
-		}},
-		"PingPong":    {rf, func(ctx context.Context, b *LiteBackend) error { return b.Ping(ctx, "id") }},
+		// The connection owns the event-stream subscription and its
+		// keep-alive; the backend serves neither.
+		"RPCCallback": nil,
+		"PingPong":    nil,
 		"ListDevices": {rf, func(ctx context.Context, b *LiteBackend) error { _, err := b.ListDevices(ctx); return err }},
 		"FirmwareUpdate": {rf, func(ctx context.Context, b *LiteBackend) error {
 			return b.UpdateFirmware(ctx, "A")
@@ -350,7 +347,7 @@ func TestLiteBackendAdvertisedCapabilitiesAreServed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			caller := &liteScriptedCaller{replies: liteScriptedRepliesForProbes()}
-			b := NewLiteBackend(probe.iface, caller, nil)
+			b := NewLiteBackend(probe.iface, caller)
 			err := probe.call(context.Background(), b)
 			if errors.Is(err, ErrUnsupported) {
 				t.Fatalf("capability %s is advertised but its operation refuses: %v", name, err)
@@ -400,7 +397,7 @@ func TestLiteBackendFaultMapping(t *testing.T) {
 	tier := &liteScriptedCaller{errs: map[string]error{
 		"setValue": &hmerr.XMLRPCFault{Code: -1, Message: "not permitted: setValue needs rpc:operate"},
 	}}
-	err := NewLiteBackend(hmenum.InterfaceHmIPRF, tier, nil).
+	err := NewLiteBackend(hmenum.InterfaceHmIPRF, tier).
 		SetValue(ctx, "A:1", "STATE", true, hmenum.CommandPriorityLow, hmenum.CommandRxModeUnset)
 	var sm *hmerr.ScopeMissingError
 	if !errors.As(err, &sm) {
@@ -411,16 +408,16 @@ func TestLiteBackendFaultMapping(t *testing.T) {
 	}
 
 	initRefused := &liteScriptedCaller{errs: map[string]error{
-		"ping": &hmerr.XMLRPCFault{Code: -1, Message: occulited.InitRefusalText},
+		"listDevices": &hmerr.XMLRPCFault{Code: -1, Message: occulited.InitRefusalText},
 	}}
-	err = NewLiteBackend(hmenum.InterfaceHmIPRF, initRefused, nil).Ping(ctx, "id")
+	_, err = NewLiteBackend(hmenum.InterfaceHmIPRF, initRefused).ListDevices(ctx)
 	if !errors.Is(err, occulited.ErrInitRefused) {
 		t.Errorf("init refusal: err = %v, want occulited.ErrInitRefused", err)
 	}
 
 	ordinary := &hmerr.XMLRPCFault{Code: -2, Message: "Unknown instance"}
 	plain := &liteScriptedCaller{errs: map[string]error{"getValue": ordinary}}
-	_, err = NewLiteBackend(hmenum.InterfaceHmIPRF, plain, nil).GetValue(ctx, "A:1", "STATE")
+	_, err = NewLiteBackend(hmenum.InterfaceHmIPRF, plain).GetValue(ctx, "A:1", "STATE")
 	var fault *hmerr.XMLRPCFault
 	if !errors.As(err, &fault) || fault != ordinary {
 		t.Errorf("ordinary fault: err = %v, want the fault unchanged", err)
@@ -439,7 +436,7 @@ func TestLiteBackendUpdateFirmwareFallsBackOnFault(t *testing.T) {
 	c := &liteScriptedCaller{errs: map[string]error{
 		"installFirmware": &hmerr.XMLRPCFault{Code: -1, Message: "method not found"},
 	}}
-	if err := NewLiteBackend(hmenum.InterfaceBidCosRF, c, nil).UpdateFirmware(ctx, "A"); err != nil {
+	if err := NewLiteBackend(hmenum.InterfaceBidCosRF, c).UpdateFirmware(ctx, "A"); err != nil {
 		t.Fatalf("UpdateFirmware: %v", err)
 	}
 	got := c.recorded()
@@ -450,7 +447,7 @@ func TestLiteBackendUpdateFirmwareFallsBackOnFault(t *testing.T) {
 	denied := &liteScriptedCaller{errs: map[string]error{
 		"installFirmware": &hmerr.XMLRPCFault{Code: -1, Message: "not permitted: installFirmware needs rpc:admin"},
 	}}
-	err := NewLiteBackend(hmenum.InterfaceHmIPRF, denied, nil).UpdateFirmware(ctx, "A")
+	err := NewLiteBackend(hmenum.InterfaceHmIPRF, denied).UpdateFirmware(ctx, "A")
 	if !errors.Is(err, hmerr.ErrScopeMissing) {
 		t.Fatalf("err = %v, want ErrScopeMissing", err)
 	}
@@ -466,57 +463,16 @@ func TestLiteBackendClearConfigCacheDispatchesXMLRPC(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	c := &liteScriptedCaller{}
-	if err := NewLiteBackend(hmenum.InterfaceBidCosRF, c, nil).ClearConfigCache(ctx, "A"); err != nil {
+	if err := NewLiteBackend(hmenum.InterfaceBidCosRF, c).ClearConfigCache(ctx, "A"); err != nil {
 		t.Fatalf("ClearConfigCache: %v", err)
 	}
 	got := c.recorded()
 	if len(got) != 1 || got[0].method != "clearConfigCache" || len(got[0].args) != 1 || got[0].args[0] != "A" {
 		t.Fatalf("calls = %+v, want one clearConfigCache(A)", got)
 	}
-	if err := NewLiteBackend(hmenum.InterfaceBidCosRF, nil, nil).ClearConfigCache(ctx, "A"); !errors.Is(err, ErrNotWired) {
+	if err := NewLiteBackend(hmenum.InterfaceBidCosRF, nil).ClearConfigCache(ctx, "A"); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("unwired err = %v, want ErrNotWired", err)
 	}
-}
-
-// TestLiteBackendInitDeinitDelegateToAnnouncer pins Init/Deinit to the
-// announcer and their nil-safety.
-func TestLiteBackendInitDeinitDelegateToAnnouncer(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	if err := NewLiteBackend(hmenum.InterfaceHmIPRF, nil, nil).Init(ctx, "id", "u"); err != nil {
-		t.Errorf("nil announcer Init: %v", err)
-	}
-	if err := NewLiteBackend(hmenum.InterfaceHmIPRF, nil, nil).Deinit(ctx, "u"); err != nil {
-		t.Errorf("nil announcer Deinit: %v", err)
-	}
-	ann := &liteRecordingAnnouncer{}
-	b := NewLiteBackend(hmenum.InterfaceHmIPRF, &liteScriptedCaller{}, ann)
-	if err := b.Init(ctx, "id", "http://cb"); err != nil {
-		t.Fatal(err)
-	}
-	if err := b.Deinit(ctx, "http://cb"); err != nil {
-		t.Fatal(err)
-	}
-	if ann.inits != 1 || ann.deinits != 1 || ann.lastURL != "http://cb" {
-		t.Errorf("announcer saw inits=%d deinits=%d url=%q", ann.inits, ann.deinits, ann.lastURL)
-	}
-}
-
-type liteRecordingAnnouncer struct {
-	inits, deinits int
-	lastURL        string
-}
-
-func (a *liteRecordingAnnouncer) Init(_ context.Context, _, callbackURL string) error {
-	a.inits++
-	a.lastURL = callbackURL
-	return nil
-}
-
-func (a *liteRecordingAnnouncer) Deinit(_ context.Context, callbackURL string) error {
-	a.deinits++
-	a.lastURL = callbackURL
-	return nil
 }
 
 // TestLiteBackendInterfaceGates pins the interface gates the CCU backend
@@ -526,10 +482,10 @@ func TestLiteBackendInterfaceGates(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	c := &liteScriptedCaller{}
-	if _, err := NewLiteBackend(hmenum.InterfaceHmIPRF, c, nil).SearchDevices(ctx); !errors.Is(err, ErrUnsupported) {
+	if _, err := NewLiteBackend(hmenum.InterfaceHmIPRF, c).SearchDevices(ctx); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("SearchDevices on HmIP-RF: %v, want ErrUnsupported", err)
 	}
-	if err := NewLiteBackend(hmenum.InterfaceBidCosRF, c, nil).SetInstallModeLocal(ctx, 60, "S", "K"); !errors.Is(err, ErrUnsupported) {
+	if err := NewLiteBackend(hmenum.InterfaceBidCosRF, c).SetInstallModeLocal(ctx, 60, "S", "K"); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("SetInstallModeLocal on BidCos-RF: %v, want ErrUnsupported", err)
 	}
 	if n := len(c.recorded()); n != 0 {

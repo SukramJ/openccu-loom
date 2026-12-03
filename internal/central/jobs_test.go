@@ -150,6 +150,7 @@ func TestRegisterStandardJobsRejectsNilUnit(t *testing.T) {
 func makeConnectedClient(t *testing.T, c *Unit, ifaceID string) *client.InterfaceClient {
 	t.Helper()
 	ic, err := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: c.cfg.Name,
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      client.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) { return nil, nil }),
@@ -190,114 +191,6 @@ func findJobRun(c *Unit, name string) func(context.Context) error {
 		}
 	}
 	return nil
-}
-
-// TestCheckConnectionJobPublishesConnectionLostOnFailedPing verifies
-// that the central.check_connection job emits [hmevent.ConnectionLostEvent]
-// for a client whose state has transitioned to Disconnected.
-//
-// IsCallbackAlive returns true for a zero-timestamp client (no false
-// positives during init), so the trigger used here is client state
-// Disconnected — one of the three conditions that causes the job to
-// fire ConnectionLostEvent.
-func TestCheckConnectionJobPublishesConnectionLostOnFailedPing(t *testing.T) {
-	c, err := New(Config{Name: "test-cc"})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Subscribe to ConnectionLostEvent before registering the job.
-	var lostCount atomic.Int32
-	unsub := c.EventBus.Subscribe(func(e hmevent.ConnectionLostEvent) {
-		if e.CentralName == "test-cc" && e.InterfaceID == "HmIP-RF" {
-			lostCount.Add(1)
-		}
-	})
-	defer unsub()
-
-	// Register a client that is DISCONNECTED — the check_connection job
-	// emits ConnectionLostEvent when State() != Connected, regardless of
-	// callback freshness.
-	ic, err := client.New(client.Config{
-		CentralName: c.cfg.Name,
-		Interface:   hmenum.InterfaceHmIPRF,
-		Caller:      client.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) { return nil, nil }),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, target := range []hmenum.ClientState{
-		hmenum.ClientStateInitializing,
-		hmenum.ClientStateInitialized,
-		hmenum.ClientStateConnecting,
-		hmenum.ClientStateConnected,
-		hmenum.ClientStateDisconnected,
-	} {
-		if err := ic.TransitionTo(target, "test", false, hmenum.FailureReasonNone); err != nil {
-			t.Fatalf("transition %s: %v", target, err)
-		}
-	}
-	if err := c.Clients.Register(&coordinators.ClientEntry{
-		InterfaceID: "HmIP-RF",
-		Interface:   hmenum.InterfaceHmIPRF,
-		Client:      ic,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := RegisterStandardJobs(c, StandardJobs{
-		CheckConnectionInterval: 10 * time.Second,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	run := findJobRun(c, "central.check_connection")
-	if run == nil {
-		t.Fatal("central.check_connection job not registered")
-	}
-	if err := run(context.Background()); err != nil {
-		t.Fatalf("job run: %v", err)
-	}
-
-	if lostCount.Load() != 1 {
-		t.Errorf("ConnectionLostEvent count=%d, want 1", lostCount.Load())
-	}
-}
-
-// TestCheckConnectionJobDoesNotFireOnSuccessfulPing verifies that the
-// central.check_connection job does NOT emit [hmevent.ConnectionLostEvent]
-// for a client that is CONNECTED and whose callback is alive.
-func TestCheckConnectionJobDoesNotFireOnSuccessfulPing(t *testing.T) {
-	c, err := New(Config{Name: "test-cc2"})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var lostCount atomic.Int32
-	unsub := c.EventBus.Subscribe(func(e hmevent.ConnectionLostEvent) {
-		lostCount.Add(1)
-	})
-	defer unsub()
-
-	makeConnectedClient(t, c, "HmIP-RF")
-
-	if _, err := RegisterStandardJobs(c, StandardJobs{
-		CheckConnectionInterval: 10 * time.Second,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	run := findJobRun(c, "central.check_connection")
-	if run == nil {
-		t.Fatal("central.check_connection job not registered")
-	}
-	if err := run(context.Background()); err != nil {
-		t.Fatalf("job run: %v", err)
-	}
-
-	if lostCount.Load() != 0 {
-		t.Errorf("ConnectionLostEvent count=%d, want 0 for healthy client", lostCount.Load())
-	}
 }
 
 // TestCheckConnectionDisabledByNegativeInterval verifies that a negative
@@ -725,6 +618,7 @@ func TestNonConnectionJobGatedByConnectionIssue(t *testing.T) {
 	advanceCentralToRunning(t, c)
 
 	ic, err := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: c.cfg.Name,
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      client.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) { return nil, nil }),
@@ -871,6 +765,7 @@ func TestHasConnectionIssueTrueWhenClientDisconnected(t *testing.T) {
 	}
 
 	ic, err := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: c.cfg.Name,
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      client.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) { return nil, nil }),
@@ -975,6 +870,7 @@ func TestHeartbeatStartupGuard_DisconnectedClientNotStarting(t *testing.T) {
 
 	// Register a client that is not connected (default initial state).
 	ic, err := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: c.cfg.Name,
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      client.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) { return nil, nil }),
@@ -1167,102 +1063,5 @@ func TestHubScanDefaultsMatchTheReference(t *testing.T) {
 	}
 	if defaultProgramRefreshSlot != 30*time.Second {
 		t.Errorf("defaultProgramRefreshSlot = %s, want 30s", defaultProgramRefreshSlot)
-	}
-}
-
-// TestCheckConnectionJobReportsTheRecordedFailureReason pins that the
-// ConnectionLostEvent names why the interface is down, not where the
-// probe noticed.
-//
-// The job used to stamp FailureReasonNetwork on every unreachable
-// interface, so an operator whose CCU had rejected the daemon's
-// credentials was told the network was down — and every fix that
-// suggests is the wrong one. The client's own state machine already
-// classified the transport error; the event must carry that verdict.
-func TestCheckConnectionJobReportsTheRecordedFailureReason(t *testing.T) {
-	c, err := New(Config{Name: "reason-cc"})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	reasons := make(chan hmenum.FailureReason, 4)
-	unsub := c.EventBus.Subscribe(func(e hmevent.ConnectionLostEvent) {
-		if e.InterfaceID == "HmIP-RF" {
-			reasons <- e.Reason
-		}
-	})
-	defer unsub()
-
-	ic, err := client.New(client.Config{
-		CentralName: c.cfg.Name,
-		Interface:   hmenum.InterfaceHmIPRF,
-		Caller:      client.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) { return nil, nil }),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Walk to FAILED carrying the reason the transport classified, then on
-	// to DISCONNECTED — the state the recovery pipeline leaves behind and
-	// the state the probe finds on the next tick.
-	for _, step := range []struct {
-		target hmenum.ClientState
-		reason hmenum.FailureReason
-	}{
-		{hmenum.ClientStateInitializing, hmenum.FailureReasonNone},
-		{hmenum.ClientStateFailed, hmenum.FailureReasonAuth},
-		{hmenum.ClientStateDisconnected, hmenum.FailureReasonAuth},
-	} {
-		if err := ic.TransitionTo(step.target, "test", false, step.reason); err != nil {
-			t.Fatalf("transition %s: %v", step.target, err)
-		}
-	}
-	if err := c.Clients.Register(&coordinators.ClientEntry{
-		InterfaceID: "HmIP-RF",
-		Interface:   hmenum.InterfaceHmIPRF,
-		Client:      ic,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := RegisterStandardJobs(c, StandardJobs{
-		CheckConnectionInterval: 10 * time.Second,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	run := findJobRun(c, "central.check_connection")
-	if run == nil {
-		t.Fatal("central.check_connection job not registered")
-	}
-	if err := run(context.Background()); err != nil {
-		t.Fatalf("job run: %v", err)
-	}
-
-	select {
-	case got := <-reasons:
-		if got != hmenum.FailureReasonAuth {
-			t.Errorf("ConnectionLostEvent reason = %q, want %q", got, hmenum.FailureReasonAuth)
-		}
-	default:
-		t.Fatal("no ConnectionLostEvent published for the disconnected interface")
-	}
-}
-
-// A client that never recorded a verdict still has to produce one: from
-// the operator's side an interface that does not answer is the interface
-// not being on the wire.
-func TestCheckConnectionJobFallsBackToNetworkWithoutAVerdict(t *testing.T) {
-	if got := recordedClientFailureReason(nil); got != hmenum.FailureReasonNetwork {
-		t.Errorf("nil client = %q, want %q", got, hmenum.FailureReasonNetwork)
-	}
-	ic, err := client.New(client.Config{
-		CentralName: "reason-cc2",
-		Interface:   hmenum.InterfaceHmIPRF,
-		Caller:      client.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) { return nil, nil }),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := recordedClientFailureReason(ic); got != hmenum.FailureReasonNetwork {
-		t.Errorf("client with no recorded failure = %q, want %q", got, hmenum.FailureReasonNetwork)
 	}
 }

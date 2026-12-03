@@ -54,7 +54,7 @@ func TestOpenCircuitShedsWithoutAcquiringThrottle(t *testing.T) {
 		CentralName: "c",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      caller,
-		Reliability: rel,
+		Supervision: stackSupervision{rel},
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -120,7 +120,7 @@ func TestBackingOffWriteReleasesThrottlePermit(t *testing.T) {
 			CentralName: "c",
 			Interface:   hmenum.InterfaceHmIPRF,
 			Caller:      caller,
-			Reliability: rel,
+			Supervision: stackSupervision{rel},
 		})
 		if err != nil {
 			t.Fatalf("New: %v", err)

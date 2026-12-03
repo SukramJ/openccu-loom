@@ -32,6 +32,7 @@ func newClientCoordinatorWithBus(t *testing.T) (*ClientCoordinator, *events.Bus)
 // state machine carries the lifecycle state on its own.
 func newClientLifecycleEntry(_ *events.Bus, ifaceID string, iface hmenum.Interface) *ClientEntry {
 	ic, _ := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: "test-central",
 		Interface:   iface,
 		Caller:      nopCaller,

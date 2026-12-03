@@ -16,6 +16,7 @@ import (
 func newTestInterfaceClient(t *testing.T, centralName, iface string) *clientpkg.InterfaceClient {
 	t.Helper()
 	ic, err := clientpkg.New(clientpkg.Config{
+		Supervision: testSupervision{},
 		CentralName: centralName,
 		Interface:   hmenum.Interface(iface),
 		Caller: clientpkg.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) {

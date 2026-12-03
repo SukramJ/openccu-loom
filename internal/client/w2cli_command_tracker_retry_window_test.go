@@ -54,7 +54,7 @@ func w2CliNewDutyCycleWriter(t *testing.T, failures int64, dutyCycleDelay, ttl t
 		CentralName: w2CliCentral,
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      caller,
-		Reliability: rel,
+		Supervision: stackSupervision{rel},
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -67,7 +67,7 @@ func w2CliNewDutyCycleWriter(t *testing.T, failures int64, dutyCycleDelay, ttl t
 	w.ic = ic
 	w.wireID = hmtypes.NewWireInterfaceID(w2CliCentral, hmenum.InterfaceHmIPRF)
 	w.writer = NewValueWriter()
-	w.writer.Register(w2CliCentral, w.wireID, backends.NewCcuBackend(NewBackendCaller(ic, hmenum.CommandPriorityLow), nil, nil))
+	w.writer.Register(w2CliCentral, w.wireID, backends.NewCcuBackend(NewBackendCaller(ic, hmenum.CommandPriorityLow), nil))
 	w.writer.SetCommandTrackerFn(func(_, channelAddress string, parameter hmenum.Parameter, paramsetKey hmenum.ParamsetKey, value any) {
 		ic.WriteUnconfirmedValue(channelAddress, parameter, paramsetKey, value)
 	})

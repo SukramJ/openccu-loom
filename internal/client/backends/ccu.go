@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -29,7 +28,6 @@ const firmwareDownloadTimeout = 10 * time.Minute
 type CcuBackend struct {
 	xml  Caller
 	json Caller // may be nil; disables JSON-RPC-only calls
-	ann  Announcer
 	// rega, when non-nil, routes operations through the CCU's ReGa
 	// script engine rather than direct JSON-RPC. Set via
 	// [CcuBackend.SetScriptRunner] after construction.
@@ -53,15 +51,6 @@ type CcuBackend struct {
 	// possibly-stale, session ID).
 	sessionRenewFn func(ctx context.Context) (string, error)
 
-	// probedCaps caches the capabilities discovered by [Initialize].
-	// Stored atomically because Initialize is re-run on every reconnect
-	// (InterfaceClient.ReinitProxy) on the connection-recovery goroutine,
-	// while Capabilities() is read concurrently from the device-ingest
-	// pipeline and from REST/WS/MQTT handler goroutines. An unordered
-	// publish lets a reader see the pointer before the struct behind it
-	// and reject a supported operation as unsupported.
-	probedCaps atomic.Pointer[Capabilities]
-
 	// ifaceType is the interface this backend serves. Required to pick the
 	// correct install-mode wire call: HmIP-RF uses Interface.setInstallModeHMIP
 	// while all other interfaces use Interface.setInstallMode.
@@ -71,23 +60,22 @@ type CcuBackend struct {
 	ccuTZ string
 }
 
-// NewCcuBackend constructs a backend. `ann` announces the callback
-// URL; pass nil to skip Init/Deinit.
+// NewCcuBackend constructs a backend.
 //
 // Prefer [NewCcuBackendForInterface] for production use; this variant
 // omits the interface-type parameter and cannot dispatch SetInstallMode
 // correctly for HmIP-RF interfaces.
 //
 // loom:reachable:reason="test convenience constructor without interface-type dispatch; production wiring always uses NewCcuBackendForInterface"
-func NewCcuBackend(xml, json Caller, ann Announcer) *CcuBackend {
-	return &CcuBackend{xml: xml, json: json, ann: ann}
+func NewCcuBackend(xml, json Caller) *CcuBackend {
+	return &CcuBackend{xml: xml, json: json}
 }
 
 // NewCcuBackendForInterface constructs a backend that knows which CCU
 // interface it serves. The interface type is needed by SetInstallMode to
 // dispatch to the correct JSON-RPC method.
-func NewCcuBackendForInterface(iface hmenum.Interface, xml, json Caller, ann Announcer) *CcuBackend {
-	return &CcuBackend{xml: xml, json: json, ann: ann, ifaceType: iface}
+func NewCcuBackendForInterface(iface hmenum.Interface, xml, json Caller) *CcuBackend {
+	return &CcuBackend{xml: xml, json: json, ifaceType: iface}
 }
 
 // SetHTTPTransport wires the CCU base URL, an optional HTTP client and a
@@ -148,54 +136,14 @@ func (b *CcuBackend) ccuLocation() *time.Location {
 // Kind implements Operations.
 func (b *CcuBackend) Kind() Kind { return KindCCU }
 
-// Capabilities implements Operations. Returns probed capabilities when
-// [Initialize] has been called; falls back to the static KindCCU profile.
+// Capabilities implements Operations: the static KindCCU profile, with
+// Backup derived at call time. Backup routes through the ReGa script
+// runner, which production wires after construction (ConfigureBackend via
+// south_ccu_hub.go), so it follows the current runner.
 func (b *CcuBackend) Capabilities() Capabilities {
 	caps := CapabilityFor(KindCCU)
-	if probed := b.probedCaps.Load(); probed != nil {
-		caps = *probed
-	}
-	// Backup routes through the ReGa script runner, which production wires
-	// AFTER Initialize() runs (wireInterface in central/adapter/ccu_wiring.go, then ConfigureBackend via south_ccu_hub.go). If it were frozen at
-	// probe time it would be stuck false, so derive it from the current
-	// runner at call time instead.
 	caps.Backup = b.rega != nil
 	return caps
-}
-
-// Initialize implements [Initializer]. The Backup capability is NOT set
-// here: it depends on the ReGa script runner, which is wired after
-// Initialize, so [CcuBackend.Capabilities] derives it live from the current
-// runner instead.
-func (b *CcuBackend) Initialize(_ context.Context) error {
-	caps := CapabilityFor(KindCCU)
-	b.probedCaps.Store(&caps)
-	return nil
-}
-
-// Init implements Operations.
-func (b *CcuBackend) Init(ctx context.Context, interfaceID, callbackURL string) error {
-	if b.ann == nil {
-		return nil
-	}
-	return b.ann.Init(ctx, interfaceID, callbackURL)
-}
-
-// Deinit implements Operations.
-func (b *CcuBackend) Deinit(ctx context.Context, callbackURL string) error {
-	if b.ann == nil {
-		return nil
-	}
-	return b.ann.Deinit(ctx, callbackURL)
-}
-
-// Ping implements Operations.
-func (b *CcuBackend) Ping(ctx context.Context, interfaceID string) error {
-	if b.xml == nil {
-		return ErrNotWired
-	}
-	_, err := b.xml.Call(ctx, "ping", interfaceID)
-	return err
 }
 
 // ListDevices implements Operations.

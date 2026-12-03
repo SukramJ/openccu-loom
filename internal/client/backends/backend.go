@@ -11,24 +11,10 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 )
 
-// Initializer is an optional extension to [Operations] that backends may
-// implement to perform a one-shot capability probe at start-up. Callers that
-// hold an [Operations] reference can type-assert to [Initializer] and call
-// Initialize before the first normal operation.
-//
-// Implementations should cache the probed result and return it via
-// [Operations.Capabilities] after the call.
-type Initializer interface {
-	// Initialize probes the backend's runtime capabilities and caches the
-	// result. Returns nil when the probe succeeded or when the backend
-	// does not support the probed features. Errors are soft: a failure
-	// means the cached capabilities stay at their conservative defaults.
-	Initialize(ctx context.Context) error
-}
-
-// LifecycleOps covers backend identity, capability reporting, and the
-// connection lifecycle: bind, unbind, and keepalive.
-type LifecycleOps interface {
+// IdentityOps covers backend identity and capability reporting. The
+// connection lifecycle (registration, keep-alive, recovery) belongs to the
+// go-hmrpc connection that supervises the interface.
+type IdentityOps interface {
 	// Kind identifies the backend flavour.
 	Kind() Kind
 
@@ -36,23 +22,6 @@ type LifecycleOps interface {
 	// is static per Kind but re-exposed so consumers don't need a
 	// separate lookup.
 	Capabilities() Capabilities
-
-	// Init binds the daemon callback URL to this backend. interfaceID
-	// is the central-scoped identifier the CCU echoes back on every
-	// event push.
-	Init(ctx context.Context, interfaceID, callbackURL string) error
-
-	// Deinit severs the callback channel. It takes the callbackURL —
-	// not the interface id — because that is what the wire call keys on:
-	// `init(url)` with the second parameter omitted removes the
-	// registration made for url. Passing an interface id with an empty
-	// url instead registers a handler pointing nowhere, which the CCU
-	// then keeps forever and feeds every event to.
-	Deinit(ctx context.Context, callbackURL string) error
-
-	// Ping is the keepalive. Returns nil when the CCU responds with
-	// the matching PONG payload.
-	Ping(ctx context.Context, interfaceID string) error
 }
 
 // Device-delete flags form the bitmask passed to [DeviceOps.DeleteDevice].
@@ -489,7 +458,7 @@ type SystemOps interface {
 // [Operations] implementation satisfies all sub-interfaces without
 // any code change.
 type Operations interface {
-	LifecycleOps
+	IdentityOps
 	DeviceOps
 	ParamsetOps
 	ValueOps

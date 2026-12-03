@@ -45,7 +45,7 @@ func ingestFixtureCentral(t *testing.T, model string) (*central.Unit, *device.De
 	t.Helper()
 	srv := startMockCCUWithDevices(t, []string{model})
 	xmlClient := newXMLRPCClient(t, srv.URL())
-	backend := backends.NewCcuBackend(&xmlrpcBackendCaller{client: xmlClient}, nil, nil)
+	backend := backends.NewCcuBackend(&xmlrpcBackendCaller{client: xmlClient}, nil)
 
 	c, err := central.New(central.Config{Name: "fixture-ccu"})
 	if err != nil {

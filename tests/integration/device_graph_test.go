@@ -29,7 +29,7 @@ func TestDeviceGraphAgainstMockCCU(t *testing.T) {
 
 	xmlClient := newXMLRPCClient(t, srv.URL())
 	caller := &xmlrpcBackendCaller{client: xmlClient}
-	backend := backends.NewCcuBackend(caller, nil, nil)
+	backend := backends.NewCcuBackend(caller, nil)
 
 	c, err := central.New(central.Config{Name: "ccu-01"})
 	if err != nil {

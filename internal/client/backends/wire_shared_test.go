@@ -150,8 +150,8 @@ func TestCcuAndHomegearDecodeTheSameWire(t *testing.T) {
 
 			ccuCaller := &replayCaller{reply: tc.reply}
 			hgCaller := &replayCaller{reply: tc.reply}
-			ccuGot := tc.call(t, NewCcuBackend(ccuCaller, nil, nil), ccuCaller)
-			hgGot := tc.call(t, NewHomegearBackend(hgCaller, nil), hgCaller)
+			ccuGot := tc.call(t, NewCcuBackend(ccuCaller, nil), ccuCaller)
+			hgGot := tc.call(t, NewHomegearBackend(hgCaller), hgCaller)
 
 			if !reflect.DeepEqual(ccuGot, hgGot) {
 				t.Errorf("decoded result differs:\n ccu      = %#v\n homegear = %#v", ccuGot, hgGot)
@@ -173,7 +173,7 @@ func TestLinkParamsetDescriptionUsesTheLinkParamsetKey(t *testing.T) {
 	t.Parallel()
 
 	caller := &replayCaller{reply: map[string]any{}}
-	if _, err := NewCcuBackend(caller, nil, nil).GetLinkParamsetDescription(
+	if _, err := NewCcuBackend(caller, nil).GetLinkParamsetDescription(
 		context.Background(), "VCU0000001:1", "VCU0000002:2",
 	); err != nil {
 		t.Fatalf("GetLinkParamsetDescription: %v", err)

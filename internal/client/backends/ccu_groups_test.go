@@ -29,7 +29,7 @@ func newJpagesTestBackend(t *testing.T, handler http.HandlerFunc) *CcuBackend {
 	t.Helper()
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
-	b := NewCcuBackend(nil, nil, nil)
+	b := NewCcuBackend(nil, nil)
 	b.SetHTTPTransport(srv.URL, srv.Client(), func() string { return "SID" })
 	return b
 }

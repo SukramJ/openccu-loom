@@ -28,7 +28,7 @@ func TestCcuBackendRSSIInfoDecodesNestedMatrix(t *testing.T) {
 			"DEV0000001": []any{float64(-70), -65},
 		},
 	}}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	got, err := b.RSSIInfo(context.Background())
 	if err != nil {
 		t.Fatalf("RSSIInfo: %v", err)
@@ -58,11 +58,11 @@ func TestCcuBackendRSSIInfoDecodesNestedMatrix(t *testing.T) {
 // is not a struct fails the call instead of yielding an empty matrix.
 func TestCcuBackendRSSIInfoRejectsWrongShape(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{reply: []any{"x"}}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{reply: []any{"x"}}, nil)
 	if _, err := b.RSSIInfo(context.Background()); err == nil {
 		t.Fatal("expected a decode error for a non-struct answer")
 	}
-	b = NewCcuBackend(&fakeCaller{reply: map[string]any{"DEV": "x"}}, nil, nil)
+	b = NewCcuBackend(&fakeCaller{reply: map[string]any{"DEV": "x"}}, nil)
 	if _, err := b.RSSIInfo(context.Background()); err == nil {
 		t.Fatal("expected a decode error for a non-struct device row")
 	}
@@ -73,13 +73,13 @@ func TestCcuBackendRSSIInfoRejectsWrongShape(t *testing.T) {
 func TestCcuBackendRSSIInfoPropagatesFault(t *testing.T) {
 	t.Parallel()
 	fault := &hmerr.XMLRPCFault{Code: -1, Message: "unknown method"}
-	b := NewCcuBackend(&fakeCaller{err: fault}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{err: fault}, nil)
 	_, err := b.RSSIInfo(context.Background())
 	var got *hmerr.XMLRPCFault
 	if !errors.As(err, &got) || got.Code != -1 {
 		t.Fatalf("expected *hmerr.XMLRPCFault{Code: -1}, got %v", err)
 	}
-	if _, err := NewCcuBackend(nil, nil, nil).RSSIInfo(context.Background()); !errors.Is(err, ErrUnsupported) {
+	if _, err := NewCcuBackend(nil, nil).RSSIInfo(context.Background()); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("unwired: expected ErrUnsupported, got %v", err)
 	}
 }
@@ -89,7 +89,7 @@ func TestCcuBackendRSSIInfoPropagatesFault(t *testing.T) {
 func TestCcuBackendSetBidcosInterfaceDispatchesXMLRPC(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	if err := b.SetBidcosInterface(context.Background(), "DEV0000001", "GW00000002", true); err != nil {
 		t.Fatalf("SetBidcosInterface: %v", err)
 	}
@@ -108,13 +108,13 @@ func TestCcuBackendSetBidcosInterfaceDispatchesXMLRPC(t *testing.T) {
 func TestCcuBackendSetBidcosInterfacePropagatesFault(t *testing.T) {
 	t.Parallel()
 	fault := &hmerr.XMLRPCFault{Code: -2, Message: "unknown interface"}
-	b := NewCcuBackend(&fakeCaller{err: fault}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{err: fault}, nil)
 	err := b.SetBidcosInterface(context.Background(), "DEV", "GW", false)
 	var got *hmerr.XMLRPCFault
 	if !errors.As(err, &got) || got.Code != -2 {
 		t.Fatalf("expected *hmerr.XMLRPCFault{Code: -2}, got %v", err)
 	}
-	if err := NewCcuBackend(nil, nil, nil).SetBidcosInterface(context.Background(), "DEV", "GW", false); !errors.Is(err, ErrUnsupported) {
+	if err := NewCcuBackend(nil, nil).SetBidcosInterface(context.Background(), "DEV", "GW", false); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("unwired: expected ErrUnsupported, got %v", err)
 	}
 }
@@ -128,7 +128,7 @@ func TestLiteBackendRSSIMatrixCallsDispatchXMLRPC(t *testing.T) {
 	c := &liteScriptedCaller{replies: map[string]any{
 		"rssiInfo": map[string]any{"DEV": map[string]any{"GW": []any{-60, RSSINoInformation}}},
 	}}
-	b := NewLiteBackend(hmenum.InterfaceBidCosRF, c, nil)
+	b := NewLiteBackend(hmenum.InterfaceBidCosRF, c)
 	got, err := b.RSSIInfo(ctx)
 	if err != nil {
 		t.Fatalf("RSSIInfo: %v", err)
@@ -147,7 +147,7 @@ func TestLiteBackendRSSIMatrixCallsDispatchXMLRPC(t *testing.T) {
 		calls[1].args[0] != "DEV" || calls[1].args[1] != "GW" || calls[1].args[2] != false {
 		t.Fatalf("calls[1] = %+v, want setBidcosInterface(DEV, GW, false)", calls[1])
 	}
-	unwired := NewLiteBackend(hmenum.InterfaceBidCosRF, nil, nil)
+	unwired := NewLiteBackend(hmenum.InterfaceBidCosRF, nil)
 	if _, err := unwired.RSSIInfo(ctx); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("unwired RSSIInfo err = %v, want ErrNotWired", err)
 	}
@@ -164,8 +164,8 @@ func TestNonCCUBackendsRSSIMatrixUnsupported(t *testing.T) {
 	cx := &fakeCaller{}
 	hx := &fakeCaller{}
 	for name, b := range map[string]Operations{
-		"cuxd":     NewCuxdBackend(cx, nil),
-		"homegear": NewHomegearBackend(hx, nil),
+		"cuxd":     NewCuxdBackend(cx),
+		"homegear": NewHomegearBackend(hx),
 	} {
 		if _, err := b.RSSIInfo(ctx); !errors.Is(err, ErrUnsupported) {
 			t.Errorf("%s RSSIInfo err = %v, want ErrUnsupported", name, err)

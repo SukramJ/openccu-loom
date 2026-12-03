@@ -11211,6 +11211,7 @@ func TestWireDeviceAvailability_ClientMarkAllDevicesForced(t *testing.T) {
 
 	// Create a real InterfaceClient with a no-op Caller.
 	ic, err := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: "ccu-b46-devavail",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      b46NilCaller{},

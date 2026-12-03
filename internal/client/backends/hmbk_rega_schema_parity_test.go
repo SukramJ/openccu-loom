@@ -65,7 +65,7 @@ func TestHmBkRegaBackedOperationsMatchTheRunnerSchemas(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			b := NewCcuBackend(nil, nil, nil)
+			b := NewCcuBackend(nil, nil)
 			b.SetScriptRunner(&fakeScriptRunner{rawJSON: tc.raw})
 
 			got, err := tc.invoke(b)

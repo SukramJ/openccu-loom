@@ -45,7 +45,7 @@ func (r *recordingCaller) lastCall() recordedCall {
 }
 
 func TestHomegearBackendKindAndCapabilities(t *testing.T) {
-	b := NewHomegearBackend(&recordingCaller{}, nil)
+	b := NewHomegearBackend(&recordingCaller{})
 	if b.Kind() != KindHomegear {
 		t.Fatalf("kind=%s", b.Kind())
 	}
@@ -61,27 +61,12 @@ func TestHomegearBackendKindAndCapabilities(t *testing.T) {
 	}
 }
 
-func TestHomegearPingUsesClientServerInitialized(t *testing.T) {
-	x := &recordingCaller{}
-	b := NewHomegearBackend(x, nil)
-	if err := b.Ping(context.Background(), "homegear-rf"); err != nil {
-		t.Fatalf("ping: %v", err)
-	}
-	last := x.lastCall()
-	if last.Method != "clientServerInitialized" {
-		t.Fatalf("method=%s, want clientServerInitialized", last.Method)
-	}
-	if len(last.Args) != 1 || last.Args[0] != "homegear-rf" {
-		t.Fatalf("args=%v", last.Args)
-	}
-}
-
 func TestHomegearListDevicesNormalizes(t *testing.T) {
 	x := &recordingCaller{reply: []any{
 		map[string]any{"ADDRESS": "ABCD1234", "TYPE": "HM-LC-Bl1-FM"},
 		map[string]any{"ADDRESS": "ABCD1234:1", "TYPE": "BLIND", "PARENT": "ABCD1234"},
 	}}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	devs, err := b.ListDevices(context.Background())
 	if err != nil {
 		t.Fatalf("list: %v", err)
@@ -96,7 +81,7 @@ func TestHomegearListDevicesNormalizes(t *testing.T) {
 
 func TestHomegearGetSetParamset(t *testing.T) {
 	x := &recordingCaller{reply: map[string]any{"STATE": true}}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 
 	got, err := b.GetParamset(context.Background(), "ABCD1234:1", hmenum.ParamsetKeyValues)
 	if err != nil {
@@ -122,7 +107,7 @@ func TestHomegearGetSetParamset(t *testing.T) {
 
 func TestHomegearSetGetValue(t *testing.T) {
 	x := &recordingCaller{reply: 23.5}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 
 	v, err := b.GetValue(context.Background(), "ABCD1234:1", hmenum.ParameterActualTemperature)
 	if err != nil {
@@ -149,7 +134,7 @@ func TestHomegearSetGetValue(t *testing.T) {
 }
 
 func TestHomegearFirmwareUpdateUnsupported(t *testing.T) {
-	b := NewHomegearBackend(&recordingCaller{}, nil)
+	b := NewHomegearBackend(&recordingCaller{})
 	if err := b.UpdateFirmware(context.Background(), "ABCD1234"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("err=%v, want ErrUnsupported", err)
 	}
@@ -162,7 +147,7 @@ func TestHomegearSystemVariablesViaXMLRPC(t *testing.T) {
 			"getAllSystemVariables": map[string]any{"a": 1, "b": "two"},
 		},
 	}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 
 	v, err := b.GetSystemVariable(context.Background(), "var")
 	if err != nil {
@@ -201,7 +186,7 @@ func TestHomegearSystemVariablesViaXMLRPC(t *testing.T) {
 
 func TestHomegearGetAllSystemVariablesNilReturnsEmpty(t *testing.T) {
 	x := &recordingCaller{reply: nil}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	all, err := b.GetAllSystemVariables(context.Background())
 	if err != nil {
 		t.Fatalf("err=%v", err)
@@ -217,7 +202,7 @@ func TestHomegearMetadataAndDeviceName(t *testing.T) {
 			"getMetadata": "Wohnzimmerlampe",
 		},
 	}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 
 	v, err := b.GetMetadata(context.Background(), "ABCD1234", "NAME")
 	if err != nil {
@@ -254,7 +239,7 @@ func TestHomegearMetadataAndDeviceName(t *testing.T) {
 
 func TestHomegearGetDeviceNameMissingMetadataIsEmpty(t *testing.T) {
 	x := &recordingCaller{reply: nil}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	name, err := b.GetDeviceName(context.Background(), "ABCD1234")
 	if err != nil {
 		t.Fatalf("err=%v", err)
@@ -266,7 +251,7 @@ func TestHomegearGetDeviceNameMissingMetadataIsEmpty(t *testing.T) {
 
 func TestHomegearGetDeviceNameNonStringMetadataCoerces(t *testing.T) {
 	x := &recordingCaller{reply: 42}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	name, err := b.GetDeviceName(context.Background(), "ABCD1234")
 	if err != nil {
 		t.Fatalf("err=%v", err)
@@ -291,7 +276,7 @@ func TestHomegearLinkOps(t *testing.T) {
 			"getLinkPeers": []any{"EF567890:1", "EF567890:2"},
 		},
 	}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 
 	links, err := b.GetLinks(context.Background(), "ABCD1234:1")
 	if err != nil {
@@ -328,7 +313,7 @@ func TestHomegearLinkOps(t *testing.T) {
 
 func TestHomegearReportValueUsage(t *testing.T) {
 	x := &recordingCaller{}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	if err := b.ReportValueUsage(context.Background(), "ABCD1234:1", "STATE", 3); err != nil {
 		t.Fatalf("err=%v", err)
 	}
@@ -342,12 +327,9 @@ func TestHomegearReportValueUsage(t *testing.T) {
 }
 
 func TestHomegearAllOpsErrNotWiredWithoutCaller(t *testing.T) {
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	ctx := context.Background()
 
-	if err := b.Ping(ctx, "x"); !errors.Is(err, ErrNotWired) {
-		t.Errorf("Ping err=%v", err)
-	}
 	if _, err := b.ListDevices(ctx); !errors.Is(err, ErrNotWired) {
 		t.Errorf("ListDevices err=%v", err)
 	}
@@ -368,42 +350,10 @@ func TestHomegearAllOpsErrNotWiredWithoutCaller(t *testing.T) {
 	}
 }
 
-func TestHomegearInitDeinitWithoutAnnouncerNoop(t *testing.T) {
-	b := NewHomegearBackend(&recordingCaller{}, nil)
-	if err := b.Init(context.Background(), "homegear-rf", "http://cb"); err != nil {
-		t.Fatalf("init: %v", err)
-	}
-	if err := b.Deinit(context.Background(), "homegear-rf"); err != nil {
-		t.Fatalf("deinit: %v", err)
-	}
-}
-
-type recordingAnnouncer struct {
-	inits   int
-	deinits int
-}
-
-func (r *recordingAnnouncer) Init(_ context.Context, _, _ string) error { r.inits++; return nil }
-func (r *recordingAnnouncer) Deinit(_ context.Context, _ string) error  { r.deinits++; return nil }
-
-func TestHomegearInitDeinitDelegatesToAnnouncer(t *testing.T) {
-	ann := &recordingAnnouncer{}
-	b := NewHomegearBackend(&recordingCaller{}, ann)
-	if err := b.Init(context.Background(), "homegear-rf", "http://cb"); err != nil {
-		t.Fatalf("init: %v", err)
-	}
-	if err := b.Deinit(context.Background(), "homegear-rf"); err != nil {
-		t.Fatalf("deinit: %v", err)
-	}
-	if ann.inits != 1 || ann.deinits != 1 {
-		t.Fatalf("inits=%d deinits=%d", ann.inits, ann.deinits)
-	}
-}
-
 func TestHomegearDeleteDevice(t *testing.T) {
 	t.Parallel()
 	x := &recordingCaller{}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	if err := b.DeleteDevice(context.Background(), "ABCD1234", 0); err != nil {
 		t.Fatalf("DeleteDevice: %v", err)
 	}
@@ -421,7 +371,7 @@ func TestHomegearDeleteDevice(t *testing.T) {
 func TestHomegearDeleteDeviceForwardsFlags(t *testing.T) {
 	t.Parallel()
 	x := &recordingCaller{}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	flags := DeleteFlagReset | DeleteFlagForce
 	if err := b.DeleteDevice(context.Background(), "ABCD1234", flags); err != nil {
 		t.Fatalf("DeleteDevice: %v", err)
@@ -434,7 +384,7 @@ func TestHomegearDeleteDeviceForwardsFlags(t *testing.T) {
 
 func TestHomegearDeleteDeviceWithoutXMLRPC(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	if err := b.DeleteDevice(context.Background(), "ABCD1234", 0); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("expected ErrNotWired, got %v", err)
 	}
@@ -444,7 +394,7 @@ func TestHomegearOperationsInterfaceCompliance(t *testing.T) {
 	// Compile-time + runtime check: HomegearBackend must satisfy the
 	// full Operations interface.
 	var _ Operations = (*HomegearBackend)(nil)
-	b := NewHomegearBackend(&recordingCaller{}, nil)
+	b := NewHomegearBackend(&recordingCaller{})
 	var op Operations = b
 	if op.Kind() != KindHomegear {
 		t.Fatalf("kind=%s", op.Kind())
@@ -489,7 +439,7 @@ func TestHomegearGetLinkParamsetDescriptionAndPutLinkParamset(t *testing.T) {
 			},
 		},
 	}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 
 	desc, err := b.GetLinkParamsetDescription(context.Background(), "ABCD1234:1", "EF567890:1")
 	if err != nil {
@@ -525,7 +475,7 @@ func TestHomegearGetLinkParamsetDescriptionAndPutLinkParamset(t *testing.T) {
 func TestHomegearDetermineParameter(t *testing.T) {
 	t.Parallel()
 	x := &recordingCaller{reply: 42.0}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 
 	v, err := b.DetermineParameter(context.Background(), "ABCD1234:1", "LEVEL")
 	if err != nil {
@@ -547,7 +497,7 @@ func TestHomegearDetermineParameter(t *testing.T) {
 // XML caller is configured.
 func TestHomegearDetermineParameterNotWired(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	if _, err := b.DetermineParameter(context.Background(), "ABCD1234:1", "LEVEL"); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("expected ErrNotWired, got %v", err)
 	}
@@ -559,7 +509,7 @@ func TestHomegearDetermineParameterNotWired(t *testing.T) {
 func TestHomegearGetDeviceDetailsReturnsNameAndEmptyID(t *testing.T) {
 	t.Parallel()
 	x := &recordingCaller{reply: "Wohnzimmer"}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 
 	details, err := b.GetDeviceDetails(context.Background(), []string{"ABCD1234", "EF567890"})
 	if err != nil {
@@ -586,7 +536,7 @@ func TestHomegearGetDeviceDetailsReturnsNameAndEmptyID(t *testing.T) {
 func TestHomegearGetLinkParamsetHappyPath(t *testing.T) {
 	t.Parallel()
 	x := &recordingCaller{reply: map[string]any{"TOGGLE": true}}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 
 	got, err := b.GetLinkParamset(context.Background(), "ABCD1234:1", "EF567890:1")
 	if err != nil {
@@ -606,7 +556,7 @@ func TestHomegearGetLinkParamsetHappyPath(t *testing.T) {
 
 func TestHomegearGetLinkParamsetNotWired(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	_, err := b.GetLinkParamset(context.Background(), "ABCD1234:1", "EF567890:1")
 	if !errors.Is(err, ErrNotWired) {
 		t.Fatalf("want ErrNotWired, got %v", err)
@@ -616,7 +566,7 @@ func TestHomegearGetLinkParamsetNotWired(t *testing.T) {
 func TestHomegearGetLinkParamsetTypeError(t *testing.T) {
 	t.Parallel()
 	x := &recordingCaller{reply: "not a map"}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	_, err := b.GetLinkParamset(context.Background(), "ABCD1234:1", "EF567890:1")
 	if err == nil {
 		t.Fatal("expected error on wrong type, got nil")
@@ -627,7 +577,7 @@ func TestHomegearGetLinkParamsetTypeError(t *testing.T) {
 func TestHomegearGetDeviceDescriptionHappyPath(t *testing.T) {
 	t.Parallel()
 	x := &recordingCaller{reply: map[string]any{"ADDRESS": "ABCD1234", "TYPE": "HM-LC-Bl1-FM"}}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 
 	got, err := b.GetDeviceDescription(context.Background(), "ABCD1234")
 	if err != nil {
@@ -645,7 +595,7 @@ func TestHomegearGetDeviceDescriptionHappyPath(t *testing.T) {
 func TestHomegearGetDeviceDescriptionTypeError(t *testing.T) {
 	t.Parallel()
 	x := &recordingCaller{reply: "not a map"}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	_, err := b.GetDeviceDescription(context.Background(), "ABCD1234")
 	if err == nil {
 		t.Fatal("expected error on wrong type, got nil")
@@ -659,7 +609,7 @@ func TestHomegearGetParamsetDescriptionHappyPath(t *testing.T) {
 	x := &recordingCaller{reply: map[string]any{
 		"STATE": map[string]any{"TYPE": "BOOL", "OPERATIONS": 7},
 	}}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 
 	out, err := b.GetParamsetDescription(context.Background(), "ABCD1234:1", hmenum.ParamsetKeyValues)
 	if err != nil {
@@ -681,7 +631,7 @@ func TestHomegearGetParamsetDescriptionHappyPath(t *testing.T) {
 func TestHomegearGetParamsetDescriptionTypeError(t *testing.T) {
 	t.Parallel()
 	x := &recordingCaller{reply: "not a map"}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	_, err := b.GetParamsetDescription(context.Background(), "ABCD1234:1", hmenum.ParamsetKeyValues)
 	if err == nil {
 		t.Fatal("expected error on wrong type, got nil")
@@ -692,7 +642,7 @@ func TestHomegearGetParamsetDescriptionCallError(t *testing.T) {
 	t.Parallel()
 	sentinel := errors.New("rpc call failed")
 	x := &recordingCaller{err: sentinel}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	_, err := b.GetParamsetDescription(context.Background(), "ABCD1234:1", hmenum.ParamsetKeyValues)
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("want sentinel, got %v", err)
@@ -705,7 +655,7 @@ func TestHomegearGetParamsetDescriptionCallError(t *testing.T) {
 
 func TestHomegearSetSystemVariableNotWired(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	if err := b.SetSystemVariable(context.Background(), "x", 1); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("want ErrNotWired, got %v", err)
 	}
@@ -713,7 +663,7 @@ func TestHomegearSetSystemVariableNotWired(t *testing.T) {
 
 func TestHomegearDeleteSystemVariableNotWired(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	if _, err := b.DeleteSystemVariable(context.Background(), "x"); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("want ErrNotWired, got %v", err)
 	}
@@ -721,7 +671,7 @@ func TestHomegearDeleteSystemVariableNotWired(t *testing.T) {
 
 func TestHomegearSetMetadataNotWired(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	if err := b.SetMetadata(context.Background(), "ADDR", "NAME", "x"); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("want ErrNotWired, got %v", err)
 	}
@@ -729,7 +679,7 @@ func TestHomegearSetMetadataNotWired(t *testing.T) {
 
 func TestHomegearDeleteMetadataNotWired(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	if err := b.DeleteMetadata(context.Background(), "ADDR", "NAME"); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("want ErrNotWired, got %v", err)
 	}
@@ -737,7 +687,7 @@ func TestHomegearDeleteMetadataNotWired(t *testing.T) {
 
 func TestHomegearAddLinkNotWired(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	if err := b.AddLink(context.Background(), "S:1", "R:1", "n", "d"); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("want ErrNotWired, got %v", err)
 	}
@@ -745,7 +695,7 @@ func TestHomegearAddLinkNotWired(t *testing.T) {
 
 func TestHomegearRemoveLinkNotWired(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	if err := b.RemoveLink(context.Background(), "S:1", "R:1"); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("want ErrNotWired, got %v", err)
 	}
@@ -754,7 +704,7 @@ func TestHomegearRemoveLinkNotWired(t *testing.T) {
 func TestHomegearGetLinksTypeError(t *testing.T) {
 	t.Parallel()
 	x := &recordingCaller{reply: "not a slice"}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	_, err := b.GetLinks(context.Background(), "ABCD1234:1")
 	if err == nil {
 		t.Fatal("expected error on wrong type, got nil")
@@ -764,7 +714,7 @@ func TestHomegearGetLinksTypeError(t *testing.T) {
 func TestHomegearGetLinkPeersTypeError(t *testing.T) {
 	t.Parallel()
 	x := &recordingCaller{reply: "not a slice"}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	_, err := b.GetLinkPeers(context.Background(), "ABCD1234:1")
 	if err == nil {
 		t.Fatal("expected error on wrong type, got nil")
@@ -774,7 +724,7 @@ func TestHomegearGetLinkPeersTypeError(t *testing.T) {
 func TestHomegearGetAllSystemVariablesRawTypeError(t *testing.T) {
 	t.Parallel()
 	x := &recordingCaller{reply: "not a map"}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	_, err := b.GetAllSystemVariablesRaw(context.Background())
 	if err == nil {
 		t.Fatal("expected error on wrong type, got nil")
@@ -783,7 +733,7 @@ func TestHomegearGetAllSystemVariablesRawTypeError(t *testing.T) {
 
 func TestHomegearGetAllSystemVariablesRawNotWired(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	_, err := b.GetAllSystemVariablesRaw(context.Background())
 	if !errors.Is(err, ErrNotWired) {
 		t.Fatalf("want ErrNotWired, got %v", err)
@@ -794,7 +744,7 @@ func TestHomegearGetAllSystemVariablesErrorPropagates(t *testing.T) {
 	t.Parallel()
 	sentinel := errors.New("xml rpc failure")
 	x := &recordingCaller{err: sentinel}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	_, err := b.GetAllSystemVariables(context.Background())
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("want sentinel, got %v", err)
@@ -803,7 +753,7 @@ func TestHomegearGetAllSystemVariablesErrorPropagates(t *testing.T) {
 
 func TestHomegearReportValueUsageNotWired(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	if err := b.ReportValueUsage(context.Background(), "ADDR:1", "STATE", 1); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("want ErrNotWired, got %v", err)
 	}
@@ -811,7 +761,7 @@ func TestHomegearReportValueUsageNotWired(t *testing.T) {
 
 func TestHomegearSetValueNotWired(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	if err := b.SetValue(context.Background(), "ADDR:1", hmenum.ParameterState, true, hmenum.CommandPriorityHigh, hmenum.CommandRxModeUnset); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("want ErrNotWired, got %v", err)
 	}
@@ -819,7 +769,7 @@ func TestHomegearSetValueNotWired(t *testing.T) {
 
 func TestHomegearGetValueNotWired(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	if _, err := b.GetValue(context.Background(), "ADDR:1", hmenum.ParameterState); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("want ErrNotWired, got %v", err)
 	}
@@ -827,7 +777,7 @@ func TestHomegearGetValueNotWired(t *testing.T) {
 
 func TestHomegearGetLinkParamsetDescriptionNotWired(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	if _, err := b.GetLinkParamsetDescription(context.Background(), "ADDR:1", "PEER:1"); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("want ErrNotWired, got %v", err)
 	}
@@ -836,7 +786,7 @@ func TestHomegearGetLinkParamsetDescriptionNotWired(t *testing.T) {
 func TestHomegearGetLinkParamsetDescriptionTypeError(t *testing.T) {
 	t.Parallel()
 	x := &recordingCaller{reply: "not a map"}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	if _, err := b.GetLinkParamsetDescription(context.Background(), "ADDR:1", "PEER:1"); err == nil {
 		t.Fatal("expected error on wrong type, got nil")
 	}
@@ -844,7 +794,7 @@ func TestHomegearGetLinkParamsetDescriptionTypeError(t *testing.T) {
 
 func TestHomegearPutLinkParamsetNotWired(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	if err := b.PutLinkParamset(context.Background(), "ADDR:1", "PEER:1", nil); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("want ErrNotWired, got %v", err)
 	}
@@ -853,7 +803,7 @@ func TestHomegearPutLinkParamsetNotWired(t *testing.T) {
 func TestHomegearListDevicesTypeError(t *testing.T) {
 	t.Parallel()
 	x := &recordingCaller{reply: "not a slice"}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	if _, err := b.ListDevices(context.Background()); err == nil {
 		t.Fatal("expected error on wrong type, got nil")
 	}
@@ -863,7 +813,7 @@ func TestHomegearListDevicesEntryTypeError(t *testing.T) {
 	t.Parallel()
 	// A slice containing a non-map entry must surface an error.
 	x := &recordingCaller{reply: []any{"not a map"}}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	if _, err := b.ListDevices(context.Background()); err == nil {
 		t.Fatal("expected error for non-map entry, got nil")
 	}
@@ -871,7 +821,7 @@ func TestHomegearListDevicesEntryTypeError(t *testing.T) {
 
 func TestHomegearGetDeviceDetailsNotWired(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	if _, err := b.GetDeviceDetails(context.Background(), []string{"ADDR"}); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("want ErrNotWired, got %v", err)
 	}

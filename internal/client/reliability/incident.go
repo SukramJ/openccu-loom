@@ -25,8 +25,7 @@ type IncidentRecorder interface {
 }
 
 // IncidentRecord is the wire-format-neutral payload an
-// [IncidentRecorder] consumes. Source-specific helpers (e.g.
-// `WirePingPongIncidents`) build these and pass them on.
+// [IncidentRecorder] consumes.
 type IncidentRecord struct {
 	CentralName string
 	InterfaceID string
@@ -34,33 +33,4 @@ type IncidentRecord struct {
 	Severity    hmenum.IncidentSeverity
 	Message     string
 	Details     string
-}
-
-// WirePingPongIncidents installs a [PingPongTracker.SetMismatchHook]
-// that records every mismatch as an incident. Pass nil to disable.
-//
-// Severity defaults to Warning for pending-mismatches (PING sent but
-// no PONG within TTL) and Error for unknown-mismatches (PONG arrived
-// without a matching PING — possible CCU restart).
-func WirePingPongIncidents(t *PingPongTracker, rec IncidentRecorder, centralName, iface string) {
-	if t == nil || rec == nil {
-		return
-	}
-	t.SetMismatchHook(func(m Mismatch) {
-		sev := hmenum.IncidentSeverityWarning
-		msg := "ping/pong: pending TTL exceeded"
-		if m.Kind == hmenum.PingPongMismatchUnknown {
-			// PingPongMismatchPending is handled by the default severity/message above.
-			sev = hmenum.IncidentSeverityError
-			msg = "ping/pong: unknown PONG (CCU restart?)"
-		}
-		_ = rec.RecordIncident(context.Background(), IncidentRecord{
-			CentralName: centralName,
-			InterfaceID: iface,
-			Type:        hmenum.IncidentTypePingPongMismatch,
-			Severity:    sev,
-			Message:     msg,
-			Details:     m.ID,
-		})
-	})
 }

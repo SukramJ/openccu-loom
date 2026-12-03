@@ -247,7 +247,7 @@ func TestMetricsCircuitStateHalfOpen(t *testing.T) {
 			CentralName: "ccu",
 			Interface:   hmenum.InterfaceHmIPRF,
 			Caller:      caller,
-			Reliability: rel,
+			Supervision: stackSupervision{rel},
 		})
 		defer ic.Close()
 
@@ -275,6 +275,7 @@ func TestMetricsCircuitStateHalfOpen(t *testing.T) {
 func newWhiteBoxIC(t *testing.T, iface hmenum.Interface) *InterfaceClient {
 	t.Helper()
 	ic, err := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "ccu",
 		Interface:   iface,
 		Caller:      CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) { return nil, nil }),

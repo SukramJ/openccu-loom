@@ -31,7 +31,7 @@ import (
 
 func TestCcuGetInstallModeNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.GetInstallMode(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -41,7 +41,7 @@ func TestCcuGetInstallModeNoJSON(t *testing.T) {
 func TestCcuGetInstallModeReturnsInt(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: int(60)}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	secs, err := b.GetInstallMode(context.Background())
 	if err != nil {
 		t.Fatalf("GetInstallMode: %v", err)
@@ -58,7 +58,7 @@ func TestCcuGetInstallModeReturnsInt(t *testing.T) {
 func TestCcuGetInstallModeReturnsFloat64(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: float64(30)}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	secs, err := b.GetInstallMode(context.Background())
 	if err != nil {
 		t.Fatalf("GetInstallMode: %v", err)
@@ -71,7 +71,7 @@ func TestCcuGetInstallModeReturnsFloat64(t *testing.T) {
 func TestCcuGetInstallModeUnknownTypeIsZero(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: "unexpected"}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	secs, err := b.GetInstallMode(context.Background())
 	if err != nil {
 		t.Fatalf("GetInstallMode: %v", err)
@@ -88,7 +88,7 @@ func TestCcuGetInstallModeUnknownTypeIsZero(t *testing.T) {
 func TestCcuSetInstallModeNoXML(t *testing.T) {
 	t.Parallel()
 	// BidCos-path (default ifaceType) requires the XML caller.
-	b := NewCcuBackend(nil, &fakeCaller{}, nil)
+	b := NewCcuBackend(nil, &fakeCaller{})
 	err := b.SetInstallMode(context.Background(), true, 60, 1, "")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -98,7 +98,7 @@ func TestCcuSetInstallModeNoXML(t *testing.T) {
 func TestCcuSetInstallModeWithAddressDispatch(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, &fakeCaller{}, nil)
+	b := NewCcuBackend(x, &fakeCaller{})
 	if err := b.SetInstallMode(context.Background(), true, 60, 1, "AABBCCDD"); err != nil {
 		t.Fatalf("SetInstallMode: %v", err)
 	}
@@ -124,7 +124,7 @@ func TestCcuSetInstallModeWithAddressDispatch(t *testing.T) {
 func TestCcuSetInstallModeWithoutAddress(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, &fakeCaller{}, nil)
+	b := NewCcuBackend(x, &fakeCaller{})
 	if err := b.SetInstallMode(context.Background(), false, 0, 0, ""); err != nil {
 		t.Fatalf("SetInstallMode: %v", err)
 	}
@@ -153,7 +153,7 @@ func TestCcuSetInstallModeWithoutAddress(t *testing.T) {
 func TestCcuBackendSetInstallModeLocalPayload(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackendForInterface(hmenum.InterfaceHmIPRF, &fakeCaller{}, j, nil)
+	b := NewCcuBackendForInterface(hmenum.InterfaceHmIPRF, &fakeCaller{}, j)
 	if err := b.SetInstallModeLocal(context.Background(), 300, "3014F711A061A7D569892A67", "0110C8531D0952D8D73E1194E95B5F19"); err != nil {
 		t.Fatalf("SetInstallModeLocal: %v", err)
 	}
@@ -193,7 +193,7 @@ func TestCcuBackendSetInstallModeLocalPayload(t *testing.T) {
 func TestCcuBackendSetInstallModeLocalNonHmIP(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackendForInterface(hmenum.InterfaceBidCosRF, &fakeCaller{}, j, nil)
+	b := NewCcuBackendForInterface(hmenum.InterfaceBidCosRF, &fakeCaller{}, j)
 	err := b.SetInstallModeLocal(context.Background(), 60, "3014F711A061A7D569892A67", "0110C8531D0952D8D73E1194E95B5F19")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -207,7 +207,7 @@ func TestCcuBackendSetInstallModeLocalNonHmIP(t *testing.T) {
 // without a wired JSON-RPC caller also refuses with ErrUnsupported.
 func TestCcuBackendSetInstallModeLocalNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackendForInterface(hmenum.InterfaceHmIPRF, &fakeCaller{}, nil, nil)
+	b := NewCcuBackendForInterface(hmenum.InterfaceHmIPRF, &fakeCaller{}, nil)
 	err := b.SetInstallModeLocal(context.Background(), 60, "3014F711A061A7D569892A67", "0110C8531D0952D8D73E1194E95B5F19")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -218,7 +218,7 @@ func TestCcuBackendSetInstallModeLocalNoJSON(t *testing.T) {
 // install mode (LOCAL or otherwise) is CCU-only.
 func TestCuxdBackendSetInstallModeLocalUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	err := b.SetInstallModeLocal(context.Background(), 60, "3014F711A061A7D569892A67", "0110C8531D0952D8D73E1194E95B5F19")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -229,7 +229,7 @@ func TestCuxdBackendSetInstallModeLocalUnsupported(t *testing.T) {
 // stub: no HmIP JSON-RPC surface exists on Homegear.
 func TestHomegearBackendSetInstallModeLocalUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	err := b.SetInstallModeLocal(context.Background(), 60, "3014F711A061A7D569892A67", "0110C8531D0952D8D73E1194E95B5F19")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -242,7 +242,7 @@ func TestHomegearBackendSetInstallModeLocalUnsupported(t *testing.T) {
 
 func TestCcuGetServiceMessagesNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.GetServiceMessages(context.Background(), "")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -254,7 +254,7 @@ func TestCcuGetServiceMessagesNoJSON(t *testing.T) {
 // Message.getAll, so without a ScriptRunner there is nothing to fall back to.
 func TestCcuGetServiceMessagesWithoutScriptRunner(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	if _, err := b.GetServiceMessages(context.Background(), "LOWBAT"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
 	}
@@ -278,7 +278,7 @@ func TestCcuGetServiceMessagesRegaDispatchWithMultipleFunctions(t *testing.T) {
 			`"type":5,"address":"KEQ0843929","device_name":"HM%2DLC%2DSw4%2DDR%20KEQ0843929%3A0",` +
 			`"last_timestamp":1785862251,"counter":26,"rooms":[],"functions":[],"quittable":true}]`,
 	}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(sr)
 	out, err := b.GetServiceMessages(context.Background(), "")
 	if err != nil {
@@ -308,7 +308,7 @@ func TestCcuGetServiceMessagesRegaDispatchWithMultipleFunctions(t *testing.T) {
 
 func TestCcuSuppressServiceMessageNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	err := b.SuppressServiceMessage(context.Background(), "ADDR:1", "LOWBAT", true)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -318,7 +318,7 @@ func TestCcuSuppressServiceMessageNoJSON(t *testing.T) {
 func TestCcuSuppressServiceMessageDispatch(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	if err := b.SuppressServiceMessage(context.Background(), "AABBCCDD:1", "LOWBAT", true); err != nil {
 		t.Fatalf("SuppressServiceMessage: %v", err)
 	}
@@ -339,7 +339,7 @@ func TestCcuSuppressServiceMessageDispatch(t *testing.T) {
 func TestCcuGetAlarmMessagesNoRega(t *testing.T) {
 	t.Parallel()
 	// Without a ScriptRunner the operation must return ErrUnsupported.
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.GetAlarmMessages(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -357,7 +357,7 @@ func TestCcuGetAlarmMessagesDispatch(t *testing.T) {
 		rawJSON: `[{"id":"al1","name":"Smoke Alarm","description":"Kitchen",` +
 			`"timestamp":1700000000,"last_timestamp":0,"counter":2}]`,
 	}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(sr)
 	out, err := b.GetAlarmMessages(context.Background())
 	if err != nil {
@@ -383,7 +383,7 @@ func TestCcuGetAlarmMessagesDispatch(t *testing.T) {
 
 func TestCcuGetAllRoomsNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.GetAllRooms(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -398,7 +398,7 @@ func TestCcuGetAllRoomsDispatch(t *testing.T) {
 			"channelIds": []any{"1234", "1235"},
 		},
 	}}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	rooms, err := b.GetAllRooms(context.Background())
 	if err != nil {
 		t.Fatalf("GetAllRooms: %v", err)
@@ -421,7 +421,7 @@ func TestCcuGetAllRoomsSkipsEmptyName(t *testing.T) {
 		map[string]any{"name": "", "channelIds": []any{"1234"}},
 		map[string]any{"name": "Küche", "channelIds": []any{"1235"}},
 	}}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	rooms, err := b.GetAllRooms(context.Background())
 	if err != nil {
 		t.Fatalf("GetAllRooms: %v", err)
@@ -440,7 +440,7 @@ func TestCcuGetAllRoomsSkipsEmptyName(t *testing.T) {
 
 func TestCcuGetAllFunctionsNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.GetAllFunctions(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -455,7 +455,7 @@ func TestCcuGetAllFunctionsDispatch(t *testing.T) {
 			"channelIds": []any{"4711"},
 		},
 	}}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	fns, err := b.GetAllFunctions(context.Background())
 	if err != nil {
 		t.Fatalf("GetAllFunctions: %v", err)
@@ -475,7 +475,7 @@ func TestCcuGetAllFunctionsDispatch(t *testing.T) {
 
 func TestCcuRenameDeviceNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.RenameDevice(context.Background(), 42, "NewName")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -485,7 +485,7 @@ func TestCcuRenameDeviceNoJSON(t *testing.T) {
 func TestCcuRenameDeviceDispatch(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	ok2, err := b.RenameDevice(context.Background(), 42, "Schalter")
 	if err != nil {
 		t.Fatalf("RenameDevice: %v", err)
@@ -507,7 +507,7 @@ func TestCcuRenameDeviceError(t *testing.T) {
 	t.Parallel()
 	sentinel := errors.New("not found")
 	j := &fakeCaller{err: sentinel}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	ok2, err := b.RenameDevice(context.Background(), 99, "X")
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("want sentinel, got %v", err)
@@ -523,7 +523,7 @@ func TestCcuRenameDeviceError(t *testing.T) {
 
 func TestCcuRenameChannelNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.RenameChannel(context.Background(), 7, "CH")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -533,7 +533,7 @@ func TestCcuRenameChannelNoJSON(t *testing.T) {
 func TestCcuRenameChannelDispatch(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	ok2, err := b.RenameChannel(context.Background(), 7, "Kanal")
 	if err != nil {
 		t.Fatalf("RenameChannel: %v", err)
@@ -557,7 +557,7 @@ func TestCcuRenameChannelDispatch(t *testing.T) {
 
 func TestCcuAcceptDeviceInInboxNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.AcceptDeviceInInbox(context.Background(), "ADDR")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -569,7 +569,7 @@ func TestCcuAcceptDeviceInInboxNoJSON(t *testing.T) {
 // Interface.acceptDevice, so there is no JSON-RPC fallback.
 func TestCcuAcceptDeviceInInboxWithoutScriptRunner(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	if _, err := b.AcceptDeviceInInbox(context.Background(), "AABBCCDD"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
 	}
@@ -581,7 +581,7 @@ func TestCcuAcceptDeviceInInboxWithoutScriptRunner(t *testing.T) {
 
 func TestCcuExecuteProgramNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.ExecuteProgram(context.Background(), "42")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -591,7 +591,7 @@ func TestCcuExecuteProgramNoJSON(t *testing.T) {
 func TestCcuExecuteProgramDispatch(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	ok2, err := b.ExecuteProgram(context.Background(), "77")
 	if err != nil {
 		t.Fatalf("ExecuteProgram: %v", err)
@@ -615,7 +615,7 @@ func TestCcuExecuteProgramDispatch(t *testing.T) {
 
 func TestCcuGetSystemVariableNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.GetSystemVariable(context.Background(), "sv1")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -625,7 +625,7 @@ func TestCcuGetSystemVariableNoJSON(t *testing.T) {
 func TestCcuGetSystemVariableDispatch(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: float64(21.5)}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	val, err := b.GetSystemVariable(context.Background(), "temp")
 	if err != nil {
 		t.Fatalf("GetSystemVariable: %v", err)
@@ -649,7 +649,7 @@ func TestCcuGetSystemVariableDispatch(t *testing.T) {
 
 func TestCcuGetAllSystemVariablesNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.GetAllSystemVariables(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -661,7 +661,7 @@ func TestCcuGetAllSystemVariablesDispatch(t *testing.T) {
 	j := &fakeCaller{reply: []any{
 		map[string]any{"name": "sv1", "value": "true"},
 	}}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	out, err := b.GetAllSystemVariables(context.Background())
 	if err != nil {
 		t.Fatalf("GetAllSystemVariables: %v", err)
@@ -681,7 +681,7 @@ func TestCcuGetAllSystemVariablesDispatch(t *testing.T) {
 
 func TestCcuGetAllDeviceDataNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.GetAllDeviceData(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -693,7 +693,7 @@ func TestCcuGetAllDeviceDataNoJSON(t *testing.T) {
 // Interface.getAllDeviceData.
 func TestCcuGetAllDeviceDataWithoutScriptRunner(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	if _, err := b.GetAllDeviceData(context.Background()); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
 	}
@@ -702,7 +702,7 @@ func TestCcuGetAllDeviceDataWithoutScriptRunner(t *testing.T) {
 func TestCcuGetAllDeviceDataBadType(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: "not a map"}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	_, err := b.GetAllDeviceData(context.Background())
 	if err == nil {
 		t.Fatal("expected error for bad type, got nil")
@@ -715,7 +715,7 @@ func TestCcuGetAllDeviceDataBadType(t *testing.T) {
 
 func TestCcuGetDeviceDetailsNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.GetDeviceDetails(context.Background(), nil)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -727,7 +727,7 @@ func TestCcuGetDeviceDetailsDispatch(t *testing.T) {
 	j := &fakeCaller{reply: []any{
 		map[string]any{"address": "AABBCCDD", "name": "Thermometer"},
 	}}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	out, err := b.GetDeviceDetails(context.Background(), []string{"AABBCCDD"})
 	if err != nil {
 		t.Fatalf("GetDeviceDetails: %v", err)
@@ -747,7 +747,7 @@ func TestCcuGetDeviceDetailsDispatch(t *testing.T) {
 
 func TestCcuGetDeviceDescriptionNoXML(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(nil, &fakeCaller{}, nil)
+	b := NewCcuBackend(nil, &fakeCaller{})
 	_, err := b.GetDeviceDescription(context.Background(), "AABBCCDD")
 	if !errors.Is(err, ErrNotWired) {
 		t.Fatalf("want ErrNotWired, got %v", err)
@@ -757,7 +757,7 @@ func TestCcuGetDeviceDescriptionNoXML(t *testing.T) {
 func TestCcuGetDeviceDescriptionDispatch(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: map[string]any{"ADDRESS": "AABBCCDD", "TYPE": "HmIP-STH"}}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	desc, err := b.GetDeviceDescription(context.Background(), "AABBCCDD")
 	if err != nil {
 		t.Fatalf("GetDeviceDescription: %v", err)
@@ -777,7 +777,7 @@ func TestCcuGetDeviceDescriptionDispatch(t *testing.T) {
 func TestCcuGetDeviceDescriptionBadType(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: "not a map"}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	_, err := b.GetDeviceDescription(context.Background(), "AABBCCDD")
 	if err == nil {
 		t.Fatal("expected error for bad type, got nil")
@@ -836,7 +836,7 @@ func TestCcuCreateBackupAndDownloadNoScriptRunner(t *testing.T) {
 	defer srv.Close()
 
 	// No ScriptRunner wired at all.
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetHTTPTransport(srv.URL, srv.Client(), func() string { return "testsid" })
 
 	data, err := b.CreateBackupAndDownload(context.Background(), 10, backupPollInterval)
@@ -887,7 +887,7 @@ func TestCcuCreateBackupAndDownloadNeverRunsRegaScript(t *testing.T) {
 	defer srv.Close()
 
 	runner := &recordingScriptRunner{t: t}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(runner)
 	b.SetHTTPTransport(srv.URL, srv.Client(), func() string { return "testsid" })
 
@@ -915,7 +915,7 @@ func TestCcuCreateBackupAndDownloadBoundedByMaxWaitTime(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetHTTPTransport(srv.URL, srv.Client(), func() string { return "testsid" })
 
 	start := time.Now()
@@ -933,7 +933,7 @@ func TestCcuCreateBackupAndDownloadBoundedByMaxWaitTime(t *testing.T) {
 func TestCcuCreateBackupAndDownloadNoTransport(t *testing.T) {
 	t.Parallel()
 	// No download transport wired → ErrUnsupported.
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(&fakeScriptRunner{rawJSON: `{"success":true}`})
 	_, err := b.CreateBackupAndDownload(context.Background(), 1, 1)
 	if !errors.Is(err, ErrUnsupported) {
@@ -954,7 +954,7 @@ func TestCcuCreateBackupAndDownloadHappyPath(t *testing.T) {
 		`{"status":"completed","file":"/tmp/b.sbk","filename":"b.sbk","size":14}`,
 	}}
 
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(runner)
 	b.SetHTTPTransport(srv.URL, srv.Client(), func() string { return "testsid" })
 
@@ -972,7 +972,7 @@ func TestCcuCreateBackupAndDownloadStartFailed(t *testing.T) {
 	runner := &fakeScriptRunner{
 		rawJSON: `{"success":false,"status":"error","message":"CCU busy"}`,
 	}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(runner)
 	b.SetHTTPTransport("http://ccu", http.DefaultClient, func() string { return "sid" })
 
@@ -988,7 +988,7 @@ func TestCcuCreateBackupAndDownloadStatusFailed(t *testing.T) {
 		`{"success":true,"status":"running","message":""}`,
 		`{"status":"failed","file":"","filename":"","size":0}`,
 	}}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(runner)
 	b.SetHTTPTransport("http://ccu", http.DefaultClient, func() string { return "sid" })
 
@@ -1018,7 +1018,7 @@ func TestCcuCreateBackupAndDownloadRejectsOversizedResponse(t *testing.T) {
 		`{"status":"completed","file":"/tmp/b.sbk","filename":"b.sbk","size":14}`,
 	}}
 
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(runner)
 	b.SetHTTPTransport(srv.URL, srv.Client(), func() string { return "testsid" })
 
@@ -1035,7 +1035,7 @@ func TestCcuCreateBackupAndDownloadTimeout(t *testing.T) {
 		`{"success":true,"status":"running","message":""}`,
 		`{"status":"running","file":"","filename":"","size":0}`,
 	}}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(runner)
 	b.SetHTTPTransport("http://ccu", http.DefaultClient, func() string { return "sid" })
 
@@ -1054,7 +1054,7 @@ func TestCcuCreateBackupAndDownloadTimeout(t *testing.T) {
 
 func TestCcuTriggerFirmwareUpdateNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.TriggerFirmwareUpdate(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -1066,7 +1066,7 @@ func TestCcuTriggerFirmwareUpdateNoJSON(t *testing.T) {
 // System.runFirmwareUpdate.
 func TestCcuTriggerFirmwareUpdateWithoutScriptRunner(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	if _, err := b.TriggerFirmwareUpdate(context.Background()); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
 	}
@@ -1080,7 +1080,7 @@ func TestCcuRebootCCUNoScriptRunner(t *testing.T) {
 	t.Parallel()
 	// Without a ScriptRunner the reboot has no wire path (no JSON-RPC reboot
 	// method exists), so it must return ErrUnsupported.
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	_, err := b.RebootCCU(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -1090,7 +1090,7 @@ func TestCcuRebootCCUNoScriptRunner(t *testing.T) {
 func TestCcuRebootCCUDispatch(t *testing.T) {
 	t.Parallel()
 	sr := &fakeScriptRunner{rawJSON: `{"success":true,"message":"CCU reboot triggered"}`}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(sr)
 	ok, err := b.RebootCCU(context.Background())
 	if err != nil {
@@ -1107,7 +1107,7 @@ func TestCcuRebootCCUDispatch(t *testing.T) {
 func TestCcuRebootCCUScriptError(t *testing.T) {
 	t.Parallel()
 	sr := &fakeScriptRunner{err: errors.New("rega down")}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(sr)
 	if _, err := b.RebootCCU(context.Background()); err == nil {
 		t.Fatal("expected error when the ReGa script fails")
@@ -1146,7 +1146,7 @@ func TestCcuSetCCUPositionNoRega(t *testing.T) {
 	t.Parallel()
 	// The position lives in ReGa, not on the wire — without a ScriptRunner
 	// there is no path to write it.
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	err := b.SetCCUPosition(context.Background(), 10, 50)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -1159,7 +1159,7 @@ func TestCcuSetCCUPositionNoRega(t *testing.T) {
 // the narrow type assertion, rather than panicking on a failed cast.
 func TestCcuSetCCUPositionRunnerWithoutPositionCapability(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(&fakeScriptRunner{})
 	err := b.SetCCUPosition(context.Background(), 10, 50)
 	if !errors.Is(err, ErrUnsupported) {
@@ -1170,7 +1170,7 @@ func TestCcuSetCCUPositionRunnerWithoutPositionCapability(t *testing.T) {
 func TestCcuSetCCUPositionForwardsToRunner(t *testing.T) {
 	t.Parallel()
 	runner := &fakePositionScriptRunner{gotLon: 10, gotLat: 50}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(runner)
 	if err := b.SetCCUPosition(context.Background(), 10, 50); err != nil {
 		t.Fatalf("SetCCUPosition: %v", err)
@@ -1188,7 +1188,7 @@ func TestCcuSetCCUPositionPropagatesRunnerError(t *testing.T) {
 	t.Parallel()
 	sentinel := errors.New("ccu rejected the position")
 	runner := &fakePositionScriptRunner{err: sentinel}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(runner)
 	err := b.SetCCUPosition(context.Background(), 10, 50)
 	if !errors.Is(err, sentinel) {
@@ -1202,7 +1202,7 @@ func TestCcuSetCCUPositionPropagatesRunnerError(t *testing.T) {
 
 func TestCcuDeleteSystemVariableNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.DeleteSystemVariable(context.Background(), "sv1")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -1212,7 +1212,7 @@ func TestCcuDeleteSystemVariableNoJSON(t *testing.T) {
 func TestCcuDeleteSystemVariableDispatch(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	ok2, err := b.DeleteSystemVariable(context.Background(), "sv1")
 	if err != nil {
 		t.Fatalf("DeleteSystemVariable: %v", err)
@@ -1236,7 +1236,7 @@ func TestCcuDeleteSystemVariableDispatch(t *testing.T) {
 
 func TestCcuGetIseIDByAddressNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.GetIseIDByAddress(context.Background(), "ADDR")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -1256,7 +1256,7 @@ const iseDetailEnvelope = `{"result":[{"id":"18470","name":"Alarmsirene FL",` +
 func TestCcuGetIseIDByAddressResolvesChannelFromDeviceList(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: decodeCCUResult(t, iseDetailEnvelope)}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	id, err := b.GetIseIDByAddress(context.Background(), "00245A49949662:1")
 	if err != nil {
 		t.Fatalf("GetIseIDByAddress: %v", err)
@@ -1273,7 +1273,7 @@ func TestCcuGetIseIDByAddressResolvesChannelFromDeviceList(t *testing.T) {
 func TestCcuGetIseIDByAddressResolvesDeviceFromDeviceList(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: decodeCCUResult(t, iseDetailEnvelope)}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	id, err := b.GetIseIDByAddress(context.Background(), "00245A49949662")
 	if err != nil {
 		t.Fatalf("GetIseIDByAddress: %v", err)
@@ -1287,7 +1287,7 @@ func TestCcuGetIseIDByAddressAcceptsNumericIDs(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: decodeCCUResult(t,
 		`{"result":[{"id":5677,"address":"ABC","channels":[{"id":5678,"address":"ABC:3"}]}],"error":null}`)}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	id, err := b.GetIseIDByAddress(context.Background(), "ABC:3")
 	if err != nil {
 		t.Fatalf("GetIseIDByAddress: %v", err)
@@ -1300,7 +1300,7 @@ func TestCcuGetIseIDByAddressAcceptsNumericIDs(t *testing.T) {
 func TestCcuGetIseIDByAddressUnknownAddressIsZero(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: decodeCCUResult(t, iseDetailEnvelope)}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	id, err := b.GetIseIDByAddress(context.Background(), "NOSUCH:1")
 	if err != nil {
 		t.Fatalf("GetIseIDByAddress unknown: %v", err)
@@ -1313,7 +1313,7 @@ func TestCcuGetIseIDByAddressUnknownAddressIsZero(t *testing.T) {
 func TestCcuGetIseIDByAddressUnexpectedResultErrors(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: "unexpected"}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	if _, err := b.GetIseIDByAddress(context.Background(), "ADDR"); err == nil {
 		t.Fatal("expected an error for an undecodable device list")
 	}
@@ -1327,7 +1327,7 @@ func TestCcuGetIseIDByAddressUnexpectedResultErrors(t *testing.T) {
 func TestCcuGetIseIDsByAddressesUsesOneRoundTripForEveryAddress(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: decodeCCUResult(t, iseDetailEnvelope)}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	ids, err := b.GetIseIDsByAddresses(context.Background(), []string{
 		"00245A49949662", "00245A49949662:0", "00245A49949662:1",
 	})
@@ -1357,7 +1357,7 @@ func TestCcuGetIseIDsByAddressesUsesOneRoundTripForEveryAddress(t *testing.T) {
 func TestCcuGetIseIDsByAddressesOmitsUnknownAddresses(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: decodeCCUResult(t, iseDetailEnvelope)}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	ids, err := b.GetIseIDsByAddresses(context.Background(), []string{"00245A49949662", "NOSUCH:1"})
 	if err != nil {
 		t.Fatalf("GetIseIDsByAddresses: %v", err)
@@ -1375,7 +1375,7 @@ func TestCcuGetIseIDsByAddressesOmitsUnknownAddresses(t *testing.T) {
 func TestCcuGetIseIDsByAddressesEmptyInputMakesNoCall(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: decodeCCUResult(t, iseDetailEnvelope)}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	ids, err := b.GetIseIDsByAddresses(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("GetIseIDsByAddresses: %v", err)
@@ -1390,7 +1390,7 @@ func TestCcuGetIseIDsByAddressesEmptyInputMakesNoCall(t *testing.T) {
 
 func TestCcuGetIseIDsByAddressesNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.GetIseIDsByAddresses(context.Background(), []string{"ADDR"})
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -1403,7 +1403,7 @@ func TestCcuGetIseIDsByAddressesNoJSON(t *testing.T) {
 
 func TestCcuGetLinkInfoNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.GetLinkInfo(context.Background(), "HmIP-RF", "SENDER:1", "RECV:1")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -1413,7 +1413,7 @@ func TestCcuGetLinkInfoNoJSON(t *testing.T) {
 func TestCcuGetLinkInfoDispatch(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: map[string]any{"name": "Treppe", "description": "auto"}}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	m, err := b.GetLinkInfo(context.Background(), "HmIP-RF", "SENDER:1", "RECV:1")
 	if err != nil {
 		t.Fatalf("GetLinkInfo: %v", err)
@@ -1434,7 +1434,7 @@ func TestCcuGetLinkInfoDispatch(t *testing.T) {
 func TestCcuGetLinkInfoNilReply(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	m, err := b.GetLinkInfo(context.Background(), "HmIP-RF", "S:1", "R:1")
 	if err != nil {
 		t.Fatalf("GetLinkInfo nil: %v", err)
@@ -1450,7 +1450,7 @@ func TestCcuGetLinkInfoNilReply(t *testing.T) {
 
 func TestCcuSetLinkInfoNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.SetLinkInfo(context.Background(), "HmIP-RF", "S:1", "R:1", "name", "desc")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -1460,7 +1460,7 @@ func TestCcuSetLinkInfoNoJSON(t *testing.T) {
 func TestCcuSetLinkInfoDispatch(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	ok2, err := b.SetLinkInfo(context.Background(), "HmIP-RF", "SENDER:1", "RECV:1", "Treppe", "auto")
 	if err != nil {
 		t.Fatalf("SetLinkInfo: %v", err)
@@ -1484,7 +1484,7 @@ func TestCcuSetLinkInfoDispatch(t *testing.T) {
 
 func TestCcuGetSuppressedServiceMessagesNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.GetSuppressedServiceMessages(context.Background(), "HmIP-RF", "ADDR:1")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -1494,7 +1494,7 @@ func TestCcuGetSuppressedServiceMessagesNoJSON(t *testing.T) {
 func TestCcuGetSuppressedServiceMessagesDispatch(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: []any{"LOWBAT", "UNREACH"}}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	ids, err := b.GetSuppressedServiceMessages(context.Background(), "HmIP-RF", "ADDR:1")
 	if err != nil {
 		t.Fatalf("GetSuppressedServiceMessages: %v", err)
@@ -1515,7 +1515,7 @@ func TestCcuGetSuppressedServiceMessagesDispatch(t *testing.T) {
 func TestCcuGetSuppressedServiceMessagesNilReply(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	ids, err := b.GetSuppressedServiceMessages(context.Background(), "HmIP-RF", "ADDR:1")
 	if err != nil {
 		t.Fatalf("GetSuppressedServiceMessages nil: %v", err)
@@ -1528,7 +1528,7 @@ func TestCcuGetSuppressedServiceMessagesNilReply(t *testing.T) {
 func TestCcuGetSuppressedServiceMessagesFiltersEmpty(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: []any{"LOWBAT", "", "UNREACH"}}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	ids, err := b.GetSuppressedServiceMessages(context.Background(), "HmIP-RF", "ADDR:1")
 	if err != nil {
 		t.Fatalf("GetSuppressedServiceMessages: %v", err)
@@ -1546,7 +1546,7 @@ func TestCcuGetSuppressedServiceMessagesFiltersEmpty(t *testing.T) {
 func TestCcuGetSuppressedServiceMessagesUndecodableResultErrors(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: "not a list"}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	ids, err := b.GetSuppressedServiceMessages(context.Background(), "HmIP-RF", "ADDR:1")
 	if err == nil {
 		t.Fatalf("expected an error for an undecodable result, got ids=%v", ids)
@@ -1566,7 +1566,7 @@ func TestCcuGetSuppressedServiceMessagesUndecodableResultErrors(t *testing.T) {
 func TestCcuGetSuppressedServiceMessagesDoubleEncodedList(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: decodeCCUResult(t, `{"result":"[\"LOW_BAT\",\"UNREACH\"]","error":null}`)}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	ids, err := b.GetSuppressedServiceMessages(context.Background(), "HmIP-RF", "00245A49949662:0")
 	if err != nil {
 		t.Fatalf("GetSuppressedServiceMessages: %v", err)
@@ -1579,7 +1579,7 @@ func TestCcuGetSuppressedServiceMessagesDoubleEncodedList(t *testing.T) {
 func TestCcuGetSuppressedServiceMessagesDoubleEncodedEmptyList(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: decodeCCUResult(t, `{"result":"[]","error":null}`)}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	ids, err := b.GetSuppressedServiceMessages(context.Background(), "HmIP-RF", "00245A49949662:0")
 	if err != nil {
 		t.Fatalf("GetSuppressedServiceMessages: %v", err)
@@ -1609,7 +1609,7 @@ func decodeCCUResult(t *testing.T, envelope string) any {
 
 func TestCcuHasProgramIDsNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.HasProgramIDs(context.Background(), "42")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -1619,7 +1619,7 @@ func TestCcuHasProgramIDsNoJSON(t *testing.T) {
 func TestCcuHasProgramIDsFound(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: map[string]any{"id": "42"}}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	found, err := b.HasProgramIDs(context.Background(), "42")
 	if err != nil {
 		t.Fatalf("HasProgramIDs: %v", err)
@@ -1641,7 +1641,7 @@ func TestCcuHasProgramIDsNotFound(t *testing.T) {
 	t.Parallel()
 	// RPC error → not found (nilerr is intentional per the production code)
 	j := &fakeCaller{err: errors.New("not found")}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	found, err := b.HasProgramIDs(context.Background(), "99")
 	if err != nil {
 		t.Fatalf("HasProgramIDs not-found should return nil err, got %v", err)
@@ -1654,7 +1654,7 @@ func TestCcuHasProgramIDsNotFound(t *testing.T) {
 func TestCcuHasProgramIDsNilReply(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	found, err := b.HasProgramIDs(context.Background(), "99")
 	if err != nil {
 		t.Fatalf("HasProgramIDs nil: %v", err)
@@ -1670,7 +1670,7 @@ func TestCcuHasProgramIDsNilReply(t *testing.T) {
 
 func TestCcuListBidcosInterfacesNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	if _, err := b.ListBidcosInterfaces(context.Background(), "BidCos-RF"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
 	}
@@ -1687,7 +1687,7 @@ func TestCcuListBidcosInterfacesDispatch(t *testing.T) {
 			"isDefault":   true,
 		},
 	}}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	out, err := b.ListBidcosInterfaces(context.Background(), "BidCos-RF")
 	if err != nil {
 		t.Fatalf("ListBidcosInterfaces: %v", err)
@@ -1711,7 +1711,7 @@ func TestCcuListBidcosInterfacesDispatch(t *testing.T) {
 func TestCcuListBidcosInterfacesError(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{err: errors.New("boom")}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	if _, err := b.ListBidcosInterfaces(context.Background(), "BidCos-RF"); err == nil {
 		t.Fatal("expected error to propagate")
 	}
@@ -1725,7 +1725,7 @@ func TestCcuTestDeviceNoRega(t *testing.T) {
 	t.Parallel()
 	// Without a ScriptRunner the operation must return ErrUnsupported —
 	// there is no JSON-RPC method for the com-test, only the ReGa scripts.
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	_, err := b.TestDevice(context.Background(), "AABBCCDD", 1, 1)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -1737,7 +1737,7 @@ func TestCcuTestDeviceStartFailureReturnsError(t *testing.T) {
 	runner := &fakeScriptRunner{
 		rawJSON: `{"success":false,"error":"device unreachable"}`,
 	}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(runner)
 
 	_, err := b.TestDevice(context.Background(), "AABBCCDD", 1, 1)
@@ -1754,7 +1754,7 @@ func TestCcuTestDeviceStartFailureDefaultMessage(t *testing.T) {
 	// No "error" field on a failed start: the backend substitutes a
 	// generic message rather than returning an empty error string.
 	runner := &fakeScriptRunner{rawJSON: `{"success":false}`}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(runner)
 
 	_, err := b.TestDevice(context.Background(), "AABBCCDD", 1, 1)
@@ -1778,7 +1778,7 @@ func TestCcuTestDeviceHappyPathPassesAfterPolling(t *testing.T) {
 		`{"passed":false}`,
 		`{"passed":true,"completed":"2026-07-22 10:00:05"}`,
 	}}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(runner)
 
 	// maxWaitSecs/pollIntervalSecs small so the two poll ticks (false, then
@@ -1815,7 +1815,7 @@ func TestCcuTestDeviceTimeoutWhenNeverPasses(t *testing.T) {
 		`{"success":true,"started":"2026-07-22 10:00:00"}`,
 		`{"passed":false}`,
 	}}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(runner)
 
 	start := time.Now()
@@ -1845,7 +1845,7 @@ func TestCcuTestDeviceDefaultsAppliedWhenZeroOrNegative(t *testing.T) {
 		`{"success":true,"started":"2026-07-22 10:00:00"}`,
 		`{"passed":false}`,
 	}}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(runner)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
@@ -1863,7 +1863,7 @@ func TestCcuTestDeviceDefaultsAppliedWhenZeroOrNegative(t *testing.T) {
 
 func TestCuxdBackendTestDeviceUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.TestDevice(context.Background(), "CUX0001", 1, 1)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -1872,7 +1872,7 @@ func TestCuxdBackendTestDeviceUnsupported(t *testing.T) {
 
 func TestHomegearBackendTestDeviceUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.TestDevice(context.Background(), "HG0001", 1, 1)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -1887,7 +1887,7 @@ func TestCcuPoweroffCCUNoScriptRunner(t *testing.T) {
 	t.Parallel()
 	// The poweroff_ccu script is the only wire path (no JSON-RPC
 	// equivalent), so without a ScriptRunner this must be ErrUnsupported.
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	_, err := b.PoweroffCCU(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -1897,7 +1897,7 @@ func TestCcuPoweroffCCUNoScriptRunner(t *testing.T) {
 func TestCcuPoweroffCCUDispatch(t *testing.T) {
 	t.Parallel()
 	sr := &fakeScriptRunner{rawJSON: `{"success":true,"message":"CCU poweroff triggered"}`}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(sr)
 	ok, err := b.PoweroffCCU(context.Background())
 	if err != nil {
@@ -1914,7 +1914,7 @@ func TestCcuPoweroffCCUDispatch(t *testing.T) {
 func TestCcuPoweroffCCUScriptError(t *testing.T) {
 	t.Parallel()
 	sr := &fakeScriptRunner{err: errors.New("rega down")}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(sr)
 	if _, err := b.PoweroffCCU(context.Background()); err == nil {
 		t.Fatal("expected error when the ReGa script fails")
@@ -1927,7 +1927,7 @@ func TestCcuPoweroffCCUScriptError(t *testing.T) {
 
 func TestCcuEnterSafeModeNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	if err := b.EnterSafeMode(context.Background()); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
 	}
@@ -1936,7 +1936,7 @@ func TestCcuEnterSafeModeNoJSON(t *testing.T) {
 func TestCcuEnterSafeModeDispatch(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: true}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	if err := b.EnterSafeMode(context.Background()); err != nil {
 		t.Fatalf("EnterSafeMode: %v", err)
 	}
@@ -1952,7 +1952,7 @@ func TestCcuEnterSafeModePropagatesError(t *testing.T) {
 	t.Parallel()
 	sentinel := errors.New("ccu rejected safe mode")
 	j := &fakeCaller{err: sentinel}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	if err := b.EnterSafeMode(context.Background()); !errors.Is(err, sentinel) {
 		t.Fatalf("want sentinel error, got %v", err)
 	}
@@ -1960,7 +1960,7 @@ func TestCcuEnterSafeModePropagatesError(t *testing.T) {
 
 func TestCcuEnterRecoveryModeNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	if err := b.EnterRecoveryMode(context.Background()); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
 	}
@@ -1969,7 +1969,7 @@ func TestCcuEnterRecoveryModeNoJSON(t *testing.T) {
 func TestCcuEnterRecoveryModeDispatch(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: true}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	if err := b.EnterRecoveryMode(context.Background()); err != nil {
 		t.Fatalf("EnterRecoveryMode: %v", err)
 	}
@@ -1986,7 +1986,7 @@ func TestCcuEnterRecoveryModePropagatesError(t *testing.T) {
 	t.Parallel()
 	sentinel := errors.New("unknown method RecoveryMode.enter")
 	j := &fakeCaller{err: sentinel}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	if err := b.EnterRecoveryMode(context.Background()); !errors.Is(err, sentinel) {
 		t.Fatalf("want sentinel error, got %v", err)
 	}
@@ -1998,7 +1998,7 @@ func TestCcuEnterRecoveryModePropagatesError(t *testing.T) {
 func TestCcuEnterSafeModeAndRecoveryModeAreIndependentCalls(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: true}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	if err := b.EnterSafeMode(context.Background()); err != nil {
 		t.Fatalf("EnterSafeMode: %v", err)
 	}

@@ -51,6 +51,7 @@ func TestEventClearsCommandTrackerOnCoercedEcho(t *testing.T) {
 	// Build a minimal InterfaceClient and register it via ClientCoordinator
 	// so the CallbackHandlers.Event path can resolve the tracker.
 	ic, err := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: "ccu-01",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller: client.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) {
@@ -119,6 +120,7 @@ func TestEventKeepsCommandTrackerOnCoerceFailure(t *testing.T) {
 
 	c := reg.List()[0]
 	ic, err := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: "ccu-01",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller: client.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) {

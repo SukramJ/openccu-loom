@@ -485,7 +485,6 @@ func (g *ccuGeneration) wireInterface(
 		return nil, err
 	}
 	wireID := WireInterfaceID(cc.Name, iface)
-	initID := InitInterfaceID(unit.InstanceName(), cc.Name, iface)
 	transports := hub.Transports()
 	kind := transports.BackendKind(iface)
 
@@ -522,7 +521,6 @@ func (g *ccuGeneration) wireInterface(
 	ic, err := client.New(client.Config{
 		CentralName:         cc.Name,
 		Interface:           iface,
-		InitInterfaceID:     initID,
 		Caller:              client.CallerFunc(call),
 		OrderedCaller:       client.OrderedCallerFunc(callOrdered),
 		Supervision:         connectionStats{conn: g.conn, iface: string(iface)},

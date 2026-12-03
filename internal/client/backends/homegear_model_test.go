@@ -32,7 +32,7 @@ func TestHomegearModelDetection(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			b := NewHomegearBackend(nil, nil)
+			b := NewHomegearBackend(nil)
 			b.SetVersion(tc.version)
 			if got := b.Model(); got != tc.want {
 				t.Errorf("Model() with version %q = %q, want %q", tc.version, got, tc.want)
@@ -60,7 +60,7 @@ func TestHomegearModelDetection(t *testing.T) {
 // Go counterparts (methods on *HomegearBackend; `Operations` interface
 // and Homegear-specific methods combined):
 //
-//	Ping, Init, Deinit, DeleteSystemVariable, GetAllSystemVariables,
+//	DeleteSystemVariable, GetAllSystemVariables,
 //	GetAllSystemVariablesRaw, GetDeviceDescription, GetDeviceDetails,
 //	GetDeviceName, GetMetadata, SetMetadata, DeleteMetadata,
 //	GetParamset, GetParamsetDescription, GetSystemVariable, GetValue,
@@ -71,7 +71,6 @@ func TestHomegearOperationsSurfaceParity(t *testing.T) {
 
 	// Required Go method names.
 	required := []string{
-		"Ping", "Init", "Deinit",
 		"DeleteSystemVariable",
 		"GetAllSystemVariables", "GetAllSystemVariablesRaw",
 		"GetDeviceDescription", "GetDeviceDetails", "GetDeviceName",
@@ -83,7 +82,7 @@ func TestHomegearOperationsSurfaceParity(t *testing.T) {
 		"SetSystemVariable", "SetValue",
 		"Model", "Version", "SetVersion",
 	}
-	_ = NewHomegearBackend(nil, nil)
+	_ = NewHomegearBackend(nil)
 	rt := reflect.TypeFor[*HomegearBackend]()
 	missing := []string{}
 	for _, m := range required {
@@ -103,7 +102,7 @@ func TestHomegearOperationsSurfaceParity(t *testing.T) {
 func TestHomegearUnsupportedSurface(t *testing.T) {
 	t.Parallel()
 
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	ctx := t.Context()
 
 	// Each method must return ErrUnsupported (sentinel) — caller

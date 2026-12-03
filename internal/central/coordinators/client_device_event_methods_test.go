@@ -246,40 +246,6 @@ func TestHandleRawEventNormalizedNoSuffixPassthrough(t *testing.T) {
 	}
 }
 
-// ---- L-A5-30: PONG routing ----
-
-func TestHandleRawEventNormalizedPONGRoutesToTracker(t *testing.T) {
-	bus := events.NewBus()
-	cache := NewCacheCoordinator()
-	ec := NewEventCoordinator(bus, cache, nil)
-
-	pongCalled := make(chan string, 1)
-	ec.SetPingPongTracker(func(ifaceID, _ string) { pongCalled <- ifaceID })
-
-	dpCalled := make(chan struct{}, 1)
-	ec.AddDataPointSubscription(func(_ hmevent.DataPointValueChangedEvent) {
-		dpCalled <- struct{}{}
-	})
-
-	// A tracking PONG carries the echoed caller_id "<interfaceID>#<token>".
-	ec.HandleRawEventNormalized(context.Background(), "iface1", "ADDR001:0", "PONG",
-		hmtypes.StringValue("iface1#7"))
-
-	select {
-	case id := <-pongCalled:
-		if id != "iface1" {
-			t.Fatalf("ping-pong tracker received %q, want iface1", id)
-		}
-	case <-time.After(200 * time.Millisecond):
-		t.Fatal("ping-pong tracker not called")
-	}
-	// DataPoint subscriber must NOT fire for PONG.
-	time.Sleep(30 * time.Millisecond)
-	if len(dpCalled) != 0 {
-		t.Fatal("DataPoint subscriber must not fire for PONG")
-	}
-}
-
 // ---- EmitDeviceRemovedEvent ----
 
 func TestEmitDeviceRemovedEvent(t *testing.T) {

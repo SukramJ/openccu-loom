@@ -314,6 +314,7 @@ func TestIngestReportsStaleHmIPParamsetDescriptors(t *testing.T) {
 	xc := &xmlrpcCaller{client: raw}
 	kind := backends.KindFor(hmenum.InterfaceHmIPRF)
 	ic, err := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: cc.Name,
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller: client.CallerFunc(func(ctx context.Context, method string, params []any) (any, error) {

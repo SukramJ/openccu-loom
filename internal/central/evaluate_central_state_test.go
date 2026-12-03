@@ -25,6 +25,7 @@ func newNopCaller() client.CallerFunc {
 func registerConnectedClient(t *testing.T, c *Unit, ifaceID string, iface hmenum.Interface) *coordinators.ClientEntry {
 	t.Helper()
 	ic, err := client.New(client.Config{
+		Supervision:  testSupervision{},
 		CentralName:  c.cfg.Name,
 		Interface:    iface,
 		Caller:       newNopCaller(),
@@ -50,6 +51,7 @@ func registerConnectedClient(t *testing.T, c *Unit, ifaceID string, iface hmenum
 func registerDisconnectedClient(t *testing.T, c *Unit, ifaceID string, iface hmenum.Interface) *coordinators.ClientEntry {
 	t.Helper()
 	ic, err := client.New(client.Config{
+		Supervision:  testSupervision{},
 		CentralName:  c.cfg.Name,
 		Interface:    iface,
 		Caller:       newNopCaller(),

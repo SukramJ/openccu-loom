@@ -17,22 +17,18 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	rpcrel "sukramj.dev/go-hmrpc/reliability"
 
-	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/client/rega"
 	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/internal/payload"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
-	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
 
 // Caller is the minimal contract we need from a concrete transport
@@ -78,19 +74,6 @@ type Config struct {
 	// Interface is the logical interface (HmIP-RF, CUxD, …).
 	Interface hmenum.Interface
 
-	// InitInterfaceID is the wire-boundary identifier advertised to the CCU at
-	// init() — the `<instance>-<central>-<interface>` triple. It is the base of
-	// the ping caller_id (`<InitInterfaceID>#<token>`) so the CCU's PONG echo can
-	// be attributed to THIS daemon: the CCU broadcasts every PONG to all
-	// registered clients, so two daemons against one CCU receive each other's
-	// PONGs. Keying the caller_id on the full triple (not the bare interface
-	// name) lets each daemon reject the other's PONGs instead of filing them as
-	// unmatched "unknown" mismatches that decay interface health. Mirrors the
-	// reference `caller_id = f"{interface_id}#{token}"`
-	// (client/interface_client.py:266). Empty falls back to the bare interface
-	// name (tests / single-daemon tooling).
-	InitInterfaceID string
-
 	// Enabled, when set to false explicitly, marks the interface as
 	// administratively disabled. The client refuses to forward calls and
 	// [InterfaceClient.Enabled] returns false. The zero value (false) would
@@ -108,41 +91,14 @@ type Config struct {
 	// transports/tests that do not need it; CallOrdered then errors.
 	OrderedCaller OrderedCaller
 
-	// Reliability is the go-hmrpc reliability stack Caller runs through:
-	// circuit breaker, retry, one throttle per class of call, coalescing of
-	// identical reads. The calls reach it through Caller; the client keeps
-	// the handle to read and reset the breaker and to report its counters.
-	// Nil leaves Caller unguarded, which only tests construct.
-	Reliability *rpcrel.Caller
-
-	// Supervision, when set, is the connection that supervises the
-	// interface; see [Supervision]. Reliability and ProbeCaller are then
-	// unused: the connection's own reliability layer sits under Caller.
+	// Supervision is the connection that supervises the interface; see
+	// [Supervision]. Required: the connection registers the interface,
+	// keeps it alive and recovers it, and its reliability layer sits under
+	// Caller.
 	Supervision Supervision
 
-	// ProbeCaller is the unguarded transport the connectivity probe sends
-	// its ping through, inside the breaker's admission but without a
-	// retry: the probe asks whether the link answers now, and a retried
-	// probe answers a different question. Nil falls back to Caller.
-	ProbeCaller Caller
-
-	// PingPong — the constructor default applies when left nil.
-	PingPong     *reliability.PingPongTracker
 	Capabilities backends.Capabilities
 	Logger       *slog.Logger
-
-	// WaitCCUReady blocks until the CCU has finished booting, reporting
-	// whether readiness was observed. Supplied by the wiring layer (which
-	// owns the readiness probe); nil disables the gate.
-	//
-	// The reconnect path needs it because a rebooting CCU serves XML-RPC
-	// before it is fully up: the `deinit` half of the re-registration then
-	// fails against a CCU that has not yet restored its callback registry,
-	// while the `init` that follows succeeds. The CCU keeps the previous
-	// registration and appends the new one under a suffixed interface id, so
-	// it pushes every event twice — once per registration — and anything
-	// downstream reacting to those events fires twice as well.
-	WaitCCUReady func(context.Context) bool
 
 	// Version is the software version string returned by the backend during
 	// detection (e.g. from the XML-RPC getVersion call). The coordinator
@@ -171,10 +127,9 @@ type Config struct {
 	// the reliability stack has finished: once per logical call however many
 	// attempts the retrier needed, never for a failed call, and never for a
 	// read that joined an identical read in flight — that call never reached
-	// the CCU. The last needs the transport under [Config.Reliability]
-	// wrapped in [MarkWire]; a client without a stack reports every
-	// successful call. [InterfaceClient.CallOrdered] does not
-	// report to it. The hook is a plain function, not an interface, to keep
+	// the CCU. The last needs the connection's transports observed by
+	// [WireMarkObserver]. [InterfaceClient.CallOrdered] does not report to
+	// it. The hook is a plain function, not an interface, to keep
 	// the client package free of a dependency on the coordinators or store
 	// packages.
 	//
@@ -265,8 +220,7 @@ type InterfaceClient struct {
 	sm *ClientStateMachine
 
 	// callbackMu protects the last-callback timestamp the central's
-	// callback handler stamps on every inbound event. The freshness
-	// of this timestamp drives [IsCallbackAlive].
+	// callback handler stamps on every inbound event.
 	callbackMu     sync.Mutex
 	lastCallbackAt time.Time
 
@@ -298,37 +252,14 @@ type InterfaceClient struct {
 	// what availability state to push to the device registry. Protected by mu.
 	forcedAvailability ForcedAvailability
 
-	// pingSeq is a monotonically-increasing counter used to generate unique
-	// per-ping tokens. Incremented atomically on every outbound ping so the
-	// CCU's echoed caller_id can be matched back to the correct pending entry.
-	pingSeq atomic.Uint64
-
 	// reconnectAttempts is incremented by the caller each time a reconnect
 	// attempt fails and reset to zero on success. exposed via
 	// ReconnectAttempts() / SetReconnectAttempts().
 	reconnectAttempts int
-
-	// connectivityErrors counts consecutive failed connectivity probes fed
-	// in by [RecordConnectivityProbe]. Reset to zero by any successful probe
-	// and by every transition into CONNECTED.
-	connectivityErrors atomic.Int64
-
-	// pongMu guards the missed-PONG bookkeeping behind
-	// [missedPongThreshold]. unansweredPing is the token of the newest
-	// tracked keepalive ping whose PONG has not arrived ("" when it has, or
-	// when none went out) and unansweredAt the moment it went out;
-	// missedPongs counts consecutive pings that were superseded by the next
-	// one while still unanswered, and missedSince is when the first of them
-	// went out.
-	pongMu         sync.Mutex
-	unansweredPing string
-	unansweredAt   time.Time
-	missedPongs    int
-	missedSince    time.Time
 }
 
-// New constructs a client, filling in defaults for any nil reliability
-// primitive.
+// New constructs a client. Config.Supervision is required: every
+// interface runs on the connection that supervises it.
 func New(cfg Config) (*InterfaceClient, error) {
 	if cfg.CentralName == "" {
 		return nil, errors.New("client: Config.CentralName is required")
@@ -339,11 +270,11 @@ func New(cfg Config) (*InterfaceClient, error) {
 	if cfg.Caller == nil {
 		return nil, errors.New("client: Config.Caller is required")
 	}
+	if cfg.Supervision == nil {
+		return nil, errors.New("client: Config.Supervision is required")
+	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
-	}
-	if cfg.PingPong == nil {
-		cfg.PingPong = reliability.NewPingPongTracker(reliability.PingPongConfig{})
 	}
 	if (cfg.Capabilities == backends.Capabilities{}) {
 		cfg.Capabilities = backends.CapabilityFor(backends.KindFor(cfg.Interface))
@@ -358,14 +289,8 @@ func New(cfg Config) (*InterfaceClient, error) {
 		sm:      NewClientStateMachine(),
 	}
 	// The machine is the single source of state truth; its listener
-	// wakes every WaitForState waiter on each successful transition and
-	// clears the connectivity-failure streak whenever the link is (re-)
-	// established, so a streak accumulated during an outage cannot make the
-	// first probe after the comeback look like a fresh outage.
-	c.sm.AddOnStateChange(func(_, to hmenum.ClientState) {
-		if to == hmenum.ClientStateConnected {
-			c.connectivityErrors.Store(0)
-		}
+	// wakes every WaitForState waiter on each successful transition.
+	c.sm.AddOnStateChange(func(_, _ hmenum.ClientState) {
 		c.wakeStateWaiters()
 	})
 	return c, nil
@@ -428,7 +353,7 @@ func (c *InterfaceClient) Call(
 	switch {
 	case err != nil:
 		c.noteFailure()
-	case reached.Load() || (c.cfg.Reliability == nil && c.cfg.Supervision == nil):
+	case reached.Load():
 		// Once per logical call that reached the CCU, however many attempts
 		// the retrier needed. A read that joined one in flight succeeded
 		// too, but reported nothing of its own to the CCU.
@@ -508,123 +433,25 @@ func (c *InterfaceClient) CallOrdered(
 	return result, err
 }
 
-// RecordPing notes the outbound ping identifier.
-func (c *InterfaceClient) RecordPing(id string) { c.cfg.PingPong.RecordPing(id) }
-
-// RecordPong returns whether id matched an outstanding ping and the
-// round-trip time for matched pairs (zero for unmatched).
-//
-// A matched PONG — also the late one of an older ping — proves the CCU still
-// delivers to our callback registration, so it clears the missed-PONG count
-// [IsCallbackAlive] judges by.
-func (c *InterfaceClient) RecordPong(id string) (matched bool, rtt time.Duration) {
-	matched, rtt = c.cfg.PingPong.RecordPong(id)
-	if matched {
-		c.pongMu.Lock()
-		c.missedPongs = 0
-		c.missedSince = time.Time{}
-		if id == c.unansweredPing {
-			c.unansweredPing = ""
-		}
-		c.pongMu.Unlock()
-	}
-	return matched, rtt
-}
-
-// notePingOnWire records that a tracked keepalive ping is about to reach the
-// CCU. The previous tracked ping, still unanswered when this one goes out,
-// had a full keepalive interval for its PONG and counts as missed.
-func (c *InterfaceClient) notePingOnWire(token string) {
-	now := time.Now()
-	c.pongMu.Lock()
-	if c.unansweredPing != "" {
-		if c.missedPongs == 0 {
-			c.missedSince = c.unansweredAt
-		}
-		c.missedPongs++
-	}
-	c.unansweredPing = token
-	c.unansweredAt = now
-	c.pongMu.Unlock()
-}
-
-// resetMissedPongs forgets every PONG the client was still waiting for.
-func (c *InterfaceClient) resetMissedPongs() {
-	c.pongMu.Lock()
-	c.missedPongs = 0
-	c.missedSince = time.Time{}
-	c.unansweredPing = ""
-	c.unansweredAt = time.Time{}
-	c.pongMu.Unlock()
-}
-
-// missedPongStreak returns the number of consecutive keepalive pings whose
-// PONG never arrived and when the first of them went out.
-func (c *InterfaceClient) missedPongStreak() (int, time.Time) {
-	c.pongMu.Lock()
-	defer c.pongMu.Unlock()
-	return c.missedPongs, c.missedSince
-}
-
-// SweepPingPong drains expired pending / unknown entries.
-func (c *InterfaceClient) SweepPingPong() []reliability.Mismatch {
-	return c.cfg.PingPong.Sweep()
-}
-
-// PingPong exposes the underlying tracker so callers can install
-// hooks (e.g. [reliability.PingPongTracker.SetPublishHook]) after
-// construction. The returned pointer is stable for the lifetime of
-// the client.
-func (c *InterfaceClient) PingPong() *reliability.PingPongTracker {
-	return c.cfg.PingPong
-}
-
 // CircuitState reports the state of the circuit breaker guarding this
-// client's calls; a client without a reliability stack reports closed.
+// client's calls; a connection without a reliability layer reports closed.
 func (c *InterfaceClient) CircuitState() hmenum.CircuitState {
-	if c.cfg.Supervision != nil {
-		st, ok := c.cfg.Supervision.CallStats()
-		if !ok {
-			return hmenum.CircuitStateClosed
-		}
-		return CircuitStateOf(st.Breaker.State)
-	}
-	if c.cfg.Reliability == nil {
+	st, ok := c.cfg.Supervision.CallStats()
+	if !ok {
 		return hmenum.CircuitStateClosed
 	}
-	return CircuitStateOf(c.cfg.Reliability.Breaker().State())
+	return CircuitStateOf(st.Breaker.State)
 }
 
-// CallStats returns the counters of the reliability stack, and false when
-// the client has none.
+// CallStats returns the counters of the reliability layer the
+// interface's calls run through, and false when there are none.
 func (c *InterfaceClient) CallStats() (rpcrel.Stats, bool) {
-	if c.cfg.Supervision != nil {
-		return c.cfg.Supervision.CallStats()
-	}
-	if c.cfg.Reliability == nil {
-		return rpcrel.Stats{}, false
-	}
-	return c.cfg.Reliability.Stats(), true
+	return c.cfg.Supervision.CallStats()
 }
 
-// SetPublishHook installs the threshold-crossing callback on the
-// underlying PingPongTracker. Mirrors
-// [reliability.PingPongTracker.SetPublishHook] — delegates to keep
-// callers from importing the reliability package just for wiring.
-func (c *InterfaceClient) SetPublishHook(fn func(kind hmenum.PingPongMismatchType, count int)) {
-	c.cfg.PingPong.SetPublishHook(fn)
-}
-
-// SetConnectionIssueGate installs the connection-issue predicate on
-// the underlying PingPongTracker. Mirrors
-// [reliability.PingPongTracker.SetConnectionIssueGate].
-func (c *InterfaceClient) SetConnectionIssueGate(fn func() bool) {
-	c.cfg.PingPong.SetConnectionIssueGate(fn)
-}
-
-// Close marks the client permanently stopped and closes its reliability
-// stack, which releases every call still waiting in a throttle or on a
-// coalesced read. Subsequent Call invocations return an error.
+// Close marks the client permanently stopped. Subsequent Call invocations
+// return an error; the supervising connection owns the reliability layer
+// and releases its waiting calls when it closes.
 func (c *InterfaceClient) Close() {
 	c.mu.Lock()
 	c.closed = true
@@ -635,12 +462,6 @@ func (c *InterfaceClient) Close() {
 	// the same-state no-op keeps a second Close silent.
 	_ = c.sm.TransitionTo(hmenum.ClientStateStopping, "close", true, hmenum.FailureReasonNone)
 	_ = c.sm.TransitionTo(hmenum.ClientStateStopped, "close", true, hmenum.FailureReasonNone)
-	// Release everyone waiting in the stack. Their transport is gone, so
-	// waiting for a result that can no longer arrive only holds the caller
-	// — the shutdown error tells them the call was not carried out.
-	if c.cfg.Reliability != nil {
-		c.cfg.Reliability.Close()
-	}
 }
 
 // ClientState returns the current client state.
@@ -691,60 +512,9 @@ func (c *InterfaceClient) Interface() hmenum.Interface { return c.cfg.Interface 
 // CentralName returns the owning central's name.
 func (c *InterfaceClient) CentralName() string { return c.cfg.CentralName }
 
-// WireBoundaryID returns the wire-boundary identifier used as the ping
-// caller_id base — the `<instance>-<central>-<interface>` triple advertised to
-// the CCU at init(). It is the single source of truth for PONG attribution: the
-// outbound ping embeds it (`<WireBoundaryID>#<token>`) and the PONG-ingest hook
-// matches the echoed prefix against it, so a co-located daemon's PONGs (which
-// carry a different triple) are rejected instead of inflating the unknown count.
-// Falls back to the bare interface name when [Config.InitInterfaceID] is unset.
-func (c *InterfaceClient) WireBoundaryID() string {
-	if c.cfg.InitInterfaceID != "" {
-		return c.cfg.InitInterfaceID
-	}
-	return string(c.cfg.Interface)
-}
-
-// pingCallerIDSeparator separates a ping caller_id's wire-boundary prefix
-// from its correlation token. The CCU echoes the caller_id verbatim in the
-// PONG, so [FormatPingCallerID] and [ParsePingCallerID] are one grammar's two
-// halves and must not be spelled separately.
-const pingCallerIDSeparator = "#"
-
-// FormatPingCallerID renders the caller_id a correlated ping carries: the
-// client's wire-boundary id, the separator, and the sequence token.
-func FormatPingCallerID(boundaryID, token string) string {
-	return boundaryID + pingCallerIDSeparator + token
-}
-
-// ParsePingCallerID splits an echoed caller_id back into its wire-boundary
-// prefix and its correlation token. ok is false for a bare liveness probe
-// that carries no token — those are not correlated.
-func ParsePingCallerID(callerID string) (prefix, token string, ok bool) {
-	return strings.Cut(callerID, pingCallerIDSeparator)
-}
-
-// callbackFreshness is the window during which a recent inbound callback
-// counts as "alive". 15s scheduler tick × 12 = 180s of headroom. It is the
-// fallback bound: on a backend with ping/pong the missed-PONG count
-// ([missedPongThreshold]) notices a CCU that stopped delivering callbacks
-// much sooner, because the keepalive PONG is owed on every tick while device
-// events may legitimately pause for minutes.
-const callbackFreshness = 180 * time.Second
-
-// missedPongThreshold is how many consecutive keepalive pings may go
-// unanswered by their PONG before the interface counts as dead. A CCU that
-// silently dropped our callback registration still answers ping on the RPC
-// channel, so only the missing PONG shows it. At the 15s connection-probe
-// cadence the third miss is counted three ticks after the first unanswered
-// ping, so a dropped registration is noticed in about a minute instead of
-// the 180s freshness window, and two late or lost PONGs in a row are still
-// tolerated.
-const missedPongThreshold = 3
-
 // NotifyCallback stamps the last-callback timestamp. Called from the
-// central's callback handler on every inbound event so
-// [IsCallbackAlive] can report freshness without polling.
+// central's callback handler on every inbound event; the timestamp is
+// reported as the state payload's last-callback time.
 func (c *InterfaceClient) NotifyCallback() {
 	c.callbackMu.Lock()
 	c.lastCallbackAt = time.Now()
@@ -760,57 +530,13 @@ func (c *InterfaceClient) LastCallbackAt() time.Time {
 }
 
 // IsCallbackAlive reports whether the CCU still delivers callbacks to this
-// interface: its keepalive PONGs arrive, and an inbound event was received
-// within [callbackFreshness].
-//
-// Order of checks (gating before the freshness window matters — without
-// these guards a freshly initialised client or a reconnect in progress
-// would otherwise produce false negatives):
-//   - Backend without ping/pong (Homegear): always true. Every backend that
-//     does declare ping/pong — CUxD over BIN-RPC included — is judged by the
-//     freshness window below, because its keepalive PONG is what refreshes
-//     the timestamp.
-//   - Client state FAILED or RECONNECTING: false (no reliable signal).
-//   - [missedPongThreshold] consecutive keepalive PONGs missing and no
-//     callback of any kind since the first of those pings went out: false.
-//     The CCU answers ping but no longer calls us back — a dropped
-//     registration. Missing PONGs alone do not decide it: rfd and hs485d
-//     queue the PONG behind the client's event backlog and drop the oldest
-//     entry of a full queue (OpenCCU-Base
-//     src/libhsscomm/HSSXmlRpcEventDispatcher.cpp:39-70,
-//     src/libelvutils/Actor.cpp:98-102), so a busy CCU can delay or lose a
-//     PONG while its events still arrive.
-//   - No callback observed yet (zero timestamp): true (the silence window
-//     starts only after the first event has been seen, otherwise every
-//     scheduler tick during init would trip ConnectionLost).
-//   - Otherwise: last callback within [callbackFreshness].
+// interface. The supervising connection judges PONG and callback freshness
+// itself and reports a silent interface as lost, which the client state
+// then carries: FAILED and RECONNECTING answer false, every other state
+// true.
 func (c *InterfaceClient) IsCallbackAlive() bool {
-	if c.cfg.Supervision != nil {
-		// The connection judges PONG and freshness itself and reports a
-		// silent interface as lost, which the state then carries.
-		s := c.ClientState()
-		return s != hmenum.ClientStateFailed && s != hmenum.ClientStateReconnecting
-	}
-	if !c.cfg.Capabilities.PingPong {
-		return true
-	}
-	switch c.ClientState() {
-	case hmenum.ClientStateFailed, hmenum.ClientStateReconnecting:
-		return false
-	default:
-		// All other states: proceed to check the callback timestamp below.
-	}
-	missed, missedSince := c.missedPongStreak()
-	c.callbackMu.Lock()
-	last := c.lastCallbackAt
-	c.callbackMu.Unlock()
-	if missed >= missedPongThreshold && !last.After(missedSince) {
-		return false
-	}
-	if last.IsZero() {
-		return true
-	}
-	return time.Since(last) < callbackFreshness
+	s := c.ClientState()
+	return s != hmenum.ClientStateFailed && s != hmenum.ClientStateReconnecting
 }
 
 // SetClearJSONRPCSessionHook wires the function the central calls when
@@ -889,217 +615,6 @@ func (c *InterfaceClient) IsStopped() bool {
 func (c *InterfaceClient) CanReconnect() bool {
 	s := c.sm.State()
 	return s == hmenum.ClientStateDisconnected || s == hmenum.ClientStateFailed
-}
-
-// ResetCircuitBreakers forces the circuit breaker(s) attached to this client
-// back to CLOSED state. Used by admin operators after a manual CCU recovery
-// so the client can resume without waiting for the lazy OPEN→HALF_OPEN→CLOSED
-// cycle.
-func (c *InterfaceClient) ResetCircuitBreakers() {
-	if c.cfg.Reliability != nil {
-		c.cfg.Reliability.Breaker().Reset()
-	}
-}
-
-// ReinitProxy is a convenience shortcut that deinits and then re-inits the
-// backend callback registration in one call. The caller provides the same
-// interfaceID and callbackURL it would pass to a manual deinit + init
-// sequence.
-//
-// ReinitProxy is intentionally thin — it does not change the client state
-// machine; the caller (usually the connection coordinator) drives the state
-// transitions around it.
-func (c *InterfaceClient) ReinitProxy(ctx context.Context, b backends.Operations, interfaceID, callbackURL string) error {
-	if b == nil {
-		return errors.New("client.ReinitProxy: backend is nil")
-	}
-	if err := b.Deinit(ctx, callbackURL); err != nil {
-		// Log but do not abort — a deinit failure should not prevent
-		// the subsequent init from running (the CCU may already have
-		// timed out the old registration).
-		c.cfg.Logger.Warn(
-			"ReinitProxy: deinit failed",
-			slog.String("central", c.cfg.CentralName),
-			slog.String("interface", string(c.cfg.Interface)),
-			slog.Any("err", err),
-		)
-	}
-	if err := b.Init(ctx, interfaceID, callbackURL); err != nil {
-		return err
-	}
-	// Re-probe capabilities after reconnect. The CCU firmware version may have
-	// changed while the connection was down, so the cached capability profile
-	// can be stale. Failures are soft: the backend retains its previous probed
-	// values (or the conservative static defaults if it was never probed).
-	if initErr := backends.MaybeInitialize(ctx, b); initErr != nil {
-		c.cfg.Logger.Warn(
-			"ReinitProxy: capability re-probe failed; previous capabilities retained",
-			slog.String("central", c.cfg.CentralName),
-			slog.String("interface", interfaceID),
-			slog.Any("err", initErr),
-		)
-	}
-	c.cfg.Logger.Info(
-		"wire.reinit.ok",
-		slog.String("central", c.cfg.CentralName),
-		slog.String("interface", interfaceID),
-		slog.String("callback", callbackURL),
-	)
-	return nil
-}
-
-// CheckConnectionAvailability performs a lightweight availability probe by
-// calling Ping on the backend when ping_pong capability is present, then
-// optionally recording the outbound ping token in the
-// [reliability.PingPongTracker]. Returns true when the backend answers.
-//
-// When handlePingPong is true and the backend declares ping_pong capability,
-// a unique token is generated and embedded in the caller_id sent to the CCU
-// as "<interfaceID>#<token>". The token is recorded in the tracker once the
-// circuit breaker admits the probe and immediately BEFORE the RPC call — the
-// CCU may echo the PONG back before Call() returns, so the tracker must have
-// the entry in place first, while a probe the breaker sheds must leave no
-// pending entry behind at all. The CCU echoes the full
-// caller_id string in the PONG event; the event coordinator extracts the
-// token suffix and calls RecordPong to close the round-trip.
-//
-// The method is intentionally thin — the verdict it returns has to be fed
-// back through [InterfaceClient.RecordConnectivityProbe] for the client's own
-// lifecycle state to follow the wire.
-func (c *InterfaceClient) CheckConnectionAvailability(ctx context.Context, handlePingPong bool) bool {
-	if c.cfg.Supervision != nil {
-		// The connection pings the interface itself; a second ping from
-		// here would only add a PONG nobody waits for.
-		return c.IsConnected()
-	}
-	// Build the caller_id. When ping_pong correlation is requested and the
-	// backend supports it, embed a unique token so the CCU's PONG echo can
-	// be matched back to this probe. The base is the wire-boundary triple (not
-	// the bare interface name) so a co-located daemon against the same CCU sends
-	// a distinguishable caller_id and its broadcast PONGs are not mistaken for
-	// ours. See [InterfaceClient.WireBoundaryID].
-	callerID := c.WireBoundaryID()
-	token := ""
-	if handlePingPong && c.cfg.Capabilities.PingPong {
-		seq := c.pingSeq.Add(1)
-		token = strconv.FormatUint(seq, 10)
-		callerID = FormatPingCallerID(c.WireBoundaryID(), token)
-	}
-	// The probe goes through the circuit breaker's admission, not around
-	// it, so it drives the breaker: while the breaker is OPEN the probe is
-	// rejected (CCU unreachable → false); once the open timeout has passed
-	// the breaker lets it through as HALF_OPEN probe, and successful probes
-	// close it again. It is sent on the unguarded transport, so the
-	// retrier does not repeat it and the control-method bypass that lets
-	// "ping" past an open breaker elsewhere does not apply here.
-	// A backend that declares no ping/pong (Homegear — see
-	// [backends.CapabilityFor]) has no ping RPC at all; probing it with one
-	// yields a fault, not a connectivity verdict. Use the same call its
-	// keepalive uses: clientServerInitialized(interface_id), mirroring
-	// [backends.HomegearBackend.Ping].
-	probeMethod := "ping"
-	if !c.cfg.Capabilities.PingPong {
-		probeMethod = "clientServerInitialized"
-	}
-	probe := c.cfg.ProbeCaller
-	if probe == nil {
-		probe = c.cfg.Caller
-	}
-	admit := func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
-	if c.cfg.Reliability != nil {
-		breaker := c.cfg.Reliability.Breaker()
-		admit = func(ctx context.Context, fn func(context.Context) error) error {
-			return breaker.Do(ctx, rpcrel.PriorityLow, fn)
-		}
-	}
-	var callErr error
-	err := admit(ctx, func(ctx context.Context) error {
-		// Record the pending ping inside the breaker's admission, and
-		// immediately before the call: the CCU may deliver the PONG event
-		// before Call returns on fast transports, so the tracker needs the
-		// entry first — but a probe the breaker sheds never reaches the wire,
-		// and a token recorded for it can only expire into a pending-TTL
-		// mismatch that degrades interface health for a ping nobody sent.
-		// A ping the connection-issue gate leaves untracked can never be
-		// matched, so it owes no PONG to the missed-PONG count either.
-		if token != "" {
-			tracked := !c.cfg.PingPong.HasConnectionIssue()
-			c.RecordPing(token)
-			if tracked {
-				c.notePingOnWire(token)
-			}
-		}
-		_, callErr = probe.Call(ctx, probeMethod, []any{callerID})
-		return callErr
-	})
-	return err == nil && callErr == nil
-}
-
-// connectivityErrorThreshold is how many consecutive failed connectivity
-// probes are tolerated before the client leaves CONNECTED. One tolerated
-// failure absorbs a single dropped ping — a busy CCU, a lost UDP frame, a
-// probe the circuit breaker happened to shed — without flapping every
-// north-bound availability surface; the second consecutive failure is an
-// outage.
-const connectivityErrorThreshold = 1
-
-// RecordConnectivityProbe folds the verdict of one periodic connectivity
-// probe into the client's own lifecycle state.
-//
-// A CCU that stops answering produces nothing on the wire, so no inbound
-// event, no transport error and no callback can move the state machine: a
-// client that reached CONNECTED stays CONNECTED for as long as the daemon
-// runs. Everything downstream reads that state as ground truth — the REST
-// interface list, the forced-availability propagation onto every device of
-// the interface (and through it the retained MQTT availability topics, the
-// WebSocket device-lifecycle plane and the Matter Reachable attribute) — so
-// without this feedback a powered-off CCU leaves every one of those surfaces
-// reporting every device online indefinitely.
-//
-// The reconnect path is not that feedback: it can only run once the CCU is
-// answering again, which is precisely when the devices are about to come
-// back.
-//
-// alive is the return of [InterfaceClient.CheckConnectionAvailability]. A
-// success clears the streak; the transition fires once, on the probe that
-// crosses [connectivityErrorThreshold], and only out of CONNECTED — every
-// other state either already reports the outage or belongs to the
-// initial-connect path.
-func (c *InterfaceClient) RecordConnectivityProbe(alive bool) {
-	if c.cfg.Supervision != nil {
-		// The connection's own verdict moves the state.
-		return
-	}
-	if alive {
-		c.connectivityErrors.Store(0)
-		return
-	}
-	if c.connectivityErrors.Add(1) <= connectivityErrorThreshold {
-		return
-	}
-	if c.ClientState() != hmenum.ClientStateConnected {
-		return
-	}
-	if err := c.TransitionTo(
-		hmenum.ClientStateDisconnected,
-		"connectivity probe failed",
-		false,
-		hmenum.FailureReasonNetwork,
-	); err != nil {
-		c.cfg.Logger.Debug(
-			"RecordConnectivityProbe: TransitionTo DISCONNECTED refused",
-			slog.String("central", c.cfg.CentralName),
-			slog.String("interface", string(c.cfg.Interface)),
-			slog.Any("err", err),
-		)
-		return
-	}
-	c.cfg.Logger.Warn(
-		"wire.connectivity.lost",
-		slog.String("central", c.cfg.CentralName),
-		slog.String("interface", string(c.cfg.Interface)),
-		slog.Int64("consecutive_failures", c.connectivityErrors.Load()),
-	)
 }
 
 // The virtual-remote ADDRESS datum (BidCoS-RF / BidCoS-Wir / HmIP-RCV-1) is
@@ -1241,19 +756,6 @@ func (c *InterfaceClient) TransitionTo(
 	return c.sm.TransitionTo(target, reason, force, failureReason)
 }
 
-// TransitionPath walks the client's state machine along targets and publishes
-// one ClientStateChangedEvent for the whole walk. Delegates to
-// [ClientStateMachine.TransitionPath]; see there for why a bring-up walk must
-// not announce its intermediate steps.
-func (c *InterfaceClient) TransitionPath(
-	reason string,
-	failureReason hmenum.FailureReason,
-	onSkip func(target hmenum.ClientState, err error),
-	targets ...hmenum.ClientState,
-) hmenum.ClientState {
-	return c.sm.TransitionPath(reason, failureReason, onSkip, targets...)
-}
-
 // CanTransitionTo reports whether the state machine allows moving from its
 // current state to target. Delegates to [ClientStateMachine.CanTransitionTo].
 func (c *InterfaceClient) CanTransitionTo(target hmenum.ClientState) bool {
@@ -1297,66 +799,6 @@ func (c *InterfaceClient) SetVersion(v string) {
 // - KindCUxD → "cuxd"
 func (c *InterfaceClient) Model() string {
 	return c.cfg.BackendKind.String()
-}
-
-// ---------------------------------------------------------------------------
-// PingPong cache clear on SystemStatus connection-restored
-// ---------------------------------------------------------------------------
-
-// OnSystemStatusRestored is called on the reconnect success path
-// ([InterfaceClient.Reconnect]) once the CCU connection for this
-// interface has been restored. It clears the PingPong cache so the dead
-// session's pending pings do not count as mismatches against the newly
-// established one, nor as missed PONGs against its liveness.
-func (c *InterfaceClient) OnSystemStatusRestored() {
-	c.cfg.PingPong.Clear()
-	c.resetMissedPongs()
-	c.cfg.Logger.Debug(
-		"ping-pong cache cleared on connection restored",
-		slog.String("central", c.cfg.CentralName),
-		slog.String("interface", string(c.cfg.Interface)),
-	)
-}
-
-// ---------------------------------------------------------------------------
-// SetStateChangedBus — wire event-bus publishing for state changes
-// ---------------------------------------------------------------------------
-
-// SetStateChangedBus installs an event bus so that every state-machine
-// transition emits a [hmevent.ClientStateChangedEvent]. Pass nil to remove
-// the hook.
-func (c *InterfaceClient) SetStateChangedBus(bus *events.Bus, interfaceID string) {
-	if bus == nil {
-		c.sm.SetStateChangedPublisher(nil)
-		return
-	}
-	centralName := c.cfg.CentralName
-	iface := c.cfg.Interface
-	// interfaceID is the central-prefixed wire ID (e.g. "OttoGo-HmIP-RF").
-	// It MUST match the key the client coordinator + health tracker use,
-	// otherwise health/device-availability records land on a phantom
-	// component and the central never leaves DEGRADED after connecting.
-	// Empty falls back to the bare interface name for single-central /
-	// test callers.
-	if interfaceID == "" {
-		interfaceID = string(iface)
-	}
-	c.sm.SetStateChangedPublisher(func(from, to hmenum.ClientState, reason string, failureReason hmenum.FailureReason) {
-		bus.Publish(hmevent.ClientStateChangedEvent{
-			Base:        hmevent.Base{},
-			CentralName: centralName,
-			InterfaceID: interfaceID,
-			Interface:   iface,
-			From:        from,
-			To:          to,
-			Reason:      failureReason,
-		})
-		// when transitioning to CONNECTED, also stamp the callback timestamp so
-		// IsCallbackAlive() reflects the reconnect.
-		if to == hmenum.ClientStateConnected {
-			c.NotifyCallback()
-		}
-	})
 }
 
 // ---------------------------------------------------------------------------

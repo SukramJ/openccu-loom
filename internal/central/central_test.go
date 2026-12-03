@@ -342,15 +342,6 @@ func TestRenameDeviceWithChannels(t *testing.T) {
 	}
 }
 
-// TestHasPingPong_NoClientsReturnsFalse verifies HasPingPong returns false
-// when no clients are registered.
-func TestHasPingPong_NoClientsReturnsFalse(t *testing.T) {
-	c := newTestCentral(t)
-	if c.HasPingPong() {
-		t.Error("expected false when no clients registered")
-	}
-}
-
 // TestStart_ContextAlreadyCancelled verifies Start does not panic
 // when given an already-cancelled context.
 func TestStart_ContextAlreadyCancelled(t *testing.T) {

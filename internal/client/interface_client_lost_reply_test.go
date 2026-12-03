@@ -48,13 +48,13 @@ func newFlakyWireIC(t *testing.T, firstErr error) (backends.Operations, *Interfa
 		CentralName: "c",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      guarded,
-		Reliability: rel,
+		Supervision: stackSupervision{rel},
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 	bc := NewBackendCaller(ic, hmenum.CommandPriorityLow)
-	return backends.NewCcuBackendForInterface(hmenum.InterfaceHmIPRF, bc, nil, nil), ic, &calls
+	return backends.NewCcuBackendForInterface(hmenum.InterfaceHmIPRF, bc, nil), ic, &calls
 }
 
 func TestInterfaceClientRepeatsALostReplyOnlyForReads(t *testing.T) {

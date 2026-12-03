@@ -20,6 +20,7 @@ import (
 // using the package-local nopCaller.
 func newMinimalEntry(ifaceID string, iface hmenum.Interface) *ClientEntry {
 	ic, _ := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: "test-central",
 		Interface:   iface,
 		Caller:      nopCaller,

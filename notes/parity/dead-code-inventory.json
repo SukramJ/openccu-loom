@@ -1,15 +1,15 @@
 {
-  "generated": "71de706b",
-  "head": "71de706b",
+  "generated": "d5dbd9e2",
+  "head": "d5dbd9e2",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 5973,
-    "reachable": 3967,
-    "whitelisted": 1950,
+    "total_exported": 5952,
+    "reachable": 3959,
+    "whitelisted": 1937,
     "unreachable": 56
   },
   "by_package": [
@@ -162,42 +162,42 @@
       "package": "internal/client/backends",
       "identifier": "DeviceOps",
       "file": "internal/client/backends/backend.go",
-      "line": 77,
+      "line": 46,
       "kind": "type"
     },
     {
       "package": "internal/client/backends",
-      "identifier": "LifecycleOps",
+      "identifier": "IdentityOps",
       "file": "internal/client/backends/backend.go",
-      "line": 31,
+      "line": 17,
       "kind": "type"
     },
     {
       "package": "internal/client/backends",
       "identifier": "LinkOps",
       "file": "internal/client/backends/backend.go",
-      "line": 317,
+      "line": 286,
       "kind": "type"
     },
     {
       "package": "internal/client/backends",
       "identifier": "ParamsetOps",
       "file": "internal/client/backends/backend.go",
-      "line": 257,
+      "line": 226,
       "kind": "type"
     },
     {
       "package": "internal/client/backends",
       "identifier": "SystemOps",
       "file": "internal/client/backends/backend.go",
-      "line": 369,
+      "line": 338,
       "kind": "type"
     },
     {
       "package": "internal/client/backends",
       "identifier": "ValueOps",
       "file": "internal/client/backends/backend.go",
-      "line": 289,
+      "line": 258,
       "kind": "type"
     },
     {
@@ -767,14 +767,14 @@
       "identifier": "NewConnectionRecoveryCoordinatorWithLimit",
       "reason": "called by NewConnectionRecoveryCoordinator (the standard production entry point); also used directly in integration tests that need a bounded attempt count",
       "file": "internal/central/coordinators/connection_recovery.go",
-      "line": 280
+      "line": 284
     },
     {
       "package": "internal/central/coordinators",
       "identifier": "PendingDevice",
       "reason": "element type of PendingDevices(), which PublishPendingDevices calls from the newDevices callback to populate the operator inbox surface; a method-less data struct the analyzer's type heuristic (reachable only via its methods) cannot see used",
       "file": "internal/central/coordinators/device.go",
-      "line": 1271
+      "line": 1282
     },
     {
       "package": "internal/central/coordinators",
@@ -872,7 +872,7 @@
       "identifier": "NewCcuBackend",
       "reason": "test convenience constructor without interface-type dispatch; production wiring always uses NewCcuBackendForInterface",
       "file": "internal/client/backends/ccu.go",
-      "line": 82
+      "line": 70
     },
     {
       "package": "internal/client/rega",
@@ -998,7 +998,7 @@
       "identifier": "IncidentRecord",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/reliability/incident.go",
-      "line": 30
+      "line": 29
     },
     {
       "package": "internal/client/reliability",
@@ -1006,62 +1006,6 @@
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/reliability/incident.go",
       "line": 20
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "JournalEntry",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/pingpong.go",
-      "line": 148
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "JournalEventEvicted",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/pingpong.go",
-      "line": 142
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "JournalEventExpired",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/pingpong.go",
-      "line": 141
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "JournalEventKind",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/pingpong.go",
-      "line": 134
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "JournalEventMatched",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/pingpong.go",
-      "line": 139
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "JournalEventSent",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/pingpong.go",
-      "line": 138
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "JournalEventUnknown",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/pingpong.go",
-      "line": 140
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "Mismatch",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/pingpong.go",
-      "line": 309
     },
     {
       "package": "internal/client/reliability",
@@ -1076,41 +1020,6 @@
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/reliability/in_flight_tracker.go",
       "line": 28
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "NewPingPongTracker",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/pingpong.go",
-      "line": 109
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "PingPongConfig",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/pingpong.go",
-      "line": 15
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "PingPongTracker",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/pingpong.go",
-      "line": 47
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "Stats",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/pingpong.go",
-      "line": 157
-    },
-    {
-      "package": "internal/client/reliability",
-      "identifier": "WirePingPongIncidents",
-      "reason": "auto-whitelist:pattern=generic-model-helper",
-      "file": "internal/client/reliability/incident.go",
-      "line": 45
     },
     {
       "package": "internal/config",
@@ -1166,7 +1075,7 @@
       "identifier": "BrokerURLParseError",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3043
+      "line": 3045
     },
     {
       "package": "internal/config",
@@ -1194,7 +1103,7 @@
       "identifier": "CentralBehavior",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2052
+      "line": 2054
     },
     {
       "package": "internal/config",
@@ -1208,14 +1117,14 @@
       "identifier": "CentralFieldGroups",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2602
+      "line": 2604
     },
     {
       "package": "internal/config",
       "identifier": "CentralFieldsOf",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2619
+      "line": 2621
     },
     {
       "package": "internal/config",
@@ -1243,7 +1152,7 @@
       "identifier": "Clone",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2293
+      "line": 2295
     },
     {
       "package": "internal/config",
@@ -1264,7 +1173,7 @@
       "identifier": "Default",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2273
+      "line": 2275
     },
     {
       "package": "internal/config",
@@ -1285,7 +1194,7 @@
       "identifier": "DefaultMQTTBirthTopic",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2998
+      "line": 3000
     },
     {
       "package": "internal/config",
@@ -1362,21 +1271,21 @@
       "identifier": "ErrMQTTBrokerURLCredentials",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3056
+      "line": 3058
     },
     {
       "package": "internal/config",
       "identifier": "ErrNoConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2211
+      "line": 2213
     },
     {
       "package": "internal/config",
       "identifier": "ErrRemovedKey",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2244
+      "line": 2246
     },
     {
       "package": "internal/config",
@@ -1439,7 +1348,7 @@
       "identifier": "Load",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2215
+      "line": 2217
     },
     {
       "package": "internal/config",
@@ -1474,7 +1383,7 @@
       "identifier": "MQTTTLSScheme",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2955
+      "line": 2957
     },
     {
       "package": "internal/config",
@@ -1523,7 +1432,7 @@
       "identifier": "MinHubScanInterval",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2466
+      "line": 2468
     },
     {
       "package": "internal/config",
@@ -1684,7 +1593,7 @@
       "identifier": "Parse",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2227
+      "line": 2229
     },
     {
       "package": "internal/config",
@@ -1852,21 +1761,21 @@
       "identifier": "ValidateCentralHost",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2834
+      "line": 2836
     },
     {
       "package": "internal/config",
       "identifier": "ValidateCentralSystem",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2566
+      "line": 2568
     },
     {
       "package": "internal/config",
       "identifier": "ValidateCentralSystemToken",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2574
+      "line": 2576
     },
     {
       "package": "internal/config",
@@ -1880,7 +1789,7 @@
       "identifier": "VisibilityConfig",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 2191
+      "line": 2193
     },
     {
       "package": "internal/config",

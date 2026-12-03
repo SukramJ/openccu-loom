@@ -30,6 +30,7 @@ func (f *metricsFakeCaller) Call(_ context.Context, _ string, _ []any) (any, err
 func newMetricsTestClient(t *testing.T, caller Caller) *InterfaceClient {
 	t.Helper()
 	ic, err := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "ccu-A",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      caller,
@@ -84,7 +85,7 @@ func TestInterfaceClientMetricsLastFailureTimestamp(t *testing.T) {
 		CentralName: "ccu-A",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      caller,
-		Reliability: rel,
+		Supervision: stackSupervision{rel},
 	})
 	if err != nil {
 		t.Fatalf("new: %v", err)
@@ -167,11 +168,13 @@ func TestMetricsClientProviderMultiCCUScopes(t *testing.T) {
 	pb := NewMetricsClientProvider("ccu-B")
 
 	icA, _ := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "ccu-A", Interface: hmenum.InterfaceHmIPRF,
 		Caller: &metricsFakeCaller{},
 	})
 	defer icA.Close()
 	icB, _ := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "ccu-B", Interface: hmenum.InterfaceHmIPRF,
 		Caller: &metricsFakeCaller{},
 	})
@@ -217,7 +220,7 @@ func TestInterfaceClientMetricsExecutedExcludesCoalescedReads(t *testing.T) {
 		CentralName: "ccu-A",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      caller,
-		Reliability: rel,
+		Supervision: stackSupervision{rel},
 	})
 	if err != nil {
 		t.Fatalf("new: %v", err)

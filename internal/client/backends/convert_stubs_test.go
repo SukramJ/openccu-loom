@@ -160,7 +160,7 @@ func TestParseDeviceDescriptionsNormalisesInt64Bool(t *testing.T) {
 
 func TestCuxdGetAllPrograms(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.GetAllPrograms(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -169,7 +169,7 @@ func TestCuxdGetAllPrograms(t *testing.T) {
 
 func TestCuxdSetProgramState(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	err := b.SetProgramState(context.Background(), "1", true)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -178,7 +178,7 @@ func TestCuxdSetProgramState(t *testing.T) {
 
 func TestCuxdGetSystemUpdateInfo(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.GetSystemUpdateInfo(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -187,7 +187,7 @@ func TestCuxdGetSystemUpdateInfo(t *testing.T) {
 
 func TestCuxdGetInboxDevices(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.GetInboxDevices(context.Background(), "HmIP-RF")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -196,7 +196,7 @@ func TestCuxdGetInboxDevices(t *testing.T) {
 
 func TestCuxdSetSystemVariable(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	err := b.SetSystemVariable(context.Background(), "v", true)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -205,7 +205,7 @@ func TestCuxdSetSystemVariable(t *testing.T) {
 
 func TestCuxdCreateSystemVariableBool(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.CreateSystemVariableBool(context.Background(), "v", true)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -214,7 +214,7 @@ func TestCuxdCreateSystemVariableBool(t *testing.T) {
 
 func TestCuxdCreateSystemVariableEnum(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.CreateSystemVariableEnum(context.Background(), "v", []string{"a"})
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -223,7 +223,7 @@ func TestCuxdCreateSystemVariableEnum(t *testing.T) {
 
 func TestCuxdCreateSystemVariableFloat(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.CreateSystemVariableFloat(context.Background(), "v", 0, 100)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -232,7 +232,7 @@ func TestCuxdCreateSystemVariableFloat(t *testing.T) {
 
 func TestCuxdGetInstallMode(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.GetInstallMode(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -241,7 +241,7 @@ func TestCuxdGetInstallMode(t *testing.T) {
 
 func TestCuxdSetInstallMode(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	err := b.SetInstallMode(context.Background(), true, 60, 1, "")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -250,7 +250,7 @@ func TestCuxdSetInstallMode(t *testing.T) {
 
 func TestCuxdGetServiceMessages(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.GetServiceMessages(context.Background(), "")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -259,7 +259,7 @@ func TestCuxdGetServiceMessages(t *testing.T) {
 
 func TestCuxdSuppressServiceMessage(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	err := b.SuppressServiceMessage(context.Background(), "ADDR:1", "LOWBAT", true)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -268,7 +268,7 @@ func TestCuxdSuppressServiceMessage(t *testing.T) {
 
 func TestCuxdGetAlarmMessages(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.GetAlarmMessages(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -277,7 +277,7 @@ func TestCuxdGetAlarmMessages(t *testing.T) {
 
 func TestCuxdGetAllRooms(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.GetAllRooms(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -286,7 +286,7 @@ func TestCuxdGetAllRooms(t *testing.T) {
 
 func TestCuxdGetAllFunctions(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.GetAllFunctions(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -295,7 +295,7 @@ func TestCuxdGetAllFunctions(t *testing.T) {
 
 func TestCuxdRenameDevice(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.RenameDevice(context.Background(), 1, "x")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -304,7 +304,7 @@ func TestCuxdRenameDevice(t *testing.T) {
 
 func TestCuxdRenameChannel(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.RenameChannel(context.Background(), 1, "x")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -313,7 +313,7 @@ func TestCuxdRenameChannel(t *testing.T) {
 
 func TestCuxdAcceptDeviceInInbox(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.AcceptDeviceInInbox(context.Background(), "ADDR")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -322,7 +322,7 @@ func TestCuxdAcceptDeviceInInbox(t *testing.T) {
 
 func TestCuxdExecuteProgram(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.ExecuteProgram(context.Background(), "42")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -331,7 +331,7 @@ func TestCuxdExecuteProgram(t *testing.T) {
 
 func TestCuxdGetSystemVariable(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.GetSystemVariable(context.Background(), "v")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -340,7 +340,7 @@ func TestCuxdGetSystemVariable(t *testing.T) {
 
 func TestCuxdGetAllSystemVariables(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.GetAllSystemVariables(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -349,7 +349,7 @@ func TestCuxdGetAllSystemVariables(t *testing.T) {
 
 func TestCuxdGetAllDeviceData(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.GetAllDeviceData(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -358,7 +358,7 @@ func TestCuxdGetAllDeviceData(t *testing.T) {
 
 func TestCuxdGetDeviceDetails(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.GetDeviceDetails(context.Background(), nil)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -367,7 +367,7 @@ func TestCuxdGetDeviceDetails(t *testing.T) {
 
 func TestCuxdGetDeviceDescription(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.GetDeviceDescription(context.Background(), "ADDR")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -376,7 +376,7 @@ func TestCuxdGetDeviceDescription(t *testing.T) {
 
 func TestCuxdCreateBackupAndDownload(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.CreateBackupAndDownload(context.Background(), 30, 5)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -385,7 +385,7 @@ func TestCuxdCreateBackupAndDownload(t *testing.T) {
 
 func TestCuxdTriggerFirmwareUpdate(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.TriggerFirmwareUpdate(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -394,7 +394,7 @@ func TestCuxdTriggerFirmwareUpdate(t *testing.T) {
 
 func TestCuxdDeleteSystemVariable(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.DeleteSystemVariable(context.Background(), "v")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -403,7 +403,7 @@ func TestCuxdDeleteSystemVariable(t *testing.T) {
 
 func TestCuxdGetIseIDByAddress(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.GetIseIDByAddress(context.Background(), "ADDR")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -412,7 +412,7 @@ func TestCuxdGetIseIDByAddress(t *testing.T) {
 
 func TestCuxdGetLinkInfo(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.GetLinkInfo(context.Background(), "iface", "S:1", "R:1")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -421,7 +421,7 @@ func TestCuxdGetLinkInfo(t *testing.T) {
 
 func TestCuxdSetLinkInfo(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.SetLinkInfo(context.Background(), "iface", "S:1", "R:1", "n", "d")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -430,7 +430,7 @@ func TestCuxdSetLinkInfo(t *testing.T) {
 
 func TestCuxdGetSuppressedServiceMessages(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.GetSuppressedServiceMessages(context.Background(), "iface", "ADDR:1")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -439,7 +439,7 @@ func TestCuxdGetSuppressedServiceMessages(t *testing.T) {
 
 func TestCuxdHasProgramIDs(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.HasProgramIDs(context.Background(), "42")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -448,7 +448,7 @@ func TestCuxdHasProgramIDs(t *testing.T) {
 
 func TestCuxdDownloadFirmware(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	err := b.DownloadFirmware(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -461,7 +461,7 @@ func TestCuxdDownloadFirmware(t *testing.T) {
 
 func TestHomegearCreateSystemVariableBool(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.CreateSystemVariableBool(context.Background(), "v", true)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -470,7 +470,7 @@ func TestHomegearCreateSystemVariableBool(t *testing.T) {
 
 func TestHomegearCreateSystemVariableEnum(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.CreateSystemVariableEnum(context.Background(), "v", []string{"a"})
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -479,7 +479,7 @@ func TestHomegearCreateSystemVariableEnum(t *testing.T) {
 
 func TestHomegearCreateSystemVariableFloat(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.CreateSystemVariableFloat(context.Background(), "v", 0, 100)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -488,7 +488,7 @@ func TestHomegearCreateSystemVariableFloat(t *testing.T) {
 
 func TestHomegearGetServiceMessages(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.GetServiceMessages(context.Background(), "")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -497,7 +497,7 @@ func TestHomegearGetServiceMessages(t *testing.T) {
 
 func TestHomegearSuppressServiceMessage(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	err := b.SuppressServiceMessage(context.Background(), "ADDR:1", "LOWBAT", true)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -506,7 +506,7 @@ func TestHomegearSuppressServiceMessage(t *testing.T) {
 
 func TestHomegearGetAlarmMessages(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.GetAlarmMessages(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -515,7 +515,7 @@ func TestHomegearGetAlarmMessages(t *testing.T) {
 
 func TestHomegearGetAllRooms(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.GetAllRooms(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -524,7 +524,7 @@ func TestHomegearGetAllRooms(t *testing.T) {
 
 func TestHomegearGetAllFunctions(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.GetAllFunctions(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -533,7 +533,7 @@ func TestHomegearGetAllFunctions(t *testing.T) {
 
 func TestHomegearRenameDevice(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.RenameDevice(context.Background(), 1, "x")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -542,7 +542,7 @@ func TestHomegearRenameDevice(t *testing.T) {
 
 func TestHomegearRenameChannel(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.RenameChannel(context.Background(), 1, "x")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -551,7 +551,7 @@ func TestHomegearRenameChannel(t *testing.T) {
 
 func TestHomegearAcceptDeviceInInbox(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.AcceptDeviceInInbox(context.Background(), "ADDR")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -560,7 +560,7 @@ func TestHomegearAcceptDeviceInInbox(t *testing.T) {
 
 func TestHomegearExecuteProgram(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.ExecuteProgram(context.Background(), "42")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -569,7 +569,7 @@ func TestHomegearExecuteProgram(t *testing.T) {
 
 func TestHomegearGetAllDeviceData(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.GetAllDeviceData(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -580,7 +580,7 @@ func TestHomegearGetDeviceDescriptionNoXML(t *testing.T) {
 	t.Parallel()
 	// HomegearBackend.GetDeviceDescription uses XML-RPC; returns ErrNotWired
 	// (not ErrUnsupported) when the XML caller is nil.
-	b := NewHomegearBackend(nil, nil)
+	b := NewHomegearBackend(nil)
 	_, err := b.GetDeviceDescription(context.Background(), "ADDR")
 	if !errors.Is(err, ErrNotWired) {
 		t.Fatalf("want ErrNotWired, got %v", err)
@@ -589,7 +589,7 @@ func TestHomegearGetDeviceDescriptionNoXML(t *testing.T) {
 
 func TestHomegearCreateBackupAndDownload(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.CreateBackupAndDownload(context.Background(), 30, 5)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -598,7 +598,7 @@ func TestHomegearCreateBackupAndDownload(t *testing.T) {
 
 func TestHomegearGetIseIDByAddress(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.GetIseIDByAddress(context.Background(), "ADDR")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -607,7 +607,7 @@ func TestHomegearGetIseIDByAddress(t *testing.T) {
 
 func TestHomegearGetLinkInfo(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.GetLinkInfo(context.Background(), "iface", "S:1", "R:1")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -616,7 +616,7 @@ func TestHomegearGetLinkInfo(t *testing.T) {
 
 func TestHomegearSetLinkInfo(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.SetLinkInfo(context.Background(), "iface", "S:1", "R:1", "n", "d")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -625,7 +625,7 @@ func TestHomegearSetLinkInfo(t *testing.T) {
 
 func TestHomegearGetSuppressedServiceMessages(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.GetSuppressedServiceMessages(context.Background(), "iface", "ADDR:1")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -634,7 +634,7 @@ func TestHomegearGetSuppressedServiceMessages(t *testing.T) {
 
 func TestHomegearHasProgramIDs(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	_, err := b.HasProgramIDs(context.Background(), "42")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
