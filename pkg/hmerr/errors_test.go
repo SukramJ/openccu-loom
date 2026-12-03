@@ -130,89 +130,6 @@ func TestErrDescriptionNotFoundSentinel(t *testing.T) {
 	}
 }
 
-// TestContextParamsField verifies that hmerr.Context carries the Params
-// field and that it is preserved through WithContext.
-func TestContextParamsField(t *testing.T) {
-	params := map[string]any{"interface": "HmIP-RF", "callbackURL": "http://host:8120/cb"}
-	ctx := Context{
-		Protocol:  "xml-rpc",
-		Method:    "init",
-		Host:      "192.168.1.1:2010",
-		Interface: "HmIP-RF",
-		Params:    params,
-	}
-	wrapped := WithContext(errors.New("test"), ctx)
-	got, ok := ErrorContext(wrapped)
-	if !ok {
-		t.Fatal("ErrorContext should be present")
-	}
-	if got.Params == nil {
-		t.Fatal("Params field should not be nil")
-	}
-	gotMap, ok := got.Params.(map[string]any)
-	if !ok {
-		t.Fatalf("Params should be map[string]any, got %T", got.Params)
-	}
-	if gotMap["interface"] != "HmIP-RF" {
-		t.Fatalf("Params interface = %q; want HmIP-RF", gotMap["interface"])
-	}
-}
-
-// TestContextFmt verifies Context.Fmt formats correctly with and
-// without sanitization.
-func TestContextFmt(t *testing.T) {
-	ctx := Context{
-		Protocol:  "xml-rpc",
-		Method:    "init",
-		Host:      "192.168.1.55:2010",
-		Interface: "HmIP-RF",
-	}
-	plain := ctx.Fmt(false)
-	if plain == "" {
-		t.Fatal("Fmt(false) returned empty string")
-	}
-	// Plain format should include the raw IP.
-	if !contains(plain, "192.168.1.55") {
-		t.Errorf("Fmt(false) = %q; expected to contain raw IP", plain)
-	}
-	// Sanitized format should NOT include the raw IP.
-	sanitized := ctx.Fmt(true)
-	if contains(sanitized, "192.168.1.55") {
-		t.Errorf("Fmt(true) = %q; expected IP to be redacted", sanitized)
-	}
-	if !contains(sanitized, "xml-rpc") {
-		t.Errorf("Fmt(true) = %q; expected protocol tag", sanitized)
-	}
-}
-
-// TestContextFmtSanitized verifies FmtSanitized is equivalent to
-// Fmt(true).
-func TestContextFmtSanitized(t *testing.T) {
-	ctx := Context{
-		Protocol:  "json-rpc",
-		Method:    "Session.login",
-		Host:      "10.0.0.1",
-		Interface: "BidCos-RF",
-	}
-	if got, want := ctx.FmtSanitized(), ctx.Fmt(true); got != want {
-		t.Errorf("FmtSanitized() = %q; want %q", got, want)
-	}
-}
-
-// TestContextFmtNoInterface verifies that Fmt omits the interface clause
-// when Interface is empty.
-func TestContextFmtNoInterface(t *testing.T) {
-	ctx := Context{Protocol: "xml-rpc", Method: "ping", Host: "ccu:2010"}
-	f := ctx.Fmt(false)
-	// Should not contain a trailing "()" from empty interface.
-	if contains(f, "()") {
-		t.Errorf("Fmt() = %q; unexpected empty interface parentheses", f)
-	}
-	if !contains(f, "ping") {
-		t.Errorf("Fmt() = %q; missing method name", f)
-	}
-}
-
 // contains is a helper for substring checks so we don't import strings.
 func contains(s, substr string) bool {
 	return len(s) >= len(substr) && func() bool {
@@ -329,8 +246,8 @@ func TestXMLRPCFaultCodeIsRetryableTrue(t *testing.T) {
 	for _, c := range retryable {
 		t.Run(fmt.Sprintf("code_%d", int(c)), func(t *testing.T) {
 			t.Parallel()
-			if !c.IsRetryable() {
-				t.Fatalf("XMLRPCFaultCode(%d).IsRetryable() = false, want true", int(c))
+			if !IsRetryableFaultCode(c) {
+				t.Fatalf("XMLRPCFaultCode(%d) retryable = false, want true", int(c))
 			}
 		})
 	}
@@ -361,8 +278,8 @@ func TestXMLRPCFaultCodeIsRetryableFalse(t *testing.T) {
 	for _, c := range nonRetryable {
 		t.Run(fmt.Sprintf("code_%d", int(c)), func(t *testing.T) {
 			t.Parallel()
-			if c.IsRetryable() {
-				t.Fatalf("XMLRPCFaultCode(%d).IsRetryable() = true, want false", int(c))
+			if IsRetryableFaultCode(c) {
+				t.Fatalf("XMLRPCFaultCode(%d) retryable = true, want false", int(c))
 			}
 		})
 	}
@@ -376,7 +293,7 @@ func TestXMLRPCFaultError(t *testing.T) {
 	t.Parallel()
 
 	f := &XMLRPCFault{Code: -8, Message: "INSUFFICIENT_DUTYCYCLE"}
-	want := "xml-rpc fault -8: INSUFFICIENT_DUTYCYCLE"
+	want := "fault -8: INSUFFICIENT_DUTYCYCLE"
 	if got := f.Error(); got != want {
 		t.Fatalf("XMLRPCFault.Error() = %q, want %q", got, want)
 	}
@@ -386,7 +303,7 @@ func TestXMLRPCFaultFaultCode(t *testing.T) {
 	t.Parallel()
 
 	f := &XMLRPCFault{Code: -9, Message: "DEVICE_OUT_OF_RANGE"}
-	if got := f.FaultCode(); got != XMLRPCFaultDeviceOutOfRange {
+	if got := f.Code; got != XMLRPCFaultDeviceOutOfRange {
 		t.Fatalf("FaultCode() = %d, want %d", int(got), int(XMLRPCFaultDeviceOutOfRange))
 	}
 }
@@ -397,7 +314,7 @@ func TestXMLRPCFaultIsRetryable(t *testing.T) {
 	t.Run("retryable", func(t *testing.T) {
 		t.Parallel()
 		f := &XMLRPCFault{Code: -1, Message: "unreachable"}
-		if !f.IsRetryable() {
+		if !IsRetryableFault(f) {
 			t.Fatal("IsRetryable() = false for code -1, want true")
 		}
 	})
@@ -405,7 +322,7 @@ func TestXMLRPCFaultIsRetryable(t *testing.T) {
 	t.Run("not_retryable", func(t *testing.T) {
 		t.Parallel()
 		f := &XMLRPCFault{Code: 0, Message: "unknown"}
-		if f.IsRetryable() {
+		if IsRetryableFault(f) {
 			t.Fatal("IsRetryable() = true for code 0, want false")
 		}
 	})
@@ -432,9 +349,9 @@ func TestXMLRPCFaultAllRetryableCodes(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("code_%d", tc.code), func(t *testing.T) {
 			t.Parallel()
-			f := &XMLRPCFault{Code: tc.code, Message: tc.message}
-			if got := f.IsRetryable(); got != tc.want {
-				t.Fatalf("XMLRPCFault{Code: %d}.IsRetryable() = %v, want %v", tc.code, got, tc.want)
+			f := &XMLRPCFault{Code: XMLRPCFaultCode(tc.code), Message: tc.message}
+			if got := IsRetryableFault(f); got != tc.want {
+				t.Fatalf("XMLRPCFault{Code: %d} retryable = %v, want %v", tc.code, got, tc.want)
 			}
 		})
 	}
@@ -626,9 +543,9 @@ func TestRPCFaultCodeMapping(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("code_%d_%s", tc.code, tc.label), func(t *testing.T) {
 			t.Parallel()
-			f := &XMLRPCFault{Code: tc.code, Message: "test"}
-			if got := f.IsRetryable(); got != tc.retryable {
-				t.Fatalf("XMLRPCFault{Code:%d}.IsRetryable() = %v, want %v", tc.code, got, tc.retryable)
+			f := &XMLRPCFault{Code: XMLRPCFaultCode(tc.code), Message: "test"}
+			if got := IsRetryableFault(f); got != tc.retryable {
+				t.Fatalf("XMLRPCFault{Code:%d} retryable = %v, want %v", tc.code, got, tc.retryable)
 			}
 		})
 	}
@@ -661,7 +578,7 @@ func TestErrorChainXMLRPCFaultWrappedInContextual(t *testing.T) {
 	if recovered.Code != -9 {
 		t.Fatalf("recovered code=%d, want -9", recovered.Code)
 	}
-	if !recovered.IsRetryable() {
+	if !IsRetryableFault(recovered) {
 		t.Fatal("code -9 must be retryable")
 	}
 }

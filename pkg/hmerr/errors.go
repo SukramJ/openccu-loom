@@ -17,10 +17,12 @@ package hmerr
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"os"
 	"strings"
+
+	"sukramj.dev/go-hmrpc"
+	"sukramj.dev/go-hmrpc/jsonrpc"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
@@ -32,7 +34,7 @@ import (
 var (
 	// ErrAuthFailure signals invalid credentials or an expired session
 	// at a south-bound transport (XML-RPC, BIN-RPC, JSON-RPC).
-	ErrAuthFailure = errors.New("authentication failed")
+	ErrAuthFailure = hmrpc.ErrAuthFailure
 
 	// ErrPermissionDenied signals that the request authenticated
 	// successfully but the session's privilege level is too low for the
@@ -41,13 +43,13 @@ var (
 	// credentials / expired session) so callers and logs can tell a
 	// mis-configured user level apart from a genuine auth failure and
 	// must not respond by re-logging-in (the credentials are valid).
-	ErrPermissionDenied = errors.New("permission denied")
+	ErrPermissionDenied = hmrpc.ErrPermissionDenied
 
 	// ErrNoConnection signals that the transport failed: the remote
 	// could not be reached (DNS, TCP, TLS) or the connection broke before
 	// a reply arrived. A failure after the request was written carries
 	// [ErrReplyLost] on top. Distinct from ErrAuthFailure.
-	ErrNoConnection = errors.New("no connection")
+	ErrNoConnection = hmrpc.ErrNoConnection
 
 	// ErrReplyLost signals that the request was written to the wire and
 	// the connection then broke or timed out before a complete reply
@@ -56,7 +58,7 @@ var (
 	// (an ACTION press, a program run, a firmware install) must not be.
 	// It wraps [ErrNoConnection], so every transport-failure check still
 	// matches.
-	ErrReplyLost = fmt.Errorf("reply lost: %w", ErrNoConnection)
+	ErrReplyLost = hmrpc.ErrReplyLost
 
 	// ErrCircuitBreakerOpen signals that the client-side breaker is
 	// holding requests off; the caller should not retry immediately.
@@ -64,15 +66,15 @@ var (
 
 	// ErrClientException is the catch-all wire-level failure used when
 	// no more specific sentinel applies.
-	ErrClientException = errors.New("client exception")
+	ErrClientException = hmrpc.ErrClientException
 
 	// ErrInternalBackendException signals that the remote accepted the
 	// call but failed internally (HTTP 5xx, JSON-RPC -32603, etc.).
-	ErrInternalBackendException = errors.New("internal backend exception")
+	ErrInternalBackendException = hmrpc.ErrInternalBackendException
 
 	// ErrUnsupported signals that an operation is not available on the
 	// currently selected backend (e.g. CCU-Jack in v1.0).
-	ErrUnsupported = errors.New("operation not supported")
+	ErrUnsupported = hmrpc.ErrUnsupported
 
 	// ErrUnencodableString signals that a string value carries a character
 	// the CCU transports cannot represent. XML-RPC and BIN-RPC speak
@@ -82,7 +84,7 @@ var (
 	// letter has no faithful encoding on the wire. The write is refused
 	// before any RPC is issued; callers answer with HTTP 422 / WS code
 	// "unencodable_string" and name the offending value.
-	ErrUnencodableString = errors.New("string contains a character the CCU cannot store (ISO-8859-1 only)")
+	ErrUnencodableString = hmrpc.ErrUnencodableString
 
 	// ErrLinkParamsetNotAddressable signals a paramset write keyed with the
 	// literal "LINK". A LINK paramset exists once per peer and is addressed
@@ -200,80 +202,23 @@ var (
 	ErrScheduleCopyProfileRange = errors.New("schedules: profile index out of range (1..6)")
 )
 
-// Context carries structured metadata for a transport error. Populated by the
-// transport just before the error is returned; downstream code reads it via
-// [ErrorContext].
-//
-// The optional Params field stores the outbound call parameters for log
-// enrichment.
-type Context struct {
-	Protocol  string // "xml-rpc", "bin-rpc", "json-rpc"
-	Method    string // remote method name
-	Host      string // "ccu-host:2010" or similar
-	Interface string // "HmIP-RF", "CUxD", ... (optional)
-	Params    any    // outbound call parameters, for log enrichment
-}
+// Context carries structured metadata for a transport error: protocol,
+// method, host and interface. The transports of go-hmrpc populate it just
+// before an error is returned; downstream code reads it via [ErrorContext].
+type Context = hmrpc.Context
 
-// Fmt formats the context as a human-readable string. When sanitize
-// is true, the host field is passed through [SanitizeErrorMessage]
-// to redact IP addresses and session tokens before the string is
-// written to logs.
-// (client/_rpc_errors.py:RpcContext.fmt).
-func (c Context) Fmt(sanitize bool) string {
-	host := c.Host
-	if sanitize {
-		host = SanitizeErrorMessage(host)
-	}
-	if c.Interface != "" {
-		return fmt.Sprintf("[%s] %s @ %s (%s)", c.Protocol, c.Method, host, c.Interface)
-	}
-	return fmt.Sprintf("[%s] %s @ %s", c.Protocol, c.Method, host)
-}
-
-// FmtSanitized is a convenience wrapper for Fmt(sanitize=true). It
-// always redacts the host portion of the context before returning the
-// formatted string, making it safe to use in log sinks and API
-// responses that may be visible to untrusted parties.
-// (client/_rpc_errors.py:RpcContext.fmt_sanitized).
-func (c Context) FmtSanitized() string {
-	return c.Fmt(true)
-}
-
-// ContextualError wraps an error with its transport [Context].
-//
-// Construct with [WithContext]; retrieve the context with [ErrorContext].
-// The wrapper preserves the original error via Unwrap so that
-// [errors.Is] / [errors.As] continue to work against the underlying
-// sentinel or typed error.
-type ContextualError struct {
-	Ctx Context
-	Err error
-}
-
-// Error formats the context in a stable, greppable way.
-func (e *ContextualError) Error() string {
-	return fmt.Sprintf("%s %s @ %s: %v", e.Ctx.Protocol, e.Ctx.Method, e.Ctx.Host, e.Err)
-}
-
-// Unwrap returns the underlying error for errors.Is / errors.As.
-func (e *ContextualError) Unwrap() error { return e.Err }
+// ContextualError wraps an error with its transport [Context]. It
+// preserves the original error via Unwrap, so [errors.Is] and
+// [errors.As] continue to work against the underlying sentinel or typed
+// error.
+type ContextualError = hmrpc.ContextError
 
 // WithContext wraps err in a [ContextualError]. Returns nil if err is nil.
-func WithContext(err error, ctx Context) error {
-	if err == nil {
-		return nil
-	}
-	return &ContextualError{Ctx: ctx, Err: err}
-}
+func WithContext(err error, ctx Context) error { return hmrpc.WithContext(err, ctx) }
 
 // ErrorContext returns the [Context] carried by err (or its chain), and
 // reports whether one was present.
-func ErrorContext(err error) (Context, bool) {
-	if ce, ok := errors.AsType[*ContextualError](err); ok {
-		return ce.Ctx, true
-	}
-	return Context{}, false
-}
+func ErrorContext(err error) (Context, bool) { return hmrpc.ErrorContext(err) }
 
 // XMLRPCFaultCode names the CCU XML-RPC fault codes, classifying each
 // as retryable (transient — duty cycle, out of range) or permanent
@@ -283,7 +228,7 @@ func ErrorContext(err error) (Context, bool) {
 // interface processes, because the two do not word their fault strings
 // alike and one of them reuses a code. Codes outside the catalogue may
 // reach us from exotic devices; treat them as permanent.
-type XMLRPCFaultCode int
+type XMLRPCFaultCode = hmrpc.FaultCode
 
 // Fault-code constants follow the published catalogue. The retryable
 // subset is the four transient codes; every other code names a
@@ -296,7 +241,7 @@ const (
 	// answer produces, which is why it is retryable and why it, alone,
 	// triggers the circuit-recovery wait: the CCU itself may be the
 	// thing that is unreachable.
-	XMLRPCFaultGeneral XMLRPCFaultCode = -1
+	XMLRPCFaultGeneral = hmrpc.FaultGeneral
 	// XMLRPCFaultUnknownDevice — the address names a device or channel
 	// the interface process does not know. Permanent: a retry asks the
 	// same question of the same CCU.
@@ -304,26 +249,26 @@ const (
 	// Read back live as "Unknown instance" from rfd and "Invalid
 	// device" from the HMIPServer, which also answers getParamset with
 	// this code when the paramset name is the unknown part.
-	XMLRPCFaultUnknownDevice XMLRPCFaultCode = -2
+	XMLRPCFaultUnknownDevice = hmrpc.FaultUnknownDevice
 
 	// XMLRPCFaultUnknownParamset — the paramset name is not one the
 	// object carries. Permanent. Live: "Unknown paramset" (rfd),
 	// "Unknown Paramset: <name>" (HMIPServer).
-	XMLRPCFaultUnknownParamset XMLRPCFaultCode = -3
+	XMLRPCFaultUnknownParamset = hmrpc.FaultUnknownParamset
 
 	// XMLRPCFaultAddressExpected — a device address was required where
 	// a channel address (or nothing) was supplied. Permanent: the call
 	// is malformed, not unlucky.
-	XMLRPCFaultAddressExpected XMLRPCFaultCode = -4
+	XMLRPCFaultAddressExpected = hmrpc.FaultAddressExpected
 
 	// XMLRPCFaultOperationUnsupported — the parameter does not support
 	// the requested operation. Permanent.
-	XMLRPCFaultOperationUnsupported XMLRPCFaultCode = -6
+	XMLRPCFaultOperationUnsupported = hmrpc.FaultOperationUnsupported
 
 	// XMLRPCFaultUpdateNotPossible — the interface cannot carry out a
 	// firmware update in its current state. Permanent for this call;
 	// the operator resolves it, not the retrier.
-	XMLRPCFaultUpdateNotPossible XMLRPCFaultCode = -7
+	XMLRPCFaultUpdateNotPossible = hmrpc.FaultUpdateNotPossible
 	// XMLRPCFaultDutyCycle — the interface has too little duty cycle left.
 	//
 	// The CCU raises it in exactly one place: RFDevice::UpdateFirmware
@@ -333,12 +278,12 @@ const (
 	// the retrier's fixed 40 s delay describes, this code does not occur.
 	// The code string "INSUFFICIENT_DUTYCYCLE" this comment used to cite
 	// appears nowhere in the CCU sources.
-	XMLRPCFaultDutyCycle XMLRPCFaultCode = -8
+	XMLRPCFaultDutyCycle = hmrpc.FaultDutyCycle
 	// XMLRPCFaultDeviceOutOfRange — temporary RF problem. Retryable. The
 	// code string "DEVICE_OUT_OF_RANGE" is not in the CCU sources either;
 	// the mapping rests on the fault catalogue and is unverified against the
 	// firmware.
-	XMLRPCFaultDeviceOutOfRange XMLRPCFaultCode = -9
+	XMLRPCFaultDeviceOutOfRange = hmrpc.FaultDeviceOutOfRange
 	// XMLRPCFaultTransmissionPending — the target device is not currently
 	// reachable and the command has been persisted as pending configuration,
 	// to be delivered when the device next talks to the access point.
@@ -349,7 +294,7 @@ const (
 	// waiting. Retrying is still right on the link and delete paths, where
 	// the call itself can be re-driven; on a plain setConfig it cannot change
 	// the answer.
-	XMLRPCFaultTransmissionPending XMLRPCFaultCode = -10
+	XMLRPCFaultTransmissionPending = hmrpc.FaultTransmissionPending
 	// XMLRPCFaultInvalidParameter — the catalogue's "Unbekannter
 	// Parameter oder Wert"; read back live as "Unknown parameter"
 	// (rfd) and "Unknown Parameter for value key: <name>"
@@ -360,7 +305,7 @@ const (
 	// know they hit this pattern (the schedules domain in particular)
 	// may treat it as warning-only after verifying the wire-side
 	// effect. Empirically confirmed against ReGaHss 3.87.6.20260509.
-	XMLRPCFaultInvalidParameter XMLRPCFaultCode = -5
+	XMLRPCFaultInvalidParameter = hmrpc.FaultInvalidParameter
 )
 
 // IsRetryable reports whether c is a transient fault that the Retrier
@@ -372,31 +317,13 @@ const (
 // and a transmission already in flight. Everything else names
 // something that is missing or refused, where every repeat spends
 // radio time on a question with the same answer.
-func (c XMLRPCFaultCode) IsRetryable() bool {
-	switch c {
-	case XMLRPCFaultGeneral,
-		XMLRPCFaultDutyCycle,
-		XMLRPCFaultDeviceOutOfRange,
-		XMLRPCFaultTransmissionPending:
-		return true
-	default:
-		return false
-	}
-}
+func IsRetryableFaultCode(c XMLRPCFaultCode) bool { return c.Transient() }
 
 // XMLRPCFault is the typed representation of an XML-RPC <fault>. It
 // implements [errors.Is] against [ErrClientException] so callers can
 // treat any fault as a client-side wire error unless they want the
 // specific code.
-type XMLRPCFault struct {
-	Code    int
-	Message string
-}
-
-// FaultCode returns the typed representation of f.Code so retry-
-// classifiers and telemetry can branch without sprinkling magic
-// numbers across the codebase.
-func (f *XMLRPCFault) FaultCode() XMLRPCFaultCode { return XMLRPCFaultCode(f.Code) }
+type XMLRPCFault = hmrpc.Fault
 
 // IsRetryable reports whether the fault classifies as transient.
 // Combines the typed fault-code classification with a message-content
@@ -412,14 +339,14 @@ func (f *XMLRPCFault) FaultCode() XMLRPCFaultCode { return XMLRPCFaultCode(f.Cod
 // ~7s per call retrying a failure that will never succeed — costing
 // the entire startup-deadline budget when the fleet exposes many
 // channels with sparse paramsets.
-func (f *XMLRPCFault) IsRetryable() bool {
+func IsRetryableFault(f *XMLRPCFault) bool {
 	if f == nil {
 		return false
 	}
 	if isPermanentFaultMessage(f.Message) {
 		return false
 	}
-	return f.FaultCode().IsRetryable()
+	return f.Code.Transient()
 }
 
 // permanentFaultMessageMarkers enumerates substrings that, when found
@@ -450,11 +377,6 @@ func isPermanentFaultMessage(msg string) bool {
 	return false
 }
 
-// Error implements error.
-func (f *XMLRPCFault) Error() string {
-	return fmt.Sprintf("xml-rpc fault %d: %s", f.Code, f.Message)
-}
-
 // FaultFromError collapses an arbitrary error into the XML-RPC fault a
 // CCU-facing surface answers with. An error that already carries a typed
 // fault passes through untouched; anything else becomes code -1, the
@@ -463,17 +385,7 @@ func (f *XMLRPCFault) Error() string {
 // It lives here because [XMLRPCFault] does: the callback server and the
 // client-side handler each had a byte-identical copy, and a fault code is
 // the kind of value two copies drift on without anything failing.
-func FaultFromError(err error) *XMLRPCFault {
-	if fault, ok := errors.AsType[*XMLRPCFault](err); ok {
-		return fault
-	}
-	return &XMLRPCFault{Code: -1, Message: err.Error()}
-}
-
-// Is reports that every fault is-a ClientException.
-func (f *XMLRPCFault) Is(target error) bool {
-	return errors.Is(target, ErrClientException)
-}
+func FaultFromError(err error) *XMLRPCFault { return hmrpc.FaultFrom(err) }
 
 // SanitizeErrorMessage redacts IP addresses, hostnames that look like device
 // addresses, and session IDs from msg to prevent credential or topology
@@ -624,39 +536,7 @@ func isTimeoutError(err error) bool {
 // JSONRPCError is the typed representation of a JSON-RPC error object.
 // Distinguishes -32603 ("internal error") from everything else via
 // [errors.Is].
-type JSONRPCError struct {
-	Code    int
-	Message string
-	Data    string
-}
-
-// Error implements error.
-func (e *JSONRPCError) Error() string {
-	if e.Data != "" {
-		return fmt.Sprintf("json-rpc error %d: %s (%s)", e.Code, e.Message, e.Data)
-	}
-	return fmt.Sprintf("json-rpc error %d: %s", e.Code, e.Message)
-}
-
-// Is maps -32603 to ErrInternalBackendException and the CCU's code 400
-// ("access denied" — authenticated but privilege level too low) to
-// ErrPermissionDenied, everything else to ErrClientException.
-//
-// Code 400 deliberately matches ErrPermissionDenied *and*
-// ErrClientException: the former lets callers and logs single out a
-// mis-configured user level (and short-circuit retry, see
-// reliability.nonRetryable), the latter preserves the existing
-// broad-classification behaviour for boundary/severity consumers.
-func (e *JSONRPCError) Is(target error) bool {
-	switch e.Code {
-	case -32603:
-		return errors.Is(target, ErrInternalBackendException)
-	case 400:
-		return errors.Is(target, ErrPermissionDenied) || errors.Is(target, ErrClientException)
-	default:
-		return errors.Is(target, ErrClientException)
-	}
-}
+type JSONRPCError = jsonrpc.Error
 
 // GroupMembersNotAssignedError names the members of a heating-group write
 // the system did not assign. It matches [ErrGroupMembersNotAssigned].

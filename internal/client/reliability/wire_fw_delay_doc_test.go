@@ -147,7 +147,7 @@ func TestWireFwSpecialDelayBehaviourIsUnchanged(t *testing.T) {
 		{int(hmerr.XMLRPCFaultDeviceOutOfRange), 0},
 	}
 	for _, tc := range cases {
-		err := error(&hmerr.XMLRPCFault{Code: tc.code, Message: "fault"})
+		err := error(&hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultCode(tc.code), Message: "fault"})
 		if got := r.specialDelayFor(err); got != tc.want {
 			t.Errorf("specialDelayFor(fault %d) = %v, want %v", tc.code, got, tc.want)
 		}

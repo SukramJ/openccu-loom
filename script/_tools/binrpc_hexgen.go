@@ -46,7 +46,7 @@ func dumpRequest(label, method string, params []xmlrpc.Value) {
 
 func dumpFault(label string, code int, msg string) {
 	var buf bytes.Buffer
-	if err := binrpc.WriteFault(&buf, &hmerr.XMLRPCFault{Code: code, Message: msg}); err != nil {
+	if err := binrpc.WriteFault(&buf, &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultCode(code), Message: msg}); err != nil {
 		panic(err)
 	}
 	fmt.Printf("// %s\n", label)

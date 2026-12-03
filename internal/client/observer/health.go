@@ -101,7 +101,7 @@ func isSemanticFault(err error) bool {
 	if !errors.As(err, &fault) {
 		return false
 	}
-	return !fault.IsRetryable()
+	return !hmerr.IsRetryableFault(fault)
 }
 
 // Compile-time assertion.

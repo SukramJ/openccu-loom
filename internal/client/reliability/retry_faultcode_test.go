@@ -41,7 +41,7 @@ func TestRetryClassifiesXMLRPCFaultCodes(t *testing.T) {
 			attempts := 0
 			err := r.Do(context.Background(), func(_ context.Context, _ int) error {
 				attempts++
-				return &hmerr.XMLRPCFault{Code: c.code, Message: "test"}
+				return &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultCode(c.code), Message: "test"}
 			})
 			if err == nil {
 				t.Fatal("expected error")
@@ -117,32 +117,32 @@ func TestRetryStillSurfacesAuthFailureNonRetryable(t *testing.T) {
 
 func TestXMLRPCFaultIsRetryableHelpers(t *testing.T) {
 	f := &hmerr.XMLRPCFault{Code: -8}
-	if !f.IsRetryable() {
+	if !hmerr.IsRetryableFault(f) {
 		t.Fatal("DUTY_CYCLE must be retryable")
 	}
-	if f.FaultCode() != hmerr.XMLRPCFaultDutyCycle {
-		t.Fatalf("FaultCode mismatch: got %v", f.FaultCode())
+	if f.Code != hmerr.XMLRPCFaultDutyCycle {
+		t.Fatalf("FaultCode mismatch: got %v", f.Code)
 	}
 	g := &hmerr.XMLRPCFault{Code: -9}
-	if !g.IsRetryable() {
+	if !hmerr.IsRetryableFault(g) {
 		t.Fatal("DEVICE_OUT_OF_RANGE must be retryable (aiohomematic parity)")
 	}
-	if g.FaultCode() != hmerr.XMLRPCFaultDeviceOutOfRange {
-		t.Fatalf("FaultCode mismatch: got %v", g.FaultCode())
+	if g.Code != hmerr.XMLRPCFaultDeviceOutOfRange {
+		t.Fatalf("FaultCode mismatch: got %v", g.Code)
 	}
 	h := &hmerr.XMLRPCFault{Code: -10}
-	if !h.IsRetryable() {
+	if !hmerr.IsRetryableFault(h) {
 		t.Fatal("TRANSMISSION_PENDING must be retryable (aiohomematic parity)")
 	}
-	if h.FaultCode() != hmerr.XMLRPCFaultTransmissionPending {
-		t.Fatalf("FaultCode mismatch: got %v", h.FaultCode())
+	if h.Code != hmerr.XMLRPCFaultTransmissionPending {
+		t.Fatalf("FaultCode mismatch: got %v", h.Code)
 	}
 }
 
 func TestXMLRPCFaultUnknownCodeDefaultsPermanent(t *testing.T) {
 	for _, code := range []int{-3, -4, -5, -7, 1, 99} {
-		f := &hmerr.XMLRPCFault{Code: code}
-		if f.IsRetryable() {
+		f := &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultCode(code)}
+		if hmerr.IsRetryableFault(f) {
 			t.Fatalf("code %d should default to permanent", code)
 		}
 	}

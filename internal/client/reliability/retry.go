@@ -379,7 +379,7 @@ func shouldWaitForRecovery(err error) bool {
 	// do not wait for recovery.
 	var fault *hmerr.XMLRPCFault
 	// Only the general fault triggers the circuit-recovery wait.
-	if errors.As(err, &fault) && fault.FaultCode() == hmerr.XMLRPCFaultGeneral {
+	if errors.As(err, &fault) && fault.Code == hmerr.XMLRPCFaultGeneral {
 		return true
 	}
 	return false
@@ -478,7 +478,7 @@ func (r *Retrier) specialDelayFor(err error) time.Duration {
 	if !errors.As(err, &fault) {
 		return 0
 	}
-	switch fault.FaultCode() { //nolint:exhaustive // only DutyCycle and TransmissionPending have special delays; all other fault codes return 0
+	switch fault.Code { //nolint:exhaustive // only DutyCycle and TransmissionPending have special delays; all other fault codes return 0
 	case hmerr.XMLRPCFaultDutyCycle:
 		return r.cfg.DutyCycleDelay
 	case hmerr.XMLRPCFaultTransmissionPending:
@@ -499,7 +499,7 @@ func isNonRetryable(err error) bool {
 	// DEVICE_OUT_OF_RANGE, TRANSMISSION_PENDING) flow through to
 	// the regular backoff or to the special-delay path.
 	var fault *hmerr.XMLRPCFault
-	if errors.As(err, &fault) && !fault.IsRetryable() {
+	if errors.As(err, &fault) && !hmerr.IsRetryableFault(fault) {
 		return true
 	}
 	return false

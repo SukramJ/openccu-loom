@@ -154,7 +154,7 @@ func (f *staleParamsetCCU) respond(w http.ResponseWriter, v xmlrpc.Value) {
 
 func (f *staleParamsetCCU) fault(w http.ResponseWriter, code int, message string) {
 	_ = xmlrpc.EncodeResponse(w, &xmlrpc.MethodResponse{
-		Fault: &hmerr.XMLRPCFault{Code: code, Message: message},
+		Fault: &hmerr.XMLRPCFault{Code: hmerr.XMLRPCFaultCode(code), Message: message},
 	})
 }
 

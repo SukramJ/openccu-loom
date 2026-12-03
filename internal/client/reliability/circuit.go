@@ -407,7 +407,7 @@ func isSemanticFault(err error) bool {
 	if !errors.As(err, &fault) {
 		return false
 	}
-	return !fault.IsRetryable()
+	return !hmerr.IsRetryableFault(fault)
 }
 
 // RecordRejection increments the rejection counter for telemetry. Does not

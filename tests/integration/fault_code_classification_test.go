@@ -77,7 +77,7 @@ func TestUnknownParameterIsNotRetried(t *testing.T) {
 
 	fault := faultFor(t, v, "getValue", "VCU8537918:4", "NOSUCHPARAM")
 
-	if fault.FaultCode().IsRetryable() {
+	if hmerr.IsRetryableFaultCode(fault.Code) {
 		t.Errorf("fault %d (%q) classifies as retryable — a parameter the device does not "+
 			"have cannot appear on a retry, so the call is repeated through the whole backoff "+
 			"before the operator sees the error", fault.Code, fault.Message)
@@ -108,7 +108,7 @@ func TestUnknownDeviceIsNotRetried(t *testing.T) {
 	if fault.Code != wireCode {
 		t.Fatalf("simulator answered an unknown device with %d, want %d", fault.Code, wireCode)
 	}
-	if fault.FaultCode().IsRetryable() {
+	if hmerr.IsRetryableFaultCode(fault.Code) {
 		t.Errorf("fault %d (%q) classifies as retryable — the address will not start existing "+
 			"between attempts, so every repeat spends radio time and delays the error the "+
 			"operator needs to see", fault.Code, fault.Message)

@@ -100,7 +100,7 @@ func TestXMLRPCFaultCodeRetryability(t *testing.T) {
 		hmerr.XMLRPCFaultTransmissionPending,
 	}
 	for _, c := range retryable {
-		if !c.IsRetryable() {
+		if !hmerr.IsRetryableFaultCode(c) {
 			t.Errorf("%v must be retryable", c)
 		}
 	}
@@ -113,7 +113,7 @@ func TestXMLRPCFaultCodeRetryability(t *testing.T) {
 		hmerr.XMLRPCFaultUpdateNotPossible,
 	}
 	for _, c := range permanent {
-		if c.IsRetryable() {
+		if hmerr.IsRetryableFaultCode(c) {
 			t.Errorf("%v (%d) must not be retryable — the condition it names cannot pass "+
 				"between attempts, so every repeat spends duty cycle for nothing", c, int(c))
 		}

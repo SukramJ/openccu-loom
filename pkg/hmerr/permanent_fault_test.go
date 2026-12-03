@@ -24,8 +24,8 @@ func TestXMLRPCFault_NotFoundMessageBlocksRetry(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			f := &XMLRPCFault{Code: tc.code, Message: tc.message}
-			if got := f.IsRetryable(); got != tc.want {
+			f := &XMLRPCFault{Code: XMLRPCFaultCode(tc.code), Message: tc.message}
+			if got := IsRetryableFault(f); got != tc.want {
 				t.Fatalf("IsRetryable() = %v, want %v (code=%d msg=%q)", got, tc.want, tc.code, tc.message)
 			}
 		})
