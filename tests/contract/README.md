@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 8 of 578.
+Guards without a doc comment: 8 of 579.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -68,6 +68,7 @@ Guards without a doc comment: 8 of 578.
 | TestCCUAddonRCScriptStartsTheDaemonOnStart | ccu_addon_rc_script_test.go | TestCCUAddonRCScriptStartsTheDaemonOnStart pins the action openccu-lite's generated unit runs: its ExecStart is "<script> start". |
 | TestCCUAddonRCScriptStopIgnoresAStalePidfile | ccu_addon_rc_script_test.go | TestCCUAddonRCScriptStopIgnoresAStalePidfile pins the failure seen on openccu-lite: the pidfile was left by a root-run install and named a PID that no longer belonged to the daemon. |
 | TestCCUAddonUpdateScriptExitCodeContract | ccu_addon_update_script_test.go | TestCCUAddonUpdateScriptExitCodeContract locks the exit-code contract OpenCCU's /bin/install_addon relies on: 0 means "installed without reboot", 10 means "reboot required" and anything else means the platform identifier ($1) was rejected outright. |
+| TestCCUAddonUpdateScriptRefuses32Bit | ccu_addon_update_script_test.go | TestCCUAddonUpdateScriptRefuses32Bit locks that the add-on, which ships only 64-bit binaries, refuses a 32-bit system with exit 1 on a platform identifier that would otherwise install. |
 | TestCentralLinksEligibilityMatchesDeviceRule | central_links_eligibility_test.go | TestCentralLinksEligibilityMatchesDeviceRule pins the dispatching adapter to the domain rule it claims to follow. |
 | TestCentralLinksVirtualRemoteReasonNamesTheModel | central_links_eligibility_test.go | TestCentralLinksVirtualRemoteReasonNamesTheModel pins the operator-visible reason token. |
 | TestChannelAddressBuildersAreRecorded | channel_address_builder_test.go | TestChannelAddressBuildersAreRecorded fails when a file grows a new hand-rolled "<device>:<ordinal>" concatenation. |

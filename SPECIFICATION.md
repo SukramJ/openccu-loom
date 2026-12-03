@@ -101,7 +101,7 @@ any third-party Homematic transport library — see ADR 0001 for the
 licensing rationale.
 
 Deployment target is a single static binary plus a Docker image
-(`linux/amd64`, `linux/arm64`, `linux/arm/v7`).
+(`linux/amd64`, `linux/arm64`; no 32-bit targets).
 
 **Project name**: `openccu-loom`
 **Go module**: `github.com/SukramJ/openccu-loom`
@@ -769,8 +769,8 @@ an ADR.
 | Q6 | Raw MQTT plane | Yes — raw and HA Discovery planes emitted in parallel |
 | Q7 | Transport licensing | Native Go XML-RPC / BIN-RPC / JSON-RPC; project licensed Apache-2.0 (ADR 0085; MIT up to 0.91.0, ADR 0001) |
 | Q8 | Setup wizard scope | Admin user + CCU connection + language/theme (no MQTT in wizard) |
-| Q9 | HA Add-on packaging | Delivered post-0.1.0 — Home Assistant add-on (amd64/aarch64/armv7) built on the HA base image (s6-overlay + bashio), with Ingress (sidebar panel) + direct port, packaged from `packaging/ha-addon/`; the repo doubles as a HA add-on repository (root `repository.yaml`). Release build toggled by `BUILD_HA_ADDON` |
-| Q10 | OpenCCU Add-on | Delivered post-0.1.0 — CCU/OpenCCU add-on (amd64/arm64/armv7) packaged from `packaging/ccu-addon/` and attached to each release (ADR 0012 channel) |
+| Q9 | HA Add-on packaging | Delivered post-0.1.0 — Home Assistant add-on (amd64/aarch64) built on the HA base image (s6-overlay + bashio), with Ingress (sidebar panel) + direct port, packaged from `packaging/ha-addon/`; the repo doubles as a HA add-on repository (root `repository.yaml`). Release build toggled by `BUILD_HA_ADDON` |
+| Q10 | OpenCCU Add-on | Delivered post-0.1.0 — CCU/OpenCCU add-on (amd64/arm64; 64-bit only) packaged from `packaging/ccu-addon/` and attached to each release (ADR 0012 channel) |
 | Q11 | Multi-CCU | Supported from 0.1.0 (ADR 0002) |
 | Q12 | Hot-reload | **Entire `north.mqtt` section is hot-swappable** (broker URL, credentials, topic base, discovery toggles) — applied automatically on file-watcher pickup or on demand via `POST /admin/mqtt/reload`. Logging and CORS are restart-required like every other field `internal/config/restart.go` names (runtime log-level control lives on the diagnostics endpoint instead); structural CCU/Callback/REST listen changes need restart |
 | Q13 | CUxD transport | Native BIN-RPC + BIN-RPC callback server. No MQTT workaround. |

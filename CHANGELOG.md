@@ -23,6 +23,13 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The CCU/OpenCCU add-on is 64-bit only.** The tarball carries the
+  amd64 and arm64 builds; the armv7 build, and with it the release's
+  linux/arm binary, is gone. On a 32-bit system (CCU3, 32-bit Pi) the
+  install stops with "Unsupported architecture" before anything is
+  changed; an installed add-on there stays at its version. The Home
+  Assistant add-on drops armv7 from its base images as well.
+
 - **go-hamqtt v0.41.0 → v0.43.0**: v0.42.0 closes go-hamqtt's review,
   v0.43.0 lets several device documents describe one device on purpose.
   With `discovery_bundles: true` the hub card is one device document per

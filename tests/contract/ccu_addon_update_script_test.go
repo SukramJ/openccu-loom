@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -19,11 +20,15 @@ import (
 const updateScriptStub = "#!/bin/sh\nexit 0\n"
 
 // updateScriptUnameStub reports a CPU architecture the script's `case`
-// selector recognizes (armv7l → openccu-loom.armv7), so the ARCH-detection
+// selector recognizes (aarch64 → openccu-loom.arm64), so the ARCH-detection
 // step never hits the "Unsupported architecture" exit 1 branch and the
 // platform-identifier branch under test ($1) is the only thing that
 // determines the exit code.
-const updateScriptUnameStub = "#!/bin/sh\ncase \"$1\" in\n  -m) echo armv7l ;;\n  *) echo unknown ;;\nesac\nexit 0\n"
+const updateScriptUnameStub = "#!/bin/sh\ncase \"$1\" in\n  -m) echo aarch64 ;;\n  *) echo unknown ;;\nesac\nexit 0\n"
+
+// updateScriptUname32BitStub reports a 32-bit ARM CPU, for which the
+// add-on ships no binary.
+const updateScriptUname32BitStub = "#!/bin/sh\ncase \"$1\" in\n  -m) echo armv7l ;;\n  *) echo unknown ;;\nesac\nexit 0\n"
 
 // TestCCUAddonUpdateScriptExitCodeContract locks the exit-code contract
 // OpenCCU's /bin/install_addon relies on: 0 means "installed
@@ -88,6 +93,32 @@ func TestCCUAddonUpdateScriptExitCodeContract(t *testing.T) {
 	}
 }
 
+// TestCCUAddonUpdateScriptRefuses32Bit locks that the add-on, which ships
+// only 64-bit binaries, refuses a 32-bit system with exit 1 on a platform
+// identifier that would otherwise install.
+func TestCCUAddonUpdateScriptRefuses32Bit(t *testing.T) {
+	t.Parallel()
+
+	scriptPath, err := filepath.Abs("../../packaging/ccu-addon/ccu/update_script")
+	if err != nil {
+		t.Fatalf("resolve update_script path: %v", err)
+	}
+	stubDir := writeUpdateScriptStubs(t)
+	writeExecutable(t, filepath.Join(stubDir, "uname"), updateScriptUname32BitStub)
+	workDir := writeUpdateScriptFixtures(t)
+
+	cmd := exec.Command("sh", scriptPath, "HM-RASPBERRYMATIC")
+	cmd.Dir = workDir
+	cmd.Env = append(os.Environ(), "PATH="+stubDir+":"+os.Getenv("PATH"))
+	out, runErr := cmd.CombinedOutput()
+	if got := exitCodeOf(t, runErr); got != 1 {
+		t.Fatalf("update_script on armv7l exit code = %d, want 1\noutput:\n%s", got, out)
+	}
+	if !strings.Contains(string(out), "Unsupported architecture: armv7l") {
+		t.Fatalf("update_script on armv7l did not name the architecture\noutput:\n%s", out)
+	}
+}
+
 // exitCodeOf extracts the process exit code from the error returned by
 // exec.Cmd.CombinedOutput/Run — nil means exit 0, an *exec.ExitError
 // carries any other code, and any other error type fails the calling test
@@ -130,7 +161,7 @@ func writeUpdateScriptFixtures(t *testing.T) string {
 		}
 	}
 	for _, f := range []string{
-		"addon/openccu-loom.armv7",
+		"addon/openccu-loom.arm64",
 		"addon/VERSION",
 		"rc.d/openccu-loom",
 		"www/placeholder",

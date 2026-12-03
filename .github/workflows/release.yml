@@ -164,7 +164,6 @@ jobs:
           set -euo pipefail
           export BIN_AMD64="$(ls dist/openccu-loom_linux_amd64*/openccu-loom | head -1)"
           export BIN_ARM64="$(ls dist/openccu-loom_linux_arm64*/openccu-loom | head -1)"
-          export BIN_ARMV7="$(ls dist/openccu-loom_linux_arm_7*/openccu-loom | head -1)"
           script/build_ccu_addon.sh "${GITHUB_REF_NAME#v}"
       - name: attach CCU add-on to the release
         if: ${{ vars.BUILD_CCU_ADDON != 'false' && env.BUILD_CCU_ADDON == 'true' }}

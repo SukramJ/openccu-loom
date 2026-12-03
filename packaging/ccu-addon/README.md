@@ -18,9 +18,9 @@ OpenCCU-Loom. The release pipeline assembles it into
    configured through the UI; add a central pointing at `127.0.0.1` to
    bridge the local CCU.
 
-Supported platforms: **CCU3** (armv7l) and **OpenCCU** in all its
-flavours — armv7l (32-bit Pi), aarch64 (64-bit Pi), and x86-64 (OVA /
-generic / Proxmox). CCU1 / CCU2 are not supported.
+Supported platforms: **OpenCCU** on 64-bit systems — aarch64 (64-bit Pi)
+and x86-64 (OVA / generic / Proxmox). 32-bit systems (CCU3, 32-bit Pi)
+and CCU1 / CCU2 are not supported.
 
 ## Layout
 
@@ -34,7 +34,7 @@ ccu/
     └── update-check.cgi          "Update"   → latest release tag
 ```
 
-The daemon binaries (`openccu-loom.amd64` / `.arm64` / `.armv7`), a
+The daemon binaries (`openccu-loom.amd64` / `.arm64`), a
 `VERSION` file, and `assets/openapi.yaml` are added under `addon/` by
 `script/build_ccu_addon.sh` at package time; the matching binary is
 installed to `/usr/local/addons/openccu-loom/` per `uname -m`.
