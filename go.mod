@@ -30,7 +30,6 @@ require (
 	modernc.org/libc v1.80.2 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
-	sukramj.dev/go-hmrpc v0.2.0 // indirect
 )
 
 require (
@@ -60,6 +59,7 @@ require (
 	modernc.org/sqlite v1.63.0
 	sukramj.dev/go-ha-catalog v0.5.0
 	sukramj.dev/go-hamqtt v0.43.0
+	sukramj.dev/go-hmrpc v0.2.1
 	sukramj.dev/go-mqtt v1.9.0
 	sukramj.dev/go-openccu-data v0.4.0
 	sukramj.dev/godevccu v0.13.0
