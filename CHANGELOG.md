@@ -101,6 +101,23 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **go-fabric v0.30.0 → v0.31.0.** Stopping the Matter bridge ends a
   running Identify countdown, so a device's identify indication no longer
   outlives the bridge.
+- **New dependency: go-hmrpc v0.2.1** (MIT). The XML-RPC, BIN-RPC,
+  JSON-RPC and openccu-lite clients and the protocol part of the callback
+  servers now come from this module (ADR 0093, ADR 0094 step 1); the
+  daemon's own copies are gone. Routing by central and interface, the
+  callback ports, the peer allowlist, `/health` and the callback metrics
+  stay in the daemon. What an operator can notice:
+  - An XML-RPC call without a timeout of its own now waits up to 60 s
+    instead of 30 s before it gives up.
+  - The BIN-RPC callback server (CUxD) lists every callback method it
+    answers in `system.listMethods`, among them `updateDevice`,
+    `replaceDevice`, `readdedDevice` and `firmwareUpdateStatusChanged`.
+  - Log levels for the transports are set under `go-hmrpc.<package>`
+    (for example `go-hmrpc.jsonrpc`); the former
+    `openccu-loom.client.transport.*` paths no longer match anything.
+- **The fuzz smoke check covers the daemon's own parsers**: the
+  groups.gson decoder, the combined-parameter parser and the conversion
+  of a callback value. The transport codecs are fuzzed in go-hmrpc.
 
 ### Fixed
 

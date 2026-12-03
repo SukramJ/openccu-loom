@@ -455,7 +455,7 @@ because it never runs the AND. This is reinforced by how channel values actually
 arrive: the initial/periodic bulk seed (`fetch_all_device_data.fn`, gated only on
 the CCU holding a timestamped value) refreshes *all* timestamped channel params in
 one pass, and live device reports arrive as a batched XML-RPC `system.multicall`
-that the callback mux splits per-parameter (`internal/client/transport/xmlrpc/mux.go`),
+that the callback mux splits per-parameter (`sukramj.dev/go-hmrpc` `rpc.go`, `Mux.multicall`),
 so the primary carriers land together promptly. Switching to AND would import the
 exact reboot-fragility (idle sirens never report `*_ALARM_ACTIVE`; `SETPOINT` lags
 after a reboot) that OR avoids, for no practical gain.
@@ -776,7 +776,7 @@ client on its critical path, and is intentionally withheld.
 
 | ID | Python symbol | File:line | Go idiom | Go path | Rationale | Marked |
 |----|--------------|-------------|---------|---------|------------|---------|
-| M4105 | `system.listMethods()` introspection | rpc_server.py | `xmlrpc.Mux.RegisterSystemMethods()` | `internal/client/transport/xmlrpc/` | Python class-level introspection; Go implements in transport layer per hexagonal design | W4 |
+| M4105 | `system.listMethods()` introspection | rpc_server.py | `hmrpc.NewMux` (system.listMethods, methodHelp, methodSignature, multicall) | `sukramj.dev/go-hmrpc` | Python class-level introspection; Go implements in transport layer per hexagonal design | W4 |
 
 ### ReGa script comment density
 
@@ -820,7 +820,7 @@ as by-design here.
 
 | ID | Python symbol | File:line | Go idiom | Go path | Rationale | Marked |
 |----|--------------|-------------|---------|---------|------------|---------|
-| — | BIN-RPC CUxD via JSON-RPC | (workaround) | Native BIN-RPC | `internal/client/transport/binrpc/` | aiohomematic uses JSON-RPC workaround for CUxD; openccu-loom has native BIN-RPC (CLAUDE.md, Critical Rules) | Architecture |
+| — | BIN-RPC CUxD via JSON-RPC | (workaround) | Native BIN-RPC | `sukramj.dev/go-hmrpc/binrpc` | aiohomematic uses JSON-RPC workaround for CUxD; openccu-loom has native BIN-RPC (CLAUDE.md, Critical Rules) | Architecture |
 
 ### ClientCoordinator as pure registry (wave E 2026-05-05)
 
@@ -2100,14 +2100,13 @@ Go path: `internal/client/interface_client.go::AllCircuitBreakersClosed`.
 
 ---
 
-### A4-N04 — Login backoff: Go max 3 attempts vs. Python max 10
+### A4-N04 — Login backoff: the Go client never gives up
 
-Python `jsonrpc.client.py` retries login with up to 10 attempts using exponential backoff (max 60 s). Go `internal/client/transport/jsonrpc/client.go` uses a max of 3 attempts (`loginMaxFailedAttempts = 3`) with 1 s base and 2× multiplier (max ~4 s).
+Python `jsonrpc.client.py` retries login with up to 10 attempts using exponential backoff (max 60 s). The Go JSON-RPC client (go-hmrpc v0.2.1, `jsonrpc/client.go:101-113`, `:425-433`) has no attempt cap: every rejected login sets a backoff deadline from the first rejection, 1 s doubling to at most 60 s, and a call arriving before that deadline returns `ErrAuthFailure` at once instead of waiting. `loginMaxFailedAttempts = 10` only moves the rejection log from warn to error (`:519-526`).
 
-The lower attempt cap is by design: the Go daemon is a long-running service with a reconnector loop. When the CCU is unreachable, the reconnector restarts the entire `init` sequence (including login) on the next cycle; persisting login retries inside a single `init` call for up to 60 s would hold the reconnect lock and delay other interfaces. Three fast attempts detect transient failures; the reconnector handles persistent failures with its own backoff.
+The difference is by design: the daemon is a long-running service, and a CCU whose credentials are fixed later must be picked up without a restart. The capped backoff, one attempt per 60 s at most, is what protects the CCU's session pool; a non-blocking refusal keeps a waiting login from holding the reconnect path of other interfaces.
 
-Go path: `internal/client/transport/jsonrpc/client.go::loginMaxFailedAttempts`.
-
+Go path: `sukramj.dev/go-hmrpc/jsonrpc` `client.go::loginMaxFailedAttempts`, `Client.Login`.
 ---
 
 ### A4-N06 — ClientStateMachine: Go allows additional transitions
@@ -2771,14 +2770,13 @@ Go path: `internal/client/value_writer.go`, `internal/client/reliability/in_flig
 
 ---
 
-### A4-BD02 — JSON-RPC `Interface.getDeviceDescription` / `listInterfaces` / `getParamset` absent from Go JSON-RPC client
+### A4-BD02 — JSON-RPC `Interface.getDeviceDescription` / `getParamset` / `getParamsetDescription` not called by Loom
 
-The Go JSON-RPC transport (`internal/client/transport/jsonrpc/methods.go`) does not implement `Interface.getDeviceDescription`, `Interface.listInterfaces`, `Interface.getParamset`, or `Interface.getParamsetDescription`. These methods exist in the reference implementation's JSON-RPC client.
+The JSON-RPC client (go-hmrpc v0.2.1) catalogues `Interface.getDeviceDescription`, `Interface.getParamset` and `Interface.getParamsetDescription` (`jsonrpc/methods_gen.go:90`, `:103`, `:104`); they are callable through `Client.Call` (`jsonrpc/client.go:267`). Loom does not call them: device discovery and paramset reads go over XML-RPC (SPECIFICATION.md §5.1). `Interface.listInterfaces` is called over JSON-RPC (`internal/central/adapter/hub_wiring.go:258`, `internal/central/adapter/connectivity_probe.go:81`).
 
-This is by design: OpenCCU-Loom's primary protocol for device discovery and paramset reads is XML-RPC (SPECIFICATION.md §5.1). The JSON-RPC client is used for Hub (SysVar / Program) operations and extended CCU management calls that the XML-RPC interface does not expose. The listed methods are reachable via the XML-RPC path on every supported CCU model. If `JsonCcuBackend` (CCU-Jack JSON-RPC-only mode) ever becomes a supported target, these methods will be added with a contract test.
+The JSON-RPC client serves Hub (SysVar / Program) operations and CCU management calls the XML-RPC interface does not expose. If a JSON-RPC-only target (CCU-Jack) ever becomes supported, the reads move to these methods with a contract test.
 
-Go path: `internal/client/transport/jsonrpc/methods.go`.
-
+Go path: `sukramj.dev/go-hmrpc/jsonrpc` `methods_gen.go`.
 ---
 
 ### A4-BD03 — Session-method CB-bypass list is defensive-only
