@@ -1,14 +1,14 @@
 # Dead-Code Summary
 
-Generated: d5dbd9e2
-HEAD: d5dbd9e2
+Generated: 93d51c7d
+HEAD: 93d51c7d
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 5952 |
-| Reachable | 3959 |
+| Total Exported | 5951 |
+| Reachable | 3958 |
 | Whitelisted | 1937 |
 | **Unreachable** | **56** |
 

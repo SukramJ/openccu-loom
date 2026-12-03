@@ -1,14 +1,14 @@
 {
-  "generated": "d5dbd9e2",
-  "head": "d5dbd9e2",
+  "generated": "93d51c7d",
+  "head": "93d51c7d",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 5952,
-    "reachable": 3888,
+    "total_exported": 5951,
+    "reachable": 3887,
     "whitelisted": 1937,
     "unreachable": 127
   },
