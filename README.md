@@ -151,7 +151,7 @@ re-runnable setup wizard. Surfaces as a Home Assistant
 - **Discovery** — the daemon announces itself via mDNS and finds CCUs
   on the network via SSDP.
 - **Packaging** — single static binary (`CGO_ENABLED=0`) for Linux
-  amd64 / arm64 / armv7, a multi-arch Docker image, two Home Assistant
+  amd64 / arm64, a multi-arch Docker image, two Home Assistant
   add-ons (daemon + remote ingress proxy), and a CCU/OpenCCU
   add-on that **updates itself**
   ([ADR 0057](./docs/adr/0057-addon-self-update.md)).

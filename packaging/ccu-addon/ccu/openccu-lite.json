@@ -15,7 +15,7 @@
   },
   "requires": {
     "lite": "1.0.0",
-    "architectures": ["armv7l", "aarch64", "x86_64"]
+    "architectures": ["aarch64", "x86_64"]
   },
   "ui": {
     "icon": "www/icon.svg",

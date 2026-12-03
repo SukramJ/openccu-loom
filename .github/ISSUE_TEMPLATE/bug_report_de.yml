@@ -83,7 +83,6 @@ body:
       options:
         - Docker (linux/amd64)
         - Docker (linux/arm64)
-        - Docker (linux/armv7)
         - Statisches Binary (Linux)
         - Statisches Binary (macOS)
         - Statisches Binary (Windows)
