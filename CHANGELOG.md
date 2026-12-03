@@ -101,7 +101,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **go-fabric v0.30.0 → v0.31.0.** Stopping the Matter bridge ends a
   running Identify countdown, so a device's identify indication no longer
   outlives the bridge.
-- **New dependency: go-hmrpc v0.2.1** (MIT). The XML-RPC, BIN-RPC,
+- **New dependency: go-hmrpc v0.2.2** (MIT). The XML-RPC, BIN-RPC,
   JSON-RPC and openccu-lite clients and the protocol part of the callback
   servers now come from this module (ADR 0093, ADR 0094 step 1); the
   daemon's own copies are gone. Routing by central and interface, the
