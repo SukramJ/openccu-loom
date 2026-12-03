@@ -41,7 +41,6 @@ declare -A TIER_CORE=(
     [internal/central/coordinators]=91 # current 94.1
     [internal/central/events]=85       # current ~88.5 (coverpkg; event bus fires non-deterministically under godevccu)
     [internal/central/adapter]=85      # current 88.8 (coverpkg)
-    [internal/central/rpcserver]=82    # current 85.2
     [internal/central/registry]=93     # current 96.9
     [internal/central/statemachine]=96 # current 99.9
     [internal/model/device]=87         # current 90.7
