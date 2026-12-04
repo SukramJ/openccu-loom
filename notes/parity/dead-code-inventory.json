@@ -1,15 +1,15 @@
 {
-  "generated": "0ff2424a",
-  "head": "0ff2424a",
+  "generated": "1f67e2ec",
+  "head": "1f67e2ec",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 5951,
-    "reachable": 3958,
-    "whitelisted": 1937,
+    "total_exported": 5901,
+    "reachable": 3910,
+    "whitelisted": 1935,
     "unreachable": 56
   },
   "by_package": [
@@ -498,7 +498,7 @@
       "package": "pkg/hmenum",
       "identifier": "UpdateDeviceHint",
       "file": "pkg/hmenum/recovery.go",
-      "line": 91,
+      "line": 73,
       "kind": "type"
     },
     {
@@ -715,13 +715,6 @@
     },
     {
       "package": "internal/central/coordinators",
-      "identifier": "DefaultRecoveryPipeline",
-      "reason": "called by the per-interface recovery wiring (internal/central/adapter/ccu_wiring.go and cuxd_wiring.go) to assemble each interface's production pipeline",
-      "file": "internal/central/coordinators/recovery_stages.go",
-      "line": 91
-    },
-    {
-      "package": "internal/central/coordinators",
       "identifier": "ErrNoProgramExecutor",
       "reason": "returned by the HubCoordinator method named on each sentinel; RTA scores call edges only, so a returned error value is invisible to it",
       "file": "internal/central/coordinators/hub.go",
@@ -761,13 +754,6 @@
       "reason": "element type of PendingDeviceSink.Load, which SetPendingDeviceSink consumes on every bring-up; a method-less data struct the analyzer's type heuristic cannot see used",
       "file": "internal/central/coordinators/device.go",
       "line": 180
-    },
-    {
-      "package": "internal/central/coordinators",
-      "identifier": "NewConnectionRecoveryCoordinatorWithLimit",
-      "reason": "called by NewConnectionRecoveryCoordinator (the standard production entry point); also used directly in integration tests that need a bounded attempt count",
-      "file": "internal/central/coordinators/connection_recovery.go",
-      "line": 284
     },
     {
       "package": "internal/central/coordinators",

@@ -29,7 +29,7 @@ func readinessRecomputeTestConfig(centralName string) config.CentralConfig {
 // regression guard for the boot-latched readiness tally: bringUpCentral
 // records "interfaces loaded" only once, at the end of bring-up, so an
 // interface whose boot ingest exhausted its retries and was later repaired
-// by the recovery pipeline never moved the tally off its stale N-1/N value.
+// by the recovery never moved the tally off its stale N-1/N value.
 // The fix recomputes the tally from live registry state on every
 // RecoveryCompletedEvent once the central has reached Ready.
 func TestWireReadinessRecomputeCountsARecoveredInterfaceBackIn(t *testing.T) {
@@ -57,7 +57,7 @@ func TestWireReadinessRecomputeCountsARecoveredInterfaceBackIn(t *testing.T) {
 	})
 	defer unsub()
 
-	// The recovery pipeline repairs CUxD and the hot-plug ingest that follows
+	// The recovery repairs CUxD and the hot-plug ingest that follows
 	// materialises its device in the registry — this is the live-state signal
 	// the recompute reads, not the RecoveryCompletedEvent payload itself.
 	c.DeviceRegistry.Put(registry.DeviceEntry{

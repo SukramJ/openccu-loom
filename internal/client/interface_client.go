@@ -208,7 +208,7 @@ type InterfaceClient struct {
 	stateWakers []chan struct{} // released on every state change
 
 	// state is the client's lifecycle state and failureReason the reason
-	// its connection gave for it, both guarded by mu. The supervising
+	// of its last move into FAILED, both guarded by mu. The supervising
 	// connection decides every transition ([FollowConnectionState]); the
 	// client only records it and wakes the [WaitForState] waiters.
 	state         hmenum.ClientState
@@ -287,8 +287,10 @@ func New(cfg Config) (*InterfaceClient, error) {
 	return c, nil
 }
 
-// setState records state s with its reason and releases every goroutine
-// blocked in [WaitForState]. Setting the current state changes nothing.
+// setState records state s and releases every goroutine blocked in
+// [WaitForState]. A move into FAILED records its reason ([hmenum.FailureReasonUnknown]
+// when none was given); the reason stays until the next failure. Setting
+// the current state changes nothing.
 func (c *InterfaceClient) setState(s hmenum.ClientState, reason hmenum.FailureReason) {
 	c.mu.Lock()
 	if c.state == s {
@@ -296,7 +298,12 @@ func (c *InterfaceClient) setState(s hmenum.ClientState, reason hmenum.FailureRe
 		return
 	}
 	c.state = s
-	c.failureReason = reason
+	if s == hmenum.ClientStateFailed {
+		if reason == hmenum.FailureReasonNone {
+			reason = hmenum.FailureReasonUnknown
+		}
+		c.failureReason = reason
+	}
 	wakers := c.stateWakers
 	c.stateWakers = nil
 	c.mu.Unlock()
@@ -615,8 +622,8 @@ func (c *InterfaceClient) IsStopped() bool {
 // FailureReason
 // ---------------------------------------------------------------------------
 
-// FailureReason returns the reason the supervising connection gave for the
-// client's current state; [hmenum.FailureReasonNone] when it gave none.
+// FailureReason returns the reason of the client's last move into FAILED;
+// [hmenum.FailureReasonNone] before the first failure.
 func (c *InterfaceClient) FailureReason() hmenum.FailureReason {
 	c.mu.Lock()
 	defer c.mu.Unlock()

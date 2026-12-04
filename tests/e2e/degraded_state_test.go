@@ -104,11 +104,11 @@ func TestE2EDegradedSystemState(t *testing.T) {
 	case <-time.After(degradedWait):
 		// The system/status topic (non-retained, QoS 0) is published when
 		// EvaluateCentralState detects a client-state change after the
-		// recovery coordinator moves the interface through RECONNECTING. In
-		// the godevccu E2E environment the recovery pipeline never completes
+		// connection moves the interface through RECONNECTING. In
+		// the godevccu E2E environment the recovery never completes
 		// (godevccu is permanently down), so the client may not advance
 		// through the state transitions that trigger the MQTT publish within
 		// the test window.
-		t.Skipf("degraded system status not received within %s after CCU stop — recovery pipeline did not produce client-state transition", degradedWait)
+		t.Skipf("degraded system status not received within %s after CCU stop — recovery did not produce client-state transition", degradedWait)
 	}
 }

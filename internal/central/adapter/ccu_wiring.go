@@ -315,9 +315,8 @@ func countLoadedInterfaces(unit *central.Unit, cc config.CentralConfig) int {
 // truthful for the life of the daemon, not just at the moment bring-up
 // finishes. [bringUpCentral] latches "interfaces loaded" once, at the end of
 // the readiness-gated bring-up; an interface whose boot ingest exhausted its
-// retries is deliberately left DISCONNECTED for the recovery pipeline to
-// repair (see the ingested check in bringUpCentral's interface loop), and
-// the pipeline does repair it — but nothing updated the tally afterwards, so
+// retries is deliberately left DISCONNECTED for the recovery to repair, and
+// the recovery does repair it — but nothing updated the tally afterwards, so
 // a central that reached Ready at N-1/N reported exactly that for the rest
 // of the daemon's life even once every interface recovered.
 //

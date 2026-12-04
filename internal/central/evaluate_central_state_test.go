@@ -334,7 +334,6 @@ func TestEvaluateCentralState_NilGuard(t *testing.T) {
 type inRecoverySource struct{}
 
 func (inRecoverySource) Owns(string) bool                           { return true }
-func (inRecoverySource) InRecoveryFor(string) bool                  { return true }
 func (inRecoverySource) InRecovery() bool                           { return true }
 func (inRecoverySource) States() map[string]connwatch.RecoveryState { return nil }
 func (inRecoverySource) Reconnect(context.Context, string) error    { return nil }

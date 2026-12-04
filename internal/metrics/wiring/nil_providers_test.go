@@ -153,7 +153,7 @@ func TestHandlerStatsCappedAtMaxInt32(t *testing.T) {
 
 func TestHealthProviderWithNilRecovery(t *testing.T) {
 	t.Parallel()
-	// HealthProvider with a non-nil tracker but nil recovery coordinator.
+	// HealthProvider with a non-nil tracker but nil recovery view.
 	// The "if p.recovery != nil" branch evaluates to false → ReconnectAttempts stays 0.
 	// This exercises a branch currently at 90.0 %.
 	p := NewHealthProvider(nil, nil)

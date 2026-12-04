@@ -198,8 +198,7 @@ func TestAggregatorRoundtripWithAllProvidersWired(t *testing.T) {
 // recoverySource is a [connwatch.Source] reporting fixed states.
 type recoverySource map[string]connwatch.RecoveryState
 
-func (s recoverySource) Owns(id string) bool          { _, ok := s[id]; return ok }
-func (s recoverySource) InRecoveryFor(id string) bool { return s[id].InRecovery }
+func (s recoverySource) Owns(id string) bool { _, ok := s[id]; return ok }
 func (s recoverySource) InRecovery() bool {
 	for id := range s {
 		if s[id].InRecovery {

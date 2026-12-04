@@ -63,9 +63,16 @@ func TestFailureReasonFollowsTheConnection(t *testing.T) {
 		t.Errorf("FailureReason() = %s; want %s", got, hmenum.FailureReasonNetwork)
 	}
 
+	// The reason of the last failure stays after the interface is back.
 	c.FollowConnectionState(hmenum.ClientStateConnected, hmenum.FailureReasonNone)
-	if got := c.FailureReason(); got != hmenum.FailureReasonNone {
-		t.Errorf("FailureReason() = %s after reconnect; want %s", got, hmenum.FailureReasonNone)
+	if got := c.FailureReason(); got != hmenum.FailureReasonNetwork {
+		t.Errorf("FailureReason() = %s after reconnect; want %s", got, hmenum.FailureReasonNetwork)
+	}
+
+	// A failure reported without a reason is unknown, not none.
+	c.FollowConnectionState(hmenum.ClientStateFailed, hmenum.FailureReasonNone)
+	if got := c.FailureReason(); got != hmenum.FailureReasonUnknown {
+		t.Errorf("FailureReason() = %s for a failure without reason; want %s", got, hmenum.FailureReasonUnknown)
 	}
 }
 

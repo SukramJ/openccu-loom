@@ -19,8 +19,6 @@ var ErrNotOwned = errors.New("recovery: interface not served by the central's co
 type Source interface {
 	// Owns reports whether the generation serves interfaceID.
 	Owns(interfaceID string) bool
-	// InRecoveryFor reports whether interfaceID is in recovery.
-	InRecoveryFor(interfaceID string) bool
 	// InRecovery reports whether any served interface is in recovery.
 	InRecovery() bool
 	// States returns the recovery state of every served interface that
@@ -67,12 +65,6 @@ func (r *Recovery) source() Source {
 func (r *Recovery) InRecovery() bool {
 	s := r.source()
 	return s != nil && s.InRecovery()
-}
-
-// InRecoveryFor reports whether interfaceID is in recovery.
-func (r *Recovery) InRecoveryFor(interfaceID string) bool {
-	s := r.source()
-	return s != nil && s.Owns(interfaceID) && s.InRecoveryFor(interfaceID)
 }
 
 // States returns the recovery state of every interface that has any,

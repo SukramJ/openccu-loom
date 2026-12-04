@@ -927,11 +927,6 @@ func (s recoverySource) Owns(interfaceID string) bool {
 	return ok
 }
 
-// InRecoveryFor implements [connwatch.Source].
-func (s recoverySource) InRecoveryFor(interfaceID string) bool {
-	return s.g.watcher.InRecoveryFor(interfaceID)
-}
-
 // InRecovery implements [connwatch.Source].
 func (s recoverySource) InRecovery() bool { return s.g.watcher.InRecovery() }
 

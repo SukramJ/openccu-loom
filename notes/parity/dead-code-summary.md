@@ -1,15 +1,15 @@
 # Dead-Code Summary
 
-Generated: 0ff2424a
-HEAD: 0ff2424a
+Generated: 1f67e2ec
+HEAD: 1f67e2ec
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 5951 |
-| Reachable | 3958 |
-| Whitelisted | 1937 |
+| Total Exported | 5901 |
+| Reachable | 3910 |
+| Whitelisted | 1935 |
 | **Unreachable** | **56** |
 
 ## What these numbers cannot see

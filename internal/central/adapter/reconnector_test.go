@@ -20,7 +20,6 @@ type fakeRecoverySource struct {
 }
 
 func (f *fakeRecoverySource) Owns(id string) bool                        { return id == f.iface }
-func (f *fakeRecoverySource) InRecoveryFor(string) bool                  { return false }
 func (f *fakeRecoverySource) InRecovery() bool                           { return false }
 func (f *fakeRecoverySource) States() map[string]connwatch.RecoveryState { return nil }
 func (f *fakeRecoverySource) Reconnect(_ context.Context, id string) error {

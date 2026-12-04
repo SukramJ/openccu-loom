@@ -477,8 +477,8 @@ func (LinkPeerChangedEvent) Type() EventType { return EventTypeLinkPeerChanged }
 
 // ---------- Recovery ----------
 
-// RecoveryStartedEvent fires when the recovery coordinator picks up a
-// failed connection.
+// RecoveryStartedEvent fires when an interface's connection starts a
+// recovery attempt.
 type RecoveryStartedEvent struct {
 	Base
 	CentralName string
@@ -555,7 +555,7 @@ type RecoveryFailedEvent struct {
 	// TotalDurationMs is the wall-clock time spent in the failed
 	// recovery attempt, mirroring Python's `total_duration_ms`.
 	TotalDurationMs int64
-	// LastStageReached is the recovery pipeline stage in flight when
+	// LastStageReached is the recovery stage in flight when
 	// the failure was recorded; matches Python's `last_stage_reached`.
 	LastStageReached hmenum.RecoveryStage
 	// RequiresManualIntervention is true when recovery is exhausted

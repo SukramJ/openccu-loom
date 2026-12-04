@@ -1323,8 +1323,8 @@ func (u *Unit) ServiceWiringComplete() bool {
 // Guards applied before transitioning:
 //   - RUNNING is suppressed while any interface is actively recovering and
 //     demoted to DEGRADED, so an in-flight recovery never reads as
-//     all-healthy. The recovery pipeline does not call back here; the next
-//     client-state change re-evaluates once the pipeline has settled.
+//     all-healthy. The recovery does not call back here; the next
+//     client-state change re-evaluates once it has settled.
 //   - A central without a single registered InterfaceClient holds its
 //     current state: connectivity is not observable yet, and reading that
 //     as FAILED would announce an outage on every boot.
@@ -1374,15 +1374,11 @@ func (u *Unit) EvaluateCentralState(trigger string, fromStart bool) {
 	}
 
 	// Guard: while any interface is in active recovery the central must
-	// remain in RECOVERING state. When all clients still report Connected
-	// (the recovery pipeline has not yet reached the Reconnect stage), the
-	// computed newState would be RUNNING — but emitting an "all-healthy"
+	// remain in RECOVERING state. When all clients still report Connected,
+	// the computed newState would be RUNNING — but emitting an "all-healthy"
 	// event while recovery is in flight misleads north-bound consumers.
 	// Demote to DEGRADED so the event carries the correct operator-visible
-	// state and Healthy=false is surfaced. Without this demotion the
-	// recovery pipeline's early-stage failures (TCP_CHECK, RPC_CHECK) would
-	// never produce a Healthy=false event because the client remains
-	// Connected until the Reconnect stage explicitly transitions it.
+	// state and Healthy=false is surfaced.
 	inRecovery := u.Recovery != nil && u.Recovery.InRecovery()
 	if newState == hmenum.CentralStateRunning && inRecovery {
 		newState = hmenum.CentralStateDegraded

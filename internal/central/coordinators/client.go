@@ -307,9 +307,8 @@ func (c *ClientCoordinator) WaitForTCPReady(ctx context.Context, host string, po
 }
 
 // RecordLastFailure stores the failure reason and the responsible
-// interface ID so callers (recovery coordinator, health wiring) can
-// surface structured diagnostics without parsing log lines.
-// Thread-safe; safe to call from the recovery goroutine.
+// interface ID so callers can surface structured diagnostics without
+// parsing log lines. Thread-safe.
 func (c *ClientCoordinator) RecordLastFailure(reason, interfaceID string) {
 	c.failureMu.Lock()
 	c.lastFailureReason = reason
