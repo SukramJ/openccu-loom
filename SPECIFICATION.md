@@ -413,24 +413,25 @@ stream per central, which feeds the same callback handlers
 
 ### 4.4 Reliability layering (orthogonal)
 
-The southbound `client` composes five orthogonal reliability
-primitives, each with its own configuration:
+Every interface call runs through go-hmrpc's `ccu.Connection`
+(ADR 0094), which composes the orthogonal reliability primitives, each
+with its own configuration:
 
 ```
-InterfaceClient
-  ├─ Circuit Breaker     (per transport)
+ccu.Connection (per interface)
+  ├─ Circuit Breaker     (per interface)
   ├─ Retrier             (exponential backoff + jitter, recovery-aware)
   ├─ Throttle            (3-pool: read / write / control;
   │                       per-priority queue with bounded depth)
-  ├─ Coalescer           (deduplicates concurrent calls to the same key)
-  └─ PingPong tracker    (callback-channel health)
+  ├─ Coalescer           (deduplicates concurrent identical reads)
+  └─ Keep-alive          (PONG and callback freshness; registration
+                          loss starts the connection's own recovery)
 ```
 
-Reliability defaults are centralised in `pkg/hmreliability/` and
-locked down by `TestRecordedReliabilityDefaults`, a CI-enforced
-drift detector against the aiohomematic counterparts. Changing a
-default requires updating both the constant and the snapshot test
-in the same commit.
+The defaults are go-hmrpc's `reliability.DefaultPolicy`, overridden only
+by `reliability.*` in the config, and pinned by
+`TestReliabilityDefaultsInForce`: a dependency bump that moves one fails
+CI, so the change is decided and recorded rather than inherited.
 
 ### 4.5 Persistence
 
@@ -811,7 +812,7 @@ Decisions settled later, each with a full ADR:
 | EventBus handler recursion fills the deferred buffer | Low | High | Buffer is unbounded by design (concurrent goroutine publishes share the same path); a `DeferredHighWater` gauge surfaces the depth + an alert threshold writes one slog.Error per process when crossed. Operators alert on the gauge. |
 | Audit overflow under burst load | Low | Medium | `audit.NewDurableSink` returns typed `ErrAuditOverflow`; `audit.dropped` health gauge surfaces the overflow rate |
 | Spec drift between `assets/openapi.yaml` and code | Medium | Medium | Validator middleware enforces the spec at request time; coverage contract test asserts every router route exists in the spec |
-| Reliability constants drift vs aiohomematic | Medium | Medium | `pkg/hmreliability/` central registry; `TestRecordedReliabilityDefaults` snapshot pinned to upstream values |
+| Reliability defaults drift with a go-hmrpc bump | Medium | Medium | `TestReliabilityDefaultsInForce` snapshots go-hmrpc's `DefaultPolicy`; a moved default fails CI |
 | CCU `jpages` surface changes under us (heating groups) | Medium | Medium | The surface is undocumented by construction (ADR 0055); wire shapes are verified against a live CCU, not against a reconstructed schema, and the write path degrades to a clear error rather than a silent no-op |
 | Matter schema drifts from matter.js HEAD | Medium | High | The extract and its generator live in the go-fabric module; this repo pins the bytes it was built against (`make sync-matter-schema`), and `TestMatterSchemaSnapshotInSync` fails the build when a dependency bump moves the schema underneath it. Parity tests fail when a hand-coded revision constant no longer matches the generated schema. Hand-coding cluster IDs / revisions / defaults is forbidden |
 | Add-on self-update bricks an installation | Low | High | Capability-gated to firmware that ships `/bin/install_addon`; SHA256 verified against the release checksums before staging, and again by the firmware installer; the daemon restarts rather than the CCU (ADR 0057) |

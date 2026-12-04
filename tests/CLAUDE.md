@@ -35,9 +35,9 @@ Protocol / capability invariants. Every test states a hard rule and
 blows up if violated. The catalogue lives in `tests/contract/` —
 representative: `TestCUxDUsesBINRPCBackend`,
 `TestPingPongCallerIDDistinguishesDaemons`,
-`TestEveryRegisteredProfileHasConstructor`. The cross-stack drift
-detector `TestRecordedReliabilityDefaults` lives next to its package in
-`pkg/hmreliability/`.
+`TestEveryRegisteredProfileHasConstructor`. The reliability defaults
+in force (go-hmrpc's `DefaultPolicy`) are pinned by
+`TestReliabilityDefaultsInForce`.
 
 **If you touch a protocol / capability boundary, you must add or
 update a contract test.**

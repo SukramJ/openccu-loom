@@ -402,12 +402,12 @@ func (c ValuesCacheConfig) ValuesCacheEnabled(centralName string) bool {
 // ReliabilityConfig overrides reliability-stack defaults. All fields
 // default to the built-in values when zero; set them explicitly to pin
 // behaviour. The built-in defaults are:
-//   - command retry initial delay = 2s ([hmreliability.RetryInitialBackoff])
+//   - command retry initial delay = 2s (go-hmrpc reliability.DefaultInitialBackoff)
 //   - command throttle inter-command delay = 0 (no pacing)
 type ReliabilityConfig struct {
 	// CommandRetryInitialDelay overrides the first backoff delay in
 	// [reliability.RetryConfig.Initial]. Zero (default) keeps the
-	// production-hardened 2 s default ([hmreliability.RetryInitialBackoff]).
+	// production-hardened 2 s default (go-hmrpc reliability.DefaultInitialBackoff).
 	// Lower it (e.g. 100ms) for a fast test rig.
 	CommandRetryInitialDelay time.Duration `yaml:"command_retry_initial_delay,omitempty" json:"command_retry_initial_delay,omitempty" cfg:"expert"`
 

@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 8 of 556.
+Guards without a doc comment: 8 of 557.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -300,6 +300,7 @@ Guards without a doc comment: 8 of 556.
 | TestConfigSchemaCommandRetryInitialDelayDefaultMatchesReliabilityStack | reliability_constants_test.go | TestConfigSchemaCommandRetryInitialDelayDefaultMatchesReliabilityStack pins the SPA-facing placeholder for `reliability.command_retry_initial_delay` against the constant it actually falls back to. |
 | TestXMLRPCFaultCodeRetryability | reliability_constants_test.go | TestXMLRPCFaultCodeRetryability pins the retry classifier in both directions: the four codes describing a condition that can pass are retryable, and every other catalogue code is not. |
 | TestXMLRPCFaultCodeValues | reliability_constants_test.go | TestXMLRPCFaultCodeValues pins the wire-level CCU fault codes the retry layer treats as retryable. |
+| TestReliabilityDefaultsInForce | reliability_defaults_test.go | TestReliabilityDefaultsInForce pins the reliability defaults every interface's call path starts from: go-hmrpc's DefaultPolicy, which the south-bound wiring passes on unchanged except for the operator's `reliability.*` overrides (ADR 0094). |
 | TestReliabilityPrimitivesCarryNoTransportDependency | reliability_layering_test.go | TestReliabilityPrimitivesCarryNoTransportDependency walks the transitive import graph of internal/client/reliability and fails when it reaches any transport, backend or wire-DTO package. |
 | TestReloadDepsFieldsAreOnlyTouchedByItsAccessors | reload_deps_nil_safety_test.go | TestReloadDepsFieldsAreOnlyTouchedByItsAccessors asserts that no code outside reload_deps.go reads or writes a field of the daemon's late-bound dependency bag directly. |
 | TestRepetitionsLabelIsOneRuleAcrossCustomProfiles | repetitions_label_parity_test.go | TestRepetitionsLabelIsOneRuleAcrossCustomProfiles pins the two custom profiles that turn a numeric repetition count into a REPETITIONS wire label against each other. |

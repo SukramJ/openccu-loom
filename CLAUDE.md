@@ -292,7 +292,7 @@ openccu-loom/
 ├── cmd/hmcli/               — admin CLI
 ├── pkg/                     — public surface: hmtypes, hmenum, hmerr,
 │                              hmevent, hmlog, hmreqctx, hmapi,
-│                              hmreliability, hmui, interfaces, hmproto
+│                              hmui, interfaces, hmproto
 ├── internal/
 │   ├── central/             — CentralUnit, coordinators, registries,
 │   │                          adapter (callback routes on go-hmrpc's receiver)
