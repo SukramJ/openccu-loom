@@ -3113,22 +3113,6 @@
           "wire_value": "cooldown"
         },
         {
-          "go_name": "RecoveryStageDataLoading",
-          "wire_value": "data_loading"
-        },
-        {
-          "go_name": "RecoveryStageDetecting",
-          "wire_value": "detecting"
-        },
-        {
-          "go_name": "RecoveryStageFailed",
-          "wire_value": "failed"
-        },
-        {
-          "go_name": "RecoveryStageHeartbeat",
-          "wire_value": "heartbeat"
-        },
-        {
           "go_name": "RecoveryStageIdle",
           "wire_value": "idle"
         },
@@ -3137,40 +3121,12 @@
           "wire_value": "probe"
         },
         {
-          "go_name": "RecoveryStageRPCChecking",
-          "wire_value": "rpc_checking"
-        },
-        {
           "go_name": "RecoveryStageReadiness",
           "wire_value": "readiness"
         },
         {
-          "go_name": "RecoveryStageReconnecting",
-          "wire_value": "reconnecting"
-        },
-        {
-          "go_name": "RecoveryStageRecovered",
-          "wire_value": "recovered"
-        },
-        {
           "go_name": "RecoveryStageRegister",
           "wire_value": "register"
-        },
-        {
-          "go_name": "RecoveryStageStabilityCheck",
-          "wire_value": "stability_check"
-        },
-        {
-          "go_name": "RecoveryStageSyncHubData",
-          "wire_value": "sync_hub_data"
-        },
-        {
-          "go_name": "RecoveryStageTCPChecking",
-          "wire_value": "tcp_checking"
-        },
-        {
-          "go_name": "RecoveryStageWarmingUp",
-          "wire_value": "warming_up"
         }
       ]
     },
