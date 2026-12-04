@@ -249,6 +249,10 @@ Each addition comes with its bite proof:
       waits for `connected`). OpenCCU: bring-up green (HmIP-RF, BidCos-RF, CUxD). Prune against rfd /
       HmIPServer is not live-verified (guards only); a CUxD run showed it for
       CUxD alone, which is no evidence for the CCU's interface processes.
+      BidCos-RF run: `KEQ0843929` deleted (flags 0) while the daemon was
+      SIGSTOPped; rfd delivered `deleteDevices` once it resumed, so the
+      callback path removed it. A prune proof needs the registration
+      dropped at rfd (`init(url, "")`) first; follow-up.
     - Open (CUxD only): a CUxD device created at runtime is not announced (neither at
       creation nor after a reconnect); `setValue` on an unreachable HmIP
       device retries the transient fault -1 three times.
