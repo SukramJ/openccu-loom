@@ -69,7 +69,7 @@ func TestRecoveryAttemptedEventType(t *testing.T) {
 		InterfaceID:   "ccu1-HmIP-RF",
 		AttemptNumber: 2,
 		MaxAttempts:   10,
-		StageReached:  hmenum.RecoveryStageRecovered,
+		StageReached:  hmenum.RecoveryStageAfterReconnect,
 		Success:       true,
 		ErrorMessage:  "",
 	}

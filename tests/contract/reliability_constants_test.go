@@ -17,7 +17,6 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/north/rest/handlers"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
-	"github.com/SukramJ/openccu-loom/pkg/hmreliability"
 )
 
 // Pin the reliability invariants flagged as load-bearing by the
@@ -124,9 +123,9 @@ func TestXMLRPCFaultCodeRetryability(t *testing.T) {
 // pins the SPA-facing placeholder for `reliability.command_retry_initial_delay`
 // against the constant it actually falls back to. The two drifted before: the
 // schema advertised 250ms while the retrier's fallback for an unset value
-// resolved to [hmreliability.RetryInitialBackoff], a production-hardened 2s
-// (today go-hmrpc's default, kept by reliabilityPolicy in
-// internal/central/adapter for a non-positive override) — so an
+// resolved to go-hmrpc's default initial backoff, a production-hardened 2s
+// (kept by reliabilityPolicy in internal/central/adapter for a
+// non-positive override) — so an
 // operator who read the hint and typed "2s" believing they were making the
 // retrier 8x gentler changed nothing at all.
 func TestConfigSchemaCommandRetryInitialDelayDefaultMatchesReliabilityStack(t *testing.T) {
@@ -148,15 +147,16 @@ func TestConfigSchemaCommandRetryInitialDelayDefaultMatchesReliabilityStack(t *t
 		t.Fatalf("schema response is not JSON: %v", err)
 	}
 
-	want := float64(hmreliability.RetryInitialBackoff.Nanoseconds())
+	initial := rpcrel.DefaultPolicy().Retry.Initial
+	want := float64(initial.Nanoseconds())
 	for _, f := range resp.Fields {
 		if f.Path != "reliability.command_retry_initial_delay" {
 			continue
 		}
 		got, ok := f.Default.(float64)
 		if !ok || got != want {
-			t.Errorf("schema default for %s = %v, want %v ns (hmreliability.RetryInitialBackoff = %s)",
-				f.Path, f.Default, want, hmreliability.RetryInitialBackoff)
+			t.Errorf("schema default for %s = %v, want %v ns (go-hmrpc Retry.Initial = %s)",
+				f.Path, f.Default, want, initial)
 		}
 		return
 	}

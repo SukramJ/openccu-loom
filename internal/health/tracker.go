@@ -935,9 +935,8 @@ func (t *Tracker) RecordRequest(name string, success bool) {
 }
 
 // SetRecoveryFlag pins the `InRecovery` field of the per-interface
-// [ClientHealth]. Called by the recovery coordinator on
-// `RecoveryStartedEvent` (true) and on `RecoveryCompletedEvent` /
-// `RecoveryFailedEvent` (false).
+// [ClientHealth]. Called by the health wiring on `RecoveryStartedEvent`
+// (true) and on `RecoveryCompletedEvent` / `RecoveryFailedEvent` (false).
 func (t *Tracker) SetRecoveryFlag(name string, inRecovery bool) {
 	if name == "" {
 		return

@@ -26,16 +26,13 @@ type Supervision interface {
 
 // FollowConnectionState moves the client to the state its supervising
 // connection reported, with the reason the connection gave for it. The
-// connection has already decided the transition, so it is applied as
-// reported rather than checked against the client's own transition table;
-// a report of the state the client is in changes nothing.
+// connection has already decided the transition (go-hmrpc validates it), so
+// it is applied as reported; a report of the state the client is in
+// changes nothing.
 //
 // The client publishes nothing for it: the connection's watcher publishes
 // the state change on the central's bus, after this call, so a subscriber
 // reading [InterfaceClient.ClientState] sees the new state.
 func (c *InterfaceClient) FollowConnectionState(s hmenum.ClientState, reason hmenum.FailureReason) {
-	if c.sm.State() == s {
-		return
-	}
-	_ = c.sm.TransitionTo(s, "connection", true, reason)
+	c.setState(s, reason)
 }

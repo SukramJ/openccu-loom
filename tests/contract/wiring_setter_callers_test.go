@@ -44,9 +44,6 @@ var wiringSettersWithoutCaller = map[string]string{
 	// Verified: fluent With* setters (isWiringVerb now covers them too),
 	// each with its own doc comment naming the reason the daemon leaves
 	// it nil and the alternate path that already does the job.
-	"github.com/SukramJ/openccu-loom/internal/central/coordinators.ConnectionRecoveryCoordinator.WithStateMachine":           "the daemon deliberately leaves this nil — central.Unit.EvaluateCentralState owns central-wide state instead of one interface's Run driving it; wire only together with a per-interface state model",
-	"github.com/SukramJ/openccu-loom/internal/central/coordinators.ConnectionRecoveryCoordinator.WithCircuitBreakerResetter": "the daemon leaves this nil: the breakers belong to go-hmrpc's ccu.Connection, which resets a CCU interface's breaker after each successful registration; the daemon holds no breaker of its own",
-	"github.com/SukramJ/openccu-loom/internal/central/coordinators.ConnectionRecoveryCoordinator.WithJSONRPCSessionClearer":  "ClearJSONRPCSessionBeforeRecovery, the only consumer of this seam, has no production caller either; the recovery-pipeline step it feeds is unbuilt",
 }
 
 // wiringSeamsUnderInvestigation is the same shape and a different claim.

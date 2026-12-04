@@ -50,7 +50,7 @@ var eventsWithoutSubscriber = map[string]string{
 	// not what it is.
 	"RPCParameterReceivedEvent": "neither published nor consumed in production; publisher has no caller",
 
-	// Connection-recovery telemetry. The recovery coordinator drives the
+	// Connection-recovery telemetry. The interface's connection drives the
 	// reconnect itself; this event announces what it did, and the health
 	// tracker reads the client state directly instead of consuming it.
 	// The per-stage/per-attempt progress events reach operators through

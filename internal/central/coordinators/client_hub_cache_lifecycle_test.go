@@ -56,9 +56,7 @@ func TestClientCoordinatorAllClientsActiveFalseWhenOneDisconnected(t *testing.T)
 		hmenum.ClientStateConnecting,
 		hmenum.ClientStateConnected,
 	} {
-		if err := connected.Client.TransitionTo(s, "test", false, hmenum.FailureReasonNone); err != nil {
-			t.Fatalf("transition %s: %v", s, err)
-		}
+		connected.Client.FollowConnectionState(s, hmenum.FailureReasonNone)
 	}
 	disconnected := makeEntry(bus, "iface-B", hmenum.InterfaceHmIPRF)
 	// Stays in CREATED state.

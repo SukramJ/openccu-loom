@@ -4,9 +4,6 @@
 // heartbeat_job_test.go pins the scheduler mechanics required by the
 // C-SCHED-1 heartbeat job: the job must be invoked on every tick, errors
 // must not stop the scheduler, and Stop must cleanly cancel running jobs.
-// The integration between the heartbeat job and HeartbeatTimerFiredEvent
-// is tested in internal/central (jobs_test.go) because it requires the
-// full Unit context.
 package scheduler
 
 import (

@@ -122,7 +122,7 @@ func TestIsInitializedCreatedState(t *testing.T) {
 func TestIsInitializedAfterTransition(t *testing.T) {
 	t.Parallel()
 	ic := newExtraIC(t, hmenum.InterfaceHmIPRF)
-	_ = ic.TransitionTo(hmenum.ClientStateInitialized, "test", true, hmenum.FailureReasonNone)
+	ic.FollowConnectionState(hmenum.ClientStateInitialized, hmenum.FailureReasonNone)
 	if !ic.IsInitialized() {
 		t.Error("IsInitialized() = false in INITIALIZED state; want true")
 	}
@@ -131,7 +131,7 @@ func TestIsInitializedAfterTransition(t *testing.T) {
 func TestIsInitializedInitializingState(t *testing.T) {
 	t.Parallel()
 	ic := newExtraIC(t, hmenum.InterfaceHmIPRF)
-	_ = ic.TransitionTo(hmenum.ClientStateInitializing, "test", true, hmenum.FailureReasonNone)
+	ic.FollowConnectionState(hmenum.ClientStateInitializing, hmenum.FailureReasonNone)
 	if ic.IsInitialized() {
 		t.Error("IsInitialized() = true in INITIALIZING state; want false")
 	}
@@ -264,65 +264,40 @@ func TestStatePayloadNilSafe(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ClientStateMachine helpers (IsAvailable, IsConnected, IsFailed, IsStopped,
-// CanReconnect, AddOnStateChange, snapshotListenersLocked)
+// State predicates (IsAvailable, IsConnected, IsFailed, IsStopped)
 // ---------------------------------------------------------------------------
 
-func TestStateMachinePredicates(t *testing.T) {
+func TestClientStatePredicates(t *testing.T) {
 	t.Parallel()
 	ic := newExtraIC(t, hmenum.InterfaceHmIPRF)
-	sm := ic.StateMachine()
-
-	_ = ic.TransitionTo(hmenum.ClientStateConnected, "", true, hmenum.FailureReasonNone)
-	if !sm.IsAvailable() {
+	ic.FollowConnectionState(hmenum.ClientStateConnected, hmenum.FailureReasonNone)
+	if !ic.IsAvailable() {
 		t.Error("IsAvailable() false in CONNECTED")
 	}
-	if !sm.IsConnected() {
+	if !ic.IsConnected() {
 		t.Error("IsConnected() false in CONNECTED")
 	}
-	if sm.IsFailed() {
+	if ic.IsFailed() {
 		t.Error("IsFailed() true in CONNECTED")
 	}
-	if sm.IsStopped() {
+	if ic.IsStopped() {
 		t.Error("IsStopped() true in CONNECTED")
 	}
-	if sm.CanReconnect() {
-		t.Error("CanReconnect() true in CONNECTED")
-	}
 
-	_ = ic.TransitionTo(hmenum.ClientStateFailed, "test", true, hmenum.FailureReasonNone)
-	if !sm.IsFailed() {
+	ic.FollowConnectionState(hmenum.ClientStateFailed, hmenum.FailureReasonNone)
+	if !ic.IsFailed() {
 		t.Error("IsFailed() false in FAILED")
 	}
-	if !sm.CanReconnect() {
-		t.Error("CanReconnect() false in FAILED")
-	}
 
-	_ = ic.TransitionTo(hmenum.ClientStateStopped, "", true, hmenum.FailureReasonNone)
-	if !sm.IsStopped() {
+	ic.FollowConnectionState(hmenum.ClientStateStopped, hmenum.FailureReasonNone)
+	if !ic.IsStopped() {
 		t.Error("IsStopped() false in STOPPED")
 	}
 
-	_ = ic.TransitionTo(hmenum.ClientStateReconnecting, "", true, hmenum.FailureReasonNone)
-	if !sm.IsAvailable() {
+	ic.FollowConnectionState(hmenum.ClientStateReconnecting, hmenum.FailureReasonNone)
+	if !ic.IsAvailable() {
 		t.Error("IsAvailable() false in RECONNECTING")
 	}
-}
-
-func TestStateMachineAddOnStateChange(t *testing.T) {
-	t.Parallel()
-	ic := newExtraIC(t, hmenum.InterfaceHmIPRF)
-	sm := ic.StateMachine()
-
-	var from, to hmenum.ClientState
-	sm.AddOnStateChange(func(f, tt hmenum.ClientState) {
-		from, to = f, tt
-	})
-	sm.AddOnStateChange(nil) // nil must be ignored silently
-
-	_ = ic.TransitionTo(hmenum.ClientStateInitializing, "", true, hmenum.FailureReasonNone)
-	// from == to is allowed; just verify no panic occurred.
-	_ = from == to
 }
 
 // ---------------------------------------------------------------------------

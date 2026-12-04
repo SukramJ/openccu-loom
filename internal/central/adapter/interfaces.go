@@ -18,8 +18,8 @@ type InterfacesAdapter struct {
 }
 
 // Reconnector is the contract the `POST /interfaces/{id}/reconnect`
-// endpoint uses. Implementations typically wrap the client layer's
-// ConnectionRecoveryCoordinator.
+// endpoint uses; [RecoveryReconnector] drives the connection serving the
+// interface.
 type Reconnector interface {
 	Reconnect(ctx context.Context, centralName, interfaceID string) error
 }

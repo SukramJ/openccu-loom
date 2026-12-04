@@ -7,6 +7,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/SukramJ/openccu-loom/internal/central/connwatch"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
@@ -243,8 +244,8 @@ func TestEvaluateCentralState_InRecoveryBlocksRunning(t *testing.T) {
 	// Place machine in DEGRADED so RUNNING would otherwise be the target.
 	_ = c.StateMachine.ForceTransitionTo(hmenum.CentralStateDegraded, hmenum.FailureReasonNone)
 
-	// Simulate active recovery without a real pipeline.
-	c.Recovery.SetActiveForTest("ccu-HmIP-RF")
+	// An interface of the central's connection is in recovery.
+	c.Recovery.Set(inRecoverySource{})
 
 	registerConnectedClient(t, c, "ccu-HmIP-RF", hmenum.InterfaceHmIPRF)
 
@@ -327,3 +328,12 @@ func TestEvaluateCentralState_NilGuard(t *testing.T) {
 	// Must not panic.
 	c.EvaluateCentralState("nil-guard", false)
 }
+
+// inRecoverySource is a [connwatch.Source] whose interfaces are all in
+// recovery.
+type inRecoverySource struct{}
+
+func (inRecoverySource) Owns(string) bool                           { return true }
+func (inRecoverySource) InRecovery() bool                           { return true }
+func (inRecoverySource) States() map[string]connwatch.RecoveryState { return nil }
+func (inRecoverySource) Reconnect(context.Context, string) error    { return nil }

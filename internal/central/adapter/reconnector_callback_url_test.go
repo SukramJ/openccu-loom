@@ -21,9 +21,6 @@ import (
 	"fmt"
 	"sync/atomic"
 	"testing"
-
-	"github.com/SukramJ/openccu-loom/internal/central"
-	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 )
 
 // ---------------------------------------------------------------------------
@@ -188,35 +185,4 @@ func TestCallbackURLProviderEmptyStringSkipsInit(t *testing.T) {
 	if got := backend.calls.Load(); got != 0 {
 		t.Fatalf("backend.Init should not be called for empty URL, got %d calls", got)
 	}
-}
-
-func TestRecoveryReconnectorCentralFoundNilStep(t *testing.T) {
-	t.Parallel()
-	c, err := central.New(central.Config{Name: "ccu-recon"})
-	if err != nil {
-		t.Fatalf("central.New: %v", err)
-	}
-	reg := central.NewRegistry()
-	_ = reg.Register(c)
-	// nil step → reconnector uses no-op; Recovery.Run returns "success" when
-	// the no-op pipeline completes without error.
-	rc := NewRecoveryReconnector(reg, nil)
-	// Even if it errors (e.g. unknown interface), it must not panic.
-	_ = rc.Reconnect(context.Background(), "ccu-recon", "HmIP-RF")
-}
-
-func TestRecoveryReconnectorCentralFoundWithStep(t *testing.T) {
-	t.Parallel()
-	c, err := central.New(central.Config{Name: "ccu-recon2"})
-	if err != nil {
-		t.Fatalf("central.New: %v", err)
-	}
-	reg := central.NewRegistry()
-	_ = reg.Register(c)
-	// step that always succeeds (returns nil)
-	step := coordinators.RecoveryStep(func(_ context.Context) error {
-		return nil
-	})
-	rc := NewRecoveryReconnector(reg, step)
-	_ = rc.Reconnect(context.Background(), "ccu-recon2", "HmIP-RF")
 }

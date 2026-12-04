@@ -138,9 +138,7 @@ func TestClientEntryConnectedHonorsStateMachine(t *testing.T) {
 		{hmenum.ClientStateConnected, "test"},
 	}
 	for _, tr := range transitions {
-		if err := entry.Client.TransitionTo(tr.to, tr.reason, false, hmenum.FailureReasonNone); err != nil {
-			t.Fatalf("TransitionTo(%s): %v", tr.to, err)
-		}
+		entry.Client.FollowConnectionState(tr.to, hmenum.FailureReasonNone)
 	}
 
 	if !entry.Connected() {

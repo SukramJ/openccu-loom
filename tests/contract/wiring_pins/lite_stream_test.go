@@ -314,7 +314,7 @@ func TestLiteFirmwareMessageWhileTheInterfaceRecoversIsRefreshedOnceItIsUp(t *te
 			t.Fatalf("SetInterfaceDown: %v", err)
 		}
 		waitFor(t, 15*time.Second, "the BidCos-RF client to leave connected", func() bool {
-			return !client.StateMachine().IsConnected()
+			return !client.IsConnected()
 		})
 		if firmware {
 			fake.PublishFirmware("BidCos-RF", "VCU0000321", "DELIVER_FIRMWARE_IMAGE")
@@ -324,7 +324,7 @@ func TestLiteFirmwareMessageWhileTheInterfaceRecoversIsRefreshedOnceItIsUp(t *te
 			t.Fatalf("SetInterfaceDown: %v", err)
 		}
 		waitFor(t, 60*time.Second, "the BidCos-RF client to be connected again", func() bool {
-			return client.StateMachine().IsConnected()
+			return client.IsConnected()
 		})
 		return settledListDevicesCalls(t, fake) - before
 	}

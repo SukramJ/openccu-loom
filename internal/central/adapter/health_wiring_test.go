@@ -183,9 +183,7 @@ func TestWireHealthInitialSync(t *testing.T) {
 		hmenum.ClientStateConnecting,
 		hmenum.ClientStateConnected,
 	} {
-		if err := ic.TransitionTo(state, "test", false, hmenum.FailureReasonNone); err != nil {
-			t.Fatalf("transition to %s: %v", state, err)
-		}
+		ic.FollowConnectionState(state, hmenum.FailureReasonNone)
 	}
 	if err := c.Clients.Register(&coordinators.ClientEntry{
 		InterfaceID: "BidCos-RF",

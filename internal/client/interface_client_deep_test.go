@@ -385,10 +385,7 @@ func TestInterfaceClientIsCallbackAliveStaleLogicVerified(t *testing.T) {
 
 	// RECONNECTING state overrides the freshness window — reports false even
 	// when a recent callback timestamp is set.
-	err := c.TransitionTo(hmenum.ClientStateReconnecting, "test", true, hmenum.FailureReasonNone)
-	if err != nil {
-		t.Fatalf("TransitionTo RECONNECTING: %v", err)
-	}
+	c.FollowConnectionState(hmenum.ClientStateReconnecting, hmenum.FailureReasonNone)
 	if c.IsCallbackAlive() {
 		t.Fatal("IsCallbackAlive should be false in RECONNECTING state")
 	}

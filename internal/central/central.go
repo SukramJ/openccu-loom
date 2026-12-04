@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/build"
+	"github.com/SukramJ/openccu-loom/internal/central/connwatch"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/internal/central/registry"
@@ -92,7 +93,9 @@ type Unit struct {
 	Events         *coordinators.EventCoordinator
 	Devices        *coordinators.DeviceCoordinator
 	Hub            *coordinators.HubCoordinator
-	Recovery       *coordinators.ConnectionRecoveryCoordinator
+	// Recovery is the central's view of its interfaces' recovery; the
+	// south-bound wiring installs the source of each bring-up generation.
+	Recovery *connwatch.Recovery
 	// Link is the LinkCoordinator that brokers LINK-paramset operations
 	// (AddLink, RemoveLink, GetLinks, GetLinkInfo). It becomes useful once a
 	// [coordinators.ClientResolver] is installed via
@@ -234,7 +237,6 @@ func (u *Unit) SetObservabilityRecorder(rec observability.Recorder) {
 		rec = observability.NoopRecorder{}
 	}
 	u.Hub.SetRecorder(rec)
-	u.Recovery.SetRecorder(rec)
 	// Link was omitted here while AddLink and RemoveLink acquired
 	// production callers, so every direct-link operation recorded into
 	// the no-op default the constructor installs.
@@ -338,7 +340,7 @@ func New(cfg Config) (*Unit, error) {
 		Events:         coordinators.NewEventCoordinator(bus, cache, logger),
 		Devices:        nil, // wired below: the coordinator needs the Unit as its domain model
 		Hub:            coordinators.NewHubCoordinator(cfg.Name, bus),
-		Recovery:       coordinators.NewConnectionRecoveryCoordinator(cfg.Name, bus),
+		Recovery:       connwatch.NewRecovery(),
 		// Link starts with a nil resolver — the southbound wiring
 		// adapter installs one via [Unit.SetLinkResolver]
 		// once the client coordinator has at least one InterfaceClient.
@@ -748,11 +750,6 @@ func (u *Unit) Stop() {
 	// shutdown indefinitely.
 	if u.Scheduler != nil {
 		u.Scheduler.StopWithTimeout(5 * time.Second)
-	}
-
-	// 2. ConnectionRecovery coordinator.
-	if u.Recovery != nil {
-		u.Recovery.Stop()
 	}
 
 	// 3. Client coordinator — stops all InterfaceClients.
@@ -1326,8 +1323,8 @@ func (u *Unit) ServiceWiringComplete() bool {
 // Guards applied before transitioning:
 //   - RUNNING is suppressed while any interface is actively recovering and
 //     demoted to DEGRADED, so an in-flight recovery never reads as
-//     all-healthy. The recovery pipeline does not call back here; the next
-//     client-state change re-evaluates once the pipeline has settled.
+//     all-healthy. The recovery does not call back here; the next
+//     client-state change re-evaluates once it has settled.
 //   - A central without a single registered InterfaceClient holds its
 //     current state: connectivity is not observable yet, and reading that
 //     as FAILED would announce an outage on every boot.
@@ -1377,15 +1374,11 @@ func (u *Unit) EvaluateCentralState(trigger string, fromStart bool) {
 	}
 
 	// Guard: while any interface is in active recovery the central must
-	// remain in RECOVERING state. When all clients still report Connected
-	// (the recovery pipeline has not yet reached the Reconnect stage), the
-	// computed newState would be RUNNING — but emitting an "all-healthy"
+	// remain in RECOVERING state. When all clients still report Connected,
+	// the computed newState would be RUNNING — but emitting an "all-healthy"
 	// event while recovery is in flight misleads north-bound consumers.
 	// Demote to DEGRADED so the event carries the correct operator-visible
-	// state and Healthy=false is surfaced. Without this demotion the
-	// recovery pipeline's early-stage failures (TCP_CHECK, RPC_CHECK) would
-	// never produce a Healthy=false event because the client remains
-	// Connected until the Reconnect stage explicitly transitions it.
+	// state and Healthy=false is surfaced.
 	inRecovery := u.Recovery != nil && u.Recovery.InRecovery()
 	if newState == hmenum.CentralStateRunning && inRecovery {
 		newState = hmenum.CentralStateDegraded

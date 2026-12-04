@@ -14,18 +14,17 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
-	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
+	"github.com/SukramJ/openccu-loom/internal/central/connwatch"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
 // TestCCUCentralHandsItsRecoveryToTheConnection pins, through the real
-// composition entry point, that a CCU central's recovery coordinator reads
-// the connection's supervision (ConnectionRecoveryCoordinator.SetSupervised):
-// a reconnect request for one of its interfaces reaches the connection
-// instead of the coordinator's own pipelines, which a CCU central no longer
-// has. Without the hand-over the request answers ErrNotSupervised and the
-// REST reconnect of a CCU interface finds nothing to drive.
+// composition entry point, that a CCU central's recovery view reads the
+// connection of its bring-up generation (connwatch.Recovery.Set): a
+// reconnect request for one of its interfaces reaches the connection.
+// Without the hand-over the request answers ErrNotOwned and the REST
+// reconnect of a CCU interface finds nothing to drive.
 //
 // After the manager tears the central down the hand-over is withdrawn, so a
 // later generation never reads a closed connection.
@@ -72,11 +71,11 @@ func TestCCUCentralHandsItsRecoveryToTheConnection(t *testing.T) {
 	reconnect := func() error {
 		rctx, rcancel := context.WithTimeout(ctx, 200*time.Millisecond)
 		defer rcancel()
-		return unit.Recovery.ReconnectSupervised(rctx, wireID)
+		return unit.Recovery.Reconnect(rctx, wireID)
 	}
 
 	deadline := time.Now().Add(5 * time.Second)
-	for errors.Is(reconnect(), coordinators.ErrNotSupervised) {
+	for errors.Is(reconnect(), connwatch.ErrNotOwned) {
 		if time.Now().After(deadline) {
 			t.Fatal("a reconnect of a CCU interface never reached the connection: " +
 				"the bring-up did not hand the central's recovery to it")
@@ -85,7 +84,7 @@ func TestCCUCentralHandsItsRecoveryToTheConnection(t *testing.T) {
 	}
 
 	mgr.Teardown()
-	if err := reconnect(); !errors.Is(err, coordinators.ErrNotSupervised) {
+	if err := reconnect(); !errors.Is(err, connwatch.ErrNotOwned) {
 		t.Fatalf("after teardown a reconnect still reached the connection (err=%v); "+
 			"the hand-over outlived its generation", err)
 	}

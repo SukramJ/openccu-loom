@@ -657,10 +657,8 @@ func TestValueBehaviorString(t *testing.T) {
 func TestRecoveryStageString(t *testing.T) {
 	t.Parallel()
 	stages := []RecoveryStage{
-		RecoveryStageIdle, RecoveryStageDetecting, RecoveryStageCooldown,
-		RecoveryStageTCPChecking, RecoveryStageRPCChecking, RecoveryStageWarmingUp,
-		RecoveryStageStabilityCheck, RecoveryStageReconnecting, RecoveryStageDataLoading,
-		RecoveryStageRecovered, RecoveryStageFailed, RecoveryStageHeartbeat,
+		RecoveryStageIdle, RecoveryStageReadiness, RecoveryStageProbe,
+		RecoveryStageCooldown, RecoveryStageRegister, RecoveryStageAfterReconnect,
 	}
 	for _, s := range stages {
 		if got := s.String(); got != string(s) {

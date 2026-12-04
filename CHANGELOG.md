@@ -168,11 +168,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Recovery stages: go-hmrpc's vocabulary joins the enum** (ADR 0094
   step 2, third slice; API 19.3.0). `RecoveryStage` gains `readiness`,
   `probe`, `register` and `after_reconnect`, the stages of go-hmrpc's
-  connection under its names. The daemon still runs its own recovery and
-  reports its own stages; the new values appear on the event-bus tap
-  (`GET /diagnostics/eventbus/tap`) once the connection moves to go-hmrpc,
-  and the old stages are removed with the old recovery in a later major
-  API version.
+  connection under its names. They appear on the event-bus tap
+  (`GET /diagnostics/eventbus/tap`) once the connection moves to go-hmrpc;
+  the old stages are removed in API 20.0.0 (below).
 - **A CCU central runs on go-hmrpc's connection** (ADR 0094 step 2,
   fourth slice). Waiting for the CCU's readiness, registering every
   interface (CUxD over BIN-RPC included), the keep-alive and the recovery of
@@ -233,6 +231,21 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The fuzz smoke check covers the daemon's own parsers**: the
   groups.gson decoder, the combined-parameter parser and the conversion
   of a callback value. The transport codecs are fuzzed in go-hmrpc.
+- **API 20.0.0 — the old recovery stages are gone** (ADR 0094 step 2,
+  last slice). With every central on go-hmrpc's connection, the daemon's
+  own recovery pipeline is removed, and with it its stages: `detecting`,
+  `tcp_checking`, `rpc_checking`, `warming_up`, `stability_check`,
+  `reconnecting`, `data_loading`, `sync_hub_data`, `recovered`, `failed`
+  and `heartbeat` no longer appear in `RecoveryStage` (event-bus tap,
+  `assets/schemas/enums.json`). The stages left are `idle`, `readiness`,
+  `probe`, `cooldown`, `register` and `after_reconnect`. A client that
+  matched a removed value needs updating.
+  - The internal event `client.heartbeat_timer_fired` is gone; nothing
+    published it.
+  - The public Go package `pkg/hmreliability` is gone: it restated
+    go-hmrpc's reliability defaults, which are the values in force and are
+    pinned by a contract test, so a go-hmrpc update cannot move one
+    unnoticed.
 
 ### Fixed
 

@@ -42,12 +42,11 @@ func centralScopedValuesCache(deps WireDeps, centralName string) *sqlite.ValuesC
 	return deps.ValuesCache
 }
 
-// connectionCheckerInterval is the cadence at which each interface's
-// per-client probe goroutine fires (detection only — actual recovery
-// is owned by ConnectionRecoveryCoordinator). 15s is the established
-// upstream value: short enough that a CCU reboot is noticed within a
-// scheduler tick, long enough that the CCU's RPC surface is not
-// hammered.
+// connectionCheckerInterval is the longest a CCU interface's keep-alive
+// waits between pings (go-hmrpc's ccu.Connection detects the loss and
+// recovers it). 15s is the established upstream value: short enough that
+// a CCU reboot is noticed within a scheduler tick, long enough that the
+// CCU's RPC surface is not hammered.
 const connectionCheckerInterval = 15 * time.Second
 
 // WireDeps bundles the shared infrastructure [WireCentrals] needs
@@ -316,9 +315,8 @@ func countLoadedInterfaces(unit *central.Unit, cc config.CentralConfig) int {
 // truthful for the life of the daemon, not just at the moment bring-up
 // finishes. [bringUpCentral] latches "interfaces loaded" once, at the end of
 // the readiness-gated bring-up; an interface whose boot ingest exhausted its
-// retries is deliberately left DISCONNECTED for the recovery pipeline to
-// repair (see the ingested check in bringUpCentral's interface loop), and
-// the pipeline does repair it — but nothing updated the tally afterwards, so
+// retries is deliberately left DISCONNECTED for the recovery to repair, and
+// the recovery does repair it — but nothing updated the tally afterwards, so
 // a central that reached Ready at N-1/N reported exactly that for the rest
 // of the daemon's life even once every interface recovered.
 //

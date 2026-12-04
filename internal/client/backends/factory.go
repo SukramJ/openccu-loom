@@ -24,8 +24,8 @@ func Factory(iface hmenum.Interface, in FactoryInput) (Operations, error) {
 	return FactoryWithKind(iface, KindFor(iface), in)
 }
 
-// FactoryWithKind constructs the backend for a known kind. Used by the
-// detection layer (see [DetermineBackendKind]) and in tests.
+// FactoryWithKind constructs the backend for a known kind: the south-bound
+// wiring takes the kind from the system's south profile.
 func FactoryWithKind(iface hmenum.Interface, kind Kind, in FactoryInput) (Operations, error) {
 	switch kind {
 	case KindCCU:

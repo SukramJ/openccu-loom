@@ -187,12 +187,8 @@ func runCCUConnection(
 	addCloser(g.wg.Wait)
 	addCloser(g.watcher.Close)
 	if unit.Recovery != nil {
-		unit.Recovery.SetLogger(logger)
-		unit.Recovery.SetSupervised(supervisedRecovery{g: g})
-		if unit.Hub != nil {
-			unit.Recovery.SetHubRefresher(unit.Hub)
-		}
-		addCloser(func() { unit.Recovery.SetSupervised(nil) })
+		unit.Recovery.Set(recoverySource{g: g})
+		addCloser(func() { unit.Recovery.Set(nil) })
 	}
 	addCloser(func() {
 		if err := conn.Close(); err != nil {
@@ -808,10 +804,11 @@ func (g *ccuGeneration) afterReconnect(ctx context.Context, name string) error {
 	if err := g.pruneUnlisted(ctx, ci); err != nil {
 		return err
 	}
-	var hubRefresh coordinators.RecoveryStep
-	if g.unit.Recovery != nil {
-		hubRefresh = g.unit.Recovery.RefreshHubDataAfterRecovery()
+	var refresher hubRefresher
+	if g.unit.Hub != nil {
+		refresher = g.unit.Hub
 	}
+	hubRefresh := refreshHubAfterRecovery(refresher, g.cc.Name, g.logger)
 	return newRecoveryLoadData(hubRefresh, pipeline, iface, hub.ValueSeeder(), g.logger)(ctx)
 }
 
@@ -911,11 +908,11 @@ func (s connectionStats) CallStats() (rpcrel.Stats, bool) {
 	return st, err == nil
 }
 
-// supervisedRecovery is the [coordinators.SupervisedRecovery] of a
-// generation: the watcher's bookkeeping, keyed by wire interface id.
-type supervisedRecovery struct{ g *ccuGeneration }
+// recoverySource is the [connwatch.Source] of a generation: the watcher's
+// bookkeeping, keyed by wire interface id.
+type recoverySource struct{ g *ccuGeneration }
 
-func (s supervisedRecovery) ifaceFor(interfaceID string) (hmenum.Interface, bool) {
+func (s recoverySource) ifaceFor(interfaceID string) (hmenum.Interface, bool) {
 	for iface := range s.g.served {
 		if WireInterfaceID(s.g.cc.Name, iface) == interfaceID {
 			return iface, true
@@ -924,49 +921,27 @@ func (s supervisedRecovery) ifaceFor(interfaceID string) (hmenum.Interface, bool
 	return "", false
 }
 
-// Owns implements [coordinators.SupervisedRecovery].
-func (s supervisedRecovery) Owns(interfaceID string) bool {
+// Owns implements [connwatch.Source].
+func (s recoverySource) Owns(interfaceID string) bool {
 	_, ok := s.ifaceFor(interfaceID)
 	return ok
 }
 
-// InRecoveryFor implements [coordinators.SupervisedRecovery].
-func (s supervisedRecovery) InRecoveryFor(interfaceID string) bool {
-	return s.g.watcher.InRecoveryFor(interfaceID)
+// InRecovery implements [connwatch.Source].
+func (s recoverySource) InRecovery() bool { return s.g.watcher.InRecovery() }
+
+// States implements [connwatch.Source].
+func (s recoverySource) States() map[string]connwatch.RecoveryState {
+	return s.g.watcher.RecoveryStates()
 }
 
-// InRecovery implements [coordinators.SupervisedRecovery].
-func (s supervisedRecovery) InRecovery() bool { return s.g.watcher.InRecovery() }
-
-// States implements [coordinators.SupervisedRecovery].
-func (s supervisedRecovery) States() map[string]coordinators.SupervisedRecoveryState {
-	src := s.g.watcher.RecoveryStates()
-	out := make(map[string]coordinators.SupervisedRecoveryState, len(src))
-	for id := range src {
-		st := src[id]
-		out[id] = coordinators.SupervisedRecoveryState{
-			InterfaceRecoveryState: coordinators.InterfaceRecoveryState{
-				InterfaceID:         id,
-				Attempts:            st.Attempts,
-				ConsecutiveFailures: st.ConsecutiveFailures,
-				LastAttempt:         st.LastAttempt,
-				LastSuccess:         st.LastSuccess,
-				NextRetryAfter:      st.NextRetryAfter,
-				CurrentStage:        st.CurrentStage,
-			},
-			Exhausted: st.Exhausted,
-		}
-	}
-	return out
-}
-
-// Reconnect implements [coordinators.SupervisedRecovery]. The wait is
-// bounded by [reconnectWaitLimit] whatever ctx allows: the connection
-// answers nothing while the CCU is down, and a request must not hang on it.
-func (s supervisedRecovery) Reconnect(ctx context.Context, interfaceID string) error {
+// Reconnect implements [connwatch.Source]. The wait is bounded by
+// [reconnectWaitLimit] whatever ctx allows: the connection answers nothing
+// while the CCU is down, and a request must not hang on it.
+func (s recoverySource) Reconnect(ctx context.Context, interfaceID string) error {
 	iface, ok := s.ifaceFor(interfaceID)
 	if !ok {
-		return coordinators.ErrNotSupervised
+		return connwatch.ErrNotOwned
 	}
 	ctx, cancel := context.WithTimeout(ctx, reconnectWaitLimit)
 	defer cancel()

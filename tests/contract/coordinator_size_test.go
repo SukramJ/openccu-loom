@@ -30,16 +30,14 @@ import (
 func TestCoordinatorMinimumLOC(t *testing.T) {
 	t.Parallel()
 	floors := map[string]int{
-		"cache.go":               200,
-		"client.go":              170,
-		"configuration.go":       120,
-		"connection_recovery.go": 500,
-		"device.go":              550,
-		"event.go":               215,
-		"hub.go":                 360,
-		"link.go":                120,
-		"reconciler.go":          125,
-		"recovery_stages.go":     45,
+		"cache.go":         200,
+		"client.go":        170,
+		"configuration.go": 120,
+		"device.go":        550,
+		"event.go":         215,
+		"hub.go":           360,
+		"link.go":          120,
+		"reconciler.go":    125,
 	}
 	dir := coordinatorsDir(t)
 	for name, floor := range floors {
@@ -58,21 +56,16 @@ func TestCoordinatorMinimumLOC(t *testing.T) {
 func TestCoordinatorSetIsStable(t *testing.T) {
 	t.Parallel()
 	want := map[string]struct{}{
-		"cache.go":               {},
-		"client.go":              {},
-		"configuration.go":       {},
-		"connection_recovery.go": {},
-		// The read side of the recovery a ccu.Connection supervises: the
-		// coordinator's view of interfaces it does not drive itself.
-		"connection_recovery_supervised.go": {},
-		"device.go":                         {},
-		"doc.go":                            {},
-		"event.go":                          {},
-		"hub.go":                            {},
-		"hub_refresh.go":                    {},
-		"link.go":                           {},
-		"reconciler.go":                     {},
-		"recovery_stages.go":                {},
+		"cache.go":         {},
+		"client.go":        {},
+		"configuration.go": {},
+		"device.go":        {},
+		"doc.go":           {},
+		"event.go":         {},
+		"hub.go":           {},
+		"hub_refresh.go":   {},
+		"link.go":          {},
+		"reconciler.go":    {},
 	}
 	dir := coordinatorsDir(t)
 	entries, err := os.ReadDir(dir)

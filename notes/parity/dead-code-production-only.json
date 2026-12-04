@@ -1,16 +1,16 @@
 {
-  "generated": "0ff2424a",
-  "head": "0ff2424a",
+  "generated": "1f67e2ec",
+  "head": "1f67e2ec",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 5951,
-    "reachable": 3887,
-    "whitelisted": 1937,
-    "unreachable": 127
+    "total_exported": 5901,
+    "reachable": 3843,
+    "whitelisted": 1935,
+    "unreachable": 123
   },
   "by_package": [
     {
@@ -44,12 +44,6 @@
       "unreachable_other": 0
     },
     {
-      "package": "internal/client/backends",
-      "unreachable_funcs": 2,
-      "unreachable_types": 8,
-      "unreachable_other": 0
-    },
-    {
       "package": "internal/north/webhook",
       "unreachable_funcs": 2,
       "unreachable_types": 0,
@@ -71,6 +65,12 @@
       "package": "internal/ccudata",
       "unreachable_funcs": 1,
       "unreachable_types": 0,
+      "unreachable_other": 0
+    },
+    {
+      "package": "internal/client/backends",
+      "unreachable_funcs": 1,
+      "unreachable_types": 6,
       "unreachable_other": 0
     },
     {
@@ -100,7 +100,7 @@
     {
       "package": "internal/central/coordinators",
       "unreachable_funcs": 0,
-      "unreachable_types": 3,
+      "unreachable_types": 2,
       "unreachable_other": 0
     },
     {
@@ -273,13 +273,6 @@
     },
     {
       "package": "internal/central/coordinators",
-      "identifier": "RecoveryStageDeps",
-      "file": "internal/central/coordinators/recovery_stages.go",
-      "line": 17,
-      "kind": "type"
-    },
-    {
-      "package": "internal/central/coordinators",
       "identifier": "UnobservedSweepFunc",
       "file": "internal/central/coordinators/reconciler.go",
       "line": 86,
@@ -305,27 +298,6 @@
       "file": "internal/central/events/bus.go",
       "line": 59,
       "kind": "func"
-    },
-    {
-      "package": "internal/client/backends",
-      "identifier": "BackendDetectionResult",
-      "file": "internal/client/backends/detection.go",
-      "line": 34,
-      "kind": "type"
-    },
-    {
-      "package": "internal/client/backends",
-      "identifier": "DetectBackend",
-      "file": "internal/client/backends/detection.go",
-      "line": 84,
-      "kind": "func"
-    },
-    {
-      "package": "internal/client/backends",
-      "identifier": "DetectionConfig",
-      "file": "internal/client/backends/detection.go",
-      "line": 14,
-      "kind": "type"
     },
     {
       "package": "internal/client/backends",
@@ -954,7 +926,7 @@
       "package": "pkg/hmenum",
       "identifier": "UpdateDeviceHint",
       "file": "pkg/hmenum/recovery.go",
-      "line": 91,
+      "line": 73,
       "kind": "type"
     },
     {
@@ -1017,7 +989,7 @@
       "package": "pkg/hmevent",
       "identifier": "IntegrationIssue",
       "file": "pkg/hmevent/catalogue.go",
-      "line": 989,
+      "line": 975,
       "kind": "type"
     },
     {
@@ -1290,13 +1262,6 @@
     },
     {
       "package": "internal/central/coordinators",
-      "identifier": "DefaultRecoveryPipeline",
-      "reason": "called by the per-interface recovery wiring (internal/central/adapter/ccu_wiring.go and cuxd_wiring.go) to assemble each interface's production pipeline",
-      "file": "internal/central/coordinators/recovery_stages.go",
-      "line": 91
-    },
-    {
-      "package": "internal/central/coordinators",
       "identifier": "ErrNoProgramExecutor",
       "reason": "returned by the HubCoordinator method named on each sentinel; RTA scores call edges only, so a returned error value is invisible to it",
       "file": "internal/central/coordinators/hub.go",
@@ -1336,13 +1301,6 @@
       "reason": "element type of PendingDeviceSink.Load, which SetPendingDeviceSink consumes on every bring-up; a method-less data struct the analyzer's type heuristic cannot see used",
       "file": "internal/central/coordinators/device.go",
       "line": 180
-    },
-    {
-      "package": "internal/central/coordinators",
-      "identifier": "NewConnectionRecoveryCoordinatorWithLimit",
-      "reason": "called by NewConnectionRecoveryCoordinator (the standard production entry point); also used directly in integration tests that need a bounded attempt count",
-      "file": "internal/central/coordinators/connection_recovery.go",
-      "line": 284
     },
     {
       "package": "internal/central/coordinators",

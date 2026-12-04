@@ -19,6 +19,7 @@ package wiring
 import (
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/central/connwatch"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/internal/central/registry"
@@ -148,14 +149,14 @@ func (p *CacheProvider) VisibilityCacheSize() int {
 	return p.src.MetricsVisibilityCacheSize()
 }
 
-// RecoveryProvider adapts a *coordinators.ConnectionRecoveryCoordinator
-// to the metrics.RecoveryProviderForMetrics protocol.
+// RecoveryProvider adapts a central's [connwatch.Recovery] to the
+// metrics.RecoveryProviderForMetrics protocol.
 type RecoveryProvider struct {
-	src *coordinators.ConnectionRecoveryCoordinator
+	src *connwatch.Recovery
 }
 
 // NewRecoveryProvider returns a RecoveryProvider for src.
-func NewRecoveryProvider(src *coordinators.ConnectionRecoveryCoordinator) *RecoveryProvider {
+func NewRecoveryProvider(src *connwatch.Recovery) *RecoveryProvider {
 	return &RecoveryProvider{src: src}
 }
 
@@ -164,40 +165,40 @@ func (p *RecoveryProvider) InRecovery() bool {
 	if p.src == nil {
 		return false
 	}
-	return p.src.MetricsInRecovery()
+	return p.src.InRecovery()
 }
 
-// RecoveryStates implements metrics.RecoveryProviderForMetrics.
-//
-// The counter snapshot carries no timestamp, so each entry is joined with the
-// coordinator's live per-interface state to also satisfy
-// metrics.RecoveryStateTimestamps — otherwise the aggregator's
-// last_recovery_time could never be filled although the daemon holds the
-// value in memory.
+// RecoveryStates implements metrics.RecoveryProviderForMetrics. Each entry
+// also satisfies metrics.RecoveryStateTimestamps, so the aggregator can
+// fill last_recovery_time.
 func (p *RecoveryProvider) RecoveryStates() map[string]metrics.RecoveryStateMetrics {
 	if p.src == nil {
 		return nil
 	}
-	src := p.src.MetricsRecoveryStates()
+	src := p.src.States()
 	out := make(map[string]metrics.RecoveryStateMetrics, len(src))
-	for k, v := range src {
-		out[k] = timedRecoveryState{
-			RecoveryStateMetrics: v,
-			lastAttempt:          p.src.State(k).LastAttempt,
-		}
+	for k := range src {
+		out[k] = recoveryStateMetrics{st: src[k]}
 	}
 	return out
 }
 
-// timedRecoveryState pairs the counter snapshot with the attempt timestamp
-// the coordinator records alongside it.
-type timedRecoveryState struct {
-	metrics.RecoveryStateMetrics
-	lastAttempt time.Time
-}
+// recoveryStateMetrics presents one interface's [connwatch.RecoveryState]
+// to the metrics aggregator.
+type recoveryStateMetrics struct{ st connwatch.RecoveryState }
+
+// AttemptCount implements metrics.RecoveryStateMetrics.
+func (s recoveryStateMetrics) AttemptCount() int { return s.st.Attempts }
+
+// ConsecutiveFailures implements metrics.RecoveryStateMetrics.
+func (s recoveryStateMetrics) ConsecutiveFailures() int { return s.st.ConsecutiveFailures }
+
+// CanRetry implements metrics.RecoveryStateMetrics: recovery has not yet
+// reached its attempt cap.
+func (s recoveryStateMetrics) CanRetry() bool { return !s.st.Exhausted }
 
 // LastAttempt implements metrics.RecoveryStateTimestamps.
-func (s timedRecoveryState) LastAttempt() time.Time { return s.lastAttempt }
+func (s recoveryStateMetrics) LastAttempt() time.Time { return s.st.LastAttempt }
 
 // EventBusProvider adapts an *events.Bus to the
 // metrics.EventBusForMetrics protocol.
@@ -258,13 +259,13 @@ func (p *EventBusProvider) HandlerStats() map[string]metrics.HandlerStatSnapshot
 // HealthSummary reports the same data
 type HealthProvider struct {
 	src      *health.Tracker
-	recovery *coordinators.ConnectionRecoveryCoordinator
+	recovery *connwatch.Recovery
 }
 
 // NewHealthProvider returns a HealthProvider that reads from
 // `tracker`. Pass `recovery` to roll up reconnect attempts into the
 // summary; nil leaves ReconnectAttempts at zero.
-func NewHealthProvider(tracker *health.Tracker, recovery *coordinators.ConnectionRecoveryCoordinator) *HealthProvider {
+func NewHealthProvider(tracker *health.Tracker, recovery *connwatch.Recovery) *HealthProvider {
 	return &HealthProvider{src: tracker, recovery: recovery}
 }
 
@@ -283,8 +284,9 @@ func (p *HealthProvider) HealthSummary() metrics.HealthSummary {
 	if p.recovery != nil {
 		// Sum recovery attempts across every interface.
 		var total int
-		for _, st := range p.recovery.MetricsRecoveryStates() {
-			total += st.AttemptCount()
+		states := p.recovery.States()
+		for id := range states {
+			total += states[id].Attempts
 		}
 		out.ReconnectAttempts = total
 	}

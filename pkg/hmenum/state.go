@@ -65,9 +65,9 @@ const (
 	FailureReasonInternal       FailureReason = "internal"
 	FailureReasonTimeout        FailureReason = "timeout"
 	FailureReasonCircuitBreaker FailureReason = "circuit_breaker"
-	// FailureReasonExhausted signals that the recovery coordinator
-	// hit its per-interface attempt cap. Operator action (or
-	// `ResetAttempts`) is required to continue retrying.
+	// FailureReasonExhausted signals that an interface's recovery hit its
+	// attempt cap. The connection keeps trying at a slower heartbeat
+	// cadence; a reconnect request or a recovered CCU ends it.
 	FailureReasonExhausted FailureReason = "exhausted"
 	FailureReasonUnknown   FailureReason = "unknown"
 )

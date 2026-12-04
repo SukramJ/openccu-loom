@@ -11,7 +11,7 @@ import (
 
 // TestCentralRecoversFromFailed is the regression tripwire for the
 // FAILED-state trap. When every interface reconnects outside an active
-// recovery pipeline (the clients' own reconnect path, in_recovery=false),
+// recovery (the clients' own reconnect path, in_recovery=false),
 // evaluate_central_state computes RUNNING (or DEGRADED) and calls
 // TransitionTo. If FAILED → RUNNING / FAILED → DEGRADED are not permitted,
 // the transition is silently rejected and the central is stuck in FAILED
