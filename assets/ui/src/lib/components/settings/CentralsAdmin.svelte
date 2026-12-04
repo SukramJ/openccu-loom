@@ -83,6 +83,7 @@
     programMarkers: DescriptionMarker[];
     // 0 = daemon default (5m). Shown to the operator in seconds.
     sysvarScanIntervalSec: number;
+    sysvarValueChange: boolean;
   };
 
   // Markers a system variable may carry. HAHM is sysvar-only: it makes the
@@ -123,6 +124,7 @@
       sysvarMarkers: [],
       programMarkers: [],
       sysvarScanIntervalSec: 0,
+      sysvarValueChange: false,
     };
   }
 
@@ -147,6 +149,7 @@
       sysvarScanIntervalSec: b.sysvar_scan_interval
         ? Math.round(b.sysvar_scan_interval / NS_PER_SEC)
         : 0,
+      sysvarValueChange: b.sysvar_value_change ?? d.sysvarValueChange,
     };
   }
 
@@ -164,6 +167,7 @@
       program_markers: b.programMarkers,
       sysvar_scan_interval:
         b.sysvarScanIntervalSec > 0 ? b.sysvarScanIntervalSec * NS_PER_SEC : undefined,
+      sysvar_value_change: b.sysvarValueChange,
     };
   }
 
@@ -963,6 +967,24 @@
               </label>
 
               {#if sysvarsOffered}
+                <label class="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    class="mt-0.5"
+                    bind:checked={fBehavior.sysvarValueChange}
+                    aria-describedby="centrals-behavior-value-change-hint"
+                  />
+                  <span class="flex flex-col gap-0.5">
+                    <span>{t("centrals.behavior.sysvar_value_change")}</span>
+                    <span
+                      id="centrals-behavior-value-change-hint"
+                      class="text-xs text-slate-600 dark:text-slate-400"
+                    >
+                      {t("centrals.behavior.sysvar_value_change_hint")}
+                    </span>
+                  </span>
+                </label>
+
                 <label class="flex flex-col gap-1">
                   <span>{t("centrals.behavior.sysvar_scan_interval")}</span>
                   <input

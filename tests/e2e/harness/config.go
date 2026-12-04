@@ -62,6 +62,10 @@ type configInputs struct {
 	// DelayNewDeviceCreation writes behavior.delay_new_device_creation
 	// on the central. Nil omits the key, leaving the daemon default.
 	DelayNewDeviceCreation *bool
+	// SysvarValueChange writes behavior.sysvar_value_change; nil omits it.
+	SysvarValueChange *bool
+	// SysvarScanInterval writes behavior.sysvar_scan_interval; zero omits it.
+	SysvarScanInterval time.Duration
 	// Measurements writes north.measurements. Nil omits the block,
 	// leaving measurement forwarding off, which is the daemon default.
 	Measurements *Measurements
@@ -238,10 +242,26 @@ func buildConfigYAML(in configInputs) string {
 		// can decode it into time.Duration via the standard YAML duration codec.
 		fmt.Fprintf(&b, "    check_connection_interval: %s\n", in.CheckConnectionInterval.String())
 	}
-	if in.DelayNewDeviceCreation != nil {
-		fmt.Fprintf(&b, "    behavior:\n      delay_new_device_creation: %s\n", boolYAML(*in.DelayNewDeviceCreation))
-	}
+	writeBehavior(&b, in)
 	return b.String()
+}
+
+// writeBehavior writes the central's behavior block, or nothing when no
+// behaviour key is set.
+func writeBehavior(b *strings.Builder, in configInputs) {
+	var behavior strings.Builder
+	if in.DelayNewDeviceCreation != nil {
+		fmt.Fprintf(&behavior, "      delay_new_device_creation: %s\n", boolYAML(*in.DelayNewDeviceCreation))
+	}
+	if in.SysvarValueChange != nil {
+		fmt.Fprintf(&behavior, "      sysvar_value_change: %s\n", boolYAML(*in.SysvarValueChange))
+	}
+	if in.SysvarScanInterval != 0 {
+		fmt.Fprintf(&behavior, "      sysvar_scan_interval: %s\n", in.SysvarScanInterval.String())
+	}
+	if behavior.Len() > 0 {
+		fmt.Fprintf(b, "    behavior:\n%s", behavior.String())
+	}
 }
 
 // writeCCUCentral writes the godevccu-specific keys of the central.

@@ -195,11 +195,12 @@ describe("CentralsAdmin — openccu-lite central", () => {
   });
 });
 
-// The seven controls that only mean something on a system with ReGa
+// The eight controls that only mean something on a system with ReGa
 // variables and programs.
 const SYSVAR_PROGRAM_CONTROLS = [
   "centrals.behavior.enable_sysvar_scan",
   "centrals.behavior.include_internal_sysvars",
+  "centrals.behavior.sysvar_value_change",
   "centrals.behavior.sysvar_scan_interval",
   "centrals.behavior.sysvar_markers",
   "centrals.behavior.enable_program_scan",
@@ -229,6 +230,7 @@ const storedBehavior = {
   sysvar_markers: ["HAHM"],
   program_markers: ["INTERNAL"],
   sysvar_scan_interval: 30_000_000_000,
+  sysvar_value_change: true,
 };
 
 async function openBehaviour(container: HTMLElement) {

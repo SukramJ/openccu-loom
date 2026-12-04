@@ -92,10 +92,15 @@ type Sysvar struct {
 	previousValue    *hmtypes.ParamValue // value before last confirmed write
 	unconfirmedValue *hmtypes.ParamValue // optimistic write not yet confirmed
 	refreshedAt      time.Time           // timestamp of last confirmed OnValue
-	unconfirmedAt    time.Time           // timestamp of last WriteUnconfirmedValue
-	observed         bool
-	callbacks        []func(old, next hmtypes.ParamValue)
-	removedHandlers  []func()
+	// valueObservedAt is when the CCU held the recorded value: the start of
+	// the request that read it. [Sysvar.OnValueObserved] drops a value read
+	// before it, so a full refresh whose request started before a pushed
+	// change does not put the older value back.
+	valueObservedAt time.Time
+	unconfirmedAt   time.Time // timestamp of last WriteUnconfirmedValue
+	observed        bool
+	callbacks       []func(old, next hmtypes.ParamValue)
+	removedHandlers []func()
 	// explicitChannel is the channel address the operator explicitly
 	// assigned to this variable in the CCU WebUI ("Kanalzuordnung"),
 	// as reported by the sysvar-description ReGa script. It is stored
@@ -485,8 +490,30 @@ func (s *Sysvar) ConfirmedValue() (hmtypes.ParamValue, bool) {
 // The confirmed CCU state wins.
 // (hub/data_point.py:176) and write_value (hub/data_point.py:216-229).
 func (s *Sysvar) OnValue(v hmtypes.ParamValue) {
+	s.onValue(v, time.Now(), false)
+}
+
+// OnValueObserved records v as the value the CCU held at observedAt, the
+// start of the request that read it, unless a value observed later is
+// already recorded; it reports whether v was recorded. Two sources report
+// a variable's value: the periodic full refresh and the pushed changes of
+// the long poll. A change pushed while a refresh request is in flight is
+// newer than what that refresh brings back, and recording the refresh's
+// value would undo it until the next change or refresh.
+func (s *Sysvar) OnValueObserved(v hmtypes.ParamValue, observedAt time.Time) bool {
+	return s.onValue(v, observedAt, true)
+}
+
+func (s *Sysvar) onValue(v hmtypes.ParamValue, observedAt time.Time, ordered bool) bool {
 	now := time.Now()
 	s.mu.Lock()
+	if ordered && observedAt.Before(s.valueObservedAt) {
+		s.mu.Unlock()
+		return false
+	}
+	if observedAt.After(s.valueObservedAt) {
+		s.valueObservedAt = observedAt
+	}
 	prev := s.value
 	was := s.observed
 	if was {
@@ -507,7 +534,7 @@ func (s *Sysvar) OnValue(v hmtypes.ParamValue) {
 	name := s.LegacyName()
 	s.markCertain()
 	if was && prev.Equal(v) {
-		return
+		return true
 	}
 	for _, cb := range cbs {
 		if cb != nil {
@@ -517,6 +544,7 @@ func (s *Sysvar) OnValue(v hmtypes.ParamValue) {
 	if notifier != nil {
 		notifier(name, prev, v)
 	}
+	return true
 }
 
 // PreviousValue returns the sysvar value that was observed before the last

@@ -178,6 +178,16 @@ There are deliberately few knobs.
   `ccu.cache_clear` drops the central's in-memory caches so the next
   read fetches fresh data from the CCU. Useful after you change device
   configuration directly on the CCU and want the daemon to re-read.
+- **System variable values by push** —
+  `centrals[].behavior.sysvar_value_change` (expert, default off,
+  experimental). System variables live in ReGaHss, not on the radio, and
+  are read with `SysVar.getAll` every `sysvar_scan_interval` (30 s). With
+  this option the daemon also holds one of the CCU's ValueChange
+  long-polling clients, so a changed value arrives within about a second;
+  the periodic refresh stays for new, renamed and deleted variables and for
+  alarm states. A CCU without the ValueChange methods keeps the periodic
+  refresh alone. See
+  [ADR 0095](adr/0095-sysvar-values-by-long-polling.md).
 
 There is intentionally **no** "preload everything on boot" option — that
 would defeat the radio-cost guarantees above.

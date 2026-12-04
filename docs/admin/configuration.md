@@ -632,7 +632,7 @@ Each central also carries an optional `behavior:` sub-block of expert
 per-central toggles that shape how devices and hub entities are
 modelled. All are hot-reloadable and default to sensible values:
 
-Defaults not shown in the reference: `centrals.behavior.light_last_brightness` `true`; `centrals.behavior.use_group_channel_for_cover_state` `true`; `centrals.behavior.enable_sysvar_scan` `true`; `centrals.behavior.enable_program_scan` `true`; `centrals.behavior.include_internal_sysvars` `true`; `centrals.behavior.include_internal_programs` `false`; `centrals.behavior.sysvar_scan_interval` `30s`; `centrals.behavior.enable_device_firmware_check` `true`; `centrals.behavior.delay_new_device_creation` `true`.
+Defaults not shown in the reference: `centrals.behavior.light_last_brightness` `true`; `centrals.behavior.use_group_channel_for_cover_state` `true`; `centrals.behavior.enable_sysvar_scan` `true`; `centrals.behavior.enable_program_scan` `true`; `centrals.behavior.include_internal_sysvars` `true`; `centrals.behavior.include_internal_programs` `false`; `centrals.behavior.sysvar_scan_interval` `30s`; `centrals.behavior.sysvar_value_change` `false`; `centrals.behavior.enable_device_firmware_check` `true`; `centrals.behavior.delay_new_device_creation` `true`.
 
 ### `persistence`
 
