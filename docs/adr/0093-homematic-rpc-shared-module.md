@@ -1,6 +1,7 @@
 # ADR 0093 — The Homematic RPC transports move into the shared `go-hmrpc` module
 
-- **Status**: accepted (2026-12-02)
+- **Status**: accepted (2026-12-02). Slice 8 done 2026-12-04: godevccu
+  runs on go-hmrpc 0.2.6 since v0.14.0.
 - **Related**: [ADR 0050 — MQTT transport extracted into the shared `go-mqtt` module](./0050-mqtt-transport-shared-module.md),
   [ADR 0085 — Apache License 2.0 and a contributor licence agreement](./0085-apache-2-and-the-cla.md),
   [ADR 0071 — south profiles](./0071-south-profiles.md)
