@@ -65,7 +65,6 @@ const (
 	EventTypeLinkPeerChanged            EventType = "link.peer_changed"
 	EventTypeConnectionLost             EventType = "connection.lost"
 	EventTypeCircuitBreakerStateChanged EventType = "client.circuit_breaker_state_changed"
-	EventTypeHeartbeatTimerFired        EventType = "client.heartbeat_timer_fired"
 	EventTypePingPongMismatch           EventType = "client.pingpong_mismatch"
 	EventTypeRequestCoalesced           EventType = "client.request_coalesced"
 	EventTypeRecoveryStarted            EventType = "recovery.started"
@@ -253,19 +252,6 @@ type ConnectionLostEvent struct {
 
 // Type implements Event.
 func (ConnectionLostEvent) Type() EventType { return EventTypeConnectionLost }
-
-// HeartbeatTimerFiredEvent is published by the heartbeat scheduler job
-// whenever the CCU heartbeat timer fires. The InterfaceIDs slice lists every
-// interface that should be checked for liveness. Handlers (e.g.
-// ConnectionRecoveryCoordinator) start a recovery run per listed interface.
-type HeartbeatTimerFiredEvent struct {
-	Base
-	CentralName  string
-	InterfaceIDs []string
-}
-
-// Type implements Event.
-func (HeartbeatTimerFiredEvent) Type() EventType { return EventTypeHeartbeatTimerFired }
 
 // RequestCoalescedEvent fires when a concurrent RPC request is folded into an
 // already-in-flight call.

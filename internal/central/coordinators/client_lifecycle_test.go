@@ -137,35 +137,13 @@ func TestClientCoordinator_PollClientsProperty(t *testing.T) {
 // `primary_interface` pin rather than by interface identity. That rule is
 // covered by hub_wiring_primary_backend_test.go.
 
-// ── 5. test_calculate_startup_retry_delay ─────────────────────────────────────
+// ── 5–8. test_calculate_startup_retry_delay, test_wait_for_tcp_ready_* ─────
 //
-// Python: coordinator._calculate_startup_retry_delay(attempt=N) returns base,
-// base*factor, …, capped at max.
-// Go: This formula lives in ConnectionRecoveryCoordinator.NextRetryDelay(),
-// which is already exhaustively tested in connection_recovery_backoff_statemachine_test.go
-// (TestParityBackoffDoublesOnConsecutiveFailures,
-// TestParityBackoffSaturatesAtMax).  ClientCoordinator has no such method.
-// We assert the absence of a spurious method to document the structural
-// divergence.
-
-func TestClientCoordinator_CalculateStartupRetryDelayNotOnClientCoordinator(t *testing.T) {
-	t.Parallel()
-	// This test is a documentation checkpoint: the exponential-backoff formula
-	// used by Python's ClientCoordinator._calculate_startup_retry_delay lives
-	// in Go's ConnectionRecoveryCoordinator.NextRetryDelay (same package).
-	// Compilation of this file is the assertion — if someone adds a
-	// CalculateStartupRetryDelay method to ClientCoordinator with the wrong
-	// signature it will fail to compile.
-	_ = NewClientCoordinator()
-}
-
-// ── 6–8. test_wait_for_tcp_ready_* ───────────────────────────────────────────
-//
-// Python: coordinator._wait_for_tcp_ready probes a TCP port with retries.
-// Go: This logic is encapsulated in ConnectionRecoveryCoordinator (stage
-// RecoveryStageTCPChecking), not in ClientCoordinator.  The TCP-probing
-// behaviour is exercised by connection_recovery_probes_test.go.
-// No tests written here to avoid redundancy / false coverage.
+// Python: the client coordinator computes the startup retry backoff and
+// probes the TCP port before it registers.
+// Go: go-hmrpc's ccu.Connection owns both — the recovery backoff and the
+// readiness and probe stages of a recovery attempt (ADR 0094). The
+// ClientCoordinator holds neither, so there is nothing to test here.
 
 // ── 9. test_create_clients_no_interface_configs ───────────────────────────────
 //

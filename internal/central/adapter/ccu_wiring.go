@@ -42,12 +42,11 @@ func centralScopedValuesCache(deps WireDeps, centralName string) *sqlite.ValuesC
 	return deps.ValuesCache
 }
 
-// connectionCheckerInterval is the cadence at which each interface's
-// per-client probe goroutine fires (detection only — actual recovery
-// is owned by ConnectionRecoveryCoordinator). 15s is the established
-// upstream value: short enough that a CCU reboot is noticed within a
-// scheduler tick, long enough that the CCU's RPC surface is not
-// hammered.
+// connectionCheckerInterval is the longest a CCU interface's keep-alive
+// waits between pings (go-hmrpc's ccu.Connection detects the loss and
+// recovers it). 15s is the established upstream value: short enough that
+// a CCU reboot is noticed within a scheduler tick, long enough that the
+// CCU's RPC surface is not hammered.
 const connectionCheckerInterval = 15 * time.Second
 
 // WireDeps bundles the shared infrastructure [WireCentrals] needs

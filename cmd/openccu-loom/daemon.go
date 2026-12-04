@@ -642,7 +642,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// --- adapters ----------------------------------------------
 	devicesAdapter := adapter.NewDevicesAdapter(reg).WithWriter(valueWriter)
 	hubAdapter := adapter.NewHubAdapter(reg)
-	reconnector := adapter.NewRecoveryReconnector(reg, nil)
+	reconnector := adapter.NewRecoveryReconnector(reg)
 	ifaceAdapter := adapter.NewInterfacesAdapter(reg, reconnector)
 	configAdapter := adapter.NewConfigAdapter(cfg, reg)
 	// Report the ports the callback listeners actually bound — not the

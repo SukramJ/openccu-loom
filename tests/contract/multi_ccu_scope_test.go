@@ -217,9 +217,6 @@ func TestCoordinatorMethodsCarryCentralName(t *testing.T) {
 		"DeviceCoordinator.HandleDeleteDevices": "reason: DeviceCoordinator.centralName carries scope",
 		"DeviceCoordinator.RefreshAfterPair":    "reason: DeviceCoordinator.centralName carries scope",
 		"DeviceCoordinator.RefreshAfterUnpair":  "reason: DeviceCoordinator.centralName carries scope",
-		// ConnectionRecoveryCoordinator stores centralName.
-		"ConnectionRecoveryCoordinator.Run":           "reason: ConnectionRecoveryCoordinator.centralName carries scope",
-		"ConnectionRecoveryCoordinator.ResetAttempts": "reason: ConnectionRecoveryCoordinator.centralName carries scope",
 		// CacheCoordinator is per-Unit (one instance per central
 		// owned by Unit). DataPointKey carries InterfaceID which
 		// is already unique per central — no separate central key needed.

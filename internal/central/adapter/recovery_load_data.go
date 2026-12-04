@@ -7,12 +7,56 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// newRecoveryLoadData builds the DATA_LOADING step of one interface's recovery
-// pipeline: the hub refresh first, then a full value reseed of exactly that
+// hubRefresher reloads the hub data a lost registration may have missed.
+type hubRefresher interface {
+	RefreshSystemUpdate(ctx context.Context) error
+	RefreshSysvars(ctx context.Context) error
+	RefreshPrograms(ctx context.Context) error
+}
+
+// refreshHubAfterRecovery returns the hub half of a recovered interface's
+// data load: system update first, so the firmware state is current before
+// the user-visible data is reloaded, then sysvars, then programs.
+//
+// Each refresh is best-effort. Hub metadata travels over ReGa — the CCU's
+// JSON-RPC web port — which can be slow or intermittently dropped (an
+// overloaded CCU, or a firewall eating bursty HTTP), while the device data
+// already arrived over the interface's own transport. A failure is logged
+// and skipped: failing the reconnect over it would keep the interface's
+// devices hidden, and the scheduler's periodic hub jobs repeat every
+// refresh anyway. A nil hub refreshes nothing.
+func refreshHubAfterRecovery(hub hubRefresher, central string, logger *slog.Logger) func(context.Context) error {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return func(ctx context.Context) error {
+		if hub == nil {
+			return nil
+		}
+		for _, r := range []struct {
+			op string
+			fn func(context.Context) error
+		}{
+			{"system_update", hub.RefreshSystemUpdate},
+			{"sysvars", hub.RefreshSysvars},
+			{"programs", hub.RefreshPrograms},
+		} {
+			if err := r.fn(ctx); err != nil {
+				logger.Warn("recovery.hub_refresh.best_effort_failed",
+					slog.String("central", central),
+					slog.String("op", r.op),
+					slog.String("err", err.Error()))
+			}
+		}
+		return nil
+	}
+}
+
+// newRecoveryLoadData builds the data load that follows a recovered
+// interface's registration: the hub refresh first, then a full value reseed of exactly that
 // interface.
 //
 // The reseed is what re-measures the devices after an outage. While the CCU
@@ -28,12 +72,12 @@ import (
 //
 // A nil seeder (a system without a bulk value source) skips the reseed.
 func newRecoveryLoadData(
-	hubRefresh coordinators.RecoveryStep,
+	hubRefresh func(context.Context) error,
 	pipeline *DevicePipeline,
 	iface hmenum.Interface,
 	seeder ValueSeeder,
 	logger *slog.Logger,
-) coordinators.RecoveryStep {
+) func(context.Context) error {
 	if logger == nil {
 		logger = slog.Default()
 	}

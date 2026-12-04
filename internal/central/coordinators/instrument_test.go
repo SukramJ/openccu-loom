@@ -12,7 +12,6 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/internal/observability"
-	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
 // P0-1: every public coordinator entry point routes through
@@ -112,37 +111,6 @@ func TestLinkCoordinatorAddLinkIsInstrumented(t *testing.T) {
 	}
 	if got := rec.counterFor("link_coordinator.add_link.error"); got != 1 {
 		t.Fatalf("error counter=%d", got)
-	}
-}
-
-func TestConnectionRecoveryRunRecordsOutcome(t *testing.T) {
-	t.Parallel()
-	bus := events.NewBus()
-	c := NewConnectionRecoveryCoordinator("c1", bus)
-	rec := newRecorder()
-	c.SetRecorder(rec)
-
-	pipeline := []Pipeline{
-		{Stage: hmenum.RecoveryStageDetecting, Run: func(ctx context.Context) error { return nil }},
-	}
-	res := c.Run(context.Background(), "iface-1", pipeline)
-	if res != hmenum.RecoveryResultSuccess {
-		t.Fatalf("res=%v", res)
-	}
-	if got := rec.latencyFor("connection_recovery.run"); got != 1 {
-		t.Fatalf("latency=%d", got)
-	}
-	if got := rec.counterFor("connection_recovery.run.success"); got != 1 {
-		t.Fatalf("success counter=%d", got)
-	}
-
-	// Failing pipeline → failed counter increments.
-	failing := []Pipeline{
-		{Stage: hmenum.RecoveryStageDetecting, Run: func(ctx context.Context) error { return errors.New("nope") }},
-	}
-	c.Run(context.Background(), "iface-2", failing)
-	if got := rec.counterFor("connection_recovery.run.failed"); got != 1 {
-		t.Fatalf("failed counter=%d", got)
 	}
 }
 

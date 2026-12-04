@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/build"
+	"github.com/SukramJ/openccu-loom/internal/central/connwatch"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/internal/central/registry"
@@ -92,7 +93,9 @@ type Unit struct {
 	Events         *coordinators.EventCoordinator
 	Devices        *coordinators.DeviceCoordinator
 	Hub            *coordinators.HubCoordinator
-	Recovery       *coordinators.ConnectionRecoveryCoordinator
+	// Recovery is the central's view of its interfaces' recovery; the
+	// south-bound wiring installs the source of each bring-up generation.
+	Recovery *connwatch.Recovery
 	// Link is the LinkCoordinator that brokers LINK-paramset operations
 	// (AddLink, RemoveLink, GetLinks, GetLinkInfo). It becomes useful once a
 	// [coordinators.ClientResolver] is installed via
@@ -234,7 +237,6 @@ func (u *Unit) SetObservabilityRecorder(rec observability.Recorder) {
 		rec = observability.NoopRecorder{}
 	}
 	u.Hub.SetRecorder(rec)
-	u.Recovery.SetRecorder(rec)
 	// Link was omitted here while AddLink and RemoveLink acquired
 	// production callers, so every direct-link operation recorded into
 	// the no-op default the constructor installs.
@@ -338,7 +340,7 @@ func New(cfg Config) (*Unit, error) {
 		Events:         coordinators.NewEventCoordinator(bus, cache, logger),
 		Devices:        nil, // wired below: the coordinator needs the Unit as its domain model
 		Hub:            coordinators.NewHubCoordinator(cfg.Name, bus),
-		Recovery:       coordinators.NewConnectionRecoveryCoordinator(cfg.Name, bus),
+		Recovery:       connwatch.NewRecovery(),
 		// Link starts with a nil resolver — the southbound wiring
 		// adapter installs one via [Unit.SetLinkResolver]
 		// once the client coordinator has at least one InterfaceClient.
@@ -748,11 +750,6 @@ func (u *Unit) Stop() {
 	// shutdown indefinitely.
 	if u.Scheduler != nil {
 		u.Scheduler.StopWithTimeout(5 * time.Second)
-	}
-
-	// 2. ConnectionRecovery coordinator.
-	if u.Recovery != nil {
-		u.Recovery.Stop()
 	}
 
 	// 3. Client coordinator — stops all InterfaceClients.

@@ -16,7 +16,7 @@ import (
 
 	"sukramj.dev/go-hmrpc/receiver"
 
-	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
+	"github.com/SukramJ/openccu-loom/internal/central/connwatch"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
@@ -145,7 +145,7 @@ func TestASecondWiringOfACentralTakesNothingOver(t *testing.T) {
 	assertRouteAnswers(t, xmlrpcRouteURL(t, recv, cc.Name), "after the second wiring gave up")
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
-	if err := unit.Recovery.ReconnectSupervised(ctx, WireInterfaceID(cc.Name, hmenum.InterfaceHmIPRF)); errors.Is(err, coordinators.ErrNotSupervised) {
+	if err := unit.Recovery.Reconnect(ctx, WireInterfaceID(cc.Name, hmenum.InterfaceHmIPRF)); errors.Is(err, connwatch.ErrNotOwned) {
 		t.Error("the second wiring withdrew the first wiring's recovery hand-over")
 	}
 }

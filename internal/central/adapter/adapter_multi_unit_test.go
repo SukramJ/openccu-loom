@@ -8880,11 +8880,11 @@ func TestSimplifyWeekday_ContiguousMerge(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// RecoveryReconnector — c.Recovery == nil (line 38-40)
+// RecoveryReconnector — c.Recovery == nil
 // ---------------------------------------------------------------------------
 
 // TestRecoveryReconnector_NilRecovery exercises the c.Recovery == nil guard
-// at line 38-40 in Reconnect.
+// in Reconnect.
 func TestRecoveryReconnector_NilRecovery(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
@@ -8897,37 +8897,10 @@ func TestRecoveryReconnector_NilRecovery(t *testing.T) {
 	if err := reg.Register(c); err != nil {
 		t.Fatalf("reg.Register: %v", err)
 	}
-	rc := NewRecoveryReconnector(reg, nil)
+	rc := NewRecoveryReconnector(reg)
 	err = rc.Reconnect(context.Background(), "ccu-b32-rr-nilrec", "HmIP-RF")
 	if err == nil {
 		t.Fatal("expected error when Recovery is nil")
-	}
-}
-
-// ---------------------------------------------------------------------------
-// RecoveryReconnector — result != success (line 46-48)
-// ---------------------------------------------------------------------------
-
-// TestRecoveryReconnector_FailedResult exercises the result != "success"
-// error path at line 46-48.
-func TestRecoveryReconnector_FailedResult(t *testing.T) {
-	t.Parallel()
-	reg := central.NewRegistry()
-	c, err := central.New(central.Config{Name: "ccu-b32-rr-fail"})
-	if err != nil {
-		t.Fatalf("central.New: %v", err)
-	}
-	if err := reg.Register(c); err != nil {
-		t.Fatalf("reg.Register: %v", err)
-	}
-	// A step that always fails → Recovery.Run returns "failed" → result != "success".
-	step := coordinators.RecoveryStep(func(_ context.Context) error {
-		return errors.New("reinit failed")
-	})
-	rc := NewRecoveryReconnector(reg, step)
-	err = rc.Reconnect(context.Background(), "ccu-b32-rr-fail", "HmIP-RF")
-	if err == nil {
-		t.Fatal("expected error for non-success recovery result")
 	}
 }
 
@@ -15389,7 +15362,7 @@ func TestSeedRelevantInitParametersNilUnit(t *testing.T) {
 func TestRecoveryReconnectorUnknownCentral(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
-	rc := NewRecoveryReconnector(reg, nil)
+	rc := NewRecoveryReconnector(reg)
 	err := rc.Reconnect(context.Background(), "nonexistent", "HmIP-RF")
 	if err == nil {
 		t.Fatal("expected error for unknown central")

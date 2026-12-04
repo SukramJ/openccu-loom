@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/central/connwatch"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/internal/central/registry"
@@ -120,13 +122,11 @@ func TestAggregatorRoundtripWithAllProvidersWired(t *testing.T) {
 	_, _ = cc.Get(key) // hit.
 
 	// Recovery provider.
-	rc := coordinators.NewConnectionRecoveryCoordinator(centralName, bus)
-	pipeline := []coordinators.Pipeline{
-		{Stage: hmenum.RecoveryStageDetecting, Run: func(_ context.Context) error {
-			return errors.New("rec err")
-		}},
-	}
-	_ = rc.Run(context.Background(), "iface", pipeline)
+	rc := connwatch.NewRecovery()
+	rc.Set(recoverySource{"iface": {
+		InterfaceID: "iface", InRecovery: true, Attempts: 1, ConsecutiveFailures: 1,
+		LastAttempt: time.Now(),
+	}})
 
 	// Health provider.
 	tr := health.NewTracker()
@@ -157,13 +157,13 @@ func TestAggregatorRoundtripWithAllProvidersWired(t *testing.T) {
 	if snap.Cache.DataCache.Misses != 1 {
 		t.Errorf("cache.misses=%d, want 1", snap.Cache.DataCache.Misses)
 	}
-	if !snap.Recovery.InProgress && snap.Recovery.AttemptsTotal == 0 {
-		// run already returned — InProgress should be false; AttemptsTotal must be 1
-		if snap.Recovery.AttemptsTotal != 1 {
-			t.Errorf("recovery.attempts=%d, want 1", snap.Recovery.AttemptsTotal)
-		}
+	if !snap.Recovery.InProgress {
+		t.Error("recovery.in_progress is false while an interface is in recovery")
 	}
-	// The coordinator dates every attempt; the snapshot used to declare
+	if snap.Recovery.AttemptsTotal != 1 {
+		t.Errorf("recovery.attempts=%d, want 1", snap.Recovery.AttemptsTotal)
+	}
+	// The watcher dates every attempt; the snapshot used to declare
 	// last_recovery_time and never fill it, so "when did recovery last run"
 	// answered nothing on a daemon that had just run one.
 	if snap.Recovery.LastRecoveryTime == nil {
@@ -194,3 +194,19 @@ func TestAggregatorRoundtripWithAllProvidersWired(t *testing.T) {
 			snap.Model.ProgramsTotal, snap.Model.SysvarsTotal)
 	}
 }
+
+// recoverySource is a [connwatch.Source] reporting fixed states.
+type recoverySource map[string]connwatch.RecoveryState
+
+func (s recoverySource) Owns(id string) bool          { _, ok := s[id]; return ok }
+func (s recoverySource) InRecoveryFor(id string) bool { return s[id].InRecovery }
+func (s recoverySource) InRecovery() bool {
+	for id := range s {
+		if s[id].InRecovery {
+			return true
+		}
+	}
+	return false
+}
+func (s recoverySource) States() map[string]connwatch.RecoveryState { return s }
+func (s recoverySource) Reconnect(context.Context, string) error    { return nil }

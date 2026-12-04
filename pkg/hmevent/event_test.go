@@ -29,7 +29,6 @@ func TestEventCatalogueTypesUniqueAndNonEmpty(t *testing.T) {
 		LinkPeerChangedEvent{},
 		ConnectionLostEvent{},
 		CircuitBreakerStateChangedEvent{},
-		HeartbeatTimerFiredEvent{},
 		PingPongMismatchEvent{},
 		RequestCoalescedEvent{},
 		RecoveryStartedEvent{},

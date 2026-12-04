@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 8 of 577.
+Guards without a doc comment: 8 of 556.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -87,29 +87,6 @@ Guards without a doc comment: 8 of 577.
 | TestEveryRestartRequiredFieldIsDetectedByDiff | config_restart_required_test.go | TestEveryRestartRequiredFieldIsDetectedByDiff is the guard that keeps the schema's restart-required badge and config.RestartRequiredDiff from drifting apart. |
 | TestRestartRequiredFieldsExistInConfigSchema | config_restart_required_test.go | TestRestartRequiredFieldsExistInConfigSchema keeps the rule table honest against config renames: every annotated path must still resolve to a real cfg-tagged leaf (or, for block rules, be a prefix of one). |
 | TestConfigSectionPayloadShapeIsPinned | config_section_shape_test.go | TestConfigSectionPayloadShapeIsPinned holds the line the config_sections schema version has never held. |
-| TestRecoveryContractBackoffSequence | connection_recovery_contract_test.go | TestRecoveryContractBackoffSequence pins the sequence 2,2,4,8,16,32,64,120,120. |
-| TestRecoveryContractBaseRetryDelayIs2s | connection_recovery_contract_test.go | TestRecoveryContractBaseRetryDelayIs2s pins the base retry delay constant. |
-| TestRecoveryContractCanRetryFalseAtMaxAttempts | connection_recovery_contract_test.go | TestRecoveryContractCanRetryFalseAtMaxAttempts pins the exhaustion contract. |
-| TestRecoveryContractCanRetryTrueInitially | connection_recovery_contract_test.go | TestRecoveryContractCanRetryTrueInitially pins the can_retry equivalent. |
-| TestRecoveryContractClassifyOverridesFailureReason | connection_recovery_contract_test.go | TestRecoveryContractClassifyOverridesFailureReason pins Classify wiring. |
-| TestRecoveryContractDefaultMaxAttemptsIs8 | connection_recovery_contract_test.go | TestRecoveryContractDefaultMaxAttemptsIs8 pins DefaultMaxRecoveryAttempts at the reference value (MAX_RECOVERY_ATTEMPTS = 8). |
-| TestRecoveryContractDefaultPipelineRunsAllStages | connection_recovery_contract_test.go | TestRecoveryContractDefaultPipelineRunsAllStages pins that the default pipeline executes all 8 stages on a no-op run. |
-| TestRecoveryContractDelayCapAtMax | connection_recovery_contract_test.go | TestRecoveryContractDelayCapAtMax pins cap enforcement. |
-| TestRecoveryContractFailedCycleIncrementCounters | connection_recovery_contract_test.go | TestRecoveryContractFailedCycleIncrementCounters pins the failed-cycle flow. |
-| TestRecoveryContractFailureIncrementsCounters | connection_recovery_contract_test.go | TestRecoveryContractFailureIncrementsCounters pins failure counting. |
-| TestRecoveryContractFirstFailureDelayIsBase | connection_recovery_contract_test.go | TestRecoveryContractFirstFailureDelayIsBase pins the base retry delay. |
-| TestRecoveryContractFourthFailureDelay | connection_recovery_contract_test.go | TestRecoveryContractFourthFailureDelay pins the 3-failure step. |
-| TestRecoveryContractHistoryCapsBound | connection_recovery_contract_test.go | TestRecoveryContractHistoryCapsBound pins the ring-buffer cap. |
-| TestRecoveryContractInitialStateIsZero | connection_recovery_contract_test.go | TestRecoveryContractInitialStateIsZero pins the zero-value contract. |
-| TestRecoveryContractMaxAttemptsExhausted | connection_recovery_contract_test.go | TestRecoveryContractMaxAttemptsExhausted pins the exhaustion flow. |
-| TestRecoveryContractMaxRetryDelayIs120s | connection_recovery_contract_test.go | TestRecoveryContractMaxRetryDelayIs120s pins the saturation cap. |
-| TestRecoveryContractNormalStageOrder | connection_recovery_contract_test.go | TestRecoveryContractNormalStageOrder pins the eight-stage progression order. |
-| TestRecoveryContractResetAttemptsZerosCounters | connection_recovery_contract_test.go | TestRecoveryContractResetAttemptsZerosCounters pins ResetAttempts. |
-| TestRecoveryContractResetReleasesExhaustedCap | connection_recovery_contract_test.go | TestRecoveryContractResetReleasesExhaustedCap pins that ResetAttempts re-enables runs that were blocked by the cap. |
-| TestRecoveryContractStageEnumValuesAreStable | connection_recovery_contract_test.go | TestRecoveryContractStageEnumValuesAreStable pins every RecoveryStage value. |
-| TestRecoveryContractSuccessResetsConsecutiveFailures | connection_recovery_contract_test.go | TestRecoveryContractSuccessResetsConsecutiveFailures pins the reset contract. |
-| TestRecoveryContractSuccessfulCycleResetsConsecutive | connection_recovery_contract_test.go | TestRecoveryContractSuccessfulCycleResetsConsecutive pins the success-cycle flow. |
-| TestRecoveryContractThirdFailureDelay | connection_recovery_contract_test.go | TestRecoveryContractThirdFailureDelay pins the 2-failure step. |
 | TestConsumedOperationsAreServed | consumed_operations_test.go | TestConsumedOperationsAreServed is the manifest's own soundness check, and it runs before anything is classified against it. |
 | TestExcusedRemovalsAreStillBreaking | consumed_operations_test.go | TestExcusedRemovalsAreStillBreaking keeps the escape list from outliving its entries. |
 | TestRemovedOperationsAreReportedAgainstWhatClientsCall | consumed_operations_test.go | TestRemovedOperationsAreReportedAgainstWhatClientsCall answers the question the version number could not: is a removal one a client would notice? It does not decide the bump — TestAPISurfaceChangesCarryTheRightBump owns that, and still demands a major for any removal. |
@@ -313,6 +290,8 @@ Guards without a doc comment: 8 of 577.
 | TestReachabilitySnapshotUnreachableCountHasACeiling | reachability_test.go | TestReachabilitySnapshotUnreachableCountHasACeiling is the one test in this file that says something about the tree rather than about the snapshot's JSON shape. |
 | TestReachabilitySnapshotUnreachableFormat | reachability_test.go | TestReachabilitySnapshotUnreachableFormat checks that every unreachable entry carries the fields its consumers read.// This is a shape check on a generated artefact, not a statement about the tree. |
 | TestReachabilitySnapshotWhitelistFormat | reachability_test.go | TestReachabilitySnapshotWhitelistFormat verifies that all whitelist entries have the required JSON fields populated (package, identifier, reason, file, line). |
+| TestRecoveryContractEveryConnectionStageHasItsOwnValue | recovery_stage_contract_test.go | TestRecoveryContractEveryConnectionStageHasItsOwnValue pins that each stage of go-hmrpc's recovery attempt reaches the API under its own value: a stage the mapping does not know reports as idle, which would hide a running attempt behind "between attempts". |
+| TestRecoveryContractStageEnumValuesAreStable | recovery_stage_contract_test.go | TestRecoveryContractStageEnumValuesAreStable pins every RecoveryStage value the daemon publishes. |
 | TestEveryRegistryWalkerHasAnAdoptSeam | registry_walker_adopt_seam_test.go | TestEveryRegistryWalkerHasAnAdoptSeam asserts that every collaborator which subscribes to a central's event bus by walking the shared registry also exposes a per-central seam the composition root calls when a CCU is adopted at runtime. |
 | TestUnobservedSweepLoadsTheSharedRelevantInitSet | relevant_init_shared_set_test.go | TestUnobservedSweepLoadsTheSharedRelevantInitSet pins the reconciler's unobserved sweep to [hmenum.RelevantInitParameters], the single definition of the channel-0 bootstrap set that the CCU/CUxD/hotplug seed also walks. |
 | TestReliabilityCatalogueTreatsDaemonWritesAsWrites | reliability_catalogue_test.go | TestReliabilityCatalogueTreatsDaemonWritesAsWrites pins the method catalogue the reliability stack classifies by. |
@@ -566,6 +545,7 @@ Guards without a doc comment: 8 of 577.
 | TestPin_PendingDevices_SinkWiredIntoCoordinator | wiring_pins/pending_devices_gate_test.go | TestPin_PendingDevices_SinkWiredIntoCoordinator pins that the wiring helper reaches the coordinator's seam. |
 | TestPin_PendingDevices_StoreConstructedInDaemon | wiring_pins/pending_devices_gate_test.go | TestPin_PendingDevices_StoreConstructedInDaemon pins that the composition root actually builds the durable deferred-creation queue. |
 | TestPin_ReleaseState_OnTheMCPSurface | wiring_pins/pending_devices_gate_test.go | TestPin_ReleaseState_OnTheMCPSurface pins that an assistant driving the daemon sees the onboarding state too. |
+| TestCCUCentralHandsItsRecoveryToTheConnection | wiring_pins/recovery_view_test.go | TestCCUCentralHandsItsRecoveryToTheConnection pins, through the real composition entry point, that a CCU central's recovery view reads the connection of its bring-up generation (connwatch.Recovery.Set): a reconnect request for one of its interfaces reaches the connection. |
 | TestRPCRecordingCapturesSouthboundCallsOfARunningCentral | wiring_pins/rpc_recording_wiring_test.go | TestRPCRecordingCapturesSouthboundCallsOfARunningCentral pins the RPC recording — POST /diagnostics/rpc-recording — through the composition root: once the recorder adapter starts a session, the central's south-bound calls land in its trace, a read (listDevices during the bring-up) as well as a write through the daemon's value writer. |
 | TestEverySeamAttachWrapsItsHandover | wiring_pins/seam_attach_wraps_work_test.go | TestEverySeamAttachWrapsItsHandover pins that a wiring seam's Attach closure actually performs the handover it declares. |
 | TestPin_SectionApplier_WiredIntoTheRESTRouter | wiring_pins/section_applier_test.go | TestPin_SectionApplier_WiredIntoTheRESTRouter pins that the daemon gives the config-save path something to apply a section with. |
@@ -576,7 +556,6 @@ Guards without a doc comment: 8 of 577.
 | TestCSRFMiddlewareMountedInRouter | wiring_pins/security_csrf_test.go | TestCSRFMiddlewareMountedInRouter pins that NewRouter calls auth.CSRFMiddleware when Deps.CSRFEnabled is true. |
 | TestCCUProfileAttachRegistersCallbackRoute | wiring_pins/south_profile_events_test.go | TestCCUProfileAttachRegistersCallbackRoute pins that the composition entry point attaches a CCU central's inbound events through its south profile: the per-central route on the shared callback receiver answers as soon as the central is wired (before the CCU is even ready — the route is permanent and precedes every announcement), and it is gone after the manager tears the central down. |
 | TestWireCentralsGatesOnProfileReadiness | wiring_pins/south_profile_readiness_test.go | TestWireCentralsGatesOnProfileReadiness pins that the boot bring-up built by the real composition entry point waits on the central's south-profile readiness before it touches the system. |
-| TestCCUCentralHandsItsRecoveryToTheConnection | wiring_pins/supervised_recovery_test.go | TestCCUCentralHandsItsRecoveryToTheConnection pins, through the real composition entry point, that a CCU central's recovery coordinator reads the connection's supervision (ConnectionRecoveryCoordinator.SetSupervised): a reconnect request for one of its interfaces reaches the connection instead of the coordinator's own pipelines, which a CCU central no longer has. |
 | TestUnscopedDiscoveryCleanupRunsBeforeTheInitialSnapshot | wiring_pins/unscoped_discovery_cleanup_order_test.go | TestUnscopedDiscoveryCleanupRunsBeforeTheInitialSnapshot pins the one property that makes the sweep work at all: it clears retained discovery configs whose entity id carries an empty CCU-serial slot, and the snapshot is what re-announces those entities under a corrected id. |
 | TestWarningsSilenceRoundTripThroughTheRouter | wiring_pins/warnings_silence_roundtrip_test.go | TestWarningsSilenceRoundTripThroughTheRouter pins the whole collaboration the way production wires it: the warnings aggregator over a health source, the sqlite silence store, and the REST routes behind the real auth middleware. |
 | TestEveryWiringSetterHasAProductionCaller | wiring_setter_callers_test.go | TestEveryWiringSetterHasAProductionCaller asserts that every method which injects a collaborator is actually called by production code. |
