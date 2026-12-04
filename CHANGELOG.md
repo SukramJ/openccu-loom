@@ -23,6 +23,15 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **go-hmrpc v0.2.5 → v0.2.6, godevccu v0.13.0 → v0.14.0.** The test
+  simulator now runs on go-hmrpc too, so the daemon and the simulator it is
+  tested against no longer read the Homematic RPC protocols in two separate
+  implementations (ADR 0093 slice 8). go-hmrpc 0.2.6 only adds what a
+  simulator needs (a handler that drops the connection, the method table's
+  INFO text, a partial conformance check, opt-in character references for
+  runes beyond ISO-8859-1); the daemon's own wire is unchanged. The
+  simulator now answers in ISO-8859-1 like a CCU, and a finished simulated
+  firmware update reports the new `FIRMWARE`.
 - **The CCU/OpenCCU add-on is 64-bit only.** The tarball carries the
   amd64 and arm64 builds; the armv7 build, and with it the release's
   linux/arm binary, is gone. On a 32-bit system (CCU3, 32-bit Pi) the
