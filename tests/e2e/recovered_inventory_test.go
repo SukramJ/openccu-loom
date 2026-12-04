@@ -17,13 +17,15 @@ import (
 
 // TestE2EFleetOfAnInterfaceRecoveredAfterAFailedBootPullIsBuilt pins that
 // the new-device hold never parks a fleet the daemon has not yet taken
-// stock of. On a fresh installation the boot pull of the interface's
-// inventory fails for its whole retry budget; the interface is left to
-// the recovery pipeline, which reconnects without pulling the inventory
-// again — the devices then arrive only as the system's re-announcement
-// (a CCU's newDevices after init, an openccu-lite box's reconciliation
-// after the announcement). With the hold on by default, that announcement
-// must build the fleet, not list it as waiting to be accepted.
+// stock of. On a fresh installation the inventory read fails for a while.
+// On a CCU the boot pull exhausts its retry budget and the interface is
+// left to recovery, which reconnects without pulling the inventory again;
+// on an openccu-lite box the connection's inventory exchange is part of
+// connecting, so the interface stays unconnected until the read works.
+// Either way the devices then arrive only as the system's announcement
+// (a CCU's newDevices after init, the box connection's inventory
+// exchange). With the hold on by default, that announcement must build
+// the fleet, not list it as waiting to be accepted.
 func TestE2EFleetOfAnInterfaceRecoveredAfterAFailedBootPullIsBuilt(t *testing.T) {
 	t.Parallel()
 	for _, backend := range []harness.Backend{harness.BackendCCU, harness.BackendOpenCCULite} {
@@ -37,9 +39,12 @@ func TestE2EFleetOfAnInterfaceRecoveredAfterAFailedBootPullIsBuilt(t *testing.T)
 			h.SetCCUReady(true)
 
 			if !waitFor(t, 120*time.Second, func() bool {
+				if backend == harness.BackendOpenCCULite {
+					return failedInventoryReads(h.Logs()) >= 3
+				}
 				return strings.Contains(h.Logs(), `"msg":"wire.interface.ingest_failed"`)
 			}) {
-				t.Fatalf("the boot pull did not exhaust its retries; logs:\n%s", recoveryLogLines(h.Logs()))
+				t.Fatalf("the inventory read did not keep failing; logs:\n%s", recoveryLogLines(h.Logs()))
 			}
 			if items := getJSONArrayOnce(t, h, "/api/v1/devices", "items"); len(items) != 0 {
 				t.Fatalf("expected no devices after the failed boot pull, got %d", len(items))
@@ -76,6 +81,17 @@ func TestE2EFleetOfAnInterfaceRecoveredAfterAFailedBootPullIsBuilt(t *testing.T)
 			assertNoFleetDeviceHeld(t, h)
 		})
 	}
+}
+
+// failedInventoryReads counts the daemon's failed listDevices calls.
+func failedInventoryReads(logs string) int {
+	n := 0
+	for line := range strings.SplitSeq(logs, "\n") {
+		if strings.Contains(line, `"rpc_method":"listDevices"`) && strings.Contains(line, `"outcome":"error"`) {
+			n++
+		}
+	}
+	return n
 }
 
 // breakInventory makes the system answer the inventory read the boot

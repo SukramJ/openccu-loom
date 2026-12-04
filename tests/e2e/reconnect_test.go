@@ -22,18 +22,14 @@ import (
 //     system-status event with healthy=false on
 //     openccu-loom/status/<central>/system/status within the test deadline.
 //
-// The detection path: the per-interface probe goroutine (15 s cadence) and
-// the central.check_connection scheduler job (CheckConnectionInterval) both
-// call CheckConnectionAvailability; after five consecutive ping failures the
-// circuit breaker opens and both paths publish ConnectionLostEvent.
-// ConnectionLostEvent → ConnectionRecoveryCoordinator.triggerRecovery →
+// The detection path: the central's go-hmrpc connection pings every
+// interface on its keep-alive; a failed ping marks the interface lost and
+// the connection's watcher publishes ConnectionLostEvent →
 // RecoveryStartedEvent → EvaluateCentralState → SystemStatusChangedEvent
 // (healthy=false because recovery is in flight).
 //
-// A short CheckConnectionInterval (5 s) drives the scheduler job fast enough
-// that the circuit-breaker threshold (5 failures) is reached within 25 s.
-// After Recovery starts (~3 s cooldown) EvaluateCentralState fires and the
-// system/status topic carries healthy=false.
+// A short CheckConnectionInterval shortens that keep-alive (15 s by
+// default), so the loss is noticed well within the test deadline.
 func TestE2EReconnectRepublishes(t *testing.T) {
 	t.Parallel()
 

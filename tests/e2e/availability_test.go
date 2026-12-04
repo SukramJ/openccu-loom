@@ -16,9 +16,9 @@ import (
 	"github.com/SukramJ/openccu-loom/tests/e2e/harness"
 )
 
-// availabilityCheckInterval is the check_connection cadence for this test.
-// The client leaves CONNECTED on the second consecutive failed probe, so the
-// outage is visible after roughly two intervals.
+// availabilityCheckInterval is the keep-alive cadence for this test: the
+// connection pings every interval, so an outage is visible after roughly
+// one or two intervals.
 const availabilityCheckInterval = 2 * time.Second
 
 // TestE2EAvailabilityFollowsTheCCUAndTheShutdown walks one device's

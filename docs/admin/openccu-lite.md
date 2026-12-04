@@ -130,10 +130,11 @@ create one token per Loom instance — a token shared with another
 client (a second Loom instance, a browser tab against the box's own
 API) can starve the daemon of its stream slot: the box answers `429`,
 the daemon backs off and retries (honouring the box's `Retry-After`, 30
-seconds otherwise) and logs `lite.stream.dropped` naming the cause,
-until the other client's stream ends and a slot frees up. Events still
-arrive once the stream reconnects; while it is down, values fall back
-to whatever the last reconciliation seeded plus on-demand reads.
+seconds otherwise) until the other client's stream ends and a slot
+frees up; the interface stays unconnected meanwhile. Events still arrive once
+the stream reconnects; the read-back that follows brings the values the
+gap missed, and while the stream is down, values fall back to the last
+read-back plus on-demand reads.
 
 ## Feature keys and what they need
 

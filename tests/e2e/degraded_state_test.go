@@ -14,9 +14,9 @@ import (
 	"github.com/SukramJ/openccu-loom/tests/e2e/harness"
 )
 
-// degradedCheckInterval is the check_connection cadence used in this test.
-// It must be short enough that 5 consecutive ping-failures (the circuit-breaker
-// threshold) complete well within the overall test deadline.
+// degradedCheckInterval is the keep-alive cadence used in this test. It
+// must be short enough that the failed ping marking the interface lost
+// comes well within the overall test deadline.
 const degradedCheckInterval = 5 * time.Second
 
 // TestE2EDegradedSystemState verifies that when the south-bound CCU

@@ -71,11 +71,11 @@ func TestE2EDroppedRegistrationIsNoticedByMissedPongs(t *testing.T) {
 }
 
 // TestE2EConnectionProbeAloneNoticesADroppedRegistration pins that the
-// per-interface connection probe — the 15 s ticker, the most frequent ping —
-// feeds the missed-PONG verdict on its own. The check_connection job is
-// disabled, so no other path sends a correlated ping: if the probe pinged
-// without a token, only the 180 s freshness window would be left and the
-// deadline below would pass without a re-registration.
+// connection's keep-alive at its default 15 s cadence (a negative
+// CheckConnectionInterval leaves it there) feeds the missed-PONG verdict on
+// its own: if the ping carried no token, only the 180 s freshness window
+// would be left and the deadline below would pass without a
+// re-registration.
 func TestE2EConnectionProbeAloneNoticesADroppedRegistration(t *testing.T) {
 	t.Parallel()
 
