@@ -59,7 +59,7 @@ func (c *InterfaceClient) Config() payload.ConfigPayload {
 // swap to time.RFC3339Nano.
 const stateTimestampLayout = "2006-01-02T15:04:05.000000000Z07:00"
 
-// State returns the live client state: state-machine bucket, request
+// State returns the live client state: lifecycle state, request
 // counters and last-failure / last-callback timestamps. The
 // aggregated shape lets the MQTT bridge publish one connectivity
 // topic per interface without crossing the metrics layer.
@@ -67,9 +67,8 @@ func (c *InterfaceClient) State() payload.StatePayload {
 	if c == nil {
 		return nil
 	}
-	state := c.sm.State()
 	c.mu.Lock()
-	closed := c.closed
+	state, closed := c.state, c.closed
 	c.mu.Unlock()
 
 	out := &payload.InterfaceClientState{

@@ -10,7 +10,6 @@ package client
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -35,52 +34,38 @@ func newStateManagementIC(t *testing.T) *InterfaceClient {
 }
 
 // ---------------------------------------------------------------------------
-// StateMachine() exposes a non-nil ClientStateMachine
+// Lifecycle state
 // ---------------------------------------------------------------------------
 
-func TestStateMachineNotNil(t *testing.T) {
+func TestClientStartsInCreated(t *testing.T) {
 	c := newStateManagementIC(t)
-	if c.StateMachine() == nil {
-		t.Fatal("StateMachine() returned nil; expected a live ClientStateMachine")
-	}
-}
-
-func TestStateMachineStartsInCreated(t *testing.T) {
-	c := newStateManagementIC(t)
-	if got := c.StateMachine().State(); got != hmenum.ClientStateCreated {
-		t.Fatalf("StateMachine().State() = %s; want %s", got, hmenum.ClientStateCreated)
+	if got := c.ClientState(); got != hmenum.ClientStateCreated {
+		t.Fatalf("ClientState() = %s; want %s", got, hmenum.ClientStateCreated)
 	}
 }
 
 // ---------------------------------------------------------------------------
-// FailureMessage / FailureReason delegates
+// FailureReason follows the connection
 // ---------------------------------------------------------------------------
 
-func TestFailureMessageAndReasonDelegateToStateMachine(t *testing.T) {
+func TestFailureReasonFollowsTheConnection(t *testing.T) {
 	c := newStateManagementIC(t)
 
-	// No failure yet — both should be empty / none.
-	if got := c.FailureMessage(); got != "" {
-		t.Errorf("FailureMessage() = %q; want empty before any failure", got)
-	}
 	if got := c.FailureReason(); got != hmenum.FailureReasonNone {
-		t.Errorf("FailureReason() = %s; want %s", got, hmenum.FailureReasonNone)
+		t.Errorf("FailureReason() = %s; want %s before any report", got, hmenum.FailureReasonNone)
 	}
 
-	// Force the state machine into FAILED via TransitionTo.
-	wantMsg := "network timeout"
-	wantReason := hmenum.FailureReasonNetwork
-	if err := c.StateMachine().TransitionTo(
-		hmenum.ClientStateFailed, wantMsg, true, wantReason,
-	); err != nil {
-		t.Fatalf("TransitionTo(FAILED) unexpected error: %v", err)
+	c.FollowConnectionState(hmenum.ClientStateFailed, hmenum.FailureReasonNetwork)
+	if got := c.ClientState(); got != hmenum.ClientStateFailed {
+		t.Errorf("ClientState() = %s; want %s", got, hmenum.ClientStateFailed)
+	}
+	if got := c.FailureReason(); got != hmenum.FailureReasonNetwork {
+		t.Errorf("FailureReason() = %s; want %s", got, hmenum.FailureReasonNetwork)
 	}
 
-	if got := c.FailureMessage(); got != wantMsg {
-		t.Errorf("FailureMessage() = %q; want %q", got, wantMsg)
-	}
-	if got := c.FailureReason(); got != wantReason {
-		t.Errorf("FailureReason() = %s; want %s", got, wantReason)
+	c.FollowConnectionState(hmenum.ClientStateConnected, hmenum.FailureReasonNone)
+	if got := c.FailureReason(); got != hmenum.FailureReasonNone {
+		t.Errorf("FailureReason() = %s after reconnect; want %s", got, hmenum.FailureReasonNone)
 	}
 }
 
@@ -173,35 +158,3 @@ func TestRPCServerTypeForInterfaceTable(t *testing.T) {
 // ---------------------------------------------------------------------------
 // TransitionTo / CanTransitionTo delegates
 // ---------------------------------------------------------------------------
-
-func TestTransitionToValidatesTable(t *testing.T) {
-	c := newStateManagementIC(t)
-
-	// CREATED → INITIALIZING is valid.
-	if err := c.TransitionTo(hmenum.ClientStateInitializing, "startup", false, hmenum.FailureReasonNone); err != nil {
-		t.Fatalf("TransitionTo(INITIALIZING) unexpected error: %v", err)
-	}
-
-	// Should have propagated to the inline state.
-	if got := c.ClientState(); got != hmenum.ClientStateInitializing {
-		t.Errorf("ClientState() = %s after TransitionTo(INITIALIZING); want INITIALIZING", got)
-	}
-
-	// INITIALIZING → CONNECTED is invalid (must go via INITIALIZED).
-	err := c.TransitionTo(hmenum.ClientStateConnected, "skip", false, hmenum.FailureReasonNone)
-	if !errors.Is(err, ErrInvalidStateTransition) {
-		t.Errorf("TransitionTo(CONNECTED from INITIALIZING) = %v; want ErrInvalidStateTransition", err)
-	}
-}
-
-func TestCanTransitionToMirrorsStateMachine(t *testing.T) {
-	c := newStateManagementIC(t)
-	// CREATED can go to INITIALIZING.
-	if !c.CanTransitionTo(hmenum.ClientStateInitializing) {
-		t.Error("CanTransitionTo(INITIALIZING) from CREATED = false; want true")
-	}
-	// CREATED cannot go directly to CONNECTED.
-	if c.CanTransitionTo(hmenum.ClientStateConnected) {
-		t.Error("CanTransitionTo(CONNECTED) from CREATED = true; want false")
-	}
-}

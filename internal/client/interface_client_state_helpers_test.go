@@ -95,31 +95,3 @@ func TestIsFailedAndIsStopped(t *testing.T) {
 		t.Error("IsFailed() = true in STOPPED state; want false")
 	}
 }
-
-// TestCanReconnect verifies CanReconnect only allows reconnect from
-// DISCONNECTED or FAILED.
-func TestCanReconnect(t *testing.T) {
-	c := newTestClientForState(t)
-
-	for _, s := range []hmenum.ClientState{
-		hmenum.ClientStateDisconnected,
-		hmenum.ClientStateFailed,
-	} {
-		c.SetState(s)
-		if !c.CanReconnect() {
-			t.Errorf("CanReconnect() = false for %s; want true", s)
-		}
-	}
-	for _, s := range []hmenum.ClientState{
-		hmenum.ClientStateCreated,
-		hmenum.ClientStateInitializing,
-		hmenum.ClientStateConnected,
-		hmenum.ClientStateReconnecting,
-		hmenum.ClientStateStopped,
-	} {
-		c.SetState(s)
-		if c.CanReconnect() {
-			t.Errorf("CanReconnect() = true for %s; want false", s)
-		}
-	}
-}

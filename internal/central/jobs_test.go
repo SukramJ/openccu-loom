@@ -157,9 +157,7 @@ func makeConnectedClient(t *testing.T, c *Unit, ifaceID string) *client.Interfac
 		hmenum.ClientStateConnecting,
 		hmenum.ClientStateConnected,
 	} {
-		if err := ic.TransitionTo(target, "test", false, hmenum.FailureReasonNone); err != nil {
-			t.Fatalf("transition to %s: %v", target, err)
-		}
+		ic.FollowConnectionState(target, hmenum.FailureReasonNone)
 	}
 	// Mark the callback as alive.
 	ic.NotifyCallback()

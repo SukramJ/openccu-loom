@@ -56,9 +56,7 @@ func connectEntry(t *testing.T, e *ClientEntry) {
 		hmenum.ClientStateConnected,
 	}
 	for _, to := range path {
-		if err := e.Client.TransitionTo(to, "test", false, hmenum.FailureReasonNone); err != nil {
-			t.Fatalf("connectEntry %q: TransitionTo(%s): %v", e.InterfaceID, to, err)
-		}
+		e.Client.FollowConnectionState(to, hmenum.FailureReasonNone)
 	}
 }
 

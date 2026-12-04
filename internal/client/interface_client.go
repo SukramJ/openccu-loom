@@ -211,13 +211,14 @@ type InterfaceClient struct {
 	mu          sync.Mutex
 	closed      bool
 	enabled     bool            // mirrors Config.Enabled; runtime-mutable via Disable()
-	stateWakers []chan struct{} // released on every state transition
+	stateWakers []chan struct{} // released on every state change
 
-	// sm is the single source of lifecycle-state truth. It is created in
-	// [New]; its transition listener wakes the [WaitForState] waiters.
-	// Callers that need the full state-machine API (TransitionTo, Reset,
-	// FailureMessage, FailureReason, …) access it via [StateMachine].
-	sm *ClientStateMachine
+	// state is the client's lifecycle state and failureReason the reason
+	// its connection gave for it, both guarded by mu. The supervising
+	// connection decides every transition ([FollowConnectionState]); the
+	// client only records it and wakes the [WaitForState] waiters.
+	state         hmenum.ClientState
+	failureReason hmenum.FailureReason
 
 	// callbackMu protects the last-callback timestamp the central's
 	// callback handler stamps on every inbound event.
@@ -284,22 +285,24 @@ func New(cfg Config) (*InterfaceClient, error) {
 	// documents intent but the runtime kill-switch is the enabled field
 	// on InterfaceClient.
 	c := &InterfaceClient{
-		cfg:     cfg,
-		enabled: true,
-		sm:      NewClientStateMachine(),
+		cfg:           cfg,
+		enabled:       true,
+		state:         hmenum.ClientStateCreated,
+		failureReason: hmenum.FailureReasonNone,
 	}
-	// The machine is the single source of state truth; its listener
-	// wakes every WaitForState waiter on each successful transition.
-	c.sm.AddOnStateChange(func(_, _ hmenum.ClientState) {
-		c.wakeStateWaiters()
-	})
 	return c, nil
 }
 
-// wakeStateWaiters releases every goroutine blocked in [WaitForState].
-// Called by the state machine's transition listener.
-func (c *InterfaceClient) wakeStateWaiters() {
+// setState records state s with its reason and releases every goroutine
+// blocked in [WaitForState]. Setting the current state changes nothing.
+func (c *InterfaceClient) setState(s hmenum.ClientState, reason hmenum.FailureReason) {
 	c.mu.Lock()
+	if c.state == s {
+		c.mu.Unlock()
+		return
+	}
+	c.state = s
+	c.failureReason = reason
 	wakers := c.stateWakers
 	c.stateWakers = nil
 	c.mu.Unlock()
@@ -456,27 +459,23 @@ func (c *InterfaceClient) Close() {
 	c.mu.Lock()
 	c.closed = true
 	c.mu.Unlock()
-	// Route the terminal transition through the state machine — the
-	// single source of state truth; its listener wakes WaitForState
-	// waiters. force: Close terminates the client from any state, and
-	// the same-state no-op keeps a second Close silent.
-	_ = c.sm.TransitionTo(hmenum.ClientStateStopping, "close", true, hmenum.FailureReasonNone)
-	_ = c.sm.TransitionTo(hmenum.ClientStateStopped, "close", true, hmenum.FailureReasonNone)
+	// Close terminates the client from any state; a second Close finds it
+	// stopped and changes nothing.
+	c.setState(hmenum.ClientStateStopped, hmenum.FailureReasonNone)
 }
 
 // ClientState returns the current client state.
 func (c *InterfaceClient) ClientState() hmenum.ClientState {
-	return c.sm.State()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.state
 }
 
-// SetState forces the client into state s, bypassing transition
-// validation — a seam for tests and low-level orchestration. It
-// delegates to the state machine (the single source of truth); the
-// machine's listener unblocks every goroutine waiting in
-// [WaitForState]. Prefer [TransitionTo] for coordinator-level
-// transitions, which validates against the table.
+// SetState puts the client into state s and unblocks every goroutine
+// waiting in [WaitForState] — a seam for tests; in production the
+// supervising connection sets the state through [FollowConnectionState].
 func (c *InterfaceClient) SetState(s hmenum.ClientState) {
-	_ = c.sm.TransitionTo(s, "set_state", true, hmenum.FailureReasonNone)
+	c.setState(s, hmenum.FailureReasonNone)
 }
 
 // WaitForState blocks until the client transitions to `target` or the context
@@ -486,16 +485,15 @@ func (c *InterfaceClient) SetState(s hmenum.ClientState) {
 func (c *InterfaceClient) WaitForState(ctx context.Context, target hmenum.ClientState) error {
 	for {
 		c.mu.Lock()
+		if c.state == target {
+			c.mu.Unlock()
+			return nil
+		}
+		// Check and arm under the same lock, so no state change can fall
+		// between them (lost wakeup).
 		w := make(chan struct{})
 		c.stateWakers = append(c.stateWakers, w)
 		c.mu.Unlock()
-		// Check AFTER arming the waker: the state lives behind the
-		// machine's own lock, so a check-then-arm order could miss a
-		// transition firing in between (lost wakeup). A waker armed for
-		// an already-reached target is released by the next transition.
-		if c.sm.State() == target {
-			return nil
-		}
 		select {
 		case <-w:
 			// loop back; state may have changed to target or to a
@@ -575,7 +573,7 @@ func (c *InterfaceClient) AllCircuitBreakersClosed() bool {
 // ClientStateInitialized or beyond (Connected, Reconnecting, …). CREATED and
 // INITIALIZING states return false.
 func (c *InterfaceClient) IsInitialized() bool {
-	s := c.sm.State()
+	s := c.ClientState()
 	switch s {
 	case hmenum.ClientStateCreated, hmenum.ClientStateInitializing:
 		return false
@@ -587,34 +585,26 @@ func (c *InterfaceClient) IsInitialized() bool {
 // IsAvailable reports whether the current client state implies the interface
 // can accept commands (CONNECTED or RECONNECTING).
 func (c *InterfaceClient) IsAvailable() bool {
-	s := c.sm.State()
+	s := c.ClientState()
 	return s == hmenum.ClientStateConnected || s == hmenum.ClientStateReconnecting
 }
 
 // IsConnected reports whether the current client state is CONNECTED.
 func (c *InterfaceClient) IsConnected() bool {
-	s := c.sm.State()
+	s := c.ClientState()
 	return s == hmenum.ClientStateConnected
 }
 
 // IsFailed reports whether the current client state is FAILED.
 func (c *InterfaceClient) IsFailed() bool {
-	s := c.sm.State()
+	s := c.ClientState()
 	return s == hmenum.ClientStateFailed
 }
 
 // IsStopped reports whether the current client state is STOPPED.
 func (c *InterfaceClient) IsStopped() bool {
-	s := c.sm.State()
+	s := c.ClientState()
 	return s == hmenum.ClientStateStopped
-}
-
-// CanReconnect reports whether the current state allows the recovery
-// coordinator to initiate a reconnect cycle. Only DISCONNECTED and FAILED
-// support reconnect.
-func (c *InterfaceClient) CanReconnect() bool {
-	s := c.sm.State()
-	return s == hmenum.ClientStateDisconnected || s == hmenum.ClientStateFailed
 }
 
 // The virtual-remote ADDRESS datum (BidCoS-RF / BidCoS-Wir / HmIP-RCV-1) is
@@ -628,35 +618,15 @@ func (c *InterfaceClient) CanReconnect() bool {
 // [TestHmCliClientHoldsNoVirtualRemoteAddressCopy] keeps it from returning.
 
 // ---------------------------------------------------------------------------
-// StateMachine — expose the validated state machine
+// FailureReason
 // ---------------------------------------------------------------------------
 
-// StateMachine returns the [ClientStateMachine] attached to this client. The
-// state machine validates every transition against the canonical table and
-// records failure metadata. North-bound adapters and the connection
-// coordinator should drive state via [ClientStateMachine.TransitionTo]
-// instead of the lower-level [SetState].
-func (c *InterfaceClient) StateMachine() *ClientStateMachine {
-	return c.sm
-}
-
-// ---------------------------------------------------------------------------
-// FailureMessage / FailureReason delegates
-// ---------------------------------------------------------------------------
-
-// FailureMessage returns the human-readable failure description set by the
-// last transition into the FAILED state, delegating to the embedded
-// [ClientStateMachine]. Returns an empty string when no failure has occurred.
-func (c *InterfaceClient) FailureMessage() string {
-	return c.sm.FailureMessage()
-}
-
-// FailureReason returns the machine-readable failure category set by the last
-// transition into the FAILED state, delegating to the embedded
-// [ClientStateMachine]. Returns [hmenum.FailureReasonNone] when no failure
-// has occurred.
+// FailureReason returns the reason the supervising connection gave for the
+// client's current state; [hmenum.FailureReasonNone] when it gave none.
 func (c *InterfaceClient) FailureReason() hmenum.FailureReason {
-	return c.sm.FailureReason()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.failureReason
 }
 
 // ---------------------------------------------------------------------------
@@ -736,30 +706,6 @@ func RPCServerTypeForInterface(iface hmenum.Interface) hmenum.RPCServerType {
 		return t
 	}
 	return hmenum.RPCServerTypeNone
-}
-
-// ---------------------------------------------------------------------------
-// TransitionTo / CanTransitionTo delegates on InterfaceClient
-// ---------------------------------------------------------------------------
-
-// TransitionTo delegates to the embedded [ClientStateMachine.TransitionTo].
-// Keeps both the inline state field and the state machine in sync so callers
-// that use [State] / [WaitForState] see the updated value. Prefer this over
-// [SetState] for coordinator-level transitions — it validates the transition
-// table and records failure metadata.
-func (c *InterfaceClient) TransitionTo(
-	target hmenum.ClientState,
-	reason string,
-	force bool,
-	failureReason hmenum.FailureReason,
-) error {
-	return c.sm.TransitionTo(target, reason, force, failureReason)
-}
-
-// CanTransitionTo reports whether the state machine allows moving from its
-// current state to target. Delegates to [ClientStateMachine.CanTransitionTo].
-func (c *InterfaceClient) CanTransitionTo(target hmenum.ClientState) bool {
-	return c.sm.CanTransitionTo(target)
 }
 
 // ---------------------------------------------------------------------------
