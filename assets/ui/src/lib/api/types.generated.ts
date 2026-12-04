@@ -11610,6 +11610,8 @@ export interface components {
              * @description Periodic sysvar-refresh cadence as a Go time.Duration (nanoseconds). 0 = compiled-in default (5m).
              */
             sysvar_scan_interval?: number;
+            /** @description Let the CCU push system variable values through its ValueChange long polling between the periodic refreshes, which keep running (default false). A CCU without the ValueChange methods stays on the periodic refresh. Experimental: the methods are in no OpenCCU release yet. */
+            sysvar_value_change?: boolean;
             /** @description Surface per-device firmware-update entities (default true — a deliberate divergence from the reference stack's false default). */
             enable_device_firmware_check?: boolean;
             /** @description Hold a newly-paired device until an operator accepts it from the inbox (it is then built) and releases it (it then reaches MQTT, Matter and webhooks). Devices already known are never held. false builds and publishes a new device immediately (default true). */

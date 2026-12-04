@@ -89,7 +89,7 @@ func (m *MockCCU) JSONRPCPort() int { return jsonrpcPort(m) }
 // share callback state. An empty devices slice loads [DefaultDevices].
 func StartCCU(t *testing.T, devices []string) *MockCCU {
 	t.Helper()
-	return startMockCCU(t, devices, false, nil)
+	return startMockCCU(t, devices, false, nil, false)
 }
 
 // StartCCUWithInterfaces is [StartCCU] for a CCU that runs one interface
@@ -98,7 +98,7 @@ func StartCCU(t *testing.T, devices []string) *MockCCU {
 // Read the resolved ports back with [MockCCU.InterfacePort].
 func StartCCUWithInterfaces(t *testing.T, devices, interfaces []string) *MockCCU {
 	t.Helper()
-	return startMockCCU(t, devices, false, interfaces)
+	return startMockCCU(t, devices, false, interfaces, false)
 }
 
 // InterfacePort returns the OS-assigned XML-RPC port of one interface
@@ -136,7 +136,7 @@ func (m *MockCCU) Stop() error {
 // startMockCCU spins up a godevccu instance in CCU mode (auth
 // enabled, JSON-RPC available) on OS-assigned ephemeral ports and
 // registers a t.Cleanup that stops it.
-func startMockCCU(t *testing.T, devices []string, notReady bool, interfaces []string) *MockCCU {
+func startMockCCU(t *testing.T, devices []string, notReady bool, interfaces []string, withoutValueChange bool) *MockCCU {
 	t.Helper()
 	if len(devices) == 0 {
 		devices = DefaultDevices
@@ -161,10 +161,17 @@ func startMockCCU(t *testing.T, devices []string, notReady bool, interfaces []st
 		Serial:         "GODEVCCU0001",
 		SetupDefaults:  true,
 		StartNotReady:  notReady,
+		// A CCU whose firmware predates the ValueChange JSON-RPC methods.
+		DisableValueChange: withoutValueChange,
 		// A CCU answers an unknown paramset with -3 and an unknown device
 		// with -2 (godevccu internal/ccu/faults.go, measured on CCU 3.87);
 		// the simulator's -1 default is a code a client retries.
-		Realism: godevccu.Realism{FaultCodes: true},
+		//
+		// A CCU without the ValueChange methods answers them the way it
+		// answers any unknown method, with code 401 in its own error model
+		// (OpenCCU-Base src/webui/www/api/homematic.cgi:94); the
+		// simulator's JSON-RPC 2.0 default would send -32601 instead.
+		Realism: godevccu.Realism{FaultCodes: true, ErrorModel: withoutValueChange},
 	})
 	if err != nil {
 		t.Fatalf("godevccu.New: %v", err)

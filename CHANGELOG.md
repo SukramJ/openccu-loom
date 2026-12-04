@@ -20,8 +20,23 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Home Assistant's default, `homeassistant/status`; a topic with `+` or `#`,
   with leading or trailing spaces, or inside the daemon's own `topic_base`
   tree is refused.
+- **System variable values by push** (`centrals[].behavior.sysvar_value_change`,
+  expert, default off, experimental). On a CCU whose firmware has the
+  ValueChange JSON-RPC methods (OpenCCU nightlies, measured on
+  3.89.14.20261204; not yet in a release), the daemon long-polls them, so a system variable changed by a
+  program or in the WebUI reaches MQTT, REST/WS, the SPA and the Matter
+  bridge within about a second instead of at the next refresh. The periodic
+  refresh stays for new, renamed and deleted variables; an alarm variable's
+  change starts a refresh, so its alarm state is read as before. A CCU
+  without the methods keeps the periodic refresh alone. REST/WS API 20.1.0
+  (additive: `CentralBehavior.sysvar_value_change`). ADR 0095.
 
 ### Changed
+
+- **go-hmrpc v0.2.6 → v0.2.7, godevccu v0.14.0 → v0.15.0.** go-hmrpc adds
+  the typed ValueChange calls, and a long-poll call that takes none of the
+  JSON-RPC client's three in-flight slots; godevccu emulates the methods,
+  and a CCU without them.
 
 - **go-hmrpc v0.2.5 → v0.2.6, godevccu v0.13.0 → v0.14.0.** The test
   simulator now runs on go-hmrpc too, so the daemon and the simulator it is

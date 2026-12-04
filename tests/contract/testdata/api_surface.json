@@ -1,5 +1,5 @@
 {
- "api_version": "20.0.0",
+ "api_version": "20.1.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -748,6 +748,7 @@
    "program_markers:array\u003cstring\u003e",
    "sysvar_markers:array\u003cstring\u003e",
    "sysvar_scan_interval:integer",
+   "sysvar_value_change:boolean",
    "use_group_channel_for_cover_state:boolean"
   ],
   "CentralFeatureState": [

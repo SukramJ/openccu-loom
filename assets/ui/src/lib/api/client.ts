@@ -2564,6 +2564,7 @@ export type CentralBehavior = {
   sysvar_markers?: DescriptionMarker[];
   program_markers?: DescriptionMarker[];
   sysvar_scan_interval?: number; // nanoseconds (Go time.Duration)
+  sysvar_value_change?: boolean;
   enable_device_firmware_check?: boolean;
   delay_new_device_creation?: boolean;
 };

@@ -134,6 +134,16 @@ type Options struct {
 	// behavior.delay_new_device_creation. Nil leaves the key out, so the
 	// daemon's own default applies — the state a fresh installation runs.
 	DelayNewDeviceCreation *bool
+	// SysvarValueChange writes the central's behavior.sysvar_value_change
+	// (ADR 0095). Nil leaves the key out: the daemon default, off.
+	SysvarValueChange *bool
+	// SysvarScanInterval writes behavior.sysvar_scan_interval. Zero leaves
+	// the daemon default; a long one keeps the periodic refresh out of a
+	// test that watches the pushed values.
+	SysvarScanInterval time.Duration
+	// WithoutValueChange boots godevccu without the ValueChange JSON-RPC
+	// methods: a CCU whose firmware predates them.
+	WithoutValueChange bool
 }
 
 // Harness is the test-owned facade over a running daemon sub-process.
@@ -227,7 +237,7 @@ func Start(t *testing.T, opts Options) *Harness {
 		south.Host, south.JSONRPC = liteHostPort(t, h.lite)
 		south.Lite = true
 	} else {
-		h.ccu = startMockCCU(t, opts.Devices, opts.StartCCUNotReady, nil)
+		h.ccu = startMockCCU(t, opts.Devices, opts.StartCCUNotReady, nil, opts.WithoutValueChange)
 		xmlrpcAddr, ok := h.ccu.v.XMLRPCAddr().(*net.TCPAddr)
 		if !ok {
 			t.Fatalf("mock CCU XML-RPC address %T is not TCP", h.ccu.v.XMLRPCAddr())
@@ -282,6 +292,8 @@ func Start(t *testing.T, opts Options) *Harness {
 		CheckConnectionInterval: opts.CheckConnectionInterval,
 		PublicURL:               opts.PublicURL,
 		DelayNewDeviceCreation:  opts.DelayNewDeviceCreation,
+		SysvarValueChange:       opts.SysvarValueChange,
+		SysvarScanInterval:      opts.SysvarScanInterval,
 		Measurements:            opts.Measurements,
 		Matter:                  opts.EnableMatter,
 	})

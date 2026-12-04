@@ -1513,6 +1513,8 @@ const EN: Catalog = {
   "config.field.centrals.behavior.program_markers": "Program markers",
   "config.field.centrals.behavior.sysvar_markers": "Sysvar markers",
   "config.field.centrals.behavior.sysvar_scan_interval": "Sysvar scan interval",
+  "config.field.centrals.behavior.sysvar_value_change":
+    "Push system variable values (experimental)",
   "config.field.centrals.behavior.use_group_channel_for_cover_state":
     "Group channel for cover state",
   "config.field.north.mcp.enabled": "Enable MCP server",
@@ -1881,6 +1883,8 @@ const EN: Catalog = {
     "Tokens the CCU description of a system variable may carry. Markers do not decide whether a variable is imported — everything is imported — only how it arrives: marker-matched variables arrive enabled in Home Assistant, everything else arrives disabled for you to switch on per entity. HAHM makes a variable writable (switch, select, number, text instead of a read-only sensor). HX is a free marker for your own filtering. INTERNAL additionally includes the CCU's internal variables. Empty: everything is imported, everything disabled.",
   "config.help.centrals.behavior.sysvar_scan_interval":
     "How often the daemon refreshes system variables from the CCU. Zero uses the compiled-in default of 30 seconds; below 3 seconds is rejected, because each cycle costs the CCU a script run on a single-threaded interpreter.",
+  "config.help.centrals.behavior.sysvar_value_change":
+    "Let the CCU push system variable values as they change, through its ValueChange long polling, instead of waiting up to one scan interval. The periodic scan keeps running for new, renamed and deleted variables. Needs OpenCCU firmware with the ValueChange methods (not in a release yet); without them nothing changes. Holds one of the 16 ValueChange clients the CCU offers all integrations together. Default off.",
   "config.help.centrals.behavior.use_group_channel_for_cover_state":
     "Report a cover's position from its group-channel LEVEL rather than from its own channel; default true.",
   "config.help.north.mqtt.retain_cleanup_window_ms":
@@ -2519,8 +2523,12 @@ const EN: Catalog = {
     "Hold new devices until released",
   "centrals.behavior.delay_new_device_creation_hint":
     "A newly-paired device waits under New devices until you accept and release it, so it reaches MQTT, Matter and webhooks with the name you gave it. Off publishes new devices immediately.",
+  "centrals.behavior.sysvar_value_change_hint":
+    "Experimental. Needs OpenCCU firmware with the ValueChange methods; without them the scan interval below applies.",
   "centrals.behavior.sysvar_scan_interval":
     "System-variable scan interval (seconds, 0 = default 30, minimum 3)",
+  "centrals.behavior.sysvar_value_change":
+    "Push system variable values (experimental)",
   "centrals.behavior.sysvar_markers": "System-variable markers",
   "centrals.behavior.program_markers": "Program markers",
   "centrals.behavior.markers_hint":
@@ -5753,6 +5761,8 @@ const DE: Catalog = {
   "config.field.centrals.behavior.sysvar_markers": "Systemvariablen-Marker",
   "config.field.centrals.behavior.sysvar_scan_interval":
     "Systemvariablen-Scan-Intervall",
+  "config.field.centrals.behavior.sysvar_value_change":
+    "Systemvariablen-Werte per Push (experimentell)",
   "config.field.centrals.behavior.use_group_channel_for_cover_state":
     "Gruppenkanal für Rollladenstatus",
   "config.field.north.mcp.enabled": "MCP-Server aktiv",
@@ -6118,6 +6128,8 @@ const DE: Catalog = {
     "Token, die die CCU-Beschreibung einer Systemvariablen tragen kann. Marker entscheiden nicht, ob eine Variable importiert wird — importiert wird alles —, sondern nur wie sie ankommt: Variablen mit Marker-Treffer kommen in Home Assistant aktiviert an, alle übrigen deaktiviert und werden pro Entität eingeschaltet. HAHM macht eine Variable schreibbar (Schalter, Auswahl, Zahl, Text statt nur lesendem Sensor). HX ist ein freier Marker für eigene Filterung. INTERNAL schließt zusätzlich die internen Variablen der CCU ein. Leer: alles wird importiert, alles deaktiviert.",
   "config.help.centrals.behavior.sysvar_scan_interval":
     "Wie oft der Daemon Systemvariablen von der CCU aktualisiert. 0 verwendet den Standard von 30 Sekunden; unter 3 Sekunden wird abgelehnt, weil jeder Durchlauf die CCU einen Skriptlauf auf einem Einzel-Thread-Interpreter kostet.",
+  "config.help.centrals.behavior.sysvar_value_change":
+    "Die CCU meldet Werte von Systemvariablen bei jeder Änderung über ihr ValueChange-Long-Polling, statt bis zu einem Scan-Intervall zu warten. Der periodische Scan läuft für neue, umbenannte und gelöschte Variablen weiter. Braucht eine OpenCCU-Firmware mit den ValueChange-Methoden (noch in keinem Release); ohne sie ändert sich nichts. Belegt einen der 16 ValueChange-Clients, die die CCU allen Integrationen zusammen bietet. Standard: aus.",
   "config.help.centrals.behavior.use_group_channel_for_cover_state":
     "Rollladen-Position vom LEVEL-Wert des Gruppenkanals statt vom eigenen Kanal melden. Standard: an.",
   "config.help.north.mqtt.retain_cleanup_window_ms":
@@ -6767,8 +6779,12 @@ const DE: Catalog = {
     "Neue Geräte bis zur Freigabe zurückhalten",
   "centrals.behavior.delay_new_device_creation_hint":
     "Ein neu angelerntes Gerät wartet unter Neue Geräte, bis du es übernimmst und freigibst – so erreicht es MQTT, Matter und Webhooks mit dem Namen, den du ihm gegeben hast. Ausgeschaltet werden neue Geräte sofort veröffentlicht.",
+  "centrals.behavior.sysvar_value_change_hint":
+    "Experimentell. Braucht eine OpenCCU-Firmware mit den ValueChange-Methoden; ohne sie gilt das Scan-Intervall darunter.",
   "centrals.behavior.sysvar_scan_interval":
     "Scan-Intervall für Systemvariablen (Sekunden, 0 = Standard 30, Minimum 3)",
+  "centrals.behavior.sysvar_value_change":
+    "Systemvariablen-Werte per Push (experimentell)",
   "centrals.behavior.sysvar_markers": "Systemvariablen-Marker",
   "centrals.behavior.program_markers": "Programm-Marker",
   "centrals.behavior.markers_hint":

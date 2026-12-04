@@ -495,7 +495,24 @@ func wireHubSession(
 		go runInitialSystemUpdateLoad(unit.Hub, cc.Name, logger) //nolint:gosec,contextcheck // G118: deliberately detached from the wiring ctx — the fetch must survive WireHub returning
 	}
 
+	// The pushed system variable values (ADR 0095) start once the first
+	// refresh above has built the variables they are applied to, and run on
+	// this generation's session: the CCU binds the ValueChange client to it.
+	var listener *sysvarValueListener
+	if cc.Behavior.SysvarValueChangeEnabled() && scanOpts.enableSysvarScan {
+		var refresh func(context.Context) error
+		if unit.Hub != nil {
+			refresh = unit.Hub.RefreshSysvars
+		}
+		listener = startSysvarValueListener(cc.Name, jc, unit.HubModel, refresh, logger, defaultSysvarListenerTiming) //nolint:contextcheck // the listener lives as long as the session, not the wiring ctx; the closer ends it through stop
+	}
+
 	closer := func() { //nolint:contextcheck // shutdown path must not inherit the already-expired wiring ctx
+		// The listener unsubscribes its ValueChange client while the session
+		// is still valid; afterwards the CCU could only expire it.
+		if listener != nil {
+			listener.stop()
+		}
 		// Disarm before the logout: a tick that starts afterwards would find an
 		// empty session id and log straight back in.
 		generationActive.Store(false)
@@ -1210,6 +1227,9 @@ func loadSysvars(ctx context.Context, jc *jsonrpc.Client, runner *rega.Runner, h
 	if !opts.enableSysvarScan {
 		return nil
 	}
+	// The values are the CCU's as of the start of the request; a change
+	// pushed after that is newer ([hub.Sysvar.OnValueObserved]).
+	observedAt := time.Now()
 	var vars []sysvarEntry
 	if err := jc.Call(ctx, "SysVar.getAll", nil, &vars); err != nil {
 		return err
@@ -1275,7 +1295,7 @@ func loadSysvars(ctx context.Context, jc *jsonrpc.Client, runner *rega.Runner, h
 		// The only marker that genuinely gates inclusion is INTERNAL, and
 		// that is handled by the includeInternalSysvars check above.
 		freshNames[v.Name] = struct{}{}
-		upsertSysvar(h, v, writer, opts, rawDesc, valueType, valueList, chanByID[v.ID], alarmByID[v.ID], haveDescs)
+		upsertSysvar(h, v, writer, opts, rawDesc, valueType, valueList, chanByID[v.ID], alarmByID[v.ID], haveDescs, observedAt)
 	}
 	pruneRemovedSysvars(h, freshNames)
 	h.MarkSysvarsObserved()
@@ -1315,7 +1335,10 @@ func pruneRemovedSysvars(h *hub.Hub, fresh map[string]struct{}) {
 // alarmState is the ReGa-reported triggered flag for an ALARM variable
 // ("" when unknown or when the variable is not an alarm); see
 // [sysvarObservedValue] for why the getAll value cannot carry it.
-func upsertSysvar(h *hub.Hub, v *sysvarEntry, writer hub.SysvarWriter, opts hubScanOptions, rawDesc string, valueType hmenum.HubValueType, valueList []string, explicitChannel, alarmState string, haveDescs bool) {
+//
+// observedAt is the start of the refresh request; a value pushed since then
+// is kept ([hub.Sysvar.OnValueObserved]).
+func upsertSysvar(h *hub.Hub, v *sysvarEntry, writer hub.SysvarWriter, opts hubScanOptions, rawDesc string, valueType hmenum.HubValueType, valueList []string, explicitChannel, alarmState string, haveDescs bool, observedAt time.Time) {
 	desc, isExtended := parseSysvarDescription(rawDesc)
 	existing, ok := h.Sysvar(v.Name)
 	if !ok {
@@ -1364,7 +1387,7 @@ func upsertSysvar(h *hub.Hub, v *sysvarEntry, writer hub.SysvarWriter, opts hubS
 		existing.SetExplicitChannel(explicitChannel)
 	}
 	if pv, pok := sysvarObservedValue(valueType, v.Value, alarmState); pok {
-		existing.OnValue(pv)
+		existing.OnValueObserved(pv, observedAt)
 	}
 	if !ok {
 		h.PutSysvar(existing)

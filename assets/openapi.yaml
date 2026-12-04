@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 20.0.0
+  version: 20.1.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -14432,6 +14432,9 @@ components:
           type: integer
           format: int64
           description: "Periodic sysvar-refresh cadence as a Go time.Duration (nanoseconds). 0 = compiled-in default (5m)."
+        sysvar_value_change:
+          type: boolean
+          description: "Let the CCU push system variable values through its ValueChange long polling between the periodic refreshes, which keep running (default false). A CCU without the ValueChange methods stays on the periodic refresh. Experimental: the methods are in no OpenCCU release yet."
         enable_device_firmware_check:
           type: boolean
           description: "Surface per-device firmware-update entities (default true — a deliberate divergence from the reference stack's false default)."

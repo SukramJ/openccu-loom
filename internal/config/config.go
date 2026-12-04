@@ -2073,6 +2073,13 @@ type CentralBehavior struct {
 	EnableSysvarScan  *bool `yaml:"enable_sysvar_scan,omitempty" json:"enable_sysvar_scan,omitempty" cfg:"expert"`
 	EnableProgramScan *bool `yaml:"enable_program_scan,omitempty" json:"enable_program_scan,omitempty" cfg:"expert"`
 
+	// SysvarValueChange (default false) lets the CCU push system variable
+	// values through its ValueChange long polling as they change, between
+	// the periodic refreshes, which keep running. The methods arrived with
+	// OpenCCU-Base 29a8db15 and are in no firmware release yet; a CCU without
+	// them stays on the periodic refresh. ADR 0095.
+	SysvarValueChange *bool `yaml:"sysvar_value_change,omitempty" json:"sysvar_value_change,omitempty" cfg:"expert"`
+
 	// IncludeInternalSysvars (default true) / IncludeInternalPrograms
 	// (default false) control whether CCU-internal system variables /
 	// programs surface as hub entities. Reference stack keys:
@@ -2151,6 +2158,11 @@ func (b CentralBehavior) LightLastBrightnessEnabled() bool {
 // defaulting to true when unset.
 func (b CentralBehavior) UseGroupChannelForCoverStateEnabled() bool {
 	return orDefault(b.UseGroupChannelForCoverState, true)
+}
+
+// SysvarValueChangeEnabled reports the resolved toggle (default false).
+func (b CentralBehavior) SysvarValueChangeEnabled() bool {
+	return orDefault(b.SysvarValueChange, false)
 }
 
 // EnableSysvarScanEnabled reports the resolved toggle (default true).
