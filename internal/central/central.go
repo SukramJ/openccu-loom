@@ -652,20 +652,6 @@ func (u *Unit) Available() bool {
 	return s == health.StatusHealthy || s == health.StatusDegraded
 }
 
-// HasPingPong reports whether at least one registered client supports the
-// ping/pong keepalive mechanism.
-func (u *Unit) HasPingPong() bool {
-	if u.Clients == nil {
-		return false
-	}
-	for _, entry := range u.Clients.List() {
-		if entry.Client != nil && entry.Client.Capabilities().PingPong {
-			return true
-		}
-	}
-	return false
-}
-
 // GetChannel looks up the [*device.Channel] at channelAddress across
 // the current device model. Returns nil when the address is unknown.
 func (u *Unit) GetChannel(channelAddress string) *device.Channel {

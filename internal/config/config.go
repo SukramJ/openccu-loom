@@ -2034,13 +2034,13 @@ type CentralConfig struct {
 	// and take precedence after the next daemon start.
 	Visibility VisibilityConfig `yaml:"visibility" json:"visibility" cfg:"expert"`
 
-	// CheckConnectionInterval tunes the background connection check of
-	// this central. A CCU central's connection pings every 15 s; a
-	// shorter positive value pings more often, and zero or a negative
-	// value leaves that keep-alive as it is. On an openccu-lite central it
-	// is the check_connection job's cadence: zero uses the compiled-in
-	// default (30 s), negative disables the job. A short value is useful
-	// in test environments where degraded-state detection must be fast.
+	// CheckConnectionInterval tunes the keep-alive of this central's
+	// connection. A CCU central's connection pings every 15 s; a shorter
+	// positive value pings more often, and zero or a negative value leaves
+	// that keep-alive as it is. An openccu-lite central is supervised by
+	// its event stream and does not read the value. A short value is
+	// useful in test environments where degraded-state detection must be
+	// fast.
 	CheckConnectionInterval time.Duration `yaml:"check_connection_interval" json:"check_connection_interval,omitempty" cfg:"expert"`
 
 	// Behavior holds per-central custom-data-point rendering toggles

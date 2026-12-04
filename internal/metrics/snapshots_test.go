@@ -114,12 +114,11 @@ func TestCacheMetricsSnapshotTotalEntries(t *testing.T) {
 		DeviceDescriptions:   SizeOnlySnapshot{Size: 5},
 		ParamsetDescriptions: SizeOnlySnapshot{Size: 10},
 		VisibilityRegistry:   SizeOnlySnapshot{Size: 3},
-		PingPongTracker:      SizeOnlySnapshot{Size: 2},
 		CommandTracker:       SizeOnlySnapshot{Size: 1},
 		DataCache:            CacheStatsSnapshot{Size: 50},
 	}
-	if got := snap.TotalEntries(); got != 71 {
-		t.Errorf("total=%d, want 71", got)
+	if got := snap.TotalEntries(); got != 69 {
+		t.Errorf("total=%d, want 69", got)
 	}
 }
 

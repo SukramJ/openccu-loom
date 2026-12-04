@@ -94,6 +94,7 @@ func TestAggregatorRoundtripWithAllProvidersWired(t *testing.T) {
 	// reliability stack, so each Call is one failed attempt.
 	cp := client.NewMetricsClientProvider(centralName)
 	ic, err := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: centralName, Interface: hmenum.InterfaceHmIPRF,
 		Caller: &wiringFakeCaller{err: errors.New("simulated")},
 	})

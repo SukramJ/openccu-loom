@@ -21,7 +21,7 @@ import (
 
 func TestCcuGetAllProgramsNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.GetAllPrograms(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -33,7 +33,7 @@ func TestCcuGetAllProgramsReturnsSlice(t *testing.T) {
 	j := &fakeCaller{reply: []any{
 		map[string]any{"id": "42", "name": "Licht"},
 	}}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	out, err := b.GetAllPrograms(context.Background())
 	if err != nil {
 		t.Fatalf("GetAllPrograms: %v", err)
@@ -57,7 +57,7 @@ func TestCcuGetAllProgramsJSONError(t *testing.T) {
 	t.Parallel()
 	sentinel := errors.New("rpc fail")
 	j := &fakeCaller{err: sentinel}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	_, err := b.GetAllPrograms(context.Background())
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("want sentinel, got %v", err)
@@ -70,7 +70,7 @@ func TestCcuGetAllProgramsJSONError(t *testing.T) {
 
 func TestCcuSetProgramStateNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil) // no ScriptRunner
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}) // no ScriptRunner
 	err := b.SetProgramState(context.Background(), "42", true)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -83,7 +83,7 @@ func TestCcuSetProgramStateNoJSON(t *testing.T) {
 func TestCcuSetProgramStateDispatch(t *testing.T) {
 	t.Parallel()
 	r := &fakeScriptRunner{}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(r)
 	if err := b.SetProgramState(context.Background(), "42", true); err != nil {
 		t.Fatalf("SetProgramState: %v", err)
@@ -99,7 +99,7 @@ func TestCcuSetProgramStateDispatch(t *testing.T) {
 func TestCcuSetProgramStateFalse(t *testing.T) {
 	t.Parallel()
 	r := &fakeScriptRunner{}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(r)
 	if err := b.SetProgramState(context.Background(), "7", false); err != nil {
 		t.Fatalf("SetProgramState: %v", err)
@@ -116,7 +116,7 @@ func TestCcuSetProgramStateFalse(t *testing.T) {
 func TestCcuGetSystemUpdateInfoNoRega(t *testing.T) {
 	t.Parallel()
 	// Without a ScriptRunner the operation must return ErrUnsupported.
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	_, err := b.GetSystemUpdateInfo(context.Background())
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -127,7 +127,7 @@ func TestCcuGetSystemUpdateInfoReturnsMap(t *testing.T) {
 	t.Parallel()
 	// With a ScriptRunner wired in the result is routed through ReGa.
 	sr := &fakeScriptRunner{rawJSON: `{"current_firmware":"3.77.5","update_available":true}`}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(sr)
 	m, err := b.GetSystemUpdateInfo(context.Background())
 	if err != nil {
@@ -138,19 +138,15 @@ func TestCcuGetSystemUpdateInfoReturnsMap(t *testing.T) {
 	}
 }
 
-// TestCcuCapabilitiesReflectRunnerAfterInitialize locks the wiring-order fix:
-// production calls Initialize() before SetScriptRunner(), so the rega-dependent
-// Backup capability must be derived at call time, not frozen at probe time.
-// Otherwise CreateBackupAndDownload short-circuits on a stale Backup=false and
-// silently produces an empty result.
-func TestCcuCapabilitiesReflectRunnerAfterInitialize(t *testing.T) {
+// TestCcuCapabilitiesReflectRunnerAfterConstruction locks the wiring order:
+// production wires SetScriptRunner() after the backend is built, so the
+// rega-dependent Backup capability must be derived at call time, not frozen
+// at construction. Otherwise CreateBackupAndDownload short-circuits on a
+// stale Backup=false and silently produces an empty result.
+func TestCcuCapabilitiesReflectRunnerAfterConstruction(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 
-	// Probe runs before the script runner is wired (production order).
-	if err := b.Initialize(context.Background()); err != nil {
-		t.Fatalf("Initialize: %v", err)
-	}
 	if caps := b.Capabilities(); caps.Backup {
 		t.Fatal("without a runner: Backup=true, want false")
 	}
@@ -169,7 +165,7 @@ func TestCcuCapabilitiesReflectRunnerAfterInitialize(t *testing.T) {
 func TestCcuGetInboxDevicesNoRega(t *testing.T) {
 	t.Parallel()
 	// Without a ScriptRunner the operation must return ErrUnsupported.
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.GetInboxDevices(context.Background(), "HmIP-RF")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -183,7 +179,7 @@ func TestCcuGetInboxDevicesDispatch(t *testing.T) {
 	sr := &fakeScriptRunner{
 		rawJSON: `[{"id":"d1","address":"AABBCCDD","name":"WRC2","type":"HmIP-WRC2","interface":"HmIP-RF"}]`,
 	}
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	b.SetScriptRunner(sr)
 	out, err := b.GetInboxDevices(context.Background(), "HmIP-RF")
 	if err != nil {
@@ -203,7 +199,7 @@ func TestCcuGetInboxDevicesDispatch(t *testing.T) {
 
 func TestCcuSetSystemVariableNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	err := b.SetSystemVariable(context.Background(), "var1", true)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -213,7 +209,7 @@ func TestCcuSetSystemVariableNoJSON(t *testing.T) {
 func TestCcuSetSystemVariableBoolTrue(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	if err := b.SetSystemVariable(context.Background(), "myBool", true); err != nil {
 		t.Fatalf("SetSystemVariable: %v", err)
 	}
@@ -230,7 +226,7 @@ func TestCcuSetSystemVariableBoolTrue(t *testing.T) {
 func TestCcuSetSystemVariableBoolFalse(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	if err := b.SetSystemVariable(context.Background(), "myBool", false); err != nil {
 		t.Fatalf("SetSystemVariable: %v", err)
 	}
@@ -247,7 +243,7 @@ func TestCcuSetSystemVariableBoolFalse(t *testing.T) {
 func TestCcuSetSystemVariableFloat64(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	if err := b.SetSystemVariable(context.Background(), "myFloat", float64(3.14)); err != nil {
 		t.Fatalf("SetSystemVariable: %v", err)
 	}
@@ -264,7 +260,7 @@ func TestCcuSetSystemVariableFloat64(t *testing.T) {
 func TestCcuSetSystemVariableFloat32(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	if err := b.SetSystemVariable(context.Background(), "myFloat", float32(1.5)); err != nil {
 		t.Fatalf("SetSystemVariable: %v", err)
 	}
@@ -277,7 +273,7 @@ func TestCcuSetSystemVariableFloat32(t *testing.T) {
 func TestCcuSetSystemVariableInt(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	if err := b.SetSystemVariable(context.Background(), "myInt", int(7)); err != nil {
 		t.Fatalf("SetSystemVariable int: %v", err)
 	}
@@ -294,7 +290,7 @@ func TestCcuSetSystemVariableInt(t *testing.T) {
 func TestCcuSetSystemVariableInt32(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	if err := b.SetSystemVariable(context.Background(), "myInt", int32(5)); err != nil {
 		t.Fatalf("SetSystemVariable int32: %v", err)
 	}
@@ -307,7 +303,7 @@ func TestCcuSetSystemVariableInt32(t *testing.T) {
 func TestCcuSetSystemVariableInt64(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	if err := b.SetSystemVariable(context.Background(), "myInt", int64(99)); err != nil {
 		t.Fatalf("SetSystemVariable int64: %v", err)
 	}
@@ -320,7 +316,7 @@ func TestCcuSetSystemVariableInt64(t *testing.T) {
 func TestCcuSetSystemVariableUnsupportedType(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	err := b.SetSystemVariable(context.Background(), "x", []byte("bad"))
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported for unsupported type, got %v", err)
@@ -333,7 +329,7 @@ func TestCcuSetSystemVariableUnsupportedType(t *testing.T) {
 
 func TestCcuCreateSystemVariableBoolNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.CreateSystemVariableBool(context.Background(), "bv", true)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -343,7 +339,7 @@ func TestCcuCreateSystemVariableBoolNoJSON(t *testing.T) {
 func TestCcuCreateSystemVariableBoolTrueDispatch(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: map[string]any{"iseID": "100"}}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	out, err := b.CreateSystemVariableBool(context.Background(), "boolVar", true)
 	if err != nil {
 		t.Fatalf("CreateSystemVariableBool: %v", err)
@@ -367,7 +363,7 @@ func TestCcuCreateSystemVariableBoolTrueDispatch(t *testing.T) {
 func TestCcuCreateSystemVariableBoolFalseDispatch(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: map[string]any{"iseID": "101"}}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	_, err := b.CreateSystemVariableBool(context.Background(), "boolVar2", false)
 	if err != nil {
 		t.Fatalf("CreateSystemVariableBool false: %v", err)
@@ -388,7 +384,7 @@ func TestCcuCreateSystemVariableBoolFalseDispatch(t *testing.T) {
 
 func TestCcuCreateSystemVariableEnumNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.CreateSystemVariableEnum(context.Background(), "e", []string{"a", "b"})
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -398,7 +394,7 @@ func TestCcuCreateSystemVariableEnumNoJSON(t *testing.T) {
 func TestCcuCreateSystemVariableEnumDispatch(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: map[string]any{"iseID": "200"}}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	out, err := b.CreateSystemVariableEnum(context.Background(), "myEnum", []string{"Off", "On", "Auto"})
 	if err != nil {
 		t.Fatalf("CreateSystemVariableEnum: %v", err)
@@ -422,7 +418,7 @@ func TestCcuCreateSystemVariableEnumDispatch(t *testing.T) {
 func TestCcuCreateSystemVariableEnumSingleValue(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	_, err := b.CreateSystemVariableEnum(context.Background(), "single", []string{"Only"})
 	if err != nil {
 		t.Fatalf("CreateSystemVariableEnum single: %v", err)
@@ -443,7 +439,7 @@ func TestCcuCreateSystemVariableEnumSingleValue(t *testing.T) {
 
 func TestCcuCreateSystemVariableFloatNoJSON(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	_, err := b.CreateSystemVariableFloat(context.Background(), "f", 0, 100)
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
@@ -453,7 +449,7 @@ func TestCcuCreateSystemVariableFloatNoJSON(t *testing.T) {
 func TestCcuCreateSystemVariableFloatDispatch(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: map[string]any{"iseID": "300"}}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	out, err := b.CreateSystemVariableFloat(context.Background(), "temp", -50.0, 100.0)
 	if err != nil {
 		t.Fatalf("CreateSystemVariableFloat: %v", err)
@@ -481,7 +477,7 @@ func TestCcuCreateSystemVariableFloatDispatch(t *testing.T) {
 func TestCcuToSliceOfMapsNilInput(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: nil}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	out, err := b.GetAllPrograms(context.Background())
 	if err != nil {
 		t.Fatalf("GetAllPrograms nil: %v", err)
@@ -494,7 +490,7 @@ func TestCcuToSliceOfMapsNilInput(t *testing.T) {
 func TestCcuToSliceOfMapsWrongType(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: "not a slice"}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	_, err := b.GetAllPrograms(context.Background())
 	if err == nil {
 		t.Fatal("expected error for wrong type, got nil")

@@ -93,7 +93,7 @@ func newSPAHarness(t *testing.T, models []string) *spaHarness {
 
 	xmlClient := newXMLRPCClient(t, mock.URL())
 	caller := &xmlrpcBackendCaller{client: xmlClient}
-	backend := backends.NewCcuBackend(caller, nil, nil)
+	backend := backends.NewCcuBackend(caller, nil)
 
 	c, err := central.New(central.Config{Name: "ccu-e2e"})
 	if err != nil {

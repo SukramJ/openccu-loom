@@ -4,8 +4,9 @@
 package adapter
 
 // ccu_wiring_paramset_consistency_test.go drives the HmIP stale-descriptor
-// sweep the way a boot does: a real wireInterface against a CCU that reports
-// a MASTER parameter in its description and omits it from the live paramset.
+// sweep the way a boot does: a bring-up generation's ingest against a CCU
+// that reports a MASTER parameter in its description and omits it from the
+// live paramset.
 //
 // The sweep exists to detect exactly that state — the HmIPServer keeps stale
 // descriptor files after a firmware update — and it spent its whole life
@@ -53,6 +54,7 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client"
+	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -253,18 +255,19 @@ func descriptorStoresWithStaleFleet(t *testing.T, centralName string, wireID hmt
 	return stores
 }
 
-// TestWireInterfaceReportsStaleHmIPParamsetDescriptors is the behavioural pin
-// for the sweep: bring one HmIP-RF interface up against a CCU whose MASTER
+// TestIngestReportsStaleHmIPParamsetDescriptors is the behavioural pin for
+// the sweep: ingest one HmIP-RF interface from a CCU whose MASTER
 // description and MASTER values disagree, and require the mismatch to be
 // reported.
 //
-// It goes through wireInterface — the same function the daemon's per-central
-// bring-up calls — so the registries are populated by the real hydration
-// pipeline and keyed the way production keys them. That is the whole point:
+// It goes through the generation's ingestOnce — the function the daemon's
+// bring-up runs on an interface's first connected state — so the registries
+// are populated by the real hydration pipeline and keyed the way production
+// keys them. That is the whole point:
 // the defect was an identifier mismatch between the pipeline that writes
 // those registries and the sweep that reads them, and only a test that lets
 // both halves run can see it.
-func TestWireInterfaceReportsStaleHmIPParamsetDescriptors(t *testing.T) {
+func TestIngestReportsStaleHmIPParamsetDescriptors(t *testing.T) {
 	t.Parallel()
 
 	ccu := newStaleParamsetCCU(t)
@@ -300,23 +303,49 @@ func TestWireInterfaceReportsStaleHmIPParamsetDescriptors(t *testing.T) {
 
 	ctx := t.Context()
 
-	closer, _, err := wireInterface(
-		ctx, cc, hmenum.InterfaceHmIPRF, unit, NewDevicePipeline(unit), client.NewValueWriter(),
-		// No ReGa runner: the value seed needs a second (JSON-RPC) surface and
-		// no MASTER value rides it.
-		newCCUHubSession(cc, unit, nil, HubData{}, nil, newCCUReadinessProbe(cc), logger),
-		newCCUReadinessProbe(cc),
-		"", // callbackURL: no push registration; the sweep runs off the ingest, not off a callback
-		config.ReliabilityConfig{},
-		nil, // masterValues: HmIP-RF is gated to a nil MasterPoller
-		newBackendRegistry(),
-		logger,
-	)
-	if closer != nil {
-		t.Cleanup(closer)
-	}
+	ifaceURL, err := interfaceURL(cc, hmenum.InterfaceHmIPRF)
 	if err != nil {
-		t.Fatalf("wireInterface: %v", err)
+		t.Fatalf("interfaceURL: %v", err)
+	}
+	raw, err := xmlrpc.NewClient(ifaceURL)
+	if err != nil {
+		t.Fatalf("xmlrpc.NewClient: %v", err)
+	}
+	xc := &xmlrpcCaller{client: raw}
+	kind := backends.KindFor(hmenum.InterfaceHmIPRF)
+	ic, err := client.New(client.Config{
+		Supervision: testSupervision{},
+		CentralName: cc.Name,
+		Interface:   hmenum.InterfaceHmIPRF,
+		Caller: client.CallerFunc(func(ctx context.Context, method string, params []any) (any, error) {
+			return xc.Call(ctx, method, params...)
+		}),
+		Capabilities: backends.CapabilityFor(kind),
+		BackendKind:  kind,
+	})
+	if err != nil {
+		t.Fatalf("client.New: %v", err)
+	}
+	backend, err := backends.FactoryWithKind(hmenum.InterfaceHmIPRF, kind,
+		backends.FactoryInput{XMLRPC: client.NewBackendCaller(ic, hmenum.CommandPriorityLow)})
+	if err != nil {
+		t.Fatalf("backend: %v", err)
+	}
+	writer := client.NewValueWriter()
+	writer.Register(cc.Name, wireID, backend)
+	g := &ccuGeneration{
+		cc:     cc,
+		unit:   unit,
+		deps:   WireDeps{Writer: writer},
+		logger: logger,
+		// No ReGa runner: the value seed needs a second (JSON-RPC) surface
+		// and no MASTER value rides it.
+		hub:      newCCUHubSession(cc, unit, nil, HubData{}, nil, logger),
+		pipeline: NewDevicePipeline(unit),
+	}
+	ci := &ccuInterface{iface: hmenum.InterfaceHmIPRF, wireID: wireID.String(), backend: backend}
+	if err := g.ingestOnce(ctx, ci); err != nil {
+		t.Fatalf("ingestOnce: %v", err)
 	}
 
 	// The sweep is scheduled on its own goroutine so bring-up does not wait

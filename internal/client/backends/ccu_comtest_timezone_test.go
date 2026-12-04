@@ -44,7 +44,7 @@ func (comTestScriptRunner) RunJSON(_ context.Context, script hmenum.RegaScript, 
 func TestCcuBackendComTestCompletedAtUsesCCUZone(t *testing.T) {
 	t.Parallel()
 
-	b := NewCcuBackend(nil, nil, nil)
+	b := NewCcuBackend(nil, nil)
 	b.SetScriptRunner(comTestScriptRunner{})
 	b.SetCCUTimezone("Europe/Berlin")
 

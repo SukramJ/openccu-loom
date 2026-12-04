@@ -215,8 +215,8 @@ func (p *liteProfile) refreshFeatures(ctx context.Context, unit *central.Unit) e
 }
 
 // stampInterfaces records the interfaces the box itself reports, for the
-// status page's comparison with the configured ones. A failure is not
-// fatal: the readiness probe has just seen the list.
+// status page's comparison with the configured ones. A failure is logged
+// and not fatal.
 func (p *liteProfile) stampInterfaces(ctx context.Context, unit *central.Unit, logger *slog.Logger) {
 	ifaces, err := p.client.Interfaces(ctx)
 	if err != nil {
@@ -247,14 +247,7 @@ func (*liteHubSession) Data() HubData { return HubData{} }
 
 // Transports implements [HubSession].
 func (s *liteHubSession) Transports() InterfaceTransports {
-	return &liteTransports{
-		cc:        s.profile.cc,
-		client:    s.profile.client,
-		readiness: s.profile.readiness,
-		ingress:   s.profile.ingress,
-		logger:    s.logger,
-		backends:  s.set,
-	}
+	return &liteTransports{client: s.profile.client, backends: s.set}
 }
 
 // ValueSeeder implements [HubSession].

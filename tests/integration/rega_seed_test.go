@@ -157,7 +157,7 @@ func ingestFromMock(t *testing.T, m *mockCCU) *central.Unit {
 	}
 
 	xmlClient := newXMLRPCClient(t, m.URL())
-	backend := backends.NewCcuBackend(&xmlrpcBackendCaller{client: xmlClient}, nil, nil)
+	backend := backends.NewCcuBackend(&xmlrpcBackendCaller{client: xmlClient}, nil)
 
 	c, err := central.New(central.Config{Name: "ccu-01"})
 	if err != nil {

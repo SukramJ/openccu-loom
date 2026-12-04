@@ -44,19 +44,23 @@ const reconnectWaitLimit = 2 * time.Minute
 // whose CCU passed the readiness gate but did not serve its metadata yet.
 var hubRetryBackoff = 5 * time.Second
 
-// ccuGeneration is one bring-up generation of a CCU central on a go-hmrpc
-// ccu.Connection (ADR 0094). The connection waits for the CCU's readiness
-// marker, registers every interface, keeps each registration alive and
-// recovers a lost one; the generation supplies what is the daemon's own:
+// ccuGeneration is one bring-up generation of a central on a go-hmrpc
+// ccu.Connection (ADR 0094), for a CCU and an openccu-lite box alike. On a
+// CCU the connection waits for the readiness marker, registers every
+// interface, keeps each registration alive and recovers a lost one; on a
+// box it follows the event stream and the interfaces the box reports up.
+// The central's [SouthProfile] supplies the system's part of the
+// connection's configuration; the generation supplies what is the daemon's
+// own:
 //
 //   - the hub (names, rooms, functions, sysvars, programs), loaded in the
 //     connection's BeforeRegister hook, so every device the pipeline later
 //     creates carries its name;
 //   - the device ingest of an interface, once, on its first connected
 //     state, on a goroutine of its own — the connection refuses calls on
-//     an interface that is not registered;
-//   - the read-back after a reconnect (hub data and a value reseed), in
-//     the AfterReconnect hook;
+//     an interface that is not connected;
+//   - the read-back after a reconnect (devices the system no longer lists,
+//     hub data and a value reseed), in the AfterReconnect hook;
 //   - the translation of the connection's events into the daemon's
 //     vocabulary ([connwatch.Watcher]).
 type ccuGeneration struct {
@@ -71,8 +75,8 @@ type ccuGeneration struct {
 
 	conn    *ccu.Connection
 	watcher *connwatch.Watcher
-	// served holds the interfaces the connection runs: every configured
-	// one whose callback listener is bound.
+	// served holds the configured interfaces the connection runs, as the
+	// profile's configureConnection reported them.
 	served map[hmenum.Interface]bool
 
 	// wg tracks the ingest goroutines; ctx is the generation's.
@@ -108,7 +112,7 @@ type ccuInterface struct {
 	ingested      bool
 }
 
-// runCCUConnection starts the generation of a CCU central and returns once
+// runCCUConnection starts the generation of a central and returns once
 // the connection is running; the work continues on the connection's
 // goroutines and is torn down by the closers it registers.
 func runCCUConnection(
@@ -136,7 +140,6 @@ func runCCUConnection(
 		ifaces:     make(map[hmenum.Interface]*ccuInterface, len(cc.Interfaces)),
 	}
 	recordCentralWaiting(unit)
-	g.served = servedInterfaces(g.cc, deps.CallbackReceiver, logger)
 
 	pol := ccuPolicy(g.cc, cfg.Reliability)
 	g.watcher = connwatch.New(connwatch.Config{
@@ -184,6 +187,7 @@ func runCCUConnection(
 	addCloser(g.wg.Wait)
 	addCloser(g.watcher.Close)
 	if unit.Recovery != nil {
+		unit.Recovery.SetLogger(logger)
 		unit.Recovery.SetSupervised(supervisedRecovery{g: g})
 		if unit.Hub != nil {
 			unit.Recovery.SetHubRefresher(unit.Hub)
@@ -195,7 +199,7 @@ func runCCUConnection(
 			logger.Warn("wire.deinit.failed", slog.String("central", cc.Name), slog.String("err", err.Error()))
 		}
 	})
-	g.registerLegacyRoute()
+	profile.connectionStarted(g)
 }
 
 // servedInterfaces is the set of configured interfaces whose callback
@@ -228,7 +232,8 @@ func servedInterfaces(cc config.CentralConfig, recv *receiver.Receiver, logger *
 }
 
 // connectionConfig translates the central's configuration into the
-// connection's.
+// connection's: the daemon's part here, the system's part from the
+// profile, which also decides the interfaces the connection serves.
 func (g *ccuGeneration) connectionConfig(pol ccu.Policy) ccu.Config {
 	cc := g.cc
 	cfg := ccu.Config{
@@ -237,11 +242,7 @@ func (g *ccuGeneration) connectionConfig(pol ccu.Policy) ccu.Config {
 		InterfaceID: func(instanceID, name, iface string) string {
 			return InitInterfaceID(instanceID, name, hmenum.Interface(iface))
 		},
-		SystemType:  ccu.SystemCCU,
-		Host:        cc.Host,
-		JSONRPCPort: cc.JSONRPCPort,
-		Receiver:    g.deps.CallbackReceiver,
-		Handler:     g.handlers,
+		Handler: g.handlers,
 		Hooks: ccu.Hooks{
 			BeforeRegister: g.beforeRegister,
 			AfterReconnect: g.afterReconnect,
@@ -261,9 +262,24 @@ func (g *ccuGeneration) connectionConfig(pol ccu.Policy) ccu.Config {
 		Policy: pol,
 		Logger: g.logger,
 	}
+	g.served = g.profile.configureConnection(g, &cfg)
+	return cfg
+}
+
+// configureConnection implements [SouthProfile]: a CCU's interface
+// processes are reached at the port table's URLs with the central's
+// credentials, and call back to the shared receiver. Every configured
+// interface whose callback listener is bound is served.
+func (*ccuProfile) configureConnection(g *ccuGeneration, cfg *ccu.Config) map[hmenum.Interface]bool {
+	cc := g.cc
+	served := servedInterfaces(cc, g.deps.CallbackReceiver, g.logger)
+	cfg.SystemType = ccu.SystemCCU
+	cfg.Host = cc.Host
+	cfg.JSONRPCPort = cc.JSONRPCPort
+	cfg.Receiver = g.deps.CallbackReceiver
 	for _, spec := range cc.Interfaces {
 		iface := hmenum.Interface(strings.TrimSpace(spec.Name))
-		if !g.served[iface] {
+		if !served[iface] {
 			continue
 		}
 		cfg.Interfaces = append(cfg.Interfaces, ccu.Interface{Name: string(iface), URL: connectionURL(cc, iface)})
@@ -283,8 +299,12 @@ func (g *ccuGeneration) connectionConfig(pol ccu.Policy) ccu.Config {
 	if g.deps.CallbackObserverFor != nil {
 		cfg.CallbackObserver = g.deps.CallbackObserverFor(cc.Name)
 	}
-	return cfg
+	return served
 }
+
+// connectionStarted implements [SouthProfile]: CUxD's legacy callback
+// route.
+func (*ccuProfile) connectionStarted(g *ccuGeneration) { g.registerLegacyRoute() }
 
 // connectionURL is the endpoint of one interface process: the XML-RPC URL
 // from the port table and the operator's overrides, or for CUxD the BIN-RPC
@@ -309,12 +329,10 @@ func connectionURL(cc config.CentralConfig, iface hmenum.Interface) string {
 // daemon's call policy and the keep-alive cadence below.
 //
 // The keep-alive pings every [connectionCheckerInterval], the cadence of the
-// per-interface probe it replaces. That probe ran whatever
-// check_connection_interval said — the setting governed only the separate
-// check_connection job, which pinged on top of it. One keep-alive now does
-// both: a positive interval shorter than the probe's tightens it, and a
-// negative one, which turned the job off, leaves the keep-alive running, so
-// a dropped registration is still noticed by its missing PONGs.
+// per-interface probe it replaces. check_connection_interval only tightens
+// it: a positive interval shorter than that cadence replaces it, and zero or
+// a negative one leaves the keep-alive running at it, so a dropped
+// registration is still noticed by its missing PONGs.
 func ccuPolicy(cc config.CentralConfig, rel config.ReliabilityConfig) ccu.Policy {
 	p := ccu.DefaultPolicy()
 	p.Calls = reliabilityPolicy(rel)
@@ -465,7 +483,6 @@ func (g *ccuGeneration) wireInterface(
 		return nil, err
 	}
 	wireID := WireInterfaceID(cc.Name, iface)
-	initID := InitInterfaceID(unit.InstanceName(), cc.Name, iface)
 	transports := hub.Transports()
 	kind := transports.BackendKind(iface)
 
@@ -502,7 +519,6 @@ func (g *ccuGeneration) wireInterface(
 	ic, err := client.New(client.Config{
 		CentralName:         cc.Name,
 		Interface:           iface,
-		InitInterfaceID:     initID,
 		Caller:              client.CallerFunc(call),
 		OrderedCaller:       client.OrderedCallerFunc(callOrdered),
 		Supervision:         connectionStats{conn: g.conn, iface: string(iface)},
@@ -776,9 +792,10 @@ func (g *ccuGeneration) announceReady(loaded, total int) {
 }
 
 // afterReconnect reads back what the interface may have missed while it
-// was not registered: the hub data, then a full value reseed of the
-// interface. An interface whose first ingest has not run yet has nothing
-// to reseed; its ingest starts on the connected state that follows.
+// was not registered or its events did not flow: the devices the system no
+// longer lists, the hub data, then a full value reseed of the interface.
+// An interface whose first ingest has not run yet has nothing to read
+// back; its ingest starts on the connected state that follows.
 func (g *ccuGeneration) afterReconnect(ctx context.Context, name string) error {
 	iface := hmenum.Interface(name)
 	g.mu.Lock()
@@ -788,11 +805,65 @@ func (g *ccuGeneration) afterReconnect(ctx context.Context, name string) error {
 	if pipeline == nil || hub == nil || ci == nil || !ci.ingested {
 		return nil
 	}
+	if err := g.pruneUnlisted(ctx, ci); err != nil {
+		return err
+	}
 	var hubRefresh coordinators.RecoveryStep
 	if g.unit.Recovery != nil {
 		hubRefresh = g.unit.Recovery.RefreshHubDataAfterRecovery()
 	}
 	return newRecoveryLoadData(hubRefresh, pipeline, iface, hub.ValueSeeder(), g.logger)(ctx)
+}
+
+// pruneUnlisted deletes the interface's devices the system no longer
+// lists. A device removed while the interface was not registered, or while
+// a box's stream had a gap, sends no deleteDevices this process could have
+// seen, and the inventory exchange that follows a registration only
+// announces devices: rfd answers init with newDevices and replaceDevice,
+// never with deleteDevices (OpenCCU-Base
+// src/libhsscomm/HSSManager.cpp:196-246), and the openccu-lite connection
+// runs the same exchange. An empty listing deletes nothing: an interface
+// that lists no device while this process holds some is taken as not
+// loaded yet, not as emptied.
+func (g *ccuGeneration) pruneUnlisted(ctx context.Context, ci *ccuInterface) error {
+	descs, err := ci.backend.ListDevices(ctx)
+	if err != nil {
+		return fmt.Errorf("list devices: %w", err)
+	}
+	wire := hmtypes.ParseWireInterfaceID(ci.wireID)
+	held := g.unit.DeviceRegistry.Addresses(wire)
+	if len(descs) == 0 {
+		if len(held) > 0 {
+			g.logger.Warn("wire.reconnect.empty_listing",
+				slog.String("central", g.cc.Name),
+				slog.String("interface", ci.wireID),
+				slog.Int("held", len(held)),
+				slog.String("impact", "no device pruned"))
+		}
+		return nil
+	}
+	listed := make(map[string]bool, len(descs))
+	for i := range descs {
+		listed[descs[i].Address] = true
+	}
+	var gone []string
+	for _, addr := range held {
+		if !listed[addr] {
+			gone = append(gone, addr)
+		}
+	}
+	if len(gone) == 0 {
+		return nil
+	}
+	g.logger.Info("wire.reconnect.prune",
+		slog.String("central", g.cc.Name),
+		slog.String("interface", ci.wireID),
+		slog.Int("devices", len(gone)))
+	initID := InitInterfaceID(g.unit.InstanceName(), g.cc.Name, ci.iface)
+	if err := g.handlers.DeleteDevices(ctx, initID, gone); err != nil {
+		return fmt.Errorf("delete unlisted devices: %w", err)
+	}
+	return nil
 }
 
 // readinessChanged mirrors the connection's readiness gate onto the

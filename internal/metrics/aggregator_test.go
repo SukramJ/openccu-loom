@@ -22,7 +22,6 @@ type stubClient struct {
 	cbState    int
 	failureTS  *any
 	cmdTracker int
-	pingPongSz int
 }
 
 func (s *stubClient) TotalRequests() int      { return s.total }
@@ -31,7 +30,6 @@ func (s *stubClient) ExecutedRequests() int   { return s.executed }
 func (s *stubClient) CircuitState() int       { return s.cbState }
 func (s *stubClient) LastFailureTime() *any   { return s.failureTS } //nolint:gocritic // protocol contract; see InterfaceClientMetrics
 func (s *stubClient) CommandTrackerSize() int { return s.cmdTracker }
-func (s *stubClient) PingPongSize() int       { return s.pingPongSz }
 
 type stubClientProvider struct{ clients []InterfaceClientMetrics }
 
@@ -610,16 +608,16 @@ func TestAggregatorCacheWithClientProvider(t *testing.T) {
 	}
 }
 
-// TestAggregatorCacheAggregatesCommandAndPingPongTrackerSizes verifies that
-// Aggregator.Cache() sums CommandTrackerSize/PingPongSize across every
-// connected client into CommandTracker.Size / PingPongTracker.Size, and
-// that TotalEntries/OverallHitRate reflect the aggregated snapshot.
-func TestAggregatorCacheAggregatesCommandAndPingPongTrackerSizes(t *testing.T) {
+// TestAggregatorCacheAggregatesCommandTrackerSizes verifies that
+// Aggregator.Cache() sums CommandTrackerSize across every connected client
+// into CommandTracker.Size, and that TotalEntries/OverallHitRate reflect the
+// aggregated snapshot.
+func TestAggregatorCacheAggregatesCommandTrackerSizes(t *testing.T) {
 	t.Parallel()
 	cp := &stubCacheProvider{dataSize: 5, ddSize: 3, pdSize: 2, vcSize: 1}
 	clients := &stubClientProvider{clients: []InterfaceClientMetrics{
-		&stubClient{cmdTracker: 4, pingPongSz: 2},
-		&stubClient{cmdTracker: 6, pingPongSz: 3},
+		&stubClient{cmdTracker: 4},
+		&stubClient{cmdTracker: 6},
 	}}
 	a := NewAggregator(
 		"ccu1", NewObserver(),
@@ -630,11 +628,8 @@ func TestAggregatorCacheAggregatesCommandAndPingPongTrackerSizes(t *testing.T) {
 	if cache.CommandTracker.Size != 10 {
 		t.Errorf("command_tracker.size=%d, want 10", cache.CommandTracker.Size)
 	}
-	if cache.PingPongTracker.Size != 5 {
-		t.Errorf("ping_pong_tracker.size=%d, want 5", cache.PingPongTracker.Size)
-	}
 	wantTotal := cache.DeviceDescriptions.Size + cache.ParamsetDescriptions.Size +
-		cache.VisibilityRegistry.Size + cache.PingPongTracker.Size +
+		cache.VisibilityRegistry.Size +
 		cache.CommandTracker.Size + cache.DataCache.Size
 	if got := cache.TotalEntries(); got != wantTotal {
 		t.Errorf("TotalEntries()=%d, want %d", got, wantTotal)

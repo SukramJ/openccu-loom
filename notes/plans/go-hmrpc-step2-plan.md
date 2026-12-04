@@ -200,6 +200,64 @@ Each addition comes with its bite proof:
   - Avoid a double inventory ingest: the connection runs
     `ListDevices`/`NewDevices` on every connect.
   - Pins: the 7 tests of `lite_stream_test`.
+  - **S5 outcome (2026-12-03, branch `claude/s5-lite-connection`):**
+    - Owner decisions: delete in S5 everything the move leaves
+      unreachable, the client package's supervision parts included; keep
+      the lite liveness probe (the hub plane's reachability sensor, like
+      the CCU's checkrega poll); prune unlisted devices after a reconnect
+      for CCU and lite; the owner switches .39 to lite for the live run.
+    - One generation for every system: `ccuGeneration` (the name follows
+      go-hmrpc's `ccu.Connection`, which serves lite too) asks the south
+      profile for the system's part of the connection config
+      (`configureConnection`, `connectionStarted`). `SouthProfile` lost
+      `Readiness` and `Events`; `InterfaceTransports` lost `Endpoint`,
+      `Announcer`, `ReconnectGate` and `WrapCaller`; the handler is built
+      by `newCentralHandlers`.
+    - lite (`lite_connection.go`): `SystemLite` with the box client,
+      `TypeValue` from the paramset registry (no request to the box), and
+      a handler that adds `FirmwareUpdateStateChanged` (the coalesced
+      description refresh of the old stream). The connection's inventory
+      exchange replaces the old reconcile; its newDevices go through the
+      same handler path as rfd's after init, so there is no second
+      hydration.
+    - Prune: `afterReconnect` deletes devices the system no longer lists,
+      before the hub refresh and the reseed. An empty listing while
+      devices are held prunes nothing (`wire.reconnect.empty_listing`).
+      rfd prunes nothing (`HSSManager.cpp:196-246`), the old lite
+      reconcile did.
+    - go-hmrpc gap found and closed in v0.2.5 (go-hmrpc #33): the box
+      proxy's tier refusal is fault -1, transient, so it was retried
+      through the whole backoff since S1 (Loom's `WrapCaller` classified
+      it beneath the stack, but the classified error still carried the
+      fault). The lite connection now classifies beneath its reliability
+      layer, and `retryable` stops on `ErrPermissionDenied`.
+    - Pins: the seven lite wiring pins run unchanged through the new path
+      except `TestLiteStreamStampsLivenessOnHeartbeat`, now
+      `TestLiteQuietInterfaceStaysConnected` (liveness is the connection
+      state; no stamping). Deleted with the code they pinned:
+      `recovery_bringup_gate`, the ping/pong bus pins, the generic
+      reliability-wrapper pin half, `callback_liveness_contract_test.go`.
+      `TestWireInterfaceReportsStaleHmIPParamsetDescriptors` became
+      `TestIngestReportsStaleHmIPParamsetDescriptors` on the generation's
+      ingest.
+    - Also deleted in S5 (owner decision 2026-12-04): the
+      `central.check_connection` job; `check_connection_interval` stays and
+      shortens a CCU's keep-alive.
+    - Live on 172.18.4.39: lite bring-up, box reboot → reconnect after
+      ~35 s, stream events, no false prune. The reboot showed firmware
+      messages dropped while the interface recovered (fixed: the refresher
+      waits for `connected`). OpenCCU: bring-up green (HmIP-RF, BidCos-RF, CUxD). Prune against rfd /
+      HmIPServer is not live-verified (guards only); a CUxD run showed it for
+      CUxD alone, which is no evidence for the CCU's interface processes.
+      BidCos-RF run: `KEQ0843929` deleted (flags 0) while the daemon was
+      SIGSTOPped; rfd delivered `deleteDevices` once it resumed, so the
+      callback path removed it (the control). Second run, registration
+      dropped at rfd (`init(url, "")`) before the deletion: no callback,
+      `wire.reconnect.prune devices=1`, device gone — the prune is
+      live-verified against rfd. HmIPServer not run live.
+    - Open (CUxD only): a CUxD device created at runtime is not announced (neither at
+      creation nor after a reconnect); `setValue` on an unreachable HmIP
+      device retries the transient fault -1 three times.
 - **S6 — cleanup.**
   - Deleted: `coordinators/connection_recovery.go`, `recovery_stages.go`,
     `client/state_machine.go`, `backends/detection.go`, the

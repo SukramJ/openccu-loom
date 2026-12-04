@@ -11211,6 +11211,7 @@ func TestWireDeviceAvailability_ClientMarkAllDevicesForced(t *testing.T) {
 
 	// Create a real InterfaceClient with a no-op Caller.
 	ic, err := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: "ccu-b46-devavail",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      b46NilCaller{},
@@ -12468,70 +12469,6 @@ func TestXMLRPCCaller_Call_UnsupportedArgType_ReturnsError(t *testing.T) {
 // ---------------------------------------------------------------------------
 // xmlrpcAnnouncer — newXMLRPCAnnouncer, Init, Deinit
 // ---------------------------------------------------------------------------
-
-func TestXMLRPCAnnouncer_New_NotNil(t *testing.T) {
-	t.Parallel()
-	srv := newXMLRPCServerAlwaysOK(t)
-	defer srv.Close()
-
-	c := newXMLRPCClient(t, srv.URL)
-	a := newXMLRPCAnnouncer(c)
-	if a == nil {
-		t.Fatal("newXMLRPCAnnouncer returned nil")
-	}
-}
-
-func TestXMLRPCAnnouncer_Init_Success(t *testing.T) {
-	t.Parallel()
-	srv := newXMLRPCServerAlwaysOK(t)
-	defer srv.Close()
-
-	c := newXMLRPCClient(t, srv.URL)
-	a := newXMLRPCAnnouncer(c)
-	err := a.Init(context.Background(), "HmIP-RF", "http://daemon:8120/RPC2/ccu1")
-	if err != nil {
-		t.Fatalf("Init returned error: %v", err)
-	}
-}
-
-func TestXMLRPCAnnouncer_Init_Fault_ReturnsError(t *testing.T) {
-	t.Parallel()
-	srv := newXMLRPCServerAlwaysFault(t)
-	defer srv.Close()
-
-	c := newXMLRPCClient(t, srv.URL)
-	a := newXMLRPCAnnouncer(c)
-	err := a.Init(context.Background(), "HmIP-RF", "http://daemon:8120/RPC2/ccu1")
-	if err == nil {
-		t.Error("expected error from fault response in Init")
-	}
-}
-
-func TestXMLRPCAnnouncer_Deinit_Success(t *testing.T) {
-	t.Parallel()
-	srv := newXMLRPCServerAlwaysOK(t)
-	defer srv.Close()
-
-	c := newXMLRPCClient(t, srv.URL)
-	a := newXMLRPCAnnouncer(c)
-	err := a.Deinit(context.Background(), "HmIP-RF")
-	if err != nil {
-		t.Fatalf("Deinit returned error: %v", err)
-	}
-}
-
-func TestXMLRPCAnnouncer_Deinit_Fault_ReturnsError(t *testing.T) {
-	t.Parallel()
-	srv := newXMLRPCServerAlwaysFault(t)
-	defer srv.Close()
-
-	c := newXMLRPCClient(t, srv.URL)
-	a := newXMLRPCAnnouncer(c)
-	err := a.Deinit(context.Background(), "HmIP-RF")
-	if err == nil {
-		t.Error("expected error from fault response in Deinit")
-	}
-}
 
 // ---------------------------------------------------------------------------
 // JSON-RPC test server helpers

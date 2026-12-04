@@ -172,7 +172,7 @@ func buildSuppressorFixture(t *testing.T) (
 	wireID := WireInterfaceID("ccu-01", hmenum.InterfaceHmIPRF)
 	w.Register("ccu-01", hmtypes.ParseWireInterfaceID(wireID), ops)
 
-	ic := newTestInterfaceClient(t, "ccu-01", "HmIP-RF", 5)
+	ic := newTestInterfaceClient(t, "ccu-01", "HmIP-RF")
 	if err := unit.Clients.Register(&coordinators.ClientEntry{
 		InterfaceID: wireID,
 		Interface:   hmenum.InterfaceHmIPRF,
@@ -264,7 +264,7 @@ func TestClientServiceMessageSuppressorSuppressNoBackendRegistered(t *testing.T)
 		t.Fatalf("central.New: %v", err)
 	}
 	wireID := WireInterfaceID("ccu-03", hmenum.InterfaceHmIPRF)
-	ic := newTestInterfaceClient(t, "ccu-03", "HmIP-RF", 5)
+	ic := newTestInterfaceClient(t, "ccu-03", "HmIP-RF")
 	if err := unit.Clients.Register(&coordinators.ClientEntry{
 		InterfaceID: wireID,
 		Interface:   hmenum.InterfaceHmIPRF,
@@ -387,7 +387,7 @@ func TestWireServiceMessageSuppressorWiresBothSeams(t *testing.T) {
 	w := clientpkg.NewValueWriter()
 	wireID := WireInterfaceID("ccu-07", hmenum.InterfaceHmIPRF)
 	w.Register("ccu-07", hmtypes.ParseWireInterfaceID(wireID), ops)
-	ic := newTestInterfaceClient(t, "ccu-07", "HmIP-RF", 5)
+	ic := newTestInterfaceClient(t, "ccu-07", "HmIP-RF")
 	if err := unit.Clients.Register(&coordinators.ClientEntry{
 		InterfaceID: wireID,
 		Interface:   hmenum.InterfaceHmIPRF,

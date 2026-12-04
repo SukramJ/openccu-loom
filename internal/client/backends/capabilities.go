@@ -43,8 +43,8 @@ type Capabilities struct {
 	// a callback server for this backend.
 	RPCCallback bool
 
-	// PingPong is true when the backend implements RPC "ping" / "pong"
-	// so the PingPongTracker can observe keepalive health.
+	// PingPong is true when the backend implements RPC "ping" / "pong".
+	// It is reported in the interface client's config payload.
 	PingPong bool
 
 	// ListDevices is true when the backend can enumerate devices in

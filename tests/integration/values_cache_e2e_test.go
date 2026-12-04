@@ -51,7 +51,7 @@ func vcIngestPipeline(
 	srv := startMockCCU(t)
 	xmlClient := newXMLRPCClient(t, srv.URL())
 	caller := &xmlrpcBackendCaller{client: xmlClient}
-	backend := backends.NewCcuBackend(caller, nil, nil)
+	backend := backends.NewCcuBackend(caller, nil)
 
 	c, err := central.New(central.Config{Name: centralName})
 	if err != nil {

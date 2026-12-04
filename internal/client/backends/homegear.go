@@ -31,14 +31,12 @@ const (
 // no Homegear analog and surface as [ErrUnsupported].
 type HomegearBackend struct {
 	xml     Caller
-	ann     Announcer
 	version string
 }
 
-// NewHomegearBackend constructs a backend. `ann` announces the
-// callback URL; pass nil to skip Init/Deinit.
-func NewHomegearBackend(xml Caller, ann Announcer) *HomegearBackend {
-	return &HomegearBackend{xml: xml, ann: ann}
+// NewHomegearBackend constructs a backend.
+func NewHomegearBackend(xml Caller) *HomegearBackend {
+	return &HomegearBackend{xml: xml}
 }
 
 // SetVersion records the probed Homegear version string
@@ -62,36 +60,6 @@ func (b *HomegearBackend) Kind() Kind { return KindHomegear }
 
 // Capabilities implements Operations.
 func (b *HomegearBackend) Capabilities() Capabilities { return CapabilityFor(KindHomegear) }
-
-// Initialize implements [Initializer]. Homegear is XML-RPC only with a fixed
-// capability set; no probing is required.
-func (b *HomegearBackend) Initialize(_ context.Context) error { return nil }
-
-// Init implements Operations.
-func (b *HomegearBackend) Init(ctx context.Context, interfaceID, callbackURL string) error {
-	if b.ann == nil {
-		return nil
-	}
-	return b.ann.Init(ctx, interfaceID, callbackURL)
-}
-
-// Deinit implements Operations.
-func (b *HomegearBackend) Deinit(ctx context.Context, callbackURL string) error {
-	if b.ann == nil {
-		return nil
-	}
-	return b.ann.Deinit(ctx, callbackURL)
-}
-
-// Ping implements Operations. Homegear answers `clientServerInitialized`
-// where the CCU answers `ping`.
-func (b *HomegearBackend) Ping(ctx context.Context, interfaceID string) error {
-	if b.xml == nil {
-		return ErrNotWired
-	}
-	_, err := b.xml.Call(ctx, "clientServerInitialized", interfaceID)
-	return err
-}
 
 // ListDevices implements Operations.
 func (b *HomegearBackend) ListDevices(ctx context.Context) ([]hmproto.DeviceDescription, error) {

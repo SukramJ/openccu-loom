@@ -59,7 +59,7 @@ func newPerClassHarness(t *testing.T) *perClassHarness {
 		CentralName: "test-central",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      caller,
-		Reliability: rel,
+		Supervision: stackSupervision{rel},
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)

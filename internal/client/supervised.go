@@ -14,20 +14,15 @@ import (
 // lost registration with its own keep-alive, recovers it and runs every
 // call through its own reliability layer (ADR 0094).
 //
-// A client configured with one ([Config.Supervision]) keeps no liveness
-// verdict of its own. Its lifecycle state follows the connection through
-// [InterfaceClient.FollowConnectionState]; the connectivity probe, the
-// PONG bookkeeping and the callback freshness answer from that state, and
-// the breaker and call counters are the connection's.
+// Every client has one ([Config.Supervision]) and keeps no liveness verdict
+// of its own. Its lifecycle state follows the connection through
+// [InterfaceClient.FollowConnectionState]; the callback liveness answers
+// from that state, and the breaker and call counters are the connection's.
 type Supervision interface {
 	// CallStats returns the counters of the reliability layer the
 	// interface's calls run through, and false when there are none.
 	CallStats() (rpcrel.Stats, bool)
 }
-
-// Supervised reports whether a connection supervises the client's
-// interface; see [Supervision].
-func (c *InterfaceClient) Supervised() bool { return c.cfg.Supervision != nil }
 
 // FollowConnectionState moves the client to the state its supervising
 // connection reported, with the reason the connection gave for it. The

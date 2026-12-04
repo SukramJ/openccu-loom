@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"time"
 
-	clientpkg "github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/health"
 	"github.com/SukramJ/openccu-loom/internal/scheduler"
@@ -110,11 +109,6 @@ type StandardJobs struct {
 	RefreshClientData         func(ctx context.Context) error
 	RefreshClientDataInterval time.Duration
 
-	// CheckConnectionInterval controls how often the central.check_connection
-	// job fires. A negative value disables the job entirely; zero falls back to
-	// [defaultCheckConnectionSlot].
-	CheckConnectionInterval time.Duration
-
 	// Reconcile is the hybrid reconciliation pass that compares cached
 	// connectivity / system-health against the CCU's authoritative
 	// state and emits drift events on divergence. Nil disables.
@@ -142,10 +136,6 @@ type StandardJobs struct {
 //	Go constant Go default Python field Python default Note
 //	─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 //	defaultHealthHeartbeat 60 s (no direct Python peer) — Go-only; health tracker heartbeat
-//	defaultCheckConnectionSlot 30 s  connection_checker_interval 15 s BY DESIGN: Go has BIN-RPC push — the
-//	 30 s tick is a stale-callback safety
-//	 net (Python doubles up on polling
-//	 because it has no push channel).
 //	defaultRefreshClientDataSlot 5 min periodic_refresh_interval 15 s BY DESIGN: push architecture means a
 //	 full sweep is a recovery mechanism,
 //	 not the primary data source; 5 min
@@ -170,9 +160,8 @@ type StandardJobs struct {
 //	defaultReconcileSlot 5 min (no Python peer) — Go-only; hybrid reconciliation pass.
 //
 // Override any default by setting the corresponding *Interval field on
-// [StandardJobs] before calling [RegisterStandardJobs]. A zero value
-// falls back to the constant; a negative value disables the job
-// entirely (check_connection only).
+// [StandardJobs] before calling [RegisterStandardJobs]. A zero or
+// negative value falls back to the constant.
 const (
 	defaultHealthHeartbeat       = 60 * time.Second
 	defaultHubConnectivity       = 2 * time.Minute
@@ -191,13 +180,6 @@ const (
 	defaultInstallModeSlot       = 30 * time.Second
 	defaultReconcileSlot         = 5 * time.Minute
 	defaultRefreshClientDataSlot = 5 * time.Minute
-
-	// defaultCheckConnectionSlot is the check_connection job cadence. The
-	// per-interface connection probe (connectionCheckerInterval in
-	// internal/central/adapter) already pings every 15 s and carries the
-	// liveness verdict, so the job runs at half that rate.
-	// See divergence table above.
-	defaultCheckConnectionSlot = 30 * time.Second
 )
 
 // defaultRefreshClientData returns a default RefreshClientData implementation
@@ -257,7 +239,7 @@ func isOperational(unit *Unit) bool {
 }
 
 // hasConnectionIssue returns true when at least one registered client is not
-// CONNECTED. Background non-connection-check jobs should skip their work when
+// CONNECTED. Background jobs should skip their work when
 // this is true to avoid producing spurious errors against a CCU that is
 // currently unreachable.
 func hasConnectionIssue(unit *Unit) bool {
@@ -274,8 +256,8 @@ func hasConnectionIssue(unit *Unit) bool {
 
 // gatedRun wraps fn so it only executes when the central is operational
 // (see [isOperational]) AND has no connection issues. Pass
-// skipOnConnectionIssue=false for connection-management jobs that must
-// fire regardless of client health (e.g. check_connection itself).
+// skipOnConnectionIssue=false for a job that must fire regardless of
+// client health.
 func gatedRun(unit *Unit, skipOnConnectionIssue bool, fn func(context.Context) error) func(context.Context) error {
 	return func(ctx context.Context) error {
 		if !isOperational(unit) {
@@ -483,120 +465,13 @@ func RegisterStandardJobs(unit *Unit, cfg StandardJobs) ([]string, error) { //no
 	}
 	registered = append(registered, "central.health_heartbeat")
 
-	// check_connection: per-interface liveness poll. Iterates over every
-	// registered client and emits [hmevent.ConnectionLostEvent] for any
-	// interface whose callback channel is stale or whose client state is not
-	// CONNECTED. A negative interval disables the job without error so callers
-	// that want the old behaviour (pure push-only, no polling) can opt out.
-	ccInterval := cfg.CheckConnectionInterval
-	if ccInterval == 0 {
-		ccInterval = defaultCheckConnectionSlot
-	}
-	if ccInterval > 0 && unit.Clients != nil {
-		if err := unit.Scheduler.Add(scheduler.Job{
-			Name:       "central.check_connection",
-			Interval:   ccInterval,
-			RunOnStart: false,
-			Run: func(ctx context.Context) error {
-				centralName := unit.cfg.Name
-				for _, entry := range unit.Clients.List() {
-					// A supervised interface is pinged, judged and
-					// recovered by its connection; this job would only
-					// add a second ping and a second verdict.
-					if entry.Client == nil || entry.Client.Supervised() {
-						continue
-					}
-					// Probe the CCU on every tick so the circuit
-					// breaker advances OPEN → HALF_OPEN → CLOSED on
-					// its own. Without this the CB only refreshes
-					// when an unrelated code path happens to call
-					// `Do(...)`, so a quiet daemon can sit on a stale
-					// OPEN state for minutes. The probe runs under the
-					// operation id "check_connection", which is
-					// deliberately NOT on the breaker's bypass list:
-					// an OPEN breaker sheds it (the tick then reports
-					// the interface as not alive) and the HALF_OPEN
-					// window is what lets it through again. Bypassing
-					// would keep the ping flowing but never drive the
-					// state machine that gates every other call.
-					// Probe with ping-pong tracking enabled: the periodic
-					// keepalive is exactly where outbound PINGs should be
-					// recorded so the matching PONG callbacks correlate and
-					// drive mismatch / health-degradation detection. The
-					// client gates the tracking on its own ping-pong
-					// capability, so non-ping-pong backends fall through to a
-					// plain probe.
-					// Every MVP interface answers `ping` with a PONG on the
-					// callback channel, CUxD over BIN-RPC included (verified
-					// against a live CUxD; go-hmccu pings it the same way).
-					// The keepalive is what keeps the callback-liveness
-					// timestamp fresh on a quiet interface, and its PONG is
-					// what notices a CCU that answers ping but stopped calling
-					// us back: three consecutive missed PONGs — counted over
-					// this job's pings and the 15 s connection probe's alike —
-					// turn IsCallbackAlive false, while the freshness window
-					// stays the slower fallback.
-					// Exempting one interface from the ping does not spare it
-					// the freshness verdict — it only guarantees the verdict
-					// goes negative after callbackFreshness, permanently.
-					// Drain expired ping-pong entries before the probe
-					// adds another one. Nothing else called Sweep, so a
-					// long outage parked the pending set near its cap:
-					// permanently above the mismatch threshold, which
-					// pinned the ping_pong health component DEGRADED
-					// until the daemon restarted — and the mismatch
-					// incidents Sweep reports were never recorded at all.
-					entry.Client.SweepPingPong()
-
-					alive := entry.Client.CheckConnectionAvailability(ctx, true)
-					// Feed the verdict back into the client's own state
-					// machine. Detection alone leaves a client that reached
-					// CONNECTED reporting CONNECTED forever against a CCU
-					// that is powered off, and every availability surface
-					// north of it repeats that answer.
-					entry.Client.RecordConnectivityProbe(alive)
-					connected := entry.Client.ClientState() == hmenum.ClientStateConnected
-					callbackAlive := entry.Client.IsCallbackAlive()
-					if alive && connected && callbackAlive {
-						continue
-					}
-					// Why the interface is down decides what an operator is
-					// shown for it. A literal per branch names where the
-					// probe noticed rather than what happened: rejected
-					// credentials and a tripped breaker both read "network".
-					// The client already classified its own last failure
-					// from the transport error, so that verdict is used
-					// wherever it applies.
-					var reason hmenum.FailureReason
-					switch {
-					case !alive, !connected:
-						reason = recordedClientFailureReason(entry.Client)
-					default:
-						// RPC works and the client is connected; the CCU has
-						// simply stopped pushing. Nothing in the client's
-						// error chain describes that, so the freshness
-						// verdict stands on its own.
-						reason = hmenum.FailureReasonTimeout
-					}
-					unit.EventBus.Publish(hmevent.ConnectionLostEvent{
-						CentralName: centralName,
-						InterfaceID: entry.InterfaceID,
-						Reason:      reason,
-					})
-				}
-				return nil
-			},
-		}); err != nil {
-			return registered, fmt.Errorf("central: register check_connection job: %w", err)
-		}
-		registered = append(registered, "central.check_connection")
-	}
+	// No job here checks the connection: every interface runs on a
+	// go-hmrpc connection that pings it, judges its PONG and callback
+	// freshness, and publishes the loss and the recovery itself (ADR 0094).
 
 	// All jobs below are gated: they only run while the central is
 	// operational (see [isOperational]) and when there is no connection
-	// issue. The connection-check job above is exempt from the
-	// connection-issue gate because it is responsible for detecting
-	// issues in the first place.
+	// issue.
 
 	if cfg.HubConnectivityRefresh != nil {
 		interval := cfg.HubConnectivityInterval
@@ -759,24 +634,4 @@ func RegisterStandardJobs(unit *Unit, cfg StandardJobs) ([]string, error) { //no
 	}
 
 	return registered, nil
-}
-
-// recordedClientFailureReason returns the failure category the client's
-// own state machine recorded for its last failed transition, which the
-// transport derived from the actual error.
-//
-// It falls back to Network for a client that has no verdict yet: from
-// the operator's side an interface that does not answer is the interface
-// not being on the wire. Mirrors the fallback the boot-time bring-up
-// applies for the same reason.
-func recordedClientFailureReason(c *clientpkg.InterfaceClient) hmenum.FailureReason {
-	if c == nil {
-		return hmenum.FailureReasonNetwork
-	}
-	switch reason := c.FailureReason(); reason {
-	case hmenum.FailureReasonUnknown, hmenum.FailureReasonNone:
-		return hmenum.FailureReasonNetwork
-	default:
-		return reason
-	}
 }

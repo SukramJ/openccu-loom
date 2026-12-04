@@ -43,7 +43,7 @@ func buildCCUMaintenanceFixture(t *testing.T, centralName string, ops backends.O
 	}
 	w := clientpkg.NewValueWriter()
 	w.Register(centralName, "HmIP-RF", ops)
-	ic := newTestInterfaceClient(t, centralName, "HmIP-RF", 5)
+	ic := newTestInterfaceClient(t, centralName, "HmIP-RF")
 	if err := c.Clients.Register(&coordinators.ClientEntry{
 		InterfaceID: "HmIP-RF",
 		Interface:   hmenum.InterfaceHmIPRF,
@@ -145,7 +145,7 @@ func TestCCUMaintenanceSetCCUPositionSuccessPatchesSystemInfo(t *testing.T) {
 	c.SetSystemInformation(central.SystemInfo{Hostname: "ccu-01.local"})
 	w := clientpkg.NewValueWriter()
 	w.Register("ccu-01", "HmIP-RF", ops)
-	ic := newTestInterfaceClient(t, "ccu-01", "HmIP-RF", 5)
+	ic := newTestInterfaceClient(t, "ccu-01", "HmIP-RF")
 	if err := c.Clients.Register(&coordinators.ClientEntry{
 		InterfaceID: "HmIP-RF",
 		Interface:   hmenum.InterfaceHmIPRF,
@@ -548,7 +548,7 @@ func TestCCUMaintenanceDownloadFirmwareAmbiguousWithoutCentralName(t *testing.T)
 		ops := &downloadOps{kind: backends.KindCCU}
 		opsByCentral[name] = ops
 		w.Register(name, "HmIP-RF", ops)
-		ic := newTestInterfaceClient(t, name, "HmIP-RF", 5)
+		ic := newTestInterfaceClient(t, name, "HmIP-RF")
 		if err := c.Clients.Register(&coordinators.ClientEntry{
 			InterfaceID: "HmIP-RF",
 			Interface:   hmenum.InterfaceHmIPRF,

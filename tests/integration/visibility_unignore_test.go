@@ -66,7 +66,7 @@ func newVisibilityTestFixture(t *testing.T) *visibilityTestFixture {
 	srv := startMockCCU(t)
 	xmlClient := newXMLRPCClient(t, srv.URL())
 	caller := &xmlrpcBackendCaller{client: xmlClient}
-	backend := backends.NewCcuBackend(caller, nil, nil)
+	backend := backends.NewCcuBackend(caller, nil)
 
 	c, err := central.New(central.Config{Name: ccuName})
 	if err != nil {

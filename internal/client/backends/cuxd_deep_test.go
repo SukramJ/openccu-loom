@@ -17,7 +17,7 @@ import (
 
 func TestCuxdBackendBINRPCRequiredForListDevices(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(nil, nil)
+	b := NewCuxdBackend(nil)
 	_, err := b.ListDevices(context.Background())
 	if !errors.Is(err, ErrNotWired) {
 		t.Fatalf("expected ErrNotWired, got %v", err)
@@ -30,7 +30,7 @@ func TestCuxdBackendListDevicesDecodes(t *testing.T) {
 		map[string]any{"ADDRESS": "CUX0001", "TYPE": "CUxD-Exec"},
 		map[string]any{"ADDRESS": "CUX0001:1", "TYPE": "SWITCH", "PARENT": "CUX0001"},
 	}}
-	b := NewCuxdBackend(bin, nil)
+	b := NewCuxdBackend(bin)
 	devs, err := b.ListDevices(context.Background())
 	if err != nil {
 		t.Fatalf("ListDevices: %v", err)
@@ -53,72 +53,6 @@ func TestCuxdBackendListDevicesDecodes(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Init — delegates to Announcer (not a direct BIN-RPC call)
-// ---------------------------------------------------------------------------
-
-func TestCuxdBackendInitDispatchesThroughAnnouncer(t *testing.T) {
-	t.Parallel()
-	ann := &recordingAnnouncer{}
-	bin := &fakeCaller{}
-	b := NewCuxdBackend(bin, ann)
-
-	if err := b.Init(context.Background(), "CUxD", "http://10.0.0.1:8129"); err != nil {
-		t.Fatalf("Init: %v", err)
-	}
-	if ann.inits != 1 {
-		t.Fatalf("announcer.inits=%d, want 1", ann.inits)
-	}
-	// The BIN-RPC caller must NOT be hit during Init.
-	if bin.called.Load() != 0 {
-		t.Fatalf("bin caller was hit %d times during Init, want 0", bin.called.Load())
-	}
-}
-
-func TestCuxdBackendDeinitDispatchesThroughAnnouncer(t *testing.T) {
-	t.Parallel()
-	ann := &recordingAnnouncer{}
-	b := NewCuxdBackend(&fakeCaller{}, ann)
-	if err := b.Deinit(context.Background(), "CUxD"); err != nil {
-		t.Fatalf("Deinit: %v", err)
-	}
-	if ann.deinits != 1 {
-		t.Fatalf("announcer.deinits=%d, want 1", ann.deinits)
-	}
-}
-
-func TestCuxdBackendInitWithoutAnnouncerIsNoop(t *testing.T) {
-	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
-	if err := b.Init(context.Background(), "CUxD", "http://cb"); err != nil {
-		t.Fatalf("Init: %v", err)
-	}
-	if err := b.Deinit(context.Background(), "CUxD"); err != nil {
-		t.Fatalf("Deinit: %v", err)
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Ping — goes through BIN-RPC
-// ---------------------------------------------------------------------------
-
-func TestCuxdBackendPingDispatchesViaBINRPC(t *testing.T) {
-	t.Parallel()
-	bin := &fakeCaller{reply: nil}
-	b := NewCuxdBackend(bin, nil)
-
-	if err := b.Ping(context.Background(), "CUxD"); err != nil {
-		t.Fatalf("Ping: %v", err)
-	}
-	method, args, ok := loadArgs(bin)
-	if !ok || method != "ping" {
-		t.Fatalf("method=%s, want ping", method)
-	}
-	if len(args) != 1 || args[0] != "CUxD" {
-		t.Fatalf("args=%v", args)
-	}
-}
-
-// ---------------------------------------------------------------------------
 // GetParamsetDescription — must go through BIN-RPC, not XML-RPC
 // ---------------------------------------------------------------------------
 
@@ -130,7 +64,7 @@ func TestCuxdBackendGetParamsetDescriptionDispatchesViaBINRPC(t *testing.T) {
 	// Pass a second fakeCaller as xmlrpc; it should never be called.
 	// CuxdBackend has no xml field — the test just verifies bin is the
 	// active transport.
-	b := NewCuxdBackend(bin, nil)
+	b := NewCuxdBackend(bin)
 
 	out, err := b.GetParamsetDescription(context.Background(), "CUX0001:1", hmenum.ParamsetKeyValues)
 	if err != nil {
@@ -155,7 +89,7 @@ func TestCuxdBackendGetParamsetDescriptionDispatchesViaBINRPC(t *testing.T) {
 
 func TestCuxdBackendCapabilitiesContract(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	caps := b.Capabilities()
 
 	if !caps.RPCCallback {
@@ -185,7 +119,7 @@ func TestCuxdBackendCapabilitiesContract(t *testing.T) {
 
 func TestCuxdBackendLinkOperationsUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	ctx := context.Background()
 
 	if _, err := b.GetLinks(ctx, "CUX0001:1"); !errors.Is(err, ErrUnsupported) {
@@ -217,7 +151,7 @@ func TestCuxdBackendLinkOperationsUnsupported(t *testing.T) {
 
 func TestCuxdBackendReportValueUsageUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	if err := b.ReportValueUsage(context.Background(), "CUX0001:1", "PRESS_SHORT", 1); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -230,7 +164,7 @@ func TestCuxdBackendReportValueUsageUnsupported(t *testing.T) {
 func TestCuxdBackendGetParamsetViaBINRPC(t *testing.T) {
 	t.Parallel()
 	bin := &fakeCaller{reply: map[string]any{"STATE": false}}
-	b := NewCuxdBackend(bin, nil)
+	b := NewCuxdBackend(bin)
 	out, err := b.GetParamset(context.Background(), "CUX0001:1", hmenum.ParamsetKeyValues)
 	if err != nil {
 		t.Fatalf("GetParamset: %v", err)
@@ -247,7 +181,7 @@ func TestCuxdBackendGetParamsetViaBINRPC(t *testing.T) {
 func TestCuxdBackendSetValueViaBINRPC(t *testing.T) {
 	t.Parallel()
 	bin := &fakeCaller{reply: nil}
-	b := NewCuxdBackend(bin, nil)
+	b := NewCuxdBackend(bin)
 	if err := b.SetValue(context.Background(), "CUX0001:1", hmenum.ParameterState, true, hmenum.CommandPriorityHigh, hmenum.CommandRxModeUnset); err != nil {
 		t.Fatalf("SetValue: %v", err)
 	}
@@ -267,7 +201,7 @@ func TestCuxdBackendSetValueViaBINRPC(t *testing.T) {
 func TestCuxdBackendGetValueViaBINRPC(t *testing.T) {
 	t.Parallel()
 	bin := &fakeCaller{reply: 42}
-	b := NewCuxdBackend(bin, nil)
+	b := NewCuxdBackend(bin)
 	v, err := b.GetValue(context.Background(), "CUX0001:1", hmenum.ParameterState)
 	if err != nil {
 		t.Fatalf("GetValue: %v", err)
@@ -287,7 +221,7 @@ func TestCuxdBackendGetValueViaBINRPC(t *testing.T) {
 
 func TestCuxdBackendKindIsKindCUxD(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	if b.Kind() != KindCUxD {
 		t.Fatalf("Kind=%s, want cuxd", b.Kind())
 	}

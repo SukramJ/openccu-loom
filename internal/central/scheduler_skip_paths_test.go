@@ -172,6 +172,7 @@ func TestSchedulerGatedRunSkipsOnConnectionIssue(t *testing.T) {
 
 	// Register a client that is not CONNECTED (stays in CREATED state).
 	ic, err := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: c.cfg.Name,
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      client.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) { return nil, nil }),

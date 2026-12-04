@@ -32,6 +32,7 @@ func TestClientAdapterLastFailureTimeNil(t *testing.T) {
 	t.Parallel()
 	cp := client.NewMetricsClientProvider("test-central")
 	ic, err := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: "test-central",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      &wiringFakeCaller{}, // no errors → no failure time

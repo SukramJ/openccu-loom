@@ -39,15 +39,6 @@ type Caller interface {
 	) (any, error)
 }
 
-// Announcer is the optional init/deinit contract some transports
-// need (XML-RPC + BIN-RPC). JSON-RPC backends typically leave
-// [Announcer] nil and short-circuit `Init`.
-type Announcer interface {
-	Init(ctx context.Context, interfaceID, callbackURL string) error
-	// Deinit takes the callbackURL — see [Operations.Deinit].
-	Deinit(ctx context.Context, callbackURL string) error
-}
-
 // ScriptRunner is the subset of rega.Runner that CcuBackend needs.
 // Declared here (consumer package) to keep backends free of a hard
 // import of the rega package.

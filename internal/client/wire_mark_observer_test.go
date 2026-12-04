@@ -72,7 +72,7 @@ func TestWireMarkObserverMarksOnlyTheCallThatReachedTheWire(t *testing.T) {
 }
 
 // TestWireMarkObserverLeavesAFailedCallUnmarked: only a successful attempt
-// counts, as under [MarkWire].
+// counts.
 func TestWireMarkObserverLeavesAFailedCallUnmarked(t *testing.T) {
 	t.Parallel()
 

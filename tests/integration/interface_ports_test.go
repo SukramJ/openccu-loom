@@ -87,7 +87,7 @@ func TestPerInterfaceIngestFilesDevicesUnderTheirOwnInterface(t *testing.T) {
 			}
 
 			client := newXMLRPCClient(t, "http://"+addr.String()+"/")
-			backend := backends.NewCcuBackend(&xmlrpcBackendCaller{client: client}, nil, nil)
+			backend := backends.NewCcuBackend(&xmlrpcBackendCaller{client: client}, nil)
 
 			c, err := central.New(central.Config{Name: "ccu-1"})
 			if err != nil {

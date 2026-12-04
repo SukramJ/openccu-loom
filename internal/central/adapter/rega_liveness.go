@@ -32,11 +32,7 @@ import (
 //
 // The staleness cost: this is the interval over which a hung ReGa keeps
 // every sysvar, program and system score of that CCU showing its last value
-// as current. It is deliberately the same thirty seconds as
-// `defaultCheckConnectionSlot`, the cadence at which the daemon already
-// re-examines a central's connection, so the two liveness signals that feed
-// the same gate observe at the same rate rather than one of them setting
-// the fleet's real detection latency on its own.
+// as current.
 const regaLivenessInterval = 30 * time.Second
 
 // regaLivenessProbeTimeout bounds one probe.
@@ -73,8 +69,8 @@ const regaLivenessProbeTimeout = 5 * time.Second
 const regaLivenessFailureThreshold = 3
 
 // systemProbeResult is one probe's verdict. The four cases are deliberately
-// distinct at this level rather than collapsed into a bool the way
-// [probeCCUReady] collapses them, because the gate treats them differently:
+// distinct at this level rather than collapsed into a bool, because the
+// gate treats them differently:
 // only one of them is evidence that ReGa is down NOW, one is evidence only
 // when it repeats, and one says the question cannot be asked at all.
 type systemProbeResult uint8
@@ -217,8 +213,7 @@ type regaLivenessTarget struct {
 
 // newRegaLivenessTarget builds the production target for one central from
 // its south profile's liveness probe, or nil when the profile has none (a
-// CCU without a host to probe — the same guard [newReconnectReadinessGate]
-// makes).
+// CCU without a host to probe).
 func newRegaLivenessTarget(cc *config.CentralConfig) *regaLivenessTarget {
 	probe := southLivenessFor(cc, nil)
 	if probe == nil {
@@ -244,12 +239,10 @@ func regaLivenessClient(cc config.CentralConfig) *http.Client {
 
 // probeRegaLiveness performs one GET and classifies the outcome.
 //
-// It deliberately does NOT reuse [probeCCUReady], which answers a different
-// question. That one gates bring-up and folds every non-ready outcome to
-// "keep waiting", which is right when the only thing that can happen next is
-// another probe. Here the outcome decides whether to publish `offline` for a
-// whole CCU, and "the CCU refused to answer" must not be confused with "the
-// CCU answered that ReGa is not serving".
+// It does not fold every non-ready outcome into one "not ready", the way a
+// bring-up gate may: here the outcome decides whether to publish `offline`
+// for a whole CCU, and "the CCU refused to answer" must not be confused with
+// "the CCU answered that ReGa is not serving".
 func probeRegaLiveness(ctx context.Context, client *http.Client, url string) systemProbeResult {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
@@ -280,8 +273,7 @@ func probeRegaLiveness(ctx context.Context, client *http.Client, url string) sys
 	return regaProbeNotServing
 }
 
-// drainProbeBody reads a bounded amount so the connection can be reused —
-// the same courtesy [probeCCUReady] pays on its non-200 path.
+// drainProbeBody reads a bounded amount so the connection can be reused.
 func drainProbeBody(r io.Reader) {
 	_, _ = io.CopyN(io.Discard, r, 1<<10)
 }

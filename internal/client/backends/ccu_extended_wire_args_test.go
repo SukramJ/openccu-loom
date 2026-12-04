@@ -21,7 +21,7 @@ import (
 func TestCcuGetInstallModePassesInterfaceArgument(t *testing.T) {
 	t.Parallel()
 	j := &fakeCaller{reply: int(60)}
-	b := NewCcuBackendForInterface(hmenum.InterfaceHmIPRF, &fakeCaller{}, j, nil)
+	b := NewCcuBackendForInterface(hmenum.InterfaceHmIPRF, &fakeCaller{}, j)
 	if _, err := b.GetInstallMode(context.Background()); err != nil {
 		t.Fatalf("GetInstallMode: %v", err)
 	}
@@ -48,7 +48,7 @@ func TestCcuGetAllRoomsReadsChannelIds(t *testing.T) {
 	j := &fakeCaller{reply: []any{
 		map[string]any{"name": "Wohnzimmer", "channelIds": []any{"1234", "1235"}},
 	}}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	rooms, err := b.GetAllRooms(context.Background())
 	if err != nil {
 		t.Fatalf("GetAllRooms: %v", err)
@@ -65,7 +65,7 @@ func TestCcuGetAllFunctionsReadsChannelIds(t *testing.T) {
 	j := &fakeCaller{reply: []any{
 		map[string]any{"name": "Heizung", "channelIds": []any{"4711"}},
 	}}
-	b := NewCcuBackend(&fakeCaller{}, j, nil)
+	b := NewCcuBackend(&fakeCaller{}, j)
 	fns, err := b.GetAllFunctions(context.Background())
 	if err != nil {
 		t.Fatalf("GetAllFunctions: %v", err)

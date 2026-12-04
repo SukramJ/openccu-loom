@@ -13,21 +13,18 @@ import (
 	"github.com/SukramJ/openccu-loom/tests/e2e/harness"
 )
 
-// TestE2ELiteDevicePairedBeforeStreamAttachesIsHeld pins that an
-// openccu-lite central sees a device paired while the daemon runs even
-// when the pairing falls between the bring-up's inventory pull and the
-// first attach of the box's event stream.
+// TestE2ELiteDevicePairedRightAfterTheIngestIsHeld pins that an
+// openccu-lite central holds a device paired the moment the bring-up has
+// pulled the interface's inventory.
 //
-// The window is real in production: while the box boots, the stream
-// reader backs off on the box's 503, and the readiness gate that starts
-// the bring-up polls on its own schedule, so the inventory is pulled
-// before the stream is back. A box replays nothing to a stream that
-// attaches without a Last-Event-ID, so the pairing announcement of that
-// window is never delivered; only a reconciliation against the box's
-// inventory after the attach can see the device. Without one the device
-// stays unknown until the next reconnect or restart — and is then built
-// without the hold although the daemon was running when it was paired.
-func TestE2ELiteDevicePairedBeforeStreamAttachesIsHeld(t *testing.T) {
+// A box replays nothing to a stream that attaches without a Last-Event-ID,
+// so a pairing announced before the stream attaches is never delivered.
+// The bring-up therefore starts on the stream's first hello: by the time
+// the inventory is pulled the stream is attached, and the pairing that
+// follows arrives as an announcement the hold applies to. Pulling the
+// inventory before the attach opened a window in which such a device stayed
+// unknown until the next reconnect, and was then built without the hold.
+func TestE2ELiteDevicePairedRightAfterTheIngestIsHeld(t *testing.T) {
 	t.Parallel()
 	h := harness.Start(t, harness.Options{
 		StartCCUNotReady: true,
@@ -40,13 +37,6 @@ func TestE2ELiteDevicePairedBeforeStreamAttachesIsHeld(t *testing.T) {
 		t.Fatalf("expected 0 devices while the box is still booting, got %d — the readiness "+
 			"gate did not hold, so this test no longer reproduces the production order", len(items))
 	}
-	// The stream reader has been refused at least once, so it is waiting
-	// out its backoff when the box comes up — the production state.
-	if !waitFor(t, 30*time.Second, func() bool {
-		return strings.Contains(h.Logs(), `"msg":"lite.stream.dropped"`)
-	}) {
-		t.Fatal("the event stream was never refused by the booting box")
-	}
 	h.SetCCUReady(true)
 
 	// Pair the device the moment the bring-up has pulled the HmIP-RF
@@ -57,9 +47,9 @@ func TestE2ELiteDevicePairedBeforeStreamAttachesIsHeld(t *testing.T) {
 	streamsAtPairing := h.Lite().OpenStreams()
 	hotPlug(t, h, harness.BackendOpenCCULite)
 	t.Logf("paired %s with %d open event stream(s)", hotPlugModel, streamsAtPairing)
-	if streamsAtPairing != 0 {
-		t.Fatalf("the event stream was already attached when the device was paired, so this " +
-			"test no longer reproduces the window between the inventory pull and the first attach")
+	if streamsAtPairing == 0 {
+		t.Fatalf("the inventory was pulled before the event stream attached; logs:\n%s",
+			liteAttachLogLines(h.Logs()))
 	}
 
 	var outcome string
@@ -82,8 +72,8 @@ func TestE2ELiteDevicePairedBeforeStreamAttachesIsHeld(t *testing.T) {
 		if addr := deviceAddressOfModel(t, h, hotPlugModel); addr != "" {
 			t.Fatalf("%s is held and built at once (%s)", hotPlugModel, addr)
 		}
-		// The reconciliation lists the whole inventory; the fleet the
-		// bring-up built must not be parked by it.
+		// The connection's inventory exchange announces the whole
+		// inventory; the fleet the bring-up built must not be parked by it.
 		assertNoFleetDeviceHeld(t, h)
 		if missing := missingFleetModels(t, h); missing != nil {
 			t.Fatalf("fleet models missing from GET /devices after the reconciliation: %v", missing)
@@ -92,7 +82,7 @@ func TestE2ELiteDevicePairedBeforeStreamAttachesIsHeld(t *testing.T) {
 		t.Fatalf("%s paired while the daemon ran was built without the hold; logs:\n%s",
 			hotPlugModel, liteAttachLogLines(h.Logs()))
 	default:
-		t.Fatalf("%s paired before the event stream attached is neither held on GET /inbox nor "+
+		t.Fatalf("%s paired right after the ingest is neither held on GET /inbox nor "+
 			"built (open streams now %d); logs:\n%s",
 			hotPlugModel, h.Lite().OpenStreams(), liteAttachLogLines(h.Logs()))
 	}
@@ -125,7 +115,7 @@ func hmipIngested(logs string) bool {
 func liteAttachLogLines(logs string) string {
 	var b strings.Builder
 	for line := range strings.SplitSeq(logs, "\n") {
-		for _, k := range []string{"lite.stream", "lite.reconcile", "callback.new_devices", "wire.ingest.ok", "wire.init"} {
+		for _, k := range []string{"occulited", "interface state", "callback.new_devices", "wire.ingest.ok"} {
 			if strings.Contains(line, k) {
 				b.WriteString(line)
 				b.WriteByte('\n')

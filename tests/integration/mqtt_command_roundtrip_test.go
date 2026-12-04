@@ -200,7 +200,7 @@ func setupCommandChainWithDevices(t *testing.T, devices []string) *commandChainR
 
 	xmlClient := newXMLRPCClient(t, mock.URL())
 	caller := &xmlrpcBackendCaller{client: xmlClient}
-	backend := backends.NewCcuBackend(caller, nil, nil)
+	backend := backends.NewCcuBackend(caller, nil)
 
 	c, err := central.New(central.Config{Name: cmdRoundtripCentral})
 	if err != nil {

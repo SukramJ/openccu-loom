@@ -49,7 +49,7 @@ func TestCallOrderedCountsOneExecutionPerLogicalCall(t *testing.T) {
 		Interface:     hmenum.InterfaceHmIPRF,
 		Caller:        nop,
 		OrderedCaller: oc,
-		Reliability:   rel,
+		Supervision:   stackSupervision{rel},
 	})
 	if err != nil {
 		t.Fatalf("client.New: %v", err)

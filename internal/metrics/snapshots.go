@@ -116,7 +116,6 @@ type CacheMetricsSnapshot struct {
 	DeviceDescriptions   SizeOnlySnapshot   `json:"device_descriptions"`
 	ParamsetDescriptions SizeOnlySnapshot   `json:"paramset_descriptions"`
 	VisibilityRegistry   SizeOnlySnapshot   `json:"visibility_registry"`
-	PingPongTracker      SizeOnlySnapshot   `json:"ping_pong_tracker"`
 	CommandTracker       SizeOnlySnapshot   `json:"command_tracker"`
 	DataCache            CacheStatsSnapshot `json:"data_cache"`
 }
@@ -131,7 +130,6 @@ func (c CacheMetricsSnapshot) TotalEntries() int {
 	return c.DeviceDescriptions.Size +
 		c.ParamsetDescriptions.Size +
 		c.VisibilityRegistry.Size +
-		c.PingPongTracker.Size +
 		c.CommandTracker.Size +
 		c.DataCache.Size
 }

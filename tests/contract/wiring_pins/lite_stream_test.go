@@ -66,11 +66,11 @@ func TestLiteStreamEventReachesDataPoint(t *testing.T) {
 	}
 }
 
-// TestLiteStreamStampsLivenessOnHeartbeat pins that a quiet interface stays
-// alive on the stream's heartbeat alone: without it a lite interface with no
-// device events would go stale after the callback freshness window and
-// recovery would loop.
-func TestLiteStreamStampsLivenessOnHeartbeat(t *testing.T) {
+// TestLiteQuietInterfaceStaysConnected pins that a quiet interface stays
+// connected on the stream's heartbeat alone: a lite interface with no device
+// events must neither be reported lost nor read as dead, or recovery would
+// loop on a box that is fine.
+func TestLiteQuietInterfaceStaysConnected(t *testing.T) {
 	fake := startFake(t, litefake.Options{HeartbeatInterval: 100 * time.Millisecond})
 	unit := startLiteCentral(t, fake, litefake.DefaultToken)
 	waitLiteReady(t, unit)
@@ -78,10 +78,19 @@ func TestLiteStreamStampsLivenessOnHeartbeat(t *testing.T) {
 	if !ok || entry.Client == nil {
 		t.Fatal("no HmIP-RF client registered")
 	}
-	first := entry.Client.LastCallbackAt()
-	waitFor(t, 3*time.Second, "a heartbeat to stamp the quiet interface", func() bool {
-		return entry.Client.LastCallbackAt().After(first)
-	})
+	lost := make(chan hmevent.ConnectionLostEvent, 4)
+	t.Cleanup(unit.EventBus.Subscribe(func(e hmevent.ConnectionLostEvent) { lost <- e }))
+	select {
+	case e := <-lost:
+		t.Fatalf("quiet interface reported lost: %+v", e)
+	case <-time.After(2 * time.Second):
+	}
+	if got := entry.Client.ClientState(); got != hmenum.ClientStateConnected {
+		t.Errorf("state = %v, want connected", got)
+	}
+	if !entry.Client.IsCallbackAlive() {
+		t.Error("quiet interface reads as dead")
+	}
 }
 
 // TestLiteInterfaceDownForcesUnavailable pins that an interface the box
@@ -273,4 +282,111 @@ func TestLiteStreamFirmwareMessageRefreshesDescriptions(t *testing.T) {
 	if got := liteListDevicesCalls(fake) - before; got >= burst {
 		t.Errorf("listDevices calls for %d firmware messages = %d: the refreshes are not coalesced", burst, got)
 	}
+}
+
+// TestLiteFirmwareMessageWhileTheInterfaceRecoversIsRefreshedOnceItIsUp
+// pins the firmware message a rebooting box sends before its interface is
+// back: the refresh it asks for cannot run while the interface client is
+// not connected, and must run again once the client is connected, because
+// the read-back after a recovery announces only devices the central does
+// not know yet.
+//
+// The recovery itself reads the device list, so the refresh is told apart
+// by the control run: one outage without a firmware message sets how many
+// reads a recovery costs, and the outage with one must cost more.
+func TestLiteFirmwareMessageWhileTheInterfaceRecoversIsRefreshedOnceItIsUp(t *testing.T) {
+	fake := startFake(t, litefake.Options{})
+	unit := startLiteCentral(t, fake, litefake.DefaultToken)
+	waitLiteReady(t, unit)
+	entry, ok := unit.Clients.Get(adapter.WireInterfaceID(unit.Name(), hmenum.InterfaceBidCosRF))
+	if !ok || entry.Client == nil {
+		t.Fatal("no BidCos-RF interface client")
+	}
+	client := entry.Client
+
+	// outage takes the interface down, optionally has the box send a
+	// firmware message meanwhile, brings it back and returns how many
+	// device-list reads the recovery caused once they stopped.
+	outage := func(firmware bool) int {
+		t.Helper()
+		before := settledListDevicesCalls(t, fake)
+		if err := fake.SetInterfaceDown("BidCos-RF", true); err != nil {
+			t.Fatalf("SetInterfaceDown: %v", err)
+		}
+		waitFor(t, 15*time.Second, "the BidCos-RF client to leave connected", func() bool {
+			return !client.StateMachine().IsConnected()
+		})
+		if firmware {
+			fake.PublishFirmware("BidCos-RF", "VCU0000321", "DELIVER_FIRMWARE_IMAGE")
+			time.Sleep(500 * time.Millisecond) // the refresh has failed by now
+		}
+		if err := fake.SetInterfaceDown("BidCos-RF", false); err != nil {
+			t.Fatalf("SetInterfaceDown: %v", err)
+		}
+		waitFor(t, 60*time.Second, "the BidCos-RF client to be connected again", func() bool {
+			return client.StateMachine().IsConnected()
+		})
+		return settledListDevicesCalls(t, fake) - before
+	}
+
+	control := outage(false)
+	withFirmware := outage(true)
+	if withFirmware <= control {
+		t.Errorf("an outage with a firmware message read the device list %d times, one without %d: the refresh did not run once the interface was up",
+			withFirmware, control)
+	}
+}
+
+// TestLiteReconnectPrunesADeviceRemovedWhileTheStreamWasDown pins the
+// read-back after a stream gap: a device the box dropped while no stream
+// was attached sends no deleteDevices the central could have seen, so the
+// central deletes it from the listing it reads once the stream is back.
+//
+// The gap is built from the box's own knobs: the token is revoked so the
+// stream ends and cannot reattach, the device is removed (its
+// deleteDevices lands on a ring nobody reads), the ring is emptied so the
+// resume answers a gap, and only then does the token come back. A second
+// device is added first, because an interface that lists nothing is read
+// as not loaded yet and prunes nothing.
+func TestLiteReconnectPrunesADeviceRemovedWhileTheStreamWasDown(t *testing.T) {
+	fake := startFake(t, litefake.Options{HeartbeatInterval: 100 * time.Millisecond})
+	unit := startLiteCentralWith(t, fake, litefake.DefaultToken,
+		config.CentralBehavior{DelayNewDeviceCreation: new(false)})
+	waitLiteReady(t, unit)
+	rpc := fake.V().InterfaceRPC("HmIP-RF")
+	var gone string
+	for _, d := range unit.ModelRegistry.List() {
+		if d.Interface == hmenum.InterfaceHmIPRF {
+			gone = d.Address
+		}
+	}
+	if gone == "" {
+		t.Fatal("no HmIP-RF device in the model")
+	}
+	if err := rpc.AddDevices(t.Context(), []string{"HmIP-PS"}); err != nil {
+		t.Fatalf("AddDevices: %v", err)
+	}
+	waitFor(t, 20*time.Second, "the added device in the model", func() bool {
+		for _, d := range unit.ModelRegistry.List() {
+			if strings.EqualFold(d.Model, "HmIP-PS") {
+				return true
+			}
+		}
+		return false
+	})
+	time.Sleep(300 * time.Millisecond) // let the stream settle
+
+	fake.SetTokens(map[string][]string{})
+	waitFor(t, 10*time.Second, "the stream to end", func() bool { return fake.OpenStreams() == 0 })
+	rpc.DeleteDevice(t.Context(), gone, 0)
+	fake.ForceGap()
+	if _, ok := unit.ModelRegistry.Get(gone); !ok {
+		t.Fatal("the central dropped the device while the stream was down: the gap is not silent")
+	}
+	fake.SetTokens(map[string][]string{litefake.DefaultToken: {"*"}})
+
+	waitFor(t, 30*time.Second, "the removed device to leave the central", func() bool {
+		_, ok := unit.ModelRegistry.Get(gone)
+		return !ok
+	})
 }

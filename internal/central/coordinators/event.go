@@ -48,12 +48,6 @@ type EventCoordinator struct {
 	// false on a device, signalling that a MASTER paramset write has been
 	// applied and the device's MASTER values can now be re-fetched.
 	onConfigSettled func(interfaceID, deviceAddress string)
-
-	// pingPongTracker is an optional hook invoked when a PONG parameter
-	// arrives. Wired via SetPingPongTracker. Nil = no routing.
-	// The second argument is the token extracted from the echoed caller_id
-	// ("<interfaceID>#<token>"); empty string when no token was embedded.
-	pingPongTracker func(interfaceID, pongToken string)
 }
 
 // NewEventCoordinator wires a cache and a bus.
@@ -446,9 +440,9 @@ func (c *EventCoordinator) EmitDevicesDelayedEvent(interfaceID string, deviceAdd
 	}
 }
 
-// HandleRawEventNormalized is a wrapper around [HandleRawEvent] that routes
-// the PONG sentinel to the optional ping-pong tracker rather than the
-// cache/event path; every other parameter dispatches unchanged.
+// HandleRawEventNormalized dispatches a raw callback event through
+// [HandleRawEvent]. Keep-alive PONGs never reach it: the go-hmrpc
+// connection takes them out before its handler runs.
 //
 // `<X>_STATUS` parameters are deliberately NOT mapped to their base name:
 // they carry the MEASUREMENT STATUS of `<X>` (NORMAL / UNKNOWN / OVERFLOW,
@@ -463,45 +457,7 @@ func (c *EventCoordinator) HandleRawEventNormalized(
 	interfaceID, channelAddress, parameter string,
 	value hmtypes.ParamValue,
 ) {
-	// PONG routing — divert to the ping-pong tracker.
-	if parameter == "PONG" {
-		c.mu.RLock()
-		pp := c.pingPongTracker
-		c.mu.RUnlock()
-		if pp != nil {
-			// Forward the raw caller_id the CCU echoed in the PONG event. The
-			// hook (wired in pingpong_wiring) owns correlation: it knows the
-			// client identity, so it both extracts the token from the
-			// "<instance>-<central>-<interface>#<token>" caller_id and
-			// verifies the embedded prefix is THIS interface's own ping
-			// prefix. The CCU broadcasts PONG events to every registered
-			// logic-layer client, so we also receive other instances' PONGs
-			// (e.g. "Otto-HmIP-RF#...") on our interface — those must not be
-			// correlated. Mirrors the reference v_interface_id == interface_id
-			// guard.
-			if value.Kind == hmtypes.ValueKindString {
-				pp(interfaceID, value.String)
-			}
-		}
-		c.MarkEvent(interfaceID, time.Time{})
-		return
-	}
-
 	c.HandleRawEvent(ctx, interfaceID, channelAddress, parameter, value)
-}
-
-// SetPingPongTracker wires an optional hook that is called when a PONG
-// parameter arrives (before cache dispatch). The hook receives the event's
-// interfaceID and the raw caller_id the CCU echoed — the wire-boundary
-// triple with a token, "<instance>-<central>-<interface>#<token>", or a bare
-// interface name for the lightweight liveness probe. The hook owns
-// correlation — it extracts the token and verifies the embedded prefix
-// identifies this interface — because that needs the client identity, which
-// lives in the wiring layer. Pass nil to detach.
-func (c *EventCoordinator) SetPingPongTracker(fn func(interfaceID, callerID string)) {
-	c.mu.Lock()
-	c.pingPongTracker = fn
-	c.mu.Unlock()
 }
 
 // EmitDeviceRemovedEvent publishes a [hmevent.DeviceRemovedEvent] for the

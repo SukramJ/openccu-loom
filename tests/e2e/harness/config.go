@@ -41,9 +41,9 @@ type configInputs struct {
 	CCUHost    string // "127.0.0.1"
 	CCUXMLRPC  int    // godevccu XML-RPC port
 	CCUJSONRPC int    // godevccu JSON-RPC port (CentralConfig.JSONRPCPort)
-	// CheckConnectionInterval overrides the central's check_connection job cadence.
-	// Zero uses the compiled-in default. Use a short value (e.g. 5 s) in tests
-	// that need fast degraded-state detection; a negative value disables the job.
+	// CheckConnectionInterval shortens the central's keep-alive cadence
+	// (15 s by default). Zero or a negative value keeps the default. Use a
+	// short value (e.g. 5 s) in tests that need fast outage detection.
 	CheckConnectionInterval time.Duration
 	// PublicURL sets north.rest.public_url. Empty omits the key, which is
 	// the default deployment.

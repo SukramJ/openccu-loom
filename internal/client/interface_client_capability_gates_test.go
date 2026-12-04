@@ -34,6 +34,7 @@ func TestBackendCallerPriority(t *testing.T) {
 	t.Parallel()
 	nop := client.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) { return nil, nil })
 	ic, _ := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: "ccu",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      nop,
@@ -50,6 +51,7 @@ func TestBackendCallerCallRoutesThroughIC(t *testing.T) {
 	t.Parallel()
 	called := false
 	ic, _ := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: "ccu",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller: client.CallerFunc(func(_ context.Context, method string, _ []any) (any, error) {
@@ -66,37 +68,6 @@ func TestBackendCallerCallRoutesThroughIC(t *testing.T) {
 	if !called {
 		t.Error("expected Call to forward to the underlying transport")
 	}
-}
-
-// ---------------------------------------------------------------------------
-// PingPong, SetPublishHook, SetConnectionIssueGate
-// ---------------------------------------------------------------------------
-
-func TestPingPongNotNil(t *testing.T) {
-	t.Parallel()
-	ic := newExtraIC(t, hmenum.InterfaceHmIPRF)
-	pp := ic.PingPong()
-	if pp == nil {
-		t.Fatal("PingPong() returned nil")
-	}
-	// Stable across calls.
-	if ic.PingPong() != pp {
-		t.Error("PingPong() returned different instances")
-	}
-}
-
-func TestSetPublishHookDoesNotPanic(t *testing.T) {
-	t.Parallel()
-	ic := newExtraIC(t, hmenum.InterfaceHmIPRF)
-	ic.SetPublishHook(func(_ hmenum.PingPongMismatchType, _ int) {})
-	ic.SetPublishHook(nil) // nil hook must not panic
-}
-
-func TestSetConnectionIssueGateDoesNotPanic(t *testing.T) {
-	t.Parallel()
-	ic := newExtraIC(t, hmenum.InterfaceHmIPRF)
-	ic.SetConnectionIssueGate(func() bool { return false })
-	ic.SetConnectionIssueGate(nil)
 }
 
 // ---------------------------------------------------------------------------
@@ -122,7 +93,7 @@ func TestAllCircuitBreakersClosedAfterTrip(t *testing.T) {
 		CentralName: "ccu",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      caller,
-		Reliability: rel,
+		Supervision: stackSupervision{rel},
 	})
 	defer ic.Close()
 
@@ -219,7 +190,7 @@ func TestMetricsCircuitStateOpen(t *testing.T) {
 		CentralName: "ccu",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      caller,
-		Reliability: rel,
+		Supervision: stackSupervision{rel},
 	})
 	defer ic.Close()
 
@@ -949,6 +920,7 @@ func TestValueWriterSetBusResolverAndCommandTrackerFn(t *testing.T) {
 func newExtraIC(t *testing.T, iface hmenum.Interface) *client.InterfaceClient {
 	t.Helper()
 	ic, err := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: "test-central",
 		Interface:   iface,
 		Caller:      client.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) { return nil, nil }),

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-// Package client provides IC-level orchestration methods: Reconnect, SetValue, PutParamset,
+// Package client provides IC-level orchestration methods: SetValue, PutParamset,
 // fetch helpers, bulk-data discovery, and IC-level wrappers for backend
 // operations (service messages, install mode, rooms, functions, etc.).
 //
 // These mirror the gap items from the Python reference parity analysis:
-// - InterfaceClient.reconnect (Python interface_client.py:1001)
 // - InterfaceClient.set_value / put_paramset (orchestration layer)
 // - InterfaceClient.fetch_all_device_data / fetch_device_details
 // fetch_paramset_descriptions
@@ -19,267 +18,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
-	"math/rand/v2"
-	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	paramconvert "github.com/SukramJ/openccu-loom/internal/parameter"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
-	"github.com/SukramJ/openccu-loom/pkg/hmreliability"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
-
-// ReconnectConfig controls the exponential-backoff reconnect loop.
-type ReconnectConfig struct {
-	// InitialDelay is the wait before the first reconnect attempt.
-	// Default: 2s.
-	InitialDelay time.Duration
-
-	// MaxDelay caps the backoff delay. Default: 120s.
-	MaxDelay time.Duration
-
-	// BackoffFactor is the exponential growth factor per attempt.
-	// Default: 2.0.
-	BackoffFactor float64
-
-	// Rand is the random source for the reconnect-delay jitter. Nil uses
-	// the concurrency-safe top-level math/rand/v2 source (each interface
-	// reconnects on its own goroutine); tests inject a seeded *rand.Rand
-	// for deterministic assertions.
-	Rand *rand.Rand
-}
-
-func (c *ReconnectConfig) applyDefaults() {
-	if c.InitialDelay <= 0 {
-		c.InitialDelay = 2 * time.Second
-	}
-	if c.MaxDelay <= 0 {
-		c.MaxDelay = 120 * time.Second
-	}
-	if c.BackoffFactor <= 0 {
-		c.BackoffFactor = 2.0
-	}
-}
-
-// reconnectJitterFraction bounds the random wiggle applied to the reconnect
-// backoff. It reads the same [hmreliability.RetryJitterFraction] the call
-// retrier applies (go-hmrpc reliability.DefaultJitter): without jitter
-// every interface of one central computes the same deterministic backoff and
-// reconnects in lockstep, hammering a just-booted CCU (thundering herd).
-const reconnectJitterFraction = hmreliability.RetryJitterFraction
-
-// reconnectDelay computes the wait before a reconnect attempt:
-// InitialDelay * BackoffFactor^attempts, capped at MaxDelay, then perturbed
-// by bounded random jitter so sibling interfaces desynchronise.
-func reconnectDelay(cfg ReconnectConfig, attempts int) time.Duration {
-	base := time.Duration(math.Min(
-		float64(cfg.InitialDelay)*math.Pow(cfg.BackoffFactor, float64(attempts)),
-		float64(cfg.MaxDelay),
-	))
-	return applyReconnectJitter(base, cfg.Rand)
-}
-
-// applyReconnectJitter perturbs d by up to ±reconnectJitterFraction. A nil
-// rng uses the top-level math/rand/v2 source, which is safe for concurrent
-// use across the per-interface reconnect goroutines; tests pass a seeded
-// *rand.Rand for deterministic output.
-func applyReconnectJitter(d time.Duration, rng *rand.Rand) time.Duration {
-	if d <= 0 {
-		return d
-	}
-	var u float64
-	if rng != nil {
-		u = rng.Float64()
-	} else {
-		u = rand.Float64() //nolint:gosec // jitter only, not security-sensitive
-	}
-	offset := (u*2 - 1) * float64(d) * reconnectJitterFraction
-	out := time.Duration(float64(d) + offset)
-	if out < 0 {
-		return d
-	}
-	return out
-}
-
-// Reconnect performs the reconnect orchestration with exponential
-// Backoff. It mirrors reconnect
-// (client/interface_client.py:1001):
-//
-// 1. When current state is INITIALIZED, transition to DISCONNECTED
-// first so the RECONNECTING transition is valid.
-// 2. When CanReconnect() is true, transition to RECONNECTING.
-// 3. Compute the backoff delay: initial * factor^attempts, capped at max.
-// 4. Sleep the backoff, then call ReinitProxy on b.
-// 5. On success: reset circuit breakers, clear attempt counter,
-// return (true, nil).
-// 6. On failure: increment attempt counter, return (false, err).
-//
-// b is the backend on which to call Deinit + Init during reinit.
-// interfaceID and callbackURL are passed verbatim to ReinitProxy.
-// cfg controls the backoff parameters (nil applies defaults).
-// reconnectAttempts is an in/out pointer — the caller owns the counter
-// so multiple sequential Reconnect calls accumulate correctly.
-func (c *InterfaceClient) Reconnect( //nolint:funlen // composition/wiring: long sequential setup
-	ctx context.Context,
-	b backends.Operations,
-	interfaceID, callbackURL string,
-	cfg *ReconnectConfig,
-	reconnectAttempts *int,
-) (bool, error) {
-	var rcfg ReconnectConfig
-	if cfg != nil {
-		rcfg = *cfg
-	}
-	rcfg.applyDefaults()
-
-	// Walk a live state into the CanReconnect-friendly slot. Reconnect
-	// is triggered from the recovery coordinator on circuit-breaker
-	// events; the client's state machine may still report INITIALIZED
-	// (boot path), CONNECTED (CCU went silent without anyone flipping
-	// our state), or RECONNECTING (previous attempt failed without
-	// returning the machine to DISCONNECTED). Transition to
-	// DISCONNECTED so CanReconnect returns true. CREATED / INITIALIZING
-	// are not addressed here — those are initial-connect concerns and
-	// outside the reconnect contract.
-	currentState := c.ClientState()
-	switch currentState {
-	case hmenum.ClientStateInitialized,
-		hmenum.ClientStateConnecting,
-		hmenum.ClientStateConnected,
-		hmenum.ClientStateReconnecting:
-		_ = c.TransitionTo(
-			hmenum.ClientStateDisconnected,
-			"reconnect preparing",
-			true,
-			hmenum.FailureReasonNetwork,
-		)
-	default:
-		// CREATED, INITIALIZING, DISCONNECTED, STOPPING, STOPPED, FAILED:
-		// either already in a terminal/idle state or handled by the
-		// initial-connect path — no transition needed here.
-	}
-
-	if !c.CanReconnect() {
-		c.cfg.Logger.Warn(
-			"Reconnect: state machine refuses reconnect",
-			slog.String("central", c.cfg.CentralName),
-			slog.String("interface", string(c.cfg.Interface)),
-			slog.String("from_state", string(currentState)),
-			slog.String("current_state", string(c.ClientState())),
-		)
-		return false, nil
-	}
-
-	// Transition to RECONNECTING.
-	if err := c.TransitionTo(
-		hmenum.ClientStateReconnecting,
-		"reconnect initiated",
-		false,
-		hmenum.FailureReasonNone,
-	); err != nil {
-		// Already in RECONNECTING or state machine disallows it — not fatal.
-		c.cfg.Logger.Debug(
-			"Reconnect: TransitionTo RECONNECTING failed",
-			slog.String("central", c.cfg.CentralName),
-			slog.String("interface", string(c.cfg.Interface)),
-			slog.Any("err", err),
-		)
-	}
-
-	// Compute exponential backoff delay with jitter so sibling interfaces
-	// of one central do not reconnect in lockstep at a just-booted CCU.
-	attempts := 0
-	if reconnectAttempts != nil {
-		attempts = *reconnectAttempts
-	}
-	delay := reconnectDelay(rcfg, attempts)
-
-	c.cfg.Logger.Debug(
-		"Reconnect: waiting before reconnect",
-		slog.String("central", c.cfg.CentralName),
-		slog.String("interface", string(c.cfg.Interface)),
-		slog.Duration("delay", delay),
-		slog.Int("attempt", attempts+1),
-	)
-
-	// Sleep with context awareness.
-	select {
-	case <-ctx.Done():
-		return false, ctx.Err()
-	case <-time.After(delay):
-	}
-
-	// Wait for the CCU to finish booting before re-registering. A CCU that
-	// serves XML-RPC mid-boot accepts the `init` while failing the `deinit`
-	// that precedes it, so the previous registration survives and the CCU
-	// ends up delivering every event twice — once per registration.
-	if gate := c.cfg.WaitCCUReady; gate != nil {
-		if !gate(ctx) {
-			c.cfg.Logger.Warn(
-				"Reconnect: CCU not ready, deferring re-init",
-				slog.String("central", c.cfg.CentralName),
-				slog.String("interface", string(c.cfg.Interface)),
-			)
-			if reconnectAttempts != nil {
-				*reconnectAttempts++
-			}
-			_ = c.TransitionTo(
-				hmenum.ClientStateDisconnected,
-				"ccu not ready",
-				true,
-				hmenum.FailureReasonNetwork,
-			)
-			return false, nil
-		}
-	}
-
-	// Re-init the proxy.
-	if err := c.ReinitProxy(ctx, b, interfaceID, callbackURL); err != nil {
-		if reconnectAttempts != nil {
-			*reconnectAttempts++
-		}
-		// Walk RECONNECTING → DISCONNECTED so the next recovery
-		// trigger finds a CanReconnect-friendly state. Without this
-		// every follow-up attempt fails at the guard above with
-		// "CanReconnect returned false".
-		_ = c.TransitionTo(
-			hmenum.ClientStateDisconnected,
-			"reconnect failed",
-			true,
-			reconnectFailureReason(err),
-		)
-		c.cfg.Logger.Warn(
-			"Reconnect: ReinitProxy failed",
-			slog.String("central", c.cfg.CentralName),
-			slog.String("interface", string(c.cfg.Interface)),
-			slog.Any("err", err),
-		)
-		return false, err
-	}
-
-	// Success path: reset circuit breakers, drop the dead session's
-	// pending pings, clear the attempt counter, and walk the state back
-	// into CONNECTED so the next outage finds a CanReconnect-friendly
-	// state. Without the explicit walk the client would sit in
-	// RECONNECTING and reject every subsequent recovery.trigger with
-	// "CanReconnect returned false".
-	c.ResetCircuitBreakers()
-	c.OnSystemStatusRestored()
-	if reconnectAttempts != nil {
-		*reconnectAttempts = 0
-	}
-	_ = c.TransitionTo(hmenum.ClientStateConnecting, "reconnect: → connecting", false, hmenum.FailureReasonNone)
-	_ = c.TransitionTo(hmenum.ClientStateConnected, "reconnect: → connected", false, hmenum.FailureReasonNone)
-	c.cfg.Logger.Info(
-		"Reconnect: reconnected",
-		slog.String("central", c.cfg.CentralName),
-		slog.String("interface", string(c.cfg.Interface)),
-	)
-	return true, nil
-}
 
 // ---------------------------------------------------------------------------
 // LastValueSendTracker — optimistic update tracking
@@ -1014,20 +760,4 @@ func (c *InterfaceClient) CreateSystemVariableFloat(
 		return nil, nil
 	}
 	return b.CreateSystemVariableFloat(ctx, name, minValue, maxValue)
-}
-
-// reconnectFailureReason classifies why a reconnect attempt failed so the
-// state a REST/WS consumer reads names the cause rather than the call site.
-// Rejected credentials surface as "auth" and a breaker that is still open as
-// "circuit_breaker" instead of every failure reading "network".
-//
-// An error the classifier cannot place stays "network": a reconnect that
-// fails for an unrecognised reason is, from the operator's side, the
-// interface not coming back on the wire.
-func reconnectFailureReason(err error) hmenum.FailureReason {
-	reason := hmerr.ExceptionToFailureReason(err)
-	if reason == hmenum.FailureReasonUnknown || reason == hmenum.FailureReasonNone {
-		return hmenum.FailureReasonNetwork
-	}
-	return reason
 }

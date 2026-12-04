@@ -6,18 +6,13 @@ package client_test
 import (
 	"context"
 	"errors"
-	"fmt"
-	"sync"
 	"testing"
-	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
-	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 )
 
@@ -250,6 +245,7 @@ func newOrchIC(t *testing.T, iface hmenum.Interface) *client.InterfaceClient {
 		return nil, nil
 	})
 	ic, err := client.New(client.Config{
+		Supervision: testSupervision{},
 		CentralName: "test",
 		Interface:   iface,
 		Caller:      nopCallerFn,
@@ -261,116 +257,6 @@ func newOrchIC(t *testing.T, iface hmenum.Interface) *client.InterfaceClient {
 }
 
 // ----- tests -----
-
-func TestReconnectSkipsWhenNotReconnectable(t *testing.T) {
-	ic := newOrchIC(t, hmenum.InterfaceHmIPRF)
-	b := &orchBackend{}
-	attempts := 0
-	// Default state is CREATED, which is not reconnectable.
-	ok, err := ic.Reconnect(context.Background(), b, "id", "url", nil, &attempts)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if ok {
-		t.Fatal("expected ok=false when state is not reconnectable")
-	}
-}
-
-func TestReconnectFromDisconnected(t *testing.T) {
-	ic := newOrchIC(t, hmenum.InterfaceHmIPRF)
-	// Force DISCONNECTED state.
-	_ = ic.TransitionTo(hmenum.ClientStateInitialized, "", true, hmenum.FailureReasonNone)
-	_ = ic.TransitionTo(hmenum.ClientStateDisconnected, "", true, hmenum.FailureReasonNone)
-
-	b := &orchBackend{}
-	attempts := 0
-	cfg := &client.ReconnectConfig{
-		InitialDelay:  1 * time.Millisecond,
-		MaxDelay:      10 * time.Millisecond,
-		BackoffFactor: 2.0,
-	}
-	ok, err := ic.Reconnect(context.Background(), b, "id", "url", cfg, &attempts)
-	if err != nil {
-		t.Fatalf("Reconnect: %v", err)
-	}
-	if !ok {
-		t.Fatal("expected ok=true on successful reconnect")
-	}
-	if attempts != 0 {
-		t.Fatalf("expected attempts reset to 0, got %d", attempts)
-	}
-}
-
-// TestReconnectClearsThePingPongCache pins the success path's cache
-// hygiene through the production caller: pings left pending by the dead
-// session must not count as mismatches against the newly established
-// one. The pre-release comment-claims sweep found the clearing method
-// existed with no production caller — the cache was never cleared.
-func TestReconnectClearsThePingPongCache(t *testing.T) {
-	ic := newOrchIC(t, hmenum.InterfaceHmIPRF)
-	_ = ic.TransitionTo(hmenum.ClientStateInitialized, "", true, hmenum.FailureReasonNone)
-	_ = ic.TransitionTo(hmenum.ClientStateDisconnected, "", true, hmenum.FailureReasonNone)
-	ic.RecordPing("stale-from-the-dead-session")
-
-	b := &orchBackend{}
-	attempts := 0
-	cfg := &client.ReconnectConfig{
-		InitialDelay:  1 * time.Millisecond,
-		MaxDelay:      10 * time.Millisecond,
-		BackoffFactor: 2.0,
-	}
-	ok, err := ic.Reconnect(context.Background(), b, "id", "url", cfg, &attempts)
-	if err != nil || !ok {
-		t.Fatalf("Reconnect: ok=%v err=%v", ok, err)
-	}
-	if n := ic.PingPong().PendingCount(); n != 0 {
-		t.Fatalf("pending pings after successful reconnect = %d, want 0 — the stale session's pings pollute the new one", n)
-	}
-}
-
-func TestReconnectIncrementsAttemptsOnFailure(t *testing.T) {
-	ic := newOrchIC(t, hmenum.InterfaceHmIPRF)
-	_ = ic.TransitionTo(hmenum.ClientStateInitialized, "", true, hmenum.FailureReasonNone)
-	_ = ic.TransitionTo(hmenum.ClientStateDisconnected, "", true, hmenum.FailureReasonNone)
-
-	b := &orchBackend{initErr: errors.New("timeout")}
-	attempts := 2
-	cfg := &client.ReconnectConfig{
-		InitialDelay:  1 * time.Millisecond,
-		MaxDelay:      10 * time.Millisecond,
-		BackoffFactor: 2.0,
-	}
-	ok, err := ic.Reconnect(context.Background(), b, "id", "url", cfg, &attempts)
-	if err == nil {
-		t.Fatal("expected error on init failure")
-	}
-	if ok {
-		t.Fatal("expected ok=false on failure")
-	}
-	if attempts != 3 {
-		t.Fatalf("expected attempts=3, got %d", attempts)
-	}
-}
-
-func TestReconnectContextCancel(t *testing.T) {
-	ic := newOrchIC(t, hmenum.InterfaceHmIPRF)
-	_ = ic.TransitionTo(hmenum.ClientStateInitialized, "", true, hmenum.FailureReasonNone)
-	_ = ic.TransitionTo(hmenum.ClientStateDisconnected, "", true, hmenum.FailureReasonNone)
-
-	b := &orchBackend{}
-	cfg := &client.ReconnectConfig{
-		InitialDelay:  10 * time.Second, // long delay → context will cancel first
-		MaxDelay:      60 * time.Second,
-		BackoffFactor: 2.0,
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // pre-cancel
-	attempts := 0
-	ok, err := ic.Reconnect(ctx, b, "id", "url", cfg, &attempts)
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("expected context.Canceled, got ok=%v err=%v", ok, err)
-	}
-}
 
 func TestCommandTrackerOnIC(t *testing.T) {
 	ic := newOrchIC(t, hmenum.InterfaceHmIPRF)
@@ -838,75 +724,3 @@ func TestICAcknowledgeMessageBackendErrorPropagated(t *testing.T) {
 
 // orchIface is the interface constant used by helpers in this test file.
 const orchIface hmenum.Interface = hmenum.InterfaceHmIPRF
-
-// TestReconnectFailureReasonNamesTheCause pins that a failed reconnect
-// reports what went wrong, not merely where. The reason travels on the
-// ClientStateChangedEvent every north-bound consumer reads, so rejected
-// credentials must arrive as "auth" and a breaker that is still open as
-// "circuit_breaker" — publishing "network" for those sends the operator to
-// check the wire while the CCU password is wrong.
-func TestReconnectFailureReasonNamesTheCause(t *testing.T) {
-	cases := []struct {
-		name string
-		err  error
-		want hmenum.FailureReason
-	}{
-		{"rejected credentials", fmt.Errorf("init: %w", hmerr.ErrAuthFailure), hmenum.FailureReasonAuth},
-		{"breaker still open", fmt.Errorf("init: %w", hmerr.ErrCircuitBreakerOpen), hmenum.FailureReasonCircuitBreaker},
-		{"no connection", fmt.Errorf("dial: %w", hmerr.ErrNoConnection), hmenum.FailureReasonNetwork},
-		{"deadline", fmt.Errorf("init: %w", context.DeadlineExceeded), hmenum.FailureReasonTimeout},
-		// Unclassifiable failures keep the historic default: the interface
-		// did not come back on the wire.
-		{"unclassified", errors.New("boom"), hmenum.FailureReasonNetwork},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			ic := newOrchIC(t, hmenum.InterfaceHmIPRF)
-			_ = ic.TransitionTo(hmenum.ClientStateInitialized, "", true, hmenum.FailureReasonNone)
-			_ = ic.TransitionTo(hmenum.ClientStateDisconnected, "", true, hmenum.FailureReasonNone)
-
-			bus := events.NewBus()
-			var (
-				mu     sync.Mutex
-				failed []hmevent.ClientStateChangedEvent
-			)
-			unsub := bus.Subscribe(func(ev hmevent.ClientStateChangedEvent) {
-				if ev.To != hmenum.ClientStateDisconnected {
-					return
-				}
-				mu.Lock()
-				failed = append(failed, ev)
-				mu.Unlock()
-			})
-			defer unsub()
-			ic.SetStateChangedBus(bus, "")
-
-			attempts := 0
-			cfg := &client.ReconnectConfig{
-				InitialDelay:  1 * time.Millisecond,
-				MaxDelay:      10 * time.Millisecond,
-				BackoffFactor: 2.0,
-			}
-			if _, err := ic.Reconnect(context.Background(), &orchBackend{initErr: tc.err},
-				"id", "url", cfg, &attempts); err == nil {
-				t.Fatal("expected the reconnect to fail")
-			}
-
-			var got hmenum.FailureReason
-			deadline := time.Now().Add(2 * time.Second)
-			for time.Now().Before(deadline) {
-				mu.Lock()
-				if len(failed) > 0 {
-					got = failed[len(failed)-1].Reason
-					mu.Unlock()
-					break
-				}
-				mu.Unlock()
-				time.Sleep(time.Millisecond)
-			}
-			if got != tc.want {
-				t.Fatalf("published failure reason = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}

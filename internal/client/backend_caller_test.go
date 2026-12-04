@@ -26,7 +26,7 @@ func newTwoWritePermitClient(fn CallerFunc) (*InterfaceClient, error) {
 		CentralName: "c",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      caller,
-		Reliability: rel,
+		Supervision: stackSupervision{rel},
 	})
 }
 

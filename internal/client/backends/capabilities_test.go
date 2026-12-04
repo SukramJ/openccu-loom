@@ -356,7 +356,7 @@ func TestCapabilityFirmwareUpdateConsistency(t *testing.T) {
 	if !ccuCaps.FirmwareUpdate {
 		t.Error("KindCCU: advertises FirmwareUpdate=false but spec says true")
 	}
-	ccuB := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil)
+	ccuB := NewCcuBackend(&fakeCaller{}, &fakeCaller{})
 	if err := ccuB.UpdateFirmware(ctx, "0001"); err != nil {
 		t.Errorf("CCU UpdateFirmware with JSON wired: %v", err)
 	}
@@ -366,7 +366,7 @@ func TestCapabilityFirmwareUpdateConsistency(t *testing.T) {
 	if cuxdCaps.FirmwareUpdate {
 		t.Error("KindCUxD: advertises FirmwareUpdate=true but implementation refuses")
 	}
-	cuxdB := NewCuxdBackend(&fakeCaller{}, nil)
+	cuxdB := NewCuxdBackend(&fakeCaller{})
 	if err := cuxdB.UpdateFirmware(ctx, "CUX0001"); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("CUxD UpdateFirmware: want ErrUnsupported, got %v", err)
 	}
@@ -376,7 +376,7 @@ func TestCapabilityFirmwareUpdateConsistency(t *testing.T) {
 	if hgCaps.FirmwareUpdate {
 		t.Error("KindHomegear: advertises FirmwareUpdate=true but implementation refuses")
 	}
-	hgB := NewHomegearBackend(&fakeCaller{}, nil)
+	hgB := NewHomegearBackend(&fakeCaller{})
 	if err := hgB.UpdateFirmware(ctx, "HG0001"); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("Homegear UpdateFirmware: want ErrUnsupported, got %v", err)
 	}
@@ -510,10 +510,10 @@ func TestEveryMVPBackendKindStringIsNonEmpty(t *testing.T) {
 		name string
 		b    Operations
 	}{
-		{"CCU", NewCcuBackend(&fakeCaller{}, nil, nil)},
-		{"CUxD", NewCuxdBackend(&fakeCaller{}, nil)},
-		{"Homegear", NewHomegearBackend(&fakeCaller{}, nil)},
-		{"OpenCCULite", NewLiteBackend(hmenum.InterfaceHmIPRF, &fakeCaller{}, nil)},
+		{"CCU", NewCcuBackend(&fakeCaller{}, nil)},
+		{"CUxD", NewCuxdBackend(&fakeCaller{})},
+		{"Homegear", NewHomegearBackend(&fakeCaller{})},
+		{"OpenCCULite", NewLiteBackend(hmenum.InterfaceHmIPRF, &fakeCaller{})},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

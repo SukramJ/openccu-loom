@@ -1,15 +1,15 @@
 # Dead-Code Summary
 
-Generated: 71de706b
-HEAD: 71de706b
+Generated: 0ff2424a
+HEAD: 0ff2424a
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 5973 |
-| Reachable | 3967 |
-| Whitelisted | 1950 |
+| Total Exported | 5951 |
+| Reachable | 3958 |
+| Whitelisted | 1937 |
 | **Unreachable** | **56** |
 
 ## What these numbers cannot see

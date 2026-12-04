@@ -30,9 +30,10 @@ func (f rpcFunc) Call(ctx context.Context, method string, params ...value.Value)
 }
 
 // guardedCaller puts a real go-hmrpc reliability stack between the client
-// and fn, the way the composition root puts one between the client and the
-// XML-RPC transport. It returns the Caller to configure and the stack to
-// pass as [Config.Reliability].
+// and fn, the way the supervising connection puts one between the client
+// and its transport, with the transport observed by [WireMarkObserver] as
+// the connection observes its own. It returns the Caller to configure and
+// the stack whose counters a [stackSupervision] reports.
 //
 // The parameters reach the stack as strings that keep their Go type, so
 // two calls coalesce exactly when their method and arguments are equal. A
@@ -51,7 +52,7 @@ func guardedCaller(fn CallerFunc, opts ...rpcrel.Option) (caller Caller, rel *rp
 		gc.out = out
 		return value.Nil{}, nil
 	})
-	rel = rpcrel.Wrap(MarkWire(transport), opts...)
+	rel = rpcrel.Wrap(observedTransport(WireMarkObserver{}, transport), opts...)
 	caller = CallerFunc(func(ctx context.Context, method string, params []any) (any, error) {
 		gc := &guardedCall{params: params}
 		keyed := make([]value.Value, len(params))

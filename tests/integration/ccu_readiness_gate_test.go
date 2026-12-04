@@ -50,7 +50,7 @@ func TestNotReadyCCURefusesTheRemoteAPI(t *testing.T) {
 	t.Cleanup(func() { _ = v.Stop() })
 
 	client := newXMLRPCClient(t, "http://"+v.XMLRPCAddr().String()+"/")
-	backend := backends.NewCcuBackend(&xmlrpcBackendCaller{client: client}, nil, nil)
+	backend := backends.NewCcuBackend(&xmlrpcBackendCaller{client: client}, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 

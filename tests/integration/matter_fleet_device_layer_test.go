@@ -34,7 +34,7 @@ import (
 // derived battery level, served as endpoints with device type 0.
 func TestMatterWholeFleetBuildsThroughTheDeviceLayer(t *testing.T) {
 	srv := startMockCCUWithDevices(t, nil) // nil: every embedded model
-	backend := backends.NewCcuBackend(&xmlrpcBackendCaller{client: newXMLRPCClient(t, srv.URL())}, nil, nil)
+	backend := backends.NewCcuBackend(&xmlrpcBackendCaller{client: newXMLRPCClient(t, srv.URL())}, nil)
 	c, err := central.New(central.Config{Name: "fleet-ccu"})
 	if err != nil {
 		t.Fatalf("central: %v", err)

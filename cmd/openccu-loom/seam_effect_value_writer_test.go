@@ -93,6 +93,7 @@ func seamEffectWriterStack(t *testing.T) (*central.Registry, *clientpkg.ValueWri
 		return nil, nil
 	})
 	ic, err := clientpkg.New(clientpkg.Config{
+		Supervision: testSupervision{},
 		CentralName: centralName,
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      caller,

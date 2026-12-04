@@ -71,7 +71,7 @@ func TestCCUHubSessionWithoutRunnerOffersNoSeederOrRestorer(t *testing.T) {
 		t.Fatalf("central.New: %v", err)
 	}
 	cc := config.CentralConfig{Name: "no-runner", Host: "ccu.example"}
-	s := newCCUHubSession(cc, unit, nil, HubData{}, nil, newCCUReadinessProbe(cc), nil)
+	s := newCCUHubSession(cc, unit, nil, HubData{}, nil, nil)
 	if s.ValueSeeder() != nil {
 		t.Error("ValueSeeder must be a nil interface without a runner, or the pipeline would call through it")
 	}
@@ -83,13 +83,6 @@ func TestCCUHubSessionWithoutRunnerOffersNoSeederOrRestorer(t *testing.T) {
 	}
 	if err := s.RefreshMetadata(context.Background()); err != nil {
 		t.Errorf("RefreshMetadata without a runner = %v, want nil", err)
-	}
-	ep, err := s.Transports().Endpoint(hmenum.InterfaceHmIPRF)
-	if err != nil {
-		t.Fatalf("Endpoint: %v", err)
-	}
-	if ep.URL == "" || ep.HTTPClient != nil {
-		t.Errorf("CCU endpoint = %+v, want the interface URL and the default HTTP client", ep)
 	}
 }
 

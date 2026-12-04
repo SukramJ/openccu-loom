@@ -26,7 +26,7 @@ func TestHomegearGetAllSystemVariablesOverXMLRPC(t *testing.T) {
 
 	xmlClient := newXMLRPCClient(t, mock.URL())
 	caller := &xmlrpcBackendCaller{client: xmlClient}
-	backend := backends.NewHomegearBackend(caller, nil)
+	backend := backends.NewHomegearBackend(caller)
 
 	all, err := backend.GetAllSystemVariables(context.Background())
 	if err != nil {

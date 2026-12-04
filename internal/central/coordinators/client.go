@@ -45,9 +45,7 @@ type ClientEntry struct {
 }
 
 // Connected reports whether the client's state machine is in
-// CONNECTED. Pure state read; the active health-check path lives in
-// the `check_connection` ticker (ccu_wiring.go) which drives the
-// breaker.
+// CONNECTED. Pure state read; it probes nothing.
 func (e *ClientEntry) Connected() bool {
 	if e == nil || e.Client == nil {
 		return false

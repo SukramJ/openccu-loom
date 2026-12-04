@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"sync"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -35,7 +34,7 @@ func loadArgs(f *fakeCaller) (method string, args []any, ok bool) {
 func TestCcuBackendGetParamsetReturnsValues(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: map[string]any{"TEMPERATURE": 21.5, "HUMIDITY": 55}}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 
 	out, err := b.GetParamset(context.Background(), "0001ABCD:1", hmenum.ParamsetKeyValues)
 	if err != nil {
@@ -59,7 +58,7 @@ func TestCcuBackendGetParamsetReturnsValues(t *testing.T) {
 
 func TestCcuBackendGetParamsetWithoutXMLRPC(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(nil, nil, nil)
+	b := NewCcuBackend(nil, nil)
 	_, err := b.GetParamset(context.Background(), "0001ABCD:1", hmenum.ParamsetKeyValues)
 	if !errors.Is(err, ErrNotWired) {
 		t.Fatalf("expected ErrNotWired, got %v", err)
@@ -73,7 +72,7 @@ func TestCcuBackendGetParamsetWithoutXMLRPC(t *testing.T) {
 func TestCcuBackendPutParamsetDispatch(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 
 	values := map[string]any{"SET_TEMPERATURE": 22.0}
 	if err := b.PutParamset(context.Background(), "0001ABCD:1", hmenum.ParamsetKeyMaster, values, hmenum.CommandPriorityLow, hmenum.CommandRxModeUnset); err != nil {
@@ -106,7 +105,7 @@ func TestCcuBackendPutParamsetDispatch(t *testing.T) {
 func TestCcuBackendGetValueDispatch(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: true}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 
 	v, err := b.GetValue(context.Background(), "0001ABCD:1", hmenum.ParameterState)
 	if err != nil {
@@ -140,7 +139,7 @@ func TestCcuBackendGetLinksDecodesArray(t *testing.T) {
 			"FLAGS":       3,
 		},
 	}}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 
 	links, err := b.GetLinks(context.Background(), "0001ABCD:1")
 	if err != nil {
@@ -180,7 +179,7 @@ func TestCcuBackendGetLinksSkipsEntriesWithoutSenderReceiver(t *testing.T) {
 		map[string]any{"NAME": "no sender"},
 		map[string]any{"SENDER": "0001ABCD:1", "RECEIVER": "0002DCBA:1", "NAME": "ok"},
 	}}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	links, err := b.GetLinks(context.Background(), "0001ABCD:1")
 	if err != nil {
 		t.Fatalf("GetLinks: %v", err)
@@ -197,7 +196,7 @@ func TestCcuBackendGetLinksSkipsEntriesWithoutSenderReceiver(t *testing.T) {
 func TestCcuBackendGetLinkPeersDecodesStrings(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: []any{"peer1", "peer2"}}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 
 	peers, err := b.GetLinkPeers(context.Background(), "0001ABCD:1")
 	if err != nil {
@@ -219,7 +218,7 @@ func TestCcuBackendGetLinkPeersDecodesStrings(t *testing.T) {
 func TestCcuBackendGetLinkPeersDropsEmpty(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: []any{"peer1", "", "peer2"}}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	peers, err := b.GetLinkPeers(context.Background(), "0001ABCD:1")
 	if err != nil {
 		t.Fatalf("GetLinkPeers: %v", err)
@@ -237,7 +236,7 @@ func TestCcuBackendGetLinkPeersDropsEmpty(t *testing.T) {
 func TestCcuBackendAddLinkDispatch(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 
 	if err := b.AddLink(context.Background(), "0001ABCD:1", "0002DCBA:1", "Bind", "auto"); err != nil {
 		t.Fatalf("AddLink: %v", err)
@@ -262,7 +261,7 @@ func TestCcuBackendAddLinkDispatch(t *testing.T) {
 func TestCcuBackendRemoveLinkDispatch(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 
 	if err := b.RemoveLink(context.Background(), "0001ABCD:1", "0002DCBA:1"); err != nil {
 		t.Fatalf("RemoveLink: %v", err)
@@ -286,7 +285,7 @@ func TestCcuBackendGetLinkParamsetDescriptionDispatch(t *testing.T) {
 	x := &fakeCaller{reply: map[string]any{
 		"SHORT_ACTION_TYPE": map[string]any{"TYPE": "INTEGER", "OPERATIONS": 1},
 	}}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 
 	out, err := b.GetLinkParamsetDescription(context.Background(), "0001ABCD:1", "0002DCBA:1")
 	if err != nil {
@@ -313,7 +312,7 @@ func TestCcuBackendGetLinkParamsetDescriptionDispatch(t *testing.T) {
 func TestCcuBackendGetLinkParamsetDispatch(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: map[string]any{"SHORT_ACTION_TYPE": 1}}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 
 	out, err := b.GetLinkParamset(context.Background(), "0001ABCD:1", "0002DCBA:1")
 	if err != nil {
@@ -336,7 +335,7 @@ func TestCcuBackendGetLinkParamsetDispatch(t *testing.T) {
 func TestCcuBackendPutLinkParamsetDispatch(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 
 	values := map[string]any{"SHORT_ACTION_TYPE": 2}
 	if err := b.PutLinkParamset(context.Background(), "0001ABCD:1", "0002DCBA:1", values); err != nil {
@@ -356,7 +355,7 @@ func TestCcuBackendActivateLinkParamsetDispatch(t *testing.T) {
 	t.Parallel()
 	for _, longPress := range []bool{false, true} {
 		x := &fakeCaller{reply: nil}
-		b := NewCcuBackend(x, nil, nil)
+		b := NewCcuBackend(x, nil)
 		if err := b.ActivateLinkParamset(context.Background(), "0001ABCD:3", "0002DCBA:1", longPress); err != nil {
 			t.Fatalf("ActivateLinkParamset: %v", err)
 		}
@@ -372,7 +371,7 @@ func TestCcuBackendActivateLinkParamsetDispatch(t *testing.T) {
 
 func TestCcuBackendActivateLinkParamsetNotWired(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(nil, nil, nil)
+	b := NewCcuBackend(nil, nil)
 	if err := b.ActivateLinkParamset(context.Background(), "A:1", "B:1", false); err == nil {
 		t.Error("expected ErrNotWired for a nil xml caller")
 	}
@@ -391,66 +390,6 @@ func TestCuxdAndHomegearActivateLinkParamsetUnsupported(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Init / Deinit — delegate to Announcer
-// ---------------------------------------------------------------------------
-
-func TestCcuBackendInitDelegatesToAnnouncer(t *testing.T) {
-	t.Parallel()
-	ann := &recordingAnnouncer{}
-	b := NewCcuBackend(&fakeCaller{}, nil, ann)
-	if err := b.Init(context.Background(), "HmIP-RF", "http://10.0.0.1:8120/RPC2/ccu"); err != nil {
-		t.Fatalf("Init: %v", err)
-	}
-	if err := b.Deinit(context.Background(), "HmIP-RF"); err != nil {
-		t.Fatalf("Deinit: %v", err)
-	}
-	if ann.inits != 1 || ann.deinits != 1 {
-		t.Fatalf("inits=%d deinits=%d", ann.inits, ann.deinits)
-	}
-}
-
-func TestCcuBackendInitWithoutAnnouncerIsNoop(t *testing.T) {
-	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
-	if err := b.Init(context.Background(), "HmIP-RF", "http://cb"); err != nil {
-		t.Fatalf("Init: %v", err)
-	}
-	if err := b.Deinit(context.Background(), "HmIP-RF"); err != nil {
-		t.Fatalf("Deinit: %v", err)
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Ping
-// ---------------------------------------------------------------------------
-
-func TestCcuBackendPingDispatch(t *testing.T) {
-	t.Parallel()
-	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, nil, nil)
-
-	if err := b.Ping(context.Background(), "HmIP-RF"); err != nil {
-		t.Fatalf("Ping: %v", err)
-	}
-
-	method, args, ok := loadArgs(x)
-	if !ok || method != "ping" {
-		t.Fatalf("method=%s", method)
-	}
-	if len(args) != 1 || args[0] != "HmIP-RF" {
-		t.Fatalf("args=%v", args)
-	}
-}
-
-func TestCcuBackendPingWithoutXMLRPCErrors(t *testing.T) {
-	t.Parallel()
-	b := NewCcuBackend(nil, nil, nil)
-	if err := b.Ping(context.Background(), "HmIP-RF"); !errors.Is(err, ErrNotWired) {
-		t.Fatalf("expected ErrNotWired, got %v", err)
-	}
-}
-
-// ---------------------------------------------------------------------------
 // Error propagation
 // ---------------------------------------------------------------------------
 
@@ -458,7 +397,7 @@ func TestCcuBackendXMLRPCErrorPropagates(t *testing.T) {
 	t.Parallel()
 	sentinel := errors.New("xmlrpc: server fault 42")
 	x := &fakeCaller{err: sentinel}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	ctx := context.Background()
 
 	if _, err := b.ListDevices(ctx); !errors.Is(err, sentinel) {
@@ -487,7 +426,7 @@ func TestCcuBackendXMLRPCErrorPropagates(t *testing.T) {
 
 func TestCcuBackendCapabilitiesIncludeRPCCallback(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	caps := b.Capabilities()
 	if !caps.RPCCallback {
 		t.Error("RPCCallback must be true for KindCCU")
@@ -503,49 +442,9 @@ func TestCcuBackendCapabilitiesIncludeRPCCallback(t *testing.T) {
 	}
 }
 
-// TestCcuBackendCapabilitiesConcurrentWithReinitialize pins that the probed
-// capability profile is published safely. Initialize is not boot-only:
-// InterfaceClient.ReinitProxy re-probes on the connection-recovery goroutine
-// after every reconnect, while Capabilities() gates roughly two dozen
-// north-bound operations from REST/WS/MQTT handler goroutines and from the
-// device-ingest pipeline. Without an ordered publish a reader can observe the
-// fresh pointer before the struct behind it, and a supported operation is
-// rejected as unsupported. Run under -race to see the unsynchronised publish.
-func TestCcuBackendCapabilitiesConcurrentWithReinitialize(t *testing.T) {
-	t.Parallel()
-	b := NewCcuBackendForInterface(hmenum.InterfaceBidCosRF, &fakeCaller{}, &fakeCaller{}, nil)
-	if err := b.Initialize(context.Background()); err != nil {
-		t.Fatalf("Initialize: %v", err)
-	}
-
-	const rounds = 200
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		for range rounds {
-			if err := b.Initialize(context.Background()); err != nil {
-				t.Errorf("Initialize: %v", err)
-				return
-			}
-		}
-	}()
-	go func() {
-		defer wg.Done()
-		for range rounds {
-			if caps := b.Capabilities(); !caps.ListDevices || !caps.RPCCallback {
-				t.Errorf("Capabilities during re-probe: ListDevices=%v RPCCallback=%v, want both true",
-					caps.ListDevices, caps.RPCCallback)
-				return
-			}
-		}
-	}()
-	wg.Wait()
-}
-
 func TestCcuBackendKindIsKindCCU(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, nil, nil)
+	b := NewCcuBackend(&fakeCaller{}, nil)
 	if b.Kind() != KindCCU {
 		t.Fatalf("Kind=%s, want ccu", b.Kind())
 	}

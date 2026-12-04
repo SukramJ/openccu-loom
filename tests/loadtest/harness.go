@@ -77,7 +77,7 @@ func newHarness(t *testing.T, models []string) *harness {
 
 	xmlClient := newXMLRPCClient(t, mock.URL())
 	caller := &xmlrpcBackendCaller{client: xmlClient}
-	backend := backends.NewCcuBackend(caller, nil, nil)
+	backend := backends.NewCcuBackend(caller, nil)
 
 	c, err := central.New(central.Config{Name: "ccu-loadtest"})
 	if err != nil {

@@ -17,11 +17,11 @@ var (
 	_ Operations = (*HomegearBackend)(nil)
 	_ Operations = (*LiteBackend)(nil)
 
-	// LifecycleOps — Kind, Capabilities, Init, Deinit, Ping.
-	_ LifecycleOps = (*CcuBackend)(nil)
-	_ LifecycleOps = (*CuxdBackend)(nil)
-	_ LifecycleOps = (*HomegearBackend)(nil)
-	_ LifecycleOps = (*LiteBackend)(nil)
+	// IdentityOps — Kind, Capabilities.
+	_ IdentityOps = (*CcuBackend)(nil)
+	_ IdentityOps = (*CuxdBackend)(nil)
+	_ IdentityOps = (*HomegearBackend)(nil)
+	_ IdentityOps = (*LiteBackend)(nil)
 
 	// DeviceOps — enumeration, firmware, pairing, bulk data, metadata.
 	_ DeviceOps = (*CcuBackend)(nil)

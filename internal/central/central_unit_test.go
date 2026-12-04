@@ -4,13 +4,9 @@
 package central_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
-	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
-	"github.com/SukramJ/openccu-loom/internal/client"
-	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/health"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -134,51 +130,6 @@ func TestUnitAvailable_NilHealthIsFalse(t *testing.T) {
 	c.Health = nil
 	if c.Available() {
 		t.Error("Available() should return false when health is nil")
-	}
-}
-
-// TestUnitHasPingPong_NoPingPong verifies HasPingPong returns
-// false when no clients are registered.
-func TestUnitHasPingPong_NoPingPong(t *testing.T) {
-	c, err := central.New(central.Config{Name: "test"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.HasPingPong() {
-		t.Error("HasPingPong() should return false when no clients are registered")
-	}
-}
-
-// TestUnitHasPingPong_WithPingPongCapable verifies HasPingPong
-// returns true when a client with PingPong=true is registered.
-func TestUnitHasPingPong_WithPingPongCapable(t *testing.T) {
-	c, err := central.New(central.Config{Name: "test"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Build a minimal InterfaceClient with PingPong capability.
-	// Provide a no-op Caller so the constructor does not reject the config.
-	nopCaller := client.CallerFunc(func(_ context.Context, _ string, _ []any) (any, error) { //nolint:unparam // error return is always nil by design in test stub
-		return nil, nil
-	})
-	ic, err2 := client.New(client.Config{
-		CentralName:  "test",
-		Interface:    hmenum.InterfaceHmIPRF,
-		Caller:       nopCaller,
-		Capabilities: backends.Capabilities{PingPong: true},
-	})
-	if err2 != nil {
-		t.Fatalf("client.New: %v", err2)
-	}
-	entry := &coordinators.ClientEntry{
-		InterfaceID: "ccu-main-HmIP-RF",
-		Interface:   hmenum.InterfaceHmIPRF,
-		Client:      ic,
-	}
-	_ = c.Clients.Register(entry)
-
-	if !c.HasPingPong() {
-		t.Error("HasPingPong() should return true when a client with PingPong=true is registered")
 	}
 }
 

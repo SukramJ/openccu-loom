@@ -23,7 +23,7 @@ func captureLastArgs(f *fakeCaller) (method string, args []any, ok bool) {
 func TestSetValueWithRxModeBurst(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 
 	if err := b.SetValue(
 		context.Background(),
@@ -65,7 +65,7 @@ func TestSetValueWithRxModeBurst(t *testing.T) {
 func TestSetValueWithRxModeUnsetSendsNoArgument(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 
 	if err := b.SetValue(
 		context.Background(),
@@ -98,7 +98,7 @@ func TestSetValueWithRxModeUnsetSendsNoArgument(t *testing.T) {
 func TestSetValueWithRxModeWakeup(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 
 	if err := b.SetValue(
 		context.Background(),
@@ -127,7 +127,7 @@ func TestSetValueWithRxModeWakeup(t *testing.T) {
 func TestPutParamsetWithRxModeWakeup(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 
 	values := map[string]any{"SET_TEMPERATURE": 20.5}
 	if err := b.PutParamset(
@@ -167,7 +167,7 @@ func TestPutParamsetWithRxModeWakeup(t *testing.T) {
 func TestPutParamsetWithRxModeUnsetSendsNoArgument(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 
 	values := map[string]any{"SET_TEMPERATURE": 22.0}
 	if err := b.PutParamset(
@@ -198,7 +198,7 @@ func TestPutParamsetWithRxModeUnsetSendsNoArgument(t *testing.T) {
 func TestPutParamsetWithRxModeLazyConfig(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 
 	values := map[string]any{"MIN_TEMPERATURE": 10.0}
 	if err := b.PutParamset(
@@ -228,7 +228,7 @@ func TestPutParamsetWithRxModeLazyConfig(t *testing.T) {
 func TestCuxdSetValueIgnoresRxMode(t *testing.T) {
 	t.Parallel()
 	bin := &fakeCaller{reply: nil}
-	b := NewCuxdBackend(bin, nil)
+	b := NewCuxdBackend(bin)
 
 	if err := b.SetValue(
 		context.Background(),
@@ -254,7 +254,7 @@ func TestCuxdSetValueIgnoresRxMode(t *testing.T) {
 func TestCuxdPutParamsetIgnoresRxMode(t *testing.T) {
 	t.Parallel()
 	bin := &fakeCaller{reply: nil}
-	b := NewCuxdBackend(bin, nil)
+	b := NewCuxdBackend(bin)
 
 	values := map[string]any{"STATE": false}
 	if err := b.PutParamset(

@@ -605,8 +605,9 @@ a query, a fragment and a `..` segment are all rejected at config load.
 `json_rpc_port` defaults to `80` (plain) or `443`
 (TLS); set it when the CCU sits behind a non-standard proxy. Set
 `tls_insecure_skip_verify` only against a self-signed CCU on a trusted
-network. `check_connection_interval` of `0` uses the `30s` default; a
-negative value disables the background connection check.
+network. `check_connection_interval` shortens a CCU's keep-alive ping
+below its `15s` default; `0` or a negative value leaves it at `15s`, and an
+openccu-lite central, supervised through its event stream, ignores it.
 
 `system_type` selects what is behind a central: `ccu` (a CCU with
 ReGaHss and the WebUI JSON-RPC — also what the empty value means, so

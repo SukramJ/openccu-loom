@@ -4,7 +4,7 @@
 // Tests for InterfaceClient state management:
 // StateMachine FailureMessage FailureReason,
 // Enabled/Disable/Enable RPCServerType/RPCServerTypeForInterface,
-// TransitionTo CanTransitionTo, OnSystemStatusRestored.
+// TransitionTo CanTransitionTo.
 
 package client
 
@@ -23,6 +23,7 @@ import (
 func newStateManagementIC(t *testing.T) *InterfaceClient {
 	t.Helper()
 	c, err := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "central-a",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      CallerFunc(func(context.Context, string, []any) (any, error) { return nil, nil }),
@@ -129,6 +130,7 @@ func TestEnableRestoresCall(t *testing.T) {
 
 func TestRPCServerTypeHmIPRF(t *testing.T) {
 	c, _ := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "c",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      CallerFunc(func(context.Context, string, []any) (any, error) { return nil, nil }),
@@ -140,6 +142,7 @@ func TestRPCServerTypeHmIPRF(t *testing.T) {
 
 func TestRPCServerTypeCUxD(t *testing.T) {
 	c, _ := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "c",
 		Interface:   hmenum.InterfaceCUxD,
 		Caller:      CallerFunc(func(context.Context, string, []any) (any, error) { return nil, nil }),
@@ -201,40 +204,4 @@ func TestCanTransitionToMirrorsStateMachine(t *testing.T) {
 	if c.CanTransitionTo(hmenum.ClientStateConnected) {
 		t.Error("CanTransitionTo(CONNECTED) from CREATED = true; want false")
 	}
-}
-
-// ---------------------------------------------------------------------------
-// — OnSystemStatusRestored clears the PingPong cache
-// ---------------------------------------------------------------------------
-
-// TestInterfaceClientClearsPingPongOnRestore verifies that
-// OnSystemStatusRestored clears the PingPong tracker.
-func TestInterfaceClientClearsPingPongOnRestore(t *testing.T) {
-	t.Parallel()
-	c := newStateManagementIC(t)
-
-	// Inject a ping so the tracker has state to clear.
-	c.RecordPing("ping-001")
-
-	// Simulate a connection-restored event by calling OnSystemStatusRestored.
-	c.OnSystemStatusRestored()
-
-	// After clearing, a sweep should find no pending entries.
-	mismatches := c.SweepPingPong()
-	for _, m := range mismatches {
-		if m.ID == "ping-001" {
-			t.Errorf("SweepPingPong() found ping-001 after OnSystemStatusRestored; want cache cleared")
-		}
-	}
-}
-
-// TestInterfaceClientClearsPingPongOnRestoreIdempotent verifies that
-// calling OnSystemStatusRestored on an already-empty tracker does not panic
-// or return an error.
-func TestInterfaceClientClearsPingPongOnRestoreIdempotent(t *testing.T) {
-	t.Parallel()
-	c := newStateManagementIC(t)
-	// Must not panic on an empty tracker.
-	c.OnSystemStatusRestored()
-	c.OnSystemStatusRestored()
 }

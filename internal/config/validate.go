@@ -312,9 +312,10 @@ var durationType = reflect.TypeFor[time.Duration]()
 // negative value is a documented instruction rather than a mistake. Each
 // entry is the field path with slice indices stripped.
 //
-// centrals[].check_connection_interval switches the per-central
-// check_connection poll off: zero already means "use the default", so the
-// only value left to express "do not run it at all" is a negative one.
+// centrals[].check_connection_interval: a negative value leaves a CCU's
+// keep-alive at its default cadence, exactly like zero. It once switched a
+// background connection-check job off, so configurations carry it, and
+// rejecting it now would stop such a configuration from loading.
 var durationsWhereNegativeIsMeaningful = map[string]struct{}{
 	"centrals.check_connection_interval": {},
 }

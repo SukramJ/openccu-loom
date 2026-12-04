@@ -28,6 +28,7 @@ func TestStateTimestampLayoutIsFixedWidth(t *testing.T) {
 		return nil, nil
 	})
 	ic, err := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "test",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      nop,

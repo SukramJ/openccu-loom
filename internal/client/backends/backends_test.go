@@ -70,7 +70,7 @@ func TestCcuBackendListDevices(t *testing.T) {
 	x := &fakeCaller{reply: []any{
 		map[string]any{"ADDRESS": "0001", "TYPE": "HmIP-STH"},
 	}}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	devs, err := b.ListDevices(context.Background())
 	if err != nil {
 		t.Fatalf("list: %v", err)
@@ -82,7 +82,7 @@ func TestCcuBackendListDevices(t *testing.T) {
 
 func TestCcuBackendSetValuePassesThrough(t *testing.T) {
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	if err := b.SetValue(context.Background(), "0001:1", hmenum.ParameterState, true, hmenum.CommandPriorityHigh, hmenum.CommandRxModeUnset); err != nil {
 		t.Fatalf("set: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestCcuBackendSetValuePassesThrough(t *testing.T) {
 }
 
 func TestCcuBackendFirmwareUpdateRequiresXML(t *testing.T) {
-	b := NewCcuBackend(nil, &fakeCaller{}, nil)
+	b := NewCcuBackend(nil, &fakeCaller{})
 	if err := b.UpdateFirmware(context.Background(), "0001"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("err=%v", err)
 	}
@@ -100,7 +100,7 @@ func TestCcuBackendFirmwareUpdateRequiresXML(t *testing.T) {
 
 func TestCcuBackendFirmwareUpdateTriesInstallFirst(t *testing.T) {
 	x := &fakeCaller{}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	if err := b.UpdateFirmware(context.Background(), "0001"); err != nil {
 		t.Fatalf("update: %v", err)
 	}
@@ -111,14 +111,14 @@ func TestCcuBackendFirmwareUpdateTriesInstallFirst(t *testing.T) {
 }
 
 func TestCuxdBackendFirmwareUnsupported(t *testing.T) {
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	if err := b.UpdateFirmware(context.Background(), "0001"); !errors.Is(err, ErrUnsupported) {
 		t.Fatal("cuxd must refuse firmware update")
 	}
 }
 
 func TestCuxdBackendKindMatchesContract(t *testing.T) {
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	if b.Kind() != KindCUxD {
 		t.Fatalf("kind=%s", b.Kind())
 	}
@@ -172,7 +172,7 @@ func TestFactoryWiresOpenCCULite(t *testing.T) {
 
 func TestCcuBackendReportValueUsageDispatchesXMLRPC(t *testing.T) {
 	x := &fakeCaller{reply: true}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	if err := b.ReportValueUsage(context.Background(), "ABCD1234:1", "PRESS_SHORT", 1); err != nil {
 		t.Fatalf("ReportValueUsage: %v", err)
 	}
@@ -190,7 +190,7 @@ func TestCcuBackendReportValueUsageDispatchesXMLRPC(t *testing.T) {
 }
 
 func TestCcuBackendReportValueUsageWithoutXMLRPC(t *testing.T) {
-	b := NewCcuBackend(nil, nil, nil)
+	b := NewCcuBackend(nil, nil)
 	if err := b.ReportValueUsage(context.Background(), "X", "PRESS_SHORT", 1); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("expected ErrNotWired, got %v", err)
 	}
@@ -199,7 +199,7 @@ func TestCcuBackendReportValueUsageWithoutXMLRPC(t *testing.T) {
 func TestCcuBackendDeleteDeviceDispatchesXMLRPC(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	if err := b.DeleteDevice(context.Background(), "0001ABCD", 0); err != nil {
 		t.Fatalf("DeleteDevice: %v", err)
 	}
@@ -221,7 +221,7 @@ func TestCcuBackendDeleteDeviceDispatchesXMLRPC(t *testing.T) {
 func TestCcuBackendDeleteDeviceForwardsFlags(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	flags := DeleteFlagReset | DeleteFlagForce
 	if err := b.DeleteDevice(context.Background(), "0001ABCD", flags); err != nil {
 		t.Fatalf("DeleteDevice: %v", err)
@@ -235,7 +235,7 @@ func TestCcuBackendDeleteDeviceForwardsFlags(t *testing.T) {
 
 func TestCcuBackendDeleteDeviceWithoutXMLRPCErrors(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(nil, nil, nil)
+	b := NewCcuBackend(nil, nil)
 	if err := b.DeleteDevice(context.Background(), "0001ABCD", 0); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("expected ErrNotWired, got %v", err)
 	}
@@ -243,7 +243,7 @@ func TestCcuBackendDeleteDeviceWithoutXMLRPCErrors(t *testing.T) {
 
 func TestCuxdBackendDeleteDeviceUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	if err := b.DeleteDevice(context.Background(), "CUX0001", 0); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -255,7 +255,7 @@ func TestCuxdBackendDeleteDeviceUnsupported(t *testing.T) {
 func TestCcuBackendRestoreConfigToDeviceDispatchesXMLRPC(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	if err := b.RestoreConfigToDevice(context.Background(), "0001ABCD"); err != nil {
 		t.Fatalf("RestoreConfigToDevice: %v", err)
 	}
@@ -279,7 +279,7 @@ func TestCcuBackendRestoreConfigToDevicePropagatesFault(t *testing.T) {
 	t.Parallel()
 	fault := &hmerr.XMLRPCFault{Code: -1, Message: "device unreachable"}
 	x := &fakeCaller{err: fault}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	err := b.RestoreConfigToDevice(context.Background(), "0001ABCD")
 	var got *hmerr.XMLRPCFault
 	if !errors.As(err, &got) || got.Code != -1 {
@@ -289,7 +289,7 @@ func TestCcuBackendRestoreConfigToDevicePropagatesFault(t *testing.T) {
 
 func TestCcuBackendRestoreConfigToDeviceWithoutXMLRPCErrors(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(nil, nil, nil)
+	b := NewCcuBackend(nil, nil)
 	if err := b.RestoreConfigToDevice(context.Background(), "0001ABCD"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -297,7 +297,7 @@ func TestCcuBackendRestoreConfigToDeviceWithoutXMLRPCErrors(t *testing.T) {
 
 func TestCuxdBackendRestoreConfigToDeviceUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	if err := b.RestoreConfigToDevice(context.Background(), "CUX0001"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -305,7 +305,7 @@ func TestCuxdBackendRestoreConfigToDeviceUnsupported(t *testing.T) {
 
 func TestHomegearBackendRestoreConfigToDeviceUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	if err := b.RestoreConfigToDevice(context.Background(), "ABCD1234"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -317,7 +317,7 @@ func TestHomegearBackendRestoreConfigToDeviceUnsupported(t *testing.T) {
 func TestCcuBackendClearConfigCacheDispatchesXMLRPC(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	if err := b.ClearConfigCache(context.Background(), "0001ABCD"); err != nil {
 		t.Fatalf("ClearConfigCache: %v", err)
 	}
@@ -341,7 +341,7 @@ func TestCcuBackendClearConfigCachePropagatesFault(t *testing.T) {
 	t.Parallel()
 	fault := &hmerr.XMLRPCFault{Code: -1, Message: "unknown device"}
 	x := &fakeCaller{err: fault}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	err := b.ClearConfigCache(context.Background(), "0001ABCD")
 	var got *hmerr.XMLRPCFault
 	if !errors.As(err, &got) || got.Code != -1 {
@@ -351,7 +351,7 @@ func TestCcuBackendClearConfigCachePropagatesFault(t *testing.T) {
 
 func TestCcuBackendClearConfigCacheWithoutXMLRPCErrors(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(nil, nil, nil)
+	b := NewCcuBackend(nil, nil)
 	if err := b.ClearConfigCache(context.Background(), "0001ABCD"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -359,7 +359,7 @@ func TestCcuBackendClearConfigCacheWithoutXMLRPCErrors(t *testing.T) {
 
 func TestCuxdBackendClearConfigCacheUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	if err := b.ClearConfigCache(context.Background(), "CUX0001"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -367,7 +367,7 @@ func TestCuxdBackendClearConfigCacheUnsupported(t *testing.T) {
 
 func TestHomegearBackendClearConfigCacheUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	if err := b.ClearConfigCache(context.Background(), "ABCD1234"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -381,7 +381,7 @@ func TestCcuBackendListReplaceableDevicesDispatchesXMLRPC(t *testing.T) {
 	x := &fakeCaller{reply: []any{
 		map[string]any{"ADDRESS": "OLD001", "TYPE": "HM-Sec-SC"},
 	}}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	devs, err := b.ListReplaceableDevices(context.Background(), "NEW001")
 	if err != nil {
 		t.Fatalf("ListReplaceableDevices: %v", err)
@@ -409,7 +409,7 @@ func TestCcuBackendListReplaceableDevicesPropagatesFault(t *testing.T) {
 	t.Parallel()
 	fault := &hmerr.XMLRPCFault{Code: -1, Message: "unknown method"}
 	x := &fakeCaller{err: fault}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	_, err := b.ListReplaceableDevices(context.Background(), "NEW001")
 	var got *hmerr.XMLRPCFault
 	if !errors.As(err, &got) || got.Code != -1 {
@@ -419,7 +419,7 @@ func TestCcuBackendListReplaceableDevicesPropagatesFault(t *testing.T) {
 
 func TestCcuBackendListReplaceableDevicesWithoutXMLRPCErrors(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(nil, nil, nil)
+	b := NewCcuBackend(nil, nil)
 	if _, err := b.ListReplaceableDevices(context.Background(), "NEW001"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -430,7 +430,7 @@ func TestCcuBackendListReplaceableDevicesWithoutXMLRPCErrors(t *testing.T) {
 func TestCcuBackendReplaceDeviceDispatchesXMLRPC(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: nil}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	if err := b.ReplaceDevice(context.Background(), "OLD001", "NEW001"); err != nil {
 		t.Fatalf("ReplaceDevice: %v", err)
 	}
@@ -453,7 +453,7 @@ func TestCcuBackendReplaceDevicePropagatesFault(t *testing.T) {
 	t.Parallel()
 	fault := &hmerr.XMLRPCFault{Code: -2, Message: "incompatible device types"}
 	x := &fakeCaller{err: fault}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	err := b.ReplaceDevice(context.Background(), "OLD001", "NEW001")
 	var got *hmerr.XMLRPCFault
 	if !errors.As(err, &got) || got.Code != -2 {
@@ -463,7 +463,7 @@ func TestCcuBackendReplaceDevicePropagatesFault(t *testing.T) {
 
 func TestCcuBackendReplaceDeviceWithoutXMLRPCErrors(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(nil, nil, nil)
+	b := NewCcuBackend(nil, nil)
 	if err := b.ReplaceDevice(context.Background(), "OLD001", "NEW001"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -471,7 +471,7 @@ func TestCcuBackendReplaceDeviceWithoutXMLRPCErrors(t *testing.T) {
 
 func TestCuxdBackendListReplaceableDevicesUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	if _, err := b.ListReplaceableDevices(context.Background(), "NEW001"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -479,7 +479,7 @@ func TestCuxdBackendListReplaceableDevicesUnsupported(t *testing.T) {
 
 func TestCuxdBackendReplaceDeviceUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	if err := b.ReplaceDevice(context.Background(), "OLD001", "NEW001"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -487,7 +487,7 @@ func TestCuxdBackendReplaceDeviceUnsupported(t *testing.T) {
 
 func TestHomegearBackendListReplaceableDevicesUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	if _, err := b.ListReplaceableDevices(context.Background(), "NEW001"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -495,7 +495,7 @@ func TestHomegearBackendListReplaceableDevicesUnsupported(t *testing.T) {
 
 func TestHomegearBackendReplaceDeviceUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	if err := b.ReplaceDevice(context.Background(), "OLD001", "NEW001"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -511,7 +511,7 @@ func TestHomegearBackendReplaceDeviceUnsupported(t *testing.T) {
 func TestCcuBackendSearchDevicesDispatchesXMLRPCNoArgsIntResult(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: 3}
-	b := NewCcuBackendForInterface(hmenum.InterfaceBidCosWired, x, nil, nil)
+	b := NewCcuBackendForInterface(hmenum.InterfaceBidCosWired, x, nil)
 	count, err := b.SearchDevices(context.Background())
 	if err != nil {
 		t.Fatalf("SearchDevices: %v", err)
@@ -537,7 +537,7 @@ func TestCcuBackendSearchDevicesDispatchesXMLRPCNoArgsIntResult(t *testing.T) {
 func TestCcuBackendSearchDevicesCoercesFloat64Result(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: float64(5)}
-	b := NewCcuBackendForInterface(hmenum.InterfaceBidCosWired, x, nil, nil)
+	b := NewCcuBackendForInterface(hmenum.InterfaceBidCosWired, x, nil)
 	count, err := b.SearchDevices(context.Background())
 	if err != nil {
 		t.Fatalf("SearchDevices: %v", err)
@@ -553,7 +553,7 @@ func TestCcuBackendSearchDevicesCoercesFloat64Result(t *testing.T) {
 func TestCcuBackendSearchDevicesNonWiredInterfaceUnsupportedWithoutWireCall(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: 7}
-	b := NewCcuBackendForInterface(hmenum.InterfaceBidCosRF, x, nil, nil)
+	b := NewCcuBackendForInterface(hmenum.InterfaceBidCosRF, x, nil)
 	if _, err := b.SearchDevices(context.Background()); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -567,7 +567,7 @@ func TestCcuBackendSearchDevicesNonWiredInterfaceUnsupportedWithoutWireCall(t *t
 // ErrNotWired rather than attempting a nil call.
 func TestCcuBackendSearchDevicesWithoutXMLRPCReturnsErrNotWired(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackendForInterface(hmenum.InterfaceBidCosWired, nil, nil, nil)
+	b := NewCcuBackendForInterface(hmenum.InterfaceBidCosWired, nil, nil)
 	if _, err := b.SearchDevices(context.Background()); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("expected ErrNotWired, got %v", err)
 	}
@@ -575,7 +575,7 @@ func TestCcuBackendSearchDevicesWithoutXMLRPCReturnsErrNotWired(t *testing.T) {
 
 func TestCuxdBackendSearchDevicesUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	if _, err := b.SearchDevices(context.Background()); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -583,7 +583,7 @@ func TestCuxdBackendSearchDevicesUnsupported(t *testing.T) {
 
 func TestHomegearBackendSearchDevicesUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	if _, err := b.SearchDevices(context.Background()); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -592,7 +592,7 @@ func TestHomegearBackendSearchDevicesUnsupported(t *testing.T) {
 func TestCcuBackendSetTeamDispatchesXMLRPC(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	if err := b.SetTeam(context.Background(), "ABC:1", "TEAM:1"); err != nil {
 		t.Fatalf("SetTeam: %v", err)
 	}
@@ -607,7 +607,7 @@ func TestCcuBackendSetTeamDispatchesXMLRPC(t *testing.T) {
 func TestCcuBackendSetTeamEmptyResetsTeam(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	if err := b.SetTeam(context.Background(), "ABC:1", ""); err != nil {
 		t.Fatalf("SetTeam: %v", err)
 	}
@@ -620,7 +620,7 @@ func TestCcuBackendSetTeamEmptyResetsTeam(t *testing.T) {
 
 func TestCcuBackendSetTeamWithoutXMLRPCUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(nil, &fakeCaller{}, nil)
+	b := NewCcuBackend(nil, &fakeCaller{})
 	if err := b.SetTeam(context.Background(), "ABC:1", "TEAM:1"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported, got %v", err)
 	}
@@ -631,7 +631,7 @@ func TestCcuBackendListTeamsDecodesStructArray(t *testing.T) {
 	x := &fakeCaller{reply: []any{
 		map[string]any{"ADDRESS": "TEAM:1", "PARENT": "TEAM", "TEAM_TAG": "SMOKE_DETECTOR"},
 	}}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	teams, err := b.ListTeams(context.Background())
 	if err != nil {
 		t.Fatalf("ListTeams: %v", err)
@@ -643,7 +643,7 @@ func TestCcuBackendListTeamsDecodesStructArray(t *testing.T) {
 
 func TestCuxdBackendTeamUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	if err := b.SetTeam(context.Background(), "A:1", "T:1"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("SetTeam: expected ErrUnsupported, got %v", err)
 	}
@@ -654,7 +654,7 @@ func TestCuxdBackendTeamUnsupported(t *testing.T) {
 
 func TestHomegearBackendTeamUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewHomegearBackend(&fakeCaller{}, nil)
+	b := NewHomegearBackend(&fakeCaller{})
 	if err := b.SetTeam(context.Background(), "A:1", "T:1"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("SetTeam: expected ErrUnsupported, got %v", err)
 	}
@@ -667,7 +667,7 @@ func TestCcuBackendGetParamsetDescriptionMapsStructs(t *testing.T) {
 	x := &fakeCaller{reply: map[string]any{
 		"STATE": map[string]any{"TYPE": "BOOL", "OPERATIONS": 3},
 	}}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	out, err := b.GetParamsetDescription(context.Background(), "0001:1", hmenum.ParamsetKeyValues)
 	if err != nil {
 		t.Fatalf("desc: %v", err)
@@ -685,7 +685,7 @@ func TestCcuBackendGetParamsetDescriptionMapsStructs(t *testing.T) {
 // to the "determineParameter" XML-RPC method and returns the value.
 func TestCcuBackendDetermineParameter(t *testing.T) {
 	x := &fakeCaller{reply: float64(21.5)}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	got, err := b.DetermineParameter(context.Background(), "VCU1234567:1", "SET_POINT_TEMPERATURE")
 	if err != nil {
 		t.Fatalf("DetermineParameter: %v", err)
@@ -701,7 +701,7 @@ func TestCcuBackendDetermineParameter(t *testing.T) {
 // TestCcuBackendDetermineParameterNotWired verifies ErrNotWired is returned
 // when the XML caller is nil.
 func TestCcuBackendDetermineParameterNotWired(t *testing.T) {
-	b := NewCcuBackend(nil, nil, nil)
+	b := NewCcuBackend(nil, nil)
 	_, err := b.DetermineParameter(context.Background(), "VCU:1", "STATE")
 	if !errors.Is(err, ErrNotWired) {
 		t.Fatalf("expected ErrNotWired; got %v", err)
@@ -711,57 +711,10 @@ func TestCcuBackendDetermineParameterNotWired(t *testing.T) {
 // TestCuxdBackendDetermineParameterUnsupported verifies that CUxD returns
 // ErrUnsupported for DetermineParameter ( — CUxD has no such method).
 func TestCuxdBackendDetermineParameterUnsupported(t *testing.T) {
-	b := NewCuxdBackend(nil, nil)
+	b := NewCuxdBackend(nil)
 	_, err := b.DetermineParameter(context.Background(), "VCU:1", "STATE")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported; got %v", err)
-	}
-}
-
-// fakeInitBackend is a minimal Operations implementation that records
-// whether Initialize was called.
-type fakeInitBackend struct {
-	*CcuBackend
-	initCalled bool
-}
-
-func (f *fakeInitBackend) Initialize(_ context.Context) error {
-	f.initCalled = true
-	return nil
-}
-
-// TestMaybeInitialize_CallsInitializerWhenPresent verifies that
-// MaybeInitialize invokes Initialize on backends that implement Initializer.
-func TestMaybeInitialize_CallsInitializerWhenPresent(t *testing.T) {
-	b := &fakeInitBackend{CcuBackend: NewCcuBackend(&fakeCaller{}, nil, nil)}
-	if err := MaybeInitialize(context.Background(), b); err != nil {
-		t.Fatalf("MaybeInitialize: unexpected error: %v", err)
-	}
-	if !b.initCalled {
-		t.Fatal("Initialize was not called on a backend implementing Initializer")
-	}
-}
-
-// TestMaybeInitialize_NoopWhenNotImplemented verifies that MaybeInitialize
-// is a safe no-op for backends that do not implement Initializer.
-func TestMaybeInitialize_NoopWhenNotImplemented(t *testing.T) {
-	// Use a bare Operations value that does NOT implement Initializer.
-	// MaybeInitialize must return nil without panicking.
-	b := NewCuxdBackend(&fakeCaller{}, nil)
-	if err := MaybeInitialize(context.Background(), b); err != nil {
-		t.Fatalf("MaybeInitialize on non-Initializer backend: %v", err)
-	}
-}
-
-// TestFactoryWithKind_CcuImplementsInitializer verifies that the CcuBackend
-// returned by FactoryWithKind satisfies the Initializer interface.
-func TestFactoryWithKind_CcuImplementsInitializer(t *testing.T) {
-	b, err := FactoryWithKind(hmenum.InterfaceHmIPRF, KindCCU, FactoryInput{XMLRPC: &fakeCaller{}})
-	if err != nil {
-		t.Fatalf("FactoryWithKind: %v", err)
-	}
-	if _, ok := b.(Initializer); !ok {
-		t.Fatal("CcuBackend from FactoryWithKind does not implement Initializer")
 	}
 }
 

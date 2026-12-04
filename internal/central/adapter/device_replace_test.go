@@ -70,7 +70,7 @@ func newReplaceUnit(t *testing.T, name string) (unit *central.Unit, reg *central
 func registerReplaceClient(t *testing.T, unit *central.Unit, iface hmenum.Interface) {
 	t.Helper()
 	ifaceID := WireInterfaceID(unit.Name(), iface)
-	ic := newTestInterfaceClient(t, unit.Name(), string(iface), 5)
+	ic := newTestInterfaceClient(t, unit.Name(), string(iface))
 	if err := unit.Clients.Register(&coordinators.ClientEntry{
 		InterfaceID: ifaceID,
 		Interface:   iface,

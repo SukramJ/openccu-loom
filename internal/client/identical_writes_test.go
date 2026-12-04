@@ -57,6 +57,7 @@ func TestIdenticalConcurrentWritesEachReachTheWire(t *testing.T) {
 
 	tr := &gatedTransport{release: make(chan struct{}), entered: make(chan struct{}, 2)}
 	ic, err := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "ccu-dedup",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      CallerFunc(tr.call),

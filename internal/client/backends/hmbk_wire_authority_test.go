@@ -29,11 +29,11 @@ func TestHmBkGetLinksRequestsFirmwareDefaultFlagWord(t *testing.T) {
 		call func(Caller) error
 	}{
 		{"ccu", func(c Caller) error {
-			_, err := NewCcuBackend(c, nil, nil).GetLinks(context.Background(), "0001ABCD:1")
+			_, err := NewCcuBackend(c, nil).GetLinks(context.Background(), "0001ABCD:1")
 			return err
 		}},
 		{"homegear", func(c Caller) error {
-			_, err := NewHomegearBackend(c, nil).GetLinks(context.Background(), "0001ABCD:1")
+			_, err := NewHomegearBackend(c).GetLinks(context.Background(), "0001ABCD:1")
 			return err
 		}},
 	} {
@@ -67,7 +67,7 @@ func TestHmBkGetLinksRequestsFirmwareDefaultFlagWord(t *testing.T) {
 func TestHmBkCreateSystemVariableEnumJoinsValueListWithSemicolon(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: true}
-	b := NewCcuBackend(nil, x, nil)
+	b := NewCcuBackend(nil, x)
 
 	if _, err := b.CreateSystemVariableEnum(
 		context.Background(), "Mode", []string{"Off", "Auto", "Boost"},
@@ -123,7 +123,7 @@ func TestHmBkGetAllDeviceDataKeyGrammarIsUniform(t *testing.T) {
 			"HmIP-RF.00021BE9957782%3A4.LEVEL": 0.5,
 			"HmIP-RF.0001ABCD:1.STATE": true
 		}`}
-		b := NewCcuBackend(nil, nil, nil)
+		b := NewCcuBackend(nil, nil)
 		b.SetScriptRunner(r)
 
 		got, err := b.GetAllDeviceData(context.Background())
@@ -135,7 +135,7 @@ func TestHmBkGetAllDeviceDataKeyGrammarIsUniform(t *testing.T) {
 
 	t.Run("without a script runner", func(t *testing.T) {
 		t.Parallel()
-		b := NewCcuBackend(nil, &fakeCaller{}, nil)
+		b := NewCcuBackend(nil, &fakeCaller{})
 		if _, err := b.GetAllDeviceData(context.Background()); !errors.Is(err, ErrUnsupported) {
 			t.Fatalf("GetAllDeviceData without ScriptRunner: err = %v, want ErrUnsupported", err)
 		}

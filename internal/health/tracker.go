@@ -73,23 +73,20 @@ type Component struct {
 }
 
 // DefaultHistorySize caps the per-component sample ring buffer. 200
-// samples covers well over an hour of sparkline data at the 30 s
-// connection-check slot (defaultCheckConnectionSlot in
-// `internal/central/jobs.go`) and leaves headroom for windowed-score queries that look
-// back further. Older deployments that want the tighter 30-sample
+// samples hold the sparkline data and leave headroom for windowed-score
+// queries that look back further than the latest few. Older deployments that want the tighter 30-sample
 // ring can opt back via [WithHistorySize].
 const DefaultHistorySize = 200
 
 // DefaultEventFreshness is the cut-off used by [Tracker.CanReceiveEvents]
-// when the caller does not specify one. Five minutes — longer than
-// the 30 s connection-check slot so a single CCU hiccup does not
-// flip the verdict.
+// when the caller does not specify one. Five minutes, so a single CCU
+// hiccup does not flip the verdict.
 const DefaultEventFreshness = 5 * time.Minute
 
 // DefaultStaleAfter is the cut-off after which the latest sample is
 // considered stale and the component decays to [StatusUnknown]. Picks a value
-// comfortably larger than the connection-check cadence (default 30 s,
-// defaultCheckConnectionSlot in `internal/central/jobs.go`) so a single missed poll does not flip the
+// larger than the health heartbeat's cadence (60 s, defaultHealthHeartbeat in
+// `internal/central/jobs.go`) so a single late heartbeat does not flip the
 // status.
 const DefaultStaleAfter = 90 * time.Second
 

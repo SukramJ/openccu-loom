@@ -20,7 +20,7 @@ import (
 func TestCcuBackendGetMetadataDelegates(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: "kitchen"}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	val, err := b.GetMetadata(context.Background(), "ADDR0001", "NAME")
 	if err != nil {
 		t.Fatalf("CcuBackend.GetMetadata: %v", err)
@@ -36,7 +36,7 @@ func TestCcuBackendGetMetadataDelegates(t *testing.T) {
 func TestCcuBackendSetMetadataDelegates(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{}
-	b := NewCcuBackend(x, nil, nil)
+	b := NewCcuBackend(x, nil)
 	if err := b.SetMetadata(context.Background(), "ADDR0001", "NAME", "office"); err != nil {
 		t.Fatalf("CcuBackend.SetMetadata: %v", err)
 	}
@@ -51,7 +51,7 @@ func TestCcuBackendSetMetadataDelegates(t *testing.T) {
 
 func TestCuxdBackendGetMetadataUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	_, err := b.GetMetadata(context.Background(), "ADDR0001", "NAME")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Errorf("CuxdBackend.GetMetadata: want ErrUnsupported, got %v", err)
@@ -60,7 +60,7 @@ func TestCuxdBackendGetMetadataUnsupported(t *testing.T) {
 
 func TestCuxdBackendSetMetadataUnsupported(t *testing.T) {
 	t.Parallel()
-	b := NewCuxdBackend(&fakeCaller{}, nil)
+	b := NewCuxdBackend(&fakeCaller{})
 	err := b.SetMetadata(context.Background(), "ADDR0001", "NAME", "hello")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Errorf("CuxdBackend.SetMetadata: want ErrUnsupported, got %v", err)
@@ -74,7 +74,7 @@ func TestCuxdBackendSetMetadataUnsupported(t *testing.T) {
 func TestHomegearBackendGetMetadataDelegates(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{reply: "living room"}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	val, err := b.GetMetadata(context.Background(), "ADDR0001", "NAME")
 	if err != nil {
 		t.Fatalf("GetMetadata: %v", err)
@@ -90,7 +90,7 @@ func TestHomegearBackendGetMetadataDelegates(t *testing.T) {
 func TestHomegearBackendSetMetadataDelegates(t *testing.T) {
 	t.Parallel()
 	x := &fakeCaller{}
-	b := NewHomegearBackend(x, nil)
+	b := NewHomegearBackend(x)
 	if err := b.SetMetadata(context.Background(), "ADDR0001", "NAME", "bedroom"); err != nil {
 		t.Fatalf("SetMetadata: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestHomegearBackendSetMetadataDelegates(t *testing.T) {
 
 func TestCcuBackendAcknowledgeMessageRequiresScriptRunner(t *testing.T) {
 	t.Parallel()
-	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}, nil) // no ScriptRunner
+	b := NewCcuBackend(&fakeCaller{}, &fakeCaller{}) // no ScriptRunner
 	_, err := b.AcknowledgeMessage(context.Background(), "42")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Errorf("CcuBackend.AcknowledgeMessage without a ScriptRunner: want ErrUnsupported, got %v", err)
@@ -118,7 +118,7 @@ func TestCcuBackendAcknowledgeMessageRequiresScriptRunner(t *testing.T) {
 func TestCcuBackendAcknowledgeMessageRunsScript(t *testing.T) {
 	t.Parallel()
 	r := &fakeScriptRunner{rawJSON: `{"success":true}`}
-	b := NewCcuBackend(nil, nil, nil)
+	b := NewCcuBackend(nil, nil)
 	b.SetScriptRunner(r)
 	ok, err := b.AcknowledgeMessage(context.Background(), "42")
 	if err != nil {

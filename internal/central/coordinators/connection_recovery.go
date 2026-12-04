@@ -352,10 +352,10 @@ func (c *ConnectionRecoveryCoordinator) WithStateMachine(sm StateTransitioner) *
 // WithCircuitBreakerResetter injects an optional [CircuitBreakerResetter]
 // called on successful recovery. Nil disables CB resets. Returns the receiver.
 //
-// The daemon leaves it nil because the reset already happens one layer down:
-// the Reconnect stage of the wired pipeline is InterfaceClient.Reconnect,
-// which resets its own breakers on the success path. Wire this only for a
-// pipeline whose reconnect stage does not.
+// The daemon leaves it nil: every interface call runs through go-hmrpc's
+// ccu.Connection, which owns the breakers and resets a CCU interface's
+// breaker after each successful registration (ccu/iface.go, register).
+// The daemon holds no breaker of its own to reset.
 func (c *ConnectionRecoveryCoordinator) WithCircuitBreakerResetter(r CircuitBreakerResetter) *ConnectionRecoveryCoordinator {
 	c.mu.Lock()
 	c.cbResetter = r

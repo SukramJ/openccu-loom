@@ -147,7 +147,7 @@ func liteBackendOn(t *testing.T, f *litefake.Fake, iface hmenum.Interface, token
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewLiteBackend(iface, &liteXMLRPCCaller{client: c}, nil)
+	return NewLiteBackend(iface, &liteXMLRPCCaller{client: c})
 }
 
 // lastProxyCall returns the decoded XML-RPC request of the most recent

@@ -51,6 +51,7 @@ func newRegaRunner(t *testing.T, srvURL string) *rega.Runner {
 // RegaRunner and without a backend the method returns ErrUnsupported (Task #34).
 func TestInterfaceClientAcknowledgeMessageNoRunner(t *testing.T) {
 	c, _ := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "main",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      CallerFunc(func(context.Context, string, []any) (any, error) { return nil, nil }),
@@ -69,6 +70,7 @@ func TestInterfaceClientAcknowledgeMessageSuccess(t *testing.T) {
 	defer srv.Close()
 
 	c, _ := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "main",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      CallerFunc(func(context.Context, string, []any) (any, error) { return nil, nil }),
@@ -93,6 +95,7 @@ func TestInterfaceClientAcknowledgeMessageCCURejectsIsError(t *testing.T) {
 	defer srv.Close()
 
 	c, _ := New(Config{
+		Supervision: testSupervision{},
 		CentralName: "main",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Caller:      CallerFunc(func(context.Context, string, []any) (any, error) { return nil, nil }),

@@ -83,11 +83,10 @@ type Options struct {
 	// duration) can override it without a rebuild.
 	StartupDeadline time.Duration
 
-	// CheckConnectionInterval overrides the central's background
-	// check_connection job cadence. Zero uses the compiled-in default
-	// (30 s). A short value (e.g. 5 s) makes degraded-state detection
-	// faster in tests that exercise CCU disconnects; a negative value
-	// disables the job.
+	// CheckConnectionInterval shortens the central's keep-alive cadence
+	// (15 s by default); zero or a negative value keeps the default. A
+	// short value (e.g. 5 s) makes outage detection faster in tests that
+	// exercise CCU disconnects.
 	CheckConnectionInterval time.Duration
 
 	// StartCCUNotReady boots godevccu in its "still warming up" state
