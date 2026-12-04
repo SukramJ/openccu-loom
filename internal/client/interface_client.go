@@ -100,15 +100,9 @@ type Config struct {
 	Capabilities backends.Capabilities
 	Logger       *slog.Logger
 
-	// Version is the software version string returned by the backend during
-	// detection (e.g. from the XML-RPC getVersion call). The coordinator
-	// populates this after [backends.DetectBackend] completes. Empty string
-	// means "not yet determined".
-	Version string
-
-	// BackendKind is the detected backend flavour. Coordinators set this
-	// after [backends.DetectBackend] completes. Defaults to
-	// [backends.KindCCU] when left zero. Used by [InterfaceClient.Model].
+	// BackendKind is the backend flavour the south-bound wiring took from
+	// the system's south profile. Defaults to [backends.KindCCU] when left
+	// zero. Used by [InterfaceClient.Model].
 	// Mirrors the implicit backend.model delegation.
 	// InterfaceClient.model property (client/interface_client.py:194).
 	BackendKind backends.Kind
@@ -711,29 +705,6 @@ func RPCServerTypeForInterface(iface hmenum.Interface) hmenum.RPCServerType {
 // ---------------------------------------------------------------------------
 // Version / Model properties on InterfaceClient
 // ---------------------------------------------------------------------------
-
-// GetVersion returns the software version string associated with this client.
-// For XML-RPC interfaces this is the value returned by the getVersion call
-// during backend detection. Empty string means the version has not been
-// determined yet.
-func (c *InterfaceClient) GetVersion() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.cfg.Version
-}
-
-// SetVersion updates the software version string. Coordinators call this
-// after backend detection completes so that central-level aggregations
-// (e.g. Unit collecting firmware versions across all clients) see
-// the correct value.
-//
-// Mirrors the assignment to InterfaceClient._version that happens in
-// Py:113-125).
-func (c *InterfaceClient) SetVersion(v string) {
-	c.mu.Lock()
-	c.cfg.Version = v
-	c.mu.Unlock()
-}
 
 // Model returns the backend model string for this client. This mirrors
 // the Python reference implementation's InterfaceClient.model

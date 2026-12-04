@@ -3398,7 +3398,10 @@ guaranteed no-op on every boot.
 This matches the standing scope decision (`SPECIFICATION.md` §2.2: *No Homegear
 depth-parity*; the backend abstraction exists but full parity is a post-0.1.0
 milestone). Homegear support is not partially live — the whole detection path
-is unwired, so the hub half was vestigial, not load-bearing.
+is unwired, so the hub half was vestigial, not load-bearing. `DetectBackend`
+itself was deleted later, with the rest of the pre-`ccu.Connection`
+supervision (ADR 0094 step 2); Homegear detection, when it comes, belongs to
+the south profile that selects the system.
 
 When Homegear detection is eventually wired, the XML-RPC sysvar path has to come
 back with it: Homegear speaks no JSON-RPC, so the CCU hub path
