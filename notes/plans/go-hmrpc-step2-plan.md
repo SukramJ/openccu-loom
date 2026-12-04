@@ -240,6 +240,18 @@ Each addition comes with its bite proof:
       `TestWireInterfaceReportsStaleHmIPParamsetDescriptors` became
       `TestIngestReportsStaleHmIPParamsetDescriptors` on the generation's
       ingest.
+    - Also deleted in S5 (owner decision 2026-12-04): the
+      `central.check_connection` job; `check_connection_interval` stays and
+      shortens a CCU's keep-alive.
+    - Live on 172.18.4.39: lite bring-up, box reboot → reconnect after
+      ~35 s, stream events, no false prune. The reboot showed firmware
+      messages dropped while the interface recovered (fixed: the refresher
+      waits for `connected`). OpenCCU: bring-up green (HmIP-RF, BidCos-RF, CUxD). Prune against rfd /
+      HmIPServer is not live-verified (guards only); a CUxD run showed it for
+      CUxD alone, which is no evidence for the CCU's interface processes.
+    - Open (CUxD only): a CUxD device created at runtime is not announced (neither at
+      creation nor after a reconnect); `setValue` on an unreachable HmIP
+      device retries the transient fault -1 three times.
 - **S6 — cleanup.**
   - Deleted: `coordinators/connection_recovery.go`, `recovery_stages.go`,
     `client/state_machine.go`, `backends/detection.go`, the
