@@ -29,9 +29,8 @@ func TestRegisterStandardJobsRegistersHeartbeat(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RegisterStandardJobs: %v", err)
 	}
-	// Default registration includes health_heartbeat + check_connection
-	// (the latter is always registered when unit.Clients is non-nil,
-	// which New always provides).
+	// Default registration includes health_heartbeat and no connection
+	// check: the go-hmrpc connection supervises every interface.
 	found := false
 	for _, n := range names {
 		if n == "central.health_heartbeat" {
@@ -41,14 +40,8 @@ func TestRegisterStandardJobsRegistersHeartbeat(t *testing.T) {
 	if !found {
 		t.Fatalf("default registration = %v, want central.health_heartbeat in list", names)
 	}
-	foundCC := false
-	for _, n := range names {
-		if n == "central.check_connection" {
-			foundCC = true
-		}
-	}
-	if !foundCC {
-		t.Fatalf("default registration = %v, want central.check_connection in list", names)
+	if slices.Contains(names, "central.check_connection") {
+		t.Fatalf("default registration = %v, want no central.check_connection job", names)
 	}
 }
 
@@ -66,11 +59,10 @@ func TestRegisterStandardJobsHonoursNonNilSlots(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RegisterStandardJobs: %v", err)
 	}
-	// The mandatory jobs (heartbeat + check_connection) are always present.
+	// The mandatory heartbeat job is always present.
 	// Optional jobs appear when their callback is non-nil.
 	wantPresent := []string{
 		"central.health_heartbeat",
-		"central.check_connection",
 		"hub.connectivity_refresh",
 		"hub.metrics_refresh",
 		"central.firmware_check",
@@ -143,7 +135,7 @@ func TestRegisterStandardJobsRejectsNilUnit(t *testing.T) {
 	}
 }
 
-// --- C-SCHED-1: central.check_connection ---
+// --- shared helpers ---
 
 // makeConnectedClient builds a minimal InterfaceClient + state-machine pair
 // in CONNECTED state and registers it with the central's ClientCoordinator.
@@ -191,26 +183,6 @@ func findJobRun(c *Unit, name string) func(context.Context) error {
 		}
 	}
 	return nil
-}
-
-// TestCheckConnectionDisabledByNegativeInterval verifies that a negative
-// CheckConnectionInterval prevents the central.check_connection job from
-// being registered.
-func TestCheckConnectionDisabledByNegativeInterval(t *testing.T) {
-	c, err := New(Config{Name: "test-cc3"})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := RegisterStandardJobs(c, StandardJobs{
-		CheckConnectionInterval: -1,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	if run := findJobRun(c, "central.check_connection"); run != nil {
-		t.Error("central.check_connection should not be registered when interval is negative")
-	}
 }
 
 // ---------------------------------------------------------------------------

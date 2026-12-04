@@ -57,7 +57,6 @@ func TestRegisterStandardJobsForRegistersUnconditionalJobs(t *testing.T) {
 
 	wantPresent := []string{
 		"central.health_heartbeat",
-		"central.check_connection",
 		"hub.connectivity_refresh",
 		"hub.bidcos_interfaces_refresh",
 		"hub.last_event_age_refresh",
@@ -83,89 +82,10 @@ func TestRegisterStandardJobsForRegistersUnconditionalJobs(t *testing.T) {
 	// deliberately unwired — no inner Metrics hook exists, so registering
 	// it would schedule a permanent no-op. Asserting absence locks in the
 	// exact behavior instead of just a loose subset check.
-	for _, name := range []string{"central.firmware_check", "central.firmware_delivery_check", "central.firmware_updating_check", "hub.metrics_refresh"} {
+	for _, name := range []string{"central.firmware_check", "central.firmware_delivery_check", "central.firmware_updating_check", "hub.metrics_refresh", "central.check_connection"} {
 		if slices.Contains(got, name) {
 			t.Errorf("registered jobs = %v, want %q absent (not wired by registerStandardJobsFor)", got, name)
 		}
-	}
-}
-
-// TestRegisterStandardJobsForAppliesCheckConnectionOverride verifies that a
-// per-central cfg.Centrals[].CheckConnectionInterval override for the unit's
-// own name is applied to the registered central.check_connection job, and
-// that a unit whose name has no matching cfg.Centrals entry keeps the
-// compiled-in default.
-func TestRegisterStandardJobsForAppliesCheckConnectionOverride(t *testing.T) {
-	logger := slog.New(slog.DiscardHandler)
-
-	const overrideName = "jobs-unit-override"
-	const plainName = "jobs-unit-plain"
-	const overrideInterval = 7 * time.Second
-
-	cfg := &config.Config{
-		Centrals: []config.CentralConfig{
-			{Name: overrideName, CheckConnectionInterval: overrideInterval},
-		},
-	}
-
-	uOverride, err := central.New(central.Config{Name: overrideName})
-	if err != nil {
-		t.Fatalf("central.New(override): %v", err)
-	}
-	registerStandardJobsFor(uOverride, cfg, logger)
-	if got := jobIntervalOf(uOverride, "central.check_connection"); got != overrideInterval {
-		t.Errorf("central.check_connection interval = %v, want override %v", got, overrideInterval)
-	}
-
-	uPlain, err := central.New(central.Config{Name: plainName})
-	if err != nil {
-		t.Fatalf("central.New(plain): %v", err)
-	}
-	// plainName has no matching cfg.Centrals entry, so the job must fall
-	// back to the compiled-in default rather than picking up overrideName's
-	// override.
-	registerStandardJobsFor(uPlain, cfg, logger)
-
-	uPlainNoCfg, err := central.New(central.Config{Name: plainName + "-nocfg"})
-	if err != nil {
-		t.Fatalf("central.New(plain-nocfg): %v", err)
-	}
-	registerStandardJobsFor(uPlainNoCfg, &config.Config{}, logger)
-	defaultInterval := jobIntervalOf(uPlainNoCfg, "central.check_connection")
-	if got := jobIntervalOf(uPlain, "central.check_connection"); got != defaultInterval {
-		t.Errorf("check_connection interval for unit without matching cfg.Centrals entry = %v, want compiled-in default %v", got, defaultInterval)
-	}
-	if defaultInterval == overrideInterval {
-		t.Fatalf("test setup invalid: compiled-in default %v collides with override %v", defaultInterval, overrideInterval)
-	}
-}
-
-// TestRegisterStandardJobsForHonoursANegativeCheckConnectionInterval pins
-// the documented way to switch the poll off. The job builder skips
-// central.check_connection on a negative interval, but the override loop
-// here copied the value only when it was positive, so the setting reached
-// nothing: the poll kept running at its default cadence and the operator
-// had no way to tell that the value had been dropped.
-func TestRegisterStandardJobsForHonoursANegativeCheckConnectionInterval(t *testing.T) {
-	logger := slog.New(slog.DiscardHandler)
-
-	const name = "jobs-unit-disabled"
-	cfg := &config.Config{
-		Centrals: []config.CentralConfig{
-			{Name: name, CheckConnectionInterval: -1 * time.Second},
-		},
-	}
-
-	u, err := central.New(central.Config{Name: name})
-	if err != nil {
-		t.Fatalf("central.New: %v", err)
-	}
-	registerStandardJobsFor(u, cfg, logger)
-
-	// jobIntervalOf answers -1 for a job that is not registered at all,
-	// which is exactly the outcome a negative interval must produce.
-	if got := jobIntervalOf(u, "central.check_connection"); got != -1 {
-		t.Errorf("central.check_connection is registered at %v; a negative interval must leave it unregistered", got)
 	}
 }
 
@@ -219,7 +139,7 @@ func TestRegisterStandardJobsMatchesPerUnitExtraction(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	cfg := &config.Config{
 		Centrals: []config.CentralConfig{
-			{Name: "jobs-agg-a", CheckConnectionInterval: 11 * time.Second},
+			{Name: "jobs-agg-a", Behavior: config.CentralBehavior{SysvarScanInterval: 11 * time.Second}},
 		},
 	}
 

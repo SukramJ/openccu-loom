@@ -109,11 +109,6 @@ type StandardJobs struct {
 	RefreshClientData         func(ctx context.Context) error
 	RefreshClientDataInterval time.Duration
 
-	// CheckConnectionInterval controls how often the central.check_connection
-	// job fires. A negative value disables the job entirely; zero falls back to
-	// [defaultCheckConnectionSlot].
-	CheckConnectionInterval time.Duration
-
 	// Reconcile is the hybrid reconciliation pass that compares cached
 	// connectivity / system-health against the CCU's authoritative
 	// state and emits drift events on divergence. Nil disables.
@@ -141,10 +136,6 @@ type StandardJobs struct {
 //	Go constant Go default Python field Python default Note
 //	─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 //	defaultHealthHeartbeat 60 s (no direct Python peer) — Go-only; health tracker heartbeat
-//	defaultCheckConnectionSlot 30 s  connection_checker_interval 15 s BY DESIGN: Go has BIN-RPC push — the
-//	 30 s tick is a stale-callback safety
-//	 net (Python doubles up on polling
-//	 because it has no push channel).
 //	defaultRefreshClientDataSlot 5 min periodic_refresh_interval 15 s BY DESIGN: push architecture means a
 //	 full sweep is a recovery mechanism,
 //	 not the primary data source; 5 min
@@ -169,9 +160,8 @@ type StandardJobs struct {
 //	defaultReconcileSlot 5 min (no Python peer) — Go-only; hybrid reconciliation pass.
 //
 // Override any default by setting the corresponding *Interval field on
-// [StandardJobs] before calling [RegisterStandardJobs]. A zero value
-// falls back to the constant; a negative value disables the job
-// entirely (check_connection only).
+// [StandardJobs] before calling [RegisterStandardJobs]. A zero or
+// negative value falls back to the constant.
 const (
 	defaultHealthHeartbeat       = 60 * time.Second
 	defaultHubConnectivity       = 2 * time.Minute
@@ -190,13 +180,6 @@ const (
 	defaultInstallModeSlot       = 30 * time.Second
 	defaultReconcileSlot         = 5 * time.Minute
 	defaultRefreshClientDataSlot = 5 * time.Minute
-
-	// defaultCheckConnectionSlot is the check_connection job cadence. The
-	// per-interface connection probe (connectionCheckerInterval in
-	// internal/central/adapter) already pings every 15 s and carries the
-	// liveness verdict, so the job runs at half that rate.
-	// See divergence table above.
-	defaultCheckConnectionSlot = 30 * time.Second
 )
 
 // defaultRefreshClientData returns a default RefreshClientData implementation
@@ -256,7 +239,7 @@ func isOperational(unit *Unit) bool {
 }
 
 // hasConnectionIssue returns true when at least one registered client is not
-// CONNECTED. Background non-connection-check jobs should skip their work when
+// CONNECTED. Background jobs should skip their work when
 // this is true to avoid producing spurious errors against a CCU that is
 // currently unreachable.
 func hasConnectionIssue(unit *Unit) bool {
@@ -273,8 +256,8 @@ func hasConnectionIssue(unit *Unit) bool {
 
 // gatedRun wraps fn so it only executes when the central is operational
 // (see [isOperational]) AND has no connection issues. Pass
-// skipOnConnectionIssue=false for connection-management jobs that must
-// fire regardless of client health (e.g. check_connection itself).
+// skipOnConnectionIssue=false for a job that must fire regardless of
+// client health.
 func gatedRun(unit *Unit, skipOnConnectionIssue bool, fn func(context.Context) error) func(context.Context) error {
 	return func(ctx context.Context) error {
 		if !isOperational(unit) {
@@ -482,33 +465,13 @@ func RegisterStandardJobs(unit *Unit, cfg StandardJobs) ([]string, error) { //no
 	}
 	registered = append(registered, "central.health_heartbeat")
 
-	// check_connection: kept as a registered slot with its configured
-	// cadence, and probes nothing. Every interface runs on a go-hmrpc
-	// connection that pings it, judges its PONG and callback freshness,
-	// and publishes the loss and the recovery itself (ADR 0094); a second
-	// probe from here would only add a ping and a verdict nobody needs.
-	// A negative interval leaves the slot unregistered.
-	ccInterval := cfg.CheckConnectionInterval
-	if ccInterval == 0 {
-		ccInterval = defaultCheckConnectionSlot
-	}
-	if ccInterval > 0 && unit.Clients != nil {
-		if err := unit.Scheduler.Add(scheduler.Job{
-			Name:       "central.check_connection",
-			Interval:   ccInterval,
-			RunOnStart: false,
-			Run:        func(context.Context) error { return nil },
-		}); err != nil {
-			return registered, fmt.Errorf("central: register check_connection job: %w", err)
-		}
-		registered = append(registered, "central.check_connection")
-	}
+	// No job here checks the connection: every interface runs on a
+	// go-hmrpc connection that pings it, judges its PONG and callback
+	// freshness, and publishes the loss and the recovery itself (ADR 0094).
 
 	// All jobs below are gated: they only run while the central is
 	// operational (see [isOperational]) and when there is no connection
-	// issue. The connection-check job above is exempt from the
-	// connection-issue gate because it is responsible for detecting
-	// issues in the first place.
+	// issue.
 
 	if cfg.HubConnectivityRefresh != nil {
 		interval := cfg.HubConnectivityInterval

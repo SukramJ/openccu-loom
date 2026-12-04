@@ -667,19 +667,18 @@ func TestEveryDurationLeafIsReachedByTheNegativeCheck(t *testing.T) {
 	}
 }
 
-// TestNegativeCheckExemptsTheDocumentedDisableSentinel pins the one
-// duration whose negative value is an instruction: a per-central
-// check_connection_interval below zero switches the poll off, and
-// rejecting it would remove the only way to express that (zero already
-// means "use the default").
-func TestNegativeCheckExemptsTheDocumentedDisableSentinel(t *testing.T) {
+// TestNegativeCheckExemptsCheckConnectionInterval pins the one duration
+// whose negative value stays valid: a per-central check_connection_interval
+// below zero leaves the keep-alive at its default, and configurations that
+// used it to switch the former connection-check job off must still load.
+func TestNegativeCheckExemptsCheckConnectionInterval(t *testing.T) {
 	t.Parallel()
 	cfg := Default()
 	cfg.Centrals = []CentralConfig{validCentral()}
 	cfg.Centrals[0].CheckConnectionInterval = -time.Second
 
 	if err := cfg.Validate(); err != nil {
-		t.Fatalf("a negative check_connection_interval disables the poll and must validate: %v", err)
+		t.Fatalf("a negative check_connection_interval must still validate: %v", err)
 	}
 }
 

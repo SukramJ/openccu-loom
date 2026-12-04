@@ -23,10 +23,7 @@ import (
 // BEFORE StartAll fires the scheduler. Without this, the
 // `central.health_heartbeat` job never runs and the per-central
 // "central" component decays to UNKNOWN ~90 s after boot via the
-// tracker's StaleAfter rule. `central.check_connection` is the
-// other unconditional job — it advances each interface's
-// circuit-breaker OPEN → HALF_OPEN → CLOSED on its own probe
-// cadence, no caller need invoke it.
+// tracker's StaleAfter rule.
 func registerStandardJobs(reg *central.Registry, cfg *config.Config, logger *slog.Logger) {
 	for _, u := range reg.List() {
 		registerStandardJobsFor(u, cfg, logger)
@@ -49,12 +46,6 @@ func registerStandardJobsFor(u *central.Unit, cfg *config.Config, logger *slog.L
 		cc := &cfg.Centrals[i]
 		if cc.Name != u.Name() {
 			continue
-		}
-		// Not "> 0": a negative interval is the documented way to switch
-		// the check_connection poll off (the job builder skips it), and
-		// dropping it here left that setting silently without effect.
-		if cc.CheckConnectionInterval != 0 {
-			jobs.CheckConnectionInterval = cc.CheckConnectionInterval
 		}
 		if cc.Behavior.SysvarScanInterval > 0 {
 			jobs.SysvarRefreshInterval = cc.Behavior.SysvarScanInterval

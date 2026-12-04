@@ -32,11 +32,7 @@ import (
 //
 // The staleness cost: this is the interval over which a hung ReGa keeps
 // every sysvar, program and system score of that CCU showing its last value
-// as current. It is deliberately the same thirty seconds as
-// `defaultCheckConnectionSlot`, the cadence at which the daemon already
-// re-examines a central's connection, so the two liveness signals that feed
-// the same gate observe at the same rate rather than one of them setting
-// the fleet's real detection latency on its own.
+// as current.
 const regaLivenessInterval = 30 * time.Second
 
 // regaLivenessProbeTimeout bounds one probe.

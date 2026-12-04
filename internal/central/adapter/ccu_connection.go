@@ -329,12 +329,10 @@ func connectionURL(cc config.CentralConfig, iface hmenum.Interface) string {
 // daemon's call policy and the keep-alive cadence below.
 //
 // The keep-alive pings every [connectionCheckerInterval], the cadence of the
-// per-interface probe it replaces. That probe ran whatever
-// check_connection_interval said — the setting governed only the separate
-// check_connection job, which pinged on top of it. One keep-alive now does
-// both: a positive interval shorter than the probe's tightens it, and a
-// negative one, which turned the job off, leaves the keep-alive running, so
-// a dropped registration is still noticed by its missing PONGs.
+// per-interface probe it replaces. check_connection_interval only tightens
+// it: a positive interval shorter than that cadence replaces it, and zero or
+// a negative one leaves the keep-alive running at it, so a dropped
+// registration is still noticed by its missing PONGs.
 func ccuPolicy(cc config.CentralConfig, rel config.ReliabilityConfig) ccu.Policy {
 	p := ccu.DefaultPolicy()
 	p.Calls = reliabilityPolicy(rel)

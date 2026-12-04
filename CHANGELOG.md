@@ -219,6 +219,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - The cache snapshot of the diagnostics no longer carries
     `ping_pong_tracker`: the keep-alive and its PONG bookkeeping are the
     connection's.
+  - The `central.check_connection` job is gone from the scheduler (the
+    jobs list and its metrics); it probed nothing any more.
+    `check_connection_interval` keeps shortening a CCU's keep-alive; an
+    openccu-lite central ignores it.
 - **After a reconnect, devices the system no longer lists are removed** —
   on a CCU as on an openccu-lite box. A device deleted while the daemon's
   registration was lost (or while a box's stream had a gap) sends no
