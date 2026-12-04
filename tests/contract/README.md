@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 8 of 576.
+Guards without a doc comment: 8 of 577.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -529,6 +529,7 @@ Guards without a doc comment: 8 of 576.
 | TestOnboardingRoutesAreMounted | wiring_pins/lite_onboarding_test.go | TestOnboardingRoutesAreMounted pins that the daemon hands the onboarding domain to the REST router and to the first-run setup service: without either line the probe and pairing routes, or the wizard's pairing id, silently disappear. |
 | TestPairingTokenNeverLeavesTheDaemon | wiring_pins/lite_onboarding_test.go | TestPairingTokenNeverLeavesTheDaemon pins the pairing flow end to end over the REST handlers: a pairing is started and approved on the box, a central is created naming the pairing, and it stores a token the box accepts — while no answer the client received in the whole flow carries a token. |
 | TestLiteHydrationReadsDescriptionsInOneRequestPerParamset | wiring_pins/lite_paramset_batch_test.go | TestLiteHydrationReadsDescriptionsInOneRequestPerParamset pins the box's paramset description route through the lite bring-up: a central reads its descriptions in a handful of requests instead of one XML-RPC call per channel, and what it holds afterwards is what a central holds that read them one by one from a box without the route. |
+| TestLiteFirmwareMessageWhileTheInterfaceRecoversIsRefreshedOnceItIsUp | wiring_pins/lite_stream_test.go | TestLiteFirmwareMessageWhileTheInterfaceRecoversIsRefreshedOnceItIsUp pins the firmware message a rebooting box sends before its interface is back: the refresh it asks for cannot run while the interface client is not connected, and must run again once the client is connected, because the read-back after a recovery announces only devices the central does not know yet. |
 | TestLiteHotplugFetchesDescriptionsForUnknownAddresses | wiring_pins/lite_stream_test.go | TestLiteHotplugFetchesDescriptionsForUnknownAddresses pins hot-plug on a lite central: the stream announces only the new device's address, and the central reads the descriptions through the proxy and materialises the device. |
 | TestLiteInterfaceDownForcesUnavailable | wiring_pins/lite_stream_test.go | TestLiteInterfaceDownForcesUnavailable pins that an interface the box reports down makes its devices unavailable — the same connection loss a CCU outage publishes — and that they come back once it is up again. |
 | TestLiteQuietInterfaceStaysConnected | wiring_pins/lite_stream_test.go | TestLiteQuietInterfaceStaysConnected pins that a quiet interface stays connected on the stream's heartbeat alone: a lite interface with no device events must neither be reported lost nor read as dead, or recovery would loop on a box that is fine. |

@@ -284,6 +284,59 @@ func TestLiteStreamFirmwareMessageRefreshesDescriptions(t *testing.T) {
 	}
 }
 
+// TestLiteFirmwareMessageWhileTheInterfaceRecoversIsRefreshedOnceItIsUp
+// pins the firmware message a rebooting box sends before its interface is
+// back: the refresh it asks for cannot run while the interface client is
+// not connected, and must run again once the client is connected, because
+// the read-back after a recovery announces only devices the central does
+// not know yet.
+//
+// The recovery itself reads the device list, so the refresh is told apart
+// by the control run: one outage without a firmware message sets how many
+// reads a recovery costs, and the outage with one must cost more.
+func TestLiteFirmwareMessageWhileTheInterfaceRecoversIsRefreshedOnceItIsUp(t *testing.T) {
+	fake := startFake(t, litefake.Options{})
+	unit := startLiteCentral(t, fake, litefake.DefaultToken)
+	waitLiteReady(t, unit)
+	entry, ok := unit.Clients.Get(adapter.WireInterfaceID(unit.Name(), hmenum.InterfaceBidCosRF))
+	if !ok || entry.Client == nil {
+		t.Fatal("no BidCos-RF interface client")
+	}
+	client := entry.Client
+
+	// outage takes the interface down, optionally has the box send a
+	// firmware message meanwhile, brings it back and returns how many
+	// device-list reads the recovery caused once they stopped.
+	outage := func(firmware bool) int {
+		t.Helper()
+		before := settledListDevicesCalls(t, fake)
+		if err := fake.SetInterfaceDown("BidCos-RF", true); err != nil {
+			t.Fatalf("SetInterfaceDown: %v", err)
+		}
+		waitFor(t, 15*time.Second, "the BidCos-RF client to leave connected", func() bool {
+			return !client.StateMachine().IsConnected()
+		})
+		if firmware {
+			fake.PublishFirmware("BidCos-RF", "VCU0000321", "DELIVER_FIRMWARE_IMAGE")
+			time.Sleep(500 * time.Millisecond) // the refresh has failed by now
+		}
+		if err := fake.SetInterfaceDown("BidCos-RF", false); err != nil {
+			t.Fatalf("SetInterfaceDown: %v", err)
+		}
+		waitFor(t, 60*time.Second, "the BidCos-RF client to be connected again", func() bool {
+			return client.StateMachine().IsConnected()
+		})
+		return settledListDevicesCalls(t, fake) - before
+	}
+
+	control := outage(false)
+	withFirmware := outage(true)
+	if withFirmware <= control {
+		t.Errorf("an outage with a firmware message read the device list %d times, one without %d: the refresh did not run once the interface was up",
+			withFirmware, control)
+	}
+}
+
 // TestLiteReconnectPrunesADeviceRemovedWhileTheStreamWasDown pins the
 // read-back after a stream gap: a device the box dropped while no stream
 // was attached sends no deleteDevices the central could have seen, so the

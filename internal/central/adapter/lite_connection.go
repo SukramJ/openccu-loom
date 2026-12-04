@@ -6,6 +6,7 @@ package adapter
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"strings"
 	"sync"
@@ -128,15 +129,27 @@ func (r *liteFirmwareRefresher) refresh(wire hmtypes.WireInterfaceID) {
 	SafeGo("lite_firmware."+r.unit.Name(), func() {
 		defer r.wg.Done()
 		fetcher := &writerDescFetcher{writer: r.writer, central: r.unit.Name()}
+		waits := 0
 		for {
 			ctx, cancel := context.WithTimeout(r.ctx, deviceRefreshTimeout)
 			err := r.unit.Devices.RefreshDeviceDescriptionsAndCreateMissingDevices(ctx, fetcher, wire)
 			cancel()
-			if err != nil {
+			switch {
+			case err == nil:
+				applyFirmwareFromDescriptions(r.unit)
+			case errors.Is(err, ccu.ErrNotConnected) && waits < maxFirmwareRefreshWaits && r.awaitConnected(wire):
+				waits++
+				// A box that boots sends its firmware states while the
+				// interface is still recovering; the read-back that
+				// follows announces only devices it does not know, so
+				// the refresh is the one path that brings the firmware
+				// fields across. Run it again once the interface is up.
+				r.mu.Lock()
+				r.pending[wire] = true
+				r.mu.Unlock()
+			default:
 				r.logger.Warn("lite.firmware.refresh_failed", slog.String("central", r.unit.Name()),
 					slog.String("interface", string(wire)), slog.String("err", err.Error()))
-			} else {
-				applyFirmwareFromDescriptions(r.unit)
 			}
 			r.mu.Lock()
 			again := r.pending[wire] && r.ctx.Err() == nil
@@ -149,6 +162,22 @@ func (r *liteFirmwareRefresher) refresh(wire hmtypes.WireInterfaceID) {
 			r.mu.Unlock()
 		}
 	})
+}
+
+// maxFirmwareRefreshWaits bounds how often one refresh waits for its
+// interface and tries again: the client's state can read connected a moment
+// before the connection serves calls, and a refresh must not spin on that.
+const maxFirmwareRefreshWaits = 3
+
+// awaitConnected blocks until wire's interface client is connected again.
+// It reports false when there is no client to wait for or the generation
+// ended first.
+func (r *liteFirmwareRefresher) awaitConnected(wire hmtypes.WireInterfaceID) bool {
+	entry, ok := r.unit.Clients.Get(string(wire))
+	if !ok || entry.Client == nil {
+		return false
+	}
+	return entry.Client.WaitForState(r.ctx, hmenum.ClientStateConnected) == nil
 }
 
 // wait blocks until every running refresh has returned; the generation's
