@@ -1,6 +1,6 @@
 # Loom: inventory of CCU connection code
 
-- **Status**: working inventory for [ADR 0094](../../docs/adr/0094-ccu-connection-owned-by-go-hmrpc.md), taken 2026-12-03 from `origin/main` (`89596443` and later).
+- **Status**: working inventory for [ADR 0094](../../docs/adr/0094-ccu-connection-owned-by-go-hmrpc.md), taken 2026-12-03 from `origin/main` (`89596443` and later). **Historical since 2026-12-04:** ADR 0094 step 2 is complete; every unit classed H or S below has moved to go-hmrpc or been deleted (the per-slice outcome is in [the step 2 plan](./go-hmrpc-step2-plan.md)). The `path:line` references describe the tree as it was then.
 - **How it was made**: a read-only sweep of the tree; every claim cites `path:line`. The load-bearing claims were rechecked by hand: no `go-hmrpc` in `go.mod`; the transport copies under `internal/client/transport/`; `callbackFreshness` (`internal/client/interface_client.go:876`), `missedPongThreshold` (`:886`) and `DefaultMaxRecoveryAttempts` (`internal/central/coordinators/connection_recovery.go:46`); `DetectBackend` has no caller outside tests. Anything marked "inferred" was not traced.
 
 Classes: **H** moves to go-hmrpc, **L** stays in Loom, **S** must be split. Line counts come from `wc -l`, not counting test files. Paths are relative to `/Users/markus/Documents/GitHub/openccu-loom` unless marked `hmrpc:`, which means `/Users/markus/Documents/GitHub/go-hmrpc`.

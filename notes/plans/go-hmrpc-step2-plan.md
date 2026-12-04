@@ -1,6 +1,6 @@
 # ADR 0094 step 2: Loom's connection onto `ccu.Connection`
 
-- **Status**: plan, decisions taken by the owner on 2026-12-03.
+- **Status**: done — S0–S6 merged; decisions taken by the owner on 2026-12-03.
 - **Base**: Loom `f83411ce` (step 1 merged, go-hmrpc v0.2.2 pinned), go-hmrpc `b0df255`.
 - **Inputs**: [ADR 0094](../../docs/adr/0094-ccu-connection-owned-by-go-hmrpc.md),
   the [connection inventory](./go-hmrpc-connection-inventory.md) (taken before
@@ -264,6 +264,30 @@ Each addition comes with its bite proof:
     `pkg/hmreliability` defaults, and the duplicates left in `observer/`.
   - Docs: ADR 0094 status, the inventory, `docs/caching.md` where it
     mentions the recovery.
+  - **S6 outcome (2026-12-04, branch `claude/s6-cleanup`):**
+    - Owner decisions: `CentralUnit.Recovery` becomes a
+      `connwatch.Recovery` view (the source of the generation that serves
+      the central; set per bring-up, cleared on teardown); the hub refresh
+      after a reconnect moves into the generation's `afterReconnect`.
+      Client and Node-RED follow API 20.0.0 through issues in a fresh
+      session.
+    - Deleted: `ConnectionRecoveryCoordinator` (with
+      `connection_recovery_supervised.go`, `recovery_stages.go` and their
+      ~25 test files), `client/state_machine.go` (the client records the
+      state `FollowConnectionState` reports), `backends/detection.go` with
+      the never-filled `Config.Version`/`GetVersion`/`SetVersion`,
+      `pkg/hmreliability` (replaced by `TestReliabilityDefaultsInForce`
+      on go-hmrpc's `DefaultPolicy`, bite measured), the producer-less
+      `HeartbeatTimerFiredEvent`, and the pipeline's eleven
+      `RecoveryStage` values (API 20.0.0).
+    - `observer/`: no duplicate left. `pkg/interfaces.TransportObserver`
+      is an alias of `hmrpc.Observer`, and go-hmrpc has no multi, logging
+      or health observer; Loom's three are adapters onto its own health
+      tracker and logging.
+    - Left as is: `RecoveryResult` keeps `partial`, `max_retries` and
+      `cancelled`, which the watcher no longer publishes (the owner
+      decided the stage vocabulary only); `docs/caching.md` names no
+      recovery internals.
 
 The e2e and integration tests (`boot_order`, `reconnect*`, `pong_liveness`,
 `degraded_state`, `cuxd_push`, `security_boot_order`, `interface_ports`,

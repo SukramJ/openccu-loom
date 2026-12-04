@@ -1,6 +1,6 @@
 # ADR 0094 — The CCU connection is owned by `go-hmrpc`
 
-- **Status**: accepted (2026-12-03)
+- **Status**: accepted (2026-12-03); implemented — step 1 and step 2 complete (2026-12-04, API 20.0.0)
 - **Supersedes**: the "What stays in Loom" part of [ADR 0093](./0093-homematic-rpc-shared-module.md)
   (routing and policy); the rest of 0093 stands.
 - **Related**: [ADR 0002 — multi-CCU first class](./0002-multi-ccu-first-class.md),
