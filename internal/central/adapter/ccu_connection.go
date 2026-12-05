@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -75,8 +76,9 @@ type ccuGeneration struct {
 
 	conn    *ccu.Connection
 	watcher *connwatch.Watcher
-	// served holds the configured interfaces the connection runs, as the
-	// profile's configureConnection reported them.
+	// served holds the interfaces the connection runs: those the profile's
+	// configureConnection reported, and every one attached later. Guarded
+	// by mu.
 	served map[hmenum.Interface]bool
 
 	// wg tracks the ingest goroutines; ctx is the generation's.
@@ -94,6 +96,15 @@ type ccuGeneration struct {
 	settled int
 	loaded  int
 	ready   bool
+
+	// setMu guards the following of the system's interface set (see
+	// interface_set.go): setPending is a change the reconciliation has not
+	// read yet, setRunning whether a reconciliation runs, setArmed whether
+	// the generation can wire an interface yet (its hub and pipeline exist).
+	setMu      sync.Mutex
+	setPending bool
+	setRunning bool
+	setArmed   bool
 }
 
 // ccuInterface is one interface of a [ccuGeneration].
@@ -157,6 +168,9 @@ func runCCUConnection(
 		//nolint:contextcheck // watcher hook: the incident write is fire-and-forget and belongs to no request
 		OnRetryExhausted: func(id, _ string, _ int, err error) { recordRetryExhausted(unit, id, err) },
 		OnReadiness:      g.readinessChanged,
+		// The hook only books the change: the connection must not be
+		// called from the watcher's goroutine.
+		OnInterfaceSetChanged: g.interfaceSetChanged,
 	})
 
 	conn, err := ccu.New(g.connectionConfig(pol))
@@ -297,6 +311,10 @@ func (*ccuProfile) configureConnection(g *ccuGeneration, cfg *ccu.Config) map[hm
 	}
 	return served
 }
+
+// addonInterfaces implements [SouthProfile]: a CCU has no add-on
+// interfaces; every interface it serves is configured.
+func (*ccuProfile) addonInterfaces(*ccuGeneration) []hmenum.Interface { return nil }
 
 // connectionStarted implements [SouthProfile]: CUxD's legacy callback
 // route.
@@ -452,7 +470,11 @@ func (g *ccuGeneration) wireGeneration(ctx context.Context, hub HubSession) {
 	recordCentralReadiness(unit, hmenum.ReadinessLoadingDevices, 0, len(cc.Interfaces))
 	for _, spec := range cc.Interfaces {
 		iface := hmenum.Interface(strings.TrimSpace(spec.Name))
-		ci, err := g.wireInterface(ctx, iface, hub, pipeline)
+		caller, err := g.conn.Caller(string(iface))
+		var ci *ccuInterface
+		if err == nil {
+			ci, err = g.wireInterface(ctx, iface, caller, hub, pipeline)
+		}
 		if err != nil {
 			g.logger.Warn("wire.interface.failed",
 				slog.String("central", cc.Name),
@@ -469,19 +491,18 @@ func (g *ccuGeneration) wireGeneration(ctx context.Context, hub HubSession) {
 			g.settle(ci, false)
 		}
 	}
+	// Changes of the system's interface set reported so far waited for the
+	// hub and the pipeline; from here on they are followed as they come.
+	g.armInterfaceSet()
 }
 
 // wireInterface builds one interface's local side: the interface client
-// over the connection's caller, the backend, and the registrations every
-// command path and the hot-plug ingest look the backend up in.
+// over caller, the backend, and the registrations every command path and
+// the hot-plug ingest look the backend up in.
 func (g *ccuGeneration) wireInterface(
-	ctx context.Context, iface hmenum.Interface, hub HubSession, pipeline *DevicePipeline,
+	ctx context.Context, iface hmenum.Interface, caller hmrpc.Caller, hub HubSession, pipeline *DevicePipeline,
 ) (*ccuInterface, error) {
 	unit, cc := g.unit, g.cc
-	caller, err := g.conn.Caller(string(iface))
-	if err != nil {
-		return nil, err
-	}
 	wireID := WireInterfaceID(cc.Name, iface)
 	transports := hub.Transports()
 	kind := transports.BackendKind(iface)
@@ -762,8 +783,10 @@ func (g *ccuGeneration) announceReady(loaded, total int) {
 	pipeline, hub := g.pipeline, g.hub
 	g.mu.Unlock()
 
-	// Periodic bulk-value reconciliation; absent without a value seeder.
-	wireLoadAndRefresh(unit, pipeline, cc.Interfaces, hub.ValueSeeder(), func(iface hmenum.Interface) (backends.Operations, bool) {
+	// Periodic bulk-value reconciliation; absent without a value seeder. It
+	// reads the interface list at every run, so an interface attached later
+	// is reconciled as well.
+	wireLoadAndRefresh(unit, pipeline, g.interfaceSpecs, hub.ValueSeeder(), func(iface hmenum.Interface) (backends.Operations, bool) {
 		b := g.backendReg.operations(WireInterfaceID(cc.Name, iface))
 		return b, b != nil
 	}, g.logger)
@@ -876,6 +899,14 @@ func (g *ccuGeneration) readinessChanged(phase ccu.ReadinessPhase, reason string
 	}
 }
 
+// interfaceSpecs returns the generation's interface list: the configured
+// interfaces and every one attached since.
+func (g *ccuGeneration) interfaceSpecs() []config.InterfaceSpec {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Clone(g.cc.Interfaces)
+}
+
 // teardownInterfaces releases what the interfaces registered locally.
 func (g *ccuGeneration) teardownInterfaces() {
 	g.mu.Lock()
@@ -885,18 +916,23 @@ func (g *ccuGeneration) teardownInterfaces() {
 	}
 	g.mu.Unlock()
 	for _, ci := range ifaces {
-		if ci.poller != nil {
-			ci.poller.Close()
-		}
-		if ci.backend != nil {
-			g.deps.Writer.Deregister(g.cc.Name, hmtypes.ParseWireInterfaceID(ci.wireID))
-		}
-		if g.unit.Clients != nil {
-			g.unit.Clients.Remove(ci.wireID)
-		}
-		if g.unit.MetricsClients != nil && ci.ic != nil {
-			g.unit.MetricsClients.Deregister(ci.iface)
-		}
+		g.teardownInterface(ci)
+	}
+}
+
+// teardownInterface releases what one interface registered locally.
+func (g *ccuGeneration) teardownInterface(ci *ccuInterface) {
+	if ci.poller != nil {
+		ci.poller.Close()
+	}
+	if ci.backend != nil {
+		g.deps.Writer.Deregister(g.cc.Name, hmtypes.ParseWireInterfaceID(ci.wireID))
+	}
+	if g.unit.Clients != nil {
+		g.unit.Clients.Remove(ci.wireID)
+	}
+	if g.unit.MetricsClients != nil && ci.ic != nil {
+		g.unit.MetricsClients.Deregister(ci.iface)
 	}
 }
 
@@ -917,6 +953,8 @@ func (s connectionStats) CallStats() (rpcrel.Stats, bool) {
 type recoverySource struct{ g *ccuGeneration }
 
 func (s recoverySource) ifaceFor(interfaceID string) (hmenum.Interface, bool) {
+	s.g.mu.Lock()
+	defer s.g.mu.Unlock()
 	for iface := range s.g.served {
 		if WireInterfaceID(s.g.cc.Name, iface) == interfaceID {
 			return iface, true

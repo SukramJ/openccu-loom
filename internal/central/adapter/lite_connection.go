@@ -27,15 +27,11 @@ import (
 // box's event stream instead of registering, and reaches every interface
 // through the box's XML-RPC proxy with the central's token. Every
 // configured interface is served; one the box does not run waits for the
-// stream to report it up. Every running add-on interface the box reports
-// is served as well (ADR 0097): the configuration names radios only, and
-// the generation's interface list gains the add-ons, so ingest, readiness
-// and the hub see them like a configured interface.
-//
-// The add-ons are read once per generation. A box that is unreachable at
-// this point, or an add-on installed later, is picked up by the next
-// generation; following the box's interface stream at runtime needs the
-// connection to add interfaces (go-hmrpc#38).
+// stream to report it up. Every add-on interface the box reports is served
+// as well (ADR 0097): the configuration names radios only, and the
+// generation's interface list gains the add-ons, so ingest, readiness and
+// the hub see them like a configured interface. An add-on installed later
+// is attached when the stream reports it (interface_set.go).
 func (p *liteProfile) configureConnection(g *ccuGeneration, cfg *ccu.Config) map[hmenum.Interface]bool {
 	cfg.SystemType = ccu.SystemLite
 	cfg.Lite = &ccu.Lite{
@@ -52,7 +48,8 @@ func (p *liteProfile) configureConnection(g *ccuGeneration, cfg *ccu.Config) map
 		served[iface] = true
 		cfg.Interfaces = append(cfg.Interfaces, ccu.Interface{Name: string(iface)})
 	}
-	for _, iface := range p.attachAddonInterfaces(g) {
+	addons := p.addonInterfaces(g)
+	for _, iface := range addons {
 		if served[iface] {
 			continue
 		}
@@ -61,6 +58,11 @@ func (p *liteProfile) configureConnection(g *ccuGeneration, cfg *ccu.Config) map
 		// Clip first: g.cc is a copy, but its slice still shares the
 		// configuration's backing array.
 		g.cc.Interfaces = append(slices.Clip(g.cc.Interfaces), config.InterfaceSpec{Name: string(iface)})
+	}
+	if len(addons) > 0 {
+		g.logger.Info("lite.addon_interfaces.attached",
+			slog.String("central", g.cc.Name),
+			slog.Any("interfaces", addons))
 	}
 	fw := newLiteFirmwareRefresher(g.ctx, g.unit, g.deps.Writer, g.logger)
 	g.addClose(fw.wait)
@@ -72,10 +74,15 @@ func (p *liteProfile) configureConnection(g *ccuGeneration, cfg *ccu.Config) map
 // before it builds its connection.
 const liteInterfacesTimeout = 15 * time.Second
 
-// attachAddonInterfaces reads the box's interface list, records it on the
-// unit, and returns the add-on interfaces that are running. A failed read
-// is logged and attaches none.
-func (p *liteProfile) attachAddonInterfaces(g *ccuGeneration) []hmenum.Interface {
+// addonInterfaces implements [SouthProfile]: it reads the box's interface
+// list, records it on the unit, and returns every interface an add-on
+// provides, running or not. occulited lists an interface it has just added
+// as not running until the add-on's init (occulited internal/rpcsub
+// rpcsub.go:432-479,699-718, at 818ea22), and the connection reports an
+// interface up only while it carries it; so the connection carries every
+// add-on interface and waits for its up. A failed read is logged and
+// returns none.
+func (p *liteProfile) addonInterfaces(g *ccuGeneration) []hmenum.Interface {
 	ctx, cancel := context.WithTimeout(g.ctx, liteInterfacesTimeout)
 	defer cancel()
 	ifaces, ok := p.readInterfaces(ctx, g.unit, g.logger)
@@ -84,14 +91,9 @@ func (p *liteProfile) attachAddonInterfaces(g *ccuGeneration) []hmenum.Interface
 	}
 	var out []hmenum.Interface
 	for _, i := range ifaces {
-		if i.IsAddon() && i.Running && strings.TrimSpace(i.Name) != "" {
-			out = append(out, hmenum.Interface(i.Name))
+		if i.IsAddon() && strings.TrimSpace(i.Name) != "" {
+			out = append(out, hmenum.Interface(strings.TrimSpace(i.Name)))
 		}
-	}
-	if len(out) > 0 {
-		g.logger.Info("lite.addon_interfaces.attached",
-			slog.String("central", g.cc.Name),
-			slog.Any("interfaces", out))
 	}
 	return out
 }

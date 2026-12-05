@@ -116,7 +116,7 @@ func TestLoadAndRefreshRestoresMissingDeclaredParamsets(t *testing.T) {
 	unit, wireID := loadRefreshFixture(t)
 	ops := &paramsetDescOps{}
 	seeder := &countingSeeder{}
-	wireLoadAndRefresh(unit, NewDevicePipeline(unit), hmipOnly(), seeder,
+	wireLoadAndRefresh(unit, NewDevicePipeline(unit), hmipOnly, seeder,
 		func(iface hmenum.Interface) (backends.Operations, bool) {
 			return ops, iface == hmenum.InterfaceHmIPRF
 		}, discardLogger())
@@ -140,7 +140,7 @@ func TestLoadAndRefreshRestoresMissingDeclaredParamsets(t *testing.T) {
 func TestLoadAndRefreshSkipsChannelsWithoutDeclaredParamsets(t *testing.T) {
 	unit, _ := loadRefreshFixture(t)
 	ops := &paramsetDescOps{}
-	wireLoadAndRefresh(unit, NewDevicePipeline(unit), hmipOnly(), &countingSeeder{},
+	wireLoadAndRefresh(unit, NewDevicePipeline(unit), hmipOnly, &countingSeeder{},
 		func(hmenum.Interface) (backends.Operations, bool) { return ops, true }, discardLogger())
 
 	runLoadAndRefresh(t, unit)
@@ -170,7 +170,7 @@ func TestLoadAndRefreshWithoutOperationsStillReseeds(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			unit, wireID := loadRefreshFixture(t)
 			seeder := &countingSeeder{}
-			wireLoadAndRefresh(unit, NewDevicePipeline(unit), hmipOnly(), seeder, lookup, discardLogger())
+			wireLoadAndRefresh(unit, NewDevicePipeline(unit), hmipOnly, seeder, lookup, discardLogger())
 
 			runLoadAndRefresh(t, unit)
 

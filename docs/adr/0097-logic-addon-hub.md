@@ -77,14 +77,33 @@ ADR 0068 requires that a key, once handed out, does not move.
 
 1. **Add-on interfaces come from the box, not from the config.** A lite
    central attaches every interface that `GET /api/rpc/v1/interfaces`
-   reports with `addon` and `running`. It does this at bring-up and again on
-   the stream's `interface` `added` / `removed`. `centrals[].interfaces`
+   reports with `addon`, running or not (amended 2026-12-05, see below). It
+   does this at bring-up and again whenever the stream reports an interface
+   added or removed. An interface the box no longer reports stays attached. `centrals[].interfaces`
    keeps naming only radio interfaces, and the validation does not change.
    `Logic` gets the hub mapping below. Any other add-on interface passes
    through as ordinary devices. Radio-only paths skip every add-on
    interface: duty cycle, pairing and install mode, firmware, reachability,
    service messages. Prerequisite: go-hmrpc carries `addon` on
    `RPCInterface` (an issue there, implemented there).
+   *Amendment (2026-12-05).* The first version attached only running
+   add-on interfaces and removed one the box dropped. Both were changed
+   before the slice shipped. occulited lists an interface it has just
+   added as not running until the add-on's init (occulited
+   `internal/rpcsub/rpcsub.go:432-479,699-718`, at `818ea22`), and the
+   connection reports an interface up only while it carries it. So the
+   central attaches every add-on interface and the connection waits for
+   its `up`. A never-running one has a failed first registration and does
+   not hold the central's readiness (go-hmrpc 0.2.11). An add-on update
+   arrives as `removed`, then `added`. If the interface were detached in
+   between, its devices and hub objects would be torn down and rebuilt,
+   and Home Assistant and MQTT would churn their entities. Instead, the
+   interface goes down and its objects become unavailable with their keys
+   kept, and the re-add brings it back. The cost is that an uninstalled
+   add-on stays visible as down until the central's next bring-up. An
+   add-on installed between the bring-up's interface read and the stream's
+   first `hello` is not reported by the connection, which takes that
+   `hello` as its baseline. It is picked up at the next bring-up.
 2. **The description keeps what Loom does not model.** The decode keeps
    unknown keys in `DeviceDescription.Extra` instead of dropping them. The
    three `LOGIC_*` fields are read from there into typed fields of the

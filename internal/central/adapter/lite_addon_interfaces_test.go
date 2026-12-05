@@ -36,13 +36,15 @@ func liteInterfacesBox(t *testing.T, rows []occulited.RPCInterface) string {
 	return srv.URL
 }
 
-// TestLiteConnectionAttachesRunningAddonInterfaces pins ADR 0097 point 1
-// at the generation: the configuration names radios only, every running
-// add-on interface the box reports is served on top, a stopped one is
-// not, and the unit knows which interfaces an add-on provides — the test
-// the radio-only paths ask. The generation's own interface list gains the
-// add-on, and the configuration it was copied from does not.
-func TestLiteConnectionAttachesRunningAddonInterfaces(t *testing.T) {
+// TestLiteConnectionAttachesEveryAddonInterface pins ADR 0097 point 1 at
+// the generation: the configuration names radios only, and every add-on
+// interface the box reports is served on top, a stopped one too — the
+// connection waits for the box to report it up, and a box lists an add-on
+// it has just added as not running until the add-on's init. The unit
+// knows which interfaces an add-on provides — the test the radio-only
+// paths ask. The generation's own interface list gains the add-ons, and
+// the configuration it was copied from does not.
+func TestLiteConnectionAttachesEveryAddonInterface(t *testing.T) {
 	t.Parallel()
 	url := liteInterfacesBox(t, []occulited.RPCInterface{
 		{Name: "HmIP-RF", Running: true},
@@ -69,22 +71,22 @@ func TestLiteConnectionAttachesRunningAddonInterfaces(t *testing.T) {
 	var cfg ccu.Config
 	served := p.configureConnection(g, &cfg)
 
-	if !served["HmIP-RF"] || !served["Logic"] || served["Stopped"] {
-		t.Fatalf("served = %v, want HmIP-RF and Logic only", served)
+	if len(served) != 3 || !served["HmIP-RF"] || !served["Logic"] || !served["Stopped"] {
+		t.Fatalf("served = %v, want HmIP-RF, Logic and Stopped", served)
 	}
 	names := make([]string, 0, len(cfg.Interfaces))
 	for _, i := range cfg.Interfaces {
 		names = append(names, i.Name)
 	}
-	if !slices.Equal(names, []string{"HmIP-RF", "Logic"}) {
-		t.Errorf("connection interfaces = %v, want [HmIP-RF Logic]", names)
+	if !slices.Equal(names, []string{"HmIP-RF", "Logic", "Stopped"}) {
+		t.Errorf("connection interfaces = %v, want [HmIP-RF Logic Stopped]", names)
 	}
 	genNames := make([]string, 0, len(g.cc.Interfaces))
 	for _, s := range g.cc.Interfaces {
 		genNames = append(genNames, s.Name)
 	}
-	if !slices.Equal(genNames, []string{"HmIP-RF", "Logic"}) {
-		t.Errorf("generation interfaces = %v, want [HmIP-RF Logic]", genNames)
+	if !slices.Equal(genNames, []string{"HmIP-RF", "Logic", "Stopped"}) {
+		t.Errorf("generation interfaces = %v, want [HmIP-RF Logic Stopped]", genNames)
 	}
 	if got := configured[:cap(configured)][1].Name; got != "" {
 		t.Errorf("the configuration's backing array was written: %q", got)

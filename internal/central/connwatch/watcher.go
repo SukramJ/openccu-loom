@@ -62,6 +62,12 @@ type Config struct {
 	// OnReGaLiveness receives every change of the periodic checkrega.cgi
 	// verdict.
 	OnReGaLiveness func(alive bool, reason string)
+	// OnInterfaceSetChanged receives every change of an openccu-lite box's
+	// interface set: appeared is an interface the box reports that the
+	// connection does not carry, !appeared one the connection carries that
+	// the box no longer reports. It must not call the connection; it runs
+	// on the watcher's goroutine, which the connection does not wait for.
+	OnInterfaceSetChanged func(iface hmenum.Interface, appeared bool)
 }
 
 // queued is one reported event with its position in the report order.
@@ -219,6 +225,14 @@ func (w *Watcher) dispatch(q queued) {
 	case ccu.ReGaLivenessChanged:
 		if w.cfg.OnReGaLiveness != nil {
 			w.cfg.OnReGaLiveness(e.Alive, e.Reason)
+		}
+	case ccu.InterfaceAppeared:
+		if w.cfg.OnInterfaceSetChanged != nil {
+			w.cfg.OnInterfaceSetChanged(hmenum.Interface(e.Interface), true)
+		}
+	case ccu.InterfaceDisappeared:
+		if w.cfg.OnInterfaceSetChanged != nil {
+			w.cfg.OnInterfaceSetChanged(hmenum.Interface(e.Interface), false)
 		}
 	case ccu.HookFailed:
 		w.cfg.Logger.Warn("connection hook failed",

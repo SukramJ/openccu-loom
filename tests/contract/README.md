@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 8 of 557.
+Guards without a doc comment: 8 of 559.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -486,6 +486,8 @@ Guards without a doc comment: 8 of 557.
 | TestPin_SetSysvarValueWriter_WiredInHubWiring | wiring_pins/hub_wiring_test.go | TestPin_SetSysvarValueWriter_WiredInHubWiring pins that hub_wiring.go hands the JSON-RPC writer to HubCoordinator as the sysvar value path. |
 | TestPin_UpdateFirmwareUpdater_WiredOnHub | wiring_pins/hub_wiring_test.go | TestPin_UpdateFirmwareUpdater_WiredOnHub pins that hub_wiring.go wires the Update firmware-updater via the guarded Update.SetFirmwareUpdater setter so that Update.Install() can trigger the CCU-side firmware update. |
 | TestPin_WireServiceMessageSuppressor_CalledInCcuWiring | wiring_pins/hub_wiring_test.go | TestPin_WireServiceMessageSuppressor_CalledInCcuWiring pins that the CCU hub session's late wiring (south_ccu_hub.go) invokes WireServiceMessageSuppressor. |
+| TestLiteAddonInstalledAtRuntimeIsAttached | wiring_pins/lite_addon_attach_test.go | TestLiteAddonInstalledAtRuntimeIsAttached pins ADR 0097 point 1 at runtime through WireCentrals: an add-on installed on a running box is attached by the running generation, without a restart. |
+| TestLiteAddonListedDownAtBootLetsTheCentralSettle | wiring_pins/lite_addon_attach_test.go | TestLiteAddonListedDownAtBootLetsTheCentralSettle pins that an add-on the box lists but does not run when the central comes up does not hold the central's readiness: the central reports ready with the add-on not loaded, and the add-on loads once the box reports it up. |
 | TestLiteCentralLoadsDevicesThroughProxy | wiring_pins/lite_central_test.go | TestLiteCentralLoadsDevicesThroughProxy pins the lite bring-up end to end through WireCentrals: the central holds nothing while the box is not ready, then loads the fleet of both configured interfaces through the box's XML-RPC proxy — with the token as the credential — and never sends init, which the box refuses. |
 | TestLiteFeaturesFollowTokenScopes | wiring_pins/lite_central_test.go | TestLiteFeaturesFollowTokenScopes pins that a lite central's features follow its token: without power the reboot is absent with the scope named, and once the token is widened on the box and the scopes are read again the feature turns available with a change event. |
 | TestLiteSerialMatchesSSDPCanonicalForm | wiring_pins/lite_central_test.go | TestLiteSerialMatchesSSDPCanonicalForm pins that a lite central's serial is the box's UPnP serial reduced exactly as SSDP discovery reduces it, so a discovered box and the configured central are recognised as the same. |
