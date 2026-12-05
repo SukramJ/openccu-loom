@@ -16,9 +16,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/bridge"
-	"thingfabric.dev/go-fabric/bridge/bridgetest"
 	matterendpoint "thingfabric.dev/go-fabric/endpoint"
-	"thingfabric.dev/go-fabric/endpoint/endpointtest"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/im/subscription"
 	"thingfabric.dev/go-fabric/mdns"
@@ -59,6 +57,10 @@ type scenarioHarness struct {
 
 	topology *scenarioTopology
 
+	// anchored is set when the scenario declares no topology and runs on
+	// anchorTopology, its subscriptions anchored on anchorPath.
+	anchored bool
+
 	// seenExchanges are the exchange ids this scenario has met so far —
 	// the peer's subscribe exchanges and every exchange of an outbound
 	// datagram — against which exchange_id_fresh holds a new one.
@@ -68,6 +70,10 @@ type scenarioHarness struct {
 	// before the subscriptions are established, so engine_tick_at
 	// offsets relate to subscription admission time.
 	t0 time.Time
+
+	// fireAt is the engine moment of the last fire_attribute_change
+	// tick; the next one runs at least one floor later.
+	fireAt time.Time
 
 	bindings   map[string]any
 	logCapture *scenarioLogCapture
@@ -136,25 +142,31 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 	logCap := newScenarioLogCapture()
 	logger := slog.New(logCap)
 
-	topology, err := resolveTopology(s.Given.Topology)
+	// A scenario without a topology still needs one attribute the bridge
+	// serves: its subscriptions are established over the wire, and a
+	// Subscribe whose paths match nothing is refused (go-fabric
+	// bridge/subscribe.go, the no_match stage, after matter.js
+	// ServerSubscription.ts). The module's empty assembly serves no
+	// attribute a subscriber can read, so such a scenario runs on the
+	// smallest named topology and anchors its Subscribe on that topology's
+	// OnOff attribute (see establishSubscription).
+	topologyName := s.Given.Topology
+	anchored := topologyName == ""
+	if anchored {
+		topologyName = anchorTopology
+	}
+	topology, err := resolveTopology(topologyName)
 	if err != nil {
 		t.Fatalf("scenario: topology: %v", err)
 	}
 	// A named topology carries its own assembler, because only the host can
-	// project its device model into endpoint specs. The empty fixture needs
-	// no host model at all, so it takes the module's own
-	// root-plus-aggregator snapshotter rather than a local copy.
+	// project its device model into endpoint specs.
 	//
 	// No endpoint store is passed: bridge.New used to take one and never read
 	// it, so the harness held an instance solely to hand over. The topology's
 	// own store still backs its assembler; what went away is the pretence
 	// that the bridge shared it.
-	var snapshotter bridge.Snapshotter
-	if topology != nil {
-		snapshotter = topology.snapshotter
-	} else {
-		snapshotter = endpointtest.NewEmptySnapshotter()
-	}
+	snapshotter := topology.snapshotter
 
 	br, err := bridge.New(
 		snapshotter,
@@ -256,11 +268,9 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 		fabrics:  fabricByID,
 	})
 
-	// Wire the real bridge reporter so engine-tick step kinds drive
-	// the production ship path.
-	// A nil reporter: AttachSubscriptionManager installs the bridge's own
-	// report sender, the production ship path.
-	subMgr := subscription.NewManager(subscription.Config{}, nil, logger)
+	// AttachSubscriptionManager installs the bridge's own report sender,
+	// so engine-tick step kinds drive the production ship path.
+	subMgr := subscription.NewManager(subscription.Config{}, logger)
 	br.AttachSubscriptionManager(subMgr)
 	engineManual := false
 	for _, spec := range s.Given.Subscriptions {
@@ -292,6 +302,7 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 		peerSessions:    peerSessions,
 		peerSessionByID: peerSessionByID,
 		topology:        topology,
+		anchored:        anchored,
 		bindings:        make(map[string]any),
 		seenCounters:    make(map[uint16]map[uint32]struct{}),
 		logCapture:      logCap,
@@ -307,73 +318,106 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 	return h
 }
 
-// establishSubscription puts one subscription in place without moving
-// a byte: subscription.Manager.Subscribe admits it and allocates the
-// id, and bridgetest.EstablishSubscriptionTarget registers where its
-// reports travel. Setup therefore leaves nothing in flight, so the
-// first measured step observes only what that step provoked.
+// establishSubscription puts one subscription in place the way a
+// controller does: a SubscribeRequest on the subscription's exchange,
+// every priming ReportData chunk answered with a StatusResponse, the
+// SubscribeResponse acknowledged. The bridge decrypts the request, so it
+// anchors its duplicate-detection window for the session itself and
+// captures the report target from the request's own headers.
 //
-// A wire round-trip would work too, and used to be the only way to
-// reach the reply target — but its SubscribeRequest, per-chunk
-// StatusResponses and StandaloneAcks land in whatever window the
-// scenario measures next, and on a loaded machine they land inside it.
-//
-// The two calls mirror what the bridge itself does for a Subscribe it
-// accepts (go-fabric bridge/subscribe_dispatch.go:238 for the args,
-// :286 for the target capture): the same cadence, paths and session,
-// then the target built from the request's own headers. sendFromPeer
-// stamps no SourceNodeID on the peer's datagrams, so a wire-driven
-// Subscribe left the bridge with no peer node id either — hence
-// HasPeerNodeID stays false rather than carrying scenarioPeerNodeID.
-//
-// PeerCounter anchors the bridge's inbound duplicate-detection window
-// for this session, which the modelled SubscribeRequest would have done
-// by being decrypted. The anchor is the counter that request CONSUMED,
-// so it sits one below the first counter the peer actually sends:
-// go-fabric transport/mrp/window.go:112 primes the window at the
-// anchored value and :118 then rejects that same value as a duplicate,
-// so anchoring at peerInitialCounter(idx) itself would make the peer's
-// first real datagram the duplicate. Leaving it unanchored is what let
-// a StandaloneAck and its StatusResponse race: a secure window primes
-// with an all-ones bitmap (:114), so whichever arrived second lost the
-// earlier counter to the duplicate path.
+// The setup traffic must not reach the first measured step. After the
+// SubscribeResponse the harness therefore keeps reading until the socket
+// stays quiet for settleQuiet: the bridge's standalone acks for the
+// StatusResponses (sent on its own cadence, go-fabric
+// transport/mrp/ack.go) and any retransmission land here and are
+// discarded, so the scenario's first step observes only what it
+// provoked.
 func (h *scenarioHarness) establishSubscription(idx int, spec scenarioSubSpec) {
 	h.t.Helper()
+	ctx := fmt.Sprintf("scenario: setup subscribe[%d]", idx)
 
-	minFloor := spec.MinIntervalFloorSeconds
-	if minFloor == 0 && spec.MaxIntervalCeilingSeconds == 0 {
-		minFloor = 1
+	paths := h.pathsOf(spec, false)
+	if h.anchored && !slices.Contains(paths, anchorPath) {
+		// The scenario's own paths may name endpoints its anchor topology
+		// does not have; the anchor makes the Subscribe match. It is
+		// dirty-marked only by a step that names it, so it appears in no
+		// report after the priming one otherwise.
+		paths = append(paths, anchorPath)
 	}
-	maxCeil := spec.MaxIntervalCeilingSeconds
-	if maxCeil == 0 {
-		maxCeil = 60
-	}
-
-	sub, err := h.subMgr.Subscribe(subscription.SubscribeArgs{
-		FabricIndex:        spec.fabric(),
-		SessionID:          spec.SessionID,
-		MinIntervalFloor:   minFloor,
-		MaxIntervalCeiling: maxCeil,
+	req := im.SubscribeRequest{
 		KeepSubscriptions:  true,
-		AttributePaths:     h.pathsOf(spec, false),
-	})
-	if err != nil {
-		h.t.Fatalf("scenario: setup subscribe[%d]: manager rejected the subscription: %v; captured log: %s",
-			idx, err, h.logCapture.dump())
+		MinIntervalFloor:   effectiveMinFloor(spec),
+		MaxIntervalCeiling: effectiveMaxCeiling(spec),
+		AttributeRequests:  paths,
 	}
-	// The scenarios pin a hand-built peer's wire bytes, session ids and
-	// counters, which a session of the test Commissioner would choose
-	// itself; the deprecated seam is what lets the fixtures state them.
-	if err := bridgetest.EstablishSubscriptionTarget(h.br, sub.ID, bridgetest.SubscriptionTarget{ //nolint:staticcheck // fixture-stated peer, see above
-		Peer:        h.peerAddr,
-		SessionID:   spec.SessionID,
-		ExchangeID:  spec.PeerSubscribeExchangeID,
-		PeerCounter: peerInitialCounter(idx) - 1, //nolint:staticcheck // fixture-stated peer counter, see above
-	}); err != nil {
-		h.t.Fatalf("scenario: setup subscribe[%d]: establish report target for subscription %d: %v",
-			idx, sub.ID, err)
+	enc := tlv.NewEncoder()
+	req.MarshalTLV(enc)
+	reqBody, err := enc.Bytes()
+	if err != nil {
+		h.t.Fatalf("%s: encode SubscribeRequest: %v", ctx, err)
+	}
+	if !h.sendFromPeer(spec, im.OpcodeSubscribeRequest, spec.PeerSubscribeExchangeID, reqBody, true, true) {
+		h.t.Fatalf("%s: send SubscribeRequest", ctx)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	var subID uint32
+	established := false
+	for !established && time.Now().Before(deadline) {
+		hdr, proto, body, ok := h.readOutbound(ctx)
+		if !ok {
+			h.t.Fatalf("%s: no SubscribeResponse; captured log: %s", ctx, h.logCapture.dump())
+		}
+		h.ackIfNeeded(spec, hdr, proto)
+		switch proto.Opcode {
+		case im.OpcodeReportData:
+			h.sendStatusResponseOn(spec, proto.ExchangeID, im.StatusSuccess, true)
+		case im.OpcodeSubscribeResponse:
+			resp, err := im.UnmarshalSubscribeResponseTLV(tlv.NewDecoder(body))
+			if err != nil {
+				h.t.Fatalf("%s: decode SubscribeResponse: %v", ctx, err)
+			}
+			subID = resp.SubscriptionID
+			established = true
+		default:
+			h.t.Fatalf("%s: unexpected opcode 0x%02X (want ReportData or SubscribeResponse), body % X; captured log: %s",
+				ctx, proto.Opcode, body, h.logCapture.dump())
+		}
+	}
+	if !established {
+		h.t.Fatalf("%s: never saw SubscribeResponse within deadline", ctx)
+	}
+	h.settle(ctx)
+
+	sub, err := h.subMgr.Get(subID)
+	if err != nil {
+		h.t.Fatalf("%s: subscription %d not in the manager: %v", ctx, subID, err)
 	}
 	h.subs[idx] = sub
+}
+
+// settleQuiet is how long the peer socket must stay silent before setup
+// counts as finished. It sits above the bridge's standalone-ack delay
+// (~200 ms) so an ack owed for the last StatusResponse arrives inside it.
+const settleQuiet = 400 * time.Millisecond
+
+// settle reads and discards transport noise until the socket has been
+// quiet for settleQuiet. Anything else arriving here is setup traffic a
+// scenario did not ask for and fails the setup.
+func (h *scenarioHarness) settle(ctx string) {
+	h.t.Helper()
+	for {
+		dg, ok, timedOut := h.readDatagram(ctx, time.Now().Add(settleQuiet))
+		if !ok {
+			if !timedOut {
+				h.t.Fatalf("%s: undecodable datagram while settling", ctx)
+			}
+			return
+		}
+		if _, noise := h.transportNoise(dg); noise {
+			continue
+		}
+		h.t.Fatalf("%s: unexpected opcode 0x%02X after SubscribeResponse", ctx, dg.proto.Opcode)
+	}
 }
 
 // pathsOf converts a spec's attribute paths into the concrete form the
@@ -519,9 +563,11 @@ func (h *scenarioHarness) run() {
 	}
 }
 
-// fireAttributeChange simulates a CCU echo by handing the bridge's own
-// subscription Reporter the dirty path directly — the same closure the
-// engine calls on a tick, minus the engine's cadence gate.
+// fireAttributeChange simulates a CCU echo: it dirty-marks the path and
+// runs one engine tick at a moment past the subscription's floor, so the
+// bridge's report sender ships the change at once instead of after the
+// engine's wall-clock cadence. Each fire moves that moment on by one
+// floor, so consecutive echoes are each due.
 func (h *scenarioHarness) fireAttributeChange(ctx string, st scenarioStep) {
 	h.t.Helper()
 	sub, _, spec := h.activeSub(st.SubscriptionIdx)
@@ -530,17 +576,49 @@ func (h *scenarioHarness) fireAttributeChange(ctx string, st scenarioStep) {
 		return
 	}
 	p := spec.effectivePaths()[0]
-	paths := []im.ConcreteAttributePath{
-		{
-			Endpoint:     p.Endpoint,
-			Cluster:      p.Cluster,
-			Attribute:    p.Attribute,
-			HasEndpoint:  true,
-			HasCluster:   true,
-			HasAttribute: true,
-		},
+	h.subMgr.OnAttributeChanged(im.ConcreteAttributePath{
+		Endpoint:     p.Endpoint,
+		Cluster:      p.Cluster,
+		Attribute:    p.Attribute,
+		HasEndpoint:  true,
+		HasCluster:   true,
+		HasAttribute: true,
+	})
+	floor := time.Duration(effectiveMinFloor(spec)) * time.Second
+	at := time.Now()
+	if h.fireAt.After(at) {
+		at = h.fireAt
 	}
-	h.br.SubscriptionReporter()(context.Background(), sub, paths) //nolint:staticcheck // the step bypasses the engine's cadence gate on purpose
+	h.fireAt = at.Add(floor)
+	h.subMgr.Tick(context.Background(), h.fireAt)
+}
+
+// effectiveMinFloor is the MinIntervalFloor the harness subscribes with:
+// the spec's own, or one second when the spec states neither bound.
+func effectiveMinFloor(spec scenarioSubSpec) uint16 {
+	if spec.MinIntervalFloorSeconds == 0 && spec.MaxIntervalCeilingSeconds == 0 {
+		return 1
+	}
+	return spec.MinIntervalFloorSeconds
+}
+
+// anchorTopology backs a scenario that declares no topology, and
+// anchorPath is the attribute of it every such subscription includes:
+// the OnOff attribute of its single bridged endpoint.
+const anchorTopology = "single_onoff_endpoint_source"
+
+var anchorPath = im.ConcreteAttributePath{
+	Endpoint: 2, Cluster: 0x0006, Attribute: 0x0000,
+	HasEndpoint: true, HasCluster: true, HasAttribute: true,
+}
+
+// effectiveMaxCeiling is the MaxIntervalCeiling the harness subscribes
+// with: the spec's own, or 60 seconds.
+func effectiveMaxCeiling(spec scenarioSubSpec) uint16 {
+	if spec.MaxIntervalCeilingSeconds == 0 {
+		return 60
+	}
+	return spec.MaxIntervalCeilingSeconds
 }
 
 // fireViaEngine drives the bridge through the dirty-mark → engine
@@ -573,7 +651,7 @@ func (h *scenarioHarness) fireViaEngine(ctx string, st scenarioStep) {
 // drains on the next tick.
 func (h *scenarioHarness) fireNotifierSource(ctx string, _ scenarioStep) {
 	h.t.Helper()
-	if h.topology == nil {
+	if h.anchored {
 		h.t.Errorf("%s: scenario does not declare given.topology — fire_notifier_source needs a topology recipe", ctx)
 		return
 	}

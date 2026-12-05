@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -129,5 +131,62 @@ func TestOperatorWindowWithoutAPasscodeRunsOnFreshCredentials(t *testing.T) {
 	}
 	if !bundle.Node().Window().Open {
 		t.Fatal("the window is not open after the operator's open")
+	}
+}
+
+// TestRefusedWindowRequestKeepsTheBootWindow: a POST /node/pairing/window
+// the node API refuses — a foreign Origin, a request without the page's
+// header (no admin rights), a malformed body, a duration out of range, a
+// node whose topology is not ready — leaves the node's boot window open
+// with its original deadline. The replacement of the boot window belongs
+// after the handler's admission and validation; revoking it before them
+// left a bridge nobody could pair until the operator opened a new window.
+func TestRefusedWindowRequestKeepsTheBootWindow(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name       string
+		body       string
+		header     func(*http.Request)
+		emptyReady bool
+		want       int
+	}{
+		{name: "origin null", body: `{"duration_seconds":180}`, header: func(r *http.Request) { r.Header.Set("Origin", "null") }, emptyReady: true, want: http.StatusForbidden},
+		{name: "foreign origin", body: `{"duration_seconds":180}`, header: func(r *http.Request) { r.Header.Set("Origin", "https://evil.example") }, emptyReady: true, want: http.StatusForbidden},
+		{name: "no admin header", body: `{"duration_seconds":180}`, header: func(r *http.Request) { r.Header.Del(fabricui.RequestHeader) }, emptyReady: true, want: http.StatusForbidden},
+		{name: "duration out of range", body: `{"duration_seconds":1}`, emptyReady: true, want: http.StatusBadRequest},
+		{name: "malformed body", body: `{`, emptyReady: true, want: http.StatusBadRequest},
+		{name: "topology not ready", body: `{"duration_seconds":180}`, emptyReady: false, want: http.StatusServiceUnavailable},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bundle, opts := windowBundle(t, "ccu-refused-window", func(cfg *config.Config) {
+				cfg.North.Matter.Commissioning.Passcode = 20202021
+			})
+			before := bundle.Node().Window()
+			if !before.Open || !before.Own {
+				t.Skipf("the node did not open its own window at Start (open=%v own=%v)", before.Open, before.Own)
+			}
+			opts.AllowEmptyTopology = tc.emptyReady
+			api := newNodeAPI(t, opts)
+
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/node/pairing/window", strings.NewReader(tc.body))
+			req.Host = "127.0.0.1"
+			req.Header.Set(fabricui.RequestHeader, "1")
+			req.Header.Set("Content-Type", "application/json")
+			if tc.header != nil {
+				tc.header(req)
+			}
+			rec := httptest.NewRecorder()
+			api.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d %s, want %d", rec.Code, rec.Body.String(), tc.want)
+			}
+			after := bundle.Node().Window()
+			if !after.Open || !after.Own || after.Timeout != before.Timeout || !after.Deadline.Equal(before.Deadline) {
+				t.Fatalf("window after a refused request: open=%v own=%v timeout=%s deadline=%s, want the boot window (timeout=%s deadline=%s)",
+					after.Open, after.Own, after.Timeout, after.Deadline, before.Timeout, before.Deadline)
+			}
+		})
 	}
 }

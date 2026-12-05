@@ -29,19 +29,26 @@ vi.mock("$lib/stores/centrals.svelte", () => ({
     byName: () => ({
       name: "ccu1",
       available: true,
-      readiness: { phase: "loading_hub", ready: false, interfaces_loaded: 0, interfaces_total: 1 },
+      readiness: {
+        phase: "loading_hub",
+        ready: false,
+        interfaces_loaded: 0,
+        interfaces_total: 1,
+      },
     }),
     refresh: (...a: unknown[]) => refresh(...a),
   },
 }));
 
 vi.mock("$lib/stores/toast.svelte", () => ({
-  toastStore: { success: (...a: unknown[]) => toastSuccess(...a), error: (...a: unknown[]) => toastError(...a) },
+  toastStore: {
+    success: (...a: unknown[]) => toastSuccess(...a),
+    error: (...a: unknown[]) => toastError(...a),
+  },
 }));
 
 vi.mock("$lib/i18n", () => ({
-  t: (key: string, vars?: Record<string, string | number>) =>
-    vars ? `${key} ${Object.values(vars).join(" ")}` : key,
+  t: (key: string, vars?: Record<string, string | number>) => (vars ? `${key} ${Object.values(vars).join(" ")}` : key),
 }));
 
 import CentralLiteMoveDialog from "./CentralLiteMoveDialog.svelte";
@@ -67,8 +74,15 @@ const liteBox = {
 beforeEach(() => {
   vi.clearAllMocks();
   list.mockResolvedValue([stored]);
-  probe.mockResolvedValue(liteBox);
-  start.mockResolvedValue({ pairing_id: "p1", code: "042317", expires_in: 300 });
+  // A box that answers over plain HTTP only.
+  probe.mockImplementation((req: { tls?: boolean }) =>
+    req.tls ? Promise.reject(new Error("no https")) : Promise.resolve(liteBox),
+  );
+  start.mockResolvedValue({
+    pairing_id: "p1",
+    code: "042317",
+    expires_in: 300,
+  });
   status.mockResolvedValue({ state: "approved", scopes: ["rpc:read"] });
   cancel.mockResolvedValue(undefined);
   update.mockResolvedValue(undefined);
@@ -83,7 +97,9 @@ function btn(container: HTMLElement, label: string) {
 
 function mount(reason: "no_token" | "ambiguous" | "failed" | null = "ambiguous") {
   const onClose = vi.fn();
-  const r = render(CentralLiteMoveDialog, { props: { open: true, central: "ccu1", reason, onClose } });
+  const r = render(CentralLiteMoveDialog, {
+    props: { open: true, central: "ccu1", reason, onClose },
+  });
   return { ...r, onClose };
 }
 
@@ -136,6 +152,39 @@ describe("CentralLiteMoveDialog", () => {
     expect(await findByText("lite_move.done ccu1")).toBeTruthy();
     expect(toastSuccess).toHaveBeenCalledTimes(1);
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it("pairs over HTTPS pinned to the confirmed certificate and stores it", async () => {
+    const fingerprint = "AB:CD:EF";
+    probe.mockImplementation((req: { tls?: boolean }) =>
+      Promise.resolve(req.tls ? { ...liteBox, tls_fingerprint: fingerprint } : liteBox),
+    );
+    const { container, findByTestId, findByText, getByRole } = mount();
+    expect((await findByTestId("lite-move-fingerprint")).textContent?.trim()).toBe(fingerprint);
+    expect(probe).toHaveBeenCalledWith({ host: "192.0.2.10", tls: true });
+    await findByText("lite_move.start");
+    expect(btn(container, "lite_move.start")?.disabled).toBe(true);
+
+    await fireEvent.click(getByRole("checkbox"));
+    expect(btn(container, "lite_move.start")?.disabled).toBe(false);
+    await fireEvent.click(btn(container, "lite_move.start")!);
+    expect(start).toHaveBeenCalledWith({
+      host: "192.0.2.10",
+      access: "full",
+      tls: true,
+      tls_fingerprint: fingerprint,
+    });
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update.mock.calls[0][1]).toMatchObject({
+      tls: true,
+      tls_insecure_skip_verify: false,
+      tls_fingerprint: fingerprint,
+    });
+  });
+
+  it("says the connection is not encrypted when the box has no HTTPS", async () => {
+    const { findByText } = mount();
+    expect(await findByText("onboarding.fingerprint.none")).toBeTruthy();
   });
 
   it("does not switch the central when the box rejects the pairing", async () => {

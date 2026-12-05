@@ -53,8 +53,9 @@ func startMDNSAdvertiser(ctx context.Context, cfg *config.Config, self mdnsSelf,
 // The TXT bundle gives a discovering client everything it needs to
 // reach and label the daemon before authenticating: the API mount
 // path, the wire-contract version (mirrors GET /info), whether the
-// daemon's own listener is TLS (always 0 — TLS is terminated upstream
-// by a reverse proxy / HA ingress), the friendly instance label, a
+// daemon's own listener is TLS (1 when the daemon serves its own
+// certificate, 0 when it listens plain — then TLS, if any, is terminated
+// upstream by a reverse proxy / HA ingress), the friendly instance label, a
 // pre-auth hint of how many CCUs this daemon serves, and — per
 // ADR 0058 — the resolved CCU serial suffixes (`ccus=`). Serials
 // resolve during the readiness-gated bring-up and change on live

@@ -85,6 +85,7 @@ async function mockPendingLiteMove(
   page: Page,
   approve: boolean,
   puts: Record<string, unknown>[] = [],
+  pairingRequests?: Record<string, unknown>[],
 ): Promise<void> {
   await mockAllApis(page);
   await page.route('**/api/v1/warnings', (route) =>
@@ -123,18 +124,21 @@ async function mockPendingLiteMove(
     if (request.method() === 'PUT') puts.push(request.postDataJSON());
     await route.fulfill({ status: 204, body: '' });
   });
-  await page.route('**/api/v1/centrals/probe', (route) =>
-    route.fulfill({
+  await page.route('**/api/v1/centrals/probe', async (route, request) => {
+    const body = request.postDataJSON() as { tls?: boolean };
+    await route.fulfill({
       json: {
         system_type: 'openccu-lite',
         ready: true,
+        ...(body.tls ? { tls_fingerprint: FINGERPRINT } : {}),
         lite: { implementation: 'occulited', pairing_available: true, interfaces: ['BidCos-RF', 'HmIP-RF'] },
       },
-    }),
-  );
-  await page.route('**/api/v1/centrals/pairing', (route) =>
-    route.fulfill({ status: 201, json: { pairing_id: 'p-move', code: '042317', expires_in: 300 } }),
-  );
+    });
+  });
+  await page.route('**/api/v1/centrals/pairing', async (route, request) => {
+    if (pairingRequests) pairingRequests.push(request.postDataJSON());
+    await route.fulfill({ status: 201, json: { pairing_id: 'p-move', code: '042317', expires_in: 300 } });
+  });
   await page.route('**/api/v1/centrals/pairing/p-move**', (route) => {
     if (route.request().method() === 'DELETE') return route.fulfill({ status: 204, body: '' });
     if (!approve) return; // never answered: the pairing stays pending
@@ -147,6 +151,7 @@ async function openLiteMove(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Move to openccu-lite' }).click();
   await expect(page.getByRole('dialog', { name: 'Move ccu1 to openccu-lite' })).toBeVisible();
   await expect(page.getByText('Interfaces the box does not offer, with their devices: CUxD')).toBeVisible();
+  await page.getByRole('checkbox', { name: 'I compared this fingerprint with the one the box shows' }).check();
   await page.getByRole('button', { name: 'Start pairing' }).click();
   await expect(page.getByTestId('pairing-code')).toHaveText('042317');
 }
@@ -260,9 +265,13 @@ test.describe('openccu-lite onboarding', () => {
 
   test('a pending move is paired from its warning and switches the central', async ({ page }) => {
     const puts: Record<string, unknown>[] = [];
-    await mockPendingLiteMove(page, true, puts);
+    const pairings: Record<string, unknown>[] = [];
+    await mockPendingLiteMove(page, true, puts, pairings);
     await page.goto('http://localhost:5173/app/#/diagnostics');
     await page.getByRole('button', { name: 'Move to openccu-lite' }).click();
+    // The box answers over HTTPS: its certificate is compared before pairing.
+    await expect(page.getByRole('button', { name: 'Start pairing' })).toBeDisabled();
+    await page.getByRole('checkbox', { name: 'I compared this fingerprint with the one the box shows' }).check();
     await page.getByRole('button', { name: 'Start pairing' }).click();
     await expect(page.getByText('Central ccu1 now runs on openccu-lite.').first()).toBeVisible();
     expect(puts).toEqual([
@@ -273,12 +282,14 @@ test.describe('openccu-lite onboarding', () => {
         system_type: 'openccu-lite',
         pairing_id: 'p-move',
         json_rpc_port: 0,
-        tls: false,
+        tls: true,
         tls_insecure_skip_verify: false,
+        tls_fingerprint: FINGERPRINT,
         primary_interface: 'HmIP-RF',
         interfaces: [{ name: 'BidCos-RF' }, { name: 'HmIP-RF' }],
       },
     ]);
+    expect(pairings).toEqual([{ host: '192.0.2.10', access: 'full', tls: true, tls_fingerprint: FINGERPRINT }]);
   });
 });
 

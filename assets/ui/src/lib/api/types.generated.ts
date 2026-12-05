@@ -13168,6 +13168,8 @@ export interface components {
             csrf_token?: string;
             /** @description Whether the host's admin check admits this request (0.6.0); present when the host decides admin rights, absent in token mode, where `csrf_token` says it. */
             admin?: boolean;
+            /** @description True when admin rights take the host's admin secret (0.18.0, Options.AdminSecret): the page asks the user for it and sends it in `X-Fabric-UI-Token`; `admin` says whether this request carried it. Absent otherwise. */
+            admin_secret?: boolean;
             /** @description Whether the host keeps a node registry (0.6.0): `POST /nodes` creates a node and a `managed` node can be renamed and deleted. Absent without one. */
             node_registry?: boolean;
             config?: components["schemas"]["NodeConfig"];
@@ -13179,6 +13181,8 @@ export interface components {
             erase?: boolean;
             /** @description The host's findings about its own configuration; absent when the host reports none (no Options.Warnings), empty when it finds nothing. */
             warnings?: components["schemas"]["NodeWarning"][];
+            /** @description Values of the host an administrator needs and nobody else may read (0.17.0, Options.HostSecrets), e.g. an API token the host created or a URL that carries it. Only in the answer to a request with admin rights in host mode (`Options.Admin` set) or (0.18.0) with the host's admin secret, as the onboarding codes; absent in token mode with a drawn token, where this route hands the token to every reader, and for any other request and when the host reports none (no Options.HostSecrets), empty when it has none to show. Never logged. Host-wide: every node's status carries the same list. */
+            host_secrets?: components["schemas"]["HostSecret"][];
             /** @description The host's own counters a scraper reads beside the health (0.8.0), e.g. `discards`, commands the host answered with success and acted on nothing; absent when the host reports none (no Options.Counters), empty when it has none to report. Host-wide: every node's status carries the same list. */
             counters?: components["schemas"]["Counter"][];
             /** @description The policies the node's served surface is composed under (go-fabric node.Node.Surface) and the counts that tell whether to look further; absent without a node. */
@@ -13211,6 +13215,15 @@ export interface components {
              * @description When the host first saw it; absent when unknown.
              */
             since?: string;
+        };
+        /** @description One of the host's secrets (0.17.0, Options.HostSecrets); the page shows the value only on request and copies it as is. */
+        HostSecret: {
+            /** @description What the value is, in the host's language, e.g. API URL. */
+            label: string;
+            /** @description The secret itself. */
+            value: string;
+            /** @description Where the value goes, in one line in the host's language; absent when the host gives none. */
+            hint?: string;
         };
         /** @description One of the host's counters (0.8.0, Options.Counters). */
         Counter: {

@@ -33,6 +33,23 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **go-fabric v0.31.0 → v0.34.0, go-fabric-ui v0.16.1 → v0.18.1** (and
+  `@thingfabric/fabric-ui` 0.18.1 in the SPA). go-fabric 0.34 removes every
+  deprecated identifier before its 1.0 and splits the cluster server runtime
+  into `cluster/specserver`; the daemon follows the renames. A host's
+  attribute set now advances a cluster's DataVersion once per set, and an
+  abandoned CASE handshake ends about 44 s after its Sigma2 instead of at a
+  one-minute TTL. The Matter scenario corpus establishes its subscriptions
+  over the wire again, because the test seam that placed them without a
+  SubscribeRequest is gone; a scenario without a topology runs on the
+  smallest one, anchored on its OnOff attribute. REST/WS API 20.2.0
+  (additive: the `/node` contract carries go-fabric-ui's `Status.admin_secret`,
+  `Status.host_secrets` and `HostSecret`; the daemon sets neither option, so
+  both stay absent).
+- **Further dependencies**: go-ha-catalog v0.5.0 → v0.6.0 (Home Assistant
+  2026.12.0's catalogue), the MCP go-sdk v1.8.0 → v1.9.0, modernc.org/sqlite
+  v1.63.0 → v1.64.0, golang.org/x/crypto v0.59.0 → v0.60.0, miekg/dns
+  v1.1.73 → v1.1.74, and the SPA's npm packages within their ranges.
 - **go-hmrpc v0.2.6 → v0.2.7, godevccu v0.14.0 → v0.15.0.** go-hmrpc adds
   the typed ValueChange calls, and a long-poll call that takes none of the
   JSON-RPC client's three in-flight slots; godevccu emulates the methods,
@@ -272,6 +289,23 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     unnoticed.
 
 ### Fixed
+
+- **A refused request to open the Matter pairing window no longer closes
+  the boot window** (#1207). The node's own window an uncommissioned bridge
+  opens at start was revoked before the request was checked, so a request
+  with a foreign origin, without admin rights, with a malformed body or an
+  out-of-range duration, or one sent while the bridge had no endpoints yet,
+  left the bridge without a window until the operator opened a new one. The
+  replacement now happens after those checks, inside go-fabric-ui
+  (`ReplaceOwnWindow`); an admitted request still revokes the boot window's
+  pairing sessions before it opens the operator's window.
+- **Moving a CCU central to openccu-lite pairs over HTTPS** (#1225). The
+  move dialog asked the box over plain HTTP only, sent the pairing token in
+  the clear and stored the central without TLS. It now asks the box over
+  HTTPS as the regular onboarding does, shows the certificate's fingerprint
+  for the operator to compare, pairs pinned to it and stores the central
+  with TLS and the pinned fingerprint. A box without HTTPS is still moved,
+  and the dialog says the connection is not encrypted.
 
 - **A read that joined an identical read in flight no longer counts as a
   failure.** Since the call path moved onto go-hmrpc's reliability stack,

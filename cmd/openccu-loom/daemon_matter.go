@@ -1215,3 +1215,34 @@ func (s matterNodeSource) CloseWindow(ctx context.Context) error {
 	mb := s.Bridge()
 	return mb.CommissioningWindow().RevokeWindow(ctx)
 }
+
+// OpenOwnWindow implements [fabricui.NodeSource]. Opened over the node's
+// own window, it replaces that window (fabricui.Options.ReplaceOwnWindow),
+// which abandons the pairing on it as a close does: the window is revoked
+// first. go-fabric-ui calls it only after the request passed its
+// admission, body, duration and topology checks, so a refused request
+// revokes nothing.
+func (s matterNodeSource) OpenOwnWindow(ctx context.Context, timeout time.Duration) error {
+	if err := s.revokeOwnWindow(ctx); err != nil {
+		return err
+	}
+	return s.Node.OpenOwnWindow(ctx, timeout)
+}
+
+// OpenBasicWindow implements [fabricui.NodeSource]; see OpenOwnWindow.
+func (s matterNodeSource) OpenBasicWindow(ctx context.Context, creds node.WindowCredentials) error {
+	if err := s.revokeOwnWindow(ctx); err != nil {
+		return err
+	}
+	return s.Node.OpenBasicWindow(ctx, creds)
+}
+
+// revokeOwnWindow revokes the open window when it is the node's own. An
+// administrator's window is left to the open, which refuses it
+// (node.ErrAdministratorWindowOpen).
+func (s matterNodeSource) revokeOwnWindow(ctx context.Context) error {
+	if w := s.Window(); !w.Open || !w.Own {
+		return nil
+	}
+	return s.CloseWindow(ctx)
+}

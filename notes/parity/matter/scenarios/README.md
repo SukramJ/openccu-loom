@@ -36,7 +36,10 @@ learns where to ship a subscription's reports only from an actual
 subscription over the wire during setup (unless the spec sets
 `skip_auto_subscribe`, in which case a step drives the Subscribe
 itself). The setup exchange and its initial ReportData burst are
-consumed before the first step runs.
+consumed before the first step runs. A Subscribe whose paths match no
+attribute is refused, so a scenario that declares no `topology` runs on
+`single_onoff_endpoint_source`, its subscriptions anchored on that
+topology's OnOff attribute (endpoint 2).
 
 ## File format
 
