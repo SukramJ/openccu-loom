@@ -66,13 +66,15 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   2026.12.0's catalogue), the MCP go-sdk v1.8.0 → v1.9.0, modernc.org/sqlite
   v1.63.0 → v1.64.0, golang.org/x/crypto v0.59.0 → v0.60.0, miekg/dns
   v1.1.73 → v1.1.74, and the SPA's npm packages within their ranges.
-- **go-hmrpc v0.2.7 → v0.2.10.** occulited's interface list now says which
+- **go-hmrpc v0.2.7 → v0.2.11.** occulited's interface list now says which
   interfaces an add-on provides (`RPCInterface.Addon`), the marker the
   Logic add-on's hub mapping attaches by (ADR 0097). An openccu-lite
   connection takes interfaces on and off while it runs and reports an
   interface the box adds or removes; its event stream is no longer
   filtered by interface. An interface the box has just added waits for
-  its `up` before the inventory exchange.
+  its `up` before the inventory exchange. An interface the box reports
+  down when the connection starts now has a failed first registration
+  instead of none.
 - **godevccu v0.15.0 → v0.16.0.** The fake openccu-lite box lists add-on
   interfaces with `addon` and models the Logic add-on's interface process:
   its variables and programs as `LOGIC-VARIABLE` / `LOGIC-PROGRAM` devices
@@ -318,6 +320,13 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An openccu-lite central comes up while one of its interfaces is down
+  on the box.** A configured radio interface the box listed as down, or
+  did not list, when the central connected never reported an outcome, so
+  the central stayed at "loading devices" until the interface came up.
+  It now counts as not loaded, the central reports ready with the others,
+  and the interface loads as soon as the box reports it up (go-hmrpc
+  0.2.11).
 - **Discovery recognises a central that moved to new hardware as
   configured.** The stored serial a discovered system is matched against
   was written once and never updated, so after a move to openccu-lite or
