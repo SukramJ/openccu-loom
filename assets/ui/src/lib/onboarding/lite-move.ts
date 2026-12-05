@@ -110,6 +110,6 @@ export function liteMoveBody(
     primary_interface: offered.includes(primary) ? primary : "",
     interfaces: offered.map((name) => ({ name })),
   };
-  if (transport.tls) body.tls_fingerprint = transport.fingerprint;
+  if (transport.tls && transport.fingerprint !== "") body.tls_fingerprint = transport.fingerprint;
   return body;
 }
