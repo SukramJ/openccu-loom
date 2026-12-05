@@ -73,6 +73,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   interface the box adds or removes; its event stream is no longer
   filtered by interface. An interface the box has just added waits for
   its `up` before the inventory exchange.
+- **godevccu v0.15.0 → v0.16.0.** The fake openccu-lite box lists add-on
+  interfaces with `addon` and models the Logic add-on's interface process:
+  its variables and programs as `LOGIC-VARIABLE` / `LOGIC-PROGRAM` devices
+  with their import origin, installed and removed while the box runs. The
+  Logic hub mapping's tests run against it (ADR 0097).
 - **go-hmrpc v0.2.6 → v0.2.7, godevccu v0.14.0 → v0.15.0.** go-hmrpc adds
   the typed ValueChange calls, and a long-poll call that takes none of the
   JSON-RPC client's three in-flight slots; godevccu emulates the methods,
