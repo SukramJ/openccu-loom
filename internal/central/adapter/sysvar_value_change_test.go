@@ -165,10 +165,10 @@ func TestSysvarListenerAppliesValuesInTheDeclaredType(t *testing.T) {
 	defer l.stop()
 
 	src.waitFor(t, "values")
-	eventually(t, "the resync", func() bool { return valueOf(temp).Equal(hmtypes.FloatValue(20)) })
-	if !valueOf(door).Equal(hmtypes.BoolValue(false)) {
-		t.Errorf("Tuer after resync = %v", valueOf(door))
-	}
+	// The resync applies one variable after the other, so both are awaited.
+	eventually(t, "the resync", func() bool {
+		return valueOf(temp).Equal(hmtypes.FloatValue(20)) && valueOf(door).Equal(hmtypes.BoolValue(false))
+	})
 
 	src.polls <- pollAnswer{changes: jsonrpc.ValueChanges{Changes: []jsonrpc.ValueChange{
 		change("2256", "21.5"), change("2257", "true"), change("2258", "2"), change("2259", `"hä <x>"`),
