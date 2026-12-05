@@ -640,3 +640,25 @@ func TestHomegearHasProgramIDs(t *testing.T) {
 		t.Fatalf("want ErrUnsupported, got %v", err)
 	}
 }
+
+// TestParseDeviceDescriptionsKeepsAddonKeys pins that the decode from the
+// wire map keeps keys the description type does not model, which is where
+// the Logic add-on's LOGIC_* provenance travels.
+func TestParseDeviceDescriptionsKeepsAddonKeys(t *testing.T) {
+	t.Parallel()
+	out := ParseDeviceDescriptions([]any{map[string]any{
+		"ADDRESS":           "var-k3j9",
+		"TYPE":              "LOGIC-VARIABLE",
+		"LOGIC_REGA_ID":     int64(1234),
+		"LOGIC_REGA_SERIAL": "3014F711A0001F5A4993C6D1",
+	}})
+	if len(out) != 1 {
+		t.Fatalf("got %d descriptions, want 1", len(out))
+	}
+	if got := string(out[0].Extra["LOGIC_REGA_ID"]); got != "1234" {
+		t.Errorf("Extra[LOGIC_REGA_ID] = %q, want 1234", got)
+	}
+	if got := string(out[0].Extra["LOGIC_REGA_SERIAL"]); got != `"3014F711A0001F5A4993C6D1"` {
+		t.Errorf("Extra[LOGIC_REGA_SERIAL] = %q", got)
+	}
+}
