@@ -8,14 +8,17 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"sukramj.dev/go-hmrpc/ccu"
 	"sukramj.dev/go-hmrpc/value"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client"
+	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
@@ -24,7 +27,15 @@ import (
 // box's event stream instead of registering, and reaches every interface
 // through the box's XML-RPC proxy with the central's token. Every
 // configured interface is served; one the box does not run waits for the
-// stream to report it up.
+// stream to report it up. Every running add-on interface the box reports
+// is served as well (ADR 0097): the configuration names radios only, and
+// the generation's interface list gains the add-ons, so ingest, readiness
+// and the hub see them like a configured interface.
+//
+// The add-ons are read once per generation. A box that is unreachable at
+// this point, or an add-on installed later, is picked up by the next
+// generation; following the box's interface stream at runtime needs the
+// connection to add interfaces (go-hmrpc#38).
 func (p *liteProfile) configureConnection(g *ccuGeneration, cfg *ccu.Config) map[hmenum.Interface]bool {
 	cfg.SystemType = ccu.SystemLite
 	cfg.Lite = &ccu.Lite{
@@ -41,10 +52,48 @@ func (p *liteProfile) configureConnection(g *ccuGeneration, cfg *ccu.Config) map
 		served[iface] = true
 		cfg.Interfaces = append(cfg.Interfaces, ccu.Interface{Name: string(iface)})
 	}
+	for _, iface := range p.attachAddonInterfaces(g) {
+		if served[iface] {
+			continue
+		}
+		served[iface] = true
+		cfg.Interfaces = append(cfg.Interfaces, ccu.Interface{Name: string(iface)})
+		// Clip first: g.cc is a copy, but its slice still shares the
+		// configuration's backing array.
+		g.cc.Interfaces = append(slices.Clip(g.cc.Interfaces), config.InterfaceSpec{Name: string(iface)})
+	}
 	fw := newLiteFirmwareRefresher(g.ctx, g.unit, g.deps.Writer, g.logger)
 	g.addClose(fw.wait)
 	cfg.Handler = liteHandler{CallbackHandlers: g.handlers, firmware: fw}
 	return served
+}
+
+// liteInterfacesTimeout bounds the interface-list read a generation makes
+// before it builds its connection.
+const liteInterfacesTimeout = 15 * time.Second
+
+// attachAddonInterfaces reads the box's interface list, records it on the
+// unit, and returns the add-on interfaces that are running. A failed read
+// is logged and attaches none.
+func (p *liteProfile) attachAddonInterfaces(g *ccuGeneration) []hmenum.Interface {
+	ctx, cancel := context.WithTimeout(g.ctx, liteInterfacesTimeout)
+	defer cancel()
+	ifaces, ok := p.readInterfaces(ctx, g.unit, g.logger)
+	if !ok {
+		return nil
+	}
+	var out []hmenum.Interface
+	for _, i := range ifaces {
+		if i.IsAddon() && i.Running && strings.TrimSpace(i.Name) != "" {
+			out = append(out, hmenum.Interface(i.Name))
+		}
+	}
+	if len(out) > 0 {
+		g.logger.Info("lite.addon_interfaces.attached",
+			slog.String("central", g.cc.Name),
+			slog.Any("interfaces", out))
+	}
+	return out
 }
 
 // connectionStarted implements [SouthProfile]: nothing to add.

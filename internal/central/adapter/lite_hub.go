@@ -215,19 +215,27 @@ func (p *liteProfile) refreshFeatures(ctx context.Context, unit *central.Unit) e
 }
 
 // stampInterfaces records the interfaces the box itself reports, for the
-// status page's comparison with the configured ones. A failure is logged
-// and not fatal.
+// status page's comparison with the configured ones and for the add-on
+// test of the radio-only paths. A failure is logged and not fatal.
 func (p *liteProfile) stampInterfaces(ctx context.Context, unit *central.Unit, logger *slog.Logger) {
+	p.readInterfaces(ctx, unit, logger)
+}
+
+// readInterfaces reads the box's interface list and records it on the
+// unit, each add-on interface marked. It reports false, after logging,
+// when the read fails; the unit then keeps the list it had.
+func (p *liteProfile) readInterfaces(ctx context.Context, unit *central.Unit, logger *slog.Logger) ([]occulited.RPCInterface, bool) {
 	ifaces, err := p.client.Interfaces(ctx)
 	if err != nil {
 		logger.Warn("lite.interfaces.fetch_failed", slog.String("central", p.cc.Name), slog.String("err", err.Error()))
-		return
+		return nil, false
 	}
 	out := make([]central.CCUInterface, 0, len(ifaces))
 	for _, i := range ifaces {
-		out = append(out, central.CCUInterface{Type: i.Name, Address: i.Name, URL: i.URLPath})
+		out = append(out, central.CCUInterface{Type: i.Name, Address: i.Name, URL: i.URLPath, Addon: i.Addon})
 	}
 	unit.SetCCUInterfaces(out)
+	return ifaces, true
 }
 
 // liteHubSession is one bring-up generation of an openccu-lite central.
