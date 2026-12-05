@@ -62,26 +62,54 @@ export function lostInterfaces(row: CentralRow, offered: string[]): string[] {
 }
 
 /**
+ * How the move reaches the box: over HTTPS pinned to the certificate the
+ * probe saw, or over plain HTTP when the box does not answer over HTTPS.
+ */
+export type LiteMoveTransport = { tls: boolean; fingerprint: string };
+
+/** The transport of a box that answers over plain HTTP only. */
+export const PLAIN_HTTP: LiteMoveTransport = { tls: false, fingerprint: "" };
+
+/**
+ * The transport a pair of probes selects, as the regular onboarding selects
+ * it: the HTTPS answer when the box gave one as openccu-lite, so the pairing
+ * token never travels in the clear, otherwise the plain one.
+ */
+export function liteMoveTransport(secure: CentralProbeResult | null): LiteMoveTransport {
+  if (secure?.system_type !== "openccu-lite") return PLAIN_HTTP;
+  return { tls: true, fingerprint: secure.tls_fingerprint ?? "" };
+}
+
+/**
  * The update body that switches a stored central to openccu-lite with an
  * approved pairing. Every field the move changes is named explicitly: the
  * update keeps the stored value of an omitted key, and leaving the system
  * type clears only the account and the RPC ports — the JSON-RPC port, the
  * TLS settings and the primary interface would otherwise survive the move.
- * Visibility and behaviour are omitted on purpose, so they carry over.
+ * The TLS settings are the transport the pairing ran on, its certificate
+ * pinned; certificate verification is never skipped. Visibility and
+ * behaviour are omitted on purpose, so they carry over.
  */
-export function liteMoveBody(row: CentralRow, probe: CentralProbeResult, pairingId: string): CentralRow {
+export function liteMoveBody(
+  row: CentralRow,
+  probe: CentralProbeResult,
+  pairingId: string,
+  transport: LiteMoveTransport = PLAIN_HTTP,
+): CentralRow {
   const offered = offeredInterfaces(probe);
   const primary = row.primary_interface ?? "";
-  return {
+  const body: CentralRow = {
     name: row.name,
     host: row.host,
     enabled: row.enabled,
     system_type: "openccu-lite",
     pairing_id: pairingId,
     json_rpc_port: 0,
-    tls: false,
+    tls: transport.tls,
     tls_insecure_skip_verify: false,
     primary_interface: offered.includes(primary) ? primary : "",
     interfaces: offered.map((name) => ({ name })),
   };
+  if (transport.tls) body.tls_fingerprint = transport.fingerprint;
+  return body;
 }

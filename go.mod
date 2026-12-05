@@ -40,15 +40,15 @@ require (
 	github.com/grandcat/zeroconf v1.0.0
 	github.com/lmittmann/tint v1.2.1
 	github.com/mattn/go-isatty v0.0.24
-	github.com/miekg/dns v1.1.73
+	github.com/miekg/dns v1.1.74
 	github.com/mochi-mqtt/server/v2 v2.7.9
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/rogpeppe/go-internal v1.16.0
 	github.com/sasha-s/go-deadlock v0.3.9
 	github.com/spf13/cobra v1.10.2
 	go.uber.org/goleak v1.3.0
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/mod v0.43.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/term v0.48.0
@@ -56,13 +56,13 @@ require (
 	golang.org/x/time v0.16.0
 	golang.org/x/tools v0.53.0
 	gopkg.in/yaml.v3 v3.0.1
-	modernc.org/sqlite v1.63.0
-	sukramj.dev/go-ha-catalog v0.5.0
+	modernc.org/sqlite v1.64.0
+	sukramj.dev/go-ha-catalog v0.6.0
 	sukramj.dev/go-hamqtt v0.43.0
 	sukramj.dev/go-hmrpc v0.2.7
 	sukramj.dev/go-mqtt v1.9.0
 	sukramj.dev/go-openccu-data v0.4.0
 	sukramj.dev/godevccu v0.15.0
-	thingfabric.dev/go-fabric v0.31.0
-	thingfabric.dev/go-fabric-ui v0.16.1
+	thingfabric.dev/go-fabric v0.34.0
+	thingfabric.dev/go-fabric-ui v0.18.1
 )

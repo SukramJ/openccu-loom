@@ -4,6 +4,7 @@ import {
   boxLink,
   isLiteMoveWarning,
   liteMoveBody,
+  liteMoveTransport,
   liteMoveReason,
   lostInterfaces,
   offeredInterfaces,
@@ -73,6 +74,22 @@ describe("lostInterfaces", () => {
   });
 });
 
+describe("liteMoveTransport", () => {
+  it("takes HTTPS when the box answers there as openccu-lite", () => {
+    expect(liteMoveTransport({ ...probe, tls_fingerprint: "AB" })).toEqual({
+      tls: true,
+      fingerprint: "AB",
+    });
+  });
+  it("stays on plain HTTP without an HTTPS answer or for another system", () => {
+    expect(liteMoveTransport(null)).toEqual({ tls: false, fingerprint: "" });
+    expect(liteMoveTransport({ ...probe, system_type: "ccu" })).toEqual({
+      tls: false,
+      fingerprint: "",
+    });
+  });
+});
+
 describe("liteMoveBody", () => {
   it("names every field the move changes and nothing it keeps", () => {
     const body = liteMoveBody(stored, probe, "p1");
@@ -94,6 +111,16 @@ describe("liteMoveBody", () => {
     // Never a credential of the system the central leaves.
     expect(body).not.toHaveProperty("username");
     expect(body).not.toHaveProperty("password_plain");
+  });
+
+  it("stores the HTTPS transport with its pinned certificate", () => {
+    const body = liteMoveBody(stored, probe, "p1", {
+      tls: true,
+      fingerprint: "AB:CD",
+    });
+    expect(body.tls).toBe(true);
+    expect(body.tls_insecure_skip_verify).toBe(false);
+    expect(body.tls_fingerprint).toBe("AB:CD");
   });
 
   it("clears a primary interface the box does not offer", () => {

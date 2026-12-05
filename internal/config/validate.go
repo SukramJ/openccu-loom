@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"thingfabric.dev/go-fabric/cluster/spec"
 	basicdef "thingfabric.dev/go-fabric/cluster/spec/basicinformation"
+	"thingfabric.dev/go-fabric/cluster/specserver"
 	mattersetup "thingfabric.dev/go-fabric/secure/setup"
 	"thingfabric.dev/go-fabric/secure/spake2"
 	"thingfabric.dev/go-fabric/surface"
@@ -441,7 +441,7 @@ func validateMatterNodeLabel(label string) error {
 	if label == "" {
 		return nil
 	}
-	inst, err := spec.New(basicdef.Definition, spec.Options{})
+	inst, err := specserver.NewElements(basicdef.Definition, specserver.Selection{})
 	if err != nil {
 		return fmt.Errorf("config: north.matter.node_label: the BasicInformation definition: %w", err)
 	}

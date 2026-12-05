@@ -780,6 +780,10 @@
   "note",
   "sampled_at"
  ],
+ "HostSecret": [
+  "label",
+  "value"
+ ],
  "HubConnectivityChangedPayload": [
   "central",
   "interface_id",

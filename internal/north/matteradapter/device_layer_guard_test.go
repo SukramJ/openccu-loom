@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"thingfabric.dev/go-fabric/cluster/onoff"
-	"thingfabric.dev/go-fabric/cluster/spec"
+	"thingfabric.dev/go-fabric/cluster/specserver"
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/endpoint"
 
@@ -101,7 +101,7 @@ func TestAssembledEndpointsSatisfyTheirDeviceTypes(t *testing.T) {
 
 // TestNoBridgedEndpointCarriesAGeneratedDefaultServer pins that loom supplies
 // every cluster it advertises itself. A device-layer default server
-// (spec.Server, or an onoff.Server built without a Sink) is rebuilt on
+// (specserver.Server, or an onoff.Server built without a Sink) is rebuilt on
 // every reassembly and answers a command without the CCU ever hearing of
 // it, so it would hide a profile defect behind a conforming ServerList.
 //
@@ -123,7 +123,7 @@ func TestNoBridgedEndpointCarriesAGeneratedDefaultServer(t *testing.T) {
 		}
 		for _, s := range src.Servers() {
 			switch s := s.(type) {
-			case *spec.Server:
+			case *specserver.Server:
 				t.Errorf("endpoint %d (device type 0x%04X) carries a generated default %T for cluster 0x%04X; the profile does not serve it",
 					ep.ID, ep.DeviceType, s, s.MatterClusterID())
 			case *onoff.Server:

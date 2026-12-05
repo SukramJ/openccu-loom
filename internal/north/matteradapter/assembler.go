@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	clusterspec "thingfabric.dev/go-fabric/cluster/spec"
 	bdbidef "thingfabric.dev/go-fabric/cluster/spec/bridgeddevicebasicinformation"
+	"thingfabric.dev/go-fabric/cluster/specserver"
 	"thingfabric.dev/go-fabric/contract"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/endpoint"
@@ -528,8 +528,8 @@ func stateString(attr uint32, value string) string {
 // bridgedBasicInformationChecks holds a value to the generated
 // BridgedDeviceBasicInformation definition's type and constraint, the check
 // the assembly runs on what the host states.
-var bridgedBasicInformationChecks = sync.OnceValues(func() (*clusterspec.Instance, error) {
-	return clusterspec.New(bdbidef.Definition, clusterspec.Options{})
+var bridgedBasicInformationChecks = sync.OnceValues(func() (*specserver.Elements, error) {
+	return specserver.NewElements(bdbidef.Definition, specserver.Selection{})
 })
 
 func (a *Assembler) channelSpecs(ctx context.Context, centralName string, names NameResolver, dev *device.Device, ch *device.Channel, sink DecisionSink) ([]Endpoint, error) { //nolint:gocognit,gocyclo,funlen // single-purpose channel assembly with many device-type/cluster branches

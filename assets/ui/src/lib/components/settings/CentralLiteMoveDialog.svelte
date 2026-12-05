@@ -6,7 +6,9 @@
   import {
     boxLink,
     liteMoveBody,
+    liteMoveTransport,
     lostInterfaces,
+    PLAIN_HTTP,
     offeredInterfaces,
     type LiteMoveReason,
   } from "$lib/onboarding/lite-move";
@@ -45,6 +47,8 @@
   let saveError = $state("");
   let row = $state<CentralRow | null>(null);
   let probe = $state<CentralProbeResult | null>(null);
+  let transport = $state(PLAIN_HTTP);
+  let fingerprintConfirmed = $state(false);
 
   const pairing = createPairing({
     start: (req) => api.startCentralPairing(req),
@@ -58,6 +62,8 @@
     saveError = "";
     row = null;
     probe = null;
+    transport = PLAIN_HTTP;
+    fingerprintConfirmed = false;
     pairing.reset();
     try {
       const rows = await api.listCentralsV2();
@@ -67,7 +73,20 @@
         return;
       }
       row = found;
-      const res = await api.probeCentral({ host: found.host });
+      let res = await api.probeCentral({ host: found.host });
+      // A box found over plain HTTP is asked once more over HTTPS, as the
+      // regular onboarding asks it, so the pairing token does not travel in
+      // the clear and the box's certificate is pinned.
+      if (res.system_type === "openccu-lite") {
+        let secure: CentralProbeResult | null = null;
+        try {
+          secure = await api.probeCentral({ host: found.host, tls: true });
+        } catch {
+          // No HTTPS: the plain answer stands.
+        }
+        transport = liteMoveTransport(secure);
+        if (secure && transport.tls) res = secure;
+      }
       probe = res;
       if (res.system_type !== "openccu-lite") {
         block(t("lite_move.blocked.not_lite", { host: found.host }));
@@ -99,7 +118,11 @@
 
   function startPairing() {
     if (!row) return;
-    void pairing.start({ host: row.host, access: "full" });
+    void pairing.start(
+      transport.tls
+        ? { host: row.host, access: "full", tls: true, tls_fingerprint: transport.fingerprint || undefined }
+        : { host: row.host, access: "full" },
+    );
   }
 
   async function save() {
@@ -108,7 +131,7 @@
     step = "saving";
     saveError = "";
     try {
-      await api.updateCentralV2(row.name, liteMoveBody(row, probe, id));
+      await api.updateCentralV2(row.name, liteMoveBody(row, probe, id, transport));
       step = "done";
       toastStore.success(t("lite_move.done", { central: row.name }));
       void centralStore.refresh();
@@ -129,6 +152,9 @@
     onClose();
   }
 
+  // A certificate the operator has not compared yet holds the pairing back,
+  // as in the regular onboarding.
+  const pairingHeld = $derived(transport.tls && transport.fingerprint !== "" && !fingerprintConfirmed);
   const lost = $derived(row && probe ? lostInterfaces(row, offeredInterfaces(probe)) : []);
   const link = $derived(boxLink(location));
   const entry = $derived(centralStore.byName(central));
@@ -166,6 +192,25 @@
         {/if}
         <p>{t("lite_move.lost.hub")}</p>
       </div>
+
+      {#if transport.tls && transport.fingerprint}
+        <div class="space-y-1 rounded-md bg-[var(--ha-secondary-background-color)] p-3">
+          <p class="text-xs font-medium">{t("onboarding.fingerprint")}</p>
+          <code class="block break-all font-mono text-xs" data-testid="lite-move-fingerprint">{transport.fingerprint}</code>
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              class="h-4 w-4 rounded border-slate-300 text-brand-500 focus:ring-brand-500 dark:border-slate-600 dark:bg-slate-800"
+              checked={fingerprintConfirmed}
+              disabled={pairing.phase !== "idle" && pairing.phase !== "cancelled"}
+              onchange={(e) => (fingerprintConfirmed = e.currentTarget.checked)}
+            />
+            {t("onboarding.fingerprint.confirm")}
+          </label>
+        </div>
+      {:else if !transport.tls}
+        <p class="text-xs text-[var(--ha-secondary-text-color)]">{t("onboarding.fingerprint.none")}</p>
+      {/if}
 
       {#if step === "saving"}
         <p class="flex items-center gap-2 text-[var(--ha-secondary-text-color)]">
@@ -214,7 +259,7 @@
   {#snippet footer()}
     {#if step === "ready" && (pairing.phase === "idle" || pairing.phase === "cancelled")}
       <Button type="button" variant="outline" size="sm" onclick={close}>{t("common.cancel")}</Button>
-      <Button type="button" size="sm" onclick={startPairing}>{t("lite_move.start")}</Button>
+      <Button type="button" size="sm" onclick={startPairing} disabled={pairingHeld}>{t("lite_move.start")}</Button>
     {:else if step === "ready" && (pairing.phase === "starting" || pairing.phase === "pending")}
       <Button type="button" variant="outline" size="sm" onclick={() => void pairing.cancel()}>
         {t("common.cancel")}
