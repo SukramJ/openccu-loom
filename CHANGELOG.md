@@ -33,9 +33,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **go-fabric v0.31.0 → v0.34.0, go-fabric-ui v0.16.1 → v0.18.1** (and
-  `@thingfabric/fabric-ui` 0.18.1 in the SPA). go-fabric 0.34 removes every
-  deprecated identifier before its 1.0 and splits the cluster server runtime
+- **go-fabric v0.31.0 → v0.34.0, go-fabric-ui v0.16.1 → v0.18.2** (and
+  `@thingfabric/fabric-ui` 0.18.2 in the SPA). go-fabric-ui 0.18.2 applies
+  the Origin refusal listed under Fixed to its own handler as well.
+  go-fabric 0.34 removes every deprecated identifier before its 1.0 and splits the cluster server runtime
   into `cluster/specserver`; the daemon follows the renames. A host's
   attribute set now advances a cluster's DataVersion once per set, and an
   abandoned CASE handshake ends about 44 s after its Sigma2 instead of at a
