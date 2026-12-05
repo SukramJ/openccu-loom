@@ -1,6 +1,6 @@
 # ADR 0096 — Keys hang on a persistent anchor serial, not on the box's hardware serial
 
-- **Status**: proposed (2026-12-05)
+- **Status**: accepted (2026-12-05)
 - **Related**: [ADR 0002 — multi-CCU first-class](./0002-multi-ccu-first-class.md),
   [ADR 0058 — mDNS TXT carries the configured CCU serials](./0058-mdns-ccu-serials.md),
   [ADR 0071 — south profiles](./0071-south-profiles.md),
