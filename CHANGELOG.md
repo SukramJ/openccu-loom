@@ -17,8 +17,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   or to replacement hardware with the backup restored — so Home Assistant,
   MQTT discovery and Node-RED keep their entities. Existing installations
   pin the serial in use, so no key changes on upgrade. Re-creating a
-  central for a replaced system takes the old serial in the CCUs tab; two
-  centrals with the same anchor are refused. REST API 20.3.0 (additive):
+  central for a replaced system takes the old serial in the CCUs tab;
+  setting an anchor another central holds is refused. REST API 20.3.0 (additive):
   `SystemCCUEntry.key_serial` and `CentralRow.key_serial`; the mDNS record
   adds `keys=` with the anchors that differ from the live serials in
   `ccus=`.

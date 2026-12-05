@@ -420,8 +420,9 @@ func TestUpdateCentral_PartialBody_PreservesOmittedFields(t *testing.T) {
 
 // TestUpdateCentral_KeySerial pins the admin rules for the key anchor (ADR
 // 0096): a written anchor is stored in the form keys are built from (its last
-// ten characters), an anchor another central holds is refused, and an empty
-// one clears the pin so the next connect pins the live serial.
+// ten characters), setting an anchor another central holds is refused while
+// re-saving a stored one is not, and an empty one clears the pin so the next
+// connect pins the live serial.
 func TestUpdateCentral_KeySerial(t *testing.T) {
 	t.Parallel()
 	svc := &fakeCentralAdminService{centrals: map[string]sqlite.CentralRow{
@@ -448,6 +449,15 @@ func TestUpdateCentral_KeySerial(t *testing.T) {
 	}
 	if got := svc.centrals["home"].KeySerial; got != "OLDCCU0001" {
 		t.Errorf("refused write changed the anchor to %q", got)
+	}
+
+	// Two centrals that reach the same system pin the same serial by
+	// themselves; re-saving one with its stored anchor must keep working.
+	shared := svc.centrals["home"]
+	shared.KeySerial = "CABIN00001"
+	svc.centrals["home"] = shared
+	if w := put("CABIN00001"); w.Code != http.StatusNoContent {
+		t.Errorf("re-save with the stored, shared anchor: status %d, want 204 (body=%s)", w.Code, w.Body.String())
 	}
 
 	if w := put(""); w.Code != http.StatusNoContent {

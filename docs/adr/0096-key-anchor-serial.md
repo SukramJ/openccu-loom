@@ -74,9 +74,12 @@ stale, and the box shows up in discovery as a new system.
    body omits it (`overlayOmittedCentralFields`), like `serial`.
 5. **The operator can set it.** An operator who re-creates a central for
    a replaced system enters the old serial as the anchor; clearing the
-   field pins the live serial again on the next connect. Validation rejects
-   two centrals with the same anchor (canonical, case-insensitive), since
-   their hub keys would collide.
+   field pins the live serial again on the next connect. Setting an anchor
+   another central holds (canonical, case-insensitive) is refused, since
+   their hub keys would collide. Two centrals that reach the same system
+   pin the same serial by themselves; that state predates anchors (their
+   keys coincided on the shared serial), so it is neither refused at load
+   nor on re-saving the stored value.
 6. **The stored live serial follows the hardware.** `BackfillSerial`
    becomes an update whenever the resolved serial differs, so discovery
    recognises a moved or replaced box as configured. It still touches no

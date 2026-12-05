@@ -11553,7 +11553,7 @@ export interface components {
             host: string;
             /** @description The system's live serial, set when the central is adopted from SSDP/UPnP discovery and recorded from every connect, so it follows a move to new hardware. Lets discovery mark a system "already configured" by serial regardless of its host. */
             serial?: string;
-            /** @description The central's key anchor (ADR 0096): the serial every hub, internal and virtual-remote unique_id is built from. Pinned from the first serial the central resolves and kept across a move to new hardware; set it to the old system's serial when re-creating a central for a replaced system, clear it to pin the live serial again on the next connect. Stored as its last ten characters; a value another central holds is refused with 400. Omitted on a write keeps the stored value; hidden like `serial`. */
+            /** @description The central's key anchor (ADR 0096): the serial every hub, internal and virtual-remote unique_id is built from. Pinned from the first serial the central resolves and kept across a move to new hardware; set it to the old system's serial when re-creating a central for a replaced system, clear it to pin the live serial again on the next connect. Stored as its last ten characters; setting a value another central holds is refused with 400 (the stored value itself is accepted on a re-save). Omitted on a write keeps the stored value; hidden like `serial`. */
             key_serial?: string;
             /** @description Legacy single-port override applied to all interfaces when ports map is absent. */
             port?: number;

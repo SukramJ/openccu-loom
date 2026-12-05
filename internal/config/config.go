@@ -2522,9 +2522,6 @@ func (c *Config) Validate() error {
 	if err := validateOperatorSurfaces(c); err != nil {
 		return err
 	}
-	if err := ValidateCentralKeySerials(c.Centrals); err != nil {
-		return err
-	}
 	if err := validateCentralNames(c.Centrals); err != nil {
 		return err
 	}
@@ -2811,6 +2808,11 @@ func validateCentralNames(centrals []CentralConfig) error {
 // (ADR 0096): their hub, internal and virtual-remote keys would collide.
 // Anchors compare as keys are built from them — the last ten characters,
 // case-insensitive; an empty anchor is not pinned yet and never collides.
+//
+// It guards an operator's edit of an anchor, not a loaded configuration:
+// two centrals that reach the same system pin the same serial by
+// themselves, and their hub keys coincided before anchors existed, so
+// refusing that state at load would stop a daemon that ran before.
 func ValidateCentralKeySerials(centrals []CentralConfig) error {
 	seen := make(map[string]string, len(centrals))
 	for i := range centrals {

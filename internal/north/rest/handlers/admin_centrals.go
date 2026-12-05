@@ -187,12 +187,15 @@ func writeCentralSecretRefusal(w http.ResponseWriter, r *http.Request, err error
 }
 
 // writeCentralKeySerialRefusal canonicalises the row's key anchor (ADR 0096)
-// to the form keys are built from and answers 400 when another central
-// already holds it: the two would share their hub keys. It reports whether
-// the row may be persisted. An empty anchor is pinned at the next connect.
-func writeCentralKeySerialRefusal(w http.ResponseWriter, r *http.Request, svc CentralAdminService, row *sqlite.CentralRow) bool {
+// to the form keys are built from and answers 400 when the write sets an
+// anchor another central already holds: the two would share their hub keys.
+// An anchor the row already stores passes unchecked — two centrals that reach
+// the same system pin the same serial by themselves, and re-saving either must
+// keep working. It reports whether the row may be persisted. An empty anchor
+// is pinned at the next connect.
+func writeCentralKeySerialRefusal(w http.ResponseWriter, r *http.Request, svc CentralAdminService, row *sqlite.CentralRow, stored string) bool {
 	row.KeySerial = routingkey.CanonicalSerial(strings.TrimSpace(row.KeySerial))
-	if row.KeySerial == "" {
+	if row.KeySerial == "" || row.KeySerial == stored {
 		return true
 	}
 	rows, err := svc.List(r.Context())
@@ -338,7 +341,7 @@ func CreateCentral(svc CentralAdminService, rec audit.Recorder, onboarding Centr
 		if !takePairing(w, r, onboarding, req.PairingID, &row) {
 			return
 		}
-		if !writeCentralKeySerialRefusal(w, r, svc, &row) {
+		if !writeCentralKeySerialRefusal(w, r, svc, &row, "") {
 			return
 		}
 		if !writeCentralSystemRefusal(w, r, row) {
@@ -434,7 +437,7 @@ func UpdateCentral(svc CentralAdminService, rec audit.Recorder, onboarding Centr
 		if !takePairing(w, r, onboarding, pairingID, &row) {
 			return
 		}
-		if !writeCentralKeySerialRefusal(w, r, svc, &row) {
+		if !writeCentralKeySerialRefusal(w, r, svc, &row, existing.KeySerial) {
 			return
 		}
 		if !writeCentralSystemRefusal(w, r, row) {
