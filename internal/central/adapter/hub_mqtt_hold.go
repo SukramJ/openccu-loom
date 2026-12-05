@@ -5,7 +5,6 @@ package adapter
 
 import (
 	"context"
-	"strconv"
 	"strings"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
@@ -84,7 +83,7 @@ func hubPlaneItemGroups(u *central.Unit, b *mqtt.Bridge, disco *mqtt.DefaultDisc
 			}
 			spec := sysvarSpecFor(sv)
 			groups = append(groups, hubItemGroup{
-				group:  hubHoldSysvar + strconv.Itoa(spec.Vid),
+				group:  hubHoldSysvar + sv.KeySegment(),
 				items:  []mqtt.DiscoveryItem{disco.BuildSysvarDiscovery(centralName, spec)},
 				sysvar: sv,
 			})

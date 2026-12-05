@@ -17,19 +17,23 @@ type liteRequirement struct {
 	// scope is the credential scope that grants the feature; empty means
 	// every credential has it.
 	scope string
+	// logic marks a feature the box has only while its Logic add-on's
+	// interface is attached and running (ADR 0097, point 6).
+	logic bool
 }
 
 // liteFeatureTable is what openccu-lite offers and which scope grants it.
 // It is data taken from the box's documented scope and method-tier
 // tables: the lite-rpc tiers for device operations, the metadata scopes
 // for names and rooms, the system scopes for management. Features that
-// need ReGa (system variables, programs, the inbox, alarm messages, the
-// com-test, the astro position, safe mode) or an acknowledge the box does
-// not offer are never available. Every hmenum.Feature has a row
-// (TestLiteFeatureTableCoversEveryKey).
+// need ReGa (the inbox, alarm messages, the com-test, the astro position,
+// safe mode) or an acknowledge the box does not offer are never available.
+// System variables and programs come from the Logic add-on while it runs,
+// under the device-control scope (ADR 0097, point 6). Every hmenum.Feature
+// has a row (TestLiteFeatureTableCoversEveryKey).
 var liteFeatureTable = map[hmenum.Feature]liteRequirement{
-	hmenum.FeatureHubSysvars:              {never: true},
-	hmenum.FeatureHubPrograms:             {never: true},
+	hmenum.FeatureHubSysvars:              {logic: true, scope: occulited.ScopeRPCOperate},
+	hmenum.FeatureHubPrograms:             {logic: true, scope: occulited.ScopeRPCOperate},
 	hmenum.FeatureHubAlarmMessages:        {never: true},
 	hmenum.FeatureHubInbox:                {never: true},
 	hmenum.FeatureHubServiceMessages:      {scope: occulited.ScopeSystemRead},
@@ -64,12 +68,13 @@ var liteFeatureTable = map[hmenum.Feature]liteRequirement{
 }
 
 // liteFeatures derives an openccu-lite central's feature set from the
-// scopes its credential is granted (already expanded).
-func liteFeatures(granted map[string]bool) central.Features {
+// scopes its credential is granted (already expanded) and whether the
+// Logic add-on's interface runs.
+func liteFeatures(granted map[string]bool, logicUp bool) central.Features {
 	states := make(map[hmenum.Feature]central.FeatureState, len(liteFeatureTable))
 	for k, req := range liteFeatureTable {
 		switch {
-		case req.never:
+		case req.never, req.logic && !logicUp:
 			states[k] = central.FeatureState{Reason: hmenum.FeatureReasonNotSupported}
 		case req.scope == "" || granted[req.scope]:
 			states[k] = central.FeatureState{Available: true}

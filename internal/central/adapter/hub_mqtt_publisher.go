@@ -1136,6 +1136,7 @@ func sysvarSpecFor(sv *hub.Sysvar) mqtt.HubSysvarSpec {
 		// The unique_id is keyed on this, not on the name — see
 		// [mqtt.sysvarUniqueID].
 		Vid:         m.Vid,
+		LogicKey:    m.LogicKey,
 		Description: m.Description,
 		Unit:        m.Unit,
 		ValueList:   m.ValueList,

@@ -87,17 +87,34 @@ func TestLiteFeatureTableCoversEveryKey(t *testing.T) {
 	if len(liteFeatureTable) != len(hmenum.AllFeatures()) {
 		t.Errorf("liteFeatureTable has %d rows for %d features", len(liteFeatureTable), len(hmenum.AllFeatures()))
 	}
-	all := liteFeatures(map[string]bool{
+	every := map[string]bool{
 		"*": true, "rpc:admin": true, "meta:write": true, "system:write": true, "power": true, "backup": true,
 		"rpc:read": true, "rpc:operate": true, "rpc:configure": true, "meta:read": true, "system:read": true,
-	})
+	}
+	all := liteFeatures(every, false)
 	for _, k := range []hmenum.Feature{hmenum.FeatureHubSysvars, hmenum.FeatureHubPrograms, hmenum.FeatureDeviceCommunicationTest} {
 		if all.Available(k) {
-			t.Errorf("%s available on openccu-lite with every scope; it needs ReGa", k)
+			t.Errorf("%s available on openccu-lite with every scope and no Logic add-on running", k)
 		}
 	}
 	if !all.Available(hmenum.FeatureTaxonomyTree) {
 		t.Error("taxonomy.tree must be available on openccu-lite with meta:write")
+	}
+
+	// The Logic add-on brings system variables and programs, under the
+	// device-control scope (ADR 0097, point 6); the com-test stays ReGa's.
+	withLogic := liteFeatures(every, true)
+	for _, k := range []hmenum.Feature{hmenum.FeatureHubSysvars, hmenum.FeatureHubPrograms} {
+		if !withLogic.Available(k) {
+			t.Errorf("%s not available with the Logic add-on running and every scope", k)
+		}
+	}
+	if withLogic.Available(hmenum.FeatureDeviceCommunicationTest) || withLogic.Available(hmenum.FeatureHubAlarmMessages) {
+		t.Error("the Logic add-on must not grant the com-test or alarm messages")
+	}
+	readOnly := liteFeatures(map[string]bool{"rpc:read": true}, true)
+	if st := readOnly.State(hmenum.FeatureHubSysvars); st.Available || st.Reason != hmenum.FeatureReasonMissingScope || st.Scope != "rpc:operate" {
+		t.Errorf("sysvars with rpc:read only = %+v, want missing scope rpc:operate", st)
 	}
 }
 

@@ -36,7 +36,7 @@ func TestHubPlaneTopicsRoundTripLite(t *testing.T) {
 	t.Parallel()
 	c, pub, publisher := hubDiscoveryFixture(t)
 	c.SetSystemInformation(central.SystemInfo{Model: "openccu-lite", Serial: "3014F711A0001F0123456789"})
-	c.SetFeatures(liteFeatures(occulited.ExpandScopes([]string{"rpc:read", "meta:read", "system:read"})))
+	c.SetFeatures(liteFeatures(occulited.ExpandScopes([]string{"rpc:read", "meta:read", "system:read"}), false))
 
 	publisher.Start(context.Background())
 	defer publisher.Stop()
@@ -64,7 +64,7 @@ func TestHubPlaneTopicsRoundTripLite(t *testing.T) {
 
 	// The token loses system:read: service messages and the system update
 	// go away and must leave the discovery plane.
-	c.SetFeatures(liteFeatures(occulited.ExpandScopes([]string{"rpc:read", "meta:read"})))
+	c.SetFeatures(liteFeatures(occulited.ExpandScopes([]string{"rpc:read", "meta:read"}), false))
 	publisher.Flush()
 	for _, item := range []mqtt.DiscoveryItem{disco.BuildServiceMessagesDiscovery(name), disco.BuildHubUpdateDiscovery(name)} {
 		if declared, seen := configState(pub, item); declared || !seen {

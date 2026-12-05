@@ -150,6 +150,21 @@ ADR 0068 requires that a key, once handed out, does not move.
    meta mirror at `Logic.var-<key>` / `Logic.prg-<key>`. Value events
    arrive on the lite event stream like any other, and `updateDevice`
    re-reads the description fields.
+   *Amendment (2026-12-06, as implemented).* An alarm variable's state is
+   its `VALUE`, as on a CCU, where the hub variable carries only the
+   triggered flag. `COUNT`, `FIRST` and `LAST` have no field on the hub
+   variable and are not mapped; they belong to alarm messages, which stay
+   out of scope (Consequences). Writing false to an alarm sends
+   `ACKNOWLEDGE`, which is what writing false to an alarm does on the CCU
+   (lite-addon-logic `internal/engine/variables.go:282-301`). `LAST_RUN`
+   names the block that ran, not a time. Its event records the run's time
+   the way a CCU program run the daemon did not start is recorded, without
+   an execution event. A start with conditions sends `RUN`. The add-on
+   does not answer whether the conditions held, so the start reports
+   executed once `RUN` was accepted. "Running" in point 6 is the Logic
+   interface's connected state. The whole object set is read again on
+   `newDevices`, `deleteDevices`, `updateDevice`, a reconnect and the hub's
+   periodic refresh; the push events carry the values between those reads.
 
 ## Is this the best architecture?
 

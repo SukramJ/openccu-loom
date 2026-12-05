@@ -8,6 +8,26 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **System variables and programs on openccu-lite** (#1224, ADR 0097).
+  A lite central attaches the box's add-on interfaces on its own, at
+  bring-up and whenever an add-on is installed while the box runs; the
+  configured interfaces stay radios only. The Logic add-on's variables
+  and programs become the hub's system variables and programs, in REST,
+  WebSocket, MQTT, MCP and the SPA, as on a CCU. Their devices never
+  reach the device lists. An object imported from the CCU the central
+  came from keeps the key it had there (`loom_<serial10>_sysvar_<id>`,
+  `…_program_<id>`, with the key anchor of ADR 0096). Every other object
+  keys on its Logic key (`…_sysvar_logic_<key>`, `…_program_logic_<key>`).
+  Values arrive by push. A variable's write goes to `VALUE`, an alarm
+  written false is acknowledged, a program start sends `RUN_THEN` and a
+  start with conditions `RUN`, enabling a program `ACTIVE`. Names follow
+  the box's metadata. `alarm-messages`, `service-messages` and
+  `duty-cycle` are not repeated as variables. System variables and
+  programs are available while the Logic interface runs and the token
+  holds `rpc:operate`. An add-on update or removal leaves the entities in
+  place with their keys. Creating, editing and deleting variables stays
+  with the add-on's own interface.
+
 - **Hub keys survive a move to new hardware** (#1226, ADR 0096). Every
   system variable, program, service message, install-mode, `INT000*` and
   virtual-remote key is now built from the central's key anchor

@@ -17,14 +17,16 @@ import (
 )
 
 // logicFlag is the Logic variable the add-on pins work with; the add-on
-// serves it as the device var-<key>.
+// serves it as the device var-<key>, which the central carries as the
+// hub's system variable of its name, never as a device.
 const (
 	logicFlagKey     = "flag"
 	logicFlagAddress = "var-" + logicFlagKey
+	logicFlagName    = "Flag"
 )
 
 var logicWithFlag = litefake.LogicOptions{Variables: []litefake.LogicVariable{{
-	Key: logicFlagKey, Name: "Flag", Type: litefake.LogicBool, Visible: true,
+	Key: logicFlagKey, Name: logicFlagName, Type: litefake.LogicBool, Visible: true,
 }}}
 
 // logicClient returns the central's Logic interface client, nil while it
@@ -40,8 +42,9 @@ func logicClient(unit *central.Unit) *client.InterfaceClient {
 // TestLiteAddonInstalledAtRuntimeIsAttached pins ADR 0097 point 1 at
 // runtime through WireCentrals: an add-on installed on a running box is
 // attached by the running generation, without a restart. Its interface
-// gets a client, joins the readiness tally, and its devices are ingested.
-// A removed add-on stays attached: its interface goes down and its devices
+// gets a client, joins the readiness tally, and its objects are loaded —
+// as hub entities, the Logic add-on's devices never reach the device model.
+// A removed add-on stays attached: its interface goes down and its objects
 // stay. Installed again, it comes back on the same interface.
 func TestLiteAddonInstalledAtRuntimeIsAttached(t *testing.T) {
 	fake := startFake(t, litefake.Options{})
@@ -61,10 +64,12 @@ func TestLiteAddonInstalledAtRuntimeIsAttached(t *testing.T) {
 		ic := logicClient(unit)
 		return ic != nil && ic.ClientState() == hmenum.ClientStateConnected
 	})
-	waitFor(t, 20*time.Second, "the Logic device to be ingested", func() bool {
-		_, ok := unit.ModelRegistry.Get(logicFlagAddress)
-		return ok
+	waitFor(t, 20*time.Second, "the Logic variable to be loaded", func() bool {
+		return hubSysvar(unit, logicFlagName) != nil
 	})
+	if _, ok := unit.ModelRegistry.Get(logicFlagAddress); ok {
+		t.Error("the Logic device reached the device model")
+	}
 	if !unit.IsAddonInterface(hmenum.Interface(litefake.LogicInterface)) {
 		t.Error("the unit does not mark Logic as an add-on interface")
 	}
@@ -80,8 +85,8 @@ func TestLiteAddonInstalledAtRuntimeIsAttached(t *testing.T) {
 		ic := logicClient(unit)
 		return ic != nil && ic.ClientState() != hmenum.ClientStateConnected
 	})
-	if _, ok := unit.ModelRegistry.Get(logicFlagAddress); !ok {
-		t.Error("the removed add-on's device was dropped; its keys must survive an add-on update")
+	if hubSysvar(unit, logicFlagName) == nil {
+		t.Error("the removed add-on's variable was dropped; its keys must survive an add-on update")
 	}
 
 	if err := fake.AttachLogic(ctx, logicWithFlag); err != nil {
@@ -107,14 +112,13 @@ func TestLiteAddonListedDownAtBootLetsTheCentralSettle(t *testing.T) {
 	if logicClient(unit) == nil {
 		t.Fatal("the add-on the box lists down was not attached")
 	}
-	if _, ok := unit.ModelRegistry.Get(logicFlagAddress); ok {
-		t.Fatal("the Logic device was ingested while its interface was down")
+	if hubSysvar(unit, logicFlagName) != nil {
+		t.Fatal("the Logic variable was loaded while its interface was down")
 	}
 	if err := fake.SetInterfaceDown(litefake.LogicInterface, false); err != nil {
 		t.Fatalf("SetInterfaceDown: %v", err)
 	}
-	waitFor(t, 30*time.Second, "the Logic device to be ingested", func() bool {
-		_, ok := unit.ModelRegistry.Get(logicFlagAddress)
-		return ok
+	waitFor(t, 30*time.Second, "the Logic variable to be loaded", func() bool {
+		return hubSysvar(unit, logicFlagName) != nil
 	})
 }

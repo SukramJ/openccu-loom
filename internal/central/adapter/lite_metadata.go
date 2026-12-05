@@ -48,6 +48,11 @@ type liteMetadata struct {
 	name   string
 	ifaces map[string]hmenum.Interface
 	logger *slog.Logger
+	// logicNames receives, on every commit, the names the store holds for
+	// the Logic add-on's objects by device address (ADR 0097, point 8):
+	// they name hub entities, not devices, so the DeviceDetails cache does
+	// not carry them. Nil when nothing takes them.
+	logicNames func(map[string]string)
 
 	// mu guards the document and the revisions; commits run under it, so
 	// the DeviceDetails cache sees one generation at a time.
@@ -247,12 +252,22 @@ func (m *liteMetadata) isLoaded() bool {
 // commit rebuilds the DeviceDetails cache from the document and restamps
 // the running model; only what actually changed is published.
 func (m *liteMetadata) commit() {
-	if m.unit.DeviceDetails == nil {
+	m.mu.Lock()
+	var names map[string]string
+	if m.logicNames != nil {
+		names = m.logicNamesLocked()
+	}
+	var staging *devicedetails.Cache
+	if m.unit.DeviceDetails != nil {
+		staging = m.buildCache()
+	}
+	m.mu.Unlock()
+	if m.logicNames != nil {
+		m.logicNames(names)
+	}
+	if staging == nil {
 		return
 	}
-	m.mu.Lock()
-	staging := m.buildCache()
-	m.mu.Unlock()
 	m.unit.DeviceDetails.ReplaceWith(staging, time.Now())
 	restampDeviceDetails(m.unit, m.logger)
 }
@@ -325,6 +340,19 @@ func liteNodes(in []occulited.Node) []*taxonomy.Node {
 	out := make([]*taxonomy.Node, 0, len(in))
 	for _, n := range in {
 		out = append(out, &taxonomy.Node{ID: n.ID, Name: n.Name, Icon: n.Icon, Children: liteNodes(n.Children)})
+	}
+	return out
+}
+
+// logicNamesLocked collects the names the store holds under
+// Logic.<address>. Callers hold m.mu.
+func (m *liteMetadata) logicNamesLocked() map[string]string {
+	out := make(map[string]string)
+	prefix := string(logicInterface) + "."
+	for ref, obj := range m.objects {
+		if address, ok := strings.CutPrefix(ref, prefix); ok && address != "" && obj.Name != "" {
+			out[address] = obj.Name
+		}
 	}
 	return out
 }

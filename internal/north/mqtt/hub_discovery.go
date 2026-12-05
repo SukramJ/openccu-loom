@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strconv"
 	"strings"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
@@ -110,7 +109,11 @@ type HubSysvarSpec struct {
 	//
 	// Zero means the id was not resolved; the builder then falls back to the
 	// slug rather than emitting an entity keyed on 0.
-	Vid         int
+	Vid int
+	// LogicKey is the Logic key of a system variable an openccu-lite box's
+	// Logic add-on serves without a usable ReGa id (ADR 0097, point 4). It
+	// keys the variable when Vid is zero.
+	LogicKey    string
 	Description string
 	Unit        string
 	ValueList   []string
@@ -1631,10 +1634,7 @@ func (b *Bridge) LegacyObjectContested(item, owner DiscoveryItem) bool {
 // the REST/WS plane; TestHubProgramUniqueIDMatchesAcrossPlanes pins the two
 // against each other.
 func programUniqueSlug(p HubProgramSpec) string {
-	if slug := routingkey.HubSlug(p.ID); slug != "" {
-		return slug
-	}
-	return routingkey.HubSlug(p.Name)
+	return routingkey.ProgramKeySegment(p.ID, p.Name)
 }
 
 // sysvarUniqueID builds the HA `unique_id` for one system variable.
@@ -1654,8 +1654,5 @@ func programUniqueSlug(p HubProgramSpec) string {
 // behaviour and can still collide, but an entity keyed on the literal 0 would
 // collide with *every* other unresolved sysvar, which is worse.
 func sysvarUniqueID(serial10 string, sv HubSysvarSpec) string {
-	if sv.Vid > 0 {
-		return routingkey.CanonicalUniqueID(serial10, "sysvar", strconv.Itoa(sv.Vid), "")
-	}
-	return routingkey.CanonicalUniqueID(serial10, "sysvar", routingkey.HubSlug(sv.Name), "")
+	return routingkey.CanonicalUniqueID(serial10, "sysvar", routingkey.SysvarKeySegment(sv.Vid, sv.LogicKey, sv.Name), "")
 }

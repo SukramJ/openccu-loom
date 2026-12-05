@@ -603,6 +603,9 @@ func (g *ccuGeneration) stateChanged(_ string, iface hmenum.Interface, from, to 
 	if ci.ic != nil {
 		ci.ic.FollowConnectionState(to, reason)
 	}
+	if ah := g.addonHubFor(iface); ah != nil {
+		ah.interfaceState(iface, to)
+	}
 	switch to {
 	case hmenum.ClientStateConnected:
 		g.startIngest(ci)
@@ -683,6 +686,16 @@ func (g *ccuGeneration) ingest(ci *ccuInterface) {
 // ingestOnce is one ingest attempt of an interface.
 func (g *ccuGeneration) ingestOnce(ctx context.Context, ci *ccuInterface) error {
 	unit := g.unit
+	if ah := g.addonHubFor(ci.iface); ah != nil {
+		if err := ah.ingestInterface(ctx, ci.iface, ci.backend); err != nil {
+			return fmt.Errorf("ingest: %w", err)
+		}
+		g.logger.Info("wire.ingest.ok",
+			slog.String("central", g.cc.Name),
+			slog.String("interface", ci.wireID),
+			slog.Bool("hub", true))
+		return nil
+	}
 	g.mu.Lock()
 	pipeline, hub := g.pipeline, g.hub
 	g.mu.Unlock()
@@ -1065,4 +1078,31 @@ func recordRetryExhausted(unit *central.Unit, interfaceID string, err error) {
 		Severity:    hmenum.IncidentSeverityWarning,
 		Message:     msg,
 	})
+}
+
+// addonHub is a hub session that serves an add-on interface itself rather
+// than through the device pipeline: openccu-lite's Logic add-on, whose
+// devices become the hub's system variables and programs and never device
+// models (ADR 0097, point 7). The generation hands it the interface's
+// ingest and connection states; the lite handler hands it its callbacks.
+type addonHub interface {
+	// servesInterface reports whether iface is the hub's, not the pipeline's.
+	servesInterface(iface hmenum.Interface) bool
+	// ingestInterface loads the interface's objects in place of the device
+	// ingest.
+	ingestInterface(ctx context.Context, iface hmenum.Interface, backend backends.Operations) error
+	// interfaceState follows the interface's connection state.
+	interfaceState(iface hmenum.Interface, to hmenum.ClientState)
+}
+
+// addonHubFor returns the generation's hub session when it serves iface
+// itself, nil otherwise.
+func (g *ccuGeneration) addonHubFor(iface hmenum.Interface) addonHub {
+	g.mu.Lock()
+	hub := g.hub
+	g.mu.Unlock()
+	if ah, ok := hub.(addonHub); ok && ah.servesInterface(iface) {
+		return ah
+	}
+	return nil
 }
