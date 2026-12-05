@@ -52,7 +52,10 @@ func TestOnValueObservedKeepsTheLaterObservation(t *testing.T) {
 func TestOnValueCountsAsAnObservationNow(t *testing.T) {
 	t.Parallel()
 	sv := hub.NewSysvar("ccu", "Schalter", "", hmenum.HubValueTypeLogic, nil)
-	refreshStart := time.Now()
+	// Strictly before the push: two time.Now calls can return the same
+	// instant, and a value observed at the push's own instant is kept by
+	// design (see TestOnValueObservedKeepsTheLaterObservation).
+	refreshStart := time.Now().Add(-time.Millisecond)
 	sv.OnValue(hmtypes.BoolValue(true))
 	if sv.OnValueObserved(hmtypes.BoolValue(false), refreshStart) {
 		t.Error("a refresh that started before OnValue replaced its value")
