@@ -66,6 +66,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   2026.12.0's catalogue), the MCP go-sdk v1.8.0 → v1.9.0, modernc.org/sqlite
   v1.63.0 → v1.64.0, golang.org/x/crypto v0.59.0 → v0.60.0, miekg/dns
   v1.1.73 → v1.1.74, and the SPA's npm packages within their ranges.
+- **go-hmrpc v0.2.7 → v0.2.8.** occulited's interface list now says which
+  interfaces an add-on provides (`RPCInterface.Addon`), the marker the
+  Logic add-on's hub mapping attaches by (ADR 0097).
 - **go-hmrpc v0.2.6 → v0.2.7, godevccu v0.14.0 → v0.15.0.** go-hmrpc adds
   the typed ValueChange calls, and a long-poll call that takes none of the
   JSON-RPC client's three in-flight slots; godevccu emulates the methods,
