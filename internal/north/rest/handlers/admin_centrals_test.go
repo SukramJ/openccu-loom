@@ -352,6 +352,7 @@ func TestUpdateCentral_PartialBody_PreservesOmittedFields(t *testing.T) {
 		Name:                  "home",
 		Host:                  "192.168.1.10",
 		Serial:                "SER123",
+		KeySerial:             "OLDSER0001",
 		Port:                  2001,
 		JSONRPCPort:           2010,
 		Username:              "olduser",
@@ -385,6 +386,9 @@ func TestUpdateCentral_PartialBody_PreservesOmittedFields(t *testing.T) {
 	if got.Serial != stored.Serial {
 		zeroed = append(zeroed, "serial")
 	}
+	if got.KeySerial != stored.KeySerial {
+		zeroed = append(zeroed, "key_serial")
+	}
 	if got.Port != stored.Port {
 		zeroed = append(zeroed, "port")
 	}
@@ -411,6 +415,46 @@ func TestUpdateCentral_PartialBody_PreservesOmittedFields(t *testing.T) {
 	}
 	if len(zeroed) > 0 {
 		t.Errorf("partial update zeroed fields it never mentioned: %v", zeroed)
+	}
+}
+
+// TestUpdateCentral_KeySerial pins the admin rules for the key anchor (ADR
+// 0096): a written anchor is stored in the form keys are built from (its last
+// ten characters), an anchor another central holds is refused, and an empty
+// one clears the pin so the next connect pins the live serial.
+func TestUpdateCentral_KeySerial(t *testing.T) {
+	t.Parallel()
+	svc := &fakeCentralAdminService{centrals: map[string]sqlite.CentralRow{
+		"home":  {Name: "home", Host: "192.168.1.10", Enabled: true, Interfaces: []config.InterfaceSpec{{Name: "HmIP-RF"}}},
+		"cabin": {Name: "cabin", Host: "192.168.1.20", Enabled: true, KeySerial: "CABIN00001", Interfaces: []config.InterfaceSpec{{Name: "HmIP-RF"}}},
+	}}
+	put := func(keySerial string) *httptest.ResponseRecorder {
+		body := strings.NewReader(`{"Host":"192.168.1.10","Enabled":true,"Interfaces":[{"name":"HmIP-RF"}],"key_serial":` + strconv.Quote(keySerial) + `}`)
+		req := withChiParam(httptest.NewRequest(http.MethodPut, "/admin/centrals/home", body), "name", "home")
+		w := httptest.NewRecorder()
+		UpdateCentral(svc, nil, nil).ServeHTTP(w, req)
+		return w
+	}
+
+	if w := put(" 3014F711A0OLDCCU0001 "); w.Code != http.StatusNoContent {
+		t.Fatalf("set anchor: status %d body=%s", w.Code, w.Body.String())
+	}
+	if got := svc.centrals["home"].KeySerial; got != "OLDCCU0001" {
+		t.Errorf("stored anchor = %q, want the canonical last ten characters %q", got, "OLDCCU0001")
+	}
+
+	if w := put("cabin00001"); w.Code != http.StatusBadRequest {
+		t.Errorf("anchor of another central (other case): status %d, want 400", w.Code)
+	}
+	if got := svc.centrals["home"].KeySerial; got != "OLDCCU0001" {
+		t.Errorf("refused write changed the anchor to %q", got)
+	}
+
+	if w := put(""); w.Code != http.StatusNoContent {
+		t.Fatalf("clear anchor: status %d body=%s", w.Code, w.Body.String())
+	}
+	if got := svc.centrals["home"].KeySerial; got != "" {
+		t.Errorf("cleared anchor = %q, want empty", got)
 	}
 }
 

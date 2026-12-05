@@ -64,6 +64,8 @@ type configInputs struct {
 	DelayNewDeviceCreation *bool
 	// SysvarValueChange writes behavior.sysvar_value_change; nil omits it.
 	SysvarValueChange *bool
+	// KeySerial writes the central's key_serial; empty omits it.
+	KeySerial string
 	// SysvarScanInterval writes behavior.sysvar_scan_interval; zero omits it.
 	SysvarScanInterval time.Duration
 	// Measurements writes north.measurements. Nil omits the block,
@@ -237,6 +239,9 @@ func buildConfigYAML(in configInputs) string {
 		writeCCUCentral(&b, in)
 	}
 	fmt.Fprintf(&b, "    interfaces:\n      - HmIP-RF\n")
+	if in.KeySerial != "" {
+		fmt.Fprintf(&b, "    key_serial: %q\n", in.KeySerial)
+	}
 	if in.CheckConnectionInterval != 0 {
 		// Express as a Go duration string (e.g. "5s") so the yaml unmarshaller
 		// can decode it into time.Duration via the standard YAML duration codec.

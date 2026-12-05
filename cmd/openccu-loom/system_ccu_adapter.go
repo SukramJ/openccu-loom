@@ -59,6 +59,7 @@ func (a *systemCCUAdapter) List(ctx context.Context) []handlers.SystemCCUEntry {
 		entry.Version = si.Version
 		entry.Hostname = si.Hostname
 		entry.Serial = si.Serial
+		entry.KeySerial = si.KeySerial
 		entry.URL = si.URL
 		entry.IsHaApp = si.IsHaApp
 		entry.AuthEnabled = si.AuthEnabled

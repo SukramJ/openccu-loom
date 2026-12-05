@@ -29,7 +29,7 @@ func TestMDNSServiceForBuildsDiscoveryTXT(t *testing.T) {
 	cfg.North.REST.Listen = ":8119"
 	cfg.North.Discovery.MDNS.InstanceName = "loom-test"
 
-	svc, ok := mdnsServiceFor(cfg, mdnsSelf{kind: deployment.Standalone}, 3, []string{"11a0001234", "11b0009876"})
+	svc, ok := mdnsServiceFor(cfg, mdnsSelf{kind: deployment.Standalone}, 3, mdnsCCUs{serials: []string{"11a0001234", "11b0009876"}})
 	if !ok {
 		t.Fatal("mdnsServiceFor returned ok=false for a valid listen port")
 	}
@@ -69,7 +69,7 @@ func TestMDNSServiceForInstanceFallsBackToResolved(t *testing.T) {
 	cfg.North.REST.Listen = ":8119"
 	cfg.North.Discovery.MDNS.InstanceName = ""
 
-	svc, ok := mdnsServiceFor(cfg, mdnsSelf{}, 0, nil)
+	svc, ok := mdnsServiceFor(cfg, mdnsSelf{}, 0, mdnsCCUs{})
 	if !ok {
 		t.Fatal("mdnsServiceFor returned ok=false")
 	}
@@ -89,7 +89,7 @@ func TestMDNSServiceForNoPortSkips(t *testing.T) {
 	t.Parallel()
 	cfg := config.Default()
 	cfg.North.REST.Listen = "" // no host:port
-	if _, ok := mdnsServiceFor(cfg, mdnsSelf{}, 1, nil); ok {
+	if _, ok := mdnsServiceFor(cfg, mdnsSelf{}, 1, mdnsCCUs{}); ok {
 		t.Fatal("mdnsServiceFor should return ok=false when no port is configured")
 	}
 }
@@ -104,12 +104,12 @@ func TestMDNSTXTCCUsKey(t *testing.T) {
 	cfg := config.Default()
 	cfg.North.REST.Listen = ":8119"
 
-	txt := mdnsTXT(cfg, mdnsSelf{}, 2, []string{"11b0009876", "", "11a0001234"})
+	txt := mdnsTXT(cfg, mdnsSelf{}, 2, mdnsCCUs{serials: []string{"11b0009876", "", "11a0001234"}})
 	if got, ok := txtValue(txt, "ccus"); !ok || got != "11a0001234,11b0009876" {
 		t.Errorf("ccus = %q (present=%v), want sorted 11a0001234,11b0009876", got, ok)
 	}
 
-	txt = mdnsTXT(cfg, mdnsSelf{}, 0, nil)
+	txt = mdnsTXT(cfg, mdnsSelf{}, 0, mdnsCCUs{})
 	if _, ok := txtValue(txt, "ccus"); ok {
 		t.Error("ccus key must be absent without resolved serials")
 	}
@@ -141,7 +141,7 @@ func TestMDNSTXTSelfDescription(t *testing.T) {
 	cfg := config.Default()
 	cfg.North.REST.Listen = ":8119"
 
-	lite := mdnsTXT(cfg, mdnsSelf{kind: deployment.LiteAddon, tls: true, loginPaths: []string{"pairing", "occulite_token"}}, 1, nil)
+	lite := mdnsTXT(cfg, mdnsSelf{kind: deployment.LiteAddon, tls: true, loginPaths: []string{"pairing", "occulite_token"}}, 1, mdnsCCUs{})
 	for k, want := range map[string]string{
 		"txtvers": "1", "deploy": "lite-addon", "ingress": "/addons/loom/", "auth": "pairing,occulite_token", "tls": "1",
 	} {
@@ -153,7 +153,7 @@ func TestMDNSTXTSelfDescription(t *testing.T) {
 		t.Errorf("txtvers must be the record's first key (RFC 6763 section 6.7), got %q", lite[0])
 	}
 
-	plain := mdnsTXT(cfg, mdnsSelf{kind: deployment.CCUAddon}, 1, nil)
+	plain := mdnsTXT(cfg, mdnsSelf{kind: deployment.CCUAddon}, 1, mdnsCCUs{})
 	if got, _ := txtValue(plain, "deploy"); got != "ccu-addon" {
 		t.Errorf("deploy = %q, want ccu-addon", got)
 	}
@@ -174,11 +174,11 @@ func TestMDNSTXTAnnouncesTheInstanceID(t *testing.T) {
 	cfg := config.Default()
 	const id = "0123456789abcdef0123456789abcdef"
 
-	got, ok := txtValue(mdnsTXT(cfg, mdnsSelf{kind: deployment.Standalone, instanceID: id}, 1, nil), "id")
+	got, ok := txtValue(mdnsTXT(cfg, mdnsSelf{kind: deployment.Standalone, instanceID: id}, 1, mdnsCCUs{}), "id")
 	if !ok || got != id {
 		t.Errorf("id = %q (present %v), want %q", got, ok, id)
 	}
-	if v, ok := txtValue(mdnsTXT(cfg, mdnsSelf{kind: deployment.Standalone}, 1, nil), "id"); ok {
+	if v, ok := txtValue(mdnsTXT(cfg, mdnsSelf{kind: deployment.Standalone}, 1, mdnsCCUs{}), "id"); ok {
 		t.Errorf("id = %q announced without an instance id", v)
 	}
 }
@@ -202,5 +202,25 @@ func TestListenIsLoopbackOnly(t *testing.T) {
 		if got := listenIsLoopbackOnly(addr); got != want {
 			t.Errorf("listenIsLoopbackOnly(%q) = %v, want %v", addr, got, want)
 		}
+	}
+}
+
+// TestMDNSTXTKeysKey pins the `keys=` TXT key (ADR 0096): the key anchors of
+// centrals that moved to new hardware, beside their live serials in `ccus=`,
+// and absent when no anchor differs.
+func TestMDNSTXTKeysKey(t *testing.T) {
+	t.Parallel()
+	cfg := config.Default()
+	cfg.North.REST.Listen = ":8119"
+
+	txt := mdnsTXT(cfg, mdnsSelf{}, 2, mdnsCCUs{serials: []string{"NEWBOX0001", "11a0001234"}, keys: []string{"OLDCCU0001"}})
+	if got, ok := txtValue(txt, "ccus"); !ok || got != "11a0001234,NEWBOX0001" {
+		t.Errorf("ccus = %q (present=%v), want the live serials", got, ok)
+	}
+	if got, ok := txtValue(txt, "keys"); !ok || got != "OLDCCU0001" {
+		t.Errorf("keys = %q (present=%v), want OLDCCU0001", got, ok)
+	}
+	if _, ok := txtValue(mdnsTXT(cfg, mdnsSelf{}, 1, mdnsCCUs{serials: []string{"11a0001234"}}), "keys"); ok {
+		t.Error("keys key must be absent when no anchor differs from its live serial")
 	}
 }

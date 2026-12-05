@@ -60,7 +60,7 @@ contract test). The leading `central_id` slot of the routing key is:
 
 - **empty** for normal devices — the device serial (e.g. `VCU1234567`) is
   already globally unique, so no prefix is needed;
-- the **CCU serial, last 10 characters, lower-cased** for the address
+- the **key anchor, last 10 characters, lower-cased** for the address
   classes whose addresses repeat across CCUs: hub roots
   (`sysvar` / `program` / `install_mode`), internal addresses
   (`INT000*`), virtual-remote channels (`BidCoS-*`, `HmIP-RCV-1`,
@@ -105,10 +105,13 @@ CCU serial `3014F711A0001234` → serial suffix `11a0001234`.
 Two inputs the client already has per config entry:
 
 - `entry_suffix = entry.entry_id[-10:]` — the legacy hub prefix.
-- `serial_suffix = serial[-10:].lower()` — the CCU serial, last 10
-  characters. The serial is the config entry's own HA `unique_id`
-  (the entry identifies its CCU by serial); it is also available from the
-  daemon via `GET /system/ccu` (`SystemCCUEntry.serial`).
+- `serial_suffix = key_serial[-10:].lower()` — the central's key anchor,
+  last 10 characters, from `GET /system/ccu` (`SystemCCUEntry.key_serial`).
+  The anchor is the first serial the central resolved and is kept when the
+  central moves to new hardware (ADR 0096), so it equals the CCU serial —
+  the config entry's own HA `unique_id` — until a move, and stays equal to
+  that unique_id after one, while `SystemCCUEntry.serial` follows the new
+  box.
 
 The rewrite is purely string-level, so it does not depend on the device
 tree being loaded:

@@ -636,7 +636,7 @@ func mountRESTServer(ctx context.Context, cfg *config.Config, logger *slog.Logge
 			// central set changes (ADR 0058) — the hub-ready pipeline
 			// invokes this slot.
 			refresh := func() {
-				if err := adv.UpdateTXT(mdnsTXT(cfg, self, len(d.reg.Names()), mdnsCCUSerials(d.reg))); err != nil {
+				if err := adv.UpdateTXT(mdnsTXT(cfg, self, len(d.reg.Names()), mdnsCCUIdentities(d.reg))); err != nil {
 					logger.Debug("discovery.mdns.txt_refresh_failed", slog.String("err", err.Error()))
 				}
 			}

@@ -135,12 +135,13 @@ type WireDeps struct {
 	ValuesCacheCentralFilter func(centralName string) bool
 
 	// PersistSerial, when non-nil, is invoked once per central after its
-	// hub bring-up resolves the CCU serial. The composition root wires it to
-	// persist the serial into the centrals store (backfilling rows that
-	// predate serial capture), so SSDP discovery can recognise a configured
-	// central by serial regardless of its host. Best-effort: errors are the
-	// callee's concern and must not fail the bring-up.
-	PersistSerial func(ctx context.Context, centralName, serial string)
+	// hub bring-up resolves the serial, with the live serial and the key
+	// anchor in force (ADR 0096). The composition root wires it to record
+	// the live serial in the centrals store, so SSDP discovery recognises a
+	// configured central by serial regardless of its host, and to pin the
+	// anchor when the row has none. Best-effort: errors are the callee's
+	// concern and must not fail the bring-up.
+	PersistSerial func(ctx context.Context, centralName, serial, keySerial string)
 
 	// PersistSystemType, when non-nil, records the system type a central
 	// configured as `auto` resolved to, so the next start brings it up

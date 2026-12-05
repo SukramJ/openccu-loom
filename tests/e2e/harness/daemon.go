@@ -137,6 +137,10 @@ type Options struct {
 	// SysvarValueChange writes the central's behavior.sysvar_value_change
 	// (ADR 0095). Nil leaves the key out: the daemon default, off.
 	SysvarValueChange *bool
+	// KeySerial writes the central's key_serial, its key anchor (ADR 0096).
+	// Empty leaves the key out: the first serial the central resolves is
+	// pinned, the state of a fresh installation.
+	KeySerial string
 	// SysvarScanInterval writes behavior.sysvar_scan_interval. Zero leaves
 	// the daemon default; a long one keeps the periodic refresh out of a
 	// test that watches the pushed values.
@@ -293,6 +297,7 @@ func Start(t *testing.T, opts Options) *Harness {
 		PublicURL:               opts.PublicURL,
 		DelayNewDeviceCreation:  opts.DelayNewDeviceCreation,
 		SysvarValueChange:       opts.SysvarValueChange,
+		KeySerial:               opts.KeySerial,
 		SysvarScanInterval:      opts.SysvarScanInterval,
 		Measurements:            opts.Measurements,
 		Matter:                  opts.EnableMatter,

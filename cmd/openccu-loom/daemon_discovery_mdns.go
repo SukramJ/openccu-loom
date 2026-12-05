@@ -32,7 +32,7 @@ import (
 // register; the caller is expected to log and continue (mDNS is a
 // convenience, not a hard dependency).
 func startMDNSAdvertiser(ctx context.Context, cfg *config.Config, self mdnsSelf, reg *central.Registry, logger *slog.Logger) (discoverymdns.Advertiser, error) {
-	svc, ok := mdnsServiceFor(cfg, self, len(reg.Names()), mdnsCCUSerials(reg))
+	svc, ok := mdnsServiceFor(cfg, self, len(reg.Names()), mdnsCCUIdentities(reg))
 	if !ok {
 		return nil, nil
 	}
@@ -57,12 +57,13 @@ func startMDNSAdvertiser(ctx context.Context, cfg *config.Config, self mdnsSelf,
 // certificate, 0 when it listens plain — then TLS, if any, is terminated
 // upstream by a reverse proxy / HA ingress), the friendly instance label, a
 // pre-auth hint of how many CCUs this daemon serves, and — per
-// ADR 0058 — the resolved CCU serial suffixes (`ccus=`). Serials
+// ADR 0058 — the resolved CCU serial suffixes (`ccus=`), and per ADR 0096
+// the key anchors that differ from them (`keys=`). Serials
 // resolve during the readiness-gated bring-up and change on live
 // adopt, so the record is re-announced at runtime via
 // [discoverymdns.Advertiser.UpdateTXT]; `GET /api/v1/system/ccu`
 // stays the authoritative post-auth source.
-func mdnsServiceFor(cfg *config.Config, self mdnsSelf, centralCount int, ccuSerials []string) (discoverymdns.Service, bool) {
+func mdnsServiceFor(cfg *config.Config, self mdnsSelf, centralCount int, ccus mdnsCCUs) (discoverymdns.Service, bool) {
 	port, ok := splitListenPort(cfg.North.REST.Listen)
 	if !ok {
 		return discoverymdns.Service{}, false
@@ -70,7 +71,7 @@ func mdnsServiceFor(cfg *config.Config, self mdnsSelf, centralCount int, ccuSeri
 	return discoverymdns.Service{
 		InstanceName: cfg.North.Discovery.MDNS.InstanceName,
 		Port:         port,
-		TXT:          mdnsTXT(cfg, self, centralCount, ccuSerials),
+		TXT:          mdnsTXT(cfg, self, centralCount, ccus),
 	}, true
 }
 
@@ -93,7 +94,7 @@ const mdnsTXTVersion = "1"
 
 // mdnsTXT assembles the TXT bundle. Shared by the initial Register and
 // every runtime re-announce so both paths stay identical.
-func mdnsTXT(cfg *config.Config, self mdnsSelf, centralCount int, ccuSerials []string) []string {
+func mdnsTXT(cfg *config.Config, self mdnsSelf, centralCount int, ccus mdnsCCUs) []string {
 	tls := "0"
 	if self.tls {
 		tls = "1"
@@ -113,8 +114,11 @@ func mdnsTXT(cfg *config.Config, self mdnsSelf, centralCount int, ccuSerials []s
 	if len(self.loginPaths) > 0 {
 		txt = append(txt, "auth="+strings.Join(self.loginPaths, ","))
 	}
-	if v := mdnsCCUsValue(ccuSerials); v != "" {
+	if v := mdnsCCUsValue(ccus.serials); v != "" {
 		txt = append(txt, "ccus="+v)
+	}
+	if v := mdnsCCUsValue(ccus.keys); v != "" {
+		txt = append(txt, "keys="+v)
 	}
 	if self.instanceID != "" {
 		txt = append(txt, "id="+self.instanceID)
@@ -180,25 +184,40 @@ func mdnsCCUsValue(serials []string) string {
 	return out
 }
 
-// mdnsCCUSerials collects the canonical (last-10, case-preserved) serial of
-// every registered central; unresolved centrals are skipped and appear on a
-// later re-announce.
+// mdnsCCUs is what the record says about the configured centrals: their live
+// serials (`ccus=`, ADR 0058) and the key anchors that differ from them
+// (`keys=`, ADR 0096).
+type mdnsCCUs struct {
+	serials []string
+	keys    []string
+}
+
+// mdnsCCUIdentities collects, for every registered central, the canonical
+// (last-10, case-preserved) live serial and — when the central has moved to
+// new hardware — its key anchor. A client that keyed its setup on the old
+// serial finds it in `keys=` and recognises the moved daemon. Unresolved
+// centrals are skipped and appear on a later re-announce.
 //
-// The value must be the exact string GET /system/ccu reports: the Home
-// Assistant integration de-dupes discovery by matching each serial in the
-// mDNS ccus= TXT against the config entry's unique_id (the /system/ccu
-// serial) with a case-sensitive string compare. The lower-cased routing form
-// ([Registry.SerialSuffix]) never matches an upper-case-hex CCU serial, so HA
-// re-discovers an already-integrated daemon on every restart.
-func mdnsCCUSerials(reg *central.Registry) []string {
+// Both values must be the exact strings GET /system/ccu reports (`serial`,
+// `key_serial`): the Home Assistant integration de-dupes discovery by
+// matching each serial in the TXT against the config entry's unique_id (the
+// /system/ccu serial) with a case-sensitive string compare. The lower-cased
+// routing form ([central.Registry.SerialSuffix]) never matches an
+// upper-case-hex CCU serial, so HA would re-discover an already-integrated
+// daemon on every restart.
+func mdnsCCUIdentities(reg *central.Registry) mdnsCCUs {
+	var out mdnsCCUs
 	if reg == nil {
-		return nil
+		return out
 	}
-	names := reg.Names()
-	out := make([]string, 0, len(names))
-	for _, name := range names {
-		if sn := reg.CanonicalSerial(name); sn != "" {
-			out = append(out, sn)
+	for _, name := range reg.Names() {
+		sn := reg.CanonicalSerial(name)
+		if sn == "" {
+			continue
+		}
+		out.serials = append(out.serials, sn)
+		if key := reg.CanonicalKeySerial(name); key != "" && key != sn {
+			out.keys = append(out.keys, key)
 		}
 	}
 	return out

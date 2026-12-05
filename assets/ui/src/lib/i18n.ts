@@ -1484,6 +1484,7 @@ const EN: Catalog = {
   "config.field.centrals.api_token": "API token",
   "config.field.centrals.api_token_file": "API token file",
   "config.field.centrals.tls_fingerprint": "TLS certificate fingerprint",
+  "config.field.centrals.key_serial": "Key anchor (serial)",
   "config.field.centrals.username": "Username",
   "config.field.centrals.password": "Password",
   "config.field.centrals.tls": "TLS",
@@ -1849,6 +1850,8 @@ const EN: Catalog = {
     "Path of a file holding the API token, read on every request — rotation-safe for the add-on token occulited mints at each start, and for container secret mounts. Mutually exclusive with a stored token.",
   "config.help.centrals.tls_fingerprint":
     "SHA-256 of an openccu-lite system's certificate; when set, exactly this certificate is trusted. Managed in the CCUs tab.",
+  "config.help.centrals.key_serial":
+    "Key anchor: the serial every hub key is built from, kept when the central moves to new hardware. Managed in the CCUs tab.",
   "config.help.centrals.username": "Managed in the CCUs tab.",
   "config.help.centrals.password": "Managed in the CCUs tab.",
   "config.help.centrals.tls": "Managed in the CCUs tab.",
@@ -2507,6 +2510,9 @@ const EN: Catalog = {
   "centrals.field.json_rpc_port_hint":
     "CCU web/ReGa port for JSON-RPC. Empty uses the default (80, or 443 with TLS). Override for a non-standard CCU HTTP port.",
   "centrals.field.primary_interface": "Primary interface",
+  "centrals.field.key_serial": "Key anchor (serial)",
+  "centrals.field.key_serial_hint":
+    "The serial every system variable, program and service message key is built from. Pinned at the first connect and kept when the central moves to new hardware. Enter the old serial when re-creating a central for a replaced system; empty pins the current serial at the next connect.",
   "centrals.behavior.title": "Advanced behaviour",
   "centrals.behavior.light_last_brightness":
     "Restore last brightness on light turn-on",
@@ -5730,6 +5736,7 @@ const DE: Catalog = {
   "config.field.centrals.api_token": "API-Token",
   "config.field.centrals.api_token_file": "API-Token-Datei",
   "config.field.centrals.tls_fingerprint": "TLS-Zertifikats-Fingerabdruck",
+  "config.field.centrals.key_serial": "Schlüsselanker (Seriennummer)",
   "config.field.centrals.username": "Benutzername",
   "config.field.centrals.password": "Passwort",
   "config.field.centrals.tls": "TLS",
@@ -6094,6 +6101,8 @@ const DE: Catalog = {
     "Pfad einer Datei mit dem API-Token, bei jedem Zugriff gelesen — rotationssicher für das Addon-Token, das occulited bei jedem Start neu erzeugt, und für Container-Secret-Mounts. Schließt ein gespeichertes Token aus.",
   "config.help.centrals.tls_fingerprint":
     "SHA-256 des Zertifikats eines openccu-lite-Systems; ist er gesetzt, wird genau diesem Zertifikat vertraut. Im CCUs-Tab verwaltet.",
+  "config.help.centrals.key_serial":
+    "Schlüsselanker: die Seriennummer, aus der alle Hub-Schlüssel gebildet werden; bleibt beim Umzug auf neue Hardware erhalten. Im CCUs-Tab verwaltet.",
   "config.help.centrals.username": "Im CCUs-Tab verwaltet.",
   "config.help.centrals.password": "Im CCUs-Tab verwaltet.",
   "config.help.centrals.tls": "Im CCUs-Tab verwaltet.",
@@ -6762,6 +6771,9 @@ const DE: Catalog = {
   "centrals.field.json_rpc_port_hint":
     "CCU-Web-/ReGa-Port für JSON-RPC. Leer = Standard (80, mit TLS 443). Nur bei abweichendem CCU-HTTP-Port überschreiben.",
   "centrals.field.primary_interface": "Primäres Interface",
+  "centrals.field.key_serial": "Schlüsselanker (Seriennummer)",
+  "centrals.field.key_serial_hint":
+    "Die Seriennummer, aus der die Schlüssel aller Systemvariablen, Programme und Servicemeldungen gebildet werden. Beim ersten Verbinden festgehalten und beim Umzug auf neue Hardware beibehalten. Beim Neuanlegen einer Zentrale für ein ersetztes System die alte Seriennummer eintragen; leer hält beim nächsten Verbinden die aktuelle Seriennummer fest.",
   "centrals.behavior.title": "Erweitertes Verhalten",
   "centrals.behavior.light_last_brightness":
     "Letzte Helligkeit beim Einschalten wiederherstellen",

@@ -1,5 +1,5 @@
 {
- "api_version": "20.2.0",
+ "api_version": "20.3.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -822,6 +822,7 @@
    "host:string",
    "interfaces:array\u003c$ref:InterfaceSpec\u003e",
    "json_rpc_port:integer",
+   "key_serial:string",
    "name:string",
    "pairing_id:string",
    "password_env:string",
@@ -2641,6 +2642,7 @@
    "hostname:string",
    "https_redirect_enabled:boolean",
    "is_ha_app:boolean",
+   "key_serial:string",
    "latitude:number",
    "longitude:number",
    "model:string",

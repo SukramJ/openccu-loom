@@ -1267,3 +1267,19 @@ func TestNorthMQTTMaintenanceParsesFromYAML(t *testing.T) {
 		t.Fatalf("north.mqtt.maintenance not read: %+v", n.Maintenance)
 	}
 }
+
+// TestValidateCentralKeySerialsRefusesASharedAnchor pins that two centrals
+// cannot share a key anchor (ADR 0096): anchors compare as keys are built
+// from them, by their last ten characters and without case; an empty anchor
+// is not pinned yet and collides with nothing.
+func TestValidateCentralKeySerialsRefusesASharedAnchor(t *testing.T) {
+	t.Parallel()
+	ok := []CentralConfig{{Name: "a", KeySerial: "OLDCCU0001"}, {Name: "b", KeySerial: "OLDCCU0002"}, {Name: "c"}, {Name: "d"}}
+	if err := ValidateCentralKeySerials(ok); err != nil {
+		t.Errorf("distinct and empty anchors: %v", err)
+	}
+	dup := []CentralConfig{{Name: "a", KeySerial: "3014F711A0OLDCCU0001"}, {Name: "b", KeySerial: "oldccu0001"}}
+	if err := ValidateCentralKeySerials(dup); err == nil {
+		t.Error("two centrals with the same anchor: want an error")
+	}
+}

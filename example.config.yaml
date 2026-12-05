@@ -282,6 +282,8 @@ centrals: []
 #    api_token: ""               # secret, sealed into the DB on first start
 #    tls: true
 #    tls_fingerprint: ""         # lower-case hex SHA-256 of the box's certificate
+#    key_serial: ""              # key anchor (ADR 0096): pinned at first connect;
+#                                # set the old serial when re-creating a moved central
 #    interfaces:
 #      - HmIP-RF
 

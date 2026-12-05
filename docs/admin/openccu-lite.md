@@ -216,6 +216,17 @@ from the box's Addons page. A few things differ from a CCU:
   auto-onboarded central sticks for as long as any central exists; an
   empty list on the box re-onboards at the next start (ADR 0077).
 
+- **Keys survive the move.** Every system variable, program, service
+  message and virtual-remote key is built from the central's key anchor
+  (`key_serial`, ADR 0096), not from the box's own serial. The anchor is
+  pinned at a central's first connect and kept when the central moves —
+  from a CCU to the box, or to replacement hardware with the backup
+  restored — so Home Assistant, MQTT discovery and Node-RED keep their
+  entities. `GET /api/v1/system/ccu` reports both values, and the mDNS
+  record lists a moved central's anchor under `keys=` beside the live
+  serial in `ccus=`. When you re-create a central for a replaced system,
+  enter the old serial as its anchor in the CCUs tab.
+
 - **The Config UI is served through the box's web server.** The add-on
   ships a validated lighttpd fragment (ADR 0078): the box proxies
   `https://<box>/addons/loom/` to the daemon on the loopback — TLS and

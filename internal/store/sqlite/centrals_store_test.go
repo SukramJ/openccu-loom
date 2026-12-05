@@ -333,48 +333,76 @@ func TestCentralsStoreSerialRoundTrip(t *testing.T) {
 	}
 }
 
-func TestCentralsStoreBackfillSerial(t *testing.T) {
+// TestCentralsStoreRecordSerialFollowsTheHardware pins that the stored live
+// serial follows the system the central reaches (ADR 0096): discovery matches
+// on it, so a moved or replaced box must not keep the old serial.
+func TestCentralsStoreRecordSerialFollowsTheHardware(t *testing.T) {
 	t.Parallel()
 	s := newCentralsStore(t)
 	ctx := context.Background()
 
-	// Existing row with an empty serial (predates serial capture).
 	row := baseCentralRow("kearney")
 	row.Serial = ""
 	if err := s.Put(ctx, row); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
 
-	// Backfill fills the empty serial and reports the update.
-	updated, err := s.BackfillSerial(ctx, "kearney", "0123456789")
-	if err != nil {
-		t.Fatalf("BackfillSerial: %v", err)
+	if updated, err := s.RecordSerial(ctx, "kearney", "0123456789"); err != nil || !updated {
+		t.Fatalf("first record: updated=%v err=%v, want true/nil", updated, err)
 	}
-	if !updated {
-		t.Fatal("want updated=true for an empty serial")
+	if updated, err := s.RecordSerial(ctx, "kearney", "0123456789"); err != nil || updated {
+		t.Errorf("unchanged serial: updated=%v err=%v, want false/nil", updated, err)
 	}
-	if got, _ := s.Get(ctx, "kearney"); got.Serial != "0123456789" {
-		t.Errorf("Serial=%q, want %q", got.Serial, "0123456789")
+	if updated, err := s.RecordSerial(ctx, "kearney", "NEWBOX0001"); err != nil || !updated {
+		t.Fatalf("changed serial: updated=%v err=%v, want true/nil", updated, err)
 	}
-
-	// A second backfill is a no-op: a serial already exists, value preserved.
-	updated, err = s.BackfillSerial(ctx, "kearney", "DIFFERENT9")
-	if err != nil {
-		t.Fatalf("BackfillSerial (second): %v", err)
-	}
-	if updated {
-		t.Error("want updated=false when a serial already exists")
-	}
-	if got, _ := s.Get(ctx, "kearney"); got.Serial != "0123456789" {
-		t.Errorf("serial overwritten: got %q, want %q", got.Serial, "0123456789")
+	if got, _ := s.Get(ctx, "kearney"); got.Serial != "NEWBOX0001" {
+		t.Errorf("Serial=%q, want %q", got.Serial, "NEWBOX0001")
 	}
 
-	// Unknown central and empty-serial argument are both no-ops, no error.
-	if updated, err := s.BackfillSerial(ctx, "does-not-exist", "ABC1234567"); err != nil || updated {
+	if updated, err := s.RecordSerial(ctx, "does-not-exist", "ABC1234567"); err != nil || updated {
 		t.Errorf("unknown central: updated=%v err=%v, want false/nil", updated, err)
 	}
-	if updated, err := s.BackfillSerial(ctx, "kearney", ""); err != nil || updated {
+	if updated, err := s.RecordSerial(ctx, "kearney", ""); err != nil || updated {
 		t.Errorf("empty serial arg: updated=%v err=%v, want false/nil", updated, err)
+	}
+}
+
+// TestCentralsStorePinKeySerialIsWriteOnce pins the anchor's contract (ADR
+// 0096): the first pin sticks, a later serial never replaces it, and the
+// column round-trips through Put so an operator's edit does.
+func TestCentralsStorePinKeySerialIsWriteOnce(t *testing.T) {
+	t.Parallel()
+	s := newCentralsStore(t)
+	ctx := context.Background()
+
+	if err := s.Put(ctx, baseCentralRow("kearney")); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	if pinned, err := s.PinKeySerial(ctx, "kearney", "OLDCCU0001"); err != nil || !pinned {
+		t.Fatalf("first pin: pinned=%v err=%v, want true/nil", pinned, err)
+	}
+	if pinned, err := s.PinKeySerial(ctx, "kearney", "NEWBOX0001"); err != nil || pinned {
+		t.Errorf("second pin: pinned=%v err=%v, want false/nil", pinned, err)
+	}
+	got, _ := s.Get(ctx, "kearney")
+	if got.KeySerial != "OLDCCU0001" {
+		t.Fatalf("KeySerial=%q, want the first pin %q", got.KeySerial, "OLDCCU0001")
+	}
+
+	got.KeySerial = "OPERATOR01"
+	if err := s.Put(ctx, got); err != nil {
+		t.Fatalf("Put with an edited anchor: %v", err)
+	}
+	if again, _ := s.Get(ctx, "kearney"); again.KeySerial != "OPERATOR01" {
+		t.Errorf("KeySerial after Put=%q, want %q", again.KeySerial, "OPERATOR01")
+	}
+
+	if pinned, err := s.PinKeySerial(ctx, "does-not-exist", "ABC1234567"); err != nil || pinned {
+		t.Errorf("unknown central: pinned=%v err=%v, want false/nil", pinned, err)
+	}
+	if pinned, err := s.PinKeySerial(ctx, "kearney", ""); err != nil || pinned {
+		t.Errorf("empty anchor arg: pinned=%v err=%v, want false/nil", pinned, err)
 	}
 }
 

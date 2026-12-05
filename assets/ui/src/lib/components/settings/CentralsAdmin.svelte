@@ -207,6 +207,10 @@
   // Discovery serial — carried through adoption so the central is matched by
   // serial later, not by its (mutable) host. Empty for manual entries.
   let fSerial = $state("");
+  // Key anchor (ADR 0096): the serial every hub key is built from. Pinned by
+  // the daemon at the first connect; set it when re-creating a central for a
+  // replaced system, clear it to pin the live serial again.
+  let fKeySerial = $state("");
   let fEnabled = $state(true);
   let fTls = $state(false);
   let fTlsInsecure = $state(false);
@@ -330,6 +334,7 @@
     // stable docker hostname for an HA add-on); fall back to the raw host.
     fHost = ccu.suggested_host || ccu.host;
     fSerial = ccu.serial;
+    fKeySerial = "";
     fOnboarding = { ...emptyOnboarding(), systemType: ccu.system_type ?? "" };
     fTokenStored = false;
     fEnabled = true;
@@ -373,6 +378,7 @@
     fName = "";
     fHost = "";
     fSerial = "";
+    fKeySerial = "";
     fOnboarding = emptyOnboarding();
     fTokenStored = false;
     fEnabled = true;
@@ -397,6 +403,7 @@
     fName = row.name;
     fHost = row.host;
     fSerial = row.serial ?? "";
+    fKeySerial = row.key_serial ?? "";
     fEnabled = row.enabled;
     fTls = row.tls ?? false;
     fTlsInsecure = row.tls_insecure_skip_verify ?? false;
@@ -486,6 +493,7 @@
         name: fName,
         host: fHost,
         serial: fSerial || undefined,
+        key_serial: fKeySerial.trim(),
         enabled: fEnabled,
         system_type: "openccu-lite",
         json_rpc_port: jsonRpcPort,
@@ -511,6 +519,7 @@
       name: fName,
       host: fHost,
       serial: fSerial || undefined,
+      key_serial: fKeySerial.trim(),
       enabled: fEnabled,
       // An `auto` central keeps resolving itself until a probe here says
       // what it is. A stored openccu-lite central whose host now answers
@@ -886,6 +895,16 @@
             </p>
           {/if}
         </fieldset>
+
+        <label class="flex flex-col gap-1">
+          <span>{t("centrals.field.key_serial")}</span>
+          <input
+            type="text"
+            bind:value={fKeySerial}
+            class="h-9 rounded border border-slate-300 px-3 font-mono text-sm dark:border-slate-700 dark:bg-slate-900"
+          />
+          <span class="text-xs text-[var(--ha-secondary-text-color)]">{t("centrals.field.key_serial_hint")}</span>
+        </label>
 
         <label class="flex flex-col gap-1">
           <span>{t("centrals.field.primary_interface")}</span>

@@ -95,6 +95,7 @@ and API tokens, navigation profiles) are not part of this list.
 | `centrals.interfaces.remote_path` | `string` |  | expert | no | URL path this interface's XML-RPC requests are sent to. Leave empty for the CCU default (/RPC2, or /groups for VirtualDevices); set an absolute path only when a reverse proxy re-routes the interface. |
 | `centrals.interfaces.rpc_type` | `string` |  | expert | no | Transport of this interface. It follows the interface name — CUxD speaks BIN-RPC, every other interface XML-RPC — so this only confirms that derivation; a contradicting value is rejected when the configuration is loaded. |
 | `centrals.json_rpc_port` | `int` |  | expert | no | Port of the system's web server (JSON-RPC on a CCU, the occulited API on openccu-lite); 0 means 80 or 443. Managed in the CCUs tab. |
+| `centrals.key_serial` | `string` |  | expert | no | Key anchor: the serial every hub key is built from, kept when the central moves to new hardware. Managed in the CCUs tab. |
 | `centrals.name` | `string` |  | basic | no | Managed in the CCUs tab. |
 | `centrals.password` | `string` |  | secret | no | Managed in the CCUs tab. |
 | `centrals.port` | `int` |  | expert | no | Managed in the CCUs tab. |

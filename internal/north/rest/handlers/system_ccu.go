@@ -42,8 +42,11 @@ type SystemCCUEntry struct {
 	// configured Host above — they often differ when the CCU is
 	// reached via reverse-proxy or alt DNS).
 	Hostname string `json:"hostname,omitempty"`
-	// Serial is the CCU's serial number.
+	// Serial is the live serial the system reports.
 	Serial string `json:"serial,omitempty"`
+	// KeySerial is the central's key anchor (ADR 0096): the serial every
+	// key is built from, kept across a move to new hardware.
+	KeySerial string `json:"key_serial,omitempty"`
 	// URL is the CCU's configuration URL (typically the WebUI root).
 	URL string `json:"url,omitempty"`
 	// IsHaApp reports whether the CCU runs the openCCU/HA-app firmware
@@ -161,6 +164,7 @@ func withoutCCUCoordinates(entries []SystemCCUEntry, hideSerial bool) []SystemCC
 		out[i].Hostname = ""
 		if hideSerial {
 			out[i].Serial = ""
+			out[i].KeySerial = ""
 		}
 		out[i].URL = ""
 		// The adapter list itself is not sensitive — which radio the CCU

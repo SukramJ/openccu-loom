@@ -18,6 +18,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
+	"github.com/SukramJ/openccu-loom/internal/routingkey"
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
@@ -73,6 +74,7 @@ func maskCentralRow(ctx context.Context, row sqlite.CentralRow) sqlite.CentralRo
 		row.Host = ""
 		if hideCCUSerial(ctx) {
 			row.Serial = ""
+			row.KeySerial = ""
 		}
 		row.Port = 0
 		row.JSONRPCPort = 0
@@ -181,6 +183,35 @@ func writeCentralSecretRefusal(w http.ResponseWriter, r *http.Request, err error
 	}
 	problem.Write(w, http.StatusBadRequest,
 		problem.New(problem.TypeValidation, r, "Password cannot be stored", err.Error()))
+	return true
+}
+
+// writeCentralKeySerialRefusal canonicalises the row's key anchor (ADR 0096)
+// to the form keys are built from and answers 400 when another central
+// already holds it: the two would share their hub keys. It reports whether
+// the row may be persisted. An empty anchor is pinned at the next connect.
+func writeCentralKeySerialRefusal(w http.ResponseWriter, r *http.Request, svc CentralAdminService, row *sqlite.CentralRow) bool {
+	row.KeySerial = routingkey.CanonicalSerial(strings.TrimSpace(row.KeySerial))
+	if row.KeySerial == "" {
+		return true
+	}
+	rows, err := svc.List(r.Context())
+	if err != nil {
+		writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Central lookup failed", err)
+		return false
+	}
+	set := make([]config.CentralConfig, 0, len(rows)+1)
+	set = append(set, config.CentralConfig{Name: row.Name, KeySerial: row.KeySerial})
+	for i := range rows {
+		if rows[i].Name != row.Name {
+			set = append(set, config.CentralConfig{Name: rows[i].Name, KeySerial: rows[i].KeySerial})
+		}
+	}
+	if err := config.ValidateCentralKeySerials(set); err != nil {
+		problem.Write(w, http.StatusBadRequest,
+			problem.New(problem.TypeValidation, r, "Invalid key_serial", err.Error()))
+		return false
+	}
 	return true
 }
 
@@ -307,6 +338,9 @@ func CreateCentral(svc CentralAdminService, rec audit.Recorder, onboarding Centr
 		if !takePairing(w, r, onboarding, req.PairingID, &row) {
 			return
 		}
+		if !writeCentralKeySerialRefusal(w, r, svc, &row) {
+			return
+		}
 		if !writeCentralSystemRefusal(w, r, row) {
 			return
 		}
@@ -400,6 +434,9 @@ func UpdateCentral(svc CentralAdminService, rec audit.Recorder, onboarding Centr
 		if !takePairing(w, r, onboarding, pairingID, &row) {
 			return
 		}
+		if !writeCentralKeySerialRefusal(w, r, svc, &row) {
+			return
+		}
 		if !writeCentralSystemRefusal(w, r, row) {
 			return
 		}
@@ -433,6 +470,9 @@ func UpdateCentral(svc CentralAdminService, rec audit.Recorder, onboarding Centr
 func overlayOmittedCentralFields(row *sqlite.CentralRow, existing sqlite.CentralRow, present map[string]bool) {
 	if !present["serial"] {
 		row.Serial = existing.Serial
+	}
+	if !present["key_serial"] {
+		row.KeySerial = existing.KeySerial
 	}
 	if !present["port"] {
 		row.Port = existing.Port

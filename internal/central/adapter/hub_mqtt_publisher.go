@@ -884,11 +884,12 @@ func (p *HubMQTTPublisher) declareHubPlane(ctx context.Context, u *central.Unit,
 func hubInfoFromUnit(u *central.Unit) mqtt.HubInfo {
 	si := u.SystemInformation()
 	return mqtt.HubInfo{
-		Name:    u.Name(),
-		Model:   si.Model,
-		Version: si.Version,
-		Serial:  si.Serial,
-		URL:     si.URL,
+		Name:      u.Name(),
+		Model:     si.Model,
+		Version:   si.Version,
+		Serial:    si.Serial,
+		KeySerial: si.KeySerial,
+		URL:       si.URL,
 	}
 }
 

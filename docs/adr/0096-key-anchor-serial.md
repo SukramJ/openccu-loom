@@ -66,7 +66,8 @@ stale, and the box shows up in discovery as a new system.
    when the central is constructed and stamped into `SystemInformation`
    before bring-up; only an empty anchor waits for the live serial, as the
    serial does today. `Registry.SerialSuffix` and the MQTT hub info read
-   `KeySerial`; no key path reads `Serial` any more.
+   `KeySerial`, which stands for the live serial only while no anchor is
+   pinned (the same rule for `mqtt.HubInfo`).
 4. **Moves need no special code.** Both move paths keep the row, so they
    keep the anchor: after a CCU→lite move or a hardware replacement the
    keys stay what they were. The admin `PUT` keeps a stored anchor when the
@@ -80,16 +81,18 @@ stale, and the box shows up in discovery as a new system.
    becomes an update whenever the resolved serial differs, so discovery
    recognises a moved or replaced box as configured. It still touches no
    other column.
-7. **Both serials go north-bound.** `GET /api/v1/system/ccu` and its
-   WebSocket counterpart carry `key_serial` beside `serial` (canonical,
-   case-preserved, blanked by the same rule as `serial`); the admin
-   centrals API carries the editable field. mDNS keeps `ccus=` as the live
+7. **Both serials go north-bound.** `GET /api/v1/system/ccu` carries
+   `key_serial` beside `serial` (canonical, case-preserved, blanked by the
+   same rule as `serial`); the admin centrals API carries the editable
+   field. The WebSocket API and the MCP surface carry no serial today
+   (`assets/wsapi.json`, `get_system_info`) and gain none: a client
+   resolves a central by serial over REST or mDNS, then scopes everything
+   else by its name. mDNS keeps `ccus=` as the live
    serials (ADR 0058 unchanged) and adds `keys=`: the anchors, in the same
    form and with the same 255-byte rule, listed for every central whose
    anchor differs from its live serial. A consumer that keyed an entry on
    the old serial finds it in `keys=` and recognises the moved daemon
-   (homematicip_local#1427). REST API minor bump; the MCP central surface
-   carries the field too.
+   (homematicip_local#1427). REST API minor bump (20.3.0).
 
 ## Is this the best architecture?
 

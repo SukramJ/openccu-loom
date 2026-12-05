@@ -100,7 +100,12 @@ type CentralRow struct {
 	// Serial is the CCU's stable hardware serial, set when the central is
 	// adopted from SSDP/UPnP discovery. Empty for YAML / manually-entered
 	// rows. Used to match a discovered CCU regardless of its (mutable) host.
-	Serial        string `json:"serial,omitempty"`
+	Serial string `json:"serial,omitempty"`
+	// KeySerial is the central's key anchor (ADR 0096): the serial every
+	// hub, internal and virtual-remote key is built from. Pinned from the
+	// first serial the central resolves ([CentralsStore.PinKeySerial]) and
+	// kept across a move to new hardware; an operator may set it.
+	KeySerial     string `json:"key_serial,omitempty"`
 	Port          int    `json:"port,omitempty"`
 	JSONRPCPort   int    `json:"json_rpc_port,omitempty"`
 	Username      string `json:"username,omitempty"`
@@ -180,8 +185,8 @@ func (s *CentralsStore) Put(ctx context.Context, r CentralRow) error {
 		 (name, host, serial, port, json_rpc_port, username, password_env, password_plain,
 		  tls, tls_insecure_skip_verify, primary_interface, interfaces_json,
 		  ports_json, visibility_json, behavior_json, enabled, created_at, updated_at,
-		  system_type, api_token_env, api_token_plain, tls_fingerprint, api_token_file)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		  system_type, api_token_env, api_token_plain, tls_fingerprint, api_token_file, key_serial)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(name) DO UPDATE SET
 		   host=excluded.host, serial=excluded.serial, port=excluded.port,
 		   json_rpc_port=excluded.json_rpc_port,
@@ -194,37 +199,59 @@ func (s *CentralsStore) Put(ctx context.Context, r CentralRow) error {
 		   enabled=excluded.enabled, updated_at=excluded.updated_at,
 		   system_type=excluded.system_type, api_token_env=excluded.api_token_env,
 		   api_token_plain=excluded.api_token_plain, tls_fingerprint=excluded.tls_fingerprint,
-		   api_token_file=excluded.api_token_file`,
+		   api_token_file=excluded.api_token_file, key_serial=excluded.key_serial`,
 		r.Name, r.Host, r.Serial, r.Port, r.JSONRPCPort, r.Username, r.PasswordEnv, sealedPlain,
 		boolToInt(r.TLS), boolToInt(r.TLSInsecureSkipVerify), r.PrimaryInterface,
 		string(ifJSON), string(portsJSON), string(visJSON), string(behJSON), boolToInt(r.Enabled),
 		now, now,
-		r.SystemType, r.APITokenEnv, sealedToken, r.TLSFingerprint, r.APITokenFile)
+		r.SystemType, r.APITokenEnv, sealedToken, r.TLSFingerprint, r.APITokenFile, r.KeySerial)
 	if err != nil {
 		return fmt.Errorf("sqlite: centrals upsert: %w", err)
 	}
 	return nil
 }
 
-// BackfillSerial records a central's serial only when it is currently empty,
-// touching no other column (so it never round-trips the sealed password). It is
-// called once a central's canonical CCU serial has been resolved from the live
-// ReGa connection — the same form SSDP discovery produces — so a central
+// RecordSerial records a central's live serial whenever it differs from the
+// stored one, touching no other column (so it never round-trips the sealed
+// password). It is called once a central's canonical serial has been resolved
+// from the live system — the same form SSDP discovery produces — so a central
 // configured by host (e.g. localhost, where a host match against the discovered
-// IP can never succeed) is still recognised as already-configured by serial.
-// Returns true when a row was updated; a no-op (false) when the name is unknown
-// or a serial is already set.
-func (s *CentralsStore) BackfillSerial(ctx context.Context, centralName, serial string) (bool, error) {
+// IP can never succeed) is still recognised as already-configured by serial,
+// and so is a central that moved to new hardware (ADR 0096). Returns true when
+// a row was updated; a no-op (false) when the name is unknown or the serial is
+// unchanged.
+func (s *CentralsStore) RecordSerial(ctx context.Context, centralName, serial string) (bool, error) {
 	centralName = strings.TrimSpace(centralName)
 	serial = strings.TrimSpace(serial)
 	if centralName == "" || serial == "" {
 		return false, nil
 	}
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE centrals SET serial = ?, updated_at = ? WHERE name = ? AND serial = ''`,
-		serial, time.Now().UTC(), centralName)
+		`UPDATE centrals SET serial = ?, updated_at = ? WHERE name = ? AND serial <> ?`,
+		serial, time.Now().UTC(), centralName, serial)
 	if err != nil {
-		return false, fmt.Errorf("sqlite: centrals backfill serial: %w", err)
+		return false, fmt.Errorf("sqlite: centrals record serial: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// PinKeySerial records a central's key anchor (ADR 0096) only when none is
+// stored, touching no other column. A pinned anchor is never replaced here:
+// it is what keeps a central's keys when it moves to new hardware, and only
+// an operator's edit changes it. Returns true when a row was updated; false
+// when the name is unknown or an anchor is already pinned.
+func (s *CentralsStore) PinKeySerial(ctx context.Context, centralName, keySerial string) (bool, error) {
+	centralName = strings.TrimSpace(centralName)
+	keySerial = strings.TrimSpace(keySerial)
+	if centralName == "" || keySerial == "" {
+		return false, nil
+	}
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE centrals SET key_serial = ?, updated_at = ? WHERE name = ? AND key_serial = ''`,
+		keySerial, time.Now().UTC(), centralName)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: centrals pin key serial: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil
@@ -289,7 +316,7 @@ const selectCentralsSQL = `SELECT name, host, serial, port, json_rpc_port, usern
 		    password_plain, tls, tls_insecure_skip_verify, primary_interface,
 		    interfaces_json, ports_json, visibility_json, behavior_json, enabled,
 		    created_at, updated_at, system_type, api_token_env, api_token_plain,
-		    tls_fingerprint, api_token_file FROM centrals`
+		    tls_fingerprint, api_token_file, key_serial FROM centrals`
 
 // scannable is implemented by both *sql.Row and *sql.Rows so the
 // scanner is shared between Get and List.
@@ -305,7 +332,7 @@ func (s *CentralsStore) scanRow(row scannable, r *CentralRow) error {
 	err := row.Scan(&r.Name, &r.Host, &r.Serial, &r.Port, &r.JSONRPCPort, &r.Username,
 		&r.PasswordEnv, &r.PasswordPlain, &tls, &insec, &r.PrimaryInterface,
 		&ifJSON, &portsJSON, &visJSON, &behJSON, &enabled, &r.CreatedAt, &r.UpdatedAt,
-		&r.SystemType, &r.APITokenEnv, &r.APITokenPlain, &r.TLSFingerprint, &r.APITokenFile)
+		&r.SystemType, &r.APITokenEnv, &r.APITokenPlain, &r.TLSFingerprint, &r.APITokenFile, &r.KeySerial)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrCentralNotFound
 	}

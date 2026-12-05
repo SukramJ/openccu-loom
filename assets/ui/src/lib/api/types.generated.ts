@@ -1715,6 +1715,8 @@ export interface paths {
          *     appliance without saying where it is reached, and is visible from
          *     the operator role up (empty for a viewer): a paired client is never
          *     admin, and the Home Assistant integration keys its setup on it.
+         *     `key_serial`, the central's key anchor (ADR 0096), follows the same
+         *     visibility rule.
          *
          *     Centrals that have not yet completed their first connect
          *     round have empty `model` / `version` / `serial` / `hostname`
@@ -8385,7 +8387,21 @@ export interface components {
             model?: string;
             version?: string;
             hostname?: string;
+            /**
+             * @description The live serial the system reports (last ten characters): it
+             *     names the hardware, and changes when the central moves to a
+             *     new box.
+             */
             serial?: string;
+            /**
+             * @description The central's key anchor (ADR 0096, last ten characters): the
+             *     serial every hub, internal and virtual-remote `unique_id` is
+             *     built from. Pinned from the first serial the central resolves
+             *     and kept across a move to new hardware, so it differs from
+             *     `serial` after a move. A client that keyed its setup on the old
+             *     `serial` matches the moved central by this value.
+             */
+            key_serial?: string;
             /** Format: uri */
             url?: string;
             is_ha_app: boolean;
@@ -11535,8 +11551,10 @@ export interface components {
             name: string;
             /** @description CCU hostname or IP address. Present but empty on the two read operations when the caller is below the admin role; the sibling connection fields are omitted outright there (`serial` only below the operator role). */
             host: string;
-            /** @description CCU hardware serial, set when the central is adopted from SSDP/UPnP discovery. Empty for YAML / manually-entered rows. Lets discovery mark a CCU "already configured" by serial regardless of its host. */
+            /** @description The system's live serial, set when the central is adopted from SSDP/UPnP discovery and recorded from every connect, so it follows a move to new hardware. Lets discovery mark a system "already configured" by serial regardless of its host. */
             serial?: string;
+            /** @description The central's key anchor (ADR 0096): the serial every hub, internal and virtual-remote unique_id is built from. Pinned from the first serial the central resolves and kept across a move to new hardware; set it to the old system's serial when re-creating a central for a replaced system, clear it to pin the live serial again on the next connect. Stored as its last ten characters; a value another central holds is refused with 400. Omitted on a write keeps the stored value; hidden like `serial`. */
+            key_serial?: string;
             /** @description Legacy single-port override applied to all interfaces when ports map is absent. */
             port?: number;
             /** @description HTTP(S) port of the system's web server — JSON-RPC and web endpoints on a CCU, the occulited API on openccu-lite. 0 defaults to 80 (plain) / 443 (TLS). */

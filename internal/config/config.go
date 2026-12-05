@@ -28,6 +28,7 @@ import (
 	"thingfabric.dev/go-fabric/secure/spake2"
 
 	"github.com/SukramJ/openccu-loom/internal/model/naming"
+	"github.com/SukramJ/openccu-loom/internal/routingkey"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
@@ -2018,6 +2019,14 @@ type CentralConfig struct {
 	// this fingerprint, whoever issued it — the usual situation for a box
 	// with a self-signed certificate on the LAN. Requires tls.
 	TLSFingerprint string `yaml:"tls_fingerprint,omitempty" json:"tls_fingerprint,omitempty" cfg:"expert"`
+	// KeySerial is the central's key anchor (ADR 0096): the serial every
+	// hub, internal and virtual-remote key is built from. Empty means the
+	// first serial the central resolves is pinned as its anchor; after that
+	// the anchor stays when the central moves to new hardware, so every key
+	// a client holds stays valid. Set it to the old system's serial when a
+	// central is re-created for a replaced system; clear it to pin the live
+	// serial again on the next connect. Only the last ten characters count.
+	KeySerial string `yaml:"key_serial,omitempty" json:"key_serial,omitempty" cfg:"expert"`
 
 	// PrimaryInterface pins the CCU's primary interface for the
 	// per-central health-aggregation rule (see internal/health). Empty
@@ -2513,6 +2522,9 @@ func (c *Config) Validate() error {
 	if err := validateOperatorSurfaces(c); err != nil {
 		return err
 	}
+	if err := ValidateCentralKeySerials(c.Centrals); err != nil {
+		return err
+	}
 	if err := validateCentralNames(c.Centrals); err != nil {
 		return err
 	}
@@ -2791,6 +2803,29 @@ func validateCentralNames(centrals []CentralConfig) error {
 			)
 		}
 		slugs[slug] = name
+	}
+	return nil
+}
+
+// ValidateCentralKeySerials refuses two centrals with the same key anchor
+// (ADR 0096): their hub, internal and virtual-remote keys would collide.
+// Anchors compare as keys are built from them — the last ten characters,
+// case-insensitive; an empty anchor is not pinned yet and never collides.
+func ValidateCentralKeySerials(centrals []CentralConfig) error {
+	seen := make(map[string]string, len(centrals))
+	for i := range centrals {
+		key := routingkey.SerialSuffix(strings.TrimSpace(centrals[i].KeySerial))
+		if key == "" {
+			continue
+		}
+		if other, dup := seen[key]; dup {
+			return fmt.Errorf(
+				"config: centrals[%d].key_serial %q is also the key anchor of %q: the two centrals would share "+
+					"their hub keys; give one of them its own anchor",
+				i, centrals[i].KeySerial, other,
+			)
+		}
+		seen[key] = centrals[i].Name
 	}
 	return nil
 }

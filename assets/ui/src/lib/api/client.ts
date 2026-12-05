@@ -2516,6 +2516,10 @@ export type CentralRow = {
   // Hardware serial captured at adoption; lets discovery match this central by
   // serial regardless of host. Empty/omitted for manual entries.
   serial?: string;
+  // Key anchor (ADR 0096): the serial every hub key is built from, pinned at
+  // the first connect and kept across a move to new hardware. Omitted on a
+  // write keeps the stored value; empty clears the pin.
+  key_serial?: string;
   port?: number;
   json_rpc_port?: number;
   username?: string;

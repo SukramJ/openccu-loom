@@ -850,6 +850,7 @@ func RowToCentralConfig(r sqlite.CentralRow, envLookup func(string) string) (cc 
 		APIToken:              token,
 		APITokenFile:          r.APITokenFile,
 		TLSFingerprint:        r.TLSFingerprint,
+		KeySerial:             r.KeySerial,
 		Host:                  r.Host,
 		Port:                  r.Port,
 		JSONRPCPort:           r.JSONRPCPort,
