@@ -202,6 +202,7 @@ nav:
           - ADR 0094 — The CCU connection is owned by go-hmrpc: adr/0094-ccu-connection-owned-by-go-hmrpc.md
           - ADR 0095 — System variable values by long polling: adr/0095-sysvar-values-by-long-polling.md
           - ADR 0096 — Keys hang on a persistent anchor serial: adr/0096-key-anchor-serial.md
+          - ADR 0097 — Logic add-on serves the hub: adr/0097-logic-addon-hub.md
   - Credits: attribution.md
 
 # Only the mkdocs machinery itself is excluded. Everything else under
