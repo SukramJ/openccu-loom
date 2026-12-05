@@ -568,6 +568,7 @@ func (o *centralOrchestrator) adoptCentralLocked(ctx context.Context, cc config.
 	unit, err := central.New(central.Config{
 		Name:         cc.Name,
 		InstanceName: o.instanceName,
+		KeySerial:    cc.KeySerial,
 		Interfaces:   central.ConfiguredInterfaces(cc.Interfaces),
 		Logger:       logger,
 	})
@@ -1325,7 +1326,7 @@ func (l *liveCentralAdmin) Put(ctx context.Context, row sqlite.CentralRow) error
 // centralConfigNeedsRestart reports whether next's southbound-relevant
 // fields differ from prev in a way the running central.Unit cannot pick up
 // without a full adopt/remove cycle: host, ports, TLS, credentials, and the
-// interface set are all read once at adoptCentral time and never re-read
+// interface set and the key anchor are all read once at adoptCentral time and never re-read
 // afterward. Fields that only affect model/scheduler behavior (Behavior,
 // Visibility) are intentionally excluded — those are out of scope for the
 // restart signal because whether they are ever hot-reloadable is a separate
@@ -1345,6 +1346,7 @@ func centralConfigNeedsRestart(prev, next sqlite.CentralRow) bool {
 		prev.APITokenEnv != next.APITokenEnv ||
 		prev.APITokenFile != next.APITokenFile ||
 		prev.TLSFingerprint != next.TLSFingerprint ||
+		prev.KeySerial != next.KeySerial ||
 		!slices.Equal(prev.Interfaces, next.Interfaces)
 }
 

@@ -409,9 +409,13 @@ func (g *ccuGeneration) beforeRegister(ctx context.Context) error {
 // interface's local wiring.
 func (g *ccuGeneration) wireGeneration(ctx context.Context, hub HubSession) {
 	unit, cc, deps := g.unit, g.cc, g.deps
-	if deps.PersistSerial != nil {
-		if serial := unit.SystemInformation().Serial; serial != "" {
-			deps.PersistSerial(ctx, cc.Name, serial)
+	if serial := unit.SystemInformation().Serial; serial != "" {
+		// The first serial a central resolves becomes its key anchor
+		// (ADR 0096); a pinned anchor is kept, so a reconnect to new
+		// hardware keeps every key a client holds.
+		anchor := unit.PinKeySerial(serial)
+		if deps.PersistSerial != nil {
+			deps.PersistSerial(ctx, cc.Name, serial, anchor)
 		}
 	}
 	if deps.Backup != nil {

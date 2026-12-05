@@ -194,6 +194,7 @@ func wireREST(ctx context.Context, d restWiringDeps) restWiring {
 					// recognises a host-configured CCU (localhost, where a
 					// host match can never succeed) by serial instead.
 					Serial:                serialForSeed(d.reg, cc.Name),
+					KeySerial:             keySerialForSeed(d.reg, cc),
 					Host:                  cc.Host,
 					Port:                  cc.Port,
 					JSONRPCPort:           cc.JSONRPCPort,
@@ -357,6 +358,20 @@ func serialForSeed(reg *central.Registry, centralName string) string {
 		return ""
 	}
 	return u.SystemInformation().Serial
+}
+
+// keySerialForSeed is the key anchor (ADR 0096) a first-boot seed row
+// carries: the configured one, else the anchor the running central already
+// keys on. The bring-up's pin ran before the row existed and matched nothing,
+// so without this the anchor would wait for the next connect.
+func keySerialForSeed(reg *central.Registry, cc *config.CentralConfig) string {
+	if cc.KeySerial != "" {
+		return cc.KeySerial
+	}
+	if reg == nil {
+		return ""
+	}
+	return reg.CanonicalKeySerial(cc.Name)
 }
 
 // cookiesSecure reports whether the daemon's cookies carry the Secure flag:

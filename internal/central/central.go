@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,6 +27,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/internal/observability"
 	"github.com/SukramJ/openccu-loom/internal/payload"
+	"github.com/SukramJ/openccu-loom/internal/routingkey"
 	"github.com/SukramJ/openccu-loom/internal/scheduler"
 	"github.com/SukramJ/openccu-loom/internal/store/devicedetails"
 	"github.com/SukramJ/openccu-loom/internal/store/patches"
@@ -59,6 +61,12 @@ type Config struct {
 	// so the set its interface-scoped incidents can come from. Build it
 	// with [ConfiguredInterfaces].
 	Interfaces []hmenum.Interface
+
+	// KeySerial is the central's key anchor (ADR 0096): the serial every
+	// hub, internal and virtual-remote key is built from. It is read from
+	// the central's stored row; empty means not pinned yet, and the live
+	// serial stands in until [Unit.PinKeySerial] fixes it.
+	KeySerial string
 
 	// DB is the shared SQLite handle. May be nil for tests that run
 	// without persistence.
@@ -152,6 +160,8 @@ type Unit struct {
 	// north-bound `/info` and `system.info` WS handlers.
 	systemInfoMu sync.RWMutex
 	systemInfo   SystemInfo
+	// keySerial is the pinned key anchor; guarded by systemInfoMu.
+	keySerial string
 
 	// ccuInterfacesMu guards the CCU-reported interface list. Kept out of
 	// [SystemInfo] because that struct feeds the MQTT-Discovery hub block
@@ -256,9 +266,16 @@ type SystemInfo struct {
 	Model    string
 	Version  string
 	Hostname string
-	Serial   string
-	URL      string
-	IsHaApp  bool
+	// Serial is the live serial the system reports: it names the hardware,
+	// and serves identification, display and discovery matching.
+	Serial string
+	// KeySerial is the key anchor (ADR 0096): the serial every key is built
+	// from. It survives a move to new hardware, so it can differ from
+	// Serial. The unit owns it: [Unit.SystemInformation] fills it, and
+	// [Unit.SetSystemInformation] ignores what the caller passes.
+	KeySerial string
+	URL       string
+	IsHaApp   bool
 
 	// AuthEnabled reports whether the CCU requires authentication on its
 	// own interfaces, and HTTPSRedirectEnabled whether it redirects plain
@@ -326,6 +343,7 @@ func New(cfg Config) (*Unit, error) {
 
 	c := &Unit{
 		cfg:            cfg,
+		keySerial:      routingkey.CanonicalSerial(strings.TrimSpace(cfg.KeySerial)),
 		logger:         logger,
 		StateMachine:   statemachine.NewCentral(cfg.Name, bus),
 		EventBus:       bus,
@@ -813,7 +831,26 @@ func (u *Unit) Stop() {
 func (u *Unit) SystemInformation() SystemInfo {
 	u.systemInfoMu.RLock()
 	defer u.systemInfoMu.RUnlock()
-	return u.systemInfo
+	si := u.systemInfo
+	si.KeySerial = u.keySerial
+	if si.KeySerial == "" {
+		si.KeySerial = si.Serial
+	}
+	return si
+}
+
+// PinKeySerial fixes the key anchor to serial when none is pinned yet and
+// reports the anchor in force afterwards. A pinned anchor never changes
+// for the lifetime of the unit: the keys a client already holds stay
+// valid across a reconnect to different hardware. An empty serial pins
+// nothing.
+func (u *Unit) PinKeySerial(serial string) string {
+	u.systemInfoMu.Lock()
+	defer u.systemInfoMu.Unlock()
+	if u.keySerial == "" {
+		u.keySerial = serial
+	}
+	return u.keySerial
 }
 
 // PatchSystemPosition updates only the cached astro position, leaving

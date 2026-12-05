@@ -8,6 +8,21 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Hub keys survive a move to new hardware** (#1226, ADR 0096). Every
+  system variable, program, service message, install-mode, `INT000*` and
+  virtual-remote key is now built from the central's key anchor
+  (`centrals[].key_serial`, expert) instead of the system's live serial.
+  The anchor is pinned at a central's first connect and kept when the
+  central moves — CCU to openccu-lite, on the box or from the move dialog,
+  or to replacement hardware with the backup restored — so Home Assistant,
+  MQTT discovery and Node-RED keep their entities. Existing installations
+  pin the serial in use, so no key changes on upgrade. Re-creating a
+  central for a replaced system takes the old serial in the CCUs tab;
+  setting an anchor another central holds is refused. REST API 20.3.0 (additive):
+  `SystemCCUEntry.key_serial` and `CentralRow.key_serial`; the mDNS record
+  adds `keys=` with the anchors that differ from the live serials in
+  `ccus=`.
+
 - **`mqtt_dropped_commands`**, a daemon-wide counter of the inbound MQTT
   commands that never reached the CCU: refused because a command worker's
   queue was full (1 024 commands or 4 MiB per worker), or discarded when
@@ -291,6 +306,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Discovery recognises a central that moved to new hardware as
+  configured.** The stored serial a discovered system is matched against
+  was written once and never updated, so after a move to openccu-lite or
+  to a replacement CCU the new box was offered as a new system. It now
+  follows the serial the central resolves at every connect (ADR 0096).
 - **A refused request to open the Matter pairing window no longer closes
   the boot window** (#1207). The node's own window an uncommissioned bridge
   opens at start was revoked before the request was checked, so a request

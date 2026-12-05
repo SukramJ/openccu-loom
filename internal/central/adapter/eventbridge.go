@@ -3886,11 +3886,12 @@ func (b *EventBridge) stampHubSerial(u *central.Unit) {
 		return
 	}
 	bridge.SetHubInfoFor(u.Name(), mqtt.HubInfo{
-		Name:    u.Name(),
-		Model:   si.Model,
-		Version: si.Version,
-		Serial:  si.Serial,
-		URL:     si.URL,
+		Name:      u.Name(),
+		Model:     si.Model,
+		Version:   si.Version,
+		Serial:    si.Serial,
+		KeySerial: si.KeySerial,
+		URL:       si.URL,
 	})
 }
 

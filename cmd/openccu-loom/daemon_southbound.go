@@ -95,16 +95,26 @@ type southboundWiring struct {
 	hubReadyTrigger func()
 }
 
-// serialBackfiller returns the WireDeps.PersistSerial callback: it records a
-// central's resolved canonical serial into the store (best-effort), so SSDP
-// discovery recognises a host-configured central by serial. A nil store yields
-// a no-op callback; store / log errors never propagate to the bring-up.
-func serialBackfiller(store *sqlite.CentralsStore, logger *slog.Logger) func(ctx context.Context, centralName, serial string) {
-	return func(ctx context.Context, centralName, serial string) {
+// serialRecorder returns the WireDeps.PersistSerial callback: it records a
+// central's resolved canonical live serial into the store (best-effort), so
+// SSDP discovery recognises a host-configured or moved central by serial, and
+// pins the key anchor when the row has none (ADR 0096). A nil store yields a
+// no-op callback; store / log errors never propagate to the bring-up.
+func serialRecorder(store *sqlite.CentralsStore, logger *slog.Logger) func(ctx context.Context, centralName, serial, keySerial string) {
+	return func(ctx context.Context, centralName, serial, keySerial string) {
 		if store == nil {
 			return
 		}
-		updated, err := store.BackfillSerial(ctx, centralName, serial)
+		pinned, err := store.PinKeySerial(ctx, centralName, keySerial)
+		switch {
+		case err != nil:
+			logger.Warn("central.key_serial.pin_failed",
+				slog.String("central", centralName), slog.String("err", err.Error()))
+		case pinned:
+			logger.Info("central.key_serial.pinned",
+				slog.String("central", centralName), slog.String("key_serial", keySerial))
+		}
+		updated, err := store.RecordSerial(ctx, centralName, serial)
 		switch {
 		case err != nil:
 			logger.Warn("central.serial.backfill_failed",
@@ -202,11 +212,12 @@ func wireCentralNorthbound(d southboundWiringDeps, u *central.Unit) (availCloser
 		if bridge := d.mqttWiring.Bridge(); bridge != nil {
 			si := u.SystemInformation()
 			bridge.SetHubInfoFor(u.Name(), mqtt.HubInfo{
-				Name:    u.Name(),
-				Model:   si.Model,
-				Version: si.Version,
-				Serial:  si.Serial,
-				URL:     si.URL,
+				Name:      u.Name(),
+				Model:     si.Model,
+				Version:   si.Version,
+				Serial:    si.Serial,
+				KeySerial: si.KeySerial,
+				URL:       si.URL,
 			})
 		}
 	}
@@ -292,7 +303,7 @@ func wireSouthbound(ctx context.Context, d southboundWiringDeps, availClosers *[
 		ValuesCacheCentralFilter: func(centralName string) bool {
 			return cfg.Persistence.ValuesCache.ValuesCacheEnabled(centralName)
 		},
-		PersistSerial:     serialBackfiller(d.sqCentrals, d.logger),
+		PersistSerial:     serialRecorder(d.sqCentrals, d.logger),
 		PersistSystemType: systemTypePersister(d.sqCentrals, d.logger),
 	}, logger)
 	// Background flusher for the persistent VALUES cache. Runs every

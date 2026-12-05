@@ -155,6 +155,11 @@ type HubInfo struct {
 	Version string
 	// Serial is included as `serial_number` when non-empty.
 	Serial string
+	// KeySerial is the central's key anchor (ADR 0096): the serial the hub,
+	// internal and virtual-remote unique_ids are built from. Empty means the
+	// anchor is the live serial, the rule central.SystemInfo applies before
+	// an anchor is pinned.
+	KeySerial string
 	// URL is included as `configuration_url` when non-empty.
 	URL string
 }

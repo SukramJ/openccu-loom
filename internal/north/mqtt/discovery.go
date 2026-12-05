@@ -296,12 +296,16 @@ func (d *DefaultDiscoveryBuilder) hubFor(centralName string) HubInfo {
 	return d.Hub
 }
 
-// serialSuffix returns the last-10-characters serial discriminator for the
-// given central. It feeds the serial-prefix slot of [routingkey.CanonicalUniqueID]
+// serialSuffix returns the last-10-characters discriminator of the given
+// central's key anchor (ADR 0096). It feeds the serial-prefix slot of [routingkey.CanonicalUniqueID]
 // for address classes whose addresses repeat across CCUs (hub roots, INT000*,
 // virtual remotes).
 func (d *DefaultDiscoveryBuilder) serialSuffix(centralName string) string {
-	return routingkey.SerialSuffix(d.hubFor(centralName).Serial)
+	hi := d.hubFor(centralName)
+	if hi.KeySerial != "" {
+		return routingkey.SerialSuffix(hi.KeySerial)
+	}
+	return routingkey.SerialSuffix(hi.Serial)
 }
 
 // centralFor resolves the CCU name to scope a device-bound topic to.

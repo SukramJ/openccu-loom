@@ -313,8 +313,8 @@ func (r *Registry) HoldsDevice(central, address string) (known, holds bool) {
 }
 
 // SerialSuffix returns the routing-key central-id discriminator for the
-// named central: the CCU serial's last-10 lower suffix
-// ([routingkey.SerialSuffix]). It feeds the canonical external
+// named central: the last-10 lower suffix ([routingkey.SerialSuffix]) of
+// its key anchor, which outlives a move to new hardware (ADR 0096). It feeds the canonical external
 // unique_id for hub / internal / virtual-remote addresses (normal
 // devices need no prefix). The serial is only known post-connect, so an
 // unknown or not-yet-connected central yields an empty suffix; callers
@@ -328,7 +328,7 @@ func (r *Registry) SerialSuffix(name string) string {
 	if !ok || c == nil {
 		return ""
 	}
-	return routingkey.SerialSuffix(c.SystemInformation().Serial)
+	return routingkey.SerialSuffix(c.SystemInformation().KeySerial)
 }
 
 // Released reports whether a device has finished onboarding and may be
@@ -391,6 +391,20 @@ func (r *Registry) CanonicalSerial(name string) string {
 		return ""
 	}
 	return routingkey.CanonicalSerial(c.SystemInformation().Serial)
+}
+
+// CanonicalKeySerial returns the canonical (last-10, case-preserved) key
+// anchor of the named central (ADR 0096), or "" when it is unknown or
+// unresolved. It equals [Registry.CanonicalSerial] until the central has
+// moved to new hardware.
+func (r *Registry) CanonicalKeySerial(name string) string {
+	r.mu.RLock()
+	c, ok := r.items[name]
+	r.mu.RUnlock()
+	if !ok || c == nil {
+		return ""
+	}
+	return routingkey.CanonicalSerial(c.SystemInformation().KeySerial)
 }
 
 // List returns every registered unit sorted by name for stable
