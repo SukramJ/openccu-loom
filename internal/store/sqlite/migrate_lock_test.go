@@ -20,15 +20,17 @@ import (
 // therefore block on a cross-process advisory file lock. Simulating the "other
 // process" by holding the lock file directly, a concurrent Migrate must not
 // proceed until the lock is released.
+//
+// Not marked t.Parallel(): Migrate also takes migrateMu, which the parallel
+// tests of this package hold while they migrate. Running serially keeps that
+// mutex free, so a Migrate that waits is waiting on the file lock and nothing
+// else.
 func TestMigrate_CrossProcessLockBlocksSecondOpener(t *testing.T) {
-	t.Parallel()
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "openccu-loom.db")
 
 	// First open runs the migrations and leaves a fully-migrated database.
-	openMu.Lock()
 	db, err := Open(ctx, FileDSN(dbPath))
-	openMu.Unlock()
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -43,18 +45,9 @@ func TestMigrate_CrossProcessLockBlocksSecondOpener(t *testing.T) {
 
 	// A concurrent Migrate (idempotent, but still takes the lock) must block
 	// while the lock is held.
-	//
-	// The test holds openMu until that Migrate has returned: Migrate writes
-	// goose's package-level dialect, and the migration tests of this package
-	// read it under openMu while they drive goose directly. The goroutine
-	// must not take openMu itself, or it could be waiting on that mutex
-	// rather than on the lock this test is about.
-	openMu.Lock()
 	done := make(chan error, 1)
 	go func() {
-		err := Migrate(ctx, db)
-		openMu.Unlock()
-		done <- err
+		done <- Migrate(ctx, db)
 	}()
 
 	select {
@@ -85,9 +78,7 @@ func TestMainDatabaseFile(t *testing.T) {
 	ctx := context.Background()
 
 	dbPath := filepath.Join(t.TempDir(), "main_db_file.db")
-	openMu.Lock()
 	fileDB, err := Open(ctx, FileDSN(dbPath))
-	openMu.Unlock()
 	if err != nil {
 		t.Fatalf("Open file db: %v", err)
 	}

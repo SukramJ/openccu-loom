@@ -14,9 +14,6 @@ import (
 // users table and every per-subject store use. Without the repair an existing
 // installation keeps a bearer identity that no user-side operation can address
 // — it survives the purge that follows the deletion of its own account.
-//
-// Not marked t.Parallel(): openDBAtVersion holds the package-level openMu
-// across two sequential goose calls.
 func TestMigrationFoldsLegacyTokenSubjects(t *testing.T) {
 	ctx := context.Background()
 

@@ -31,9 +31,9 @@ func TestFavoritesPreferenceIsDroppedOnUpgrade(t *testing.T) {
 		}
 	}
 
-	openMu.Lock()
+	migrateMu.Lock()
 	err := goose.UpToContext(ctx, db, "migrations", 52)
-	openMu.Unlock()
+	migrateMu.Unlock()
 	if err != nil {
 		t.Fatalf("migrate to 52: %v", err)
 	}

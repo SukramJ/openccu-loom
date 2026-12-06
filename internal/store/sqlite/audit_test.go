@@ -13,9 +13,7 @@ import (
 
 func freshAuditStore(t *testing.T) *AuditStore {
 	t.Helper()
-	// One file-backed DB per test. Use openTestDB (which holds openMu
-	// around Open) so that concurrent parallel tests do not race on
-	// goose's package-level globals (SetBaseFS / SetDialect).
+	// One file-backed DB per test.
 	return NewAuditStore(openTestDB(t, "audit.db"))
 }
 

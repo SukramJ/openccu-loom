@@ -70,9 +70,7 @@ func buildBenchParamset() hmproto.Paramset {
 func freshBenchStore(b *testing.B) *ParamsetStore {
 	b.Helper()
 	dsn := "file:" + b.TempDir() + "/bench.db?_pragma=journal_mode(WAL)"
-	openMu.Lock()
 	db, err := Open(context.Background(), dsn)
-	openMu.Unlock()
 	if err != nil {
 		b.Fatalf("freshBenchStore Open: %v", err)
 	}

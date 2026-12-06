@@ -37,8 +37,8 @@ func openDBAtVersion(t *testing.T, name string, version int64) *sql.DB {
 	if err := applyPragmas(context.Background(), db); err != nil {
 		t.Fatalf("openDBAtVersion applyPragmas: %v", err)
 	}
-	openMu.Lock()
-	defer openMu.Unlock()
+	migrateMu.Lock()
+	defer migrateMu.Unlock()
 	goose.SetBaseFS(migrationsFS)
 	if err := goose.SetDialect(string(goose.DialectSQLite3)); err != nil {
 		t.Fatalf("openDBAtVersion SetDialect: %v", err)
@@ -105,12 +105,6 @@ func columnNames(t *testing.T, db *sql.DB, tableName string) map[string]struct{}
 // TestMigration_005_SessionRecorder_UpDown verifies the Up path of
 // 005_session_recorder.sql creates the expected table and composite
 // index, and that the Down path removes both cleanly.
-//
-// This test is NOT marked t.Parallel() because openMu is a package-level
-// mutex shared with all other parallel tests; holding it across two
-// sequential goose calls while parallel tests also contend would cause
-// a deadlock. Serial execution is the safe choice here (identical
-// rationale to TestOpenAutomaticallyWipesOutdatedRows).
 func TestMigration_005_SessionRecorder_UpDown(t *testing.T) {
 	ctx := context.Background()
 
@@ -160,17 +154,17 @@ func TestMigration_005_SessionRecorder_UpDown(t *testing.T) {
 	// -----------------------------------------------------------------------
 	// Down path — migrate back to 004.
 	// -----------------------------------------------------------------------
-	openMu.Lock()
+	migrateMu.Lock()
 	goose.SetBaseFS(migrationsFS)
 	if err := goose.SetDialect(string(goose.DialectSQLite3)); err != nil {
-		openMu.Unlock()
+		migrateMu.Unlock()
 		t.Fatalf("migration 005 Down: SetDialect: %v", err)
 	}
 	if err := goose.DownToContext(ctx, db, "migrations", 4); err != nil {
-		openMu.Unlock()
+		migrateMu.Unlock()
 		t.Fatalf("migration 005 Down: DownTo 4: %v", err)
 	}
-	openMu.Unlock()
+	migrateMu.Unlock()
 
 	// Table must be gone after the Down migration.
 	if tableExists(t, db, "session_recorder") {

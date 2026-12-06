@@ -28,9 +28,9 @@ func migrateMeasurementsConfig(t *testing.T, persistenceJSON string) (persistenc
 		t.Fatalf("seed persistence: %v", err)
 	}
 
-	openMu.Lock()
+	migrateMu.Lock()
 	err := goose.UpToContext(ctx, db, "migrations", 53)
-	openMu.Unlock()
+	migrateMu.Unlock()
 	if err != nil {
 		t.Fatalf("migrate to 53: %v", err)
 	}

@@ -33,9 +33,7 @@ func TestAuditPurgeCounter_StaysArmedAfterFailure(t *testing.T) {
 
 	// Replace the store's DB with a closed handle so Purge will fail.
 	// We are in the same package (sqlite) so s.db is accessible.
-	openMu.Lock()
 	closedDB, err := Open(context.Background(), "file::memory:?cache=shared&_counter_fail=1")
-	openMu.Unlock()
 	if err != nil {
 		t.Fatalf("open auxiliary DB: %v", err)
 	}

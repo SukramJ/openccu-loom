@@ -140,9 +140,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 	}
 	migrateTo(t, db, 49)
 
-	openMu.Lock()
+	migrateMu.Lock()
 	err := goose.DownToContext(ctx, db, "migrations", 48)
-	openMu.Unlock()
+	migrateMu.Unlock()
 	if err != nil {
 		t.Fatalf("down to 48: %v", err)
 	}
@@ -181,8 +181,8 @@ WHERE central_name = ? AND device_address = ? AND channel_no = ? AND dp_kind = ?
 // same lock openDBAtVersion takes for goose's package-level state.
 func migrateTo(t *testing.T, db *sql.DB, version int64) {
 	t.Helper()
-	openMu.Lock()
-	defer openMu.Unlock()
+	migrateMu.Lock()
+	defer migrateMu.Unlock()
 	goose.SetBaseFS(migrationsFS)
 	if err := goose.SetDialect(string(goose.DialectSQLite3)); err != nil {
 		t.Fatalf("migrateTo SetDialect: %v", err)

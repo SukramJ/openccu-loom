@@ -13,11 +13,6 @@ import (
 // TestMigration_004_IncidentsJournalExcerpt_UpDown verifies that
 // migration 004_incidents_journal_excerpt.sql adds the journal_excerpt
 // column on the Up path and removes it cleanly on the Down path.
-//
-// Not marked t.Parallel() — openMu is a package-level mutex shared
-// with other migration tests; holding it across sequential goose calls
-// while parallel tests contend would deadlock (same reason as
-// TestMigration_005_SessionRecorder_UpDown).
 func TestMigration_004_IncidentsJournalExcerpt_UpDown(t *testing.T) {
 	ctx := context.Background()
 
@@ -38,17 +33,17 @@ func TestMigration_004_IncidentsJournalExcerpt_UpDown(t *testing.T) {
 	// -----------------------------------------------------------------------
 	// Down path — migrate back to 003.
 	// -----------------------------------------------------------------------
-	openMu.Lock()
+	migrateMu.Lock()
 	goose.SetBaseFS(migrationsFS)
 	if err := goose.SetDialect(string(goose.DialectSQLite3)); err != nil {
-		openMu.Unlock()
+		migrateMu.Unlock()
 		t.Fatalf("migration 004 Down: SetDialect: %v", err)
 	}
 	if err := goose.DownToContext(ctx, db, "migrations", 3); err != nil {
-		openMu.Unlock()
+		migrateMu.Unlock()
 		t.Fatalf("migration 004 Down: DownTo 3: %v", err)
 	}
-	openMu.Unlock()
+	migrateMu.Unlock()
 
 	// Column must be gone; table itself must still exist (owned by migration 001).
 	if !tableExists(t, db, "incidents") {
@@ -64,8 +59,6 @@ func TestMigration_004_IncidentsJournalExcerpt_UpDown(t *testing.T) {
 // 011_matter_diagnostics.sql creates the matter_diagnostics table and
 // seeds the singleton row on the Up path, and removes the table cleanly
 // on the Down path.
-//
-// Not marked t.Parallel() for the same reason as the other migration tests.
 func TestMigration_011_MatterDiagnostics_UpDown(t *testing.T) {
 	ctx := context.Background()
 
@@ -102,17 +95,17 @@ func TestMigration_011_MatterDiagnostics_UpDown(t *testing.T) {
 	// -----------------------------------------------------------------------
 	// Down path — migrate back to 010.
 	// -----------------------------------------------------------------------
-	openMu.Lock()
+	migrateMu.Lock()
 	goose.SetBaseFS(migrationsFS)
 	if err := goose.SetDialect(string(goose.DialectSQLite3)); err != nil {
-		openMu.Unlock()
+		migrateMu.Unlock()
 		t.Fatalf("migration 011 Down: SetDialect: %v", err)
 	}
 	if err := goose.DownToContext(ctx, db, "migrations", 10); err != nil {
-		openMu.Unlock()
+		migrateMu.Unlock()
 		t.Fatalf("migration 011 Down: DownTo 10: %v", err)
 	}
-	openMu.Unlock()
+	migrateMu.Unlock()
 
 	if tableExists(t, db, "matter_diagnostics") {
 		t.Error("migration 011 Down: table matter_diagnostics still exists after down migration")
