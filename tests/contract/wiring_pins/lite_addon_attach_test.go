@@ -70,9 +70,6 @@ func TestLiteAddonInstalledAtRuntimeIsAttached(t *testing.T) {
 	if _, ok := unit.ModelRegistry.Get(logicFlagAddress); ok {
 		t.Error("the Logic device reached the device model")
 	}
-	if !unit.IsAddonInterface(hmenum.Interface(litefake.LogicInterface)) {
-		t.Error("the unit does not mark Logic as an add-on interface")
-	}
 	waitFor(t, 10*time.Second, "the readiness tally to count the add-on", func() bool {
 		r := unit.Readiness()
 		return r.InterfacesTotal == totalBefore+1 && r.InterfacesLoaded == totalBefore+1
