@@ -199,9 +199,11 @@ daemon owns the CCU connection; the integration becomes a thin client.
 
 !!! warning "Beta"
     The integration marks this backend as Beta and recommends the direct
-    CCU connection. Its setup flow offers the backend when it finds a
-    daemon on the network or already has a loom entry. Otherwise setup goes
-    straight to the direct CCU connection.
+    CCU connection. Every manual setup opens the menu **Select backend**,
+    which always offers both backends; a daemon announcing itself over mDNS
+    also shows up as a discovery card. A daemon that cannot announce itself
+    (for example Home Assistant in a Docker bridge network) is set up
+    through the loom backend's manual form.
 
 **What it gives you** that S2 does not: native HA entity semantics
 (device triggers, the full `homematicip_local.*` service surface, the
@@ -226,6 +228,11 @@ every request by the resulting central name.
 **Watch out:** with this path you turn MQTT Discovery **off**. That is
 the point (no duplicates), but retract the retained discovery configs
 before flipping the flag — see [Anti-patterns](#anti-patterns).
+
+**Set it up:** the integration's
+[openccu-loom backend guide](https://sukramj.dev/homematicip_local/loom/)
+walks through setup, sign-in, switching backends and the differences from
+the direct CCU connection.
 
 **Read next:**
 [HA drop-in identity & scoping](../external-clients/ha-drop-in-identity-and-scoping.md).
@@ -525,7 +532,7 @@ accepting new IDs, and expect to touch dashboards and automations. Do it
 in one pass: disable the HA integration first, then enable Discovery, so
 the two entity sets never coexist.
 
-**MQTT Discovery → loom backend (once it ships).** Retract the retained
+**MQTT Discovery → loom backend (Beta).** Retract the retained
 discovery configs *before* switching (`script/clean-mqtt-discovery.sh`),
 otherwise HA keeps the MQTT entities alongside the new integration
 entities. The integration side carries a one-time registry migration to
