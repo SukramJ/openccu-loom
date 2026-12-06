@@ -1,5 +1,12 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.112.1
+
+- **System-variable and program options on openccu-lite.** For an
+  openccu-lite central with the Logic add-on, the central dialog now offers
+  the options for system variables and programs (scan, markers, internal
+  entries) instead of hiding them.
+
 ## 0.112.0
 
 - **The connection to the CCU runs on a new foundation.** Registration,

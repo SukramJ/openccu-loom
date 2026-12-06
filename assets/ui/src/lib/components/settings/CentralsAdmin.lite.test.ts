@@ -254,7 +254,7 @@ describe("CentralsAdmin — sysvar and program behaviour controls", () => {
     mockUpdateCentral.mockResolvedValue(undefined);
   });
 
-  it("hides them for an openccu-lite central and saves the stored values unchanged", async () => {
+  it("hides them for an openccu-lite central without the Logic add-on and saves the stored values unchanged", async () => {
     fleet = [
       {
         name: "box",
@@ -278,6 +278,53 @@ describe("CentralsAdmin — sysvar and program behaviour controls", () => {
     await fireEvent.click(button(container, "common.save")!);
     await waitFor(() => expect(mockUpdateCentral).toHaveBeenCalledOnce());
     expect(mockUpdateCentral.mock.calls[0][1].behavior).toEqual(storedBehavior);
+  });
+
+  it.each([
+    ["the Logic add-on running", { available: true }],
+    ["the Logic add-on installed but not running", { available: false, reason: "addon_not_running" }],
+    ["a token short of the scope", { available: false, reason: "missing_scope", scope: "rpc.operate" }],
+  ])("shows them for an openccu-lite central with %s", async (_label, state) => {
+    fleet = [{ name: "box", features: { "hub.sysvars": state, "hub.programs": state } }];
+    mockListCentrals.mockResolvedValue([{ ...liteRow, behavior: { ...storedBehavior } }]);
+    const { container } = render(CentralsAdmin);
+    await openBehaviour(container);
+
+    for (const key of SYSVAR_PROGRAM_CONTROLS) {
+      expect(container.textContent, key).toContain(key);
+    }
+  });
+
+  it.each([
+    ["shows", ["BidCos-RF", "HmIP-RF", "Logic", "VirtualDevices"], true],
+    ["hides", ["BidCos-RF", "HmIP-RF"], false],
+  ])("%s them for a box being added as its probe lists the Logic interface or not", async (_v, offered, shown) => {
+    liteProbe(offered as string[]);
+    const { container, getByText, unmount } = render(CentralsAdmin);
+    try {
+      await waitFor(() => {
+        if (!button(container, "centrals.add")) throw new Error("no add button");
+      });
+      await fireEvent.click(button(container, "centrals.add")!);
+      const host = Array.from(container.querySelectorAll("label"))
+        .find((l) => l.querySelector("span")?.textContent?.trim() === "centrals.field.host *")!
+        .querySelector("input")!;
+      await fireEvent.input(host, { target: { value: "box.local" } });
+      await fireEvent.click(button(container, "onboarding.probe")!);
+      await waitFor(() => expect(getByText("occulited-probe")).toBeTruthy());
+      const toggle = Array.from(container.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("centrals.behavior.title"),
+      )!;
+      await fireEvent.click(toggle);
+      await waitFor(() => expect(container.textContent).toContain("centrals.behavior.light_last_brightness"));
+
+      for (const key of SYSVAR_PROGRAM_CONTROLS) {
+        if (shown) expect(container.textContent, key).toContain(key);
+        else expect(container.textContent, key).not.toContain(key);
+      }
+    } finally {
+      unmount();
+    }
   });
 
   it("shows them for a CCU central", async () => {

@@ -4,6 +4,20 @@ All notable changes to OpenCCU-Loom are recorded in this file.
 The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.112.1] - 2026-12-06
+
+### Fixed
+
+- **The system-variable and program options are editable for an
+  openccu-lite central with the Logic add-on.** The central dialog hid the
+  behaviour options for system variables and programs (scan, internal
+  entries, markers, scan interval, value-change events) on every
+  openccu-lite central, from before the Logic add-on existed. They are now
+  hidden only for a central that reports the feature as not supported by
+  the system; one whose add-on is not running or whose token lacks the
+  scope keeps them editable, as on a CCU. A box being added shows them
+  when its probe lists the Logic interface.
+
 ## [0.112.0] - 2026-12-06
 
 ### Added
