@@ -82,6 +82,7 @@ type unavailableEntry struct {
 	Key     string `json:"key"`
 	Reason  string `json:"reason"`
 	Scope   string `json:"scope,omitempty"`
+	Addon   string `json:"addon,omitempty"`
 }
 
 // unavailableFor reports whether central does not offer feature k.
@@ -93,7 +94,7 @@ func unavailableFor(d Deps, central string, k hmenum.Feature) (unavailableEntry,
 	if !ok {
 		return unavailableEntry{}, false
 	}
-	return unavailableEntry{Central: central, Key: string(fe.Feature), Reason: string(fe.Reason), Scope: fe.Scope}, true
+	return unavailableEntry{Central: central, Key: string(fe.Feature), Reason: string(fe.Reason), Scope: fe.Scope, Addon: fe.Addon}, true
 }
 
 // rfc3339OrEmpty formats a timestamp as RFC3339, or "" for the zero value

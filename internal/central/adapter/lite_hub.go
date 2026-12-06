@@ -60,7 +60,13 @@ func (p *liteProfile) BringUpHub(ctx context.Context, in HubBringUpInput) (HubSe
 	set := &liteBackendSet{}
 	var logic *logicHub
 	logic = newLogicHub(unit, p.cc.Name, set, hubScanOptionsFromConfig(p.cc), logger,
-		func(up bool) { p.setLogicUp(unit, logic, up) })
+		func(up bool) {
+			st := logicDown
+			if up {
+				st = logicRunning
+			}
+			p.setLogicState(unit, logic, st)
+		})
 	meta := newLiteMetadata(p, unit, logger)
 	meta.logicNames = logic.setNames
 	if err := meta.load(ctx); err != nil {
@@ -90,7 +96,7 @@ func (p *liteProfile) BringUpHub(ctx context.Context, in HubBringUpInput) (HubSe
 			active.Store(false)
 			meta.stop()
 			logic.close()
-			p.setLogicUp(unit, logic, false)
+			p.setLogicState(unit, logic, logicAbsent)
 		},
 	}, nil
 }
@@ -227,32 +233,33 @@ func (p *liteProfile) refreshFeatures(ctx context.Context, unit *central.Unit) e
 func (p *liteProfile) publishFeatures(unit *central.Unit, granted map[string]bool) {
 	p.featMu.Lock()
 	p.granted = granted
-	up := p.logicUp != nil
+	logic := p.logicState
 	p.featMu.Unlock()
-	unit.SetFeatures(liteFeatures(granted, up))
+	unit.SetFeatures(liteFeatures(granted, logic))
 }
 
-// setLogicUp follows the Logic add-on's interface of one generation: the
-// hub's system variables and programs are available while it runs
-// (ADR 0097, point 6). A generation that goes away takes its own state
-// with it, never a newer generation's. Until the scopes are known nothing
-// is published; the scope read publishes with the state recorded here.
-func (p *liteProfile) setLogicUp(unit *central.Unit, l *logicHub, up bool) {
+// setLogicState follows the Logic add-on's interface of one generation:
+// the hub's system variables and programs are available while it runs,
+// and an attached interface that does not run says so (ADR 0097,
+// point 6). A generation that goes away takes its own state with it,
+// never a newer generation's. Until the scopes are known nothing is
+// published; the scope read publishes with the state recorded here.
+func (p *liteProfile) setLogicState(unit *central.Unit, l *logicHub, st logicAddonState) {
 	p.featMu.Lock()
 	switch {
-	case up:
-		p.logicUp = l
-	case p.logicUp == l:
-		p.logicUp = nil
+	case st != logicAbsent:
+		p.logicGen, p.logicState = l, st
+	case p.logicGen == l:
+		p.logicGen, p.logicState = nil, logicAbsent
 	default:
 		p.featMu.Unlock()
 		return
 	}
 	granted, known := p.granted, p.granted != nil
-	nowUp := p.logicUp != nil
+	logic := p.logicState
 	p.featMu.Unlock()
 	if known {
-		unit.SetFeatures(liteFeatures(granted, nowUp))
+		unit.SetFeatures(liteFeatures(granted, logic))
 	}
 }
 

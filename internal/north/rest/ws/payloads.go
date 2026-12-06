@@ -254,6 +254,7 @@ type CentralFeatureStatePayload struct {
 	Available bool   `json:"available"`
 	Reason    string `json:"reason,omitempty"`
 	Scope     string `json:"scope,omitempty"`
+	Addon     string `json:"addon,omitempty"`
 }
 
 // CentralFeaturesChangedPayload mirrors `EventTypeCentralFeaturesChanged`. It

@@ -122,6 +122,7 @@ func featureStates(f central.Features) map[string]handlers.CentralFeatureState {
 			Available: s.Available,
 			Reason:    string(s.Reason),
 			Scope:     s.Scope,
+			Addon:     s.Addon,
 		}
 	}
 	return out

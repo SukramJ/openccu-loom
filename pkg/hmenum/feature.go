@@ -82,6 +82,9 @@ const (
 	// FeatureReasonNotReady: the central has not finished its first
 	// bring-up, so nothing is known yet.
 	FeatureReasonNotReady FeatureReason = "not_ready"
+	// FeatureReasonAddonNotRunning: an add-on on the system provides the
+	// feature and is installed, but does not run right now.
+	FeatureReasonAddonNotRunning FeatureReason = "addon_not_running"
 )
 
 // String returns the wire representation.

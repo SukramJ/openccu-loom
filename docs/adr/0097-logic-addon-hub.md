@@ -136,6 +136,13 @@ ADR 0068 requires that a key, once handed out, does not move.
    `FeatureHubPrograms` change from `never` to "granted while a `Logic`
    interface is attached and running". The scope rule for device control
    applies on top. `FeatureHubAlarmMessages` stays `never`.
+   *Amendment (2026-12-06).* The reason says which of the three it is: a
+   box that does not list the interface does not offer the features
+   (`not_supported_by_system`); a credential without the scope lacks it
+   (`missing_scope`), whatever the add-on does; a listed interface that is
+   not connected answers `addon_not_running` with `addon: "Logic"`. An
+   interface stays attached when the box stops listing it (an add-on
+   update), so it reads as not running until the next generation.
 7. **The raw devices are hidden.** `Logic` devices do not appear on the
    device plane, in device discovery or in the device lists. They exist
    only as the hub entities built from them.

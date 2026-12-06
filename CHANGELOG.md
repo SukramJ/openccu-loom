@@ -8,6 +8,14 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A feature an add-on provides says when the add-on does not run.** On
+  openccu-lite, system variables and programs come from the Logic add-on.
+  While it is installed but not running they now answer the new reason
+  `addon_not_running` with `addon: "Logic"`, instead of claiming the box
+  does not offer them; the web UI says "the add-on Logic is not running".
+  REST API 20.4.0 (additive): the reason value and the `addon` field on
+  `GET /system/ccu` features, the `feature_unavailable` problem, the
+  WebSocket feature event and command error, and the MCP tools.
 - **System variables and programs on openccu-lite** (#1224, ADR 0097).
   A lite central attaches the box's add-on interfaces on its own, at
   bring-up and whenever an add-on is installed while the box runs; the

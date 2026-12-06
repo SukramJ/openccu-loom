@@ -33,7 +33,7 @@ argument list, a type ending in `?` marks an optional argument.
 
 | Name | Topic | Payload | Description |
 |---|---|---|---|
-| `central.features_changed` | `central.{name}.features` | `CentralFeaturesChangedPayload` | Server-pushed: the set of features a central offers changed (its first bring-up resolved the system, or the daemon's credential gained or lost a scope). Carries the complete current set keyed by feature, each with available, reason and scope, so the UI shows or hides what the central can do without polling /system/ccu. |
+| `central.features_changed` | `central.{name}.features` | `CentralFeaturesChangedPayload` | Server-pushed: the set of features a central offers changed (its first bring-up resolved the system, or the daemon's credential gained or lost a scope). Carries the complete current set keyed by feature, each with available, reason, and scope or addon, so the UI shows or hides what the central can do without polling /system/ccu. |
 | `central.readiness_changed` | `central.{name}.readiness` | `CentralReadinessChangedPayload` | Server-pushed: a CentralUnit's readiness-gated southbound bring-up advanced a phase (waiting_for_ccu -&gt; loading_hub -&gt; loading_devices -&gt; ready), pushed live so the UI distinguishes a central still initializing from one that is offline. |
 | `central.state_changed` | `central.{name}.state` | `CentralStateChangedPayload` | Server-pushed: a CentralUnit transitioned between lifecycle states (CONNECTING, READY, STOPPED, …). |
 

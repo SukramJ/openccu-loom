@@ -19,6 +19,9 @@ type FeatureState struct {
 	// Scope is the missing credential scope when Reason is
 	// [hmenum.FeatureReasonMissingScope].
 	Scope string
+	// Addon names the add-on that is not running when Reason is
+	// [hmenum.FeatureReasonAddonNotRunning].
+	Addon string
 }
 
 // Features answers "can this central do X right now, and if not, why". It is
@@ -75,6 +78,7 @@ func (f Features) Require(central string, k hmenum.Feature, legacy error) error 
 		Feature: k,
 		Reason:  s.Reason,
 		Scope:   s.Scope,
+		Addon:   s.Addon,
 		Legacy:  legacy,
 	}
 }

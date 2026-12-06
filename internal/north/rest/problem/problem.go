@@ -64,6 +64,7 @@ type FeatureRef struct {
 	Key     string `json:"key"`
 	Reason  string `json:"reason"`
 	Scope   string `json:"scope,omitempty"`
+	Addon   string `json:"addon,omitempty"`
 }
 
 // FieldError is one entry of the `errors` extension — used for
@@ -128,7 +129,7 @@ func WriteFeatureUnavailable(w http.ResponseWriter, r *http.Request, err error) 
 		return false
 	}
 	d := New(TypeFeatureUnavailable, r, "Feature not available", fe.Error())
-	d.Feature = &FeatureRef{Central: fe.Central, Key: string(fe.Feature), Reason: string(fe.Reason), Scope: fe.Scope}
+	d.Feature = &FeatureRef{Central: fe.Central, Key: string(fe.Feature), Reason: string(fe.Reason), Scope: fe.Scope, Addon: fe.Addon}
 	Write(w, http.StatusUnprocessableEntity, d)
 	return true
 }

@@ -388,3 +388,21 @@ func TestSystemCCUReportsFeatures(t *testing.T) {
 		t.Errorf("wire shape of a refused feature is wrong: %s", raw)
 	}
 }
+
+// TestFeatureStatesCarryTheReasonDetail pins that GET /system/ccu renders
+// the detail of a reason: the missing scope, and the add-on that does
+// not run.
+func TestFeatureStatesCarryTheReasonDetail(t *testing.T) {
+	t.Parallel()
+	f := central.NewFeatures(hmenum.SystemTypeOpenCCULite, map[hmenum.Feature]central.FeatureState{
+		hmenum.FeatureHubPrograms:  {Reason: hmenum.FeatureReasonAddonNotRunning, Addon: "Logic"},
+		hmenum.FeatureSystemReboot: {Reason: hmenum.FeatureReasonMissingScope, Scope: "power"},
+	})
+	states := featureStates(f)
+	if got := states[string(hmenum.FeatureHubPrograms)]; got.Reason != "addon_not_running" || got.Addon != "Logic" {
+		t.Errorf("hub.programs = %+v, want addon_not_running with addon Logic", got)
+	}
+	if got := states[string(hmenum.FeatureSystemReboot)]; got.Reason != "missing_scope" || got.Scope != "power" {
+		t.Errorf("system.reboot = %+v, want missing_scope power", got)
+	}
+}

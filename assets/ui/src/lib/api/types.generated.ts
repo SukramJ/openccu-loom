@@ -7944,9 +7944,11 @@ export interface components {
                 /** @description The feature key, for example `system.reboot` or `hub.sysvars`. */
                 key: string;
                 /** @enum {string} */
-                reason: "not_supported_by_system" | "missing_scope" | "not_ready";
+                reason: "not_supported_by_system" | "missing_scope" | "not_ready" | "addon_not_running";
                 /** @description The credential scope that would grant it, when `reason` is `missing_scope`. */
                 scope?: string;
+                /** @description The add-on that would provide it, when `reason` is `addon_not_running` (for example `Logic`). */
+                addon?: string;
             };
             errors?: {
                 field?: string;
@@ -8334,12 +8336,18 @@ export interface components {
              * @description Why the feature is unavailable; absent when it is available.
              * @enum {string}
              */
-            reason?: "not_supported_by_system" | "missing_scope" | "not_ready";
+            reason?: "not_supported_by_system" | "missing_scope" | "not_ready" | "addon_not_running";
             /**
              * @description The credential scope that would grant the feature, when
              *     `reason` is `missing_scope` (for example `power` or `backup`).
              */
             scope?: string;
+            /**
+             * @description The add-on that would provide the feature, when `reason` is
+             *     `addon_not_running`: it is installed on the system but does not
+             *     run (for example `Logic` on openccu-lite).
+             */
+            addon?: string;
         };
         /**
          * @description One CCU as known to the daemon. `name` is the daemon-local

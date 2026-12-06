@@ -45,6 +45,12 @@ describe("featureReason", () => {
     );
   });
 
+  it("names the add-on that does not run", () => {
+    expect(featureReason({ reason: "addon_not_running", addon: "Logic" })).toBe(
+      'feature.reason.addon_not_running {"addon":"Logic"}',
+    );
+  });
+
   it("says a system is not ready yet", () => {
     expect(featureReason({ reason: "not_ready" })).toBe("feature.reason.not_ready");
   });

@@ -101,12 +101,15 @@ type SystemCCUEntry struct {
 // CentralFeatureState is one feature's availability on a central.
 type CentralFeatureState struct {
 	Available bool `json:"available"`
-	// Reason is `not_supported_by_system`, `missing_scope` or `not_ready`;
-	// absent when Available.
+	// Reason is `not_supported_by_system`, `missing_scope`, `not_ready` or
+	// `addon_not_running`; absent when Available.
 	Reason string `json:"reason,omitempty"`
 	// Scope names the credential scope that would grant the feature, when
 	// Reason is `missing_scope`.
 	Scope string `json:"scope,omitempty"`
+	// Addon names the add-on that would provide the feature, when Reason
+	// is `addon_not_running`.
+	Addon string `json:"addon,omitempty"`
 }
 
 // SystemCCUInterface is one interface adapter as the CCU itself reports

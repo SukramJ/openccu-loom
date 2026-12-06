@@ -91,7 +91,7 @@ func TestLiteFeatureTableCoversEveryKey(t *testing.T) {
 		"*": true, "rpc:admin": true, "meta:write": true, "system:write": true, "power": true, "backup": true,
 		"rpc:read": true, "rpc:operate": true, "rpc:configure": true, "meta:read": true, "system:read": true,
 	}
-	all := liteFeatures(every, false)
+	all := liteFeatures(every, logicAbsent)
 	for _, k := range []hmenum.Feature{hmenum.FeatureHubSysvars, hmenum.FeatureHubPrograms, hmenum.FeatureDeviceCommunicationTest} {
 		if all.Available(k) {
 			t.Errorf("%s available on openccu-lite with every scope and no Logic add-on running", k)
@@ -103,7 +103,7 @@ func TestLiteFeatureTableCoversEveryKey(t *testing.T) {
 
 	// The Logic add-on brings system variables and programs, under the
 	// device-control scope (ADR 0097, point 6); the com-test stays ReGa's.
-	withLogic := liteFeatures(every, true)
+	withLogic := liteFeatures(every, logicRunning)
 	for _, k := range []hmenum.Feature{hmenum.FeatureHubSysvars, hmenum.FeatureHubPrograms} {
 		if !withLogic.Available(k) {
 			t.Errorf("%s not available with the Logic add-on running and every scope", k)
@@ -112,9 +112,23 @@ func TestLiteFeatureTableCoversEveryKey(t *testing.T) {
 	if withLogic.Available(hmenum.FeatureDeviceCommunicationTest) || withLogic.Available(hmenum.FeatureHubAlarmMessages) {
 		t.Error("the Logic add-on must not grant the com-test or alarm messages")
 	}
-	readOnly := liteFeatures(map[string]bool{"rpc:read": true}, true)
+	readOnly := liteFeatures(map[string]bool{"rpc:read": true}, logicRunning)
 	if st := readOnly.State(hmenum.FeatureHubSysvars); st.Available || st.Reason != hmenum.FeatureReasonMissingScope || st.Scope != "rpc:operate" {
 		t.Errorf("sysvars with rpc:read only = %+v, want missing scope rpc:operate", st)
+	}
+
+	// An installed add-on that does not run names itself; a missing scope
+	// still wins, since a running add-on would not cure it.
+	down := liteFeatures(every, logicDown)
+	if st := down.State(hmenum.FeatureHubPrograms); st.Available || st.Reason != hmenum.FeatureReasonAddonNotRunning || st.Addon != "Logic" {
+		t.Errorf("programs with the Logic add-on down = %+v, want addon_not_running Logic", st)
+	}
+	if st := all.State(hmenum.FeatureHubPrograms); st.Reason != hmenum.FeatureReasonNotSupported || st.Addon != "" {
+		t.Errorf("programs without the Logic add-on = %+v, want not_supported_by_system", st)
+	}
+	readOnlyDown := liteFeatures(map[string]bool{"rpc:read": true}, logicDown)
+	if st := readOnlyDown.State(hmenum.FeatureHubSysvars); st.Reason != hmenum.FeatureReasonMissingScope {
+		t.Errorf("sysvars with rpc:read only and the add-on down = %+v, want missing scope", st)
 	}
 }
 

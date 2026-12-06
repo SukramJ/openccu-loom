@@ -31,6 +31,9 @@ type FeatureUnavailableError struct {
 	// Scope is the missing credential scope when Reason is
 	// [hmenum.FeatureReasonMissingScope].
 	Scope string
+	// Addon names the add-on that is not running when Reason is
+	// [hmenum.FeatureReasonAddonNotRunning].
+	Addon string
 	// Legacy is the pre-existing error this refusal stands in for; may be nil.
 	Legacy error
 }
@@ -40,6 +43,9 @@ func (e *FeatureUnavailableError) Error() string {
 	msg := fmt.Sprintf("central %s: %s unavailable (%s)", e.Central, e.Feature, e.Reason)
 	if e.Scope != "" {
 		msg += ": missing scope " + e.Scope
+	}
+	if e.Addon != "" {
+		msg += ": add-on " + e.Addon + " not running"
 	}
 	return msg
 }

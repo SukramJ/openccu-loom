@@ -104,7 +104,7 @@ func TestLogicHubAcknowledgesAnAlarmWrittenFalse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
 	}
-	unit.SetFeatures(liteFeatures(occulited.ExpandScopes([]string{"*"}), true))
+	unit.SetFeatures(liteFeatures(occulited.ExpandScopes([]string{"*"}), logicRunning))
 	rec := &logicWriteRecorder{}
 	set := &liteBackendSet{}
 	set.put(logicInterface, rec)
