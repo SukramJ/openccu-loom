@@ -4,6 +4,23 @@ All notable changes to OpenCCU-Loom are recorded in this file.
 The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **An openccu-lite bulk write no longer costs a metadata snapshot
+  re-read.** Since openccu-lite 2.2.0-rc.1 the box hands the metadata
+  change stream every revision whole, or a resync and the end of the
+  stream when a subscriber has no room for all of it
+  (openccu-lite/openccu-lite#27). OpenCCU-Loom re-read the whole metadata
+  snapshot after every revision of several events, because an older box
+  could cut the tail of one without a revision gap; it now applies such a
+  revision from the stream. A resync and a revision gap still re-read the
+  snapshot. Boxes older than 2.2.0-rc.1 can again lose the tail of a large
+  bulk write until the next re-read.
+- godevccu 0.16.1 (test dependency): its openccu-lite fake delivers a
+  metadata revision whole or resyncs, as the box does.
+
 ## [0.112.1] - 2026-12-06
 
 ### Fixed

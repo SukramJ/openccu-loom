@@ -129,24 +129,13 @@ func TestLiteMetaGapResnapshots(t *testing.T) {
 	waitFor(t, 5*time.Second, "the dropped rename via the re-read snapshot", func() bool { return dev.Name() == "Verloren" })
 }
 
-// TestLiteMetaCutRevisionResnapshots pins the mirror against a cut
-// revision. One bulk write is one revision of many events, all with the
-// same number; the box drops what does not fit a subscriber's queue
-// (occulited internal/meta/store.go:141-147), so the tail of the write is
-// lost without a revision gap. Seen on a box when the Logic add-on wrote
-// the names of an imported CCU database. The mirror re-reads the snapshot
-// after such a revision, so the renames at the tail still arrive.
-func TestLiteMetaCutRevisionResnapshots(t *testing.T) {
-	fake, unit := startMetaCentral(t, litefake.Options{MetaQueue: 1})
-	// Let the stream connect before the write, so the bulk is live.
-	time.Sleep(500 * time.Millisecond)
-	set := map[string]map[string]string{
-		liteSwitchRef:   {"name": "Am Ende"},
-		liteSwitchChRef: {"name": "Am Ende:1"},
-	}
-	// Refs that sort before the switch fill the queue first.
-	for i := range 30 {
-		set[fmt.Sprintf("BidCos-RF.AAA%02d", i)] = map[string]string{"name": fmt.Sprintf("Fill %d", i)}
+// postMetaBulk renames every ref in names in one bulk write, which the
+// box answers as one revision carrying one event per object.
+func postMetaBulk(t *testing.T, fake *litefake.Fake, names map[string]string) {
+	t.Helper()
+	set := make(map[string]map[string]string, len(names))
+	for ref, name := range names {
+		set[ref] = map[string]string{"name": name}
 	}
 	body, err := json.Marshal(map[string]any{"set": set})
 	if err != nil {
@@ -166,10 +155,73 @@ func TestLiteMetaCutRevisionResnapshots(t *testing.T) {
 	if resp.StatusCode/100 != 2 {
 		t.Fatalf("bulk write: %s", resp.Status)
 	}
+}
+
+// snapshotReads counts the metadata snapshot reads the fake has served.
+func snapshotReads(fake *litefake.Fake) int {
+	n := 0
+	calls := fake.Calls()
+	for i := range calls {
+		if calls[i].Method == http.MethodGet && calls[i].Path == "/api/meta/v1/snapshot" {
+			n++
+		}
+	}
+	return n
+}
+
+// TestLiteMetaMultiEventRevisionAppliedFromStream pins that a revision of
+// several events is applied from the change stream alone. The box hands a
+// subscriber a revision whole or not at all (the change stream of the
+// occulited meta API), so the mirror has no tail to recover and re-reads
+// no snapshot after a bulk write.
+func TestLiteMetaMultiEventRevisionAppliedFromStream(t *testing.T) {
+	fake, unit := startMetaCentral(t, litefake.Options{})
+	// Let the stream connect before the write, so the bulk is live.
+	time.Sleep(500 * time.Millisecond)
+	before := snapshotReads(fake)
+	postMetaBulk(t, fake, map[string]string{
+		liteSwitchRef:   "Im Stream",
+		liteSwitchChRef: "Im Stream:1",
+	})
 	dev := liteDevice(t, unit, liteSwitchDevice)
 	ch := dev.Channel(liteSwitchDevice + ":1")
-	waitFor(t, 10*time.Second, "the device rename at the tail of the bulk", func() bool { return dev.Name() == "Am Ende" })
-	waitFor(t, 5*time.Second, "the channel rename at the tail of the bulk", func() bool { return ch.Name() == "Am Ende:1" })
+	waitFor(t, 10*time.Second, "the device rename of the bulk", func() bool { return dev.Name() == "Im Stream" })
+	waitFor(t, 5*time.Second, "the channel rename of the bulk", func() bool { return ch.Name() == "Im Stream:1" })
+	// A re-read would follow right after the commit; give it the time a
+	// snapshot round trip takes before counting.
+	time.Sleep(300 * time.Millisecond)
+	if got := snapshotReads(fake) - before; got != 0 {
+		t.Fatalf("the bulk revision cost %d snapshot re-reads, want 0", got)
+	}
+}
+
+// TestLiteMetaOversizedRevisionResyncs pins the mirror against a revision
+// too large for its stream queue. The box sends no part of it: one
+// resync, then the stream ends (the change stream of the occulited meta
+// API). The mirror re-reads the snapshot and follows again, so every
+// rename of the write arrives.
+func TestLiteMetaOversizedRevisionResyncs(t *testing.T) {
+	fake, unit := startMetaCentral(t, litefake.Options{MetaQueue: 1})
+	// Let the stream connect before the write, so the bulk is live.
+	time.Sleep(500 * time.Millisecond)
+	names := map[string]string{
+		liteSwitchRef:   "Am Ende",
+		liteSwitchChRef: "Am Ende:1",
+	}
+	for i := range 30 {
+		names[fmt.Sprintf("BidCos-RF.AAA%02d", i)] = fmt.Sprintf("Fill %d", i)
+	}
+	postMetaBulk(t, fake, names)
+	dev := liteDevice(t, unit, liteSwitchDevice)
+	ch := dev.Channel(liteSwitchDevice + ":1")
+	waitFor(t, 10*time.Second, "the device rename via the re-read snapshot", func() bool { return dev.Name() == "Am Ende" })
+	waitFor(t, 5*time.Second, "the channel rename via the re-read snapshot", func() bool { return ch.Name() == "Am Ende:1" })
+	// The stream ended with the resync; a rename after it proves the
+	// mirror follows a new one.
+	if err := fake.Meta().Rename(liteSwitchChRef, "Danach:1"); err != nil {
+		t.Fatalf("Rename: %v", err)
+	}
+	waitFor(t, 10*time.Second, "a rename on the stream after the resync", func() bool { return ch.Name() == "Danach:1" })
 }
 
 // TestLiteRenameWritesMetaObject pins the persistent rename on a lite
