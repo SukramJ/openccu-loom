@@ -38,6 +38,10 @@
     rpcType: "xmlrpc" | "binrpc";
   };
 
+  // The interface an openccu-lite box lists while its Logic add-on is
+  // attached; the add-on brings the system variables and programs.
+  const LITE_LOGIC_INTERFACE = "Logic";
+
   // HmIP-Wired devices share the HmIP-RF XML-RPC proxy on the CCU,
   // they are NOT a separate transport. Listing it here would
   // duplicate the same port and confuse operators.
@@ -247,6 +251,9 @@
   // exists and never sends the mask back.
   let fTokenStored = $state(false);
   const fIsLite = $derived(fOnboarding.systemType === "openccu-lite");
+  // The interfaces the last probe found the box offering, add-ons included;
+  // null until a probe answered for the central being added.
+  let fOfferedInterfaces = $state<string[] | null>(null);
   const visibleSlots = $derived(
     INTERFACE_CATALOGUE.map((slot, i) => ({ slot, i })).filter(
       ({ slot }) => !(fIsLite && slot.rpcType === "binrpc"),
@@ -254,15 +261,17 @@
   );
 
   // Whether the behaviour section offers the sysvar / program controls. A
-  // central being added has no feature map yet, so its system type decides;
-  // a stored central answers through its reported features. Only a lasting
-  // reason hides them: a CCU that is still booting reports "not_ready", and
-  // hiding its configuration until it is up would be wrong. Hidden values
-  // still round-trip through buildBehavior unchanged.
+  // stored central answers through its reported features, and only a system
+  // without the feature hides them: a CCU still booting, an add-on that is
+  // not running, a token short of a scope all keep their configuration
+  // editable. A central being added has no feature map yet: a CCU always has
+  // variables and programs, an openccu-lite box only through its Logic
+  // add-on, whose interface the probe lists. Hidden values still round-trip
+  // through buildBehavior unchanged.
   function behaviourOffers(key: string): boolean {
-    if (fIsLite) return false;
-    if (!isEdit) return true;
-    return !centralStore.centralsLacking(key).some((c) => c.name === fName);
+    if (!isEdit) return !fIsLite || (fOfferedInterfaces?.includes(LITE_LOGIC_INTERFACE) ?? false);
+    const lacking = centralStore.centralsLacking(key).find((c) => c.name === fName);
+    return lacking?.features?.[key]?.reason !== "not_supported_by_system";
   }
   const sysvarsOffered = $derived(behaviourOffers("hub.sysvars"));
   const programsOffered = $derived(behaviourOffers("hub.programs"));
@@ -293,6 +302,7 @@
   // catalogue rows are ticked, a name the catalogue does not know is
   // skipped. A stored central keeps its selection whatever a probe says.
   function applyOfferedInterfaces(names: string[]) {
+    fOfferedInterfaces = names;
     if (isEdit) return;
     const offered = new Set(names);
     fInterfaces = INTERFACE_CATALOGUE.map((slot, i) => ({
@@ -336,6 +346,7 @@
     fSerial = ccu.serial;
     fKeySerial = "";
     fOnboarding = { ...emptyOnboarding(), systemType: ccu.system_type ?? "" };
+    fOfferedInterfaces = null;
     fTokenStored = false;
     fEnabled = true;
     fTls = false;
@@ -380,6 +391,7 @@
     fSerial = "";
     fKeySerial = "";
     fOnboarding = emptyOnboarding();
+    fOfferedInterfaces = null;
     fTokenStored = false;
     fEnabled = true;
     fTls = false;
