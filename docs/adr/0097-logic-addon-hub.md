@@ -144,8 +144,18 @@ ADR 0068 requires that a key, once handed out, does not move.
    paramset description. Its alarm state comes from `COUNT`, `FIRST`,
    `LAST`, and it is acknowledged by `ACKNOWLEDGE`. A program's active flag
    is `ACTIVE` (read and write), and the hub's program start sends
-   `RUN_THEN`. That this matches what a program start does on a CCU is
-   not verified yet; the live CCU is checked before the slice ships. Visibility and the internal flag come from channel `:1`'s
+   `RUN_THEN`. That this matches a program start on a CCU rests on a
+   recording: the CCU's program start calls `ProgramExecute()`
+   (OpenCCU-Base `www/api/methods/program/execute.tcl:13-14`), and
+   lite-addon-logic's differential harness recorded on a stock ReGaHss
+   that `ProgramExecute()` runs the first DANN without its conditions,
+   also of an inactive program (scenario `q08-a-manual-start-checks-nothing`,
+   `internal/harness/testdata/q08-a-manual-start-checks-nothing/rega.trace`),
+   which the add-on's `RUN_THEN` reproduces (`internal/engine/programs.go:408-410`,
+   compared against the recording on every commit). On the test box
+   (2026-12-06) a start through the hub sent `RUN_THEN` to an imported,
+   inactive program, and the add-on logged a run of block 1 by `outside`
+   in mode `then`. Visibility and the internal flag come from channel `:1`'s
    FLAGS. The description is `LOGIC_DESCRIPTION`. The name comes from the
    meta mirror at `Logic.var-<key>` / `Logic.prg-<key>`. Value events
    arrive on the lite event stream like any other, and `updateDevice`
@@ -218,8 +228,19 @@ ADR 0068 requires that a key, once handed out, does not move.
   A lifecycle test boots a lite central with an anchor and imported
   objects and asserts the REST, WebSocket and MQTT hub keys. The plane
   round-trip tests cover the hidden Logic devices.
-- The import path is not exercised on the test box yet. A CCU import into
-  Logic is needed for the live check of point 3.
+- The import path was exercised on the test box (2026-12-06): the box's
+  kept database of the CCU it was, imported into Logic, gave 41 variables
+  and 3 programs keyed on their ReGa ids (`loom_5a4993d993_sysvar_950`,
+  `…_program_3105`); the source serial was the anchor. Logic's own
+  `sun-*` values kept their `logic_<key>` keys. A foreign source is
+  covered by the contract test only.
+- The import's names exposed a defect of the metadata mirror. Logic
+  writes the names in one bulk: one revision of 132 events. The box
+  drops what a subscriber's queue of 64 cannot take
+  (occulited `internal/meta/store.go:66`, `:141-147`), and what arrives
+  carries the same revision, so no gap shows; 21 objects kept their key
+  as name. The mirror now re-reads the snapshot after any revision that
+  brought more than one event.
 - Alarm messages on lite (Logic's alarm variables with `ACKNOWLEDGE`)
   could later back `FeatureHubAlarmMessages`. That is out of scope here.
 - `docs/external-clients/ha-unique-id-migration.md` gains the Logic key

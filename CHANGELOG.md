@@ -340,6 +340,13 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Names from a bulk write on openccu-lite arrive in full.** One bulk
+  write to the box's metadata, such as an import, is one revision of many
+  change events. The box drops what a slow subscriber's queue cannot take,
+  and the events that arrive carry the same revision, so the loss showed
+  no gap and the tail of the write never reached the daemon. A revision
+  that brings more than one event is now followed by a re-read of the
+  box's metadata.
 - **An openccu-lite central comes up while one of its interfaces is down
   on the box.** A configured radio interface the box listed as down, or
   did not list, when the central connected never reported an outcome, so

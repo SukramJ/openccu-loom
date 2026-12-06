@@ -4,8 +4,12 @@
 package wiring_pins
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
 	"slices"
 	"testing"
 	"time"
@@ -123,6 +127,49 @@ func TestLiteMetaGapResnapshots(t *testing.T) {
 	ch := dev.Channel(liteSwitchDevice + ":1")
 	waitFor(t, 10*time.Second, "the change after the gap", func() bool { return ch.Name() == "Danach" })
 	waitFor(t, 5*time.Second, "the dropped rename via the re-read snapshot", func() bool { return dev.Name() == "Verloren" })
+}
+
+// TestLiteMetaCutRevisionResnapshots pins the mirror against a cut
+// revision. One bulk write is one revision of many events, all with the
+// same number; the box drops what does not fit a subscriber's queue
+// (occulited internal/meta/store.go:141-147), so the tail of the write is
+// lost without a revision gap. Seen on a box when the Logic add-on wrote
+// the names of an imported CCU database. The mirror re-reads the snapshot
+// after such a revision, so the renames at the tail still arrive.
+func TestLiteMetaCutRevisionResnapshots(t *testing.T) {
+	fake, unit := startMetaCentral(t, litefake.Options{MetaQueue: 1})
+	// Let the stream connect before the write, so the bulk is live.
+	time.Sleep(500 * time.Millisecond)
+	set := map[string]map[string]string{
+		liteSwitchRef:   {"name": "Am Ende"},
+		liteSwitchChRef: {"name": "Am Ende:1"},
+	}
+	// Refs that sort before the switch fill the queue first.
+	for i := range 30 {
+		set[fmt.Sprintf("BidCos-RF.AAA%02d", i)] = map[string]string{"name": fmt.Sprintf("Fill %d", i)}
+	}
+	body, err := json.Marshal(map[string]any{"set": set})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, fake.URL()+"/api/meta/v1/objects:bulk", bytes.NewReader(body))
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+litefake.DefaultToken)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("bulk write: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		t.Fatalf("bulk write: %s", resp.Status)
+	}
+	dev := liteDevice(t, unit, liteSwitchDevice)
+	ch := dev.Channel(liteSwitchDevice + ":1")
+	waitFor(t, 10*time.Second, "the device rename at the tail of the bulk", func() bool { return dev.Name() == "Am Ende" })
+	waitFor(t, 5*time.Second, "the channel rename at the tail of the bulk", func() bool { return ch.Name() == "Am Ende:1" })
 }
 
 // TestLiteRenameWritesMetaObject pins the persistent rename on a lite

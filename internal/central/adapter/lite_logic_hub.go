@@ -544,8 +544,13 @@ func logicSysvarValue(vt hmenum.HubValueType, v any) (hmtypes.ParamValue, bool) 
 }
 
 // setNames takes the names the box's metadata holds for the add-on's
-// objects, by device address, and renames what the hub carries.
+// objects, by device address, and renames what the hub carries. It runs
+// under reloadMu: a reload names what it adds from the names it read at
+// its start, so names that arrive meanwhile must wait for it to finish
+// and then see every object it added.
 func (l *logicHub) setNames(names map[string]string) {
+	l.reloadMu.Lock()
+	defer l.reloadMu.Unlock()
 	l.mu.Lock()
 	if maps.Equal(l.names, names) {
 		l.mu.Unlock()
@@ -561,8 +566,6 @@ func (l *logicHub) setNames(names map[string]string) {
 	if h == nil {
 		return
 	}
-	l.reloadMu.Lock()
-	defer l.reloadMu.Unlock()
 	for _, o := range objs {
 		switch {
 		case o.prog != nil:
