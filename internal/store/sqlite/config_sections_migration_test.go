@@ -74,8 +74,8 @@ func readSectionRow(t *testing.T, db *sql.DB, section string) string {
 // migrateUp runs the remaining migrations on an already-open database.
 func migrateUp(t *testing.T, db *sql.DB) {
 	t.Helper()
-	openMu.Lock()
-	defer openMu.Unlock()
+	migrateMu.Lock()
+	defer migrateMu.Unlock()
 	goose.SetBaseFS(migrationsFS)
 	if err := goose.SetDialect(string(goose.DialectSQLite3)); err != nil {
 		t.Fatalf("SetDialect: %v", err)
@@ -180,14 +180,14 @@ func TestMigration_038_IsIdempotent(t *testing.T) {
 
 	// Re-apply by walking back over the repair and forward again, which is
 	// what a restored older database does on the next boot.
-	openMu.Lock()
+	migrateMu.Lock()
 	goose.SetBaseFS(migrationsFS)
 	if err := goose.SetDialect(string(goose.DialectSQLite3)); err != nil {
-		openMu.Unlock()
+		migrateMu.Unlock()
 		t.Fatalf("SetDialect: %v", err)
 	}
 	err := goose.DownToContext(context.Background(), db, "migrations", 37)
-	openMu.Unlock()
+	migrateMu.Unlock()
 	if err != nil {
 		t.Fatalf("goose down to 37: %v", err)
 	}

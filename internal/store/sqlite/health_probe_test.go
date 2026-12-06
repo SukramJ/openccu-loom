@@ -34,9 +34,7 @@ func withShrunkLatencyBudgets(t *testing.T, healthy, degraded bool) {
 // against a working database reports Healthy through the strict Record
 // path, and the tracker resolves the component to StatusHealthy.
 func TestProbeOnce_HealthyReportsHealthy(t *testing.T) {
-	openMu.Lock()
 	db, err := Open(context.Background(), FileDSN(filepath.Join(t.TempDir(), "health_ok.db")))
-	openMu.Unlock()
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -63,9 +61,7 @@ func TestProbeOnce_HealthyReportsHealthy(t *testing.T) {
 // to 503 on a database that never failed a single query.
 func TestProbeOnce_ElevatedLatencyStaysDegradedAcrossRepeatedProbes(t *testing.T) {
 	withShrunkLatencyBudgets(t, true, false) // healthy budget only: elevated-but-not-slow branch
-	openMu.Lock()
 	db, err := Open(context.Background(), FileDSN(filepath.Join(t.TempDir(), "health_elevated.db")))
-	openMu.Unlock()
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -98,9 +94,7 @@ func TestProbeOnce_ElevatedLatencyStaysDegradedAcrossRepeatedProbes(t *testing.T
 // above for the "slow probe" branch (elapsed > degradedLatencyBudget).
 func TestProbeOnce_SlowLatencyStaysDegradedAcrossRepeatedProbes(t *testing.T) {
 	withShrunkLatencyBudgets(t, true, true)
-	openMu.Lock()
 	db, err := Open(context.Background(), FileDSN(filepath.Join(t.TempDir(), "health_slow.db")))
-	openMu.Unlock()
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -125,9 +119,7 @@ func TestProbeOnce_SlowLatencyStaysDegradedAcrossRepeatedProbes(t *testing.T) {
 // UNHEALTHY through the strict Record path's flap-damp escalation — the fix
 // narrows what counts as a failure, it does not weaken the failure path.
 func TestProbeOnce_QueryErrorEscalatesToUnhealthy(t *testing.T) {
-	openMu.Lock()
 	db, err := Open(context.Background(), FileDSN(filepath.Join(t.TempDir(), "health_err.db")))
-	openMu.Unlock()
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}

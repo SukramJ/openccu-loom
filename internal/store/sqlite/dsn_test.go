@@ -43,9 +43,7 @@ func TestOpen_ForeignKeysOnEveryPooledConnection(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
-	openMu.Lock()
 	db, err := Open(ctx, FileDSN(filepath.Join(t.TempDir(), "fk_pool.db")))
-	openMu.Unlock()
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -91,9 +89,7 @@ func TestOpen_TuningPragmasOnEveryPooledConnection(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
-	openMu.Lock()
 	db, err := Open(ctx, FileDSN(filepath.Join(t.TempDir(), "tuning_pool.db")))
-	openMu.Unlock()
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}

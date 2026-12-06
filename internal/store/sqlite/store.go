@@ -90,7 +90,8 @@ func Open(ctx context.Context, dsn string) (*sql.DB, error) {
 // inside goose takes effect. A per-store or per-DB mutex would not protect
 // these package-level writes when two goroutines concurrently open distinct
 // databases, so the mutex must be package-level here to cover all callers in
-// this package.
+// this package. The package's migration tests that drive goose directly take
+// it too; a second lock of their own would not exclude a concurrent [Open].
 //
 // migrateMu is intra-process only. Cross-process coexistence — two daemons, or
 // hmcli and the daemon, opening the same data directory — is guarded

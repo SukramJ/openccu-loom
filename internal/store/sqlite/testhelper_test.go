@@ -12,13 +12,6 @@ import (
 	"testing"
 )
 
-// openMu serialises calls to Open across parallel tests.
-// goose.SetBaseFS writes a package-level global in the goose library;
-// concurrent Open calls from parallel tests trigger a data race.
-// Holding this mutex for the duration of Open avoids the race without
-// modifying production code.
-var openMu sync.Mutex
-
 // The migration chain has grown past 30 files, and running it for every
 // test database dominates the package's runtime on slow-fsync CI
 // runners (each DDL statement journals a schema rewrite). The template
@@ -41,9 +34,7 @@ func templateDB(t *testing.T) string {
 			return
 		}
 		p := filepath.Join(dir, "template.db")
-		openMu.Lock()
 		db, err := Open(context.Background(), FileDSN(p))
-		openMu.Unlock()
 		if err != nil {
 			templateErr = err
 			return
@@ -73,9 +64,7 @@ func openTestDB(t *testing.T, name string) *sql.DB {
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatalf("copy template db: %v", err)
 	}
-	openMu.Lock()
 	db, err := Open(context.Background(), FileDSN(path))
-	openMu.Unlock()
 	if err != nil {
 		t.Fatalf("open %s: %v", name, err)
 	}

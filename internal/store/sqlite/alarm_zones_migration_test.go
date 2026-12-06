@@ -20,9 +20,6 @@ import (
 // A slug that is already a usable identifier is left alone even when the Go
 // derivation would have spelled it with hyphens: it is live in a consumer's
 // entity registry, and moving it would orphan a working entity.
-//
-// Not marked t.Parallel(): openDBAtVersion holds the package-level openMu
-// across two sequential goose calls.
 func TestMigrationClearsUnusableAlarmZoneSlugs(t *testing.T) {
 	ctx := context.Background()
 

@@ -14,10 +14,7 @@ import (
 // openSessionStore returns a migrated in-memory db and a SessionRecorderStore.
 func openSessionStore(t *testing.T) *SessionRecorderStore {
 	t.Helper()
-	// Re-use the shared openMu to avoid a goose data-race on the base FS global.
-	openMu.Lock()
 	db, err := Open(context.Background(), "file::memory:?cache=shared&_"+t.Name())
-	openMu.Unlock()
 	if err != nil {
 		t.Fatalf("openSessionStore: Open: %v", err)
 	}

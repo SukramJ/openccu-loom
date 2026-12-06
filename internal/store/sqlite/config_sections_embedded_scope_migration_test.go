@@ -39,14 +39,14 @@ func insertSectionRowAt(t *testing.T, db *sql.DB, section, payload, updatedAt st
 // before the newest one existed.
 func downUpMigrate(t *testing.T, db *sql.DB, version int64) {
 	t.Helper()
-	openMu.Lock()
+	migrateMu.Lock()
 	goose.SetBaseFS(migrationsFS)
 	if err := goose.SetDialect(string(goose.DialectSQLite3)); err != nil {
-		openMu.Unlock()
+		migrateMu.Unlock()
 		t.Fatalf("SetDialect: %v", err)
 	}
 	err := goose.DownToContext(context.Background(), db, "migrations", version)
-	openMu.Unlock()
+	migrateMu.Unlock()
 	if err != nil {
 		t.Fatalf("goose down to %d: %v", version, err)
 	}

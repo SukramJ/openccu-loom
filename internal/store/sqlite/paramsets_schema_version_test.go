@@ -165,19 +165,12 @@ func TestParamsetUpsertOverwritesOutdatedRowToCurrentVersion(t *testing.T) {
 // This test uses a real file-backed database (via t.TempDir) so the same
 // on-disk file can be opened a second time to simulate a daemon restart.
 func TestOpenAutomaticallyWipesOutdatedRows(t *testing.T) {
-	// Not marked t.Parallel() because openMu is a package-level mutex shared
-	// across all parallel tests; holding it for two sequential Open calls
-	// here while other parallel tests also contend would deadlock. Serial
-	// execution avoids the issue without modifying production code.
-
 	dir := t.TempDir()
 	dsn := "file:" + filepath.Join(dir, "wipe-on-open.db") + "?_pragma=journal_mode(WAL)"
 	ctx := context.Background()
 
 	// First open: run migrations and get a handle so we can insert a legacy row.
-	openMu.Lock()
 	db1, err := Open(ctx, dsn)
-	openMu.Unlock()
 	if err != nil {
 		t.Fatalf("first Open: %v", err)
 	}
@@ -210,9 +203,7 @@ func TestOpenAutomaticallyWipesOutdatedRows(t *testing.T) {
 	}
 
 	// Second open: simulates daemon restart. Open must run WipeOutdated.
-	openMu.Lock()
 	db2, err := Open(ctx, dsn)
-	openMu.Unlock()
 	if err != nil {
 		t.Fatalf("second Open: %v", err)
 	}

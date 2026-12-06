@@ -39,9 +39,7 @@ func TestCheckpointWAL_FileBacked(t *testing.T) {
 // result, no error) for an in-memory database where WAL mode is not active.
 func TestCheckpointWAL_InMemory(t *testing.T) {
 	t.Parallel()
-	openMu.Lock()
 	db, err := Open(context.Background(), "file::memory:?cache=shared&_wal_test=1")
-	openMu.Unlock()
 	if err != nil {
 		t.Fatalf("open in-memory: %v", err)
 	}
