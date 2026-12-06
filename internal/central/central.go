@@ -897,21 +897,6 @@ func (u *Unit) SetCCUInterfaces(ifaces []CCUInterface) {
 	u.ccuInterfacesMu.Unlock()
 }
 
-// IsAddonInterface reports whether the system reported iface as provided
-// by an add-on rather than a radio process. Radio-only paths (pairing,
-// firmware, duty cycle, reachability, service messages) skip such an
-// interface. False while the interface list is not loaded yet.
-func (u *Unit) IsAddonInterface(iface hmenum.Interface) bool {
-	u.ccuInterfacesMu.RLock()
-	defer u.ccuInterfacesMu.RUnlock()
-	for _, i := range u.ccuInterfaces {
-		if i.Addon != "" && strings.EqualFold(i.Type, string(iface)) {
-			return true
-		}
-	}
-	return false
-}
-
 // Model returns the CCU model string from the cached system info. Empty
 // string when system info has not been observed yet.
 func (u *Unit) Model() string {

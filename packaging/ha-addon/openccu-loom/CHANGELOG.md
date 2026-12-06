@@ -1,5 +1,33 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.112.0
+
+- **The connection to the CCU runs on a new foundation.** Registration,
+  keep-alive and recovery after a lost connection now come from the shared
+  go-hmrpc library. A lost registration (a failed ping, missed replies, or
+  no callback for three minutes) starts the recovery, and every interface,
+  CUxD included, is registered again. Devices deleted while the connection
+  was down disappear after the reconnect.
+- **Systems moved to new hardware keep their entities.** System variables,
+  programs and the other hub entities keep their ids when the CCU is
+  replaced or restored onto new hardware.
+- **System variables and programs on openccu-lite**, served by the Logic
+  add-on. While Logic is installed but not running, the UI says so.
+- **System variables and programs linked to a device** appear on that
+  device's card with `discovery_bundles: true`, as they do without it.
+- **System variable values by push** (expert option, default off) on CCU
+  firmware that supports it: changes arrive within about a second instead
+  of at the next refresh.
+- **Fixes:** a broker password containing `@` was partly written to the
+  log; a text entity can be cleared from Home Assistant again; a CCU
+  reached over IPv6 gets a callback address it can call; two centrals
+  whose names differ only in case are refused instead of merging their
+  devices; a broker URL with credentials in it is refused when the MQTT
+  settings are saved.
+- **For integrations:** the REST API is now version 20. A recovery in
+  progress reports new stage names; older clients keep working and log a
+  version notice until they are updated.
+
 ## 0.111.0
 
 - **Direct links can be edited and added inside Home Assistant.** The

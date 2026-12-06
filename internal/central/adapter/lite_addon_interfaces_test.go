@@ -17,7 +17,6 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/config"
-	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
 // liteInterfacesBox answers GET /api/rpc/v1/interfaces with rows, the
@@ -90,10 +89,6 @@ func TestLiteConnectionAttachesEveryAddonInterface(t *testing.T) {
 	}
 	if got := configured[:cap(configured)][1].Name; got != "" {
 		t.Errorf("the configuration's backing array was written: %q", got)
-	}
-	if !unit.IsAddonInterface(hmenum.Interface("Logic")) || unit.IsAddonInterface(hmenum.InterfaceHmIPRF) {
-		t.Errorf("IsAddonInterface: Logic=%v HmIP-RF=%v, want true/false",
-			unit.IsAddonInterface("Logic"), unit.IsAddonInterface(hmenum.InterfaceHmIPRF))
 	}
 }
 

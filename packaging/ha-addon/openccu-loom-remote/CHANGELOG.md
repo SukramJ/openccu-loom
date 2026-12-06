@@ -4,6 +4,14 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.112.0
+
+- **Version follows OpenCCU-Loom 0.112.0**: the connection to the CCU runs
+  on go-hmrpc, hub entities keep their ids across a hardware move, system
+  variables and programs arrive on openccu-lite, and a broker password
+  containing `@` is no longer partly logged; see the OpenCCU-Loom
+  changelog. The proxy itself is unchanged.
+
 # 0.111.0
 
 - **Version follows OpenCCU-Loom 0.111.0**: the device editor inside Home
