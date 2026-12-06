@@ -1240,6 +1240,10 @@
       "name": "FeatureReason",
       "values": [
         {
+          "go_name": "FeatureReasonAddonNotRunning",
+          "wire_value": "addon_not_running"
+        },
+        {
           "go_name": "FeatureReasonMissingScope",
           "wire_value": "missing_scope"
         },

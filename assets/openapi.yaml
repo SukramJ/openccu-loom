@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 20.3.0
+  version: 20.4.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -9803,10 +9803,13 @@ components:
               description: The feature key, for example `system.reboot` or `hub.sysvars`.
             reason:
               type: string
-              enum: [not_supported_by_system, missing_scope, not_ready]
+              enum: [not_supported_by_system, missing_scope, not_ready, addon_not_running]
             scope:
               type: string
               description: The credential scope that would grant it, when `reason` is `missing_scope`.
+            addon:
+              type: string
+              description: The add-on that would provide it, when `reason` is `addon_not_running` (for example `Logic`).
         errors:
           type: array
           items:
@@ -10334,13 +10337,19 @@ components:
           type: boolean
         reason:
           type: string
-          enum: [not_supported_by_system, missing_scope, not_ready]
+          enum: [not_supported_by_system, missing_scope, not_ready, addon_not_running]
           description: Why the feature is unavailable; absent when it is available.
         scope:
           type: string
           description: |
             The credential scope that would grant the feature, when
             `reason` is `missing_scope` (for example `power` or `backup`).
+        addon:
+          type: string
+          description: |
+            The add-on that would provide the feature, when `reason` is
+            `addon_not_running`: it is installed on the system but does not
+            run (for example `Logic` on openccu-lite).
     SystemCCUEntry:
       type: object
       required: [name, host, available, is_ha_app, configured_interfaces, readiness, features]

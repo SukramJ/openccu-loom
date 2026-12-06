@@ -114,6 +114,9 @@ type logicHub struct {
 	names   map[string]string       // metadata names, by device address
 	up      bool
 	loaded  bool
+	// attached records that the interface reported a state: the box
+	// lists the add-on, running or not.
+	attached bool
 }
 
 func newLogicHub(unit *central.Unit, name string, set *liteBackendSet, opts hubScanOptions, logger *slog.Logger, stateChanged func(up bool)) *logicHub {
@@ -160,11 +163,14 @@ func (l *logicHub) ingestInterface(ctx context.Context, _ hmenum.Interface, back
 func (l *logicHub) interfaceState(_ hmenum.Interface, to hmenum.ClientState) {
 	up := to == hmenum.ClientStateConnected
 	l.mu.Lock()
+	// The first state, up or not, tells that the box lists the interface.
+	first := !l.attached
+	l.attached = true
 	changed := l.up != up
 	l.up = up
 	reload := up && changed && l.loaded
 	l.mu.Unlock()
-	if changed && l.stateChanged != nil {
+	if (changed || first) && l.stateChanged != nil {
 		l.stateChanged(up)
 	}
 	if reload {

@@ -2846,7 +2846,7 @@ func (b *EventBridge) onCentralFeatures(u *central.Unit, e hmevent.CentralFeatur
 	states := make(map[string]ws.CentralFeatureStatePayload, len(keys))
 	for _, k := range keys {
 		s := f.State(k)
-		states[string(k)] = ws.CentralFeatureStatePayload{Available: s.Available, Reason: string(s.Reason), Scope: s.Scope}
+		states[string(k)] = ws.CentralFeatureStatePayload{Available: s.Available, Reason: string(s.Reason), Scope: s.Scope, Addon: s.Addon}
 	}
 	b.wsHub.PublishCentralFeaturesChanged(u.Name(), string(f.SystemType()), states, e.Timestamp())
 }

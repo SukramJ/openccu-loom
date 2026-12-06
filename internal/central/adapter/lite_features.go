@@ -67,19 +67,36 @@ var liteFeatureTable = map[hmenum.Feature]liteRequirement{
 	hmenum.FeatureConnectivity:            {scope: occulited.ScopeRPCRead},
 }
 
+// logicAddonState is what a central knows of the box's Logic add-on.
+type logicAddonState int
+
+const (
+	// logicAbsent: the box does not list the add-on's interface.
+	logicAbsent logicAddonState = iota
+	// logicDown: the interface is attached, but not connected.
+	logicDown
+	// logicRunning: the interface is connected.
+	logicRunning
+)
+
 // liteFeatures derives an openccu-lite central's feature set from the
-// scopes its credential is granted (already expanded) and whether the
-// Logic add-on's interface runs.
-func liteFeatures(granted map[string]bool, logicUp bool) central.Features {
+// scopes its credential is granted (already expanded) and the Logic
+// add-on's state. A box without the add-on does not offer what it
+// provides; an installed add-on that does not run says so, unless the
+// credential lacks the scope anyway, which a running add-on would not
+// cure.
+func liteFeatures(granted map[string]bool, logic logicAddonState) central.Features {
 	states := make(map[hmenum.Feature]central.FeatureState, len(liteFeatureTable))
 	for k, req := range liteFeatureTable {
 		switch {
-		case req.never, req.logic && !logicUp:
+		case req.never, req.logic && logic == logicAbsent:
 			states[k] = central.FeatureState{Reason: hmenum.FeatureReasonNotSupported}
-		case req.scope == "" || granted[req.scope]:
-			states[k] = central.FeatureState{Available: true}
-		default:
+		case req.scope != "" && !granted[req.scope]:
 			states[k] = central.FeatureState{Reason: hmenum.FeatureReasonMissingScope, Scope: req.scope}
+		case req.logic && logic != logicRunning:
+			states[k] = central.FeatureState{Reason: hmenum.FeatureReasonAddonNotRunning, Addon: string(logicInterface)}
+		default:
+			states[k] = central.FeatureState{Available: true}
 		}
 	}
 	return central.NewFeatures(hmenum.SystemTypeOpenCCULite, states)

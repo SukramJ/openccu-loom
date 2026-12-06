@@ -101,7 +101,8 @@ func TestLiteAddonInstalledAtRuntimeIsAttached(t *testing.T) {
 // TestLiteAddonListedDownAtBootLetsTheCentralSettle pins that an add-on
 // the box lists but does not run when the central comes up does not hold
 // the central's readiness: the central reports ready with the add-on not
-// loaded, and the add-on loads once the box reports it up.
+// loaded, its features say it does not run, and the add-on loads once the
+// box reports it up.
 func TestLiteAddonListedDownAtBootLetsTheCentralSettle(t *testing.T) {
 	fake := startFake(t, litefake.Options{Logic: &logicWithFlag})
 	if err := fake.SetInterfaceDown(litefake.LogicInterface, true); err != nil {
@@ -115,6 +116,10 @@ func TestLiteAddonListedDownAtBootLetsTheCentralSettle(t *testing.T) {
 	if hubSysvar(unit, logicFlagName) != nil {
 		t.Fatal("the Logic variable was loaded while its interface was down")
 	}
+	waitFor(t, 20*time.Second, "the sysvar feature to report the add-on not running", func() bool {
+		st := unit.Features().State(hmenum.FeatureHubSysvars)
+		return st.Reason == hmenum.FeatureReasonAddonNotRunning && st.Addon == litefake.LogicInterface
+	})
 	if err := fake.SetInterfaceDown(litefake.LogicInterface, false); err != nil {
 		t.Fatalf("SetInterfaceDown: %v", err)
 	}

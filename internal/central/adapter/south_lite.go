@@ -35,9 +35,10 @@ type liteProfile struct {
 	// featMu guards what the feature set is derived from: the scopes last
 	// read (nil until the first read) and the generation whose Logic
 	// interface runs (nil while none does).
-	featMu  sync.Mutex
-	granted map[string]bool
-	logicUp *logicHub
+	featMu     sync.Mutex
+	granted    map[string]bool
+	logicGen   *logicHub
+	logicState logicAddonState
 }
 
 // newLiteProfile builds the profile for cc. It fails only for a

@@ -238,8 +238,16 @@ func TestLiteLogicHubReadsAndWritesThroughTheAddon(t *testing.T) {
 	if err := fake.DetachLogic(ctx); err != nil {
 		t.Fatalf("DetachLogic: %v", err)
 	}
-	waitFor(t, 20*time.Second, "the hub features to go with the interface", func() bool {
-		return !unit.Features().Available(hmenum.FeatureHubSysvars) && !unit.Features().Available(hmenum.FeatureHubPrograms)
+	// The interface stays attached and goes down: the features say the
+	// add-on does not run, rather than that the box has no such thing.
+	waitFor(t, 20*time.Second, "the hub features to report the add-on not running", func() bool {
+		for _, k := range []hmenum.Feature{hmenum.FeatureHubSysvars, hmenum.FeatureHubPrograms} {
+			st := unit.Features().State(k)
+			if st.Available || st.Reason != hmenum.FeatureReasonAddonNotRunning || st.Addon != "Logic" {
+				return false
+			}
+		}
+		return true
 	})
 	if hubSysvar(unit, "Anwesenheit") == nil {
 		t.Error("the variables left the hub with the interface; their keys must survive an add-on update")

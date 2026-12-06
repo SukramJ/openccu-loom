@@ -25,7 +25,7 @@ function systemName(systemType: string | undefined): string {
 
 /** Why a feature is unavailable: "openccu-lite does not offer it", … */
 export function featureReason(
-  state: Pick<CentralFeatureState, "reason" | "scope"> | undefined,
+  state: Pick<CentralFeatureState, "reason" | "scope" | "addon"> | undefined,
   systemType?: string,
 ): string {
   switch (state?.reason) {
@@ -33,6 +33,8 @@ export function featureReason(
       return t("feature.reason.missing_scope", { scope: state.scope ?? "" });
     case "not_ready":
       return t("feature.reason.not_ready");
+    case "addon_not_running":
+      return t("feature.reason.addon_not_running", { addon: state.addon ?? "" });
     default:
       return t("feature.reason.not_supported_by_system", { system: systemName(systemType) });
   }

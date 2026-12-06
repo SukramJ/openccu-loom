@@ -1,5 +1,5 @@
 {
- "api_version": "20.3.0",
+ "api_version": "20.4.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -752,6 +752,7 @@
    "use_group_channel_for_cover_state:boolean"
   ],
   "CentralFeatureState": [
+   "addon:string",
    "available:boolean",
    "reason:string",
    "scope:string"

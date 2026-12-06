@@ -34,7 +34,7 @@ func TestLiteFeatureTableMatchesRefusingPorts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
 	}
-	unit.SetFeatures(liteFeatures(occulited.ExpandScopes([]string{"*"}), false))
+	unit.SetFeatures(liteFeatures(occulited.ExpandScopes([]string{"*"}), logicAbsent))
 	p := &liteProfile{cc: config.CentralConfig{Name: "box"}, logger: slog.New(slog.DiscardHandler)}
 	unit.SetSystemServices(p.SystemServices(unit, WireDeps{}))
 	logic := newLogicHub(unit, "box", &liteBackendSet{}, hubScanOptions{}, slog.New(slog.DiscardHandler), nil)

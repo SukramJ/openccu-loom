@@ -250,6 +250,7 @@ type FeatureDetails struct {
 	Key     string `json:"key"`
 	Reason  string `json:"reason"`
 	Scope   string `json:"scope,omitempty"`
+	Addon   string `json:"addon,omitempty"`
 }
 
 // featureCommandError converts a refusal naming a missing feature into
@@ -262,7 +263,7 @@ func featureCommandError(op string, err error) (*CommandError, bool) {
 	return &CommandError{
 		Code:    CommandErrorFeatureUnavailable,
 		Message: op + err.Error(),
-		Details: &FeatureDetails{Central: fe.Central, Key: string(fe.Feature), Reason: string(fe.Reason), Scope: fe.Scope},
+		Details: &FeatureDetails{Central: fe.Central, Key: string(fe.Feature), Reason: string(fe.Reason), Scope: fe.Scope, Addon: fe.Addon},
 	}, true
 }
 
