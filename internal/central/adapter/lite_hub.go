@@ -16,6 +16,7 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client"
+	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/internal/routingkey"
@@ -56,7 +57,12 @@ func (p *liteProfile) BringUpHub(ctx context.Context, in HubBringUpInput) (HubSe
 		return nil, err
 	}
 	p.stampInterfaces(ctx, unit, logger)
+	set := &liteBackendSet{}
+	var logic *logicHub
+	logic = newLogicHub(unit, p.cc.Name, set, hubScanOptionsFromConfig(p.cc), logger,
+		func(up bool) { p.setLogicUp(unit, logic, up) })
 	meta := newLiteMetadata(p, unit, logger)
+	meta.logicNames = logic.setNames
 	if err := meta.load(ctx); err != nil {
 		return nil, err
 	}
@@ -65,12 +71,11 @@ func (p *liteProfile) BringUpHub(ctx context.Context, in HubBringUpInput) (HubSe
 	// disarms them and only the newest generation talks to the box.
 	active := new(atomic.Bool)
 	active.Store(true)
-	set := &liteBackendSet{}
 	system := newLiteSystem(p, unit)
 	//nolint:contextcheck // the install monitor it wires outlives this bring-up by design; its own deadline bounds it
-	p.wireHubWriters(unit, system)
+	p.wireHubWriters(unit, system, logic)
 	p.scheduleScopeRefresh(unit, active, logger)
-	p.wireHubRefresh(ctx, in, set, system, active, logger)
+	p.wireHubRefresh(ctx, in, set, system, logic, active, logger)
 	// The stream outlives this call; the session's Close ends it.
 	meta.start(context.WithoutCancel(ctx))
 	return &liteHubSession{
@@ -80,17 +85,21 @@ func (p *liteProfile) BringUpHub(ctx context.Context, in HubBringUpInput) (HubSe
 		set:     set,
 		meta:    meta,
 		system:  system,
+		logic:   logic,
 		close: func() {
 			active.Store(false)
 			meta.stop()
+			logic.close()
+			p.setLogicUp(unit, logic, false)
 		},
 	}, nil
 }
 
 // wireHubWriters installs the hub's write side: names and assignments
 // through the metadata store, backups and the system update through the
-// system API, and refusals with the reason for everything that needs ReGa.
-func (p *liteProfile) wireHubWriters(unit *central.Unit, system *liteSystem) {
+// system API, system-variable values and program runs through the Logic
+// add-on, and refusals with the reason for everything that needs ReGa.
+func (p *liteProfile) wireHubWriters(unit *central.Unit, system *liteSystem, logic *logicHub) {
 	metaWriter := &liteMetaWriter{client: p.client, unit: unit}
 	metaWriter.wire()
 	writer := &liteHubWriter{liteSystem: system, meta: metaWriter}
@@ -110,10 +119,9 @@ func (p *liteProfile) wireHubWriters(unit *central.Unit, system *liteSystem) {
 		)
 	}
 	if unit.Hub != nil {
-		refusal := liteReGaRefusal{unit: unit, name: p.cc.Name}
-		unit.Hub.SetProgramExecutor(refusal)
-		unit.Hub.SetSysvarValueWriter(refusal)
-		unit.Hub.SetSysvarCreator(refusal)
+		unit.Hub.SetProgramExecutor(logic)
+		unit.Hub.SetSysvarValueWriter(logic)
+		unit.Hub.SetSysvarCreator(liteReGaRefusal{unit: unit, name: p.cc.Name})
 	}
 }
 
@@ -140,14 +148,14 @@ func (p *liteProfile) scheduleScopeRefresh(unit *central.Unit, active *atomic.Bo
 // probe, and reads the system-update state once now rather than at the
 // refresh job's first hourly tick.
 func (p *liteProfile) wireHubRefresh(ctx context.Context, in HubBringUpInput, set *liteBackendSet,
-	system *liteSystem, active *atomic.Bool, logger *slog.Logger,
+	system *liteSystem, logic *logicHub, active *atomic.Bool, logger *slog.Logger,
 ) {
 	unit := in.Unit
 	locale := ""
 	if in.Cfg != nil {
 		locale = in.Cfg.Locale
 	}
-	refresh := &liteHubRefresh{client: p.client, unit: unit, backends: set, catalogs: in.Deps.Catalogs, locale: locale}
+	refresh := &liteHubRefresh{client: p.client, unit: unit, backends: set, logic: logic, catalogs: in.Deps.Catalogs, locale: locale}
 	if unit.Hub != nil {
 		unit.Hub.SetRefreshHooks(refresh.hooks(active.Load, system))
 	}
@@ -210,24 +218,66 @@ func (p *liteProfile) refreshFeatures(ctx context.Context, unit *central.Unit) e
 	if !state.AuthOff && !state.Authenticated {
 		return errLiteTokenRejected
 	}
-	unit.SetFeatures(liteFeatures(state.Granted()))
+	p.publishFeatures(unit, state.Granted())
 	return nil
 }
 
+// publishFeatures records the scopes the credential is granted and
+// publishes the feature set they and the Logic add-on's state give.
+func (p *liteProfile) publishFeatures(unit *central.Unit, granted map[string]bool) {
+	p.featMu.Lock()
+	p.granted = granted
+	up := p.logicUp != nil
+	p.featMu.Unlock()
+	unit.SetFeatures(liteFeatures(granted, up))
+}
+
+// setLogicUp follows the Logic add-on's interface of one generation: the
+// hub's system variables and programs are available while it runs
+// (ADR 0097, point 6). A generation that goes away takes its own state
+// with it, never a newer generation's. Until the scopes are known nothing
+// is published; the scope read publishes with the state recorded here.
+func (p *liteProfile) setLogicUp(unit *central.Unit, l *logicHub, up bool) {
+	p.featMu.Lock()
+	switch {
+	case up:
+		p.logicUp = l
+	case p.logicUp == l:
+		p.logicUp = nil
+	default:
+		p.featMu.Unlock()
+		return
+	}
+	granted, known := p.granted, p.granted != nil
+	nowUp := p.logicUp != nil
+	p.featMu.Unlock()
+	if known {
+		unit.SetFeatures(liteFeatures(granted, nowUp))
+	}
+}
+
 // stampInterfaces records the interfaces the box itself reports, for the
-// status page's comparison with the configured ones. A failure is logged
-// and not fatal.
+// status page's comparison with the configured ones and for the add-on
+// test of the radio-only paths. A failure is logged and not fatal.
 func (p *liteProfile) stampInterfaces(ctx context.Context, unit *central.Unit, logger *slog.Logger) {
+	p.readInterfaces(ctx, unit, logger)
+}
+
+// readInterfaces reads the box's interface list and records it on the
+// unit, each add-on interface marked. It reports false, after logging,
+// when the read fails; the unit then keeps the list it had.
+func (p *liteProfile) readInterfaces(ctx context.Context, unit *central.Unit, logger *slog.Logger) ([]occulited.RPCInterface, bool) {
 	ifaces, err := p.client.Interfaces(ctx)
 	if err != nil {
 		logger.Warn("lite.interfaces.fetch_failed", slog.String("central", p.cc.Name), slog.String("err", err.Error()))
-		return
+		return nil, false
 	}
 	out := make([]central.CCUInterface, 0, len(ifaces))
 	for _, i := range ifaces {
-		out = append(out, central.CCUInterface{Type: i.Name, Address: i.Name, URL: i.URLPath})
+		out = append(out, central.CCUInterface{Type: i.Name, Address: i.Name, URL: i.URLPath, Addon: i.Addon})
 	}
 	unit.SetCCUInterfaces(out)
+	return ifaces, true
 }
 
 // liteHubSession is one bring-up generation of an openccu-lite central.
@@ -238,7 +288,24 @@ type liteHubSession struct {
 	set     *liteBackendSet
 	meta    *liteMetadata
 	system  *liteSystem
+	logic   *logicHub
 	close   func()
+}
+
+// servesInterface implements [addonHub]: the Logic add-on's interface
+// becomes the hub's system variables and programs.
+func (s *liteHubSession) servesInterface(iface hmenum.Interface) bool {
+	return s.logic.servesInterface(iface)
+}
+
+// ingestInterface implements [addonHub].
+func (s *liteHubSession) ingestInterface(ctx context.Context, iface hmenum.Interface, backend backends.Operations) error {
+	return s.logic.ingestInterface(ctx, iface, backend)
+}
+
+// interfaceState implements [addonHub].
+func (s *liteHubSession) interfaceState(iface hmenum.Interface, to hmenum.ClientState) {
+	s.logic.interfaceState(iface, to)
 }
 
 // Data implements [HubSession]. The pipeline reads names and assignments

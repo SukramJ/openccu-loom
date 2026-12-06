@@ -31,6 +31,13 @@ type liteProfile struct {
 	// eventsOptions tunes the connection's event stream reader (heartbeat
 	// deadline, backoff); zero fields take the client's defaults.
 	eventsOptions occulited.EventsOptions
+
+	// featMu guards what the feature set is derived from: the scopes last
+	// read (nil until the first read) and the generation whose Logic
+	// interface runs (nil while none does).
+	featMu  sync.Mutex
+	granted map[string]bool
+	logicUp *logicHub
 }
 
 // newLiteProfile builds the profile for cc. It fails only for a

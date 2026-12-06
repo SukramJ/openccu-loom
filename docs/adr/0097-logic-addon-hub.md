@@ -77,14 +77,33 @@ ADR 0068 requires that a key, once handed out, does not move.
 
 1. **Add-on interfaces come from the box, not from the config.** A lite
    central attaches every interface that `GET /api/rpc/v1/interfaces`
-   reports with `addon` and `running`. It does this at bring-up and again on
-   the stream's `interface` `added` / `removed`. `centrals[].interfaces`
+   reports with `addon`, running or not (amended 2026-12-05, see below). It
+   does this at bring-up and again whenever the stream reports an interface
+   added or removed. An interface the box no longer reports stays attached. `centrals[].interfaces`
    keeps naming only radio interfaces, and the validation does not change.
    `Logic` gets the hub mapping below. Any other add-on interface passes
    through as ordinary devices. Radio-only paths skip every add-on
    interface: duty cycle, pairing and install mode, firmware, reachability,
    service messages. Prerequisite: go-hmrpc carries `addon` on
    `RPCInterface` (an issue there, implemented there).
+   *Amendment (2026-12-05).* The first version attached only running
+   add-on interfaces and removed one the box dropped. Both were changed
+   before the slice shipped. occulited lists an interface it has just
+   added as not running until the add-on's init (occulited
+   `internal/rpcsub/rpcsub.go:432-479,699-718`, at `818ea22`), and the
+   connection reports an interface up only while it carries it. So the
+   central attaches every add-on interface and the connection waits for
+   its `up`. A never-running one has a failed first registration and does
+   not hold the central's readiness (go-hmrpc 0.2.11). An add-on update
+   arrives as `removed`, then `added`. If the interface were detached in
+   between, its devices and hub objects would be torn down and rebuilt,
+   and Home Assistant and MQTT would churn their entities. Instead, the
+   interface goes down and its objects become unavailable with their keys
+   kept, and the re-add brings it back. The cost is that an uninstalled
+   add-on stays visible as down until the central's next bring-up. An
+   add-on installed between the bring-up's interface read and the stream's
+   first `hello` is not reported by the connection, which takes that
+   `hello` as its baseline. It is picked up at the next bring-up.
 2. **The description keeps what Loom does not model.** The decode keeps
    unknown keys in `DeviceDescription.Extra` instead of dropping them. The
    three `LOGIC_*` fields are read from there into typed fields of the
@@ -125,12 +144,37 @@ ADR 0068 requires that a key, once handed out, does not move.
    paramset description. Its alarm state comes from `COUNT`, `FIRST`,
    `LAST`, and it is acknowledged by `ACKNOWLEDGE`. A program's active flag
    is `ACTIVE` (read and write), and the hub's program start sends
-   `RUN_THEN`. That this matches what a program start does on a CCU is
-   not verified yet; the live CCU is checked before the slice ships. Visibility and the internal flag come from channel `:1`'s
+   `RUN_THEN`. That this matches a program start on a CCU rests on a
+   recording: the CCU's program start calls `ProgramExecute()`
+   (OpenCCU-Base `www/api/methods/program/execute.tcl:13-14`), and
+   lite-addon-logic's differential harness recorded on a stock ReGaHss
+   that `ProgramExecute()` runs the first DANN without its conditions,
+   also of an inactive program (scenario `q08-a-manual-start-checks-nothing`,
+   `internal/harness/testdata/q08-a-manual-start-checks-nothing/rega.trace`),
+   which the add-on's `RUN_THEN` reproduces (`internal/engine/programs.go:408-410`,
+   compared against the recording on every commit). On the test box
+   (2026-12-06) a start through the hub sent `RUN_THEN` to an imported,
+   inactive program, and the add-on logged a run of block 1 by `outside`
+   in mode `then`. Visibility and the internal flag come from channel `:1`'s
    FLAGS. The description is `LOGIC_DESCRIPTION`. The name comes from the
    meta mirror at `Logic.var-<key>` / `Logic.prg-<key>`. Value events
    arrive on the lite event stream like any other, and `updateDevice`
    re-reads the description fields.
+   *Amendment (2026-12-06, as implemented).* An alarm variable's state is
+   its `VALUE`, as on a CCU, where the hub variable carries only the
+   triggered flag. `COUNT`, `FIRST` and `LAST` have no field on the hub
+   variable and are not mapped; they belong to alarm messages, which stay
+   out of scope (Consequences). Writing false to an alarm sends
+   `ACKNOWLEDGE`, which is what writing false to an alarm does on the CCU
+   (lite-addon-logic `internal/engine/variables.go:282-301`). `LAST_RUN`
+   names the block that ran, not a time. Its event records the run's time
+   the way a CCU program run the daemon did not start is recorded, without
+   an execution event. A start with conditions sends `RUN`. The add-on
+   does not answer whether the conditions held, so the start reports
+   executed once `RUN` was accepted. "Running" in point 6 is the Logic
+   interface's connected state. The whole object set is read again on
+   `newDevices`, `deleteDevices`, `updateDevice`, a reconnect and the hub's
+   periodic refresh; the push events carry the values between those reads.
 
 ## Is this the best architecture?
 
@@ -184,8 +228,19 @@ ADR 0068 requires that a key, once handed out, does not move.
   A lifecycle test boots a lite central with an anchor and imported
   objects and asserts the REST, WebSocket and MQTT hub keys. The plane
   round-trip tests cover the hidden Logic devices.
-- The import path is not exercised on the test box yet. A CCU import into
-  Logic is needed for the live check of point 3.
+- The import path was exercised on the test box (2026-12-06): the box's
+  kept database of the CCU it was, imported into Logic, gave 41 variables
+  and 3 programs keyed on their ReGa ids (`loom_5a4993d993_sysvar_950`,
+  `…_program_3105`); the source serial was the anchor. Logic's own
+  `sun-*` values kept their `logic_<key>` keys. A foreign source is
+  covered by the contract test only.
+- The import's names exposed a defect of the metadata mirror. Logic
+  writes the names in one bulk: one revision of 132 events. The box
+  drops what a subscriber's queue of 64 cannot take
+  (occulited `internal/meta/store.go:66`, `:141-147`), and what arrives
+  carries the same revision, so no gap shows; 21 objects kept their key
+  as name. The mirror now re-reads the snapshot after any revision that
+  brought more than one event.
 - Alarm messages on lite (Logic's alarm variables with `ACKNOWLEDGE`)
   could later back `FeatureHubAlarmMessages`. That is out of scope here.
 - `docs/external-clients/ha-unique-id-migration.md` gains the Logic key

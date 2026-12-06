@@ -298,6 +298,7 @@ func TestWatcherTranslatesSupervisionAndReliabilitySignals(t *testing.T) {
 		exhausted []string
 		phases    []ccu.ReadinessPhase
 		rega      []bool
+		ifaceSet  []string
 	)
 	w, rec := newTestWatcher(t, func(cfg *Config) {
 		cfg.OnPongRTT = func(_ string, rtt time.Duration) { rtts = append(rtts, rtt) }
@@ -306,6 +307,13 @@ func TestWatcherTranslatesSupervisionAndReliabilitySignals(t *testing.T) {
 		cfg.OnRetryExhausted = func(_, method string, _ int, _ error) { exhausted = append(exhausted, method) }
 		cfg.OnReadiness = func(p ccu.ReadinessPhase, _ string) { phases = append(phases, p) }
 		cfg.OnReGaLiveness = func(alive bool, _ string) { rega = append(rega, alive) }
+		cfg.OnInterfaceSetChanged = func(iface hmenum.Interface, appeared bool) {
+			sign := "-"
+			if appeared {
+				sign = "+"
+			}
+			ifaceSet = append(ifaceSet, sign+string(iface))
+		}
 	})
 	c := newClock()
 	const iface = "HmIP-RF"
@@ -320,6 +328,8 @@ func TestWatcherTranslatesSupervisionAndReliabilitySignals(t *testing.T) {
 		ccu.RetryExhausted{Base: c.base(), Interface: iface, Method: "setValue", Attempts: 3},
 		ccu.ReadinessChanged{Base: c.base(), Phase: ccu.ReadinessWaiting},
 		ccu.ReGaLivenessChanged{Base: c.base(), Alive: false},
+		ccu.InterfaceAppeared{Base: c.base(), Interface: "Logic"},
+		ccu.InterfaceDisappeared{Base: c.base(), Interface: "Logic"},
 	} {
 		w.Notify(e)
 	}
@@ -347,6 +357,9 @@ func TestWatcherTranslatesSupervisionAndReliabilitySignals(t *testing.T) {
 	}
 	if len(rega) != 1 || rega[0] {
 		t.Errorf("ReGa hook = %v", rega)
+	}
+	if len(ifaceSet) != 2 || ifaceSet[0] != "+Logic" || ifaceSet[1] != "-Logic" {
+		t.Errorf("interface-set hook = %v, want [+Logic -Logic]", ifaceSet)
 	}
 }
 

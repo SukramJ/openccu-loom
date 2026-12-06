@@ -318,6 +318,11 @@ type CCUInterface struct {
 	Port int
 	// URL is the full XML-RPC endpoint URL the CCU reports.
 	URL string
+	// Addon names the add-on that provides the interface on openccu-lite
+	// ("logic" for the Logic add-on); empty for a radio interface. An
+	// add-on interface has no radio: no pairing, firmware or duty cycle
+	// (ADR 0097).
+	Addon string
 }
 
 // New constructs a fully-wired Unit. Call [Start] to begin
@@ -890,6 +895,21 @@ func (u *Unit) SetCCUInterfaces(ifaces []CCUInterface) {
 	u.ccuInterfacesMu.Lock()
 	u.ccuInterfaces = slices.Clone(ifaces)
 	u.ccuInterfacesMu.Unlock()
+}
+
+// IsAddonInterface reports whether the system reported iface as provided
+// by an add-on rather than a radio process. Radio-only paths (pairing,
+// firmware, duty cycle, reachability, service messages) skip such an
+// interface. False while the interface list is not loaded yet.
+func (u *Unit) IsAddonInterface(iface hmenum.Interface) bool {
+	u.ccuInterfacesMu.RLock()
+	defer u.ccuInterfacesMu.RUnlock()
+	for _, i := range u.ccuInterfaces {
+		if i.Addon != "" && strings.EqualFold(i.Type, string(iface)) {
+			return true
+		}
+	}
+	return false
 }
 
 // Model returns the CCU model string from the cached system info. Empty

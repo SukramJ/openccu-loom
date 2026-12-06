@@ -8,6 +8,26 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **System variables and programs on openccu-lite** (#1224, ADR 0097).
+  A lite central attaches the box's add-on interfaces on its own, at
+  bring-up and whenever an add-on is installed while the box runs; the
+  configured interfaces stay radios only. The Logic add-on's variables
+  and programs become the hub's system variables and programs, in REST,
+  WebSocket, MQTT, MCP and the SPA, as on a CCU. Their devices never
+  reach the device lists. An object imported from the CCU the central
+  came from keeps the key it had there (`loom_<serial10>_sysvar_<id>`,
+  `…_program_<id>`, with the key anchor of ADR 0096). Every other object
+  keys on its Logic key (`…_sysvar_logic_<key>`, `…_program_logic_<key>`).
+  Values arrive by push. A variable's write goes to `VALUE`, an alarm
+  written false is acknowledged, a program start sends `RUN_THEN` and a
+  start with conditions `RUN`, enabling a program `ACTIVE`. Names follow
+  the box's metadata. `alarm-messages`, `service-messages` and
+  `duty-cycle` are not repeated as variables. System variables and
+  programs are available while the Logic interface runs and the token
+  holds `rpc:operate`. An add-on update or removal leaves the entities in
+  place with their keys. Creating, editing and deleting variables stays
+  with the add-on's own interface.
+
 - **Hub keys survive a move to new hardware** (#1226, ADR 0096). Every
   system variable, program, service message, install-mode, `INT000*` and
   virtual-remote key is now built from the central's key anchor
@@ -66,6 +86,20 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   2026.12.0's catalogue), the MCP go-sdk v1.8.0 → v1.9.0, modernc.org/sqlite
   v1.63.0 → v1.64.0, golang.org/x/crypto v0.59.0 → v0.60.0, miekg/dns
   v1.1.73 → v1.1.74, and the SPA's npm packages within their ranges.
+- **go-hmrpc v0.2.7 → v0.2.11.** occulited's interface list now says which
+  interfaces an add-on provides (`RPCInterface.Addon`), the marker the
+  Logic add-on's hub mapping attaches by (ADR 0097). An openccu-lite
+  connection takes interfaces on and off while it runs and reports an
+  interface the box adds or removes; its event stream is no longer
+  filtered by interface. An interface the box has just added waits for
+  its `up` before the inventory exchange. An interface the box reports
+  down when the connection starts now has a failed first registration
+  instead of none.
+- **godevccu v0.15.0 → v0.16.0.** The fake openccu-lite box lists add-on
+  interfaces with `addon` and models the Logic add-on's interface process:
+  its variables and programs as `LOGIC-VARIABLE` / `LOGIC-PROGRAM` devices
+  with their import origin, installed and removed while the box runs. The
+  Logic hub mapping's tests run against it (ADR 0097).
 - **go-hmrpc v0.2.6 → v0.2.7, godevccu v0.14.0 → v0.15.0.** go-hmrpc adds
   the typed ValueChange calls, and a long-poll call that takes none of the
   JSON-RPC client's three in-flight slots; godevccu emulates the methods,
@@ -306,6 +340,20 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Names from a bulk write on openccu-lite arrive in full.** One bulk
+  write to the box's metadata, such as an import, is one revision of many
+  change events. The box drops what a slow subscriber's queue cannot take,
+  and the events that arrive carry the same revision, so the loss showed
+  no gap and the tail of the write never reached the daemon. A revision
+  that brings more than one event is now followed by a re-read of the
+  box's metadata.
+- **An openccu-lite central comes up while one of its interfaces is down
+  on the box.** A configured radio interface the box listed as down, or
+  did not list, when the central connected never reported an outcome, so
+  the central stayed at "loading devices" until the interface came up.
+  It now counts as not loaded, the central reports ready with the others,
+  and the interface loads as soon as the box reports it up (go-hmrpc
+  0.2.11).
 - **Discovery recognises a central that moved to new hardware as
   configured.** The stored serial a discovered system is matched against
   was written once and never updated, so after a move to openccu-lite or

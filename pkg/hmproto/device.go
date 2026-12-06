@@ -135,10 +135,10 @@ type DeviceDescription struct {
 	// of a team.
 	TeamChannels []string `json:"TEAM_CHANNELS,omitempty"`
 
-	// Extra captures any field we do not model explicitly. The
-	// normaliser copies keys we know about out of Extra and into their
-	// typed slots; anything unknown stays here and is preserved on the
-	// wire round-trip.
+	// Extra holds every key the description carries that no field above
+	// models, such as the LOGIC_* provenance keys of openccu-lite's Logic
+	// add-on. The JSON codec in device_extra.go fills it on decode and
+	// writes it back on encode, so it survives persistence.
 	Extra map[string]json.RawMessage `json:"-"`
 }
 

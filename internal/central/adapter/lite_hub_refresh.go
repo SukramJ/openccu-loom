@@ -22,13 +22,14 @@ import (
 // liteHubRefresh is the periodic read side of an openccu-lite central's
 // hub: service messages from the system API; install mode, the BidCos duty
 // cycle and interface reachability from the interface processes and the
-// box's interface list. Programs, system variables, the inbox and alarm
-// messages are ReGa concepts and have no hook; their models stay
-// unobserved and the feature set says why.
+// box's interface list; system variables and programs from the Logic
+// add-on. The inbox and alarm messages are ReGa concepts and have no hook;
+// their models stay unobserved and the feature set says why.
 type liteHubRefresh struct {
 	client   *occulited.Client
 	unit     *central.Unit
 	backends *liteBackendSet
+	logic    *logicHub
 	catalogs *i18n.Catalogs
 	locale   string
 }
@@ -46,6 +47,8 @@ func (r *liteHubRefresh) hooks(active func() bool, system *liteSystem) coordinat
 	}
 	return coordinators.RefreshHooks{
 		SystemUpdate:     gated(system.refreshSystemUpdate),
+		Sysvars:          gated(r.logicObjects),
+		Programs:         gated(r.logicObjects),
 		ServiceMessages:  gated(r.serviceMessages),
 		InstallMode:      gated(r.installMode),
 		BidcosInterfaces: gated(r.bidcosInterfaces),
@@ -56,6 +59,16 @@ func (r *liteHubRefresh) hooks(active func() bool, system *liteSystem) coordinat
 			return loadConnectivity(ctx, r.unit)
 		}),
 	}
+}
+
+// logicObjects reconciles the hub's system variables and programs with
+// the Logic add-on. The add-on pushes its changes; this is the safety net
+// for one that was lost.
+func (r *liteHubRefresh) logicObjects(ctx context.Context) error {
+	if r.logic == nil {
+		return nil
+	}
+	return r.logic.refresh(ctx)
 }
 
 // serviceMessages reads the box's active service messages. A message is

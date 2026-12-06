@@ -4,8 +4,6 @@
 package hub
 
 import (
-	"strconv"
-
 	"github.com/SukramJ/openccu-loom/internal/payload"
 	"github.com/SukramJ/openccu-loom/internal/routingkey"
 )
@@ -51,11 +49,7 @@ func (p *Program) CanonicalUniqueID(serialSuffix string) string {
 	if p == nil {
 		return ""
 	}
-	key := p.ID
-	if key == "" {
-		key = p.LegacyName()
-	}
-	return routingkey.CanonicalUniqueID(serialSuffix, "program", routingkey.HubSlug(key), "")
+	return routingkey.CanonicalUniqueID(serialSuffix, "program", routingkey.ProgramKeySegment(p.ID, p.LegacyName()), "")
 }
 
 // Info returns identity-level fields for a Program.
@@ -136,10 +130,7 @@ func (s *Sysvar) CanonicalUniqueID(serialSuffix string) string {
 	if s == nil {
 		return ""
 	}
-	if vid := s.Meta().Vid; vid != 0 {
-		return routingkey.CanonicalUniqueID(serialSuffix, "sysvar", routingkey.HubSlug(strconv.Itoa(vid)), "")
-	}
-	return SysvarUniqueIDForName(serialSuffix, s.LegacyName())
+	return routingkey.CanonicalUniqueID(serialSuffix, "sysvar", s.KeySegment(), "")
 }
 
 // SysvarUniqueIDForName builds the name-keyed routing key of a sysvar, the

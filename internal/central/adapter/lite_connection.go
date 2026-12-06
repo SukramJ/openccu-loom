@@ -8,14 +8,17 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"sukramj.dev/go-hmrpc/ccu"
 	"sukramj.dev/go-hmrpc/value"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client"
+	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
@@ -24,7 +27,11 @@ import (
 // box's event stream instead of registering, and reaches every interface
 // through the box's XML-RPC proxy with the central's token. Every
 // configured interface is served; one the box does not run waits for the
-// stream to report it up.
+// stream to report it up. Every add-on interface the box reports is served
+// as well (ADR 0097): the configuration names radios only, and the
+// generation's interface list gains the add-ons, so ingest, readiness and
+// the hub see them like a configured interface. An add-on installed later
+// is attached when the stream reports it (interface_set.go).
 func (p *liteProfile) configureConnection(g *ccuGeneration, cfg *ccu.Config) map[hmenum.Interface]bool {
 	cfg.SystemType = ccu.SystemLite
 	cfg.Lite = &ccu.Lite{
@@ -41,10 +48,54 @@ func (p *liteProfile) configureConnection(g *ccuGeneration, cfg *ccu.Config) map
 		served[iface] = true
 		cfg.Interfaces = append(cfg.Interfaces, ccu.Interface{Name: string(iface)})
 	}
+	addons := p.addonInterfaces(g)
+	for _, iface := range addons {
+		if served[iface] {
+			continue
+		}
+		served[iface] = true
+		cfg.Interfaces = append(cfg.Interfaces, ccu.Interface{Name: string(iface)})
+		// Clip first: g.cc is a copy, but its slice still shares the
+		// configuration's backing array.
+		g.cc.Interfaces = append(slices.Clip(g.cc.Interfaces), config.InterfaceSpec{Name: string(iface)})
+	}
+	if len(addons) > 0 {
+		g.logger.Info("lite.addon_interfaces.attached",
+			slog.String("central", g.cc.Name),
+			slog.Any("interfaces", addons))
+	}
 	fw := newLiteFirmwareRefresher(g.ctx, g.unit, g.deps.Writer, g.logger)
 	g.addClose(fw.wait)
-	cfg.Handler = liteHandler{CallbackHandlers: g.handlers, firmware: fw}
+	cfg.Handler = liteHandler{CallbackHandlers: g.handlers, firmware: fw, gen: g}
 	return served
+}
+
+// liteInterfacesTimeout bounds the interface-list read a generation makes
+// before it builds its connection.
+const liteInterfacesTimeout = 15 * time.Second
+
+// addonInterfaces implements [SouthProfile]: it reads the box's interface
+// list, records it on the unit, and returns every interface an add-on
+// provides, running or not. occulited lists an interface it has just added
+// as not running until the add-on's init (occulited internal/rpcsub
+// rpcsub.go:432-479,699-718, at 818ea22), and the connection reports an
+// interface up only while it carries it; so the connection carries every
+// add-on interface and waits for its up. A failed read is logged and
+// returns none.
+func (p *liteProfile) addonInterfaces(g *ccuGeneration) []hmenum.Interface {
+	ctx, cancel := context.WithTimeout(g.ctx, liteInterfacesTimeout)
+	defer cancel()
+	ifaces, ok := p.readInterfaces(ctx, g.unit, g.logger)
+	if !ok {
+		return nil
+	}
+	var out []hmenum.Interface
+	for _, i := range ifaces {
+		if i.IsAddon() && strings.TrimSpace(i.Name) != "" {
+			out = append(out, hmenum.Interface(strings.TrimSpace(i.Name)))
+		}
+	}
+	return out
 }
 
 // connectionStarted implements [SouthProfile]: nothing to add.
@@ -65,10 +116,73 @@ func liteTypeValue(unit *central.Unit, centralName string) func(ctx context.Cont
 
 // liteHandler is the callback handler of an openccu-lite connection: the
 // central's handlers, plus the box's firmware messages, which a CCU sends
-// as numeric firmwareUpdateStatusChanged callbacks instead.
+// as numeric firmwareUpdateStatusChanged callbacks instead. The Logic
+// add-on's callbacks go to the generation's logic hub, never to the device
+// pipeline (ADR 0097, point 7).
 type liteHandler struct {
 	*CallbackHandlers
 	firmware *liteFirmwareRefresher
+	gen      *ccuGeneration
+}
+
+// logic returns the generation's logic hub when interfaceID is the Logic
+// add-on's interface, nil otherwise.
+func (h liteHandler) logic(interfaceID string) *logicHub {
+	if h.gen == nil || h.canonicalInterfaceID(interfaceID) != WireInterfaceID(h.gen.cc.Name, logicInterface) {
+		return nil
+	}
+	if s, ok := h.gen.addonHubFor(logicInterface).(*liteHubSession); ok {
+		return s.logic
+	}
+	return nil
+}
+
+// Event implements [ccu.Handler]. A Logic value reaches the hub; the
+// central's handler still sees the event for the interface's liveness,
+// and drops it, as no device of that address exists.
+func (h liteHandler) Event(ctx context.Context, interfaceID, channelAddress, parameter string, v value.Value) error {
+	if l := h.logic(interfaceID); l != nil {
+		l.event(channelAddress, parameter, xmlRPCValueToGo(v))
+	}
+	return h.CallbackHandlers.Event(ctx, interfaceID, channelAddress, parameter, v)
+}
+
+// NewDevices implements [ccu.Handler]: a new Logic object is read into the
+// hub rather than created as a device.
+func (h liteHandler) NewDevices(ctx context.Context, interfaceID string, descs []value.Value) error {
+	if l := h.logic(interfaceID); l != nil {
+		l.devicesChanged("new_devices") //nolint:contextcheck // the reload outlives the callback; the logic hub's own context bounds it
+		return nil
+	}
+	return h.CallbackHandlers.NewDevices(ctx, interfaceID, descs)
+}
+
+// DeleteDevices implements [ccu.Handler].
+func (h liteHandler) DeleteDevices(ctx context.Context, interfaceID string, addresses []string) error {
+	if l := h.logic(interfaceID); l != nil {
+		l.devicesChanged("delete_devices") //nolint:contextcheck // the reload outlives the callback; the logic hub's own context bounds it
+		return nil
+	}
+	return h.CallbackHandlers.DeleteDevices(ctx, interfaceID, addresses)
+}
+
+// UpdateDevice implements [ccu.Handler]: a Logic object's origin or
+// description changed, which is read again.
+func (h liteHandler) UpdateDevice(ctx context.Context, interfaceID, address string, hint int) error {
+	if l := h.logic(interfaceID); l != nil {
+		l.devicesChanged("update_device") //nolint:contextcheck // the reload outlives the callback; the logic hub's own context bounds it
+		return nil
+	}
+	return h.CallbackHandlers.UpdateDevice(ctx, interfaceID, address, hint)
+}
+
+// ReaddedDevice implements [ccu.Handler].
+func (h liteHandler) ReaddedDevice(ctx context.Context, interfaceID string, addresses []string) error {
+	if l := h.logic(interfaceID); l != nil {
+		l.devicesChanged("readded_device") //nolint:contextcheck // the reload outlives the callback; the logic hub's own context bounds it
+		return nil
+	}
+	return h.CallbackHandlers.ReaddedDevice(ctx, interfaceID, addresses)
 }
 
 // FirmwareUpdateStateChanged implements [ccu.FirmwareStateHandler]. The

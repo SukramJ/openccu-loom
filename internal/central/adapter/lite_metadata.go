@@ -37,8 +37,9 @@ const liteMetaRetry = 30 * time.Second
 // and is applied as it is. A tree event is not: moving or deleting a node
 // rewrites the paths of its members, and the stream does not promise an
 // event per member, so the mirror re-reads the snapshot instead. So does a
-// revision gap (the box drops events silently for a slow subscriber), an
-// import and a resync.
+// revision gap (the box drops events silently for a slow subscriber), a
+// revision that brought several events (the drop can cut its tail without
+// a gap, see [liteMetadata.settle]), an import and a resync.
 //
 // Lifecycle: [liteMetadata.start] runs one goroutine following the change
 // stream until [liteMetadata.stop], which waits for it.
@@ -48,6 +49,11 @@ type liteMetadata struct {
 	name   string
 	ifaces map[string]hmenum.Interface
 	logger *slog.Logger
+	// logicNames receives, on every commit, the names the store holds for
+	// the Logic add-on's objects by device address (ADR 0097, point 8):
+	// they name hub entities, not devices, so the DeviceDetails cache does
+	// not carry them. Nil when nothing takes them.
+	logicNames func(map[string]string)
 
 	// mu guards the document and the revisions; commits run under it, so
 	// the DeviceDetails cache sees one generation at a time.
@@ -59,6 +65,9 @@ type liteMetadata struct {
 	snapRev int
 	lastRev int
 	loaded  bool
+	// cut records that a revision brought more than one event since the
+	// last snapshot: its tail may be lost (see [liteMetadata.settle]).
+	cut bool
 
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -134,6 +143,7 @@ func (m *liteMetadata) run(ctx context.Context) {
 func (m *liteMetadata) follow(ctx context.Context) {
 	m.mu.Lock()
 	since := m.lastRev
+	m.cut = false
 	m.mu.Unlock()
 	sctx, cancel := context.WithCancel(ctx)
 	stream := m.client.MetaEvents(sctx, occulited.MetaStreamOptions{Since: &since})
@@ -149,12 +159,28 @@ func (m *liteMetadata) follow(ctx context.Context) {
 		if !m.isLoaded() {
 			return
 		}
-		if dirty && len(stream.Messages()) == 0 {
-			m.commit()
+		if len(stream.Messages()) == 0 {
+			m.settle(ctx, dirty)
 			dirty = false
 		}
 	}
-	if dirty {
+	m.settle(ctx, dirty)
+}
+
+// settle runs when the stream has nothing more queued. A revision that
+// carried several events may have lost its tail: the box drops the events
+// a full subscriber queue cannot take (occulited internal/meta/store.go:
+// 141-147), and the events left over share the revision, so no gap shows.
+// Such a revision is answered with a re-read of the snapshot; anything
+// else that changed is committed.
+func (m *liteMetadata) settle(ctx context.Context, dirty bool) {
+	m.mu.Lock()
+	cut := m.cut
+	m.mu.Unlock()
+	switch {
+	case cut:
+		m.refresh(ctx, "multi-event revision")
+	case dirty:
 		m.commit()
 	}
 }
@@ -183,6 +209,9 @@ func (m *liteMetadata) apply(ctx context.Context, msg occulited.MetaMessage) boo
 		m.mu.Unlock()
 		m.refresh(ctx, "gap")
 		return false
+	}
+	if ev.Revision == m.lastRev {
+		m.cut = true
 	}
 	m.lastRev = ev.Revision
 	switch ev.Kind {
@@ -233,6 +262,7 @@ func (m *liteMetadata) resnapshot(ctx context.Context) error {
 	}
 	m.enums = snap.Enums
 	m.snapRev, m.lastRev, m.loaded = snap.Revision, snap.Revision, true
+	m.cut = false
 	m.mu.Unlock()
 	m.commit()
 	return nil
@@ -247,12 +277,22 @@ func (m *liteMetadata) isLoaded() bool {
 // commit rebuilds the DeviceDetails cache from the document and restamps
 // the running model; only what actually changed is published.
 func (m *liteMetadata) commit() {
-	if m.unit.DeviceDetails == nil {
+	m.mu.Lock()
+	var names map[string]string
+	if m.logicNames != nil {
+		names = m.logicNamesLocked()
+	}
+	var staging *devicedetails.Cache
+	if m.unit.DeviceDetails != nil {
+		staging = m.buildCache()
+	}
+	m.mu.Unlock()
+	if m.logicNames != nil {
+		m.logicNames(names)
+	}
+	if staging == nil {
 		return
 	}
-	m.mu.Lock()
-	staging := m.buildCache()
-	m.mu.Unlock()
 	m.unit.DeviceDetails.ReplaceWith(staging, time.Now())
 	restampDeviceDetails(m.unit, m.logger)
 }
@@ -325,6 +365,19 @@ func liteNodes(in []occulited.Node) []*taxonomy.Node {
 	out := make([]*taxonomy.Node, 0, len(in))
 	for _, n := range in {
 		out = append(out, &taxonomy.Node{ID: n.ID, Name: n.Name, Icon: n.Icon, Children: liteNodes(n.Children)})
+	}
+	return out
+}
+
+// logicNamesLocked collects the names the store holds under
+// Logic.<address>. Callers hold m.mu.
+func (m *liteMetadata) logicNamesLocked() map[string]string {
+	out := make(map[string]string)
+	prefix := string(logicInterface) + "."
+	for ref, obj := range m.objects {
+		if address, ok := strings.CutPrefix(ref, prefix); ok && address != "" && obj.Name != "" {
+			out[address] = obj.Name
+		}
 	}
 	return out
 }

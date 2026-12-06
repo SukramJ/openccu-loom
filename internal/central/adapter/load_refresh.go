@@ -33,7 +33,7 @@ import (
 func wireLoadAndRefresh(
 	unit *central.Unit,
 	pipeline *DevicePipeline,
-	ifaces []config.InterfaceSpec,
+	ifaces func() []config.InterfaceSpec,
 	seeder ValueSeeder,
 	ops func(iface hmenum.Interface) (backends.Operations, bool),
 	logger *slog.Logger,
@@ -43,7 +43,7 @@ func wireLoadAndRefresh(
 	}
 	unit.SetLoadAndRefreshFn(func(ctx context.Context) error {
 		var firstErr error
-		for _, ifaceSpec := range ifaces {
+		for _, ifaceSpec := range ifaces() {
 			id := strings.TrimSpace(ifaceSpec.Name)
 			if id == "" {
 				continue

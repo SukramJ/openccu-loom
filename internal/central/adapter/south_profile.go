@@ -56,6 +56,12 @@ type SouthProfile interface {
 	// It returns the configured interfaces the connection serves; the
 	// generation settles every other one as not loaded.
 	configureConnection(g *ccuGeneration, cfg *ccu.Config) (served map[hmenum.Interface]bool)
+	// addonInterfaces returns the interfaces the system's add-ons provide,
+	// which the generation serves on top of the configured ones (ADR 0097).
+	// It is read again whenever the connection reports that the system's
+	// interface set changed; the generation attaches every one it does not
+	// carry yet. A system without add-ons returns none.
+	addonInterfaces(g *ccuGeneration) []hmenum.Interface
 	// connectionStarted runs once the generation's connection has started.
 	connectionStarted(g *ccuGeneration)
 }

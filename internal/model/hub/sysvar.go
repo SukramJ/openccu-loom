@@ -15,6 +15,7 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/model/naming"
 	"github.com/SukramJ/openccu-loom/internal/payload"
+	"github.com/SukramJ/openccu-loom/internal/routingkey"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
@@ -55,6 +56,11 @@ type Sysvar struct {
 	// Vid is the CCU-internal numeric variable ID. Used by some Rega write paths
 	// that reference variables by ID rather than name.
 	Vid int
+
+	// LogicKey is the key of a variable an openccu-lite box's Logic add-on
+	// serves without a usable ReGa id (ADR 0097, point 4); it keys the
+	// variable while Vid is zero. Empty on a CCU.
+	LogicKey string
 
 	// IsExtended indicates whether the sysvar was registered as an
 	// "extended" variable in the CCU (class-level constant
@@ -379,6 +385,7 @@ type SysvarMeta struct {
 	Min            *hmtypes.ParamValue
 	Max            *hmtypes.ParamValue
 	Vid            int
+	LogicKey       string
 }
 
 // Meta returns a consistent snapshot of the sysvar's mutable metadata, read
@@ -401,6 +408,7 @@ func (s *Sysvar) Meta() SysvarMeta {
 		Min:            s.Min,
 		Max:            s.Max,
 		Vid:            s.Vid,
+		LogicKey:       s.LogicKey,
 	}
 }
 
@@ -426,6 +434,7 @@ func (s *Sysvar) ApplyMeta(m SysvarMeta) {
 	s.Min = m.Min
 	s.Max = m.Max
 	s.Vid = m.Vid
+	s.LogicKey = m.LogicKey
 }
 
 // SysvarBoundAsFloat coerces a declared numeric bound (a Sysvar Min / Max) to
@@ -707,11 +716,18 @@ func (s *Sysvar) NotifyRemoved() {
 // while the query facade lists state paths, so it is read through the guarded
 // snapshot rather than off the field.
 func (s *Sysvar) PathData() naming.PathData {
-	vid := s.Meta().Vid
-	if vid == 0 {
-		return naming.EmptyPathData
+	m := s.Meta()
+	if m.Vid > 0 {
+		return naming.NewSysvarPathData(strconv.Itoa(m.Vid))
 	}
-	return naming.NewSysvarPathData(strconv.Itoa(vid))
+	return naming.NewSysvarPathData(routingkey.LogicKeySegment(m.LogicKey))
+}
+
+// KeySegment is the identity segment of the variable's key: its ReGa id,
+// else its Logic key, else its name's slug ([routingkey.SysvarKeySegment]).
+func (s *Sysvar) KeySegment() string {
+	m := s.Meta()
+	return routingkey.SysvarKeySegment(m.Vid, m.LogicKey, s.LegacyName())
 }
 
 // MQTTTopics implements [payload.MQTTAddressable] — the canonical

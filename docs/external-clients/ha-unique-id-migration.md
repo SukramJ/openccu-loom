@@ -207,6 +207,19 @@ for that entry, so newly-created entities already see the migrated keys.
 
     A sysvar whose id the daemon has not resolved yet still falls back to
     the slug, so a client must accept both shapes during bring-up.
+
+    On openccu-lite the system variables and programs come from the Logic
+    add-on (ADR 0097). An object Logic imported from a CCU keys on that
+    CCU's ReGa id, as above, when its recorded source serial is absent or
+    equals the central's key anchor (ADR 0096). A central moved from the
+    CCU the objects came from therefore keeps every key. Every other
+    object — created in Logic, imported from another CCU, or one of
+    Logic's system values such as `sun-azimuth` — keys on its Logic key:
+    `loom_<serial10>_sysvar_logic_<key>` and
+    `loom_<serial10>_program_logic_<key>`. The key is lower-case letters,
+    digits and hyphens. The `logic_` segment keeps it apart from a
+    numeric id, and Logic does not change it after the object is
+    created.
 - **CUxD needs the rule in the rebuild path too.** Rewriting the registry
   is only half of it: a client that rebuilds the key from `address` +
   `parameter` must also put the serial suffix in front for `CUX*`

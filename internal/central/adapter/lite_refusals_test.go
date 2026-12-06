@@ -21,8 +21,9 @@ import (
 )
 
 // TestLiteFeatureTableMatchesRefusingPorts pins that every feature the
-// lite table marks as absent from the system is refused, with that
-// feature named, by the port the lite profile actually installs. The
+// lite table marks as absent from the system — and every one the Logic
+// add-on brings, while it does not run — is refused, with that feature
+// named, by the port the lite profile actually installs. The
 // feature set a client reads and the behaviour it meets are built from the
 // same table and cannot drift: a key without a refusing port here fails,
 // and so does a port that answers anything but the refusal.
@@ -33,10 +34,11 @@ func TestLiteFeatureTableMatchesRefusingPorts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
 	}
-	unit.SetFeatures(liteFeatures(occulited.ExpandScopes([]string{"*"})))
+	unit.SetFeatures(liteFeatures(occulited.ExpandScopes([]string{"*"}), false))
 	p := &liteProfile{cc: config.CentralConfig{Name: "box"}, logger: slog.New(slog.DiscardHandler)}
 	unit.SetSystemServices(p.SystemServices(unit, WireDeps{}))
-	p.wireHubWriters(unit, newLiteSystem(p, unit))
+	logic := newLogicHub(unit, "box", &liteBackendSet{}, hubScanOptions{}, slog.New(slog.DiscardHandler), nil)
+	p.wireHubWriters(unit, newLiteSystem(p, unit), logic)
 	services := unit.SystemServices()
 
 	calls := map[hmenum.Feature]func() error{
@@ -59,7 +61,7 @@ func TestLiteFeatureTableMatchesRefusingPorts(t *testing.T) {
 
 	var absent []hmenum.Feature
 	for k, req := range liteFeatureTable {
-		if req.never {
+		if req.never || req.logic {
 			absent = append(absent, k)
 		}
 	}
@@ -77,7 +79,7 @@ func TestLiteFeatureTableMatchesRefusingPorts(t *testing.T) {
 		}
 	}
 	for k := range calls {
-		if req := liteFeatureTable[k]; !req.never {
+		if req := liteFeatureTable[k]; !req.never && !req.logic {
 			t.Errorf("%s has a refusing port here but the table offers it", k)
 		}
 	}
