@@ -1,5 +1,11 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.112.2
+
+- **Faster bulk changes on openccu-lite.** A change of many devices or
+  settings at once on an openccu-lite box (2.2.0-rc.1 or newer) is applied
+  directly instead of re-reading all of the box's metadata.
+
 ## 0.112.1
 
 - **System-variable and program options on openccu-lite.** For an

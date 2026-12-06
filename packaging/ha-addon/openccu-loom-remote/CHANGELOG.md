@@ -4,6 +4,12 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.112.2
+
+- **Version follows OpenCCU-Loom 0.112.2**: bulk changes on an openccu-lite
+  box are applied without re-reading all of its metadata; see the
+  OpenCCU-Loom changelog.
+
 # 0.112.1
 
 - **Version follows OpenCCU-Loom 0.112.1**: the central dialog offers the

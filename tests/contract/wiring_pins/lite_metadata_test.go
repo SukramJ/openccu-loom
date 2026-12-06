@@ -107,10 +107,10 @@ func TestLiteMetadataStreamRenamesLive(t *testing.T) {
 	}
 }
 
-// TestLiteMetaGapResnapshots pins the gap detection: when the box drops
-// a revision from the change stream (a subscriber queue overflow), the
-// mirror notices at the next revision and re-reads the snapshot, so the
-// lost change still arrives.
+// TestLiteMetaGapResnapshots pins the gap detection: when a revision
+// never arrives on the change stream (the fake drops one on purpose),
+// the mirror notices at the next revision and re-reads the snapshot, so
+// the lost change still arrives.
 func TestLiteMetaGapResnapshots(t *testing.T) {
 	fake, unit := startMetaCentral(t, litefake.Options{})
 	// Let the stream connect before the drop, so the dropped revision is

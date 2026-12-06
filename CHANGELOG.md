@@ -6,6 +6,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.112.2] - 2026-12-06
+
 ### Changed
 
 - **An openccu-lite bulk write no longer costs a metadata snapshot
