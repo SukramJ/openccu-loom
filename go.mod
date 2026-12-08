@@ -64,5 +64,5 @@ require (
 	sukramj.dev/go-openccu-data v0.4.0
 	sukramj.dev/godevccu v0.16.1
 	thingfabric.dev/go-fabric v0.35.1-0.20261208040459-d09051d7146f
-	thingfabric.dev/go-fabric-ui v0.18.2
+	thingfabric.dev/go-fabric-ui v0.19.1-0.20261208045637-8890f7c8a4d5
 )
