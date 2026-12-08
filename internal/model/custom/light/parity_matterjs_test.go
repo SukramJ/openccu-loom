@@ -174,7 +174,7 @@ func TestParityMatterJS_StackOwnedClustersNotSupplied(t *testing.T) {
 }
 
 // TestParityMatterJS_OnOffAcceptedCommands verifies that the light's OnOff server
-// enumerates Off (0x00), On (0x01), Toggle (0x02) in MatterAcceptedCommands.
+// enumerates Off (0x00), On (0x01), Toggle (0x02) in MatterDescribe().AcceptedCommands.
 func TestParityMatterJS_OnOffAcceptedCommands(t *testing.T) {
 	t.Parallel()
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})

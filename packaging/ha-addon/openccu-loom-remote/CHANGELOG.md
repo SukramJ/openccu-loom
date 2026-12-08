@@ -4,6 +4,12 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.113.0
+
+- **Version follows OpenCCU-Loom 0.113.0**: the Matter bridge runs on
+  go-fabric 0.36.0 and go-fabric-ui 0.20.0; see the OpenCCU-Loom
+  changelog.
+
 # 0.112.2
 
 - **Version follows OpenCCU-Loom 0.112.2**: bulk changes on an openccu-lite

@@ -312,7 +312,7 @@ func (g *ButtonGroup) dispatchPress(param hmenum.Parameter, h MatterSwitchEventE
 	g.mu.Lock()
 	seq := g.transitionLocked(param)
 	g.mu.Unlock()
-	// A Fire* error is switch.ErrEventNotServed: an event outside the
+	// A Fire* error is switchserver.ErrEventNotServed: an event outside the
 	// server's EventList. The group orders the long-press events only when
 	// it supports them, and the device declares the long-press feature from
 	// the same fact (MatterSwitchSupportsLongPress), so the error names a
