@@ -8,9 +8,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **go-fabric v0.34.0 → v0.36.0, go-fabric-ui v0.18.2 → its v0.36.0
-  lift** (pinned at go-fabric main 0ec6f5c11 and the go-fabric-ui branch
-  until both are tagged). The daemon follows the typed identifiers (`datatype.ClusterID`,
+- **go-fabric v0.34.0 → v0.36.0, go-fabric-ui v0.18.2 → v0.20.0**
+  (go-fabric-ui v0.20.0 carries go-fabric v0.36.0 and the live OTA
+  transfer progress, contract 0.20.0). The daemon follows the typed identifiers (`datatype.ClusterID`,
   `AttributeID`, `EndpointNumber`, `DeviceTypeID`, …), the cluster server
   contract (`MatterDescribe`, a context on every read, write and invoke,
   `contract.Lifecycle` in place of the quiesce hook), the request subject
