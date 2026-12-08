@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/endpoint"
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -27,11 +28,11 @@ import (
 // It only implements the interface; it has no real cluster logic.
 type stubEndpointSource struct {
 	key        hmtypes.DataPointKey
-	deviceType uint16
+	deviceType datatype.DeviceTypeID
 }
 
-func (s *stubEndpointSource) DataPointKey() hmtypes.DataPointKey { return s.key }
-func (s *stubEndpointSource) MatterDeviceType() uint16           { return s.deviceType }
+func (s *stubEndpointSource) DataPointKey() hmtypes.DataPointKey      { return s.key }
+func (s *stubEndpointSource) MatterDeviceType() datatype.DeviceTypeID { return s.deviceType }
 func (s *stubEndpointSource) MatterClusterServers() []contract.ClusterServer {
 	return nil
 }
@@ -226,7 +227,7 @@ func TestAssemble_CustomDP_EndpointSource(t *testing.T) {
 	const chAddr = "ABC0001:1"
 	const chNo = 1
 	const dpParam = "RGBW_LIGHT"
-	const wantDeviceType = uint16(0x0101)
+	const wantDeviceType datatype.DeviceTypeID = 0x0101
 
 	dev := newDevice(devAddr, "Lampe")
 	ch := addChannel(dev, chAddr, chNo)
@@ -341,7 +342,7 @@ func TestAssemble_CalculatedDP_EndpointSource(t *testing.T) {
 	// ContactSensor: a type the device layer builds from its own defaults,
 	// so the stub needs no cluster servers. SmokeCoAlarm would need a
 	// feature selection the stub cannot state.
-	const wantDeviceType = uint16(0x0015)
+	const wantDeviceType datatype.DeviceTypeID = 0x0015
 
 	dev := newDevice(devAddr, "Rauchmelder")
 	ch := addChannel(dev, chAddr, 1)
@@ -709,7 +710,7 @@ func TestAssemble_FreshIDForNewSource(t *testing.T) {
 	}
 
 	// Find src1 and src2 IDs in the second run.
-	var id1, id2 uint16
+	var id1, id2 datatype.EndpointNumber
 	for _, ep := range top2.Bridged() {
 		if srcKey(t, ep).DeviceAddress == "DEV0001" {
 			id1 = ep.ID

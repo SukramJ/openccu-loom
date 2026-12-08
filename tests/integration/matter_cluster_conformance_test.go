@@ -6,11 +6,13 @@
 package integration
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"sort"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/parity"
 
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
@@ -42,19 +44,19 @@ import (
 
 // conformanceAttr is one attribute of a cluster definition.
 type conformanceAttr struct {
-	ID          uint32 `json:"id"`
-	Name        string `json:"name"`
-	Conformance string `json:"conformance"`
+	ID          datatype.AttributeID `json:"id"`
+	Name        string               `json:"name"`
+	Conformance string               `json:"conformance"`
 }
 
 // conformanceCmd is one command of a cluster definition. Direction
 // "response" marks a server-to-client command, which belongs in
 // GeneratedCommandList rather than AcceptedCommandList.
 type conformanceCmd struct {
-	ID          uint32 `json:"id"`
-	Name        string `json:"name"`
-	Direction   string `json:"direction"`
-	Conformance string `json:"conformance"`
+	ID          datatype.CommandID `json:"id"`
+	Name        string             `json:"name"`
+	Direction   string             `json:"direction"`
+	Conformance string             `json:"conformance"`
 }
 
 // conformanceFeature is one FeatureMap bit. Bit is the position recorded from
@@ -70,7 +72,7 @@ type conformanceFeature struct {
 
 // conformanceCluster is a cluster definition from the matter.js snapshot.
 type conformanceCluster struct {
-	ID         uint32               `json:"id"`
+	ID         datatype.ClusterID   `json:"id"`
 	Name       string               `json:"name"`
 	Attributes []conformanceAttr    `json:"attributes"`
 	Commands   []conformanceCmd     `json:"commands"`
@@ -80,7 +82,7 @@ type conformanceCluster struct {
 // matterGlobalAttributeFloor is the start of the global-attribute range
 // (FeatureMap, ClusterRevision, AttributeList, …). The dispatcher answers
 // those centrally for every cluster, so a cluster server is not expected to.
-const matterGlobalAttributeFloor uint32 = 0xFFF0
+const matterGlobalAttributeFloor datatype.AttributeID = 0xFFF0
 
 // commandsWithoutAServer records mandatory commands that a mounted cluster
 // does not accept. These are known gaps, not exemptions: each entry says what
@@ -97,7 +99,7 @@ var commandsWithoutAServer = map[string]string{
 }
 
 // loadConformanceClusters returns the snapshot's cluster definitions by ID.
-func loadConformanceClusters(t *testing.T) map[uint32]conformanceCluster {
+func loadConformanceClusters(t *testing.T) map[datatype.ClusterID]conformanceCluster {
 	t.Helper()
 	var schema struct {
 		Clusters []conformanceCluster `json:"clusters"`
@@ -108,7 +110,7 @@ func loadConformanceClusters(t *testing.T) map[uint32]conformanceCluster {
 	if len(schema.Clusters) == 0 {
 		t.Fatal("the embedded schema snapshot carries no clusters — every check over it would pass vacuously")
 	}
-	out := make(map[uint32]conformanceCluster, len(schema.Clusters))
+	out := make(map[datatype.ClusterID]conformanceCluster, len(schema.Clusters))
 	for _, c := range schema.Clusters {
 		out[c.ID] = c
 	}
@@ -146,11 +148,11 @@ func walkMountedClusters(t *testing.T) []mountedCluster {
 				if server == nil {
 					continue
 				}
-				spec, known := specs[server.MatterClusterID()]
+				spec, known := specs[server.MatterDescribe().ID]
 				if !known {
 					t.Errorf("%s ch%d %T mounts cluster 0x%04X, absent from the matter.js HEAD schema "+
 						"snapshot — wrong id, or the pinned snapshot is stale (`make sync-matter-schema`)",
-						dev.Model, ch.Number, cdp, server.MatterClusterID())
+						dev.Model, ch.Number, cdp, server.MatterDescribe().ID)
 					continue
 				}
 				out = append(out, mountedCluster{
@@ -180,7 +182,7 @@ func TestEveryMandatoryAttributeIsAnswered(t *testing.T) {
 				continue
 			}
 			checked++
-			if _, ok := mc.server.MatterRead(attr.ID); !ok {
+			if _, ok := mc.server.MatterRead(context.Background(), attr.ID); !ok {
 				gaps[fmt.Sprintf("0x%04X/0x%04X", mc.spec.ID, attr.ID)] = fmt.Sprintf(
 					"%s.%s is conformance M but MatterRead does not answer it — seen on %s",
 					mc.spec.Name, attr.Name, mc.witness,
@@ -212,7 +214,7 @@ func TestFeatureGatedAttributesAreAnsweredWhenAdvertised(t *testing.T) {
 		if len(mc.spec.Features) == 0 {
 			continue
 		}
-		raw, ok := mc.server.MatterRead(0xFFFC) // FeatureMap
+		raw, ok := mc.server.MatterRead(context.Background(), 0xFFFC) // FeatureMap
 		if !ok {
 			continue // answered centrally by the dispatcher; nothing claimed here
 		}
@@ -238,7 +240,7 @@ func TestFeatureGatedAttributesAreAnsweredWhenAdvertised(t *testing.T) {
 				continue
 			}
 			checked++
-			if _, ok := mc.server.MatterRead(attr.ID); !ok {
+			if _, ok := mc.server.MatterRead(context.Background(), attr.ID); !ok {
 				gaps[fmt.Sprintf("0x%04X/0x%04X", mc.spec.ID, attr.ID)] = fmt.Sprintf(
 					"%s.%s is conformance %q and the server advertises that feature (FeatureMap=0x%X), "+
 						"but MatterRead does not answer it — seen on %s",
@@ -269,11 +271,9 @@ func TestEveryMandatoryCommandIsAccepted(t *testing.T) {
 	checked := 0
 
 	for _, mc := range walkMountedClusters(t) {
-		accepted := map[uint32]bool{}
-		if lister, ok := mc.server.(interfaces.MatterClusterCommandLister); ok {
-			for _, id := range lister.MatterAcceptedCommands() {
-				accepted[id] = true
-			}
+		accepted := map[datatype.CommandID]bool{}
+		for _, id := range mc.server.MatterDescribe().AcceptedCommands {
+			accepted[id] = true
 		}
 		for _, cmd := range mc.spec.Commands {
 			// Only client-to-server commands belong in AcceptedCommandList.

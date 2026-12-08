@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/im"
 
@@ -93,7 +95,7 @@ func buildGenericSwitchDevice(addr string, w custom.Writer) *device.Device {
 }
 
 // onOffCommandPath addresses OnOff (0x0006) command cmd on ep.
-func onOffCommandPath(ep uint16, cmd uint32) im.ConcreteCommandPath {
+func onOffCommandPath(ep datatype.EndpointNumber, cmd datatype.CommandID) im.ConcreteCommandPath {
 	return im.ConcreteCommandPath{
 		Endpoint: ep, HasEndpoint: true,
 		Cluster: 0x0006, HasCluster: true,
@@ -107,7 +109,7 @@ func onOffCommandPath(ep uint16, cmd uint32) im.ConcreteCommandPath {
 // the dispatcher rejects a write to a read-only attribute with
 // UnsupportedWrite before any cluster server runs, which is why
 // OnOff.OnOff cannot serve here — and dispatched onward to the CCU.
-func heatSetpointPath(ep uint16) im.ConcreteAttributePath {
+func heatSetpointPath(ep datatype.EndpointNumber) im.ConcreteAttributePath {
 	return im.ConcreteAttributePath{
 		Endpoint: ep, HasEndpoint: true,
 		Cluster: 0x0201, HasCluster: true,
@@ -150,7 +152,7 @@ func buildThermostatDevice(t *testing.T, addr string, w custom.Writer) *device.D
 
 // assembleOne runs the real assembler over one device and returns its
 // bridged endpoint ID together with the dispatcher.
-func assembleOne(t *testing.T, addr string, dev *device.Device) (dispatcher *endpoint.TopologyDispatcher, endpointID uint16) {
+func assembleOne(t *testing.T, addr string, dev *device.Device) (dispatcher *endpoint.TopologyDispatcher, endpointID datatype.EndpointNumber) {
 	t.Helper()
 	a := matteradapter.New(validConfig(), nil)
 	top, err := assembleDevicesWith(context.Background(), a, newFakeStore(), testEndpointConfig(), []matteradapter.DeviceSnapshot{{
@@ -166,6 +168,10 @@ func assembleOne(t *testing.T, addr string, dev *device.Device) (dispatcher *end
 	}
 	return endpoint.NewTopologyDispatcher(top), ep.ID
 }
+
+// controllerSubject is who a command here acts for: a commissioned
+// controller on fabric 1, as a CASE request is dispatched.
+var controllerSubject = contract.Subject{AuthMode: contract.AuthModeCASE, Fabric: 1}
 
 // TestMatterCommandsReachTheWriterAtHighPriority pins the southbound
 // urgency of a Matter-driven command all the way to the CCU writer.
@@ -192,7 +198,7 @@ func TestMatterCommandsReachTheWriterAtHighPriority(t *testing.T) {
 		d, epID := assembleOne(t, addr, buildSwitchDevice(addr, w))
 
 		// OnOff On (0x01) — the plain command path.
-		if res := d.Invoke(ctx, onOffCommandPath(epID, 0x01), nil); res.Status != im.StatusSuccess {
+		if res := d.Invoke(ctx, controllerSubject, onOffCommandPath(epID, 0x01), nil); res.Status != im.StatusSuccess {
 			t.Fatalf("Invoke(OnOff.On) status = %v, want StatusSuccess", res.Status)
 		}
 		assertAllHigh(t, w.priorities(), "OnOff.On")
@@ -203,7 +209,7 @@ func TestMatterCommandsReachTheWriterAtHighPriority(t *testing.T) {
 		w := &priorityRecordingWriter{}
 		d, epID := assembleOne(t, addr, buildGenericSwitchDevice(addr, w))
 
-		if res := d.Invoke(ctx, onOffCommandPath(epID, 0x01), nil); res.Status != im.StatusSuccess {
+		if res := d.Invoke(ctx, controllerSubject, onOffCommandPath(epID, 0x01), nil); res.Status != im.StatusSuccess {
 			t.Fatalf("Invoke(OnOff.On) status = %v, want StatusSuccess", res.Status)
 		}
 		assertAllHigh(t, w.priorities(), "OnOff.On on a generic switch")
@@ -215,7 +221,7 @@ func TestMatterCommandsReachTheWriterAtHighPriority(t *testing.T) {
 		d, epID := assembleOne(t, addr, buildThermostatDevice(t, addr, w))
 
 		// 21.0 °C in the cluster's centi-degree wire scale.
-		results := d.Write(ctx, heatSetpointPath(epID), im.AttributeValue{Value: int64(2100)})
+		results := d.Write(ctx, controllerSubject, heatSetpointPath(epID), im.AttributeValue{Value: int64(2100)})
 		if len(results) != 1 {
 			t.Fatalf("Write(OccupiedHeatingSetpoint): want 1 result, got %d", len(results))
 		}

@@ -8,6 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"thingfabric.dev/go-fabric/datatype"
+
+	"thingfabric.dev/go-fabric/cluster/spec"
+
 	fabriclight "thingfabric.dev/go-fabric/cluster/light"
 	colorcontrolspec "thingfabric.dev/go-fabric/cluster/spec/colorcontrol"
 	"thingfabric.dev/go-fabric/contract"
@@ -102,9 +106,9 @@ func colorServer(t *testing.T, src interfaces.MatterDeviceSource) *fabriclight.C
 }
 
 // readU8 / readU16 read an attribute that must be served.
-func readU8(t *testing.T, srv *fabriclight.ColorControlServer, attr uint32) uint8 {
+func readU8(t *testing.T, srv *fabriclight.ColorControlServer, attr datatype.AttributeID) uint8 {
 	t.Helper()
-	v, ok := srv.MatterRead(attr)
+	v, ok := srv.MatterRead(context.Background(), attr)
 	if !ok {
 		t.Fatalf("attribute 0x%04X not served", attr)
 	}
@@ -115,9 +119,9 @@ func readU8(t *testing.T, srv *fabriclight.ColorControlServer, attr uint32) uint
 	return u
 }
 
-func readU16(t *testing.T, srv *fabriclight.ColorControlServer, attr uint32) uint16 {
+func readU16(t *testing.T, srv *fabriclight.ColorControlServer, attr datatype.AttributeID) uint16 {
 	t.Helper()
-	v, ok := srv.MatterRead(attr)
+	v, ok := srv.MatterRead(context.Background(), attr)
 	if !ok {
 		t.Fatalf("attribute 0x%04X not served", attr)
 	}
@@ -184,19 +188,19 @@ func TestColorTempLightDeviceTypeIsColorTemperatureLight(t *testing.T) {
 // server carrying the CT feature alone.
 func TestColorTempLightExposesOnOffLevelAndColorControl(t *testing.T) {
 	l := newCTLight(t, &stubWriter{})
-	got := map[uint32]bool{}
+	got := map[datatype.ClusterID]bool{}
 	for _, s := range matterServers(t, l) {
-		got[s.MatterClusterID()] = true
+		got[s.MatterDescribe().ID] = true
 	}
-	for _, want := range []uint32{0x0006, 0x0008, 0x0300} {
+	for _, want := range []datatype.ClusterID{0x0006, 0x0008, 0x0300} {
 		if !got[want] {
 			t.Errorf("ColorTempLight cluster 0x%04X missing from %v", want, got)
 		}
 	}
 	srv := colorServer(t, l)
-	fm, _ := srv.MatterRead(matterAttrFeatureMap)
-	if fm != uint32(fabriclight.ColorFeatureColorTemperature) {
-		t.Fatalf("FeatureMap = %v, want CT only (0x%X)", fm, uint32(fabriclight.ColorFeatureColorTemperature))
+	fm, _ := srv.MatterRead(context.Background(), spec.AttrFeatureMap)
+	if fm != uint32(colorcontrolspec.FeatureColorTemperature) {
+		t.Fatalf("FeatureMap = %v, want CT only (0x%X)", fm, uint32(colorcontrolspec.FeatureColorTemperature))
 	}
 	if got := readU8(t, srv, colorcontrolspec.AttrColorMode); got != uint8(fabriclight.ColorModeColorTemperature) {
 		t.Fatalf("ColorMode = %d, want 2 (ColorTemperature)", got)
@@ -276,7 +280,7 @@ func TestColorTempServerConfirmedKelvinReachesTheServer(t *testing.T) {
 	w := &colorStubWriter{}
 	l := newCTLight(t, w)
 	srv := colorServer(t, l)
-	reported := make(chan []uint32, 4)
+	reported := make(chan []datatype.AttributeID, 4)
 	unsub := srv.OnAttributeChange(func(c contract.Change) { reported <- c.Attributes })
 	defer unsub()
 
@@ -298,7 +302,7 @@ func TestColorTempServerConfirmedKelvinReachesTheServer(t *testing.T) {
 	}
 }
 
-func containsAttr(ids []uint32, want uint32) bool {
+func containsAttr(ids []datatype.AttributeID, want datatype.AttributeID) bool {
 	for _, id := range ids {
 		if id == want {
 			return true
@@ -349,11 +353,11 @@ func TestColorLightDeviceTypeIsExtendedColorLight(t *testing.T) {
 func TestColorLightColorModeIsHS(t *testing.T) {
 	l := newHSLight(t, &stubWriter{})
 	srv := colorServer(t, l)
-	fm, _ := srv.MatterRead(matterAttrFeatureMap)
-	if fm != uint32(fabriclight.ColorFeatureHueSaturation|fabriclight.ColorFeatureXY|fabriclight.ColorFeatureColorTemperature) {
+	fm, _ := srv.MatterRead(context.Background(), spec.AttrFeatureMap)
+	if fm != uint32(colorcontrolspec.FeatureHueSaturation|colorcontrolspec.FeatureXy|colorcontrolspec.FeatureColorTemperature) {
 		t.Fatalf("FeatureMap = %v, want HS | XY | CT", fm)
 	}
-	for _, attr := range []uint32{colorcontrolspec.AttrColorMode, colorcontrolspec.AttrEnhancedColorMode} {
+	for _, attr := range []datatype.AttributeID{colorcontrolspec.AttrColorMode, colorcontrolspec.AttrEnhancedColorMode} {
 		if got := readU8(t, srv, attr); got != uint8(fabriclight.ColorModeHueSaturation) {
 			t.Fatalf("attr 0x%04X = %d, want 0 (HueSaturation)", attr, got)
 		}
@@ -582,8 +586,8 @@ func TestRGBWLightDeviceTypeIsExtendedColorLight(t *testing.T) {
 func TestRGBWLightFeatureMapAdvertisesHSAndCT(t *testing.T) {
 	l := newRGBW(t, &stubWriter{})
 	srv := colorServer(t, l)
-	v, _ := srv.MatterRead(matterAttrFeatureMap)
-	want := uint32(fabriclight.ColorFeatureHueSaturation | fabriclight.ColorFeatureXY | fabriclight.ColorFeatureColorTemperature)
+	v, _ := srv.MatterRead(context.Background(), spec.AttrFeatureMap)
+	want := uint32(colorcontrolspec.FeatureHueSaturation | colorcontrolspec.FeatureXy | colorcontrolspec.FeatureColorTemperature)
 	if v != want {
 		t.Fatalf("FeatureMap = %v, want 0x%X (HS|XY|CT)", v, want)
 	}
@@ -646,7 +650,7 @@ func TestRGBWLightMoveToHueWritesTheColour(t *testing.T) {
 func TestRGBWLightColorModeFollowsDeviceOperatingMode(t *testing.T) {
 	cases := []struct {
 		modeWire string
-		want     fabriclight.ColorMode
+		want     colorcontrolspec.EnhancedColorModeEnum
 	}{
 		{"2_TUNABLE_WHITE", fabriclight.ColorModeColorTemperature},
 		{"RGB", fabriclight.ColorModeHueSaturation},
@@ -661,7 +665,7 @@ func TestRGBWLightColorModeFollowsDeviceOperatingMode(t *testing.T) {
 				l.recordMode(tc.modeWire)
 			}
 			srv := colorServer(t, l)
-			for _, attr := range []uint32{colorcontrolspec.AttrColorMode, colorcontrolspec.AttrEnhancedColorMode} {
+			for _, attr := range []datatype.AttributeID{colorcontrolspec.AttrColorMode, colorcontrolspec.AttrEnhancedColorMode} {
 				if got := readU8(t, srv, attr); got != uint8(tc.want) {
 					t.Fatalf("attr 0x%04X mode=%q: got %d, want %d", attr, tc.modeWire, got, tc.want)
 				}
@@ -681,7 +685,7 @@ func TestRGBWLightOperatingModeChangeMovesTheServer(t *testing.T) {
 	l.saturation.OnEvent(1.0)
 	l.kelvin.OnEvent(int32(4000))
 	srv := colorServer(t, l)
-	reported := make(chan []uint32, 8)
+	reported := make(chan []datatype.AttributeID, 8)
 	unsub := srv.OnAttributeChange(func(c contract.Change) { reported <- c.Attributes })
 	defer unsub()
 

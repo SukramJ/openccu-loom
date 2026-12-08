@@ -9,14 +9,16 @@ import (
 	"errors"
 	"testing"
 
-	"thingfabric.dev/go-fabric/cluster"
+	spec "thingfabric.dev/go-fabric/cluster/spec"
+	tuidef "thingfabric.dev/go-fabric/cluster/spec/thermostatuserinterfaceconfiguration"
+	"thingfabric.dev/go-fabric/datatype"
+
 	thermostatspec "thingfabric.dev/go-fabric/cluster/spec/thermostat"
 	"thingfabric.dev/go-fabric/cluster/thermo"
 	"thingfabric.dev/go-fabric/im"
 	matterparity "thingfabric.dev/go-fabric/parity"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
-	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // TestParityMatterJS_ClimateClusterRevisions pins every cluster revision
@@ -24,9 +26,9 @@ import (
 // revision does not pass review unnoticed.
 
 type matterClusterEntry struct {
-	ID       uint32 `json:"id"`
-	Name     string `json:"name"`
-	Revision uint16 `json:"revision"`
+	ID       datatype.ClusterID `json:"id"`
+	Name     string             `json:"name"`
+	Revision uint16             `json:"revision"`
 }
 
 type matterSchema struct {
@@ -44,7 +46,7 @@ func loadMatterSchemaT(t *testing.T) *matterSchema {
 	return &s
 }
 
-func clusterByID(s *matterSchema, id uint32) (matterClusterEntry, bool) {
+func clusterByID(s *matterSchema, id datatype.ClusterID) (matterClusterEntry, bool) {
 	for _, c := range s.Clusters {
 		if c.ID == id {
 			return c, true
@@ -59,12 +61,12 @@ func TestParityMatterJS_ClimateClusterRevisions(t *testing.T) {
 
 	schema := loadMatterSchemaT(t)
 	cases := []struct {
-		id           uint32
+		id           datatype.ClusterID
 		name         string
 		codeRevision uint16
 	}{
-		{thermo.ThermostatClusterID, "Thermostat", servedClusterRevision(t, thermo.ThermostatClusterID)},
-		{thermo.ClusterIDThermostatUserInterfaceConfiguration, "ThermostatUserInterfaceConfiguration", servedClusterRevision(t, thermo.ClusterIDThermostatUserInterfaceConfiguration)},
+		{thermostatspec.ClusterID, "Thermostat", servedClusterRevision(t, thermostatspec.ClusterID)},
+		{tuidef.ClusterID, "ThermostatUserInterfaceConfiguration", servedClusterRevision(t, tuidef.ClusterID)},
 	}
 
 	for _, c := range cases {
@@ -94,12 +96,12 @@ func TestParityMatterJS_ThermostatFeatureMapBits(t *testing.T) {
 
 	cases := []struct {
 		name    string
-		bit     uint32
+		bit     thermostatspec.Feature
 		wantBit int
 	}{
-		{"HEAT", thermo.ThermostatFeatureHEAT, 0},
-		{"COOL", thermo.ThermostatFeatureCOOL, 1},
-		{"AUTO", thermo.ThermostatFeatureAUTO, 5},
+		{"HEAT", thermostatspec.FeatureHeating, 0},
+		{"COOL", thermostatspec.FeatureCooling, 1},
+		{"AUTO", thermostatspec.FeatureAutoMode, 5},
 	}
 
 	for _, c := range cases {
@@ -118,7 +120,7 @@ func TestParityMatterJS_ThermostatFeatureMapBits(t *testing.T) {
 
 // TestParityMatterJS_ThermostatMandatoryAttributeIDs verifies that every
 // unconditionally-mandatory attribute (conformance "M") of Thermostat
-// (0x0201) is present in MatterAttributes() and handled in MatterRead().
+// (0x0201) is present in MatterDescribe().Attributes and handled in MatterRead().
 // The heat-only default profile advertises HEAT alone (COOL follows
 // SupportsCool; AUTO is never advertised — see featureMap), so
 // COOL/AUTO-conditional attrs are excluded; this is documented in
@@ -127,7 +129,7 @@ func TestParityMatterJS_ThermostatMandatoryAttributeIDs(t *testing.T) {
 	t.Parallel()
 
 	mandatoryAttrs := []struct {
-		id   uint32
+		id   datatype.AttributeID
 		name string
 	}{
 		{0x0000, "LocalTemperature"},
@@ -136,10 +138,10 @@ func TestParityMatterJS_ThermostatMandatoryAttributeIDs(t *testing.T) {
 	}
 
 	r := newRig(t, "HmIP-BWTH:1", KindIP, &stubWriter{}, custom.ClimateCapabilities{})
-	server := findCluster(t, r.climate, thermo.ThermostatClusterID)
+	server := findCluster(t, r.climate, thermostatspec.ClusterID)
 
-	attrList := server.(interfaces.MatterClusterAttributeLister).MatterAttributes()
-	attrSet := make(map[uint32]bool, len(attrList))
+	attrList := server.MatterDescribe().Attributes
+	attrSet := make(map[datatype.AttributeID]bool, len(attrList))
 
 	for _, id := range attrList {
 		attrSet[id] = true
@@ -150,10 +152,10 @@ func TestParityMatterJS_ThermostatMandatoryAttributeIDs(t *testing.T) {
 			t.Parallel()
 
 			if !attrSet[a.id] {
-				t.Errorf("mandatory attribute %s (0x%04X) missing from MatterAttributes()", a.name, a.id)
+				t.Errorf("mandatory attribute %s (0x%04X) missing from MatterDescribe().Attributes", a.name, a.id)
 			}
 
-			_, ok := server.MatterRead(a.id)
+			_, ok := server.MatterRead(context.Background(), a.id)
 			if !ok {
 				t.Errorf("mandatory attribute %s (0x%04X) not handled in MatterRead()", a.name, a.id)
 			}
@@ -184,17 +186,20 @@ func TestParityMatterJS_SystemModeAutoRequiresAutoFeature(t *testing.T) {
 		t.Parallel()
 
 		cfg := thermo.DefaultThermostatConfig()
-		cfg.Features = thermo.ThermostatFeatureHEAT | thermo.ThermostatFeatureAUTO
-		srv := thermo.NewThermostatServer(cfg)
+		cfg.Features = thermostatspec.FeatureHeating | thermostatspec.FeatureAutoMode
+		srv, err := thermo.NewThermostat(cfg)
+		if err != nil {
+			t.Fatalf("NewThermostat: %v", err)
+		}
 
-		fm, ok := srv.MatterRead(cluster.AttrGlobalFeatureMap)
+		fm, ok := srv.MatterRead(context.Background(), spec.AttrFeatureMap)
 		if !ok {
 			t.Fatal("FeatureMap read reports not-present")
 		}
-		if fm.(uint32)&thermo.ThermostatFeatureAUTO != 0 {
+		if fm.(uint32)&uint32(thermostatspec.FeatureAutoMode) != 0 {
 			t.Errorf("FeatureMap = 0x%08X keeps AUTO without COOL", fm)
 		}
-		v, ok := srv.MatterRead(0x001C)
+		v, ok := srv.MatterRead(context.Background(), 0x001C)
 		if !ok || v.(uint8) == 1 {
 			t.Errorf("SystemMode = (%v, %v): Auto(1) without the AUTO feature violates SystemModeEnum conformance", v, ok)
 		}
@@ -218,15 +223,15 @@ func TestParityMatterJS_SystemModeAutoRequiresAutoFeature(t *testing.T) {
 				r.climate.mu.Unlock()
 
 				r.climate.syncMatterMode()
-				srv := findCluster(t, r.climate, thermo.ThermostatClusterID)
-				if fm, _ := srv.MatterRead(cluster.AttrGlobalFeatureMap); fm.(uint32)&thermo.ThermostatFeatureAUTO != 0 {
+				srv := findCluster(t, r.climate, thermostatspec.ClusterID)
+				if fm, _ := srv.MatterRead(context.Background(), spec.AttrFeatureMap); fm.(uint32)&uint32(thermostatspec.FeatureAutoMode) != 0 {
 					t.Errorf("FeatureMap = 0x%08X advertises AUTO without dual setpoints + MinSetpointDeadBand", fm)
 				}
-				v, ok := srv.MatterRead(thermostatspec.AttrSystemMode)
+				v, ok := srv.MatterRead(context.Background(), thermostatspec.AttrSystemMode)
 				if !ok || v.(uint8) == matterSysModeAuto {
 					t.Errorf("SystemMode = (%v, %v): Auto(1) without the AUTO feature violates SystemModeEnum conformance", v, ok)
 				}
-				if _, ok := srv.MatterRead(thermostatspec.AttrThermostatRunningMode); ok {
+				if _, ok := srv.MatterRead(context.Background(), thermostatspec.AttrThermostatRunningMode); ok {
 					t.Error("ThermostatRunningMode served without the AUTO feature (conformance \"TEVT & AUTO, [AUTO]\")")
 				}
 			})
@@ -237,12 +242,12 @@ func TestParityMatterJS_SystemModeAutoRequiresAutoFeature(t *testing.T) {
 // TestParityMatterJS_ThermostatUIMandatoryAttributeIDs verifies that both
 // mandatory attributes of ThermostatUserInterfaceConfiguration (0x0204) —
 // TemperatureDisplayMode (0x0000) and KeypadLockout (0x0001) — are
-// present in MatterAttributes() and handled in MatterRead().
+// present in MatterDescribe().Attributes and handled in MatterRead().
 func TestParityMatterJS_ThermostatUIMandatoryAttributeIDs(t *testing.T) {
 	t.Parallel()
 
 	mandatoryAttrs := []struct {
-		id   uint32
+		id   datatype.AttributeID
 		name string
 	}{
 		{0x0000, "TemperatureDisplayMode"},
@@ -250,10 +255,10 @@ func TestParityMatterJS_ThermostatUIMandatoryAttributeIDs(t *testing.T) {
 	}
 
 	r := newRig(t, "HmIP-BWTH:1", KindIP, &stubWriter{}, custom.ClimateCapabilities{})
-	server := findCluster(t, r.climate, thermo.ClusterIDThermostatUserInterfaceConfiguration)
+	server := findCluster(t, r.climate, tuidef.ClusterID)
 
-	attrList := server.(interfaces.MatterClusterAttributeLister).MatterAttributes()
-	attrSet := make(map[uint32]bool, len(attrList))
+	attrList := server.MatterDescribe().Attributes
+	attrSet := make(map[datatype.AttributeID]bool, len(attrList))
 
 	for _, id := range attrList {
 		attrSet[id] = true
@@ -264,10 +269,10 @@ func TestParityMatterJS_ThermostatUIMandatoryAttributeIDs(t *testing.T) {
 			t.Parallel()
 
 			if !attrSet[a.id] {
-				t.Errorf("mandatory attribute %s (0x%04X) missing from MatterAttributes()", a.name, a.id)
+				t.Errorf("mandatory attribute %s (0x%04X) missing from MatterDescribe().Attributes", a.name, a.id)
 			}
 
-			_, ok := server.MatterRead(a.id)
+			_, ok := server.MatterRead(context.Background(), a.id)
 			if !ok {
 				t.Errorf("mandatory attribute %s (0x%04X) not handled in MatterRead()", a.name, a.id)
 			}
@@ -282,29 +287,26 @@ func TestParityMatterJS_ThermostatUIMandatoryAttributeIDs(t *testing.T) {
 // gated on MSCH / PRES / TSUGGEST, which this projection does not
 // advertise.
 //
-// The dispatcher answers AcceptedCommandList (0xFFF9) from this
-// capability and falls back to an empty list without it, so a controller
-// deriving write capability from the command lists sees a thermostat it
-// cannot command.
+// The dispatcher answers AcceptedCommandList (0xFFF9) from the server's
+// description (MatterDescribe), and a command the description leaves out
+// answers UNSUPPORTED_COMMAND, so a controller deriving write capability
+// from the command lists sees exactly the thermostat it can command.
 func TestParityMatterJS_ThermostatCommandList(t *testing.T) {
 	t.Parallel()
 
 	// From thermostat-cluster.element.ts:319.
-	const jsCmdSetpointRaiseLower uint32 = 0x0
+	const jsCmdSetpointRaiseLower datatype.CommandID = 0x0
 
 	r := newRig(t, "HmIP-BWTH:1", KindIP, &stubWriter{}, custom.ClimateCapabilities{})
-	server := findCluster(t, r.climate, thermo.ThermostatClusterID)
+	server := findCluster(t, r.climate, thermostatspec.ClusterID)
 
-	lister, ok := any(server).(interfaces.MatterClusterCommandLister)
-	if !ok {
-		t.Fatal("the Thermostat server does not implement MatterClusterCommandLister — AcceptedCommandList would be empty")
-	}
-	accepted := lister.MatterAcceptedCommands()
+	desc := server.MatterDescribe()
+	accepted := desc.AcceptedCommands
 	if len(accepted) != 1 || accepted[0] != jsCmdSetpointRaiseLower {
-		t.Errorf("MatterAcceptedCommands() = %v, want [0x%02X] (SetpointRaiseLower)", accepted, jsCmdSetpointRaiseLower)
+		t.Errorf("MatterDescribe().AcceptedCommands = %v, want [0x%02X] (SetpointRaiseLower)", accepted, jsCmdSetpointRaiseLower)
 	}
-	if got := lister.MatterGeneratedCommands(); len(got) != 0 {
-		t.Errorf("MatterGeneratedCommands() = %v, want empty", got)
+	if got := desc.GeneratedCommands; len(got) != 0 {
+		t.Errorf("MatterDescribe().GeneratedCommands = %v, want empty", got)
 	}
 	// Advertised must equal implemented: a command the server does not
 	// handle answers UNSUPPORTED_COMMAND; the advertised one, given no
@@ -318,10 +320,10 @@ func TestParityMatterJS_ThermostatCommandList(t *testing.T) {
 
 // servedClusterRevision reads ClusterRevision from the server a Climate
 // serves for id, so the revision pin covers the served value.
-func servedClusterRevision(t *testing.T, id uint32) uint16 {
+func servedClusterRevision(t *testing.T, id datatype.ClusterID) uint16 {
 	t.Helper()
 	r := newRig(t, "HmIP-BWTH:1", KindIP, &stubWriter{}, custom.ClimateCapabilities{})
-	v, ok := findCluster(t, r.climate, id).MatterRead(cluster.AttrGlobalClusterRevision)
+	v, ok := findCluster(t, r.climate, id).MatterRead(context.Background(), spec.AttrClusterRevision)
 	rev, isU16 := v.(uint16)
 	if !ok || !isU16 {
 		t.Fatalf("cluster 0x%04X ClusterRevision = (%v, %v), want a uint16", id, v, ok)

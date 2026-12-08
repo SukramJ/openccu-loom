@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	clusterwire "thingfabric.dev/go-fabric/cluster/wire"
+	closuredef "thingfabric.dev/go-fabric/cluster/spec/closurecontrol"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 )
@@ -25,16 +25,16 @@ func TestGarageMatterStopReachesTheDriveInEveryClosureState(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		setup func(g *Garage)
-		want  clusterwire.ClosureMainState
+		want  closuredef.MainStateEnum
 	}{
-		{"nothing observed (SetupRequired)", func(*Garage) {}, clusterwire.ClosureMainStateSetupRequired},
+		{"nothing observed (SetupRequired)", func(*Garage) {}, closuredef.MainStateSetupRequired},
 		{"resting (Stopped)", func(g *Garage) {
 			g.OnState(DoorStateClosed)
-		}, clusterwire.ClosureMainStateStopped},
+		}, closuredef.MainStateStopped},
 		{"travelling (Moving)", func(g *Garage) {
 			g.OnState(DoorStateVentilation)
 			g.OnSection(sectionOpening)
-		}, clusterwire.ClosureMainStateMoving},
+		}, closuredef.MainStateMoving},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -49,10 +49,10 @@ func TestGarageMatterStopReachesTheDriveInEveryClosureState(t *testing.T) {
 				t.Fatal("no closure projection was built")
 			}
 			c.setup(g)
-			if v, _ := srv.MatterRead(clusterwire.ClosureControlAttrMainState); v != uint8(c.want) {
+			if v, _ := srv.MatterRead(context.Background(), closuredef.AttrMainState); v != uint8(c.want) {
 				t.Fatalf("MainState before Stop = %v, want %d — the case no longer tests its state", v, c.want)
 			}
-			if _, err := srv.MatterInvoke(context.Background(), clusterwire.ClosureControlCmdStop, nil); err != nil {
+			if _, err := srv.MatterInvoke(context.Background(), closuredef.CmdStop, nil); err != nil {
 				t.Fatalf("Stop: %v", err)
 			}
 			if got := len(w.priorities()); got != 1 {

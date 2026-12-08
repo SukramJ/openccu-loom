@@ -8,6 +8,8 @@ import (
 	"errors"
 	"testing"
 
+	"thingfabric.dev/go-fabric/contract"
+
 	"thingfabric.dev/go-fabric/cluster/spec"
 	onoffspec "thingfabric.dev/go-fabric/cluster/spec/onoff"
 	"thingfabric.dev/go-fabric/endpoint"
@@ -98,7 +100,8 @@ func TestOnWithTimedOffFromWireReachesTheCCU(t *testing.T) {
 		t.Fatalf("decoded fields are %T, want onoff.OnWithTimedOffRequest — the generated definition is not the decode path", inv.Fields)
 	}
 
-	res := dispatcher.Invoke(context.Background(), inv.Path, inv.Fields)
+	peer := contract.Subject{AuthMode: contract.AuthModeCASE, Fabric: 1, NodeID: 0x1122}
+	res := dispatcher.Invoke(context.Background(), peer, inv.Path, inv.Fields)
 	if res.Status != im.StatusSuccess {
 		t.Fatalf("OnWithTimedOff status = %v, want Success", res.Status)
 	}
@@ -106,10 +109,10 @@ func TestOnWithTimedOffFromWireReachesTheCCU(t *testing.T) {
 		t.Fatalf("CCU write after OnWithTimedOff = %v, want a turn-on level", w.last)
 	}
 	srv := onOffServer(t, l)
-	if v, ok := srv.MatterRead(0x4001); !ok || v.(uint16) != 30 {
+	if v, ok := srv.MatterRead(context.Background(), 0x4001); !ok || v.(uint16) != 30 {
 		t.Fatalf("OnTime after wire invoke = (%v, %v), want (30, true)", v, ok)
 	}
-	if v, ok := srv.MatterRead(0x4002); !ok || v.(uint16) != 7 {
+	if v, ok := srv.MatterRead(context.Background(), 0x4002); !ok || v.(uint16) != 7 {
 		t.Fatalf("OffWaitTime after wire invoke = (%v, %v), want (7, true)", v, ok)
 	}
 }

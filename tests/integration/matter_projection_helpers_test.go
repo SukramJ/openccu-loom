@@ -6,9 +6,11 @@
 package integration
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
@@ -19,11 +21,11 @@ import (
 // the device a declaring source builds (interfaces.MatterDeviceSource),
 // or the ones a serving source returns itself. ok is false for a data
 // point that projects nothing.
-func matterProjectionOf(t *testing.T, cdp any, witness string) (deviceType uint16, servers []interfaces.MatterClusterServer, ok bool) {
+func matterProjectionOf(t *testing.T, cdp any, witness string) (deviceType datatype.DeviceTypeID, servers []interfaces.MatterClusterServer, ok bool) {
 	t.Helper()
 	switch src := cdp.(type) {
 	case interfaces.MatterDeviceSource:
-		d, err := src.MatterDevice(interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey(witness), Name: witness}})
+		d, err := src.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey(witness), Name: witness}})
 		if err != nil {
 			t.Errorf("%s (%T): the device kit refused the source's device: %v", witness, cdp, err)
 			return src.MatterDeviceType(), nil, true

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	bdbidef "thingfabric.dev/go-fabric/cluster/spec/bridgeddevicebasicinformation"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"github.com/SukramJ/openccu-loom/tests/e2e/harness"
 )
@@ -48,7 +49,7 @@ func TestE2EMatterReachableFollowsTheCCU(t *testing.T) {
 
 	var (
 		addr string
-		eps  []uint16
+		eps  []datatype.EndpointNumber
 	)
 	for _, raw := range getJSONArray(t, h, "/api/v1/devices", "items") {
 		dev, _ := raw.(map[string]any)
@@ -129,13 +130,13 @@ func TestE2EMatterReachableFollowsTheCCU(t *testing.T) {
 
 // publishedMatterEndpoints are the endpoint numbers the Matter projection of
 // the device at addr names as published.
-func publishedMatterEndpoints(t *testing.T, h *harness.Harness, addr string) []uint16 {
+func publishedMatterEndpoints(t *testing.T, h *harness.Harness, addr string) []datatype.EndpointNumber {
 	t.Helper()
 	status, out := getProjection(t, h, "/api/v1/devices/"+addr+"/projection?plane=matter")
 	if status != http.StatusOK || len(out.Planes) != 1 {
 		t.Fatalf("%s: projection status %d, planes %+v", addr, status, out.Planes)
 	}
-	var eps []uint16
+	var eps []datatype.EndpointNumber
 	for _, raw := range out.Planes[0].Entries {
 		var e measurementEntry
 		if err := json.Unmarshal(raw, &e); err != nil {
@@ -148,14 +149,14 @@ func publishedMatterEndpoints(t *testing.T, h *harness.Harness, addr string) []u
 		if err != nil {
 			t.Fatalf("%s: published entry %d/%s names endpoint %q: %v", addr, e.Channel, e.Key, e.Identity["endpoint_id"], err)
 		}
-		eps = append(eps, uint16(id))
+		eps = append(eps, datatype.EndpointNumber(id))
 	}
 	return eps
 }
 
 // servedReachable is the BridgedDeviceBasicInformation Reachable value
 // endpoint ep serves; ok is false when it serves none.
-func servedReachable(t *testing.T, h *harness.Harness, ep uint16) (reachable, ok bool) {
+func servedReachable(t *testing.T, h *harness.Harness, ep datatype.EndpointNumber) (reachable, ok bool) {
 	t.Helper()
 	raw, ok := h.EndpointAttribute(t, ep, bdbidef.ClusterID, bdbidef.AttrReachable)
 	if !ok {

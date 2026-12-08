@@ -10,6 +10,7 @@ import (
 
 	thermostatspec "thingfabric.dev/go-fabric/cluster/spec/thermostat"
 	tuidef "thingfabric.dev/go-fabric/cluster/spec/thermostatuserinterfaceconfiguration"
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
@@ -70,7 +71,7 @@ func (c *Climate) OnMatterValueChanged(cb func()) func() {
 // packages/node/src/devices/thermostat.ts). The two clusters' ids,
 // revisions, attribute and command lists come from go-fabric's generated
 // definitions behind the kit's servers.
-const matterDeviceTypeThermostat = uint16(fabricdevice.ThermostatID)
+const matterDeviceTypeThermostat = fabricdevice.ThermostatID
 
 // Matter Thermostat SystemModeEnum values (thermostat-cluster.element.ts
 // SystemModeEnum), as the generated definition spells them.
@@ -118,7 +119,7 @@ func matterToHmMode(m uint8) (Mode, error) {
 // MatterDeviceType implements [interfaces.MatterDeviceSource]. All
 // climate variants — IP, RF, SimpleRF — surface as Matter Thermostat
 // (0x0301); the cluster surface inside captures the differences.
-func (c *Climate) MatterDeviceType() uint16 { return matterDeviceTypeThermostat }
+func (c *Climate) MatterDeviceType() datatype.DeviceTypeID { return matterDeviceTypeThermostat }
 
 // matterThermoFeatures is the Thermostat FeatureMap this Climate
 // advertises. HEAT is always set; COOL follows the profile's
@@ -197,12 +198,12 @@ func (c *Climate) matterThermoFeatures() thermostatspec.Feature {
 // after reading those reports. The Schedules infrastructure stays in
 // the wire package for revival once a canonical Matter Schedules cluster
 // ships in matter.js or the spec.
-func (c *Climate) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+func (c *Climate) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
 	// extras is what the device this call builds serves; Bind and Settle
 	// run within the same call, after New.
 	var extras *matterExtras
-	return c.matterDevice.Device(req, generic.MatterDeviceBuild{
-		New: func(host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
+	return c.matterDevice.Device(ctx, req, generic.MatterDeviceBuild{
+		New: func(ctx context.Context, host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
 			var initial thermostatspec.Patch
 			features := c.matterThermoFeatures()
 			cool := features&thermostatspec.FeatureCooling != 0
@@ -227,7 +228,7 @@ func (c *Climate) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevic
 			}
 			x := c.matterExtrasFor(req.Build)
 			c.applyMatterExtras(x, &decl)
-			d, err := generic.NewMatterDevice(c, matterDeviceTypeThermostat, req.Options, append(host, decl, tuidef.Declare{})...)
+			d, err := generic.NewMatterDevice(ctx, c, matterDeviceTypeThermostat, req.Options, append(host, decl, tuidef.Declare{})...)
 			if err != nil {
 				return nil, err
 			}
@@ -235,7 +236,7 @@ func (c *Climate) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevic
 			c.matterServes.Store(x)
 			return d, nil
 		},
-		Bind: func() {
+		Bind: func() { //nolint:contextcheck // the hooks run on CCU confirmations after the build, not under its ctx
 			// The hooks resolve the Thermostat server when they fire, so
 			// they feed the device the holder holds after a rebuild.
 			if c.setpoint != nil {
@@ -407,7 +408,7 @@ func (s climateThermoSink) SetSystemMode(ctx context.Context, mode uint8) error 
 // Climate, so OccupiedHeatingSetpoint and OccupiedCoolingSetpoint both
 // become [Climate.SetTemperature] and the companions the server's
 // reconcile would move alongside carry nothing the device could take.
-func (s climateThermoSink) SetSetpoint(ctx context.Context, _ uint32, value int16, _ []thermostatspec.SetpointChange) error {
+func (s climateThermoSink) SetSetpoint(ctx context.Context, _ datatype.AttributeID, value int16, _ []thermostatspec.SetpointChange) error {
 	return s.c.SetTemperature(ctx, matterToCelsius(value), matterDispatchPriority)
 }
 

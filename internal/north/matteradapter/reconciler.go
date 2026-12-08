@@ -12,6 +12,7 @@ import (
 	"slices"
 	"sync"
 
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/node"
@@ -114,7 +115,7 @@ type heldEndpoint struct {
 // the identity. A model source's device is: the source builds a new one
 // only when a fact the device is built with changed.
 type endpointIdentity struct {
-	deviceType     uint16
+	deviceType     datatype.DeviceTypeID
 	deviceAddress  string
 	channelAddress string
 	source         any

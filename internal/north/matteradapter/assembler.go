@@ -15,6 +15,7 @@ import (
 	bdbidef "thingfabric.dev/go-fabric/cluster/spec/bridgeddevicebasicinformation"
 	"thingfabric.dev/go-fabric/cluster/specserver"
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/surface"
@@ -511,7 +512,7 @@ func deviceIdentity(dev *device.Device) interfaces.MatterStatedIdentity {
 
 // stateString is value when it meets attribute attr's constraint, "" (not
 // stated) otherwise.
-func stateString(attr uint32, value string) string {
+func stateString(attr datatype.AttributeID, value string) string {
 	if value == "" {
 		return ""
 	}
@@ -666,7 +667,7 @@ func (a *Assembler) channelSpecs(ctx context.Context, centralName string, names 
 			withheld(matterendpoint.DPKindCalculated, key, WithheldNoMapping)
 			continue
 		}
-		if spec, ok := a.makeMeasurementSpec(centralName, names, dev, ch, matterendpoint.DPKindCalculated, key, meas); ok {
+		if spec, ok := a.makeMeasurementSpec(ctx, centralName, names, dev, ch, matterendpoint.DPKindCalculated, key, meas); ok {
 			out = append(out, spec)
 			published(matterendpoint.DPKindCalculated, key)
 		} else {
@@ -745,7 +746,7 @@ func (a *Assembler) channelSpecs(ctx context.Context, centralName string, names 
 				// parameters (a generic Switch serves STATE alone), so the
 				// projection is probed before the allowlist and the spec —
 				// with its persisted-label read — is described after it.
-				if src.projects(a.deviceRequest(genericKey(centralName, dev, ch, key), endpoint.ComposeNodeLabel(names.EndpointLabel(genericKey(centralName, dev, ch, key)), ""), dev, ch)) {
+				if src.projects(ctx, a.deviceRequest(genericKey(centralName, dev, ch, key), endpoint.ComposeNodeLabel(names.EndpointLabel(genericKey(centralName, dev, ch, key)), ""), dev, ch)) {
 					allowed, err := allow(matterendpoint.DPKindGeneric, key)
 					if err != nil {
 						return nil, err
@@ -803,7 +804,7 @@ func (a *Assembler) channelSpecs(ctx context.Context, centralName string, names 
 			continue
 		default:
 		}
-		if spec, ok := a.makeMeasurementSpec(centralName, names, dev, ch, matterendpoint.DPKindGeneric, key, meas); ok {
+		if spec, ok := a.makeMeasurementSpec(ctx, centralName, names, dev, ch, matterendpoint.DPKindGeneric, key, meas); ok {
 			out = append(out, spec)
 			published(matterendpoint.DPKindGeneric, key)
 		} else {
@@ -812,7 +813,7 @@ func (a *Assembler) channelSpecs(ctx context.Context, centralName string, names 
 	}
 
 	if len(pressMembers) > 0 {
-		spec, ok := a.makeButtonGroupSpec(centralName, names, dev, ch, pressMembers)
+		spec, ok := a.makeButtonGroupSpec(ctx, centralName, names, dev, ch, pressMembers)
 		if ok {
 			out = append(out, spec)
 			published(matterendpoint.DPKindGeneric, ButtonGroupDPKey)
@@ -821,7 +822,7 @@ func (a *Assembler) channelSpecs(ctx context.Context, centralName string, names 
 	}
 
 	if len(electricalMembers) > 0 {
-		spec, ok := a.makeElectricalGroupSpec(centralName, names, dev, ch, electricalMembers)
+		spec, ok := a.makeElectricalGroupSpec(ctx, centralName, names, dev, ch, electricalMembers)
 		if ok {
 			out = append(out, spec)
 			published(matterendpoint.DPKindGeneric, ElectricalGroupDPKey)
@@ -854,6 +855,7 @@ const ElectricalGroupDPKey = "ELECTRICAL"
 // one channel from its allowed electrical DPs. The second result is false
 // when no member survives the group's parameter filter.
 func (a *Assembler) makeElectricalGroupSpec(
+	ctx context.Context,
 	centralName string,
 	names NameResolver,
 	dev *device.Device,
@@ -879,7 +881,7 @@ func (a *Assembler) makeElectricalGroupSpec(
 		DPKind:        matterendpoint.DPKindGeneric,
 		DPKey:         ElectricalGroupDPKey,
 	}
-	return a.deviceSpec(specInput{
+	return a.deviceSpec(ctx, specInput{
 		key:          sourceKey,
 		dev:          dev,
 		ch:           ch,
@@ -914,6 +916,7 @@ const ButtonGroupDPKey = "BUTTON"
 // filter — defensive only, since the MomentarySwitch classification and
 // the group's press family enumerate the same parameters.
 func (a *Assembler) makeButtonGroupSpec(
+	ctx context.Context,
 	centralName string,
 	names NameResolver,
 	dev *device.Device,
@@ -935,7 +938,7 @@ func (a *Assembler) makeButtonGroupSpec(
 		DPKind:        matterendpoint.DPKindGeneric,
 		DPKey:         ButtonGroupDPKey,
 	}
-	return a.deviceSpec(specInput{
+	return a.deviceSpec(ctx, specInput{
 		key:        sourceKey,
 		dev:        dev,
 		ch:         ch,
@@ -1066,16 +1069,16 @@ func projectionOf(dp any) (projection, bool) {
 // projects reports whether the source projects an endpoint at all: a
 // device source once it built its device for req (the source keeps it, so
 // the later spec reuses it), a server source when it serves a cluster.
-func (p projection) projects(req interfaces.MatterDeviceRequest) bool {
+func (p projection) projects(ctx context.Context, req interfaces.MatterDeviceRequest) bool {
 	if p.device != nil {
-		d, err := p.device.MatterDevice(req)
+		d, err := p.device.MatterDevice(ctx, req)
 		return err == nil && d != nil
 	}
 	return len(p.source.MatterClusterServers()) > 0
 }
 
 // deviceType is the projection's advertised Device Library type.
-func (p projection) deviceType() uint16 {
+func (p projection) deviceType() datatype.DeviceTypeID {
 	if p.device != nil {
 		return p.device.MatterDeviceType()
 	}
@@ -1136,7 +1139,7 @@ func (a *Assembler) makeSpec(
 		return Endpoint{}, false
 	}
 	in.source = src.source
-	return a.deviceSpec(in)
+	return a.deviceSpec(ctx, in)
 }
 
 // genericKey is the key of the generic data point key on channel ch.
@@ -1161,7 +1164,7 @@ func genericKey(centralName string, dev *device.Device, ch *device.Channel, key 
 // there is no hand-built fallback, because the servers exist only inside
 // the device.
 func (a *Assembler) declaredDeviceSpec(ctx context.Context, in specInput, src interfaces.MatterDeviceSource) (Endpoint, bool) {
-	d, err := src.MatterDevice(a.deviceRequest(in.key, in.friendlyName, in.dev, in.ch))
+	d, err := src.MatterDevice(ctx, a.deviceRequest(in.key, in.friendlyName, in.dev, in.ch))
 	if err != nil {
 		code := FindingDeviceRefused
 		if errors.Is(err, surface.ErrWithheld) {
@@ -1185,6 +1188,7 @@ func (a *Assembler) declaredDeviceSpec(ctx context.Context, in specInput, src in
 // label carries the parameter suffix, because several measurements of
 // one channel are otherwise indistinguishable in a controller's UI.
 func (a *Assembler) makeMeasurementSpec(
+	ctx context.Context,
 	centralName string,
 	names NameResolver,
 	dev *device.Device,
@@ -1200,7 +1204,7 @@ func (a *Assembler) makeMeasurementSpec(
 		DPKind:        kind,
 		DPKey:         key,
 	}
-	return a.deviceSpec(specInput{
+	return a.deviceSpec(ctx, specInput{
 		key:          sourceKey,
 		dev:          dev,
 		ch:           ch,
@@ -1217,7 +1221,7 @@ type specInput struct {
 	key          matterendpoint.SourceKey
 	dev          *device.Device
 	ch           *device.Channel
-	deviceType   uint16
+	deviceType   datatype.DeviceTypeID
 	friendlyName string
 	source       contract.EndpointSource
 	measurement  contract.MeasurementSource
@@ -1243,8 +1247,8 @@ type specInput struct {
 // be the one endpoint no go-fabric device stands behind: no validation by
 // [fabricdevice.New], no surface report and no
 // [fabricdevice.Device.SetReachable].
-func (a *Assembler) deviceSpec(in specInput) (Endpoint, bool) {
-	t, ok := fabricdevice.Lookup(uint32(in.deviceType))
+func (a *Assembler) deviceSpec(ctx context.Context, in specInput) (Endpoint, bool) {
+	t, ok := fabricdevice.Lookup(in.deviceType)
 	if !ok {
 		a.recordFinding(in, FindingDeviceRefused, fmt.Errorf("%w: 0x%04X", errDeviceTypeNotInLayer, in.deviceType))
 		return Endpoint{}, false
@@ -1265,7 +1269,7 @@ func (a *Assembler) deviceSpec(in specInput) (Endpoint, bool) {
 	if in.measurement != nil {
 		decls = append(decls, fabricdevice.Measurement(in.measurement))
 	}
-	d, err := fabricdevice.New(t, req.Options, decls...)
+	d, err := fabricdevice.New(ctx, t, req.Options, decls...)
 	if err != nil {
 		code := FindingDeviceRefused
 		if errors.Is(err, surface.ErrWithheld) {
@@ -1281,7 +1285,7 @@ func (a *Assembler) deviceSpec(in specInput) (Endpoint, bool) {
 // logWithheld reports a device the configured specification level
 // withholds (north.matter.spec_level). It is the operator's choice, not a
 // defect, so it is logged at info.
-func (a *Assembler) logWithheld(deviceType uint16, key string, err error) {
+func (a *Assembler) logWithheld(deviceType datatype.DeviceTypeID, key string, err error) {
 	a.logger.Info("matter.assembler.device_withheld",
 		slog.String("device_type", fmt.Sprintf("0x%04X", deviceType)),
 		slog.String("key", key),
@@ -1290,7 +1294,7 @@ func (a *Assembler) logWithheld(deviceType uint16, key string, err error) {
 
 // logRefused reports a source whose own device the kit refused. The source
 // yields no endpoint, so it is logged as a warning.
-func (a *Assembler) logRefused(deviceType uint16, key string, err error) {
+func (a *Assembler) logRefused(deviceType datatype.DeviceTypeID, key string, err error) {
 	a.logger.Warn("matter.assembler.device_refused",
 		slog.String("device_type", fmt.Sprintf("0x%04X", deviceType)),
 		slog.String("key", key),
@@ -1306,7 +1310,7 @@ var errDeviceTypeNotInLayer = errors.New("device type not in the generated devic
 // MeasurementClass → DeviceType mapping. Kept so the walk reads in one
 // vocabulary; the contract package remains the single source of truth
 // (ADR 0012 "rich model, dumb bridge").
-func measurementDeviceType(class contract.MeasurementClass) uint16 {
+func measurementDeviceType(class contract.MeasurementClass) datatype.DeviceTypeID {
 	return contract.MeasurementClassDeviceType(class)
 }
 

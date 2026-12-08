@@ -13,6 +13,8 @@ import (
 	"slices"
 	"testing"
 
+	"thingfabric.dev/go-fabric/node"
+
 	"github.com/SukramJ/openccu-loom/internal/config"
 )
 
@@ -130,7 +132,10 @@ func TestMatterMDNSCarriesTheInterfaceAllowList(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	names := []string{"eth0", "wlan0"}
 	for _, adv := range []string{"", "zeroconf"} {
-		got := matterMDNS(config.NorthMatter{MDNSAdvertise: adv, MDNSInterfaces: names}, logger)
+		got, ok := matterMDNS(config.NorthMatter{MDNSAdvertise: adv, MDNSInterfaces: names}, logger).(node.MDNSResponder)
+		if !ok {
+			t.Fatalf("matterMDNS(%q) is not the node's responder", adv)
+		}
 		if !slices.Equal(got.Interfaces, names) {
 			t.Errorf("matterMDNS(%q).Interfaces = %v, want %v", adv, got.Interfaces, names)
 		}
@@ -138,11 +143,11 @@ func TestMatterMDNSCarriesTheInterfaceAllowList(t *testing.T) {
 			t.Errorf("matterMDNS(%q).Interfaces aliases the config's slice", adv)
 		}
 	}
-	if got := matterMDNS(config.NorthMatter{MDNSAdvertise: "zeroconf"}, logger); got.Interfaces != nil {
+	if got, _ := matterMDNS(config.NorthMatter{MDNSAdvertise: "zeroconf"}, logger).(node.MDNSResponder); got.Interfaces != nil {
 		t.Errorf("unset mdns_interfaces gave %v, want nil (every interface)", got.Interfaces)
 	}
-	if got := matterMDNS(config.NorthMatter{MDNSAdvertise: "noop", MDNSInterfaces: names}, logger); !got.Off || got.Interfaces != nil {
-		t.Errorf("noop gave %+v, want Off without interfaces", got)
+	if got := matterMDNS(config.NorthMatter{MDNSAdvertise: "noop", MDNSInterfaces: names}, logger); got != (node.MDNSOff{}) {
+		t.Errorf("noop gave %+v, want node.MDNSOff", got)
 	}
 }
 
@@ -165,8 +170,8 @@ func TestMatterMDNSSelectsTheNodesDNSSD(t *testing.T) {
 		var buf bytes.Buffer
 		logger := slog.New(slog.NewTextHandler(&buf, nil))
 		got := matterMDNS(config.NorthMatter{MDNSAdvertise: tc.value}, logger)
-		if got.Off != tc.wantDisabled {
-			t.Errorf("matterMDNS(%q).Off = %v, want %v", tc.value, got.Off, tc.wantDisabled)
+		if _, off := got.(node.MDNSOff); off != tc.wantDisabled {
+			t.Errorf("matterMDNS(%q) off = %v, want %v", tc.value, off, tc.wantDisabled)
 		}
 		if warned := bytes.Contains(buf.Bytes(), []byte("matter.bridge.mdns.unknown")); warned != tc.wantWarning {
 			t.Errorf("matterMDNS(%q) warned = %v, want %v; log:\n%s", tc.value, warned, tc.wantWarning, buf.String())

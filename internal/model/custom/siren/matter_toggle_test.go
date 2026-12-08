@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	"thingfabric.dev/go-fabric/cluster/onoff"
+	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
 )
 
 // TestSirenOnOffToggleIsAdvertised pins Toggle onto the siren's OnOff
@@ -20,12 +20,12 @@ import (
 func TestSirenOnOffToggleIsAdvertised(t *testing.T) {
 	t.Parallel()
 	_, srv, _ := matterSiren(t)
-	if !slices.Contains(srv.MatterAcceptedCommands(), onoff.CmdToggle) {
+	if !slices.Contains(srv.MatterDescribe().AcceptedCommands, onoffdef.CmdToggle) {
 		t.Errorf("AcceptedCommandList = %#x, want Toggle (0x02): mandatory while OffOnly is unset",
-			srv.MatterAcceptedCommands())
+			srv.MatterDescribe().AcceptedCommands)
 	}
-	if fm, _ := srv.MatterRead(0xFFFC); fm != onoff.FeatureLighting {
-		t.Errorf("FeatureMap = %v, want LT alone (0x%02X) — the premise that OffOnly is unset", fm, onoff.FeatureLighting)
+	if fm, _ := srv.MatterRead(context.Background(), 0xFFFC); fm != uint32(onoffdef.FeatureLighting) {
+		t.Errorf("FeatureMap = %v, want LT alone (0x%02X) — the premise that OffOnly is unset", fm, onoffdef.FeatureLighting)
 	}
 }
 
@@ -35,7 +35,7 @@ func TestSirenOnOffToggleIsAdvertised(t *testing.T) {
 func TestSirenOnOffToggleFromUnobservedRaisesTheAlarm(t *testing.T) {
 	t.Parallel()
 	_, srv, w := matterSiren(t)
-	if _, err := srv.MatterInvoke(context.Background(), onoff.CmdToggle, nil); err != nil {
+	if _, err := srv.MatterInvoke(context.Background(), onoffdef.CmdToggle, nil); err != nil {
 		t.Fatalf("Toggle: %v", err)
 	}
 	calls := w.snapshot()
@@ -51,7 +51,7 @@ func TestSirenOnOffToggleFromActiveEndsTheAlarm(t *testing.T) {
 	t.Parallel()
 	r, srv, w := matterSiren(t)
 	r.acousticActiveDP.OnEvent(true)
-	if _, err := srv.MatterInvoke(context.Background(), onoff.CmdToggle, nil); err != nil {
+	if _, err := srv.MatterInvoke(context.Background(), onoffdef.CmdToggle, nil); err != nil {
 		t.Fatalf("Toggle: %v", err)
 	}
 	calls := w.snapshot()

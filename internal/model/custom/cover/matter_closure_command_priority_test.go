@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	closuredef "thingfabric.dev/go-fabric/cluster/spec/closurecontrol"
-	clusterwire "thingfabric.dev/go-fabric/cluster/wire"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -60,13 +60,13 @@ func TestClosureCommandsReachTheWriterAtHighPriority(t *testing.T) {
 
 	for _, c := range []struct {
 		what   string
-		cmdID  uint32
+		cmdID  datatype.CommandID
 		fields any
 	}{
-		{"MoveTo fully open", clusterwire.ClosureControlCmdMoveTo, closuredef.MoveToRequest{Position: &open}},
-		{"MoveTo fully closed", clusterwire.ClosureControlCmdMoveTo, closuredef.MoveToRequest{Position: &closed}},
-		{"MoveTo ventilation", clusterwire.ClosureControlCmdMoveTo, closuredef.MoveToRequest{Position: &vent}},
-		{"Stop", clusterwire.ClosureControlCmdStop, nil},
+		{"MoveTo fully open", closuredef.CmdMoveTo, closuredef.MoveToRequest{Position: &open}},
+		{"MoveTo fully closed", closuredef.CmdMoveTo, closuredef.MoveToRequest{Position: &closed}},
+		{"MoveTo ventilation", closuredef.CmdMoveTo, closuredef.MoveToRequest{Position: &vent}},
+		{"Stop", closuredef.CmdStop, nil},
 	} {
 		w := &closurePriorityWriter{}
 		ch := newGarageChannel(t, "MOD0001:1", w)
@@ -81,7 +81,7 @@ func TestClosureCommandsReachTheWriterAtHighPriority(t *testing.T) {
 		}
 		// ClosureControl refuses a MoveTo until the drive reported a state.
 		g.OnState(DoorStateVentilation)
-		if c.cmdID == clusterwire.ClosureControlCmdStop {
+		if c.cmdID == closuredef.CmdStop {
 			// Since go-fabric v0.2.0 a Stop acts only on a closure that is
 			// moving (matter.js parity) and answers SUCCESS without reaching
 			// the handler otherwise, so put the drive in motion first.

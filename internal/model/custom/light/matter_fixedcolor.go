@@ -7,6 +7,7 @@ import (
 	"context"
 
 	ccdef "thingfabric.dev/go-fabric/cluster/spec/colorcontrol"
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
@@ -123,7 +124,7 @@ func (l *FixedColorLight) colorPlan() *colorPlan {
 
 // MatterDeviceType for FixedColorLight overrides Light's projection with
 // ExtendedColorLight (0x010D), as ADR 0012's mapping table states.
-func (l *FixedColorLight) MatterDeviceType() uint16 {
+func (l *FixedColorLight) MatterDeviceType() datatype.DeviceTypeID {
 	return matterDeviceTypeExtendedColorLight
 }
 
@@ -131,8 +132,8 @@ func (l *FixedColorLight) MatterDeviceType() uint16 {
 // LevelControl from the embedded Light's declarations plus the
 // palette-quantised ColorControl with the HS and XY features, and the CT
 // feature the device type mandates mapped onto the palette ([ctViaHS]).
-func (l *FixedColorLight) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return l.matterLightDevice(l, matterDeviceTypeExtendedColorLight, req, l.colorPlan())
+func (l *FixedColorLight) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+	return l.matterLightDevice(ctx, l, matterDeviceTypeExtendedColorLight, req, l.colorPlan())
 }
 
 // OnMatterValueChanged implements [interfaces.MatterChangeNotifier],
@@ -154,14 +155,14 @@ func (l *FixedColorLight) OnMatterValueChanged(cb func()) func() {
 // colour to MQTT and REST, so the FixedColorLight it embeds does not pull
 // the ColorControl in. The LED channel always carries LEVEL, so the
 // constant is what the embedded Light would advertise.
-func (l *SoundPlayerLED) MatterDeviceType() uint16 {
+func (l *SoundPlayerLED) MatterDeviceType() datatype.DeviceTypeID {
 	return matterDeviceTypeDimmableLight
 }
 
 // MatterDevice for SoundPlayerLED is a DimmableLight: OnOff and
 // LevelControl, no colour (see [SoundPlayerLED.MatterDeviceType]).
-func (l *SoundPlayerLED) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return l.matterLightDevice(l, matterDeviceTypeDimmableLight, req, nil)
+func (l *SoundPlayerLED) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+	return l.matterLightDevice(ctx, l, matterDeviceTypeDimmableLight, req, nil)
 }
 
 // OnMatterValueChanged for SoundPlayerLED notifies on the on/off and

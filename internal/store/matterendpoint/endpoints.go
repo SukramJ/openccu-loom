@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 
+	"thingfabric.dev/go-fabric/datatype"
 	fabricendpoint "thingfabric.dev/go-fabric/endpoint"
 )
 
@@ -62,7 +63,7 @@ func (s *Store) DeviceKeys(ctx context.Context, centralName, deviceAddress strin
 // effective id. Allocation and its write-lock discipline are go-fabric's
 // (sqlitestore opens the transaction with BEGIN IMMEDIATE, so the
 // connection's busy_timeout covers a concurrent writer).
-func (s *Store) UpsertEndpointAssigning(ctx context.Context, rec fabricendpoint.Record) (uint16, error) {
+func (s *Store) UpsertEndpointAssigning(ctx context.Context, rec fabricendpoint.Record) (datatype.EndpointNumber, error) {
 	k, err := recordKey(rec)
 	if err != nil {
 		return 0, err

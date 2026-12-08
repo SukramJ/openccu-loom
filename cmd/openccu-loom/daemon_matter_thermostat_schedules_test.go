@@ -13,6 +13,8 @@ import (
 	"thingfabric.dev/go-fabric/bridge/bridgetest"
 	"thingfabric.dev/go-fabric/cluster/spec"
 	thermostatspec "thingfabric.dev/go-fabric/cluster/spec/thermostat"
+	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/tlv"
 
@@ -32,10 +34,10 @@ import (
 )
 
 const (
-	thermoSchedPasscode   uint32 = 20202021
-	thermoSchedDiscrim    uint16 = 3840
-	thermoSchedFabricID   uint64 = 0x0FAC
-	thermoSchedDeviceNode uint64 = 0x0D0E
+	thermoSchedPasscode   uint32            = 20202021
+	thermoSchedDiscrim    uint16            = 3840
+	thermoSchedFabricID   datatype.FabricID = 0x0FAC
+	thermoSchedDeviceNode datatype.NodeID   = 0x0D0E
 	// atomicBeginWrite / atomicCommitWrite are the AtomicRequest types
 	// go-fabric's Thermostat server takes (cluster/thermo/atomic.go:29-30).
 	atomicBeginWrite  uint8 = 0
@@ -84,7 +86,7 @@ func flatClimateSchedule() *schedule.Climate {
 // with north.matter.thermostat_hold_and_running_state set to hold and
 // north.matter.thermostat_schedules to schedules, and exposes it. It
 // returns the bundle and the thermostat's endpoint.
-func bootThermostatBridge(t *testing.T, hold, schedules bool, writer *recordingScheduleWriter) (context.Context, *matterBridgeBundle, uint16) {
+func bootThermostatBridge(t *testing.T, hold, schedules bool, writer *recordingScheduleWriter) (context.Context, *matterBridgeBundle, datatype.EndpointNumber) {
 	t.Helper()
 	return bootThermostatBridgeWith(t, hold, schedules, writer, thermostatBridgeExtras{})
 }
@@ -99,7 +101,7 @@ type thermostatBridgeExtras struct {
 
 // bootThermostatBridgeWith is [bootThermostatBridge] with extras. It fails
 // the test when the thermostat is not bridged.
-func bootThermostatBridgeWith(t *testing.T, hold, schedules bool, writer *recordingScheduleWriter, extras thermostatBridgeExtras) (context.Context, *matterBridgeBundle, uint16) {
+func bootThermostatBridgeWith(t *testing.T, hold, schedules bool, writer *recordingScheduleWriter, extras thermostatBridgeExtras) (context.Context, *matterBridgeBundle, datatype.EndpointNumber) {
 	t.Helper()
 	cfg := config.Default()
 	cfg.North.Matter.Enabled = true
@@ -107,8 +109,8 @@ func bootThermostatBridgeWith(t *testing.T, hold, schedules bool, writer *record
 	cfg.North.Matter.Listen = "127.0.0.1:0"
 	cfg.North.Matter.Commissioning.Passcode = thermoSchedPasscode
 	cfg.North.Matter.Commissioning.Iterations = 1000
-	cfg.North.Matter.CASE.NodeID = thermoSchedDeviceNode
-	cfg.North.Matter.CASE.FabricID = thermoSchedFabricID
+	cfg.North.Matter.CASE.NodeID = uint64(thermoSchedDeviceNode)
+	cfg.North.Matter.CASE.FabricID = uint64(thermoSchedFabricID)
 	cfg.North.Matter.Discriminator = thermoSchedDiscrim
 	cfg.North.Matter.ThermostatHoldAndRunningState = hold
 	cfg.North.Matter.ThermostatSchedules = schedules
@@ -176,8 +178,8 @@ func bootThermostatBridgeWith(t *testing.T, hold, schedules bool, writer *record
 
 // readThermostat reads one Thermostat attribute of ep through the running
 // bridge: its status and value.
-func readThermostat(ctx context.Context, bundle *matterBridgeBundle, ep uint16, attr uint32) (status im.StatusCode, value any) {
-	res := bundle.Node().Bridge().Dispatcher().Read(ctx, im.ConcreteAttributePath{
+func readThermostat(ctx context.Context, bundle *matterBridgeBundle, ep datatype.EndpointNumber, attr datatype.AttributeID) (status im.StatusCode, value any) {
+	res := bundle.Node().Bridge().Dispatcher().Read(ctx, contract.InternalSubject(), im.ConcreteAttributePath{
 		Endpoint: ep, Cluster: thermostatspec.ClusterID, Attribute: attr,
 		HasEndpoint: true, HasCluster: true, HasAttribute: true,
 	})
@@ -212,7 +214,7 @@ func TestMatterThermostatSchedulesFollowTheConfigFlags(t *testing.T) {
 				t.Errorf("node surface extensions = %v, want none", ext)
 			}
 			for _, a := range []struct {
-				attr uint32
+				attr datatype.AttributeID
 				want bool
 			}{
 				{thermostatspec.AttrTemperatureSetpointHold, tc.hold},
@@ -254,7 +256,7 @@ func TestMatterThermostatScheduleCommitReachesTheWriter(t *testing.T) {
 	atomic := func(kind uint8) {
 		t.Helper()
 		timeout := uint16(5000)
-		req := thermostatspec.AtomicRequestRequest{RequestType: kind, AttributeRequests: []uint32{thermostatspec.AttrSchedules}, Timeout: &timeout}
+		req := thermostatspec.AtomicRequestRequest{RequestType: kind, AttributeRequests: []datatype.AttributeID{thermostatspec.AttrSchedules}, Timeout: &timeout}
 		res, err := sess.Invoke(ctx, im.ConcreteCommandPath{Endpoint: ep, Cluster: thermostatspec.ClusterID, Command: thermostatspec.CmdAtomicRequest},
 			func(e *tlv.Encoder, tag tlv.Tag) { req.EncodeTLV(e, tag) })
 		if err != nil || res.Status != im.StatusSuccess {

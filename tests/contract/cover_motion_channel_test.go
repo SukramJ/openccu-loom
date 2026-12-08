@@ -22,6 +22,7 @@
 package contract
 
 import (
+	"context"
 	"strconv"
 	"testing"
 
@@ -127,11 +128,11 @@ func coverMotionBrollDevice(t *testing.T) (cov *cover.Cover, transmitter, receiv
 // cover's Matter server serves (global bits 0-1, lift bits 2-3).
 func coverOperationalStatus(t *testing.T, cov *cover.Cover) uint8 {
 	t.Helper()
-	d, err := cov.MatterDevice(interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("cover"), Name: "cover"}})
+	d, err := cov.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("cover"), Name: "cover"}})
 	if err != nil || d == nil {
 		t.Fatalf("MatterDevice = (%v, %v), want a device", d, err)
 	}
-	v, ok := d.Server(windowcoveringspec.ClusterID).MatterRead(windowcoveringspec.AttrOperationalStatus)
+	v, ok := d.Server(windowcoveringspec.ClusterID).MatterRead(context.Background(), windowcoveringspec.AttrOperationalStatus)
 	if !ok {
 		t.Fatal("OperationalStatus not served")
 	}

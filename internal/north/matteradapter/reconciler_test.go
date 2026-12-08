@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 	"thingfabric.dev/go-fabric/node"
 
@@ -73,7 +74,7 @@ func (s *reconcilerSite) sync(t *testing.T, snaps ...matteradapter.DeviceSnapsho
 
 // served returns the served endpoint number and name of the bridged
 // device at addr, or false.
-func (s *reconcilerSite) served(addr string) (number uint16, name string, ok bool) {
+func (s *reconcilerSite) served(addr string) (number datatype.EndpointNumber, name string, ok bool) {
 	devices := s.node.Topology().Devices
 	for i := range devices {
 		if d := &devices[i]; d.Key != nil && strings.Contains(d.Key.String(), addr) {

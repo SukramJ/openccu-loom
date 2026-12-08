@@ -13,9 +13,9 @@ import (
 
 	"thingfabric.dev/go-fabric/bridge"
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	matterendpoint "thingfabric.dev/go-fabric/endpoint"
-	"thingfabric.dev/go-fabric/endpoint/endpointtest"
-	"thingfabric.dev/go-fabric/im"
+	"thingfabric.dev/go-fabric/endpoint/memstore"
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/north/matteradapter"
@@ -39,8 +39,8 @@ type scenarioTopology struct {
 // assembler over the fake store numbers them, as the node's Aggregator
 // does in the daemon — the endpoint ids the scenario JSON names (2, 3,
 // …) are the ids that assembly allocates.
-func newScenarioSnapshotter(snapshots []matteradapter.DeviceSnapshot) (bridge.Snapshotter, *endpointtest.FakeStore, error) {
-	epStore := endpointtest.NewFakeStore()
+func newScenarioSnapshotter(snapshots []matteradapter.DeviceSnapshot) (bridge.Snapshotter, *memstore.Store, error) {
+	epStore := memstore.New()
 	asm := matteradapter.New(matteradapter.Config{IncludeMeasurements: true}, slog.New(slog.DiscardHandler))
 	inner, err := matterendpoint.New(epStore, matterendpoint.Config{
 		VendorID:   0x1234,
@@ -168,12 +168,11 @@ func buildTwoCentralsTopology() (*scenarioTopology, error) {
 	return &scenarioTopology{snapshotter: snap, sources: sources}, nil
 }
 
-// scenarioFakeFabricReader is a test-only cluster server that
-// implements ClusterServer + FabricScopedReader: its
-// MatterReadFiltered returns the FabricIndex stamped into the
-// dispatch context as a uint8 attribute value. MatterRead (the
-// FabricFiltered=false fallback) returns a constant sentinel
-// (0xFF). Scenarios then verify the bridge's outbound wire carries
+// scenarioFakeFabricReader is a test-only cluster server whose
+// MatterRead answers a fabric-filtered request with the accessing
+// fabric of the subject the dispatcher stamped into ctx
+// (contract.SubjectOf), as a uint8 attribute value, and every other
+// read with a constant sentinel (0xFF). Scenarios then verify the bridge's outbound wire carries
 // the FabricIndex specific to the requesting session, locking
 // per-fabric projection at scenario level.
 type scenarioFakeFabricReader struct {
@@ -181,43 +180,44 @@ type scenarioFakeFabricReader struct {
 }
 
 var (
-	_ contract.EndpointSource     = (*scenarioFakeFabricReader)(nil)
-	_ contract.ClusterServer      = (*scenarioFakeFabricReader)(nil)
-	_ contract.FabricScopedReader = (*scenarioFakeFabricReader)(nil)
+	_ contract.EndpointSource = (*scenarioFakeFabricReader)(nil)
+	_ contract.ClusterServer  = (*scenarioFakeFabricReader)(nil)
 )
 
-func (n *scenarioFakeFabricReader) DataPointKey() hmtypes.DataPointKey { return n.key }
-func (*scenarioFakeFabricReader) MatterDeviceType() uint16             { return 0x010A }
+func (n *scenarioFakeFabricReader) DataPointKey() hmtypes.DataPointKey    { return n.key }
+func (*scenarioFakeFabricReader) MatterDeviceType() datatype.DeviceTypeID { return 0x010A }
 func (n *scenarioFakeFabricReader) MatterClusterServers() []contract.ClusterServer {
 	return []contract.ClusterServer{n}
 }
-func (*scenarioFakeFabricReader) MatterClusterID() uint32 { return 0x0006 }
-func (*scenarioFakeFabricReader) MatterRead(attrID uint32) (any, bool) {
-	if attrID == 0x0000 {
-		return uint8(0xFF), true
+
+func (*scenarioFakeFabricReader) MatterDescribe() contract.ClusterDescription {
+	return contract.ClusterDescription{
+		ID:         0x0006,
+		Attributes: []datatype.AttributeID{0x0000},
+		Reportable: []datatype.AttributeID{0x0000},
 	}
-	return nil, false
 }
 
-func (n *scenarioFakeFabricReader) MatterReadFiltered(ctx context.Context, attrID uint32) (any, bool) {
+func (*scenarioFakeFabricReader) MatterRead(ctx context.Context, attrID datatype.AttributeID) (any, bool) {
 	if attrID != 0x0000 {
 		return nil, false
 	}
-	_, fabric := im.FabricFilterFromContext(ctx)
-	return fabric, true
+	if fabric, filtered, request := contract.SubjectOf(ctx).FabricView(); request && filtered {
+		return uint8(fabric), true
+	}
+	return uint8(0xFF), true
 }
 
-func (*scenarioFakeFabricReader) MatterWrite(_ context.Context, _ uint32, _ any) error {
-	return nil
-}
-
-func (*scenarioFakeFabricReader) MatterInvoke(_ context.Context, _ uint32, _ any) (any, error) {
+func (*scenarioFakeFabricReader) MatterWrite(_ context.Context, _ datatype.AttributeID, _ any) ([]datatype.AttributeID, error) {
 	return nil, nil
 }
-func (*scenarioFakeFabricReader) MatterReportable() []uint32 { return []uint32{0x0000} }
+
+func (*scenarioFakeFabricReader) MatterInvoke(_ context.Context, _ datatype.CommandID, _ any) (any, error) {
+	return nil, nil
+}
 
 // buildFabricScopedReaderTopology lays out one bridged endpoint
-// whose OnOff cluster server is FabricScopedReader-capable, so a
+// whose OnOff cluster server answers with the accessing fabric, so a
 // read with FabricFiltered=true and a non-zero FabricIndex can be
 // observed to reach the cluster server with the right fabric.
 func buildFabricScopedReaderTopology() (*scenarioTopology, error) {
@@ -277,7 +277,7 @@ func buildManyTempSensorsTopology() (*scenarioTopology, error) {
 // ChangeNotifier + ClusterServer + ClusterDataVersion. Mirrors the
 // shape a production custom switch presents, so the notifier-cluster
 // narrowing path (notifier is the cluster server → narrow to its own
-// MatterClusterID) gets exercised at scenario level. Bumps its
+// MatterDescribe().ID) gets exercised at scenario level. Bumps its
 // DataVersion on every fire so consecutive fires produce strictly
 // increasing wire DataVersion values.
 type scenarioFakeOnOffEndpointSource struct {
@@ -299,7 +299,7 @@ func (n *scenarioFakeOnOffEndpointSource) DataPointKey() hmtypes.DataPointKey { 
 
 // MatterDeviceType — OnOffPlugInUnit per matter.js
 // packages/node/src/devices/on-off-plug-in-unit.ts.
-func (*scenarioFakeOnOffEndpointSource) MatterDeviceType() uint16 { return 0x010A }
+func (*scenarioFakeOnOffEndpointSource) MatterDeviceType() datatype.DeviceTypeID { return 0x010A }
 
 func (n *scenarioFakeOnOffEndpointSource) MatterClusterServers() []contract.ClusterServer {
 	return []contract.ClusterServer{n, &scenarioFakeLevelControlServer{owner: n}}
@@ -316,8 +316,16 @@ type scenarioFakeLevelControlServer struct {
 
 var _ contract.ClusterServer = (*scenarioFakeLevelControlServer)(nil)
 
-func (*scenarioFakeLevelControlServer) MatterClusterID() uint32 { return 0x0008 }
-func (l *scenarioFakeLevelControlServer) MatterRead(attrID uint32) (any, bool) {
+func (*scenarioFakeLevelControlServer) MatterDescribe() contract.ClusterDescription {
+	return contract.ClusterDescription{
+		ID:               0x0008,
+		Attributes:       []datatype.AttributeID{0x0000, 0xFFFC, 0xFFFD},
+		AcceptedCommands: []datatype.CommandID{0x00, 0x04}, // MoveToLevel, MoveToLevelWithOnOff
+		Reportable:       []datatype.AttributeID{0x0000},
+	}
+}
+
+func (l *scenarioFakeLevelControlServer) MatterRead(_ context.Context, attrID datatype.AttributeID) (any, bool) {
 	switch attrID {
 	case 0x0000:
 		l.owner.mu.Lock()
@@ -335,11 +343,11 @@ func (l *scenarioFakeLevelControlServer) MatterRead(attrID uint32) (any, bool) {
 	return nil, false
 }
 
-func (*scenarioFakeLevelControlServer) MatterWrite(_ context.Context, _ uint32, _ any) error {
-	return nil
+func (*scenarioFakeLevelControlServer) MatterWrite(_ context.Context, _ datatype.AttributeID, _ any) ([]datatype.AttributeID, error) {
+	return nil, nil
 }
 
-func (*scenarioFakeLevelControlServer) MatterInvoke(_ context.Context, cmdID uint32, fields any) (any, error) {
+func (*scenarioFakeLevelControlServer) MatterInvoke(_ context.Context, cmdID datatype.CommandID, fields any) (any, error) {
 	if cmdID != 0x00 && cmdID != 0x04 {
 		return nil, fmt.Errorf("unknown LevelControl cmd 0x%02X", cmdID)
 	}
@@ -351,11 +359,17 @@ func (*scenarioFakeLevelControlServer) MatterInvoke(_ context.Context, cmdID uin
 	}
 	return nil, nil
 }
-func (*scenarioFakeLevelControlServer) MatterReportable() []uint32 { return []uint32{0x0000} }
 
-func (*scenarioFakeOnOffEndpointSource) MatterClusterID() uint32 { return 0x0006 }
+func (*scenarioFakeOnOffEndpointSource) MatterDescribe() contract.ClusterDescription {
+	return contract.ClusterDescription{
+		ID:               0x0006,
+		Attributes:       []datatype.AttributeID{0x0000, 0xFFFC, 0xFFFD},
+		AcceptedCommands: []datatype.CommandID{0x00, 0x01, 0x02}, // Off, On, Toggle
+		Reportable:       []datatype.AttributeID{0x0000},
+	}
+}
 
-func (n *scenarioFakeOnOffEndpointSource) MatterRead(attrID uint32) (any, bool) {
+func (n *scenarioFakeOnOffEndpointSource) MatterRead(_ context.Context, attrID datatype.AttributeID) (any, bool) {
 	switch attrID {
 	case 0x0000: // OnOff
 		n.mu.Lock()
@@ -373,28 +387,32 @@ func (n *scenarioFakeOnOffEndpointSource) MatterRead(attrID uint32) (any, bool) 
 // production custom switch translates the write into a CCU SetValue;
 // the fake just mutates the boolean and bumps DataVersion so
 // subsequent reads / reports observe the new state.
-func (n *scenarioFakeOnOffEndpointSource) MatterWrite(_ context.Context, attrID uint32, value any) error {
+func (n *scenarioFakeOnOffEndpointSource) MatterWrite(_ context.Context, attrID datatype.AttributeID, value any) ([]datatype.AttributeID, error) {
 	if attrID != 0x0000 {
-		return nil
+		return nil, nil
 	}
 	on, ok := value.(bool)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	n.mu.Lock()
+	changed := n.on != on
 	n.on = on
 	n.mu.Unlock()
 	n.dvers.Add(1)
-	return nil
+	if !changed {
+		return nil, nil
+	}
+	return []datatype.AttributeID{attrID}, nil
 }
 
-func (*scenarioFakeOnOffEndpointSource) MatterInvoke(_ context.Context, _ uint32, _ any) (any, error) {
+func (*scenarioFakeOnOffEndpointSource) MatterInvoke(_ context.Context, _ datatype.CommandID, _ any) (any, error) {
 	return nil, nil
 }
 
-func (*scenarioFakeOnOffEndpointSource) MatterReportable() []uint32 { return []uint32{0x0000} }
-
-func (n *scenarioFakeOnOffEndpointSource) MatterDataVersion() uint32 { return n.dvers.Load() }
+func (n *scenarioFakeOnOffEndpointSource) MatterDataVersion() datatype.DataVersion {
+	return datatype.DataVersion(n.dvers.Load())
+}
 
 func (n *scenarioFakeOnOffEndpointSource) OnMatterValueChanged(cb func()) func() {
 	if cb == nil {

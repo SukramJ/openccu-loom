@@ -6,6 +6,27 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **go-fabric v0.34.0 → v0.36.0, go-fabric-ui v0.18.2 → v0.20.0**
+  (go-fabric-ui v0.20.0 carries go-fabric v0.36.0 and the live OTA
+  transfer progress, contract 0.20.0). The daemon follows the typed identifiers (`datatype.ClusterID`,
+  `AttributeID`, `EndpointNumber`, `DeviceTypeID`, …), the cluster server
+  contract (`MatterDescribe`, a context on every read, write and invoke,
+  `contract.Lifecycle` in place of the quiesce hook), the request subject
+  in place of the fabric filter, the sealed `node.Config` variants for the
+  store, the attestation, mDNS and Time Synchronization, and the bridge's
+  required ports. A loom device type is now a 32-bit `DeviceTypeID`. The
+  bridged composition (clusters, FeatureMaps, revisions, attribute and
+  command lists) does not change. A node start that go-fabric reports as
+  incomplete (a fabric whose CASE identity did not load, the
+  group send socket, the ICD's active mode) keeps the bridge running and
+  logs `matter.bridge.start_incomplete` at Warn; before, go-fabric only
+  logged those steps and the start succeeded. The Matter scenario harness
+  and the switch-press wiring pin attach every required bridge port before
+  `Start`, as go-fabric now insists; the harness's session lookup
+  describes a session in one `DescriptorFor`.
+
 ## [0.112.2] - 2026-12-06
 
 ### Changed

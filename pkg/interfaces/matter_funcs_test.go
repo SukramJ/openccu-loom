@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
@@ -40,7 +41,7 @@ func TestMatterMeasurementClassDeviceType(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		class interfaces.MatterMeasurementClass
-		want  uint16
+		want  datatype.DeviceTypeID
 	}{
 		{interfaces.MatterMeasurementTemperature, 0x0302},
 		{interfaces.MatterMeasurementHumidity, 0x0307},
@@ -105,7 +106,7 @@ func TestMatterMeasurementClassClusterID(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		class interfaces.MatterMeasurementClass
-		want  uint32
+		want  datatype.ClusterID
 	}{
 		{interfaces.MatterMeasurementTemperature, 0x0402},
 		{interfaces.MatterMeasurementHumidity, 0x0405},

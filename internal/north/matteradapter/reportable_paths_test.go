@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/endpoint"
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -100,7 +101,7 @@ func TestReportablePaths_BridgedEndpoint_CollectsAttributesFromAllServers(t *tes
 		if p.Endpoint != ep.ID {
 			t.Errorf("path %+v: Endpoint = %d, want %d", p, p.Endpoint, ep.ID)
 		}
-		const tempCluster uint32 = 0x0402 // TemperatureMeasurement
+		const tempCluster datatype.ClusterID = 0x0402 // TemperatureMeasurement
 		if p.Cluster == tempCluster {
 			foundTemp = true
 		}
@@ -142,10 +143,10 @@ func TestReportablePaths_AirQualityEndpoint_CoversBothDerivedClusters(t *testing
 	}
 
 	const (
-		airQualityCluster uint32 = 0x005B
-		co2Cluster        uint32 = 0x040D
+		airQualityCluster datatype.ClusterID = 0x005B
+		co2Cluster        datatype.ClusterID = 0x040D
 	)
-	clusters := make(map[uint32]bool)
+	clusters := make(map[datatype.ClusterID]bool)
 	for _, p := range endpoint.ReportablePaths(bridged[0]) {
 		clusters[p.Cluster] = true
 	}

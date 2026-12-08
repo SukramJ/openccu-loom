@@ -22,11 +22,11 @@ package matteradapter_test
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"testing"
 
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/endpoint"
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -37,30 +37,27 @@ import (
 // stubParityClusterServer is a minimal [contract.ClusterServer]
 // that only advertises a cluster ID. Used to populate Source-backed
 // bridged endpoints in parity tests without importing any real cluster package.
-type stubParityClusterServer struct{ id uint32 }
+type stubParityClusterServer struct {
+	contract.ServerBase
+	id datatype.ClusterID
+}
 
-func (s stubParityClusterServer) MatterClusterID() uint32 { return s.id }
-func (s stubParityClusterServer) MatterRead(_ uint32) (any, bool) {
+func (s stubParityClusterServer) MatterDescribe() contract.ClusterDescription {
+	return contract.ClusterDescription{ID: s.id}
+}
+
+func (s stubParityClusterServer) MatterRead(context.Context, datatype.AttributeID) (any, bool) {
 	return nil, false
 }
-
-func (s stubParityClusterServer) MatterWrite(_ context.Context, _ uint32, _ any) error {
-	return errors.New("stub: read-only")
-}
-
-func (s stubParityClusterServer) MatterInvoke(_ context.Context, _ uint32, _ any) (any, error) {
-	return nil, errors.New("stub: no commands")
-}
-func (s stubParityClusterServer) MatterReportable() []uint32 { return nil }
 
 // stubSourceWithClusters is a minimal [contract.EndpointSource]
 // that returns a fixed set of cluster servers.
 type stubSourceWithClusters struct {
-	deviceType uint16
+	deviceType datatype.DeviceTypeID
 	servers    []contract.ClusterServer
 }
 
-func (s *stubSourceWithClusters) MatterDeviceType() uint16 { return s.deviceType }
+func (s *stubSourceWithClusters) MatterDeviceType() datatype.DeviceTypeID { return s.deviceType }
 func (s *stubSourceWithClusters) MatterClusterServers() []contract.ClusterServer {
 	return s.servers
 }
@@ -307,7 +304,7 @@ func TestParityMatterJS_EndpointNumbersReservedUntilExplicitRemoval(t *testing.T
 func TestParityMatterJS_BridgedEndpoint_ServerListDerivedFromMountedClusters(t *testing.T) {
 	t.Parallel()
 
-	const sourceClusterID uint32 = 0x0006 // OnOff — a real cluster ID, deterministic
+	const sourceClusterID datatype.ClusterID = 0x0006 // OnOff — a real cluster ID, deterministic
 
 	ep := &endpoint.Endpoint{
 		ID:           2,
@@ -328,7 +325,7 @@ func TestParityMatterJS_BridgedEndpoint_ServerListDerivedFromMountedClusters(t *
 	// Locate the Descriptor cluster (0x001D) in the returned slice.
 	var descriptorServer contract.ClusterServer
 	for _, srv := range servers {
-		if srv.MatterClusterID() == 0x001D {
+		if srv.MatterDescribe().ID == 0x001D {
 			descriptorServer = srv
 			break
 		}
@@ -338,23 +335,23 @@ func TestParityMatterJS_BridgedEndpoint_ServerListDerivedFromMountedClusters(t *
 	}
 
 	// Read ServerList from the Descriptor (attribute 0x0001).
-	raw, ok := descriptorServer.MatterRead(0x0001)
+	raw, ok := descriptorServer.MatterRead(context.Background(), 0x0001)
 	if !ok {
-		t.Fatal("Descriptor.MatterRead(0x0001 ServerList) returned ok=false")
+		t.Fatal("Descriptor.MatterRead(context.Background(), 0x0001 ServerList) returned ok=false")
 	}
-	serverList, ok := raw.([]uint32)
+	serverList, ok := raw.([]datatype.ClusterID)
 	if !ok {
-		t.Fatalf("Descriptor.ServerList: got type %T, want []uint32", raw)
+		t.Fatalf("Descriptor.ServerList: got type %T, want []datatype.ClusterID", raw)
 	}
 
 	// Build the expected set: the IDs of every server in the returned slice.
-	wantSet := make(map[uint32]struct{}, len(servers))
+	wantSet := make(map[datatype.ClusterID]struct{}, len(servers))
 	for _, srv := range servers {
-		wantSet[srv.MatterClusterID()] = struct{}{}
+		wantSet[srv.MatterDescribe().ID] = struct{}{}
 	}
 
 	// The ServerList must equal the mounted cluster set exactly.
-	gotSet := make(map[uint32]struct{}, len(serverList))
+	gotSet := make(map[datatype.ClusterID]struct{}, len(serverList))
 	for _, id := range serverList {
 		gotSet[id] = struct{}{}
 	}
@@ -371,7 +368,7 @@ func TestParityMatterJS_BridgedEndpoint_ServerListDerivedFromMountedClusters(t *
 	}
 
 	// Verify the source cluster and mandatory clusters are individually present.
-	mustHave := []uint32{
+	mustHave := []datatype.ClusterID{
 		0x0003,          // Identify — mandatory on bridged endpoints
 		sourceClusterID, // OnOff — from the source
 		0x001D,          // Descriptor itself
@@ -384,7 +381,7 @@ func TestParityMatterJS_BridgedEndpoint_ServerListDerivedFromMountedClusters(t *
 	}
 
 	// Duplicate-free: each ID appears at most once.
-	seen := make(map[uint32]int, len(serverList))
+	seen := make(map[datatype.ClusterID]int, len(serverList))
 	for _, id := range serverList {
 		seen[id]++
 	}
@@ -395,10 +392,10 @@ func TestParityMatterJS_BridgedEndpoint_ServerListDerivedFromMountedClusters(t *
 	}
 
 	// Sort-stable consistency: a second call must return the same set.
-	raw2, _ := descriptorServer.MatterRead(0x0001)
-	serverList2 := raw2.([]uint32)
-	sl1 := append([]uint32(nil), serverList...)
-	sl2 := append([]uint32(nil), serverList2...)
+	raw2, _ := descriptorServer.MatterRead(context.Background(), 0x0001)
+	serverList2 := raw2.([]datatype.ClusterID)
+	sl1 := append([]datatype.ClusterID(nil), serverList...)
+	sl2 := append([]datatype.ClusterID(nil), serverList2...)
 	slices.Sort(sl1)
 	slices.Sort(sl2)
 	if len(sl1) != len(sl2) {
@@ -448,67 +445,67 @@ func (s stubBoolMeasurement) MatterBoolValue() (value, observed bool) { return t
 func TestParityMatterJS_MeasurementDeviceTypeMandatoryClusters(t *testing.T) {
 	t.Parallel()
 
-	const identifyCluster uint32 = 0x0003
+	const identifyCluster datatype.ClusterID = 0x0003
 
 	rows := []struct {
 		deviceTypeName string
-		deviceType     uint16
+		deviceType     datatype.DeviceTypeID
 		measurement    contract.MeasurementSource
-		mandatory      []uint32
+		mandatory      []datatype.ClusterID
 	}{
 		{
 			deviceTypeName: "TemperatureSensor",
 			deviceType:     0x0302,
 			measurement:    stubFloatMeasurement{class: contract.MeasurementTemperature, val: 21.5},
-			mandatory:      []uint32{0x0402}, // TemperatureMeasurement
+			mandatory:      []datatype.ClusterID{0x0402}, // TemperatureMeasurement
 		},
 		{
 			deviceTypeName: "HumiditySensor",
 			deviceType:     0x0307,
 			measurement:    stubFloatMeasurement{class: contract.MeasurementHumidity, val: 48},
-			mandatory:      []uint32{0x0405}, // RelativeHumidityMeasurement
+			mandatory:      []datatype.ClusterID{0x0405}, // RelativeHumidityMeasurement
 		},
 		{
 			deviceTypeName: "LightSensor",
 			deviceType:     0x0106,
 			measurement:    stubFloatMeasurement{class: contract.MeasurementIlluminance, val: 300},
-			mandatory:      []uint32{0x0400}, // IlluminanceMeasurement
+			mandatory:      []datatype.ClusterID{0x0400}, // IlluminanceMeasurement
 		},
 		{
 			deviceTypeName: "PressureSensor",
 			deviceType:     0x0305,
 			measurement:    stubFloatMeasurement{class: contract.MeasurementPressure, val: 1013},
-			mandatory:      []uint32{0x0403}, // PressureMeasurement
+			mandatory:      []datatype.ClusterID{0x0403}, // PressureMeasurement
 		},
 		{
 			deviceTypeName: "AirQualitySensorCO2",
 			deviceType:     0x002C,
 			measurement:    stubFloatMeasurement{class: contract.MeasurementCO2, val: 650},
-			mandatory:      []uint32{0x005B}, // AirQuality — every concentration cluster is optional
+			mandatory:      []datatype.ClusterID{0x005B}, // AirQuality — every concentration cluster is optional
 		},
 		{
 			deviceTypeName: "AirQualitySensorPM25",
 			deviceType:     0x002C,
 			measurement:    stubFloatMeasurement{class: contract.MeasurementPM25, val: 12},
-			mandatory:      []uint32{0x005B},
+			mandatory:      []datatype.ClusterID{0x005B},
 		},
 		{
 			deviceTypeName: "AirQualitySensorPM10",
 			deviceType:     0x002C,
 			measurement:    stubFloatMeasurement{class: contract.MeasurementPM10, val: 30},
-			mandatory:      []uint32{0x005B},
+			mandatory:      []datatype.ClusterID{0x005B},
 		},
 		{
 			deviceTypeName: "OccupancySensor",
 			deviceType:     0x0107,
 			measurement:    stubBoolMeasurement{class: contract.MeasurementOccupancy},
-			mandatory:      []uint32{0x0406}, // OccupancySensing
+			mandatory:      []datatype.ClusterID{0x0406}, // OccupancySensing
 		},
 		{
 			deviceTypeName: "ContactSensor",
 			deviceType:     0x0015,
 			measurement:    stubBoolMeasurement{class: contract.MeasurementContact},
-			mandatory:      []uint32{0x0045}, // BooleanState
+			mandatory:      []datatype.ClusterID{0x0045}, // BooleanState
 		},
 	}
 
@@ -530,9 +527,9 @@ func TestParityMatterJS_MeasurementDeviceTypeMandatoryClusters(t *testing.T) {
 				FriendlyName: r.deviceTypeName,
 				Measurement:  r.measurement,
 			}
-			mounted := make(map[uint32]bool)
+			mounted := make(map[datatype.ClusterID]bool)
 			for _, srv := range endpoint.ClusterServers(ep) {
-				mounted[srv.MatterClusterID()] = true
+				mounted[srv.MatterDescribe().ID] = true
 			}
 			if !mounted[identifyCluster] {
 				t.Errorf("Identify (0x0003) not mounted on device type 0x%04X; mounted = %v", r.deviceType, mounted)

@@ -18,7 +18,9 @@ import (
 
 	"thingfabric.dev/go-fabric/bootid"
 	mattercore "thingfabric.dev/go-fabric/cluster/core"
+	"thingfabric.dev/go-fabric/cluster/spec/descriptor"
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/groups"
 	matterstore "thingfabric.dev/go-fabric/store"
@@ -77,16 +79,16 @@ type goldenSourceKey struct {
 // something an already-commissioned controller has cached and would
 // notice changing.
 type goldenEndpoint struct {
-	EndpointID          uint16             `json:"endpoint_id"`
-	DeviceType          string             `json:"device_type"`
-	DeviceTypeList      []goldenDeviceType `json:"device_type_list"`
-	FriendlyName        string             `json:"friendly_name"`
-	UniqueID            string             `json:"unique_id"`
-	Reachable           bool               `json:"reachable"`
-	ParentEndpointID    uint16             `json:"parent_endpoint_id"`
-	HasParentEndpointID bool               `json:"has_parent_endpoint_id"`
-	SourceKey           goldenSourceKey    `json:"source_key"`
-	ServerClusters      []string           `json:"server_clusters"`
+	EndpointID          datatype.EndpointNumber `json:"endpoint_id"`
+	DeviceType          string                  `json:"device_type"`
+	DeviceTypeList      []goldenDeviceType      `json:"device_type_list"`
+	FriendlyName        string                  `json:"friendly_name"`
+	UniqueID            string                  `json:"unique_id"`
+	Reachable           bool                    `json:"reachable"`
+	ParentEndpointID    datatype.EndpointNumber `json:"parent_endpoint_id"`
+	HasParentEndpointID bool                    `json:"has_parent_endpoint_id"`
+	SourceKey           goldenSourceKey         `json:"source_key"`
+	ServerClusters      []string                `json:"server_clusters"`
 }
 
 // goldenTopology is the whole recorded assembly.
@@ -358,7 +360,7 @@ func goldenEndpointConfig(t *testing.T) endpoint.Config {
 // hexID renders a Matter identifier the way the specification and
 // matter.js write it, so a fixture diff is readable against the
 // cluster / device-type tables.
-func hexID(v uint32) string { return fmt.Sprintf("0x%04X", v) }
+func hexID[T ~uint16 | ~uint32](v T) string { return fmt.Sprintf("0x%04X", v) }
 
 // recordTopology projects an assembled topology onto the recorded
 // shape. Everything it reads is either a plain field of the endpoint or
@@ -367,15 +369,15 @@ func hexID(v uint32) string { return fmt.Sprintf("0x%04X", v) }
 func recordTopology(t *testing.T, top *endpoint.Topology) goldenTopology {
 	t.Helper()
 	out := goldenTopology{
-		VendorID:  hexID(uint32(top.VendorID)),
-		ProductID: hexID(uint32(top.ProductID)),
+		VendorID:  hexID(top.VendorID),
+		ProductID: hexID(top.ProductID),
 		Endpoints: make([]goldenEndpoint, 0, len(top.Endpoints)),
 	}
 	for _, ep := range top.Endpoints {
 		servers := endpoint.ClusterServers(ep)
 		rec := goldenEndpoint{
 			EndpointID:          ep.ID,
-			DeviceType:          hexID(uint32(ep.DeviceType)),
+			DeviceType:          hexID(ep.DeviceType),
 			FriendlyName:        ep.FriendlyName,
 			Reachable:           ep.Reachable,
 			ParentEndpointID:    ep.ParentEndpointID,
@@ -390,13 +392,13 @@ func recordTopology(t *testing.T, top *endpoint.Topology) goldenTopology {
 				// DeviceTypeList, attribute 0x0000 (Matter §9.5.5.1).
 				// The attribute id is unexported in the cluster package;
 				// the literal is the specification's own.
-				v, ok := s.MatterRead(0x0000)
+				v, ok := s.MatterRead(context.Background(), 0x0000)
 				if !ok {
 					t.Fatalf("EP %d: Descriptor did not answer the DeviceTypeList read", ep.ID)
 				}
-				list, ok := v.([]mattercore.DeviceTypeStruct)
+				list, ok := v.([]descriptor.DeviceTypeStruct)
 				if !ok {
-					t.Fatalf("EP %d: DeviceTypeList is %T, not []mattercore.DeviceTypeStruct", ep.ID, v)
+					t.Fatalf("EP %d: DeviceTypeList is %T, not []descriptor.DeviceTypeStruct", ep.ID, v)
 				}
 				for _, dt := range list {
 					rec.DeviceTypeList = append(rec.DeviceTypeList, goldenDeviceType{
@@ -407,7 +409,7 @@ func recordTopology(t *testing.T, top *endpoint.Topology) goldenTopology {
 				// UniqueID, attribute 0x0012 (Matter §9.13.5.20). Read
 				// off the wire surface rather than recomputed, so the
 				// fixture pins the value a controller actually caches.
-				v, ok := s.MatterRead(0x0012)
+				v, ok := s.MatterRead(context.Background(), 0x0012)
 				if !ok {
 					t.Fatalf("EP %d: BridgedDeviceBasicInformation did not answer the UniqueID read", ep.ID)
 				}
@@ -456,13 +458,13 @@ func recordSourceKey(t *testing.T, ep *endpoint.Endpoint) goldenSourceKey {
 // separate property that [TestMeteringPlugProjectsOneElectricalSensorEndpoint]
 // and the dispatcher tests already own.
 func sortedClusterIDs(servers []contract.ClusterServer) []string {
-	ids := make([]uint32, 0, len(servers))
-	seen := make(map[uint32]struct{}, len(servers))
+	ids := make([]datatype.ClusterID, 0, len(servers))
+	seen := make(map[datatype.ClusterID]struct{}, len(servers))
 	for _, s := range servers {
 		if s == nil {
 			continue
 		}
-		id := s.MatterClusterID()
+		id := s.MatterDescribe().ID
 		if _, dup := seen[id]; dup {
 			continue
 		}

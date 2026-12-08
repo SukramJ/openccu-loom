@@ -48,7 +48,7 @@ func TestFixedColorLightDeviceTypeIsExtendedColorLight(t *testing.T) {
 	if len(servers) != 3 {
 		t.Fatalf("MatterClusterServers = %d servers, want OnOff + LevelControl + ColorControl", len(servers))
 	}
-	if cid := servers[2].MatterClusterID(); cid != 0x0300 {
+	if cid := servers[2].MatterDescribe().ID; cid != 0x0300 {
 		t.Fatalf("third server is cluster 0x%04X, want ColorControl 0x0300", cid)
 	}
 }
@@ -170,7 +170,7 @@ func TestSoundPlayerLEDStaysADimmableLight(t *testing.T) {
 		t.Fatalf("MatterDeviceType = 0x%04X, want DimmableLight 0x%04X", got, matterDeviceTypeDimmableLight)
 	}
 	for _, s := range matterServers(t, led) {
-		if s.MatterClusterID() == 0x0300 {
+		if s.MatterDescribe().ID == 0x0300 {
 			t.Fatal("SoundPlayerLED serves ColorControl; ADR 0012 keeps it on OnOff + LevelControl")
 		}
 	}

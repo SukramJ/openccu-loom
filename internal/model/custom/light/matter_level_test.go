@@ -11,8 +11,11 @@ import (
 	"sync"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
+
+	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
+
 	"thingfabric.dev/go-fabric/cluster/levelcontrol"
-	"thingfabric.dev/go-fabric/cluster/onoff"
 	"thingfabric.dev/go-fabric/cluster/spec"
 	levelcontroldef "thingfabric.dev/go-fabric/cluster/spec/levelcontrol"
 	"thingfabric.dev/go-fabric/im"
@@ -110,7 +113,7 @@ func newLevelRig(t *testing.T, caps custom.LightCapabilities, rampStop bool) (*L
 	return l, w
 }
 
-func invokeLevel(t *testing.T, l *Light, cmd uint32, fields any) {
+func invokeLevel(t *testing.T, l *Light, cmd datatype.CommandID, fields any) {
 	t.Helper()
 	if _, err := levelServer(t, l).MatterInvoke(context.Background(), cmd, fields); err != nil {
 		t.Fatalf("MatterInvoke(0x%02X, %+v): %v", cmd, fields, err)
@@ -119,7 +122,7 @@ func invokeLevel(t *testing.T, l *Light, cmd uint32, fields any) {
 
 func currentMatterLevel(t *testing.T, l *Light) uint8 {
 	t.Helper()
-	v, ok := levelServer(t, l).MatterRead(levelcontrol.AttrCurrentLevel)
+	v, ok := levelServer(t, l).MatterRead(context.Background(), levelcontroldef.AttrCurrentLevel)
 	lvl, isU8 := v.(uint8)
 	if !ok || !isU8 {
 		t.Fatalf("CurrentLevel = (%v, %v), want an observed uint8", v, ok)
@@ -170,13 +173,13 @@ func near(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
 func TestLevelPlainCommandsWhileOffAreSilentSuccess(t *testing.T) {
 	cases := []struct {
 		name   string
-		cmd    uint32
+		cmd    datatype.CommandID
 		fields any
 	}{
-		{"MoveToLevel", levelcontrol.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 100, TransitionTime: spec.Nullable[uint16]{Null: true}}},
-		{"Move", levelcontrol.CmdMove, levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Value: 10}}},
-		{"Step", levelcontrol.CmdStep, levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeUp, StepSize: 20, TransitionTime: spec.Nullable[uint16]{Null: true}}},
-		{"Stop", levelcontrol.CmdStop, levelcontroldef.StopRequest{}},
+		{"MoveToLevel", levelcontroldef.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 100, TransitionTime: spec.Nullable[uint16]{Null: true}}},
+		{"Move", levelcontroldef.CmdMove, levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Value: 10}}},
+		{"Step", levelcontroldef.CmdStep, levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeUp, StepSize: 20, TransitionTime: spec.Nullable[uint16]{Null: true}}},
+		{"Stop", levelcontroldef.CmdStop, levelcontroldef.StopRequest{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -198,14 +201,14 @@ func TestLevelPlainCommandsWhileOffExecuteWithExecuteIfOff(t *testing.T) {
 	const eio = levelcontrol.OptionExecuteIfOff
 	cases := []struct {
 		name   string
-		cmd    uint32
+		cmd    datatype.CommandID
 		fields any
 		want   hmenum.Parameter
 	}{
-		{"MoveToLevel", levelcontrol.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 100, OptionsMask: levelcontroldef.OptionsBitmap(eio), OptionsOverride: levelcontroldef.OptionsBitmap(eio), TransitionTime: spec.Nullable[uint16]{Null: true}}, hmenum.ParameterLevel},
-		{"Move", levelcontrol.CmdMove, levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeUp, OptionsMask: levelcontroldef.OptionsBitmap(eio), OptionsOverride: levelcontroldef.OptionsBitmap(eio), Rate: spec.Nullable[uint8]{Null: true}}, hmenum.ParameterLevel},
-		{"Step", levelcontrol.CmdStep, levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeUp, StepSize: 20, OptionsMask: levelcontroldef.OptionsBitmap(eio), OptionsOverride: levelcontroldef.OptionsBitmap(eio), TransitionTime: spec.Nullable[uint16]{Null: true}}, hmenum.ParameterLevel},
-		{"Stop", levelcontrol.CmdStop, levelcontroldef.StopRequest{OptionsMask: levelcontroldef.OptionsBitmap(eio), OptionsOverride: levelcontroldef.OptionsBitmap(eio)}, hmenum.ParameterRampStop},
+		{"MoveToLevel", levelcontroldef.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 100, OptionsMask: levelcontroldef.OptionsBitmap(eio), OptionsOverride: levelcontroldef.OptionsBitmap(eio), TransitionTime: spec.Nullable[uint16]{Null: true}}, hmenum.ParameterLevel},
+		{"Move", levelcontroldef.CmdMove, levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeUp, OptionsMask: levelcontroldef.OptionsBitmap(eio), OptionsOverride: levelcontroldef.OptionsBitmap(eio), Rate: spec.Nullable[uint8]{Null: true}}, hmenum.ParameterLevel},
+		{"Step", levelcontroldef.CmdStep, levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeUp, StepSize: 20, OptionsMask: levelcontroldef.OptionsBitmap(eio), OptionsOverride: levelcontroldef.OptionsBitmap(eio), TransitionTime: spec.Nullable[uint16]{Null: true}}, hmenum.ParameterLevel},
+		{"Stop", levelcontroldef.CmdStop, levelcontroldef.StopRequest{OptionsMask: levelcontroldef.OptionsBitmap(eio), OptionsOverride: levelcontroldef.OptionsBitmap(eio)}, hmenum.ParameterRampStop},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name+"/request override", func(t *testing.T) {
@@ -222,10 +225,10 @@ func TestLevelPlainCommandsWhileOffExecuteWithExecuteIfOff(t *testing.T) {
 	t.Run("MoveToLevel/stored Options", func(t *testing.T) {
 		l, w := newLevelRig(t, custom.LightCapabilities{Dimmable: true}, false)
 		l.OnLevel(0)
-		if err := levelServer(t, l).MatterWrite(context.Background(), levelcontrol.AttrOptions, uint64(eio)); err != nil {
+		if _, err := levelServer(t, l).MatterWrite(context.Background(), levelcontroldef.AttrOptions, uint64(eio)); err != nil {
 			t.Fatalf("MatterWrite(Options=ExecuteIfOff): %v", err)
 		}
-		invokeLevel(t, l, levelcontrol.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 100, TransitionTime: spec.Nullable[uint16]{Null: true}})
+		invokeLevel(t, l, levelcontroldef.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 100, TransitionTime: spec.Nullable[uint16]{Null: true}})
 		if got := singleLevelSet(t, w.snapshot()); !near(got, matterLevelToHM(100)) {
 			t.Fatalf("MoveToLevel(100) under stored ExecuteIfOff wrote %v, want %v", got, matterLevelToHM(100))
 		}
@@ -234,10 +237,10 @@ func TestLevelPlainCommandsWhileOffExecuteWithExecuteIfOff(t *testing.T) {
 	t.Run("MoveToLevel/override clears stored Options", func(t *testing.T) {
 		l, w := newLevelRig(t, custom.LightCapabilities{Dimmable: true}, false)
 		l.OnLevel(0)
-		if err := levelServer(t, l).MatterWrite(context.Background(), levelcontrol.AttrOptions, uint64(eio)); err != nil {
+		if _, err := levelServer(t, l).MatterWrite(context.Background(), levelcontroldef.AttrOptions, uint64(eio)); err != nil {
 			t.Fatalf("MatterWrite(Options=ExecuteIfOff): %v", err)
 		}
-		invokeLevel(t, l, levelcontrol.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 100, OptionsMask: levelcontroldef.OptionsBitmap(eio), OptionsOverride: levelcontroldef.OptionsBitmap(0), TransitionTime: spec.Nullable[uint16]{Null: true}})
+		invokeLevel(t, l, levelcontroldef.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 100, OptionsMask: levelcontroldef.OptionsBitmap(eio), OptionsOverride: levelcontroldef.OptionsBitmap(0), TransitionTime: spec.Nullable[uint16]{Null: true}})
 		if calls := w.snapshot(); len(calls) != 0 {
 			t.Fatalf("a mask that overrides ExecuteIfOff to 0 still reached the CCU: %+v", calls)
 		}
@@ -253,27 +256,27 @@ func TestLevelPlainCommandsWhileOffExecuteWithExecuteIfOff(t *testing.T) {
 func TestLevelWithOnOffToMinLevelTurnsOffInOneWrite(t *testing.T) {
 	cases := []struct {
 		name   string
-		cmd    uint32
+		cmd    datatype.CommandID
 		fields any
 	}{
-		{"MoveToLevelWithOnOff MinLevel", levelcontrol.CmdMoveToLevelWithOnOff, levelcontroldef.MoveToLevelRequest{Level: matterLevelMinDefault, TransitionTime: spec.Nullable[uint16]{Null: true}}},
-		{"MoveToLevelWithOnOff 0 crops to MinLevel", levelcontrol.CmdMoveToLevelWithOnOff, levelcontroldef.MoveToLevelRequest{Level: 0, TransitionTime: spec.Nullable[uint16]{Null: true}}},
-		{"MoveWithOnOff down", levelcontrol.CmdMoveWithOnOff, levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeDown, Rate: spec.Nullable[uint8]{Null: true}}},
-		{"StepWithOnOff down clamps to MinLevel", levelcontrol.CmdStepWithOnOff, levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeDown, StepSize: 200, TransitionTime: spec.Nullable[uint16]{Null: true}}},
+		{"MoveToLevelWithOnOff MinLevel", levelcontroldef.CmdMoveToLevelWithOnOff, levelcontroldef.MoveToLevelWithOnOffRequest{Level: matterLevelMinDefault, TransitionTime: spec.Nullable[uint16]{Null: true}}},
+		{"MoveToLevelWithOnOff 0 crops to MinLevel", levelcontroldef.CmdMoveToLevelWithOnOff, levelcontroldef.MoveToLevelWithOnOffRequest{Level: 0, TransitionTime: spec.Nullable[uint16]{Null: true}}},
+		{"MoveWithOnOff down", levelcontroldef.CmdMoveWithOnOff, levelcontroldef.MoveWithOnOffRequest{MoveMode: levelcontroldef.MoveModeDown, Rate: spec.Nullable[uint8]{Null: true}}},
+		{"StepWithOnOff down clamps to MinLevel", levelcontroldef.CmdStepWithOnOff, levelcontroldef.StepWithOnOffRequest{StepMode: levelcontroldef.StepModeDown, StepSize: 200, TransitionTime: spec.Nullable[uint16]{Null: true}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			l, w := newLevelRig(t, custom.LightCapabilities{Dimmable: true}, false)
 			l.OnLevel(0.5)
 			oo := onOffServer(t, l)
-			if v, _ := oo.MatterRead(onoff.AttrOnOff); v != true {
+			if v, _ := oo.MatterRead(context.Background(), onoffdef.AttrOnOff); v != true {
 				t.Fatalf("precondition: OnOff = %v, want true", v)
 			}
 			invokeLevel(t, l, tc.cmd, tc.fields)
 			if got := singleLevelSet(t, w.snapshot()); got != 0 {
 				t.Fatalf("%s wrote LEVEL=%v, want 0 (MinLevel couples to off)", tc.name, got)
 			}
-			if v, _ := oo.MatterRead(onoff.AttrOnOff); v != false {
+			if v, _ := oo.MatterRead(context.Background(), onoffdef.AttrOnOff); v != false {
 				t.Fatalf("OnOff after %s = %v, want false", tc.name, v)
 			}
 		})
@@ -286,13 +289,13 @@ func TestLevelWithOnOffToMinLevelTurnsOffInOneWrite(t *testing.T) {
 func TestLevelWithOnOffWhileOffTurnsOnInOneWrite(t *testing.T) {
 	cases := []struct {
 		name   string
-		cmd    uint32
+		cmd    datatype.CommandID
 		fields any
 		want   float64
 	}{
-		{"MoveToLevelWithOnOff", levelcontrol.CmdMoveToLevelWithOnOff, levelcontroldef.MoveToLevelRequest{Level: 100, TransitionTime: spec.Nullable[uint16]{Null: true}}, matterLevelToHM(100)},
-		{"MoveWithOnOff up", levelcontrol.CmdMoveWithOnOff, levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Null: true}}, 1.0},
-		{"StepWithOnOff up", levelcontrol.CmdStepWithOnOff, levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeUp, StepSize: 20, TransitionTime: spec.Nullable[uint16]{Null: true}}, matterLevelToHM(20)},
+		{"MoveToLevelWithOnOff", levelcontroldef.CmdMoveToLevelWithOnOff, levelcontroldef.MoveToLevelWithOnOffRequest{Level: 100, TransitionTime: spec.Nullable[uint16]{Null: true}}, matterLevelToHM(100)},
+		{"MoveWithOnOff up", levelcontroldef.CmdMoveWithOnOff, levelcontroldef.MoveWithOnOffRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Null: true}}, 1.0},
+		{"StepWithOnOff up", levelcontroldef.CmdStepWithOnOff, levelcontroldef.StepWithOnOffRequest{StepMode: levelcontroldef.StepModeUp, StepSize: 20, TransitionTime: spec.Nullable[uint16]{Null: true}}, matterLevelToHM(20)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -303,7 +306,7 @@ func TestLevelWithOnOffWhileOffTurnsOnInOneWrite(t *testing.T) {
 			if got := singleLevelSet(t, w.snapshot()); !near(got, tc.want) {
 				t.Fatalf("%s wrote LEVEL=%v, want %v", tc.name, got, tc.want)
 			}
-			if v, _ := oo.MatterRead(onoff.AttrOnOff); v != true {
+			if v, _ := oo.MatterRead(context.Background(), onoffdef.AttrOnOff); v != true {
 				t.Fatalf("OnOff after %s = %v, want true", tc.name, v)
 			}
 		})
@@ -317,11 +320,11 @@ func TestLevelPlainCommandsLeaveTheOnOffAttributeAlone(t *testing.T) {
 	l, w := newLevelRig(t, custom.LightCapabilities{Dimmable: true}, false)
 	l.OnLevel(0.5)
 	oo := onOffServer(t, l)
-	invokeLevel(t, l, levelcontrol.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 0, TransitionTime: spec.Nullable[uint16]{Null: true}})
+	invokeLevel(t, l, levelcontroldef.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 0, TransitionTime: spec.Nullable[uint16]{Null: true}})
 	if got := singleLevelSet(t, w.snapshot()); !near(got, matterLevelToHM(matterLevelMinDefault)) {
 		t.Fatalf("plain MoveToLevel(0) wrote %v, want MinLevel %v (still on)", got, matterLevelToHM(matterLevelMinDefault))
 	}
-	if v, _ := oo.MatterRead(onoff.AttrOnOff); v != true {
+	if v, _ := oo.MatterRead(context.Background(), onoffdef.AttrOnOff); v != true {
 		t.Fatalf("OnOff after a plain MoveToLevel = %v, want true", v)
 	}
 }
@@ -336,23 +339,23 @@ func TestLevelPlainCommandsLeaveTheOnOffAttributeAlone(t *testing.T) {
 func TestLevelTransitionTimeRampsOnlyWhenTheDeviceRamps(t *testing.T) {
 	cases := []struct {
 		name     string
-		cmd      uint32
+		cmd      datatype.CommandID
 		fields   any
 		ramps    bool
 		wantLvl  float64
 		wantRamp float64
 	}{
-		{"MoveToLevel 25 tenths", levelcontrol.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 200, TransitionTime: spec.Nullable[uint16]{Value: 25}}, true, matterLevelToHM(200), 2.5},
-		{"MoveToLevelWithOnOff MinLevel 30 tenths", levelcontrol.CmdMoveToLevelWithOnOff, levelcontroldef.MoveToLevelRequest{Level: 1, TransitionTime: spec.Nullable[uint16]{Value: 30}}, true, 0, 3.0},
-		{"Step up 15 tenths", levelcontrol.CmdStep, levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeUp, StepSize: 20, TransitionTime: spec.Nullable[uint16]{Value: 15}}, true, matterLevelToHM(147), 1.5},
+		{"MoveToLevel 25 tenths", levelcontroldef.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 200, TransitionTime: spec.Nullable[uint16]{Value: 25}}, true, matterLevelToHM(200), 2.5},
+		{"MoveToLevelWithOnOff MinLevel 30 tenths", levelcontroldef.CmdMoveToLevelWithOnOff, levelcontroldef.MoveToLevelWithOnOffRequest{Level: 1, TransitionTime: spec.Nullable[uint16]{Value: 30}}, true, 0, 3.0},
+		{"Step up 15 tenths", levelcontroldef.CmdStep, levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeUp, StepSize: 20, TransitionTime: spec.Nullable[uint16]{Value: 15}}, true, matterLevelToHM(147), 1.5},
 		// A Step cropped at a bound runs the cropped distance at the rate
 		// the full step gives: matter.js stepLogic
 		// (packages/node/src/behaviors/level-control/LevelControlServer.ts:464-479)
 		// derives rate = stepSize / transitionTime * 10 = 250 levels/s, so
 		// 127 -> MinLevel 1 is 126 levels, 0.504 s, carried as 0.5 s.
-		{"StepWithOnOff down to off 10 tenths", levelcontrol.CmdStepWithOnOff, levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeDown, StepSize: 250, TransitionTime: spec.Nullable[uint16]{Value: 10}}, true, 0, 0.5},
-		{"MoveToLevel null TransitionTime", levelcontrol.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 200, TransitionTime: spec.Nullable[uint16]{Null: true}}, false, matterLevelToHM(200), 0},
-		{"MoveToLevel zero TransitionTime", levelcontrol.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 200, TransitionTime: spec.Nullable[uint16]{Value: 0}}, false, matterLevelToHM(200), 0},
+		{"StepWithOnOff down to off 10 tenths", levelcontroldef.CmdStepWithOnOff, levelcontroldef.StepWithOnOffRequest{StepMode: levelcontroldef.StepModeDown, StepSize: 250, TransitionTime: spec.Nullable[uint16]{Value: 10}}, true, 0, 0.5},
+		{"MoveToLevel null TransitionTime", levelcontroldef.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 200, TransitionTime: spec.Nullable[uint16]{Null: true}}, false, matterLevelToHM(200), 0},
+		{"MoveToLevel zero TransitionTime", levelcontroldef.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 200, TransitionTime: spec.Nullable[uint16]{Value: 0}}, false, matterLevelToHM(200), 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -376,7 +379,7 @@ func TestLevelTransitionTimeRampsOnlyWhenTheDeviceRamps(t *testing.T) {
 	t.Run("no Transition capability", func(t *testing.T) {
 		l, w := newLevelRig(t, custom.LightCapabilities{Dimmable: true}, false)
 		l.OnLevel(0.5)
-		invokeLevel(t, l, levelcontrol.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 200, TransitionTime: spec.Nullable[uint16]{Value: 25}})
+		invokeLevel(t, l, levelcontroldef.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 200, TransitionTime: spec.Nullable[uint16]{Value: 25}})
 		if got := singleLevelSet(t, w.snapshot()); !near(got, matterLevelToHM(200)) {
 			t.Fatalf("instant LEVEL=%v, want %v", got, matterLevelToHM(200))
 		}
@@ -392,37 +395,37 @@ func TestLevelTransitionTimeRampsOnlyWhenTheDeviceRamps(t *testing.T) {
 func TestLevelMoveRunsToTheEndOfTheRange(t *testing.T) {
 	cases := []struct {
 		name     string
-		cmd      uint32
-		req      levelcontroldef.MoveRequest
+		cmd      datatype.CommandID
+		req      any
 		caps     custom.LightCapabilities
 		wantLvl  float64
 		ramps    bool
 		wantRamp func(current uint8) float64
 	}{
-		{"up without rate is instant", levelcontrol.CmdMove, levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Null: true}}, custom.LightCapabilities{Dimmable: true, Transition: true}, 1.0, false, nil},
-		{"down without rate is instant", levelcontrol.CmdMove, levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeDown, Rate: spec.Nullable[uint8]{Null: true}}, custom.LightCapabilities{Dimmable: true, Transition: true}, matterLevelToHM(1), false, nil},
+		{"up without rate is instant", levelcontroldef.CmdMove, levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Null: true}}, custom.LightCapabilities{Dimmable: true, Transition: true}, 1.0, false, nil},
+		{"down without rate is instant", levelcontroldef.CmdMove, levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeDown, Rate: spec.Nullable[uint8]{Null: true}}, custom.LightCapabilities{Dimmable: true, Transition: true}, matterLevelToHM(1), false, nil},
 		{
-			"up with rate ramps", levelcontrol.CmdMove,
+			"up with rate ramps", levelcontroldef.CmdMove,
 			levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Value: 10}},
 			custom.LightCapabilities{Dimmable: true, Transition: true},
 			1.0, true,
 			func(c uint8) float64 { return math.Round(float64(254-int(c))/10*10) / 10 },
 		},
 		{
-			"down with rate ramps", levelcontrol.CmdMove,
+			"down with rate ramps", levelcontroldef.CmdMove,
 			levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeDown, Rate: spec.Nullable[uint8]{Value: 40}},
 			custom.LightCapabilities{Dimmable: true, Transition: true},
 			matterLevelToHM(1), true,
 			func(c uint8) float64 { return math.Round(float64(int(c)-1)/40*10) / 10 },
 		},
 		{
-			"WithOnOff down with rate ramps off", levelcontrol.CmdMoveWithOnOff,
-			levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeDown, Rate: spec.Nullable[uint8]{Value: 40}},
+			"WithOnOff down with rate ramps off", levelcontroldef.CmdMoveWithOnOff,
+			levelcontroldef.MoveWithOnOffRequest{MoveMode: levelcontroldef.MoveModeDown, Rate: spec.Nullable[uint8]{Value: 40}},
 			custom.LightCapabilities{Dimmable: true, Transition: true},
 			0, true,
 			func(c uint8) float64 { return math.Round(float64(int(c)-1)/40*10) / 10 },
 		},
-		{"rate without Transition capability is instant", levelcontrol.CmdMove, levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Value: 10}}, custom.LightCapabilities{Dimmable: true}, 1.0, false, nil},
+		{"rate without Transition capability is instant", levelcontroldef.CmdMove, levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Value: 10}}, custom.LightCapabilities{Dimmable: true}, 1.0, false, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -454,7 +457,7 @@ func TestLevelMoveRateFromHalfIsDistanceOverRate(t *testing.T) {
 	if c := currentMatterLevel(t, l); c != 127 {
 		t.Fatalf("precondition: CurrentLevel = %d, want 127", c)
 	}
-	invokeLevel(t, l, levelcontrol.CmdMove, levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Value: 10}})
+	invokeLevel(t, l, levelcontroldef.CmdMove, levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Value: 10}})
 	if lvl, ramp := singleRampPut(t, w.snapshot()); lvl != 1.0 || !near(ramp, 12.7) {
 		t.Fatalf("Move up at 10/s from 127: LEVEL=%v RAMP_TIME=%v, want 1.0 / 12.7", lvl, ramp)
 	}
@@ -465,7 +468,7 @@ func TestLevelMoveRateFromHalfIsDistanceOverRate(t *testing.T) {
 // once instead of inventing a ramp.
 func TestLevelRatedMoveWithUnknownLevelAppliesWithoutRamp(t *testing.T) {
 	l, w := newLevelRig(t, custom.LightCapabilities{Dimmable: true, Transition: true}, false)
-	invokeLevel(t, l, levelcontrol.CmdMoveWithOnOff, levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Value: 10}})
+	invokeLevel(t, l, levelcontroldef.CmdMoveWithOnOff, levelcontroldef.MoveWithOnOffRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Value: 10}})
 	if got := singleLevelSet(t, w.snapshot()); got != 1.0 {
 		t.Fatalf("rated MoveWithOnOff with unknown level wrote %v, want an instant 1.0", got)
 	}
@@ -476,12 +479,19 @@ func TestLevelRatedMoveWithUnknownLevelAppliesWithoutRamp(t *testing.T) {
 // #assertRateValue) before anything reaches the CCU, and the refusal
 // does not bump the data version.
 func TestLevelMoveZeroRateIsInvalidCommand(t *testing.T) {
-	for _, cmd := range []uint32{levelcontrol.CmdMove, levelcontrol.CmdMoveWithOnOff} {
+	for _, c := range []struct {
+		cmd datatype.CommandID
+		req any
+	}{
+		{levelcontroldef.CmdMove, levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Value: 0}}},
+		{levelcontroldef.CmdMoveWithOnOff, levelcontroldef.MoveWithOnOffRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Value: 0}}},
+	} {
+		cmd := c.cmd
 		l, w := newLevelRig(t, custom.LightCapabilities{Dimmable: true}, false)
 		l.OnLevel(0.5)
 		srv := levelServer(t, l)
 		changes := levelChanges(t, srv)
-		_, err := srv.MatterInvoke(context.Background(), cmd, levelcontroldef.MoveRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Value: 0}})
+		_, err := srv.MatterInvoke(context.Background(), cmd, c.req)
 		var sc im.StatusCodeError
 		if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusInvalidCommand {
 			t.Fatalf("cmd 0x%02X Rate=0: err = %v, want InvalidCommand", cmd, err)
@@ -515,7 +525,7 @@ func TestLevelStepClampsToTheLevelRange(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			l, w := newLevelRig(t, custom.LightCapabilities{Dimmable: true}, false)
 			l.OnLevel(tc.start)
-			invokeLevel(t, l, levelcontrol.CmdStep, tc.req)
+			invokeLevel(t, l, levelcontroldef.CmdStep, tc.req)
 			if got := singleLevelSet(t, w.snapshot()); !near(got, tc.want) {
 				t.Fatalf("Step wrote %v, want %v", got, tc.want)
 			}
@@ -529,10 +539,17 @@ func TestLevelStepClampsToTheLevelRange(t *testing.T) {
 // (packages/node/src/behaviors/level-control/LevelControlServer.ts:478),
 // which throws Status.Failure while CurrentLevel is null (:103-111).
 func TestLevelStepWithUnknownLevelFails(t *testing.T) {
-	for _, cmd := range []uint32{levelcontrol.CmdStep, levelcontrol.CmdStepWithOnOff} {
+	eio := levelcontroldef.OptionsBitmap(levelcontrol.OptionExecuteIfOff)
+	for _, c := range []struct {
+		cmd datatype.CommandID
+		req any
+	}{
+		{levelcontroldef.CmdStep, levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeUp, StepSize: 20, OptionsMask: eio, OptionsOverride: eio, TransitionTime: spec.Nullable[uint16]{Null: true}}},
+		{levelcontroldef.CmdStepWithOnOff, levelcontroldef.StepWithOnOffRequest{StepMode: levelcontroldef.StepModeUp, StepSize: 20, OptionsMask: eio, OptionsOverride: eio, TransitionTime: spec.Nullable[uint16]{Null: true}}},
+	} {
+		cmd := c.cmd
 		l, w := newLevelRig(t, custom.LightCapabilities{Dimmable: true}, false)
-		eio := levelcontrol.OptionExecuteIfOff
-		_, err := levelServer(t, l).MatterInvoke(context.Background(), cmd, levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeUp, StepSize: 20, OptionsMask: levelcontroldef.OptionsBitmap(eio), OptionsOverride: levelcontroldef.OptionsBitmap(eio), TransitionTime: spec.Nullable[uint16]{Null: true}})
+		_, err := levelServer(t, l).MatterInvoke(context.Background(), cmd, c.req)
 		var sc im.StatusCodeError
 		if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusFailure {
 			t.Fatalf("cmd 0x%02X with unknown level: err = %v, want status Failure", cmd, err)
@@ -550,11 +567,18 @@ func TestLevelStepWithUnknownLevelFails(t *testing.T) {
 // RAMP_STOP=true at High priority; a channel without it (HmIP dimmers)
 // gets nothing, and the command still answers Success.
 func TestLevelStopWritesRampStopOnlyWhereTheChannelCarriesIt(t *testing.T) {
-	for _, cmd := range []uint32{levelcontrol.CmdStop, levelcontrol.CmdStopWithOnOff} {
+	for _, c := range []struct {
+		cmd datatype.CommandID
+		req any
+	}{
+		{levelcontroldef.CmdStop, levelcontroldef.StopRequest{}},
+		{levelcontroldef.CmdStopWithOnOff, levelcontroldef.StopWithOnOffRequest{}},
+	} {
+		cmd := c.cmd
 		for _, rampStop := range []bool{true, false} {
 			l, w := newLevelRig(t, custom.LightCapabilities{Dimmable: true, Transition: true}, rampStop)
 			l.OnLevel(0.5)
-			invokeLevel(t, l, cmd, levelcontroldef.StopRequest{})
+			invokeLevel(t, l, cmd, c.req)
 			calls := w.snapshot()
 			if !rampStop {
 				if len(calls) != 0 {
@@ -575,7 +599,7 @@ func TestLevelStopWritesRampStopOnlyWhereTheChannelCarriesIt(t *testing.T) {
 func TestLevelStopWithOnOffIsNotGatedWhileOff(t *testing.T) {
 	l, w := newLevelRig(t, custom.LightCapabilities{Dimmable: true}, true)
 	l.OnLevel(0)
-	invokeLevel(t, l, levelcontrol.CmdStopWithOnOff, levelcontroldef.StopRequest{})
+	invokeLevel(t, l, levelcontroldef.CmdStopWithOnOff, levelcontroldef.StopWithOnOffRequest{})
 	if calls := w.snapshot(); len(calls) != 1 || calls[0].param != hmenum.ParameterRampStop {
 		t.Fatalf("StopWithOnOff while off wrote %+v, want one RAMP_STOP", calls)
 	}
@@ -589,11 +613,11 @@ func TestLevelStopWithOnOffIsNotGatedWhileOff(t *testing.T) {
 func TestLevelCurrentLevelReadsTheObservedBrightness(t *testing.T) {
 	l, _ := newLevelRig(t, custom.LightCapabilities{Dimmable: true}, false)
 	srv := levelServer(t, l)
-	if v, ok := srv.MatterRead(levelcontrol.AttrCurrentLevel); !ok || v != nil {
+	if v, ok := srv.MatterRead(context.Background(), levelcontroldef.AttrCurrentLevel); !ok || v != nil {
 		t.Fatalf("CurrentLevel unobserved = (%v, %v), want (null, true)", v, ok)
 	}
 	l.OnLevel(1.0)
-	if v, ok := srv.MatterRead(levelcontrol.AttrCurrentLevel); !ok || v != uint8(254) {
+	if v, ok := srv.MatterRead(context.Background(), levelcontroldef.AttrCurrentLevel); !ok || v != uint8(254) {
 		t.Fatalf("CurrentLevel at LEVEL 1.0 = (%v, %v), want (254, true)", v, ok)
 	}
 }
@@ -606,7 +630,7 @@ func TestLevelCurrentLevelIsNotWritable(t *testing.T) {
 	l.OnLevel(0.5)
 	srv := levelServer(t, l)
 	changes := levelChanges(t, srv)
-	if err := srv.MatterWrite(context.Background(), levelcontrol.AttrCurrentLevel, uint64(200)); err == nil {
+	if _, err := srv.MatterWrite(context.Background(), levelcontroldef.AttrCurrentLevel, uint64(200)); err == nil {
 		t.Fatal("MatterWrite(CurrentLevel) succeeded, want a refusal")
 	}
 	if calls := w.snapshot(); len(calls) != 0 {
@@ -626,36 +650,36 @@ func TestLevelOptionsAndOnLevelRoundTrip(t *testing.T) {
 	srv := levelServer(t, l)
 	ctx := context.Background()
 
-	if v, _ := srv.MatterRead(levelcontrol.AttrOptions); v != uint8(0) {
+	if v, _ := srv.MatterRead(context.Background(), levelcontroldef.AttrOptions); v != uint8(0) {
 		t.Fatalf("Options before any write = %v, want 0", v)
 	}
-	if v, ok := srv.MatterRead(levelcontrol.AttrOnLevel); !ok || v != nil {
+	if v, ok := srv.MatterRead(context.Background(), levelcontroldef.AttrOnLevel); !ok || v != nil {
 		t.Fatalf("OnLevel before any write = (%v, %v), want (null, true)", v, ok)
 	}
 
-	if err := srv.MatterWrite(ctx, levelcontrol.AttrOptions, uint64(levelcontrol.OptionExecuteIfOff)); err != nil {
+	if _, err := srv.MatterWrite(ctx, levelcontroldef.AttrOptions, uint64(levelcontrol.OptionExecuteIfOff)); err != nil {
 		t.Fatalf("MatterWrite(Options=ExecuteIfOff): %v", err)
 	}
-	if v, _ := srv.MatterRead(levelcontrol.AttrOptions); v != levelcontrol.OptionExecuteIfOff {
+	if v, _ := srv.MatterRead(context.Background(), levelcontroldef.AttrOptions); v != levelcontrol.OptionExecuteIfOff {
 		t.Fatalf("Options after write = %v, want %v", v, levelcontrol.OptionExecuteIfOff)
 	}
-	if err := srv.MatterWrite(ctx, levelcontrol.AttrOptions, uint64(0x04)); err == nil {
+	if _, err := srv.MatterWrite(ctx, levelcontroldef.AttrOptions, uint64(0x04)); err == nil {
 		t.Fatal("MatterWrite(Options=0x04) succeeded, want a refusal")
 	}
-	if v, _ := srv.MatterRead(levelcontrol.AttrOptions); v != levelcontrol.OptionExecuteIfOff {
+	if v, _ := srv.MatterRead(context.Background(), levelcontroldef.AttrOptions); v != levelcontrol.OptionExecuteIfOff {
 		t.Fatalf("Options after a refused write = %v, want it kept at %v", v, levelcontrol.OptionExecuteIfOff)
 	}
 
-	if err := srv.MatterWrite(ctx, levelcontrol.AttrOnLevel, uint64(100)); err != nil {
+	if _, err := srv.MatterWrite(ctx, levelcontroldef.AttrOnLevel, uint64(100)); err != nil {
 		t.Fatalf("MatterWrite(OnLevel=100): %v", err)
 	}
-	if v, _ := srv.MatterRead(levelcontrol.AttrOnLevel); v != uint8(100) {
+	if v, _ := srv.MatterRead(context.Background(), levelcontroldef.AttrOnLevel); v != uint8(100) {
 		t.Fatalf("OnLevel after write = %v, want 100", v)
 	}
-	if err := srv.MatterWrite(ctx, levelcontrol.AttrOnLevel, nil); err != nil {
+	if _, err := srv.MatterWrite(ctx, levelcontroldef.AttrOnLevel, nil); err != nil {
 		t.Fatalf("MatterWrite(OnLevel=null): %v", err)
 	}
-	if v, ok := srv.MatterRead(levelcontrol.AttrOnLevel); !ok || v != nil {
+	if v, ok := srv.MatterRead(context.Background(), levelcontroldef.AttrOnLevel); !ok || v != nil {
 		t.Fatalf("OnLevel after a null write = (%v, %v), want (null, true)", v, ok)
 	}
 
@@ -671,14 +695,14 @@ func TestLevelOptionsAndOnLevelRoundTrip(t *testing.T) {
 func TestLevelAttributeStateSurvivesAServerLookup(t *testing.T) {
 	l, _ := newLevelRig(t, custom.LightCapabilities{Dimmable: true}, false)
 	first := levelServer(t, l)
-	if err := first.MatterWrite(context.Background(), levelcontrol.AttrOnLevel, uint64(80)); err != nil {
+	if _, err := first.MatterWrite(context.Background(), levelcontroldef.AttrOnLevel, uint64(80)); err != nil {
 		t.Fatalf("MatterWrite(OnLevel=80): %v", err)
 	}
 	second := levelServer(t, l)
 	if second != first {
 		t.Fatal("MatterClusterServers built a second LevelControl server for the same light")
 	}
-	if v, _ := second.MatterRead(levelcontrol.AttrOnLevel); v != uint8(80) {
+	if v, _ := second.MatterRead(context.Background(), levelcontroldef.AttrOnLevel); v != uint8(80) {
 		t.Fatalf("OnLevel through a second lookup = %v, want 80", v)
 	}
 }
@@ -688,7 +712,7 @@ func TestLevelAttributeStateSurvivesAServerLookup(t *testing.T) {
 func TestLevelMoveToLevelAboveMaxIsAConstraintError(t *testing.T) {
 	l, w := newLevelRig(t, custom.LightCapabilities{Dimmable: true}, false)
 	l.OnLevel(0.5)
-	_, err := levelServer(t, l).MatterInvoke(context.Background(), levelcontrol.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 255, TransitionTime: spec.Nullable[uint16]{Null: true}})
+	_, err := levelServer(t, l).MatterInvoke(context.Background(), levelcontroldef.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 255, TransitionTime: spec.Nullable[uint16]{Null: true}})
 	var sc im.StatusCodeError
 	if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusConstraintError {
 		t.Fatalf("MoveToLevel(255): err = %v, want ConstraintError", err)

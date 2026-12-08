@@ -10,6 +10,7 @@ import (
 
 	levelcontroldef "thingfabric.dev/go-fabric/cluster/spec/levelcontrol"
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
@@ -36,10 +37,10 @@ var (
 // requirements with conformance "M" and declares no feature requirement on
 // either, so the OnOff cluster here advertises an empty FeatureMap rather
 // than the LT baseline the OnOffPlugInUnit projections carry.
-const matterDeviceTypeSpeaker = uint16(fabricdevice.SpeakerID)
+const matterDeviceTypeSpeaker = fabricdevice.SpeakerID
 
 // MatterDeviceType implements [interfaces.MatterDeviceSource].
-func (sp *SoundPlayer) MatterDeviceType() uint16 { return matterDeviceTypeSpeaker }
+func (sp *SoundPlayer) MatterDeviceType() datatype.DeviceTypeID { return matterDeviceTypeSpeaker }
 
 // MatterDevice implements [interfaces.MatterDeviceSource]: a Speaker
 // with OnOff and LevelControl declared, held per player and rebuilt only
@@ -69,11 +70,11 @@ func (sp *SoundPlayer) MatterDeviceType() uint16 { return matterDeviceTypeSpeake
 // The OO feature is selected as the server advertised it before, so the
 // kit couples the "with On/Off" commands to the OnOff server
 // (notes/parity/by_design.md BD-Matter-LevelControl-NativeRamp).
-func (sp *SoundPlayer) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return sp.matterDevice.Device(req, generic.MatterDeviceBuild{
-		New: func(host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
+func (sp *SoundPlayer) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+	return sp.matterDevice.Device(ctx, req, generic.MatterDeviceBuild{
+		New: func(ctx context.Context, host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
 			playing, _ := sp.IsPlaying()
-			return generic.NewMatterDevice(sp, matterDeviceTypeSpeaker, req.Options,
+			return generic.NewMatterDevice(ctx, sp, matterDeviceTypeSpeaker, req.Options,
 				append(host,
 					generic.MatterOnOffDeclaration(false, playing, func(ctx context.Context, on bool) error {
 						if on {
@@ -108,7 +109,7 @@ func (sp *SoundPlayer) MatterEligibility() interfaces.MatterEligibilityVerdict {
 	return interfaces.MatterEligibilityVerdict{
 		State:      interfaces.MatterEligibilityPartial,
 		DeviceType: matterDeviceTypeSpeaker,
-		Clusters:   []uint32{onoffdef.ClusterID, levelcontroldef.ClusterID},
+		Clusters:   []datatype.ClusterID{onoffdef.ClusterID, levelcontroldef.ClusterID},
 		Reason:     "Speaker covers volume (LevelControl) and audible/silent (OnOff); soundfile and repetition selection have no Matter cluster and stay MQTT-only.",
 	}
 }

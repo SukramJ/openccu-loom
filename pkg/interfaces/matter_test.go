@@ -3,11 +3,15 @@
 
 package interfaces
 
-import "testing"
+import (
+	"testing"
+
+	"thingfabric.dev/go-fabric/datatype"
+)
 
 func TestMatterDeviceTypeName_KnownIDs(t *testing.T) {
 	t.Parallel()
-	cases := map[uint16]string{
+	cases := map[datatype.DeviceTypeID]string{
 		0x000A: "Door Lock",
 		0x000F: "Generic Switch",
 		0x0015: "Contact Sensor",

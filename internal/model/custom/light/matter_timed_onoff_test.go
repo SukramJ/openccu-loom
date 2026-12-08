@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"thingfabric.dev/go-fabric/cluster/onoff"
 	onoffspec "thingfabric.dev/go-fabric/cluster/spec/onoff"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
@@ -31,7 +30,7 @@ func TestOnWithTimedOffExpiryTurnsTheLightOffAtTheCCU(t *testing.T) {
 	t.Cleanup(l.Close)
 	srv := onOffServer(t, l)
 
-	if _, err := srv.MatterInvoke(context.Background(), onoff.CmdOnWithTimedOff, onoffspec.OnWithTimedOffRequest{OnTime: 2}); err != nil {
+	if _, err := srv.MatterInvoke(context.Background(), onoffspec.CmdOnWithTimedOff, onoffspec.OnWithTimedOffRequest{OnTime: 2}); err != nil {
 		t.Fatalf("OnWithTimedOff: %v", err)
 	}
 	if values, _ := w.writes(); len(values) != 1 || values[0] <= 0 {
@@ -58,7 +57,7 @@ func TestOnWithTimedOffExpiryTurnsTheLightOffAtTheCCU(t *testing.T) {
 	// The stack tells the Sink before it stores the change, so the CCU
 	// write can be seen while OnOff still reads true; wait for the store.
 	for {
-		v, _ := srv.MatterRead(onoff.AttrOnOff)
+		v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff)
 		if v == false {
 			break
 		}
@@ -97,7 +96,7 @@ func TestChannelTeardownStopsTheTimedOnOffCountdown(t *testing.T) {
 
 	// OnTime = 2 tenths: without the teardown the turn-off would land
 	// about 200 ms from now.
-	if _, err := srv.MatterInvoke(context.Background(), onoff.CmdOnWithTimedOff, onoffspec.OnWithTimedOffRequest{OnTime: 2}); err != nil {
+	if _, err := srv.MatterInvoke(context.Background(), onoffspec.CmdOnWithTimedOff, onoffspec.OnWithTimedOffRequest{OnTime: 2}); err != nil {
 		t.Fatalf("OnWithTimedOff: %v", err)
 	}
 

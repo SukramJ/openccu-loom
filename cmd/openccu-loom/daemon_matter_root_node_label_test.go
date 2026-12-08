@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	basicdef "thingfabric.dev/go-fabric/cluster/spec/basicinformation"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/tlv"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
@@ -122,9 +123,9 @@ func startLabelTestBridge(ctx context.Context, t *testing.T, cfg *config.Config,
 
 // servedRootString reads a string attribute the running root
 // BasicInformation serves.
-func servedRootString(t *testing.T, b *matterBridgeBundle, attr uint32) string {
+func servedRootString(t *testing.T, b *matterBridgeBundle, attr datatype.AttributeID) string {
 	t.Helper()
-	v, ok := b.Node().Root().BasicInformation.MatterRead(attr)
+	v, ok := b.Node().Root().BasicInformation.MatterRead(context.Background(), attr)
 	if !ok {
 		t.Fatalf("root BasicInformation does not serve attribute 0x%04X", attr)
 	}

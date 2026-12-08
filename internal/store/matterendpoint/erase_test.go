@@ -7,6 +7,7 @@ import (
 	"context"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
 	fabricendpoint "thingfabric.dev/go-fabric/endpoint"
 
 	matterendpoint "github.com/SukramJ/openccu-loom/internal/store/matterendpoint"
@@ -23,7 +24,7 @@ func TestEraseEndpointsRestartsTheNumbering(t *testing.T) {
 	ctx := context.Background()
 	s := matterendpoint.New(openTestDB(t))
 
-	assign := func(k matterendpoint.SourceKey) uint16 {
+	assign := func(k matterendpoint.SourceKey) datatype.EndpointNumber {
 		t.Helper()
 		id, err := s.UpsertEndpointAssigning(ctx, fabricendpoint.Record{Key: k})
 		if err != nil {

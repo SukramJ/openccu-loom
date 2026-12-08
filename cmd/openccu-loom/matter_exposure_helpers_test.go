@@ -26,7 +26,7 @@ func exposeEveryCandidate(ctx context.Context, t *testing.T, bundle *matterBridg
 		if u == nil || u.ModelRegistry == nil {
 			continue
 		}
-		candidates := bundle.assembler.CollectCandidates(u.Name(), u.ModelRegistry.List())
+		candidates := bundle.assembler.CollectCandidates(t.Context(), u.Name(), u.ModelRegistry.List())
 		for i := range candidates {
 			key := candidates[i].Key
 			if err := bundle.identity.UpsertExposure(ctx, matterendpoint.ExposureRecord{Key: key, Enabled: true, Actor: "test"}); err != nil {

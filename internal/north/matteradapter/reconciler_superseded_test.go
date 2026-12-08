@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/node"
 
@@ -37,7 +38,7 @@ func (c *countingKeys) DeviceKeys(ctx context.Context, centralName, deviceAddres
 // reserve serves donor under key in ccu1's partition and removes it again,
 // so key keeps a stored number the way a row an earlier composition wrote
 // does, and returns that number.
-func (s *reconcilerSite) reserve(t *testing.T, key matterendpoint.SourceKey, donor endpoint.Spec) uint16 {
+func (s *reconcilerSite) reserve(t *testing.T, key matterendpoint.SourceKey, donor endpoint.Spec) datatype.EndpointNumber {
 	t.Helper()
 	spec := donor
 	spec.StableKey = key
@@ -45,7 +46,7 @@ func (s *reconcilerSite) reserve(t *testing.T, key matterendpoint.SourceKey, don
 	if err := part.Batch(s.ctx, func(b *node.Batch) error { return b.Add(rawEndpoint{spec: spec}) }); err != nil {
 		t.Fatalf("add %s: %v", key, err)
 	}
-	var number uint16
+	var number datatype.EndpointNumber
 	devices := s.node.Topology().Devices
 	for i := range devices {
 		if d := &devices[i]; d.Key != nil && d.Key.String() == key.String() {

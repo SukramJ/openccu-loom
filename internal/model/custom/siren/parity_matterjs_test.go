@@ -4,13 +4,18 @@
 package siren
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
+
+	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
+	smokecoalarmdef "thingfabric.dev/go-fabric/cluster/spec/smokecoalarm"
+
 	"thingfabric.dev/go-fabric/cluster/alarm"
-	"thingfabric.dev/go-fabric/cluster/onoff"
 
 	matterparity "thingfabric.dev/go-fabric/parity"
 )
@@ -20,7 +25,7 @@ import (
 // revision does not pass review unnoticed.
 
 type matterClusterEntry struct {
-	ID         uint32               `json:"id"`
+	ID         datatype.ClusterID   `json:"id"`
 	Name       string               `json:"name"`
 	Revision   uint16               `json:"revision"`
 	Features   []matterFeatureEntry `json:"features"`
@@ -33,6 +38,8 @@ type matterFeatureEntry struct {
 	Bit  int    `json:"bit"`
 }
 
+// matterElementEntry is an attribute or a command of the snapshot: its ID
+// is the polymorphic element id of the model, so it stays raw.
 type matterElementEntry struct {
 	ID          uint32 `json:"id"`
 	Name        string `json:"name"`
@@ -54,7 +61,7 @@ func loadMatterSchemaT(t *testing.T) *matterSchema {
 	return &s
 }
 
-func clusterByID(s *matterSchema, id uint32) (matterClusterEntry, bool) {
+func clusterByID(s *matterSchema, id datatype.ClusterID) (matterClusterEntry, bool) {
 	for _, c := range s.Clusters {
 		if c.ID == id {
 			return c, true
@@ -87,26 +94,26 @@ func smokeAlarmServer(t *testing.T) *alarm.Server {
 func TestParityMatterJS_SmokeCOMandatoryAttributes(t *testing.T) {
 	t.Parallel()
 	srv := smokeAlarmServer(t)
-	attrs := make(map[uint32]bool, len(srv.MatterAttributes()))
-	for _, id := range srv.MatterAttributes() {
+	attrs := make(map[datatype.AttributeID]bool, len(srv.MatterDescribe().Attributes))
+	for _, id := range srv.MatterDescribe().Attributes {
 		attrs[id] = true
 	}
 	mandatory := []struct {
-		id   uint32
+		id   datatype.AttributeID
 		name string
 	}{
-		{alarm.AttrExpressedState, "ExpressedState"},
-		{alarm.AttrSmokeState, "SmokeState"},
-		{alarm.AttrBatteryAlert, "BatteryAlert"},
-		{alarm.AttrHardwareFaultAlert, "HardwareFaultAlert"},
-		{alarm.AttrEndOfServiceAlert, "EndOfServiceAlert"},
-		{alarm.AttrTestInProgress, "TestInProgress"},
+		{smokecoalarmdef.AttrExpressedState, "ExpressedState"},
+		{smokecoalarmdef.AttrSmokeState, "SmokeState"},
+		{smokecoalarmdef.AttrBatteryAlert, "BatteryAlert"},
+		{smokecoalarmdef.AttrHardwareFaultAlert, "HardwareFaultAlert"},
+		{smokecoalarmdef.AttrEndOfServiceAlert, "EndOfServiceAlert"},
+		{smokecoalarmdef.AttrTestInProgress, "TestInProgress"},
 	}
 	for _, m := range mandatory {
 		if !attrs[m.id] {
 			t.Errorf("SmokeCOAlarm MatterAttributes() missing mandatory %s", m.name)
 		}
-		_, ok := srv.MatterRead(m.id)
+		_, ok := srv.MatterRead(context.Background(), m.id)
 		if !ok {
 			t.Errorf("SmokeCOAlarm MatterRead(0x%04X) returned ok=false for mandatory %s", m.id, m.name)
 		}
@@ -122,19 +129,19 @@ func TestParityMatterJS_SmokeCOMandatoryAttributes(t *testing.T) {
 func TestParityMatterJS_SmokeCOStateIsGatedOnTheCOFeature(t *testing.T) {
 	t.Parallel()
 	srv := smokeAlarmServer(t)
-	fm, ok := srv.MatterRead(0xFFFC)
+	fm, ok := srv.MatterRead(context.Background(), 0xFFFC)
 	if !ok {
 		t.Fatal("SmokeCOAlarm MatterRead(FeatureMap) returned ok=false")
 	}
-	if fm.(uint32)&uint32(alarm.FeatureCOAlarm) != 0 {
+	if fm.(uint32)&uint32(smokecoalarmdef.FeatureCoAlarm) != 0 {
 		t.Fatalf("FeatureMap=%v unexpectedly advertises CO; the rest of this test assumes smoke-only", fm)
 	}
-	for _, id := range srv.MatterAttributes() {
-		if id == alarm.AttrCOState {
+	for _, id := range srv.MatterDescribe().Attributes {
+		if id == smokecoalarmdef.AttrCoState {
 			t.Error("MatterAttributes() lists CoState (0x0002) while the FeatureMap omits CO")
 		}
 	}
-	if _, ok := srv.MatterRead(alarm.AttrCOState); ok {
+	if _, ok := srv.MatterRead(context.Background(), smokecoalarmdef.AttrCoState); ok {
 		t.Error("MatterRead(0x0002) must return ok=false while the FeatureMap omits CO")
 	}
 }
@@ -148,18 +155,18 @@ func TestParityMatterJS_SmokeExpressedStateUsesItsOwnEnum(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		status SmokeAlarmStatus
-		want   alarm.ExpressedState
+		want   smokecoalarmdef.ExpressedStateEnum
 	}{
-		{SmokeStatusIdleOff, alarm.ExpressedNormal},
-		{SmokeStatusSecondaryAlarm, alarm.ExpressedSmokeAlarm},
-		{SmokeStatusPrimaryAlarm, alarm.ExpressedSmokeAlarm},
+		{SmokeStatusIdleOff, smokecoalarmdef.ExpressedStateNormal},
+		{SmokeStatusSecondaryAlarm, smokecoalarmdef.ExpressedStateSmokeAlarm},
+		{SmokeStatusPrimaryAlarm, smokecoalarmdef.ExpressedStateSmokeAlarm},
 		// INTRUSION_ALARM is Normal, not SmokeAlarm: the detector is being
 		// used as a sounder for a burglar alarm and its smoke sensor has
 		// detected nothing. See TestIntrusionIsNotReportedAsSmoke.
-		{SmokeStatusIntrusion, alarm.ExpressedNormal},
+		{SmokeStatusIntrusion, smokecoalarmdef.ExpressedStateNormal},
 	}
 	for _, c := range cases {
-		got, ok := alarmServerFor(t, c.status).MatterRead(alarm.AttrExpressedState)
+		got, ok := alarmServerFor(t, c.status).MatterRead(context.Background(), smokecoalarmdef.AttrExpressedState)
 		if !ok || got != uint8(c.want) {
 			t.Errorf("ExpressedState(%v) = (%v, %v), want (%d, true)", c.status, got, ok, c.want)
 		}
@@ -172,12 +179,12 @@ func TestParityMatterJS_SmokeExpressedStateUsesItsOwnEnum(t *testing.T) {
 // matter.js HEAD on-off.element.ts and chip HEAD both omit it.
 func TestParityMatterJS_SirenOnOffNoSpuriousOptions(t *testing.T) {
 	t.Parallel()
-	const spuriousOptionsID uint32 = 0x000F
+	const spuriousOptionsID datatype.AttributeID = 0x000F
 	_, srv, _ := matterSiren(t)
-	if slices.Contains(srv.MatterAttributes(), spuriousOptionsID) {
+	if slices.Contains(srv.MatterDescribe().Attributes, spuriousOptionsID) {
 		t.Errorf("siren OnOff MatterAttributes() advertises spurious OnOff.Options (0x000F)")
 	}
-	if _, ok := srv.MatterRead(spuriousOptionsID); ok {
+	if _, ok := srv.MatterRead(context.Background(), spuriousOptionsID); ok {
 		t.Errorf("siren OnOff MatterRead(0x000F) must return ok=false — Options is not in the OnOff schema")
 	}
 }
@@ -193,9 +200,9 @@ func TestParityMatterJS_SirenOnOffNoSpuriousOptions(t *testing.T) {
 // test: skipping an unknown term would let the check pass unchecked.
 func TestParityMatterJS_OnOffAdvertisedSets(t *testing.T) {
 	t.Parallel()
-	c, ok := clusterByID(loadMatterSchemaT(t), onoff.ClusterID)
+	c, ok := clusterByID(loadMatterSchemaT(t), onoffdef.ClusterID)
 	if !ok {
-		t.Fatalf("matter.js schema has no cluster 0x%04X", onoff.ClusterID)
+		t.Fatalf("matter.js schema has no cluster 0x%04X", onoffdef.ClusterID)
 	}
 	sp, _, _, _ := newSpeakerRig(t)
 	speaker, _ := speakerServers(t, sp)
@@ -205,13 +212,13 @@ func TestParityMatterJS_OnOffAdvertisedSets(t *testing.T) {
 		srv    matterOnOffServer
 		wantFM uint32
 	}{
-		{"Siren", siren, onoff.FeatureLighting},
+		{"Siren", siren, uint32(onoffdef.FeatureLighting)},
 		{"SoundPlayer", speaker, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			raw, ok := tc.srv.MatterRead(0xFFFC)
+			raw, ok := tc.srv.MatterRead(context.Background(), 0xFFFC)
 			if !ok {
 				t.Fatal("server does not answer FeatureMap; the advertised set cannot be derived")
 			}
@@ -256,15 +263,10 @@ func TestParityMatterJS_OnOffAdvertisedSets(t *testing.T) {
 				slices.Sort(out)
 				return out
 			}
-			sorted := func(in []uint32) []uint32 {
-				out := slices.Clone(in)
-				slices.Sort(out)
-				return out
-			}
-			if got, want := sorted(tc.srv.MatterAttributes()), expect(c.Attributes); !slices.Equal(got, want) {
+			if got, want := sortedRaw(tc.srv.MatterDescribe().Attributes), expect(c.Attributes); !slices.Equal(got, want) {
 				t.Errorf("MatterAttributes() = %#x, matter.js conformance admits %#x for FeatureMap 0x%02X", got, want, featureMap)
 			}
-			if got, want := sorted(tc.srv.MatterAcceptedCommands()), expect(c.Commands); !slices.Equal(got, want) {
+			if got, want := sortedRaw(tc.srv.MatterDescribe().AcceptedCommands), expect(c.Commands); !slices.Equal(got, want) {
 				t.Errorf("MatterAcceptedCommands() = %#x, matter.js conformance admits %#x for FeatureMap 0x%02X", got, want, featureMap)
 			}
 		})
@@ -276,12 +278,12 @@ func TestParityMatterJS_SirenClusterRevisions(t *testing.T) {
 
 	schema := loadMatterSchemaT(t)
 	cases := []struct {
-		id           uint32
+		id           datatype.ClusterID
 		name         string
 		codeRevision uint16
 	}{
-		{onoff.ClusterID, "OnOff", onoff.Revision()},
-		{alarm.ClusterID, "SmokeCoAlarm", alarm.Revision()},
+		{onoffdef.ClusterID, "OnOff", onoffdef.Revision},
+		{smokecoalarmdef.ClusterID, "SmokeCoAlarm", alarm.Revision()},
 	}
 
 	for _, c := range cases {
@@ -301,4 +303,15 @@ func TestParityMatterJS_SirenClusterRevisions(t *testing.T) {
 			}
 		})
 	}
+}
+
+// sortedRaw is ids as the raw element ids of the snapshot, sorted, for a
+// comparison with [matterElementEntry.ID].
+func sortedRaw[ID datatype.AttributeID | datatype.CommandID](ids []ID) []uint32 {
+	out := make([]uint32, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, uint32(id))
+	}
+	slices.Sort(out)
+	return out
 }

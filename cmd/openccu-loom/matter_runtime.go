@@ -208,10 +208,14 @@ func (rt *matterRuntime) Erase(ctx context.Context) error {
 		rt.logger.Warn("matter.bridge.node_label_apply_failed", slog.String("err", err.Error()))
 	}
 	if err := n.Start(ctx); err != nil {
-		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		_ = n.Stop(stopCtx)
-		cancel()
-		return fmt.Errorf("matter erase: start the new node: %w", err)
+		if !errors.Is(err, node.ErrStartIncomplete) {
+			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			_ = n.Stop(stopCtx)
+			cancel()
+			return fmt.Errorf("matter erase: start the new node: %w", err)
+		}
+		// Degraded but running, as at the daemon's start.
+		rt.logger.Warn("matter.bridge.start_incomplete", slog.String("err", err.Error()))
 	}
 
 	rt.mu.Lock()

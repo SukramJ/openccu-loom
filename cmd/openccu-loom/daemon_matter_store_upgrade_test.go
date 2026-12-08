@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
 	matterstore "thingfabric.dev/go-fabric/store"
 
 	"github.com/SukramJ/openccu-loom/internal/config"
@@ -25,7 +26,7 @@ import (
 func TestMatterBridgeStartRunsGoFabricStoreUpgrade(t *testing.T) {
 	t.Parallel()
 
-	const fabric uint8 = 1
+	const fabric datatype.FabricIndex = 1
 
 	cfg := config.Default()
 	cfg.North.Matter.Enabled = true

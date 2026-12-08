@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	msdef "thingfabric.dev/go-fabric/cluster/spec/modeselect"
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
@@ -42,7 +43,7 @@ var (
 // packages/model/src/standard/elements/mode-select-device.element.ts:12-19
 // lists Descriptor (supplied by the bridge) and that one requirement, so
 // unlike the OnOffPlugInUnit projection this endpoint mounts no stubs.
-const matterSelectDeviceType = uint16(fabricdevice.ModeSelectID)
+const matterSelectDeviceType = fabricdevice.ModeSelectID
 
 // matterSelectMaxModes is the number of VALUE_LIST entries this projection
 // can carry: the SupportedModes constraint "max 255"
@@ -98,7 +99,7 @@ func matterSelectEligible(s *Select) bool {
 }
 
 // MatterDeviceType implements [interfaces.MatterDeviceSource].
-func (s *Select) MatterDeviceType() uint16 { return matterSelectDeviceType }
+func (s *Select) MatterDeviceType() datatype.DeviceTypeID { return matterSelectDeviceType }
 
 // MatterDevice implements [interfaces.MatterDeviceSource]: a ModeSelect
 // device with the cluster declared on this data point as its ModeSource,
@@ -108,13 +109,13 @@ func (s *Select) MatterDeviceType() uint16 { return matterSelectDeviceType }
 //
 // The data point itself is the narrow port; the Matter shape of its values
 // belongs to the kit's server, which reads the port at every read.
-func (s *Select) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+func (s *Select) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
 	if !matterSelectEligible(s) {
 		return nil, nil //nolint:nilnil // a parameter that cannot back ModeSelect projects no device
 	}
-	return s.matterDevice.Device(req, MatterDeviceBuild{
-		New: func(host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
-			return NewMatterDevice(s, matterSelectDeviceType, req.Options, append(host, msdef.Declare{ModeSource: s})...)
+	return s.matterDevice.Device(ctx, req, MatterDeviceBuild{
+		New: func(ctx context.Context, host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
+			return NewMatterDevice(ctx, s, matterSelectDeviceType, req.Options, append(host, msdef.Declare{ModeSource: s})...)
 		},
 	})
 }

@@ -6,6 +6,7 @@ package switchdev
 import (
 	"context"
 
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
@@ -41,10 +42,10 @@ var (
 // advertises; the cluster's ids, revision and lists come from go-fabric's
 // generated definition and are pinned against the matter.js snapshot by
 // TestHmLgtSwitchOnOffMatchesMatterJS.
-const matterDeviceTypeOnOffPlugInUnit = uint16(fabricdevice.OnOffPlugInUnitID)
+const matterDeviceTypeOnOffPlugInUnit = fabricdevice.OnOffPlugInUnitID
 
 // MatterDeviceType implements [interfaces.MatterDeviceSource].
-func (s *Switch) MatterDeviceType() uint16 { return matterDeviceTypeOnOffPlugInUnit }
+func (s *Switch) MatterDeviceType() datatype.DeviceTypeID { return matterDeviceTypeOnOffPlugInUnit }
 
 // MatterDevice implements [interfaces.MatterDeviceSource]: an
 // OnOffPlugInUnit with the OnOff cluster declared, held per switch and
@@ -78,11 +79,11 @@ func (s *Switch) MatterDeviceType() uint16 { return matterDeviceTypeOnOffPlugInU
 // empirically: bridge pair succeeds, sensors visible, the switch absent),
 // and the OnOff attribute is mandatory and non-nullable
 // (on-off.element.ts:29), so the server never reports null.
-func (s *Switch) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return s.matterDevice.Device(req, generic.MatterDeviceBuild{
-		New: func(host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
+func (s *Switch) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+	return s.matterDevice.Device(ctx, req, generic.MatterDeviceBuild{
+		New: func(ctx context.Context, host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
 			on, _ := s.IsOn()
-			return generic.NewMatterDevice(s, matterDeviceTypeOnOffPlugInUnit, req.Options,
+			return generic.NewMatterDevice(ctx, s, matterDeviceTypeOnOffPlugInUnit, req.Options,
 				append(host, generic.MatterOnOffDeclaration(true, on, func(ctx context.Context, on bool) error {
 					if on {
 						return s.TurnOn(ctx, matterDispatchPriority)

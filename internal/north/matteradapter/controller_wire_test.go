@@ -13,6 +13,7 @@ import (
 	"thingfabric.dev/go-fabric/client/interaction"
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
 	temperaturedef "thingfabric.dev/go-fabric/cluster/spec/temperaturemeasurement"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/node"
@@ -48,7 +49,7 @@ func TestGoldenFleetAnswersAControllerOverCASE(t *testing.T) {
 	plug := endpointOfType(t, topo, 0x010A)   // OnOffPlugInUnit
 	sensor := endpointOfType(t, topo, 0x0302) // TemperatureSensor
 
-	read := func(ep uint16, cluster, attr uint32) error {
+	read := func(ep datatype.EndpointNumber, cluster datatype.ClusterID, attr datatype.AttributeID) error {
 		_, err := fabrictest.Read(ctx, pair, im.ConcreteAttributePath{
 			Endpoint: ep, Cluster: cluster, Attribute: attr,
 			HasEndpoint: true, HasCluster: true, HasAttribute: true,
@@ -70,7 +71,7 @@ func TestGoldenFleetAnswersAControllerOverCASE(t *testing.T) {
 
 // endpointOfType returns the endpoint number of the first bridged device
 // of deviceType in the node's served topology.
-func endpointOfType(t *testing.T, topo node.BridgeTopology, deviceType uint16) uint16 {
+func endpointOfType(t *testing.T, topo node.BridgeTopology, deviceType datatype.DeviceTypeID) datatype.EndpointNumber {
 	t.Helper()
 	for i := range topo.Devices {
 		if d := &topo.Devices[i]; d.DeviceType == deviceType {

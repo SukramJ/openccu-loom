@@ -6,6 +6,7 @@ package generic
 import (
 	"context"
 
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -29,7 +30,7 @@ var (
 // matterGenericSwitchDeviceType is OnOffPlugInUnit (0x010A): the nearest
 // Device Library type for a bare writable STATE channel with no profile.
 // It mandates the LT feature on OnOff, which the server advertises.
-const matterGenericSwitchDeviceType = uint16(fabricdevice.OnOffPlugInUnitID)
+const matterGenericSwitchDeviceType = fabricdevice.OnOffPlugInUnitID
 
 // matterGenericSwitchEligible reports whether a generic Switch projects to
 // Matter at all. Only STATE does: every other writable bool parameter a
@@ -42,7 +43,7 @@ func matterGenericSwitchEligible(p hmenum.Parameter) bool {
 }
 
 // MatterDeviceType implements [interfaces.MatterDeviceSource].
-func (s *Switch) MatterDeviceType() uint16 { return matterGenericSwitchDeviceType }
+func (s *Switch) MatterDeviceType() datatype.DeviceTypeID { return matterGenericSwitchDeviceType }
 
 // MatterDevice implements [interfaces.MatterDeviceSource]: an
 // OnOffPlugInUnit with the OnOff cluster declared, built once per
@@ -55,14 +56,14 @@ func (s *Switch) MatterDeviceType() uint16 { return matterGenericSwitchDeviceTyp
 // [Switch.TurnOn] so a configured ON_TIME companion applies, Off through
 // [Switch.Set] — and the data point's confirmed-update hook feeds the
 // CCU's state back through [SetMatterOnOff].
-func (s *Switch) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+func (s *Switch) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
 	if s == nil || !matterGenericSwitchEligible(s.Parameter()) {
 		return nil, nil //nolint:nilnil // a switch that is not STATE projects no device
 	}
-	return s.matterDevice.Device(req, MatterDeviceBuild{
-		New: func(host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
+	return s.matterDevice.Device(ctx, req, MatterDeviceBuild{
+		New: func(ctx context.Context, host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
 			on, _ := s.Value()
-			return NewMatterDevice(s, matterGenericSwitchDeviceType, req.Options,
+			return NewMatterDevice(ctx, s, matterGenericSwitchDeviceType, req.Options,
 				append(host, MatterOnOffDeclaration(true, on, func(ctx context.Context, on bool) error {
 					if on {
 						return s.TurnOn(ctx, matterDispatchPriority)

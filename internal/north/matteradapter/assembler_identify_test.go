@@ -10,6 +10,7 @@ import (
 	"go.uber.org/goleak"
 
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/im"
 
@@ -22,18 +23,14 @@ import (
 // endpoint whose source contributes no cluster server at all is dropped
 // by [endpoint.ClusterServers] before the mandatory Identify server is
 // mounted, so the source below must yield one.
-type onOffStubServer struct{}
+type onOffStubServer struct{ contract.ServerBase }
 
-func (onOffStubServer) MatterClusterID() uint32       { return 0x0006 }
-func (onOffStubServer) MatterRead(uint32) (any, bool) { return uint8(0), true }
-func (onOffStubServer) MatterReportable() []uint32    { return nil }
-
-func (onOffStubServer) MatterWrite(context.Context, uint32, any) error {
-	return nil
+func (onOffStubServer) MatterDescribe() contract.ClusterDescription {
+	return contract.ClusterDescription{ID: 0x0006, Attributes: []datatype.AttributeID{0x0000}}
 }
 
-func (onOffStubServer) MatterInvoke(context.Context, uint32, any) (any, error) {
-	return nil, nil
+func (onOffStubServer) MatterRead(context.Context, datatype.AttributeID) (any, bool) {
+	return uint8(0), true
 }
 
 // identifiableSource is a [contract.EndpointSource] that mounts
@@ -41,11 +38,11 @@ func (onOffStubServer) MatterInvoke(context.Context, uint32, any) (any, error) {
 // surface including Identify.
 type identifiableSource struct {
 	key        hmtypes.DataPointKey
-	deviceType uint16
+	deviceType datatype.DeviceTypeID
 }
 
-func (s *identifiableSource) DataPointKey() hmtypes.DataPointKey { return s.key }
-func (s *identifiableSource) MatterDeviceType() uint16           { return s.deviceType }
+func (s *identifiableSource) DataPointKey() hmtypes.DataPointKey      { return s.key }
+func (s *identifiableSource) MatterDeviceType() datatype.DeviceTypeID { return s.deviceType }
 func (s *identifiableSource) MatterClusterServers() []contract.ClusterServer {
 	return []contract.ClusterServer{onOffStubServer{}}
 }
@@ -61,7 +58,7 @@ func buildIdentifiableDevice(addr, name string) *device.Device {
 }
 
 // identifyCommandPath addresses Identify(0x0003) command 0x00 on ep.
-func identifyCommandPath(ep uint16) im.ConcreteCommandPath {
+func identifyCommandPath(ep datatype.EndpointNumber) im.ConcreteCommandPath {
 	return im.ConcreteCommandPath{
 		Endpoint: ep, HasEndpoint: true,
 		Cluster: 0x0003, HasCluster: true,
@@ -70,7 +67,7 @@ func identifyCommandPath(ep uint16) im.ConcreteCommandPath {
 }
 
 // identifyTimePath addresses Identify.IdentifyTime (0x0003 / 0x0000) on ep.
-func identifyTimePath(ep uint16) im.ConcreteAttributePath {
+func identifyTimePath(ep datatype.EndpointNumber) im.ConcreteAttributePath {
 	return im.ConcreteAttributePath{
 		Endpoint: ep, HasEndpoint: true,
 		Cluster: 0x0003, HasCluster: true,
@@ -80,9 +77,9 @@ func identifyTimePath(ep uint16) im.ConcreteAttributePath {
 
 // readIdentifyTime dispatches a concrete read of IdentifyTime and returns
 // the value.
-func readIdentifyTime(t *testing.T, top *endpoint.Topology, epID uint16) uint16 {
+func readIdentifyTime(t *testing.T, top *endpoint.Topology, epID datatype.EndpointNumber) uint16 {
 	t.Helper()
-	results := endpoint.NewTopologyDispatcher(top).Read(context.Background(), identifyTimePath(epID))
+	results := endpoint.NewTopologyDispatcher(top).Read(context.Background(), contract.InternalSubject(), identifyTimePath(epID))
 	if len(results) != 1 {
 		t.Fatalf("Read(IdentifyTime): want 1 result, got %d", len(results))
 	}
@@ -133,7 +130,7 @@ func TestAssemble_IdentifyRunsAcrossReassemblyAndStopsWhenTheEndpointVanishes(t 
 		t.Fatal("endpoint X missing from first assembly")
 	}
 
-	res := endpoint.NewTopologyDispatcher(top1).Invoke(ctx, identifyCommandPath(epX1.ID), identifyTime)
+	res := endpoint.NewTopologyDispatcher(top1).Invoke(ctx, contract.InternalSubject(), identifyCommandPath(epX1.ID), identifyTime)
 	if res.Status != im.StatusSuccess {
 		t.Fatalf("Invoke(Identify) status = %v, want StatusSuccess", res.Status)
 	}

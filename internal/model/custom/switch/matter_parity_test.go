@@ -18,7 +18,9 @@ import (
 	"context"
 	"testing"
 
-	"thingfabric.dev/go-fabric/cluster/onoff"
+	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
+	"thingfabric.dev/go-fabric/datatype"
+
 	"thingfabric.dev/go-fabric/tlv"
 )
 
@@ -32,7 +34,7 @@ func TestParityMatterJS_OnOffServer_AcceptsExtensionsTypeCheck(t *testing.T) {
 	t.Parallel()
 	_, srv, _ := matterSwitch(t)
 	ctx := context.Background()
-	for _, cmd := range []uint32{onoff.CmdOff, onoff.CmdOn, onoff.CmdToggle} {
+	for _, cmd := range []datatype.CommandID{onoffdef.CmdOff, onoffdef.CmdOn, onoffdef.CmdToggle} {
 		if _, err := srv.MatterInvoke(ctx, cmd, nil); err != nil {
 			t.Errorf("command 0x%02X returned error: %v (want nil — all three commands must be implemented)", cmd, err)
 		}
@@ -55,7 +57,7 @@ func TestParityMatterJS_OnOffServer_ObservedValuesSequence(t *testing.T) {
 
 	observed := make([]bool, 0, 2)
 	for i := range 2 {
-		if _, err := srv.MatterInvoke(ctx, onoff.CmdToggle, nil); err != nil {
+		if _, err := srv.MatterInvoke(ctx, onoffdef.CmdToggle, nil); err != nil {
 			t.Fatalf("toggle %d: %v", i, err)
 		}
 		calls := w.snapshot()
@@ -67,7 +69,7 @@ func TestParityMatterJS_OnOffServer_ObservedValuesSequence(t *testing.T) {
 			t.Fatalf("toggle %d: southbound value type = %T, want bool", i, calls[i].value)
 		}
 		s.OnState(val)
-		if v, _ := srv.MatterRead(onoff.AttrOnOff); v != val {
+		if v, _ := srv.MatterRead(context.Background(), onoffdef.AttrOnOff); v != val {
 			t.Fatalf("toggle %d: OnOff = %v after the CCU confirmed %v", i, v, val)
 		}
 		observed = append(observed, val)
@@ -91,7 +93,7 @@ func TestParityMatterJS_OnOffServer_ClusterRevisionMatchesMatterJS(t *testing.T)
 	t.Parallel()
 	el := hmLgtLoadOnOffElement(t)
 	_, srv, _ := matterSwitch(t)
-	v, ok := srv.MatterRead(0xFFFD)
+	v, ok := srv.MatterRead(context.Background(), 0xFFFD)
 	if !ok {
 		t.Fatal("MatterRead(ClusterRevision) ok=false")
 	}
@@ -107,16 +109,16 @@ func TestParityMatterJS_OnOffServer_StartUpOnOffNullable(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	_, srv, _ := matterSwitch(t)
-	if v, ok := srv.MatterRead(onoff.AttrStartUpOnOff); !ok || v != nil {
+	if v, ok := srv.MatterRead(context.Background(), onoffdef.AttrStartUpOnOff); !ok || v != nil {
 		t.Fatalf("StartUpOnOff default = (%v, %v), want (nil, true)", v, ok)
 	}
-	if err := srv.MatterWrite(ctx, onoff.AttrStartUpOnOff, uint64(0)); err != nil {
+	if _, err := srv.MatterWrite(ctx, onoffdef.AttrStartUpOnOff, uint64(0)); err != nil {
 		t.Fatalf("MatterWrite(StartUpOnOff, 0): %v", err)
 	}
-	if err := srv.MatterWrite(ctx, onoff.AttrStartUpOnOff, nil); err != nil {
+	if _, err := srv.MatterWrite(ctx, onoffdef.AttrStartUpOnOff, nil); err != nil {
 		t.Fatalf("MatterWrite(StartUpOnOff, nil): %v", err)
 	}
-	if v, _ := srv.MatterRead(onoff.AttrStartUpOnOff); v != nil {
+	if v, _ := srv.MatterRead(context.Background(), onoffdef.AttrStartUpOnOff); v != nil {
 		t.Errorf("StartUpOnOff after null write = %v, want nil", v)
 	}
 }
@@ -127,9 +129,9 @@ func TestParityMatterJS_OnOffServer_StartUpOnOffNullable(t *testing.T) {
 // chip HEAD's zzz_generated/.../OnOff/AttributeIds.h both omit it.
 func TestParityMatterJS_OnOffServer_OptionsAbsent(t *testing.T) {
 	t.Parallel()
-	const spuriousOptionsID uint32 = 0x000F
+	const spuriousOptionsID datatype.AttributeID = 0x000F
 	_, srv, _ := matterSwitch(t)
-	if _, ok := srv.MatterRead(spuriousOptionsID); ok {
+	if _, ok := srv.MatterRead(context.Background(), spuriousOptionsID); ok {
 		t.Errorf("OnOff.Options (0x000F) MUST NOT be readable — not in matter.js or chip schema")
 	}
 }
@@ -160,7 +162,7 @@ func TestParityMatterJS_OnOffServer_TlvBooleanWireEncoding(t *testing.T) {
 			s, srv, _ := matterSwitch(t)
 			s.OnState(tc.state)
 
-			val, ok := srv.MatterRead(onoff.AttrOnOff)
+			val, ok := srv.MatterRead(context.Background(), onoffdef.AttrOnOff)
 			if !ok {
 				t.Fatalf("MatterRead(OnOff) ok=false")
 			}

@@ -6,6 +6,7 @@ package scenario
 import (
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/transport/message"
 	"thingfabric.dev/go-fabric/transport/mrp"
@@ -16,22 +17,22 @@ import (
 // for these cases — and constructing more would obscure which state the
 // answer actually depends on.
 func newFilterHarness() *scenarioHarness {
-	return &scenarioHarness{seenCounters: make(map[uint16]map[uint32]struct{})}
+	return &scenarioHarness{seenCounters: make(map[datatype.SessionID]map[datatype.MessageCounter]struct{})}
 }
 
-func datagram(sessionID uint16, counter uint32, protocolID uint16, opcode uint8) outboundDatagram {
+func datagram(sessionID datatype.SessionID, counter datatype.MessageCounter, protocolID uint16, opcode uint8) outboundDatagram {
 	return outboundDatagram{
 		hdr:   message.Header{SessionID: sessionID, MessageCounter: counter},
 		proto: message.ProtocolHeader{ProtocolID: protocolID, Opcode: opcode},
 	}
 }
 
-func reportData(sessionID uint16, counter uint32) outboundDatagram {
+func reportData(sessionID datatype.SessionID, counter datatype.MessageCounter) outboundDatagram {
 	return datagram(sessionID, counter, im.InteractionModelProtocolID, im.OpcodeReportData)
 }
 
-func standaloneAck(sessionID uint16, counter uint32) outboundDatagram {
-	return datagram(sessionID, counter, mrp.SecureChannelProtocolID, mrp.StandaloneAckOpcode)
+func standaloneAck(sessionID datatype.SessionID, counter datatype.MessageCounter) outboundDatagram {
+	return datagram(sessionID, counter, mrp.SecureChannelProtocolID, uint8(mrp.StandaloneAckOpcode))
 }
 
 // TestTransportNoiseSkipsStandaloneAcks pins the first of the two things
@@ -136,7 +137,7 @@ func TestTransportNoiseAdmitsApplicationMessages(t *testing.T) {
 		{"InvokeResponse", im.OpcodeInvokeResponse},
 		{"StatusResponse", im.OpcodeStatusResponse},
 	} {
-		if _, noise := h.transportNoise(datagram(139, uint32(tc.opcode)+1000, im.InteractionModelProtocolID, tc.opcode)); noise {
+		if _, noise := h.transportNoise(datagram(139, datatype.MessageCounter(tc.opcode)+1000, im.InteractionModelProtocolID, tc.opcode)); noise {
 			t.Errorf("%s was classified as transport noise", tc.name)
 		}
 	}

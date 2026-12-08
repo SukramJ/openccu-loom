@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 
 	"github.com/SukramJ/openccu-loom/internal/config"
@@ -18,10 +19,10 @@ import (
 // after CASE. Spelled out rather than imported so the pin fails if a cluster
 // constant is renumbered underneath it.
 const (
-	basicInformationClusterID     uint32 = 0x0028
-	basicInformationStartUpEvent  uint32 = 0x0000
-	generalDiagnosticsClusterID   uint32 = 0x0033
-	generalDiagnosticsBootReasonE uint32 = 0x0003
+	basicInformationClusterID     datatype.ClusterID = 0x0028
+	basicInformationStartUpEvent  datatype.EventID   = 0x0000
+	generalDiagnosticsClusterID   datatype.ClusterID = 0x0033
+	generalDiagnosticsBootReasonE datatype.EventID   = 0x0003
 )
 
 // TestMatterBootEventsAreReadableAfterWiring asserts the effect of the
@@ -88,8 +89,8 @@ func TestMatterBootEventsAreReadableAfterWiring(t *testing.T) {
 
 	for _, tc := range []struct {
 		name    string
-		cluster uint32
-		event   uint32
+		cluster datatype.ClusterID
+		event   datatype.EventID
 	}{
 		{"BasicInformation.StartUp", basicInformationClusterID, basicInformationStartUpEvent},
 		{"GeneralDiagnostics.BootReason", generalDiagnosticsClusterID, generalDiagnosticsBootReasonE},
@@ -134,8 +135,8 @@ func TestMatterBootEventsSurviveAnInterfaceFlap(t *testing.T) {
 
 	for _, tc := range []struct {
 		name    string
-		cluster uint32
-		event   uint32
+		cluster datatype.ClusterID
+		event   datatype.EventID
 	}{
 		{"BasicInformation.StartUp", basicInformationClusterID, basicInformationStartUpEvent},
 		{"GeneralDiagnostics.BootReason", generalDiagnosticsClusterID, generalDiagnosticsBootReasonE},

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	basicdef "thingfabric.dev/go-fabric/cluster/spec/basicinformation"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"github.com/SukramJ/openccu-loom/tests/e2e/harness"
 )
@@ -64,7 +65,7 @@ func TestE2EMatterNodeLabelSaveReachesTheRunningBridge(t *testing.T) {
 }
 
 // rootString reads a string attribute of the root BasicInformation cluster.
-func rootString(t *testing.T, h *harness.Harness, attribute uint32) string {
+func rootString(t *testing.T, h *harness.Harness, attribute datatype.AttributeID) string {
 	t.Helper()
 	raw := h.RootAttribute(t, basicdef.ClusterID, attribute)
 	var s string

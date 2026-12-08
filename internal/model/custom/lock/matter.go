@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	doorlockdef "thingfabric.dev/go-fabric/cluster/spec/doorlock"
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
@@ -27,7 +28,7 @@ var (
 )
 
 // matterDeviceTypeDoorLock is the Matter Device Type ID for Door Lock.
-const matterDeviceTypeDoorLock = uint16(fabricdevice.DoorLockID)
+const matterDeviceTypeDoorLock = fabricdevice.DoorLockID
 
 // matterDispatchPriority is the southbound urgency every Matter-driven
 // write and invoke carries. The bridge is a controller-facing
@@ -42,7 +43,7 @@ const matterDeviceTypeDoorLock = uint16(fabricdevice.DoorLockID)
 const matterDispatchPriority = hmenum.CommandPriorityHigh
 
 // MatterDeviceType implements [interfaces.MatterDeviceSource].
-func (l *Lock) MatterDeviceType() uint16 { return matterDeviceTypeDoorLock }
+func (l *Lock) MatterDeviceType() datatype.DeviceTypeID { return matterDeviceTypeDoorLock }
 
 // OnMatterValueChanged implements [interfaces.MatterChangeNotifier]. A Lock
 // reads its DoorLock.LockState from one of several kind-specific wire DPs
@@ -73,10 +74,10 @@ func (l *Lock) OnMatterValueChanged(cb func()) func() {
 // hands it the three commands; Unbolting is selected because every lock
 // kind this profile drives can open the door, and an empty selection is
 // none (matter.js's).
-func (l *Lock) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return l.matterDevice.Device(req, generic.MatterDeviceBuild{
-		New: func(host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
-			return generic.NewMatterDevice(l, matterDeviceTypeDoorLock, req.Options,
+func (l *Lock) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+	return l.matterDevice.Device(ctx, req, generic.MatterDeviceBuild{
+		New: func(ctx context.Context, host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
+			return generic.NewMatterDevice(ctx, l, matterDeviceTypeDoorLock, req.Options,
 				append(host, doorlockdef.Declare{StateSource: l, Features: doorlockdef.FeatureUnbolting})...)
 		},
 	})
@@ -86,7 +87,7 @@ func (l *Lock) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.D
 // the Matter command ID to the corresponding HM operation at
 // [matterDispatchPriority] — the cluster contract carries no priority,
 // so the urgency of a bridged lock operation is decided here.
-func (l *Lock) LockInvoke(ctx context.Context, cmdID uint32) error {
+func (l *Lock) LockInvoke(ctx context.Context, cmdID datatype.CommandID) error {
 	switch cmdID {
 	case doorlockdef.CmdLockDoor:
 		return l.Lock(ctx, matterDispatchPriority)

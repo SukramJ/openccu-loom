@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/surface"
 
@@ -33,15 +34,15 @@ type togglingSwitch struct {
 	inner  *generic.Switch
 }
 
-func (s *togglingSwitch) DataPointKey() hmtypes.DataPointKey { return s.key }
-func (s *togglingSwitch) Name() string                       { return "toggling" }
-func (s *togglingSwitch) MatterDeviceType() uint16           { return s.inner.MatterDeviceType() }
+func (s *togglingSwitch) DataPointKey() hmtypes.DataPointKey      { return s.key }
+func (s *togglingSwitch) Name() string                            { return "toggling" }
+func (s *togglingSwitch) MatterDeviceType() datatype.DeviceTypeID { return s.inner.MatterDeviceType() }
 
-func (s *togglingSwitch) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+func (s *togglingSwitch) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
 	if s.refuse.Load() {
 		return nil, errors.New("refused on purpose")
 	}
-	return s.inner.MatterDevice(req)
+	return s.inner.MatterDevice(ctx, req)
 }
 
 // togglingDevice returns a device whose channel 1 carries a togglingSwitch
@@ -152,14 +153,14 @@ func TestASpecLevelWithholdIsADeviceWithheldFinding(t *testing.T) {
 	ch := addChannel(dev, "GAR0002:1", 1)
 	ch.SetCustomDataPoint(&stubEndpointSource{
 		key:        dpKey("GAR0002:1", "DOOR_COMMAND"),
-		deviceType: uint16(fabricdevice.ClosureID),
+		deviceType: fabricdevice.ClosureID,
 	})
 	cfg := validConfig()
 	cfg.Build.Surface = surface.Policies{Level: "1.4.2"}
 	s := newFindingsSite(cfg)
 	s.describe(t, matteradapter.DeviceSnapshot{CentralName: "c", Devices: []*device.Device{dev}})
 	got := s.asm.Findings()
-	if len(got) != 1 || got[0].Code != matteradapter.FindingDeviceWithheld || got[0].DeviceType != uint16(fabricdevice.ClosureID) {
+	if len(got) != 1 || got[0].Code != matteradapter.FindingDeviceWithheld || got[0].DeviceType != fabricdevice.ClosureID {
 		t.Fatalf("findings = %+v, want one device_withheld of Closure", got)
 	}
 	if n := strings.Count(s.log.String(), "matter.assembler.device_withheld"); n != 1 {
@@ -212,7 +213,7 @@ func TestFindingsAreOrderedByCodeThenKey(t *testing.T) {
 	closure := newDevice("GAR0003", "Garage")
 	addChannel(closure, "GAR0003:1", 1).SetCustomDataPoint(&stubEndpointSource{
 		key:        dpKey("GAR0003:1", "DOOR_COMMAND"),
-		deviceType: uint16(fabricdevice.ClosureID),
+		deviceType: fabricdevice.ClosureID,
 	})
 	cfg := validConfig()
 	cfg.Build.Surface = surface.Policies{Level: "1.4.2"}

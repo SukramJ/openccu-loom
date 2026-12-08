@@ -37,7 +37,7 @@ func addGarageDrive(dev *device.Device) {
 // endpoint.
 func bridgesClosure(bundle *matterBridgeBundle) bool {
 	for _, ep := range bundle.Node().Bridge().Topology().Bridged() {
-		if ep.DeviceType == uint16(fabricdevice.ClosureID) {
+		if ep.DeviceType == fabricdevice.ClosureID {
 			return true
 		}
 	}

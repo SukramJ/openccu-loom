@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/bridge/bridgetest"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/tlv"
 
@@ -30,25 +31,25 @@ import (
 // matter.js packages/types/src/clusters/groups.ts and
 // group-key-management.ts.
 const (
-	groupsClusterID      uint32 = 0x0004
-	groupsCmdAddGroup    uint32 = 0x00
-	groupsCmdViewGroup   uint32 = 0x01
-	gkmClusterID         uint32 = 0x003F
-	gkmAttrGroupKeyMap   uint32 = 0x0000
-	gkmCmdKeySetWrite    uint32 = 0x00
-	groupsTestGroupID    uint16 = 0x0101
-	groupsTestKeySetID   uint16 = 0x01A1
-	groupsTestPasscode   uint32 = 20202021
-	groupsTestDiscrim    uint16 = 3840
-	groupsTestFabricID   uint64 = 0x0FAB
-	groupsTestDeviceNode uint64 = 0x0D0D
+	groupsClusterID      datatype.ClusterID   = 0x0004
+	groupsCmdAddGroup    datatype.CommandID   = 0x00
+	groupsCmdViewGroup   datatype.CommandID   = 0x01
+	gkmClusterID         datatype.ClusterID   = 0x003F
+	gkmAttrGroupKeyMap   datatype.AttributeID = 0x0000
+	gkmCmdKeySetWrite    datatype.CommandID   = 0x00
+	groupsTestGroupID    datatype.GroupID     = 0x0101
+	groupsTestKeySetID   uint16               = 0x01A1
+	groupsTestPasscode   uint32               = 20202021
+	groupsTestDiscrim    uint16               = 3840
+	groupsTestFabricID   datatype.FabricID    = 0x0FAB
+	groupsTestDeviceNode datatype.NodeID      = 0x0D0D
 )
 
 // bootCommissionedBridge boots the Matter bridge through the daemon's own
 // startMatterBridge with one switch device, commissions it over the wire with
 // go-fabric's test commissioner and returns the CASE session plus the
 // bridged OnOff endpoint.
-func bootCommissionedBridge(t *testing.T) (context.Context, *matterBridgeBundle, *bridgetest.Session, uint16) {
+func bootCommissionedBridge(t *testing.T) (context.Context, *matterBridgeBundle, *bridgetest.Session, datatype.EndpointNumber) {
 	t.Helper()
 
 	cfg := config.Default()
@@ -57,8 +58,8 @@ func bootCommissionedBridge(t *testing.T) (context.Context, *matterBridgeBundle,
 	cfg.North.Matter.Listen = "127.0.0.1:0"
 	cfg.North.Matter.Commissioning.Passcode = groupsTestPasscode
 	cfg.North.Matter.Commissioning.Iterations = 1000
-	cfg.North.Matter.CASE.NodeID = groupsTestDeviceNode
-	cfg.North.Matter.CASE.FabricID = groupsTestFabricID
+	cfg.North.Matter.CASE.NodeID = uint64(groupsTestDeviceNode)
+	cfg.North.Matter.CASE.FabricID = uint64(groupsTestFabricID)
 	cfg.North.Matter.Discriminator = groupsTestDiscrim
 	cfg.DataDir = t.TempDir()
 	cfg.Centrals = []config.CentralConfig{{Name: "ccu-01", Host: "127.0.0.1", Interfaces: []config.InterfaceSpec{{Name: "HmIP-RF"}}}}
@@ -105,7 +106,7 @@ func bootCommissionedBridge(t *testing.T) (context.Context, *matterBridgeBundle,
 	if topo == nil {
 		t.Fatal("bridge has no topology after Start")
 	}
-	var onOffEP uint16
+	var onOffEP datatype.EndpointNumber
 	for _, ep := range topo.Bridged() {
 		if ep.DeviceType == 0x010A { // OnOffPlugInUnit
 			onOffEP = ep.ID

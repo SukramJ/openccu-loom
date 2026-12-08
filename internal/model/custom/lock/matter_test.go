@@ -9,7 +9,8 @@ import (
 	"fmt"
 	"testing"
 
-	"thingfabric.dev/go-fabric/cluster/wire"
+	doorlockdef "thingfabric.dev/go-fabric/cluster/spec/doorlock"
+
 	"thingfabric.dev/go-fabric/contract"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/im"
@@ -24,13 +25,13 @@ import (
 // UNSUPPORTED_ACCESS before the lock is asked, as matter.js does
 // (DoorLockServer.ts:1017-1022), so every invoke here names fabric 1.
 func requesterCtx() context.Context {
-	return im.WithFabricFilter(context.Background(), false, 1)
+	return contract.WithSubject(context.Background(), contract.Subject{AuthMode: contract.AuthModeCASE, Fabric: 1})
 }
 
 // matterServers returns the cluster servers of the device the lock
 // projects.
 func matterServers(l *Lock) []contract.ClusterServer {
-	d, err := l.MatterDevice(interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey(l.Address), Name: "lock"}})
+	d, err := l.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey(l.Address), Name: "lock"}})
 	if err != nil || d == nil {
 		panic(fmt.Sprintf("MatterDevice = (%v, %v), want a device", d, err))
 	}
@@ -38,23 +39,12 @@ func matterServers(l *Lock) []contract.ClusterServer {
 }
 
 // srv returns the DoorLock server of the device the lock projects.
-func srv(l *Lock) interface {
-	MatterClusterID() uint32
-	MatterRead(uint32) (any, bool)
-	MatterInvoke(context.Context, uint32, any) (any, error)
-	MatterReportable() []uint32
-} {
+func srv(l *Lock) contract.ClusterServer {
 	servers := matterServers(l)
 	if len(servers) == 0 {
 		panic("the lock's device carries no server")
 	}
-	type fullServer interface {
-		MatterClusterID() uint32
-		MatterRead(uint32) (any, bool)
-		MatterInvoke(context.Context, uint32, any) (any, error)
-		MatterReportable() []uint32
-	}
-	return servers[0].(fullServer)
+	return servers[0]
 }
 
 // TestMatterDeviceTypeIsDoorLock locks the DoorLock (0x000A) device
@@ -74,7 +64,7 @@ func TestMatterDeviceServesDoorLock(t *testing.T) {
 	if len(servers) != 1 {
 		t.Fatalf("expected 1 cluster server, got %d", len(servers))
 	}
-	if id := servers[0].MatterClusterID(); id != 0x0101 {
+	if id := servers[0].MatterDescribe().ID; id != 0x0101 {
 		t.Fatalf("MatterClusterID = 0x%04X, want 0x0101", id)
 	}
 }
@@ -83,7 +73,7 @@ func TestMatterDeviceServesDoorLock(t *testing.T) {
 func TestLockStateLockedMaps(t *testing.T) {
 	r := newRig(t, "HmIP-DLD:1", KindIP, &stubWriter{}, custom.LockCapabilities{})
 	fireLockEnum(t, r.stateDP, string(StateLocked))
-	v, ok := srv(r.lock).MatterRead(0x0000)
+	v, ok := srv(r.lock).MatterRead(context.Background(), 0x0000)
 	if !ok || v.(uint8) != 1 {
 		t.Fatalf("LockState = (%v, %v), want (1, true)", v, ok)
 	}
@@ -93,7 +83,7 @@ func TestLockStateLockedMaps(t *testing.T) {
 func TestLockStateUnlockedMaps(t *testing.T) {
 	r := newRig(t, "HmIP-DLD:1", KindIP, &stubWriter{}, custom.LockCapabilities{})
 	fireLockEnum(t, r.stateDP, string(StateUnlocked))
-	v, ok := srv(r.lock).MatterRead(0x0000)
+	v, ok := srv(r.lock).MatterRead(context.Background(), 0x0000)
 	if !ok || v.(uint8) != 2 {
 		t.Fatalf("LockState = (%v, %v), want (2, true)", v, ok)
 	}
@@ -107,7 +97,7 @@ func TestLockStateJammedOverridesLocked(t *testing.T) {
 	r := newRig(t, "HmIP-DLD:1", KindIP, &stubWriter{}, custom.LockCapabilities{})
 	fireLockEnum(t, r.stateDP, string(StateLocked))
 	r.jammedDP.OnEvent(true)
-	v, ok := srv(r.lock).MatterRead(0x0000)
+	v, ok := srv(r.lock).MatterRead(context.Background(), 0x0000)
 	if !ok || v.(uint8) != 0 {
 		t.Fatalf("LockState (jammed) = (%v, %v), want (0=NotFullyLocked, true)", v, ok)
 	}
@@ -118,7 +108,7 @@ func TestLockStateJammedOverridesLocked(t *testing.T) {
 // null; (nil, false) would signal UnsupportedAttribute and abort the HAP build).
 func TestLockStateUnobserved(t *testing.T) {
 	r := newRig(t, "HmIP-DLD:1", KindIP, &stubWriter{}, custom.LockCapabilities{})
-	v, ok := srv(r.lock).MatterRead(0x0000)
+	v, ok := srv(r.lock).MatterRead(context.Background(), 0x0000)
 	if !ok || v != nil {
 		t.Fatalf("LockState on unobserved = (%v, %v), want (nil, true)", v, ok)
 	}
@@ -127,7 +117,7 @@ func TestLockStateUnobserved(t *testing.T) {
 // TestLockTypeIsDeadBolt locks the static LockType (0=DeadBolt).
 func TestLockTypeIsDeadBolt(t *testing.T) {
 	r := newRig(t, "HmIP-DLD:1", KindIP, &stubWriter{}, custom.LockCapabilities{})
-	v, ok := srv(r.lock).MatterRead(0x0001)
+	v, ok := srv(r.lock).MatterRead(context.Background(), 0x0001)
 	if !ok || v.(uint8) != 0 {
 		t.Fatalf("LockType = (%v, %v), want (0=DeadBolt, true)", v, ok)
 	}
@@ -137,7 +127,7 @@ func TestLockTypeIsDeadBolt(t *testing.T) {
 func TestLockDoorCommand(t *testing.T) {
 	w := &stubWriter{}
 	r := newRig(t, "HmIP-DLD:1", KindIP, w, custom.LockCapabilities{})
-	if _, err := srv(r.lock).MatterInvoke(requesterCtx(), wire.DoorLockCmdLockDoor, nil); err != nil {
+	if _, err := srv(r.lock).MatterInvoke(requesterCtx(), doorlockdef.CmdLockDoor, nil); err != nil {
 		t.Fatalf("LockDoor err: %v", err)
 	}
 	if len(w.calls) == 0 {
@@ -149,7 +139,7 @@ func TestLockDoorCommand(t *testing.T) {
 func TestUnlockDoorCommand(t *testing.T) {
 	w := &stubWriter{}
 	r := newRig(t, "HmIP-DLD:1", KindIP, w, custom.LockCapabilities{})
-	if _, err := srv(r.lock).MatterInvoke(requesterCtx(), wire.DoorLockCmdUnlockDoor, nil); err != nil {
+	if _, err := srv(r.lock).MatterInvoke(requesterCtx(), doorlockdef.CmdUnlockDoor, nil); err != nil {
 		t.Fatalf("UnlockDoor err: %v", err)
 	}
 	if len(w.calls) == 0 {
@@ -165,7 +155,7 @@ func TestUnlockDoorCommand(t *testing.T) {
 func TestUnboltDoorRequiresSupportsOpen(t *testing.T) {
 	w := &stubWriter{}
 	r := newRig(t, "HmIP-DLD:1", KindIP, w, custom.LockCapabilities{SupportsOpen: false})
-	_, err := srv(r.lock).MatterInvoke(requesterCtx(), wire.DoorLockCmdUnboltDoor, nil)
+	_, err := srv(r.lock).MatterInvoke(requesterCtx(), doorlockdef.CmdUnboltDoor, nil)
 	var sc im.StatusCodeError
 	if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusFailure {
 		t.Fatalf("UnboltDoor without SupportsOpen err = %v, want IM status FAILURE", err)
@@ -179,7 +169,7 @@ func TestUnboltDoorRequiresSupportsOpen(t *testing.T) {
 func TestUnboltDoorWhenSupported(t *testing.T) {
 	w := &stubWriter{}
 	r := newRig(t, "HmIP-DLD:1", KindIP, w, custom.LockCapabilities{SupportsOpen: true})
-	if _, err := srv(r.lock).MatterInvoke(requesterCtx(), wire.DoorLockCmdUnboltDoor, nil); err != nil {
+	if _, err := srv(r.lock).MatterInvoke(requesterCtx(), doorlockdef.CmdUnboltDoor, nil); err != nil {
 		t.Fatalf("UnboltDoor err: %v", err)
 	}
 	if len(w.calls) == 0 {
@@ -200,7 +190,7 @@ func TestUnknownLockCommand(t *testing.T) {
 // is set in the FeatureMap after the Matter 1.4 promotion.
 func TestDoorLockFeatureMapAdvertisesUnbolt(t *testing.T) {
 	r := newRig(t, "HmIP-DLD:1", KindIP, &stubWriter{}, custom.LockCapabilities{})
-	v, ok := srv(r.lock).MatterRead(0xFFFC)
+	v, ok := srv(r.lock).MatterRead(context.Background(), 0xFFFC)
 	if !ok {
 		t.Fatalf("FeatureMap read returned (nil, false)")
 	}
@@ -216,7 +206,7 @@ func TestDoorLockFeatureMapAdvertisesUnbolt(t *testing.T) {
 // TestDoorLockClusterRevision locks the ClusterRevision.
 func TestDoorLockClusterRevision(t *testing.T) {
 	r := newRig(t, "HmIP-DLD:1", KindIP, &stubWriter{}, custom.LockCapabilities{})
-	v, ok := srv(r.lock).MatterRead(0xFFFD)
+	v, ok := srv(r.lock).MatterRead(context.Background(), 0xFFFD)
 	if !ok || v.(uint16) == 0 {
 		t.Fatalf("ClusterRevision = (%v, %v), want (non-zero, true)", v, ok)
 	}
@@ -226,7 +216,7 @@ func TestDoorLockClusterRevision(t *testing.T) {
 // attribute on the projection.
 func TestLockReportable(t *testing.T) {
 	r := newRig(t, "HmIP-DLD:1", KindIP, &stubWriter{}, custom.LockCapabilities{})
-	rep := srv(r.lock).MatterReportable()
+	rep := srv(r.lock).MatterDescribe().Reportable
 	if len(rep) != 1 || rep[0] != 0x0000 {
 		t.Fatalf("Reportable = %v, want [0x0000]", rep)
 	}

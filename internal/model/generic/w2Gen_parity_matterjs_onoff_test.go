@@ -4,12 +4,15 @@
 package generic
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
 	"testing"
 
-	"thingfabric.dev/go-fabric/cluster/onoff"
+	"thingfabric.dev/go-fabric/cluster/spec"
+	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
+	"thingfabric.dev/go-fabric/datatype"
 
 	matterparity "thingfabric.dev/go-fabric/parity"
 )
@@ -39,7 +42,7 @@ type w2GenSchemaFeature struct {
 }
 
 type w2GenSchemaCluster struct {
-	ID         uint32               `json:"id"`
+	ID         datatype.ClusterID   `json:"id"`
 	Name       string               `json:"name"`
 	Revision   uint16               `json:"revision"`
 	Features   []w2GenSchemaFeature `json:"features"`
@@ -58,12 +61,12 @@ func w2GenOnOffCluster(t *testing.T) w2GenSchemaCluster {
 		t.Fatalf("unmarshal embedded matter-schema-snapshot.json: %v", err)
 	}
 	for _, c := range s.Clusters {
-		if c.ID == onoff.ClusterID {
+		if c.ID == onoffdef.ClusterID {
 			return c
 		}
 	}
-	t.Fatalf("snapshot carries no cluster 0x%04X — onoff.ClusterID names a "+
-		"cluster the gold standard does not define", onoff.ClusterID)
+	t.Fatalf("snapshot carries no cluster 0x%04X — onoffdef.ClusterID names a "+
+		"cluster the gold standard does not define", onoffdef.ClusterID)
 	return w2GenSchemaCluster{}
 }
 
@@ -76,9 +79,9 @@ func TestW2GenParityMatterJSGenericOnOffIdentity(t *testing.T) {
 	if c.Name != "OnOff" {
 		t.Errorf("cluster 0x%04X is %q in matter.js, not OnOff", c.ID, c.Name)
 	}
-	if onoff.Revision() != c.Revision {
-		t.Errorf("onoff.Revision() = %d, matter.js OnOff revision = %d",
-			onoff.Revision(), c.Revision)
+	if onoffdef.Revision != c.Revision {
+		t.Errorf("onoffdef.Revision = %d, matter.js OnOff revision = %d",
+			onoffdef.Revision, c.Revision)
 	}
 }
 
@@ -93,10 +96,10 @@ func TestW2GenParityMatterJSGenericOnOffLTBit(t *testing.T) {
 		if f.Name != "LT" {
 			continue
 		}
-		want := uint32(1) << uint(f.Bit)
-		if onoff.FeatureLighting != want {
-			t.Errorf("onoff.FeatureLighting = 0x%02X, matter.js LT is bit %d (0x%02X)",
-				onoff.FeatureLighting, f.Bit, want)
+		want := onoffdef.Feature(1) << uint(f.Bit)
+		if onoffdef.FeatureLighting != want {
+			t.Errorf("onoffdef.FeatureLighting = 0x%02X, matter.js LT is bit %d (0x%02X)",
+				onoffdef.FeatureLighting, f.Bit, want)
 		}
 		return
 	}
@@ -115,22 +118,22 @@ func TestW2GenParityMatterJSGenericOnOffAttributeIDs(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name  string
-		value uint32
+		value datatype.AttributeID
 	}{
-		{"OnOff", onoff.AttrOnOff},
-		{"GlobalSceneControl", onoff.AttrGlobalSceneControl},
-		{"OnTime", onoff.AttrOnTime},
-		{"OffWaitTime", onoff.AttrOffWaitTime},
-		{"StartUpOnOff", onoff.AttrStartUpOnOff},
-		{"FeatureMap", uint32(0xFFFC)},
-		{"ClusterRevision", uint32(0xFFFD)},
+		{"OnOff", onoffdef.AttrOnOff},
+		{"GlobalSceneControl", onoffdef.AttrGlobalSceneControl},
+		{"OnTime", onoffdef.AttrOnTime},
+		{"OffWaitTime", onoffdef.AttrOffWaitTime},
+		{"StartUpOnOff", onoffdef.AttrStartUpOnOff},
+		{"FeatureMap", spec.AttrFeatureMap},
+		{"ClusterRevision", spec.AttrClusterRevision},
 	} {
 		el, ok := byName[tc.name]
 		if !ok {
 			t.Errorf("matter.js OnOff has no attribute %q", tc.name)
 			continue
 		}
-		if tc.value != el.ID {
+		if tc.value != datatype.AttributeID(el.ID) {
 			t.Errorf("%s = 0x%04X, matter.js says 0x%04X", tc.name, tc.value, el.ID)
 		}
 	}
@@ -150,7 +153,7 @@ func TestW2GenParityMatterJSGenericOnOffAdvertisedSets(t *testing.T) {
 	c := w2GenOnOffCluster(t)
 
 	_, s, _ := matterSwitch(t)
-	raw, ok := s.MatterRead(uint32(0xFFFC))
+	raw, ok := s.MatterRead(context.Background(), spec.AttrFeatureMap)
 	if !ok {
 		t.Fatal("Switch does not answer FeatureMap; the advertised feature set cannot be derived")
 	}
@@ -182,39 +185,42 @@ func TestW2GenParityMatterJSGenericOnOffAdvertisedSets(t *testing.T) {
 		}
 	}
 
-	expect := func(els []w2GenSchemaElement) []uint32 {
-		out := []uint32{}
-		for _, el := range els {
-			in, err := admits(el.Conformance)
-			if err != nil {
-				t.Fatalf("%s: %v — extend the evaluator rather than letting the element pass unchecked",
-					el.Name, err)
-			}
-			if in {
-				out = append(out, el.ID)
-			}
-		}
-		slices.Sort(out)
-		return out
-	}
-
-	if got, want := w2GenSorted(s.MatterAttributes()), expect(c.Attributes); !w2GenEqual(got, want) {
+	if got, want := w2GenSorted(s.MatterDescribe().Attributes), w2GenAdmitted[datatype.AttributeID](t, c.Attributes, admits); !w2GenEqual(got, want) {
 		t.Errorf("MatterAttributes() = %#x, matter.js conformance admits %#x for FeatureMap 0x%02X",
 			got, want, featureMap)
 	}
-	if got, want := w2GenSorted(s.MatterAcceptedCommands()), expect(c.Commands); !w2GenEqual(got, want) {
+	if got, want := w2GenSorted(s.MatterDescribe().AcceptedCommands), w2GenAdmitted[datatype.CommandID](t, c.Commands, admits); !w2GenEqual(got, want) {
 		t.Errorf("MatterAcceptedCommands() = %#x, matter.js conformance admits %#x for FeatureMap 0x%02X",
 			got, want, featureMap)
 	}
 }
 
-func w2GenSorted(in []uint32) []uint32 {
-	out := append([]uint32(nil), in...)
+// w2GenAdmitted lists the ids of els the conformance evaluator admits,
+// sorted; an element id from the snapshot enters as T.
+func w2GenAdmitted[T ~uint32](t *testing.T, els []w2GenSchemaElement, admits func(string) (bool, error)) []T {
+	t.Helper()
+	out := []T{}
+	for _, el := range els {
+		in, err := admits(el.Conformance)
+		if err != nil {
+			t.Fatalf("%s: %v — extend the evaluator rather than letting the element pass unchecked",
+				el.Name, err)
+		}
+		if in {
+			out = append(out, T(el.ID))
+		}
+	}
 	slices.Sort(out)
 	return out
 }
 
-func w2GenEqual(a, b []uint32) bool {
+func w2GenSorted[T ~uint32](in []T) []T {
+	out := append([]T(nil), in...)
+	slices.Sort(out)
+	return out
+}
+
+func w2GenEqual[T comparable](a, b []T) bool {
 	if len(a) != len(b) {
 		return false
 	}

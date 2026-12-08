@@ -9,6 +9,7 @@ import (
 
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
 	smokecoalarmdef "thingfabric.dev/go-fabric/cluster/spec/smokecoalarm"
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
@@ -76,7 +77,7 @@ func (s *SmokeSiren) OnMatterValueChanged(cb func()) func() {
 }
 
 // MatterDeviceType implements [interfaces.MatterDeviceSource].
-func (s *Siren) MatterDeviceType() uint16 { return uint16(fabricdevice.OnOffPlugInUnitID) }
+func (s *Siren) MatterDeviceType() datatype.DeviceTypeID { return fabricdevice.OnOffPlugInUnitID }
 
 // MatterEligibility marks Siren as partially mappable: OnOff covers the
 // alarm on/off command surface; BooleanState is not mounted because it
@@ -86,8 +87,8 @@ func (s *Siren) MatterDeviceType() uint16 { return uint16(fabricdevice.OnOffPlug
 func (s *Siren) MatterEligibility() interfaces.MatterEligibilityVerdict {
 	return interfaces.MatterEligibilityVerdict{
 		State:      interfaces.MatterEligibilityPartial,
-		DeviceType: uint16(fabricdevice.OnOffPlugInUnitID),
-		Clusters:   []uint32{onoffdef.ClusterID},
+		DeviceType: fabricdevice.OnOffPlugInUnitID,
+		Clusters:   []datatype.ClusterID{onoffdef.ClusterID},
 		Reason:     "Siren tone / optical selection is MQTT-only — OnOff covers alarm on/off; BooleanState omitted (non-conformant on OnOffPlugInUnit 0x010A per matter.js).",
 	}
 }
@@ -114,11 +115,11 @@ func (s *Siren) MatterEligibility() interfaces.MatterEligibilityVerdict {
 // The server starts from the observed activity, false while nothing was
 // observed: OnOff is a non-nullable bool (Matter §1.5.6.2; chip-tool
 // answers CHIP_ERROR_WRONG_TLV_TYPE to TLV null there).
-func (s *Siren) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return s.matterDevice.Device(req, generic.MatterDeviceBuild{
-		New: func(host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
+func (s *Siren) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+	return s.matterDevice.Device(ctx, req, generic.MatterDeviceBuild{
+		New: func(ctx context.Context, host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
 			active, _ := s.IsActive()
-			return generic.NewMatterDevice(s, uint16(fabricdevice.OnOffPlugInUnitID), req.Options,
+			return generic.NewMatterDevice(ctx, s, fabricdevice.OnOffPlugInUnitID, req.Options,
 				append(host, generic.MatterOnOffDeclaration(true, active, func(ctx context.Context, on bool) error {
 					if on {
 						return s.TurnOn(ctx, OnConfig{}, matterDispatchPriority)
@@ -147,8 +148,8 @@ func (s *Siren) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.
 }
 
 // MatterDeviceType implements [interfaces.MatterDeviceSource].
-func (s *SmokeSiren) MatterDeviceType() uint16 {
-	return uint16(fabricdevice.SmokeCoAlarmID)
+func (s *SmokeSiren) MatterDeviceType() datatype.DeviceTypeID {
+	return fabricdevice.SmokeCoAlarmID
 }
 
 // MatterDevice implements [interfaces.MatterDeviceSource]: a SmokeCoAlarm
@@ -157,10 +158,10 @@ func (s *SmokeSiren) MatterDeviceType() uint16 {
 // when the host's facts change. HM-SWSD
 // carries a smoke sensor only, so the CO feature and every
 // CO-conformance attribute stay off the wire.
-func (s *SmokeSiren) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return s.matterDevice.Device(req, generic.MatterDeviceBuild{
-		New: func(host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
-			return generic.NewMatterDevice(s, uint16(fabricdevice.SmokeCoAlarmID), req.Options,
+func (s *SmokeSiren) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+	return s.matterDevice.Device(ctx, req, generic.MatterDeviceBuild{
+		New: func(ctx context.Context, host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
+			return generic.NewMatterDevice(ctx, s, fabricdevice.SmokeCoAlarmID, req.Options,
 				append(host, smokecoalarmdef.Declare{
 					StateSource: smokeAlarmSource{s: s},
 					Features:    smokecoalarmdef.FeatureSmokeAlarm,

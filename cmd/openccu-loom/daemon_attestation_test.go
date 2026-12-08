@@ -157,9 +157,9 @@ func TestMatterAttestationServesAConfiguredChain(t *testing.T) {
 	}
 	mc := config.NorthMatter{}
 	set(&mc.Attestation)
-	got := matterAttestation(mc, slog.New(slog.DiscardHandler))
-	if got.Files == nil || *got.Files != (node.AttestationFiles{DACPath: dacPath, DACKeyPath: keyPath, PAIPath: paiPath, CDPath: cdPath}) {
-		t.Fatalf("attestation files = %+v, want the configured paths verbatim", got.Files)
+	got, ok := matterAttestation(mc, slog.New(slog.DiscardHandler)).(node.AttestationFromFiles)
+	if !ok || got.Files != (node.AttestationFiles{DACPath: dacPath, DACKeyPath: keyPath, PAIPath: paiPath, CDPath: cdPath}) {
+		t.Fatalf("attestation = %+v, want the configured paths verbatim", got)
 	}
 	if !got.BlockCommissioningOnError {
 		t.Fatal("BlockCommissioningOnError is false: a chain that does not load would fail node.New and take the bridge down")

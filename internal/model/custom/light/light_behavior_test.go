@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"thingfabric.dev/go-fabric/cluster/onoff"
+	"thingfabric.dev/go-fabric/cluster/spec"
+
+	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -1291,45 +1293,45 @@ func TestLightOnOffServerRead(t *testing.T) {
 	// Unobserved → (false, true). Apple Home's HAP-mapper aborts on
 	// nil OnOff during HAP-service rebuild, so the unobserved path
 	// must surface the boolean default rather than a TLV null.
-	v, ok := s.MatterRead(onoff.AttrOnOff)
+	v, ok := s.MatterRead(context.Background(), onoffdef.AttrOnOff)
 	if !ok || v != false {
 		t.Errorf("MatterRead(OnOff) unobserved = (%v, %v), want (false, true)", v, ok)
 	}
 
 	// Observed off.
 	level.OnEvent(0)
-	v, ok = s.MatterRead(onoff.AttrOnOff)
+	v, ok = s.MatterRead(context.Background(), onoffdef.AttrOnOff)
 	if !ok || v.(bool) != false {
 		t.Errorf("MatterRead(OnOff) off = (%v, %v), want (false, true)", v, ok)
 	}
 
 	// Observed on.
 	level.OnEvent(0.5)
-	v, ok = s.MatterRead(onoff.AttrOnOff)
+	v, ok = s.MatterRead(context.Background(), onoffdef.AttrOnOff)
 	if !ok || v.(bool) != true {
 		t.Errorf("MatterRead(OnOff) on = (%v, %v), want (true, true)", v, ok)
 	}
 
 	// OnOff cluster has no Options attribute per matter.js HEAD; reads
 	// of 0x000F must surface ok=false (UnsupportedAttribute).
-	if _, ok := s.MatterRead(0x000F); ok {
+	if _, ok := s.MatterRead(context.Background(), 0x000F); ok {
 		t.Error("MatterRead(0x000F) on the light OnOff server must return ok=false")
 	}
 
 	// FeatureMap.
-	v, ok = s.MatterRead(matterAttrFeatureMap)
-	if !ok || v != onoff.FeatureLighting {
-		t.Errorf("MatterRead(FeatureMap) = (%v, %v), want (%d, true)", v, ok, onoff.FeatureLighting)
+	v, ok = s.MatterRead(context.Background(), spec.AttrFeatureMap)
+	if !ok || v != uint32(onoffdef.FeatureLighting) {
+		t.Errorf("MatterRead(FeatureMap) = (%v, %v), want (%d, true)", v, ok, onoffdef.FeatureLighting)
 	}
 
 	// ClusterRevision.
-	v, ok = s.MatterRead(matterAttrClusterRevision)
-	if !ok || v != onoff.Revision() {
-		t.Errorf("MatterRead(ClusterRevision) = (%v, %v), want (%d, true)", v, ok, onoff.Revision())
+	v, ok = s.MatterRead(context.Background(), spec.AttrClusterRevision)
+	if !ok || v != onoffdef.Revision {
+		t.Errorf("MatterRead(ClusterRevision) = (%v, %v), want (%d, true)", v, ok, onoffdef.Revision)
 	}
 
 	// Unknown attribute → (nil, false).
-	v, ok = s.MatterRead(0xFFFF)
+	v, ok = s.MatterRead(context.Background(), 0xFFFF)
 	if ok || v != nil {
 		t.Errorf("MatterRead(unknown) = (%v, %v), want (nil, false)", v, ok)
 	}
@@ -1342,18 +1344,18 @@ func TestLightOnOffServerWrite(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", w, custom.LightCapabilities{Dimmable: true})
 	s := onOffServer(t, l)
 
-	if err := s.MatterWrite(context.Background(), onoff.AttrOnOff, true); err == nil {
+	if _, err := s.MatterWrite(context.Background(), onoffdef.AttrOnOff, true); err == nil {
 		t.Error("MatterWrite(OnOff) must return error — the attribute is read-only")
 	}
-	if err := s.MatterWrite(context.Background(), onoff.AttrOnTime, uint64(5)); err != nil {
+	if _, err := s.MatterWrite(context.Background(), onoffdef.AttrOnTime, uint64(5)); err != nil {
 		t.Errorf("MatterWrite(OnTime): %v", err)
 	}
 	// Unknown attribute.
-	if err := s.MatterWrite(context.Background(), 0xFFFF, true); err == nil {
+	if _, err := s.MatterWrite(context.Background(), 0xFFFF, true); err == nil {
 		t.Error("MatterWrite(unknown attr) must return error")
 	}
 	// Wrong type.
-	if err := s.MatterWrite(context.Background(), onoff.AttrOffWaitTime, "bad"); err == nil {
+	if _, err := s.MatterWrite(context.Background(), onoffdef.AttrOffWaitTime, "bad"); err == nil {
 		t.Error("MatterWrite(wrong type) must return error")
 	}
 }
@@ -1367,17 +1369,17 @@ func TestLightOnOffServerInvoke(t *testing.T) {
 	s := onOffServer(t, l)
 
 	// Off command.
-	if _, err := s.MatterInvoke(context.Background(), onoff.CmdOff, nil); err != nil {
+	if _, err := s.MatterInvoke(context.Background(), onoffdef.CmdOff, nil); err != nil {
 		t.Errorf("MatterInvoke(Off): %v", err)
 	}
 	// On command.
-	if _, err := s.MatterInvoke(context.Background(), onoff.CmdOn, nil); err != nil {
+	if _, err := s.MatterInvoke(context.Background(), onoffdef.CmdOn, nil); err != nil {
 		t.Errorf("MatterInvoke(On): %v", err)
 	}
 	// Toggle when off → TurnOn.
 	level.OnEvent(0)
 	w.last = -1
-	if _, err := s.MatterInvoke(context.Background(), onoff.CmdToggle, nil); err != nil {
+	if _, err := s.MatterInvoke(context.Background(), onoffdef.CmdToggle, nil); err != nil {
 		t.Errorf("MatterInvoke(Toggle/off): %v", err)
 	}
 	if w.last <= 0 {
@@ -1386,7 +1388,7 @@ func TestLightOnOffServerInvoke(t *testing.T) {
 	// Toggle when on → TurnOff.
 	level.OnEvent(0.5)
 	w.last = -1
-	if _, err := s.MatterInvoke(context.Background(), onoff.CmdToggle, nil); err != nil {
+	if _, err := s.MatterInvoke(context.Background(), onoffdef.CmdToggle, nil); err != nil {
 		t.Errorf("MatterInvoke(Toggle/on): %v", err)
 	}
 	if w.last != 0 {

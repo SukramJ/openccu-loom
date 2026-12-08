@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	ccdef "thingfabric.dev/go-fabric/cluster/spec/colorcontrol"
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
@@ -104,8 +105,8 @@ func (l *RGBWLight) OnMatterValueChanged(cb func()) func() {
 // attribute and command lists come from go-fabric's generated
 // definition behind go-fabric's ColorControl server.
 const (
-	matterDeviceTypeColorTemperatureLight = uint16(fabricdevice.ColorTemperatureLightID)
-	matterDeviceTypeExtendedColorLight    = uint16(fabricdevice.ExtendedColorLightID)
+	matterDeviceTypeColorTemperatureLight = fabricdevice.ColorTemperatureLightID
+	matterDeviceTypeExtendedColorLight    = fabricdevice.ExtendedColorLightID
 
 	// matterCIEScale is the CurrentX / CurrentY encoding: CIE 1931 x and
 	// y times 65536 (0..65279 served).
@@ -389,15 +390,15 @@ func (w ctColorWriter) SetColorTemperatureMireds(ctx context.Context, mireds uin
 
 // MatterDeviceType for ColorTempLight overrides Light's projection
 // (DimmableLight) with ColorTemperatureLight (0x010C).
-func (l *ColorTempLight) MatterDeviceType() uint16 {
+func (l *ColorTempLight) MatterDeviceType() datatype.DeviceTypeID {
 	return matterDeviceTypeColorTemperatureLight
 }
 
 // MatterDevice for ColorTempLight is a ColorTemperatureLight: OnOff and
 // LevelControl from the embedded Light's declarations plus ColorControl
 // with the CT feature.
-func (l *ColorTempLight) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return l.matterLightDevice(l, matterDeviceTypeColorTemperatureLight, req, l.colorPlan())
+func (l *ColorTempLight) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+	return l.matterLightDevice(ctx, l, matterDeviceTypeColorTemperatureLight, req, l.colorPlan())
 }
 
 // hsColor is the server-side colour of the light's observed hue and
@@ -478,7 +479,7 @@ func (l *ColorTempLight) colorPlan() *colorPlan {
 
 // MatterDeviceType for ColorLight overrides Light's projection with
 // ExtendedColorLight (0x010D).
-func (l *ColorLight) MatterDeviceType() uint16 {
+func (l *ColorLight) MatterDeviceType() datatype.DeviceTypeID {
 	return matterDeviceTypeExtendedColorLight
 }
 
@@ -486,8 +487,8 @@ func (l *ColorLight) MatterDeviceType() uint16 {
 // LevelControl from the embedded Light's declarations plus ColorControl
 // with the HS and XY features, and the CT feature the device type
 // mandates mapped onto the colour ([ctViaHS]).
-func (l *ColorLight) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return l.matterLightDevice(l, matterDeviceTypeExtendedColorLight, req, l.colorPlan())
+func (l *ColorLight) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+	return l.matterLightDevice(ctx, l, matterDeviceTypeExtendedColorLight, req, l.colorPlan())
 }
 
 // matterColorServer plans the HS light's ColorControl server for every build; see
@@ -548,15 +549,15 @@ func (l *ColorLight) onColorConfirmed(fn func()) {
 // MatterDeviceType for RGBWLight overrides Light's projection with
 // ExtendedColorLight (0x010D) — RGBW devices switch between HS and CT
 // modes via [RGBWLight.Mode].
-func (l *RGBWLight) MatterDeviceType() uint16 {
+func (l *RGBWLight) MatterDeviceType() datatype.DeviceTypeID {
 	return matterDeviceTypeExtendedColorLight
 }
 
 // MatterDevice for RGBWLight is an ExtendedColorLight: OnOff and
 // LevelControl from the embedded Light's declarations plus ColorControl
 // with the HS, XY and CT features.
-func (l *RGBWLight) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return l.matterLightDevice(l, matterDeviceTypeExtendedColorLight, req, l.colorPlan())
+func (l *RGBWLight) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+	return l.matterLightDevice(ctx, l, matterDeviceTypeExtendedColorLight, req, l.colorPlan())
 }
 
 // matterColorMode is the colour mode the device is in: CT while the

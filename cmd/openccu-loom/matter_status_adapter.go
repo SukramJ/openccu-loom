@@ -100,7 +100,7 @@ type matterCandidateProviderAdapter struct {
 // reachability analyzer seeds the handler that invokes this as an entry
 // point but cannot follow an indirect call through a func-typed struct
 // field.
-func (a *matterCandidateProviderAdapter) MatterCandidates(_ context.Context) []matteradapter.Candidate {
+func (a *matterCandidateProviderAdapter) MatterCandidates(ctx context.Context) []matteradapter.Candidate {
 	if a == nil || a.reg == nil || a.asm == nil {
 		return nil
 	}
@@ -109,7 +109,7 @@ func (a *matterCandidateProviderAdapter) MatterCandidates(_ context.Context) []m
 		if u == nil || u.ModelRegistry == nil {
 			continue
 		}
-		out = append(out, a.asm.CollectCandidates(u.Name(), u.ModelRegistry.List())...)
+		out = append(out, a.asm.CollectCandidates(ctx, u.Name(), u.ModelRegistry.List())...)
 	}
 	return out
 }

@@ -6,6 +6,7 @@ package main
 import (
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/tlv"
 
@@ -15,8 +16,8 @@ import (
 // BridgedDeviceBasicInformation NodeLabel (core spec §9.13), mirrored
 // from matter.js packages/types/src/clusters/bridged-device-basic-information.ts.
 const (
-	bridgedBasicInfoClusterID uint32 = 0x0039
-	bridgedAttrNodeLabel      uint32 = 0x0005
+	bridgedBasicInfoClusterID datatype.ClusterID   = 0x0039
+	bridgedAttrNodeLabel      datatype.AttributeID = 0x0005
 )
 
 // TestStartMatterBridgePersistsBridgedNodeLabel pins, through the daemon's

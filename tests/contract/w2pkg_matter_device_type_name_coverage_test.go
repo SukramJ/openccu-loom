@@ -14,6 +14,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/schema"
 
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
@@ -46,7 +47,7 @@ import (
 // w2PkgMatterDeviceTypeSource is one place a device-type ID enters the
 // eligibility verdict, named for the failure message.
 type w2PkgMatterDeviceTypeSource struct {
-	id   uint16
+	id   datatype.DeviceTypeID
 	from string
 }
 
@@ -86,11 +87,11 @@ func w2PkgAdvertisedDeviceTypes(t *testing.T) []w2PkgMatterDeviceTypeSource {
 						return true
 					}
 					v, exact := constant.Uint64Val(tv.Value)
-					if !exact || v > 0xFFFF {
+					if !exact || v > 0xFFFF_FFFF {
 						t.Errorf("%s: returned constant %s does not fit a device-type ID", where, tv.Value)
 						return true
 					}
-					out = append(out, w2PkgMatterDeviceTypeSource{id: uint16(v), from: where})
+					out = append(out, w2PkgMatterDeviceTypeSource{id: datatype.DeviceTypeID(v), from: where})
 					return true
 				})
 			}
@@ -134,7 +135,7 @@ func TestW2PkgMatterDeviceTypeNameCoversEveryAdvertisedType(t *testing.T) {
 		}
 	}
 
-	seen := map[uint16]bool{}
+	seen := map[datatype.DeviceTypeID]bool{}
 	for _, src := range sources {
 		if src.id == 0 || seen[src.id] {
 			continue
@@ -146,10 +147,10 @@ func TestW2PkgMatterDeviceTypeNameCoversEveryAdvertisedType(t *testing.T) {
 			t.Errorf("MatterDeviceTypeName(0x%04X) falls through to the hex fallback, but %s advertises that "+
 				"device type; the SPA then groups and searches the exposure row under the raw hex string. "+
 				"matter.js HEAD names it %q (go-fabric schema/devicetypes.go)",
-				src.id, src.from, schema.DeviceTypeNames[schema.DeviceTypeID(src.id)])
+				src.id, src.from, schema.DeviceTypeNames[src.id])
 			continue
 		}
-		if _, ok := schema.DeviceTypeNames[schema.DeviceTypeID(src.id)]; !ok {
+		if _, ok := schema.DeviceTypeNames[src.id]; !ok {
 			t.Errorf("MatterDeviceTypeName names 0x%04X %q, but the matter.js HEAD schema snapshot defines no "+
 				"such device type", src.id, name)
 		}

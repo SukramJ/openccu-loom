@@ -11,10 +11,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	mattercluster "thingfabric.dev/go-fabric/cluster"
 	closuredef "thingfabric.dev/go-fabric/cluster/spec/closurecontrol"
-	clusterwire "thingfabric.dev/go-fabric/cluster/wire"
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
 	windowcoveringspec "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
@@ -67,7 +66,7 @@ func TestPositionInversionConvention(t *testing.T) {
 	c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
 	c.OnLevel(1.0) // HM "fully open"
 	srv := matterServers(t, c)[0]
-	v, ok := srv.MatterRead(0x000E) // CurrentPositionLiftPercent100ths
+	v, ok := srv.MatterRead(context.Background(), 0x000E) // CurrentPositionLiftPercent100ths
 	if !ok {
 		t.Fatalf("Position not observed")
 	}
@@ -76,7 +75,7 @@ func TestPositionInversionConvention(t *testing.T) {
 	}
 
 	c.OnLevel(0.0) // HM "fully closed"
-	v, _ = srv.MatterRead(0x000E)
+	v, _ = srv.MatterRead(context.Background(), 0x000E)
 	if v.(uint16) != 10000 {
 		t.Fatalf("HM 0.0 (closed) → Matter %d, want 10000 (closed)", v.(uint16))
 	}
@@ -87,7 +86,7 @@ func TestPositionInversionMidpoint(t *testing.T) {
 	c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
 	c.OnLevel(0.25) // HM 25 % open
 	srv := matterServers(t, c)[0]
-	v, _ := srv.MatterRead(0x000E)
+	v, _ := srv.MatterRead(context.Background(), 0x000E)
 	// Matter "75 % closed" = 7500
 	if v.(uint16) != 7500 {
 		t.Fatalf("HM 0.25 → Matter %d, want 7500", v.(uint16))
@@ -144,7 +143,7 @@ func TestGoToLiftPercentageInversion(t *testing.T) {
 		w := &stubWriter{}
 		c, _, _ := newRig(t, "HmIP-BROLL:3", w, custom.CoverCapabilities{})
 		srv := matterServers(t, c)[0]
-		if _, err := srv.MatterInvoke(context.Background(), 0x05, uint16(7500)); err != nil {
+		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, windowcoveringspec.GoToLiftPercentageRequest{LiftPercent100thsValue: 7500}); err != nil {
 			t.Fatalf("GoToLift err: %v", err)
 		}
 		settleGoToWrites()
@@ -163,7 +162,7 @@ func TestBlindGoToTiltPercentage(t *testing.T) {
 		w := &putWriter{}
 		b := newBlindRig(t, "VCU3560967:1", w, custom.CoverCapabilities{SupportsTilt: true}, BlindKindHM)
 		srv := matterServers(t, b)[0]
-		if _, err := srv.MatterInvoke(context.Background(), 0x08, uint16(2500)); err != nil {
+		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToTiltPercentage, windowcoveringspec.GoToTiltPercentageRequest{TiltPercent100thsValue: 2500}); err != nil {
 			t.Fatalf("GoToTilt err: %v", err)
 		}
 		settleGoToWrites()
@@ -197,27 +196,27 @@ func TestGarageStateMapsToNamedStops(t *testing.T) {
 
 	cases := []struct {
 		state DoorState
-		want  clusterwire.ClosureCurrentPosition
+		want  closuredef.CurrentPositionEnum
 	}{
-		{DoorStateOpen, clusterwire.ClosureCurrentPositionFullyOpened},
-		{DoorStateVentilation, clusterwire.ClosureCurrentPositionOpenedForVentilation},
-		{DoorStateClosed, clusterwire.ClosureCurrentPositionFullyClosed},
+		{DoorStateOpen, closuredef.CurrentPositionFullyOpened},
+		{DoorStateVentilation, closuredef.CurrentPositionOpenedForVentilation},
+		{DoorStateClosed, closuredef.CurrentPositionFullyClosed},
 	}
 	for _, tc := range cases {
 		g.OnState(tc.state)
-		v, ok := srv.MatterRead(clusterwire.ClosureControlAttrOverallCurrentState)
+		v, ok := srv.MatterRead(context.Background(), closuredef.AttrOverallCurrentState)
 		if !ok {
 			t.Fatalf("state=%s: OverallCurrentState not readable", tc.state)
 		}
-		st, ok := v.(*clusterwire.ClosureOverallCurrentState)
+		st, ok := v.(*closuredef.OverallCurrentStateStruct)
 		if !ok {
 			t.Fatalf("state=%s: OverallCurrentState = %T", tc.state, v)
 		}
-		if st.Position == nil {
+		if st.Position == nil || st.Position.Null {
 			t.Fatalf("state=%s: Position is null, want %d", tc.state, tc.want)
 		}
-		if *st.Position != tc.want {
-			t.Errorf("state=%s → Position %d, want %d", tc.state, *st.Position, tc.want)
+		if st.Position.Value != tc.want {
+			t.Errorf("state=%s → Position %d, want %d", tc.state, st.Position.Value, tc.want)
 		}
 	}
 }
@@ -235,13 +234,13 @@ func TestGarageTravellingReportsNullPosition(t *testing.T) {
 	g.OnState(DoorStateOpen)
 	g.OnState(DoorStateUnknown)
 
-	v, ok := srv.MatterRead(clusterwire.ClosureControlAttrOverallCurrentState)
+	v, ok := srv.MatterRead(context.Background(), closuredef.AttrOverallCurrentState)
 	if !ok {
 		t.Fatal("OverallCurrentState not readable")
 	}
-	st, _ := v.(*clusterwire.ClosureOverallCurrentState)
-	if st.Position != nil {
-		t.Errorf("Position = %d while travelling, want null", *st.Position)
+	st, _ := v.(*closuredef.OverallCurrentStateStruct)
+	if st.Position == nil || !st.Position.Null {
+		t.Errorf("Position = %v while travelling, want null", st.Position)
 	}
 }
 
@@ -254,7 +253,7 @@ func TestGarageTravellingReportsNullPosition(t *testing.T) {
 func TestGarageAdvertisesVentilationFeature(t *testing.T) {
 	g, _, _ := newGarageRig(t, "HmIP-MOD-HO:1", &stubWriter{})
 	srv := matterServers(t, g)[0]
-	v, ok := srv.MatterRead(mattercluster.AttrGlobalFeatureMap)
+	v, ok := srv.MatterRead(context.Background(), spec.AttrFeatureMap)
 	if !ok {
 		t.Fatal("FeatureMap not readable")
 	}
@@ -262,10 +261,10 @@ func TestGarageAdvertisesVentilationFeature(t *testing.T) {
 	if !ok {
 		t.Fatalf("FeatureMap = %T, want uint32", v)
 	}
-	if fm&clusterwire.ClosureControlFeatureVentilation == 0 {
+	if fm&uint32(closuredef.FeatureVentilation) == 0 {
 		t.Error("FeatureMap does not advertise Ventilation")
 	}
-	if fm&clusterwire.ClosureControlFeaturePositioning == 0 {
+	if fm&uint32(closuredef.FeaturePositioning) == 0 {
 		t.Error("FeatureMap advertises Ventilation without Positioning, which its \"[PS]\" conformance forbids")
 	}
 }
@@ -289,7 +288,7 @@ func TestGarageMoveToDispatchesDoorCommand(t *testing.T) {
 			g.OnState(DoorStateVentilation)
 			srv := matterServers(t, g)[0]
 			target := tc.target
-			if _, err := srv.MatterInvoke(context.Background(), clusterwire.ClosureControlCmdMoveTo,
+			if _, err := srv.MatterInvoke(context.Background(), closuredef.CmdMoveTo,
 				closuredef.MoveToRequest{Position: &target}); err != nil {
 				t.Fatalf("MoveTo: %v", err)
 			}
@@ -307,20 +306,20 @@ func TestOperationalStatusReflectsDirection(t *testing.T) {
 	srv := matterServers(t, c)[0]
 
 	// Unobserved direction → stopped.
-	v, _ := srv.MatterRead(0x000A)
+	v, _ := srv.MatterRead(context.Background(), 0x000A)
 	if v.(uint8) != 0 {
 		t.Fatalf("unmoved status=0x%02X, want 0", v.(uint8))
 	}
 
 	c.OnDirection(DirectionUp)
-	v, _ = srv.MatterRead(0x000A)
+	v, _ = srv.MatterRead(context.Background(), 0x000A)
 	// Opening: global=01, lift=01 → 0b00000101 = 0x05
 	if v.(uint8) != 0x05 {
 		t.Fatalf("opening status=0x%02X, want 0x05", v.(uint8))
 	}
 
 	c.OnDirection(DirectionDown)
-	v, _ = srv.MatterRead(0x000A)
+	v, _ = srv.MatterRead(context.Background(), 0x000A)
 	// Closing: global=10, lift=10 → 0b00001010 = 0x0A
 	if v.(uint8) != 0x0A {
 		t.Fatalf("closing status=0x%02X, want 0x0A", v.(uint8))
@@ -402,7 +401,7 @@ func TestGarageOnMatterValueChangedNilSafe(t *testing.T) {
 func closureServer(t *testing.T, g *Garage) contract.ClusterServer {
 	t.Helper()
 	for _, s := range matterServers(t, g) {
-		if s.MatterClusterID() == closuredef.ClusterID {
+		if s.MatterDescribe().ID == closuredef.ClusterID {
 			return s
 		}
 	}
@@ -417,7 +416,7 @@ func matterServers(t *testing.T, src any) []interfaces.MatterClusterServer {
 	t.Helper()
 	switch s := src.(type) {
 	case interfaces.MatterDeviceSource:
-		d, err := s.MatterDevice(interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("cover-test"), Name: "cover"}})
+		d, err := s.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("cover-test"), Name: "cover"}})
 		if err != nil || d == nil {
 			t.Fatalf("MatterDevice = (%v, %v), want a device", d, err)
 		}
@@ -444,9 +443,9 @@ func windowCoveringServer(t *testing.T, src any) *fabriccover.WindowCoveringServ
 }
 
 // readU16 reads a uint16 attribute from the server.
-func readU16(t *testing.T, srv *fabriccover.WindowCoveringServer, attrID uint32) uint16 {
+func readU16(t *testing.T, srv *fabriccover.WindowCoveringServer, attrID datatype.AttributeID) uint16 {
 	t.Helper()
-	v, ok := srv.MatterRead(attrID)
+	v, ok := srv.MatterRead(context.Background(), attrID)
 	if !ok {
 		t.Fatalf("MatterRead(0x%04X): not served", attrID)
 	}
@@ -459,11 +458,11 @@ func readU16(t *testing.T, srv *fabriccover.WindowCoveringServer, attrID uint32)
 
 // TestCoverFeatureMapLiftOnly confirms a plain Cover serves the lift
 // axis only: LF | PA_LF, no tilt bit, and the FeatureMap is the
-// server's (go-fabric cover.ServedFeatureMap).
+// server's (go-fabric cover.ServedFeatures).
 func TestCoverFeatureMapLiftOnly(t *testing.T) {
 	c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
 	srv := windowCoveringServer(t, c)
-	v, ok := srv.MatterRead(spec.AttrFeatureMap)
+	v, ok := srv.MatterRead(context.Background(), spec.AttrFeatureMap)
 	if !ok {
 		t.Fatal("FeatureMap not readable")
 	}
@@ -472,17 +471,17 @@ func TestCoverFeatureMapLiftOnly(t *testing.T) {
 	if got != want {
 		t.Fatalf("Cover FeatureMap = 0x%08X, want 0x%08X (LF | PA_LF)", got, want)
 	}
-	if got != fabriccover.ServedFeatureMap {
-		t.Fatalf("Cover FeatureMap = 0x%08X, want go-fabric's lift-only ServedFeatureMap 0x%08X", got, fabriccover.ServedFeatureMap)
+	if got != uint32(fabriccover.ServedFeatures) {
+		t.Fatalf("Cover FeatureMap = 0x%08X, want go-fabric's lift-only ServedFeatures 0x%08X", got, fabriccover.ServedFeatures)
 	}
 }
 
 // TestBlindFeatureMapIncludesTilt confirms a Blind serves both axes:
-// LF | TL | PA_LF | PA_TL (go-fabric cover.ServedLiftTiltFeatureMap).
+// LF | TL | PA_LF | PA_TL (go-fabric cover.ServedLiftTiltFeatures).
 func TestBlindFeatureMapIncludesTilt(t *testing.T) {
 	b := newBlindRig(t, "VCU3560967:1", &putWriter{}, custom.CoverCapabilities{SupportsTilt: true}, BlindKindHM)
 	srv := windowCoveringServer(t, b)
-	v, ok := srv.MatterRead(spec.AttrFeatureMap)
+	v, ok := srv.MatterRead(context.Background(), spec.AttrFeatureMap)
 	if !ok {
 		t.Fatal("FeatureMap not readable")
 	}
@@ -492,8 +491,8 @@ func TestBlindFeatureMapIncludesTilt(t *testing.T) {
 	if got != want {
 		t.Fatalf("Blind FeatureMap = 0x%08X, want 0x%08X (LF | TL | PA_LF | PA_TL)", got, want)
 	}
-	if got != fabriccover.ServedLiftTiltFeatureMap {
-		t.Fatalf("Blind FeatureMap = 0x%08X, want go-fabric's ServedLiftTiltFeatureMap 0x%08X", got, fabriccover.ServedLiftTiltFeatureMap)
+	if got != uint32(fabriccover.ServedLiftTiltFeatures) {
+		t.Fatalf("Blind FeatureMap = 0x%08X, want go-fabric's ServedLiftTiltFeatures 0x%08X", got, fabriccover.ServedLiftTiltFeatures)
 	}
 }
 
@@ -506,7 +505,7 @@ func TestBlindFeatureMapIncludesTilt(t *testing.T) {
 func TestPositionUnobservedReportsUnknown(t *testing.T) {
 	c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
 	srv := windowCoveringServer(t, c)
-	if got, ok := srv.MatterRead(windowcoveringspec.AttrCurrentPositionLiftPercent100ths); !ok || got != nil {
+	if got, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrCurrentPositionLiftPercent100ths); !ok || got != nil {
 		t.Fatalf("unobserved CurrentPositionLift = (%v, %v), want (null, true)", got, ok)
 	}
 	c.OnLevel(0.25)
@@ -552,7 +551,7 @@ func TestGoToLiftWrongType(t *testing.T) {
 // go-fabric's — every served attribute without the Fixed quality — so
 // the test asserts the carriers are in it rather than its exact shape.
 func TestReportableAttributes(t *testing.T) {
-	requireContains := func(t *testing.T, kind string, got, want []uint32) {
+	requireContains := func(t *testing.T, kind string, got, want []datatype.AttributeID) {
 		t.Helper()
 		for _, attr := range want {
 			if !slices.Contains(got, attr) {
@@ -560,7 +559,7 @@ func TestReportableAttributes(t *testing.T) {
 			}
 		}
 	}
-	requireAttrs := func(t *testing.T, kind string, got, want []uint32) {
+	requireAttrs := func(t *testing.T, kind string, got, want []datatype.AttributeID) {
 		t.Helper()
 		if len(got) != len(want) {
 			t.Errorf("%s reportable=%v, want %v", kind, got, want)
@@ -570,17 +569,17 @@ func TestReportableAttributes(t *testing.T) {
 	}
 
 	c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
-	requireContains(t, "Cover", matterServers(t, c)[0].MatterReportable(), []uint32{
+	requireContains(t, "Cover", matterServers(t, c)[0].MatterDescribe().Reportable, []datatype.AttributeID{
 		windowcoveringspec.AttrOperationalStatus,
 		windowcoveringspec.AttrTargetPositionLiftPercent100ths,
 		windowcoveringspec.AttrCurrentPositionLiftPercent100ths,
 	})
-	if got := matterServers(t, c)[0].MatterReportable(); slices.Contains(got, windowcoveringspec.AttrType) ||
+	if got := matterServers(t, c)[0].MatterDescribe().Reportable; slices.Contains(got, windowcoveringspec.AttrType) ||
 		slices.Contains(got, windowcoveringspec.AttrEndProductType) {
 		t.Errorf("Cover reportable=%v carries a Fixed attribute (Type / EndProductType)", got)
 	}
 	b := newBlindRig(t, "VCU3560967:1", &putWriter{}, custom.CoverCapabilities{SupportsTilt: true}, BlindKindHM)
-	requireContains(t, "Blind", matterServers(t, b)[0].MatterReportable(), []uint32{
+	requireContains(t, "Blind", matterServers(t, b)[0].MatterDescribe().Reportable, []datatype.AttributeID{
 		windowcoveringspec.AttrOperationalStatus,
 		windowcoveringspec.AttrTargetPositionLiftPercent100ths,
 		windowcoveringspec.AttrTargetPositionTiltPercent100ths,
@@ -591,15 +590,15 @@ func TestReportableAttributes(t *testing.T) {
 	// drive is doing, which errors it reports, where it is, and where it
 	// is heading. The list is go-fabric closure.ControlServer's: every
 	// served attribute without the Fixed quality (cluster/spec
-	// Instance.MatterReportable). CurrentErrorList carries no Fixed
+	// Elements.MatterDescribe, Reportable). CurrentErrorList carries no Fixed
 	// quality in matter.js (closure-control.element.ts:42, "R V", M), so
 	// it is reported like the others.
 	g, _, _ := newGarageRig(t, "HmIP-MOD-HO:1", &stubWriter{})
-	requireAttrs(t, "Garage", matterServers(t, g)[0].MatterReportable(), []uint32{
-		clusterwire.ClosureControlAttrMainState,
-		clusterwire.ClosureControlAttrCurrentErrorList,
-		clusterwire.ClosureControlAttrOverallCurrentState,
-		clusterwire.ClosureControlAttrOverallTargetState,
+	requireAttrs(t, "Garage", matterServers(t, g)[0].MatterDescribe().Reportable, []datatype.AttributeID{
+		closuredef.AttrMainState,
+		closuredef.AttrCurrentErrorList,
+		closuredef.AttrOverallCurrentState,
+		closuredef.AttrOverallTargetState,
 	})
 }
 
@@ -609,9 +608,10 @@ func TestReportableAttributes(t *testing.T) {
 // constraint "max 10000"), the stored target keeps its value and
 // nothing reaches the wire.
 //
-// The wire shape is the tag-keyed map the bridge's generic field decoder
-// produces, with the unsigned integer widened to uint64 — the shape a
-// GoToLiftPercentage lands in when no typed decoder is linked.
+// The request is the generated one, the only form the server takes; the
+// definition decoder holds a wire request to the constraint before the
+// server, so this in-process call is the path the server's own check
+// guards.
 func TestGoToLiftPercentageAboveMaxIsRefused(t *testing.T) {
 	t.Parallel()
 	w := &stubWriter{}
@@ -619,7 +619,7 @@ func TestGoToLiftPercentageAboveMaxIsRefused(t *testing.T) {
 	c.OnLevel(0.4)
 	srv := windowCoveringServer(t, c)
 
-	_, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, map[uint8]any{0: uint64(20000)})
+	_, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, windowcoveringspec.GoToLiftPercentageRequest{LiftPercent100thsValue: 20000})
 	var sc im.StatusCodeError
 	if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusConstraintError {
 		t.Fatalf("GoToLiftPercentage(20000) err = %v, want CONSTRAINT_ERROR", err)
@@ -690,7 +690,7 @@ func TestConfirmedPositionReachesTheServerAndReports(t *testing.T) {
 		t.Parallel()
 		c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
 		srv := windowCoveringServer(t, c)
-		reported := make(chan []uint32, 8)
+		reported := make(chan []datatype.AttributeID, 8)
 		defer srv.OnAttributeChange(func(c contract.Change) { reported <- c.Attributes })()
 
 		c.OnLevel(0.3) // Matter 7000
@@ -704,7 +704,7 @@ func TestConfirmedPositionReachesTheServerAndReports(t *testing.T) {
 		t.Parallel()
 		b := newBlindRig(t, "VCU3560967:1", &putWriter{}, custom.CoverCapabilities{SupportsTilt: true}, BlindKindHM)
 		srv := windowCoveringServer(t, b)
-		reported := make(chan []uint32, 8)
+		reported := make(chan []datatype.AttributeID, 8)
 		defer srv.OnAttributeChange(func(c contract.Change) { reported <- c.Attributes })()
 
 		b.level2.OnEvent(0.4) // Matter 6000
@@ -718,7 +718,7 @@ func TestConfirmedPositionReachesTheServerAndReports(t *testing.T) {
 		t.Parallel()
 		c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
 		srv := windowCoveringServer(t, c)
-		reported := make(chan []uint32, 8)
+		reported := make(chan []datatype.AttributeID, 8)
 		defer srv.OnAttributeChange(func(c contract.Change) { reported <- c.Attributes })()
 
 		c.OnDirection(DirectionUp)
@@ -727,7 +727,7 @@ func TestConfirmedPositionReachesTheServerAndReports(t *testing.T) {
 }
 
 // awaitReported waits for a change notification that names attrID.
-func awaitReported(t *testing.T, reported <-chan []uint32, attrID uint32) {
+func awaitReported(t *testing.T, reported <-chan []datatype.AttributeID, attrID datatype.AttributeID) {
 	t.Helper()
 	deadline := time.After(2 * time.Second)
 	for {
@@ -753,7 +753,7 @@ func TestGarageMoveToBeforeTheFirstStateIsRefused(t *testing.T) {
 	g, _, _ := newGarageRig(t, "HmIP-MOD-HO:1", w)
 	srv := matterServers(t, g)[0]
 	target := closuredef.TargetPositionMoveToFullyOpen
-	if _, err := srv.MatterInvoke(context.Background(), clusterwire.ClosureControlCmdMoveTo,
+	if _, err := srv.MatterInvoke(context.Background(), closuredef.CmdMoveTo,
 		closuredef.MoveToRequest{Position: &target}); err == nil {
 		t.Fatal("MoveTo without a reported door state succeeded, want InvalidInState")
 	}
@@ -762,7 +762,7 @@ func TestGarageMoveToBeforeTheFirstStateIsRefused(t *testing.T) {
 	}
 
 	g.OnState(DoorStateClosed)
-	if _, err := srv.MatterInvoke(context.Background(), clusterwire.ClosureControlCmdMoveTo,
+	if _, err := srv.MatterInvoke(context.Background(), closuredef.CmdMoveTo,
 		closuredef.MoveToRequest{Position: &target}); err != nil {
 		t.Fatalf("MoveTo after the first state: %v", err)
 	}

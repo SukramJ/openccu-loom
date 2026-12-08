@@ -4,8 +4,11 @@
 package siren
 
 import (
+	"context"
 	"slices"
 	"testing"
+
+	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
 
 	"thingfabric.dev/go-fabric/cluster/onoff"
 )
@@ -18,19 +21,19 @@ import (
 func TestSirenOnOffAdvertisesLighting(t *testing.T) {
 	t.Parallel()
 	_, srv, _ := matterSiren(t)
-	if v, ok := srv.MatterRead(0xFFFC); !ok || v != onoff.FeatureLighting {
-		t.Errorf("FeatureMap = (%v, %v), want (0x%02X, true)", v, ok, onoff.FeatureLighting)
+	if v, ok := srv.MatterRead(context.Background(), 0xFFFC); !ok || v != uint32(onoffdef.FeatureLighting) {
+		t.Errorf("FeatureMap = (%v, %v), want (0x%02X, true)", v, ok, onoffdef.FeatureLighting)
 	}
-	if v, ok := srv.MatterRead(0xFFFD); !ok || v != onoff.Revision() {
-		t.Errorf("ClusterRevision = (%v, %v), want (%v, true)", v, ok, onoff.Revision())
+	if v, ok := srv.MatterRead(context.Background(), 0xFFFD); !ok || v != onoffdef.Revision {
+		t.Errorf("ClusterRevision = (%v, %v), want (%v, true)", v, ok, onoffdef.Revision)
 	}
-	if got, want := srv.MatterAttributes(), onoff.LightingAttributes(); !slices.Equal(got, want) {
+	if got, want := srv.MatterDescribe().Attributes, onoff.LightingAttributes(); !slices.Equal(got, want) {
 		t.Errorf("MatterAttributes() = %#x, want the LT set %#x", got, want)
 	}
-	if got, want := srv.MatterAcceptedCommands(), onoff.LightingCommands(); !slices.Equal(got, want) {
+	if got, want := srv.MatterDescribe().AcceptedCommands, onoff.LightingCommands(); !slices.Equal(got, want) {
 		t.Errorf("MatterAcceptedCommands() = %#x, want the LT set %#x", got, want)
 	}
-	if n := len(srv.MatterGeneratedCommands()); n != 0 {
+	if n := len(srv.MatterDescribe().GeneratedCommands); n != 0 {
 		t.Errorf("MatterGeneratedCommands() lists %d command(s); OnOff commands carry no response payload", n)
 	}
 }

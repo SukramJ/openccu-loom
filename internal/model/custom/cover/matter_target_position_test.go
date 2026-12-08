@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 
 	windowcoveringspec "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -22,7 +23,7 @@ import (
 )
 
 // TestParityCover_TargetPositionLiftPresent verifies that TargetPositionLift
-// (0x000B) is listed in MatterAttributes for Cover and Blind. The
+// (0x000B) is listed in MatterDescribe().Attributes for Cover and Blind. The
 // garage projects as ClosureControl, which has no lift axis.
 // For Blind, TargetPositionTilt (0x000C) must also be present.
 // Conformance LF & PA_LF / TL & PA_TL requires these given the advertised
@@ -30,15 +31,11 @@ import (
 func TestParityCover_TargetPositionLiftPresent(t *testing.T) {
 	t.Parallel()
 
-	// matterAttrs extracts the advertised attribute list from a cluster server
-	// via the optional MatterClusterAttributeLister interface.
-	matterAttrs := func(t *testing.T, srv interfaces.MatterClusterServer) []uint32 {
+	// matterAttrs extracts the advertised attribute list from a cluster
+	// server's description.
+	matterAttrs := func(t *testing.T, srv interfaces.MatterClusterServer) []datatype.AttributeID {
 		t.Helper()
-		lister, ok := srv.(interfaces.MatterClusterAttributeLister)
-		if !ok {
-			t.Fatal("cluster server does not implement MatterClusterAttributeLister")
-		}
-		return lister.MatterAttributes()
+		return srv.MatterDescribe().Attributes
 	}
 
 	t.Run("Cover", func(t *testing.T) {
@@ -46,7 +43,7 @@ func TestParityCover_TargetPositionLiftPresent(t *testing.T) {
 		c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
 		attrs := matterAttrs(t, matterServers(t, c)[0])
 		if !slices.Contains(attrs, windowcoveringspec.AttrTargetPositionLiftPercent100ths) {
-			t.Errorf("Cover MatterAttributes missing 0x%04X (TargetPositionLiftPercent100ths); got %v",
+			t.Errorf("Cover MatterDescribe().Attributes missing 0x%04X (TargetPositionLiftPercent100ths); got %v",
 				windowcoveringspec.AttrTargetPositionLiftPercent100ths, attrs)
 		}
 	})
@@ -56,7 +53,7 @@ func TestParityCover_TargetPositionLiftPresent(t *testing.T) {
 		b := newBlindRig(t, "VCU3560967:1", &putWriter{}, custom.CoverCapabilities{SupportsTilt: true}, BlindKindHM)
 		attrs := matterAttrs(t, matterServers(t, b)[0])
 		if !slices.Contains(attrs, windowcoveringspec.AttrTargetPositionLiftPercent100ths) {
-			t.Errorf("Blind MatterAttributes missing 0x%04X (TargetPositionLiftPercent100ths); got %v",
+			t.Errorf("Blind MatterDescribe().Attributes missing 0x%04X (TargetPositionLiftPercent100ths); got %v",
 				windowcoveringspec.AttrTargetPositionLiftPercent100ths, attrs)
 		}
 	})
@@ -66,7 +63,7 @@ func TestParityCover_TargetPositionLiftPresent(t *testing.T) {
 		b := newBlindRig(t, "VCU3560967:1", &putWriter{}, custom.CoverCapabilities{SupportsTilt: true}, BlindKindHM)
 		attrs := matterAttrs(t, matterServers(t, b)[0])
 		if !slices.Contains(attrs, windowcoveringspec.AttrTargetPositionTiltPercent100ths) {
-			t.Errorf("Blind MatterAttributes missing 0x%04X (TargetPositionTiltPercent100ths); got %v",
+			t.Errorf("Blind MatterDescribe().Attributes missing 0x%04X (TargetPositionTiltPercent100ths); got %v",
 				windowcoveringspec.AttrTargetPositionTiltPercent100ths, attrs)
 		}
 	})
@@ -86,11 +83,11 @@ func TestParityCover_TargetPositionMirrors_Current(t *testing.T) {
 		c.OnLevel(0.7)
 		srv := matterServers(t, c)[0]
 
-		current, ok := srv.MatterRead(windowcoveringspec.AttrCurrentPositionLiftPercent100ths)
+		current, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrCurrentPositionLiftPercent100ths)
 		if !ok || current == nil {
 			t.Fatalf("CurrentPositionLift read = (%v, %v)", current, ok)
 		}
-		target, ok := srv.MatterRead(windowcoveringspec.AttrTargetPositionLiftPercent100ths)
+		target, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionLiftPercent100ths)
 		if !ok || target == nil {
 			t.Fatalf("TargetPositionLift read = (%v, %v)", target, ok)
 		}
@@ -105,11 +102,11 @@ func TestParityCover_TargetPositionMirrors_Current(t *testing.T) {
 		b.OnLevel(0.4)
 		srv := matterServers(t, b)[0]
 
-		current, ok := srv.MatterRead(windowcoveringspec.AttrCurrentPositionLiftPercent100ths)
+		current, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrCurrentPositionLiftPercent100ths)
 		if !ok || current == nil {
 			t.Fatalf("Blind CurrentPositionLift read = (%v, %v)", current, ok)
 		}
-		target, ok := srv.MatterRead(windowcoveringspec.AttrTargetPositionLiftPercent100ths)
+		target, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionLiftPercent100ths)
 		if !ok || target == nil {
 			t.Fatalf("Blind TargetPositionLift read = (%v, %v)", target, ok)
 		}
@@ -124,11 +121,11 @@ func TestParityCover_TargetPositionMirrors_Current(t *testing.T) {
 		b.level2.OnEvent(0.6)
 		srv := matterServers(t, b)[0]
 
-		current, ok := srv.MatterRead(windowcoveringspec.AttrCurrentPositionTiltPercent100ths)
+		current, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrCurrentPositionTiltPercent100ths)
 		if !ok || current == nil {
 			t.Fatalf("Blind CurrentPositionTilt read = (%v, %v)", current, ok)
 		}
-		target, ok := srv.MatterRead(windowcoveringspec.AttrTargetPositionTiltPercent100ths)
+		target, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionTiltPercent100ths)
 		if !ok || target == nil {
 			t.Fatalf("Blind TargetPositionTilt read = (%v, %v)", target, ok)
 		}
@@ -174,21 +171,21 @@ func TestCoverTargetPosition_GoToLiftPercentage_TracksIndependentlyOfCurrent(t *
 		c.OnLevel(0.4) // CCU-confirmed baseline: HM 0.4 → Matter 6000.
 		srv := matterServers(t, c)[0]
 
-		if v, ok := srv.MatterRead(windowcoveringspec.AttrTargetPositionLiftPercent100ths); !ok || v.(uint16) != 6000 {
+		if v, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionLiftPercent100ths); !ok || v.(uint16) != 6000 {
 			t.Fatalf("baseline TargetPositionLift = (%v, %v), want (6000, true) — must mirror current", v, ok)
 		}
 
-		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, uint16(3000)); err != nil {
+		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, windowcoveringspec.GoToLiftPercentageRequest{LiftPercent100thsValue: 3000}); err != nil {
 			t.Fatalf("GoToLiftPercentage(3000): %v", err)
 		}
-		target, ok := srv.MatterRead(windowcoveringspec.AttrTargetPositionLiftPercent100ths)
+		target, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionLiftPercent100ths)
 		if !ok || target.(uint16) != 3000 {
 			t.Fatalf("TargetPositionLift after GoToLift = (%v, %v), want (3000, true)", target, ok)
 		}
 		// The deferred CCU write is optimistic on the data point only;
 		// the server's Current waits for the CCU's confirmation.
 		settleGoToWrites()
-		current, ok := srv.MatterRead(windowcoveringspec.AttrCurrentPositionLiftPercent100ths)
+		current, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrCurrentPositionLiftPercent100ths)
 		if !ok || current.(uint16) != 6000 {
 			t.Fatalf("CurrentPositionLift after deferred GoToLift write = (%v, %v), want (6000, true) (last confirmed)", current, ok)
 		}
@@ -197,11 +194,11 @@ func TestCoverTargetPosition_GoToLiftPercentage_TracksIndependentlyOfCurrent(t *
 		// must not touch the stored Matter target while the command is
 		// in effect.
 		c.OnLevel(0.55) // HM 0.55 → Matter 4500, distinct from the 3000 target.
-		current2, ok := srv.MatterRead(windowcoveringspec.AttrCurrentPositionLiftPercent100ths)
+		current2, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrCurrentPositionLiftPercent100ths)
 		if !ok || current2.(uint16) != 4500 {
 			t.Fatalf("CurrentPositionLift after mismatching echo = (%v, %v), want (4500, true)", current2, ok)
 		}
-		target2, ok := srv.MatterRead(windowcoveringspec.AttrTargetPositionLiftPercent100ths)
+		target2, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionLiftPercent100ths)
 		if !ok || target2.(uint16) != 3000 {
 			t.Fatalf("TargetPositionLift after mismatching echo = (%v, %v), want (3000, true) — the command is still in effect", target2, ok)
 		}
@@ -223,14 +220,14 @@ func TestCoverTargetPosition_UpOrOpenAndDownOrClose_SetExtremes(t *testing.T) {
 	if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdUpOrOpen, nil); err != nil {
 		t.Fatalf("UpOrOpen: %v", err)
 	}
-	if v, ok := srv.MatterRead(windowcoveringspec.AttrTargetPositionLiftPercent100ths); !ok || v.(uint16) != 0 {
+	if v, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionLiftPercent100ths); !ok || v.(uint16) != 0 {
 		t.Fatalf("TargetPositionLift after UpOrOpen = (%v, %v), want (0, true)", v, ok)
 	}
 
 	if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdDownOrClose, nil); err != nil {
 		t.Fatalf("DownOrClose: %v", err)
 	}
-	if v, ok := srv.MatterRead(windowcoveringspec.AttrTargetPositionLiftPercent100ths); !ok || v.(uint16) != 10000 {
+	if v, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionLiftPercent100ths); !ok || v.(uint16) != 10000 {
 		t.Fatalf("TargetPositionLift after DownOrClose = (%v, %v), want (10000, true)", v, ok)
 	}
 }
@@ -253,7 +250,7 @@ func TestCoverTargetPosition_StopMotionClearsTarget(t *testing.T) {
 			c, _, _ := newRig(t, "HmIP-BROLL:3", w, custom.CoverCapabilities{SupportsStop: true})
 			c.OnLevel(0.4)
 			srv := matterServers(t, c)[0]
-			if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, uint16(3000)); err != nil {
+			if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, windowcoveringspec.GoToLiftPercentageRequest{LiftPercent100thsValue: 3000}); err != nil {
 				t.Fatalf("GoToLift: %v", err)
 			}
 			if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdStopMotion, nil); err != nil {
@@ -262,8 +259,8 @@ func TestCoverTargetPosition_StopMotionClearsTarget(t *testing.T) {
 			if w.last != true {
 				t.Fatalf("STOP parameter not written, last=%v", w.last)
 			}
-			current, _ := srv.MatterRead(windowcoveringspec.AttrCurrentPositionLiftPercent100ths)
-			target, _ := srv.MatterRead(windowcoveringspec.AttrTargetPositionLiftPercent100ths)
+			current, _ := srv.MatterRead(context.Background(), windowcoveringspec.AttrCurrentPositionLiftPercent100ths)
+			target, _ := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionLiftPercent100ths)
 			if current.(uint16) != target.(uint16) {
 				t.Fatalf("after Stop: current=%v target=%v, want equal (mirror)", current, target)
 			}
@@ -278,7 +275,7 @@ func TestCoverTargetPosition_StopMotionClearsTarget(t *testing.T) {
 			c, _, _ := newRig(t, "HmIP-BROLL:3", w, custom.CoverCapabilities{}) // SupportsStop defaults false
 			c.OnLevel(0.4)
 			srv := matterServers(t, c)[0]
-			if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, uint16(3000)); err != nil {
+			if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, windowcoveringspec.GoToLiftPercentageRequest{LiftPercent100thsValue: 3000}); err != nil {
 				t.Fatalf("GoToLift: %v", err)
 			}
 			wireAfterGoToLift := w.last
@@ -289,8 +286,8 @@ func TestCoverTargetPosition_StopMotionClearsTarget(t *testing.T) {
 			if w.last != wireAfterGoToLift {
 				t.Fatalf("STOP unexpectedly reached the wire: last=%v, want unchanged %v", w.last, wireAfterGoToLift)
 			}
-			current, _ := srv.MatterRead(windowcoveringspec.AttrCurrentPositionLiftPercent100ths)
-			target, _ := srv.MatterRead(windowcoveringspec.AttrTargetPositionLiftPercent100ths)
+			current, _ := srv.MatterRead(context.Background(), windowcoveringspec.AttrCurrentPositionLiftPercent100ths)
+			target, _ := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionLiftPercent100ths)
 			if current.(uint16) != target.(uint16) {
 				t.Fatalf("after silent Stop: current=%v target=%v, want equal (mirror) — clear() still ran", current, target)
 			}
@@ -314,16 +311,16 @@ func TestCoverTargetPosition_DeferredWriteFailureKeepsCommandedTarget(t *testing
 		c.OnLevel(0.4)
 		srv := matterServers(t, c)[0]
 
-		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, uint16(3000)); err != nil {
+		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, windowcoveringspec.GoToLiftPercentageRequest{LiftPercent100thsValue: 3000}); err != nil {
 			t.Fatalf("MatterInvoke err=%v, want acceptance before the deferred write", err)
 		}
 		settleGoToWrites() // deferred write fails and is logged
 
-		current, ok := srv.MatterRead(windowcoveringspec.AttrCurrentPositionLiftPercent100ths)
+		current, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrCurrentPositionLiftPercent100ths)
 		if !ok || current.(uint16) != 6000 {
 			t.Fatalf("CurrentPositionLift after failed deferred write = (%v, %v), want (6000, true) — unchanged", current, ok)
 		}
-		target, ok := srv.MatterRead(windowcoveringspec.AttrTargetPositionLiftPercent100ths)
+		target, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionLiftPercent100ths)
 		if !ok || target.(uint16) != 3000 {
 			t.Fatalf("TargetPositionLift after failed deferred write = (%v, %v), want (3000, true) — commanded value kept", target, ok)
 		}
@@ -346,31 +343,31 @@ func TestBlindTargetPosition_GoToLiftAndTilt_TrackAxesIndependently(t *testing.T
 		b.level2.OnEvent(0.6) // Matter tilt 4000.
 		srv := matterServers(t, b)[0]
 
-		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, uint16(3000)); err != nil {
+		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, windowcoveringspec.GoToLiftPercentageRequest{LiftPercent100thsValue: 3000}); err != nil {
 			t.Fatalf("GoToLiftPercentage: %v", err)
 		}
-		if v, ok := srv.MatterRead(windowcoveringspec.AttrTargetPositionLiftPercent100ths); !ok || v.(uint16) != 3000 {
+		if v, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionLiftPercent100ths); !ok || v.(uint16) != 3000 {
 			t.Fatalf("TargetPositionLift = (%v, %v), want (3000, true)", v, ok)
 		}
-		if v, ok := srv.MatterRead(windowcoveringspec.AttrCurrentPositionLiftPercent100ths); !ok || v.(uint16) != 6000 {
+		if v, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrCurrentPositionLiftPercent100ths); !ok || v.(uint16) != 6000 {
 			t.Fatalf("CurrentPositionLift = (%v, %v), want (6000, true) — sendCombined does not update LEVEL", v, ok)
 		}
 		// Tilt axis is untouched by a lift-only command.
-		if v, ok := srv.MatterRead(windowcoveringspec.AttrTargetPositionTiltPercent100ths); !ok || v.(uint16) != 4000 {
+		if v, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionTiltPercent100ths); !ok || v.(uint16) != 4000 {
 			t.Fatalf("TargetPositionTilt = (%v, %v), want (4000, true) — still mirroring current", v, ok)
 		}
 
-		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToTiltPercentage, uint16(2500)); err != nil {
+		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToTiltPercentage, windowcoveringspec.GoToTiltPercentageRequest{TiltPercent100thsValue: 2500}); err != nil {
 			t.Fatalf("GoToTiltPercentage: %v", err)
 		}
-		if v, ok := srv.MatterRead(windowcoveringspec.AttrTargetPositionTiltPercent100ths); !ok || v.(uint16) != 2500 {
+		if v, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionTiltPercent100ths); !ok || v.(uint16) != 2500 {
 			t.Fatalf("TargetPositionTilt = (%v, %v), want (2500, true)", v, ok)
 		}
-		if v, ok := srv.MatterRead(windowcoveringspec.AttrCurrentPositionTiltPercent100ths); !ok || v.(uint16) != 4000 {
+		if v, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrCurrentPositionTiltPercent100ths); !ok || v.(uint16) != 4000 {
 			t.Fatalf("CurrentPositionTilt = (%v, %v), want (4000, true) — unchanged", v, ok)
 		}
 		// The earlier lift target must survive an unrelated tilt command.
-		if v, ok := srv.MatterRead(windowcoveringspec.AttrTargetPositionLiftPercent100ths); !ok || v.(uint16) != 3000 {
+		if v, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionLiftPercent100ths); !ok || v.(uint16) != 3000 {
 			t.Fatalf("TargetPositionLift after GoToTilt = (%v, %v), want (3000, true) — unaffected", v, ok)
 		}
 	})
@@ -389,8 +386,8 @@ func TestBlindTargetPosition_UpOrOpenAndDownOrClose_SetBothAxes(t *testing.T) {
 	if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdUpOrOpen, nil); err != nil {
 		t.Fatalf("UpOrOpen: %v", err)
 	}
-	lift, _ := srv.MatterRead(windowcoveringspec.AttrTargetPositionLiftPercent100ths)
-	tilt, _ := srv.MatterRead(windowcoveringspec.AttrTargetPositionTiltPercent100ths)
+	lift, _ := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionLiftPercent100ths)
+	tilt, _ := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionTiltPercent100ths)
 	if lift.(uint16) != 0 || tilt.(uint16) != 0 {
 		t.Fatalf("after UpOrOpen: lift=%v tilt=%v, want both 0", lift, tilt)
 	}
@@ -398,8 +395,8 @@ func TestBlindTargetPosition_UpOrOpenAndDownOrClose_SetBothAxes(t *testing.T) {
 	if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdDownOrClose, nil); err != nil {
 		t.Fatalf("DownOrClose: %v", err)
 	}
-	lift, _ = srv.MatterRead(windowcoveringspec.AttrTargetPositionLiftPercent100ths)
-	tilt, _ = srv.MatterRead(windowcoveringspec.AttrTargetPositionTiltPercent100ths)
+	lift, _ = srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionLiftPercent100ths)
+	tilt, _ = srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionTiltPercent100ths)
 	if lift.(uint16) != 10000 || tilt.(uint16) != 10000 {
 		t.Fatalf("after DownOrClose: lift=%v tilt=%v, want both 10000", lift, tilt)
 	}
@@ -417,23 +414,23 @@ func TestBlindTargetPosition_StopMotionClearsBothAxes(t *testing.T) {
 		b.level2.OnEvent(0.6)
 		srv := matterServers(t, b)[0]
 
-		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, uint16(3000)); err != nil {
+		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, windowcoveringspec.GoToLiftPercentageRequest{LiftPercent100thsValue: 3000}); err != nil {
 			t.Fatalf("GoToLiftPercentage: %v", err)
 		}
-		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToTiltPercentage, uint16(2500)); err != nil {
+		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToTiltPercentage, windowcoveringspec.GoToTiltPercentageRequest{TiltPercent100thsValue: 2500}); err != nil {
 			t.Fatalf("GoToTiltPercentage: %v", err)
 		}
 		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdStopMotion, nil); err != nil {
 			t.Fatalf("StopMotion: %v", err)
 		}
 
-		liftCur, _ := srv.MatterRead(windowcoveringspec.AttrCurrentPositionLiftPercent100ths)
-		liftTgt, _ := srv.MatterRead(windowcoveringspec.AttrTargetPositionLiftPercent100ths)
+		liftCur, _ := srv.MatterRead(context.Background(), windowcoveringspec.AttrCurrentPositionLiftPercent100ths)
+		liftTgt, _ := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionLiftPercent100ths)
 		if liftCur.(uint16) != liftTgt.(uint16) {
 			t.Fatalf("after Stop: lift current=%v target=%v, want equal (mirror)", liftCur, liftTgt)
 		}
-		tiltCur, _ := srv.MatterRead(windowcoveringspec.AttrCurrentPositionTiltPercent100ths)
-		tiltTgt, _ := srv.MatterRead(windowcoveringspec.AttrTargetPositionTiltPercent100ths)
+		tiltCur, _ := srv.MatterRead(context.Background(), windowcoveringspec.AttrCurrentPositionTiltPercent100ths)
+		tiltTgt, _ := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionTiltPercent100ths)
 		if tiltCur.(uint16) != tiltTgt.(uint16) {
 			t.Fatalf("after Stop: tilt current=%v target=%v, want equal (mirror)", tiltCur, tiltTgt)
 		}
@@ -446,7 +443,7 @@ func TestBlindTargetPosition_StopMotionClearsBothAxes(t *testing.T) {
 // tests below.
 func readTargetLift(t *testing.T, srv interfaces.MatterClusterServer) any {
 	t.Helper()
-	v, ok := srv.MatterRead(windowcoveringspec.AttrTargetPositionLiftPercent100ths)
+	v, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionLiftPercent100ths)
 	if !ok {
 		t.Fatal("TargetPositionLift not readable")
 	}
@@ -554,7 +551,7 @@ func TestCoverInferredTarget_CommandedTargetAheadPreserved(t *testing.T) {
 			defer drainOptimisticRollbacks()
 			c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
 			srv := matterServers(t, c)[0]
-			if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, uint16(3000)); err != nil {
+			if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, windowcoveringspec.GoToLiftPercentageRequest{LiftPercent100thsValue: 3000}); err != nil {
 				t.Fatalf("GoToLiftPercentage: %v", err)
 			}
 			c.OnLevel(0.2) // CCU echo: Matter 8000 — commanded 3000 is ahead when opening.
@@ -572,7 +569,7 @@ func TestCoverInferredTarget_CommandedTargetAheadPreserved(t *testing.T) {
 			defer drainOptimisticRollbacks()
 			c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
 			srv := matterServers(t, c)[0]
-			if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, uint16(8000)); err != nil {
+			if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, windowcoveringspec.GoToLiftPercentageRequest{LiftPercent100thsValue: 8000}); err != nil {
 				t.Fatalf("GoToLiftPercentage: %v", err)
 			}
 			c.OnLevel(0.8) // CCU echo: Matter 2000 — commanded 8000 is ahead when closing.
@@ -615,7 +612,7 @@ func TestCoverInferredTarget_MotionStopSnapsTargetToCurrent(t *testing.T) {
 		defer drainOptimisticRollbacks()
 		c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
 		srv := matterServers(t, c)[0]
-		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, uint16(3000)); err != nil {
+		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, windowcoveringspec.GoToLiftPercentageRequest{LiftPercent100thsValue: 3000}); err != nil {
 			t.Fatalf("GoToLiftPercentage: %v", err)
 		}
 		c.OnLevel(0.2) // CCU echo: Matter 8000.
@@ -675,7 +672,7 @@ func TestCoverCommandedTargetSurvivesAPositionEchoBeforeMotion(t *testing.T) {
 		c.OnLevel(0.4) // Matter 6000
 		srv := matterServers(t, c)[0]
 
-		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, uint16(3000)); err != nil {
+		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, windowcoveringspec.GoToLiftPercentageRequest{LiftPercent100thsValue: 3000}); err != nil {
 			t.Fatalf("GoToLiftPercentage: %v", err)
 		}
 		c.OnLevel(0.5) // echo before any motion report: Matter 5000
@@ -731,7 +728,7 @@ func TestBlindInferredTarget_LiftInferredTiltCommandedUntilStop(t *testing.T) {
 		b.level2.OnEvent(0.6) // Matter tilt 4000.
 		srv := matterServers(t, b)[0]
 
-		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToTiltPercentage, uint16(2500)); err != nil {
+		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToTiltPercentage, windowcoveringspec.GoToTiltPercentageRequest{TiltPercent100thsValue: 2500}); err != nil {
 			t.Fatalf("GoToTiltPercentage: %v", err)
 		}
 		b.OnDirection(DirectionDown) // external lift movement
@@ -739,7 +736,7 @@ func TestBlindInferredTarget_LiftInferredTiltCommandedUntilStop(t *testing.T) {
 		if v := readTargetLift(t, srv); v.(uint16) != matterCoverPctMax {
 			t.Fatalf("TargetPositionLift while closing = %v, want 10000 (inferred)", v)
 		}
-		if v, ok := srv.MatterRead(windowcoveringspec.AttrTargetPositionTiltPercent100ths); !ok || v.(uint16) != 2500 {
+		if v, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionTiltPercent100ths); !ok || v.(uint16) != 2500 {
 			t.Fatalf("TargetPositionTilt while moving = (%v, %v), want commanded 2500", v, ok)
 		}
 
@@ -747,7 +744,7 @@ func TestBlindInferredTarget_LiftInferredTiltCommandedUntilStop(t *testing.T) {
 		if v := readTargetLift(t, srv); v.(uint16) != 5000 {
 			t.Fatalf("TargetPositionLift after stop = %v, want 5000 (mirror current)", v)
 		}
-		if v, ok := srv.MatterRead(windowcoveringspec.AttrTargetPositionTiltPercent100ths); !ok || v.(uint16) != 4000 {
+		if v, ok := srv.MatterRead(context.Background(), windowcoveringspec.AttrTargetPositionTiltPercent100ths); !ok || v.(uint16) != 4000 {
 			t.Fatalf("TargetPositionTilt after stop = (%v, %v), want 4000 (mirror current)", v, ok)
 		}
 	})

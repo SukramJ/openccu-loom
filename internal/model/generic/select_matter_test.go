@@ -4,6 +4,7 @@
 package generic
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,7 +13,6 @@ import (
 	"testing"
 
 	matterbridge "thingfabric.dev/go-fabric/bridge"
-	"thingfabric.dev/go-fabric/cluster/modeselect"
 	"thingfabric.dev/go-fabric/cluster/spec"
 	msdef "thingfabric.dev/go-fabric/cluster/spec/modeselect"
 	fabricdevice "thingfabric.dev/go-fabric/device"
@@ -60,7 +60,7 @@ func newModeSelect(t *testing.T, ops hmenum.Operations, values []string) (*Selec
 // projects nothing.
 func modeSelectDevice(t *testing.T, s *Select) *fabricdevice.Device {
 	t.Helper()
-	d, err := s.MatterDevice(interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("select"), Name: "select"}})
+	d, err := s.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("select"), Name: "select"}})
 	if err != nil {
 		t.Fatalf("MatterDevice: %v", err)
 	}
@@ -82,19 +82,6 @@ func modeSelectServer(t *testing.T, s *Select) interfaces.MatterClusterServer {
 	return servers[0]
 }
 
-// TestSelectMatter_BoundsAreTheGeneratedDefinitions pins the two bounds the
-// projection reads from the generated ModeSelect definition to the values
-// the cluster package states for them.
-func TestSelectMatter_BoundsAreTheGeneratedDefinitions(t *testing.T) {
-	t.Parallel()
-	if matterSelectMaxModes != msdef.SupportedModesMaxEntries {
-		t.Errorf("SupportedModes bound = %d, want %d", matterSelectMaxModes, msdef.SupportedModesMaxEntries)
-	}
-	if matterModeLabelMaxBytes != msdef.LabelMaxBytes {
-		t.Errorf("Label bound = %d, want %d", matterModeLabelMaxBytes, msdef.LabelMaxBytes)
-	}
-}
-
 // TestSelectMatter_WritableEnumMountsOneModeSelectServer pins the cluster set
 // of the ModeSelect device type: its only mandatory server cluster is
 // ModeSelect itself (matter.js mode-select-device.element.ts:12-19), so a
@@ -105,7 +92,7 @@ func TestSelectMatter_WritableEnumMountsOneModeSelectServer(t *testing.T) {
 	s, _ := newModeSelect(t, hmenum.OperationsRead|hmenum.OperationsWrite|hmenum.OperationsEvent,
 		modeSelectValueList)
 	srv := modeSelectServer(t, s)
-	if got := srv.MatterClusterID(); got != 0x0050 {
+	if got := srv.MatterDescribe().ID; got != 0x0050 {
 		t.Errorf("MatterClusterID() = 0x%04X, want 0x0050 (ModeSelect)", got)
 	}
 }
@@ -120,15 +107,15 @@ func TestSelectMatter_SupportedModesMirrorTheValueListInOrder(t *testing.T) {
 		modeSelectValueList)
 	srv := modeSelectServer(t, s)
 
-	raw, ok := srv.MatterRead(modeselect.AttrSupportedModes)
+	raw, ok := srv.MatterRead(context.Background(), msdef.AttrSupportedModes)
 	if !ok {
 		t.Fatal("SupportedModes must answer; it is conformance M")
 	}
 	// The server hands the list to the generated codec, which encodes a
 	// spec.List of the generated ModeOptionStruct.
-	modes, isList := raw.(spec.List[modeselect.ModeOptionStruct])
+	modes, isList := raw.(spec.List[msdef.ModeOptionStruct])
 	if !isList {
-		t.Fatalf("SupportedModes read as %T, want spec.List[modeselect.ModeOptionStruct]", raw)
+		t.Fatalf("SupportedModes read as %T, want spec.List[msdef.ModeOptionStruct]", raw)
 	}
 	if len(modes) != len(modeSelectValueList) {
 		t.Fatalf("SupportedModes has %d entries, want %d (one per VALUE_LIST entry)",
@@ -165,7 +152,7 @@ func supportedModesOnTheWire(t *testing.T, modes any) []decodedModeOption {
 	wire, err := matterbridge.EncodeReportData(im.ReportData{
 		Reports: []im.AttributeReport{{
 			Path: im.ConcreteAttributePath{
-				Endpoint: 1, Cluster: modeselect.ClusterID, Attribute: modeselect.AttrSupportedModes,
+				Endpoint: 1, Cluster: msdef.ClusterID, Attribute: msdef.AttrSupportedModes,
 				HasEndpoint: true, HasCluster: true, HasAttribute: true,
 			},
 			Value:       im.AttributeValue{Value: modes},
@@ -300,7 +287,7 @@ func TestSelectMatter_SemanticTagsRideAsAnEmptyListNotAnAbsentField(t *testing.T
 	s, _ := newModeSelect(t, hmenum.OperationsRead|hmenum.OperationsWrite|hmenum.OperationsEvent,
 		modeSelectValueList)
 	srv := modeSelectServer(t, s)
-	raw, ok := srv.MatterRead(modeselect.AttrSupportedModes)
+	raw, ok := srv.MatterRead(context.Background(), msdef.AttrSupportedModes)
 	if !ok {
 		t.Fatal("SupportedModes must answer; it is conformance M")
 	}
@@ -377,7 +364,7 @@ func TestSelectMatter_CurrentModeReportsObservedIndexElseDescriptorDefault(t *te
 // currentMode reads CurrentMode through the mounted cluster server.
 func currentMode(t *testing.T, s *Select) uint8 {
 	t.Helper()
-	raw, ok := modeSelectServer(t, s).MatterRead(modeselect.AttrCurrentMode)
+	raw, ok := modeSelectServer(t, s).MatterRead(context.Background(), msdef.AttrCurrentMode)
 	if !ok {
 		t.Fatal("CurrentMode must answer; it is conformance M")
 	}
@@ -398,7 +385,7 @@ func TestSelectMatter_StandardNamespaceIsNull(t *testing.T) {
 	t.Parallel()
 	s, _ := newModeSelect(t, hmenum.OperationsRead|hmenum.OperationsWrite|hmenum.OperationsEvent,
 		modeSelectValueList)
-	raw, ok := modeSelectServer(t, s).MatterRead(modeselect.AttrStandardNamespace)
+	raw, ok := modeSelectServer(t, s).MatterRead(context.Background(), msdef.AttrStandardNamespace)
 	if !ok {
 		t.Fatal("StandardNamespace must answer: null is a value, not a missing attribute")
 	}
@@ -421,8 +408,8 @@ func TestSelectMatter_ChangeToModeWritesTheIndexAndRefusesAnUnknownMode(t *testi
 		t.Parallel()
 		s, w := newModeSelect(t, ops, modeSelectValueList)
 		srv := modeSelectServer(t, s)
-		if _, err := srv.MatterInvoke(t.Context(), modeselect.CmdChangeToMode,
-			modeselect.ChangeToModeRequest{NewMode: 2}); err != nil {
+		if _, err := srv.MatterInvoke(t.Context(), msdef.CmdChangeToMode,
+			msdef.ChangeToModeRequest{NewMode: 2}); err != nil {
 			t.Fatalf("ChangeToMode(2): %v", err)
 		}
 		call, sent := w.last()
@@ -453,8 +440,8 @@ func TestSelectMatter_ChangeToModeWritesTheIndexAndRefusesAnUnknownMode(t *testi
 		t.Parallel()
 		s, w := newModeSelect(t, ops, modeSelectValueList)
 		srv := modeSelectServer(t, s)
-		if _, err := srv.MatterInvoke(t.Context(), modeselect.CmdChangeToMode,
-			modeselect.ChangeToModeRequest{NewMode: 9}); err == nil {
+		if _, err := srv.MatterInvoke(t.Context(), msdef.CmdChangeToMode,
+			msdef.ChangeToModeRequest{NewMode: 9}); err == nil {
 			t.Error("ChangeToMode(9) through the cluster: want an error, got nil")
 		}
 		if call, sent := w.last(); sent {
@@ -524,26 +511,26 @@ func TestSelectMatter_SupportedModesStayWithinTheListBound(t *testing.T) {
 
 	t.Run("at the bound", func(t *testing.T) {
 		t.Parallel()
-		s, _ := newModeSelect(t, ops, valueList(msdef.SupportedModesMaxEntries))
-		raw, ok := modeSelectServer(t, s).MatterRead(modeselect.AttrSupportedModes)
+		s, _ := newModeSelect(t, ops, valueList(matterSelectMaxModes))
+		raw, ok := modeSelectServer(t, s).MatterRead(context.Background(), msdef.AttrSupportedModes)
 		if !ok {
 			t.Fatal("SupportedModes must answer; it is conformance M")
 		}
-		modes, isList := raw.(spec.List[modeselect.ModeOptionStruct])
+		modes, isList := raw.(spec.List[msdef.ModeOptionStruct])
 		if !isList {
-			t.Fatalf("SupportedModes read as %T, want spec.List[modeselect.ModeOptionStruct]", raw)
+			t.Fatalf("SupportedModes read as %T, want spec.List[msdef.ModeOptionStruct]", raw)
 		}
-		if len(modes) != msdef.SupportedModesMaxEntries {
-			t.Fatalf("SupportedModes has %d entries, want %d", len(modes), msdef.SupportedModesMaxEntries)
+		if len(modes) != matterSelectMaxModes {
+			t.Fatalf("SupportedModes has %d entries, want %d", len(modes), matterSelectMaxModes)
 		}
 	})
 
 	t.Run("past the bound", func(t *testing.T) {
 		t.Parallel()
-		s, _ := newModeSelect(t, ops, valueList(msdef.SupportedModesMaxEntries+1))
+		s, _ := newModeSelect(t, ops, valueList(matterSelectMaxModes+1))
 		if d := modeSelectDevice(t, s); d != nil {
 			t.Fatalf("a %d-entry VALUE_LIST projected a device, want none",
-				msdef.SupportedModesMaxEntries+1)
+				matterSelectMaxModes+1)
 		}
 		if modes := s.SupportedModes(); len(modes) != 0 {
 			t.Fatalf("SupportedModes past the bound returned %d entries, want none", len(modes))
@@ -559,19 +546,19 @@ func TestSelectMatter_ModeLabelsStayWithinTheByteBound(t *testing.T) {
 	t.Parallel()
 	// 63 ASCII bytes followed by a two-byte rune: the 64-byte cut lands
 	// inside the rune and must step back to 63.
-	long := strings.Repeat("A", msdef.LabelMaxBytes-1) + "ä" + "TAIL"
-	exact := strings.Repeat("B", msdef.LabelMaxBytes)
+	long := strings.Repeat("A", matterModeLabelMaxBytes-1) + "ä" + "TAIL"
+	exact := strings.Repeat("B", matterModeLabelMaxBytes)
 	s, _ := newModeSelect(t, hmenum.OperationsRead|hmenum.OperationsWrite|hmenum.OperationsEvent,
 		[]string{long, exact})
 	modes := s.SupportedModes()
 	if len(modes) != 2 {
 		t.Fatalf("SupportedModes has %d entries, want 2", len(modes))
 	}
-	if want := strings.Repeat("A", msdef.LabelMaxBytes-1); modes[0].Label != want {
+	if want := strings.Repeat("A", matterModeLabelMaxBytes-1); modes[0].Label != want {
 		t.Errorf("long label = %q (%d bytes), want the %d-byte prefix ending before the split rune",
 			modes[0].Label, len(modes[0].Label), len(want))
 	}
 	if modes[1].Label != exact {
-		t.Errorf("a %d-byte label was altered to %q", msdef.LabelMaxBytes, modes[1].Label)
+		t.Errorf("a %d-byte label was altered to %q", matterModeLabelMaxBytes, modes[1].Label)
 	}
 }

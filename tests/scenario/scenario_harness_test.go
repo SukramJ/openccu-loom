@@ -16,11 +16,14 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/bridge"
+	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	matterendpoint "thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/im/subscription"
 	"thingfabric.dev/go-fabric/mdns"
 	"thingfabric.dev/go-fabric/secure/channel"
+	"thingfabric.dev/go-fabric/secure/operational"
 	"thingfabric.dev/go-fabric/tlv"
 	"thingfabric.dev/go-fabric/transport/message"
 	"thingfabric.dev/go-fabric/transport/mrp"
@@ -41,8 +44,8 @@ type scenarioHarness struct {
 	peerAddr *net.UDPAddr
 	bridgeIn *net.UDPAddr
 
-	bridgeNodeID uint64
-	peerNodeID   uint64
+	bridgeNodeID datatype.NodeID
+	peerNodeID   datatype.NodeID
 
 	subMgr *subscription.Manager
 
@@ -53,7 +56,7 @@ type scenarioHarness struct {
 	// only the session id in the header).
 	subs            []*subscription.Subscription
 	peerSessions    []*channel.Session
-	peerSessionByID map[uint16]*channel.Session
+	peerSessionByID map[datatype.SessionID]*channel.Session
 
 	topology *scenarioTopology
 
@@ -64,7 +67,7 @@ type scenarioHarness struct {
 	// seenExchanges are the exchange ids this scenario has met so far —
 	// the peer's subscribe exchanges and every exchange of an outbound
 	// datagram — against which exchange_id_fresh holds a new one.
-	seenExchanges map[uint16]bool
+	seenExchanges map[datatype.ExchangeID]bool
 
 	// t0 anchors deterministic engine ticks; captured immediately
 	// before the subscriptions are established, so engine_tick_at
@@ -87,7 +90,7 @@ type scenarioHarness struct {
 	// message" could be handed the previous one — which is how
 	// dataversion__monotonic_per_cluster came to compare a
 	// DataVersion against itself.
-	seenCounters map[uint16]map[uint32]struct{}
+	seenCounters map[datatype.SessionID]map[datatype.MessageCounter]struct{}
 
 	// skippedAcks / skippedDupes count what the filter absorbed, and
 	// are reported at the end of the run. They are the evidence that
@@ -103,8 +106,8 @@ type scenarioHarness struct {
 // except for message counters and exchange IDs (the harness binds
 // those via $vars).
 const (
-	scenarioBridgeNodeID uint64 = 0xBBBBAAAA
-	scenarioPeerNodeID   uint64 = 0xCCCCDDDD
+	scenarioBridgeNodeID datatype.NodeID = 0xBBBBAAAA
+	scenarioPeerNodeID   datatype.NodeID = 0xCCCCDDDD
 )
 
 // peerInitialCounter is the MRP counter the peer's session for
@@ -118,8 +121,8 @@ const (
 // Both the session seed and the subscription target's anchor derive
 // from this one function, because the two must stay exactly one apart:
 // see establishSubscription for what a drift between them costs.
-func peerInitialCounter(idx int) uint32 {
-	return 200 + uint32(idx)*1000 //nolint:gosec // G115: idx is bounded by the subscription count
+func peerInitialCounter(idx int) datatype.MessageCounter {
+	return 200 + datatype.MessageCounter(idx)*1000 //nolint:gosec // G115: idx is bounded by the subscription count
 }
 
 // scenarioReadDeadline bounds every blocking read on the peer socket.
@@ -185,14 +188,102 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 	// rather than inheriting it — the scenario for per-fabric projection
 	// otherwise reports an empty AttributeDataIB, which reads as a codec
 	// defect rather than as a denied read.
-	br.AttachACLLister(matterendpoint.UnenforcedACL{})
+	if err := br.AttachACLLister(matterendpoint.UnenforcedACL{}); err != nil {
+		t.Fatalf("scenario: attach ACL lister: %v", err)
+	}
 
 	// Engage MRP before Start, which is the order the daemon uses and the
 	// only order that spawns the bridge's ack pump. The pump both answers
 	// the peer's owed acks and retransmits un-acked reliable output, so
 	// the retransmit scenario needs it running: go-fabric exports no
 	// single-shot tick for the outbound half.
-	br.AttachAckTracker(mrp.NewAckTracker(50 * time.Millisecond))
+	if err := br.AttachAckTracker(mrp.NewAckTracker(50 * time.Millisecond)); err != nil {
+		t.Fatalf("scenario: attach ack tracker: %v", err)
+	}
+
+	if len(s.Given.Subscriptions) == 0 {
+		t.Fatalf("scenario: given carries no subscriptions; loader bug?")
+	}
+
+	bridgeSessionByID := make(map[datatype.SessionID]*channel.Session, len(s.Given.Subscriptions))
+	peerSessionByID := make(map[datatype.SessionID]*channel.Session, len(s.Given.Subscriptions))
+	peerSessions := make([]*channel.Session, len(s.Given.Subscriptions))
+
+	for i, spec := range s.Given.Subscriptions {
+		bridgeKey := bytes.Repeat([]byte{0xA0 | byte(i)}, 16)
+		peerKey := bytes.Repeat([]byte{0xB0 | byte(i)}, 16)
+		bSess, err := channel.New(channel.Config{
+			EncryptKey:     bridgeKey,
+			DecryptKey:     peerKey,
+			LocalNodeID:    scenarioBridgeNodeID,
+			PeerNodeID:     scenarioPeerNodeID,
+			InitialCounter: 100 + datatype.MessageCounter(i)*1000, //nolint:gosec // G115: i is bounded by the subscription count
+		})
+		if err != nil {
+			t.Fatalf("scenario: bridge session[%d]: %v", i, err)
+		}
+		pSess, err := channel.New(channel.Config{
+			EncryptKey:     peerKey,
+			DecryptKey:     bridgeKey,
+			LocalNodeID:    scenarioPeerNodeID,
+			PeerNodeID:     scenarioBridgeNodeID,
+			InitialCounter: peerInitialCounter(i),
+		})
+		if err != nil {
+			t.Fatalf("scenario: peer session[%d]: %v", i, err)
+		}
+		if _, dupe := bridgeSessionByID[spec.SessionID]; dupe {
+			t.Fatalf("scenario: subscriptions[%d]: session_id %d already used by an earlier subscription", i, spec.SessionID)
+		}
+		bridgeSessionByID[spec.SessionID] = bSess
+		peerSessionByID[spec.SessionID] = pSess
+		peerSessions[i] = pSess
+	}
+
+	fabricByID := make(map[datatype.SessionID]datatype.FabricIndex, len(s.Given.Subscriptions))
+	for _, spec := range s.Given.Subscriptions {
+		fabricByID[spec.SessionID] = spec.fabric()
+	}
+	// The lookup resolves each scenario session's fabric, its subject (the
+	// harness's one CASE peer) and that it is no PASE session: Start
+	// refuses a lookup without the three resolvers.
+	if err := br.AttachSessionLookup(scenarioFabricResolver{
+		sessions: bridgeSessionByID,
+		fabrics:  fabricByID,
+	}); err != nil {
+		t.Fatalf("scenario: attach session lookup: %v", err)
+	}
+
+	// AttachSubscriptionManager installs the bridge's own report sender,
+	// so engine-tick step kinds drive the production ship path.
+	subMgr := subscription.NewManager(subscription.Config{}, logger)
+	if err := br.AttachSubscriptionManager(subMgr); err != nil {
+		t.Fatalf("scenario: attach subscription manager: %v", err)
+	}
+	// The remaining required ports. The scenario sessions live in the
+	// lookup above, not in a registry: no handshake runs, so the registry
+	// stays empty and no CASE handler is ever resolved.
+	if err := br.AttachSessionRegistry(operational.NewManager(nil)); err != nil {
+		t.Fatalf("scenario: attach session registry: %v", err)
+	}
+	if err := br.AttachCaseHandlerProvider(bridge.NewPerExchangeCaseProvider(nil)); err != nil {
+		t.Fatalf("scenario: attach CASE handler provider: %v", err)
+	}
+	engineManual := false
+	for _, spec := range s.Given.Subscriptions {
+		if spec.EngineManualOnly {
+			engineManual = true
+			break
+		}
+	}
+	if !engineManual {
+		subMgrCtx, subMgrCancel := context.WithCancel(context.Background())
+		subMgr.Start(subMgrCtx)
+		t.Cleanup(func() {
+			subMgrCancel()
+			subMgr.Stop()
+		})
+	}
 
 	startCtx, startCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer startCancel()
@@ -220,74 +311,6 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 		t.Fatalf("scenario: unexpected peer addr type %T", peerConn.LocalAddr())
 	}
 
-	if len(s.Given.Subscriptions) == 0 {
-		t.Fatalf("scenario: given carries no subscriptions; loader bug?")
-	}
-
-	bridgeSessionByID := make(map[uint16]*channel.Session, len(s.Given.Subscriptions))
-	peerSessionByID := make(map[uint16]*channel.Session, len(s.Given.Subscriptions))
-	peerSessions := make([]*channel.Session, len(s.Given.Subscriptions))
-
-	for i, spec := range s.Given.Subscriptions {
-		bridgeKey := bytes.Repeat([]byte{0xA0 | byte(i)}, 16)
-		peerKey := bytes.Repeat([]byte{0xB0 | byte(i)}, 16)
-		bSess, err := channel.New(channel.Config{
-			EncryptKey:     bridgeKey,
-			DecryptKey:     peerKey,
-			LocalNodeID:    scenarioBridgeNodeID,
-			PeerNodeID:     scenarioPeerNodeID,
-			InitialCounter: 100 + uint32(i)*1000, //nolint:gosec // G115: i is bounded by the subscription count
-		})
-		if err != nil {
-			t.Fatalf("scenario: bridge session[%d]: %v", i, err)
-		}
-		pSess, err := channel.New(channel.Config{
-			EncryptKey:     peerKey,
-			DecryptKey:     bridgeKey,
-			LocalNodeID:    scenarioPeerNodeID,
-			PeerNodeID:     scenarioBridgeNodeID,
-			InitialCounter: peerInitialCounter(i),
-		})
-		if err != nil {
-			t.Fatalf("scenario: peer session[%d]: %v", i, err)
-		}
-		if _, dupe := bridgeSessionByID[spec.SessionID]; dupe {
-			t.Fatalf("scenario: subscriptions[%d]: session_id %d already used by an earlier subscription", i, spec.SessionID)
-		}
-		bridgeSessionByID[spec.SessionID] = bSess
-		peerSessionByID[spec.SessionID] = pSess
-		peerSessions[i] = pSess
-	}
-
-	fabricByID := make(map[uint16]uint8, len(s.Given.Subscriptions))
-	for _, spec := range s.Given.Subscriptions {
-		fabricByID[spec.SessionID] = spec.fabric()
-	}
-	br.AttachSessionLookup(scenarioFabricResolver{
-		sessions: bridgeSessionByID,
-		fabrics:  fabricByID,
-	})
-
-	// AttachSubscriptionManager installs the bridge's own report sender,
-	// so engine-tick step kinds drive the production ship path.
-	subMgr := subscription.NewManager(subscription.Config{}, logger)
-	br.AttachSubscriptionManager(subMgr)
-	engineManual := false
-	for _, spec := range s.Given.Subscriptions {
-		if spec.EngineManualOnly {
-			engineManual = true
-			break
-		}
-	}
-	if !engineManual {
-		subMgrCtx, subMgrCancel := context.WithCancel(context.Background())
-		subMgr.Start(subMgrCtx)
-		t.Cleanup(func() {
-			subMgrCancel()
-			subMgr.Stop()
-		})
-	}
-
 	h := &scenarioHarness{
 		t:               t,
 		s:               s,
@@ -304,7 +327,7 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 		topology:        topology,
 		anchored:        anchored,
 		bindings:        make(map[string]any),
-		seenCounters:    make(map[uint16]map[uint32]struct{}),
+		seenCounters:    make(map[datatype.SessionID]map[datatype.MessageCounter]struct{}),
 		logCapture:      logCap,
 	}
 
@@ -452,29 +475,39 @@ func (h *scenarioHarness) activeSub(idx int) (*subscription.Subscription, *chann
 	return h.subs[idx], h.peerSessions[idx], h.s.Given.Subscriptions[idx]
 }
 
-// scenarioFabricResolver implements both bridge.SessionLookup and
-// bridge.SessionFabricResolver so per-spec FabricIndex values
-// flow through the bridge's session-fabric path and stamp the
-// FabricFiltered dispatch context.
+// scenarioFabricResolver implements bridge.SessionLookup and
+// bridge.SessionDescriptorResolver, so per-spec FabricIndex values flow
+// through the bridge's session descriptor into the request's subject and
+// its fabric-scoped reads.
 type scenarioFabricResolver struct {
-	sessions map[uint16]*channel.Session
-	fabrics  map[uint16]uint8
+	sessions map[datatype.SessionID]*channel.Session
+	fabrics  map[datatype.SessionID]datatype.FabricIndex
 }
 
-func (r scenarioFabricResolver) Lookup(id uint16) (*channel.Session, bool) {
+func (r scenarioFabricResolver) Lookup(id datatype.SessionID) (*channel.Session, bool) {
 	sess, ok := r.sessions[id]
 	return sess, ok
 }
 
-func (r scenarioFabricResolver) FabricFor(id uint16) (uint8, bool) {
-	idx, ok := r.fabrics[id]
-	return idx, ok
+// DescriptorFor implements bridge.SessionDescriptorResolver: every
+// scenario session is a CASE session of the harness's one peer, without
+// CATs, on its spec's fabric.
+func (r scenarioFabricResolver) DescriptorFor(id datatype.SessionID) (bridge.SessionDescriptor, bool) {
+	if _, ok := r.sessions[id]; !ok {
+		return bridge.SessionDescriptor{}, false
+	}
+	return bridge.SessionDescriptor{
+		AuthMode:    contract.AuthModeCASE,
+		Fabric:      r.fabrics[id],
+		PeerNodeID:  scenarioPeerNodeID,
+		LocalNodeID: scenarioBridgeNodeID,
+	}, true
 }
 
 // sortedSessionIDs is a deterministic dump of a session-id keyset
 // used in error messages so diagnostics don't drift across runs.
-func sortedSessionIDs(m map[uint16]*channel.Session) []uint16 {
-	out := make([]uint16, 0, len(m))
+func sortedSessionIDs(m map[datatype.SessionID]*channel.Session) []datatype.SessionID {
+	out := make([]datatype.SessionID, 0, len(m))
 	for k := range m {
 		out = append(out, k)
 	}
@@ -735,13 +768,13 @@ func (h *scenarioHarness) readDatagram(ctx string, deadline time.Time) (dg outbo
 // Filtering these is not leniency. A step that reads "the next message"
 // means the next one the bridge composed, and neither of these is that.
 func (h *scenarioHarness) transportNoise(dg outboundDatagram) (string, bool) {
-	if dg.proto.ProtocolID == mrp.SecureChannelProtocolID && dg.proto.Opcode == mrp.StandaloneAckOpcode {
+	if dg.proto.ProtocolID == mrp.SecureChannelProtocolID && mrp.SCOpcode(dg.proto.Opcode) == mrp.StandaloneAckOpcode {
 		h.skippedAcks++
 		return "standalone ack", true
 	}
 	seen := h.seenCounters[dg.hdr.SessionID]
 	if seen == nil {
-		seen = make(map[uint32]struct{})
+		seen = make(map[datatype.MessageCounter]struct{})
 		h.seenCounters[dg.hdr.SessionID] = seen
 	}
 	if _, dup := seen[dg.hdr.MessageCounter]; dup {
@@ -815,7 +848,7 @@ func (h *scenarioHarness) expectTX(ctx string, st scenarioStep) {
 	// ExchangeManager allocate it: no id is out of range, and a fresh one
 	// is one this scenario has not met before.
 	if h.seenExchanges == nil {
-		h.seenExchanges = map[uint16]bool{}
+		h.seenExchanges = map[datatype.ExchangeID]bool{}
 		for _, sp := range h.s.Given.Subscriptions {
 			h.seenExchanges[sp.PeerSubscribeExchangeID] = true
 		}
@@ -927,7 +960,7 @@ func (h *scenarioHarness) expectOpcode(ctx string, got, want uint8, name string)
 
 // sendFromPeer seals one IM payload under the spec's peer session and
 // ships it to the bridge's listener.
-func (h *scenarioHarness) sendFromPeer(spec scenarioSubSpec, opcode uint8, exchangeID uint16, body []byte, initiator, needsAck bool) bool {
+func (h *scenarioHarness) sendFromPeer(spec scenarioSubSpec, opcode uint8, exchangeID datatype.ExchangeID, body []byte, initiator, needsAck bool) bool {
 	h.t.Helper()
 	peerSess, ok := h.peerSessionByID[spec.SessionID]
 	if !ok {
@@ -941,18 +974,28 @@ func (h *scenarioHarness) sendFromPeer(spec scenarioSubSpec, opcode uint8, excha
 		ExchangeID: exchangeID,
 		ProtocolID: im.InteractionModelProtocolID,
 	}
-	payload := append(proto.Marshal(), body...) //nolint:gocritic // appendAssign: the header is the prefix of a fresh datagram
+	protoBytes, err := proto.MarshalPayload()
+	if err != nil {
+		h.t.Errorf("scenario: protocol header (opcode 0x%02X): %v", opcode, err)
+		return false
+	}
+	payload := append(protoBytes, body...) //nolint:gocritic // appendAssign: the header is the prefix of a fresh datagram
 	hdr := message.Header{
 		SessionID:  spec.SessionID,
 		DestSize:   message.DestNodeID,
-		DestNodeID: h.bridgeNodeID,
+		DestNodeID: uint64(h.bridgeNodeID), // the wire header carries the raw id
 	}
 	enc, err := peerSess.Encrypt(&hdr, securityFlagsByte(&hdr), payload)
 	if err != nil {
 		h.t.Errorf("scenario: peer.Encrypt (opcode 0x%02X): %v", opcode, err)
 		return false
 	}
-	datagram := append(hdr.Marshal(), enc.Ciphertext...)
+	hdrBytes, err := hdr.MarshalPacket()
+	if err != nil {
+		h.t.Errorf("scenario: message header (opcode 0x%02X): %v", opcode, err)
+		return false
+	}
+	datagram := slices.Concat(hdrBytes, enc.Ciphertext)
 	if _, err := h.peerConn.WriteToUDP(datagram, h.bridgeIn); err != nil {
 		h.t.Errorf("scenario: WriteToUDP (opcode 0x%02X): %v", opcode, err)
 		return false
@@ -983,21 +1026,31 @@ func (h *scenarioHarness) ackIfNeeded(spec scenarioSubSpec, hdr message.Header, 
 		Initiator:  !proto.Initiator,
 		HasAck:     true,
 		AckCounter: hdr.MessageCounter,
-		Opcode:     mrp.StandaloneAckOpcode,
+		Opcode:     uint8(mrp.StandaloneAckOpcode),
 		ExchangeID: proto.ExchangeID,
 		ProtocolID: mrp.SecureChannelProtocolID,
 	}
 	ackHdr := message.Header{
 		SessionID:  hdr.SessionID,
 		DestSize:   message.DestNodeID,
-		DestNodeID: h.bridgeNodeID,
+		DestNodeID: uint64(h.bridgeNodeID), // the wire header carries the raw id
 	}
-	enc, err := peerSess.Encrypt(&ackHdr, securityFlagsByte(&ackHdr), ackProto.Marshal())
+	ackPayload, err := ackProto.MarshalPayload()
+	if err != nil {
+		h.t.Errorf("scenario: standalone ack protocol header: %v", err)
+		return
+	}
+	enc, err := peerSess.Encrypt(&ackHdr, securityFlagsByte(&ackHdr), ackPayload)
 	if err != nil {
 		h.t.Errorf("scenario: peer.Encrypt (standalone ack): %v", err)
 		return
 	}
-	datagram := append(ackHdr.Marshal(), enc.Ciphertext...)
+	ackBytes, err := ackHdr.MarshalPacket()
+	if err != nil {
+		h.t.Errorf("scenario: standalone ack message header: %v", err)
+		return
+	}
+	datagram := slices.Concat(ackBytes, enc.Ciphertext)
 	if _, err := h.peerConn.WriteToUDP(datagram, h.bridgeIn); err != nil {
 		h.t.Errorf("scenario: WriteToUDP (standalone ack): %v", err)
 	}
@@ -1033,7 +1086,7 @@ func (h *scenarioHarness) sendStatusResponse(ctx string, st scenarioStep) {
 
 // sendStatusResponseOn is the exchange-explicit form used by both the
 // scenario step and the chunk drain.
-func (h *scenarioHarness) sendStatusResponseOn(spec scenarioSubSpec, exchangeID uint16, status im.StatusCode, peerOpenedExchange bool) {
+func (h *scenarioHarness) sendStatusResponseOn(spec scenarioSubSpec, exchangeID datatype.ExchangeID, status im.StatusCode, peerOpenedExchange bool) {
 	h.t.Helper()
 	body, err := bridge.EncodeStatusResponse(im.StatusResponse{Status: status})
 	if err != nil {
@@ -1049,7 +1102,7 @@ func (h *scenarioHarness) sendStatusResponseOn(spec scenarioSubSpec, exchangeID 
 // bridge has processed the inbound StatusResponse and times out.
 func (h *scenarioHarness) expectLog(ctx string, st scenarioStep) {
 	h.t.Helper()
-	wantExch, exchBound := uint16(0), false
+	wantExch, exchBound := datatype.ExchangeID(0), false
 	if st.MatchExchange != "" {
 		v, ok := h.resolveExchange(st.MatchExchange)
 		if !ok {
@@ -1068,7 +1121,7 @@ func (h *scenarioHarness) expectLog(ctx string, st scenarioStep) {
 				// go-fabric logs the exchange under `exchange_id` (its
 				// observability guide's key table, v0.10.6).
 				e, ok := rec.uint16("exchange_id")
-				if !ok || e != wantExch {
+				if !ok || datatype.ExchangeID(e) != wantExch {
 					continue
 				}
 			}
@@ -1231,6 +1284,10 @@ func (h *scenarioHarness) bindingAsUint32(name string) (uint32, bool) {
 		return 0, false
 	}
 	switch t := v.(type) {
+	case datatype.MessageCounter:
+		return uint32(t), true
+	case datatype.DataVersion:
+		return uint32(t), true
 	case uint32:
 		return t, true
 	case uint16:
@@ -1275,7 +1332,7 @@ func (h *scenarioHarness) sendInvokeMoveToLevel(ctx string, st scenarioStep) {
 	}
 	exch := st.PeerExchangeID
 	if exch == 0 {
-		exch = 0x6000 + uint16(len(h.bindings)%0x1FFF) //nolint:gosec // G115: modulo ensures value fits uint16
+		exch = 0x6000 + datatype.ExchangeID(len(h.bindings)%0x1FFF) //nolint:gosec // G115: modulo ensures value fits uint16
 	}
 	h.sendFromPeer(spec, im.OpcodeInvokeRequest, exch, body, true, true)
 }
@@ -1302,7 +1359,7 @@ func (h *scenarioHarness) sendReadRequest(ctx string, st scenarioStep) {
 	}
 	exch := st.PeerExchangeID
 	if exch == 0 {
-		exch = 0x5000 + uint16(len(h.bindings)%0x2FFF) //nolint:gosec // G115: modulo ensures value fits uint16
+		exch = 0x5000 + datatype.ExchangeID(len(h.bindings)%0x2FFF) //nolint:gosec // G115: modulo ensures value fits uint16
 	}
 	h.sendFromPeer(spec, im.OpcodeReadRequest, exch, body, true, true)
 }
@@ -1360,7 +1417,7 @@ func (h *scenarioHarness) sendWriteRequest(ctx string, st scenarioStep) {
 	}
 	exch := st.PeerExchangeID
 	if exch == 0 {
-		exch = 0x4000 + uint16(len(h.bindings)%0x3FFF) //nolint:gosec // G115: modulo ensures value fits uint16
+		exch = 0x4000 + datatype.ExchangeID(len(h.bindings)%0x3FFF) //nolint:gosec // G115: modulo ensures value fits uint16
 	}
 
 	body, err := encodeScenarioWriteRequest(im.ConcreteAttributePath{
@@ -1403,7 +1460,7 @@ func (h *scenarioHarness) wait(ctx string, st scenarioStep) {
 	_ = ctx
 }
 
-func (h *scenarioHarness) resolveExchange(ref string) (uint16, bool) {
+func (h *scenarioHarness) resolveExchange(ref string) (datatype.ExchangeID, bool) {
 	if ref == "" {
 		return 0, false
 	}
@@ -1412,12 +1469,12 @@ func (h *scenarioHarness) resolveExchange(ref string) (uint16, bool) {
 		if !ok {
 			return 0, false
 		}
-		if e, ok := v.(uint16); ok {
+		if e, ok := v.(datatype.ExchangeID); ok {
 			return e, true
 		}
 		return 0, false
 	}
-	var u uint16
+	var u datatype.ExchangeID
 	if err := json.Unmarshal([]byte(ref), &u); err != nil {
 		return 0, false
 	}
