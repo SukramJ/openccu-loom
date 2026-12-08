@@ -47,7 +47,7 @@ func matterServers(t *testing.T, src any) []interfaces.MatterClusterServer {
 		}
 		return d.Servers()
 	case interfaces.MatterEndpointSource:
-		return matterServers(t, s)
+		return s.MatterClusterServers()
 	default:
 		t.Fatalf("%T projects nothing to Matter", src)
 		return nil
