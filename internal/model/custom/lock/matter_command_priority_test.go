@@ -8,7 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"thingfabric.dev/go-fabric/cluster/wire"
+	doorlockdef "thingfabric.dev/go-fabric/cluster/spec/doorlock"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -56,11 +57,11 @@ func TestMatterLockCommandsReachTheWriterAtHighPriority(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		what  string
-		cmdID uint32
+		cmdID datatype.CommandID
 	}{
-		{"LockDoor", wire.DoorLockCmdLockDoor},
-		{"UnlockDoor", wire.DoorLockCmdUnlockDoor},
-		{"UnboltDoor", wire.DoorLockCmdUnboltDoor},
+		{"LockDoor", doorlockdef.CmdLockDoor},
+		{"UnlockDoor", doorlockdef.CmdUnlockDoor},
+		{"UnboltDoor", doorlockdef.CmdUnboltDoor},
 	} {
 		w := &priorityWriter{}
 		r := newRig(t, "HmIP-DLD:1", KindIP, w, custom.LockCapabilities{SupportsOpen: true})

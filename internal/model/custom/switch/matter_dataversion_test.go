@@ -7,7 +7,8 @@ import (
 	"context"
 	"testing"
 
-	"thingfabric.dev/go-fabric/cluster/onoff"
+	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // TestParityMatterJS_SwitchDataVersionBumpsOnInvoke verifies that an
@@ -17,10 +18,10 @@ func TestParityMatterJS_SwitchDataVersionBumpsOnInvoke(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		startOn bool
-		cmd     uint32
+		cmd     datatype.CommandID
 	}{
-		{"On", false, onoff.CmdOn},
-		{"Off", true, onoff.CmdOff},
+		{"On", false, onoffdef.CmdOn},
+		{"Off", true, onoffdef.CmdOff},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -42,7 +43,7 @@ func TestParityMatterJS_SwitchDataVersionBumpsOnInvoke(t *testing.T) {
 func TestParityMatterJS_SwitchDataVersionMonotonicallyRises(t *testing.T) {
 	t.Parallel()
 	_, srv, _ := matterSwitch(t)
-	for i, cmd := range []uint32{onoff.CmdOn, onoff.CmdOff, onoff.CmdToggle} {
+	for i, cmd := range []datatype.CommandID{onoffdef.CmdOn, onoffdef.CmdOff, onoffdef.CmdToggle} {
 		prev := srv.MatterDataVersion()
 		if _, err := srv.MatterInvoke(context.Background(), cmd, nil); err != nil {
 			t.Fatalf("command %d: %v", i, err)
@@ -59,9 +60,9 @@ func TestParityMatterJS_SwitchDataVersionStableOnRead(t *testing.T) {
 	t.Parallel()
 	_, srv, _ := matterSwitch(t)
 	before := srv.MatterDataVersion()
-	srv.MatterRead(onoff.AttrOnOff)
-	srv.MatterRead(0xFFFC)
-	srv.MatterRead(0xFFFD)
+	srv.MatterRead(context.Background(), onoffdef.AttrOnOff)
+	srv.MatterRead(context.Background(), 0xFFFC)
+	srv.MatterRead(context.Background(), 0xFFFD)
 	if after := srv.MatterDataVersion(); after != before {
 		t.Fatalf("a read advanced the data version: before=%d after=%d", before, after)
 	}
@@ -74,7 +75,7 @@ func TestParityMatterJS_SwitchDataVersionStableOnRefusedWrite(t *testing.T) {
 	t.Parallel()
 	_, srv, _ := matterSwitch(t)
 	before := srv.MatterDataVersion()
-	_ = srv.MatterWrite(context.Background(), onoff.AttrOnOff, true)
+	_, _ = srv.MatterWrite(context.Background(), onoffdef.AttrOnOff, true)
 	if after := srv.MatterDataVersion(); after != before {
 		t.Fatalf("a refused write advanced the data version: before=%d after=%d", before, after)
 	}

@@ -11,6 +11,8 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/north/matteradapter"
 
 	matterbridge "thingfabric.dev/go-fabric/bridge"
+	"thingfabric.dev/go-fabric/bridge/bridgetest"
+	"thingfabric.dev/go-fabric/datatype"
 	matterendpoint "thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/mdns"
 
@@ -28,9 +30,9 @@ import (
 // out of the event log. Cluster and event IDs are fixed by the spec and
 // mirrored from matter.js packages/types/src/clusters/switch.ts.
 const (
-	genericSwitchCluster uint32 = 0x003B
-	evInitialPress       uint32 = 0x01
-	evShortRelease       uint32 = 0x03
+	genericSwitchCluster datatype.ClusterID = 0x003B
+	evInitialPress       datatype.EventID   = 0x01
+	evShortRelease       datatype.EventID   = 0x03
 )
 
 // TestAPhysicalPressReachesTheMatterEventLog pins the one seam that
@@ -122,6 +124,12 @@ func TestAPhysicalPressReachesTheMatterEventLog(t *testing.T) {
 		defer stopCancel()
 		_ = bridge.Stop(stopCtx)
 	})
+	// The bridge starts only with its required ports attached; the pin
+	// is about the press wiring, so it takes bridgetest's set (the
+	// AccessControl entries unenforced).
+	if _, err := bridgetest.AttachRequiredPortsUnenforcedACL(bridge); err != nil {
+		t.Fatalf("attach required ports: %v", err)
+	}
 	if err := bridge.Start(ctx); err != nil {
 		t.Fatalf("bridge.Start: %v", err)
 	}
@@ -132,7 +140,7 @@ func TestAPhysicalPressReachesTheMatterEventLog(t *testing.T) {
 		t.Fatal("bridge has no topology after Start")
 	}
 	var (
-		switchEP uint16
+		switchEP datatype.EndpointNumber
 		found    int
 	)
 	for _, ep := range topo.Bridged() {
@@ -153,7 +161,7 @@ func TestAPhysicalPressReachesTheMatterEventLog(t *testing.T) {
 	// subscribed commissioner reads from.
 	pressShort.OnEvent(true)
 
-	countEvents := func(eventID uint32) int {
+	countEvents := func(eventID datatype.EventID) int {
 		return len(bridge.EventLog().Query(switchEP, genericSwitchCluster, eventID, 0))
 	}
 	if got := countEvents(evInitialPress); got != 1 {

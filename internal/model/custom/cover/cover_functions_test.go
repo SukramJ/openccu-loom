@@ -12,9 +12,8 @@ import (
 	"testing"
 	"testing/synctest"
 
-	mattercluster "thingfabric.dev/go-fabric/cluster"
 	closuredef "thingfabric.dev/go-fabric/cluster/spec/closurecontrol"
-	clusterwire "thingfabric.dev/go-fabric/cluster/wire"
+	"thingfabric.dev/go-fabric/datatype"
 
 	windowcoveringspec "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
 
@@ -27,7 +26,6 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
-	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // ---------------------------------------------------------------------------
@@ -914,8 +912,8 @@ func TestTopicSlotInvalidAddress(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // matter.go: coverTypeFor, hmLevelToMatterPct100ths / matterPct100thsToHMLevel
-// edge cases, MatterClusterID, MatterWrite, MatterAttributes,
-// Blind MatterRead/Invoke, Garage MatterRead/Invoke/MatterClusterID/MatterWrite
+// edge cases, MatterDescribe, MatterWrite,
+// Blind MatterRead/Invoke, Garage MatterRead/Invoke/MatterDescribe/MatterWrite
 // ---------------------------------------------------------------------------
 
 func TestCoverTypeFor(t *testing.T) {
@@ -988,33 +986,29 @@ func TestMatterPct100thsToHMLevelEdge(t *testing.T) {
 	}
 }
 
-func TestCoverMatterClusterID(t *testing.T) {
+func TestCoverMatterDescribeClusterID(t *testing.T) {
 	c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
 	srv := matterServers(t, c)[0]
-	if srv.MatterClusterID() != windowcoveringspec.ClusterID {
-		t.Errorf("Cover MatterClusterID = 0x%04X, want 0x%04X", srv.MatterClusterID(), windowcoveringspec.ClusterID)
+	if srv.MatterDescribe().ID != windowcoveringspec.ClusterID {
+		t.Errorf("Cover MatterDescribe().ID = 0x%04X, want 0x%04X", srv.MatterDescribe().ID, windowcoveringspec.ClusterID)
 	}
 }
 
 func TestCoverMatterWrite(t *testing.T) {
 	c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
 	srv := matterServers(t, c)[0]
-	err := srv.MatterWrite(context.Background(), windowcoveringspec.AttrType, uint8(0))
+	_, err := srv.MatterWrite(context.Background(), windowcoveringspec.AttrType, uint8(0))
 	if err == nil {
 		t.Error("MatterWrite must return error (writes not supported)")
 	}
 }
 
-func TestCoverMatterAttributes(t *testing.T) {
+func TestCoverMatterDescribeAttributes(t *testing.T) {
 	c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
 	srv := matterServers(t, c)[0]
-	lister, ok := srv.(interfaces.MatterClusterAttributeLister)
-	if !ok {
-		t.Fatal("Cover MatterClusterServer must implement MatterClusterAttributeLister")
-	}
-	attrs := lister.MatterAttributes()
+	attrs := srv.MatterDescribe().Attributes
 	if len(attrs) == 0 {
-		t.Error("Cover MatterAttributes must not be empty")
+		t.Error("Cover MatterDescribe().Attributes must not be empty")
 	}
 }
 
@@ -1024,7 +1018,7 @@ func TestCoverMatterReadAllAttributes(t *testing.T) {
 	c.OnDirection(DirectionUp)
 	srv := matterServers(t, c)[0]
 
-	readableAttrs := []uint32{
+	readableAttrs := []datatype.AttributeID{
 		windowcoveringspec.AttrType,
 		windowcoveringspec.AttrEndProductType,
 		windowcoveringspec.AttrConfigStatus,
@@ -1035,45 +1029,41 @@ func TestCoverMatterReadAllAttributes(t *testing.T) {
 		spec.AttrClusterRevision,
 	}
 	for _, id := range readableAttrs {
-		v, ok := srv.MatterRead(id)
+		v, ok := srv.MatterRead(context.Background(), id)
 		if !ok {
 			t.Errorf("MatterRead(0x%04X) not ok", id)
 		}
 		_ = v
 	}
 	// Unknown.
-	if _, ok := srv.MatterRead(0xDEAD); ok {
+	if _, ok := srv.MatterRead(context.Background(), 0xDEAD); ok {
 		t.Error("MatterRead(unknown) must return ok=false")
 	}
 }
 
-func TestBlindMatterClusterID(t *testing.T) {
+func TestBlindMatterDescribeClusterID(t *testing.T) {
 	b := newBlindRig(t, "VCU:1", &putWriter{}, custom.CoverCapabilities{SupportsTilt: true}, BlindKindHM)
 	srv := matterServers(t, b)[0]
-	if srv.MatterClusterID() != windowcoveringspec.ClusterID {
-		t.Errorf("Blind MatterClusterID = 0x%04X, want 0x%04X", srv.MatterClusterID(), windowcoveringspec.ClusterID)
+	if srv.MatterDescribe().ID != windowcoveringspec.ClusterID {
+		t.Errorf("Blind MatterDescribe().ID = 0x%04X, want 0x%04X", srv.MatterDescribe().ID, windowcoveringspec.ClusterID)
 	}
 }
 
 func TestBlindMatterWrite(t *testing.T) {
 	b := newBlindRig(t, "VCU:1", &putWriter{}, custom.CoverCapabilities{SupportsTilt: true}, BlindKindHM)
 	srv := matterServers(t, b)[0]
-	err := srv.MatterWrite(context.Background(), windowcoveringspec.AttrType, uint8(0))
+	_, err := srv.MatterWrite(context.Background(), windowcoveringspec.AttrType, uint8(0))
 	if err == nil {
 		t.Error("Blind MatterWrite must return error")
 	}
 }
 
-func TestBlindMatterAttributes(t *testing.T) {
+func TestBlindMatterDescribeAttributes(t *testing.T) {
 	b := newBlindRig(t, "VCU:1", &putWriter{}, custom.CoverCapabilities{SupportsTilt: true}, BlindKindHM)
 	srv := matterServers(t, b)[0]
-	lister, ok := srv.(interfaces.MatterClusterAttributeLister)
-	if !ok {
-		t.Fatal("Blind MatterClusterServer must implement MatterClusterAttributeLister")
-	}
-	attrs := lister.MatterAttributes()
+	attrs := srv.MatterDescribe().Attributes
 	if len(attrs) == 0 {
-		t.Error("Blind MatterAttributes must not be empty")
+		t.Error("Blind MatterDescribe().Attributes must not be empty")
 	}
 }
 
@@ -1084,7 +1074,7 @@ func TestBlindMatterReadAllAttributes(t *testing.T) {
 	b.OnDirection(DirectionDown)
 	srv := matterServers(t, b)[0]
 
-	readableAttrs := []uint32{
+	readableAttrs := []datatype.AttributeID{
 		windowcoveringspec.AttrType,
 		windowcoveringspec.AttrEndProductType,
 		windowcoveringspec.AttrConfigStatus,
@@ -1096,13 +1086,13 @@ func TestBlindMatterReadAllAttributes(t *testing.T) {
 		spec.AttrClusterRevision,
 	}
 	for _, id := range readableAttrs {
-		_, ok := srv.MatterRead(id)
+		_, ok := srv.MatterRead(context.Background(), id)
 		if !ok {
 			t.Errorf("Blind MatterRead(0x%04X) not ok", id)
 		}
 	}
 	// Unknown.
-	if _, ok := srv.MatterRead(0xDEAD); ok {
+	if _, ok := srv.MatterRead(context.Background(), 0xDEAD); ok {
 		t.Error("Blind MatterRead(unknown) must return ok=false")
 	}
 }
@@ -1127,7 +1117,7 @@ func TestBlindMatterInvokeAllCommands(t *testing.T) {
 			t.Errorf("Blind StopMotion: %v", err)
 		}
 		// GoToLiftPercentage.
-		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, uint16(5000)); err != nil {
+		if _, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, windowcoveringspec.GoToLiftPercentageRequest{LiftPercent100thsValue: 5000}); err != nil {
 			t.Errorf("Blind GoToLift: %v", err)
 		}
 		// Unknown.
@@ -1137,41 +1127,37 @@ func TestBlindMatterInvokeAllCommands(t *testing.T) {
 	})
 }
 
-// TestGarageMatterClusterID pins the garage onto ClosureControl.
+// TestGarageMatterDescribeClusterID pins the garage onto ClosureControl.
 //
 // It projected as WindowCovering until the ventilation position needed a
 // name: that cluster has only a lift percentage, so "vent" had to be a
 // position near the middle — indistinguishable on a read from a door that
 // happens to be halfway.
-func TestGarageMatterClusterID(t *testing.T) {
+func TestGarageMatterDescribeClusterID(t *testing.T) {
 	g, _, _ := newGarageRig(t, "HmIP-MOD-HO:1", &stubWriter{})
 	srv := matterServers(t, g)[0]
-	if srv.MatterClusterID() != clusterwire.ClosureControlClusterID {
-		t.Errorf("Garage MatterClusterID = 0x%04X, want 0x%04X (ClosureControl)",
-			srv.MatterClusterID(), clusterwire.ClosureControlClusterID)
+	if srv.MatterDescribe().ID != closuredef.ClusterID {
+		t.Errorf("Garage MatterDescribe().ID = 0x%04X, want 0x%04X (ClosureControl)",
+			srv.MatterDescribe().ID, closuredef.ClusterID)
 	}
 }
 
 func TestGarageMatterWrite(t *testing.T) {
 	g, _, _ := newGarageRig(t, "HmIP-MOD-HO:1", &stubWriter{})
 	srv := matterServers(t, g)[0]
-	err := srv.MatterWrite(context.Background(), clusterwire.ClosureControlAttrMainState,
+	_, err := srv.MatterWrite(context.Background(), closuredef.AttrMainState,
 		uint8(0))
 	if err == nil {
 		t.Error("Garage MatterWrite must return error: every ClosureControl attribute is R V")
 	}
 }
 
-func TestGarageMatterAttributes(t *testing.T) {
+func TestGarageMatterDescribeAttributes(t *testing.T) {
 	g, _, _ := newGarageRig(t, "HmIP-MOD-HO:1", &stubWriter{})
 	srv := matterServers(t, g)[0]
-	lister, ok := srv.(interfaces.MatterClusterAttributeLister)
-	if !ok {
-		t.Fatal("Garage MatterClusterServer must implement MatterClusterAttributeLister")
-	}
-	attrs := lister.MatterAttributes()
+	attrs := srv.MatterDescribe().Attributes
 	if len(attrs) == 0 {
-		t.Error("Garage MatterAttributes must not be empty")
+		t.Error("Garage MatterDescribe().Attributes must not be empty")
 	}
 }
 
@@ -1181,22 +1167,22 @@ func TestGarageMatterReadAllAttributes(t *testing.T) {
 	g.OnSection(int32(sectionOpening))
 	srv := matterServers(t, g)[0]
 
-	readableAttrs := []uint32{
-		clusterwire.ClosureControlAttrMainState,
-		clusterwire.ClosureControlAttrCurrentErrorList,
-		clusterwire.ClosureControlAttrOverallCurrentState,
-		clusterwire.ClosureControlAttrOverallTargetState,
-		mattercluster.AttrGlobalFeatureMap,
-		mattercluster.AttrGlobalClusterRevision,
+	readableAttrs := []datatype.AttributeID{
+		closuredef.AttrMainState,
+		closuredef.AttrCurrentErrorList,
+		closuredef.AttrOverallCurrentState,
+		closuredef.AttrOverallTargetState,
+		spec.AttrFeatureMap,
+		spec.AttrClusterRevision,
 	}
 	for _, id := range readableAttrs {
-		_, ok := srv.MatterRead(id)
+		_, ok := srv.MatterRead(context.Background(), id)
 		if !ok {
 			t.Errorf("Garage MatterRead(0x%04X) not ok", id)
 		}
 	}
 	// Unknown.
-	if _, ok := srv.MatterRead(0xDEAD); ok {
+	if _, ok := srv.MatterRead(context.Background(), 0xDEAD); ok {
 		t.Error("Garage MatterRead(unknown) must return ok=false")
 	}
 }
@@ -1213,19 +1199,19 @@ func TestGarageMatterInvokeAllCommands(t *testing.T) {
 		closuredef.TargetPositionMoveToVentilationPosition,
 	} {
 		req := closuredef.MoveToRequest{Position: &target}
-		if _, err := srv.MatterInvoke(context.Background(), clusterwire.ClosureControlCmdMoveTo,
+		if _, err := srv.MatterInvoke(context.Background(), closuredef.CmdMoveTo,
 			req); err != nil {
 			t.Errorf("Garage MoveTo(%d): %v", target, err)
 		}
 	}
 	// Stop.
-	if _, err := srv.MatterInvoke(context.Background(), clusterwire.ClosureControlCmdStop,
+	if _, err := srv.MatterInvoke(context.Background(), closuredef.CmdStop,
 		nil); err != nil {
 		t.Errorf("Garage Stop: %v", err)
 	}
 	// Calibrate belongs to the Calibration feature, which this profile
 	// does not advertise.
-	if _, err := srv.MatterInvoke(context.Background(), clusterwire.ClosureControlCmdCalibrate,
+	if _, err := srv.MatterInvoke(context.Background(), closuredef.CmdCalibrate,
 		nil); err == nil {
 		t.Error("Garage Calibrate must be refused without the Calibration feature")
 	}

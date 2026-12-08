@@ -17,7 +17,9 @@ import (
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
 	"thingfabric.dev/go-fabric/bootid"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
+	"thingfabric.dev/go-fabric/schema"
 	matterstore "thingfabric.dev/go-fabric/store"
 	"thingfabric.dev/go-fabric/surface"
 
@@ -70,17 +72,17 @@ func matterMDNS(mc config.NorthMatter, logger *slog.Logger) node.MDNS {
 		// Explicit opt-out only. A commissioner can never discover a
 		// bridge that does not advertise, so "quiet" must be a conscious
 		// choice, not the unset default.
-		return node.MDNS{Off: true}
+		return node.MDNSOff{}
 	case "", "zeroconf":
 		logger.Info("matter.bridge.mdns.zeroconf",
 			slog.String("hint", "records and subtypes via the node's mDNS responder"),
 			slog.Any("interfaces", mc.MDNSInterfaces))
-		return node.MDNS{Interfaces: slices.Clone(mc.MDNSInterfaces)}
+		return node.MDNSResponder{Interfaces: slices.Clone(mc.MDNSInterfaces)}
 	default:
 		logger.Warn("matter.bridge.mdns.unknown",
 			slog.String("value", mc.MDNSAdvertise),
 			slog.String("hint", "falling back to noop; valid: noop|zeroconf"))
-		return node.MDNS{Off: true}
+		return node.MDNSOff{}
 	}
 }
 
@@ -201,7 +203,7 @@ const matterSetupPasscodeMax = 99999998
 // and the controller profile are the operator's.
 func matterSurfacePolicies(mc config.NorthMatter) surface.Policies {
 	p := surface.Policies{
-		Level: surface.Level(mc.SpecLevel),
+		Level: schema.Level(mc.SpecLevel),
 	}
 	if mc.ControllerProfile != "" {
 		p.Profiles = []string{mc.ControllerProfile}
@@ -270,7 +272,7 @@ func matterCommissioningCredentials(cm config.NorthMatterCommissioning, logger *
 // commissioner's test PAA (Apple Home, Google Home and chip-tool accept it
 // without --bypass-attestation-verifier), and not shippable.
 //
-// The node loads the files (node.Attestation.Files). A configured chain
+// The node loads the files (node.AttestationFromFiles). A configured chain
 // that does not load — a path missing, a file unreadable, a key that is
 // not the DAC's — keeps the node running on the test chain with every
 // commissioning refused (BlockCommissioningOnError), and the error is
@@ -286,10 +288,10 @@ func matterAttestation(mc config.NorthMatter, logger *slog.Logger) node.Attestat
 			slog.String("hint", "CSA Test PAA chain (PAA→PAI→DAC) + signed CD — Apple Home / Google Home / chip-tool accept this without --bypass-attestation-verifier"),
 			slog.String("vendor_id", fmt.Sprintf("0x%04X", mc.VendorID)),
 			slog.String("product_id", fmt.Sprintf("0x%04X", mc.ProductID)))
-		return node.Attestation{}
+		return nil
 	}
-	return node.Attestation{
-		Files: &node.AttestationFiles{
+	return node.AttestationFromFiles{
+		Files: node.AttestationFiles{
 			DACPath:    a.DACPath,
 			DACKeyPath: a.DACKeyPath,
 			PAIPath:    a.PAIPath,
@@ -297,6 +299,16 @@ func matterAttestation(mc config.NorthMatter, logger *slog.Logger) node.Attestat
 		},
 		BlockCommissioningOnError: true,
 	}
+}
+
+// matterTimeSynchronization mounts TimeSynchronization (UTCTime and
+// Granularity, no feature) on the operator's opt-in and leaves it off
+// otherwise.
+func matterTimeSynchronization(mc config.NorthMatter) node.TimeSynchronization {
+	if mc.TimeSyncEnabled() {
+		return nil
+	}
+	return node.TimeSynchronizationOff{}
 }
 
 // startMatterBridge constructs and starts the Matter bridge when
@@ -458,7 +470,7 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 			ProductDescription: node.ProductDescription{
 				Name:       mc.NodeLabel,
 				DeviceType: matterRootNodeDeviceType,
-				VendorID:   mc.VendorID,
+				VendorID:   datatype.VendorID(mc.VendorID),
 				ProductID:  mc.ProductID,
 			},
 			BasicInformation: node.BasicInformation{
@@ -477,12 +489,12 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 				SoftwareVersion:       node.SoftwareVersionFromString(build.Version),
 				SoftwareVersionString: build.Version,
 			},
-			Store:               node.Store{Credentials: creds, Endpoints: identity},
+			Store:               node.StorePorts{Credentials: creds, Endpoints: identity},
 			Attestation:         attest,
 			Health:              matterHealth(healthTracker),
 			Locales:             matterLocales(cfg.Locale),
 			Limits:              node.Limits{SupportedFabrics: matterSupportedFabrics},
-			TimeSynchronization: node.TimeSynchronization{Off: !mc.TimeSyncEnabled()},
+			TimeSynchronization: matterTimeSynchronization(mc),
 			Surface:             surfacePolicies,
 			Logger:              logger,
 		}
@@ -574,7 +586,7 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 		logger.Error("matter.bridge.attestation",
 			slog.String("err", attestErr.Error()),
 			slog.String("hint", "the configured north.matter.attestation chain does not load; paired controllers keep working, new commissioning is disabled until the files are fixed and the daemon restarts"))
-	} else if attest.Files != nil {
+	} else if _, vendor := attest.(node.AttestationFromFiles); vendor {
 		logger.Info("matter.bridge.attestation.vendor",
 			slog.String("hint", "production DAC/PAI/CD loaded from config — chip-tool can validate without --bypass-attestation-verifier"))
 	}
@@ -1128,7 +1140,7 @@ func matterNodeConfigView(mc config.NorthMatter) *fabricui.NodeConfigView {
 		Label:         mc.NodeLabel,
 		Listen:        listen,
 		Discriminator: mc.Discriminator,
-		VendorID:      mc.VendorID,
+		VendorID:      datatype.VendorID(mc.VendorID),
 		VendorName:    matterVendorName,
 		ProductID:     mc.ProductID,
 		ProductName:   matterProductName,

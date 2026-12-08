@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // FindingCode names what the assembly found about one source.
@@ -30,7 +32,7 @@ const (
 type Finding struct {
 	Code           FindingCode
 	Key            string
-	DeviceType     uint16
+	DeviceType     datatype.DeviceTypeID
 	DeviceAddress  string
 	ChannelAddress string
 	Name           string

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // The node API (/api/v1/node/*) is go-fabric-ui's. It admits a request
@@ -182,7 +183,7 @@ func (h *Harness) nodeRequest(ctx context.Context, method, path string, payload 
 // RootAttribute reads the value of one attribute the node's root endpoint
 // serves, as GET /api/v1/node/endpoints/0 reports it. It fails the test when
 // the endpoint does not carry it.
-func (h *Harness) RootAttribute(t *testing.T, cluster, attribute uint32) json.RawMessage {
+func (h *Harness) RootAttribute(t *testing.T, cluster datatype.ClusterID, attribute datatype.AttributeID) json.RawMessage {
 	t.Helper()
 	v, ok := h.EndpointAttribute(t, 0, cluster, attribute)
 	if !ok {
@@ -194,7 +195,7 @@ func (h *Harness) RootAttribute(t *testing.T, cluster, attribute uint32) json.Ra
 // EndpointAttribute reads the value of one attribute endpoint id serves, as
 // GET /api/v1/node/endpoints/{id} reports it (clusters[].attributes[] by
 // numeric id). ok is false when the endpoint does not carry it.
-func (h *Harness) EndpointAttribute(t *testing.T, id uint16, cluster, attribute uint32) (value json.RawMessage, ok bool) {
+func (h *Harness) EndpointAttribute(t *testing.T, id datatype.EndpointNumber, cluster datatype.ClusterID, attribute datatype.AttributeID) (value json.RawMessage, ok bool) {
 	t.Helper()
 	var ep struct {
 		Clusters []struct {

@@ -14,6 +14,7 @@ import (
 
 	bdbidef "thingfabric.dev/go-fabric/cluster/spec/bridgeddevicebasicinformation"
 	powersourcedef "thingfabric.dev/go-fabric/cluster/spec/powersource"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"github.com/SukramJ/openccu-loom/tests/e2e/harness"
 )
@@ -42,7 +43,7 @@ func TestE2EMatterBridgedDeviceStatesItsCCUIdentity(t *testing.T) {
 
 	type identity struct{ model, firmware string }
 	devices := map[string]identity{}
-	endpointsOf := map[string][]uint16{}
+	endpointsOf := map[string][]datatype.EndpointNumber{}
 	for _, raw := range getJSONArray(t, h, "/api/v1/devices", "items") {
 		dev, _ := raw.(map[string]any)
 		addr, _ := dev["address"].(string)
@@ -67,14 +68,14 @@ func TestE2EMatterBridgedDeviceStatesItsCCUIdentity(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: published entry %d/%s names endpoint %q: %v", addr, e.Channel, e.Key, e.Identity["endpoint_id"], err)
 			}
-			endpointsOf[addr] = append(endpointsOf[addr], uint16(id))
+			endpointsOf[addr] = append(endpointsOf[addr], datatype.EndpointNumber(id))
 		}
 	}
 	if len(endpointsOf) == 0 {
 		t.Fatal("no device has a published endpoint; the comparison would hold vacuously")
 	}
 
-	stringAttr := func(ep uint16, attr uint32) (string, bool) {
+	stringAttr := func(ep datatype.EndpointNumber, attr datatype.AttributeID) (string, bool) {
 		raw, ok := h.EndpointAttribute(t, ep, bdbidef.ClusterID, attr)
 		if !ok {
 			return "", false
@@ -95,7 +96,7 @@ func TestE2EMatterBridgedDeviceStatesItsCCUIdentity(t *testing.T) {
 		for _, ep := range eps {
 			for _, c := range []struct {
 				name string
-				attr uint32
+				attr datatype.AttributeID
 				want string
 			}{
 				{"SerialNumber", bdbidef.AttrSerialNumber, addr},

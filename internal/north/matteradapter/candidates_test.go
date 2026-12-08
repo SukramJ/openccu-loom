@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/contract"
-	"thingfabric.dev/go-fabric/eligibility"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"github.com/SukramJ/openccu-loom/internal/model/calculated"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -23,28 +23,25 @@ import (
 // job is to make a source advertise a cluster id, so the candidate walk sees
 // a non-empty cluster set without pulling in a real cluster implementation.
 type fakeClusterServer struct {
-	clusterID uint32
+	contract.ServerBase
+	clusterID datatype.ClusterID
 }
 
-func (f *fakeClusterServer) MatterClusterID() uint32 { return f.clusterID }
-
-func (f *fakeClusterServer) MatterRead(_ uint32) (any, bool) { return nil, false }
-
-func (f *fakeClusterServer) MatterWrite(_ context.Context, _ uint32, _ any) error { return nil }
-
-func (f *fakeClusterServer) MatterInvoke(_ context.Context, _ uint32, _ any) (any, error) {
-	return nil, nil
+func (f *fakeClusterServer) MatterDescribe() contract.ClusterDescription {
+	return contract.ClusterDescription{ID: f.clusterID}
 }
 
-func (f *fakeClusterServer) MatterReportable() []uint32 { return nil }
+func (f *fakeClusterServer) MatterRead(context.Context, datatype.AttributeID) (any, bool) {
+	return nil, false
+}
 
 // genericParamDP is a minimal ParameterDataPoint implementation that also
 // implements MatterEndpointSource so it surfaces as Mappable via the
 // generic-DP path (ch.DataPoints() / genericDPKey).
 type genericParamDP struct {
 	key     hmtypes.DataPointKey
-	devType uint16
-	cluster uint32
+	devType datatype.DeviceTypeID
+	cluster datatype.ClusterID
 }
 
 func (g *genericParamDP) DataPointKey() hmtypes.DataPointKey { return g.key }
@@ -57,7 +54,7 @@ func (g *genericParamDP) RawValue() (any, bool)                    { return 0.0,
 func (g *genericParamDP) ModifiedAt() time.Time                    { return time.Time{} }
 func (g *genericParamDP) RefreshedAt() time.Time                   { return time.Time{} }
 func (g *genericParamDP) OnAnyUpdate(_ func(old, next any)) func() { return func() {} }
-func (g *genericParamDP) MatterDeviceType() uint16                 { return g.devType }
+func (g *genericParamDP) MatterDeviceType() datatype.DeviceTypeID  { return g.devType }
 func (g *genericParamDP) MatterClusterServers() []contract.ClusterServer {
 	return []contract.ClusterServer{&fakeClusterServer{clusterID: g.cluster}}
 }
@@ -68,12 +65,12 @@ func (g *genericParamDP) MatterClusterServers() []contract.ClusterServer {
 // contract.EndpointSource so it shows up as Mappable.
 type mappableDP struct {
 	key     hmtypes.DataPointKey
-	devType uint16
-	cluster uint32
+	devType datatype.DeviceTypeID
+	cluster datatype.ClusterID
 }
 
-func (d *mappableDP) DataPointKey() hmtypes.DataPointKey { return d.key }
-func (d *mappableDP) MatterDeviceType() uint16           { return d.devType }
+func (d *mappableDP) DataPointKey() hmtypes.DataPointKey      { return d.key }
+func (d *mappableDP) MatterDeviceType() datatype.DeviceTypeID { return d.devType }
 func (d *mappableDP) MatterClusterServers() []contract.ClusterServer {
 	return []contract.ClusterServer{&fakeClusterServer{clusterID: d.cluster}}
 }
@@ -92,7 +89,7 @@ func (o *opaqueDP) DataPointKey() hmtypes.DataPointKey { return o.key }
 func TestCollectCandidates_NilDevice(t *testing.T) {
 	t.Parallel()
 	devices := []*device.Device{nil}
-	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates("central1", devices)
+	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates(t.Context(), "central1", devices)
 	if len(got) != 0 {
 		t.Errorf("expected 0 candidates for nil device, got %d", len(got))
 	}
@@ -102,7 +99,7 @@ func TestCollectCandidates_NilDevice(t *testing.T) {
 // returns an empty slice.
 func TestCollectCandidates_EmptyDeviceList(t *testing.T) {
 	t.Parallel()
-	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates("central1", nil)
+	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates(t.Context(), "central1", nil)
 	if len(got) != 0 {
 		t.Errorf("expected 0, got %d", len(got))
 	}
@@ -116,7 +113,7 @@ func TestCollectCandidates_DeviceNoChannels(t *testing.T) {
 		Address: "A1:0",
 		Model:   "HmIP-TEST",
 	})
-	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates("c1", []*device.Device{d})
+	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates(t.Context(), "c1", []*device.Device{d})
 	if len(got) != 0 {
 		t.Errorf("expected 0 candidates for device with no channels, got %d", len(got))
 	}
@@ -131,7 +128,7 @@ func TestCollectCandidates_DeviceWithEmptyChannel(t *testing.T) {
 		Model:   "HmIP-TEST",
 	})
 	d.AddChannel("A2:1", 1, "SWITCH_VIRTUAL_RECEIVER", hmenum.ParamsetKeyValues)
-	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates("c2", []*device.Device{d})
+	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates(t.Context(), "c2", []*device.Device{d})
 	if len(got) != 0 {
 		t.Errorf("expected 0 candidates for empty channel, got %d", len(got))
 	}
@@ -155,12 +152,12 @@ func TestCollectCandidates_CustomDP_Mappable(t *testing.T) {
 	}
 	ch.SetCustomDataPoint(dp)
 
-	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates("central", []*device.Device{d})
+	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates(t.Context(), "central", []*device.Device{d})
 	if len(got) != 1 {
 		t.Fatalf("expected 1 candidate, got %d", len(got))
 	}
 	cand := got[0]
-	if cand.Verdict.State != eligibility.StateMappable {
+	if cand.Verdict.State != contract.EligibilityMappable {
 		t.Errorf("state = %v, want Mappable", cand.Verdict.State)
 	}
 	if cand.Key.DPKey != "STATE" {
@@ -187,11 +184,11 @@ func TestCollectCandidates_CalculatedDP_Mappable(t *testing.T) {
 	}
 	ch.AttachCalculatedDataPoint(dp)
 
-	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates("c", []*device.Device{d})
+	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates(t.Context(), "c", []*device.Device{d})
 	if len(got) != 1 {
 		t.Fatalf("expected 1 candidate, got %d", len(got))
 	}
-	if got[0].Verdict.State != eligibility.StateMappable {
+	if got[0].Verdict.State != contract.EligibilityMappable {
 		t.Errorf("state = %v, want Mappable", got[0].Verdict.State)
 	}
 }
@@ -206,7 +203,7 @@ func TestCollectCandidates_CalculatedBatteryLevelIsNoCandidate(t *testing.T) {
 	ch := d.AddChannel("B1:0", 0, "MAINTENANCE", hmenum.ParamsetKeyValues)
 	ch.AttachCalculatedDataPoint(calculated.NewOperatingVoltageLevelSensorWithIdentity("c", ch.Address))
 
-	if got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates("c", []*device.Device{d}); len(got) != 0 {
+	if got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates(t.Context(), "c", []*device.Device{d}); len(got) != 0 {
 		t.Fatalf("candidates = %+v, want none", got)
 	}
 }
@@ -226,7 +223,7 @@ func TestCollectCandidates_OpaqueDP_Skipped(t *testing.T) {
 		key: hmtypes.DataPointKey{Parameter: "OPAQUE"},
 	})
 
-	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates("c", []*device.Device{d})
+	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates(t.Context(), "c", []*device.Device{d})
 	if len(got) != 0 {
 		t.Fatalf("expected 0 candidates for opaque DP, got %d: %+v", len(got), got)
 	}
@@ -236,13 +233,13 @@ func TestCollectCandidates_OpaqueDP_Skipped(t *testing.T) {
 // DataPointKey.Parameter — exercises the Name() fallback branch in candidateDPKey.
 type namedDP struct {
 	name    string
-	devType uint16
-	cluster uint32
+	devType datatype.DeviceTypeID
+	cluster datatype.ClusterID
 }
 
-func (n *namedDP) DataPointKey() hmtypes.DataPointKey { return hmtypes.DataPointKey{} }
-func (n *namedDP) Name() string                       { return n.name }
-func (n *namedDP) MatterDeviceType() uint16           { return n.devType }
+func (n *namedDP) DataPointKey() hmtypes.DataPointKey      { return hmtypes.DataPointKey{} }
+func (n *namedDP) Name() string                            { return n.name }
+func (n *namedDP) MatterDeviceType() datatype.DeviceTypeID { return n.devType }
 func (n *namedDP) MatterClusterServers() []contract.ClusterServer {
 	return []contract.ClusterServer{&fakeClusterServer{clusterID: n.cluster}}
 }
@@ -250,12 +247,12 @@ func (n *namedDP) MatterClusterServers() []contract.ClusterServer {
 // unknownDP has no DataPointKey.Parameter and no Name().
 // candidateDPKey falls through to the "unknown(%T)" branch.
 type unknownDP struct {
-	devType uint16
-	cluster uint32
+	devType datatype.DeviceTypeID
+	cluster datatype.ClusterID
 }
 
-func (u *unknownDP) DataPointKey() hmtypes.DataPointKey { return hmtypes.DataPointKey{} }
-func (u *unknownDP) MatterDeviceType() uint16           { return u.devType }
+func (u *unknownDP) DataPointKey() hmtypes.DataPointKey      { return hmtypes.DataPointKey{} }
+func (u *unknownDP) MatterDeviceType() datatype.DeviceTypeID { return u.devType }
 func (u *unknownDP) MatterClusterServers() []contract.ClusterServer {
 	return []contract.ClusterServer{&fakeClusterServer{clusterID: u.cluster}}
 }
@@ -271,7 +268,7 @@ func TestCollectCandidates_NameDPKey(t *testing.T) {
 	dp := &namedDP{name: "my-light", devType: 0x0100, cluster: 0x0006}
 	ch.SetCustomDataPoint(dp)
 
-	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates("c", []*device.Device{d})
+	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates(t.Context(), "c", []*device.Device{d})
 	if len(got) != 1 {
 		t.Fatalf("expected 1 candidate, got %d", len(got))
 	}
@@ -291,7 +288,7 @@ func TestCollectCandidates_UnknownDPKey(t *testing.T) {
 	dp := &unknownDP{devType: 0x0100, cluster: 0x0006}
 	ch.SetCustomDataPoint(dp)
 
-	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates("c", []*device.Device{d})
+	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates(t.Context(), "c", []*device.Device{d})
 	if len(got) != 1 {
 		t.Fatalf("expected 1 candidate, got %d", len(got))
 	}
@@ -322,14 +319,14 @@ func TestCollectCandidates_GenericDP_Mappable(t *testing.T) {
 	}
 	ch.Put(dp) // adds to VALUES paramset → DataPoints()
 
-	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates("central", []*device.Device{d})
+	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates(t.Context(), "central", []*device.Device{d})
 	if len(got) != 1 {
 		t.Fatalf("expected 1 candidate for generic DP, got %d", len(got))
 	}
 	if got[0].Key.DPKey != "STATE" {
 		t.Errorf("DPKey = %q, want %q", got[0].Key.DPKey, "STATE")
 	}
-	if got[0].Verdict.State != eligibility.StateMappable {
+	if got[0].Verdict.State != contract.EligibilityMappable {
 		t.Errorf("state = %v, want Mappable", got[0].Verdict.State)
 	}
 }
@@ -340,7 +337,7 @@ func TestCollectCandidates_NilChannel(t *testing.T) {
 	// device.New doesn't expose a way to inject a nil channel directly;
 	// use a device with no channels (already covered) and verify no panic.
 	d := device.New(device.Config{Address: "I1:0"})
-	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates("c", []*device.Device{d})
+	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates(t.Context(), "c", []*device.Device{d})
 	if len(got) != 0 {
 		t.Errorf("expected 0 candidates, got %d", len(got))
 	}
@@ -362,7 +359,7 @@ func TestCollectCandidates_DisplayNameFallbackToAddress(t *testing.T) {
 	}
 	ch.SetCustomDataPoint(dp)
 
-	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates("c", []*device.Device{d})
+	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates(t.Context(), "c", []*device.Device{d})
 	if len(got) != 1 {
 		t.Fatalf("expected 1 candidate, got %d", len(got))
 	}

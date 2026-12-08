@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/schema"
 
 	"github.com/SukramJ/openccu-loom/internal/ccudata"
@@ -64,14 +65,14 @@ const matterDeviceTypeBridgedNode = 0x0013
 // of their own. Descriptor and BridgedDeviceBasicInformation are NOT listed —
 // BridgedNode requires both, so the union below already permits them, and
 // whitelisting a cluster the schema can vouch for only hides drift.
-var bridgeMountedClusters = map[uint32]string{
+var bridgeMountedClusters = map[datatype.ClusterID]string{
 	0x0003: "Identify — mandatory on every endpoint but Root/NetworkCommissioning (spec §1.4)",
 }
 
 // endpointAllowsServerCluster reports whether a bridged endpoint whose primary
 // device type is deviceType may serve clusterID, taking the BridgedNode
 // secondary type into account.
-func endpointAllowsServerCluster(deviceType schema.DeviceTypeID, clusterID uint32) bool {
+func endpointAllowsServerCluster(deviceType datatype.DeviceTypeID, clusterID datatype.ClusterID) bool {
 	if allowed, _ := schema.DeviceTypeAllowsServerCluster(deviceType, clusterID); allowed {
 		return true
 	}
@@ -101,8 +102,8 @@ func TestBridgedEndpointClustersConformToTheirDeviceType(t *testing.T) {
 	devices := hydrateFleetForMatterConformance(t)
 
 	type finding struct {
-		deviceType schema.DeviceTypeID
-		clusterID  uint32
+		deviceType datatype.DeviceTypeID
+		clusterID  datatype.ClusterID
 		witness    string // a concrete model/channel to look at
 	}
 
@@ -126,7 +127,7 @@ func TestBridgedEndpointClustersConformToTheirDeviceType(t *testing.T) {
 			}
 			sourcesSeen++
 
-			deviceType := schema.DeviceTypeID(advertised)
+			deviceType := advertised
 			if deviceType == 0 {
 				t.Errorf("%s channel %d (%T) is a MatterEndpointSource declaring device type 0: its "+
 					"endpoint would advertise DeviceTypeList=[BridgedNode] with no primary type",
@@ -144,7 +145,7 @@ func TestBridgedEndpointClustersConformToTheirDeviceType(t *testing.T) {
 				if server == nil {
 					continue
 				}
-				clusterID := server.MatterClusterID()
+				clusterID := server.MatterDescribe().ID
 				clustersSeen++
 
 				if _, isBridgeMounted := bridgeMountedClusters[clusterID]; isBridgeMounted {
@@ -254,18 +255,18 @@ func hydrateFleetForMatterConformance(t *testing.T) []*device.Device {
 
 // conformanceKey renders the (device type, cluster) pair used to key
 // nonConformantEndpointClusters.
-func conformanceKey(deviceType schema.DeviceTypeID, clusterID uint32) string {
+func conformanceKey(deviceType datatype.DeviceTypeID, clusterID datatype.ClusterID) string {
 	return fmt.Sprintf("0x%04X/0x%04X", deviceType, clusterID)
 }
 
-func clusterNameOrUnknown(id uint32) string {
+func clusterNameOrUnknown(id datatype.ClusterID) string {
 	if name, ok := schema.ClusterName(id); ok {
 		return name
 	}
 	return "unknown cluster"
 }
 
-func deviceTypeNameOrUnknown(id schema.DeviceTypeID) string {
+func deviceTypeNameOrUnknown(id datatype.DeviceTypeID) string {
 	if name, ok := schema.DeviceTypeName(id); ok {
 		return name
 	}
@@ -274,7 +275,7 @@ func deviceTypeNameOrUnknown(id schema.DeviceTypeID) string {
 
 // serverClustersOf renders a device type's permitted server clusters so a
 // failure names the alternative without the reader opening the generated table.
-func serverClustersOf(deviceType schema.DeviceTypeID) string {
+func serverClustersOf(deviceType datatype.DeviceTypeID) string {
 	ids, ok := schema.DeviceTypeServerClusters[deviceType]
 	if !ok || len(ids) == 0 {
 		return "(none)"

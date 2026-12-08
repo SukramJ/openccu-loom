@@ -9,6 +9,7 @@ import (
 
 	bdbidef "thingfabric.dev/go-fabric/cluster/spec/bridgeddevicebasicinformation"
 	contract "thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/schema"
 	"thingfabric.dev/go-fabric/surface"
@@ -43,9 +44,11 @@ type (
 	// source that projects nothing returns a nil device and a nil error.
 	MatterDeviceSource interface {
 		// MatterDeviceType is the advertised Device Library type.
-		MatterDeviceType() uint16
-		// MatterDevice is the source's device for req.
-		MatterDevice(req MatterDeviceRequest) (*fabricdevice.Device, error)
+		MatterDeviceType() datatype.DeviceTypeID
+		// MatterDevice is the source's device for req; ctx bounds a build
+		// (go-fabric reads the built servers and the declared host ports
+		// under it).
+		MatterDevice(ctx context.Context, req MatterDeviceRequest) (*fabricdevice.Device, error)
 	}
 )
 
@@ -147,29 +150,8 @@ type ClimateScheduleWriter interface {
 // MatterClusterServer is a compatibility alias for [contract.ClusterServer].
 type MatterClusterServer = contract.ClusterServer
 
-// FabricScopedReader is a compatibility alias for [contract.FabricScopedReader].
-type FabricScopedReader = contract.FabricScopedReader
-
-// MatterClusterAttributeLister is a compatibility alias for [contract.ClusterAttributeLister].
-type MatterClusterAttributeLister = contract.ClusterAttributeLister
-
-// MatterClusterCommandLister is a compatibility alias for [contract.ClusterCommandLister].
-type MatterClusterCommandLister = contract.ClusterCommandLister
-
 // MatterClusterDataVersion is a compatibility alias for [contract.ClusterDataVersion].
 type MatterClusterDataVersion = contract.ClusterDataVersion
-
-// MatterClusterEventLister is a compatibility alias for [contract.ClusterEventLister].
-type MatterClusterEventLister = contract.ClusterEventLister
-
-// MatterClusterAttributeReadPrivilege is a compatibility alias for [contract.ClusterAttributeReadPrivilege].
-type MatterClusterAttributeReadPrivilege = contract.ClusterAttributeReadPrivilege
-
-// MatterClusterAttributeWritePrivilege is a compatibility alias for [contract.ClusterAttributeWritePrivilege].
-type MatterClusterAttributeWritePrivilege = contract.ClusterAttributeWritePrivilege
-
-// MatterClusterCommandInvokePrivilege is a compatibility alias for [contract.ClusterCommandInvokePrivilege].
-type MatterClusterCommandInvokePrivilege = contract.ClusterCommandInvokePrivilege
 
 // MatterMeasurementClass is a compatibility alias for [contract.MeasurementClass].
 type MatterMeasurementClass = contract.MeasurementClass
@@ -310,14 +292,14 @@ type MatterEligibilitySource = contract.EligibilitySource
 // [matterDeviceTypeLabels] answers first, then the generated schema
 // ([schema.DeviceTypeName]), so every type a measurement class advertises
 // has a name here (TestW2PkgMatterDeviceTypeNameCoversEveryAdvertisedType).
-func MatterDeviceTypeName(id uint16) string {
+func MatterDeviceTypeName(id datatype.DeviceTypeID) string {
 	if id == 0 {
 		return ""
 	}
 	if label, ok := matterDeviceTypeLabels[id]; ok {
 		return label
 	}
-	if name, ok := schema.DeviceTypeName(schema.DeviceTypeID(id)); ok {
+	if name, ok := schema.DeviceTypeName(id); ok {
 		return name
 	}
 	return fmt.Sprintf("0x%04X", id)
@@ -326,7 +308,7 @@ func MatterDeviceTypeName(id uint16) string {
 // matterDeviceTypeLabels are the operator-facing names that differ from the
 // Matter device type's own name (in the comment). go-fabric keeps one name,
 // schema.DeviceTypeName, and leaves a host's labels to the host.
-var matterDeviceTypeLabels = map[uint16]string{
+var matterDeviceTypeLabels = map[datatype.DeviceTypeID]string{
 	0x000A: "Door Lock",               // DoorLock
 	0x000F: "Generic Switch",          // GenericSwitch
 	0x0015: "Contact Sensor",          // ContactSensor

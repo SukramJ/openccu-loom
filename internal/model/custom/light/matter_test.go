@@ -11,10 +11,14 @@ import (
 	"sync"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
+
+	"thingfabric.dev/go-fabric/cluster/spec"
+	levelcontroldef "thingfabric.dev/go-fabric/cluster/spec/levelcontrol"
+
 	"thingfabric.dev/go-fabric/cluster/levelcontrol"
 	"thingfabric.dev/go-fabric/cluster/onoff"
 	onoffspec "thingfabric.dev/go-fabric/cluster/spec/onoff"
-	"thingfabric.dev/go-fabric/cluster/wire"
 	"thingfabric.dev/go-fabric/contract"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/im"
@@ -50,9 +54,9 @@ func TestMatterDeviceTypeNonDimmable(t *testing.T) {
 func TestMatterClusterServersDimmable(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	servers := matterServers(t, l)
-	got := map[uint32]bool{}
+	got := map[datatype.ClusterID]bool{}
 	for _, s := range servers {
-		got[s.MatterClusterID()] = true
+		got[s.MatterDescribe().ID] = true
 	}
 	if len(servers) != 2 || !got[0x0006] || !got[0x0008] {
 		t.Fatalf("dimmable cluster set = %v (%d servers), want exactly {0x0006, 0x0008}", got, len(servers))
@@ -65,7 +69,7 @@ func TestMatterClusterServersDimmable(t *testing.T) {
 func TestMatterClusterServersNonDimmable(t *testing.T) {
 	l, _ := newLightRig(t, "HM-LC-Sw:1", &stubWriter{}, custom.LightCapabilities{})
 	servers := matterServers(t, l)
-	if len(servers) != 1 || servers[0].MatterClusterID() != 0x0006 {
+	if len(servers) != 1 || servers[0].MatterDescribe().ID != 0x0006 {
 		t.Fatalf("non-dimmable: %d cluster servers, want exactly [0x0006]", len(servers))
 	}
 }
@@ -73,7 +77,7 @@ func TestMatterClusterServersNonDimmable(t *testing.T) {
 // matterDeviceOf returns the device src projects, built once per source.
 func matterDeviceOf(t *testing.T, src interfaces.MatterDeviceSource) *fabricdevice.Device {
 	t.Helper()
-	d, err := src.MatterDevice(interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("light-test"), Name: "light"}})
+	d, err := src.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("light-test"), Name: "light"}})
 	if err != nil || d == nil {
 		t.Fatalf("MatterDevice = (%v, %v), want a device", d, err)
 	}
@@ -171,7 +175,7 @@ func levelServer(t *testing.T, l *Light) *levelcontrol.Server {
 func TestOnOffReadUnobserved(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	srv := onOffServer(t, l)
-	v, ok := srv.MatterRead(0x0000)
+	v, ok := srv.MatterRead(context.Background(), 0x0000)
 	if !ok || v != false {
 		t.Fatalf("MatterRead(OnOff) on unobserved = (%v, %v), want (false, true)", v, ok)
 	}
@@ -183,12 +187,12 @@ func TestOnOffReadUnobserved(t *testing.T) {
 func TestOnOffFeatureMapAdvertisesLighting(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	srv := onOffServer(t, l)
-	v, ok := srv.MatterRead(0xFFFC)
+	v, ok := srv.MatterRead(context.Background(), 0xFFFC)
 	if !ok {
 		t.Fatal("MatterRead(FeatureMap) ok=false")
 	}
-	if v.(uint32) != onoff.FeatureLighting {
-		t.Fatalf("OnOff FeatureMap = 0x%08X, want 0x%08X (LT only)", v.(uint32), onoff.FeatureLighting)
+	if v.(uint32) != uint32(onoffspec.FeatureLighting) {
+		t.Fatalf("OnOff FeatureMap = 0x%08X, want 0x%08X (LT only)", v.(uint32), uint32(onoffspec.FeatureLighting))
 	}
 }
 
@@ -197,8 +201,8 @@ func TestOnOffFeatureMapAdvertisesLighting(t *testing.T) {
 func TestOnOffLightingGatedAttributes(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	srv := onOffServer(t, l)
-	for _, id := range []uint32{onoff.AttrGlobalSceneControl, onoff.AttrOnTime, onoff.AttrOffWaitTime, onoff.AttrStartUpOnOff} {
-		if _, ok := srv.MatterRead(id); !ok {
+	for _, id := range []datatype.AttributeID{onoffspec.AttrGlobalSceneControl, onoffspec.AttrOnTime, onoffspec.AttrOffWaitTime, onoffspec.AttrStartUpOnOff} {
+		if _, ok := srv.MatterRead(context.Background(), id); !ok {
 			t.Errorf("MatterRead(0x%04X) ok=false, want the LT attribute served", id)
 		}
 	}
@@ -210,10 +214,10 @@ func TestOnOffLightingGatedAttributes(t *testing.T) {
 func TestOnOffAttributesAndCommandsEnumerateLightingGated(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	srv := onOffServer(t, l)
-	if got, want := srv.MatterAttributes(), []uint32{0x0000, 0x4000, 0x4001, 0x4002, 0x4003}; !slices.Equal(got, want) {
+	if got, want := srv.MatterDescribe().Attributes, []datatype.AttributeID{0x0000, 0x4000, 0x4001, 0x4002, 0x4003}; !slices.Equal(got, want) {
 		t.Errorf("MatterAttributes = %#x, want %#x", got, want)
 	}
-	if got, want := srv.MatterAcceptedCommands(), []uint32{0x00, 0x01, 0x02, 0x40, 0x41, 0x42}; !slices.Equal(got, want) {
+	if got, want := srv.MatterDescribe().AcceptedCommands, []datatype.CommandID{0x00, 0x01, 0x02, 0x40, 0x41, 0x42}; !slices.Equal(got, want) {
 		t.Errorf("MatterAcceptedCommands = %#x, want %#x", got, want)
 	}
 }
@@ -222,19 +226,19 @@ func TestOnOffAttributesAndCommandsEnumerateLightingGated(t *testing.T) {
 // commands reach the CCU as a plain turn-off / turn-on.
 func TestOnOffLightingGatedCommandsAccepted(t *testing.T) {
 	cases := []struct {
-		cmd     uint32
+		cmd     datatype.CommandID
 		fields  any
 		wantVal float64
 	}{
-		{onoff.CmdOffWithEffect, nil, 0.0},                                // → Off
-		{onoff.CmdOnWithRecallGlobalScene, nil, 0.5},                      // → On (restores last level)
-		{onoff.CmdOnWithTimedOff, onoffspec.OnWithTimedOffRequest{}, 0.5}, // → On
+		{onoffspec.CmdOffWithEffect, nil, 0.0},                                // → Off
+		{onoffspec.CmdOnWithRecallGlobalScene, nil, 0.5},                      // → On (restores last level)
+		{onoffspec.CmdOnWithTimedOff, onoffspec.OnWithTimedOffRequest{}, 0.5}, // → On
 	}
 	for _, tc := range cases {
 		w := &stubWriter{last: -1}
 		l, _ := newLightRig(t, "HmIP-BDT:4", w, custom.LightCapabilities{Dimmable: true})
 		l.OnLevel(0.5)
-		if tc.cmd != onoff.CmdOffWithEffect {
+		if tc.cmd != onoffspec.CmdOffWithEffect {
 			l.OnLevel(0.0) // current goes to 0; LastLevel retains 0.5
 		}
 		srv := onOffServer(t, l)
@@ -267,16 +271,16 @@ func TestOnOffCommandReachesTheCCUAtHighPriority(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", w, custom.LightCapabilities{Dimmable: true})
 	srv := onOffServer(t, l)
 
-	if _, err := srv.MatterInvoke(context.Background(), onoff.CmdOn, nil); err != nil {
+	if _, err := srv.MatterInvoke(context.Background(), onoffspec.CmdOn, nil); err != nil {
 		t.Fatalf("On: %v", err)
 	}
-	if v, _ := srv.MatterRead(onoff.AttrOnOff); v != true {
+	if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != true {
 		t.Fatalf("OnOff after On = %v, want true", v)
 	}
-	if _, err := srv.MatterInvoke(context.Background(), onoff.CmdOff, nil); err != nil {
+	if _, err := srv.MatterInvoke(context.Background(), onoffspec.CmdOff, nil); err != nil {
 		t.Fatalf("Off: %v", err)
 	}
-	if v, _ := srv.MatterRead(onoff.AttrOnOff); v != false {
+	if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != false {
 		t.Fatalf("OnOff after Off = %v, want false", v)
 	}
 
@@ -301,21 +305,21 @@ func TestOnOffSinkErrorFailsTheCommandAndKeepsTheAttribute(t *testing.T) {
 	before := srv.MatterDataVersion()
 
 	for _, cmd := range []struct {
-		id     uint32
+		id     datatype.CommandID
 		fields any
 	}{
-		{onoff.CmdOn, nil},
-		{onoff.CmdToggle, nil},
-		{onoff.CmdOnWithTimedOff, onoffspec.OnWithTimedOffRequest{OnTime: 5}},
+		{onoffspec.CmdOn, nil},
+		{onoffspec.CmdToggle, nil},
+		{onoffspec.CmdOnWithTimedOff, onoffspec.OnWithTimedOffRequest{OnTime: 5}},
 	} {
 		if _, err := srv.MatterInvoke(context.Background(), cmd.id, cmd.fields); err == nil {
 			t.Fatalf("command 0x%02X: want the CCU refusal answered as an error", cmd.id)
 		}
-		if v, _ := srv.MatterRead(onoff.AttrOnOff); v != false {
+		if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != false {
 			t.Fatalf("command 0x%02X: OnOff after a refused write = %v, want false", cmd.id, v)
 		}
 	}
-	if v, _ := srv.MatterRead(onoff.AttrOnTime); v != uint16(0) {
+	if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnTime); v != uint16(0) {
 		t.Fatalf("OnTime after a refused OnWithTimedOff = %v, want 0", v)
 	}
 	if after := srv.MatterDataVersion(); after != before {
@@ -334,14 +338,14 @@ func TestOnOffConfirmedLevelUpdateIsStoredWithoutACCUWrite(t *testing.T) {
 	before := srv.MatterDataVersion()
 
 	l.OnLevel(0.6)
-	if v, _ := srv.MatterRead(onoff.AttrOnOff); v != true {
+	if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != true {
 		t.Fatalf("OnOff after confirmed LEVEL 0.6 = %v, want true", v)
 	}
 	if srv.MatterDataVersion() == before {
 		t.Fatal("a confirmed change must bump the data version a subscription reports with")
 	}
 	l.OnLevel(0)
-	if v, _ := srv.MatterRead(onoff.AttrOnOff); v != false {
+	if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != false {
 		t.Fatalf("OnOff after confirmed LEVEL 0 = %v, want false", v)
 	}
 	if values, _ := w.writes(); len(values) != 0 {
@@ -356,10 +360,10 @@ func TestOnOffAttributeIsNotWritable(t *testing.T) {
 	w := &recWriter{}
 	l, _ := newLightRig(t, "HmIP-BDT:4", w, custom.LightCapabilities{Dimmable: true})
 	srv := onOffServer(t, l)
-	if err := srv.MatterWrite(context.Background(), onoff.AttrOnOff, true); err == nil {
+	if _, err := srv.MatterWrite(context.Background(), onoffspec.AttrOnOff, true); err == nil {
 		t.Fatal("MatterWrite(OnOff) succeeded, want a refusal")
 	}
-	if v, _ := srv.MatterRead(onoff.AttrOnOff); v != false {
+	if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != false {
 		t.Fatalf("OnOff after a refused write = %v, want false", v)
 	}
 	if values, _ := w.writes(); len(values) != 0 {
@@ -379,20 +383,20 @@ func TestLevelWithOnOffCommandsDriveTheOnOffAttribute(t *testing.T) {
 	oo := onOffServer(t, l)
 	lv := levelServer(t, l)
 
-	if _, err := lv.MatterInvoke(context.Background(), levelcontrol.CmdMoveToLevelWithOnOff, wire.MoveToLevelRequest{Level: matterLevelMinDefault}); err != nil {
+	if _, err := lv.MatterInvoke(context.Background(), levelcontroldef.CmdMoveToLevelWithOnOff, levelcontroldef.MoveToLevelWithOnOffRequest{Level: matterLevelMinDefault}); err != nil {
 		t.Fatalf("MoveToLevelWithOnOff(MinLevel): %v", err)
 	}
-	if v, _ := oo.MatterRead(onoff.AttrOnOff); v != false {
+	if v, _ := oo.MatterRead(context.Background(), onoffspec.AttrOnOff); v != false {
 		t.Fatalf("OnOff after MoveToLevelWithOnOff(MinLevel) = %v, want false", v)
 	}
 	if values, _ := w.writes(); len(values) != 1 || values[0] != 0 {
 		t.Fatalf("CCU writes after MoveToLevelWithOnOff(MinLevel) = %v, want exactly [0]", values)
 	}
 
-	if _, err := lv.MatterInvoke(context.Background(), levelcontrol.CmdMoveToLevelWithOnOff, wire.MoveToLevelRequest{Level: 190}); err != nil {
+	if _, err := lv.MatterInvoke(context.Background(), levelcontroldef.CmdMoveToLevelWithOnOff, levelcontroldef.MoveToLevelWithOnOffRequest{Level: 190}); err != nil {
 		t.Fatalf("MoveToLevelWithOnOff(190): %v", err)
 	}
-	if v, _ := oo.MatterRead(onoff.AttrOnOff); v != true {
+	if v, _ := oo.MatterRead(context.Background(), onoffspec.AttrOnOff); v != true {
 		t.Fatalf("OnOff after MoveToLevelWithOnOff(190) = %v, want true", v)
 	}
 	if values, _ := w.writes(); len(values) != 2 || values[1] <= 0 {
@@ -406,7 +410,7 @@ func TestLevelWithOnOffCommandsDriveTheOnOffAttribute(t *testing.T) {
 func TestLevelFeatureMapAdvertisesOnOffAndLighting(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	srv := levelServer(t, l)
-	v, ok := srv.MatterRead(0xFFFC)
+	v, ok := srv.MatterRead(context.Background(), 0xFFFC)
 	if !ok {
 		t.Fatal("MatterRead(FeatureMap) ok=false")
 	}
@@ -421,14 +425,14 @@ func TestLevelFeatureMapAdvertisesOnOffAndLighting(t *testing.T) {
 func TestLevelLightingGatedAttributes(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	srv := levelServer(t, l)
-	if v, ok := srv.MatterRead(0x0001); !ok || v.(uint16) != 0 {
+	if v, ok := srv.MatterRead(context.Background(), 0x0001); !ok || v.(uint16) != 0 {
 		t.Fatalf("RemainingTime = (%v, %v), want (0, true)", v, ok)
 	}
-	if v, ok := srv.MatterRead(0x4000); !ok || v != nil {
+	if v, ok := srv.MatterRead(context.Background(), 0x4000); !ok || v != nil {
 		t.Fatalf("StartUpCurrentLevel = (%v, %v), want (nil/null, true)", v, ok)
 	}
-	attrs := map[uint32]bool{}
-	for _, a := range srv.MatterAttributes() {
+	attrs := map[datatype.AttributeID]bool{}
+	for _, a := range srv.MatterDescribe().Attributes {
 		attrs[a] = true
 	}
 	if !attrs[0x0001] {
@@ -444,7 +448,7 @@ func TestOnOffReadObservedOn(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	l.OnLevel(0.4)
 	srv := onOffServer(t, l)
-	v, ok := srv.MatterRead(0x0000)
+	v, ok := srv.MatterRead(context.Background(), 0x0000)
 	if !ok || v != true {
 		t.Fatalf("MatterRead(OnOff) = (%v, %v), want (true, true)", v, ok)
 	}
@@ -486,7 +490,7 @@ func TestLevelReadCurrentLevelEncoding(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	l.OnLevel(1.0)
 	srv := levelServer(t, l)
-	v, ok := srv.MatterRead(0x0000)
+	v, ok := srv.MatterRead(context.Background(), 0x0000)
 	if !ok {
 		t.Fatalf("MatterRead(CurrentLevel) ok=false, want true")
 	}
@@ -500,7 +504,7 @@ func TestLevelReadCurrentLevelHalf(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	l.OnLevel(0.5)
 	srv := levelServer(t, l)
-	v, ok := srv.MatterRead(0x0000)
+	v, ok := srv.MatterRead(context.Background(), 0x0000)
 	if !ok {
 		t.Fatalf("MatterRead(CurrentLevel) ok=false")
 	}
@@ -525,7 +529,7 @@ func TestLevelInvokeMoveToLevel(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", w, custom.LightCapabilities{Dimmable: true})
 	l.OnLevel(0.5) // light is on
 	srv := levelServer(t, l)
-	if _, err := srv.MatterInvoke(context.Background(), 0x00, wire.MoveToLevelRequest{Level: 190}); err != nil {
+	if _, err := srv.MatterInvoke(context.Background(), 0x00, levelcontroldef.MoveToLevelRequest{Level: 190}); err != nil {
 		t.Fatalf("MoveToLevel error: %v", err)
 	}
 	// 190/254 ≈ 0.748
@@ -542,16 +546,22 @@ func TestLevelInvokeMoveToLevel(t *testing.T) {
 // matter.js LevelControlServer.ts:297-303 (moveToLevelLogic) derives a
 // transition rate from a truthy transition time.
 func TestLevelInvokeMoveToLevelTransitionMapsToRampTime(t *testing.T) {
-	for _, cmdID := range []uint32{0x00, 0x04} {
+	tt := spec.ValueOf(uint16(30))
+	for _, c := range []struct {
+		cmd    datatype.CommandID
+		fields any
+	}{
+		{levelcontroldef.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 190, TransitionTime: tt}},
+		{levelcontroldef.CmdMoveToLevelWithOnOff, levelcontroldef.MoveToLevelWithOnOffRequest{Level: 190, TransitionTime: tt}},
+	} {
+		cmdID := c.cmd
 		t.Run(fmt.Sprintf("cmd=0x%02X", cmdID), func(t *testing.T) {
 			w := &putWriter{}
 			l, _ := newLightRigPut(t, "HmIP-BDT:4", w, custom.LightCapabilities{Dimmable: true, Transition: true})
 			l.OnLevel(0.5) // the plain variant (0x00) is gated on the light being on
 			srv := levelServer(t, l)
 			changes := levelChanges(t, srv)
-			tt := uint16(30)
-			fields := wire.MoveToLevelRequest{Level: 190, TransitionTime: &tt}
-			if _, err := srv.MatterInvoke(context.Background(), cmdID, fields); err != nil {
+			if _, err := srv.MatterInvoke(context.Background(), cmdID, c.fields); err != nil {
 				t.Fatalf("cmd 0x%02X with TransitionTime=30 error: %v", cmdID, err)
 			}
 			if len(w.puts) != 1 {
@@ -595,9 +605,8 @@ func TestLevelInvokeMoveToLevelWithOnOffTransitionToMinRampsOff(t *testing.T) {
 	l, _ := newLightRigPut(t, "HmIP-BDT:4", w, custom.LightCapabilities{Dimmable: true, Transition: true})
 	l.OnLevel(0.5)
 	srv := levelServer(t, l)
-	tt := uint16(30)
-	fields := wire.MoveToLevelRequest{Level: 1, TransitionTime: &tt}
-	if _, err := srv.MatterInvoke(context.Background(), 0x04, fields); err != nil {
+	fields := levelcontroldef.MoveToLevelWithOnOffRequest{Level: 1, TransitionTime: spec.ValueOf(uint16(30))}
+	if _, err := srv.MatterInvoke(context.Background(), levelcontroldef.CmdMoveToLevelWithOnOff, fields); err != nil {
 		t.Fatalf("MoveToLevelWithOnOff(min, TransitionTime=30) error: %v", err)
 	}
 	if len(w.puts) != 1 {
@@ -625,7 +634,7 @@ func TestLevelInvokeMoveToLevelNilTransitionIsInstant(t *testing.T) {
 	l, _ := newLightRigPut(t, "HmIP-BDT:4", w, custom.LightCapabilities{Dimmable: true, Transition: true})
 	l.OnLevel(0.5)
 	srv := levelServer(t, l)
-	fields := wire.MoveToLevelRequest{Level: 190}
+	fields := levelcontroldef.MoveToLevelRequest{Level: 190}
 	if _, err := srv.MatterInvoke(context.Background(), 0x00, fields); err != nil {
 		t.Fatalf("MoveToLevel(nil TransitionTime) error: %v", err)
 	}
@@ -649,7 +658,7 @@ func TestLevelInvokeMoveToLevelZeroTransitionIsInstant(t *testing.T) {
 	l.OnLevel(0.5)
 	srv := levelServer(t, l)
 	tt := uint16(0)
-	fields := wire.MoveToLevelRequest{Level: 190, TransitionTime: &tt}
+	fields := levelcontroldef.MoveToLevelRequest{Level: 190, TransitionTime: spec.ValueOf(tt)}
 	if _, err := srv.MatterInvoke(context.Background(), 0x00, fields); err != nil {
 		t.Fatalf("MoveToLevel(TransitionTime=0) error: %v", err)
 	}
@@ -673,7 +682,7 @@ func TestLevelInvokeMoveToLevelTransitionWithoutRampSupportIsInstant(t *testing.
 	l.OnLevel(0.5)
 	srv := levelServer(t, l)
 	tt := uint16(30)
-	fields := wire.MoveToLevelRequest{Level: 190, TransitionTime: &tt}
+	fields := levelcontroldef.MoveToLevelRequest{Level: 190, TransitionTime: spec.ValueOf(tt)}
 	if _, err := srv.MatterInvoke(context.Background(), 0x00, fields); err != nil {
 		t.Fatalf("MoveToLevel(TransitionTime=30, no ramp support) error: %v", err)
 	}
@@ -694,7 +703,7 @@ func TestLevelInvokeStepUpAndDown(t *testing.T) {
 
 	srv := levelServer(t, l)
 	// Step up by 10 — expect ~137/254 ≈ 0.539.
-	fields := wire.StepRequest{StepMode: wire.LevelStepModeUp, StepSize: 10}
+	fields := levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeUp, StepSize: 10}
 	if _, err := srv.MatterInvoke(context.Background(), 0x02, fields); err != nil {
 		t.Fatalf("Step up error: %v", err)
 	}
@@ -713,7 +722,7 @@ func TestLevelInvokeStepDownFloor(t *testing.T) {
 	l.OnLevel(0.1)
 	srv := levelServer(t, l)
 	// Step down by 200 from a low baseline — must clamp to MinLevel (1).
-	fields := wire.StepRequest{StepMode: wire.LevelStepModeDown, StepSize: 200}
+	fields := levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeDown, StepSize: 200}
 	if _, err := srv.MatterInvoke(context.Background(), 0x02, fields); err != nil {
 		t.Fatalf("Step down error: %v", err)
 	}
@@ -773,7 +782,7 @@ func TestBrightnessByteEncodingDoesNotCollideWithMatterNull(t *testing.T) {
 func TestLevelControlMinLevelDefault(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	srv := levelServer(t, l)
-	v, ok := srv.MatterRead(levelcontrol.AttrMinLevel)
+	v, ok := srv.MatterRead(context.Background(), levelcontroldef.AttrMinLevel)
 	if !ok {
 		t.Fatal("MatterRead(MinLevel=0x0002) ok=false, want true")
 	}
@@ -791,7 +800,7 @@ func TestLevelControlMinLevelDefault(t *testing.T) {
 func TestLevelControlMaxLevelDefault(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	srv := levelServer(t, l)
-	v, ok := srv.MatterRead(levelcontrol.AttrMaxLevel)
+	v, ok := srv.MatterRead(context.Background(), levelcontroldef.AttrMaxLevel)
 	if !ok {
 		t.Fatal("MatterRead(MaxLevel=0x0003) ok=false, want true")
 	}
@@ -809,16 +818,16 @@ func TestLevelControlMaxLevelDefault(t *testing.T) {
 func TestLevelControlMatterAttributesIncludesMinMax(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	srv := levelServer(t, l)
-	attrs := srv.MatterAttributes()
-	got := make(map[uint32]bool, len(attrs))
+	attrs := srv.MatterDescribe().Attributes
+	got := make(map[datatype.AttributeID]bool, len(attrs))
 	for _, a := range attrs {
 		got[a] = true
 	}
-	if !got[levelcontrol.AttrMinLevel] {
-		t.Errorf("MatterAttributes does not contain MinLevel (0x%04X)", levelcontrol.AttrMinLevel)
+	if !got[levelcontroldef.AttrMinLevel] {
+		t.Errorf("MatterAttributes does not contain MinLevel (0x%04X)", levelcontroldef.AttrMinLevel)
 	}
-	if !got[levelcontrol.AttrMaxLevel] {
-		t.Errorf("MatterAttributes does not contain MaxLevel (0x%04X)", levelcontrol.AttrMaxLevel)
+	if !got[levelcontroldef.AttrMaxLevel] {
+		t.Errorf("MatterAttributes does not contain MaxLevel (0x%04X)", levelcontroldef.AttrMaxLevel)
 	}
 }
 
@@ -827,7 +836,7 @@ func TestLevelControlMatterAttributesIncludesMinMax(t *testing.T) {
 func TestLevelControlMaxLevelDoesNotEqualNullSentinel(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	srv := levelServer(t, l)
-	v, ok := srv.MatterRead(levelcontrol.AttrMaxLevel)
+	v, ok := srv.MatterRead(context.Background(), levelcontroldef.AttrMaxLevel)
 	if !ok {
 		t.Fatal("MatterRead(MaxLevel) ok=false")
 	}

@@ -15,6 +15,7 @@ import (
 	"thingfabric.dev/go-fabric/cluster/spec"
 	thermostatspec "thingfabric.dev/go-fabric/cluster/spec/thermostat"
 	"thingfabric.dev/go-fabric/cluster/thermo"
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/surface"
@@ -108,7 +109,7 @@ func scheduleRig(t *testing.T, loader *climateLoader, loaded bool) (*rig, *putWr
 // extension (cmd/openccu-loom matterSurfacePolicies).
 func buildWith(t *testing.T, c *Climate, build interfaces.MatterBuildOptions) *thermo.ThermostatServer {
 	t.Helper()
-	d, err := c.MatterDevice(interfaces.MatterDeviceRequest{
+	d, err := c.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{
 		Options: fabricdevice.Options{
 			StableKey: fabricdevice.StringKey("climate-test"),
 			Name:      "climate",
@@ -133,12 +134,12 @@ var schedulesOn = interfaces.MatterBuildOptions{ThermostatHoldAndRunningState: t
 func TestMatterHoldAndRunningStateAloneServeNoSchedules(t *testing.T) {
 	r, _, _ := scheduleRig(t, &climateLoader{sched: twoProgramSchedule()}, true)
 	srv := buildWith(t, r.climate, interfaces.MatterBuildOptions{ThermostatHoldAndRunningState: true})
-	for _, attr := range []uint32{thermostatspec.AttrTemperatureSetpointHold, thermostatspec.AttrThermostatRunningState} {
-		if !slices.Contains(srv.MatterAttributes(), attr) {
+	for _, attr := range []datatype.AttributeID{thermostatspec.AttrTemperatureSetpointHold, thermostatspec.AttrThermostatRunningState} {
+		if !slices.Contains(srv.MatterDescribe().Attributes, attr) {
 			t.Errorf("attribute 0x%04X not served with the hold flag", attr)
 		}
 	}
-	if slices.Contains(srv.MatterAttributes(), thermostatspec.AttrSchedules) {
+	if slices.Contains(srv.MatterDescribe().Attributes, thermostatspec.AttrSchedules) {
 		t.Error("Schedules served with the hold flag alone")
 	}
 	if fm := readFeatureMap(t, srv); fm&uint32(thermostatspec.FeatureMatterScheduleConfiguration) != 0 {
@@ -154,8 +155,8 @@ func TestMatterSchedulesAloneServeNoHold(t *testing.T) {
 	if fm := readFeatureMap(t, srv); fm&uint32(thermostatspec.FeatureMatterScheduleConfiguration) == 0 {
 		t.Errorf("FeatureMap 0x%X lacks MSCH with the schedules flag", fm)
 	}
-	for _, attr := range []uint32{thermostatspec.AttrTemperatureSetpointHold, thermostatspec.AttrThermostatRunningState} {
-		if slices.Contains(srv.MatterAttributes(), attr) {
+	for _, attr := range []datatype.AttributeID{thermostatspec.AttrTemperatureSetpointHold, thermostatspec.AttrThermostatRunningState} {
+		if slices.Contains(srv.MatterDescribe().Attributes, attr) {
 			t.Errorf("attribute 0x%04X served with the schedules flag alone", attr)
 		}
 	}
@@ -179,8 +180,8 @@ func TestMatterSchedulesComposeWithoutAnExtension(t *testing.T) {
 func TestMatterThermostatSchedulesOffServesNoneOfIt(t *testing.T) {
 	r, _, _ := scheduleRig(t, &climateLoader{sched: twoProgramSchedule()}, true)
 	srv := buildWith(t, r.climate, interfaces.MatterBuildOptions{})
-	for _, attr := range []uint32{thermostatspec.AttrTemperatureSetpointHold, thermostatspec.AttrThermostatRunningState, thermostatspec.AttrSchedules, thermostatspec.AttrActiveScheduleHandle} {
-		if slices.Contains(srv.MatterAttributes(), attr) {
+	for _, attr := range []datatype.AttributeID{thermostatspec.AttrTemperatureSetpointHold, thermostatspec.AttrThermostatRunningState, thermostatspec.AttrSchedules, thermostatspec.AttrActiveScheduleHandle} {
+		if slices.Contains(srv.MatterDescribe().Attributes, attr) {
 			t.Errorf("attribute 0x%04X served without the opt-in", attr)
 		}
 	}
@@ -191,7 +192,7 @@ func TestMatterThermostatSchedulesOffServesNoneOfIt(t *testing.T) {
 
 func readFeatureMap(t *testing.T, srv *thermo.ThermostatServer) uint32 {
 	t.Helper()
-	v, ok := srv.MatterRead(0xFFFC)
+	v, ok := srv.MatterRead(context.Background(), 0xFFFC)
 	if !ok {
 		t.Fatal("FeatureMap not served")
 	}
@@ -325,7 +326,7 @@ func TestMatterHoldWriteSetsTheMode(t *testing.T) {
 	r, w, _ := scheduleRig(t, &climateLoader{sched: twoProgramSchedule()}, true)
 	srv := buildWith(t, r.climate, schedulesOn)
 	r.climate.OnMode(ModeHeat)
-	if err := srv.MatterWrite(context.Background(), thermostatspec.AttrTemperatureSetpointHold, uint8(thermostatspec.TemperatureSetpointHoldSetpointHoldOff)); err != nil {
+	if _, err := srv.MatterWrite(context.Background(), thermostatspec.AttrTemperatureSetpointHold, uint8(thermostatspec.TemperatureSetpointHoldSetpointHoldOff)); err != nil {
 		t.Fatalf("hold write: %v", err)
 	}
 	w.mu.Lock()
@@ -341,11 +342,11 @@ func TestMatterRunningStateFollowsTheActivity(t *testing.T) {
 	r, _, _ := scheduleRig(t, &climateLoader{sched: twoProgramSchedule()}, true)
 	srv := buildWith(t, r.climate, schedulesOn)
 	r.climate.OnActivity(ActivityHeating)
-	if v, _ := srv.MatterRead(thermostatspec.AttrThermostatRunningState); v != uint16(thermostatspec.RelayStateHeat) {
+	if v, _ := srv.MatterRead(context.Background(), thermostatspec.AttrThermostatRunningState); v != uint16(thermostatspec.RelayStateHeat) {
 		t.Fatalf("running state while heating = %v, want Heat", v)
 	}
 	r.climate.OnActivity(ActivityIdle)
-	if v, _ := srv.MatterRead(thermostatspec.AttrThermostatRunningState); v != uint16(0) {
+	if v, _ := srv.MatterRead(context.Background(), thermostatspec.AttrThermostatRunningState); v != uint16(0) {
 		t.Fatalf("running state while idle = %v, want 0", v)
 	}
 }

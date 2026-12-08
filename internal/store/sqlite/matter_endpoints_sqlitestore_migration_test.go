@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/pressly/goose/v3"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 	matterstore "thingfabric.dev/go-fabric/store"
 
@@ -19,8 +20,8 @@ import (
 // migrations 007 and 047 created.
 type legacyEndpointRow struct {
 	key        matterendpoint.SourceKey
-	endpointID uint16
-	deviceType uint16
+	endpointID datatype.EndpointNumber
+	deviceType datatype.DeviceTypeID
 	nodeLabel  string
 }
 

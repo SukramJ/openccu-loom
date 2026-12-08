@@ -4,11 +4,16 @@
 package light
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
-	"thingfabric.dev/go-fabric/cluster/levelcontrol"
-	"thingfabric.dev/go-fabric/cluster/onoff"
+	"thingfabric.dev/go-fabric/cluster/spec"
+	"thingfabric.dev/go-fabric/datatype"
+
+	levelcontroldef "thingfabric.dev/go-fabric/cluster/spec/levelcontrol"
+	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
+
 	colorcontrol "thingfabric.dev/go-fabric/cluster/spec/colorcontrol"
 
 	matterparity "thingfabric.dev/go-fabric/parity"
@@ -21,9 +26,9 @@ import (
 // revision does not pass review unnoticed.
 
 type matterClusterEntry struct {
-	ID       uint32 `json:"id"`
-	Name     string `json:"name"`
-	Revision uint16 `json:"revision"`
+	ID       datatype.ClusterID `json:"id"`
+	Name     string             `json:"name"`
+	Revision uint16             `json:"revision"`
 }
 
 type matterSchema struct {
@@ -41,7 +46,7 @@ func loadMatterSchemaT(t *testing.T) *matterSchema {
 	return &s
 }
 
-func clusterByID(s *matterSchema, id uint32) (matterClusterEntry, bool) {
+func clusterByID(s *matterSchema, id datatype.ClusterID) (matterClusterEntry, bool) {
 	for _, c := range s.Clusters {
 		if c.ID == id {
 			return c, true
@@ -60,15 +65,15 @@ func clusterByID(s *matterSchema, id uint32) (matterClusterEntry, bool) {
 // matter.js level-control.element.ts; that one stays.
 func TestParityMatterJS_LightOnOffNoSpuriousOptions(t *testing.T) {
 	t.Parallel()
-	const spuriousOptionsID uint32 = 0x000F
+	const spuriousOptionsID datatype.AttributeID = 0x000F
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	srv := onOffServer(t, l)
-	for _, id := range srv.MatterAttributes() {
+	for _, id := range srv.MatterDescribe().Attributes {
 		if id == spuriousOptionsID {
 			t.Errorf("light OnOff MatterAttributes() advertises spurious OnOff.Options (0x000F)")
 		}
 	}
-	if _, ok := srv.MatterRead(spuriousOptionsID); ok {
+	if _, ok := srv.MatterRead(context.Background(), spuriousOptionsID); ok {
 		t.Errorf("light OnOff MatterRead(0x000F) must return ok=false — OnOff has no Options attribute")
 	}
 }
@@ -91,7 +96,7 @@ func TestParityMatterJS_LevelControlMatchesMatterJS(t *testing.T) {
 	var el hmLgtOnOffCluster
 	found := false
 	for _, c := range schema.Clusters {
-		if c.ID == levelcontrol.ClusterID {
+		if c.ID == levelcontroldef.ClusterID {
 			el, found = c, true
 		}
 	}
@@ -111,17 +116,17 @@ func TestParityMatterJS_LevelControlMatchesMatterJS(t *testing.T) {
 	if !haveOO || !haveLT {
 		t.Fatalf("matter.js LevelControl element lacks OO or LT: %v", bits)
 	}
-	fm, ok := srv.MatterRead(matterAttrFeatureMap)
+	fm, ok := srv.MatterRead(context.Background(), spec.AttrFeatureMap)
 	if want := uint32(1)<<oo | uint32(1)<<lt; !ok || fm != want {
 		t.Fatalf("LevelControl FeatureMap = (%v, %v), want 0x%02X (matter.js OO bit %d | LT bit %d)", fm, ok, want, oo, lt)
 	}
 
-	rev, ok := srv.MatterRead(matterAttrClusterRevision)
+	rev, ok := srv.MatterRead(context.Background(), spec.AttrClusterRevision)
 	if !ok || rev != el.Revision {
 		t.Fatalf("LevelControl ClusterRevision = (%v, %v), matter.js says %d", rev, ok, el.Revision)
 	}
 
-	wantAttrs := map[uint32]string{}
+	wantAttrs := map[datatype.AttributeID]string{}
 	for _, a := range el.Attributes {
 		switch a.Conformance {
 		case "M", "LT":
@@ -132,17 +137,17 @@ func TestParityMatterJS_LevelControlMatchesMatterJS(t *testing.T) {
 			}
 		}
 	}
-	hmLgtAssertIDSet(t, "light LevelControl MatterAttributes", srv.MatterAttributes(), wantAttrs)
+	hmLgtAssertIDSet(t, "light LevelControl MatterAttributes", srv.MatterDescribe().Attributes, wantAttrs)
 
-	wantCmds := map[uint32]string{}
+	wantCmds := map[datatype.CommandID]string{}
 	for _, c := range el.Commands {
 		if c.Direction == "request" && c.Conformance == "M" {
 			wantCmds[c.ID] = c.Name
 		}
 	}
-	hmLgtAssertIDSet(t, "light LevelControl MatterAcceptedCommands", srv.MatterAcceptedCommands(), wantCmds)
+	hmLgtAssertIDSet(t, "light LevelControl MatterAcceptedCommands", srv.MatterDescribe().AcceptedCommands, wantCmds)
 
-	if got := srv.MatterReportable(); len(got) != 1 || got[0] != levelcontrol.AttrCurrentLevel {
+	if got := srv.MatterDescribe().Reportable; len(got) != 1 || got[0] != levelcontroldef.AttrCurrentLevel {
 		t.Errorf("light LevelControl MatterReportable = %#x, want [CurrentLevel]", got)
 	}
 }
@@ -160,7 +165,7 @@ func TestParityMatterJS_StackOwnedClustersNotSupplied(t *testing.T) {
 			t.Parallel()
 			l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: dimmable})
 			for _, s := range matterServers(t, l) {
-				if id := s.MatterClusterID(); id == 0x0004 || id == 0x0062 {
+				if id := s.MatterDescribe().ID; id == 0x0004 || id == 0x0062 {
 					t.Errorf("light (dimmable=%v) supplies stack-owned cluster 0x%04X", dimmable, id)
 				}
 			}
@@ -175,13 +180,13 @@ func TestParityMatterJS_OnOffAcceptedCommands(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	srv := onOffServer(t, l)
 	lister := srv
-	want := map[uint32]string{
+	want := map[datatype.CommandID]string{
 		0x00: "Off",
 		0x01: "On",
 		0x02: "Toggle",
 	}
-	got := make(map[uint32]bool)
-	for _, id := range lister.MatterAcceptedCommands() {
+	got := make(map[datatype.CommandID]bool)
+	for _, id := range lister.MatterDescribe().AcceptedCommands {
 		got[id] = true
 	}
 	for id, name := range want {
@@ -196,12 +201,12 @@ func TestParityMatterJS_LightClusterRevisions(t *testing.T) {
 
 	schema := loadMatterSchemaT(t)
 	cases := []struct {
-		id           uint32
+		id           datatype.ClusterID
 		name         string
 		codeRevision uint16
 	}{
-		{onoff.ClusterID, "OnOff", onOffClusterRevision(t)},
-		{levelcontrol.ClusterID, "LevelControl", levelClusterRevision(t)},
+		{onoffdef.ClusterID, "OnOff", onOffClusterRevision(t)},
+		{levelcontroldef.ClusterID, "LevelControl", levelClusterRevision(t)},
 		// D-50: ColorControl is mounted on dimmable+colored lights via
 		// `matter_color.go` (go-fabric's ColorControlServer per colour variant).
 		// matter.js HEAD `color-control.element.ts` carries revision 9.
@@ -232,7 +237,7 @@ func TestParityMatterJS_LightClusterRevisions(t *testing.T) {
 func colorClusterRevision(t *testing.T) uint16 {
 	t.Helper()
 	l := newHSLight(t, &stubWriter{})
-	v, ok := colorServer(t, l).MatterRead(matterAttrClusterRevision)
+	v, ok := colorServer(t, l).MatterRead(context.Background(), spec.AttrClusterRevision)
 	rev, isU16 := v.(uint16)
 	if !ok || !isU16 {
 		t.Fatalf("light ColorControl ClusterRevision = (%v, %v), want a uint16", v, ok)
@@ -245,7 +250,7 @@ func colorClusterRevision(t *testing.T) uint16 {
 func onOffClusterRevision(t *testing.T) uint16 {
 	t.Helper()
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
-	v, ok := onOffServer(t, l).MatterRead(matterAttrClusterRevision)
+	v, ok := onOffServer(t, l).MatterRead(context.Background(), spec.AttrClusterRevision)
 	rev, isU16 := v.(uint16)
 	if !ok || !isU16 {
 		t.Fatalf("light OnOff ClusterRevision = (%v, %v), want a uint16", v, ok)
@@ -258,7 +263,7 @@ func onOffClusterRevision(t *testing.T) uint16 {
 func levelClusterRevision(t *testing.T) uint16 {
 	t.Helper()
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
-	v, ok := levelServer(t, l).MatterRead(matterAttrClusterRevision)
+	v, ok := levelServer(t, l).MatterRead(context.Background(), spec.AttrClusterRevision)
 	rev, isU16 := v.(uint16)
 	if !ok || !isU16 {
 		t.Fatalf("light LevelControl ClusterRevision = (%v, %v), want a uint16", v, ok)

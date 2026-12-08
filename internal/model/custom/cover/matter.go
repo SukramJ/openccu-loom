@@ -9,6 +9,8 @@ import (
 
 	closuredef "thingfabric.dev/go-fabric/cluster/spec/closurecontrol"
 	windowcoveringspec "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
+	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
@@ -109,7 +111,7 @@ func (g *Garage) OnMatterValueChanged(cb func()) func() {
 // lists come from go-fabric's generated definition behind
 // [fabriccover.WindowCoveringServer].
 const (
-	matterDeviceTypeWindowCovering uint16 = 0x0202
+	matterDeviceTypeWindowCovering datatype.DeviceTypeID = 0x0202
 
 	// matterCoverPctMax is the Matter percent100ths saturation point —
 	// 100.00% in 0.01% units.
@@ -307,17 +309,17 @@ func (m wcMover) Stop(ctx context.Context) error {
 // requires ClosureControl and forbids WindowCovering outright (matter.js
 // closure-device.element.ts:20, conformance "X"), so the drive projects
 // one cluster, not two.
-func (g *Garage) MatterDeviceType() uint16 { return matterDeviceTypeClosure }
+func (g *Garage) MatterDeviceType() datatype.DeviceTypeID { return matterDeviceTypeClosure }
 
 // MatterDevice implements [interfaces.MatterDeviceSource]: a Closure
 // with ClosureControl declared on the drive as its Mover, held per drive
 // (rebuilt only when the host's facts change) and seeded from the
 // drive's state on every build; later DOOR_STATE and SECTION pushes
 // reach the server through [Garage.publishClosure].
-func (g *Garage) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return g.matterDevice.Device(req, generic.MatterDeviceBuild{
-		New: func(host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
-			return generic.NewMatterDevice(g, matterDeviceTypeClosure, req.Options, append(host, closuredef.Declare{
+func (g *Garage) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+	return g.matterDevice.Device(ctx, req, generic.MatterDeviceBuild{
+		New: func(ctx context.Context, host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
+			return generic.NewMatterDevice(ctx, g, matterDeviceTypeClosure, req.Options, append(host, closuredef.Declare{
 				// Positioning and Ventilation, as the server advertised them
 				// before (every garage drive, ventilation stop or not): the
 				// MoveTo targets a controller may name follow the selection.
@@ -333,7 +335,7 @@ func (g *Garage) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice
 // cover variants surface as Matter WindowCovering (0x0202); the Type
 // and EndProductType attributes inside the cluster carry the variant
 // distinction.
-func (c *Cover) MatterDeviceType() uint16 { return matterDeviceTypeWindowCovering }
+func (c *Cover) MatterDeviceType() datatype.DeviceTypeID { return matterDeviceTypeWindowCovering }
 
 // wcLiftFeatures is the lift-only selection a Cover serves: Lift and
 // PositionAwareLift. Lift without PositionAwareLift would disallow the
@@ -349,8 +351,8 @@ const wcLiftTiltFeatures = wcLiftFeatures | windowcoveringspec.FeatureTilt | win
 // MatterDevice implements [interfaces.MatterDeviceSource]: the
 // lift-only WindowCovering device with the Cover's own operations behind
 // the Mover.
-func (c *Cover) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return c.matterWindowCoveringDevice(c, req, wcPorts{
+func (c *Cover) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+	return c.matterWindowCoveringDevice(ctx, c, req, wcPorts{
 		features:    wcLiftFeatures,
 		open:        c.Open,
 		close:       c.Close,
@@ -362,14 +364,14 @@ func (c *Cover) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.
 // MatterDeviceType for Blind shadows the embedded Cover's method so
 // the Blind's own projection is reachable through the source-surface
 // interface.
-func (b *Blind) MatterDeviceType() uint16 { return matterDeviceTypeWindowCovering }
+func (b *Blind) MatterDeviceType() datatype.DeviceTypeID { return matterDeviceTypeWindowCovering }
 
 // MatterDevice for Blind is the lift+tilt projection, with the Blind's
 // combined-write operations behind the Mover. Shadows the embedded
 // Cover's method; the device is the one held on the embedded Cover, so
 // whichever method the assembler reaches first builds it.
-func (b *Blind) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return b.matterWindowCoveringDevice(b, req, wcPorts{
+func (b *Blind) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+	return b.matterWindowCoveringDevice(ctx, b, req, wcPorts{
 		features:     wcLiftTiltFeatures,
 		open:         b.Open,
 		close:        b.Close,
@@ -397,9 +399,9 @@ func (b *Blind) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.
 // wall or by a CCU program reaches a subscribed controller and a
 // confirmed command does not echo into a second write. Motion reaches
 // the server through [Cover.OnDirection] → [Cover.syncMatterMotion].
-func (c *Cover) matterWindowCoveringDevice(source any, req interfaces.MatterDeviceRequest, ports wcPorts) (*fabricdevice.Device, error) {
-	return c.matterDevice.Device(req, generic.MatterDeviceBuild{
-		New: func(host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
+func (c *Cover) matterWindowCoveringDevice(ctx context.Context, source any, req interfaces.MatterDeviceRequest, ports wcPorts) (*fabricdevice.Device, error) {
+	return c.matterDevice.Device(ctx, req, generic.MatterDeviceBuild{
+		New: func(ctx context.Context, host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
 			c.matterPorts = ports
 			wcType := coverTypeFor(c.Variant)
 			endProduct := coverEndProductTypeFor(c.Variant)
@@ -417,7 +419,7 @@ func (c *Cover) matterWindowCoveringDevice(source any, req interfaces.MatterDevi
 			if pct, ok := c.matterTiltPosition(); ok {
 				initial.CurrentPositionTiltPercent100ths = &pct
 			}
-			return generic.NewMatterDevice(source, matterDeviceTypeWindowCovering, req.Options, append(host, windowcoveringspec.Declare{
+			return generic.NewMatterDevice(ctx, source, matterDeviceTypeWindowCovering, req.Options, append(host, windowcoveringspec.Declare{
 				Initial:  initial,
 				Features: ports.features,
 				Mover:    wcMover{c: c, ports: ports},
@@ -436,7 +438,7 @@ func (c *Cover) matterWindowCoveringDevice(source any, req interfaces.MatterDevi
 		// A confirmation that landed between the initial read and the
 		// hook registration is not lost: the current values are stored
 		// again, which is a no-op when nothing changed.
-		Settle: func(d *fabricdevice.Device) {
+		Settle: func(d *fabricdevice.Device) { //nolint:contextcheck // Settle runs after the build, not under its ctx; the lift-target read is the node's own
 			srv := wcServerOf(d)
 			c.syncMatterLiftTo(srv)
 			c.syncMatterTiltTo(srv)
@@ -490,12 +492,12 @@ func (w wcServer) setOperationalStatus(status uint8) {
 	w.set(windowcoveringspec.Patch{OperationalStatus: &v})
 }
 
-// MatterRead reads one of the server's attributes.
-func (w wcServer) MatterRead(attrID uint32) (any, bool) {
+// MatterRead reads one of the server's attributes for the reader in ctx.
+func (w wcServer) MatterRead(ctx context.Context, attrID datatype.AttributeID) (any, bool) {
 	if w.srv == nil {
 		return nil, false
 	}
-	return w.srv.Underlying().MatterRead(attrID)
+	return w.srv.Underlying().MatterRead(ctx, attrID)
 }
 
 // matterLiftPosition is the CCU's last reported lift position in
@@ -622,9 +624,11 @@ func (c *Cover) syncMatterMotionTo(srv wcServer, wasMoving, nowMoving bool) {
 	}
 }
 
-// storedLiftTarget reads the server's TargetPositionLiftPercent100ths.
+// storedLiftTarget reads the server's TargetPositionLiftPercent100ths, as
+// the node itself.
 func storedLiftTarget(srv wcServer) (uint16, bool) {
-	v, ok := srv.MatterRead(windowcoveringspec.AttrTargetPositionLiftPercent100ths)
+	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())
+	v, ok := srv.MatterRead(ctx, windowcoveringspec.AttrTargetPositionLiftPercent100ths)
 	if !ok {
 		return 0, false
 	}

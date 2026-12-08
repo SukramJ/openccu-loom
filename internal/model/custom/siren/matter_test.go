@@ -10,8 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"thingfabric.dev/go-fabric/cluster/alarm"
-	"thingfabric.dev/go-fabric/cluster/onoff"
+	"thingfabric.dev/go-fabric/datatype"
+
+	smokecoalarmdef "thingfabric.dev/go-fabric/cluster/spec/smokecoalarm"
+
 	onoffspec "thingfabric.dev/go-fabric/cluster/spec/onoff"
 	"thingfabric.dev/go-fabric/contract"
 	fabricdevice "thingfabric.dev/go-fabric/device"
@@ -26,12 +28,10 @@ import (
 )
 
 // matterOnOffServer is what these tests read from an OnOff server: the
-// cluster surface, its data version and its lists.
+// cluster surface (its lists in MatterDescribe) and its data version.
 type matterOnOffServer interface {
 	contract.ClusterServer
 	contract.ClusterDataVersion
-	contract.ClusterAttributeLister
-	contract.ClusterCommandLister
 }
 
 // matterServers returns the cluster servers src projects: the servers of
@@ -41,7 +41,7 @@ func matterServers(t *testing.T, src any) []interfaces.MatterClusterServer {
 	t.Helper()
 	switch s := src.(type) {
 	case interfaces.MatterDeviceSource:
-		d, err := s.MatterDevice(interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("siren-test"), Name: "siren"}})
+		d, err := s.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("siren-test"), Name: "siren"}})
 		if err != nil || d == nil {
 			t.Fatalf("MatterDevice = (%v, %v), want a device", d, err)
 		}
@@ -55,10 +55,10 @@ func matterServers(t *testing.T, src any) []interfaces.MatterClusterServer {
 }
 
 // findCluster returns the cluster server with the given ID.
-func findCluster(t *testing.T, src any, id uint32) interfaces.MatterClusterServer {
+func findCluster(t *testing.T, src any, id datatype.ClusterID) interfaces.MatterClusterServer {
 	t.Helper()
 	for _, s := range matterServers(t, src) {
-		if s.MatterClusterID() == id {
+		if s.MatterDescribe().ID == id {
 			return s
 		}
 	}
@@ -81,11 +81,11 @@ func TestSirenMatterDeviceTypeIsOnOffPlugInUnit(t *testing.T) {
 // strict controllers reject it as UnsupportedCluster.
 func TestSirenClusterServersIncludeOnOff(t *testing.T) {
 	r := newRig(t, "HmIP-ASIR:3", &stubWriter{}, custom.SirenCapabilities{})
-	got := map[uint32]bool{}
+	got := map[datatype.ClusterID]bool{}
 	for _, s := range matterServers(t, r.siren) {
-		got[s.MatterClusterID()] = true
+		got[s.MatterDescribe().ID] = true
 	}
-	if !got[onoff.ClusterID] {
+	if !got[onoffspec.ClusterID] {
 		t.Fatalf("Siren clusters = %v, want OnOff (0x0006)", got)
 	}
 	if got[0x0045] {
@@ -171,7 +171,7 @@ func TestSirenOnOffServerIsBuiltOnce(t *testing.T) {
 func TestSirenOnOffStartsFalseWhileUnobserved(t *testing.T) {
 	t.Parallel()
 	_, srv, _ := matterSiren(t)
-	if v, ok := srv.MatterRead(onoff.AttrOnOff); !ok || v != false {
+	if v, ok := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); !ok || v != false {
 		t.Fatalf("unobserved OnOff = (%v, %v), want (false, true)", v, ok)
 	}
 }
@@ -182,8 +182,8 @@ func TestSirenOnOffStartsFromTheObservedState(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "HmIP-ASIR:3", &matterWriter{}, custom.SirenCapabilities{SupportsAcoustic: true})
 	r.acousticActiveDP.OnEvent(true)
-	srv := findCluster(t, r.siren, onoff.ClusterID)
-	if v, ok := srv.MatterRead(onoff.AttrOnOff); !ok || v != true {
+	srv := findCluster(t, r.siren, onoffspec.ClusterID)
+	if v, ok := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); !ok || v != true {
 		t.Fatalf("OnOff observed active before build = (%v, %v), want (true, true)", v, ok)
 	}
 }
@@ -208,14 +208,14 @@ func TestSirenOnOffConfirmedActivityReachesTheServerWithoutAWrite(t *testing.T) 
 			dp := tc.dp(r)
 			before := srv.MatterDataVersion()
 			dp.OnEvent(true)
-			if v, _ := srv.MatterRead(onoff.AttrOnOff); v != true {
+			if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != true {
 				t.Fatalf("OnOff after confirmed %s alarm active: got %v, want true", tc.name, v)
 			}
 			if after := srv.MatterDataVersion(); after == before {
 				t.Errorf("data version did not advance on a confirmed change (%d)", after)
 			}
 			dp.OnEvent(false)
-			if v, _ := srv.MatterRead(onoff.AttrOnOff); v != false {
+			if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != false {
 				t.Fatalf("OnOff after confirmed %s alarm inactive: got %v, want false", tc.name, v)
 			}
 			if n := len(w.snapshot()); n != 0 {
@@ -233,13 +233,13 @@ func TestSirenOnOffCommandsReachTheSink(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name   string
-		cmd    uint32
+		cmd    datatype.CommandID
 		wantOn bool
 	}{
-		{"On", onoff.CmdOn, true},
-		{"OnWithRecallGlobalScene", onoff.CmdOnWithRecallGlobalScene, true},
-		{"Off", onoff.CmdOff, false},
-		{"OffWithEffect", onoff.CmdOffWithEffect, false},
+		{"On", onoffspec.CmdOn, true},
+		{"OnWithRecallGlobalScene", onoffspec.CmdOnWithRecallGlobalScene, true},
+		{"Off", onoffspec.CmdOff, false},
+		{"OffWithEffect", onoffspec.CmdOffWithEffect, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -257,7 +257,7 @@ func TestSirenOnOffCommandsReachTheSink(t *testing.T) {
 				want = "FREQUENCY_RISING"
 			}
 			wantSirenWrite(t, calls[0], want)
-			if v, _ := srv.MatterRead(onoff.AttrOnOff); v != tc.wantOn {
+			if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != tc.wantOn {
 				t.Errorf("%s: OnOff = %v after the accepted command, want %v", tc.name, v, tc.wantOn)
 			}
 		})
@@ -272,10 +272,10 @@ func TestSirenOnOffRefusedWriteKeepsTheAttribute(t *testing.T) {
 	_, srv, w := matterSiren(t)
 	w.err = errors.New("radio busy")
 	before := srv.MatterDataVersion()
-	if _, err := srv.MatterInvoke(context.Background(), onoff.CmdOn, nil); err == nil {
+	if _, err := srv.MatterInvoke(context.Background(), onoffspec.CmdOn, nil); err == nil {
 		t.Fatal("a failed CCU write must answer the command with an error")
 	}
-	if v, _ := srv.MatterRead(onoff.AttrOnOff); v != false {
+	if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != false {
 		t.Errorf("OnOff after a refused On: got %v, want the CCU's value false", v)
 	}
 	if after := srv.MatterDataVersion(); after != before {
@@ -289,10 +289,10 @@ func TestSirenOnOffRefusedWriteKeepsTheAttribute(t *testing.T) {
 func TestSirenOnOffTimedOffEndsTheAlarm(t *testing.T) {
 	t.Parallel()
 	_, srv, w := matterSiren(t)
-	if _, err := srv.MatterInvoke(context.Background(), onoff.CmdOnWithTimedOff, onoffspec.OnWithTimedOffRequest{OnTime: 2}); err != nil {
+	if _, err := srv.MatterInvoke(context.Background(), onoffspec.CmdOnWithTimedOff, onoffspec.OnWithTimedOffRequest{OnTime: 2}); err != nil {
 		t.Fatalf("OnWithTimedOff: %v", err)
 	}
-	if v, _ := srv.MatterRead(onoff.AttrOnOff); v != true {
+	if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != true {
 		t.Fatalf("OnOff right after OnWithTimedOff: got %v, want true", v)
 	}
 	deadline := time.Now().Add(3 * time.Second)
@@ -308,12 +308,12 @@ func TestSirenOnOffTimedOffEndsTheAlarm(t *testing.T) {
 	// The attribute is stored once the Sink returned: wait for it as for
 	// the write, so a loaded runner does not read it in between.
 	for time.Now().Before(deadline) {
-		if v, _ := srv.MatterRead(onoff.AttrOnOff); v == false {
+		if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v == false {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if v, _ := srv.MatterRead(onoff.AttrOnOff); v != false {
+	if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != false {
 		t.Errorf("OnOff after the countdown: got %v, want false", v)
 	}
 }
@@ -324,7 +324,7 @@ func TestSirenOnOffTimedOffEndsTheAlarm(t *testing.T) {
 func TestSirenOnOffAttributeIsNotWritable(t *testing.T) {
 	t.Parallel()
 	_, srv, w := matterSiren(t)
-	if err := srv.MatterWrite(context.Background(), onoff.AttrOnOff, true); err == nil {
+	if _, err := srv.MatterWrite(context.Background(), onoffspec.AttrOnOff, true); err == nil {
 		t.Fatal("a write of OnOff must be refused")
 	}
 	if n := len(w.snapshot()); n != 0 {
@@ -373,7 +373,7 @@ func newSmokeRig(t *testing.T) *smokeRig {
 // device type.
 func TestSmokeSirenMatterDeviceTypeIsSmokeCOAlarm(t *testing.T) {
 	r := newSmokeRig(t)
-	if got := r.siren.MatterDeviceType(); got != uint16(fabricdevice.SmokeCoAlarmID) {
+	if got := r.siren.MatterDeviceType(); got != fabricdevice.SmokeCoAlarmID {
 		t.Fatalf("MatterDeviceType = 0x%04X, want 0x%04X", got, fabricdevice.SmokeCoAlarmID)
 	}
 }
@@ -383,21 +383,21 @@ func TestSmokeSirenMatterDeviceTypeIsSmokeCOAlarm(t *testing.T) {
 func TestSmokeSirenStatusToAlarmState(t *testing.T) {
 	cases := []struct {
 		status SmokeAlarmStatus
-		want   alarm.AlarmState
+		want   smokecoalarmdef.AlarmStateEnum
 	}{
-		{SmokeStatusIdleOff, alarm.AlarmNormal},
-		{SmokeStatusSecondaryAlarm, alarm.AlarmWarning},
-		{SmokeStatusPrimaryAlarm, alarm.AlarmCritical},
+		{SmokeStatusIdleOff, smokecoalarmdef.AlarmStateNormal},
+		{SmokeStatusSecondaryAlarm, smokecoalarmdef.AlarmStateWarning},
+		{SmokeStatusPrimaryAlarm, smokecoalarmdef.AlarmStateCritical},
 		// Normal, not Critical: the detector is sounding for a burglar alarm
 		// the installation started, and its smoke sensor detected nothing.
 		// See TestIntrusionIsNotReportedAsSmoke.
-		{SmokeStatusIntrusion, alarm.AlarmNormal},
+		{SmokeStatusIntrusion, smokecoalarmdef.AlarmStateNormal},
 	}
 	for _, tc := range cases {
 		r := newSmokeRig(t)
 		fireSmokeStatus(t, r.status, string(tc.status))
-		srv := findCluster(t, r.siren, alarm.ClusterID)
-		v, ok := srv.MatterRead(alarm.AttrSmokeState)
+		srv := findCluster(t, r.siren, smokecoalarmdef.ClusterID)
+		v, ok := srv.MatterRead(context.Background(), smokecoalarmdef.AttrSmokeState)
 		if !ok || v != uint8(tc.want) {
 			t.Errorf("status=%s: SmokeState=(%v, %v), want (%d, true)", tc.status, v, ok, tc.want)
 		}
@@ -408,13 +408,13 @@ func TestSmokeSirenStatusToAlarmState(t *testing.T) {
 // is set (no CO sensor on HM-SWSD).
 func TestSmokeSirenFeatureMapAdvertisesSmoke(t *testing.T) {
 	r := newSmokeRig(t)
-	srv := findCluster(t, r.siren, alarm.ClusterID)
-	v, ok := srv.MatterRead(0xFFFC)
+	srv := findCluster(t, r.siren, smokecoalarmdef.ClusterID)
+	v, ok := srv.MatterRead(context.Background(), 0xFFFC)
 	if !ok {
 		t.Fatal("the alarm server does not answer the FeatureMap global attribute")
 	}
-	if got := v.(uint32); got != uint32(alarm.FeatureSmokeAlarm) {
-		t.Fatalf("FeatureMap = 0x%08X, want 0x%08X (SMOKE only)", got, uint32(alarm.FeatureSmokeAlarm))
+	if got := v.(uint32); got != uint32(smokecoalarmdef.FeatureSmokeAlarm) {
+		t.Fatalf("FeatureMap = 0x%08X, want 0x%08X (SMOKE only)", got, uint32(smokecoalarmdef.FeatureSmokeAlarm))
 	}
 }
 
@@ -423,8 +423,8 @@ func TestSmokeSirenFeatureMapAdvertisesSmoke(t *testing.T) {
 // CoState (conformance "CO") must not answer beside it.
 func TestSmokeSirenCOStateNotServedWithoutCOFeature(t *testing.T) {
 	r := newSmokeRig(t)
-	srv := findCluster(t, r.siren, alarm.ClusterID)
-	if v, ok := srv.MatterRead(alarm.AttrCOState); ok {
+	srv := findCluster(t, r.siren, smokecoalarmdef.ClusterID)
+	if v, ok := srv.MatterRead(context.Background(), smokecoalarmdef.AttrCoState); ok {
 		t.Fatalf("COState = (%v, %v), want (nil, false) on a smoke-only FeatureMap", v, ok)
 	}
 }
@@ -437,13 +437,13 @@ func TestSmokeSirenCOStateNotServedWithoutCOFeature(t *testing.T) {
 // AcceptedCommandList, and invoking it is refused like any undefined id.
 func TestSmokeSirenInvokeRejectsUnknownCommand(t *testing.T) {
 	r := newSmokeRig(t)
-	srv := findCluster(t, r.siren, alarm.ClusterID)
-	for _, cmd := range []uint32{alarm.CmdSelfTestRequest, 0xFE} {
+	srv := findCluster(t, r.siren, smokecoalarmdef.ClusterID)
+	for _, cmd := range []datatype.CommandID{smokecoalarmdef.CmdSelfTestRequest, 0xFE} {
 		if _, err := srv.MatterInvoke(context.Background(), cmd, nil); err == nil {
 			t.Errorf("MatterInvoke(0x%02X) returned no error", cmd)
 		}
 	}
-	if l, ok := srv.(interface{ MatterAcceptedCommands() []uint32 }); !ok || len(l.MatterAcceptedCommands()) != 0 {
+	if cmds := srv.MatterDescribe().AcceptedCommands; len(cmds) != 0 {
 		t.Errorf("AcceptedCommandList is not empty")
 	}
 }

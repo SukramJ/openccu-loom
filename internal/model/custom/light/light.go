@@ -250,7 +250,8 @@ func (l *Light) Close() {
 		l.unsubLevel()
 		l.unsubLevel = nil
 	}
-	l.matterDevice.Quiesce()
+	// The OnOff server's close stops its countdowns and waits for nothing.
+	_ = l.matterDevice.Close(context.Background())
 }
 
 // Subscribe satisfies [device.SubscribingDataPoint]. Light has no

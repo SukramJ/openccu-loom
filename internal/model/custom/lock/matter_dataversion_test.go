@@ -4,9 +4,11 @@
 package lock
 
 import (
+	"context"
 	"testing"
 
-	"thingfabric.dev/go-fabric/cluster/wire"
+	doorlockdef "thingfabric.dev/go-fabric/cluster/spec/doorlock"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
@@ -35,7 +37,7 @@ func TestParityMatterJS_LockDataVersionBumpsOnInvokeLock(t *testing.T) {
 	c := getCombinedSrv(r.lock)
 	before := c.MatterDataVersion()
 
-	if _, err := c.MatterInvoke(requesterCtx(), wire.DoorLockCmdLockDoor, nil); err != nil {
+	if _, err := c.MatterInvoke(requesterCtx(), doorlockdef.CmdLockDoor, nil); err != nil {
 		t.Fatalf("MatterInvoke(LockDoor): %v", err)
 	}
 	if after := c.MatterDataVersion(); after <= before {
@@ -51,7 +53,7 @@ func TestParityMatterJS_LockDataVersionBumpsOnInvokeUnlock(t *testing.T) {
 	c := getCombinedSrv(r.lock)
 	before := c.MatterDataVersion()
 
-	if _, err := c.MatterInvoke(requesterCtx(), wire.DoorLockCmdUnlockDoor, nil); err != nil {
+	if _, err := c.MatterInvoke(requesterCtx(), doorlockdef.CmdUnlockDoor, nil); err != nil {
 		t.Fatalf("MatterInvoke(UnlockDoor): %v", err)
 	}
 	if after := c.MatterDataVersion(); after <= before {
@@ -67,7 +69,7 @@ func TestParityMatterJS_LockDataVersionBumpsOnInvokeUnbolt(t *testing.T) {
 	c := getCombinedSrv(r.lock)
 	before := c.MatterDataVersion()
 
-	if _, err := c.MatterInvoke(requesterCtx(), wire.DoorLockCmdUnboltDoor, nil); err != nil {
+	if _, err := c.MatterInvoke(requesterCtx(), doorlockdef.CmdUnboltDoor, nil); err != nil {
 		t.Fatalf("MatterInvoke(UnboltDoor): %v", err)
 	}
 	if after := c.MatterDataVersion(); after <= before {
@@ -82,7 +84,7 @@ func TestParityMatterJS_LockDataVersionMonotonicallyRises(t *testing.T) {
 	r := newRig(t, "HmIP-DLD:1", KindIP, &stubWriter{}, custom.LockCapabilities{})
 	c := getCombinedSrv(r.lock)
 
-	cmds := []uint32{wire.DoorLockCmdLockDoor, wire.DoorLockCmdUnlockDoor, wire.DoorLockCmdLockDoor}
+	cmds := []datatype.CommandID{doorlockdef.CmdLockDoor, doorlockdef.CmdUnlockDoor, doorlockdef.CmdLockDoor}
 	for i, cmd := range cmds {
 		prev := c.MatterDataVersion()
 		if _, err := c.MatterInvoke(requesterCtx(), cmd, nil); err != nil {
@@ -102,9 +104,9 @@ func TestParityMatterJS_LockDataVersionStableOnRead(t *testing.T) {
 	c := getCombinedSrv(r.lock)
 	before := c.MatterDataVersion()
 
-	c.MatterRead(wire.DoorLockAttrLockState)
-	c.MatterRead(wire.DoorLockAttrLockType)
-	c.MatterRead(0xFFFD)
+	c.MatterRead(context.Background(), doorlockdef.AttrLockState)
+	c.MatterRead(context.Background(), doorlockdef.AttrLockType)
+	c.MatterRead(context.Background(), 0xFFFD)
 
 	if after := c.MatterDataVersion(); after != before {
 		t.Fatalf("MatterRead bumped DataVersion: before=%d after=%d", before, after)

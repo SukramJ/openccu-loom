@@ -7,8 +7,9 @@ import (
 	"context"
 	"testing"
 
-	"thingfabric.dev/go-fabric/cluster/levelcontrol"
-	"thingfabric.dev/go-fabric/cluster/wire"
+	"thingfabric.dev/go-fabric/cluster/spec"
+
+	levelcontroldef "thingfabric.dev/go-fabric/cluster/spec/levelcontrol"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 )
@@ -30,8 +31,8 @@ func TestLevelInvokeMoveToLevelWhileOffIsNoOp(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", w, custom.LightCapabilities{Dimmable: true})
 	srv := levelServer(t, l)
 
-	req := wire.MoveToLevelRequest{Level: 100}
-	if _, err := srv.MatterInvoke(context.Background(), levelcontrol.CmdMoveToLevel, req); err != nil {
+	req := levelcontroldef.MoveToLevelRequest{Level: 100}
+	if _, err := srv.MatterInvoke(context.Background(), levelcontroldef.CmdMoveToLevel, req); err != nil {
 		t.Fatalf("MoveToLevel while off: unexpected error %v", err)
 	}
 	if w.last != noWriteSentinel {
@@ -48,8 +49,8 @@ func TestLevelInvokeMoveToLevelWhileOffExecuteIfOffExecutes(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", w, custom.LightCapabilities{Dimmable: true})
 	srv := levelServer(t, l)
 
-	req := wire.MoveToLevelRequest{Level: 100, OptionsMask: 1, OptionsOverride: 1}
-	if _, err := srv.MatterInvoke(context.Background(), levelcontrol.CmdMoveToLevel, req); err != nil {
+	req := levelcontroldef.MoveToLevelRequest{Level: 100, OptionsMask: 1, OptionsOverride: 1}
+	if _, err := srv.MatterInvoke(context.Background(), levelcontroldef.CmdMoveToLevel, req); err != nil {
 		t.Fatalf("MoveToLevel with ExecuteIfOff: unexpected error %v", err)
 	}
 	// 100/254 ≈ 0.3937
@@ -65,8 +66,8 @@ func TestLevelInvokeMoveToLevelWhileOffExecuteIfOffExecutes(t *testing.T) {
 func TestLevelInvokeMoveToLevelWhileOffPartialOptionsIsNoOp(t *testing.T) {
 	cases := []struct {
 		name            string
-		optionsMask     uint8
-		optionsOverride uint8
+		optionsMask     levelcontroldef.OptionsBitmap
+		optionsOverride levelcontroldef.OptionsBitmap
 	}{
 		{"mask-only", 1, 0},
 		{"override-only", 0, 1},
@@ -77,8 +78,8 @@ func TestLevelInvokeMoveToLevelWhileOffPartialOptionsIsNoOp(t *testing.T) {
 			l, _ := newLightRig(t, "HmIP-BDT:4", w, custom.LightCapabilities{Dimmable: true})
 			srv := levelServer(t, l)
 
-			req := wire.MoveToLevelRequest{Level: 100, OptionsMask: tc.optionsMask, OptionsOverride: tc.optionsOverride}
-			if _, err := srv.MatterInvoke(context.Background(), levelcontrol.CmdMoveToLevel, req); err != nil {
+			req := levelcontroldef.MoveToLevelRequest{Level: 100, OptionsMask: tc.optionsMask, OptionsOverride: tc.optionsOverride}
+			if _, err := srv.MatterInvoke(context.Background(), levelcontroldef.CmdMoveToLevel, req); err != nil {
 				t.Fatalf("MoveToLevel partial options: unexpected error %v", err)
 			}
 			if w.last != noWriteSentinel {
@@ -99,8 +100,8 @@ func TestLevelInvokeMoveToLevelCropsBelowMin(t *testing.T) {
 	l.OnLevel(0.5) // light is on
 	srv := levelServer(t, l)
 
-	req := wire.MoveToLevelRequest{Level: 0}
-	if _, err := srv.MatterInvoke(context.Background(), levelcontrol.CmdMoveToLevel, req); err != nil {
+	req := levelcontroldef.MoveToLevelRequest{Level: 0}
+	if _, err := srv.MatterInvoke(context.Background(), levelcontroldef.CmdMoveToLevel, req); err != nil {
 		t.Fatalf("MoveToLevel(0): unexpected error %v", err)
 	}
 	// Cropped to MinLevel=1 → 1/254 ≈ 0.0039; the light stays on (not 0).
@@ -120,8 +121,8 @@ func TestLevelInvokeMoveToLevelWithOnOffWhileOffExecutes(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", w, custom.LightCapabilities{Dimmable: true})
 	srv := levelServer(t, l)
 
-	req := wire.MoveToLevelRequest{Level: 100}
-	if _, err := srv.MatterInvoke(context.Background(), levelcontrol.CmdMoveToLevelWithOnOff, req); err != nil {
+	req := levelcontroldef.MoveToLevelWithOnOffRequest{Level: 100}
+	if _, err := srv.MatterInvoke(context.Background(), levelcontroldef.CmdMoveToLevelWithOnOff, req); err != nil {
 		t.Fatalf("MoveToLevelWithOnOff while off: unexpected error %v", err)
 	}
 	// 100/254 ≈ 0.3937 — not gated, so it executes despite the light being off.
@@ -143,8 +144,8 @@ func TestLevelInvokeMoveToLevelWithOnOffMinLevelTurnsOff(t *testing.T) {
 			l.OnLevel(0.5) // light is on; the command must still turn it off
 			srv := levelServer(t, l)
 
-			req := wire.MoveToLevelRequest{Level: level}
-			if _, err := srv.MatterInvoke(context.Background(), levelcontrol.CmdMoveToLevelWithOnOff, req); err != nil {
+			req := levelcontroldef.MoveToLevelWithOnOffRequest{Level: level}
+			if _, err := srv.MatterInvoke(context.Background(), levelcontroldef.CmdMoveToLevelWithOnOff, req); err != nil {
 				t.Fatalf("MoveToLevelWithOnOff(%d): unexpected error %v", level, err)
 			}
 			if w.last != 0.0 {
@@ -157,10 +158,8 @@ func TestLevelInvokeMoveToLevelWithOnOffMinLevelTurnsOff(t *testing.T) {
 // ─── Step (0x02) / StepWithOnOff (0x06) MinLevel floor ─────────────────────
 
 // TestLevelInvokeStepDownFloorsAtMinLevelNotOff drives Step (0x02) with the
-// tag-keyed map[uint8]any shape decodeGenericTagMap produces on the real
-// wire path (see go-fabric bridge/fields_reader.go), rather
-// than the string-keyed in-package shape. A plain Step can never turn the
-// device off — the target clamps to MinLevel (1), mirroring matter.js
+// generated request the wire path decodes it to. A plain Step can never
+// turn the device off — the target clamps to MinLevel (1), mirroring matter.js
 // Transitions.ts:139's min/max property clamp.
 func TestLevelInvokeStepDownFloorsAtMinLevelNotOff(t *testing.T) {
 	w := &stubWriter{}
@@ -168,8 +167,8 @@ func TestLevelInvokeStepDownFloorsAtMinLevelNotOff(t *testing.T) {
 	l.OnLevel(0.1) // current ≈ 25/254; on
 	srv := levelServer(t, l)
 
-	fields := map[uint8]any{0: uint64(wire.LevelStepModeDown), 1: uint64(200)}
-	if _, err := srv.MatterInvoke(context.Background(), levelcontrol.CmdStep, fields); err != nil {
+	fields := levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeDown, StepSize: 200, TransitionTime: spec.Nullable[uint16]{Null: true}}
+	if _, err := srv.MatterInvoke(context.Background(), levelcontroldef.CmdStep, fields); err != nil {
 		t.Fatalf("Step down: unexpected error %v", err)
 	}
 	// 1/254 ≈ 0.0039 — floors at MinLevel, light stays on.
@@ -187,8 +186,8 @@ func TestLevelInvokeStepWithOnOffDownAtMinLevelTurnsOff(t *testing.T) {
 	l.OnLevel(0.1) // current ≈ 25/254; on
 	srv := levelServer(t, l)
 
-	fields := map[uint8]any{0: uint64(wire.LevelStepModeDown), 1: uint64(200)}
-	if _, err := srv.MatterInvoke(context.Background(), levelcontrol.CmdStepWithOnOff, fields); err != nil {
+	fields := levelcontroldef.StepWithOnOffRequest{StepMode: levelcontroldef.StepModeDown, StepSize: 200, TransitionTime: spec.Nullable[uint16]{Null: true}}
+	if _, err := srv.MatterInvoke(context.Background(), levelcontroldef.CmdStepWithOnOff, fields); err != nil {
 		t.Fatalf("StepWithOnOff down: unexpected error %v", err)
 	}
 	if w.last != 0.0 {
@@ -200,8 +199,7 @@ func TestLevelInvokeStepWithOnOffDownAtMinLevelTurnsOff(t *testing.T) {
 
 // TestLevelInvokeStepWhileOffGate verifies that plain Step (0x02) is gated
 // like plain MoveToLevel: a no-op while off without options, executing once
-// the tag-keyed OptionsMask (tag 3) / OptionsOverride (tag 4) bits are both
-// set. Mirrors matter.js LevelControlServer.ts:387.
+// the OptionsMask / OptionsOverride bits are both set. Mirrors matter.js LevelControlServer.ts:387.
 func TestLevelInvokeStepWhileOffGate(t *testing.T) {
 	t.Run("no options is a no-op", func(t *testing.T) {
 		w := &stubWriter{last: noWriteSentinel}
@@ -209,8 +207,8 @@ func TestLevelInvokeStepWhileOffGate(t *testing.T) {
 		l.OnLevel(0) // observed off, so only the gate can hold the step back
 		srv := levelServer(t, l)
 
-		fields := map[uint8]any{0: uint64(wire.LevelStepModeUp), 1: uint64(20)}
-		if _, err := srv.MatterInvoke(context.Background(), levelcontrol.CmdStep, fields); err != nil {
+		fields := levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeUp, StepSize: 20, TransitionTime: spec.Nullable[uint16]{Null: true}}
+		if _, err := srv.MatterInvoke(context.Background(), levelcontroldef.CmdStep, fields); err != nil {
 			t.Fatalf("Step while off: unexpected error %v", err)
 		}
 		if w.last != noWriteSentinel {
@@ -224,8 +222,8 @@ func TestLevelInvokeStepWhileOffGate(t *testing.T) {
 		l.OnLevel(0) // observed off: a known level to step from
 		srv := levelServer(t, l)
 
-		fields := map[uint8]any{0: uint64(1), 1: uint64(20), 3: uint64(1), 4: uint64(1)}
-		if _, err := srv.MatterInvoke(context.Background(), levelcontrol.CmdStep, fields); err != nil {
+		fields := levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeDown, StepSize: 20, TransitionTime: spec.Nullable[uint16]{Null: true}, OptionsMask: 1, OptionsOverride: 1}
+		if _, err := srv.MatterInvoke(context.Background(), levelcontroldef.CmdStep, fields); err != nil {
 			t.Fatalf("Step while off with ExecuteIfOff: unexpected error %v", err)
 		}
 		if w.last == noWriteSentinel {

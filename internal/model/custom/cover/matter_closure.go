@@ -17,7 +17,7 @@ import (
 // The device type requires ClosureControl and forbids WindowCovering
 // (conformance "X" at :20), which is why a garage drive projecting as a
 // Closure carries no WindowCovering server at all.
-const matterDeviceTypeClosure = uint16(fabricdevice.ClosureID)
+const matterDeviceTypeClosure = fabricdevice.ClosureID
 
 // A garage drive's travel has named stops — closed, ventilation, open —
 // and no meaningful position between them. WindowCovering, the cluster

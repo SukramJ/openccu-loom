@@ -8,6 +8,7 @@ import (
 	"errors"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
 	fabricendpoint "thingfabric.dev/go-fabric/endpoint"
 
 	matterendpoint "github.com/SukramJ/openccu-loom/internal/store/matterendpoint"
@@ -84,7 +85,7 @@ func TestListEndpoints_FilterByCentral(t *testing.T) {
 
 	for i, centralName := range []string{"a", "b", "b"} {
 		key := testKey(centralName, "DEV:1", i+2, matterendpoint.DPKindGeneric, "V")
-		if _, err := s.UpsertEndpointAssigning(ctx, fabricendpoint.Record{Key: key, EndpointID: uint16(i + 2), DeviceType: 1}); err != nil { //nolint:gosec // loop index is small and positive; uint16 conversion is safe
+		if _, err := s.UpsertEndpointAssigning(ctx, fabricendpoint.Record{Key: key, EndpointID: datatype.EndpointNumber(i + 2), DeviceType: 1}); err != nil { //nolint:gosec // loop index is small and positive; conversion is safe
 			t.Fatalf("UpsertEndpointAssigning: %v", err)
 		}
 	}
@@ -106,7 +107,7 @@ func TestListEndpoints_NoFilter(t *testing.T) {
 
 	for i, centralName := range []string{"x", "y"} {
 		key := testKey(centralName, "DEV:1", i+2, matterendpoint.DPKindGeneric, "V")
-		if _, err := s.UpsertEndpointAssigning(ctx, fabricendpoint.Record{Key: key, EndpointID: uint16(i + 2), DeviceType: 1}); err != nil { //nolint:gosec // loop index is small and positive; uint16 conversion is safe
+		if _, err := s.UpsertEndpointAssigning(ctx, fabricendpoint.Record{Key: key, EndpointID: datatype.EndpointNumber(i + 2), DeviceType: 1}); err != nil { //nolint:gosec // loop index is small and positive; conversion is safe
 			t.Fatalf("UpsertEndpointAssigning: %v", err)
 		}
 	}
@@ -287,7 +288,7 @@ func TestEndpoints_AllDPKinds_Roundtrip(t *testing.T) {
 			DPKind:        kind,
 			DPKey:         "K",
 		}
-		rec := fabricendpoint.Record{Key: key, EndpointID: uint16(i + 2), DeviceType: uint16(i)} //nolint:gosec // loop index is small and non-negative; uint16 conversions are safe
+		rec := fabricendpoint.Record{Key: key, EndpointID: datatype.EndpointNumber(i + 2), DeviceType: datatype.DeviceTypeID(i)} //nolint:gosec // loop index is small and non-negative; conversions are safe
 		if _, err := s.UpsertEndpointAssigning(ctx, rec); err != nil {
 			t.Fatalf("UpsertEndpointAssigning kind=%s: %v", kind, err)
 		}
@@ -314,7 +315,7 @@ func TestListEndpoints_OrderedByID(t *testing.T) {
 	ctx := context.Background()
 
 	// Insert out-of-order IDs.
-	for _, id := range []uint16{5, 3, 4} {
+	for _, id := range []datatype.EndpointNumber{5, 3, 4} {
 		key := testKey("ord", "B:1", int(id), matterendpoint.DPKindCustom, "V")
 		if _, err := s.UpsertEndpointAssigning(ctx, fabricendpoint.Record{Key: key, EndpointID: id}); err != nil {
 			t.Fatalf("UpsertEndpointAssigning id=%d: %v", id, err)
@@ -412,7 +413,7 @@ func TestEndpoints_ListNoFilter(t *testing.T) {
 
 	for i, centralName := range []string{"c1", "c2", "c1"} {
 		key := testKey(centralName, "E:1", i+2, matterendpoint.DPKindCustom, "V")
-		if _, err := s.UpsertEndpointAssigning(ctx, fabricendpoint.Record{Key: key, EndpointID: uint16(i + 2)}); err != nil { //nolint:gosec // loop index is small and positive; uint16 conversion is safe
+		if _, err := s.UpsertEndpointAssigning(ctx, fabricendpoint.Record{Key: key, EndpointID: datatype.EndpointNumber(i + 2)}); err != nil { //nolint:gosec // loop index is small and positive; conversion is safe
 			t.Fatalf("UpsertEndpointAssigning[%d]: %v", i, err)
 		}
 	}

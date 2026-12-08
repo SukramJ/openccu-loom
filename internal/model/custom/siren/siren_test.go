@@ -11,7 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"thingfabric.dev/go-fabric/cluster/alarm"
+	smokecoalarmdef "thingfabric.dev/go-fabric/cluster/spec/smokecoalarm"
+
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
@@ -768,7 +769,7 @@ func TestSmokeSirenMatterDeviceType(t *testing.T) {
 	t.Parallel()
 
 	s, _, _ := newSmokeSirenRig(t)
-	if got := s.MatterDeviceType(); got != uint16(fabricdevice.SmokeCoAlarmID) {
+	if got := s.MatterDeviceType(); got != fabricdevice.SmokeCoAlarmID {
 		t.Errorf("SmokeSiren.MatterDeviceType() = 0x%04X, want 0x%04X", got, fabricdevice.SmokeCoAlarmID)
 	}
 }
@@ -785,33 +786,33 @@ func TestSmokeSirenMatterReadAttributes(t *testing.T) {
 
 	// Unobserved -> Normal: ExpressedState is non-nullable, so an unread
 	// status must not surface as TLV null.
-	v, ok := srv.MatterRead(alarm.AttrExpressedState)
-	if !ok || v != uint8(alarm.ExpressedNormal) {
-		t.Errorf("ExpressedState before observation = %v ok=%v, want (%d, true)", v, ok, alarm.ExpressedNormal)
+	v, ok := srv.MatterRead(context.Background(), smokecoalarmdef.AttrExpressedState)
+	if !ok || v != uint8(smokecoalarmdef.ExpressedStateNormal) {
+		t.Errorf("ExpressedState before observation = %v ok=%v, want (%d, true)", v, ok, smokecoalarmdef.ExpressedStateNormal)
 	}
 
 	// After PRIMARY_ALARM -> ExpressedStateEnum SmokeAlarm. The attribute
 	// is typed ExpressedStateEnum, where AlarmStateEnum's Critical would
 	// mean CoAlarm.
 	fireSmokeStatus(t, statusDP, string(SmokeStatusPrimaryAlarm))
-	v, ok = srv.MatterRead(alarm.AttrExpressedState)
-	if !ok || v != uint8(alarm.ExpressedSmokeAlarm) {
-		t.Errorf("ExpressedState PRIMARY = %v ok=%v, want (%d, true)", v, ok, alarm.ExpressedSmokeAlarm)
+	v, ok = srv.MatterRead(context.Background(), smokecoalarmdef.AttrExpressedState)
+	if !ok || v != uint8(smokecoalarmdef.ExpressedStateSmokeAlarm) {
+		t.Errorf("ExpressedState PRIMARY = %v ok=%v, want (%d, true)", v, ok, smokecoalarmdef.ExpressedStateSmokeAlarm)
 	}
 
 	// SmokeState carries the AlarmStateEnum severity.
-	v, ok = srv.MatterRead(alarm.AttrSmokeState)
-	if !ok || v != uint8(alarm.AlarmCritical) {
-		t.Errorf("SmokeState PRIMARY = %v ok=%v, want (%d, true)", v, ok, alarm.AlarmCritical)
+	v, ok = srv.MatterRead(context.Background(), smokecoalarmdef.AttrSmokeState)
+	if !ok || v != uint8(smokecoalarmdef.AlarmStateCritical) {
+		t.Errorf("SmokeState PRIMARY = %v ok=%v, want (%d, true)", v, ok, smokecoalarmdef.AlarmStateCritical)
 	}
 
 	// CO state -> not served; the FeatureMap carries SMOKE only.
-	if v, ok = srv.MatterRead(alarm.AttrCOState); ok {
+	if v, ok = srv.MatterRead(context.Background(), smokecoalarmdef.AttrCoState); ok {
 		t.Errorf("COState = %v ok=%v, want (nil, false)", v, ok)
 	}
 
 	// Unknown attr -> false.
-	_, ok = srv.MatterRead(0xDEAD)
+	_, ok = srv.MatterRead(context.Background(), 0xDEAD)
 	if ok {
 		t.Error("MatterRead unknown attr must return ok=false")
 	}
@@ -823,7 +824,7 @@ func TestSmokeSirenMatterWriteAlwaysErrors(t *testing.T) {
 	s, _, _ := newSmokeSirenRig(t)
 	servers := matterServers(t, s)
 	srv := servers[0]
-	if err := srv.MatterWrite(context.Background(), alarm.AttrExpressedState, nil); err == nil {
+	if _, err := srv.MatterWrite(context.Background(), smokecoalarmdef.AttrExpressedState, nil); err == nil {
 		t.Error("SmokeCO MatterWrite of ExpressedState must return an error")
 	}
 }
@@ -834,7 +835,7 @@ func TestSmokeSirenMatterReportable(t *testing.T) {
 	s, _, _ := newSmokeSirenRig(t)
 	servers := matterServers(t, s)
 	srv := servers[0]
-	rep := srv.MatterReportable()
+	rep := srv.MatterDescribe().Reportable
 	if len(rep) == 0 {
 		t.Error("SmokeCO MatterReportable must return at least one attr")
 	}
@@ -846,8 +847,8 @@ func TestSmokeSirenReadBatteryAlert(t *testing.T) {
 	s, _, _ := newSmokeSirenRig(t)
 	servers := matterServers(t, s)
 	srv := servers[0]
-	v, ok := srv.MatterRead(alarm.AttrBatteryAlert)
-	if !ok || v != uint8(alarm.AlarmNormal) {
+	v, ok := srv.MatterRead(context.Background(), smokecoalarmdef.AttrBatteryAlert)
+	if !ok || v != uint8(smokecoalarmdef.AlarmStateNormal) {
 		t.Errorf("BatteryAlert = %v ok=%v, want (Normal, true)", v, ok)
 	}
 }
@@ -859,8 +860,8 @@ func TestSmokeSirenReadSecondaryAlarmWarning(t *testing.T) {
 	servers := matterServers(t, s)
 	srv := servers[0]
 	fireSmokeStatus(t, statusDP, string(SmokeStatusSecondaryAlarm))
-	v, ok := srv.MatterRead(alarm.AttrSmokeState)
-	if !ok || v != uint8(alarm.AlarmWarning) {
+	v, ok := srv.MatterRead(context.Background(), smokecoalarmdef.AttrSmokeState)
+	if !ok || v != uint8(smokecoalarmdef.AlarmStateWarning) {
 		t.Errorf("SmokeState SECONDARY = %v ok=%v, want (Warning, true)", v, ok)
 	}
 }

@@ -4,8 +4,12 @@
 package light
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
+
+	"thingfabric.dev/go-fabric/cluster/spec"
+	"thingfabric.dev/go-fabric/datatype"
 
 	matterparity "thingfabric.dev/go-fabric/parity"
 
@@ -18,19 +22,19 @@ import (
 // the feature bit comes from the element's own `bit`, not from the order
 // of the features array.
 type hmLgtOnOffCluster struct {
-	ID         uint32 `json:"id"`
-	Name       string `json:"name"`
-	Revision   uint16 `json:"revision"`
+	ID         datatype.ClusterID `json:"id"`
+	Name       string             `json:"name"`
+	Revision   uint16             `json:"revision"`
 	Attributes []struct {
-		ID          uint32 `json:"id"`
-		Name        string `json:"name"`
-		Conformance string `json:"conformance"`
+		ID          datatype.AttributeID `json:"id"`
+		Name        string               `json:"name"`
+		Conformance string               `json:"conformance"`
 	} `json:"attributes"`
 	Commands []struct {
-		ID          uint32 `json:"id"`
-		Name        string `json:"name"`
-		Direction   string `json:"direction"`
-		Conformance string `json:"conformance"`
+		ID          datatype.CommandID `json:"id"`
+		Name        string             `json:"name"`
+		Direction   string             `json:"direction"`
+		Conformance string             `json:"conformance"`
 	} `json:"commands"`
 	Features []struct {
 		Name string `json:"name"`
@@ -75,7 +79,7 @@ func TestHmLgtLightOnOffMatchesMatterJS(t *testing.T) {
 
 	// The FeatureMap the endpoint advertises decides which conformance
 	// clauses apply, so read it first.
-	fm, ok := s.MatterRead(matterAttrFeatureMap)
+	fm, ok := s.MatterRead(context.Background(), spec.AttrFeatureMap)
 	if !ok {
 		t.Fatal("the light OnOff server does not answer FeatureMap (0xFFFC)")
 	}
@@ -98,7 +102,7 @@ func TestHmLgtLightOnOffMatchesMatterJS(t *testing.T) {
 			featureMap, uint32(1)<<ltBit, ltBit)
 	}
 
-	wantCmds := map[uint32]string{}
+	wantCmds := map[datatype.CommandID]string{}
 	for _, c := range el.Commands {
 		if c.Direction != "request" {
 			continue
@@ -108,18 +112,18 @@ func TestHmLgtLightOnOffMatchesMatterJS(t *testing.T) {
 			wantCmds[c.ID] = c.Name
 		}
 	}
-	hmLgtAssertIDSet(t, "light OnOff MatterAcceptedCommands", s.MatterAcceptedCommands(), wantCmds)
+	hmLgtAssertIDSet(t, "light OnOff MatterAcceptedCommands", s.MatterDescribe().AcceptedCommands, wantCmds)
 
-	wantAttrs := map[uint32]string{}
+	wantAttrs := map[datatype.AttributeID]string{}
 	for _, a := range el.Attributes {
 		switch a.Conformance {
 		case "M", "LT":
 			wantAttrs[a.ID] = a.Name
 		}
 	}
-	hmLgtAssertIDSet(t, "light OnOff MatterAttributes", s.MatterAttributes(), wantAttrs)
+	hmLgtAssertIDSet(t, "light OnOff MatterAttributes", s.MatterDescribe().Attributes, wantAttrs)
 
-	rev, ok := s.MatterRead(matterAttrClusterRevision)
+	rev, ok := s.MatterRead(context.Background(), spec.AttrClusterRevision)
 	if !ok || rev != el.Revision {
 		t.Errorf("light OnOff ClusterRevision = (%v, %v), matter.js says %d", rev, ok, el.Revision)
 	}
@@ -127,9 +131,9 @@ func TestHmLgtLightOnOffMatchesMatterJS(t *testing.T) {
 
 // hmLgtAssertIDSet compares a projected id list against the ids matter.js
 // declares, naming both the missing and the spurious entries.
-func hmLgtAssertIDSet(t *testing.T, what string, got []uint32, want map[uint32]string) {
+func hmLgtAssertIDSet[ID datatype.AttributeID | datatype.CommandID](t *testing.T, what string, got []ID, want map[ID]string) {
 	t.Helper()
-	seen := make(map[uint32]bool, len(got))
+	seen := make(map[ID]bool, len(got))
 	for _, id := range got {
 		seen[id] = true
 		if _, expected := want[id]; !expected {

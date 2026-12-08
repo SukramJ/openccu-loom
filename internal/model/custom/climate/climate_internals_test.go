@@ -11,7 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"thingfabric.dev/go-fabric/cluster"
+	spec "thingfabric.dev/go-fabric/cluster/spec"
+
 	thermostatspec "thingfabric.dev/go-fabric/cluster/spec/thermostat"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
@@ -957,7 +958,7 @@ func TestClimateDiscoveryTriggers(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// matter.go – MatterWrite / MatterReportable / MatterAttributes on leaf servers
+// matter.go – MatterWrite / MatterDescribe on leaf servers
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
@@ -1203,8 +1204,8 @@ func TestClimateThermostatServerMatterInvokeSetpointRaiseLower(t *testing.T) {
 	r.setpoint.OnEvent(20.0)
 	srv := findCluster(t, r.climate, 0x0201)
 
-	fields := map[string]any{"mode": uint8(0), "amount": int8(10)} // +1.0°C
-	resp, err := srv.MatterInvoke(context.Background(), 0x00, fields)
+	fields := thermostatspec.SetpointRaiseLowerRequest{Mode: thermostatspec.SetpointRaiseLowerModeHeat, Amount: 10} // +1.0°C
+	resp, err := srv.MatterInvoke(context.Background(), thermostatspec.CmdSetpointRaiseLower, fields)
 	if err != nil {
 		t.Fatalf("SetpointRaiseLower +1°C: %v", err)
 	}
@@ -1524,7 +1525,7 @@ func TestParseFlatUnsupportedType(t *testing.T) {
 func TestClimateThermostatUIServerReadFeatureMap(t *testing.T) {
 	r := newRig(t, "HmIP-BWTH:1", KindIP, &stubWriter{}, custom.ClimateCapabilities{})
 	srv := findCluster(t, r.climate, 0x0204)
-	v, ok := srv.MatterRead(cluster.AttrGlobalFeatureMap)
+	v, ok := srv.MatterRead(context.Background(), spec.AttrFeatureMap)
 	if !ok || v == nil {
 		t.Errorf("MatterRead(FeatureMap) on UI cluster = (%v, %v), want non-nil/true", v, ok)
 	}
@@ -1666,12 +1667,12 @@ func TestClimateThermostatServerReadRunningMode(t *testing.T) {
 	srv := findCluster(t, r.climate, 0x0201)
 
 	// Unobserved.
-	if _, ok := srv.MatterRead(thermostatspec.AttrThermostatRunningMode); ok {
+	if _, ok := srv.MatterRead(context.Background(), thermostatspec.AttrThermostatRunningMode); ok {
 		t.Error("RunningMode must read as not-present without the AUTO feature")
 	}
 
 	r.climate.OnMode(ModeHeat)
-	if _, ok := srv.MatterRead(thermostatspec.AttrThermostatRunningMode); ok {
+	if _, ok := srv.MatterRead(context.Background(), thermostatspec.AttrThermostatRunningMode); ok {
 		t.Error("RunningMode must remain not-present without the AUTO feature even once observed")
 	}
 }
@@ -1683,7 +1684,7 @@ func TestClimateThermostatServerReadRunningMode(t *testing.T) {
 func TestClimateThermostatServerReadLocalTempUnobserved(t *testing.T) {
 	r := newRig(t, "HmIP-BWTH:1", KindIP, &stubWriter{}, custom.ClimateCapabilities{})
 	srv := findCluster(t, r.climate, 0x0201)
-	v, ok := srv.MatterRead(thermostatspec.AttrLocalTemperature)
+	v, ok := srv.MatterRead(context.Background(), thermostatspec.AttrLocalTemperature)
 	if !ok || v != nil {
 		t.Errorf("unobserved LocalTemperature = (%v, %v), want (nil, true)", v, ok)
 	}
@@ -1696,7 +1697,7 @@ func TestClimateThermostatServerReadLocalTempUnobserved(t *testing.T) {
 func TestClimateThermostatServerReadFeatureMap(t *testing.T) {
 	r := newRig(t, "HmIP-BWTH:1", KindIP, &stubWriter{}, custom.ClimateCapabilities{})
 	srv := findCluster(t, r.climate, 0x0201)
-	v, ok := srv.MatterRead(cluster.AttrGlobalFeatureMap)
+	v, ok := srv.MatterRead(context.Background(), spec.AttrFeatureMap)
 	if !ok || v == nil {
 		t.Errorf("FeatureMap = (%v, %v), want non-nil/true", v, ok)
 	}

@@ -12,6 +12,7 @@ import (
 
 	bdbidef "thingfabric.dev/go-fabric/cluster/spec/bridgeddevicebasicinformation"
 	psdef "thingfabric.dev/go-fabric/cluster/spec/powersource"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -50,7 +51,7 @@ func (s *pairedSite) sync(t *testing.T, dev *device.Device) {
 }
 
 // endpointOf returns the served endpoint number of the device at addr.
-func (s *pairedSite) endpointOf(t *testing.T, addr string) uint16 {
+func (s *pairedSite) endpointOf(t *testing.T, addr string) datatype.EndpointNumber {
 	t.Helper()
 	devices := s.pair.Device.Node().Topology().Devices
 	for i := range devices {

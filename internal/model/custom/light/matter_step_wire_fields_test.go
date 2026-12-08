@@ -7,37 +7,34 @@ import (
 	"context"
 	"testing"
 
-	"thingfabric.dev/go-fabric/cluster/wire"
+	"thingfabric.dev/go-fabric/cluster/spec"
+
+	levelcontroldef "thingfabric.dev/go-fabric/cluster/spec/levelcontrol"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 )
 
 // TestLevelStepUpWireFieldsRaisesBrightness drives Step (0x02) with the
-// exact payload shape the bridge's commandFieldsReader produces for a
-// command with no typed decoder: a context-tag-keyed map[uint8]any whose
-// unsigned integer values land as uint64 (see decodeGenericTagMap in
-// go-fabric bridge/fields_reader.go). Tag 0 is StepMode, tag
-// 1 is StepSize. The prior extractor only accepted a string-keyed map,
-// so every real Apple/Google "brighten by N" reached the server as an
-// error. The magnitude matches TestLevelInvokeStepUpAndDown's
-// string-keyed sibling: (127+20)/254 ≈ 0.579.
+// payload the bridge hands the server for a wire request: the generated
+// levelcontrol.StepRequest the definition decodes (go-fabric's servers
+// take only the generated request). The magnitude: (127+20)/254 ≈ 0.579.
 func TestLevelStepUpWireFieldsRaisesBrightness(t *testing.T) {
 	w := &stubWriter{}
 	l, _ := newLightRig(t, "HmIP-BDT:4", w, custom.LightCapabilities{Dimmable: true})
 	l.OnLevel(0.5) // current ≈ 127/254
 
 	srv := levelServer(t, l)
-	fields := map[uint8]any{0: uint64(wire.LevelStepModeUp), 1: uint64(20)}
+	fields := levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeUp, StepSize: 20, TransitionTime: spec.Nullable[uint16]{Null: true}}
 	if _, err := srv.MatterInvoke(context.Background(), 0x02, fields); err != nil {
 		t.Fatalf("Step up wire-shape err: %v", err)
 	}
 	if w.last < 0.56 || w.last > 0.60 {
-		t.Fatalf("Step up (wire map) wrote %v, want ~0.579", w.last)
+		t.Fatalf("Step up (wire request) wrote %v, want ~0.579", w.last)
 	}
 }
 
 // TestLevelStepWithOnOffDownWireFieldsLowersBrightness mirrors the raise
-// case for StepWithOnOff (0x06) with StepMode=Down (tag 0 = 1). Magnitude:
+// case for StepWithOnOff (0x06) with StepMode=Down. Magnitude:
 // (127-20)/254 ≈ 0.421.
 func TestLevelStepWithOnOffDownWireFieldsLowersBrightness(t *testing.T) {
 	w := &stubWriter{}
@@ -45,11 +42,11 @@ func TestLevelStepWithOnOffDownWireFieldsLowersBrightness(t *testing.T) {
 	l.OnLevel(0.5) // current ≈ 127/254
 
 	srv := levelServer(t, l)
-	fields := map[uint8]any{0: uint64(wire.LevelStepModeDown), 1: uint64(20)}
+	fields := levelcontroldef.StepWithOnOffRequest{StepMode: levelcontroldef.StepModeDown, StepSize: 20, TransitionTime: spec.Nullable[uint16]{Null: true}}
 	if _, err := srv.MatterInvoke(context.Background(), 0x06, fields); err != nil {
 		t.Fatalf("StepWithOnOff down wire-shape err: %v", err)
 	}
 	if w.last < 0.40 || w.last > 0.44 {
-		t.Fatalf("Step down (wire map) wrote %v, want ~0.421", w.last)
+		t.Fatalf("Step down (wire request) wrote %v, want ~0.421", w.last)
 	}
 }

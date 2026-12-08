@@ -4,9 +4,11 @@
 package generic
 
 import (
+	"context"
 	"testing"
 
-	"thingfabric.dev/go-fabric/cluster/onoff"
+	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
+
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -24,7 +26,7 @@ func confirmedHookCount(s *Switch) int {
 // matterSwitchDeviceFor returns the device a switch projects for host.
 func matterSwitchDeviceFor(t *testing.T, s *Switch, host interfaces.MatterHostFacts) *fabricdevice.Device {
 	t.Helper()
-	d, err := s.MatterDevice(interfaces.MatterDeviceRequest{
+	d, err := s.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{
 		Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("switch"), Name: "switch"},
 		Host:    host,
 	})
@@ -64,10 +66,10 @@ func TestSwitchMatter_RebuildOnHostFactsFeedsTheNewDevice(t *testing.T) {
 
 	s.OnEvent(true)
 
-	if v, ok := matterOnOffOf(t, second).MatterRead(onoff.AttrOnOff); !ok || v != true {
+	if v, ok := matterOnOffOf(t, second).MatterRead(context.Background(), onoffdef.AttrOnOff); !ok || v != true {
 		t.Fatalf("new device OnOff after a confirmed STATE=true = (%v, %v), want (true, true): the hook fed a detached device", v, ok)
 	}
-	if v, ok := matterOnOffOf(t, first).MatterRead(onoff.AttrOnOff); !ok || v != false {
+	if v, ok := matterOnOffOf(t, first).MatterRead(context.Background(), onoffdef.AttrOnOff); !ok || v != false {
 		t.Errorf("detached first device OnOff = (%v, %v), want (false, true): nothing feeds a device the holder no longer holds", v, ok)
 	}
 }

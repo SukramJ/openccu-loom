@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
-	"thingfabric.dev/go-fabric/eligibility"
+	"thingfabric.dev/go-fabric/contract"
 
 	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/north/matteradapter"
@@ -62,9 +62,9 @@ var (
 func candidates() []matteradapter.Candidate {
 	// Deliberately out of order: the list is sorted by the provider.
 	return []matteradapter.Candidate{
-		{Key: keyTemp, DisplayName: "Sensor", ChannelType: "WEATHER_TRANSMITTER", Verdict: eligibility.Verdict{State: eligibility.StateMappable, DeviceType: 0x0302}},
-		{Key: keyLamp, DisplayName: "Lamp", ChannelType: "SWITCH_VIRTUAL_RECEIVER", Verdict: eligibility.Verdict{State: eligibility.StateMappable, DeviceType: 0x010A}},
-		{Key: keyBad, DisplayName: "Blind", ChannelType: "BLIND_TRANSMITTER", Verdict: eligibility.Verdict{State: eligibility.StateUnmappable, Reason: "no cover profile"}},
+		{Key: keyTemp, DisplayName: "Sensor", ChannelType: "WEATHER_TRANSMITTER", Verdict: contract.EligibilityVerdict{State: contract.EligibilityMappable, DeviceType: 0x0302}},
+		{Key: keyLamp, DisplayName: "Lamp", ChannelType: "SWITCH_VIRTUAL_RECEIVER", Verdict: contract.EligibilityVerdict{State: contract.EligibilityMappable, DeviceType: 0x010A}},
+		{Key: keyBad, DisplayName: "Blind", ChannelType: "BLIND_TRANSMITTER", Verdict: contract.EligibilityVerdict{State: contract.EligibilityUnmappable, Reason: "no cover profile"}},
 	}
 }
 

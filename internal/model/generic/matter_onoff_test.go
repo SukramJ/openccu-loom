@@ -27,7 +27,7 @@ func TestMatterOnOffServerAcceptsASynchronousEcho(t *testing.T) {
 		dev    *fabricdevice.Device
 		echoed = make(chan time.Duration, 1)
 	)
-	d, err := NewMatterDevice(nil, uint16(fabricdevice.OnOffPlugInUnitID),
+	d, err := NewMatterDevice(t.Context(), nil, fabricdevice.OnOffPlugInUnitID,
 		fabricdevice.Options{StableKey: fabricdevice.StringKey("echo"), Name: "echo"},
 		MatterOnOffDeclaration(true, false, func(_ context.Context, on bool) error {
 			start := time.Now()
@@ -57,7 +57,7 @@ func TestMatterOnOffServerAcceptsASynchronousEcho(t *testing.T) {
 	if waited := <-echoed; waited > time.Second {
 		t.Fatalf("the confirming goroutine was held for %s inside the Sink", waited)
 	}
-	if v, _ := srv.MatterRead(onoffdef.AttrOnOff); v != true {
+	if v, _ := srv.MatterRead(context.Background(), onoffdef.AttrOnOff); v != true {
 		t.Fatalf("OnOff after On = %v, want true", v)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
+	"thingfabric.dev/go-fabric/datatype"
 	matterstore "thingfabric.dev/go-fabric/store"
 
 	"github.com/SukramJ/openccu-loom/internal/config"
@@ -151,7 +152,7 @@ func TestMatterStatusAdapter_Advertising_Propagated(t *testing.T) {
 // was told of, and only such a fabric's removal is reported to it — a row
 // written behind the running node is, to the node, the rolled-back row of
 // a failed AddNOC.
-func revokerBundle(t *testing.T, central string, seed func(context.Context, *matterstore.Store)) (bundle *matterBridgeBundle, removed func() []uint8) {
+func revokerBundle(t *testing.T, central string, seed func(context.Context, *matterstore.Store)) (bundle *matterBridgeBundle, removed func() []datatype.FabricIndex) {
 	t.Helper()
 	cfg := config.Default()
 	cfg.North.Matter.Enabled = true
@@ -176,9 +177,9 @@ func revokerBundle(t *testing.T, central string, seed func(context.Context, *mat
 	// source, so the bridge's own node observer is what reaches the hub.
 	hub := ws.NewHub()
 	t.Cleanup(wireMatterNodeEvents(bundle.events, bundle.Node(), hub, nil))
-	return bundle, func() []uint8 {
+	return bundle, func() []datatype.FabricIndex {
 		frames := hub.Replay(0, func(topic string) bool { return topic == nodeTopicFabricRemoved }).Events
-		seen := make([]uint8, 0, len(frames))
+		seen := make([]datatype.FabricIndex, 0, len(frames))
 		for _, frame := range frames {
 			f, _ := frame.Payload.(fabricui.FabricEvent)
 			seen = append(seen, f.FabricIndex)
@@ -196,7 +197,7 @@ func revokerBundle(t *testing.T, central string, seed func(context.Context, *mat
 // the daemon restarted.
 func TestRevokeFabricRunsTheSameFanOutTheWireCommandDoes(t *testing.T) {
 	t.Parallel()
-	var idx uint8
+	var idx datatype.FabricIndex
 	bundle, removed := revokerBundle(t, "ccu-revoke", func(ctx context.Context, st *matterstore.Store) {
 		var err error
 		idx, err = st.AddFabric(ctx, matterstore.FabricRecord{

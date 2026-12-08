@@ -4,7 +4,10 @@
 package wiring_pins
 
 import (
+	"context"
 	"testing"
+
+	thermostatspec "thingfabric.dev/go-fabric/cluster/spec/thermostat"
 
 	"thingfabric.dev/go-fabric/cluster/thermo"
 )
@@ -19,10 +22,12 @@ func TestPin_ThermostatServer_MinSetpointDeadBand_Default(t *testing.T) {
 	// checks since go-fabric validates them in thermo.New (an all-zero
 	// configuration cannot hold the AUTO deadband between its limits).
 	cfg := thermo.DefaultThermostatConfig()
-	cfg.Features = thermo.ThermostatFeatureHEAT | thermo.ThermostatFeatureCOOL | thermo.ThermostatFeatureAUTO
-	srv := thermo.NewThermostatServer(cfg)
-	const attrMinSetpointDeadBand uint32 = 0x0019
-	v, ok := srv.MatterRead(attrMinSetpointDeadBand)
+	cfg.Features = thermostatspec.FeatureHeating | thermostatspec.FeatureCooling | thermostatspec.FeatureAutoMode
+	srv, err := thermo.NewThermostat(cfg)
+	if err != nil {
+		t.Fatalf("thermo.NewThermostat: %v", err)
+	}
+	v, ok := srv.MatterRead(context.Background(), thermostatspec.AttrMinSetpointDeadBand)
 	if !ok {
 		t.Fatal("MatterRead(MinSetpointDeadBand 0x0019): ok=false (AUTO feature is present)")
 	}

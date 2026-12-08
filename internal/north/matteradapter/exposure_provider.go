@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
-	"thingfabric.dev/go-fabric/eligibility"
+	"thingfabric.dev/go-fabric/contract"
 
 	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/model/naming"
@@ -229,7 +229,7 @@ func (p *ExposureProvider) check(ctx context.Context, updates []fabricui.Update)
 		if !ok {
 			return listing{}, fmt.Errorf("%w: %q", fabricui.ErrUnknownItem, u.Key)
 		}
-		if u.Enabled && l.items[i].Verdict.State == eligibility.StateUnmappable {
+		if u.Enabled && l.items[i].Verdict.State == contract.EligibilityUnmappable {
 			return listing{}, fmt.Errorf("%w: %q cannot be exposed: %s", fabricui.ErrInvalidUpdate, u.Key, l.items[i].Verdict.Reason)
 		}
 	}

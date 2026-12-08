@@ -34,26 +34,28 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/model/custom/siren"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // ─── matter device-type + cluster constants (non-OnOff categories) ────────────
 
 const (
 	// matter.js packages/node/src/devices/thermostat.ts ThermostatDevice.deviceType
-	catDevTypeThermostat uint16 = 0x0301
+	catDevTypeThermostat datatype.DeviceTypeID = 0x0301
 	// matter.js packages/node/src/devices/door-lock.ts DoorLockDevice.deviceType
-	catDevTypeDoorLock uint16 = 0x000A
+	catDevTypeDoorLock datatype.DeviceTypeID = 0x000A
 	// matter.js packages/node/src/devices/window-covering.ts WindowCoveringDevice.deviceType
-	catDevTypeWindowCovering uint16 = 0x0202
+	catDevTypeWindowCovering datatype.DeviceTypeID = 0x0202
 	// matter.js packages/node/src/devices/extended-color-light.ts ExtendedColorLightDevice.deviceType
-	catDevTypeExtendedColorLight uint16 = 0x010D
+	catDevTypeExtendedColorLight datatype.DeviceTypeID = 0x010D
 	// matter.js packages/node/src/devices/smoke-co-alarm.ts SmokeCoAlarmDevice.deviceType
-	catDevTypeSmokeCoAlarm uint16 = 0x0076
+	catDevTypeSmokeCoAlarm datatype.DeviceTypeID = 0x0076
 
 	// Assembler always attaches these two mandatory clusters to every bridged
 	// endpoint regardless of the projection's own cluster set.
-	catClusterDescriptor uint32 = 0x001D
-	catClusterBDBI       uint32 = 0x0039
+	catClusterDescriptor datatype.ClusterID = 0x001D
+	catClusterBDBI       datatype.ClusterID = 0x0039
 )
 
 // ─── real-projection device builders ──────────────────────────────────────────
@@ -124,7 +126,7 @@ func makeSmokeSmokeSirenDevice(addr, name string) *device.Device {
 // assertCategoryBridgedEndpoint builds a one-device topology, resolves the single
 // bridged endpoint, and asserts its DeviceType and full cluster surface (the
 // projection's clusters plus the assembler-mandatory Descriptor + BDBI).
-func assertCategoryBridgedEndpoint(t *testing.T, dev *device.Device, wantDeviceType uint16, wantClusters []uint32) {
+func assertCategoryBridgedEndpoint(t *testing.T, dev *device.Device, wantDeviceType datatype.DeviceTypeID, wantClusters []datatype.ClusterID) {
 	t.Helper()
 
 	top := buildSmokeTopology(t, []matteradapter.DeviceSnapshot{
@@ -144,7 +146,7 @@ func assertCategoryBridgedEndpoint(t *testing.T, dev *device.Device, wantDeviceT
 	ids := clusterIDsOf(ep)
 	// Every category endpoint must carry the projection clusters plus the two
 	// assembler-mandatory clusters.
-	want := append([]uint32{catClusterDescriptor, catClusterBDBI}, wantClusters...)
+	want := append([]datatype.ClusterID{catClusterDescriptor, catClusterBDBI}, wantClusters...)
 	for _, id := range want {
 		if !hasClusterID(ids, id) {
 			t.Errorf("EP %d: cluster 0x%04X missing from cluster surface %v", ep.ID, id, ids)
@@ -167,7 +169,7 @@ func TestMatterBridgeSmoke_ClimateClusterSurface(t *testing.T) {
 		// element=clientCluster, so a thermostat endpoint must not serve it;
 		// the channel's ACTUAL_TEMPERATURE reaches controllers as its own
 		// TemperatureSensor endpoint instead.
-		[]uint32{0x0201, 0x0204},
+		[]datatype.ClusterID{0x0201, 0x0204},
 	)
 }
 
@@ -181,7 +183,7 @@ func TestMatterBridgeSmoke_LockClusterSurface(t *testing.T) {
 		t,
 		makeSmokeLockDevice("CATLOCK01", "Bridged Lock"),
 		catDevTypeDoorLock,
-		[]uint32{0x0101}, // DoorLock
+		[]datatype.ClusterID{0x0101}, // DoorLock
 	)
 }
 
@@ -195,7 +197,7 @@ func TestMatterBridgeSmoke_CoverClusterSurface(t *testing.T) {
 		t,
 		makeSmokeCoverDevice("CATCOVR01", "Bridged Cover"),
 		catDevTypeWindowCovering,
-		[]uint32{0x0102}, // WindowCovering
+		[]datatype.ClusterID{0x0102}, // WindowCovering
 	)
 }
 
@@ -210,7 +212,7 @@ func TestMatterBridgeSmoke_ColorLightClusterSurface(t *testing.T) {
 		t,
 		makeSmokeColorLightDevice("CATCOLR01", "Bridged Color Light"),
 		catDevTypeExtendedColorLight,
-		[]uint32{0x0006, 0x0008, 0x0004, 0x0062, 0x0300}, // OnOff, LevelControl, Groups, ScenesManagement, ColorControl
+		[]datatype.ClusterID{0x0006, 0x0008, 0x0004, 0x0062, 0x0300}, // OnOff, LevelControl, Groups, ScenesManagement, ColorControl
 	)
 }
 
@@ -224,6 +226,6 @@ func TestMatterBridgeSmoke_SmokeSirenClusterSurface(t *testing.T) {
 		t,
 		makeSmokeSmokeSirenDevice("CATSIRN01", "Bridged Smoke Alarm"),
 		catDevTypeSmokeCoAlarm,
-		[]uint32{0x005C}, // SmokeCoAlarm
+		[]datatype.ClusterID{0x005C}, // SmokeCoAlarm
 	)
 }

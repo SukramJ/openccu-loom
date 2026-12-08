@@ -4,6 +4,7 @@
 package matteradapter
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 
@@ -31,7 +32,7 @@ type Candidate struct {
 	Key         matterendpoint.SourceKey
 	DisplayName string
 	ChannelType string
-	Verdict     eligibility.Verdict
+	Verdict     contract.EligibilityVerdict
 }
 
 // CollectCandidates walks every channel of every device on a central
@@ -66,7 +67,7 @@ type Candidate struct {
 // [Config.ExposeSecondaryChannels] is set. Classifying a source asks it for
 // its device with the request the walk passes ([Assembler.deviceRequest]),
 // so the listing never makes a source build anew.
-func (a *Assembler) CollectCandidates(centralName string, devices []*device.Device) []Candidate {
+func (a *Assembler) CollectCandidates(ctx context.Context, centralName string, devices []*device.Device) []Candidate {
 	exposeSecondary := a.cfg.ExposeSecondaryChannels
 	var out []Candidate
 	for _, dev := range devices {
@@ -80,13 +81,13 @@ func (a *Assembler) CollectCandidates(centralName string, devices []*device.Devi
 			if !exposeSecondary && ch.IsCustomDPSecondaryChannel() {
 				continue
 			}
-			a.collectChannelCandidates(centralName, dev, ch, exposeSecondary, &out)
+			a.collectChannelCandidates(ctx, centralName, dev, ch, exposeSecondary, &out)
 		}
 	}
 	return out
 }
 
-func (a *Assembler) collectChannelCandidates(centralName string, dev *device.Device, ch *device.Channel, exposeSecondary bool, out *[]Candidate) {
+func (a *Assembler) collectChannelCandidates(ctx context.Context, centralName string, dev *device.Device, ch *device.Channel, exposeSecondary bool, out *[]Candidate) {
 	// Operator-hidden channels (G12) are dropped from Matter exposure
 	// entirely, mirroring the operation-list hide on the REST/SPA surface.
 	if ch.IsHidden() {
@@ -137,11 +138,11 @@ func (a *Assembler) collectChannelCandidates(centralName string, dev *device.Dev
 			DPKind:        kind,
 			DPKey:         key,
 		}
-		v := classifyCandidate(source, a.deviceRequest(sourceKey, displayName, dev, ch))
+		v := classifyCandidate(ctx, source, a.deviceRequest(sourceKey, displayName, dev, ch))
 		// Skip entries that are unmappable AND have no Matter projection
 		// hint (i.e. truly opaque sources). Sources with a real reason
 		// surface as ⛔ rows in the UI so the operator understands why.
-		if v.State == eligibility.StateUnmappable && v.Reason == eligibility.ReasonNoProjection {
+		if v.State == contract.EligibilityUnmappable && v.Reason == eligibility.ReasonNoProjection {
 			return
 		}
 		*out = append(*out, Candidate{
@@ -191,15 +192,15 @@ func (a *Assembler) collectChannelCandidates(centralName string, dev *device.Dev
 // nothing could be exposed, so no row is shown (a row would name a
 // reason the operator can do nothing about). source is any because the
 // walk probes every data point of a channel, whatever its type.
-func classifyCandidate(source any, req interfaces.MatterDeviceRequest) eligibility.Verdict {
+func classifyCandidate(ctx context.Context, source any, req interfaces.MatterDeviceRequest) contract.EligibilityVerdict {
 	if _, own := source.(contract.EligibilitySource); !own {
 		if ds, ok := source.(interfaces.MatterDeviceSource); ok {
-			d, err := ds.MatterDevice(req)
+			d, err := ds.MatterDevice(ctx, req)
 			if err != nil {
-				return eligibility.Verdict{State: eligibility.StateUnmappable, Reason: err.Error()}
+				return contract.EligibilityVerdict{State: contract.EligibilityUnmappable, Reason: err.Error()}
 			}
 			if d == nil {
-				return eligibility.Verdict{State: eligibility.StateUnmappable, Reason: eligibility.ReasonNoProjection}
+				return contract.EligibilityVerdict{State: contract.EligibilityUnmappable, Reason: eligibility.ReasonNoProjection}
 			}
 			return eligibility.Classify(d)
 		}

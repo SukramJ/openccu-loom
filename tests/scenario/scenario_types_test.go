@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // scenarioActor enumerates the three participants the harness drives.
@@ -61,10 +63,10 @@ type scenario struct {
 // scenarios use the subscriptions array instead; the loader expands
 // either shape to a uniform internal slice the harness iterates over.
 type scenarioGiven struct {
-	SessionID               uint16            `json:"session_id,omitempty"`
-	PeerSubscribeExchangeID uint16            `json:"peer_subscribe_exchange_id,omitempty"`
-	Subscription            scenarioAttrPath  `json:"subscription,omitzero"`
-	Subscriptions           []scenarioSubSpec `json:"subscriptions,omitempty"`
+	SessionID               datatype.SessionID  `json:"session_id,omitempty"`
+	PeerSubscribeExchangeID datatype.ExchangeID `json:"peer_subscribe_exchange_id,omitempty"`
+	Subscription            scenarioAttrPath    `json:"subscription,omitzero"`
+	Subscriptions           []scenarioSubSpec   `json:"subscriptions,omitempty"`
 
 	// Topology names a predefined recipe under
 	// scenario_topologies_test.go that assembles a fleet with
@@ -87,10 +89,10 @@ type scenarioGiven struct {
 // the path set are supported: a single subscription object or paths
 // as an array — multi-path scenarios use the array.
 type scenarioSubSpec struct {
-	SessionID               uint16             `json:"session_id"`
-	PeerSubscribeExchangeID uint16             `json:"peer_subscribe_exchange_id"`
-	Subscription            scenarioAttrPath   `json:"subscription,omitzero"`
-	Paths                   []scenarioAttrPath `json:"paths,omitempty"`
+	SessionID               datatype.SessionID  `json:"session_id"`
+	PeerSubscribeExchangeID datatype.ExchangeID `json:"peer_subscribe_exchange_id"`
+	Subscription            scenarioAttrPath    `json:"subscription,omitzero"`
+	Paths                   []scenarioAttrPath  `json:"paths,omitempty"`
 
 	// SkipAutoSubscribe leaves the subscription manager empty during
 	// setup so a step's own peer.send_subscribe_request drives the
@@ -124,11 +126,11 @@ type scenarioSubSpec struct {
 	// without an accessing fabric on any other session. Fabric-scoped
 	// scenarios set this so fabric-scoped cluster servers see a
 	// meaningful fabric ID.
-	FabricIndex uint8 `json:"fabric_index,omitempty"`
+	FabricIndex datatype.FabricIndex `json:"fabric_index,omitempty"`
 }
 
 // fabric is the session's accessing fabric.
-func (s scenarioSubSpec) fabric() uint8 {
+func (s scenarioSubSpec) fabric() datatype.FabricIndex {
 	if s.FabricIndex == 0 {
 		return 1
 	}
@@ -147,9 +149,9 @@ func (s scenarioSubSpec) effectivePaths() []scenarioAttrPath {
 
 // scenarioAttrPath is a serialisable form of im.ConcreteAttributePath.
 type scenarioAttrPath struct {
-	Endpoint  uint16 `json:"endpoint"`
-	Cluster   uint32 `json:"cluster"`
-	Attribute uint32 `json:"attribute"`
+	Endpoint  datatype.EndpointNumber `json:"endpoint"`
+	Cluster   datatype.ClusterID      `json:"cluster"`
+	Attribute datatype.AttributeID    `json:"attribute"`
 }
 
 // scenarioStep is the JSON-level tagged union. Exactly one of the
@@ -201,8 +203,8 @@ type scenarioStep struct {
 	// peer opens for the WriteRequest (the bridge's WriteResponse
 	// echoes it back). Defaults to a deterministic per-scenario value
 	// when zero.
-	WritePath      *scenarioAttrPath `json:"write_path,omitempty"`
-	PeerExchangeID uint16            `json:"peer_exchange_id,omitempty"`
+	WritePath      *scenarioAttrPath   `json:"write_path,omitempty"`
+	PeerExchangeID datatype.ExchangeID `json:"peer_exchange_id,omitempty"`
 
 	// FabricFiltered toggles the ReadRequestMessage's
 	// FabricFiltered flag (Matter §10.6.3). Used by fabric-scoped

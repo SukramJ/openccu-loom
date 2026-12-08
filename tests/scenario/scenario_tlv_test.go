@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/tlv"
 )
@@ -220,7 +221,7 @@ func tlvFirstAttributeDataField(body []byte, field uint32) (uint64, error) {
 // on the given endpoint with the supplied Level byte. The fields
 // struct carries tag 0 Level (uint8) only — TransitionTime and
 // Options fields are omitted (server treats them as defaults).
-func encodeScenarioInvokeMoveToLevel(endpoint uint16, level uint8) ([]byte, error) {
+func encodeScenarioInvokeMoveToLevel(endpoint datatype.EndpointNumber, level uint8) ([]byte, error) {
 	enc := tlv.NewEncoder()
 	enc.StartStruct(tlv.AnonymousTag())
 	enc.PutBool(tlv.ContextTag(0), false) // SuppressResponse

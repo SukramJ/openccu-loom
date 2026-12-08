@@ -14,6 +14,7 @@ import (
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
 	mattercore "thingfabric.dev/go-fabric/cluster/core"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/tlv"
 
 	"github.com/SukramJ/openccu-loom/internal/config"
@@ -36,7 +37,7 @@ func pagesNode(opts fabricui.Options) (matterNodeSource, bool) {
 
 // basicInformationAttrNodeLabel is the BasicInformation NodeLabel attribute
 // (Matter Core §11.1.6.3).
-const basicInformationAttrNodeLabel uint32 = 0x0005
+const basicInformationAttrNodeLabel datatype.AttributeID = 0x0005
 
 // eraseRuntime boots the Matter runtime through wireMatterRuntime with one
 // exposable switch on the central, and returns its wiring, the node API
@@ -210,9 +211,9 @@ func TestMatterEraseBringsAFreshNodeBackUnderThePages(t *testing.T) {
 
 // servedRootString reads a string attribute the node's root
 // BasicInformation serves.
-func nodeRootString(t *testing.T, n matterNodeSource, attr uint32) string {
+func nodeRootString(t *testing.T, n matterNodeSource, attr datatype.AttributeID) string {
 	t.Helper()
-	v, ok := n.Root().BasicInformation.MatterRead(attr)
+	v, ok := n.Root().BasicInformation.MatterRead(context.Background(), attr)
 	if !ok {
 		t.Fatalf("root BasicInformation does not serve attribute 0x%04X", attr)
 	}

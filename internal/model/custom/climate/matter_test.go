@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"thingfabric.dev/go-fabric/cluster"
+	spec "thingfabric.dev/go-fabric/cluster/spec"
+	tuidef "thingfabric.dev/go-fabric/cluster/spec/thermostatuserinterfaceconfiguration"
+	"thingfabric.dev/go-fabric/datatype"
+
 	thermostatspec "thingfabric.dev/go-fabric/cluster/spec/thermostat"
 	"thingfabric.dev/go-fabric/cluster/thermo"
 	"thingfabric.dev/go-fabric/contract"
@@ -23,7 +26,7 @@ import (
 // matterServers returns the cluster servers of the device c projects.
 func matterServers(t *testing.T, c *Climate) []interfaces.MatterClusterServer {
 	t.Helper()
-	d, err := c.MatterDevice(interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("climate-test"), Name: "climate"}})
+	d, err := c.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("climate-test"), Name: "climate"}})
 	if err != nil || d == nil {
 		t.Fatalf("MatterDevice = (%v, %v), want a device", d, err)
 	}
@@ -31,10 +34,10 @@ func matterServers(t *testing.T, c *Climate) []interfaces.MatterClusterServer {
 }
 
 // findCluster returns the cluster server with the given ID.
-func findCluster(t *testing.T, c *Climate, id uint32) interfaces.MatterClusterServer {
+func findCluster(t *testing.T, c *Climate, id datatype.ClusterID) interfaces.MatterClusterServer {
 	t.Helper()
 	for _, s := range matterServers(t, c) {
-		if s.MatterClusterID() == id {
+		if s.MatterDescribe().ID == id {
 			return s
 		}
 	}
@@ -48,15 +51,15 @@ func findCluster(t *testing.T, c *Climate, id uint32) interfaces.MatterClusterSe
 // would silently be stored nowhere.
 func TestThermostatInboundSettersAreTheKitServers(t *testing.T) {
 	r := newRig(t, "HmIP-BWTH:1", KindIP, &stubWriter{}, custom.ClimateCapabilities{})
-	if _, ok := findCluster(t, r.climate, thermo.ThermostatClusterID).(thermostatInbound); !ok {
-		t.Fatalf("the Thermostat server %T has no inbound setters", findCluster(t, r.climate, thermo.ThermostatClusterID))
+	if _, ok := findCluster(t, r.climate, thermostatspec.ClusterID).(thermostatInbound); !ok {
+		t.Fatalf("the Thermostat server %T has no inbound setters", findCluster(t, r.climate, thermostatspec.ClusterID))
 	}
 }
 
 // thermostatServer returns the Thermostat server a Climate serves.
 func thermostatServer(t *testing.T, c *Climate) *thermo.ThermostatServer {
 	t.Helper()
-	srv, ok := findCluster(t, c, thermo.ThermostatClusterID).(*thermo.ThermostatServer)
+	srv, ok := findCluster(t, c, thermostatspec.ClusterID).(*thermo.ThermostatServer)
 	if !ok {
 		t.Fatal("the Thermostat server is not go-fabric's *thermo.ThermostatServer")
 	}
@@ -64,9 +67,9 @@ func thermostatServer(t *testing.T, c *Climate) *thermo.ThermostatServer {
 }
 
 // readInt16 / readU8 read an attribute that must be served with a value.
-func readInt16(t *testing.T, srv interfaces.MatterClusterServer, attr uint32) int16 {
+func readInt16(t *testing.T, srv interfaces.MatterClusterServer, attr datatype.AttributeID) int16 {
 	t.Helper()
-	v, ok := srv.MatterRead(attr)
+	v, ok := srv.MatterRead(context.Background(), attr)
 	if !ok {
 		t.Fatalf("attribute 0x%04X not served", attr)
 	}
@@ -77,9 +80,9 @@ func readInt16(t *testing.T, srv interfaces.MatterClusterServer, attr uint32) in
 	return n
 }
 
-func readU8(t *testing.T, srv interfaces.MatterClusterServer, attr uint32) uint8 {
+func readU8(t *testing.T, srv interfaces.MatterClusterServer, attr datatype.AttributeID) uint8 {
 	t.Helper()
-	v, ok := srv.MatterRead(attr)
+	v, ok := srv.MatterRead(context.Background(), attr)
 	if !ok {
 		t.Fatalf("attribute 0x%04X not served", attr)
 	}
@@ -92,27 +95,23 @@ func readU8(t *testing.T, srv interfaces.MatterClusterServer, attr uint32) uint8
 
 func featureMapOf(t *testing.T, srv interfaces.MatterClusterServer) uint32 {
 	t.Helper()
-	v, ok := srv.MatterRead(cluster.AttrGlobalFeatureMap)
+	v, ok := srv.MatterRead(context.Background(), spec.AttrFeatureMap)
 	if !ok {
 		t.Fatal("FeatureMap not served")
 	}
 	return v.(uint32)
 }
 
-func attributeSet(t *testing.T, srv interfaces.MatterClusterServer) map[uint32]bool {
+func attributeSet(t *testing.T, srv interfaces.MatterClusterServer) map[datatype.AttributeID]bool {
 	t.Helper()
-	lister, ok := srv.(interfaces.MatterClusterAttributeLister)
-	if !ok {
-		t.Fatal("server does not implement MatterClusterAttributeLister")
-	}
-	out := map[uint32]bool{}
-	for _, id := range lister.MatterAttributes() {
+	out := map[datatype.AttributeID]bool{}
+	for _, id := range srv.MatterDescribe().Attributes {
 		out[id] = true
 	}
 	return out
 }
 
-func containsAttr(ids []uint32, want uint32) bool {
+func containsAttr(ids []datatype.AttributeID, want datatype.AttributeID) bool {
 	for _, id := range ids {
 		if id == want {
 			return true
@@ -169,7 +168,7 @@ func TestThermostatLocalTemperatureFollowsTheConfirmedReading(t *testing.T) {
 func TestThermostatLocalTemperatureUnobserved(t *testing.T) {
 	r := newRig(t, "HmIP-BWTH:1", KindIP, &stubWriter{}, custom.ClimateCapabilities{})
 	srv := thermostatServer(t, r.climate)
-	v, ok := srv.MatterRead(thermostatspec.AttrLocalTemperature)
+	v, ok := srv.MatterRead(context.Background(), thermostatspec.AttrLocalTemperature)
 	if !ok || v != nil {
 		t.Fatalf("LocalTemperature on unobserved = (%v, %v), want (nil, true)", v, ok)
 	}
@@ -190,7 +189,7 @@ func TestThermostatHeatingSetpointWriteReachesTheCCU(t *testing.T) {
 	if got := readInt16(t, srv, thermostatspec.AttrOccupiedHeatingSetpoint); got != 2000 {
 		t.Fatalf("OccupiedHeatingSetpoint = %d, want 2000", got)
 	}
-	if err := srv.MatterWrite(context.Background(), thermostatspec.AttrOccupiedHeatingSetpoint, int64(2150)); err != nil {
+	if _, err := srv.MatterWrite(context.Background(), thermostatspec.AttrOccupiedHeatingSetpoint, int64(2150)); err != nil {
 		t.Fatalf("MatterWrite(setpoint=21.5): %v", err)
 	}
 	if got := w.last(); got.value.(float64) != 21.5 {
@@ -213,7 +212,7 @@ func TestThermostatConfirmedSetpointReachesTheServer(t *testing.T) {
 		MaxTemperature: 30.5,
 	})
 	srv := thermostatServer(t, r.climate)
-	reported := make(chan []uint32, 4)
+	reported := make(chan []datatype.AttributeID, 4)
 	unsub := srv.OnAttributeChange(func(c contract.Change) { reported <- c.Attributes })
 	defer unsub()
 
@@ -265,7 +264,7 @@ func TestThermostatModeRecordersReachTheServer(t *testing.T) {
 		r := newRig(t, "HmIP-BWTH:1", KindIP, &stubWriter{}, custom.ClimateCapabilities{})
 		r.setpoint.OnEvent(20.0)
 		srv := thermostatServer(t, r.climate)
-		reported := make(chan []uint32, 4)
+		reported := make(chan []datatype.AttributeID, 4)
 		unsub := srv.OnAttributeChange(func(c contract.Change) { reported <- c.Attributes })
 		defer unsub()
 		r.climate.OnSetPointMode(1) // MANU → ModeHeat
@@ -324,7 +323,7 @@ func TestThermostatMinMaxHeatSetpointFromCapabilities(t *testing.T) {
 		MaxTemperature: 30.5,
 	})
 	srv := thermostatServer(t, r.climate)
-	for attr, want := range map[uint32]int16{
+	for attr, want := range map[datatype.AttributeID]int16{
 		thermostatspec.AttrMinHeatSetpointLimit:    550,
 		thermostatspec.AttrMaxHeatSetpointLimit:    3050,
 		thermostatspec.AttrAbsMinHeatSetpointLimit: 550,
@@ -352,7 +351,7 @@ func TestThermostatControlSequenceHeatingOnly(t *testing.T) {
 func TestThermostatFeatureMapHeatOnly(t *testing.T) {
 	r := newRig(t, "HmIP-BWTH:1", KindIP, &stubWriter{}, custom.ClimateCapabilities{})
 	srv := thermostatServer(t, r.climate)
-	if got := featureMapOf(t, srv); got != thermo.ThermostatFeatureHEAT {
+	if got := featureMapOf(t, srv); got != uint32(thermostatspec.FeatureHeating) {
 		t.Fatalf("FeatureMap = 0x%08X, want HEAT only", got)
 	}
 }
@@ -369,16 +368,16 @@ func TestThermostatHeatOnlyExcludesCoolAndAutoAttributes(t *testing.T) {
 	r.setpoint.OnEvent(20.0)
 	srv := thermostatServer(t, r.climate)
 	attrs := attributeSet(t, srv)
-	for id, name := range map[uint32]string{
+	for id, name := range map[datatype.AttributeID]string{
 		thermostatspec.AttrOccupiedCoolingSetpoint: "OccupiedCoolingSetpoint",
 		thermostatspec.AttrMinCoolSetpointLimit:    "MinCoolSetpointLimit",
 		thermostatspec.AttrMaxCoolSetpointLimit:    "MaxCoolSetpointLimit",
 		thermostatspec.AttrThermostatRunningMode:   "ThermostatRunningMode",
 	} {
 		if attrs[id] {
-			t.Errorf("MatterAttributes() lists %s (0x%04X) on a heating-only device", name, id)
+			t.Errorf("MatterDescribe().Attributes lists %s (0x%04X) on a heating-only device", name, id)
 		}
-		if _, ok := srv.MatterRead(id); ok {
+		if _, ok := srv.MatterRead(context.Background(), id); ok {
 			t.Errorf("MatterRead(%s) on a heating-only device should report not-present", name)
 		}
 	}
@@ -393,7 +392,7 @@ func TestThermostatSystemModeWriteCoolRejectedHeatOnly(t *testing.T) {
 	w := &stubWriter{}
 	r := newRig(t, "HmIP-BWTH:1", KindIP, w, custom.ClimateCapabilities{})
 	srv := thermostatServer(t, r.climate)
-	err := srv.MatterWrite(context.Background(), thermostatspec.AttrSystemMode, uint64(matterSysModeCool))
+	_, err := srv.MatterWrite(context.Background(), thermostatspec.AttrSystemMode, uint64(matterSysModeCool))
 	var sc im.StatusCodeError
 	if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusConstraintError {
 		t.Fatalf("SystemMode=Cool on a heating-only device = %v, want ConstraintError", err)
@@ -419,19 +418,19 @@ func TestThermostatCoolCapableDeviceAdvertisesCoolWithoutAuto(t *testing.T) {
 	r.setpoint.OnEvent(21.0)
 	srv := thermostatServer(t, r.climate)
 
-	if fm := featureMapOf(t, srv); fm != thermo.ThermostatFeatureHEAT|thermo.ThermostatFeatureCOOL {
+	if fm := featureMapOf(t, srv); fm != uint32(thermostatspec.FeatureHeating|thermostatspec.FeatureCooling) {
 		t.Fatalf("FeatureMap = 0x%08X, want HEAT|COOL without AUTO", fm)
 	}
 	attrs := attributeSet(t, srv)
-	for id, name := range map[uint32]string{
+	for id, name := range map[datatype.AttributeID]string{
 		thermostatspec.AttrOccupiedCoolingSetpoint: "OccupiedCoolingSetpoint",
 		thermostatspec.AttrMinCoolSetpointLimit:    "MinCoolSetpointLimit",
 		thermostatspec.AttrMaxCoolSetpointLimit:    "MaxCoolSetpointLimit",
 	} {
 		if !attrs[id] {
-			t.Errorf("MatterAttributes() missing %s (0x%04X) on a heat+cool device", name, id)
+			t.Errorf("MatterDescribe().Attributes missing %s (0x%04X) on a heat+cool device", name, id)
 		}
-		if _, ok := srv.MatterRead(id); !ok {
+		if _, ok := srv.MatterRead(context.Background(), id); !ok {
 			t.Errorf("MatterRead(%s) reports not-present on a heat+cool device", name)
 		}
 	}
@@ -439,17 +438,17 @@ func TestThermostatCoolCapableDeviceAdvertisesCoolWithoutAuto(t *testing.T) {
 		t.Fatalf("OccupiedCoolingSetpoint = %d, want the one HM setpoint 2100", got)
 	}
 	if attrs[thermostatspec.AttrThermostatRunningMode] {
-		t.Error("MatterAttributes() lists ThermostatRunningMode (0x001E) without the AUTO feature")
+		t.Error("MatterDescribe().Attributes lists ThermostatRunningMode (0x001E) without the AUTO feature")
 	}
 
-	err := srv.MatterWrite(context.Background(), thermostatspec.AttrSystemMode, uint64(matterSysModeAuto))
+	_, err := srv.MatterWrite(context.Background(), thermostatspec.AttrSystemMode, uint64(matterSysModeAuto))
 	var sc im.StatusCodeError
 	if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusConstraintError {
 		t.Errorf("SystemMode=Auto write without the AUTO feature = %v, want ConstraintError", err)
 	}
 
 	// A cooling setpoint write is the same single HM setpoint.
-	if err := srv.MatterWrite(context.Background(), thermostatspec.AttrOccupiedCoolingSetpoint, int64(2300)); err != nil {
+	if _, err := srv.MatterWrite(context.Background(), thermostatspec.AttrOccupiedCoolingSetpoint, int64(2300)); err != nil {
 		t.Fatalf("OccupiedCoolingSetpoint write: %v", err)
 	}
 	if got := w.last(); got.value.(float64) != 23.0 {
@@ -476,7 +475,7 @@ func TestThermostatSystemModeReadClampsHmAutoToFeatureMap(t *testing.T) {
 		if v != matterSysModeHeat {
 			t.Fatalf("SystemMode = %d, want 4 (Heat)", v)
 		}
-		if err := srv.MatterWrite(context.Background(), thermostatspec.AttrSystemMode, uint64(v)); err != nil {
+		if _, err := srv.MatterWrite(context.Background(), thermostatspec.AttrSystemMode, uint64(v)); err != nil {
 			t.Fatalf("echoing the read SystemMode back must not error, got: %v", err)
 		}
 	})
@@ -506,7 +505,7 @@ func TestThermostatSystemModeWriteRoundTrip(t *testing.T) {
 	if got := readU8(t, srv, thermostatspec.AttrSystemMode); got != matterSysModeOff {
 		t.Fatalf("SystemMode before the write = %d, want 0 (Off)", got)
 	}
-	if err := srv.MatterWrite(context.Background(), thermostatspec.AttrSystemMode, uint64(matterSysModeHeat)); err != nil {
+	if _, err := srv.MatterWrite(context.Background(), thermostatspec.AttrSystemMode, uint64(matterSysModeHeat)); err != nil {
 		t.Fatalf("SystemMode write: %v", err)
 	}
 	if len(w.calls) == 0 {
@@ -521,7 +520,7 @@ func TestThermostatSystemModeUnsupportedRejected(t *testing.T) {
 	w := &stubWriter{}
 	r := newRig(t, "HmIP-BWTH:1", KindIP, w, custom.ClimateCapabilities{})
 	srv := thermostatServer(t, r.climate)
-	err := srv.MatterWrite(context.Background(), thermostatspec.AttrSystemMode, uint64(thermostatspec.SystemModeFanOnly))
+	_, err := srv.MatterWrite(context.Background(), thermostatspec.AttrSystemMode, uint64(thermostatspec.SystemModeFanOnly))
 	var sc im.StatusCodeError
 	if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusFailure {
 		t.Fatalf("SystemMode=FanOnly = %v, want FAILURE from the Sink's refusal", err)
@@ -558,8 +557,8 @@ func TestThermostatSetpointRaiseLowerCommand(t *testing.T) {
 // value of the ThermostatUserInterfaceConfiguration server.
 func TestThermostatUITempDisplayModeIsCelsius(t *testing.T) {
 	r := newRig(t, "HmIP-BWTH:1", KindIP, &stubWriter{}, custom.ClimateCapabilities{})
-	srv := findCluster(t, r.climate, thermo.ClusterIDThermostatUserInterfaceConfiguration)
-	if got := readU8(t, srv, 0x0000); got != uint8(thermo.TemperatureDisplayCelsius) {
+	srv := findCluster(t, r.climate, tuidef.ClusterID)
+	if got := readU8(t, srv, 0x0000); got != uint8(tuidef.TemperatureDisplayModeCelsius) {
 		t.Fatalf("TemperatureDisplayMode = %d, want 0 (Celsius)", got)
 	}
 	if got := readU8(t, srv, 0x0001); got != 0 {
@@ -576,7 +575,7 @@ func TestSetpointWriteWrongTypeRejected(t *testing.T) {
 		MaxTemperature: 30.5,
 	})
 	srv := thermostatServer(t, r.climate)
-	if err := srv.MatterWrite(context.Background(), thermostatspec.AttrOccupiedHeatingSetpoint, "21.5"); err == nil {
+	if _, err := srv.MatterWrite(context.Background(), thermostatspec.AttrOccupiedHeatingSetpoint, "21.5"); err == nil {
 		t.Fatal("a string setpoint write must be refused")
 	}
 	if len(w.calls) != 0 {
@@ -590,7 +589,7 @@ func TestSetpointWriteWrongTypeRejected(t *testing.T) {
 func TestThermostatNoFabricatedAttrAt0x30(t *testing.T) {
 	r := newRig(t, "HmIP-BWTH:1", KindIP, &stubWriter{}, custom.ClimateCapabilities{})
 	srv := thermostatServer(t, r.climate)
-	if _, ok := srv.MatterRead(thermostatspec.AttrSetpointChangeSource); ok {
+	if _, ok := srv.MatterRead(context.Background(), thermostatspec.AttrSetpointChangeSource); ok {
 		t.Fatal("0x0030 must not be readable")
 	}
 	if attributeSet(t, srv)[thermostatspec.AttrSetpointChangeSource] {
@@ -602,7 +601,7 @@ func TestThermostatNoFabricatedAttrAt0x30(t *testing.T) {
 // across both cluster servers in the projection.
 func TestUnknownCommandsRejected(t *testing.T) {
 	r := newRig(t, "HmIP-BWTH:1", KindIP, &stubWriter{}, custom.ClimateCapabilities{})
-	for _, id := range []uint32{thermo.ThermostatClusterID, thermo.ClusterIDThermostatUserInterfaceConfiguration} {
+	for _, id := range []datatype.ClusterID{thermostatspec.ClusterID, tuidef.ClusterID} {
 		srv := findCluster(t, r.climate, id)
 		_, err := srv.MatterInvoke(context.Background(), 0x99, nil)
 		var sc im.StatusCodeError
@@ -715,17 +714,17 @@ func TestClimateClusterCompositionIsThermostatOnly(t *testing.T) {
 				t.Fatal("rig has no humidity data point; the case tests nothing")
 			}
 
-			got := map[uint32]bool{}
+			got := map[datatype.ClusterID]bool{}
 			servers := matterServers(t, r.climate)
 			for _, s := range servers {
-				got[s.MatterClusterID()] = true
+				got[s.MatterDescribe().ID] = true
 			}
-			for _, id := range []uint32{0x0201, 0x0204} {
+			for _, id := range []datatype.ClusterID{0x0201, 0x0204} {
 				if !got[id] {
 					t.Errorf("cluster 0x%04X missing from %v", id, got)
 				}
 			}
-			for _, id := range []uint32{0x0402, 0x0405, 0x0024} {
+			for _, id := range []datatype.ClusterID{0x0402, 0x0405, 0x0024} {
 				if got[id] {
 					t.Errorf("cluster 0x%04X must not be served on a Thermostat endpoint", id)
 				}

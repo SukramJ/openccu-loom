@@ -13,6 +13,7 @@ import (
 	"thingfabric.dev/go-fabric/cluster/onoff"
 	onoffspec "thingfabric.dev/go-fabric/cluster/spec/onoff"
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -56,8 +57,6 @@ func (w *matterWriter) snapshot() []matterWriteCall {
 type matterOnOffServer interface {
 	contract.ClusterServer
 	contract.ClusterDataVersion
-	contract.ClusterAttributeLister
-	contract.ClusterCommandLister
 }
 
 // matterSwitch builds a writable STATE switch and returns it with its
@@ -72,7 +71,7 @@ func matterSwitch(t *testing.T) (*Switch, matterOnOffServer, *matterWriter) {
 // matterDeviceOf returns the device s projects.
 func matterDeviceOf(t *testing.T, s *Switch) *fabricdevice.Device {
 	t.Helper()
-	d, err := s.MatterDevice(interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey(s.Address()), Name: "switch"}})
+	d, err := s.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey(s.Address()), Name: "switch"}})
 	if err != nil {
 		t.Fatalf("MatterDevice: %v", err)
 	}
@@ -86,9 +85,9 @@ func matterDeviceOf(t *testing.T, s *Switch) *fabricdevice.Device {
 func matterOnOffServerOf(t *testing.T, s *Switch) matterOnOffServer {
 	t.Helper()
 	d := matterDeviceOf(t, s)
-	srv, ok := d.Server(onoff.ClusterID).(matterOnOffServer)
+	srv, ok := d.Server(onoffspec.ClusterID).(matterOnOffServer)
 	if !ok {
-		t.Fatalf("OnOff server is %T, want a server with data version and lists", d.Server(onoff.ClusterID))
+		t.Fatalf("OnOff server is %T, want a server with data version and lists", d.Server(onoffspec.ClusterID))
 	}
 	return srv
 }
@@ -98,8 +97,8 @@ func matterOnOffServerOf(t *testing.T, s *Switch) matterOnOffServer {
 func TestMatterDeviceType(t *testing.T) {
 	t.Parallel()
 	s := newTestSwitch(t, "VCU0000001:1", "", &stubWriter{})
-	if got := s.MatterDeviceType(); got != onoff.DeviceTypeOnOffPlugInUnit {
-		t.Fatalf("MatterDeviceType = 0x%04X, want OnOffPlugInUnit 0x%04X", got, onoff.DeviceTypeOnOffPlugInUnit)
+	if got := s.MatterDeviceType(); got != fabricdevice.OnOffPlugInUnitID {
+		t.Fatalf("MatterDeviceType = 0x%04X, want OnOffPlugInUnit 0x%04X", got, fabricdevice.OnOffPlugInUnitID)
 	}
 }
 
@@ -109,8 +108,8 @@ func TestMatterDeviceType(t *testing.T) {
 func TestMatterDeviceServesOnOff(t *testing.T) {
 	t.Parallel()
 	_, srv, _ := matterSwitch(t)
-	if id := srv.MatterClusterID(); id != onoff.ClusterID {
-		t.Fatalf("cluster id = 0x%04X, want OnOff 0x%04X", id, onoff.ClusterID)
+	if id := srv.MatterDescribe().ID; id != onoffspec.ClusterID {
+		t.Fatalf("cluster id = 0x%04X, want OnOff 0x%04X", id, onoffspec.ClusterID)
 	}
 }
 
@@ -134,7 +133,7 @@ func TestMatterDeviceShadowsTheEmbeddedGenericSwitch(t *testing.T) {
 	t.Parallel()
 	s := newTestSwitch(t, "VCU0000001:1", "", &stubWriter{})
 	var src interfaces.MatterDeviceSource = s
-	d, err := src.MatterDevice(interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("k"), Name: "switch"}})
+	d, err := src.MatterDevice(context.Background(), interfaces.MatterDeviceRequest{Options: fabricdevice.Options{StableKey: fabricdevice.StringKey("k"), Name: "switch"}})
 	if err != nil || d == nil {
 		t.Fatalf("MatterDevice through the interface = (%v, %v), want a device", d, err)
 	}
@@ -149,7 +148,7 @@ func TestMatterDeviceShadowsTheEmbeddedGenericSwitch(t *testing.T) {
 func TestMatterOnOffStartsFalseWhileUnobserved(t *testing.T) {
 	t.Parallel()
 	_, srv, _ := matterSwitch(t)
-	if v, ok := srv.MatterRead(onoff.AttrOnOff); !ok || v != false {
+	if v, ok := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); !ok || v != false {
 		t.Fatalf("OnOff on unobserved = (%v, %v), want (false, true)", v, ok)
 	}
 }
@@ -161,7 +160,7 @@ func TestMatterOnOffStartsFromTheObservedState(t *testing.T) {
 	s := newTestSwitch(t, "VCU0000001:1", "", &stubWriter{})
 	s.OnState(true)
 	srv := matterOnOffServerOf(t, s)
-	if v, ok := srv.MatterRead(onoff.AttrOnOff); !ok || v != true {
+	if v, ok := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); !ok || v != true {
 		t.Fatalf("OnOff after observed STATE=true = (%v, %v), want (true, true)", v, ok)
 	}
 }
@@ -174,7 +173,7 @@ func TestMatterConfirmedStateReachesTheServerWithoutAWrite(t *testing.T) {
 	s, srv, w := matterSwitch(t)
 	for _, on := range []bool{true, false, true} {
 		s.OnState(on)
-		if v, _ := srv.MatterRead(onoff.AttrOnOff); v != on {
+		if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != on {
 			t.Fatalf("OnOff after confirmed STATE=%v: got %v", on, v)
 		}
 	}
@@ -188,11 +187,11 @@ func TestMatterConfirmedStateReachesTheServerWithoutAWrite(t *testing.T) {
 func TestMatterFeatureMapAdvertisesLighting(t *testing.T) {
 	t.Parallel()
 	_, srv, _ := matterSwitch(t)
-	if v, ok := srv.MatterRead(0xFFFC); !ok || v != onoff.FeatureLighting {
-		t.Errorf("FeatureMap = (%v, %v), want (0x%02X, true)", v, ok, onoff.FeatureLighting)
+	if v, ok := srv.MatterRead(context.Background(), 0xFFFC); !ok || v != uint32(onoffspec.FeatureLighting) {
+		t.Errorf("FeatureMap = (%v, %v), want (0x%02X, true)", v, ok, onoffspec.FeatureLighting)
 	}
-	if v, ok := srv.MatterRead(0xFFFD); !ok || v != onoff.Revision() {
-		t.Errorf("ClusterRevision = (%v, %v), want (%v, true)", v, ok, onoff.Revision())
+	if v, ok := srv.MatterRead(context.Background(), 0xFFFD); !ok || v != onoffspec.Revision {
+		t.Errorf("ClusterRevision = (%v, %v), want (%v, true)", v, ok, onoffspec.Revision)
 	}
 }
 
@@ -201,18 +200,18 @@ func TestMatterFeatureMapAdvertisesLighting(t *testing.T) {
 func TestMatterAdvertisedListsAreTheLightingSet(t *testing.T) {
 	t.Parallel()
 	_, srv, _ := matterSwitch(t)
-	if got, want := srv.MatterAttributes(), onoff.LightingAttributes(); !sameIDs(got, want) {
+	if got, want := srv.MatterDescribe().Attributes, onoff.LightingAttributes(); !sameIDs(got, want) {
 		t.Errorf("MatterAttributes() = %#x, want the LT set %#x", got, want)
 	}
-	if got, want := srv.MatterAcceptedCommands(), onoff.LightingCommands(); !sameIDs(got, want) {
+	if got, want := srv.MatterDescribe().AcceptedCommands, onoff.LightingCommands(); !sameIDs(got, want) {
 		t.Errorf("MatterAcceptedCommands() = %#x, want the LT set %#x", got, want)
 	}
-	if len(srv.MatterGeneratedCommands()) != 0 {
+	if len(srv.MatterDescribe().GeneratedCommands) != 0 {
 		t.Error("OnOff commands carry no response payload")
 	}
 }
 
-func sameIDs(a, b []uint32) bool {
+func sameIDs[T comparable](a, b []T) bool {
 	if len(a) != len(b) {
 		return false
 	}
@@ -230,7 +229,7 @@ func sameIDs(a, b []uint32) bool {
 func TestMatterOnOffAttributeIsNotWritable(t *testing.T) {
 	t.Parallel()
 	_, srv, w := matterSwitch(t)
-	if err := srv.MatterWrite(context.Background(), onoff.AttrOnOff, true); err == nil {
+	if _, err := srv.MatterWrite(context.Background(), onoffspec.AttrOnOff, true); err == nil {
 		t.Fatal("a write to OnOff must be refused")
 	}
 	if calls := w.snapshot(); len(calls) != 0 {
@@ -245,22 +244,22 @@ func TestMatterWriteLTAttributesAcceptDecodedUint64(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		attr  uint32
+		attr  datatype.AttributeID
 		write any
 		want  any
 	}{
-		{"OnTime", onoff.AttrOnTime, uint64(42), uint16(42)},
-		{"OffWaitTime", onoff.AttrOffWaitTime, uint64(7), uint16(7)},
-		{"StartUpOnOff", onoff.AttrStartUpOnOff, uint64(1), uint8(1)},
+		{"OnTime", onoffspec.AttrOnTime, uint64(42), uint16(42)},
+		{"OffWaitTime", onoffspec.AttrOffWaitTime, uint64(7), uint16(7)},
+		{"StartUpOnOff", onoffspec.AttrStartUpOnOff, uint64(1), uint8(1)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			_, srv, w := matterSwitch(t)
-			if err := srv.MatterWrite(context.Background(), tc.attr, tc.write); err != nil {
+			if _, err := srv.MatterWrite(context.Background(), tc.attr, tc.write); err != nil {
 				t.Fatalf("write %s: %v", tc.name, err)
 			}
-			if v, _ := srv.MatterRead(tc.attr); v != tc.want {
+			if v, _ := srv.MatterRead(context.Background(), tc.attr); v != tc.want {
 				t.Errorf("%s after write: got %v (%T), want %v", tc.name, v, v, tc.want)
 			}
 			if calls := w.snapshot(); len(calls) != 0 {
@@ -278,14 +277,14 @@ func TestMatterCommandsReachTheCCUThroughTheSink(t *testing.T) {
 	cases := []struct {
 		name    string
 		startOn bool
-		cmd     uint32
+		cmd     datatype.CommandID
 		want    bool
 	}{
-		{"On", false, onoff.CmdOn, true},
-		{"Off", true, onoff.CmdOff, false},
-		{"Toggle from off", false, onoff.CmdToggle, true},
-		{"Toggle from on", true, onoff.CmdToggle, false},
-		{"OffWithEffect", true, onoff.CmdOffWithEffect, false},
+		{"On", false, onoffspec.CmdOn, true},
+		{"Off", true, onoffspec.CmdOff, false},
+		{"Toggle from off", false, onoffspec.CmdToggle, true},
+		{"Toggle from on", true, onoffspec.CmdToggle, false},
+		{"OffWithEffect", true, onoffspec.CmdOffWithEffect, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -303,7 +302,7 @@ func TestMatterCommandsReachTheCCUThroughTheSink(t *testing.T) {
 			if c.param != hmenum.ParameterState || c.value != tc.want || c.priority != hmenum.CommandPriorityHigh {
 				t.Errorf("%s wrote %+v, want STATE=%v at priority High", tc.name, c, tc.want)
 			}
-			if v, _ := srv.MatterRead(onoff.AttrOnOff); v != tc.want {
+			if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != tc.want {
 				t.Errorf("%s: OnOff = %v after the accepted command, want %v", tc.name, v, tc.want)
 			}
 		})
@@ -317,10 +316,10 @@ func TestMatterOnWithRecallGlobalSceneReachesTheSink(t *testing.T) {
 	t.Parallel()
 	_, srv, w := matterSwitch(t)
 	ctx := context.Background()
-	if _, err := srv.MatterInvoke(ctx, onoff.CmdOffWithEffect, nil); err != nil {
+	if _, err := srv.MatterInvoke(ctx, onoffspec.CmdOffWithEffect, nil); err != nil {
 		t.Fatalf("OffWithEffect: %v", err)
 	}
-	if _, err := srv.MatterInvoke(ctx, onoff.CmdOnWithRecallGlobalScene, nil); err != nil {
+	if _, err := srv.MatterInvoke(ctx, onoffspec.CmdOnWithRecallGlobalScene, nil); err != nil {
 		t.Fatalf("OnWithRecallGlobalScene: %v", err)
 	}
 	calls := w.snapshot()
@@ -337,10 +336,10 @@ func TestMatterCommandMatchingTheObservedStateDoesNotWrite(t *testing.T) {
 	cases := []struct {
 		name string
 		on   bool
-		cmd  uint32
+		cmd  datatype.CommandID
 	}{
-		{"On while on", true, onoff.CmdOn},
-		{"Off while off", false, onoff.CmdOff},
+		{"On while on", true, onoffspec.CmdOn},
+		{"Off while off", false, onoffspec.CmdOff},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -353,7 +352,7 @@ func TestMatterCommandMatchingTheObservedStateDoesNotWrite(t *testing.T) {
 			if calls := w.snapshot(); len(calls) != 0 {
 				t.Fatalf("%s wrote %+v, want no write", tc.name, calls)
 			}
-			if v, _ := srv.MatterRead(onoff.AttrOnOff); v != tc.on {
+			if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != tc.on {
 				t.Errorf("%s: OnOff = %v, want %v", tc.name, v, tc.on)
 			}
 		})
@@ -366,10 +365,10 @@ func TestMatterRefusedWriteKeepsTheAttribute(t *testing.T) {
 	t.Parallel()
 	_, srv, w := matterSwitch(t)
 	w.err = errors.New("radio busy")
-	if _, err := srv.MatterInvoke(context.Background(), onoff.CmdOn, nil); err == nil {
+	if _, err := srv.MatterInvoke(context.Background(), onoffspec.CmdOn, nil); err == nil {
 		t.Fatal("a failed CCU write must answer the command with an error")
 	}
-	if v, _ := srv.MatterRead(onoff.AttrOnOff); v != false {
+	if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != false {
 		t.Errorf("OnOff after a refused On: got %v, want the CCU's value false", v)
 	}
 }
@@ -381,10 +380,10 @@ func TestMatterOnWithTimedOffSwitchesOffAfterOnTime(t *testing.T) {
 	t.Parallel()
 	_, srv, w := matterSwitch(t)
 	// OnTime is in tenths of a second.
-	if _, err := srv.MatterInvoke(context.Background(), onoff.CmdOnWithTimedOff, onoffspec.OnWithTimedOffRequest{OnTime: 2}); err != nil {
+	if _, err := srv.MatterInvoke(context.Background(), onoffspec.CmdOnWithTimedOff, onoffspec.OnWithTimedOffRequest{OnTime: 2}); err != nil {
 		t.Fatalf("OnWithTimedOff: %v", err)
 	}
-	if v, _ := srv.MatterRead(onoff.AttrOnOff); v != true {
+	if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != true {
 		t.Fatalf("OnOff right after OnWithTimedOff: got %v, want true", v)
 	}
 	deadline := time.Now().Add(3 * time.Second)
@@ -401,12 +400,12 @@ func TestMatterOnWithTimedOffSwitchesOffAfterOnTime(t *testing.T) {
 	// The attribute is stored once the Sink returned: wait for it as for
 	// the write, so a loaded runner does not read it in between.
 	for time.Now().Before(deadline) {
-		if v, _ := srv.MatterRead(onoff.AttrOnOff); v == false {
+		if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v == false {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if v, _ := srv.MatterRead(onoff.AttrOnOff); v != false {
+	if v, _ := srv.MatterRead(context.Background(), onoffspec.AttrOnOff); v != false {
 		t.Errorf("OnOff after the countdown: got %v, want false", v)
 	}
 }

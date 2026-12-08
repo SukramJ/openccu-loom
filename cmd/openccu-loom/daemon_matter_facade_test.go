@@ -17,6 +17,7 @@ import (
 	"time"
 
 	matterbridge "thingfabric.dev/go-fabric/bridge"
+	"thingfabric.dev/go-fabric/datatype"
 	mattersetup "thingfabric.dev/go-fabric/secure/setup"
 	"thingfabric.dev/go-fabric/secure/spake2"
 	matterstore "thingfabric.dev/go-fabric/store"
@@ -110,12 +111,12 @@ func TestMatterLocales(t *testing.T) {
 
 // TestMatterAttestationWithoutVendorMaterialIsTheFacadesTestChain: no
 // configured DAC / PAI / CD leaves the facade to build the CSA test chain
-// (a zero node.Attestation); the dev self-signed fallback is gone.
+// (a nil node.Attestation); the dev self-signed fallback is gone.
 func TestMatterAttestationWithoutVendorMaterialIsTheFacadesTestChain(t *testing.T) {
 	t.Parallel()
 	got := matterAttestation(config.NorthMatter{VendorID: 0xFFF1, ProductID: 0x8000}, slog.New(slog.DiscardHandler))
-	if got.Files != nil || got.Chain != nil || got.CertificationDeclaration != nil || got.BlockCommissioningOnError {
-		t.Fatalf("matterAttestation without vendor material = %+v, want the zero value", got)
+	if got != nil {
+		t.Fatalf("matterAttestation without vendor material = %+v, want nil (the CSA test chain)", got)
 	}
 }
 
@@ -171,7 +172,7 @@ func matterTestConfig(t *testing.T, central string) *config.Config {
 
 // basicInformationAttrUniqueID is the BasicInformation UniqueID attribute
 // id (Matter core spec §11.1.5.13).
-const basicInformationAttrUniqueID uint32 = 0x0012
+const basicInformationAttrUniqueID datatype.AttributeID = 0x0012
 
 // inFreshProcess re-runs the calling test alone in a child test process and
 // reports whether the caller is that child. The UniqueID salt
@@ -206,7 +207,7 @@ func lastLines(s string, n int) string {
 // servedUniqueID reads the UniqueID the running root endpoint serves.
 func servedUniqueID(t *testing.T, b *matterBridgeBundle) string {
 	t.Helper()
-	v, ok := b.Node().Root().BasicInformation.MatterRead(basicInformationAttrUniqueID)
+	v, ok := b.Node().Root().BasicInformation.MatterRead(context.Background(), basicInformationAttrUniqueID)
 	if !ok {
 		t.Fatal("root BasicInformation does not serve a UniqueID")
 	}

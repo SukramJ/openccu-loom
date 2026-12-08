@@ -7,6 +7,8 @@ import (
 	"context"
 	"testing"
 
+	"thingfabric.dev/go-fabric/cluster/spec"
+
 	colorcontrolspec "thingfabric.dev/go-fabric/cluster/spec/colorcontrol"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -19,7 +21,7 @@ import (
 func TestColorLightAdvertisesTheColourTemperatureItsDeviceTypeMandates(t *testing.T) {
 	l := newHSLight(t, &colorStubWriter{})
 	srv := colorServer(t, l)
-	v, _ := srv.MatterRead(matterAttrFeatureMap)
+	v, _ := srv.MatterRead(context.Background(), spec.AttrFeatureMap)
 	want := uint32(colorcontrolspec.FeatureHueSaturation | colorcontrolspec.FeatureXy | colorcontrolspec.FeatureColorTemperature)
 	if v != want {
 		t.Fatalf("FeatureMap = %v, want 0x%X (HS|XY|CT)", v, want)

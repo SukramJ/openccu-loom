@@ -4,6 +4,7 @@
 package matteradapter_test
 
 import (
+	"context"
 	"testing"
 
 	"thingfabric.dev/go-fabric/cluster/spec"
@@ -51,10 +52,10 @@ func TestAWritableEnumProjectsAModeSelectDevice(t *testing.T) {
 	}
 	var modes int
 	for _, srv := range endpoint.ClusterServers(ep) {
-		if srv.MatterClusterID() != msdef.ClusterID {
+		if srv.MatterDescribe().ID != msdef.ClusterID {
 			continue
 		}
-		v, ok := srv.MatterRead(msdef.AttrSupportedModes)
+		v, ok := srv.MatterRead(context.Background(), msdef.AttrSupportedModes)
 		if !ok {
 			t.Fatal("SupportedModes does not answer")
 		}

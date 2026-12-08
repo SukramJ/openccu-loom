@@ -4,9 +4,11 @@
 package switchdev
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
 	matterparity "thingfabric.dev/go-fabric/parity"
 )
 
@@ -15,9 +17,9 @@ import (
 // revision does not pass review unnoticed.
 
 type matterClusterEntry struct {
-	ID       uint32 `json:"id"`
-	Name     string `json:"name"`
-	Revision uint16 `json:"revision"`
+	ID       datatype.ClusterID `json:"id"`
+	Name     string             `json:"name"`
+	Revision uint16             `json:"revision"`
 }
 
 type matterSchema struct {
@@ -35,7 +37,7 @@ func loadMatterSchemaT(t *testing.T) *matterSchema {
 	return &s
 }
 
-func clusterByID(s *matterSchema, id uint32) (matterClusterEntry, bool) {
+func clusterByID(s *matterSchema, id datatype.ClusterID) (matterClusterEntry, bool) {
 	for _, c := range s.Clusters {
 		if c.ID == id {
 			return c, true
@@ -54,14 +56,14 @@ func clusterByID(s *matterSchema, id uint32) (matterClusterEntry, bool) {
 // Apple's strict schema check on iOS 18.4+ can flag.
 func TestParityMatterJS_SwitchOnOffNoSpuriousOptions(t *testing.T) {
 	t.Parallel()
-	const spuriousOptionsID uint32 = 0x000F
+	const spuriousOptionsID datatype.AttributeID = 0x000F
 	_, srv, _ := matterSwitch(t)
-	for _, id := range srv.MatterAttributes() {
+	for _, id := range srv.MatterDescribe().Attributes {
 		if id == spuriousOptionsID {
 			t.Errorf("Switch OnOff MatterAttributes() advertises spurious OnOff.Options (0x000F)")
 		}
 	}
-	if _, ok := srv.MatterRead(spuriousOptionsID); ok {
+	if _, ok := srv.MatterRead(context.Background(), spuriousOptionsID); ok {
 		t.Errorf("Switch OnOff MatterRead(0x000F) must return ok=false — attribute not in spec")
 	}
 }
@@ -71,14 +73,14 @@ func TestParityMatterJS_SwitchClusterRevisions(t *testing.T) {
 
 	schema := loadMatterSchemaT(t)
 	srv := matterOnOffServerOf(t, newTestSwitch(t, "VCU0000001:1", "", &stubWriter{}))
-	rev, _ := srv.MatterRead(0xFFFD)
+	rev, _ := srv.MatterRead(context.Background(), 0xFFFD)
 	onOffRevision, _ := rev.(uint16)
 	cases := []struct {
-		id           uint32
+		id           datatype.ClusterID
 		name         string
 		codeRevision uint16
 	}{
-		{srv.MatterClusterID(), "OnOff", onOffRevision},
+		{srv.MatterDescribe().ID, "OnOff", onOffRevision},
 	}
 
 	for _, c := range cases {

@@ -7,8 +7,11 @@ import (
 	"context"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
+
+	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
+
 	"thingfabric.dev/go-fabric/cluster/levelcontrol"
-	"thingfabric.dev/go-fabric/cluster/onoff"
 	"thingfabric.dev/go-fabric/cluster/spec"
 	levelcontroldef "thingfabric.dev/go-fabric/cluster/spec/levelcontrol"
 
@@ -31,7 +34,7 @@ func TestParityMatterJS_LightOnOffDataVersionBumpsOnWrite(t *testing.T) {
 	srv := onOffServer(t, l)
 	before := srv.MatterDataVersion()
 
-	if err := srv.MatterWrite(context.Background(), onoff.AttrOnTime, uint64(5)); err != nil {
+	if _, err := srv.MatterWrite(context.Background(), onoffdef.AttrOnTime, uint64(5)); err != nil {
 		t.Fatalf("MatterWrite(OnTime): %v", err)
 	}
 	if after := srv.MatterDataVersion(); after <= before {
@@ -47,7 +50,7 @@ func TestParityMatterJS_LightOnOffDataVersionBumpsOnInvoke(t *testing.T) {
 	srv := onOffServer(t, l)
 	before := srv.MatterDataVersion()
 
-	if _, err := srv.MatterInvoke(context.Background(), onoff.CmdOn, nil); err != nil {
+	if _, err := srv.MatterInvoke(context.Background(), onoffdef.CmdOn, nil); err != nil {
 		t.Fatalf("MatterInvoke(On): %v", err)
 	}
 	if after := srv.MatterDataVersion(); after <= before {
@@ -64,7 +67,7 @@ func TestParityMatterJS_LightLevelDataVersionBumpsOnWrite(t *testing.T) {
 	srv := levelServer(t, l)
 	changes := levelChanges(t, srv)
 
-	if err := srv.MatterWrite(context.Background(), levelcontrol.AttrOnLevel, uint64(127)); err != nil {
+	if _, err := srv.MatterWrite(context.Background(), levelcontroldef.AttrOnLevel, uint64(127)); err != nil {
 		t.Fatalf("MatterWrite(OnLevel): %v", err)
 	}
 	if changes() == 0 {
@@ -84,7 +87,7 @@ func TestParityMatterJS_LightLevelDataVersionBumpsOnInvoke(t *testing.T) {
 	srv := levelServer(t, l)
 	changes := levelChanges(t, srv)
 
-	if _, err := srv.MatterInvoke(context.Background(), levelcontrol.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 190, TransitionTime: spec.Nullable[uint16]{Null: true}}); err != nil {
+	if _, err := srv.MatterInvoke(context.Background(), levelcontroldef.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 190, TransitionTime: spec.Nullable[uint16]{Null: true}}); err != nil {
 		t.Fatalf("MatterInvoke(MoveToLevel): %v", err)
 	}
 	l.OnLevel(190.0 / 254)
@@ -102,20 +105,23 @@ func TestParityMatterJS_LightDataVersionMonotonicallyRises(t *testing.T) {
 	oo := onOffServer(t, l)
 	lv := levelServer(t, l)
 	lvChanges := levelChanges(t, lv)
-	lvVersion := func() uint32 { return uint32(lvChanges()) }
+	lvVersion := func() datatype.DataVersion { return datatype.DataVersion(lvChanges()) }
 
 	ops := []struct {
-		version func() uint32
+		version func() datatype.DataVersion
 		op      func() error
 	}{
 		{oo.MatterDataVersion, func() error {
-			return oo.MatterWrite(context.Background(), onoff.AttrOnTime, uint64(5))
+			_, err := oo.MatterWrite(context.Background(), onoffdef.AttrOnTime, uint64(5))
+			return err
 		}},
 		{lvVersion, func() error {
-			return lv.MatterWrite(context.Background(), levelcontrol.AttrOptions, uint64(levelcontrol.OptionExecuteIfOff))
+			_, err := lv.MatterWrite(context.Background(), levelcontroldef.AttrOptions, uint64(levelcontrol.OptionExecuteIfOff))
+			return err
 		}},
 		{oo.MatterDataVersion, func() error {
-			return oo.MatterWrite(context.Background(), onoff.AttrOffWaitTime, uint64(7))
+			_, err := oo.MatterWrite(context.Background(), onoffdef.AttrOffWaitTime, uint64(7))
+			return err
 		}},
 	}
 	for i, c := range ops {
@@ -139,10 +145,10 @@ func TestParityMatterJS_LightDataVersionStableOnRead(t *testing.T) {
 	lvChanges := levelChanges(t, lv)
 	ooBefore := oo.MatterDataVersion()
 
-	oo.MatterRead(onoff.AttrOnOff)
-	oo.MatterRead(matterAttrClusterRevision)
-	lv.MatterRead(levelcontrol.AttrCurrentLevel)
-	lv.MatterRead(matterAttrFeatureMap)
+	oo.MatterRead(context.Background(), onoffdef.AttrOnOff)
+	oo.MatterRead(context.Background(), spec.AttrClusterRevision)
+	lv.MatterRead(context.Background(), levelcontroldef.AttrCurrentLevel)
+	lv.MatterRead(context.Background(), spec.AttrFeatureMap)
 
 	if oo.MatterDataVersion() != ooBefore || lvChanges() != 0 {
 		t.Fatalf("a read changed state: OnOff version %d→%d, LevelControl changes %d",
@@ -162,19 +168,19 @@ func TestParityMatterJS_LightDataVersionStableOnFailedWrite(t *testing.T) {
 	lvChanges := levelChanges(t, lv)
 	ooBefore := oo.MatterDataVersion()
 
-	if err := oo.MatterWrite(context.Background(), onoff.AttrOnTime, true); err == nil {
+	if _, err := oo.MatterWrite(context.Background(), onoffdef.AttrOnTime, true); err == nil {
 		t.Fatal("MatterWrite(OnTime, bool) succeeded, want a type refusal")
 	}
-	if err := oo.MatterWrite(context.Background(), onoff.AttrOnOff, true); err == nil {
+	if _, err := oo.MatterWrite(context.Background(), onoffdef.AttrOnOff, true); err == nil {
 		t.Fatal("MatterWrite(OnOff) succeeded, want a refusal — OnOff is read-only")
 	}
-	if err := lv.MatterWrite(context.Background(), levelcontrol.AttrCurrentLevel, uint64(100)); err == nil {
+	if _, err := lv.MatterWrite(context.Background(), levelcontroldef.AttrCurrentLevel, uint64(100)); err == nil {
 		t.Fatal("MatterWrite(CurrentLevel) succeeded, want a refusal — CurrentLevel is read-only")
 	}
-	if err := lv.MatterWrite(context.Background(), levelcontrol.AttrOptions, uint64(0x04)); err == nil {
+	if _, err := lv.MatterWrite(context.Background(), levelcontroldef.AttrOptions, uint64(0x04)); err == nil {
 		t.Fatal("MatterWrite(Options=0x04) succeeded, want a refusal")
 	}
-	_ = lv.MatterWrite(context.Background(), 0x4001, uint8(0))
+	_, _ = lv.MatterWrite(context.Background(), 0x4001, uint8(0))
 
 	if oo.MatterDataVersion() != ooBefore || lvChanges() != 0 {
 		t.Fatalf("failed writes changed state: OnOff version %d→%d, LevelControl changes %d",

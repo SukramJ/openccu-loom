@@ -4,10 +4,13 @@
 package siren
 
 import (
+	"context"
 	"slices"
 	"testing"
 
-	"thingfabric.dev/go-fabric/cluster/alarm"
+	"thingfabric.dev/go-fabric/datatype"
+
+	smokecoalarmdef "thingfabric.dev/go-fabric/cluster/spec/smokecoalarm"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
@@ -16,7 +19,7 @@ import (
 // SmokeCOAlarm server the siren assembles, so a test asserts what a
 // controller reads rather than an internal mapping.
 func alarmServerFor(t *testing.T, st SmokeAlarmStatus) interface {
-	MatterRead(attrID uint32) (any, bool)
+	MatterRead(ctx context.Context, attrID datatype.AttributeID) (any, bool)
 } {
 	t.Helper()
 	s, _, statusDP := newSmokeSirenRig(t)
@@ -45,20 +48,20 @@ func TestIntrusionIsNotReportedAsSmoke(t *testing.T) {
 
 	for _, tc := range []struct {
 		status        SmokeAlarmStatus
-		wantAlarm     alarm.AlarmState
-		wantExpressed alarm.ExpressedState
+		wantAlarm     smokecoalarmdef.AlarmStateEnum
+		wantExpressed smokecoalarmdef.ExpressedStateEnum
 		why           string
 	}{
-		{SmokeStatusIdleOff, alarm.AlarmNormal, alarm.ExpressedNormal, "idle"},
-		{SmokeStatusPrimaryAlarm, alarm.AlarmCritical, alarm.ExpressedSmokeAlarm, "this detector sensed smoke"},
-		{SmokeStatusSecondaryAlarm, alarm.AlarmWarning, alarm.ExpressedSmokeAlarm, "a peer detector sensed smoke"},
-		{SmokeStatusIntrusion, alarm.AlarmNormal, alarm.ExpressedNormal, "the installation is using the sounder; no smoke was sensed"},
+		{SmokeStatusIdleOff, smokecoalarmdef.AlarmStateNormal, smokecoalarmdef.ExpressedStateNormal, "idle"},
+		{SmokeStatusPrimaryAlarm, smokecoalarmdef.AlarmStateCritical, smokecoalarmdef.ExpressedStateSmokeAlarm, "this detector sensed smoke"},
+		{SmokeStatusSecondaryAlarm, smokecoalarmdef.AlarmStateWarning, smokecoalarmdef.ExpressedStateSmokeAlarm, "a peer detector sensed smoke"},
+		{SmokeStatusIntrusion, smokecoalarmdef.AlarmStateNormal, smokecoalarmdef.ExpressedStateNormal, "the installation is using the sounder; no smoke was sensed"},
 	} {
 		srv := alarmServerFor(t, tc.status)
-		if got, ok := srv.MatterRead(alarm.AttrSmokeState); !ok || got != uint8(tc.wantAlarm) {
+		if got, ok := srv.MatterRead(context.Background(), smokecoalarmdef.AttrSmokeState); !ok || got != uint8(tc.wantAlarm) {
 			t.Errorf("SmokeState(%s) = (%v, %v), want (%d, true) — %s", tc.status, got, ok, tc.wantAlarm, tc.why)
 		}
-		if got, ok := srv.MatterRead(alarm.AttrExpressedState); !ok || got != uint8(tc.wantExpressed) {
+		if got, ok := srv.MatterRead(context.Background(), smokecoalarmdef.AttrExpressedState); !ok || got != uint8(tc.wantExpressed) {
 			t.Errorf("ExpressedState(%s) = (%v, %v), want (%d, true) — %s", tc.status, got, ok, tc.wantExpressed, tc.why)
 		}
 	}
@@ -76,7 +79,7 @@ func TestSmokeMatterPlaneAgreesWithTheDomainsSmokeLabels(t *testing.T) {
 		SmokeStatusIdleOff, SmokeStatusPrimaryAlarm, SmokeStatusSecondaryAlarm, SmokeStatusIntrusion,
 	} {
 		domainSaysSmoke := slices.Contains(hmenum.SmokeDetectorAlarmStatusSmokeLabels(), string(st))
-		matterSaysSmoke := smokeStatusToAlarmState(st) != alarm.AlarmNormal
+		matterSaysSmoke := smokeStatusToAlarmState(st) != smokecoalarmdef.AlarmStateNormal
 		if domainSaysSmoke != matterSaysSmoke {
 			t.Errorf("%s: the domain says smoke=%v, the Matter projection says smoke=%v",
 				st, domainSaysSmoke, matterSaysSmoke)

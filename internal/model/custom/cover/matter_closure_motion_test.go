@@ -4,10 +4,10 @@
 package cover
 
 import (
+	"context"
 	"testing"
 
 	closuredef "thingfabric.dev/go-fabric/cluster/spec/closurecontrol"
-	clusterwire "thingfabric.dev/go-fabric/cluster/wire"
 )
 
 // TestClosureMainStateFollowsTheModelsMotion pins the Matter MainState to the
@@ -63,12 +63,12 @@ func TestGarageSectionReachesTheClusterServer(t *testing.T) {
 	}
 
 	g.OnSection(sectionOpening)
-	if got, _ := srv.MatterRead(clusterwire.ClosureControlAttrMainState); got != uint8(clusterwire.ClosureMainStateMoving) {
+	if got, _ := srv.MatterRead(context.Background(), closuredef.AttrMainState); got != uint8(closuredef.MainStateMoving) {
 		t.Errorf("MainState = %v after SECTION reported opening, want Moving", got)
 	}
 
 	g.OnSection(0) // any code that is neither opening (2) nor closing (5)
-	if got, _ := srv.MatterRead(clusterwire.ClosureControlAttrMainState); got != uint8(clusterwire.ClosureMainStateStopped) {
+	if got, _ := srv.MatterRead(context.Background(), closuredef.AttrMainState); got != uint8(closuredef.MainStateStopped) {
 		t.Errorf("MainState = %v after SECTION reported a stop, want Stopped", got)
 	}
 }

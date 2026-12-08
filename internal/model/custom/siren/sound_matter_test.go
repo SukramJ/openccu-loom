@@ -9,7 +9,10 @@ import (
 	"slices"
 	"testing"
 
-	"thingfabric.dev/go-fabric/cluster/levelcontrol"
+	"thingfabric.dev/go-fabric/datatype"
+
+	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
+
 	"thingfabric.dev/go-fabric/cluster/onoff"
 	"thingfabric.dev/go-fabric/cluster/spec"
 	levelcontroldef "thingfabric.dev/go-fabric/cluster/spec/levelcontrol"
@@ -59,17 +62,17 @@ func speakerServers(t *testing.T, sp *SoundPlayer) (onOff *onoff.Server, level i
 	var on *onoff.Server
 	var lvl interfaces.MatterClusterServer
 	for _, s := range servers {
-		switch s.MatterClusterID() {
-		case onoff.ClusterID:
+		switch s.MatterDescribe().ID {
+		case onoffdef.ClusterID:
 			srv, ok := s.(*onoff.Server)
 			if !ok {
 				t.Fatalf("Speaker OnOff server is %T, want go-fabric's *onoff.Server", s)
 			}
 			on = srv
-		case levelcontrol.ClusterID:
+		case levelcontroldef.ClusterID:
 			lvl = s
 		default:
-			t.Fatalf("unexpected cluster 0x%04X on the Speaker endpoint", s.MatterClusterID())
+			t.Fatalf("unexpected cluster 0x%04X on the Speaker endpoint", s.MatterDescribe().ID)
 		}
 	}
 	if on == nil || lvl == nil {
@@ -99,16 +102,16 @@ func TestSoundPlayerOnOffReadsDirection(t *testing.T) {
 	sp, direction, _, _ := newSpeakerRig(t)
 	on, _ := speakerServers(t, sp)
 
-	v, ok := on.MatterRead(onoff.AttrOnOff)
+	v, ok := on.MatterRead(context.Background(), onoffdef.AttrOnOff)
 	if !ok || v != false {
 		t.Fatalf("unobserved OnOff read = (%v, %v), want (false, true)", v, ok)
 	}
 	fireDirection(t, direction, "UP")
-	if v, ok = on.MatterRead(onoff.AttrOnOff); !ok || v != true {
+	if v, ok = on.MatterRead(context.Background(), onoffdef.AttrOnOff); !ok || v != true {
 		t.Fatalf("OnOff read after DIRECTION=UP = (%v, %v), want (true, true)", v, ok)
 	}
 	fireDirection(t, direction, "NONE")
-	if v, ok = on.MatterRead(onoff.AttrOnOff); !ok || v != false {
+	if v, ok = on.MatterRead(context.Background(), onoffdef.AttrOnOff); !ok || v != false {
 		t.Fatalf("OnOff read after DIRECTION=NONE = (%v, %v), want (false, true)", v, ok)
 	}
 }
@@ -123,20 +126,20 @@ func TestSoundPlayerOnOffFeatureMapIsEmpty(t *testing.T) {
 	sp, _, _, _ := newSpeakerRig(t)
 	on, _ := speakerServers(t, sp)
 
-	if fm, ok := on.MatterRead(0xFFFC); !ok || fm != uint32(0) {
+	if fm, ok := on.MatterRead(context.Background(), 0xFFFC); !ok || fm != uint32(0) {
 		t.Fatalf("OnOff FeatureMap = (%v, %v), want (0, true)", fm, ok)
 	}
-	if v, ok := on.MatterRead(0xFFFD); !ok || v != onoff.Revision() {
-		t.Errorf("ClusterRevision = (%v, %v), want (%v, true)", v, ok, onoff.Revision())
+	if v, ok := on.MatterRead(context.Background(), 0xFFFD); !ok || v != onoffdef.Revision {
+		t.Errorf("ClusterRevision = (%v, %v), want (%v, true)", v, ok, onoffdef.Revision)
 	}
-	if got := on.MatterAttributes(); !slices.Equal(got, []uint32{onoff.AttrOnOff}) {
+	if got := on.MatterDescribe().Attributes; !slices.Equal(got, []datatype.AttributeID{onoffdef.AttrOnOff}) {
 		t.Errorf("MatterAttributes() = %#x, want [0x0000] only", got)
 	}
-	want := []uint32{onoff.CmdOff, onoff.CmdOn, onoff.CmdToggle}
-	if got := on.MatterAcceptedCommands(); !slices.Equal(got, want) {
+	want := []datatype.CommandID{onoffdef.CmdOff, onoffdef.CmdOn, onoffdef.CmdToggle}
+	if got := on.MatterDescribe().AcceptedCommands; !slices.Equal(got, want) {
 		t.Errorf("MatterAcceptedCommands() = %#x, want %#x", got, want)
 	}
-	if _, err := on.MatterInvoke(context.Background(), onoff.CmdOnWithTimedOff, nil); err == nil {
+	if _, err := on.MatterInvoke(context.Background(), onoffdef.CmdOnWithTimedOff, nil); err == nil {
 		t.Error("OnWithTimedOff succeeded on the Speaker; it is LT-gated and must be rejected")
 	}
 }
@@ -170,7 +173,7 @@ func TestSoundPlayerOnOffConfirmedDirectionReachesTheServerWithoutAWrite(t *test
 	on, _ := speakerServers(t, sp)
 	before := on.MatterDataVersion()
 	fireDirection(t, direction, "DOWN")
-	if v, _ := on.MatterRead(onoff.AttrOnOff); v != true {
+	if v, _ := on.MatterRead(context.Background(), onoffdef.AttrOnOff); v != true {
 		t.Fatalf("OnOff after DIRECTION=DOWN = %v, want true", v)
 	}
 	if after := on.MatterDataVersion(); after == before {
@@ -195,7 +198,7 @@ func TestSoundPlayerOnOffCommandsReachTheWire(t *testing.T) {
 	ctx := context.Background()
 
 	level.OnEvent(0.75)
-	if _, err := on.MatterInvoke(ctx, onoff.CmdOn, nil); err != nil {
+	if _, err := on.MatterInvoke(ctx, onoffdef.CmdOn, nil); err != nil {
 		t.Fatalf("On: %v", err)
 	}
 	v, ok := w.has(hmenum.ParameterLevel)
@@ -208,7 +211,7 @@ func TestSoundPlayerOnOffCommandsReachTheWire(t *testing.T) {
 
 	w2 := &stubWriter{}
 	sp.writer = w2
-	if _, err := on.MatterInvoke(ctx, onoff.CmdOff, nil); err != nil {
+	if _, err := on.MatterInvoke(ctx, onoffdef.CmdOff, nil); err != nil {
 		t.Fatalf("Off: %v", err)
 	}
 	if v, ok = w2.has(hmenum.ParameterLevel); !ok || v != float64(0) {
@@ -226,7 +229,7 @@ func TestSoundPlayerOnOffAttributeIsReadOnly(t *testing.T) {
 
 	sp, _, _, _ := newSpeakerRig(t)
 	on, _ := speakerServers(t, sp)
-	if err := on.MatterWrite(context.Background(), onoff.AttrOnOff, true); err == nil {
+	if _, err := on.MatterWrite(context.Background(), onoffdef.AttrOnOff, true); err == nil {
 		t.Error("write to the OnOff attribute succeeded, want a rejection")
 	}
 }
@@ -239,11 +242,11 @@ func TestSoundPlayerLevelReadsVolume(t *testing.T) {
 	sp, _, level, _ := newSpeakerRig(t)
 	_, lvl := speakerServers(t, sp)
 
-	if v, ok := lvl.MatterRead(levelcontrol.AttrCurrentLevel); !ok || v != nil {
+	if v, ok := lvl.MatterRead(context.Background(), levelcontroldef.AttrCurrentLevel); !ok || v != nil {
 		t.Fatalf("unobserved CurrentLevel = (%v, %v), want (nil, true)", v, ok)
 	}
 	level.OnEvent(1.0)
-	if v, ok := lvl.MatterRead(levelcontrol.AttrCurrentLevel); !ok || v != levelcontroldef.LevelMax {
+	if v, ok := lvl.MatterRead(context.Background(), levelcontroldef.AttrCurrentLevel); !ok || v != levelcontroldef.LevelMax {
 		t.Fatalf("CurrentLevel at LEVEL=1.0 = (%v, %v), want (%d, true)", v, ok, levelcontroldef.LevelMax)
 	}
 }
@@ -258,7 +261,7 @@ func TestSoundPlayerMoveToLevelIsGatedWhileSilent(t *testing.T) {
 	_, lvl := speakerServers(t, sp)
 	ctx := context.Background()
 
-	if _, err := lvl.MatterInvoke(ctx, levelcontrol.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 127, TransitionTime: spec.Nullable[uint16]{Null: true}}); err != nil {
+	if _, err := lvl.MatterInvoke(ctx, levelcontroldef.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 127, TransitionTime: spec.Nullable[uint16]{Null: true}}); err != nil {
 		t.Fatalf("MoveToLevel while silent: %v", err)
 	}
 	if _, ok := w.has(hmenum.ParameterLevel); ok {
@@ -266,7 +269,7 @@ func TestSoundPlayerMoveToLevelIsGatedWhileSilent(t *testing.T) {
 	}
 
 	fireDirection(t, direction, "UP")
-	if _, err := lvl.MatterInvoke(ctx, levelcontrol.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: levelcontroldef.LevelMax, TransitionTime: spec.Nullable[uint16]{Null: true}}); err != nil {
+	if _, err := lvl.MatterInvoke(ctx, levelcontroldef.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: levelcontroldef.LevelMax, TransitionTime: spec.Nullable[uint16]{Null: true}}); err != nil {
 		t.Fatalf("MoveToLevel while playing: %v", err)
 	}
 	if v, ok := w.has(hmenum.ParameterLevel); !ok || v != 1.0 {
@@ -283,7 +286,7 @@ func TestSoundPlayerMoveToLevelWithOnOffCouplesSilence(t *testing.T) {
 	_, lvl := speakerServers(t, sp)
 	ctx := context.Background()
 
-	if _, err := lvl.MatterInvoke(ctx, levelcontrol.CmdMoveToLevelWithOnOff, levelcontroldef.MoveToLevelRequest{Level: levelcontroldef.LevelMin, TransitionTime: spec.Nullable[uint16]{Null: true}}); err != nil {
+	if _, err := lvl.MatterInvoke(ctx, levelcontroldef.CmdMoveToLevelWithOnOff, levelcontroldef.MoveToLevelWithOnOffRequest{Level: levelcontroldef.LevelMin, TransitionTime: spec.Nullable[uint16]{Null: true}}); err != nil {
 		t.Fatalf("MoveToLevelWithOnOff(0): %v", err)
 	}
 	if v, ok := w.has(hmenum.ParameterLevel); !ok || v != float64(0) {
@@ -305,8 +308,8 @@ func TestSoundPlayerMoveToLevelWithOnOffStartsAtVolume(t *testing.T) {
 	_, lvl := speakerServers(t, sp)
 	level.OnEvent(0.2)
 
-	if _, err := lvl.MatterInvoke(context.Background(), levelcontrol.CmdMoveToLevelWithOnOff,
-		levelcontroldef.MoveToLevelRequest{Level: levelcontroldef.LevelMax, TransitionTime: spec.Nullable[uint16]{Null: true}}); err != nil {
+	if _, err := lvl.MatterInvoke(context.Background(), levelcontroldef.CmdMoveToLevelWithOnOff,
+		levelcontroldef.MoveToLevelWithOnOffRequest{Level: levelcontroldef.LevelMax, TransitionTime: spec.Nullable[uint16]{Null: true}}); err != nil {
 		t.Fatalf("MoveToLevelWithOnOff(max): %v", err)
 	}
 	w.mu.Lock()
@@ -328,7 +331,7 @@ func TestSoundPlayerStepOnUnknownVolumeFails(t *testing.T) {
 	_, lvl := speakerServers(t, sp)
 	fireDirection(t, direction, "UP")
 
-	if _, err := lvl.MatterInvoke(context.Background(), levelcontrol.CmdStepWithOnOff,
+	if _, err := lvl.MatterInvoke(context.Background(), levelcontroldef.CmdStepWithOnOff,
 		levelcontroldef.StepRequest{StepMode: levelcontroldef.StepModeUp, StepSize: 10, TransitionTime: spec.Nullable[uint16]{Null: true}}); err == nil {
 		t.Fatal("StepWithOnOff on an unreported volume succeeded, want Failure")
 	}
@@ -351,8 +354,8 @@ func TestSoundPlayerSilenceOnSilentUnknownPlayerSendsNoStop(t *testing.T) {
 	_, lvl := speakerServers(t, sp)
 	level.OnEvent(0.0)
 
-	if _, err := lvl.MatterInvoke(context.Background(), levelcontrol.CmdMoveToLevelWithOnOff,
-		levelcontroldef.MoveToLevelRequest{Level: levelcontroldef.LevelMin, TransitionTime: spec.Nullable[uint16]{Null: true}}); err != nil {
+	if _, err := lvl.MatterInvoke(context.Background(), levelcontroldef.CmdMoveToLevelWithOnOff,
+		levelcontroldef.MoveToLevelWithOnOffRequest{Level: levelcontroldef.LevelMin, TransitionTime: spec.Nullable[uint16]{Null: true}}); err != nil {
 		t.Fatalf("MoveToLevelWithOnOff(0): %v", err)
 	}
 	w.mu.Lock()

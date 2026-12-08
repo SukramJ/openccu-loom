@@ -10,6 +10,8 @@ import (
 
 	bdbidef "thingfabric.dev/go-fabric/cluster/spec/bridgeddevicebasicinformation"
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
+	"thingfabric.dev/go-fabric/controller/client"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 	"thingfabric.dev/go-fabric/im"
 
@@ -19,9 +21,9 @@ import (
 // clusterVersion reads endpoint ep and returns the DataVersion it serves
 // for cluster, filtered by filters; ok is false when the read returned no
 // attribute of the cluster (a filter that matched).
-func (s *pairedSite) clusterVersion(t *testing.T, ep uint16, cluster uint32, filters ...im.DataVersionFilter) (version uint32, ok bool) {
+func (s *pairedSite) clusterVersion(t *testing.T, ep datatype.EndpointNumber, cluster datatype.ClusterID, filters ...im.DataVersionFilter) (version datatype.DataVersion, ok bool) {
 	t.Helper()
-	r, err := fabrictest.ReadWith(s.ctx, s.pair, fabrictest.ReadRequest{
+	r, err := fabrictest.ReadWith(s.ctx, s.pair, client.ReadPaths{
 		Attributes:         []im.ConcreteAttributePath{{Endpoint: ep, HasEndpoint: true, Cluster: cluster, HasCluster: true}},
 		DataVersionFilters: filters,
 	})
@@ -58,13 +60,13 @@ func TestARebuiltDeviceIsAnnouncedToItsController(t *testing.T) {
 		mu       sync.Mutex
 		versions []string
 	)
-	sub, err := fabrictest.Subscribe(s.ctx, s.pair, fabrictest.SubscribeRequest{
+	sub, err := fabrictest.Subscribe(s.ctx, s.pair, client.SubscribePaths{
 		Attributes: []im.ConcreteAttributePath{{
 			Endpoint: ep, HasEndpoint: true,
 			Cluster: bdbidef.ClusterID, HasCluster: true,
 			Attribute: bdbidef.AttrSoftwareVersionString, HasAttribute: true,
 		}},
-		Updated: func(r *fabrictest.Report) error {
+		Updated: func(r *client.Report) error {
 			mu.Lock()
 			defer mu.Unlock()
 			for i := range r.Attributes {

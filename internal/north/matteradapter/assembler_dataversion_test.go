@@ -7,6 +7,8 @@ import (
 	"context"
 	"testing"
 
+	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/endpoint"
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -16,7 +18,7 @@ import (
 // buildCustomDPDevice returns a device whose single channel hosts a
 // custom-DP MatterEndpointSource — the assembler turns it into exactly
 // one bridged endpoint.
-func buildCustomDPDevice(addr, name, param string, deviceType uint16) *device.Device {
+func buildCustomDPDevice(addr, name, param string, deviceType datatype.DeviceTypeID) *device.Device {
 	dev := newDevice(addr, name)
 	ch := addChannel(dev, addr+":1", 1)
 	ch.SetCustomDataPoint(&stubEndpointSource{
@@ -51,7 +53,7 @@ func findBridgedByAddress(top *endpoint.Topology, addr string) *endpoint.Endpoin
 func TestAssemble_BridgedDataVersionSurvivesUnrelatedReassemble(t *testing.T) {
 	ctx := context.Background()
 	const central = "ccu1"
-	const clusterID = uint32(0x0006) // OnOff — arbitrary; only the id matters here.
+	const clusterID = onoffdef.ClusterID // OnOff — arbitrary; only the id matters here.
 
 	devX := buildCustomDPDevice("AAA0001", "X", "RGBW_LIGHT", 0x0101)
 	devY := buildCustomDPDevice("BBB0002", "Y", "RGBW_LIGHT", 0x0101)

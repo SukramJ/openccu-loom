@@ -63,11 +63,11 @@ func (a *Action) MatterMeasurementClass() interfaces.MatterMeasurementClass {
 	return interfaces.MatterMeasurementNone
 }
 
-// MatterSwitchPositions implements [cluster/wire.GenericSwitchSource].
+// MatterSwitchPositions implements go-fabric's switchserver.GenericSwitchSource.
 func (a *Action) MatterSwitchPositions() uint8 { return 2 }
 
 // MatterSwitchSupportsLongPress implements
-// [cluster/wire.GenericSwitchSource].
+// go-fabric's switchserver.GenericSwitchSource.
 func (a *Action) MatterSwitchSupportsLongPress() bool {
 	return isLongPressParameter(hmenum.Parameter(a.Key.Parameter))
 }

@@ -7,6 +7,10 @@ import (
 	"sync"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
+
+	smokecoalarmdef "thingfabric.dev/go-fabric/cluster/spec/smokecoalarm"
+
 	"thingfabric.dev/go-fabric/cluster/alarm"
 	"thingfabric.dev/go-fabric/contract"
 )
@@ -14,19 +18,19 @@ import (
 // recordingEmitter captures every event the alarm server emits.
 type recordingEmitter struct {
 	mu     sync.Mutex
-	events []uint32
+	events []datatype.EventID
 }
 
-func (e *recordingEmitter) MatterEmitEvent(_ uint16, _, event uint32, _ any, _ contract.EventPriority) {
+func (e *recordingEmitter) MatterEmitEvent(_ datatype.EndpointNumber, _ datatype.ClusterID, event datatype.EventID, _ any, _ contract.EventPriority) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.events = append(e.events, event)
 }
 
-func (e *recordingEmitter) snapshot() []uint32 {
+func (e *recordingEmitter) snapshot() []datatype.EventID {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return append([]uint32(nil), e.events...)
+	return append([]datatype.EventID(nil), e.events...)
 }
 
 // TestSmokeSirenEmitsSmokeAlarmEventOnConfirmedStatusChange pins that a
@@ -48,7 +52,7 @@ func TestSmokeSirenEmitsSmokeAlarmEventOnConfirmedStatusChange(t *testing.T) {
 
 	var got int
 	for _, id := range rec.snapshot() {
-		if id == alarm.EventSmokeAlarm {
+		if id == smokecoalarmdef.EventSmokeAlarm {
 			got++
 		}
 	}

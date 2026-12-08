@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
 	matterparity "thingfabric.dev/go-fabric/parity"
 
 	windowcoveringspec "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
@@ -23,9 +24,9 @@ import (
 // revision does not pass review unnoticed.
 
 type matterClusterEntry struct {
-	ID       uint32 `json:"id"`
-	Name     string `json:"name"`
-	Revision uint16 `json:"revision"`
+	ID       datatype.ClusterID `json:"id"`
+	Name     string             `json:"name"`
+	Revision uint16             `json:"revision"`
 }
 
 type matterSchema struct {
@@ -43,7 +44,7 @@ func loadMatterSchemaT(t *testing.T) *matterSchema {
 	return &s
 }
 
-func clusterByID(s *matterSchema, id uint32) (matterClusterEntry, bool) {
+func clusterByID(s *matterSchema, id datatype.ClusterID) (matterClusterEntry, bool) {
 	for _, c := range s.Clusters {
 		if c.ID == id {
 			return c, true
@@ -58,7 +59,7 @@ func TestParityMatterJS_CoverClusterRevisions(t *testing.T) {
 
 	schema := loadMatterSchemaT(t)
 	cases := []struct {
-		id           uint32
+		id           datatype.ClusterID
 		name         string
 		codeRevision uint16
 	}{
@@ -112,13 +113,13 @@ func TestParityMatterJS_WindowCoveringTypeAndEndProductType(t *testing.T) {
 	)
 
 	const (
-		attrType           uint32 = 0x0000
-		attrEndProductType uint32 = 0x000D
+		attrType           datatype.AttributeID = 0x0000
+		attrEndProductType datatype.AttributeID = 0x000D
 	)
 
-	readAttrU8 := func(t *testing.T, srv interfaces.MatterClusterServer, attrID uint32, name string) uint8 {
+	readAttrU8 := func(t *testing.T, srv interfaces.MatterClusterServer, attrID datatype.AttributeID, name string) uint8 {
 		t.Helper()
-		v, ok := srv.MatterRead(attrID)
+		v, ok := srv.MatterRead(context.Background(), attrID)
 		if !ok {
 			t.Fatalf("%s not readable", name)
 		}
@@ -193,24 +194,24 @@ func TestParityMatterJS_WindowCoveringCommandLists(t *testing.T) {
 
 	// Command IDs, verbatim from window-covering-cluster.element.ts:85-105.
 	const (
-		jsCmdUpOrOpen           uint32 = 0x0
-		jsCmdDownOrClose        uint32 = 0x1
-		jsCmdStopMotion         uint32 = 0x2
-		jsCmdGoToLiftPercentage uint32 = 0x5
-		jsCmdGoToTiltPercentage uint32 = 0x8
+		jsCmdUpOrOpen           datatype.CommandID = 0x0
+		jsCmdDownOrClose        datatype.CommandID = 0x1
+		jsCmdStopMotion         datatype.CommandID = 0x2
+		jsCmdGoToLiftPercentage datatype.CommandID = 0x5
+		jsCmdGoToTiltPercentage datatype.CommandID = 0x8
 	)
-	clusterCommands := []uint32{
+	clusterCommands := []datatype.CommandID{
 		jsCmdUpOrOpen, jsCmdDownOrClose, jsCmdStopMotion,
 		jsCmdGoToLiftPercentage, jsCmdGoToTiltPercentage,
 	}
 	// GoToTiltPercentage is gated on TL & PA_TL, which only the blind
 	// projection advertises.
-	liftOnly := []uint32{jsCmdUpOrOpen, jsCmdDownOrClose, jsCmdStopMotion, jsCmdGoToLiftPercentage}
+	liftOnly := []datatype.CommandID{jsCmdUpOrOpen, jsCmdDownOrClose, jsCmdStopMotion, jsCmdGoToLiftPercentage}
 
 	cases := []struct {
 		name   string
 		server func(t *testing.T) interfaces.MatterClusterServer
-		want   []uint32
+		want   []datatype.CommandID
 	}{
 		{
 			name: "cover",
@@ -238,27 +239,23 @@ func TestParityMatterJS_WindowCoveringCommandLists(t *testing.T) {
 			t.Parallel()
 
 			srv := tc.server(t)
-			lister, ok := srv.(interfaces.MatterClusterCommandLister)
-			if !ok {
-				t.Fatalf("%T does not implement MatterClusterCommandLister — AcceptedCommandList would be empty", srv)
-			}
-
-			advertised := make(map[uint32]bool, len(lister.MatterAcceptedCommands()))
-			for _, id := range lister.MatterAcceptedCommands() {
+			desc := srv.MatterDescribe()
+			advertised := make(map[datatype.CommandID]bool, len(desc.AcceptedCommands))
+			for _, id := range desc.AcceptedCommands {
 				advertised[id] = true
 			}
 			for _, id := range tc.want {
 				if !advertised[id] {
-					t.Errorf("MatterAcceptedCommands() = %v, missing 0x%02X", lister.MatterAcceptedCommands(), id)
+					t.Errorf("MatterDescribe().AcceptedCommands = %v, missing 0x%02X", desc.AcceptedCommands, id)
 				}
 			}
 			if len(advertised) != len(tc.want) {
-				t.Errorf("MatterAcceptedCommands() = %v, want exactly %v", lister.MatterAcceptedCommands(), tc.want)
+				t.Errorf("MatterDescribe().AcceptedCommands = %v, want exactly %v", desc.AcceptedCommands, tc.want)
 			}
 			// Every WindowCovering command answers with a plain status,
 			// so nothing is generated back (element.ts:85-105).
-			if got := lister.MatterGeneratedCommands(); len(got) != 0 {
-				t.Errorf("MatterGeneratedCommands() = %v, want empty", got)
+			if got := desc.GeneratedCommands; len(got) != 0 {
+				t.Errorf("MatterDescribe().GeneratedCommands = %v, want empty", got)
 			}
 
 			for _, id := range clusterCommands {
@@ -266,7 +263,7 @@ func TestParityMatterJS_WindowCoveringCommandLists(t *testing.T) {
 				// writer (GoTo is debounced, Stop is served); the server
 				// refuses an unknown id and a GoTo of an axis it does not
 				// serve.
-				_, err := srv.MatterInvoke(context.Background(), id, uint16(5000))
+				_, err := srv.MatterInvoke(context.Background(), id, goToRequest(id, 5000))
 				handled := err == nil
 				if handled != advertised[id] {
 					t.Errorf("command 0x%02X: MatterInvoke handles=%v, advertised=%v", id, handled, advertised[id])
@@ -276,13 +273,25 @@ func TestParityMatterJS_WindowCoveringCommandLists(t *testing.T) {
 	}
 }
 
+// goToRequest is the generated request of a GoTo command for pct, nil for
+// a command without fields.
+func goToRequest(id datatype.CommandID, pct uint16) any {
+	switch id {
+	case windowcoveringspec.CmdGoToLiftPercentage:
+		return windowcoveringspec.GoToLiftPercentageRequest{LiftPercent100thsValue: pct}
+	case windowcoveringspec.CmdGoToTiltPercentage:
+		return windowcoveringspec.GoToTiltPercentageRequest{TiltPercent100thsValue: pct}
+	}
+	return nil
+}
+
 // servedWindowCoveringRevision reads ClusterRevision from the server a
 // Cover mounts — go-fabric's generated definition — so the parity case
 // compares what the daemon serves against the matter.js snapshot.
 func servedWindowCoveringRevision(t *testing.T) uint16 {
 	t.Helper()
 	c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
-	v, ok := matterServers(t, c)[0].MatterRead(spec.AttrClusterRevision)
+	v, ok := matterServers(t, c)[0].MatterRead(context.Background(), spec.AttrClusterRevision)
 	if !ok {
 		t.Fatal("ClusterRevision not served")
 	}

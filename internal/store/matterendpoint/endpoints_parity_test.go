@@ -19,6 +19,7 @@ import (
 	"context"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
 	fabricendpoint "thingfabric.dev/go-fabric/endpoint"
 
 	matterendpoint "github.com/SukramJ/openccu-loom/internal/store/matterendpoint"
@@ -120,7 +121,7 @@ func TestParityMatterJS_EndpointNumberSeedsAboveExistingRows(t *testing.T) {
 	db := openTestDB(t)
 	s := matterendpoint.New(db)
 
-	for i, id := range []uint16{2, 3, 5} {
+	for i, id := range []datatype.EndpointNumber{2, 3, 5} {
 		key := testKey("ccu1", "EEE0005", i+1, matterendpoint.DPKindCustom, "SWITCH")
 		if _, err := s.UpsertEndpointAssigning(ctx, fabricendpoint.Record{Key: key, EndpointID: id}); err != nil {
 			t.Fatalf("seed row %d: %v", id, err)

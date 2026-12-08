@@ -10,6 +10,8 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/north/matteradapter"
+
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // TestAssemble_LargeFleet600Endpoints regresses against ADR 0012
@@ -68,7 +70,7 @@ func TestAssemble_LargeFleet600Endpoints(t *testing.T) {
 
 	// Spot-check IDs across the > 256 boundary.
 	// Bridged endpoints start at ID 2 (root=0, aggregator=1).
-	for _, id := range []uint16{2, 255, 256, 257, 500, 600} {
+	for _, id := range []datatype.EndpointNumber{2, 255, 256, 257, 500, 600} {
 		ep := top.FindByID(id)
 		if ep == nil {
 			t.Errorf("FindByID(%d) returned nil; topology should contain it", id)
@@ -87,8 +89,8 @@ func TestAssemble_LargeFleet600Endpoints(t *testing.T) {
 
 	// Endpoint IDs must be unique and monotonic across the bridged
 	// range. A regression in the ID assigner would surface here.
-	seen := make(map[uint16]struct{}, wantEndpoints)
-	var prev uint16
+	seen := make(map[datatype.EndpointNumber]struct{}, wantEndpoints)
+	var prev datatype.EndpointNumber
 	for i, ep := range top.Endpoints {
 		if _, dup := seen[ep.ID]; dup {
 			t.Fatalf("duplicate endpoint ID %d at index %d", ep.ID, i)

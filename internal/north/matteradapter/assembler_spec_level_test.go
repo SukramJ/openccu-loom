@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	fabricdevice "thingfabric.dev/go-fabric/device"
+	"thingfabric.dev/go-fabric/schema"
 	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -25,7 +26,7 @@ import (
 // the other is not.
 func TestAssemble_UnbuildableSourceIsAFindingNotAnEndpoint(t *testing.T) {
 	for _, tc := range []struct {
-		level surface.Level
+		level schema.Level
 		code  matteradapter.FindingCode
 	}{
 		{"", matteradapter.FindingDeviceRefused},
@@ -36,7 +37,7 @@ func TestAssemble_UnbuildableSourceIsAFindingNotAnEndpoint(t *testing.T) {
 			ch := addChannel(dev, "GAR0001:1", 1)
 			ch.SetCustomDataPoint(&stubEndpointSource{
 				key:        dpKey("GAR0001:1", "DOOR_COMMAND"),
-				deviceType: uint16(fabricdevice.ClosureID),
+				deviceType: fabricdevice.ClosureID,
 			})
 			cfg := validConfig()
 			cfg.Build.Surface = surface.Policies{Level: tc.level}

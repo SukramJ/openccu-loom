@@ -9,6 +9,7 @@ import (
 	ccdef "thingfabric.dev/go-fabric/cluster/spec/colorcontrol"
 	levelcontroldef "thingfabric.dev/go-fabric/cluster/spec/levelcontrol"
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
+	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
@@ -34,7 +35,7 @@ const matterDispatchPriority = hmenum.CommandPriorityHigh
 // the LevelControl cluster when [custom.LightCapabilities.Dimmable] is
 // set; the cluster servers are exposed via [Light.MatterClusterServers]
 // rather than the Light type implementing [interfaces.MatterClusterServer]
-// directly because two clusters cannot share a single MatterClusterID().
+// directly because two clusters cannot share a single MatterDescribe().ID.
 var (
 	_ interfaces.MatterDeviceSource = (*Light)(nil)
 	// Light inherits OnMatterValueChanged from the embedded *generic.Float
@@ -50,8 +51,8 @@ var (
 // definitions carry them. The OnOff half is pinned against the matter.js
 // snapshot by TestHmLgtLightOnOffMatchesMatterJS.
 const (
-	matterDeviceTypeOnOffLight    = uint16(fabricdevice.OnOffLightID)
-	matterDeviceTypeDimmableLight = uint16(fabricdevice.DimmableLightID)
+	matterDeviceTypeOnOffLight    = fabricdevice.OnOffLightID
+	matterDeviceTypeDimmableLight = fabricdevice.DimmableLightID
 
 	// Groups cluster (0x0004) and ScenesManagement (0x0062) are
 	// mandatory on OnOffLight + DimmableLight (matter.js
@@ -90,9 +91,7 @@ const (
 
 	// matterLevelMinDefault is the Matter-defined default for MinLevel
 	// (LevelControl cluster rev 7). MaxLevel shares its default with matterLevelMax.
-	matterLevelMinDefault     uint8  = 0x01
-	matterAttrFeatureMap      uint32 = 0xFFFC
-	matterAttrClusterRevision uint32 = 0xFFFD
+	matterLevelMinDefault uint8 = 0x01
 
 	// matterLevelMax is the maximum CurrentLevel value Matter
 	// LevelControl carries. Matter reserves 0xFF (255) as the null
@@ -104,7 +103,7 @@ const (
 // MatterDeviceType implements [interfaces.MatterDeviceSource]. Maps
 // the dimmable / non-dimmable distinction onto Matter's two basic
 // light device types (0x0101 / 0x0100).
-func (l *Light) MatterDeviceType() uint16 {
+func (l *Light) MatterDeviceType() datatype.DeviceTypeID {
 	if l.Capabilities.Dimmable {
 		return matterDeviceTypeDimmableLight
 	}
@@ -113,8 +112,8 @@ func (l *Light) MatterDeviceType() uint16 {
 
 // MatterDevice implements [interfaces.MatterDeviceSource]: an OnOffLight
 // or, dimmable, a DimmableLight built from the light's declarations.
-func (l *Light) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return l.matterLightDevice(l, l.MatterDeviceType(), req, nil)
+func (l *Light) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
+	return l.matterLightDevice(ctx, l, l.MatterDeviceType(), req, nil)
 }
 
 // matterLightDevice holds the device of a light, rebuilt only when the
@@ -143,9 +142,9 @@ func (l *Light) MatterDevice(req interfaces.MatterDeviceRequest) (*fabricdevice.
 // (0x0004) and ScenesManagement (0x0062) as mandatory server clusters.
 // Those are stack state, not device state: the endpoint assembler mounts
 // both from the node's group state, so the light declares neither.
-func (l *Light) matterLightDevice(source any, deviceType uint16, req interfaces.MatterDeviceRequest, color *colorPlan) (*fabricdevice.Device, error) {
-	return l.matterDevice.Device(req, generic.MatterDeviceBuild{
-		New: func(host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
+func (l *Light) matterLightDevice(ctx context.Context, source any, deviceType datatype.DeviceTypeID, req interfaces.MatterDeviceRequest, color *colorPlan) (*fabricdevice.Device, error) {
+	return l.matterDevice.Device(ctx, req, generic.MatterDeviceBuild{
+		New: func(ctx context.Context, host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
 			on, _ := l.IsOn()
 			decls := host
 			decls = append(decls,
@@ -161,7 +160,7 @@ func (l *Light) matterLightDevice(source any, deviceType uint16, req interfaces.
 			if color != nil {
 				decls = append(decls, color.declare())
 			}
-			return generic.NewMatterDevice(source, deviceType, req.Options, decls...)
+			return generic.NewMatterDevice(ctx, source, deviceType, req.Options, decls...)
 		},
 		Bind: func() {
 			if l.Float != nil {
@@ -193,8 +192,8 @@ func (l *Light) matterLightDevice(source any, deviceType uint16, req interfaces.
 // matterClusterIDs lists the clusters the light's device serves, for an
 // eligibility verdict stated before any device is built: OnOff,
 // LevelControl on a dimmable light, and ColorControl on a colour variant.
-func (l *Light) matterClusterIDs(color bool) []uint32 {
-	ids := []uint32{onoffdef.ClusterID}
+func (l *Light) matterClusterIDs(color bool) []datatype.ClusterID {
+	ids := []datatype.ClusterID{onoffdef.ClusterID}
 	if l.Capabilities.Dimmable {
 		ids = append(ids, levelcontroldef.ClusterID)
 	}

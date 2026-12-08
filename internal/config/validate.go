@@ -17,6 +17,7 @@ import (
 
 	basicdef "thingfabric.dev/go-fabric/cluster/spec/basicinformation"
 	"thingfabric.dev/go-fabric/cluster/specserver"
+	"thingfabric.dev/go-fabric/schema"
 	mattersetup "thingfabric.dev/go-fabric/secure/setup"
 	"thingfabric.dev/go-fabric/secure/spake2"
 	"thingfabric.dev/go-fabric/surface"
@@ -199,11 +200,11 @@ func validateMatter(m *NorthMatter) error {
 	// leave the bridge down at start; the validator names the field
 	// instead. The level and the profile are checked together because a
 	// profile may carry a level of its own.
-	if err := (surface.Policies{Level: surface.Level(m.SpecLevel)}).Validate(); err != nil {
+	if err := (surface.Policies{Level: schema.Level(m.SpecLevel)}).Validate(); err != nil {
 		return fmt.Errorf("config: north.matter.spec_level: %w", err)
 	}
 	if m.ControllerProfile != "" {
-		if err := (surface.Policies{Level: surface.Level(m.SpecLevel), Profiles: []string{m.ControllerProfile}}).Validate(); err != nil {
+		if err := (surface.Policies{Level: schema.Level(m.SpecLevel), Profiles: []string{m.ControllerProfile}}).Validate(); err != nil {
 			return fmt.Errorf("config: north.matter.controller_profile: %w", err)
 		}
 	}

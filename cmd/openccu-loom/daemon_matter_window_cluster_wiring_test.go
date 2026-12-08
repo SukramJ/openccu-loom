@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 
 	"github.com/SukramJ/openccu-loom/internal/config"
@@ -65,13 +67,13 @@ func TestMatterCommissioningWindowReachesTheAdminCommissioningCluster(t *testing
 	bridge := n.Bridge()
 
 	const (
-		rootEndpoint     uint16 = 0
-		admCommCluster   uint32 = 0x003C
-		windowStatusAttr uint32 = 0x0000
-		windowNotOpen           = "0"
+		rootEndpoint     datatype.EndpointNumber = 0
+		admCommCluster   datatype.ClusterID      = 0x003C
+		windowStatusAttr datatype.AttributeID    = 0x0000
+		windowNotOpen                            = "0"
 	)
 	readStatus := func() string {
-		results := bridge.Dispatcher().Read(ctx, im.ConcreteAttributePath{Endpoint: rootEndpoint, Cluster: admCommCluster, Attribute: windowStatusAttr, HasEndpoint: true, HasCluster: true, HasAttribute: true})
+		results := bridge.Dispatcher().Read(ctx, contract.InternalSubject(), im.ConcreteAttributePath{Endpoint: rootEndpoint, Cluster: admCommCluster, Attribute: windowStatusAttr, HasEndpoint: true, HasCluster: true, HasAttribute: true})
 		if len(results) != 1 || !results[0].Status.IsSuccess() {
 			t.Fatalf("AdministratorCommissioning.WindowStatus read = %+v; the root endpoint must serve it", results)
 		}

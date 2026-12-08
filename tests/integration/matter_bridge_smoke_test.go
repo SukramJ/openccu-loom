@@ -11,11 +11,12 @@ package integration
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"path/filepath"
 	"testing"
 
+	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/groups"
 	matterstore "thingfabric.dev/go-fabric/store"
@@ -33,17 +34,17 @@ import (
 
 const (
 	// matter.js packages/node/src/devices/root-node.ts  RootNodeDt.deviceType
-	smokeDevTypeRootNode uint16 = 0x0016
+	smokeDevTypeRootNode datatype.DeviceTypeID = 0x0016
 	// matter.js packages/node/src/endpoints/aggregator.ts  AggregatorEndpointDefinition.deviceType
-	smokeDevTypeAggregator uint16 = 0x000E
+	smokeDevTypeAggregator datatype.DeviceTypeID = 0x000E
 	// matter.js packages/node/src/endpoints/bridged-node.ts  BridgedNodeEndpoint.deviceType
-	smokeDevTypeBridgedNode uint32 = 0x0013
+	smokeDevTypeBridgedNode datatype.DeviceTypeID = 0x0013
 	// matter.js packages/node/src/devices/on-off-light.ts  OnOffLightDevice.deviceType
-	smokeDevTypeOnOffLight uint16 = 0x0100
+	smokeDevTypeOnOffLight datatype.DeviceTypeID = 0x0100
 	// matter.js packages/node/src/devices/temperature-sensor.ts  TemperatureSensorDevice.deviceType
-	smokeDevTypeTempSensor uint16 = 0x0302
+	smokeDevTypeTempSensor datatype.DeviceTypeID = 0x0302
 	// matter.js packages/node/src/behaviors/bridged-device-basic-information  cluster id 0x0039
-	smokeClusterIDBDBI uint32 = 0x0039
+	smokeClusterIDBDBI datatype.ClusterID = 0x0039
 )
 
 // ─── test fakes ───────────────────────────────────────────────────────────────
@@ -54,7 +55,7 @@ const (
 // does.
 type smokeFakeStore struct {
 	rows   map[matterendpoint.SourceKey]endpoint.Record
-	nextID uint16
+	nextID datatype.EndpointNumber
 }
 
 func newSmokeFakeStore() *smokeFakeStore {
@@ -77,7 +78,7 @@ func (s *smokeFakeStore) GetEndpoint(_ context.Context, key endpoint.SourceKey) 
 	return rec, nil
 }
 
-func (s *smokeFakeStore) UpsertEndpointAssigning(_ context.Context, rec endpoint.Record) (uint16, error) {
+func (s *smokeFakeStore) UpsertEndpointAssigning(_ context.Context, rec endpoint.Record) (datatype.EndpointNumber, error) {
 	if rec.EndpointID == 0 {
 		rec.EndpointID = s.nextID
 		s.nextID++
@@ -113,21 +114,18 @@ func (s *smokeFakeStore) EraseEndpoints(context.Context) error {
 // placeholder in smokeEndpointSource so that ClusterServers() receives a
 // non-empty inner slice and attaches the mandatory BDBI + Descriptor clusters.
 // Cluster ID 0x0006 = OnOff; 0x0402 = TemperatureMeasurement.
-type smokeStubCluster struct{ id uint32 }
+type smokeStubCluster struct {
+	contract.ServerBase
+	id datatype.ClusterID
+}
 
-func (c *smokeStubCluster) MatterClusterID() uint32 { return c.id }
-func (c *smokeStubCluster) MatterRead(_ uint32) (any, bool) {
+func (c *smokeStubCluster) MatterDescribe() contract.ClusterDescription {
+	return contract.ClusterDescription{ID: c.id}
+}
+
+func (c *smokeStubCluster) MatterRead(context.Context, datatype.AttributeID) (any, bool) {
 	return nil, false
 }
-
-func (c *smokeStubCluster) MatterWrite(_ context.Context, _ uint32, _ any) error {
-	return errors.New("read-only stub")
-}
-
-func (c *smokeStubCluster) MatterInvoke(_ context.Context, _ uint32, _ any) (any, error) {
-	return nil, errors.New("no commands on stub")
-}
-func (c *smokeStubCluster) MatterReportable() []uint32 { return nil }
 
 // smokeEndpointSource is a minimal [interfaces.MatterEndpointSource] for the
 // smoke bridge tests. It provides a single stub cluster server so that
@@ -135,12 +133,12 @@ func (c *smokeStubCluster) MatterReportable() []uint32 { return nil }
 // the mandatory BDBI + Descriptor clusters.
 type smokeEndpointSource struct {
 	key        hmtypes.DataPointKey
-	deviceType uint16
-	clusterID  uint32
+	deviceType datatype.DeviceTypeID
+	clusterID  datatype.ClusterID
 }
 
-func (s *smokeEndpointSource) DataPointKey() hmtypes.DataPointKey { return s.key }
-func (s *smokeEndpointSource) MatterDeviceType() uint16           { return s.deviceType }
+func (s *smokeEndpointSource) DataPointKey() hmtypes.DataPointKey      { return s.key }
+func (s *smokeEndpointSource) MatterDeviceType() datatype.DeviceTypeID { return s.deviceType }
 func (s *smokeEndpointSource) MatterClusterServers() []interfaces.MatterClusterServer {
 	return []interfaces.MatterClusterServer{&smokeStubCluster{id: s.clusterID}}
 }
@@ -246,17 +244,17 @@ func makeSmokeTempDevice(addr, name string) *device.Device {
 }
 
 // clusterIDsOf returns the cluster IDs exposed by ep via ClusterServers.
-func clusterIDsOf(ep *endpoint.Endpoint) []uint32 {
+func clusterIDsOf(ep *endpoint.Endpoint) []datatype.ClusterID {
 	servers := endpoint.ClusterServers(ep)
-	ids := make([]uint32, 0, len(servers))
+	ids := make([]datatype.ClusterID, 0, len(servers))
 	for _, s := range servers {
-		ids = append(ids, s.MatterClusterID())
+		ids = append(ids, s.MatterDescribe().ID)
 	}
 	return ids
 }
 
 // hasClusterID returns true when clusterID is in the given list.
-func hasClusterID(ids []uint32, clusterID uint32) bool {
+func hasClusterID(ids []datatype.ClusterID, clusterID datatype.ClusterID) bool {
 	for _, id := range ids {
 		if id == clusterID {
 			return true
@@ -373,7 +371,7 @@ func TestMatterBridgeSmoke_BridgedEndpointDeviceTypes(t *testing.T) {
 		// Locate the Descriptor cluster (0x001D).
 		var desc interfaces.MatterClusterServer
 		for _, s := range servers {
-			if s.MatterClusterID() == 0x001D {
+			if s.MatterDescribe().ID == 0x001D {
 				desc = s
 				break
 			}
@@ -387,7 +385,7 @@ func TestMatterBridgeSmoke_BridgedEndpointDeviceTypes(t *testing.T) {
 		// non-nil; the order (primary first, BridgedNode second) is produced
 		// by go-fabric endpoint/materialize.go and locked by the topology
 		// golden in internal/north/matteradapter.
-		dtRaw, ok := desc.MatterRead(0x0000)
+		dtRaw, ok := desc.MatterRead(context.Background(), 0x0000)
 		if !ok {
 			t.Errorf("EP %d: Descriptor.DeviceTypeList returned ok=false", ep.ID)
 			continue
@@ -431,7 +429,7 @@ func TestMatterBridgeSmoke_PartsListPropagation(t *testing.T) {
 	}
 
 	// Aggregator.PartsList (structural) == bridged endpoint ids.
-	bridgedIDs := make(map[uint16]bool, len(bridged))
+	bridgedIDs := make(map[datatype.EndpointNumber]bool, len(bridged))
 	for _, ep := range bridged {
 		if ep.ID < 2 {
 			t.Errorf("bridged endpoint ID=%d < 2; would shadow root/aggregator", ep.ID)
@@ -518,11 +516,11 @@ func TestMatterBridgeSmoke_BDBINodeLabelAndUniqueID(t *testing.T) {
 		},
 	})
 
-	seenUIDs := make(map[string]uint16) // uniqueID → first endpoint ID
+	seenUIDs := make(map[string]datatype.EndpointNumber) // uniqueID → first endpoint ID
 	for _, ep := range top.Bridged() {
 		var bdbi interfaces.MatterClusterServer
 		for _, s := range endpoint.ClusterServers(ep) {
-			if s.MatterClusterID() == smokeClusterIDBDBI {
+			if s.MatterDescribe().ID == smokeClusterIDBDBI {
 				bdbi = s
 				break
 			}
@@ -533,7 +531,7 @@ func TestMatterBridgeSmoke_BDBINodeLabelAndUniqueID(t *testing.T) {
 		}
 
 		// Attr 0x0005 = NodeLabel
-		nodeLabelVal, ok := bdbi.MatterRead(0x0005)
+		nodeLabelVal, ok := bdbi.MatterRead(context.Background(), 0x0005)
 		if !ok {
 			t.Errorf("EP %d: BDBI.NodeLabel (attr 0x0005) returned ok=false", ep.ID)
 		} else if nodeLabelVal == nil {
@@ -541,7 +539,7 @@ func TestMatterBridgeSmoke_BDBINodeLabelAndUniqueID(t *testing.T) {
 		}
 
 		// Attr 0x000F = UniqueID
-		uidVal, ok := bdbi.MatterRead(0x000F)
+		uidVal, ok := bdbi.MatterRead(context.Background(), 0x000F)
 		if !ok {
 			t.Errorf("EP %d: BDBI.UniqueID (attr 0x000F) returned ok=false", ep.ID)
 			continue
@@ -624,7 +622,7 @@ func TestMatterBridgeSmoke_MultiSnapshotComposition(t *testing.T) {
 	}
 
 	// All endpoint IDs must be distinct.
-	seen := make(map[uint16]bool, len(top.Endpoints))
+	seen := make(map[datatype.EndpointNumber]bool, len(top.Endpoints))
 	for _, ep := range top.Endpoints {
 		if seen[ep.ID] {
 			t.Errorf("duplicate endpoint ID %d in multi-CCU topology", ep.ID)
@@ -669,7 +667,7 @@ func TestMatterBridgeSmoke_BridgedNodeDeviceTypeInClusterSurface(t *testing.T) {
 
 	// The primary device type on the struct itself must be the device-specific
 	// type (not BridgedNode, which would cause Apple to silently drop the endpoint).
-	if uint32(ep.DeviceType) == smokeDevTypeBridgedNode {
+	if ep.DeviceType == smokeDevTypeBridgedNode {
 		t.Errorf("EP %d: DeviceType is BridgedNode (0x0013) — primary type must be device-specific; BridgedNode goes in Descriptor.DeviceTypeList secondary", ep.ID)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/endpoint"
 
 	"github.com/SukramJ/openccu-loom/internal/model/calculated"
@@ -118,7 +119,7 @@ func assembleTopology(t *testing.T, dev *device.Device) *endpoint.Topology {
 func TestMeteringPlugProjectsOneElectricalSensorEndpoint(t *testing.T) {
 	top := assembleTopology(t, buildMeteringPlug(t))
 
-	byDeviceType := map[uint16][]*endpoint.Endpoint{}
+	byDeviceType := map[datatype.DeviceTypeID][]*endpoint.Endpoint{}
 	for _, ep := range top.Bridged() {
 		byDeviceType[ep.DeviceType] = append(byDeviceType[ep.DeviceType], ep)
 	}
@@ -139,7 +140,7 @@ func TestMeteringPlugProjectsOneElectricalSensorEndpoint(t *testing.T) {
 
 	// The switch endpoint must be free of electrical clusters.
 	switchClusters := clusterIDSet(byDeviceType[0x010A][0])
-	for _, id := range []uint32{0x0090, 0x0091, 0x009C} {
+	for _, id := range []datatype.ClusterID{0x0090, 0x0091, 0x009C} {
 		if switchClusters[id] {
 			t.Errorf("cluster 0x%04X is mounted on the OnOffPlugInUnit endpoint; the Device Library "+
 				"specifies it for ElectricalSensor (0x0510), not for 0x010A", id)
@@ -151,7 +152,7 @@ func TestMeteringPlugProjectsOneElectricalSensorEndpoint(t *testing.T) {
 	// commissioner reads the mandatory set during pairing.
 	electricalClusters := clusterIDSet(electrical[0])
 	for _, want := range []struct {
-		id   uint32
+		id   datatype.ClusterID
 		name string
 	}{
 		{0x0090, "ElectricalPowerMeasurement"},
@@ -218,7 +219,7 @@ func TestElectricalSensorClusterSetDoesNotDependOnReportedValues(t *testing.T) {
 
 // findByDeviceType returns the single bridged endpoint with the given device
 // type, failing when there is not exactly one.
-func findByDeviceType(t *testing.T, top *endpoint.Topology, deviceType uint16) *endpoint.Endpoint {
+func findByDeviceType(t *testing.T, top *endpoint.Topology, deviceType datatype.DeviceTypeID) *endpoint.Endpoint {
 	t.Helper()
 	var found []*endpoint.Endpoint
 	for _, ep := range top.Bridged() {
@@ -233,10 +234,10 @@ func findByDeviceType(t *testing.T, top *endpoint.Topology, deviceType uint16) *
 }
 
 // clusterIDSet materialises an endpoint's cluster servers and returns their IDs.
-func clusterIDSet(ep *endpoint.Endpoint) map[uint32]bool {
-	out := map[uint32]bool{}
+func clusterIDSet(ep *endpoint.Endpoint) map[datatype.ClusterID]bool {
+	out := map[datatype.ClusterID]bool{}
 	for _, s := range endpoint.ClusterServers(ep) {
-		out[s.MatterClusterID()] = true
+		out[s.MatterDescribe().ID] = true
 	}
 	return out
 }

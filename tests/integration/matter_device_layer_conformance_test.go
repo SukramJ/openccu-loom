@@ -15,6 +15,9 @@ import (
 	"fmt"
 	"testing"
 
+	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
+	"thingfabric.dev/go-fabric/datatype"
+
 	"thingfabric.dev/go-fabric/cluster/onoff"
 	"thingfabric.dev/go-fabric/cluster/specserver"
 	"thingfabric.dev/go-fabric/contract"
@@ -105,7 +108,7 @@ func TestMatterDeviceLayerBuildsEveryCategoryEndpoint(t *testing.T) {
 
 func TestMatterDeviceLayerCategoryEndpointsSatisfyTheirDeviceTypes(t *testing.T) {
 	top := buildCategoryFleetTopology(t)
-	bridged := map[uint16]bool{}
+	bridged := map[datatype.EndpointNumber]bool{}
 	for _, ep := range top.Bridged() {
 		bridged[ep.ID] = true
 	}
@@ -147,20 +150,20 @@ func TestNoBridgedEndpointCarriesAGeneratedDefaultServer(t *testing.T) {
 		for _, s := range src.Servers() {
 			switch s := s.(type) {
 			case *specserver.Server:
-				if _, ok := acceptedGeneratedDefaultServers[fmt.Sprintf("0x%04X|0x%04X", ep.DeviceType, s.MatterClusterID())]; ok {
+				if _, ok := acceptedGeneratedDefaultServers[fmt.Sprintf("0x%04X|0x%04X", ep.DeviceType, s.MatterDescribe().ID)]; ok {
 					continue
 				}
 				t.Errorf("endpoint %d (device type 0x%04X) carries a generated default %T for cluster 0x%04X; the profile does not serve it",
-					ep.ID, ep.DeviceType, s, s.MatterClusterID())
+					ep.ID, ep.DeviceType, s, s.MatterDescribe().ID)
 			case *onoff.Server:
-				if _, ok := acceptedGeneratedDefaultServers[fmt.Sprintf("0x%04X|0x%04X", ep.DeviceType, s.MatterClusterID())]; ok {
+				if _, ok := acceptedGeneratedDefaultServers[fmt.Sprintf("0x%04X|0x%04X", ep.DeviceType, s.MatterDescribe().ID)]; ok {
 					continue
 				}
-				if _, err := s.MatterInvoke(context.Background(), onoff.CmdOn, nil); err == nil {
+				if _, err := s.MatterInvoke(context.Background(), onoffdef.CmdOn, nil); err == nil {
 					t.Errorf("endpoint %d (device type 0x%04X): OnOff On answered Success without reaching a CCU writer — the onoff.Server carries no Sink (a device-layer default, or a profile that built it without one)",
 						ep.ID, ep.DeviceType)
 				}
-				if on, _ := s.MatterRead(onoff.AttrOnOff); on != false {
+				if on, _ := s.MatterRead(context.Background(), onoffdef.AttrOnOff); on != false {
 					t.Errorf("endpoint %d (device type 0x%04X): OnOff became %v after a refused On; the attribute must keep the CCU's value",
 						ep.ID, ep.DeviceType, on)
 				}

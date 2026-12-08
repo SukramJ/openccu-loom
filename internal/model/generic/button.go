@@ -59,13 +59,13 @@ func (b *Button) MatterMeasurementClass() interfaces.MatterMeasurementClass {
 }
 
 // MatterSwitchPositions implements
-// [cluster/wire.GenericSwitchSource]. HM buttons advertise two
+// go-fabric's switchserver.GenericSwitchSource. HM buttons advertise two
 // positions: idle + pressed. Multi-tap counters are tracked via the
 // MultiPress* events, not the position attribute.
 func (b *Button) MatterSwitchPositions() uint8 { return 2 }
 
 // MatterSwitchSupportsLongPress implements
-// [cluster/wire.GenericSwitchSource]. True when the source parameter
+// go-fabric's switchserver.GenericSwitchSource. True when the source parameter
 // is one of the long-press variants (PRESS_LONG, PRESS_LONG_START,
 // PRESS_LONG_RELEASE, PRESS_CONT).
 func (b *Button) MatterSwitchSupportsLongPress() bool {
@@ -75,7 +75,7 @@ func (b *Button) MatterSwitchSupportsLongPress() bool {
 // MatterSwitchEventEmitter is the receiver-side surface
 // [ButtonGroup.WireMatterSwitchHandler] (and the single-DP
 // Button / Action convenience wrappers) drive. The wire-side
-// `cluster/wire.GenericSwitch` satisfies this contract by
+// go-fabric's switch server (`cluster/switch`) satisfies this contract by
 // implementing the four Fire* methods directly.
 //
 // The contract itself lives in the port package so the model and the
@@ -192,14 +192,14 @@ func (g *ButtonGroup) MatterMeasurementClass() interfaces.MatterMeasurementClass
 	return interfaces.MatterMeasurementMomentarySwitch
 }
 
-// MatterSwitchPositions implements [cluster/wire.GenericSwitchSource].
+// MatterSwitchPositions implements go-fabric's switchserver.GenericSwitchSource.
 // One physical button: idle + pressed. Matches the NumberOfPositions
 // "min 2" constraint and matter.js SwitchServer.ts's
 // `numberOfPositions = 2` default.
 func (g *ButtonGroup) MatterSwitchPositions() uint8 { return 2 }
 
 // MatterSwitchSupportsLongPress implements
-// [cluster/wire.GenericSwitchSource]. True when any member carries a
+// go-fabric's switchserver.GenericSwitchSource. True when any member carries a
 // long-press variant, flipping the cluster's MSL feature on. Feature
 // conformance per matter.js
 // packages/model/src/standard/elements/Switch.element.ts: MSL requires
@@ -312,21 +312,27 @@ func (g *ButtonGroup) dispatchPress(param hmenum.Parameter, h MatterSwitchEventE
 	g.mu.Lock()
 	seq := g.transitionLocked(param)
 	g.mu.Unlock()
+	// A Fire* error is switch.ErrEventNotServed: an event outside the
+	// server's EventList. The group orders the long-press events only when
+	// it supports them, and the device declares the long-press feature from
+	// the same fact (MatterSwitchSupportsLongPress), so the error names a
+	// gesture the server drops by design; the position change is applied
+	// all the same.
 	for _, ev := range seq {
 		switch ev {
 		case pressEventInitial:
-			h.FireInitialPress(switchPressedPosition)
+			_ = h.FireInitialPress(switchPressedPosition)
 		case pressEventShortRelease:
 			// PreviousPosition is the position BEFORE the release —
 			// the pressed position. Mirrors matter.js SwitchServer.ts
 			// shortRelease/longRelease emits, which carry
 			// `previousPosition: this.internal.previouslyReportedPosition`
 			// (1 at release time).
-			h.FireShortRelease(switchPressedPosition)
+			_ = h.FireShortRelease(switchPressedPosition)
 		case pressEventLongPress:
-			h.FireLongPress(switchPressedPosition)
+			_ = h.FireLongPress(switchPressedPosition)
 		case pressEventLongRelease:
-			h.FireLongRelease(switchPressedPosition)
+			_ = h.FireLongRelease(switchPressedPosition)
 		}
 	}
 }

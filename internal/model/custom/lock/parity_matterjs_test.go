@@ -4,14 +4,16 @@
 package lock
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
-	"thingfabric.dev/go-fabric/cluster/wire"
+	doorlockdef "thingfabric.dev/go-fabric/cluster/spec/doorlock"
+	"thingfabric.dev/go-fabric/datatype"
+
 	matterparity "thingfabric.dev/go-fabric/parity"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
-	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
 // TestParityMatterJS_LockClusterRevisions pins every cluster revision
@@ -19,9 +21,9 @@ import (
 // revision does not pass review unnoticed.
 
 type matterClusterEntry struct {
-	ID       uint32 `json:"id"`
-	Name     string `json:"name"`
-	Revision uint16 `json:"revision"`
+	ID       datatype.ClusterID `json:"id"`
+	Name     string             `json:"name"`
+	Revision uint16             `json:"revision"`
 }
 
 type matterSchema struct {
@@ -39,7 +41,7 @@ func loadMatterSchemaT(t *testing.T) *matterSchema {
 	return &s
 }
 
-func clusterByID(s *matterSchema, id uint32) (matterClusterEntry, bool) {
+func clusterByID(s *matterSchema, id datatype.ClusterID) (matterClusterEntry, bool) {
 	for _, c := range s.Clusters {
 		if c.ID == id {
 			return c, true
@@ -60,29 +62,25 @@ func TestParityMatterJS_DoorLockMandatoryAttributes(t *testing.T) {
 	if len(servers) == 0 {
 		t.Fatal("the lock's device carries no server")
 	}
-	lister, ok := servers[0].(interfaces.MatterClusterAttributeLister)
-	if !ok {
-		t.Fatal("DoorLockServer does not implement MatterClusterAttributeLister")
-	}
-	attrs := make(map[uint32]bool)
-	for _, id := range lister.MatterAttributes() {
+	attrs := make(map[datatype.AttributeID]bool)
+	for _, id := range servers[0].MatterDescribe().Attributes {
 		attrs[id] = true
 	}
 	mandatory := []struct {
-		id   uint32
+		id   datatype.AttributeID
 		name string
 	}{
-		{wire.DoorLockAttrLockState, "LockState (0x0000)"},
-		{wire.DoorLockAttrLockType, "LockType (0x0001)"},
-		{wire.DoorLockAttrActuatorEnabled, "ActuatorEnabled (0x0002)"},
-		{wire.DoorLockAttrOperatingMode, "OperatingMode (0x0025)"},
-		{wire.DoorLockAttrSupportedOperatingModes, "SupportedOperatingModes (0x0026)"},
+		{doorlockdef.AttrLockState, "LockState (0x0000)"},
+		{doorlockdef.AttrLockType, "LockType (0x0001)"},
+		{doorlockdef.AttrActuatorEnabled, "ActuatorEnabled (0x0002)"},
+		{doorlockdef.AttrOperatingMode, "OperatingMode (0x0025)"},
+		{doorlockdef.AttrSupportedOperatingModes, "SupportedOperatingModes (0x0026)"},
 	}
 	for _, m := range mandatory {
 		if !attrs[m.id] {
 			t.Errorf("DoorLock MatterAttributes() missing mandatory %s", m.name)
 		}
-		_, ok := servers[0].MatterRead(m.id)
+		_, ok := servers[0].MatterRead(context.Background(), m.id)
 		if !ok {
 			t.Errorf("DoorLock MatterRead(0x%04X) returned ok=false for mandatory %s", m.id, m.name)
 		}
@@ -99,10 +97,10 @@ func TestParityMatterJS_LockClusterRevisions(t *testing.T) {
 		t.Fatal("the lock's device carries no server")
 	}
 
-	clusterID := servers[0].MatterClusterID()
-	revAny, revOK := servers[0].MatterRead(0xFFFD)
+	clusterID := servers[0].MatterDescribe().ID
+	revAny, revOK := servers[0].MatterRead(context.Background(), 0xFFFD)
 	if !revOK {
-		t.Fatal("DoorLockServer.MatterRead(ClusterRevision) returned ok=false")
+		t.Fatal("DoorLockServer.MatterRead(context.Background(), ClusterRevision) returned ok=false")
 	}
 	rev, _ := revAny.(uint16)
 
