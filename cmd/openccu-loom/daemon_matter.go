@@ -599,10 +599,18 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 		logger.Warn("matter.bridge.node_label_apply_failed", slog.String("err", lErr.Error()))
 	}
 	if err := n.Start(ctx); err != nil {
-		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		_ = n.Stop(stopCtx)
-		cancel()
-		return fail("matter.bridge.start", err)
+		if !errors.Is(err, node.ErrStartIncomplete) {
+			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			_ = n.Stop(stopCtx)
+			cancel()
+			return fail("matter.bridge.start", err)
+		}
+		// The node runs and counts as started; the steps that failed
+		// closed (a fabric whose CASE identity did not load, the group
+		// send socket, the ICD's active mode) degrade it, as they did
+		// before go-fabric reported them. Paired controllers whose
+		// fabric loaded keep working.
+		logger.Warn("matter.bridge.start_incomplete", slog.String("err", err.Error()))
 	}
 	recordMatterStartedVersion(ctx, db, build.Version, logger)
 	logger.Info("matter.bridge.up",
