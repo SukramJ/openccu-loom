@@ -72,7 +72,7 @@ func clusterByID(s *matterSchema, id datatype.ClusterID) (matterClusterEntry, bo
 }
 
 // TestParityMatterJS_SmokeCOMandatoryAttributes asserts that
-// the SmokeCOAlarm server's MatterAttributes() covers every mandatory attribute per
+// the SmokeCOAlarm server's MatterDescribe().Attributes covers every mandatory attribute per
 // matter.js HEAD (packages/model/src/standard/elements/
 // smoke-co-alarm-cluster.element.ts), including HardwareFaultAlert
 // (0x0006) and EndOfServiceAlert (0x0007).

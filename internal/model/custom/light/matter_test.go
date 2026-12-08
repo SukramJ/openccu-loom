@@ -814,7 +814,7 @@ func TestLevelControlMaxLevelDefault(t *testing.T) {
 }
 
 // TestLevelControlMatterAttributesIncludesMinMax verifies that
-// MatterAttributes enumerates MinLevel (0x0002) and MaxLevel (0x0003).
+// MatterDescribe().Attributes enumerates MinLevel (0x0002) and MaxLevel (0x0003).
 func TestLevelControlMatterAttributesIncludesMinMax(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	srv := levelServer(t, l)

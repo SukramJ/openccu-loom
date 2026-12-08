@@ -244,9 +244,10 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 	for _, spec := range s.Given.Subscriptions {
 		fabricByID[spec.SessionID] = spec.fabric()
 	}
-	// The lookup resolves each scenario session's fabric, its subject (the
-	// harness's one CASE peer) and that it is no PASE session: Start
-	// refuses a lookup without the three resolvers.
+	// The lookup describes each scenario session in one DescriptorFor —
+	// its fabric, its subject (the harness's one CASE peer) and its CASE
+	// auth mode: Start refuses a lookup that is no
+	// bridge.SessionDescriptorResolver.
 	if err := br.AttachSessionLookup(scenarioFabricResolver{
 		sessions: bridgeSessionByID,
 		fabrics:  fabricByID,

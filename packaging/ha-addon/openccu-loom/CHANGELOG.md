@@ -1,5 +1,13 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.113.0
+
+- **Matter bridge on the newest Matter stack.** The bridge runs on
+  go-fabric 0.36.0 and its web interface 0.20.0. The bridged devices
+  look the same to Apple Home, Google Home and others. If the bridge
+  cannot finish part of its start, such as one fabric's identity, it
+  keeps running and logs a warning.
+
 ## 0.112.2
 
 - **Faster bulk changes on openccu-lite.** A change of many devices or

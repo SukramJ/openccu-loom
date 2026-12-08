@@ -589,7 +589,7 @@ func TestReportableAttributes(t *testing.T) {
 	// The garage reports the ClosureControl carriers instead: what the
 	// drive is doing, which errors it reports, where it is, and where it
 	// is heading. The list is go-fabric closure.ControlServer's: every
-	// served attribute without the Fixed quality (cluster/spec
+	// served attribute without the Fixed quality (cluster/specserver
 	// Elements.MatterDescribe, Reportable). CurrentErrorList carries no Fixed
 	// quality in matter.js (closure-control.element.ts:42, "R V", M), so
 	// it is reported like the others.
