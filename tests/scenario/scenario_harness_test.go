@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/bridge"
+	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	matterendpoint "thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/im"
@@ -474,10 +475,10 @@ func (h *scenarioHarness) activeSub(idx int) (*subscription.Subscription, *chann
 	return h.subs[idx], h.peerSessions[idx], h.s.Given.Subscriptions[idx]
 }
 
-// scenarioFabricResolver implements both bridge.SessionLookup and
-// bridge.SessionFabricResolver so per-spec FabricIndex values
-// flow through the bridge's session-fabric path and stamp the
-// FabricFiltered dispatch context.
+// scenarioFabricResolver implements bridge.SessionLookup and
+// bridge.SessionDescriptorResolver, so per-spec FabricIndex values flow
+// through the bridge's session descriptor into the request's subject and
+// its fabric-scoped reads.
 type scenarioFabricResolver struct {
 	sessions map[datatype.SessionID]*channel.Session
 	fabrics  map[datatype.SessionID]datatype.FabricIndex
@@ -488,25 +489,19 @@ func (r scenarioFabricResolver) Lookup(id datatype.SessionID) (*channel.Session,
 	return sess, ok
 }
 
-func (r scenarioFabricResolver) FabricFor(id datatype.SessionID) (datatype.FabricIndex, bool) {
-	idx, ok := r.fabrics[id]
-	return idx, ok
-}
-
-// SubjectFor implements bridge.SessionSubjectResolver: every scenario
-// session is a CASE session of the harness's one peer, without CATs.
-func (r scenarioFabricResolver) SubjectFor(id datatype.SessionID) (datatype.NodeID, []uint32, bool) {
+// DescriptorFor implements bridge.SessionDescriptorResolver: every
+// scenario session is a CASE session of the harness's one peer, without
+// CATs, on its spec's fabric.
+func (r scenarioFabricResolver) DescriptorFor(id datatype.SessionID) (bridge.SessionDescriptor, bool) {
 	if _, ok := r.sessions[id]; !ok {
-		return 0, nil, false
+		return bridge.SessionDescriptor{}, false
 	}
-	return scenarioPeerNodeID, nil, true
-}
-
-// IsPASE implements bridge.SessionPASEResolver: no scenario session is a
-// PASE session.
-func (r scenarioFabricResolver) IsPASE(id datatype.SessionID) (pase, ok bool) {
-	_, ok = r.sessions[id]
-	return false, ok
+	return bridge.SessionDescriptor{
+		AuthMode:    contract.AuthModeCASE,
+		Fabric:      r.fabrics[id],
+		PeerNodeID:  scenarioPeerNodeID,
+		LocalNodeID: scenarioBridgeNodeID,
+	}, true
 }
 
 // sortedSessionIDs is a deterministic dump of a session-id keyset
