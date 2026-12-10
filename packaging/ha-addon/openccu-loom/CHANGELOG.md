@@ -1,5 +1,18 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.114.0
+
+- **Firmware updates show up right away in Home Assistant.** After a
+  device's firmware changes (an update installed, a newer version offered,
+  or the update state), the add-on tells connected clients immediately.
+  The update entity of the Homematic(IP) Local integration on the loom
+  backend no longer keeps the old version until a reload (needs a client
+  release that reads the new event).
+- **Matter bridge on go-fabric 0.37.0.** Bridged devices no longer report
+  the bridge's own vendor and product ID; name, model, serial number and
+  firmware version are reported as before, and paired controllers keep
+  recognising every device.
+
 ## 0.113.0
 
 - **Matter bridge on the newest Matter stack.** The bridge runs on
