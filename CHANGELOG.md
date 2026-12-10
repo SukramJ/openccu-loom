@@ -6,6 +6,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.114.0] - 2026-12-10
+
 ### Added
 
 - **WebSocket clients learn when a device's firmware changes** (#1245).

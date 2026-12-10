@@ -4,6 +4,12 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.114.0
+
+- **Version follows OpenCCU-Loom 0.114.0**: device firmware changes reach
+  WebSocket clients right away, and the Matter bridge runs on go-fabric
+  0.37.0; see the OpenCCU-Loom changelog.
+
 # 0.113.0
 
 - **Version follows OpenCCU-Loom 0.113.0**: the Matter bridge runs on
