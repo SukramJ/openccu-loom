@@ -138,7 +138,7 @@ func (a *Assembler) collectChannelCandidates(ctx context.Context, centralName st
 			DPKind:        kind,
 			DPKey:         key,
 		}
-		v := classifyCandidate(ctx, source, a.deviceRequest(sourceKey, displayName, dev, ch))
+		v := classifyCandidate(ctx, source, a.deviceRequest(sourceKey, displayName, dev))
 		// Skip entries that are unmappable AND have no Matter projection
 		// hint (i.e. truly opaque sources). Sources with a real reason
 		// surface as ⛔ rows in the UI so the operator understands why.

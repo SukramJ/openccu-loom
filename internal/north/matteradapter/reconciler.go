@@ -115,15 +115,14 @@ type heldEndpoint struct {
 // the identity. A model source's device is: the source builds a new one
 // only when a fact the device is built with changed.
 type endpointIdentity struct {
-	deviceType     datatype.DeviceTypeID
-	deviceAddress  string
-	channelAddress string
-	source         any
-	measurement    any
-	power          any
-	kept           *fabricdevice.Device
-	parts          int
-	stated         statedIdentity
+	deviceType  datatype.DeviceTypeID
+	deviceKey   endpoint.DeviceKey
+	source      any
+	measurement any
+	power       any
+	kept        *fabricdevice.Device
+	parts       int
+	stated      statedIdentity
 }
 
 // statedIdentity is what the walk states of the physical device in
@@ -171,11 +170,10 @@ func (s statedIdentity) valueChanged(next statedIdentity) bool {
 
 func identityOf(e Endpoint, spec endpoint.Spec) endpointIdentity {
 	id := endpointIdentity{
-		deviceType:     spec.DeviceType,
-		deviceAddress:  spec.DeviceAddress,
-		channelAddress: spec.ChannelAddress,
-		parts:          len(spec.Parts),
-		stated:         statedOf(spec),
+		deviceType: spec.DeviceType,
+		deviceKey:  spec.DeviceKey,
+		parts:      len(spec.Parts),
+		stated:     statedOf(spec),
 	}
 	if spec.Measurement != nil {
 		id.measurement = spec.Measurement
@@ -530,7 +528,7 @@ func (r *Reconciler) syncCentral(ctx context.Context, d Described) error {
 		key := spec.StableKey.String()
 		seen[key] = struct{}{}
 		next := &heldEndpoint{
-			dev: e.Device, key: spec.StableKey, address: spec.DeviceAddress,
+			dev: e.Device, key: spec.StableKey, address: heldAddressOf(spec.StableKey),
 			name: spec.FriendlyName, id: identityOf(e, spec),
 		}
 		switch h, ok := held[key]; {
@@ -604,6 +602,16 @@ func (r *Reconciler) syncCentral(ctx context.Context, d Described) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// heldAddressOf is the CCU device address a held endpoint belongs to,
+// read from the source key the assembler gave it: go-fabric keeps only an
+// opaque device key, and the reconciler forgets and seeds by address.
+func heldAddressOf(key fabricdevice.SourceKey) string {
+	if k, ok := key.(matterendpoint.SourceKey); ok {
+		return k.DeviceAddress
+	}
+	return ""
 }
 
 // syncChange is one key a sync adds or replaces.

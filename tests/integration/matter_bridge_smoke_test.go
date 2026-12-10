@@ -169,10 +169,9 @@ func smokeEndpointConfig(t *testing.T) endpoint.Config {
 		t.Fatalf("groups.NewManager: %v", err)
 	}
 	return endpoint.Config{
-		VendorID:   0xFFF1,
-		ProductID:  0x8001,
-		VendorName: "eQ-3",
-		Groups:     mgr,
+		VendorID:  0xFFF1,
+		ProductID: 0x8001,
+		Groups:    mgr,
 	}
 }
 

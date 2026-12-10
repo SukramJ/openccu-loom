@@ -43,9 +43,8 @@ func newScenarioSnapshotter(snapshots []matteradapter.DeviceSnapshot) (bridge.Sn
 	epStore := memstore.New()
 	asm := matteradapter.New(matteradapter.Config{IncludeMeasurements: true}, slog.New(slog.DiscardHandler))
 	inner, err := matterendpoint.New(epStore, matterendpoint.Config{
-		VendorID:   0x1234,
-		ProductID:  0x5678,
-		VendorName: "eQ-3",
+		VendorID:  0x1234,
+		ProductID: 0x5678,
 	}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		return nil, nil, fmt.Errorf("scenario assembler: %w", err)

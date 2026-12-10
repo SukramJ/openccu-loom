@@ -26,7 +26,7 @@ func plugDevice(t *testing.T, key matterendpoint.SourceKey) *fabricdevice.Device
 		t.Fatal("OnOffPlugInUnit is not in the device layer")
 	}
 	d, err := fabricdevice.New(context.Background(), typ, fabricdevice.Options{
-		StableKey: key, Name: "Plug", DeviceAddress: key.DeviceAddress,
+		StableKey: key, Name: "Plug", DeviceKey: bridgedDeviceKey(key),
 	})
 	if err != nil {
 		t.Fatalf("build %s: %v", key, err)
@@ -115,7 +115,7 @@ func TestReconcilerKeepsTheReplacedDeviceABatchUndid(t *testing.T) {
 
 	// A bridged node takes a part of any device type, as go-fabric's own
 	// batch tests compose one (node/forget_served_test.go bridgedWithParts).
-	bridged, err := fabricdevice.NewBridgedNode(context.Background(), fabricdevice.Options{StableKey: key, Name: "Plug", DeviceAddress: key.DeviceAddress})
+	bridged, err := fabricdevice.NewBridgedNode(context.Background(), fabricdevice.Options{StableKey: key, Name: "Plug", DeviceKey: bridgedDeviceKey(key)})
 	if err != nil {
 		t.Fatalf("build the bridged node: %v", err)
 	}

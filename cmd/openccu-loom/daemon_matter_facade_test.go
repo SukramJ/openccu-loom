@@ -9,8 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -174,36 +172,6 @@ func matterTestConfig(t *testing.T, central string) *config.Config {
 // id (Matter core spec §11.1.5.13).
 const basicInformationAttrUniqueID datatype.AttributeID = 0x0012
 
-// inFreshProcess re-runs the calling test alone in a child test process and
-// reports whether the caller is that child. The UniqueID salt
-// (bootid.EnableRotation, set by any start with dev_rotate_unique_ids) is a
-// one-way process-wide switch, so a test that needs the pinned form cannot
-// share a process with the dev-rotation starts elsewhere in this package.
-// The parent fails when the child fails; the caller returns when this
-// reports false.
-func inFreshProcess(t *testing.T) bool {
-	t.Helper()
-	const envKey = "LOOM_FRESH_PROCESS_TEST"
-	if os.Getenv(envKey) == t.Name() {
-		return true
-	}
-	cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.count=1") //nolint:gosec // re-executes this very test binary
-	cmd.Env = append(os.Environ(), envKey+"="+t.Name())
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("fresh-process run of %s failed: %v\n%s", t.Name(), err, lastLines(string(out), 12))
-	}
-	return false
-}
-
-func lastLines(s string, n int) string {
-	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
-	if len(lines) > n {
-		lines = lines[len(lines)-n:]
-	}
-	return strings.Join(lines, "\n")
-}
-
 // servedUniqueID reads the UniqueID the running root endpoint serves.
 func servedUniqueID(t *testing.T, b *matterBridgeBundle) string {
 	t.Helper()
@@ -273,9 +241,6 @@ func TestStartMatterBridgeStartsWithoutAttestationConfig(t *testing.T) {
 // UniqueID has quality F, so a node_label edit between two boots over the
 // same database must not re-identify the bridge.
 func TestStartMatterBridgePinsUniqueIDAcrossARename(t *testing.T) {
-	if !inFreshProcess(t) {
-		return
-	}
 	db := openTestLoomDB(t)
 	reg := buildTestRegistry(t, "ccu-uid-rename")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -305,13 +270,42 @@ func TestStartMatterBridgePinsUniqueIDAcrossARename(t *testing.T) {
 	}
 }
 
+// TestStartMatterBridgeRotatesUniqueIDsOnlyWhenAsked: dev_rotate_unique_ids
+// reaches the node the daemon builds. A start with it serves a UniqueID other
+// than the pinned one, and the next start without it serves the pinned value
+// again, because a rotating boot neither reads nor writes the pin. Without
+// the option the three starts serve one value, the negative control.
+func TestStartMatterBridgeRotatesUniqueIDsOnlyWhenAsked(t *testing.T) {
+	db := openTestLoomDB(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	logger := slog.New(slog.DiscardHandler)
+
+	start := func(rotate bool) string {
+		t.Helper()
+		cfg := matterTestConfig(t, "ccu-uid-rotate")
+		cfg.North.Matter.DevRotateUniqueIDs = rotate
+		b := startMatterBridge(ctx, cfg, buildTestRegistry(t, "ccu-uid-rotate"), db, nil, health.NewTracker(), nil, logger, nil)
+		if b == nil {
+			t.Fatalf("startMatterBridge (rotate=%v) returned nil", rotate)
+		}
+		defer b.stop()
+		return servedUniqueID(t, b)
+	}
+
+	pinned := start(false)
+	if rotated := start(true); rotated == pinned {
+		t.Errorf("a start with dev_rotate_unique_ids served the pinned UniqueID %q: the option does not reach the node", pinned)
+	}
+	if again := start(false); again != pinned {
+		t.Errorf("the start after a rotating one served %q, want the pinned %q", again, pinned)
+	}
+}
+
 // TestStartMatterBridgeServesAUniqueIDTheDaemonPinnedBefore: a UniqueID
 // stored under the facade's setting key by an earlier daemon release is
 // served verbatim — the upgrade path keeps paired controllers' identity.
 func TestStartMatterBridgeServesAUniqueIDTheDaemonPinnedBefore(t *testing.T) {
-	if !inFreshProcess(t) {
-		return
-	}
 	const pinned = "0123456789ABCDEF0123456789ABCDEF"
 	db := openTestLoomDB(t)
 	ctx, cancel := context.WithCancel(context.Background())
