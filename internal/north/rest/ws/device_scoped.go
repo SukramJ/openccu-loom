@@ -3,6 +3,8 @@
 
 package ws
 
+import "github.com/SukramJ/openccu-loom/internal/model/device"
+
 // DeviceScopedPayload is a broadcast payload whose subject is one device.
 //
 // It exists so the per-connection onboarding filter (`released_only`) can
@@ -72,6 +74,25 @@ type DeviceMetadataChangedPayload struct {
 
 // DeviceAddr implements [DeviceScopedPayload].
 func (p DeviceMetadataChangedPayload) DeviceAddr() string { return p.DeviceAddress }
+
+// DeviceFirmwareChangedPayload is the `device.firmware_changed` broadcast
+// payload: the device's firmware record before and after the change, in the
+// shape the device summary serves as `firmware`, so a client updates its
+// update entity without re-reading the device. It fires on a change of the
+// installed version, the available version or the update state.
+//
+// Here rather than in the adapter for the same reason as
+// [DeviceMetadataChangedPayload].
+type DeviceFirmwareChangedPayload struct {
+	Central       string              `json:"central"`
+	InterfaceID   string              `json:"interface_id"`
+	DeviceAddress string              `json:"device_address"`
+	Previous      device.FirmwareInfo `json:"previous"`
+	Current       device.FirmwareInfo `json:"current"`
+}
+
+// DeviceAddr implements [DeviceScopedPayload].
+func (p DeviceFirmwareChangedPayload) DeviceAddr() string { return p.DeviceAddress }
 
 // ScheduleChangedPayload is the `schedules.changed` broadcast payload. The
 // profile body is deliberately not inlined — a week profile is large and

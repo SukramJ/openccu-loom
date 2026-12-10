@@ -627,6 +627,14 @@
    "payload": "DeviceMetadataChangedPayload"
   },
   {
+   "category": "devices",
+   "description": "Server-pushed: a device's firmware record changed — the installed version (an update completed), the version the CCU offers, or the update state. Rides the device.{address}.lifecycle topic like device.created; subscribers route by envelope `type`. The payload carries the record before and after in the shape the device summary serves as `firmware`, so a client updates its update entity without re-reading the device.",
+   "kind": "broadcast",
+   "name": "device.firmware_changed",
+   "topic": "device.{address}.lifecycle",
+   "payload": "DeviceFirmwareChangedPayload"
+  },
+  {
    "category": "firmware",
    "description": "Report the current and available firmware versions and pending update status. Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one.",
    "name": "firmware.info",

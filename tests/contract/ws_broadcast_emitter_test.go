@@ -133,6 +133,13 @@ var wsBroadcastEmitters = map[string]wsBroadcastEmitter{
 		Tokens:    []string{"func (b *EventBridge) publishDeviceMetadataChangedWS", "b.wsHub.Publish(ws.Event{", "string(hmevent.EventTypeDeviceMetadataChanged)"},
 		WireValue: string(hmevent.EventTypeDeviceMetadataChanged),
 	},
+	// Emitted from the event bridge beside the metadata frame: the change
+	// arrives on the domain bus from the firmware description refresh.
+	"device.firmware_changed": {
+		Files:     []string{"internal/central/adapter/eventbridge.go"},
+		Tokens:    []string{"func (b *EventBridge) publishDeviceFirmwareChangedWS", "b.wsHub.Publish(ws.Event{", "string(hmevent.EventTypeDeviceFirmwareChanged)"},
+		WireValue: string(hmevent.EventTypeDeviceFirmwareChanged),
+	},
 	// No hmevent.EventType of its own: a week-profile change reaches the
 	// bridge through the profile's OnChange callback, not the domain bus,
 	// so the wire identity is a literal pinned via Tokens.

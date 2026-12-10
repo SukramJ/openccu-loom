@@ -75,6 +75,7 @@
     "datapoint.value_changed": "",
     "device.availability_changed": "",
     "device.created": "",
+    "device.firmware_changed": "",
     "device.install_mode": "address:string, duration_seconds:integer?",
     "device.metadata_changed": "",
     "device.refreshed": "",

@@ -132,11 +132,13 @@ func (r modelFirmwareStateReader) DeviceFirmwareStates(iface hmtypes.WireInterfa
 // move; the Updatable capability is bound at device materialisation (it
 // gates whether the update entity exists at all) and stays untouched.
 // Firmware.Set fires the registered OnChange handlers, so the MQTT update
-// entity republishes automatically on an effective change. A change of the
-// installed version is also published as [hmevent.DeviceFirmwareChangedEvent]:
-// the planes that state the version (the Matter bridge) re-materialise the
-// device from the model. A device whose version was not known before (empty)
-// publishes too, since the version becomes stated for the first time.
+// entity republishes automatically on an effective change. Every change of
+// the record (installed or available version, update state) is also
+// published as [hmevent.DeviceFirmwareChangedEvent]: the WebSocket plane
+// forwards it to clients, and the planes that state the installed version
+// (the Matter bridge) re-materialise the device when that moved. A device
+// whose version was not known before (empty) publishes too, since the
+// version becomes stated for the first time.
 func applyFirmwareFromDescriptions(u *central.Unit) {
 	if u.ModelRegistry == nil || u.DescRegistry == nil {
 		return
@@ -154,22 +156,33 @@ func applyFirmwareFromDescriptions(u *central.Unit) {
 			continue
 		}
 		prev := dev.Firmware().Info()
-		dev.Firmware().Set(device.FirmwareInfo{
+		next := device.FirmwareInfo{
 			Current:     dd.Firmware,
 			Available:   dd.AvailableFirmware,
 			Updatable:   prev.Updatable,
 			UpdateState: hmenum.DeviceFirmwareState(dd.FirmwareUpdateState),
-		})
-		if prev.Current != dd.Firmware && u.EventBus != nil {
+		}
+		dev.Firmware().Set(next)
+		if prev != next && u.EventBus != nil {
 			u.EventBus.Publish(hmevent.DeviceFirmwareChangedEvent{
 				Base:        hmevent.NewBase(),
 				CentralName: u.Name(),
 				InterfaceID: dev.InterfaceID,
 				Address:     dev.Address,
-				Previous:    prev.Current,
-				Current:     dd.Firmware,
+				Previous:    firmwareRecord(prev),
+				Current:     firmwareRecord(next),
 			})
 		}
+	}
+}
+
+// firmwareRecord is the event form of the model's firmware record.
+func firmwareRecord(f device.FirmwareInfo) hmevent.FirmwareRecord {
+	return hmevent.FirmwareRecord{
+		Current:     f.Current,
+		Available:   f.Available,
+		Updatable:   f.Updatable,
+		UpdateState: f.UpdateState,
 	}
 }
 

@@ -49,11 +49,10 @@ const (
 	// north-bound footprint (MQTT HA-discovery name/suggested_area, Matter
 	// NodeLabel).
 	EventTypeDeviceMetadataChanged EventType = "device.metadata_changed"
-	// EventTypeDeviceFirmwareChanged fires when a device's installed
-	// firmware version changes in the model: an update completed, or the
-	// CCU reports a different version than the one the model held. A
-	// change of the update lifecycle state or of the available version
-	// alone does not fire it.
+	// EventTypeDeviceFirmwareChanged fires when a device's firmware record
+	// changes in the model: the installed version (an update completed, or
+	// the CCU reports a different version than the one the model held), the
+	// available version, or the update lifecycle state.
 	EventTypeDeviceFirmwareChanged EventType = "device.firmware_changed"
 	// EventTypeDeviceRefreshed fires when a device's VALUES data was
 	// observed from the CCU — a pushed event or a targeted read, changed
@@ -417,19 +416,35 @@ type DeviceMetadataChangedEvent struct {
 // Type implements Event.
 func (DeviceMetadataChangedEvent) Type() EventType { return EventTypeDeviceMetadataChanged }
 
-// DeviceFirmwareChangedEvent fires when a device's installed firmware
-// version changes in the model ([EventTypeDeviceFirmwareChanged]). The
-// north-bound planes that state the version — the Matter bridge serves it
-// as a bridged device's SoftwareVersionString — re-materialise the device
-// from the model; Previous and Current carry the two versions for logging
-// and audit.
+// FirmwareRecord is a device's firmware as the model holds it: the
+// installed version, the version the CCU offers, whether the device can be
+// updated at all, and the update lifecycle state.
+type FirmwareRecord struct {
+	Current     string
+	Available   string
+	Updatable   bool
+	UpdateState hmenum.DeviceFirmwareState
+}
+
+// DeviceFirmwareChangedEvent fires when a device's firmware record changes
+// in the model ([EventTypeDeviceFirmwareChanged]); Previous and Current are
+// the record before and after. A WebSocket client's update entity follows
+// every change of it; the planes that state only the installed version — the
+// Matter bridge serves it as a bridged device's SoftwareVersionString — react
+// when [DeviceFirmwareChangedEvent.InstalledChanged].
 type DeviceFirmwareChangedEvent struct {
 	Base
 	CentralName string
 	InterfaceID string
 	Address     string
-	Previous    string
-	Current     string
+	Previous    FirmwareRecord
+	Current     FirmwareRecord
+}
+
+// InstalledChanged reports whether the installed version moved, the one
+// part of the record a bridged device states.
+func (e DeviceFirmwareChangedEvent) InstalledChanged() bool {
+	return e.Previous.Current != e.Current.Current
 }
 
 // Type implements Event.
