@@ -234,13 +234,13 @@ func TestApplyFirmwareFromDescriptions_DeviceWithoutDescriptionUntouched(t *test
 	}
 }
 
-// TestApplyFirmwareFromDescriptions_PublishesInstalledVersionChange pins the
-// bus event behind the planes that state a device's installed firmware: the
-// Matter bridge serves it as the bridged device's SoftwareVersionString and
-// reassembles on this event. A device whose installed version moves publishes
-// one event with both versions; a device whose update state alone moves
-// publishes none, since nothing a plane states of it changed.
-func TestApplyFirmwareFromDescriptions_PublishesInstalledVersionChange(t *testing.T) {
+// TestApplyFirmwareFromDescriptions_PublishesFirmwareRecordChange pins the
+// bus event behind the WebSocket `device.firmware_changed` frame and the
+// Matter bridge's reassembly. A device whose installed version moves and a
+// device whose update state and available version alone move each publish
+// one event with the record before and after; a device whose record does
+// not move publishes none, the negative control.
+func TestApplyFirmwareFromDescriptions_PublishesFirmwareRecordChange(t *testing.T) {
 	t.Parallel()
 
 	c, err := central.New(central.Config{Name: "ccu-apply-event"})
@@ -265,8 +265,20 @@ func TestApplyFirmwareFromDescriptions_PublishesInstalledVersionChange(t *testin
 		Model:       "HmIP-PSM",
 		Firmware:    device.FirmwareInfo{Current: "1.4.10", UpdateState: hmenum.DeviceFirmwareStateUpToDate},
 	})
+	unchanged := device.New(device.Config{
+		InterfaceID: "HmIP-RF",
+		Interface:   hmenum.InterfaceHmIPRF,
+		Address:     "0008ABCD",
+		Model:       "HmIP-PSM",
+		Firmware:    device.FirmwareInfo{Current: "1.4.10", Available: "1.4.10", UpdateState: hmenum.DeviceFirmwareStateUpToDate},
+	})
 	c.ModelRegistry.Put(updated)
 	c.ModelRegistry.Put(stateOnly)
+	c.ModelRegistry.Put(unchanged)
+	c.DescRegistry.Put(wireHmIPRF, hmproto.DeviceDescription{
+		Address: "0008ABCD", Type: "HmIP-PSM",
+		Firmware: "1.4.10", AvailableFirmware: "1.4.10", FirmwareUpdateState: "UP_TO_DATE",
+	})
 	c.DescRegistry.Put(wireHmIPRF, hmproto.DeviceDescription{
 		Address: "0006ABCD", Type: "HmIP-PSM",
 		Firmware: "1.4.10", AvailableFirmware: "1.4.10", FirmwareUpdateState: "UP_TO_DATE",
@@ -278,13 +290,28 @@ func TestApplyFirmwareFromDescriptions_PublishesInstalledVersionChange(t *testin
 
 	applyFirmwareFromDescriptions(c)
 
-	if len(got) != 1 {
-		t.Fatalf("published %d DeviceFirmwareChangedEvent(s), want 1 (only the device whose installed version moved): %+v", len(got), got)
+	byAddr := map[string]hmevent.DeviceFirmwareChangedEvent{}
+	for _, e := range got {
+		byAddr[e.Address] = e
 	}
-	e := got[0]
-	if e.CentralName != "ccu-apply-event" || e.InterfaceID != "HmIP-RF" || e.Address != "0006ABCD" ||
-		e.Previous != "1.2.2" || e.Current != "1.4.10" {
-		t.Errorf("event = %+v, want central ccu-apply-event, HmIP-RF, 0006ABCD, 1.2.2 → 1.4.10", e)
+	if len(got) != 2 || len(byAddr) != 2 {
+		t.Fatalf("published %d DeviceFirmwareChangedEvent(s), want one each for 0006ABCD and 0007ABCD: %+v", len(got), got)
+	}
+	if _, ok := byAddr["0008ABCD"]; ok {
+		t.Error("a device whose firmware record did not move published an event")
+	}
+	installed := byAddr["0006ABCD"]
+	if installed.CentralName != "ccu-apply-event" || installed.InterfaceID != "HmIP-RF" ||
+		installed.Previous.Current != "1.2.2" || installed.Current.Current != "1.4.10" ||
+		installed.Previous.UpdateState != hmenum.DeviceFirmwareStatePerformingUpdate ||
+		installed.Current.UpdateState != hmenum.DeviceFirmwareStateUpToDate || !installed.InstalledChanged() {
+		t.Errorf("installed-version event = %+v, want ccu-apply-event, HmIP-RF, 1.2.2 PERFORMING_UPDATE → 1.4.10 UP_TO_DATE", installed)
+	}
+	stateEvt := byAddr["0007ABCD"]
+	if stateEvt.InstalledChanged() || stateEvt.Current.Available != "1.6.0" ||
+		stateEvt.Current.UpdateState != hmenum.DeviceFirmwareStateNewFirmwareAvailable ||
+		stateEvt.Previous.UpdateState != hmenum.DeviceFirmwareStateUpToDate {
+		t.Errorf("state-only event = %+v, want 1.4.10 kept, available 1.6.0, UP_TO_DATE → NEW_FIRMWARE_AVAILABLE", stateEvt)
 	}
 }
 

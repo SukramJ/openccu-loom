@@ -11041,6 +11041,24 @@ export interface components {
             device_address: string;
         };
         /**
+         * @description Payload of a `device.firmware_changed` broadcast. Topic pattern
+         *     `device.{address}.lifecycle` — the same topic as `device.created`;
+         *     subscribers route by the envelope `type` field. Fires when a device's
+         *     firmware record changes: the installed version (an update completed),
+         *     the version the CCU offers, or the update state — a change of the
+         *     update state alone (READY_FOR_UPDATE → UP_TO_DATE) fires too.
+         *
+         *     `previous` and `current` are the record before and after, in the
+         *     shape of the device summary's `firmware` member.
+         */
+        DeviceFirmwareChangedPayload: {
+            central: string;
+            interface_id: string;
+            device_address: string;
+            previous: components["schemas"]["DeviceFirmware"];
+            current: components["schemas"]["DeviceFirmware"];
+        };
+        /**
          * @description Payload of a `schedules.changed` broadcast. Topic pattern
          *     `device.{address}.lifecycle`, shared with the other device lifecycle
          *     events; subscribers route by the envelope `type` field. Fires when a

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 20.4.0
+  version: 20.5.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -13666,6 +13666,26 @@ components:
         central: { type: string }
         interface_id: { type: string }
         device_address: { type: string }
+
+    DeviceFirmwareChangedPayload:
+      type: object
+      description: |
+        Payload of a `device.firmware_changed` broadcast. Topic pattern
+        `device.{address}.lifecycle` — the same topic as `device.created`;
+        subscribers route by the envelope `type` field. Fires when a device's
+        firmware record changes: the installed version (an update completed),
+        the version the CCU offers, or the update state — a change of the
+        update state alone (READY_FOR_UPDATE → UP_TO_DATE) fires too.
+
+        `previous` and `current` are the record before and after, in the
+        shape of the device summary's `firmware` member.
+      required: [central, interface_id, device_address, previous, current]
+      properties:
+        central: { type: string }
+        interface_id: { type: string }
+        device_address: { type: string }
+        previous: { $ref: '#/components/schemas/DeviceFirmware' }
+        current: { $ref: '#/components/schemas/DeviceFirmware' }
 
     ScheduleChangedPayload:
       type: object

@@ -78,6 +78,7 @@ var wsPayloadStructs = map[string]any{
 	"DataPointValueChangedPayload":       ws.DataPointValueChangedPayload{},
 	"DeviceAvailabilityChangedPayload":   ws.DeviceAvailabilityChangedPayload{},
 	"DeviceCreatedPayload":               ws.DeviceCreatedPayload{},
+	"DeviceFirmwareChangedPayload":       ws.DeviceFirmwareChangedPayload{},
 	"DeviceMetadataChangedPayload":       ws.DeviceMetadataChangedPayload{},
 	"DeviceRefreshedPayload":             ws.DeviceRefreshedPayload{},
 	"DeviceReleasedPayload":              ws.DeviceReleasedPayload{},

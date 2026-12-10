@@ -126,6 +126,20 @@ func TestEventBridgeWSDeliveryWithoutMQTT(t *testing.T) {
 			},
 			wantType: hmevent.EventTypeDeviceMetadataChanged,
 		},
+		{
+			name: "device_firmware_changed",
+			publish: func(u *central.Unit, d *device.Device) {
+				u.EventBus.Publish(hmevent.DeviceFirmwareChangedEvent{
+					Base:        hmevent.NewBase(),
+					CentralName: "ccu-01",
+					InterfaceID: "HmIP-RF",
+					Address:     d.Address,
+					Previous:    hmevent.FirmwareRecord{Current: "1.0.0"},
+					Current:     hmevent.FirmwareRecord{Current: "1.0.0", Available: "1.2.0"},
+				})
+			},
+			wantType: hmevent.EventTypeDeviceFirmwareChanged,
+		},
 	}
 
 	for _, tc := range cases {

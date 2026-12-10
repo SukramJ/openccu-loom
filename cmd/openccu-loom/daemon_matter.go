@@ -844,8 +844,14 @@ func subscribeMatterDeviceLifecycleTrigger(u *central.Unit, trigger func(), forg
 		// SoftwareVersionString; without this a device updated through the
 		// CCU keeps serving the old version until the daemon restarts. The
 		// sync that follows replaces the endpoint and raises the device's
-		// ConfigurationVersion (matteradapter.Reconciler).
-		u.EventBus.Subscribe(func(hmevent.DeviceFirmwareChangedEvent) { fire() }),
+		// ConfigurationVersion (matteradapter.Reconciler). A change of the
+		// available version or the update state alone states nothing new
+		// on a bridged device and costs no reassembly.
+		u.EventBus.Subscribe(func(e hmevent.DeviceFirmwareChangedEvent) {
+			if e.InstalledChanged() {
+				fire()
+			}
+		}),
 	}
 }
 

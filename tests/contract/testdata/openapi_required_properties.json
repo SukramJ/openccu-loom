@@ -525,6 +525,13 @@
   "firmware"
  ],
  "DeviceFirmware": [],
+ "DeviceFirmwareChangedPayload": [
+  "central",
+  "current",
+  "device_address",
+  "interface_id",
+  "previous"
+ ],
  "DeviceInstallModeRequest": [],
  "DeviceList": [
   "items",

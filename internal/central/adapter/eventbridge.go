@@ -397,6 +397,13 @@ func (b *EventBridge) subscribeUnit(u *central.Unit) []func() {
 			b.publishDeviceMetadataChangedWS(u.Name(), e)
 			b.enqueueDurable(func(jobCtx context.Context) { b.onDeviceMetadataChanged(jobCtx, u, e) })
 		}),
+		// The MQTT update entity republishes through the model's firmware
+		// OnChange; a WebSocket client has no such hook and learns of an
+		// installed update, a newly offered version or a state change only
+		// from this frame.
+		bus.Subscribe(func(e hmevent.DeviceFirmwareChangedEvent) {
+			b.publishDeviceFirmwareChangedWS(u.Name(), e)
+		}),
 		// An availability flip that did NOT come from an inbound value —
 		// the interface-wide force applied when its client leaves
 		// CONNECTED — has no value-change event to ride, so the retained
@@ -542,6 +549,38 @@ func (b *EventBridge) publishDeviceMetadataChangedWS(centralName string, e hmeve
 			DeviceAddress: e.Address,
 		},
 	})
+}
+
+// publishDeviceFirmwareChangedWS broadcasts the WebSocket
+// `device.firmware_changed` frame on the device's lifecycle topic. Like the
+// metadata frame it does not depend on b.mqtt.
+func (b *EventBridge) publishDeviceFirmwareChangedWS(centralName string, e hmevent.DeviceFirmwareChangedEvent) {
+	if b == nil || b.wsHub == nil {
+		return
+	}
+	b.wsHub.Publish(ws.Event{
+		Topic: ws.DeviceLifecycleTopic(e.Address),
+		Type:  string(hmevent.EventTypeDeviceFirmwareChanged),
+		When:  e.Timestamp(),
+		Payload: ws.DeviceFirmwareChangedPayload{
+			Central:       centralName,
+			InterfaceID:   e.InterfaceID,
+			DeviceAddress: e.Address,
+			Previous:      firmwareInfoOf(e.Previous),
+			Current:       firmwareInfoOf(e.Current),
+		},
+	})
+}
+
+// firmwareInfoOf is the model form of an event's firmware record, the shape
+// the device summary serves.
+func firmwareInfoOf(r hmevent.FirmwareRecord) device.FirmwareInfo {
+	return device.FirmwareInfo{
+		Current:     r.Current,
+		Available:   r.Available,
+		Updatable:   r.Updatable,
+		UpdateState: r.UpdateState,
+	}
 }
 
 // detach releases every subscription, stops the MQTT fan-out worker and waits

@@ -6,6 +6,18 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **WebSocket clients learn when a device's firmware changes** (#1245).
+  The new broadcast `device.firmware_changed` on `device.{address}.lifecycle`
+  carries the firmware record before and after (`previous`, `current`, in
+  the shape of the device summary's `firmware`). It fires when the
+  installed version, the offered version or the update state changes, so a
+  Home Assistant update entity on the loom backend no longer keeps the old
+  version after an update until the integration is reloaded. The Matter
+  bridge still reassembles only when the installed version moves. REST API
+  20.5.0 (additive). MCP is unchanged: it serves no broadcasts.
+
 ### Changed
 
 - **go-fabric v0.36.0 → v0.37.0, go-fabric-ui v0.20.0 → v0.21.0**, and the

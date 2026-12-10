@@ -6,6 +6,7 @@ package main
 import (
 	"testing"
 
+	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
 
@@ -181,11 +182,25 @@ func TestSubscribeMatterDeviceLifecycleTrigger_FiresOnFirmwareChange(t *testing.
 		CentralName: "ccu-a",
 		InterfaceID: "HmIP-RF",
 		Address:     "0001ABCD",
-		Previous:    "1.0.2",
-		Current:     "1.2.4",
+		Previous:    hmevent.FirmwareRecord{Current: "1.0.2"},
+		Current:     hmevent.FirmwareRecord{Current: "1.2.4"},
 	})
 	if fired != 1 {
 		t.Errorf("fired = %d after a firmware change, want 1 — the bridged device keeps "+
 			"serving its old SoftwareVersionString until the daemon restarts", fired)
+	}
+
+	// A change of the available version or the update state alone states
+	// nothing new on a bridged device and must cost no reassembly.
+	unit.EventBus.Publish(hmevent.DeviceFirmwareChangedEvent{
+		Base:        hmevent.NewBase(),
+		CentralName: "ccu-a",
+		InterfaceID: "HmIP-RF",
+		Address:     "0001ABCD",
+		Previous:    hmevent.FirmwareRecord{Current: "1.2.4", UpdateState: hmenum.DeviceFirmwareStateUpToDate},
+		Current:     hmevent.FirmwareRecord{Current: "1.2.4", Available: "1.4.0", UpdateState: hmenum.DeviceFirmwareStateNewFirmwareAvailable},
+	})
+	if fired != 1 {
+		t.Errorf("fired = %d after an update-state change alone, want still 1", fired)
 	}
 }
