@@ -463,19 +463,33 @@ func (a *Assembler) hostFacts(key matterendpoint.SourceKey, dev *device.Device) 
 // listing — so a source sees the same facts whichever asks first and
 // builds anew only when a fact changed. name is read on a build only; the
 // walk states its own name on the device ([fabricdevice.Device.Update]).
-func (a *Assembler) deviceRequest(key matterendpoint.SourceKey, name string, dev *device.Device, ch *device.Channel) interfaces.MatterDeviceRequest {
+func (a *Assembler) deviceRequest(key matterendpoint.SourceKey, name string, dev *device.Device) interfaces.MatterDeviceRequest {
 	return interfaces.MatterDeviceRequest{
 		Options: fabricdevice.Options{
-			StableKey:      key,
-			Name:           name,
-			Vendor:         bridgedVendorName,
-			DeviceAddress:  dev.Address,
-			ChannelAddress: ch.Address,
-			Surface:        a.cfg.Build.Surface,
+			StableKey: key,
+			Name:      name,
+			Vendor:    bridgedVendorName,
+			DeviceKey: bridgedDeviceKey(key),
+			Surface:   a.cfg.Build.Surface,
 		},
 		Build: a.cfg.Build,
 		Host:  a.hostFacts(key, dev),
 	}
+}
+
+// physicalDevice names one CCU device across every central: an address is
+// unique only within its central (virtual and CUxD addresses repeat between
+// CCUs), so the central is part of the key.
+type physicalDevice struct {
+	central string
+	address string
+}
+
+// bridgedDeviceKey groups every endpoint of one CCU device under one key, so
+// go-fabric raises all of a device's channels together when its
+// ConfigurationVersion moves. The key never reaches the wire.
+func bridgedDeviceKey(key matterendpoint.SourceKey) fabricdevice.Key {
+	return fabricdevice.KeyOf(physicalDevice{central: key.CentralName, address: key.DeviceAddress})
 }
 
 // deviceIdentity is what the CCU knows of the physical device, stated as
@@ -746,7 +760,7 @@ func (a *Assembler) channelSpecs(ctx context.Context, centralName string, names 
 				// parameters (a generic Switch serves STATE alone), so the
 				// projection is probed before the allowlist and the spec —
 				// with its persisted-label read — is described after it.
-				if src.projects(ctx, a.deviceRequest(genericKey(centralName, dev, ch, key), endpoint.ComposeNodeLabel(names.EndpointLabel(genericKey(centralName, dev, ch, key)), ""), dev, ch)) {
+				if src.projects(ctx, a.deviceRequest(genericKey(centralName, dev, ch, key), endpoint.ComposeNodeLabel(names.EndpointLabel(genericKey(centralName, dev, ch, key)), ""), dev)) {
 					allowed, err := allow(matterendpoint.DPKindGeneric, key)
 					if err != nil {
 						return nil, err
@@ -1164,7 +1178,7 @@ func genericKey(centralName string, dev *device.Device, ch *device.Channel, key 
 // there is no hand-built fallback, because the servers exist only inside
 // the device.
 func (a *Assembler) declaredDeviceSpec(ctx context.Context, in specInput, src interfaces.MatterDeviceSource) (Endpoint, bool) {
-	d, err := src.MatterDevice(ctx, a.deviceRequest(in.key, in.friendlyName, in.dev, in.ch))
+	d, err := src.MatterDevice(ctx, a.deviceRequest(in.key, in.friendlyName, in.dev))
 	if err != nil {
 		code := FindingDeviceRefused
 		if errors.Is(err, surface.ErrWithheld) {
@@ -1253,7 +1267,7 @@ func (a *Assembler) deviceSpec(ctx context.Context, in specInput) (Endpoint, boo
 		a.recordFinding(in, FindingDeviceRefused, fmt.Errorf("%w: 0x%04X", errDeviceTypeNotInLayer, in.deviceType))
 		return Endpoint{}, false
 	}
-	req := a.deviceRequest(in.key, in.friendlyName, in.dev, in.ch)
+	req := a.deviceRequest(in.key, in.friendlyName, in.dev)
 	decls := req.Host.Declarations()
 	if in.source != nil {
 		for _, srv := range in.source.MatterClusterServers() {

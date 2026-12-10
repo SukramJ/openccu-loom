@@ -90,9 +90,8 @@ func TestAPhysicalPressReachesTheMatterEventLog(t *testing.T) {
 	}
 	assembler := matteradapter.New(matteradapter.Config{}, nil)
 	inner, err := matterendpoint.New(identity, matterendpoint.Config{
-		VendorID:   0x1234,
-		ProductID:  0x5678,
-		VendorName: "eQ-3",
+		VendorID:  0x1234,
+		ProductID: 0x5678,
 	}, nil)
 	if err != nil {
 		t.Fatalf("endpoint.New: %v", err)

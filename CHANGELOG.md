@@ -6,6 +6,26 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **go-fabric v0.36.0 → v0.37.0, go-fabric-ui v0.20.0 → v0.21.0**, and the
+  SPA's `@thingfabric/fabric-ui` package from 0.18.2 to 0.21.0, which the
+  0.113.0 update had left behind (#1244). A bridged device's endpoints are
+  grouped by an opaque device key (central and device address) instead of
+  the addresses go-fabric used to carry, so a ConfigurationVersion raise
+  reaches every channel of the CCU device. A bridged device's
+  BridgedDeviceBasicInformation now serves only what the daemon states, as
+  matter.js does: no longer the node's VendorID and ProductID, and no
+  ProductName or ProductLabel derived from the device address when the
+  CCU's model name does not fit the attribute. VendorName, SerialNumber,
+  ProductName, ProductLabel and SoftwareVersionString are stated as
+  before, and the UniqueIDs are byte-identical. `dev_rotate_unique_ids`
+  is now a setting of each Matter node (`node.Config.RotateUniqueIDs`)
+  instead of a process-wide switch, so a node an erase brings up rotates
+  too. The Matter settings tests use go-fabric's typed setting keys.
+  go-fabric v0.37.0 requires Go 1.27.5; `go.mod`, the workflows and the
+  Docker build image follow.
+
 ## [0.113.0] - 2026-12-08
 
 ### Changed

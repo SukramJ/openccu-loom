@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
-	"thingfabric.dev/go-fabric/bootid"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/schema"
@@ -394,9 +393,9 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 		// pair iteration cycles (chip-tool brief T11, Apple HMHome cache
 		// recovery) see a fresh identity each daemon start. Disabled by
 		// default — production Apple Home / Google Home accessory
-		// recognition expects a stable UniqueID across restarts. The node
-		// enables the rotation (node.Config.BootID) before anything
-		// derives a UniqueID.
+		// recognition expects a stable UniqueID across restarts. Each node
+		// draws its own salt (node.Config.RotateUniqueIDs), so a node an
+		// erase brings up rotates too.
 		logger.Info("matter.bridge.bootid_rotation_enabled",
 			slog.String("hint", "per-boot UniqueID salt active — accessory recognition will fail across restarts; toggle north.matter.dev_rotate_unique_ids=false for production"))
 	}
@@ -445,9 +444,6 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 	bootReason := loadMatterBootReason(ctx, db, build.Version, logger)
 	uiEvents := fabricui.NewEvents()
 	surfacePolicies := matterSurfacePolicies(mc)
-	if mc.DevRotateUniqueIDs {
-		bootid.EnableRotation()
-	}
 	// One configuration for the first node and every node an erase brings up
 	// (matterRuntime.Erase); only the boot reason differs.
 	nodeConfig := func(bootReason uint8, creds *matterstore.Store) node.Config {
@@ -466,7 +462,8 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 				LocationCapability: node.RegulatoryIndoorOutdoor,
 				WindowOnDemand:     mc.Commissioning.WindowOnDemand,
 			},
-			BootReason: bootReason,
+			BootReason:      bootReason,
+			RotateUniqueIDs: mc.DevRotateUniqueIDs,
 			ProductDescription: node.ProductDescription{
 				Name:       mc.NodeLabel,
 				DeviceType: matterRootNodeDeviceType,

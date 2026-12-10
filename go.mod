@@ -1,6 +1,6 @@
 module github.com/SukramJ/openccu-loom
 
-go 1.27.4
+go 1.27.5
 
 require (
 	filippo.io/nistec v0.0.4 // indirect
@@ -63,6 +63,6 @@ require (
 	sukramj.dev/go-mqtt v1.9.0
 	sukramj.dev/go-openccu-data v0.4.0
 	sukramj.dev/godevccu v0.16.1
-	thingfabric.dev/go-fabric v0.36.0
-	thingfabric.dev/go-fabric-ui v0.20.0
+	thingfabric.dev/go-fabric v0.37.0
+	thingfabric.dev/go-fabric-ui v0.21.0
 )

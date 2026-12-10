@@ -13,6 +13,7 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/north/matteradapter"
+	matterendpoint "github.com/SukramJ/openccu-loom/internal/store/matterendpoint"
 )
 
 // buildCustomDPDevice returns a device whose single channel hosts a
@@ -32,7 +33,7 @@ func buildCustomDPDevice(addr, name, param string, deviceType datatype.DeviceTyp
 // has the given address, or nil.
 func findBridgedByAddress(top *endpoint.Topology, addr string) *endpoint.Endpoint {
 	for _, ep := range top.Bridged() {
-		if ep.DeviceAddress == addr {
+		if k, ok := ep.SourceKey.(matterendpoint.SourceKey); ok && k.DeviceAddress == addr {
 			return ep
 		}
 	}

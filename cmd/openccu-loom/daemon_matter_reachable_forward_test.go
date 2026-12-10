@@ -16,7 +16,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
 
-// reachableRecorder captures NotifyDeviceReachable-shaped forwards.
+// reachableRecorder captures the per-device reachability forwards.
 type reachableRecorder struct {
 	mu    sync.Mutex
 	calls []reachableCall

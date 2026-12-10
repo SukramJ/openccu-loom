@@ -16,7 +16,6 @@ import (
 	"strconv"
 	"testing"
 
-	"thingfabric.dev/go-fabric/bootid"
 	mattercore "thingfabric.dev/go-fabric/cluster/core"
 	"thingfabric.dev/go-fabric/cluster/spec/descriptor"
 	"thingfabric.dev/go-fabric/contract"
@@ -348,10 +347,9 @@ func goldenEndpointConfig(t *testing.T) endpoint.Config {
 		t.Fatalf("groups.NewManager: %v", err)
 	}
 	return endpoint.Config{
-		VendorID:   0x1234,
-		ProductID:  0x5678,
-		VendorName: "eQ-3",
-		Groups:     mgr,
+		VendorID:  0x1234,
+		ProductID: 0x5678,
+		Groups:    mgr,
 	}
 }
 
@@ -524,22 +522,13 @@ func sortedClusterIDs(servers []contract.ClusterServer) []string {
 // Channel.CombinedDataPoints — returns a sorted snapshot rather than a
 // map range, so the recording order is the assembler's own and is
 // asserted strictly ascending below rather than sorted after the fact.
-// The one remaining variable input is the UniqueID salt: uniqueIDFor
-// mixes [bootid.Salt], which is all-zero unless some other test in this
-// binary switches rotation on. The test refuses to run against a
-// rotating salt rather than recording a value that cannot be
-// reproduced.
+// The UniqueID salt is the assembler's own (endpoint.Config.UniqueIDSalt);
+// the golden configuration leaves it zero, the stable form.
 //
 // Refresh after an intentional change with:
 //
 //	go test -update-topology-golden ./internal/north/matteradapter/...
 func TestAssembledTopologyMatchesGolden(t *testing.T) {
-	if got := bootid.Salt(); got != [16]byte{} {
-		t.Fatalf("bootid rotation is enabled in this test binary (salt %x); every recorded UniqueID "+
-			"would be unreproducible. Some other test called bootid.EnableRotation or bootid.SetForTest "+
-			"at package scope — move that into its own binary before touching this fixture.", got)
-	}
-
 	a := matteradapter.New(goldenConfig(t), slog.New(slog.DiscardHandler))
 	top, err := assembleDevicesWith(context.Background(), a, newFakeStore(), goldenEndpointConfig(t), []matteradapter.DeviceSnapshot{{
 		CentralName: goldenCentralName,

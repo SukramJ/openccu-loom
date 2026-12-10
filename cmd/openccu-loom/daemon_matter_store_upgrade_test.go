@@ -55,7 +55,7 @@ func TestMatterBridgeStartRunsGoFabricStoreUpgrade(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed fabric: %v", err)
 	}
-	const statementKey = "matter.fabric.1.vid.statement"
+	const statementKey = matterstore.Setting("matter.fabric.1.vid.statement")
 	if err := seed.SetSetting(ctx, statementKey, "0a0b0c"); err != nil {
 		t.Fatalf("seed VID setting: %v", err)
 	}

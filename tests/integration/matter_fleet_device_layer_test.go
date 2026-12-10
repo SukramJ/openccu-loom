@@ -62,10 +62,10 @@ func TestMatterWholeFleetBuildsThroughTheDeviceLayer(t *testing.T) {
 	for _, ep := range bridged {
 		if _, ok := ep.Source.(interface{ Spec() endpoint.Spec }); !ok {
 			t.Errorf("endpoint %d (%s, device type 0x%04X): source %T is not a go-fabric device",
-				ep.ID, ep.ChannelAddress, ep.DeviceType, ep.Source)
+				ep.ID, endpoint.RenderSourceKey(ep.SourceKey), ep.DeviceType, ep.Source)
 		}
 		if ep.DeviceType == 0 {
-			t.Errorf("endpoint %d (%s) has device type 0", ep.ID, ep.ChannelAddress)
+			t.Errorf("endpoint %d (%s) has device type 0", ep.ID, endpoint.RenderSourceKey(ep.SourceKey))
 		}
 	}
 	for _, f := range a.Findings() {

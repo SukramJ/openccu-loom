@@ -22,7 +22,7 @@ import (
 // sealedSettingKey is a matter_settings key go-fabric holds as a secret
 // (go-fabric store/seal.go, sealedSettings): what a sealed store seals and
 // a clear one keeps in clear.
-const sealedSettingKey = "commissioning.rotating_device_id.unique_id"
+const sealedSettingKey = matterstore.SecretSetting("commissioning.rotating_device_id.unique_id")
 
 // testCipher is a master-key cipher over a key made of b.
 func testCipher(t *testing.T, b byte) *secret.Cipher {
@@ -130,7 +130,7 @@ func TestStartMatterBridgeSealsTheStoreWhenAMasterKeyResolves(t *testing.T) {
 			if bundle := startSealTestBridge(t, db, tc.cipher, health.NewTracker()); bundle == nil {
 				t.Fatal("startMatterBridge returned nil")
 			}
-			value, sealed := settingSealedFlag(t, db, sealedSettingKey)
+			value, sealed := settingSealedFlag(t, db, string(sealedSettingKey))
 			if sealed != tc.wantSealed || (value == "clear-secret") == tc.wantSealed {
 				t.Fatalf("secret setting sealed=%v value-in-clear=%v, want sealed=%v", sealed, value == "clear-secret", tc.wantSealed)
 			}
@@ -185,13 +185,8 @@ func TestStartMatterBridgeStaysOffOnASealedStoreItCannotOpen(t *testing.T) {
 
 // TestASealedStoreKeepsTheBridgeIdentityAcrossARestart: the sealing changes
 // nothing a controller sees — a restart on the sealed store serves the
-// UniqueID the first start pinned. Runs in a fresh process: the pinned
-// UniqueID is not served once a dev-rotation start elsewhere in the
-// package has switched the process to rotation.
+// UniqueID the first start pinned.
 func TestASealedStoreKeepsTheBridgeIdentityAcrossARestart(t *testing.T) {
-	if !inFreshProcess(t) {
-		return
-	}
 	db := openTestLoomDB(t)
 	key := testCipher(t, 9)
 	first := startSealTestBridge(t, db, key, health.NewTracker())

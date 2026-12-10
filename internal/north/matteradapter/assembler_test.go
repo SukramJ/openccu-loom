@@ -270,8 +270,8 @@ func TestAssemble_CustomDP_EndpointSource(t *testing.T) {
 	if bridged.Measurement != nil {
 		t.Error("Measurement should be nil for custom DP endpoint")
 	}
-	if bridged.ChannelAddress == "" {
-		t.Error("ChannelAddress should be non-empty")
+	if bridged.DeviceKey.IsZero() {
+		t.Error("DeviceKey should group the endpoint under its CCU device")
 	}
 
 	// SourceKey fields.
@@ -299,16 +299,15 @@ func TestAssemble_CustomDP_EndpointSource(t *testing.T) {
 		t.Errorf("bridged SerialNumber=%v, want the device address %q stated", got, devAddr)
 	}
 
-	// Bridge VID/PID propagate from Config → Topology → each bridged
-	// endpoint. Without this propagation the
-	// BridgedDeviceBasicInformation cluster server defaults to the CSA
-	// test pair (0xFFF1 / 0x8001) and an operator-configured
-	// production VID/PID never surfaces on the wire.
-	if want := testEndpointConfig().VendorID; bridged.BridgeVendorID != want {
-		t.Errorf("bridged BridgeVendorID=0x%04X, want 0x%04X", bridged.BridgeVendorID, want)
+	// The assembler states no VendorID or ProductID for a bridged device,
+	// and the node no longer fills in its own pair: matter.js's bridged
+	// server backfills only the UniqueID
+	// (packages/node/src/behaviors/bridged-device-basic-information/BridgedDeviceBasicInformationServer.ts:39-43).
+	if got := bridged.BridgedBasicInformation.VendorId; got != nil {
+		t.Errorf("bridged VendorId=0x%04X, want unstated", *got)
 	}
-	if want := testEndpointConfig().ProductID; bridged.BridgeProductID != want {
-		t.Errorf("bridged BridgeProductID=0x%04X, want 0x%04X", bridged.BridgeProductID, want)
+	if got := bridged.BridgedBasicInformation.ProductId; got != nil {
+		t.Errorf("bridged ProductId=0x%04X, want unstated", *got)
 	}
 	// chip bridge-app/linux/main.cpp:276 sets parentEndpointId=1
 	// (Aggregator) for every bridged endpoint via the call to
@@ -318,14 +317,6 @@ func TestAssemble_CustomDP_EndpointSource(t *testing.T) {
 	if bridged.ParentEndpointID != 1 || !bridged.HasParentEndpointID {
 		t.Errorf("bridged ParentEndpointID=%d HasParent=%v, want 1 / true",
 			bridged.ParentEndpointID, bridged.HasParentEndpointID)
-	}
-	// Root + Aggregator (ID 0, ID 1) must NOT receive the BridgeVID
-	// stamp — they carry root-side BasicInformation only.
-	if top.Endpoints[0].BridgeVendorID != 0 {
-		t.Errorf("root BridgeVendorID must stay 0, got 0x%04X", top.Endpoints[0].BridgeVendorID)
-	}
-	if top.Endpoints[1].BridgeVendorID != 0 {
-		t.Errorf("aggregator BridgeVendorID must stay 0, got 0x%04X", top.Endpoints[1].BridgeVendorID)
 	}
 }
 
@@ -443,8 +434,8 @@ func TestAssemble_MeasurementDP_IncludedWhenFlagOn(t *testing.T) {
 	if bridged.Measurement == nil {
 		t.Error("Measurement should be non-nil for measurement endpoint")
 	}
-	if bridged.ChannelAddress == "" {
-		t.Error("ChannelAddress should be non-empty for measurement endpoint")
+	if bridged.DeviceKey.IsZero() {
+		t.Error("DeviceKey should group the measurement endpoint under its CCU device")
 	}
 	if bridged.DeviceType != 0x0302 {
 		t.Errorf("DeviceType=0x%04X, want 0x0302 (Temperature Sensor)", bridged.DeviceType)
