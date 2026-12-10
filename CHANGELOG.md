@@ -23,6 +23,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   is now a setting of each Matter node (`node.Config.RotateUniqueIDs`)
   instead of a process-wide switch, so a node an erase brings up rotates
   too. The Matter settings tests use go-fabric's typed setting keys.
+  go-fabric v0.37.0 requires Go 1.27.5; `go.mod`, the workflows and the
+  Docker build image follow.
 
 ## [0.113.0] - 2026-12-08
 
