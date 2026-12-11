@@ -243,6 +243,15 @@ type fireEventReq struct {
 	Value       any    `json:"value"`
 }
 
+// setFirmwareReq stages a device firmware change: installed and available
+// replace FIRMWARE and AVAILABLE_FIRMWARE in the device description, an empty
+// field leaves that one as it is.
+type setFirmwareReq struct {
+	Address   string `json:"address"`
+	Installed string `json:"installed"`
+	Available string `json:"available"`
+}
+
 func controlMux(v *godevccu.VirtualCCU) *http.ServeMux {
 	mux := http.NewServeMux()
 
@@ -273,6 +282,22 @@ func controlMux(v *godevccu.VirtualCCU) *http.ServeMux {
 			return
 		}
 		v.RPC().FireEvent(req.InterfaceID, req.Address, req.ValueKey, req.Value)
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	// /set_firmware changes only the description; nothing is pushed. The
+	// change reaches a client with its next firmware refresh, which re-reads
+	// the descriptions.
+	mux.HandleFunc("/set_firmware", func(w http.ResponseWriter, r *http.Request) {
+		var req setFirmwareReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if err := v.SetDeviceFirmware(req.Address, req.Installed, req.Available); err != nil {
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 
