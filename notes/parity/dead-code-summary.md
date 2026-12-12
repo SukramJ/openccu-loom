@@ -1,15 +1,15 @@
 # Dead-Code Summary
 
-Generated: 1f67e2ec
-HEAD: 1f67e2ec
+Generated: d4b8ef9b
+HEAD: d4b8ef9b
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 5901 |
-| Reachable | 3910 |
-| Whitelisted | 1935 |
+| Total Exported | 5902 |
+| Reachable | 3916 |
+| Whitelisted | 1930 |
 | **Unreachable** | **56** |
 
 ## What these numbers cannot see

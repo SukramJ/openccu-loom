@@ -11,4 +11,4 @@ package handlers
 // `GET /api/v1/info`; generated client type packages carry the
 // same value so clients can verify type/daemon parity at connect
 // time. See ADR 0028.
-const SchemaDigest = "sha256:673e26924f6e9e56d6c5b31177c032b5fd26f0c2f1e368ce531f4b5fa0d68f46"
+const SchemaDigest = "sha256:32ec467e6224d863daca28202bef277d83ed7abeeccb5b66b75b8fcd206b7816"

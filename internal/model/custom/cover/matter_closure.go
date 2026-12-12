@@ -124,8 +124,8 @@ func (g *Garage) publishClosureTo(d *fabricdevice.Device) {
 	if g == nil || d == nil {
 		return
 	}
-	srv := d.Server(closuredef.ClusterID)
-	if srv == nil {
+	srv, err := fabricdevice.ServerOf[closuredef.Server](d)
+	if err != nil {
 		return
 	}
 	state, observed := g.DoorState()
@@ -143,8 +143,9 @@ func (g *Garage) publishClosureTo(d *fabricdevice.Device) {
 	// from the position: DOOR_STATE has no travelling value at all, so a
 	// position alone can never say whether the door is moving.
 	main := closureMainStateFor(g.IsOpening(), g.IsClosing())
-	_ = closuredef.Wrap(srv).Set(closuredef.Patch{
-		OverallCurrentState: &closuredef.OverallCurrentStateStruct{Position: &position},
+	overall := spec.ValueOf(closuredef.OverallCurrentStateStruct{Position: &position})
+	_ = srv.Set(closuredef.Patch{
+		OverallCurrentState: &overall,
 		MainState:           &main,
 	})
 }

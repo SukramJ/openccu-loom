@@ -42,7 +42,7 @@ func (w *priorityWriter) priorities() []hmenum.CommandPriority {
 // urgency of a bridged lock operation.
 //
 // The DoorLock cluster server used to hand the priority down as an
-// argument on StateSource.LockInvoke. It no longer does — the cluster
+// argument on its StateSource. It no longer does — the cluster
 // contract names no host enum at all — so the value is decided here, by
 // matterDispatchPriority, and only a test that drives MatterInvoke and
 // reads the writer can still observe it.

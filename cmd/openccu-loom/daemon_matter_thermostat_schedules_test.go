@@ -178,13 +178,13 @@ func bootThermostatBridgeWith(t *testing.T, hold, schedules bool, writer *record
 
 // readThermostat reads one Thermostat attribute of ep through the running
 // bridge: its status and value.
-func readThermostat(ctx context.Context, bundle *matterBridgeBundle, ep datatype.EndpointNumber, attr datatype.AttributeID) (status im.StatusCode, value any) {
+func readThermostat(ctx context.Context, bundle *matterBridgeBundle, ep datatype.EndpointNumber, attr datatype.AttributeID) (status contract.Status, value any) {
 	res := bundle.Node().Bridge().Dispatcher().Read(ctx, contract.InternalSubject(), im.ConcreteAttributePath{
 		Endpoint: ep, Cluster: thermostatspec.ClusterID, Attribute: attr,
 		HasEndpoint: true, HasCluster: true, HasAttribute: true,
 	})
 	if len(res) != 1 {
-		return im.StatusFailure, nil
+		return contract.StatusFailure, nil
 	}
 	return res[0].Status, res[0].Value.Value
 }
@@ -201,7 +201,7 @@ func TestMatterThermostatSchedulesFollowTheConfigFlags(t *testing.T) {
 		t.Run(fmt.Sprintf("hold=%v,schedules=%v", tc.hold, tc.schedules), func(t *testing.T) {
 			ctx, bundle, ep := bootThermostatBridge(t, tc.hold, tc.schedules, nil)
 			st, fm := readThermostat(ctx, bundle, ep, 0xFFFC)
-			if st != im.StatusSuccess {
+			if st != contract.StatusSuccess {
 				t.Fatalf("FeatureMap read = %v", st)
 			}
 			msch := toUint32(fm)&uint32(thermostatspec.FeatureMatterScheduleConfiguration) != 0
@@ -222,7 +222,7 @@ func TestMatterThermostatSchedulesFollowTheConfigFlags(t *testing.T) {
 				{thermostatspec.AttrSchedules, tc.schedules},
 			} {
 				st, _ := readThermostat(ctx, bundle, ep, a.attr)
-				if served := st == im.StatusSuccess; served != a.want {
+				if served := st == contract.StatusSuccess; served != a.want {
 					t.Errorf("attribute 0x%04X read %v, want served = %v", a.attr, st, a.want)
 				}
 			}
@@ -259,7 +259,7 @@ func TestMatterThermostatScheduleCommitReachesTheWriter(t *testing.T) {
 		req := thermostatspec.AtomicRequestRequest{RequestType: kind, AttributeRequests: []datatype.AttributeID{thermostatspec.AttrSchedules}, Timeout: &timeout}
 		res, err := sess.Invoke(ctx, im.ConcreteCommandPath{Endpoint: ep, Cluster: thermostatspec.ClusterID, Command: thermostatspec.CmdAtomicRequest},
 			func(e *tlv.Encoder, tag tlv.Tag) { req.EncodeTLV(e, tag) })
-		if err != nil || res.Status != im.StatusSuccess {
+		if err != nil || res.Status != contract.StatusSuccess {
 			t.Fatalf("AtomicRequest %d = %+v, %v", kind, res, err)
 		}
 	}
@@ -288,7 +288,7 @@ func TestMatterThermostatScheduleCommitReachesTheWriter(t *testing.T) {
 		}
 		_ = e.EndContainer()
 	})
-	if err != nil || status != im.StatusSuccess {
+	if err != nil || status != contract.StatusSuccess {
 		t.Fatalf("pending Schedules write = %v, %v", status, err)
 	}
 	atomic(atomicCommitWrite)

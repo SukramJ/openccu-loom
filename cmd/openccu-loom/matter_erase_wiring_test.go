@@ -12,8 +12,9 @@ import (
 	"net/http"
 	"testing"
 
+	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
+
 	"thingfabric.dev/go-fabric-ui/fabricui"
-	mattercore "thingfabric.dev/go-fabric/cluster/core"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/tlv"
 
@@ -163,8 +164,8 @@ func TestMatterEraseBringsAFreshNodeBackUnderThePages(t *testing.T) {
 	if n.LocalAddr() == "" {
 		t.Fatal("the new node does not listen")
 	}
-	if got := n.BootReason(); got != mattercore.BootReasonSoftwareReset {
-		t.Fatalf("new node BootReason = %d, want SoftwareReset (%d)", got, mattercore.BootReasonSoftwareReset)
+	if got := n.BootReason(); got != gendiagdef.BootReasonSoftwareReset {
+		t.Fatalf("new node BootReason = %d, want SoftwareReset (%d)", got, gendiagdef.BootReasonSoftwareReset)
 	}
 	if id := nodeRootString(t, n, basicInformationAttrUniqueID); id == oldID {
 		t.Fatalf("the new node serves the erased node's UniqueID %q; the erase did not reach the store", id)
@@ -179,8 +180,8 @@ func TestMatterEraseBringsAFreshNodeBackUnderThePages(t *testing.T) {
 		t.Fatal("the new, uncommissioned node opened no window")
 	}
 	readStatus()
-	if status.BootReason == nil || *status.BootReason != mattercore.BootReasonSoftwareReset {
-		t.Fatalf("GET /node/status boot_reason = %v after the erase, want %d: the pages do not read the new node", status.BootReason, mattercore.BootReasonSoftwareReset)
+	if status.BootReason == nil || *status.BootReason != uint8(gendiagdef.BootReasonSoftwareReset) {
+		t.Fatalf("GET /node/status boot_reason = %v after the erase, want %d: the pages do not read the new node", status.BootReason, gendiagdef.BootReasonSoftwareReset)
 	}
 
 	// The node observer moved: the new node's window close reaches the hub.

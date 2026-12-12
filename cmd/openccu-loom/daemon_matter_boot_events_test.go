@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"testing"
 
+	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 
@@ -28,7 +29,7 @@ const (
 // TestMatterBootEventsAreReadableAfterWiring asserts the effect of the
 // boot-lifecycle emit rather than its presence: after the Matter runtime is
 // wired, a read of BasicInformation StartUp and GeneralDiagnostics BootReason
-// answers with an event, through the same [im.BuildEventReports] path the
+// answers with an event, through the same [im.NewEventReports] path the
 // receive dispatcher uses for a controller's ReadRequest.
 //
 // Apple Home's MTRDevice waits for these Critical events as part of its
@@ -100,7 +101,11 @@ func TestMatterBootEventsAreReadableAfterWiring(t *testing.T) {
 			HasCluster: true, Cluster: tc.cluster,
 			HasEvent: true, Event: tc.event,
 		}
-		reports := im.BuildEventReports([]im.ConcreteEventPath{path}, bridge.EventLog(), nil)
+		// The commissioning channel (PASE) reads every event without an
+		// ACL; these two events are not fabric-sensitive, so the read is
+		// the log's own content.
+		auth := im.EventReadAuthorizer{Subject: contract.Subject{AuthMode: datatype.AuthModePASE}}
+		_, reports := im.NewEventReports(context.Background(), auth, bridge.EventLog(), []im.ConcreteEventPath{path}, nil)
 		if len(reports) == 0 {
 			t.Errorf("%s: read-event returned no report after boot — a controller reads an empty EventReportIBs list here", tc.name)
 			continue
@@ -123,14 +128,14 @@ func TestMatterBootEventsSurviveAnInterfaceFlap(t *testing.T) {
 	t.Parallel()
 
 	log := im.NewEventLog()
-	log.Append(im.EventRecord{Priority: im.EventPriorityCritical, Endpoint: 0, Cluster: basicInformationClusterID, EventID: basicInformationStartUpEvent})
-	log.Append(im.EventRecord{Priority: im.EventPriorityCritical, Endpoint: 0, Cluster: generalDiagnosticsClusterID, EventID: generalDiagnosticsBootReasonE})
+	_ = log.AppendRecord(im.EventRecord{Priority: im.EventPriorityCritical, Endpoint: 0, Cluster: basicInformationClusterID, EventID: basicInformationStartUpEvent})
+	_ = log.AppendRecord(im.EventRecord{Priority: im.EventPriorityCritical, Endpoint: 0, Cluster: generalDiagnosticsClusterID, EventID: generalDiagnosticsBootReasonE})
 
 	// Two flips per device, on the scale of a large central — well past the
 	// buffer's harvesting threshold, so this measures retention and not
 	// headroom.
 	for range 5000 {
-		log.Append(im.EventRecord{Priority: im.EventPriorityInfo, Endpoint: 1, Cluster: 0x0039, EventID: 0x0003})
+		_ = log.AppendRecord(im.EventRecord{Priority: im.EventPriorityInfo, Endpoint: 1, Cluster: 0x0039, EventID: 0x0003})
 	}
 
 	for _, tc := range []struct {
@@ -146,7 +151,8 @@ func TestMatterBootEventsSurviveAnInterfaceFlap(t *testing.T) {
 			HasCluster: true, Cluster: tc.cluster,
 			HasEvent: true, Event: tc.event,
 		}
-		if reports := im.BuildEventReports([]im.ConcreteEventPath{path}, log, nil); len(reports) == 0 {
+		auth := im.EventReadAuthorizer{Subject: contract.Subject{AuthMode: datatype.AuthModePASE}}
+		if _, reports := im.NewEventReports(context.Background(), auth, log, []im.ConcreteEventPath{path}, nil); len(reports) == 0 {
 			t.Errorf("%s: evicted by ReachableChanged traffic", tc.name)
 		}
 	}

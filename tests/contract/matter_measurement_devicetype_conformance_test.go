@@ -180,7 +180,8 @@ func TestHostRiddenMeasurementClassesHaveAHost(t *testing.T) {
 			continue
 		}
 		hosts := 0
-		for deviceType, clusters := range schema.DeviceTypeServerClusters {
+		for deviceType := range schema.DeviceTypes() {
+			clusters, _ := schema.DeviceTypeServerClusters(deviceType)
 			for _, id := range clusters {
 				if id == clusterID {
 					hosts++
@@ -241,7 +242,7 @@ func deviceTypeName(id datatype.DeviceTypeID) string {
 // failure message, so the reader sees the alternative without opening the
 // generated table.
 func serverClusterList(deviceType datatype.DeviceTypeID) string {
-	ids, ok := schema.DeviceTypeServerClusters[deviceType]
+	ids, ok := schema.DeviceTypeServerClusters(deviceType)
 	if !ok || len(ids) == 0 {
 		return "(none)"
 	}

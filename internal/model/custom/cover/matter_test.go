@@ -15,14 +15,13 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
+	"thingfabric.dev/go-fabric/im"
 
 	windowcoveringspec "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
 
 	"thingfabric.dev/go-fabric/cluster/spec"
 
 	fabriccover "thingfabric.dev/go-fabric/cluster/cover"
-
-	"thingfabric.dev/go-fabric/im"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
@@ -621,7 +620,7 @@ func TestGoToLiftPercentageAboveMaxIsRefused(t *testing.T) {
 
 	_, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdGoToLiftPercentage, windowcoveringspec.GoToLiftPercentageRequest{LiftPercent100thsValue: 20000})
 	var sc im.StatusCodeError
-	if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusConstraintError {
+	if !errors.As(err, &sc) || sc.MatterStatusCode() != contract.StatusConstraintError {
 		t.Fatalf("GoToLiftPercentage(20000) err = %v, want CONSTRAINT_ERROR", err)
 	}
 	if got := readU16(t, srv, windowcoveringspec.AttrTargetPositionLiftPercent100ths); got != 6000 {
@@ -668,7 +667,7 @@ func TestMoverFailureAnswersFailureAndRestoresTheTarget(t *testing.T) {
 
 	_, err := srv.MatterInvoke(context.Background(), windowcoveringspec.CmdUpOrOpen, nil)
 	var sc im.StatusCodeError
-	if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusFailure {
+	if !errors.As(err, &sc) || sc.MatterStatusCode() != contract.StatusFailure {
 		t.Fatalf("UpOrOpen with a failing writer err = %v, want IM status FAILURE", err)
 	}
 	if got := readU16(t, srv, windowcoveringspec.AttrTargetPositionLiftPercent100ths); got != 6000 {

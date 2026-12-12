@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 
+	"thingfabric.dev/go-fabric/cluster/spec"
 	closuredef "thingfabric.dev/go-fabric/cluster/spec/closurecontrol"
 	windowcoveringspec "thingfabric.dev/go-fabric/cluster/spec/windowcovering"
 	"thingfabric.dev/go-fabric/contract"
@@ -414,10 +415,10 @@ func (c *Cover) matterWindowCoveringDevice(ctx context.Context, source any, req 
 			}
 			initial := windowcoveringspec.Patch{Type: &wcType, EndProductType: &endProduct}
 			if pct, ok := c.matterLiftPosition(); ok {
-				initial.CurrentPositionLiftPercent100ths = &pct
+				initial.CurrentPositionLiftPercent100ths = nullablePosition(&pct)
 			}
 			if pct, ok := c.matterTiltPosition(); ok {
-				initial.CurrentPositionTiltPercent100ths = &pct
+				initial.CurrentPositionTiltPercent100ths = nullablePosition(&pct)
 			}
 			return generic.NewMatterDevice(ctx, source, matterDeviceTypeWindowCovering, req.Options, append(host, windowcoveringspec.Declare{
 				Initial:  initial,
@@ -460,11 +461,21 @@ func wcServerOf(d *fabricdevice.Device) wcServer {
 	if d == nil {
 		return wcServer{}
 	}
-	srv := d.Server(windowcoveringspec.ClusterID)
-	if srv == nil {
+	srv, err := fabricdevice.ServerOf[windowcoveringspec.Server](d)
+	if err != nil {
 		return wcServer{}
 	}
-	return wcServer{srv: windowcoveringspec.Wrap(srv)}
+	return wcServer{srv: srv}
+}
+
+// nullablePosition is a position the CCU reported as the Patch field the
+// server takes: nil leaves the axis out of the Patch.
+func nullablePosition(p *uint16) *spec.Nullable[uint16] {
+	if p == nil {
+		return nil
+	}
+	v := spec.ValueOf(*p)
+	return &v
 }
 
 func (w wcServer) set(p windowcoveringspec.Patch) {
@@ -475,7 +486,7 @@ func (w wcServer) set(p windowcoveringspec.Patch) {
 
 // setCurrentPosition stores the current position of the axes given.
 func (w wcServer) setCurrentPosition(lift, tilt *uint16) {
-	w.set(windowcoveringspec.Patch{CurrentPositionLiftPercent100ths: lift, CurrentPositionTiltPercent100ths: tilt})
+	w.set(windowcoveringspec.Patch{CurrentPositionLiftPercent100ths: nullablePosition(lift), CurrentPositionTiltPercent100ths: nullablePosition(tilt)})
 }
 
 // setTargetPosition stores the target position of the axes given.
@@ -483,7 +494,7 @@ func (w wcServer) setTargetPosition(lift, tilt *uint16) {
 	if lift == nil && tilt == nil {
 		return
 	}
-	w.set(windowcoveringspec.Patch{TargetPositionLiftPercent100ths: lift, TargetPositionTiltPercent100ths: tilt})
+	w.set(windowcoveringspec.Patch{TargetPositionLiftPercent100ths: nullablePosition(lift), TargetPositionTiltPercent100ths: nullablePosition(tilt)})
 }
 
 // setOperationalStatus stores OperationalStatus.
