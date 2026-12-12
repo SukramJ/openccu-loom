@@ -36,6 +36,23 @@ panel_title: "OpenCCU-Loom"
 # host, so a port mapping does nothing. The ports are instead operator-selectable
 # via the options below (passed to the daemon as env overrides in run.sh).
 
+# Home Assistant backs the add-on up while it runs (backup: hot, the
+# Supervisor's default). A file copy of the live database and its -wal/-shm
+# sidecars can lose committed rows, so the pre hook writes a consistent copy
+# beside it (openccu-loom.snapshot.db), the live files stay out of the
+# backup, and the post hook deletes the copy. After a restore the daemon
+# adopts the copy as its database (cmd/openccu-loom/backup_snapshot.go).
+# The Supervisor runs a hook without a shell, split into arguments; a hook
+# that exits non-zero fails the backup.
+backup: hot
+backup_pre: /usr/bin/openccu-loom backup snapshot
+backup_post: /usr/bin/openccu-loom backup snapshot --remove
+backup_exclude:
+  - openccu-loom.db
+  - openccu-loom.db-wal
+  - openccu-loom.db-shm
+  - openccu-loom.snapshot.db.tmp-*
+
 # /ssl is mapped read-only so the CA bundle of a TLS broker (Home Assistant's
 # certificates live there) can be named in north.mqtt.tls_ca_file.
 map:

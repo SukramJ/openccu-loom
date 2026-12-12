@@ -48,10 +48,10 @@ clean, checkpointed snapshot.
 
 ## Using the `backup` CLI
 
-The daemon binary ships a `backup` subcommand with `create` and
-`restore`. It snapshots the database with `VACUUM INTO` (a clean,
-WAL-checkpointed copy) and packages it as a gzipped tar archive with a
-`manifest.json` carrying per-file SHA-256 sums.
+The daemon binary ships a `backup` subcommand with `create`, `restore`
+and `snapshot`. `create` snapshots the database with `VACUUM INTO` (a
+clean, WAL-checkpointed copy) and packages it as a gzipped tar archive
+with a `manifest.json` carrying per-file SHA-256 sums.
 
 ### Create
 
@@ -66,7 +66,7 @@ openccu-loom backup create --config /etc/openccu-loom/config.yaml
 | `--include-secrets` | off | adds a `secrets/` placeholder note (env-resolved secrets are not stored) |
 | `--json` | off | emit a single-line JSON result for scripting |
 
-The archive contains `state/openccu-loom.db` (the VACUUMed snapshot),
+The archive contains `state/openccu-loom.db` (the database snapshot),
 any other files under `data_dir` **except `secret.key`**, optionally
 the `config.yaml` you passed, and `manifest.json`.
 
@@ -183,6 +183,44 @@ that volume.
     (a base64 32-byte key from `openssl rand -base64 32`) so the
     encryption key does not depend on an auto-generated file inside the
     volume. Keep that value in your secrets manager.
+
+## Backups of the running data directory
+
+A tool that copies the data directory file by file while the daemon
+runs (a volume snapshot, a host backup, the Home Assistant Supervisor)
+reads `openccu-loom.db` and its `-wal` / `-shm` files at different
+moments. Restored together, they can look intact and still miss rows
+the daemon had committed. Give such a tool a consistent copy instead:
+
+```sh
+openccu-loom backup snapshot --config /etc/openccu-loom/config.yaml
+```
+
+writes `openccu-loom.snapshot.db` beside the database, readable on its
+own, while the daemon keeps running. Back up the data directory with
+that file and without `openccu-loom.db`, `openccu-loom.db-wal` and
+`openccu-loom.db-shm`. Then delete the copy again:
+
+```sh
+openccu-loom backup snapshot --remove --config /etc/openccu-loom/config.yaml
+```
+
+After a restore, the daemon takes `openccu-loom.snapshot.db` as its
+database on the next start when no `openccu-loom.db` lies beside it.
+When one does, the snapshot is a leftover of a backup that did not
+remove it, and the daemon deletes it on start.
+
+The copy holds what the database holds (sessions, the Matter bridge's
+keys, encrypted with the master key as in the database). Treat it like
+the database itself.
+
+### Home Assistant add-on
+
+The add-on does this on its own. Its Supervisor hooks run
+`backup snapshot` before a Home Assistant backup and
+`backup snapshot --remove` after it, and the backup leaves the live
+database files out. The add-on keeps running during the backup, and a
+restore brings the database back through the snapshot.
 
 ## Exporting just the configuration
 

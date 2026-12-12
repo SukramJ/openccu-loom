@@ -6,8 +6,27 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Home Assistant backups of the running add-on keep the database
+  consistent** (#1253). Home Assistant backs the add-on up while it runs,
+  and a file copy of the live database and its `-wal` / `-shm` files can
+  lose committed rows on restore. The add-on now hooks into the
+  Supervisor's backup: `backup_pre` writes a consistent copy beside the
+  database, the live files stay out of the backup, and `backup_post`
+  deletes the copy. After a restore the daemon takes the copy as its
+  database on the next start. A copy left beside a live database is
+  deleted on start.
+- **`openccu-loom backup snapshot [--remove]`**, the command behind those
+  hooks, for any tool that backs up the data directory file by file
+  while the daemon runs (`docs/admin/backup.md`).
+
 ### Changed
 
+- **`backup create` snapshots the database through go-fabric's
+  `store.Snapshot`** (#1252). The copy is written to a temporary file
+  beside the target, synced and renamed, so a crash never leaves a partial
+  snapshot. A target that names the live database or a sidecar is refused.
 - **go-fabric v0.37.0 → v0.38.0, go-fabric-ui v0.21.0 → v0.22.0**, and the
   SPA's `@thingfabric/fabric-ui` package from 0.21.0 to 0.22.0. go-fabric
   v0.38.0 breaks its public API across the board (review waves B and C);
