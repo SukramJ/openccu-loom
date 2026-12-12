@@ -6,6 +6,34 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **go-fabric v0.37.0 → v0.38.0, go-fabric-ui v0.21.0 → v0.22.0**, and the
+  SPA's `@thingfabric/fabric-ui` package from 0.21.0 to 0.22.0. go-fabric
+  v0.38.0 breaks its public API across the board (review waves B and C);
+  the daemon follows it without a change of behaviour:
+  - Typed cluster servers come from their device
+    through `device.ServerOf`; the generated `Wrap` is gone.
+  - Nullable Patch fields take `spec.Nullable`.
+  - The Thermostat port and the server's inbound setters take the
+    generated enums and return their refusal.
+  - DoorLock's `StateSource` has one method per command (`LockDoor`,
+    `UnlockDoor`, `UnboltDoor`).
+  - The boot reason is `generaldiagnostics.BootReasonEnum`.
+  - IM status codes are `contract.Status`.
+
+  The type assertions that reach the kit's Thermostat and ColorControl
+  servers are now checked at compile time. A changed setter signature
+  used to turn them false in silence, so the CCU's state stopped reaching
+  the server; it now fails the build. The scenario harness drives the
+  subscription engine through go-fabric's fake clock, now that
+  `Manager.Tick` is gone. The `/node` page family's surface report is
+  structured, as go-fabric-ui 0.22.0 serves it: `level_origin`, a
+  decision's `reason` and an element change's `before` / `after` are
+  objects. A bridged endpoint's detail carries its serial number, node
+  label, product name and unique id. REST API 21.0.0 (breaking, `/node`
+  surface report only).
+
 ## [0.114.0] - 2026-12-10
 
 ### Added

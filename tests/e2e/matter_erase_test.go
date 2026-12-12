@@ -13,7 +13,7 @@ import (
 )
 
 // bootReasonSoftwareReset is GeneralDiagnostics BootReasonEnum
-// SoftwareReset (go-fabric cluster/core, mattercore.BootReasonSoftwareReset).
+// SoftwareReset (go-fabric cluster/spec/generaldiagnostics, BootReasonSoftwareReset).
 const bootReasonSoftwareReset = 6
 
 // TestE2EMatterEraseBringsAFreshNodeBack drives the maintenance page's

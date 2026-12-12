@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"testing"
 
-	mattercore "thingfabric.dev/go-fabric/cluster/core"
+	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
 
 	"github.com/SukramJ/openccu-loom/internal/build"
 	"github.com/SukramJ/openccu-loom/internal/config"
@@ -26,14 +26,14 @@ func TestMatterBootReasonFromTheBootRecord(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		rec  sqlite.BootRecord
-		want uint8
+		want gendiagdef.BootReasonEnum
 	}{
-		{name: "fresh", rec: sqlite.BootRecord{}, want: mattercore.BootReasonUnspecified},
-		{name: "same version", rec: sqlite.BootRecord{MatterStartedVersion: running}, want: mattercore.BootReasonUnspecified},
-		{name: "other version", rec: sqlite.BootRecord{MatterStartedVersion: "0.107.1"}, want: mattercore.BootReasonSoftwareUpdate},
-		{name: "requested stop", rec: sqlite.BootRecord{LastStopRequested: true, MatterStartedVersion: running}, want: mattercore.BootReasonSoftwareReset},
-		{name: "requested stop, first start", rec: sqlite.BootRecord{LastStopRequested: true}, want: mattercore.BootReasonSoftwareReset},
-		{name: "update wins", rec: sqlite.BootRecord{LastStopRequested: true, MatterStartedVersion: "0.107.1"}, want: mattercore.BootReasonSoftwareUpdate},
+		{name: "fresh", rec: sqlite.BootRecord{}, want: gendiagdef.BootReasonUnspecified},
+		{name: "same version", rec: sqlite.BootRecord{MatterStartedVersion: running}, want: gendiagdef.BootReasonUnspecified},
+		{name: "other version", rec: sqlite.BootRecord{MatterStartedVersion: "0.107.1"}, want: gendiagdef.BootReasonSoftwareUpdateCompleted},
+		{name: "requested stop", rec: sqlite.BootRecord{LastStopRequested: true, MatterStartedVersion: running}, want: gendiagdef.BootReasonSoftwareReset},
+		{name: "requested stop, first start", rec: sqlite.BootRecord{LastStopRequested: true}, want: gendiagdef.BootReasonSoftwareReset},
+		{name: "update wins", rec: sqlite.BootRecord{LastStopRequested: true, MatterStartedVersion: "0.107.1"}, want: gendiagdef.BootReasonSoftwareUpdateCompleted},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -52,12 +52,12 @@ func TestStartMatterBridgeStatesTheBootReason(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		prepare func(ctx context.Context, t *testing.T, db *gosql.DB)
-		want    uint8
+		want    gendiagdef.BootReasonEnum
 	}{
 		{
 			name:    "fresh",
 			prepare: func(context.Context, *testing.T, *gosql.DB) {},
-			want:    mattercore.BootReasonUnspecified,
+			want:    gendiagdef.BootReasonUnspecified,
 		},
 		{
 			name: "after an update",
@@ -67,7 +67,7 @@ func TestStartMatterBridgeStatesTheBootReason(t *testing.T) {
 					t.Fatal(err)
 				}
 			},
-			want: mattercore.BootReasonSoftwareUpdate,
+			want: gendiagdef.BootReasonSoftwareUpdateCompleted,
 		},
 		{
 			name: "after a requested restart",
@@ -79,7 +79,7 @@ func TestStartMatterBridgeStatesTheBootReason(t *testing.T) {
 				recordRequestedStop(db, true, slog.New(slog.DiscardHandler))
 				takeStopRecordAtBoot(db, slog.New(slog.DiscardHandler))
 			},
-			want: mattercore.BootReasonSoftwareReset,
+			want: gendiagdef.BootReasonSoftwareReset,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

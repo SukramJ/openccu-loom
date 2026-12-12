@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/im"
 
 	"thingfabric.dev/go-fabric/cluster/spec"
 	levelcontroldef "thingfabric.dev/go-fabric/cluster/spec/levelcontrol"
@@ -21,7 +22,6 @@ import (
 	onoffspec "thingfabric.dev/go-fabric/cluster/spec/onoff"
 	"thingfabric.dev/go-fabric/contract"
 	fabricdevice "thingfabric.dev/go-fabric/device"
-	"thingfabric.dev/go-fabric/im"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -740,7 +740,7 @@ func TestLevelInvokeUnknownCommand(t *testing.T) {
 	srv := levelServer(t, l)
 	_, err := srv.MatterInvoke(context.Background(), 0x09, nil)
 	var sc im.StatusCodeError
-	if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusUnsupportedCommand {
+	if !errors.As(err, &sc) || sc.MatterStatusCode() != contract.StatusUnsupportedCommand {
 		t.Fatalf("err = %v, want UnsupportedCommand", err)
 	}
 }

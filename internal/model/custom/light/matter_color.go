@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 
+	fabriclight "thingfabric.dev/go-fabric/cluster/light"
 	ccdef "thingfabric.dev/go-fabric/cluster/spec/colorcontrol"
 	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
@@ -212,6 +213,11 @@ type colorInbound interface {
 	Set(c ccdef.Color)
 	Color() ccdef.Color
 }
+
+// The kit's ColorControl server is reached through a type assertion on
+// d.Server, which a changed method signature turns false without a
+// compile error; this assertion fails the build instead.
+var _ colorInbound = (*fabriclight.ColorControlServer)(nil)
 
 // colorInboundOf returns the ColorControl server of d, nil for a device
 // without one.

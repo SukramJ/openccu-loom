@@ -134,7 +134,7 @@ func TestBridgedEndpointClustersConformToTheirDeviceType(t *testing.T) {
 					dev.Model, ch.Number, cdp)
 				continue
 			}
-			if _, known := schema.DeviceTypeServerClusters[deviceType]; !known {
+			if _, known := schema.DeviceTypeServerClusters(deviceType); !known {
 				t.Errorf("%s channel %d (%T) declares device type 0x%04X, absent from the matter.js "+
 					"HEAD schema snapshot — wrong id, or the pinned snapshot is stale "+
 					"(`make sync-matter-schema`)", dev.Model, ch.Number, cdp, deviceType)
@@ -276,7 +276,7 @@ func deviceTypeNameOrUnknown(id datatype.DeviceTypeID) string {
 // serverClustersOf renders a device type's permitted server clusters so a
 // failure names the alternative without the reader opening the generated table.
 func serverClustersOf(deviceType datatype.DeviceTypeID) string {
-	ids, ok := schema.DeviceTypeServerClusters[deviceType]
+	ids, ok := schema.DeviceTypeServerClusters(deviceType)
 	if !ok || len(ids) == 0 {
 		return "(none)"
 	}

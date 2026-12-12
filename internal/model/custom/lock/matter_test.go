@@ -10,10 +10,11 @@ import (
 	"testing"
 
 	doorlockdef "thingfabric.dev/go-fabric/cluster/spec/doorlock"
+	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/im"
 
 	"thingfabric.dev/go-fabric/contract"
 	fabricdevice "thingfabric.dev/go-fabric/device"
-	"thingfabric.dev/go-fabric/im"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
@@ -25,7 +26,7 @@ import (
 // UNSUPPORTED_ACCESS before the lock is asked, as matter.js does
 // (DoorLockServer.ts:1017-1022), so every invoke here names fabric 1.
 func requesterCtx() context.Context {
-	return contract.WithSubject(context.Background(), contract.Subject{AuthMode: contract.AuthModeCASE, Fabric: 1})
+	return contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1})
 }
 
 // matterServers returns the cluster servers of the device the lock
@@ -157,7 +158,7 @@ func TestUnboltDoorRequiresSupportsOpen(t *testing.T) {
 	r := newRig(t, "HmIP-DLD:1", KindIP, w, custom.LockCapabilities{SupportsOpen: false})
 	_, err := srv(r.lock).MatterInvoke(requesterCtx(), doorlockdef.CmdUnboltDoor, nil)
 	var sc im.StatusCodeError
-	if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusFailure {
+	if !errors.As(err, &sc) || sc.MatterStatusCode() != contract.StatusFailure {
 		t.Fatalf("UnboltDoor without SupportsOpen err = %v, want IM status FAILURE", err)
 	}
 	if len(w.calls) != 0 {

@@ -13,8 +13,9 @@ import (
 
 	"thingfabric.dev/go-fabric/cluster/spec"
 	thermostatspec "thingfabric.dev/go-fabric/cluster/spec/thermostat"
+	"thingfabric.dev/go-fabric/cluster/thermo"
+	"thingfabric.dev/go-fabric/contract"
 	fabricdevice "thingfabric.dev/go-fabric/device"
-	"thingfabric.dev/go-fabric/im"
 
 	"github.com/SukramJ/openccu-loom/internal/model/schedule"
 	"github.com/SukramJ/openccu-loom/internal/model/weekprofile"
@@ -172,10 +173,12 @@ func (c *Climate) applyMatterExtras(x *matterExtras, decl *thermostatspec.Declar
 	decl.Initial.ScheduleTypes = &types
 	decl.Initial.NumberOfSchedules = &n
 	decl.Initial.NumberOfScheduleTransitions = &total
-	decl.Initial.NumberOfScheduleTransitionPerDay = &perDay
+	perDayValue := spec.ValueOf(perDay)
+	decl.Initial.NumberOfScheduleTransitionPerDay = &perDayValue
 	decl.Initial.Schedules = &list
 	if active != nil {
-		decl.Initial.ActiveScheduleHandle = &active
+		activeValue := spec.ValueOf(active)
+		decl.Initial.ActiveScheduleHandle = &activeValue
 	}
 	decl.SchedulePort = climateSchedulePort{c: c}
 }
@@ -234,11 +237,20 @@ func (c *Climate) matterRunningState() thermostatspec.RelayStateBitmap {
 // the kit's Thermostat server: values the device took on itself, stored
 // and reported without the Sink or the port.
 type thermostatExtrasInbound interface {
-	SetTemperatureSetpointHold(hold uint8)
-	SetThermostatRunningState(state uint16)
+	SetTemperatureSetpointHold(hold thermostatspec.TemperatureSetpointHoldEnum) error
+	SetThermostatRunningState(state thermostatspec.RelayStateBitmap) error
 	SetSchedules(schedules []thermostatspec.ScheduleStruct) error
 	SetActiveScheduleHandle(handle []byte) error
 }
+
+// The kit's Thermostat server is reached through a type assertion on
+// d.Server, which a changed setter signature turns false without a
+// compile error: the CCU's state would stop reaching the server in
+// silence. These assertions fail the build instead.
+var (
+	_ thermostatInbound       = (*thermo.ThermostatServer)(nil)
+	_ thermostatExtrasInbound = (*thermo.ThermostatServer)(nil)
+)
 
 // matterExtrasInbound is the built device's inbound side for the opt-in
 // attributes, nil before a build or for a server without it.
@@ -261,7 +273,7 @@ func (c *Climate) syncMatterHold(srv thermostatInbound) {
 		return
 	}
 	if in, ok := srv.(thermostatExtrasInbound); ok {
-		in.SetTemperatureSetpointHold(uint8(c.matterHold()))
+		_ = in.SetTemperatureSetpointHold(c.matterHold())
 	}
 }
 
@@ -272,7 +284,7 @@ func (c *Climate) syncMatterRunningState() {
 		return
 	}
 	if in := c.matterExtrasInbound(); in != nil {
-		in.SetThermostatRunningState(uint16(c.matterRunningState()))
+		_ = in.SetThermostatRunningState(c.matterRunningState())
 	}
 }
 
@@ -472,7 +484,7 @@ func matterScheduleFrom(handle []byte, p *schedule.ClimateProfile, mode thermost
 // Sunday). The error carries the status the commit answers with.
 func climateProfileFromMatter(sc thermostatspec.ScheduleStruct) (hmapi.ClimateProfile, error) {
 	constraint := func(reason string) error {
-		return spec.Errorf(im.StatusConstraintError, "climate: schedule: %s", reason)
+		return spec.Errorf(contract.StatusConstraintError, "climate: schedule: %s", reason)
 	}
 	type point struct {
 		at   int
@@ -532,7 +544,7 @@ func climateProfileFromMatter(sc thermostatspec.ScheduleStruct) (hmapi.ClimatePr
 			add(pt.at, pt.temp)
 		}
 		if len(segs) > matterScheduleTransitionsPerDay {
-			return hmapi.ClimateProfile{}, spec.Errorf(im.StatusResourceExhausted,
+			return hmapi.ClimateProfile{}, spec.Errorf(contract.StatusResourceExhausted,
 				"climate: schedule: %s needs %d slots, the CCU stores %d", wd.day, len(segs), matterScheduleTransitionsPerDay)
 		}
 		carry = segs[len(segs)-1].temp
@@ -574,7 +586,7 @@ type climateSchedulePort struct{ c *Climate }
 func (p climateSchedulePort) SetActiveSchedule(ctx context.Context, handle []byte) error {
 	key, ok := matterScheduleKey(handle)
 	if !ok {
-		return spec.Errorf(im.StatusNotFound, "climate: schedule handle %x is no week program", handle)
+		return spec.Errorf(contract.StatusNotFound, "climate: schedule handle %x is no week program", handle)
 	}
 	return p.c.SetProfile(ctx, Profile(ProfilePrefix+key[1:]), matterDispatchPriority)
 }
@@ -588,20 +600,20 @@ func (p climateSchedulePort) SetActiveSchedule(ctx context.Context, handle []byt
 func (p climateSchedulePort) CommitSchedules(ctx context.Context, list []thermostatspec.ScheduleStruct) error {
 	x := p.c.matterExtrasServed()
 	if x.writer == nil {
-		return spec.Errorf(im.StatusUnsupportedWrite, "climate: no week-program writer")
+		return spec.Errorf(contract.StatusUnsupportedWrite, "climate: no week-program writer")
 	}
 	wp := p.c.climateWeekProfile()
 	if wp == nil {
-		return spec.Errorf(im.StatusInvalidInState, "climate: no week profile")
+		return spec.Errorf(contract.StatusInvalidInState, "climate: no week profile")
 	}
 	stored, _ := p.c.matterScheduleState(wp)
 	for _, sc := range list {
 		if sc.ScheduleHandle.Null {
-			return spec.Errorf(im.StatusConstraintError, "climate: schedule without a handle")
+			return spec.Errorf(contract.StatusConstraintError, "climate: schedule without a handle")
 		}
 		key, ok := matterScheduleKey(sc.ScheduleHandle.Value)
 		if !ok || !slices.Contains(wp.AvailableProfiles(), key) {
-			return spec.Errorf(im.StatusConstraintError, "climate: schedule handle %x is no week program", sc.ScheduleHandle.Value)
+			return spec.Errorf(contract.StatusConstraintError, "climate: schedule handle %x is no week program", sc.ScheduleHandle.Value)
 		}
 		i := slices.IndexFunc(stored, func(s thermostatspec.ScheduleStruct) bool {
 			return slices.Equal(s.ScheduleHandle.Value, sc.ScheduleHandle.Value)

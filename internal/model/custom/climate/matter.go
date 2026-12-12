@@ -273,20 +273,20 @@ func (c *Climate) MatterDevice(ctx context.Context, req interfaces.MatterDeviceR
 // Climate uses these setters and not the typed Set. A device without a
 // Thermostat server stores nothing.
 type thermostatInbound interface {
-	SetLocalTemperature(t *int16)
-	SetSystemMode(mode uint8)
-	SetOccupiedHeatingSetpoint(v int16)
-	SetOccupiedCoolingSetpoint(v int16)
+	SetLocalTemperature(t *int16) error
+	SetSystemMode(mode thermostatspec.SystemModeEnum) error
+	SetOccupiedHeatingSetpoint(v int16) error
+	SetOccupiedCoolingSetpoint(v int16) error
 }
 
 // noThermostat is the inbound side of a device without a Thermostat
 // server: nothing to store.
 type noThermostat struct{}
 
-func (noThermostat) SetLocalTemperature(*int16)       {}
-func (noThermostat) SetSystemMode(uint8)              {}
-func (noThermostat) SetOccupiedHeatingSetpoint(int16) {}
-func (noThermostat) SetOccupiedCoolingSetpoint(int16) {}
+func (noThermostat) SetLocalTemperature(*int16) error                  { return nil }
+func (noThermostat) SetSystemMode(thermostatspec.SystemModeEnum) error { return nil }
+func (noThermostat) SetOccupiedHeatingSetpoint(int16) error            { return nil }
+func (noThermostat) SetOccupiedCoolingSetpoint(int16) error            { return nil }
 
 // thermostatInboundOf returns the inbound side of d's Thermostat server.
 func thermostatInboundOf(d *fabricdevice.Device) thermostatInbound {
@@ -308,9 +308,9 @@ func (c *Climate) syncMatterSetpoint(srv thermostatInbound) {
 		return
 	}
 	v := celsiusToMatter(sp)
-	srv.SetOccupiedHeatingSetpoint(v)
+	_ = srv.SetOccupiedHeatingSetpoint(v)
 	if c.matterThermoFeatures()&thermostatspec.FeatureCooling != 0 {
-		srv.SetOccupiedCoolingSetpoint(v)
+		_ = srv.SetOccupiedCoolingSetpoint(v)
 	}
 	c.syncMatterModeTo(srv)
 }
@@ -320,11 +320,11 @@ func (c *Climate) syncMatterSetpoint(srv thermostatInbound) {
 func (c *Climate) syncMatterLocalTemperature(srv thermostatInbound) {
 	t, observed := c.CurrentTemperature()
 	if !observed {
-		srv.SetLocalTemperature(nil)
+		_ = srv.SetLocalTemperature(nil)
 		return
 	}
 	v := celsiusToMatter(t)
-	srv.SetLocalTemperature(&v)
+	_ = srv.SetLocalTemperature(&v)
 }
 
 // syncMatterModeTo stores the device's current mode on srv, and the
@@ -334,7 +334,7 @@ func (c *Climate) syncMatterModeTo(srv thermostatInbound) {
 	if !observed {
 		return
 	}
-	srv.SetSystemMode(c.systemModeFromHmMode(m, c.matterThermoFeatures()))
+	_ = srv.SetSystemMode(thermostatspec.SystemModeEnum(c.systemModeFromHmMode(m, c.matterThermoFeatures())))
 	c.syncMatterHold(srv)
 }
 
@@ -396,8 +396,8 @@ type climateThermoSink struct{ c *Climate }
 
 // SetSystemMode implements [thermostatspec.Sink]: the mode the definition
 // admitted for the feature set becomes [Climate.SetMode].
-func (s climateThermoSink) SetSystemMode(ctx context.Context, mode uint8) error {
-	m, err := matterToHmMode(mode)
+func (s climateThermoSink) SetSystemMode(ctx context.Context, mode thermostatspec.SystemModeEnum) error {
+	m, err := matterToHmMode(uint8(mode))
 	if err != nil {
 		return err
 	}
@@ -421,11 +421,11 @@ var errHoldNotServed = errors.New("climate: TemperatureSetpointHold is not serve
 // SetTemperatureSetpointHold implements [thermostatspec.Sink]: Off resumes
 // the week program (HM AUTO), On holds the current setpoint (HM MANU,
 // [ModeHeat] — the mode a single-setpoint HM thermostat holds in).
-func (s climateThermoSink) SetTemperatureSetpointHold(ctx context.Context, hold uint8) error {
+func (s climateThermoSink) SetTemperatureSetpointHold(ctx context.Context, hold thermostatspec.TemperatureSetpointHoldEnum) error {
 	if !s.c.matterExtrasServed().hold {
 		return errHoldNotServed
 	}
-	if thermostatspec.TemperatureSetpointHoldEnum(hold) == thermostatspec.TemperatureSetpointHoldSetpointHoldOff {
+	if hold == thermostatspec.TemperatureSetpointHoldSetpointHoldOff {
 		return s.c.SetMode(ctx, ModeAuto, matterDispatchPriority)
 	}
 	return s.c.SetMode(ctx, ModeHeat, matterDispatchPriority)

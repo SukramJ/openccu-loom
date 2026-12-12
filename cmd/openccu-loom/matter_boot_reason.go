@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"time"
 
-	mattercore "thingfabric.dev/go-fabric/cluster/core"
+	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
 	matterstore "thingfabric.dev/go-fabric/store"
 
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
@@ -89,26 +89,26 @@ func recordRequestedStop(db *gosql.DB, requested bool, logger *slog.Logger) {
 // requested restart: it is the more specific fact about the running
 // software. Power loss, a crash or a plain SIGTERM from a supervisor are
 // indistinguishable to the daemon and stay Unspecified.
-func matterBootReason(rec sqlite.BootRecord, running string) uint8 {
+func matterBootReason(rec sqlite.BootRecord, running string) gendiagdef.BootReasonEnum {
 	switch {
 	case rec.MatterStartedVersion != "" && rec.MatterStartedVersion != running:
-		return mattercore.BootReasonSoftwareUpdate
+		return gendiagdef.BootReasonSoftwareUpdateCompleted
 	case rec.LastStopRequested:
-		return mattercore.BootReasonSoftwareReset
+		return gendiagdef.BootReasonSoftwareReset
 	default:
-		return mattercore.BootReasonUnspecified
+		return gendiagdef.BootReasonUnspecified
 	}
 }
 
 // loadMatterBootReason reads the boot record and derives the BootReason. A
 // record that cannot be read is logged and states Unspecified.
-func loadMatterBootReason(ctx context.Context, db *gosql.DB, running string, logger *slog.Logger) uint8 {
+func loadMatterBootReason(ctx context.Context, db *gosql.DB, running string, logger *slog.Logger) gendiagdef.BootReasonEnum {
 	readCtx, cancel := context.WithTimeout(ctx, bootRecordTimeout)
 	defer cancel()
 	rec, err := sqlite.LoadBootRecord(readCtx, db)
 	if err != nil {
 		logger.Warn("matter.bridge.boot_reason_unknown", slog.String("err", err.Error()))
-		return mattercore.BootReasonUnspecified
+		return gendiagdef.BootReasonUnspecified
 	}
 	return matterBootReason(rec, running)
 }

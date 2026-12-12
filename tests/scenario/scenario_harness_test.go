@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/bridge"
+	"thingfabric.dev/go-fabric/clock/clocktest"
 	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	matterendpoint "thingfabric.dev/go-fabric/endpoint"
@@ -73,6 +74,12 @@ type scenarioHarness struct {
 	// before the subscriptions are established, so engine_tick_at
 	// offsets relate to subscription admission time.
 	t0 time.Time
+
+	// engineClock is the subscription engine's clock when a step drives
+	// the engine's ticks itself (engine_tick_at, fire_attribute_change):
+	// its ticker fires only when [scenarioHarness.engineTick] moves it.
+	// nil for a scenario the engine ticks for on the wall clock.
+	engineClock *clocktest.Fake
 
 	// fireAt is the engine moment of the last fire_attribute_change
 	// tick; the next one runs at least one floor later.
@@ -257,7 +264,19 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 
 	// AttachSubscriptionManager installs the bridge's own report sender,
 	// so engine-tick step kinds drive the production ship path.
-	subMgr := subscription.NewManager(subscription.Config{}, logger)
+	// A scenario whose steps tick the engine themselves runs it on a fake
+	// clock, so no wall-clock tick drains a dirty mark before the step
+	// chose the moment; every other scenario relies on the engine's own
+	// cadence and keeps the wall clock.
+	var engineClock *clocktest.Fake
+	if drivesEngineTicks(s) {
+		engineClock = clocktest.New(time.Now())
+	}
+	subCfg := subscription.Config{}
+	if engineClock != nil {
+		subCfg.Clock = engineClock
+	}
+	subMgr := subscription.NewManager(subCfg, logger)
 	if err := br.AttachSubscriptionManager(subMgr); err != nil {
 		t.Fatalf("scenario: attach subscription manager: %v", err)
 	}
@@ -270,21 +289,15 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 	if err := br.AttachCaseHandlerProvider(bridge.NewPerExchangeCaseProvider(nil)); err != nil {
 		t.Fatalf("scenario: attach CASE handler provider: %v", err)
 	}
-	engineManual := false
-	for _, spec := range s.Given.Subscriptions {
-		if spec.EngineManualOnly {
-			engineManual = true
-			break
-		}
-	}
-	if !engineManual {
-		subMgrCtx, subMgrCancel := context.WithCancel(context.Background())
-		subMgr.Start(subMgrCtx)
-		t.Cleanup(func() {
-			subMgrCancel()
-			subMgr.Stop()
-		})
-	}
+	// On the fake clock the engine's ticker fires only when a step moves
+	// the clock, so starting it here gives those scenarios no tick of
+	// their own.
+	subMgrCtx, subMgrCancel := context.WithCancel(context.Background())
+	subMgr.Start(subMgrCtx)
+	t.Cleanup(func() {
+		subMgrCancel()
+		subMgr.Stop()
+	})
 
 	startCtx, startCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer startCancel()
@@ -322,6 +335,7 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 		bridgeNodeID:    scenarioBridgeNodeID,
 		peerNodeID:      scenarioPeerNodeID,
 		subMgr:          subMgr,
+		engineClock:     engineClock,
 		subs:            make([]*subscription.Subscription, len(s.Given.Subscriptions)),
 		peerSessions:    peerSessions,
 		peerSessionByID: peerSessionByID,
@@ -333,6 +347,9 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 	}
 
 	h.t0 = time.Now()
+	if h.engineClock != nil {
+		h.t0 = h.engineClock.Now()
+	}
 	for i, spec := range s.Given.Subscriptions {
 		if spec.SkipAutoSubscribe {
 			continue
@@ -394,7 +411,7 @@ func (h *scenarioHarness) establishSubscription(idx int, spec scenarioSubSpec) {
 		h.ackIfNeeded(spec, hdr, proto)
 		switch proto.Opcode {
 		case im.OpcodeReportData:
-			h.sendStatusResponseOn(spec, proto.ExchangeID, im.StatusSuccess, true)
+			h.sendStatusResponseOn(spec, proto.ExchangeID, contract.StatusSuccess, true)
 		case im.OpcodeSubscribeResponse:
 			resp, err := im.UnmarshalSubscribeResponseTLV(tlv.NewDecoder(body))
 			if err != nil {
@@ -498,7 +515,7 @@ func (r scenarioFabricResolver) DescriptorFor(id datatype.SessionID) (bridge.Ses
 		return bridge.SessionDescriptor{}, false
 	}
 	return bridge.SessionDescriptor{
-		AuthMode:    contract.AuthModeCASE,
+		AuthMode:    datatype.AuthModeCASE,
 		Fabric:      r.fabrics[id],
 		PeerNodeID:  scenarioPeerNodeID,
 		LocalNodeID: scenarioBridgeNodeID,
@@ -619,12 +636,44 @@ func (h *scenarioHarness) fireAttributeChange(ctx string, st scenarioStep) {
 		HasAttribute: true,
 	})
 	floor := time.Duration(effectiveMinFloor(spec)) * time.Second
+	// The floor counts from the subscription's last report, and the end
+	// of priming stamps that with the bridge's clock, the wall clock, not
+	// the engine's: the moment starts from the later of the two.
 	at := time.Now()
+	if now := h.engineClock.Now(); now.After(at) {
+		at = now
+	}
 	if h.fireAt.After(at) {
 		at = h.fireAt
 	}
 	h.fireAt = at.Add(floor)
-	h.subMgr.Tick(context.Background(), h.fireAt)
+	h.engineTick(h.fireAt)
+}
+
+// drivesEngineTicks reports whether a step of s ticks the subscription
+// engine itself, at a moment it chooses: such a scenario runs the engine
+// on [scenarioHarness.engineClock].
+func drivesEngineTicks(s *scenario) bool {
+	for _, spec := range s.Given.Subscriptions {
+		if spec.EngineManualOnly {
+			return true
+		}
+	}
+	for i := range s.Steps {
+		if k := s.Steps[i].Kind; k == kindFireAttributeChange || k == kindEngineTickAt {
+			return true
+		}
+	}
+	return false
+}
+
+// engineTick runs one engine tick at the moment at: the engine clock
+// jumps there without firing anything, and the overdue ticker then fires
+// once, so the tick reads at as its now. The tick runs on the engine's
+// goroutine; the expect_tx that follows waits for what it sends.
+func (h *scenarioHarness) engineTick(at time.Time) {
+	h.engineClock.Set(at)
+	h.engineClock.Advance(0)
 }
 
 // effectiveMinFloor is the MinIntervalFloor the harness subscribes with:
@@ -1087,7 +1136,7 @@ func (h *scenarioHarness) sendStatusResponse(ctx string, st scenarioStep) {
 
 // sendStatusResponseOn is the exchange-explicit form used by both the
 // scenario step and the chunk drain.
-func (h *scenarioHarness) sendStatusResponseOn(spec scenarioSubSpec, exchangeID datatype.ExchangeID, status im.StatusCode, peerOpenedExchange bool) {
+func (h *scenarioHarness) sendStatusResponseOn(spec scenarioSubSpec, exchangeID datatype.ExchangeID, status contract.Status, peerOpenedExchange bool) {
 	h.t.Helper()
 	body, err := bridge.EncodeStatusResponse(im.StatusResponse{Status: status})
 	if err != nil {
@@ -1200,15 +1249,16 @@ func (h *scenarioHarness) dropNextTX(ctx string, _ scenarioStep) {
 	}
 }
 
-// engineTickAt drives the subscription manager's tick loop with a
-// controlled wall-clock value (t0 + at_millis). Combined with
-// engine_manual_only on a scenarioSubSpec, this lets cadence
-// scenarios advance the engine deterministically — no wall-clock
-// sleeps needed.
+// engineTickAt runs one engine tick at t0 + at_millis on the engine's
+// fake clock, so cadence scenarios advance the engine deterministically
+// — no wall-clock sleeps needed.
 func (h *scenarioHarness) engineTickAt(ctx string, st scenarioStep) {
 	h.t.Helper()
-	now := h.t0.Add(time.Duration(st.AtMillis) * time.Millisecond)
-	h.subMgr.Tick(context.Background(), now)
+	if h.engineClock == nil {
+		h.t.Errorf("%s: engine_tick_at needs a scenario whose engine runs on the fake clock", ctx)
+		return
+	}
+	h.engineTick(h.t0.Add(time.Duration(st.AtMillis) * time.Millisecond))
 	_ = ctx
 }
 
@@ -1238,7 +1288,7 @@ func (h *scenarioHarness) drainSubscribeChunks(ctx string, st scenarioStep) {
 			chunks++
 			// The chunks ride the exchange the peer opened with its
 			// SubscribeRequest, so its ack keeps I=1.
-			h.sendStatusResponseOn(spec, proto.ExchangeID, im.StatusSuccess, true)
+			h.sendStatusResponseOn(spec, proto.ExchangeID, contract.StatusSuccess, true)
 		case im.OpcodeSubscribeResponse:
 			if st.BindExchangeIDTo != "" {
 				h.bindings[st.BindExchangeIDTo] = proto.ExchangeID
@@ -1484,14 +1534,14 @@ func (h *scenarioHarness) resolveExchange(ref string) (datatype.ExchangeID, bool
 
 // scenarioStatusFromName maps the scenario file's symbolic status
 // name to a Matter status code.
-func scenarioStatusFromName(name string) (im.StatusCode, bool) {
+func scenarioStatusFromName(name string) (contract.Status, bool) {
 	switch name {
 	case "Success":
-		return im.StatusSuccess, true
+		return contract.StatusSuccess, true
 	case "Failure":
-		return im.StatusFailure, true
+		return contract.StatusFailure, true
 	case "":
-		return im.StatusSuccess, true
+		return contract.StatusSuccess, true
 	default:
 		return 0, false
 	}
