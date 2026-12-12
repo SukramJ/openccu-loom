@@ -161,7 +161,7 @@ func TestSnapshotDatabaseRefusesTheLiveFiles(t *testing.T) {
 
 // TestAdoptHotBackupSnapshot pins the start-up half: the restored snapshot
 // becomes the database when none lies beside it, orphaned sidecars are
-// moved out of its way, and a leftover beside a live database is deleted.
+// deleted, and a leftover beside a live database is deleted.
 func TestAdoptHotBackupSnapshot(t *testing.T) {
 	t.Parallel()
 	snapshotOf := func(t *testing.T, dir, v string) {
@@ -189,6 +189,12 @@ func TestAdoptHotBackupSnapshot(t *testing.T) {
 		if err := adoptHotBackupSnapshot(dir, &log); err != nil {
 			t.Fatalf("adopt: %v", err)
 		}
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			if e.Name() != "openccu-loom.db" {
+				t.Errorf("%s left in the data directory after adoption; only the database belongs there", e.Name())
+			}
+		}
 		if got := readProbe(t, filepath.Join(dir, "openccu-loom.db")); got != "restored" {
 			t.Errorf("database probe = %q, want the snapshot's", got)
 		}
@@ -197,8 +203,8 @@ func TestAdoptHotBackupSnapshot(t *testing.T) {
 				t.Errorf("%s still there after adoption: stat err = %v", gone, err)
 			}
 		}
-		if !strings.Contains(log.String(), "adopted") || !strings.Contains(log.String(), "moved the orphaned") {
-			t.Errorf("log = %q, want the adoption and the moved sidecar named", log.String())
+		if !strings.Contains(log.String(), "adopted") || !strings.Contains(log.String(), "removed the orphaned") {
+			t.Errorf("log = %q, want the adoption and the removed sidecar named", log.String())
 		}
 	})
 
