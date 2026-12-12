@@ -36,8 +36,11 @@ const (
 	// loomDBName is the daemon's shared database in the data directory.
 	loomDBName = "openccu-loom.db"
 	// hotSnapshotName is the consistent copy of loomDBName that a
-	// supervisor's hot backup carries in its place.
-	hotSnapshotName = "openccu-loom.snapshot.db"
+	// supervisor's hot backup carries in its place: the store's file name
+	// with ".snapshot" appended, the family's one rule for a hot backup's
+	// snapshot (go-fabric-server's bridge.db.snapshot, go-ha2fabric's
+	// ha2fabric.db.snapshot).
+	hotSnapshotName = loomDBName + ".snapshot"
 )
 
 // backupSnapshot is `openccu-loom backup snapshot`: the pre-backup hook. It

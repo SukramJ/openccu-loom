@@ -163,13 +163,13 @@ committed but not yet checkpointed are gone. Give such a tool a
 consistent copy instead:
 
 1. Before the copy, run `openccu-loom backup snapshot`. It writes
-   `openccu-loom.snapshot.db` beside the live database (same `--config`
+   `openccu-loom.db.snapshot` beside the live database (same `--config`
    resolution as `create`) and never writes to the live database.
 2. Exclude `openccu-loom.db`, `openccu-loom.db-wal`, `openccu-loom.db-shm`
    and `openccu-loom.db-journal` from the copy.
 3. After the copy, run `openccu-loom backup snapshot-remove`.
 
-When the daemon starts and finds `openccu-loom.snapshot.db` without an
+When the daemon starts and finds `openccu-loom.db.snapshot` without an
 `openccu-loom.db` — the state a restore of such a copy leaves — it renames
 the snapshot to the live name before it opens the database, and removes
 any `-wal` / `-shm` / `-journal` of the live name first. A snapshot next to

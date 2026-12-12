@@ -14,7 +14,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   restore could lose committed rows — the Matter bridge's fabrics and
   endpoint numbers among them. The add-on now excludes the live database
   files from its backup and runs two new hooks: `openccu-loom backup
-  snapshot` writes a consistent copy to `openccu-loom.snapshot.db` before
+  snapshot` writes a consistent copy to `openccu-loom.db.snapshot` before
   the backup, `openccu-loom backup snapshot-remove` deletes it afterwards.
   At start the daemon adopts that copy as its database when the live one is
   missing (after a restore) and deletes it as a leftover otherwise. The
