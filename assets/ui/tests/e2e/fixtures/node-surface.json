@@ -7,16 +7,30 @@
       "before": "1a2b3c4d5e6f0000000000000000000000000000000000000000000000000000",
       "changes": [
         {
-          "after": "revision 6",
-          "before": "revision 5",
+          "after": {
+            "present": true,
+            "revisions": [
+              6
+            ]
+          },
+          "before": {
+            "present": true,
+            "revisions": [
+              5
+            ]
+          },
           "cluster": "0x00000006",
           "endpoint": "lamp-1",
           "id": "0x00000006",
           "kind": "cluster"
         },
         {
-          "after": "served",
-          "before": "",
+          "after": {
+            "present": true
+          },
+          "before": {
+            "present": false
+          },
           "cluster": "0x00000006",
           "endpoint": "lamp-1",
           "id": "0x00004003",
@@ -35,7 +49,7 @@
       "mandatory": true,
       "origin": "device-type",
       "policy": "level",
-      "reason": "",
+      "reason": {},
       "reference": "",
       "verdict": "keep"
     },
@@ -47,7 +61,7 @@
       "mandatory": true,
       "origin": "device-type",
       "policy": "level",
-      "reason": "",
+      "reason": {},
       "reference": "",
       "verdict": "keep"
     },
@@ -59,7 +73,10 @@
       "mandatory": false,
       "origin": "host-declared",
       "policy": "profile:apple-home",
-      "reason": "warning (Reported) profile apple-home: not reproduced in isolation (owner report)",
+      "reason": {
+        "code": "profile-warn",
+        "detail": "apple-home: not reproduced in isolation (owner report)"
+      },
       "reference": "",
       "verdict": "warn"
     },
@@ -71,7 +88,10 @@
       "mandatory": false,
       "origin": "host-declared",
       "policy": "profile:home-assistant",
-      "reason": "removed by profile home-assistant: synthetic (test)",
+      "reason": {
+        "code": "profile-remove",
+        "detail": "home-assistant: synthetic (test)"
+      },
       "reference": "",
       "verdict": "remove"
     },
@@ -83,7 +103,11 @@
       "mandatory": true,
       "origin": "device-type",
       "policy": "profile:home-assistant",
-      "reason": "kept: mandatory at pin (removed by profile home-assistant: synthetic (test))",
+      "reason": {
+        "code": "mandatory-at-pin",
+        "detail": "home-assistant: synthetic (test)",
+        "overruled": "profile-remove"
+      },
       "reference": "",
       "verdict": "keep"
     }
@@ -195,7 +219,9 @@
     "BD-chip-Thermostat-Schedules"
   ],
   "level": "1.5.1",
-  "level_origin": "explicit",
+  "level_origin": {
+    "kind": "explicit"
+  },
   "policies": "4865d61a5fc2857785b6cd1f65dc06c3343840275b4ff4fdc49e9521fad2d342",
   "profiles": [
     "apple-home",

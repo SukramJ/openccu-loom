@@ -1,5 +1,5 @@
 {
- "api_version": "20.5.0",
+ "api_version": "21.0.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -1335,11 +1335,15 @@
    "endpoint_id:integer",
    "labels:array\u003c$ref:EndpointLabel\u003e",
    "name:string",
+   "node_label:string",
    "parent_endpoint_id:integer",
    "parts:array\u003cinteger\u003e",
+   "product_name:string",
    "reachable:boolean",
    "scope:string",
-   "tags:array\u003c$ref:SemanticTag\u003e"
+   "serial_number:string",
+   "tags:array\u003c$ref:SemanticTag\u003e",
+   "unique_id:string"
   ],
   "EndpointDeviceType": [
    "id:integer",
@@ -1817,8 +1821,12 @@
    "path:string"
   ],
   "NodeSessionTransport": [],
+  "NodeSurfaceCommandList": [],
   "NodeSurfaceElementKind": [],
   "NodeSurfaceElementOrigin": [],
+  "NodeSurfaceLevelOriginKind": [],
+  "NodeSurfaceOverruledCode": [],
+  "NodeSurfaceReasonCode": [],
   "NodeSurfaceVerdict": [],
   "NodeTopologyEdgeKind": [],
   "NodeTopologyEdgeStrength": [],
@@ -2562,7 +2570,7 @@
    "mandatory:boolean",
    "origin:$ref:NodeSurfaceElementOrigin",
    "policy:string",
-   "reason:string",
+   "reason:$ref:SurfaceReason",
    "reference:string",
    "verdict:$ref:NodeSurfaceVerdict"
   ],
@@ -2584,8 +2592,8 @@
    "reference:string"
   ],
   "SurfaceElementChange": [
-   "after:string",
-   "before:string",
+   "after:$ref:SurfaceState",
+   "before:$ref:SurfaceState",
    "cluster:string",
    "endpoint:string",
    "id:string",
@@ -2612,6 +2620,15 @@
    "warn:string",
    "warn_profile:string"
   ],
+  "SurfaceLevelOrigin": [
+   "kind:$ref:NodeSurfaceLevelOriginKind",
+   "profiles:array\u003cstring\u003e"
+  ],
+  "SurfaceReason": [
+   "code:$ref:NodeSurfaceReasonCode",
+   "detail:string",
+   "overruled:$ref:NodeSurfaceOverruledCode"
+  ],
   "SurfaceReport": [
    "assembled:boolean",
    "changed:array\u003c$ref:SurfaceChange\u003e",
@@ -2619,10 +2636,16 @@
    "effective:$ref:SurfaceEffective",
    "extensions:array\u003cstring\u003e",
    "level:string",
-   "level_origin:string",
+   "level_origin:$ref:SurfaceLevelOrigin",
    "policies:string",
    "profiles:array\u003cstring\u003e",
    "withheld:array\u003c$ref:SurfaceElement\u003e"
+  ],
+  "SurfaceState": [
+   "list:$ref:NodeSurfaceCommandList",
+   "positions:array\u003cinteger\u003e",
+   "present:boolean",
+   "revisions:array\u003cinteger\u003e"
   ],
   "SurfacesRequest": [
    "embedded:boolean",

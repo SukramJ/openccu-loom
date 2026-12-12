@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 20.5.0
+  version: 21.0.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -17375,13 +17375,36 @@ components:
         effective: { $ref: "#/components/schemas/SurfaceEffective" }
         extensions: { type: array, items: { type: string }, description: 'The enabled ahead-of-matter.js register IDs without the retired ones, sorted.' }
         level: { type: string, description: 'The specification level the surface is composed at.' }
-        level_origin: { type: string, description: '"explicit", "profile <name>[, <name>…]" or "pin".' }
+        level_origin: { $ref: "#/components/schemas/SurfaceLevelOrigin" }
         policies: { type: string, description: 'The digest of the policies, 64 hex digits.' }
         profiles: { type: array, items: { type: string }, description: 'The selected controller profiles, sorted.' }
         withheld:
           type: array
           description: The elements the level policy withheld an endpoint for.
           items: { $ref: "#/components/schemas/SurfaceElement" }
+    SurfaceLevelOrigin:
+      type: object
+      description: Where the report's level comes from (go-fabric surface.LevelOrigin, surface/profile.go wireLevelOrigin).
+      required: [kind]
+      properties:
+        kind: { $ref: "#/components/schemas/NodeSurfaceLevelOriginKind" }
+        profiles: { type: array, items: { type: string }, description: 'The selected profiles that set the level, sorted; present only for the kind "profile".' }
+    SurfaceReason:
+      type: object
+      description: Why a policy judged an element as it did (go-fabric surface.Reason, surface/reason.go wireReason); {} for a silent keep. A reader branches on `code`; the page renders the text.
+      properties:
+        code: { $ref: "#/components/schemas/NodeSurfaceReasonCode" }
+        detail: { type: string, description: 'What the code names: a host policy''s own text ("custom"), the register row ("extension-not-enabled"), the level ("absent-at-level", "withheld"), "<profile>: <reason> (<source>)" ("profile-remove"), the matching rules ("profile-warn"), the overruled reason''s detail ("mandatory-at-pin").' }
+        overruled: { $ref: "#/components/schemas/NodeSurfaceOverruledCode" }
+    SurfaceState:
+      type: object
+      description: How one side of an element change has the element (go-fabric surface.State, surface/change.go wireState).
+      required: [present]
+      properties:
+        present: { type: boolean, description: 'The element is there; false on the side where it is new or gone.' }
+        revisions: { type: array, items: { type: integer }, description: 'A device type''s entries'' revisions in DeviceTypeList order, or a cluster''s ClusterRevision; absent otherwise.' }
+        positions: { type: array, items: { type: integer }, description: 'The positions in DeviceTypeList of a device type''s entries when only their order moved; absent otherwise.' }
+        list: { $ref: "#/components/schemas/NodeSurfaceCommandList" }
     SurfaceEffective:
       type: object
       description: go-fabric surface.Surface (surface/surface.go wireSurface).
@@ -17447,7 +17470,7 @@ components:
         mandatory: { type: boolean }
         origin: { $ref: "#/components/schemas/NodeSurfaceElementOrigin" }
         policy: { type: string, description: 'The policy''s name: "level", "reference", "profile:<name>" or a host''s own.' }
-        reason: { type: string, description: 'Empty for a silent keep.' }
+        reason: { $ref: "#/components/schemas/SurfaceReason" }
         reference: { type: string }
         verdict: { $ref: "#/components/schemas/NodeSurfaceVerdict" }
     SurfaceChange:
@@ -17468,8 +17491,8 @@ components:
       description: One element-level difference (surface.Change).
       required: [after, before, cluster, endpoint, id, kind]
       properties:
-        after: { type: string, description: 'The element''s state after ("revision 6", "set", "served", "accepted", "generated"); "" when it is gone.' }
-        before: { type: string, description: 'The state before; "" when it is new.' }
+        after: { $ref: "#/components/schemas/SurfaceState" }
+        before: { $ref: "#/components/schemas/SurfaceState" }
         cluster: { type: string }
         endpoint: { type: string }
         id: { type: string }
@@ -17489,6 +17512,10 @@ components:
         parent_endpoint_id: { type: integer, description: The endpoint whose parts list names this one; absent for the root and top-level endpoints. }
         name: { type: string, description: "The device type's name as the controller names the endpoint." }
         reachable: { type: boolean, description: BridgedDeviceBasicInformation Reachable where the endpoint serves it; true elsewhere. }
+        serial_number: { type: string, description: "BridgedDeviceBasicInformation SerialNumber, where the endpoint serves it (0.22.0); absent when it does not or the value is empty." }
+        node_label: { type: string, description: "BridgedDeviceBasicInformation NodeLabel, where the endpoint serves it (0.22.0); absent when it does not or the value is empty." }
+        product_name: { type: string, description: "BridgedDeviceBasicInformation ProductName, where the endpoint serves it (0.22.0); absent when it does not or the value is empty." }
+        unique_id: { type: string, description: "BridgedDeviceBasicInformation UniqueID, where the endpoint serves it (0.22.0); absent when it does not or the value is empty." }
         device_types:
           type: array
           description: The Descriptor's DeviceTypeList in its order.
@@ -17673,6 +17700,22 @@ components:
       type: string
       description: Why a surface element is a candidate (go-fabric surface.Origin).
       enum: [cluster-mandatory, device-type, host-declared, kit-default]
+    NodeSurfaceLevelOriginKind:
+      type: string
+      description: 'Where a surface report''s level comes from (go-fabric surface.LevelOrigin): "pin": neither an explicit level nor a selected profile sets it; "explicit": the policies'' level; "profile": the selected profiles in `profiles`.'
+      enum: [pin, explicit, profile]
+    NodeSurfaceReasonCode:
+      type: string
+      description: Why a policy judged a surface element as it did (go-fabric surface.Reason code); absent for no reason.
+      enum: [custom, extension-not-enabled, absent-at-level, withheld, feature-set-invalid, surface-change-signal, server-internal, profile-remove, profile-warn, mandatory-at-pin]
+    NodeSurfaceOverruledCode:
+      type: string
+      description: 'For "mandatory-at-pin" only: the code of the removing policy''s reason, whose detail is the reason''s `detail`.'
+      enum: [custom, extension-not-enabled, absent-at-level, withheld, feature-set-invalid, surface-change-signal, server-internal, profile-remove, profile-warn]
+    NodeSurfaceCommandList:
+      type: string
+      description: The command list a command change is about (go-fabric surface.State list); absent for another kind.
+      enum: [accepted, generated]
     NodeSurfaceVerdict:
       type: string
       description: A policy's verdict on a surface element (go-fabric surface.Verdict), in ascending precedence.

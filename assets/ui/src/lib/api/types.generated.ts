@@ -13714,14 +13714,36 @@ export interface components {
             extensions: string[];
             /** @description The specification level the surface is composed at. */
             level: string;
-            /** @description "explicit", "profile <name>[, <name>…]" or "pin". */
-            level_origin: string;
+            level_origin: components["schemas"]["SurfaceLevelOrigin"];
             /** @description The digest of the policies, 64 hex digits. */
             policies: string;
             /** @description The selected controller profiles, sorted. */
             profiles: string[];
             /** @description The elements the level policy withheld an endpoint for. */
             withheld: components["schemas"]["SurfaceElement"][];
+        };
+        /** @description Where the report's level comes from (go-fabric surface.LevelOrigin, surface/profile.go wireLevelOrigin). */
+        SurfaceLevelOrigin: {
+            kind: components["schemas"]["NodeSurfaceLevelOriginKind"];
+            /** @description The selected profiles that set the level, sorted; present only for the kind "profile". */
+            profiles?: string[];
+        };
+        /** @description Why a policy judged an element as it did (go-fabric surface.Reason, surface/reason.go wireReason); {} for a silent keep. A reader branches on `code`; the page renders the text. */
+        SurfaceReason: {
+            code?: components["schemas"]["NodeSurfaceReasonCode"];
+            /** @description What the code names: a host policy's own text ("custom"), the register row ("extension-not-enabled"), the level ("absent-at-level", "withheld"), "<profile>: <reason> (<source>)" ("profile-remove"), the matching rules ("profile-warn"), the overruled reason's detail ("mandatory-at-pin"). */
+            detail?: string;
+            overruled?: components["schemas"]["NodeSurfaceOverruledCode"];
+        };
+        /** @description How one side of an element change has the element (go-fabric surface.State, surface/change.go wireState). */
+        SurfaceState: {
+            /** @description The element is there; false on the side where it is new or gone. */
+            present: boolean;
+            /** @description A device type's entries' revisions in DeviceTypeList order, or a cluster's ClusterRevision; absent otherwise. */
+            revisions?: number[];
+            /** @description The positions in DeviceTypeList of a device type's entries when only their order moved; absent otherwise. */
+            positions?: number[];
+            list?: components["schemas"]["NodeSurfaceCommandList"];
         };
         /** @description go-fabric surface.Surface (surface/surface.go wireSurface). */
         SurfaceEffective: {
@@ -13783,8 +13805,7 @@ export interface components {
             origin: components["schemas"]["NodeSurfaceElementOrigin"];
             /** @description The policy's name: "level", "reference", "profile:<name>" or a host's own. */
             policy: string;
-            /** @description Empty for a silent keep. */
-            reason: string;
+            reason: components["schemas"]["SurfaceReason"];
             reference: string;
             verdict: components["schemas"]["NodeSurfaceVerdict"];
         };
@@ -13806,10 +13827,8 @@ export interface components {
         };
         /** @description One element-level difference (surface.Change). */
         SurfaceElementChange: {
-            /** @description The element's state after ("revision 6", "set", "served", "accepted", "generated"); "" when it is gone. */
-            after: string;
-            /** @description The state before; "" when it is new. */
-            before: string;
+            after: components["schemas"]["SurfaceState"];
+            before: components["schemas"]["SurfaceState"];
             cluster: string;
             endpoint: string;
             id: string;
@@ -13831,6 +13850,14 @@ export interface components {
             name: string;
             /** @description BridgedDeviceBasicInformation Reachable where the endpoint serves it; true elsewhere. */
             reachable: boolean;
+            /** @description BridgedDeviceBasicInformation SerialNumber, where the endpoint serves it (0.22.0); absent when it does not or the value is empty. */
+            serial_number?: string;
+            /** @description BridgedDeviceBasicInformation NodeLabel, where the endpoint serves it (0.22.0); absent when it does not or the value is empty. */
+            node_label?: string;
+            /** @description BridgedDeviceBasicInformation ProductName, where the endpoint serves it (0.22.0); absent when it does not or the value is empty. */
+            product_name?: string;
+            /** @description BridgedDeviceBasicInformation UniqueID, where the endpoint serves it (0.22.0); absent when it does not or the value is empty. */
+            unique_id?: string;
             /** @description The Descriptor's DeviceTypeList in its order. */
             device_types: components["schemas"]["EndpointDeviceType"][];
             /** @description The snapshot scope a node-side endpoint was assembled from; absent on the controller side. */
@@ -13984,6 +14011,26 @@ export interface components {
          * @enum {string}
          */
         NodeSurfaceElementOrigin: "cluster-mandatory" | "device-type" | "host-declared" | "kit-default";
+        /**
+         * @description Where a surface report's level comes from (go-fabric surface.LevelOrigin): "pin": neither an explicit level nor a selected profile sets it; "explicit": the policies' level; "profile": the selected profiles in `profiles`.
+         * @enum {string}
+         */
+        NodeSurfaceLevelOriginKind: "pin" | "explicit" | "profile";
+        /**
+         * @description Why a policy judged a surface element as it did (go-fabric surface.Reason code); absent for no reason.
+         * @enum {string}
+         */
+        NodeSurfaceReasonCode: "custom" | "extension-not-enabled" | "absent-at-level" | "withheld" | "feature-set-invalid" | "surface-change-signal" | "server-internal" | "profile-remove" | "profile-warn" | "mandatory-at-pin";
+        /**
+         * @description For "mandatory-at-pin" only: the code of the removing policy's reason, whose detail is the reason's `detail`.
+         * @enum {string}
+         */
+        NodeSurfaceOverruledCode: "custom" | "extension-not-enabled" | "absent-at-level" | "withheld" | "feature-set-invalid" | "surface-change-signal" | "server-internal" | "profile-remove" | "profile-warn";
+        /**
+         * @description The command list a command change is about (go-fabric surface.State list); absent for another kind.
+         * @enum {string}
+         */
+        NodeSurfaceCommandList: "accepted" | "generated";
         /**
          * @description A policy's verdict on a surface element (go-fabric surface.Verdict), in ascending precedence.
          * @enum {string}

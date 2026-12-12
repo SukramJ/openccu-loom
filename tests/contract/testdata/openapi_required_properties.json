@@ -1509,6 +1509,10 @@
   "group",
   "id"
  ],
+ "SurfaceLevelOrigin": [
+  "kind"
+ ],
+ "SurfaceReason": [],
  "SurfaceReport": [
   "assembled",
   "changed",
@@ -1520,6 +1524,9 @@
   "policies",
   "profiles",
   "withheld"
+ ],
+ "SurfaceState": [
+  "present"
  ],
  "SurfacesRequest": [],
  "SurfacesResponse": [
