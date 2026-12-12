@@ -6,6 +6,55 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **A consistent database in the Home Assistant add-on's backups** (#1253).
+  The Supervisor backs the add-on up while it runs and used to copy
+  `openccu-loom.db` and its `-wal` / `-shm` at different instants, so a
+  restore could lose committed rows — the Matter bridge's fabrics and
+  endpoint numbers among them. The add-on now excludes the live database
+  files from its backup and runs two new hooks: `openccu-loom backup
+  snapshot` writes a consistent copy to `openccu-loom.snapshot.db` before
+  the backup, `openccu-loom backup snapshot-remove` deletes it afterwards.
+  At start the daemon adopts that copy as its database when the live one is
+  missing (after a restore) and deletes it as a leftover otherwise. The
+  hooks serve any tool that copies the data directory of a running daemon
+  (see `docs/admin/backup.md`).
+
+### Changed
+
+- **go-fabric v0.37.0 → v0.38.0, go-fabric-ui v0.21.0 → TODO(release: the go-fabric-ui version carrying go-fabric v0.38.0)** (#1249,
+  #1251, #1254, #1255). The Matter bridge follows go-fabric's typed API:
+  the Thermostat port and its inbound setters take the generated
+  SystemMode, setpoint-hold and running-state types and report a value
+  they refuse, which the daemon logs as
+  `matter.thermostat.inbound_refused` instead of losing it unseen; the
+  door lock answers LockDoor, UnlockDoor and UnboltDoor through one port
+  method each; the GeneralDiagnostics BootReason is the generated enum; a
+  cover's positions and a garage door's closure state are written as
+  typed nullable values. Contact, Leak and Occupancy sensors are served by
+  go-fabric's held servers, which emit StateChange and OccupancyChanged
+  once per change of the reading. Compile-time checks now pin the kit
+  servers' inbound setters the Climate, Light and Siren profiles reach, so
+  a signature change in go-fabric fails the build instead of dropping
+  values. The scenario harness drives the subscription engine through its
+  clock, as go-fabric removed the manager's test-only `Tick`.
+- **REST `APIVersion` 20.5.0 → 21.0.0** (major): the `/node` contract
+  documented in `assets/openapi.yaml` follows go-fabric-ui's. The surface
+  report is structured — `level_origin` is a `SurfaceLevelOrigin`
+  (`{kind, profiles}`), a decision's `reason` a `SurfaceReason`
+  (`{code, detail, overruled}`, `{}` for a silent keep), an element
+  change's `before` and `after` a `SurfaceState` (`{present, revisions,
+  positions, list}`) — and an endpoint's detail adds `serial_number`,
+  `node_label`, `product_name` and `unique_id`. A client of
+  `GET /node/surface` or `GET /node/endpoints/{ep}` reads the codes
+  instead of the former text.
+- **`backup create` snapshots through go-fabric's `store.Snapshot`**
+  (#1252). The copy is written to a temporary file, synced and renamed into
+  place, a target that is the live database or one of its companions is
+  refused, and the snapshot still never migrates or writes the live
+  database.
+
 ## [0.114.0] - 2026-12-10
 
 ### Added

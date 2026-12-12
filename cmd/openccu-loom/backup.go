@@ -21,6 +21,8 @@ import (
 	"strings"
 	"time"
 
+	matterstore "thingfabric.dev/go-fabric/store"
+
 	"github.com/SukramJ/openccu-loom/internal/build"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/config"
@@ -72,8 +74,9 @@ const ccuBackupsDirName = "backups"
 // sidecars) reassembles a mismatched trio on restore — the sidecars were read
 // at a different instant than the main file — so SQLite can report
 // integrity_check ok while silently dropping every committed-but-uncheckpointed
-// row. It is instead snapshotted with `VACUUM INTO` (a consistent single-file
-// copy) and its live sidecars are excluded from the archive walk.
+// row. It is instead snapshotted with go-fabric's store.Snapshot (VACUUM INTO,
+// a consistent single-file copy) and its live sidecars are excluded from the
+// archive walk.
 var liveDatabases = [...]string{"openccu-loom.db"}
 
 // unusedDatabases are SQLite files a previous version of the daemon wrote
@@ -84,9 +87,13 @@ var unusedDatabases = [...]string{"history.db"}
 
 // isSkippedDBArtefact reports whether base is a database the archive walk
 // must not copy, or one of its WAL/SHM sidecars: a live database, which is
-// added as a consistent VACUUM INTO snapshot instead, or an unused one,
-// which is left out.
+// added as a consistent snapshot instead, an unused one, which is left out,
+// or the hot-backup snapshot beside the live database, a second copy of the
+// same rows that only a supervisor backup carries.
 func isSkippedDBArtefact(base string) bool {
+	if base == hotSnapshotName {
+		return true
+	}
 	for _, group := range [][]string{liveDatabases[:], unusedDatabases[:]} {
 		for _, db := range group {
 			if base == db || base == db+"-wal" || base == db+"-shm" {
@@ -108,6 +115,10 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 		return backupCreate(args[1:], stdout, stderr)
 	case "restore":
 		return backupRestore(args[1:], stdout, stderr)
+	case "snapshot":
+		return backupSnapshot(args[1:], stdout, stderr)
+	case "snapshot-remove":
+		return backupSnapshotRemove(args[1:], stdout, stderr)
 	default:
 		printBackupUsage(stderr)
 		return fmt.Errorf("backup: unknown subcommand: %s", args[0])
@@ -118,8 +129,10 @@ func printBackupUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "usage: openccu-loom backup <subcommand> [flags]")
 	_, _ = fmt.Fprintln(w, "")
 	_, _ = fmt.Fprintln(w, "subcommands:")
-	_, _ = fmt.Fprintln(w, "  create   create a backup archive")
-	_, _ = fmt.Fprintln(w, "  restore  restore from a backup archive")
+	_, _ = fmt.Fprintln(w, "  create           create a backup archive")
+	_, _ = fmt.Fprintln(w, "  restore          restore from a backup archive")
+	_, _ = fmt.Fprintln(w, "  snapshot         write a consistent copy of the database beside it for a hot backup")
+	_, _ = fmt.Fprintln(w, "  snapshot-remove  remove that copy once the hot backup is taken")
 }
 
 // backupManifest is the metadata embedded as manifest.json in every archive.
@@ -168,7 +181,7 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 		dest = fmt.Sprintf("backup-%s-%s.tar.gz", hostname, ts)
 	}
 
-	// Snapshot the SQLite DB via VACUUM INTO to capture a clean,
+	// Snapshot the SQLite DB through store.Snapshot to capture a clean,
 	// WAL-checkpointed copy without touching the live WAL/SHM files.
 	tmpDB, err := os.CreateTemp("", "openccu-loom-backup-*.db")
 	if err != nil {
@@ -178,8 +191,8 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 	_ = tmpDB.Close()
 	defer func() { _ = os.Remove(tmpDBPath) }()
 
-	if err := vacuumInto(dbPath, tmpDBPath); err != nil {
-		return fmt.Errorf("backup create: vacuum: %w", err)
+	if err := snapshotDatabase(context.Background(), dbPath, tmpDBPath); err != nil {
+		return fmt.Errorf("backup create: snapshot: %w", err)
 	}
 
 	// Record the schema generation of the snapshot so restore can refuse a
@@ -426,9 +439,13 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 	return nil
 }
 
-// vacuumInto snapshots the database at src into dest with `VACUUM INTO`. The
-// dest file must not exist; a missing src is an error rather than an empty
-// snapshot.
+// snapshotDatabase writes a consistent single-file copy of the database at
+// src to dest through go-fabric's store.Snapshot: VACUUM INTO over a
+// temporary file beside dest, synced and renamed onto it, so dest holds the
+// former file or the whole copy, never part of it. A dest that names src or
+// one of its -wal/-shm/-journal companions is refused
+// (matterstore.ErrSnapshotTarget); a missing src is an error rather than an
+// empty snapshot; ctx cancels a running copy.
 //
 // The source is opened with a bare driver connection, not [sqlite.Open]: that
 // helper runs the goose migrations and the stale-paramset wipe, which would let
@@ -437,31 +454,30 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 //
 // The DSN must be a `file:` URI: the driver strips the query string from a DSN
 // that is not one, which silently turns `mode=ro` into a read-write open.
-func vacuumInto(src, dest string) error {
+func snapshotDatabase(ctx context.Context, src, dest string) error {
 	if _, err := os.Stat(src); err != nil {
-		return fmt.Errorf("vacuum: source database %s: %w", src, err)
+		return fmt.Errorf("snapshot: source database %s: %w", src, err)
 	}
-	ctx := context.Background()
-	db, err := openForVacuum(ctx, src)
+	db, err := openForSnapshot(ctx, src)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = db.Close() }()
-	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dest); err != nil {
-		return fmt.Errorf("vacuum: exec: %w", err)
+	if err := matterstore.Snapshot(ctx, db, dest); err != nil {
+		return fmt.Errorf("snapshot: %w", err)
 	}
 	return nil
 }
 
-// openForVacuum opens the database at path for the snapshot read, preferring a
-// read-only connection.
+// openForSnapshot opens the database at path for the snapshot read, preferring
+// a read-only connection.
 //
 // The read-only attempt can legitimately fail: a database left in WAL mode by
 // an unclean daemon exit has a populated `-wal` but no `-shm`, and SQLite
 // cannot build the missing wal-index over a read-only handle. Falling back to a
 // writable handle lets that database be backed up with its committed WAL frames
 // instead of failing, and still never migrates anything.
-func openForVacuum(ctx context.Context, path string) (*sql.DB, error) {
+func openForSnapshot(ctx context.Context, path string) (*sql.DB, error) {
 	const busyTimeout = "_pragma=busy_timeout(5000)"
 	var firstErr error
 	for _, dsn := range []string{
@@ -472,7 +488,7 @@ func openForVacuum(ctx context.Context, path string) (*sql.DB, error) {
 		if err == nil {
 			// Reading the schema forces the open of the database file and its
 			// wal-index, which is where a read-only handle over a hot WAL
-			// fails — sql.Open alone is lazy and would defer that to VACUUM.
+			// fails — sql.Open alone is lazy and would defer that to the copy.
 			var probe sql.NullString
 			err = db.QueryRowContext(ctx, "SELECT name FROM sqlite_schema LIMIT 1").Scan(&probe)
 			if err == nil || errors.Is(err, sql.ErrNoRows) {
@@ -484,7 +500,7 @@ func openForVacuum(ctx context.Context, path string) (*sql.DB, error) {
 			firstErr = err
 		}
 	}
-	return nil, fmt.Errorf("vacuum: open src: %w", firstErr)
+	return nil, fmt.Errorf("snapshot: open src: %w", firstErr)
 }
 
 // addFileToTar adds the file at diskPath to tw with the given archivePath and

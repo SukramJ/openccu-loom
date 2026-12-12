@@ -49,9 +49,14 @@ clean, checkpointed snapshot.
 ## Using the `backup` CLI
 
 The daemon binary ships a `backup` subcommand with `create` and
-`restore`. It snapshots the database with `VACUUM INTO` (a clean,
-WAL-checkpointed copy) and packages it as a gzipped tar archive with a
-`manifest.json` carrying per-file SHA-256 sums.
+`restore`, and the two hooks of a [hot backup](#a-hot-backup-of-the-data-directory)
+(`snapshot`, `snapshot-remove`). It snapshots the database through
+go-fabric's `store.Snapshot` (`VACUUM INTO` over a read-only handle: a
+clean, WAL-checkpointed copy, written to a temporary file and renamed
+into place) and packages it as a gzipped tar archive with a
+`manifest.json` carrying per-file SHA-256 sums. The snapshot refuses a
+target that is the live database or one of its `-wal` / `-shm` /
+`-journal` files.
 
 ### Create
 
@@ -147,6 +152,30 @@ accepted as before.
 
 Prune old archives with your usual retention tooling
 (e.g. `find /var/backups/openccu-loom -name 'backup-*.tar.gz' -mtime +14 -delete`).
+
+## A hot backup of the data directory
+
+A tool that copies the data directory while the daemon runs — the Home
+Assistant Supervisor's add-on backup, a volume snapshot — reads
+`openccu-loom.db` and its `-wal` / `-shm` at different instants. On
+restore SQLite can then report the database intact while rows that were
+committed but not yet checkpointed are gone. Give such a tool a
+consistent copy instead:
+
+1. Before the copy, run `openccu-loom backup snapshot`. It writes
+   `openccu-loom.snapshot.db` beside the live database (same `--config`
+   resolution as `create`) and never writes to the live database.
+2. Exclude `openccu-loom.db`, `openccu-loom.db-wal`, `openccu-loom.db-shm`
+   and `openccu-loom.db-journal` from the copy.
+3. After the copy, run `openccu-loom backup snapshot-remove`.
+
+When the daemon starts and finds `openccu-loom.snapshot.db` without an
+`openccu-loom.db` — the state a restore of such a copy leaves — it renames
+the snapshot to the live name before it opens the database, and removes
+any `-wal` / `-shm` / `-journal` of the live name first. A snapshot next to
+an existing `openccu-loom.db` is a leftover of an interrupted backup and is
+deleted at start. `backup create` leaves the snapshot out of its archive.
+The Home Assistant add-on is configured this way.
 
 ## Docker volumes
 

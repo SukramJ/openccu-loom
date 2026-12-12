@@ -110,7 +110,7 @@ func buildPlaintextBackup(t *testing.T, out string, files []backupFile, schema i
 func cleanDBBytes(t *testing.T, dbPath string) []byte {
 	t.Helper()
 	clean := filepath.Join(t.TempDir(), "clean.db")
-	if err := vacuumInto(dbPath, clean); err != nil {
+	if err := snapshotDatabase(context.Background(), dbPath, clean); err != nil {
 		t.Fatalf("vacuum: %v", err)
 	}
 	b, err := os.ReadFile(clean) //nolint:gosec // test-controlled path
@@ -904,17 +904,17 @@ func TestBackupRestoreRollbackRestoresWALSidecars(t *testing.T) {
 	}
 }
 
-// TestVacuumIntoMissingSourceErrors pins that a snapshot of a database that is
+// TestSnapshotDatabaseMissingSourceErrors pins that a snapshot of a database that is
 // not there fails loudly. The driver opens with CREATE, so a mistyped data dir
 // used to yield a freshly created, migrated, empty database and a "successful"
 // backup containing nothing.
-func TestVacuumIntoMissingSourceErrors(t *testing.T) {
+func TestSnapshotDatabaseMissingSourceErrors(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	src := filepath.Join(dir, "openccu-loom.db")
 	dest := filepath.Join(dir, "snapshot.db")
 
-	if err := vacuumInto(src, dest); err == nil {
+	if err := snapshotDatabase(context.Background(), src, dest); err == nil {
 		t.Fatal("expected an error for a missing source database, got nil")
 	}
 	if _, err := os.Stat(src); !errors.Is(err, os.ErrNotExist) {
@@ -922,11 +922,11 @@ func TestVacuumIntoMissingSourceErrors(t *testing.T) {
 	}
 }
 
-// TestVacuumIntoDoesNotMigrateSource pins that taking a backup never writes to
+// TestSnapshotDatabaseDoesNotMigrateSource pins that taking a backup never writes to
 // the database it backs up. Opening through the store helper runs the goose
 // migrations and the stale-cache wipe, so a backup taken with a binary newer
 // than the running daemon would migrate the live database underneath it.
-func TestVacuumIntoDoesNotMigrateSource(t *testing.T) {
+func TestSnapshotDatabaseDoesNotMigrateSource(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	src := filepath.Join(dir, "openccu-loom.db")
@@ -944,8 +944,8 @@ func TestVacuumIntoDoesNotMigrateSource(t *testing.T) {
 	}
 
 	dest := filepath.Join(dir, "snapshot.db")
-	if err := vacuumInto(src, dest); err != nil {
-		t.Fatalf("vacuumInto: %v", err)
+	if err := snapshotDatabase(context.Background(), src, dest); err != nil {
+		t.Fatalf("snapshotDatabase: %v", err)
 	}
 
 	check, err := sql.Open(sqlite.DriverName, sqlite.FileDSN(src))

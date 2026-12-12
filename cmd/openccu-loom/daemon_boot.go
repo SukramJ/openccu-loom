@@ -117,7 +117,11 @@ func openLoomDB(cfg *config.Config, logger *slog.Logger) (db *gosql.DB, err erro
 	if cfg == nil {
 		return nil, nil
 	}
-	dsn := sqlitestore.FileDSN(filepath.Join(effectiveDataDir(cfg), "openccu-loom.db"))
+	dataDir := effectiveDataDir(cfg)
+	// A supervisor restore leaves the hot-backup snapshot in place of the
+	// live database; it is settled before anything opens the file.
+	adoptHotSnapshot(dataDir, logger)
+	dsn := sqlitestore.FileDSN(filepath.Join(dataDir, loomDBName))
 	openCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	db, err = sqlitestore.Open(openCtx, dsn)

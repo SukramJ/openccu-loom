@@ -21,6 +21,23 @@ host_network: true
 # Supervisor not to inject its own init on top (required for s6-overlay images).
 init: false
 
+# Hot backup (the Supervisor's default, stated here): /data is copied while
+# the daemon runs. A file copy of the live SQLite database would read
+# openccu-loom.db and its -wal/-shm at different instants and can lose
+# committed rows on restore, so the live files are excluded and the
+# backup carries a consistent snapshot instead: backup_pre writes it beside
+# the database through the daemon's own snapshot (go-fabric store.Snapshot
+# over a read-only handle), backup_post deletes it, and the daemon adopts
+# the snapshot at boot when the live database is missing (a restore).
+backup: hot
+backup_pre: /usr/bin/openccu-loom backup snapshot
+backup_post: /usr/bin/openccu-loom backup snapshot-remove
+backup_exclude:
+  - openccu-loom.db
+  - openccu-loom.db-wal
+  - openccu-loom.db-shm
+  - openccu-loom.db-journal
+
 ingress: true
 # Static: the Ingress panel proxies to this port, so it must equal the daemon's
 # REST port (options.rest_port). Keep both at 8119 to keep the panel working.

@@ -92,6 +92,17 @@ updates and restarts. This includes:
 
 Do **not** delete the `/data` directory unless you intend a full factory reset.
 
+## Backups
+
+Home Assistant backs up the add-on while it runs. A file copy of a running
+SQLite database can lose recently written data, so the add-on does not let the
+backup copy the database files directly. Right before the backup, the add-on
+writes a consistent copy of its database to `/data/openccu-loom.snapshot.db`;
+the backup carries that copy instead of `openccu-loom.db` and its `-wal` /
+`-shm` files, and the copy is deleted again afterwards. When you restore the
+backup, the add-on starts from the copy. A copy left behind by an interrupted
+backup is deleted at the next start.
+
 ## Restart button
 
 The SPA's **Restart** action sends a `SIGTERM` to the daemon process. Under
