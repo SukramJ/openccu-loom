@@ -63,10 +63,6 @@ require (
 	sukramj.dev/go-mqtt v1.9.0
 	sukramj.dev/go-openccu-data v0.4.0
 	sukramj.dev/godevccu v0.16.1
-	thingfabric.dev/go-fabric v0.37.0
-	thingfabric.dev/go-fabric-ui v0.21.0
+	thingfabric.dev/go-fabric v0.37.1-0.20261212094746-ba0c3604386d
+	thingfabric.dev/go-fabric-ui v0.21.1-0.20261212100459-0c28a3f0cf39
 )
-
-replace thingfabric.dev/go-fabric => /Users/markus/Documents/GitHub/go-fabric/.claude/worktrees/charge6
-
-replace thingfabric.dev/go-fabric-ui => /Users/markus/Documents/GitHub/go-fabric-ui-038

@@ -23,7 +23,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **go-fabric v0.37.0 → v0.38.0, go-fabric-ui v0.21.0 → TODO(release: the go-fabric-ui version carrying go-fabric v0.38.0)** (#1249,
+- **go-fabric v0.37.0 → v0.38.0, go-fabric-ui v0.21.0 → v0.21.1-0.20261212100459-0c28a3f0cf39** (#1249,
   #1251, #1254, #1255). The Matter bridge follows go-fabric's typed API:
   the Thermostat port and its inbound setters take the generated
   SystemMode, setpoint-hold and running-state types and report a value
