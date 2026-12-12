@@ -228,7 +228,7 @@ func TestParityMatterJS_SystemModeAutoRequiresAutoFeature(t *testing.T) {
 					t.Errorf("FeatureMap = 0x%08X advertises AUTO without dual setpoints + MinSetpointDeadBand", fm)
 				}
 				v, ok := srv.MatterRead(context.Background(), thermostatspec.AttrSystemMode)
-				if !ok || v.(uint8) == matterSysModeAuto {
+				if !ok || v.(uint8) == uint8(matterSysModeAuto) {
 					t.Errorf("SystemMode = (%v, %v): Auto(1) without the AUTO feature violates SystemModeEnum conformance", v, ok)
 				}
 				if _, ok := srv.MatterRead(context.Background(), thermostatspec.AttrThermostatRunningMode); ok {

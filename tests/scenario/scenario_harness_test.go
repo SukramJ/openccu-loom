@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/bridge"
-	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	matterendpoint "thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/im"
@@ -48,6 +47,9 @@ type scenarioHarness struct {
 	peerNodeID   datatype.NodeID
 
 	subMgr *subscription.Manager
+	// engineClock is subMgr's time source; its ticker carries the ticks
+	// the engine-tick steps inject.
+	engineClock *scenarioEngineClock
 
 	// Per-subscription state, indexed in scenario order. Each
 	// subscription has its own (bridgeSess, peerSess) pair and its
@@ -255,9 +257,19 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 		t.Fatalf("scenario: attach session lookup: %v", err)
 	}
 
+	engineManual := false
+	for _, spec := range s.Given.Subscriptions {
+		if spec.EngineManualOnly {
+			engineManual = true
+			break
+		}
+	}
 	// AttachSubscriptionManager installs the bridge's own report sender,
-	// so engine-tick step kinds drive the production ship path.
-	subMgr := subscription.NewManager(subscription.Config{}, logger)
+	// so engine-tick step kinds drive the production ship path. The
+	// engine runs in every scenario; with engine_manual_only its ticker
+	// carries only the ticks the steps inject.
+	engineClock := newScenarioEngineClock(engineManual)
+	subMgr := subscription.NewManager(subscription.Config{Clock: engineClock}, logger)
 	if err := br.AttachSubscriptionManager(subMgr); err != nil {
 		t.Fatalf("scenario: attach subscription manager: %v", err)
 	}
@@ -270,21 +282,12 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 	if err := br.AttachCaseHandlerProvider(bridge.NewPerExchangeCaseProvider(nil)); err != nil {
 		t.Fatalf("scenario: attach CASE handler provider: %v", err)
 	}
-	engineManual := false
-	for _, spec := range s.Given.Subscriptions {
-		if spec.EngineManualOnly {
-			engineManual = true
-			break
-		}
-	}
-	if !engineManual {
-		subMgrCtx, subMgrCancel := context.WithCancel(context.Background())
-		subMgr.Start(subMgrCtx)
-		t.Cleanup(func() {
-			subMgrCancel()
-			subMgr.Stop()
-		})
-	}
+	subMgrCtx, subMgrCancel := context.WithCancel(context.Background())
+	subMgr.Start(subMgrCtx)
+	t.Cleanup(func() {
+		subMgrCancel()
+		subMgr.Stop()
+	})
 
 	startCtx, startCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer startCancel()
@@ -322,6 +325,7 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 		bridgeNodeID:    scenarioBridgeNodeID,
 		peerNodeID:      scenarioPeerNodeID,
 		subMgr:          subMgr,
+		engineClock:     engineClock,
 		subs:            make([]*subscription.Subscription, len(s.Given.Subscriptions)),
 		peerSessions:    peerSessions,
 		peerSessionByID: peerSessionByID,
@@ -498,7 +502,7 @@ func (r scenarioFabricResolver) DescriptorFor(id datatype.SessionID) (bridge.Ses
 		return bridge.SessionDescriptor{}, false
 	}
 	return bridge.SessionDescriptor{
-		AuthMode:    contract.AuthModeCASE,
+		AuthMode:    datatype.AuthModeCASE,
 		Fabric:      r.fabrics[id],
 		PeerNodeID:  scenarioPeerNodeID,
 		LocalNodeID: scenarioBridgeNodeID,
@@ -624,7 +628,7 @@ func (h *scenarioHarness) fireAttributeChange(ctx string, st scenarioStep) {
 		at = h.fireAt
 	}
 	h.fireAt = at.Add(floor)
-	h.subMgr.Tick(context.Background(), h.fireAt)
+	h.engineClock.tickAt(h.t, h.fireAt)
 }
 
 // effectiveMinFloor is the MinIntervalFloor the harness subscribes with:
@@ -1208,7 +1212,7 @@ func (h *scenarioHarness) dropNextTX(ctx string, _ scenarioStep) {
 func (h *scenarioHarness) engineTickAt(ctx string, st scenarioStep) {
 	h.t.Helper()
 	now := h.t0.Add(time.Duration(st.AtMillis) * time.Millisecond)
-	h.subMgr.Tick(context.Background(), now)
+	h.engineClock.tickAt(h.t, now)
 	_ = ctx
 }
 

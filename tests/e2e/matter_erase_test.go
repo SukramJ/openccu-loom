@@ -9,12 +9,14 @@ import (
 	"testing"
 	"time"
 
+	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
+
 	"github.com/SukramJ/openccu-loom/tests/e2e/harness"
 )
 
 // bootReasonSoftwareReset is GeneralDiagnostics BootReasonEnum
-// SoftwareReset (go-fabric cluster/core, mattercore.BootReasonSoftwareReset).
-const bootReasonSoftwareReset = 6
+// SoftwareReset as the node-status page's boot_reason number carries it.
+const bootReasonSoftwareReset = uint8(gendiagdef.BootReasonSoftwareReset)
 
 // TestE2EMatterEraseBringsAFreshNodeBack drives the maintenance page's
 // erase through the built daemon. go-fabric's node is single-use, so the

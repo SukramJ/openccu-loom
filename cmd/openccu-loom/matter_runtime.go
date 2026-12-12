@@ -12,9 +12,10 @@ import (
 	"sync"
 	"time"
 
+	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
+
 	"thingfabric.dev/go-fabric-ui/fabricui"
 	"thingfabric.dev/go-fabric/bridge"
-	mattercore "thingfabric.dev/go-fabric/cluster/core"
 	"thingfabric.dev/go-fabric/node"
 
 	"github.com/SukramJ/openccu-loom/internal/i18n"
@@ -65,7 +66,7 @@ type matterRuntime struct {
 
 	// newNode builds a node on the bridge's stores from the configuration
 	// the first node was built from; only the boot reason differs.
-	newNode func(ctx context.Context, bootReason uint8) (*node.Node, error)
+	newNode func(ctx context.Context, bootReason gendiagdef.BootReasonEnum) (*node.Node, error)
 	// newReconciler builds the reconciler on a node's Aggregator.
 	newReconciler func(*node.Node) *matteradapter.Reconciler
 	// walk describes the device model as the reconciler syncs it.
@@ -197,7 +198,7 @@ func (rt *matterRuntime) Erase(ctx context.Context) error {
 		rt.scrubPending(ctx, err)
 	}
 
-	n, err := rt.newNode(ctx, mattercore.BootReasonSoftwareReset)
+	n, err := rt.newNode(ctx, gendiagdef.BootReasonSoftwareReset)
 	if err != nil {
 		return fmt.Errorf("matter erase: build the new node: %w", err)
 	}

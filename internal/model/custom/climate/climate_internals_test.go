@@ -1097,7 +1097,7 @@ func TestSystemModeFromHmModeClampsToFeatureMap(t *testing.T) {
 		name string
 		mode Mode
 		fm   thermostatspec.Feature
-		want uint8
+		want thermostatspec.SystemModeEnum
 	}{
 		{"auto clamps to Heat without AUTO feature", ModeAuto, heatOnly, matterSysModeHeat},
 		{"auto stays Auto with AUTO feature", ModeAuto, withAuto, matterSysModeAuto},
@@ -1124,7 +1124,7 @@ func TestSystemModeFromHmModeClampsToFeatureMap(t *testing.T) {
 
 func TestMatterToHmMode(t *testing.T) {
 	cases := []struct {
-		raw  uint8
+		raw  thermostatspec.SystemModeEnum
 		want Mode
 	}{
 		{matterSysModeOff, ModeOff},

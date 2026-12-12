@@ -59,11 +59,7 @@ func buildIdentifiableDevice(addr, name string) *device.Device {
 
 // identifyCommandPath addresses Identify(0x0003) command 0x00 on ep.
 func identifyCommandPath(ep datatype.EndpointNumber) im.ConcreteCommandPath {
-	return im.ConcreteCommandPath{
-		Endpoint: ep, HasEndpoint: true,
-		Cluster: 0x0003, HasCluster: true,
-		Command: 0x00, HasCommand: true,
-	}
+	return im.ConcreteCommandPath{Endpoint: ep, Cluster: 0x0003, Command: 0x00}
 }
 
 // identifyTimePath addresses Identify.IdentifyTime (0x0003 / 0x0000) on ep.

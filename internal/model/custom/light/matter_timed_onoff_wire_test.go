@@ -8,6 +8,8 @@ import (
 	"errors"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
+
 	"thingfabric.dev/go-fabric/contract"
 
 	"thingfabric.dev/go-fabric/cluster/spec"
@@ -28,8 +30,8 @@ var errNoDefinition = errors.New("no generated definition decodes this command")
 // OnOff request: OnOff has no hand-written case there, so the payload
 // falls through to spec.DecodeRequest, the generated definition linked
 // into the binary through cluster/spec/onoff.
-func generatedFieldsReader(path im.ConcreteCommandPath, dec *tlv.Decoder, el tlv.Element) (any, error) {
-	fields, ok, err := spec.DecodeRequest(path.Cluster, path.Command, dec, el)
+func generatedFieldsReader(path im.CommandPath, dec *tlv.Decoder, el tlv.Element) (any, error) {
+	fields, ok, err := spec.DecodeRequest(path.ClusterID(), path.CommandID(), dec, el)
 	if !ok {
 		return nil, errNoDefinition
 	}
@@ -100,8 +102,12 @@ func TestOnWithTimedOffFromWireReachesTheCCU(t *testing.T) {
 		t.Fatalf("decoded fields are %T, want onoff.OnWithTimedOffRequest — the generated definition is not the decode path", inv.Fields)
 	}
 
-	peer := contract.Subject{AuthMode: contract.AuthModeCASE, Fabric: 1, NodeID: 0x1122}
-	res := dispatcher.Invoke(context.Background(), peer, inv.Path, inv.Fields)
+	peer := contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1, NodeID: 0x1122}
+	path, ok := inv.Path.(im.ConcreteCommandPath)
+	if !ok {
+		t.Fatalf("decoded path is %T, want the concrete path the invoke names", inv.Path)
+	}
+	res := dispatcher.Invoke(context.Background(), peer, path, inv.Fields)
 	if res.Status != im.StatusSuccess {
 		t.Fatalf("OnWithTimedOff status = %v, want Success", res.Status)
 	}

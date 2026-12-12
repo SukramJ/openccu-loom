@@ -172,10 +172,10 @@ func (c *Climate) applyMatterExtras(x *matterExtras, decl *thermostatspec.Declar
 	decl.Initial.ScheduleTypes = &types
 	decl.Initial.NumberOfSchedules = &n
 	decl.Initial.NumberOfScheduleTransitions = &total
-	decl.Initial.NumberOfScheduleTransitionPerDay = &perDay
+	decl.Initial.NumberOfScheduleTransitionPerDay = new(spec.ValueOf(perDay))
 	decl.Initial.Schedules = &list
 	if active != nil {
-		decl.Initial.ActiveScheduleHandle = &active
+		decl.Initial.ActiveScheduleHandle = new(spec.ValueOf(active))
 	}
 	decl.SchedulePort = climateSchedulePort{c: c}
 }
@@ -234,8 +234,8 @@ func (c *Climate) matterRunningState() thermostatspec.RelayStateBitmap {
 // the kit's Thermostat server: values the device took on itself, stored
 // and reported without the Sink or the port.
 type thermostatExtrasInbound interface {
-	SetTemperatureSetpointHold(hold uint8)
-	SetThermostatRunningState(state uint16)
+	SetTemperatureSetpointHold(hold thermostatspec.TemperatureSetpointHoldEnum) error
+	SetThermostatRunningState(state thermostatspec.RelayStateBitmap) error
 	SetSchedules(schedules []thermostatspec.ScheduleStruct) error
 	SetActiveScheduleHandle(handle []byte) error
 }
@@ -261,7 +261,7 @@ func (c *Climate) syncMatterHold(srv thermostatInbound) {
 		return
 	}
 	if in, ok := srv.(thermostatExtrasInbound); ok {
-		in.SetTemperatureSetpointHold(uint8(c.matterHold()))
+		c.logMatterInboundRefusal("temperature_setpoint_hold", in.SetTemperatureSetpointHold(c.matterHold()))
 	}
 }
 
@@ -272,7 +272,7 @@ func (c *Climate) syncMatterRunningState() {
 		return
 	}
 	if in := c.matterExtrasInbound(); in != nil {
-		in.SetThermostatRunningState(uint16(c.matterRunningState()))
+		c.logMatterInboundRefusal("thermostat_running_state", in.SetThermostatRunningState(c.matterRunningState()))
 	}
 }
 

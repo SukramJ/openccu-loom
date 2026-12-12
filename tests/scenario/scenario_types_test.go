@@ -110,9 +110,10 @@ type scenarioSubSpec struct {
 	MinIntervalFloorSeconds   uint16 `json:"min_interval_floor_seconds,omitempty"`
 	MaxIntervalCeilingSeconds uint16 `json:"max_interval_ceiling_seconds,omitempty"`
 
-	// EngineManualOnly skips subMgr.Start so the engine goroutine
-	// does NOT tick on its own. Cadence scenarios then drive the
-	// engine via engine_tick_at with controlled wall-clock offsets,
+	// EngineManualOnly takes the wall-clock ticks off the engine's
+	// ticker, so the engine does NOT tick on its own. Cadence
+	// scenarios then drive it via engine_tick_at with controlled
+	// wall-clock offsets,
 	// making the MinInterval-gate and MaxInterval-keepalive paths
 	// deterministic without wall-clock waits. NOT compatible with
 	// fire_via_engine — those steps rely on the engine goroutine to
@@ -244,8 +245,8 @@ type scenarioStep struct {
 	ExpectMaxInterval *uint16 `json:"expect_max_interval,omitempty"`
 
 	// AtMillis is the offset in milliseconds from the harness's
-	// setup-time anchor t0. engine_tick_at calls
-	// subMgr.Tick(ctx, t0.Add(at_millis * 1ms)) for deterministic
+	// setup-time anchor t0. engine_tick_at hands the engine a tick at
+	// t0.Add(at_millis * 1ms) through its ticker, for deterministic
 	// cadence assertions without wall-clock waits.
 	AtMillis int `json:"at_millis,omitempty"`
 

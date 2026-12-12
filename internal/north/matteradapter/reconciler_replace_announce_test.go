@@ -23,7 +23,7 @@ import (
 // attribute of the cluster (a filter that matched).
 func (s *pairedSite) clusterVersion(t *testing.T, ep datatype.EndpointNumber, cluster datatype.ClusterID, filters ...im.DataVersionFilter) (version datatype.DataVersion, ok bool) {
 	t.Helper()
-	r, err := fabrictest.ReadWith(s.ctx, s.pair, client.ReadPaths{
+	r, err := fabrictest.ReadWith(s.ctx, s.pair, client.ReadRequest{
 		Attributes:         []im.ConcreteAttributePath{{Endpoint: ep, HasEndpoint: true, Cluster: cluster, HasCluster: true}},
 		DataVersionFilters: filters,
 	})

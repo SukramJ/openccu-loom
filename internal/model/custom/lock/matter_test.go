@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
+
 	doorlockdef "thingfabric.dev/go-fabric/cluster/spec/doorlock"
 
 	"thingfabric.dev/go-fabric/contract"
@@ -25,7 +27,7 @@ import (
 // UNSUPPORTED_ACCESS before the lock is asked, as matter.js does
 // (DoorLockServer.ts:1017-1022), so every invoke here names fabric 1.
 func requesterCtx() context.Context {
-	return contract.WithSubject(context.Background(), contract.Subject{AuthMode: contract.AuthModeCASE, Fabric: 1})
+	return contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1})
 }
 
 // matterServers returns the cluster servers of the device the lock

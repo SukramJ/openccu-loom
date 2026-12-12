@@ -38,12 +38,9 @@ func MatterOnOffDeclaration(lighting, initial bool, sink func(ctx context.Contex
 // second write. A nil device, or one without an OnOff server, has
 // nothing to store.
 func SetMatterOnOff(d *fabricdevice.Device, on bool) {
-	if d == nil {
+	srv, err := fabricdevice.ServerOf[onoffdef.Server](d)
+	if err != nil {
 		return
 	}
-	srv := d.Server(onoffdef.ClusterID)
-	if srv == nil {
-		return
-	}
-	_ = onoffdef.Wrap(srv).Set(onoffdef.Patch{OnOff: &on})
+	_ = srv.Set(onoffdef.Patch{OnOff: &on})
 }

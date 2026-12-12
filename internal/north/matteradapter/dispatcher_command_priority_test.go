@@ -96,11 +96,7 @@ func buildGenericSwitchDevice(addr string, w custom.Writer) *device.Device {
 
 // onOffCommandPath addresses OnOff (0x0006) command cmd on ep.
 func onOffCommandPath(ep datatype.EndpointNumber, cmd datatype.CommandID) im.ConcreteCommandPath {
-	return im.ConcreteCommandPath{
-		Endpoint: ep, HasEndpoint: true,
-		Cluster: 0x0006, HasCluster: true,
-		Command: cmd, HasCommand: true,
-	}
+	return im.ConcreteCommandPath{Endpoint: ep, Cluster: 0x0006, Command: cmd}
 }
 
 // heatSetpointPath addresses Thermostat.OccupiedHeatingSetpoint
@@ -171,7 +167,7 @@ func assembleOne(t *testing.T, addr string, dev *device.Device) (dispatcher *end
 
 // controllerSubject is who a command here acts for: a commissioned
 // controller on fabric 1, as a CASE request is dispatched.
-var controllerSubject = contract.Subject{AuthMode: contract.AuthModeCASE, Fabric: 1}
+var controllerSubject = contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1}
 
 // TestMatterCommandsReachTheWriterAtHighPriority pins the southbound
 // urgency of a Matter-driven command all the way to the CCU writer.

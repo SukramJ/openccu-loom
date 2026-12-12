@@ -5,7 +5,6 @@ package lock
 
 import (
 	"context"
-	"fmt"
 
 	doorlockdef "thingfabric.dev/go-fabric/cluster/spec/doorlock"
 	"thingfabric.dev/go-fabric/datatype"
@@ -83,19 +82,22 @@ func (l *Lock) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequ
 	})
 }
 
-// LockInvoke implements [doorlockdef.StateSource]. Dispatches
-// the Matter command ID to the corresponding HM operation at
-// [matterDispatchPriority] — the cluster contract carries no priority,
+// LockDoor implements [doorlockdef.StateSource]: a Matter LockDoor —
+// and the auto-relock after an UnlockWithTimeout — becomes the HM lock
+// at [matterDispatchPriority]. The cluster contract carries no priority,
 // so the urgency of a bridged lock operation is decided here.
-func (l *Lock) LockInvoke(ctx context.Context, cmdID datatype.CommandID) error {
-	switch cmdID {
-	case doorlockdef.CmdLockDoor:
-		return l.Lock(ctx, matterDispatchPriority)
-	case doorlockdef.CmdUnlockDoor:
-		return l.Unlock(ctx, matterDispatchPriority)
-	case doorlockdef.CmdUnboltDoor:
-		return l.Open(ctx, matterDispatchPriority)
-	default:
-		return fmt.Errorf("lock: unknown Matter command 0x%02X", cmdID)
-	}
+func (l *Lock) LockDoor(ctx context.Context) error {
+	return l.Lock(ctx, matterDispatchPriority)
+}
+
+// UnlockDoor implements [doorlockdef.StateSource]: UnlockDoor and
+// UnlockWithTimeout become the HM unlock at [matterDispatchPriority].
+func (l *Lock) UnlockDoor(ctx context.Context) error {
+	return l.Unlock(ctx, matterDispatchPriority)
+}
+
+// UnboltDoor implements [doorlockdef.StateSource]: UnboltDoor becomes the
+// HM open at [matterDispatchPriority].
+func (l *Lock) UnboltDoor(ctx context.Context) error {
+	return l.Open(ctx, matterDispatchPriority)
 }

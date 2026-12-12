@@ -8,7 +8,7 @@ package e2e
 import (
 	"testing"
 
-	mattercore "thingfabric.dev/go-fabric/cluster/core"
+	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
 
 	"github.com/SukramJ/openccu-loom/tests/e2e/harness"
 )
@@ -39,14 +39,14 @@ func TestE2EMatterBootReasonStatesWhatTheDaemonKnows(t *testing.T) {
 		restart func(t *testing.T)
 		want    uint8
 	}{
-		{name: "fresh installation", restart: func(*testing.T) {}, want: mattercore.BootReasonUnspecified},
-		{name: "plain SIGTERM", restart: h.Restart, want: mattercore.BootReasonUnspecified},
-		{name: "operator restart", restart: h.RestartOnRequest, want: mattercore.BootReasonSoftwareReset},
-		{name: "plain SIGTERM after the operator restart", restart: h.Restart, want: mattercore.BootReasonUnspecified},
+		{name: "fresh installation", restart: func(*testing.T) {}, want: uint8(gendiagdef.BootReasonUnspecified)},
+		{name: "plain SIGTERM", restart: h.Restart, want: uint8(gendiagdef.BootReasonUnspecified)},
+		{name: "operator restart", restart: h.RestartOnRequest, want: uint8(gendiagdef.BootReasonSoftwareReset)},
+		{name: "plain SIGTERM after the operator restart", restart: h.Restart, want: uint8(gendiagdef.BootReasonUnspecified)},
 		{name: "update", restart: func(t *testing.T) {
 			t.Helper()
 			h.RestartWithBinary(t, harness.BuildDaemonWithVersion(t, "0.0.0-e2e-update"))
-		}, want: mattercore.BootReasonSoftwareUpdate},
+		}, want: uint8(gendiagdef.BootReasonSoftwareUpdateCompleted)},
 	}
 	for _, step := range steps {
 		step.restart(t)

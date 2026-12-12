@@ -245,11 +245,11 @@ func TestThermostatOffSentinelReportsSystemModeOff(t *testing.T) {
 	r.climate.OnMode(ModeHeat)
 	r.setpoint.OnEvent(20.0)
 	srv := thermostatServer(t, r.climate)
-	if got := readU8(t, srv, thermostatspec.AttrSystemMode); got != matterSysModeHeat {
+	if got := readU8(t, srv, thermostatspec.AttrSystemMode); got != uint8(matterSysModeHeat) {
 		t.Fatalf("SystemMode at 20 °C = %d, want 4 (Heat)", got)
 	}
 	r.setpoint.OnEvent(offTemperature)
-	if got := readU8(t, srv, thermostatspec.AttrSystemMode); got != matterSysModeOff {
+	if got := readU8(t, srv, thermostatspec.AttrSystemMode); got != uint8(matterSysModeOff) {
 		t.Fatalf("SystemMode at the OFF temperature = %d, want 0 (Off)", got)
 	}
 }
@@ -268,7 +268,7 @@ func TestThermostatModeRecordersReachTheServer(t *testing.T) {
 		unsub := srv.OnAttributeChange(func(c contract.Change) { reported <- c.Attributes })
 		defer unsub()
 		r.climate.OnSetPointMode(1) // MANU → ModeHeat
-		if got := readU8(t, srv, thermostatspec.AttrSystemMode); got != matterSysModeHeat {
+		if got := readU8(t, srv, thermostatspec.AttrSystemMode); got != uint8(matterSysModeHeat) {
 			t.Fatalf("SystemMode after MANU = %d, want 4 (Heat)", got)
 		}
 		// The server starts in Heat, so the first mode report is the one
@@ -292,7 +292,7 @@ func TestThermostatModeRecordersReachTheServer(t *testing.T) {
 		r.setpoint.OnEvent(20.0)
 		srv := thermostatServer(t, r.climate)
 		r.climate.OnControlMode("MANU-MODE")
-		if got := readU8(t, srv, thermostatspec.AttrSystemMode); got != matterSysModeHeat {
+		if got := readU8(t, srv, thermostatspec.AttrSystemMode); got != uint8(matterSysModeHeat) {
 			t.Fatalf("SystemMode after MANU-MODE = %d, want 4 (Heat)", got)
 		}
 	})
@@ -301,11 +301,11 @@ func TestThermostatModeRecordersReachTheServer(t *testing.T) {
 		r.setpoint.OnEvent(20.0)
 		r.climate.OnMode(ModeAuto)
 		srv := thermostatServer(t, r.climate)
-		if got := readU8(t, srv, thermostatspec.AttrSystemMode); got != matterSysModeHeat {
+		if got := readU8(t, srv, thermostatspec.AttrSystemMode); got != uint8(matterSysModeHeat) {
 			t.Fatalf("SystemMode in AUTO heating = %d, want 4 (Heat)", got)
 		}
 		r.climate.OnHeatingCooling("COOLING")
-		if got := readU8(t, srv, thermostatspec.AttrSystemMode); got != matterSysModeCool {
+		if got := readU8(t, srv, thermostatspec.AttrSystemMode); got != uint8(matterSysModeCool) {
 			t.Fatalf("SystemMode in AUTO cooling = %d, want 3 (Cool)", got)
 		}
 	})
@@ -472,7 +472,7 @@ func TestThermostatSystemModeReadClampsHmAutoToFeatureMap(t *testing.T) {
 		r.climate.OnMode(ModeAuto)
 		srv := thermostatServer(t, r.climate)
 		v := readU8(t, srv, thermostatspec.AttrSystemMode)
-		if v != matterSysModeHeat {
+		if v != uint8(matterSysModeHeat) {
 			t.Fatalf("SystemMode = %d, want 4 (Heat)", v)
 		}
 		if _, err := srv.MatterWrite(context.Background(), thermostatspec.AttrSystemMode, uint64(v)); err != nil {
@@ -485,7 +485,7 @@ func TestThermostatSystemModeReadClampsHmAutoToFeatureMap(t *testing.T) {
 		r.climate.OnMode(ModeAuto)
 		r.climate.OnHeatingCooling("COOLING")
 		srv := thermostatServer(t, r.climate)
-		if v := readU8(t, srv, thermostatspec.AttrSystemMode); v != matterSysModeCool {
+		if v := readU8(t, srv, thermostatspec.AttrSystemMode); v != uint8(matterSysModeCool) {
 			t.Fatalf("SystemMode = %d, want 3 (Cool)", v)
 		}
 	})
@@ -502,7 +502,7 @@ func TestThermostatSystemModeWriteRoundTrip(t *testing.T) {
 	})
 	r.setpoint.OnEvent(offTemperature)
 	srv := thermostatServer(t, r.climate)
-	if got := readU8(t, srv, thermostatspec.AttrSystemMode); got != matterSysModeOff {
+	if got := readU8(t, srv, thermostatspec.AttrSystemMode); got != uint8(matterSysModeOff) {
 		t.Fatalf("SystemMode before the write = %d, want 0 (Off)", got)
 	}
 	if _, err := srv.MatterWrite(context.Background(), thermostatspec.AttrSystemMode, uint64(matterSysModeHeat)); err != nil {

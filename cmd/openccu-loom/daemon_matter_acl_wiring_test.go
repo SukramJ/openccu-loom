@@ -45,7 +45,7 @@ func TestMatterBridgeEnforcesStoredACLAfterBoot(t *testing.T) {
 		otherPeer   datatype.NodeID         = 0x00000000_0002CCCC // another node that completed CASE on the same fabric
 		bridgedEP   datatype.EndpointNumber = 1
 		onOffID     datatype.ClusterID      = 0x0006
-		privOperate uint8                   = 3
+		privOperate datatype.Privilege      = datatype.PrivilegeOperate
 	)
 
 	cfg := config.Default()
@@ -84,8 +84,8 @@ func TestMatterBridgeEnforcesStoredACLAfterBoot(t *testing.T) {
 	}
 	if err := bundle.store.ReplaceACL(ctx, fabric, []matterstore.ACLEntry{{
 		FabricIndex: fabric,
-		Privilege:   matterstore.PrivilegeAdminister,
-		AuthMode:    matterstore.AuthModeCASE,
+		Privilege:   datatype.PrivilegeAdminister,
+		AuthMode:    datatype.AuthModeCASE,
 		Subjects:    []uint64{uint64(granted)}, // the stored ACL subject is a raw id
 	}}); err != nil {
 		t.Fatalf("seed acl: %v", err)
@@ -96,12 +96,12 @@ func TestMatterBridgeEnforcesStoredACLAfterBoot(t *testing.T) {
 		t.Fatalf("the bridge's dispatcher (%T) does not check ACLs at all", bundle.Node().Bridge().Dispatcher())
 	}
 
-	if status := checker.CheckACL(ctx, contract.Subject{AuthMode: contract.AuthModeCASE, Fabric: fabric, NodeID: granted}, bridgedEP, onOffID, privOperate); !status.IsSuccess() {
+	if status := checker.CheckACL(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: fabric, NodeID: granted}, bridgedEP, onOffID, privOperate); !status.IsSuccess() {
 		t.Errorf("the subject named in the stored entry was refused (status 0x%02x) — "+
 			"the daemon never attached its ACL source, so the bridge answers nothing on an operational session",
 			uint8(status))
 	}
-	if status := checker.CheckACL(ctx, contract.Subject{AuthMode: contract.AuthModeCASE, Fabric: fabric, NodeID: otherPeer}, bridgedEP, onOffID, privOperate); status.IsSuccess() {
+	if status := checker.CheckACL(ctx, contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: fabric, NodeID: otherPeer}, bridgedEP, onOffID, privOperate); status.IsSuccess() {
 		t.Error("a subject no stored entry names was granted — the AccessControl entries " +
 			"a controller wrote are unenforced on every operational read, write and invoke")
 	}

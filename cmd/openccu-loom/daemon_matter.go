@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
+
 	"thingfabric.dev/go-fabric-ui/fabricui"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
@@ -446,7 +448,7 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 	surfacePolicies := matterSurfacePolicies(mc)
 	// One configuration for the first node and every node an erase brings up
 	// (matterRuntime.Erase); only the boot reason differs.
-	nodeConfig := func(bootReason uint8, creds *matterstore.Store) node.Config {
+	nodeConfig := func(bootReason gendiagdef.BootReasonEnum, creds *matterstore.Store) node.Config {
 		return node.Config{
 			Network: node.Network{
 				Listen:     mc.Listen,
@@ -499,7 +501,7 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 	// The node an erase brings up gets the credential store opened anew:
 	// the erase dropped the seal canary with every other row, and a fresh
 	// sealed open marks the database again at once.
-	newNode := func(ctx context.Context, bootReason uint8) (*node.Node, error) {
+	newNode := func(ctx context.Context, bootReason gendiagdef.BootReasonEnum) (*node.Node, error) {
 		creds, _, err := openMatterStore(ctx, db, sealer)
 		if err != nil {
 			return nil, err

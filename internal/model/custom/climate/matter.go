@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	thermostatspec "thingfabric.dev/go-fabric/cluster/spec/thermostat"
 	tuidef "thingfabric.dev/go-fabric/cluster/spec/thermostatuserinterfaceconfiguration"
@@ -76,10 +77,10 @@ const matterDeviceTypeThermostat = fabricdevice.ThermostatID
 // Matter Thermostat SystemModeEnum values (thermostat-cluster.element.ts
 // SystemModeEnum), as the generated definition spells them.
 const (
-	matterSysModeOff  = uint8(thermostatspec.SystemModeOff)
-	matterSysModeAuto = uint8(thermostatspec.SystemModeAuto)
-	matterSysModeCool = uint8(thermostatspec.SystemModeCool)
-	matterSysModeHeat = uint8(thermostatspec.SystemModeHeat)
+	matterSysModeOff  = thermostatspec.SystemModeOff
+	matterSysModeAuto = thermostatspec.SystemModeAuto
+	matterSysModeCool = thermostatspec.SystemModeCool
+	matterSysModeHeat = thermostatspec.SystemModeHeat
 )
 
 // errMatterUnsupportedMode is the refusal of a SystemMode the Climate
@@ -101,7 +102,7 @@ func matterToCelsius(m int16) float64 { return float64(m) / 100 }
 
 // matterToHmMode maps a written SystemModeEnum value back onto the
 // Climate domain Mode.
-func matterToHmMode(m uint8) (Mode, error) {
+func matterToHmMode(m thermostatspec.SystemModeEnum) (Mode, error) {
 	switch m {
 	case matterSysModeOff:
 		return ModeOff, nil
@@ -271,22 +272,24 @@ func (c *Climate) MatterDevice(ctx context.Context, req interfaces.MatterDeviceR
 // reports setpoints a write would be refused for), which the typed Set,
 // held to the limits as a write is, would refuse instead; so the
 // Climate uses these setters and not the typed Set. A device without a
-// Thermostat server stores nothing.
+// Thermostat server stores nothing. Each setter returns the server's
+// refusal of a value it does not serve or the definition refuses; the
+// Climate logs it, since a CCU report has no caller to answer.
 type thermostatInbound interface {
-	SetLocalTemperature(t *int16)
-	SetSystemMode(mode uint8)
-	SetOccupiedHeatingSetpoint(v int16)
-	SetOccupiedCoolingSetpoint(v int16)
+	SetLocalTemperature(t *int16) error
+	SetSystemMode(mode thermostatspec.SystemModeEnum) error
+	SetOccupiedHeatingSetpoint(v int16) error
+	SetOccupiedCoolingSetpoint(v int16) error
 }
 
 // noThermostat is the inbound side of a device without a Thermostat
 // server: nothing to store.
 type noThermostat struct{}
 
-func (noThermostat) SetLocalTemperature(*int16)       {}
-func (noThermostat) SetSystemMode(uint8)              {}
-func (noThermostat) SetOccupiedHeatingSetpoint(int16) {}
-func (noThermostat) SetOccupiedCoolingSetpoint(int16) {}
+func (noThermostat) SetLocalTemperature(*int16) error                  { return nil }
+func (noThermostat) SetSystemMode(thermostatspec.SystemModeEnum) error { return nil }
+func (noThermostat) SetOccupiedHeatingSetpoint(int16) error            { return nil }
+func (noThermostat) SetOccupiedCoolingSetpoint(int16) error            { return nil }
 
 // thermostatInboundOf returns the inbound side of d's Thermostat server.
 func thermostatInboundOf(d *fabricdevice.Device) thermostatInbound {
@@ -299,6 +302,20 @@ func thermostatInboundOf(d *fabricdevice.Device) thermostatInbound {
 	return noThermostat{}
 }
 
+// logMatterInboundRefusal logs a value the device reported that the
+// Thermostat server refused to store (go-fabric's host setters return
+// specserver.ErrNotServed or specserver.ErrInvalidValue): the CCU report
+// has no caller to answer, and a refusal means the projection and the
+// server's feature set disagree.
+func (c *Climate) logMatterInboundRefusal(attribute string, err error) {
+	if err == nil {
+		return
+	}
+	slog.Warn("matter.thermostat.inbound_refused",
+		slog.String("channel", c.matterChannelAddress()),
+		slog.String("attribute", attribute), slog.String("err", err.Error()))
+}
+
 // syncMatterSetpoint stores the observed setpoint on srv — on both
 // occupied setpoints when COOL is advertised, since HM has one setpoint
 // — and the mode the setpoint implies (the OFF sentinel).
@@ -308,9 +325,9 @@ func (c *Climate) syncMatterSetpoint(srv thermostatInbound) {
 		return
 	}
 	v := celsiusToMatter(sp)
-	srv.SetOccupiedHeatingSetpoint(v)
+	c.logMatterInboundRefusal("occupied_heating_setpoint", srv.SetOccupiedHeatingSetpoint(v))
 	if c.matterThermoFeatures()&thermostatspec.FeatureCooling != 0 {
-		srv.SetOccupiedCoolingSetpoint(v)
+		c.logMatterInboundRefusal("occupied_cooling_setpoint", srv.SetOccupiedCoolingSetpoint(v))
 	}
 	c.syncMatterModeTo(srv)
 }
@@ -320,11 +337,11 @@ func (c *Climate) syncMatterSetpoint(srv thermostatInbound) {
 func (c *Climate) syncMatterLocalTemperature(srv thermostatInbound) {
 	t, observed := c.CurrentTemperature()
 	if !observed {
-		srv.SetLocalTemperature(nil)
+		c.logMatterInboundRefusal("local_temperature", srv.SetLocalTemperature(nil))
 		return
 	}
 	v := celsiusToMatter(t)
-	srv.SetLocalTemperature(&v)
+	c.logMatterInboundRefusal("local_temperature", srv.SetLocalTemperature(&v))
 }
 
 // syncMatterModeTo stores the device's current mode on srv, and the
@@ -334,7 +351,7 @@ func (c *Climate) syncMatterModeTo(srv thermostatInbound) {
 	if !observed {
 		return
 	}
-	srv.SetSystemMode(c.systemModeFromHmMode(m, c.matterThermoFeatures()))
+	c.logMatterInboundRefusal("system_mode", srv.SetSystemMode(c.systemModeFromHmMode(m, c.matterThermoFeatures())))
 	c.syncMatterHold(srv)
 }
 
@@ -364,7 +381,7 @@ func (c *Climate) syncMatterMode() {
 // derives ModeCool for MANU, see [Climate.OnSetPointMode]).
 // Profile-overlay states (away, boost) collapse onto their parent mode —
 // Matter has no native equivalents.
-func (c *Climate) systemModeFromHmMode(m Mode, fm thermostatspec.Feature) uint8 {
+func (c *Climate) systemModeFromHmMode(m Mode, fm thermostatspec.Feature) thermostatspec.SystemModeEnum {
 	switch m {
 	case ModeOff:
 		return matterSysModeOff
@@ -396,7 +413,7 @@ type climateThermoSink struct{ c *Climate }
 
 // SetSystemMode implements [thermostatspec.Sink]: the mode the definition
 // admitted for the feature set becomes [Climate.SetMode].
-func (s climateThermoSink) SetSystemMode(ctx context.Context, mode uint8) error {
+func (s climateThermoSink) SetSystemMode(ctx context.Context, mode thermostatspec.SystemModeEnum) error {
 	m, err := matterToHmMode(mode)
 	if err != nil {
 		return err
@@ -421,11 +438,11 @@ var errHoldNotServed = errors.New("climate: TemperatureSetpointHold is not serve
 // SetTemperatureSetpointHold implements [thermostatspec.Sink]: Off resumes
 // the week program (HM AUTO), On holds the current setpoint (HM MANU,
 // [ModeHeat] — the mode a single-setpoint HM thermostat holds in).
-func (s climateThermoSink) SetTemperatureSetpointHold(ctx context.Context, hold uint8) error {
+func (s climateThermoSink) SetTemperatureSetpointHold(ctx context.Context, hold thermostatspec.TemperatureSetpointHoldEnum) error {
 	if !s.c.matterExtrasServed().hold {
 		return errHoldNotServed
 	}
-	if thermostatspec.TemperatureSetpointHoldEnum(hold) == thermostatspec.TemperatureSetpointHoldSetpointHoldOff {
+	if hold == thermostatspec.TemperatureSetpointHoldSetpointHoldOff {
 		return s.c.SetMode(ctx, ModeAuto, matterDispatchPriority)
 	}
 	return s.c.SetMode(ctx, ModeHeat, matterDispatchPriority)
