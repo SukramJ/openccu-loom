@@ -108,7 +108,7 @@ func TestOnWithTimedOffFromWireReachesTheCCU(t *testing.T) {
 		t.Fatalf("decoded path is %T, want the concrete path the invoke names", inv.Path)
 	}
 	res := dispatcher.Invoke(context.Background(), peer, path, inv.Fields)
-	if res.Status != im.StatusSuccess {
+	if res.Status != contract.StatusSuccess {
 		t.Fatalf("OnWithTimedOff status = %v, want Success", res.Status)
 	}
 	if w.last <= 0 {

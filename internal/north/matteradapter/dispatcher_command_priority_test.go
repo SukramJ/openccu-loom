@@ -194,7 +194,7 @@ func TestMatterCommandsReachTheWriterAtHighPriority(t *testing.T) {
 		d, epID := assembleOne(t, addr, buildSwitchDevice(addr, w))
 
 		// OnOff On (0x01) — the plain command path.
-		if res := d.Invoke(ctx, controllerSubject, onOffCommandPath(epID, 0x01), nil); res.Status != im.StatusSuccess {
+		if res := d.Invoke(ctx, controllerSubject, onOffCommandPath(epID, 0x01), nil); res.Status != contract.StatusSuccess {
 			t.Fatalf("Invoke(OnOff.On) status = %v, want StatusSuccess", res.Status)
 		}
 		assertAllHigh(t, w.priorities(), "OnOff.On")
@@ -205,7 +205,7 @@ func TestMatterCommandsReachTheWriterAtHighPriority(t *testing.T) {
 		w := &priorityRecordingWriter{}
 		d, epID := assembleOne(t, addr, buildGenericSwitchDevice(addr, w))
 
-		if res := d.Invoke(ctx, controllerSubject, onOffCommandPath(epID, 0x01), nil); res.Status != im.StatusSuccess {
+		if res := d.Invoke(ctx, controllerSubject, onOffCommandPath(epID, 0x01), nil); res.Status != contract.StatusSuccess {
 			t.Fatalf("Invoke(OnOff.On) status = %v, want StatusSuccess", res.Status)
 		}
 		assertAllHigh(t, w.priorities(), "OnOff.On on a generic switch")
@@ -221,7 +221,7 @@ func TestMatterCommandsReachTheWriterAtHighPriority(t *testing.T) {
 		if len(results) != 1 {
 			t.Fatalf("Write(OccupiedHeatingSetpoint): want 1 result, got %d", len(results))
 		}
-		if results[0].Status != im.StatusSuccess {
+		if results[0].Status != contract.StatusSuccess {
 			t.Fatalf("Write(OccupiedHeatingSetpoint) status = %v, want StatusSuccess", results[0].Status)
 		}
 		assertAllHigh(t, w.priorities(), "OccupiedHeatingSetpoint write")

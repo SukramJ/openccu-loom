@@ -13,6 +13,7 @@ import (
 	"thingfabric.dev/go-fabric/client/interaction"
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
 	temperaturedef "thingfabric.dev/go-fabric/cluster/spec/temperaturemeasurement"
+	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/fabrictest"
 	"thingfabric.dev/go-fabric/im"
@@ -64,7 +65,7 @@ func TestGoldenFleetAnswersAControllerOverCASE(t *testing.T) {
 	}
 	var status *interaction.StatusError
 	err := read(sensor, onoffdef.ClusterID, onoffdef.AttrOnOff)
-	if !errors.As(err, &status) || status.Status != im.StatusUnsupportedCluster {
+	if !errors.As(err, &status) || status.Status != contract.StatusUnsupportedCluster {
 		t.Fatalf("read OnOff on the temperature sensor = %v, want UnsupportedCluster", err)
 	}
 }

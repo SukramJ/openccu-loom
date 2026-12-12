@@ -11,6 +11,7 @@ import (
 
 	spec "thingfabric.dev/go-fabric/cluster/spec"
 	tuidef "thingfabric.dev/go-fabric/cluster/spec/thermostatuserinterfaceconfiguration"
+	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 
 	thermostatspec "thingfabric.dev/go-fabric/cluster/spec/thermostat"
@@ -313,7 +314,7 @@ func TestParityMatterJS_ThermostatCommandList(t *testing.T) {
 	// fields, answers the field error instead.
 	_, err := server.MatterInvoke(context.Background(), jsCmdSetpointRaiseLower, nil)
 	var sc im.StatusCodeError
-	if errors.As(err, &sc) && sc.MatterStatusCode() == im.StatusUnsupportedCommand {
+	if errors.As(err, &sc) && sc.MatterStatusCode() == contract.StatusUnsupportedCommand {
 		t.Errorf("SetpointRaiseLower is advertised but MatterInvoke rejects it as unsupported: %v", err)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/bridge/bridgetest"
+	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/tlv"
@@ -165,7 +166,7 @@ func TestStartMatterBridgeMountsGroupsOnBridgedEndpoints(t *testing.T) {
 		_ = e.EndContainer()
 		_ = e.EndContainer()
 	})
-	if err != nil || res.Status != im.StatusSuccess {
+	if err != nil || res.Status != contract.StatusSuccess {
 		t.Fatalf("KeySetWrite: status=%v err=%v", statusOf(res), err)
 	}
 	status, err := sess.Write(ctx, im.ConcreteAttributePath{
@@ -179,7 +180,7 @@ func TestStartMatterBridgeMountsGroupsOnBridgedEndpoints(t *testing.T) {
 		_ = e.EndContainer()
 		_ = e.EndContainer()
 	})
-	if err != nil || status != im.StatusSuccess {
+	if err != nil || status != contract.StatusSuccess {
 		t.Fatalf("GroupKeyMap write: status=%v err=%v", status, err)
 	}
 
@@ -193,7 +194,7 @@ func TestStartMatterBridgeMountsGroupsOnBridgedEndpoints(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddGroup on endpoint %d: %v", onOffEP, err)
 	}
-	if add.Status != im.StatusSuccess {
+	if add.Status != contract.StatusSuccess {
 		t.Fatalf("AddGroup on OnOff endpoint %d answered status %v, want a response — "+
 			"startMatterBridge did not hand the assembler a group manager, so the Groups cluster is not mounted", onOffEP, add.Status)
 	}
@@ -238,7 +239,7 @@ func TestStartMatterBridgeMountsGroupsOnBridgedEndpoints(t *testing.T) {
 	}
 }
 
-func statusOf(r *bridgetest.InvokeResult) im.StatusCode {
+func statusOf(r *bridgetest.InvokeResult) contract.Status {
 	if r == nil {
 		return 0xFF
 	}

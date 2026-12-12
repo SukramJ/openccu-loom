@@ -60,7 +60,7 @@ func TestARebuiltDeviceIsAnnouncedToItsController(t *testing.T) {
 		mu       sync.Mutex
 		versions []string
 	)
-	sub, err := fabrictest.Subscribe(s.ctx, s.pair, client.SubscribePaths{
+	sub, err := fabrictest.Subscribe(s.ctx, s.pair, client.SubscribeRequest{
 		Attributes: []im.ConcreteAttributePath{{
 			Endpoint: ep, HasEndpoint: true,
 			Cluster: bdbidef.ClusterID, HasCluster: true,

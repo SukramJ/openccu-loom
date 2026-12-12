@@ -394,7 +394,7 @@ func TestThermostatSystemModeWriteCoolRejectedHeatOnly(t *testing.T) {
 	srv := thermostatServer(t, r.climate)
 	_, err := srv.MatterWrite(context.Background(), thermostatspec.AttrSystemMode, uint64(matterSysModeCool))
 	var sc im.StatusCodeError
-	if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusConstraintError {
+	if !errors.As(err, &sc) || sc.MatterStatusCode() != contract.StatusConstraintError {
 		t.Fatalf("SystemMode=Cool on a heating-only device = %v, want ConstraintError", err)
 	}
 	if len(w.calls) != 0 {
@@ -443,7 +443,7 @@ func TestThermostatCoolCapableDeviceAdvertisesCoolWithoutAuto(t *testing.T) {
 
 	_, err := srv.MatterWrite(context.Background(), thermostatspec.AttrSystemMode, uint64(matterSysModeAuto))
 	var sc im.StatusCodeError
-	if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusConstraintError {
+	if !errors.As(err, &sc) || sc.MatterStatusCode() != contract.StatusConstraintError {
 		t.Errorf("SystemMode=Auto write without the AUTO feature = %v, want ConstraintError", err)
 	}
 
@@ -522,7 +522,7 @@ func TestThermostatSystemModeUnsupportedRejected(t *testing.T) {
 	srv := thermostatServer(t, r.climate)
 	_, err := srv.MatterWrite(context.Background(), thermostatspec.AttrSystemMode, uint64(thermostatspec.SystemModeFanOnly))
 	var sc im.StatusCodeError
-	if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusFailure {
+	if !errors.As(err, &sc) || sc.MatterStatusCode() != contract.StatusFailure {
 		t.Fatalf("SystemMode=FanOnly = %v, want FAILURE from the Sink's refusal", err)
 	}
 	if len(w.calls) != 0 {
@@ -605,7 +605,7 @@ func TestUnknownCommandsRejected(t *testing.T) {
 		srv := findCluster(t, r.climate, id)
 		_, err := srv.MatterInvoke(context.Background(), 0x99, nil)
 		var sc im.StatusCodeError
-		if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusUnsupportedCommand {
+		if !errors.As(err, &sc) || sc.MatterStatusCode() != contract.StatusUnsupportedCommand {
 			t.Errorf("cluster 0x%04X: err=%v, want UNSUPPORTED_COMMAND", id, err)
 		}
 	}

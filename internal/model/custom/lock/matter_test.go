@@ -159,7 +159,7 @@ func TestUnboltDoorRequiresSupportsOpen(t *testing.T) {
 	r := newRig(t, "HmIP-DLD:1", KindIP, w, custom.LockCapabilities{SupportsOpen: false})
 	_, err := srv(r.lock).MatterInvoke(requesterCtx(), doorlockdef.CmdUnboltDoor, nil)
 	var sc im.StatusCodeError
-	if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusFailure {
+	if !errors.As(err, &sc) || sc.MatterStatusCode() != contract.StatusFailure {
 		t.Fatalf("UnboltDoor without SupportsOpen err = %v, want IM status FAILURE", err)
 	}
 	if len(w.calls) != 0 {

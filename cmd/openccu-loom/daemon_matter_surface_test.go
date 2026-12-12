@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	thermostatspec "thingfabric.dev/go-fabric/cluster/spec/thermostat"
+	"thingfabric.dev/go-fabric/contract"
 	fabricdevice "thingfabric.dev/go-fabric/device"
-	"thingfabric.dev/go-fabric/im"
 
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/model/custom/cover"
@@ -87,7 +87,7 @@ func TestMatterControllerProfileReachesTheNode(t *testing.T) {
 		t.Errorf("node surface profiles = %v, want [apple-home]", got)
 	}
 	st, fm := readThermostat(ctx, bundle, ep, 0xFFFC)
-	if st != im.StatusSuccess {
+	if st != contract.StatusSuccess {
 		t.Fatalf("FeatureMap read = %v", st)
 	}
 	if toUint32(fm)&uint32(thermostatspec.FeatureMatterScheduleConfiguration) == 0 {

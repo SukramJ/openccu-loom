@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/bridge"
+	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	matterendpoint "thingfabric.dev/go-fabric/endpoint"
 	"thingfabric.dev/go-fabric/im"
@@ -398,7 +399,7 @@ func (h *scenarioHarness) establishSubscription(idx int, spec scenarioSubSpec) {
 		h.ackIfNeeded(spec, hdr, proto)
 		switch proto.Opcode {
 		case im.OpcodeReportData:
-			h.sendStatusResponseOn(spec, proto.ExchangeID, im.StatusSuccess, true)
+			h.sendStatusResponseOn(spec, proto.ExchangeID, contract.StatusSuccess, true)
 		case im.OpcodeSubscribeResponse:
 			resp, err := im.UnmarshalSubscribeResponseTLV(tlv.NewDecoder(body))
 			if err != nil {
@@ -1091,7 +1092,7 @@ func (h *scenarioHarness) sendStatusResponse(ctx string, st scenarioStep) {
 
 // sendStatusResponseOn is the exchange-explicit form used by both the
 // scenario step and the chunk drain.
-func (h *scenarioHarness) sendStatusResponseOn(spec scenarioSubSpec, exchangeID datatype.ExchangeID, status im.StatusCode, peerOpenedExchange bool) {
+func (h *scenarioHarness) sendStatusResponseOn(spec scenarioSubSpec, exchangeID datatype.ExchangeID, status contract.Status, peerOpenedExchange bool) {
 	h.t.Helper()
 	body, err := bridge.EncodeStatusResponse(im.StatusResponse{Status: status})
 	if err != nil {
@@ -1242,7 +1243,7 @@ func (h *scenarioHarness) drainSubscribeChunks(ctx string, st scenarioStep) {
 			chunks++
 			// The chunks ride the exchange the peer opened with its
 			// SubscribeRequest, so its ack keeps I=1.
-			h.sendStatusResponseOn(spec, proto.ExchangeID, im.StatusSuccess, true)
+			h.sendStatusResponseOn(spec, proto.ExchangeID, contract.StatusSuccess, true)
 		case im.OpcodeSubscribeResponse:
 			if st.BindExchangeIDTo != "" {
 				h.bindings[st.BindExchangeIDTo] = proto.ExchangeID
@@ -1488,14 +1489,14 @@ func (h *scenarioHarness) resolveExchange(ref string) (datatype.ExchangeID, bool
 
 // scenarioStatusFromName maps the scenario file's symbolic status
 // name to a Matter status code.
-func scenarioStatusFromName(name string) (im.StatusCode, bool) {
+func scenarioStatusFromName(name string) (contract.Status, bool) {
 	switch name {
 	case "Success":
-		return im.StatusSuccess, true
+		return contract.StatusSuccess, true
 	case "Failure":
-		return im.StatusFailure, true
+		return contract.StatusFailure, true
 	case "":
-		return im.StatusSuccess, true
+		return contract.StatusSuccess, true
 	default:
 		return 0, false
 	}

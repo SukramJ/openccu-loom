@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
@@ -493,7 +494,7 @@ func TestLevelMoveZeroRateIsInvalidCommand(t *testing.T) {
 		changes := levelChanges(t, srv)
 		_, err := srv.MatterInvoke(context.Background(), cmd, c.req)
 		var sc im.StatusCodeError
-		if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusInvalidCommand {
+		if !errors.As(err, &sc) || sc.MatterStatusCode() != contract.StatusInvalidCommand {
 			t.Fatalf("cmd 0x%02X Rate=0: err = %v, want InvalidCommand", cmd, err)
 		}
 		if calls := w.snapshot(); len(calls) != 0 {
@@ -551,7 +552,7 @@ func TestLevelStepWithUnknownLevelFails(t *testing.T) {
 		l, w := newLevelRig(t, custom.LightCapabilities{Dimmable: true}, false)
 		_, err := levelServer(t, l).MatterInvoke(context.Background(), cmd, c.req)
 		var sc im.StatusCodeError
-		if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusFailure {
+		if !errors.As(err, &sc) || sc.MatterStatusCode() != contract.StatusFailure {
 			t.Fatalf("cmd 0x%02X with unknown level: err = %v, want status Failure", cmd, err)
 		}
 		if calls := w.snapshot(); len(calls) != 0 {
@@ -714,7 +715,7 @@ func TestLevelMoveToLevelAboveMaxIsAConstraintError(t *testing.T) {
 	l.OnLevel(0.5)
 	_, err := levelServer(t, l).MatterInvoke(context.Background(), levelcontroldef.CmdMoveToLevel, levelcontroldef.MoveToLevelRequest{Level: 255, TransitionTime: spec.Nullable[uint16]{Null: true}})
 	var sc im.StatusCodeError
-	if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusConstraintError {
+	if !errors.As(err, &sc) || sc.MatterStatusCode() != contract.StatusConstraintError {
 		t.Fatalf("MoveToLevel(255): err = %v, want ConstraintError", err)
 	}
 	if calls := w.snapshot(); len(calls) != 0 {

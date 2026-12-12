@@ -6,6 +6,7 @@ package main
 import (
 	"testing"
 
+	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/tlv"
@@ -39,7 +40,7 @@ func TestStartMatterBridgePersistsBridgedNodeLabel(t *testing.T) {
 	status, err := sess.Write(ctx, path, func(e *tlv.Encoder, tag tlv.Tag) {
 		e.PutUTF8(tag, label)
 	})
-	if err != nil || status != im.StatusSuccess {
+	if err != nil || status != contract.StatusSuccess {
 		t.Fatalf("NodeLabel write on endpoint %d: status=%v err=%v", onOffEP, status, err)
 	}
 

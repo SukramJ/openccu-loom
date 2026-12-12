@@ -79,7 +79,7 @@ func readIdentifyTime(t *testing.T, top *endpoint.Topology, epID datatype.Endpoi
 	if len(results) != 1 {
 		t.Fatalf("Read(IdentifyTime): want 1 result, got %d", len(results))
 	}
-	if results[0].Status != im.StatusSuccess {
+	if results[0].Status != contract.StatusSuccess {
 		t.Fatalf("Read(IdentifyTime) status = %v, want StatusSuccess", results[0].Status)
 	}
 	got, ok := results[0].Value.Value.(uint16)
@@ -127,7 +127,7 @@ func TestAssemble_IdentifyRunsAcrossReassemblyAndStopsWhenTheEndpointVanishes(t 
 	}
 
 	res := endpoint.NewTopologyDispatcher(top1).Invoke(ctx, contract.InternalSubject(), identifyCommandPath(epX1.ID), identifyTime)
-	if res.Status != im.StatusSuccess {
+	if res.Status != contract.StatusSuccess {
 		t.Fatalf("Invoke(Identify) status = %v, want StatusSuccess", res.Status)
 	}
 	if got := readIdentifyTime(t, top1, epX1.ID); got == 0 {

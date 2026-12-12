@@ -15,9 +15,9 @@ import (
 	"thingfabric.dev/go-fabric/cluster/spec"
 	thermostatspec "thingfabric.dev/go-fabric/cluster/spec/thermostat"
 	"thingfabric.dev/go-fabric/cluster/thermo"
+	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	fabricdevice "thingfabric.dev/go-fabric/device"
-	"thingfabric.dev/go-fabric/im"
 	"thingfabric.dev/go-fabric/surface"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
@@ -410,7 +410,7 @@ func TestMatterCommitRefusesWithoutAWriter(t *testing.T) {
 	list[0].Transitions[0].TransitionTime = 5
 	err := (climateSchedulePort{c: r.climate}).CommitSchedules(context.Background(), list)
 	var se *spec.StatusError
-	if !errors.As(err, &se) || se.Status != im.StatusUnsupportedWrite {
+	if !errors.As(err, &se) || se.Status != contract.StatusUnsupportedWrite {
 		t.Fatalf("CommitSchedules without a writer = %v, want UNSUPPORTED_WRITE", err)
 	}
 }
@@ -450,7 +450,7 @@ func TestClimateProfileFromMatterRefusesWhatTheCCUCannotStore(t *testing.T) {
 	away := thermostatspec.ScheduleStruct{SystemMode: thermostatspec.SystemModeHeat, Transitions: []thermostatspec.ScheduleTransitionStruct{
 		{DayOfWeek: thermostatspec.ScheduleDayOfWeekAway, HeatingSetpoint: sp(1800)},
 	}}
-	if _, err := climateProfileFromMatter(away); !hasStatus(err, im.StatusConstraintError) {
+	if _, err := climateProfileFromMatter(away); !hasStatus(err, contract.StatusConstraintError) {
 		t.Errorf("away day = %v, want CONSTRAINT_ERROR", err)
 	}
 	// Thirteen transitions after 00:00, each at a new setpoint, plus the
@@ -462,12 +462,12 @@ func TestClimateProfileFromMatterRefusesWhatTheCCUCannotStore(t *testing.T) {
 		})
 	}
 	full := thermostatspec.ScheduleStruct{SystemMode: thermostatspec.SystemModeHeat, Transitions: ts}
-	if _, err := climateProfileFromMatter(full); !hasStatus(err, im.StatusResourceExhausted) {
+	if _, err := climateProfileFromMatter(full); !hasStatus(err, contract.StatusResourceExhausted) {
 		t.Errorf("fourteen-slot day = %v, want RESOURCE_EXHAUSTED", err)
 	}
 }
 
-func hasStatus(err error, status im.StatusCode) bool {
+func hasStatus(err error, status contract.Status) bool {
 	var se *spec.StatusError
 	return errors.As(err, &se) && se.Status == status
 }

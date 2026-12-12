@@ -740,7 +740,7 @@ func TestLevelInvokeUnknownCommand(t *testing.T) {
 	srv := levelServer(t, l)
 	_, err := srv.MatterInvoke(context.Background(), 0x09, nil)
 	var sc im.StatusCodeError
-	if !errors.As(err, &sc) || sc.MatterStatusCode() != im.StatusUnsupportedCommand {
+	if !errors.As(err, &sc) || sc.MatterStatusCode() != contract.StatusUnsupportedCommand {
 		t.Fatalf("err = %v, want UnsupportedCommand", err)
 	}
 }

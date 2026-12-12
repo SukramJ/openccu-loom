@@ -67,6 +67,6 @@ require (
 	thingfabric.dev/go-fabric-ui v0.21.0
 )
 
-replace thingfabric.dev/go-fabric => /Users/markus/Documents/GitHub/go-fabric
+replace thingfabric.dev/go-fabric => /Users/markus/Documents/GitHub/go-fabric/.claude/worktrees/charge6
 
 replace thingfabric.dev/go-fabric-ui => /Users/markus/Documents/GitHub/go-fabric-ui-038
