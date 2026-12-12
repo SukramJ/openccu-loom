@@ -139,6 +139,11 @@ func runDaemon(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("openccu-loom: data directory %s: %w", effectiveDataDir(cfg), err)
 	}
 	defer func() { _ = lock.Release() }()
+	// Before anything opens the database: a restored hot backup carries
+	// the database as its snapshot, which becomes the live file here.
+	if err := adoptHotBackupSnapshot(effectiveDataDir(cfg), stderr); err != nil {
+		return fmt.Errorf("openccu-loom: data directory %s: %w", effectiveDataDir(cfg), err)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	// Pass the config path so the daemon can install a [config.Watcher]

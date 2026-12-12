@@ -21,6 +21,8 @@ import (
 	"strings"
 	"time"
 
+	matterstore "thingfabric.dev/go-fabric/store"
+
 	"github.com/SukramJ/openccu-loom/internal/build"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/config"
@@ -72,7 +74,7 @@ const ccuBackupsDirName = "backups"
 // sidecars) reassembles a mismatched trio on restore — the sidecars were read
 // at a different instant than the main file — so SQLite can report
 // integrity_check ok while silently dropping every committed-but-uncheckpointed
-// row. It is instead snapshotted with `VACUUM INTO` (a consistent single-file
+// row. It is instead snapshotted (snapshotDatabase, a consistent single-file
 // copy) and its live sidecars are excluded from the archive walk.
 var liveDatabases = [...]string{"openccu-loom.db"}
 
@@ -84,9 +86,13 @@ var unusedDatabases = [...]string{"history.db"}
 
 // isSkippedDBArtefact reports whether base is a database the archive walk
 // must not copy, or one of its WAL/SHM sidecars: a live database, which is
-// added as a consistent VACUUM INTO snapshot instead, or an unused one,
-// which is left out.
+// added as a consistent snapshot instead, an unused one, which is left
+// out, or a hot-backup snapshot and its temporary files, copies of the
+// database the archive carries anyway.
 func isSkippedDBArtefact(base string) bool {
+	if base == hotBackupSnapshotName || isSnapshotLeftover(hotBackupSnapshotName, base) {
+		return true
+	}
 	for _, group := range [][]string{liveDatabases[:], unusedDatabases[:]} {
 		for _, db := range group {
 			if base == db || base == db+"-wal" || base == db+"-shm" {
@@ -108,6 +114,8 @@ func runBackup(args []string, stdout, stderr io.Writer) error {
 		return backupCreate(args[1:], stdout, stderr)
 	case "restore":
 		return backupRestore(args[1:], stdout, stderr)
+	case "snapshot":
+		return backupSnapshot(args[1:], stdout, stderr)
 	default:
 		printBackupUsage(stderr)
 		return fmt.Errorf("backup: unknown subcommand: %s", args[0])
@@ -120,6 +128,8 @@ func printBackupUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "subcommands:")
 	_, _ = fmt.Fprintln(w, "  create   create a backup archive")
 	_, _ = fmt.Fprintln(w, "  restore  restore from a backup archive")
+	_, _ = fmt.Fprintln(w, "  snapshot write (or --remove) a consistent copy of the database")
+	_, _ = fmt.Fprintln(w, "           beside it, for a backup taken while the daemon runs")
 }
 
 // backupManifest is the metadata embedded as manifest.json in every archive.
@@ -168,18 +178,17 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 		dest = fmt.Sprintf("backup-%s-%s.tar.gz", hostname, ts)
 	}
 
-	// Snapshot the SQLite DB via VACUUM INTO to capture a clean,
-	// WAL-checkpointed copy without touching the live WAL/SHM files.
-	tmpDB, err := os.CreateTemp("", "openccu-loom-backup-*.db")
+	// Snapshot the SQLite DB to capture a clean, WAL-checkpointed copy
+	// without touching the live WAL/SHM files.
+	tmpDir, err := os.MkdirTemp("", "openccu-loom-backup-*")
 	if err != nil {
-		return fmt.Errorf("backup create: temp file: %w", err)
+		return fmt.Errorf("backup create: temp dir: %w", err)
 	}
-	tmpDBPath := tmpDB.Name()
-	_ = tmpDB.Close()
-	defer func() { _ = os.Remove(tmpDBPath) }()
+	defer func() { _ = os.RemoveAll(tmpDir) }()
+	tmpDBPath := filepath.Join(tmpDir, "openccu-loom.db")
 
-	if err := vacuumInto(dbPath, tmpDBPath); err != nil {
-		return fmt.Errorf("backup create: vacuum: %w", err)
+	if err := snapshotDatabase(context.Background(), dbPath, tmpDBPath); err != nil {
+		return fmt.Errorf("backup create: snapshot: %w", err)
 	}
 
 	// Record the schema generation of the snapshot so restore can refuse a
@@ -224,8 +233,8 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 					return filepath.SkipDir
 				}
 			}
-			// Skip every live DB, WAL, and SHM file — a consistent VACUUMed
-			// copy of each is added separately below.
+			// Skip every live DB, WAL, and SHM file — a consistent snapshot
+			// of each is added separately below.
 			base := filepath.Base(p)
 			if isSkippedDBArtefact(base) {
 				return nil
@@ -250,7 +259,7 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 		}
 	}
 
-	// Always include the VACUUMed DB snapshot.
+	// Always include the DB snapshot.
 	entries = append(entries, entry{
 		archivePath: "state/openccu-loom.db",
 		diskPath:    tmpDBPath,
@@ -426,8 +435,12 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 	return nil
 }
 
-// vacuumInto snapshots the database at src into dest with `VACUUM INTO`. The
-// dest file must not exist; a missing src is an error rather than an empty
+// snapshotDatabase writes a consistent copy of the database at src to dest
+// through go-fabric's store.Snapshot: SQLite's VACUUM INTO on one
+// connection, into a temporary file beside dest that is synced and renamed
+// onto it, so dest is the former file or the whole copy, never part of it.
+// It refuses dest when that names src or one of its sidecars
+// (store.ErrSnapshotTarget). A missing src is an error rather than an empty
 // snapshot.
 //
 // The source is opened with a bare driver connection, not [sqlite.Open]: that
@@ -437,18 +450,17 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 //
 // The DSN must be a `file:` URI: the driver strips the query string from a DSN
 // that is not one, which silently turns `mode=ro` into a read-write open.
-func vacuumInto(src, dest string) error {
+func snapshotDatabase(ctx context.Context, src, dest string) error {
 	if _, err := os.Stat(src); err != nil {
-		return fmt.Errorf("vacuum: source database %s: %w", src, err)
+		return fmt.Errorf("snapshot: source database %s: %w", src, err)
 	}
-	ctx := context.Background()
 	db, err := openForVacuum(ctx, src)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = db.Close() }()
-	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dest); err != nil {
-		return fmt.Errorf("vacuum: exec: %w", err)
+	if err := matterstore.Snapshot(ctx, db, dest); err != nil {
+		return fmt.Errorf("snapshot: %w", err)
 	}
 	return nil
 }
