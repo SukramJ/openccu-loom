@@ -129,7 +129,8 @@ func isSnapshotLeftover(base, name string) bool {
 //
 // Sidecars of a live database that is not there belong to no database the
 // snapshot could be; SQLite would replay such a -wal into the adopted
-// file, so they are moved aside first.
+// file, so they are deleted first. Kept under another name they would
+// ride along in every later backup, which excludes only the live names.
 func adoptHotBackupSnapshot(dataDir string, stderr io.Writer) error {
 	snap := filepath.Join(dataDir, hotBackupSnapshotName)
 	removeSnapshotLeftovers(snap)
@@ -150,12 +151,16 @@ func adoptHotBackupSnapshot(dataDir string, stderr io.Writer) error {
 	case !errors.Is(err, fs.ErrNotExist):
 		return fmt.Errorf("hot-backup snapshot: %w", err)
 	}
-	moved, err := moveSidecarsAside(live)
-	if err != nil {
-		return fmt.Errorf("hot-backup snapshot: %w", err)
-	}
-	for _, m := range moved {
-		_, _ = fmt.Fprintf(stderr, "openccu-loom: moved the orphaned %s aside to %s\n", m.live, m.backup)
+	for _, suffix := range sqliteSidecarSuffixes {
+		orphan := live + suffix
+		err := os.Remove(orphan)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("hot-backup snapshot: remove %s: %w", orphan, err)
+		}
+		_, _ = fmt.Fprintf(stderr, "openccu-loom: removed the orphaned %s\n", orphan)
 	}
 	if err := os.Rename(snap, live); err != nil {
 		return fmt.Errorf("hot-backup snapshot: adopt: %w", err)
