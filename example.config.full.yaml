@@ -363,6 +363,14 @@ north:
     # [default: false]
     sub_devices_enabled: false
 
+    # Shortest gap between two publishes of a device's "last seen" item
+    # (<addr>/last_seen and its Home Assistant timestamp sensor, which is
+    # disabled by default). The time moves on every report of the device;
+    # the last report inside an interval is published when it ends. REST and
+    # MCP always carry the exact time. Zero falls back to the default.
+    # [default: 60s]
+    last_seen_interval: 60s
+
     # Broker snapshot window for retain cleanup and discovery-orphan cleanup.
     # The daemon subscribes to the relevant topic prefix and waits this many
     # milliseconds for the broker to deliver all retained messages before

@@ -36,10 +36,15 @@ type deviceSummary struct {
 	// is what the release step exists to prevent. Absent (true) for every
 	// device on an installation that does not use the wizard.
 	Released bool `json:"released"`
+	// LastSeen is the last time the device was observed from the CCU —
+	// a report, changed or not, or a targeted read; the bulk reseed does
+	// not count ([device.Device.LastRefreshed]). Exact, unlike the
+	// rate-limited MQTT item. Absent for a device never observed.
+	LastSeen *time.Time `json:"last_seen,omitempty"`
 }
 
 func summarize(d *device.Device, central string, released bool) deviceSummary {
-	return deviceSummary{
+	s := deviceSummary{
 		Released:  released,
 		Address:   d.Address,
 		Model:     d.Model,
@@ -47,6 +52,11 @@ func summarize(d *device.Device, central string, released bool) deviceSummary {
 		Interface: string(d.Interface),
 		Central:   central,
 	}
+	if at := d.LastRefreshed(); !at.IsZero() {
+		at = at.UTC()
+		s.LastSeen = &at
+	}
+	return s
 }
 
 // --- read tools -------------------------------------------------------
@@ -338,7 +348,7 @@ func registerListCentrals(s *mcpsdk.Server, d Deps) {
 func registerListDevices(s *mcpsdk.Server, d Deps) {
 	mcpsdk.AddTool(s, &mcpsdk.Tool{
 		Name:        "list_devices",
-		Description: "List devices, optionally scoped to one central via central_name. Each entry carries `released`: false means an operator accepted the device but has not finished onboarding it, so it is configurable but not yet in service — do not act on it as if it were.",
+		Description: "List devices, optionally scoped to one central via central_name. Each entry carries `released`: false means an operator accepted the device but has not finished onboarding it, so it is configurable but not yet in service — do not act on it as if it were. `last_seen` (RFC 3339, absent if never observed) is the last time the device was heard from the CCU, whether or not a value changed.",
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, in listDevicesIn) (*mcpsdk.CallToolResult, listDevicesOut, error) {
 		out := listDevicesOut{Devices: []deviceSummary{}}
 		if d.Devices == nil {
@@ -369,7 +379,7 @@ func registerListDevices(s *mcpsdk.Server, d Deps) {
 func registerGetDevice(s *mcpsdk.Server, d Deps) {
 	mcpsdk.AddTool(s, &mcpsdk.Tool{
 		Name:        "get_device",
-		Description: "Look up a single device by address, with its owning central.",
+		Description: "Look up a single device by address, with its owning central and `last_seen`, the last time it was heard from the CCU.",
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, in getDeviceIn) (*mcpsdk.CallToolResult, getDeviceOut, error) {
 		if d.Devices == nil {
 			return nil, getDeviceOut{}, nil

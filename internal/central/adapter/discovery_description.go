@@ -32,6 +32,8 @@ const (
 	DiscoveryKindCombined = "combined"
 	// DiscoveryKindUpdate is the device's firmware-update entity.
 	DiscoveryKindUpdate = "update"
+	// DiscoveryKindLastSeen is the device's "last seen" diagnostic sensor.
+	DiscoveryKindLastSeen = "last_seen"
 	// DiscoveryKindCompanion is an entity announced alongside another:
 	// the press button of a writable press, the notify entity of a text
 	// display.
@@ -169,6 +171,7 @@ func (w *discoveryWalk) device() {
 	if ev, ok := updateDiscoveryEvent(w.central, iface, d); ok {
 		w.add(device.ChannelNumberDevice, DiscoveryKindUpdate, "", w.bridge.DescribeUpdateDiscovery(w.central, ev))
 	}
+	w.add(device.ChannelNumberDevice, DiscoveryKindLastSeen, "", w.bridge.DescribeLastSeenDiscovery(w.central, lastSeenDiscoveryEvent(w.central, iface, d)))
 }
 
 // dataPoint describes one parameter: the event the bridge builds for it

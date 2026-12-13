@@ -6,6 +6,21 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **"Last seen" per device on MQTT and MCP** (#1266). The last time a
+  device was observed from the CCU — a report, changed or not, or a
+  targeted read, at the telegram's receive time — was only on REST
+  (`availability.LastRefreshed`), the WebSocket (`device.refreshed`) and in
+  the SPA. It is now a retained `<addr>/last_seen` item on the raw MQTT
+  plane, a Home Assistant `timestamp` sensor in the diagnostic category
+  (disabled by default), and `last_seen` on MCP's `list_devices` /
+  `get_device`; the device projection lists it per plane. The MQTT item is
+  published at most once per device per `north.mqtt.last_seen_interval`
+  (default 60 s, the latest report inside an interval when it ends); after
+  a restart it carries the persisted time. Not on Matter, which has no
+  attribute for it. API version 21.2.0.
+
 ### Fixed
 
 - **One timestamp per CCU telegram** (#1265). The CCU sends the values

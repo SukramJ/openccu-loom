@@ -141,6 +141,7 @@ The maintenance topics are described in [Maintenance](#maintenance).
 | Device info snapshot | `<name>/status/<central>/<iface>/<addr>/info` |
 | Device diagnostics | `<name>/status/<central>/<iface>/<addr>/diagnostics` |
 | Device firmware-update state | `<name>/status/<central>/<iface>/<addr>/update` |
+| Device "last seen" (rate-limited) | `<name>/status/<central>/<iface>/<addr>/last_seen` |
 | Per-DP descriptor companion | `<name>/meta/<central>/<iface>/<addr>/<ch>/values/<param>` |
 | Custom-DP descriptor companion | `<name>/meta/<central>/<iface>/<addr>/<ch>/custom/<kind>` |
 | Combined-DP state | `<name>/status/<central>/<iface>/<addr>/<ch>/combined/<kind>` |
@@ -158,10 +159,20 @@ Go builder methods: `TopicBuilder.ParameterState`, `TopicBuilder.SlotState`,
 `TopicBuilder.ChannelEvent`, `TopicBuilder.ChannelImpulse`,
 `TopicBuilder.ChannelDeviceError`, `TopicBuilder.DeviceAvailability`,
 `TopicBuilder.DeviceInfo`, `TopicBuilder.DeviceDiagnostics`,
-`TopicBuilder.DeviceUpdateState`, `TopicBuilder.ParameterConfig`,
+`TopicBuilder.DeviceUpdateState`, `TopicBuilder.DeviceLastSeen`,
+`TopicBuilder.ParameterConfig`,
 `TopicBuilder.SlotConfig`, `TopicBuilder.CombinedState`,
 `TopicBuilder.WeekProfileState`, `TopicBuilder.ScheduleEntityState`,
 `TopicBuilder.ScheduleEntityAttrs`, `TopicBuilder.ScheduleSwitchState`.
+
+The `last_seen` item carries the last time the device was observed from the
+CCU — a report, whether or not a value changed, or a targeted read; the bulk
+reseed does not count. It moves on every report, so it is published at most
+once per device per `north.mqtt.last_seen_interval` (default 60 s): the first
+report after a quiet interval at once, the latest one inside an interval when
+the interval ends. Home Assistant gets it as a `timestamp` sensor in the
+diagnostic category, disabled by default. REST (`availability.LastRefreshed`)
+and MCP (`last_seen`) carry the exact time.
 
 The `meta` companion row above is written for the VALUES bucket; the MASTER
 and CALCULATED buckets have their own (`<name>/meta/…/master/<param>`,
@@ -688,6 +699,7 @@ Which value goes in `val`:
 | Per-DP state (`values`/`master`/`calculated`) | the parameter value (`null` before the first observation) | `available`, `additional_information` |
 | `online` items, `execute_available`, connectivity, schedule switch, program `active` | boolean | — |
 | Device `info`, `diagnostics`, `update`; custom-DP aggregates; message aggregates; hub and add-on `update`; schedule `attributes`; security `last_alarm`/`last_fault` | the whole document | — |
+| Device `last_seen` | the time the device was last observed from the CCU, RFC 3339 UTC; `ts` is the same instant | — |
 | Alarm panel | the state token | — |
 | Security `severity`, `alarm`, `problem`, `class/<class>`, `zone/<slug>` | the primary value (severity token, boolean, source count) | the facets |
 | Security `health` | boolean (`true` = the alarm engine reports a problem) | — |

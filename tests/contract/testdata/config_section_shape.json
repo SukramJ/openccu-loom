@@ -72,6 +72,7 @@
   "north.mqtt.discovery_enabled": "bool",
   "north.mqtt.discovery_retract_unscoped": "bool,omitempty",
   "north.mqtt.enabled": "bool",
+  "north.mqtt.last_seen_interval": "time.Duration,omitempty",
   "north.mqtt.maintenance.enabled": "*bool,omitempty",
   "north.mqtt.maintenance.stats_interval_seconds": "*int,omitempty",
   "north.mqtt.password": "string",

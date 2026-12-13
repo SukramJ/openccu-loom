@@ -124,6 +124,13 @@ type BridgeConfig struct {
 	// device with N×K entities. Needs Home Assistant 2026.11.0 or later.
 	SubDevicesEnabled bool
 
+	// LastSeenInterval is the shortest gap between two publishes of one
+	// device's "last seen" item. The value moves on every report of the
+	// device, so without a bound a chatty device would put a broker write
+	// on the wire for each telegram. Zero or negative means
+	// [DefaultLastSeenInterval].
+	LastSeenInterval time.Duration
+
 	// Locale selects the language of daemon-synthesised discovery names (e.g.
 	// friendly names for CCU-auto-generated system variables). Passed to the
 	// auto-created default discovery builder. Empty falls back to English.
@@ -1166,6 +1173,49 @@ func (b *Bridge) PublishDeviceDiagnostics(ctx context.Context, centralName, ifac
 		return err
 	}
 	return b.client.Publish(ctx, topic, body, b.cfg.QoS.State, true)
+}
+
+// DefaultLastSeenInterval is the "last seen" publish interval a bridge
+// uses when [BridgeConfig.LastSeenInterval] is not set.
+const DefaultLastSeenInterval = 60 * time.Second
+
+// LastSeenInterval is the shortest gap between two publishes of one
+// device's "last seen" item: the configured value, or
+// [DefaultLastSeenInterval].
+func (b *Bridge) LastSeenInterval() time.Duration {
+	if b.cfg.LastSeenInterval > 0 {
+		return b.cfg.LastSeenInterval
+	}
+	return DefaultLastSeenInterval
+}
+
+// PublishDeviceLastSeen publishes the time the device was last observed
+// from the CCU to its retained `<addr>/last_seen` item: `val` is the time
+// in RFC 3339 (UTC), `ts` the same instant. Rate limiting is the caller's
+// ([BridgeConfig.LastSeenInterval]); this publishes what it is handed.
+//
+// No-op when the raw plane is disabled or at is zero: a device that was
+// never observed has no time to report, and an empty item would read as
+// one.
+func (b *Bridge) PublishDeviceLastSeen(ctx context.Context, centralName, iface, address string, at time.Time) error {
+	if !b.cfg.RawEnabled || at.IsZero() {
+		return nil
+	}
+	if centralName == "" {
+		centralName = b.cfg.CentralName
+	}
+	topic := b.topics.DeviceLastSeen(centralName, iface, address)
+	body, err := b.renderStatus(topic, at.UTC().Format(time.RFC3339Nano), nil, at)
+	if err != nil {
+		return err
+	}
+	if err := b.client.Publish(ctx, topic, body, b.cfg.QoS.State, true); err != nil {
+		b.incPublishErrors(centralName)
+		return err
+	}
+	b.rememberRawTopic(topic)
+	b.incMessagesSent(centralName)
+	return nil
 }
 
 // PublishAvailability flips the device's retained `online` status item.

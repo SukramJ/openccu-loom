@@ -57,6 +57,7 @@ const (
 	RawKeyInfo        = "info"
 	RawKeyDiagnostics = "diagnostics"
 	RawKeyUpdate      = "update"
+	RawKeyLastSeen    = "last_seen"
 )
 
 // RawIdentityTopic is the identity key of a raw entry: the retained topic
@@ -113,6 +114,16 @@ func (p *RawPlane) Project(_ context.Context, central string, _ []*device.Device
 	deviceTopic(RawKeyDiagnostics, topics.DeviceDiagnostics(central, iface, dev.Address))
 	if dev.Update() != nil {
 		deviceTopic(RawKeyUpdate, topics.DeviceUpdateState(central, iface, dev.Address))
+	}
+	// Written with the device's first observation; a device never heard
+	// from has no time to carry ([EventBridge.publishLastSeenSnapshot]).
+	if dev.LastRefreshed().IsZero() {
+		view.Entries = append(view.Entries, projection.Entry{
+			Channel: device.ChannelNumberDevice, Kind: RawKindDevice, Key: RawKeyLastSeen,
+			Verdict: projection.VerdictWithheld, Reason: RawReasonNotObservedYet,
+		})
+	} else {
+		deviceTopic(RawKeyLastSeen, topics.DeviceLastSeen(central, iface, dev.Address))
 	}
 	for _, ch := range dev.Channels() {
 		if ch == nil {
