@@ -207,6 +207,47 @@ describe("SysvarList live values", () => {
   });
 });
 
+describe("SysvarList change time", () => {
+  // The daemon keeps a change time per variable; the table shows it as a
+  // relative time with the exact time in the tooltip, and a broadcast for
+  // a change moves it.
+  it("renders the change time and moves it with a broadcast", async () => {
+    const earlier = new Date(Date.now() - 3 * 60_000).toISOString();
+    mockListSysvars.mockResolvedValue([
+      {
+        name: "S_Modus",
+        central: "ccu1",
+        value_type: "INTEGER",
+        value: 1,
+        value_list: [],
+        last_changed_at: earlier,
+      },
+    ]);
+    const { container } = render(SysvarList);
+    const cell = () => container.querySelector<HTMLElement>('[data-testid="sysvar-last-changed"]');
+    await waitFor(() => expect(cell()?.textContent).toMatch(/3/));
+    expect(cell()?.getAttribute("title")).toBeTruthy();
+
+    for (const handler of [...eventHandlers]) {
+      handler({
+        type: "sysvar",
+        payload: { central: "ccu1", name: "S_Modus", value: 2, last_changed_at: new Date().toISOString() },
+      });
+    }
+    await waitFor(() => expect(cell()?.textContent).not.toMatch(/3/));
+  });
+
+  it("renders a dash for a variable never observed", async () => {
+    mockListSysvars.mockResolvedValue([
+      { name: "S_Leer", central: "ccu1", value_type: "INTEGER", value_list: [] },
+    ]);
+    const { container } = render(SysvarList);
+    await waitFor(() =>
+      expect(container.querySelector('[data-testid="sysvar-last-changed"]')?.textContent).toBe("—"),
+    );
+  });
+});
+
 describe("SysvarList value widget", () => {
   // The daemon passes the CCU wire type straight through, so LOGIC and
   // ALARM (the most common boolean sysvars) must render as a switch —

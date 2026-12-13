@@ -662,3 +662,33 @@ func TestHubEventsSubscriberSysvarUniqueIDUsesTheVid(t *testing.T) {
 		t.Fatalf("unique_id = %q, want %q — the frame must carry the model's identity, not the name slug", p.UniqueID, want)
 	}
 }
+
+// The sysvar broadcast carries the variable's change time from the model.
+func TestHubEventsSubscriberSysvarChangeTime(t *testing.T) {
+	t.Parallel()
+	h := NewHub()
+	reg, cu := hubEventsRegistry(t)
+	sv := hub.NewSysvar("home", "Modus", "", hmenum.HubValueType("INTEGER"), nil)
+	sv.OnValue(hmtypes.IntValue(2))
+	cu.HubModel.PutSysvar(sv)
+
+	sub := NewHubEventsSubscriber(reg, h)
+	sub.Start()
+	t.Cleanup(sub.Stop)
+
+	cu.EventBus.Publish(hmevent.SysvarChangedEvent{
+		Base:        hmevent.NewBase(),
+		CentralName: "home",
+		Name:        "Modus",
+		NewValue:    hmtypes.IntValue(2),
+		OldValue:    hmtypes.IntValue(1),
+	})
+	ev := pollHub(t, h, func(topic string) bool { return topic == SysvarTopic("home", "Modus") })
+	p, ok := ev.Payload.(SysvarChangedPayload)
+	if !ok {
+		t.Fatalf("payload type %T, want SysvarChangedPayload", ev.Payload)
+	}
+	if want := sv.LastChangedAt().UTC().Format("2006-01-02T15:04:05.000Z"); p.LastChangedAt != want {
+		t.Errorf("last_changed_at = %q, want %q", p.LastChangedAt, want)
+	}
+}

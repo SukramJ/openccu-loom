@@ -20,6 +20,9 @@
   import PageShell from "$lib/components/ui/PageShell.svelte";
   import SysvarChannelPicker from "$lib/components/SysvarChannelPicker.svelte";
   import { t } from "$lib/i18n";
+  import { useClock } from "$lib/clock.svelte";
+  import { prefs } from "$lib/stores/preferences.svelte";
+  import { formatAbsoluteTime, formatRelativeTime, timestampSortKey } from "$lib/relative-time";
   import { loadLS, saveLS } from "$lib/utils";
   import {
     sysvarWidget,
@@ -406,7 +409,11 @@
         (sv) => sv.name === p.name && (sv.central ?? "") === p.central,
       );
       if (i < 0) return;
-      sysvars[i] = { ...sysvars[i], value: p.value };
+      sysvars[i] = {
+        ...sysvars[i],
+        value: p.value,
+        last_changed_at: p.last_changed_at ?? sysvars[i].last_changed_at,
+      };
     });
     // A resync says the stream could not carry this client to the current
     // state — a daemon restart, a boot snapshot, a queue that fell too far
@@ -435,6 +442,10 @@
   // The value types the CCU reports, in the order the API schema lists them.
   const SYSVAR_TYPES = ["BOOL", "INTEGER", "FLOAT", "STRING", "ENUM", "ALARM"];
 
+  // Relative "changed … ago" cells, computed against the shared clock.
+  const clock = useClock();
+  const relativeLocale = $derived(prefs.locale === "de" ? "de-DE" : "en-US");
+
   const columns: DataColumn<SysvarEntry>[] = $derived([
     { key: "name", label: t("sysvars.col.name"), sortable: true, title: true, get: (s) => s.name },
     {
@@ -447,6 +458,14 @@
       filterOptions: SYSVAR_TYPES.map((v) => ({ value: v, label: v })),
     },
     { key: "value", label: t("sysvars.col.value"), sortable: true, get: (s) => (s.value == null ? "" : String(s.value)) },
+    {
+      key: "changed",
+      label: t("sysvars.col.changed"),
+      sortable: true,
+      // Sorted on the epoch; the cell renders the relative form.
+      get: (s) => timestampSortKey(s.last_changed_at),
+      filter: false,
+    },
     { key: "actions", label: t("sysvars.col.actions"), align: "right", cellClass: "reflow-actions" },
   ]);
 
@@ -673,6 +692,17 @@
                   value={(currentValue(sv) ?? "") as string}
                   oninput={(e) => setDraft(sv, (e.target as HTMLInputElement).value)}
                 />
+              {/if}
+            {:else if col.key === "changed"}
+              {@const relative = formatRelativeTime(sv.last_changed_at, clock.now, relativeLocale)}
+              {#if relative}
+                <span
+                  class="text-xs whitespace-nowrap"
+                  data-testid="sysvar-last-changed"
+                  title={formatAbsoluteTime(sv.last_changed_at, relativeLocale)}
+                >{relative}</span>
+              {:else}
+                <span class="text-[var(--ha-secondary-text-color)]" data-testid="sysvar-last-changed">—</span>
               {/if}
             {:else if col.key === "actions"}
               <span class="inline-flex items-center justify-end gap-1.5">

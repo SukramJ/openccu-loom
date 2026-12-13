@@ -351,7 +351,10 @@ type Hub struct {
 	// AFTER the publisher's Start — still get discovery+state topics.
 	// Slots are sparse: an unsubscribed entry is nil, the next
 	// registration appends rather than reusing the slot.
-	sysvarObservers  []func(*Sysvar)
+	sysvarObservers []func(*Sysvar)
+
+	// sysvarHistory carries sysvar records across restarts; nil keeps none.
+	sysvarHistory    SysvarHistory
 	programObservers []func(*Program)
 }
 

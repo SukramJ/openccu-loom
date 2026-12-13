@@ -1,5 +1,5 @@
 {
- "api_version": "21.2.0",
+ "api_version": "21.3.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -2721,6 +2721,7 @@
    "central:string",
    "channel:string",
    "device_address:string",
+   "last_changed_at:string",
    "name:string",
    "previous:unknown",
    "unique_id:string",
@@ -2740,6 +2741,8 @@
    "is_internal:boolean",
    "is_logged:boolean",
    "is_visible:boolean",
+   "last_changed_at:string",
+   "last_seen_at:string",
    "max:number",
    "min:number",
    "name:string",

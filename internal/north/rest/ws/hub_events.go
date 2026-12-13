@@ -57,6 +57,13 @@ type SysvarChangedPayload struct {
 	// DeviceAddress is the device part of Channel (before the ":");
 	// omitted together with Channel.
 	DeviceAddress string `json:"device_address,omitempty"`
+	// LastChangedAt is the variable's change time as the REST
+	// SysvarSummary reports it (UTC, milliseconds), read when the frame is
+	// built: normally the time of this change, or of a later one already
+	// recorded. The first observation after a daemon restart also raises the
+	// event; when its value equals the stored one, the time is the stored
+	// change time. Omitted when the variable has left the hub.
+	LastChangedAt string `json:"last_changed_at,omitempty"`
 }
 
 // ProgramExecutedPayload is the WebSocket payload published on the
@@ -201,6 +208,27 @@ func sysvarDeviceLink(reg *central.Registry, centralName, name string) (channel,
 	return sv.Channel(), sv.DeviceAddress()
 }
 
+// sysvarChangedAt is the variable's change time in the REST form, or ""
+// when the variable is not in the hub or was never observed.
+func sysvarChangedAt(reg *central.Registry, centralName, name string) string {
+	if reg == nil {
+		return ""
+	}
+	h := reg.HubFor(centralName)
+	if h == nil {
+		return ""
+	}
+	sv, ok := h.Sysvar(name)
+	if !ok || sv == nil {
+		return ""
+	}
+	t := sv.LastChangedAt()
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format("2006-01-02T15:04:05.000Z")
+}
+
 // programDeviceLink is the program counterpart of [sysvarDeviceLink], keyed
 // by program id.
 func programDeviceLink(reg *central.Registry, centralName, programID string) (channel, deviceAddress string) {
@@ -300,6 +328,7 @@ func (s *HubEventsSubscriber) StartCentral(u *central.Unit) func() {
 					Previous:      e.OldValue.Unwrap(),
 					Channel:       channel,
 					DeviceAddress: deviceAddress,
+					LastChangedAt: sysvarChangedAt(reg, centralName, e.Name),
 				},
 			})
 		})

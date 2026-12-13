@@ -36,6 +36,16 @@ func startLiteCentral(t *testing.T, fake *litefake.Fake, token string) *central.
 // block, for a pin whose subject depends on one of its toggles.
 func startLiteCentralWith(t *testing.T, fake *litefake.Fake, token string, behavior config.CentralBehavior) *central.Unit {
 	t.Helper()
+	unit, stop := startLiteCentralDeps(t, fake, token, behavior, adapter.WireDeps{Writer: client.NewValueWriter()})
+	t.Cleanup(stop)
+	return unit
+}
+
+// startLiteCentralDeps is [startLiteCentralWith] with explicit wiring
+// dependencies; it returns the teardown instead of registering it, so a pin
+// can stop one daemon generation and start the next over the same stores.
+func startLiteCentralDeps(t *testing.T, fake *litefake.Fake, token string, behavior config.CentralBehavior, deps adapter.WireDeps) (unit *central.Unit, stop func()) {
+	t.Helper()
 	u, err := url.Parse(fake.URL())
 	if err != nil {
 		t.Fatalf("parse fake URL: %v", err)
@@ -58,7 +68,7 @@ func startLiteCentralWith(t *testing.T, fake *litefake.Fake, token string, behav
 		Behavior:    behavior,
 	}}}
 	reg := central.NewRegistry()
-	unit, err := central.New(central.Config{Name: "box"})
+	unit, err = central.New(central.Config{Name: "box"})
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
 	}
@@ -66,13 +76,15 @@ func startLiteCentralWith(t *testing.T, fake *litefake.Fake, token string, behav
 		t.Fatalf("Registry.Register: %v", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	mgr, err := adapter.WireCentrals(ctx, cfg, reg, adapter.WireDeps{Writer: client.NewValueWriter()}, slog.New(slog.DiscardHandler))
+	mgr, err := adapter.WireCentrals(ctx, cfg, reg, deps, slog.New(slog.DiscardHandler))
 	if err != nil {
+		cancel()
 		t.Fatalf("WireCentrals: %v", err)
 	}
-	t.Cleanup(mgr.Teardown)
-	return unit
+	return unit, func() {
+		mgr.Teardown()
+		cancel()
+	}
 }
 
 func startFake(t *testing.T, opts litefake.Options) *litefake.Fake {

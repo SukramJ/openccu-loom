@@ -42,3 +42,13 @@ func wireValuesCacheStore(cfg *config.Config, logger *slog.Logger) *sqlite.Value
 	}
 	return sqlite.NewValuesCacheStore(db)
 }
+
+// sysvarValuesStore returns the system-variable value store over the
+// values cache's database, or nil when the values cache is off: both
+// persist observed values and share its switch.
+func sysvarValuesStore(vc *sqlite.ValuesCacheStore) *sqlite.SysvarValuesStore {
+	if vc == nil || vc.DB() == nil {
+		return nil
+	}
+	return sqlite.NewSysvarValuesStore(vc.DB())
+}

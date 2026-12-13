@@ -231,8 +231,9 @@ func TestListSysvars_PopulatedHub(t *testing.T) {
 
 	var out struct {
 		Sysvars []struct {
-			Name    string `json:"name"`
-			Central string `json:"central"`
+			Name        string     `json:"name"`
+			Central     string     `json:"central"`
+			LastChanged *time.Time `json:"last_changed"`
 		} `json:"sysvars"`
 	}
 	unmarshalStructured(t, res, &out)
@@ -242,6 +243,9 @@ func TestListSysvars_PopulatedHub(t *testing.T) {
 	}
 	if out.Sysvars[0].Name != "Temperature" {
 		t.Errorf("expected Temperature, got %q", out.Sysvars[0].Name)
+	}
+	if lc := out.Sysvars[0].LastChanged; lc == nil || !lc.Equal(sv.LastChangedAt()) {
+		t.Errorf("last_changed = %v, want %v", lc, sv.LastChangedAt())
 	}
 }
 

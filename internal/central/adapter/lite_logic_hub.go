@@ -253,6 +253,14 @@ func (l *logicHub) reloadFrom(ctx context.Context, b backends.Operations) error 
 		reads[d.Address] = &logicRead{desc: d, flags: channelFlags[ch], params: params, values: values, observed: observed}
 	}
 	l.apply(reads)
+	// With the sysvar scan off the hub carries no variables; storing that
+	// set would delete the central's records, which the CCU path, where the
+	// scan does not run at all, keeps.
+	if h := l.unit.HubModel; h != nil && l.opts.enableSysvarScan {
+		if err := h.StoreSysvars(ctx); err != nil {
+			l.logger.Warn("hub.sysvars.history_store", slog.String("central", h.CentralName), slog.String("err", err.Error()))
+		}
+	}
 	l.mu.Lock()
 	l.loaded = true
 	l.mu.Unlock()
@@ -420,6 +428,9 @@ func (l *logicHub) applySysvar(h *hub.Hub, addr string, r *logicRead, metaName s
 	})
 	sv.SetWriter(writer)
 	sv.SetInternal(internal)
+	if fresh {
+		h.PrimeSysvar(sv)
+	}
 	if pv, ok := logicSysvarValue(vt, r.values[logicParamValue]); ok {
 		sv.OnValueObserved(pv, r.observed)
 	}

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.2.0
+  version: 21.3.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -11780,6 +11780,23 @@ components:
             Device part of `channel` (before the ":"). Clients use it to
             group the entity under the owning physical device; absent
             together with `channel` (entity belongs on the hub card).
+        last_changed_at:
+          type: string
+          format: date-time
+          description: |
+            When the daemon saw the value change last (UTC, milliseconds).
+            Kept across daemon restarts; a change made while the daemon was
+            down is stamped with its first observation after the restart.
+            The CCU's own timestamp is not used, because ReGa resets it to
+            its start time on every restart. Absent before the first
+            observation.
+        last_seen_at:
+          type: string
+          format: date-time
+          description: |
+            When the daemon last observed the value, a repeated value
+            included (UTC, milliseconds). Absent before the first
+            observation.
     SysvarSetRequest:
       type: object
       required: [value]
@@ -12741,6 +12758,16 @@ components:
           description: |
             Device part of `channel` (before the ":"); omitted together
             with `channel`.
+        last_changed_at:
+          type: string
+          format: date-time
+          description: |
+            The variable's change time as `SysvarSummary.last_changed_at`
+            reports it when the frame is built: normally the time of this
+            change, or of a later one already recorded. The first
+            observation after a daemon restart also raises the frame; when
+            its value equals the stored one, this is the stored change
+            time. Omitted when the variable has left the hub.
 
     ProgramExecutedPayload:
       type: object

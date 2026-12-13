@@ -613,6 +613,13 @@ func (w *wsHubQuery) ListSysvars(_ context.Context) ([]map[string]any, error) {
 		} else {
 			e["observed"] = false
 		}
+		// The change and seen times in the REST SysvarSummary form.
+		if at := s.LastChangedAt(); !at.IsZero() {
+			e["last_changed_at"] = at.UTC().Format("2006-01-02T15:04:05.000Z")
+		}
+		if at := s.LastSeenAt(); !at.IsZero() {
+			e["last_seen_at"] = at.UTC().Format("2006-01-02T15:04:05.000Z")
+		}
 		// Read the bound type-aware: an INTEGER sysvar carries it in
 		// ParamValue.Int, a FLOAT in .Float — reading .Float raw reports 0/0
 		// for every INTEGER variable (the REST/MQTT planes convert correctly).

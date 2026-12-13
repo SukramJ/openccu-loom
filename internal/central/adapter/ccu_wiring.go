@@ -134,6 +134,13 @@ type WireDeps struct {
 	// `persistence.values_cache.disabled_centrals` config key.
 	ValuesCacheCentralFilter func(centralName string) bool
 
+	// SysvarValues, when non-nil, carries every central's system-variable
+	// values and change times across restarts: each connection generation
+	// installs a [hub.SysvarHistory] over it on the central's hub model
+	// before the hub loads. It honours ValuesCacheCentralFilter like the
+	// device cache.
+	SysvarValues *sqlite.SysvarValuesStore
+
 	// PersistSerial, when non-nil, is invoked once per central after its
 	// hub bring-up resolves the serial, with the live serial and the key
 	// anchor in force (ADR 0096). The composition root wires it to record

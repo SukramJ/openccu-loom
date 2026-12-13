@@ -9627,6 +9627,23 @@ export interface components {
              *     together with `channel` (entity belongs on the hub card).
              */
             device_address?: string;
+            /**
+             * Format: date-time
+             * @description When the daemon saw the value change last (UTC, milliseconds).
+             *     Kept across daemon restarts; a change made while the daemon was
+             *     down is stamped with its first observation after the restart.
+             *     The CCU's own timestamp is not used, because ReGa resets it to
+             *     its start time on every restart. Absent before the first
+             *     observation.
+             */
+            last_changed_at?: string;
+            /**
+             * Format: date-time
+             * @description When the daemon last observed the value, a repeated value
+             *     included (UTC, milliseconds). Absent before the first
+             *     observation.
+             */
+            last_seen_at?: string;
         };
         SysvarSetRequest: {
             value: unknown;
@@ -10320,6 +10337,14 @@ export interface components {
              *     with `channel`.
              */
             device_address?: string;
+            /**
+             * Format: date-time
+             * @description The variable's change time as `SysvarSummary.last_changed_at`
+             *     reports it: the time of this change, unless a later one has
+             *     already been recorded. Omitted when the variable has left the
+             *     hub.
+             */
+            last_changed_at?: string;
         };
         /**
          * @description Payload of a `hub.program_executed` broadcast. Topic pattern
