@@ -1,5 +1,19 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.116.0
+
+- **"Last seen" per device.** When a device was last heard from — any
+  report, changed or not — is now a Home Assistant timestamp sensor in the
+  diagnostic category (disabled by default), a retained `last_seen` item on
+  the raw MQTT plane (at most once a minute per device by default) and part
+  of the assistant tools. It survives a restart.
+- **Values of one CCU report share one time.** All values the CCU sends
+  together now carry the time the report arrived, on REST, the WebSocket and
+  MQTT alike.
+- **Large device lists from the CCU arrive again.** Answers to the CCU's
+  radio services are no longer sent in chunks they drop, so a device list
+  for more than a few devices no longer counts as a failed call.
+
 ## 0.115.0
 
 - **Home Assistant backups keep the database consistent.** The add-on now
