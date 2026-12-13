@@ -3666,10 +3666,16 @@ the string the stream carried.
 
 ## A catalogue channel binds only if the device confirms it
 
-**Divergence.** The reference binds a profile's channel offsets without looking at
-the device (`model/custom/definition.py`, `_get_relevant_channels`). Loom treats them
-as candidates: a channel binds only if the device carries it and the role accepts its
+**Divergence, closed by aiohomematic 2026.12.6.** Up to aiohomematic 2026.12.5 the
+reference bound a profile's channel offsets without looking at the device
+(`model/custom/definition.py`, `_get_relevant_channels`). Loom treats them as
+candidates: a channel binds only if the device carries it and the role accepts its
 channel type (`resolveChannelGroup`, `internal/model/custom/materialize.go`; ADR 0087).
+aiohomematic 2026.12.6 binds a channel only if its type fits, with the same type
+lists (its changelog, "A custom data point binds a channel only if the channel's
+type fits"); with it as the reference stack, the cross-stack snapshot of 2026-12-13
+shows no `channel_fields` and no `custom_data_points.only_py` drift (it showed 4 and
+1 for `HmIP-WGTC` and `HmIP-LSC` before). The guards stay: they hold loom's side.
 
 **Wire facts** (eQ-3 device documentation, crRFD 1.60.1, and the `godevccu` fixtures):
 
