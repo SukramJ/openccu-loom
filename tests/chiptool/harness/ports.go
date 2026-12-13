@@ -11,22 +11,35 @@ import (
 	"net"
 )
 
-// pickFreeTCPPortNoT returns a TCP port the OS just confirmed free.
-// The caller binds in the daemon shortly after; the TOCTOU window
-// is small but real — if it bites, the daemon fails fast on bind
-// and the bring-up reports a clear error. Used by the bridge bring-up.
-func pickFreeTCPPortNoT() (int, error) {
+// pickFreeTCPPortsNoT returns n distinct TCP ports the OS just confirmed
+// free. Every listener stays open until all n are picked: closing one
+// before asking for the next lets the kernel hand the same port out
+// twice, and two daemon listeners configured on one port fail the bring-up
+// on bind. The caller binds in the daemon shortly after; the TOCTOU window
+// against other processes is small but real — if it bites, the daemon
+// fails fast on bind and the bring-up reports a clear error.
+func pickFreeTCPPortsNoT(n int) ([]int, error) {
 	var lc net.ListenConfig
-	l, err := lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		return 0, err
+	listeners := make([]net.Listener, 0, n)
+	defer func() {
+		for _, l := range listeners {
+			_ = l.Close()
+		}
+	}()
+	ports := make([]int, 0, n)
+	for range n {
+		l, err := lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
+		if err != nil {
+			return nil, err
+		}
+		listeners = append(listeners, l)
+		addr, ok := l.Addr().(*net.TCPAddr)
+		if !ok {
+			return nil, fmt.Errorf("unexpected TCP listener address type %T", l.Addr())
+		}
+		ports = append(ports, addr.Port)
 	}
-	addr, ok := l.Addr().(*net.TCPAddr)
-	_ = l.Close()
-	if !ok {
-		return 0, fmt.Errorf("unexpected TCP listener address type %T", l.Addr())
-	}
-	return addr.Port, nil
+	return ports, nil
 }
 
 // pickFreeUDPPortNoT returns a UDP port the OS just confirmed free.

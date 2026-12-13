@@ -10,6 +10,7 @@ package adapter
 import (
 	"context"
 	"testing"
+	"time"
 
 	"sukramj.dev/go-hmrpc/value"
 
@@ -65,7 +66,7 @@ func TestDispatchCombinedNonStringValue(t *testing.T) {
 	h := NewCallbackHandlers(c, nil)
 	// Pass a BoolValue for COMBINED_PARAMETER — AsString will fail,
 	// hitting the non-string early-return branch.
-	h.dispatchCombined("HmIP-RF", "CBCOMB001:1", "COMBINED_PARAMETER", value.Bool(true))
+	h.dispatchCombined(time.Now(), "HmIP-RF", "CBCOMB001:1", "COMBINED_PARAMETER", value.Bool(true))
 	// Must not panic; early return with debug log.
 }
 
@@ -82,7 +83,7 @@ func TestDispatchCombinedNilDevice(t *testing.T) {
 	// No devices registered → ModelRegistry.Get returns !ok → dev == nil.
 	h := NewCallbackHandlers(c, nil)
 	// Pass a valid string so AsString succeeds and we reach the device lookup.
-	h.dispatchCombined("HmIP-RF", "NODEV001:1", "COMBINED_PARAMETER", value.String("LEVEL=0.5,LEVEL_2=0.5"))
+	h.dispatchCombined(time.Now(), "HmIP-RF", "NODEV001:1", "COMBINED_PARAMETER", value.String("LEVEL=0.5,LEVEL_2=0.5"))
 	// Must not panic.
 }
 
@@ -106,6 +107,6 @@ func TestDispatchCombinedNilChannelInDispatch(t *testing.T) {
 
 	h := NewCallbackHandlers(c, nil)
 	// Valid string value, device found, but channel :99 not registered → ch == nil.
-	h.dispatchCombined("HmIP-RF", "CBCH001:99", "COMBINED_PARAMETER", value.String("LEVEL=0.5,LEVEL_2=0.5"))
+	h.dispatchCombined(time.Now(), "HmIP-RF", "CBCH001:99", "COMBINED_PARAMETER", value.String("LEVEL=0.5,LEVEL_2=0.5"))
 	// Must not panic.
 }

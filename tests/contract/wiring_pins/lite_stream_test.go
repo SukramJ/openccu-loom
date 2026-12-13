@@ -66,6 +66,49 @@ func TestLiteStreamEventReachesDataPoint(t *testing.T) {
 	}
 }
 
+// TestLiteStreamEventCarriesTheBoxsTime pins that a lite central stamps a
+// value with the time the box reports for its event (the stream's ts),
+// through the real lite connection: the data point's last_changed_at and the
+// bus event (the WebSocket push's modified_at) carry that one time. A time
+// decoded from the stream carries no monotonic clock reading, which is what
+// tells it apart from a stamp the daemon took itself.
+func TestLiteStreamEventCarriesTheBoxsTime(t *testing.T) {
+	fake := startFake(t, litefake.Options{})
+	unit := startLiteCentral(t, fake, litefake.DefaultToken)
+	waitLiteReady(t, unit)
+
+	published := make(chan hmevent.DataPointValueChangedEvent, 16)
+	unsub := unit.EventBus.Subscribe(func(e hmevent.DataPointValueChangedEvent) {
+		if e.Key.ChannelAddress == liteSwitchChannel && e.Key.Parameter == string(hmenum.ParameterState) {
+			published <- e
+		}
+	})
+	t.Cleanup(unsub)
+
+	dev, ok := unit.ModelRegistry.Get("VCU0000321")
+	if !ok {
+		t.Fatal("the fake's switch is not in the model")
+	}
+	dp := dev.Channel(liteSwitchChannel).Parameter(hmenum.ParameterState)
+	before, _ := dp.RawValue()
+	if err := fake.V().InterfaceRPC("BidCos-RF").SimulateDeviceEvent(liteSwitchChannel, "STATE", before != true); err != nil {
+		t.Fatalf("SimulateDeviceEvent: %v", err)
+	}
+	var e hmevent.DataPointValueChangedEvent
+	select {
+	case e = <-published:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the device event never reached the central's bus")
+	}
+	at := dp.ModifiedAt()
+	if strings.Contains(at.String(), " m=") {
+		t.Errorf("last_changed_at %v was taken by the daemon, not read from the box's event", at)
+	}
+	if !e.Timestamp().Equal(at) {
+		t.Errorf("value-changed event carries %v, data point %v: the push and REST disagree", e.Timestamp(), at)
+	}
+}
+
 // TestLiteQuietInterfaceStaysConnected pins that a quiet interface stays
 // connected on the stream's heartbeat alone: a lite interface with no device
 // events must neither be reported lost nor read as dead, or recovery would

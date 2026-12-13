@@ -217,7 +217,7 @@ func TestHandleRawEventNormalizedStatusKeepsOwnName(t *testing.T) {
 		receivedParam = e.Key.Parameter
 	})
 
-	ec.HandleRawEventNormalized(context.Background(), "iface1", "ADDR001:0", "LEVEL_STATUS",
+	ec.HandleRawEventNormalized(context.Background(), time.Time{}, "iface1", "ADDR001:0", "LEVEL_STATUS",
 		hmtypes.IntValue(0))
 
 	time.Sleep(50 * time.Millisecond)
@@ -237,7 +237,7 @@ func TestHandleRawEventNormalizedNoSuffixPassthrough(t *testing.T) {
 		receivedParam = e.Key.Parameter
 	})
 
-	ec.HandleRawEventNormalized(context.Background(), "iface1", "ADDR001:0", "LEVEL",
+	ec.HandleRawEventNormalized(context.Background(), time.Time{}, "iface1", "ADDR001:0", "LEVEL",
 		hmtypes.FloatValue(0.5))
 
 	time.Sleep(50 * time.Millisecond)

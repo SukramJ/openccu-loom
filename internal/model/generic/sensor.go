@@ -167,6 +167,13 @@ func (s *Sensor[T]) OnEvent(v T) {
 // self-reload on every invalid RSSI push. Non-RSSI parameters are
 // forwarded unchanged.
 func (s *Sensor[T]) OnWireValue(v any) bool {
+	return s.OnWireValueAt(v, time.Now())
+}
+
+// OnWireValueAt is [Sensor.OnWireValue] stamped with at, the time the
+// telegram carrying v arrived. It must stay declared on the sensor: the
+// embedded [DataPoint.OnWireValueAt] would skip the RSSI normalisation.
+func (s *Sensor[T]) OnWireValueAt(v any, at time.Time) bool {
 	if fixed, handled, valid := s.normalizeRSSIWire(v); handled {
 		if !valid {
 			// Invalid sentinel — handled by dropping it; no reload needed.
@@ -176,10 +183,10 @@ func (s *Sensor[T]) OnWireValue(v any) bool {
 		if !ok {
 			return false
 		}
-		s.DataPoint.OnEvent(normalized)
+		s.OnEventAt(normalized, at)
 		return true
 	}
-	return s.DataPoint.OnWireValue(v)
+	return s.DataPoint.OnWireValueAt(v, at)
 }
 
 // OnSeedValue is the reseed entry point ([DataPoint.OnSeedValue]) with the

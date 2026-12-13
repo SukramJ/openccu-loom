@@ -276,20 +276,18 @@ func startCommon(b *Bridge, opts Options) (*Bridge, func(), error) {
 }
 
 // allocatePorts pre-allocates every loopback port the daemon is
-// handed and records the derived listen addresses on b. The TCP dance
-// is the standard "Listen→Addr→Close" trick (small TOCTOU window). The
+// handed and records the derived listen addresses on b. The TCP ports
+// come from one "Listen→Addr→Close" pass (small TOCTOU window). The
 // matter UDP port uses the UDP-equivalent helper. Returns the REST
 // port, which only the generated config needs.
 func (b *Bridge) allocatePorts() (restPort int, err error) {
-	if restPort, err = pickFreeTCPPortNoT(); err != nil {
-		return 0, fmt.Errorf("pick REST port: %w", err)
+	// REST, XML-RPC callback and BIN-RPC callback, picked together so the
+	// three are distinct.
+	tcp, err := pickFreeTCPPortsNoT(3)
+	if err != nil {
+		return 0, fmt.Errorf("pick REST and callback ports: %w", err)
 	}
-	if b.callbackPort, err = pickFreeTCPPortNoT(); err != nil {
-		return 0, fmt.Errorf("pick callback port: %w", err)
-	}
-	if b.binPort, err = pickFreeTCPPortNoT(); err != nil {
-		return 0, fmt.Errorf("pick bin port: %w", err)
-	}
+	restPort, b.callbackPort, b.binPort = tcp[0], tcp[1], tcp[2]
 	if b.matterPort, err = pickFreeUDPPortNoT(); err != nil {
 		return 0, fmt.Errorf("pick matter UDP port: %w", err)
 	}

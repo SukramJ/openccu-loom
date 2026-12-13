@@ -289,3 +289,29 @@ func TestSensorRSSIOnWireValueAppliesFixRSSI(t *testing.T) {
 		t.Fatalf("after invalid wire value: got (%d, %v), want (-60, true) — value must be unchanged", v, ok)
 	}
 }
+
+// TestSensorOnWireValueAtKeepsRSSINormalisation pins that the callback
+// path, which records a value with its telegram's time, normalises an RSSI
+// reading like [Sensor.OnWireValue] does and stamps the given time. The
+// sensor must declare OnWireValueAt itself: the embedded data point's
+// would store the "no signal" sentinel as a reading.
+func TestSensorOnWireValueAtKeepsRSSINormalisation(t *testing.T) {
+	t.Parallel()
+	s := NewIntegerSensor(baseCfg(hmenum.ParameterRSSIDevice, hmenum.ParameterTypeInteger, hmenum.OperationsRead|hmenum.OperationsEvent))
+	if !s.OnWireValueAt(int(0), time.Now()) {
+		t.Fatal("invalid RSSI sentinel should be reported as handled (true)")
+	}
+	if v, ok := s.Value(); ok {
+		t.Fatalf("invalid RSSI sentinel was stored as %v", v)
+	}
+	at := time.Date(2026, 12, 13, 9, 30, 0, 0, time.UTC)
+	if !s.OnWireValueAt(int(-65), at) {
+		t.Fatal("valid RSSI should be handled (true)")
+	}
+	if v, ok := s.Value(); !ok || v != -65 {
+		t.Fatalf("RSSI = (%v, %v), want -65", v, ok)
+	}
+	if got := s.ModifiedAt(); !got.Equal(at) {
+		t.Fatalf("ModifiedAt = %v, want %v", got, at)
+	}
+}

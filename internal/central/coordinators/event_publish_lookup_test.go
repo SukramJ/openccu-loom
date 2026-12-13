@@ -224,7 +224,7 @@ func TestEventPublishDeviceTriggerEvent(t *testing.T) {
 	})
 
 	ec.PublishDeviceTriggerEvent(
-		context.Background(),
+		context.Background(), time.Time{},
 		"BidCos-RF",
 		"VCU0000001",
 		2,
@@ -256,7 +256,7 @@ func TestEventPublishDeviceTriggerEventUpdatesTimestamp(t *testing.T) {
 	ec, _, _ := newTestEC(t)
 
 	before := time.Now()
-	ec.PublishDeviceTriggerEvent(context.Background(), "HmIP-RF", "ADDR", 0, hmenum.DeviceTriggerEventTypeKeypress, "PRESS_SHORT", hmtypes.BoolValue(false))
+	ec.PublishDeviceTriggerEvent(context.Background(), time.Time{}, "HmIP-RF", "ADDR", 0, hmenum.DeviceTriggerEventTypeKeypress, "PRESS_SHORT", hmtypes.BoolValue(false))
 
 	ts, ok := ec.GetLastEventSeenForInterface("HmIP-RF")
 	if !ok {
@@ -274,7 +274,7 @@ func TestEventPublishDeviceTriggerEventEmptyIfaceIsNoop(t *testing.T) {
 	var count atomic.Int32
 	bus.Subscribe(func(_ hmevent.DeviceTriggerEvent) { count.Add(1) })
 
-	ec.PublishDeviceTriggerEvent(context.Background(), "", "ADDR", 0, hmenum.DeviceTriggerEventTypeKeypress, "P", hmtypes.NoneValue())
+	ec.PublishDeviceTriggerEvent(context.Background(), time.Time{}, "", "ADDR", 0, hmenum.DeviceTriggerEventTypeKeypress, "P", hmtypes.NoneValue())
 
 	if count.Load() != 0 {
 		t.Fatal("empty interfaceID must be a no-op for PublishDeviceTriggerEvent")
