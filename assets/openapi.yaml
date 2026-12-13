@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.0.0
+  version: 21.1.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -6938,6 +6938,10 @@ paths:
         session_closed and subscriptions_changed follow only a session
         session_opened reported.
         A comment line arrives every 15 s. No payload carries a passcode.
+        The stream is served while the node is pending (0.23.0) and ends
+        when the node's state moves (pending to running, running to
+        pending, a new pending reason) or the host swaps the node: a page
+        reconnects and reads the status again.
       responses:
         "200":
           description: The event stream.
@@ -16805,7 +16809,10 @@ components:
       type: object
       required: [enabled, listening, endpoint_count, fabric_count, advertising, commissioning_window_open, exposure]
       properties:
-        enabled: { type: boolean }
+        enabled: { type: boolean, description: "Whether the node family is served for the node: false without a node (`state` disabled), true while it is pending or running." }
+        state: { $ref: "#/components/schemas/NodeState" }
+        pending_reason: { type: string, description: "Why the node is pending, in the host's language (0.23.0, the pending `NodeSwitch`'s reason); absent unless `state` is pending, and when the host names no reason." }
+        pending_since: { type: string, format: date-time, description: "Since when the node is pending, as the host counts it (0.23.0); present exactly when `state` is pending." }
         listening: { type: boolean }
         listen_addr: { type: string }
         healthy: { type: boolean, description: Absent when the node runs no health probe. }
@@ -16858,6 +16865,19 @@ components:
             withheld_count: { type: integer, description: "Elements the level policy withheld an endpoint for." }
             warning_count: { type: integer, description: "Warn decisions: elements a policy keeps and flags (surface.Warn)." }
             changed_count: { type: integer, description: "Surface changes announced in this process (ConfigurationVersion raised)." }
+    NodeState:
+      type: string
+      enum: [disabled, pending, running]
+      description: |
+        The node's state (0.23.0). `disabled`: the host serves no node for
+        it (`enabled` false). `pending`: the host has not started the node
+        yet (a pending `NodeSwitch`), for `pending_reason` since
+        `pending_since`; the node routes that read the node answer 503
+        `node_pending` with the reason, the selection routes and the node
+        stream are served, and the stream ends when the node starts, so a
+        page reads the status again on its reconnection. `running`: the
+        node is served. A node may go from running back to pending (an
+        erase, until the new node started).
     NodeWarning:
       type: object
       required: [code, message]

@@ -6,6 +6,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.115.0] - 2026-12-13
+
 ### Added
 
 - **Home Assistant backups of the running add-on keep the database
@@ -23,6 +25,19 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **go-fabric v0.38.0 → v0.38.2, go-fabric-ui v0.22.0 → v0.23.0**, and the
+  SPA's `@thingfabric/fabric-ui` package from 0.22.0 to 0.23.0. go-fabric-ui
+  v0.23.0 adds a pending node to the `/node` contract: the new schema
+  `NodeState` (`disabled`, `pending`, `running`) and `state`,
+  `pending_reason` and `pending_since` on `Status`. The daemon's node switch
+  is never pending, so it reports `running` or `disabled`. `state` stays
+  optional in `assets/openapi.yaml`, so a client keeps working against an
+  older daemon. REST API 21.1.0 (additive).
+- The cross-stack parity reference stack moves to aiohomematic 2026.12.5
+  and openccu-data 2026.12.0 (`script/requirements/reference-stack.txt`).
+- **Module bumps:** go-hamqtt v0.43.0 → v0.44.0, go-ha-catalog v0.6.0 →
+  v0.6.1, go-hmrpc v0.2.11 → v0.2.12, go-mqtt v1.9.0 → v1.9.1,
+  go-openccu-data v0.4.0 → v0.4.1, godevccu v0.16.1 → v0.16.2.
 - **`backup create` snapshots the database through go-fabric's
   `store.Snapshot`** (#1252). The copy is written to a temporary file
   beside the target, synced and renamed, so a crash never leaves a partial
