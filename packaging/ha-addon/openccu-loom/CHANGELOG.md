@@ -1,5 +1,15 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.115.0
+
+- **Home Assistant backups keep the database consistent.** The add-on now
+  hooks into the Supervisor's backup, so a backup taken while the add-on
+  runs holds a consistent copy of the database; after a restore the add-on
+  takes that copy on its next start.
+- **Matter bridge on go-fabric 0.38.2**, with the web interface 0.23.0.
+- Updated Homematic and MQTT libraries; the REST API gains an optional node
+  state (additive).
+
 ## 0.114.0
 
 - **Firmware updates show up right away in Home Assistant.** After a

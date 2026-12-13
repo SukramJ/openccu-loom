@@ -6128,6 +6128,10 @@ export interface paths {
          *     session_closed and subscriptions_changed follow only a session
          *     session_opened reported.
          *     A comment line arrives every 15 s. No payload carries a passcode.
+         *     The stream is served while the node is pending (0.23.0) and ends
+         *     when the node's state moves (pending to running, running to
+         *     pending, a new pending reason) or the host swaps the node: a page
+         *     reconnects and reads the status again.
          */
         get: operations["stream"];
         put?: never;
@@ -13183,7 +13187,16 @@ export interface components {
             violations?: string[];
         };
         Status: {
+            /** @description Whether the node family is served for the node: false without a node (`state` disabled), true while it is pending or running. */
             enabled: boolean;
+            state?: components["schemas"]["NodeState"];
+            /** @description Why the node is pending, in the host's language (0.23.0, the pending `NodeSwitch`'s reason); absent unless `state` is pending, and when the host names no reason. */
+            pending_reason?: string;
+            /**
+             * Format: date-time
+             * @description Since when the node is pending, as the host counts it (0.23.0); present exactly when `state` is pending.
+             */
+            pending_since?: string;
             listening: boolean;
             listen_addr?: string;
             /** @description Absent when the node runs no health probe. */
@@ -13248,6 +13261,19 @@ export interface components {
                 changed_count: number;
             };
         };
+        /**
+         * @description The node's state (0.23.0). `disabled`: the host serves no node for
+         *     it (`enabled` false). `pending`: the host has not started the node
+         *     yet (a pending `NodeSwitch`), for `pending_reason` since
+         *     `pending_since`; the node routes that read the node answer 503
+         *     `node_pending` with the reason, the selection routes and the node
+         *     stream are served, and the stream ends when the node starts, so a
+         *     page reads the status again on its reconnection. `running`: the
+         *     node is served. A node may go from running back to pending (an
+         *     erase, until the new node started).
+         * @enum {string}
+         */
+        NodeState: "disabled" | "pending" | "running";
         NodeWarning: {
             /** @description The kind of finding, stable across host releases. */
             code: string;

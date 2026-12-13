@@ -4,6 +4,12 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.115.0
+
+- **Version follows OpenCCU-Loom 0.115.0**: updated Homematic and MQTT
+  libraries and Matter bridge on go-fabric 0.38.2; see the OpenCCU-Loom
+  changelog.
+
 # 0.114.0
 
 - **Version follows OpenCCU-Loom 0.114.0**: device firmware changes reach
