@@ -10340,9 +10340,11 @@ export interface components {
             /**
              * Format: date-time
              * @description The variable's change time as `SysvarSummary.last_changed_at`
-             *     reports it: the time of this change, unless a later one has
-             *     already been recorded. Omitted when the variable has left the
-             *     hub.
+             *     reports it when the frame is built: normally the time of this
+             *     change, or of a later one already recorded. The first
+             *     observation after a daemon restart also raises the frame; when
+             *     its value equals the stored one, this is the stored change
+             *     time. Omitted when the variable has left the hub.
              */
             last_changed_at?: string;
         };
