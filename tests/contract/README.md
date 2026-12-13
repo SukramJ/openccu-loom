@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 8 of 564.
+Guards without a doc comment: 8 of 565.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -521,6 +521,7 @@ Guards without a doc comment: 8 of 564.
 | TestLiteQuietInterfaceStaysConnected | wiring_pins/lite_stream_test.go | TestLiteQuietInterfaceStaysConnected pins that a quiet interface stays connected on the stream's heartbeat alone: a lite interface with no device events must neither be reported lost nor read as dead, or recovery would loop on a box that is fine. |
 | TestLiteReconnectPrunesADeviceRemovedWhileTheStreamWasDown | wiring_pins/lite_stream_test.go | TestLiteReconnectPrunesADeviceRemovedWhileTheStreamWasDown pins the read-back after a stream gap: a device the box dropped while no stream was attached sends no deleteDevices the central could have seen, so the central deletes it from the listing it reads once the stream is back. |
 | TestLiteResyncTriggersReseed | wiring_pins/lite_stream_test.go | TestLiteResyncTriggersReseed pins that a window in which the stream may have missed events is reseeded: after a dropped stream whose resume position the box no longer holds, the central reads its values again through the current generation's pipeline. |
+| TestLiteStreamEventCarriesTheBoxsTime | wiring_pins/lite_stream_test.go | TestLiteStreamEventCarriesTheBoxsTime pins that a lite central stamps a value with the time the box reports for its event (the stream's ts), through the real lite connection: the data point's last_changed_at and the bus event (the WebSocket push's modified_at) carry that one time. |
 | TestLiteStreamEventReachesDataPoint | wiring_pins/lite_stream_test.go | TestLiteStreamEventReachesDataPoint pins the event path of a lite central: a value an interface process reports reaches the data point and is published on the central's bus, exactly as an XML-RPC callback is. |
 | TestLiteStreamFirmwareMessageRefreshesDescriptions | wiring_pins/lite_stream_test.go | TestLiteStreamFirmwareMessageRefreshesDescriptions pins the consumer of the box's firmware message: a device whose firmware update state moved has its interface's device descriptions read again, where the firmware fields live. |
 | TestLiteStreamPassesTheUpdateDeviceHint | wiring_pins/lite_stream_test.go | TestLiteStreamPassesTheUpdateDeviceHint pins that an updateDevice message is handled by the hint the interface sent, as an XML-RPC callback is: a link change (hint 1) reads nothing back, a description change (hint 0) re-reads the interface's device list. |

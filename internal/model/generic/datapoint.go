@@ -981,8 +981,14 @@ func (d *DataPoint[T]) RestoreCachedValue(v any, lastSeen, lastChanged time.Time
 	return true
 }
 
-// OnWireValue accepts a wire-level value of unknown static type and
-// coerces it into T before delegating to [OnEvent]. Callers without a
+// OnWireValue is [OnWireValueAt] stamped with the current wall-clock time.
+func (d *DataPoint[T]) OnWireValue(v any) bool {
+	return d.OnWireValueAt(v, time.Now())
+}
+
+// OnWireValueAt accepts a wire-level value of unknown static type and
+// coerces it into T before delegating to [OnEventAt] with at, the time the
+// telegram carrying it arrived. Callers without a
 // typed T (the Rega `fetch_all_device_data` seeder, the REST
 // generic SetValue path) use this entry point to avoid a custom type
 // switch per [DataPoint] specialisation.
@@ -992,16 +998,16 @@ func (d *DataPoint[T]) RestoreCachedValue(v any, lastSeen, lastChanged time.Time
 // Numeric widening/narrowing (int↔int32, int64↔int32, float32↔float64)
 // is performed where safe; strings are only coerced into bool/int32/
 // float64 when they parse cleanly.
-func (d *DataPoint[T]) OnWireValue(v any) bool {
+func (d *DataPoint[T]) OnWireValueAt(v any, at time.Time) bool {
 	if v == nil {
 		return false
 	}
 	if typed, ok := v.(T); ok {
-		d.OnEvent(typed)
+		d.OnEventAt(typed, at)
 		return true
 	}
 	if conv, ok := coerceWire[T](v); ok {
-		d.OnEvent(conv)
+		d.OnEventAt(conv, at)
 		return true
 	}
 	return false

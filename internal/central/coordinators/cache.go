@@ -159,8 +159,14 @@ func (c *CacheCoordinator) SetSizeProviders(deviceDescriptions, paramsetDescript
 
 // Set stores v under key with LastUpdated = now.
 func (c *CacheCoordinator) Set(key hmtypes.DataPointKey, v hmtypes.ParamValue, source string) {
+	c.SetAt(key, v, source, time.Now())
+}
+
+// SetAt stores v under key with LastUpdated = at, the time the value was
+// received.
+func (c *CacheCoordinator) SetAt(key hmtypes.DataPointKey, v hmtypes.ParamValue, source string, at time.Time) {
 	c.mu.Lock()
-	c.entries[key] = DataCacheEntry{Value: v, LastUpdated: time.Now(), Source: source}
+	c.entries[key] = DataCacheEntry{Value: v, LastUpdated: at, Source: source}
 	c.dirty = true
 	c.mu.Unlock()
 }

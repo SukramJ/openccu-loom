@@ -159,23 +159,42 @@ func (c *EventCoordinator) MarkEvent(interfaceID string, at time.Time) {
 	c.lastEventWall[interfaceID] = at
 }
 
-// HandleRawEvent processes a single event callback. It updates the cache
-// with the supplied domain value and publishes
-// [hmevent.DataPointValueChangedEvent] if the value actually changed.
-// Wire-to-domain conversion (xmlrpc.Value → hmtypes.ParamValue) is the
-// caller's responsibility; the adapter layer holds the xmlrpc import.
+// HandleRawEvent is [HandleRawEventAt] stamped with the current wall-clock
+// time, for a caller that has no receive time of its own.
 func (c *EventCoordinator) HandleRawEvent(
 	ctx context.Context,
 	interfaceID, channelAddress, parameter string,
 	value hmtypes.ParamValue,
 ) {
+	c.HandleRawEventAt(ctx, time.Now(), interfaceID, channelAddress, parameter, value)
+}
+
+// HandleRawEventAt processes a single event callback received at at. It
+// updates the cache with the supplied domain value and publishes
+// [hmevent.DataPointValueChangedEvent] if the value actually changed.
+// Wire-to-domain conversion (xmlrpc.Value → hmtypes.ParamValue) is the
+// caller's responsibility; the adapter layer holds the xmlrpc import.
+//
+// at is the time the telegram carrying the value arrived, shared by every
+// value of one system.multicall; every event published here and the cache
+// entry carry it, so a value's push, its cache row and its data point's
+// own stamp agree. A zero at means now.
+func (c *EventCoordinator) HandleRawEventAt(
+	ctx context.Context,
+	at time.Time,
+	interfaceID, channelAddress, parameter string,
+	value hmtypes.ParamValue,
+) {
+	if at.IsZero() {
+		at = time.Now()
+	}
 	key := hmtypes.DataPointKey{
 		InterfaceID:    interfaceID,
 		ChannelAddress: channelAddress,
 		ParamsetKey:    hmenum.ParamsetKeyValues,
 		Parameter:      parameter,
 	}
-	c.MarkEvent(interfaceID, time.Time{})
+	c.MarkEvent(interfaceID, at)
 	// Announce the raw arrival before anything can filter it out. The health
 	// tracker scores an interface partly on how recently it last saw traffic,
 	// and traffic is a property of the wire, not of the value: a device that
@@ -185,7 +204,7 @@ func (c *EventCoordinator) HandleRawEvent(
 	cn := c.centralName
 	c.mu.RUnlock()
 	c.bus.Publish(hmevent.DataPointValueReceivedEvent{
-		Base:           hmevent.NewBase(),
+		Base:           hmevent.NewBaseAt(at),
 		CentralName:    cn,
 		InterfaceID:    interfaceID,
 		ChannelAddress: channelAddress,
@@ -195,7 +214,7 @@ func (c *EventCoordinator) HandleRawEvent(
 	newVal := value
 
 	old, hadOld := c.cache.Get(key)
-	c.cache.Set(key, newVal, "ccu_event")
+	c.cache.SetAt(key, newVal, "ccu_event", at)
 	if hadOld && old.Value.Equal(newVal) && !hmenum.IsEdgeTriggerParameter(hmenum.Parameter(parameter)) {
 		// Unchanged — skip the event to avoid downstream spam. Edge-trigger
 		// parameters (PRESS_*, CODE_ID, CODE_STATE) are exempt: their every
@@ -213,12 +232,12 @@ func (c *EventCoordinator) HandleRawEvent(
 		oldVal = hmtypes.NoneValue()
 	}
 	c.bus.Publish(hmevent.DataPointValueChangedEvent{
-		Base:     hmevent.NewBase(),
+		Base:     hmevent.NewBaseAt(at),
 		Key:      key,
 		OldValue: oldVal,
 		NewValue: newVal,
 	})
-	c.publishDeviceTriggerFor(ctx, interfaceID, channelAddress, parameter, newVal)
+	c.publishDeviceTriggerFor(ctx, at, interfaceID, channelAddress, parameter, newVal)
 
 	// CONFIG_PENDING True → False signals the device has applied a MASTER
 	// paramset write. Invoke the configured hook so the adapter layer can
@@ -273,6 +292,7 @@ func (c *EventCoordinator) PublishBackendParameterEvent(
 // a device error. Everything else emits nothing.
 func (c *EventCoordinator) publishDeviceTriggerFor(
 	ctx context.Context,
+	at time.Time,
 	interfaceID, channelAddress, parameter string,
 	value hmtypes.ParamValue,
 ) {
@@ -282,7 +302,7 @@ func (c *EventCoordinator) publishDeviceTriggerFor(
 	}
 	deviceAddress, channelNo := splitChannelAddress(channelAddress)
 	c.PublishDeviceTriggerEvent(
-		ctx,
+		ctx, at,
 		interfaceID, deviceAddress, channelNo,
 		hmenum.DeviceTriggerEventType(kind), parameter, value,
 	)
@@ -304,9 +324,11 @@ func splitChannelAddress(channelAddress string) (deviceAddress string, channelNo
 }
 
 // PublishDeviceTriggerEvent converts a raw device-trigger callback into a
-// typed [hmevent.DeviceTriggerEvent] and publishes it on the internal bus.
+// typed [hmevent.DeviceTriggerEvent] and publishes it on the internal bus,
+// stamped with at, the time the telegram arrived (zero means now).
 func (c *EventCoordinator) PublishDeviceTriggerEvent(
 	_ context.Context,
+	at time.Time,
 	interfaceID, deviceAddress string,
 	channelNo int,
 	triggerEventType hmenum.DeviceTriggerEventType,
@@ -319,9 +341,12 @@ func (c *EventCoordinator) PublishDeviceTriggerEvent(
 	c.mu.RLock()
 	cn := c.centralName
 	c.mu.RUnlock()
-	c.MarkEvent(interfaceID, time.Time{})
+	if at.IsZero() {
+		at = time.Now()
+	}
+	c.MarkEvent(interfaceID, at)
 	c.bus.Publish(hmevent.DeviceTriggerEvent{
-		Base:          hmevent.NewBase(),
+		Base:          hmevent.NewBaseAt(at),
 		CentralName:   cn,
 		InterfaceID:   interfaceID,
 		DeviceAddress: deviceAddress,
@@ -440,8 +465,8 @@ func (c *EventCoordinator) EmitDevicesDelayedEvent(interfaceID string, deviceAdd
 	}
 }
 
-// HandleRawEventNormalized dispatches a raw callback event through
-// [HandleRawEvent]. Keep-alive PONGs never reach it: the go-hmrpc
+// HandleRawEventNormalized dispatches a raw callback event received at at
+// through [HandleRawEventAt]. Keep-alive PONGs never reach it: the go-hmrpc
 // connection takes them out before its handler runs.
 //
 // `<X>_STATUS` parameters are deliberately NOT mapped to their base name:
@@ -454,10 +479,11 @@ func (c *EventCoordinator) EmitDevicesDelayedEvent(interfaceID string, deviceAdd
 // data point via UpdateStatusFromWire in the callback handler.
 func (c *EventCoordinator) HandleRawEventNormalized(
 	ctx context.Context,
+	at time.Time,
 	interfaceID, channelAddress, parameter string,
 	value hmtypes.ParamValue,
 ) {
-	c.HandleRawEvent(ctx, interfaceID, channelAddress, parameter, value)
+	c.HandleRawEventAt(ctx, at, interfaceID, channelAddress, parameter, value)
 }
 
 // EmitDeviceRemovedEvent publishes a [hmevent.DeviceRemovedEvent] for the

@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	hmrpc "sukramj.dev/go-hmrpc"
 	"sukramj.dev/go-hmrpc/callback"
 	"sukramj.dev/go-hmrpc/value"
 
@@ -262,8 +263,14 @@ func (h *CallbackHandlers) noteAlive(interfaceID string) bool {
 // publishes [hmevent.DataPointValueChangedEvent] on the central bus
 // without that publish the EventBridge (REST/WS/MQTT) sees nothing
 // and downstream topics never appear at the broker.
+//
+// Every value is stamped with the time its telegram arrived
+// ([receivedAt]), not the time it is processed: the CCU sends the events
+// queued for a client as one system.multicall, and the values of one
+// telegram, the data point's stamp and the bus event's time must agree.
 func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddress, parameter string, v value.Value) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
+	at := receivedAt(ctx)
 
 	// Stamp liveness before the device-existence guard below: every inbound
 	// callback, an event for a device we do not mirror included, is proof
@@ -281,7 +288,7 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 		return nil
 	}
 	if backends.IsCombinedParameter(parameter) {
-		h.dispatchCombined(interfaceID, channelAddress, parameter, v)
+		h.dispatchCombined(at, interfaceID, channelAddress, parameter, v)
 		// Combined-parameter values are decomposed and dispatched on
 		// the model side; the EventCoordinator sees nothing because
 		// the wire never carries the constituent parameters as their
@@ -324,7 +331,7 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 		// broadcast, and no record on the channel's event group. Only a
 		// keypress ever arrived, because a PRESS_* parameter is writable and
 		// therefore does have a data point.
-		h.forwardDataPointLessEvent(ctx, interfaceID, channelAddress, parameter, v)
+		h.forwardDataPointLessEvent(ctx, at, interfaceID, channelAddress, parameter, v)
 		return nil
 	}
 	goValue := xmlRPCValueToGo(v)
@@ -343,8 +350,8 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 		}
 	}
 	var coerced bool
-	if setter, ok := dp.(interface{ OnWireValue(any) bool }); ok {
-		coerced = setter.OnWireValue(goValue)
+	if setter, ok := dp.(wireValueSetter); ok {
+		coerced = setter.OnWireValueAt(goValue, at)
 		if !coerced {
 			h.logger.Debug("callback.event.coerce_failed",
 				slog.String("interface", interfaceID),
@@ -399,17 +406,35 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 	// Forward to the EventCoordinator. Without this call the model is
 	// updated silently and no broker topic is ever published.
 	if h.unit.Events != nil {
-		h.unit.Events.HandleRawEventNormalized(ctx, interfaceID, channelAddress, parameter, ParamValueFromWire(v))
+		h.unit.Events.HandleRawEventNormalized(ctx, at, interfaceID, channelAddress, parameter, ParamValueFromWire(v))
 	}
 	return nil
+}
+
+// wireValueSetter is the data point side of a pushed value: it records the
+// value with the time its telegram arrived.
+type wireValueSetter interface {
+	OnWireValueAt(v any, at time.Time) bool
+}
+
+// receivedAt is when the telegram carrying the call in ctx arrived, as the
+// go-hmrpc receive path stamped it: once per request, so every value of one
+// system.multicall shares it, and on openccu-lite the box's own event time.
+// A call outside a receive path (a test, an internal replay) is stamped now.
+func receivedAt(ctx context.Context) time.Time {
+	if at, ok := hmrpc.ReceivedAt(ctx); ok {
+		return at
+	}
+	return time.Now()
 }
 
 // dispatchCombined parses a combined-parameter wire value and fans
 // the resulting (parameter, value) pairs onto the channel's
 // individual data points. Unparseable payloads are silently dropped
 // at DEBUG level — the model layer never observes a partial/garbled
-// combined update.
-func (h *CallbackHandlers) dispatchCombined(interfaceID, channelAddress, parameter string, v value.Value) {
+// combined update. Every constituent is stamped with at, the time the
+// telegram arrived.
+func (h *CallbackHandlers) dispatchCombined(at time.Time, interfaceID, channelAddress, parameter string, v value.Value) {
 	raw, err := value.AsString(v)
 	if err != nil || raw == "" {
 		h.logger.Debug("callback.event.combined.non_string",
@@ -441,11 +466,11 @@ func (h *CallbackHandlers) dispatchCombined(interfaceID, channelAddress, paramet
 		if dp == nil {
 			continue
 		}
-		setter, ok := dp.(interface{ OnWireValue(any) bool })
+		setter, ok := dp.(wireValueSetter)
 		if !ok {
 			continue
 		}
-		if !setter.OnWireValue(subValue) {
+		if !setter.OnWireValueAt(subValue, at) {
 			h.logger.Debug("callback.event.combined.coerce_failed",
 				slog.String("interface", interfaceID),
 				slog.String("channel", channelAddress),
@@ -991,6 +1016,7 @@ var _ callback.Handler = (*CallbackHandlers)(nil)
 // A parameter that classifies as nothing is dropped, exactly as before.
 func (h *CallbackHandlers) forwardDataPointLessEvent(
 	ctx context.Context,
+	at time.Time,
 	interfaceID, channelAddress, parameter string,
 	v value.Value,
 ) {
@@ -1003,7 +1029,7 @@ func (h *CallbackHandlers) forwardDataPointLessEvent(
 	}
 	deviceAddress, channelNo := deviceAddrAndChannel(channelAddress)
 	h.unit.Events.PublishDeviceTriggerEvent(
-		ctx,
+		ctx, at,
 		interfaceID, deviceAddress, channelNo,
 		hmenum.DeviceTriggerEventType(kind), parameter, ParamValueFromWire(v),
 	)

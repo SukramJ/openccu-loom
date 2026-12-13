@@ -14,6 +14,7 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
@@ -213,7 +214,7 @@ func TestPublishDeviceTriggerEventEmits(t *testing.T) {
 	})
 
 	ec.PublishDeviceTriggerEvent(
-		context.Background(),
+		context.Background(), time.Time{},
 		"HmIP-RF", "DEV001", 1,
 		hmenum.DeviceTriggerEventTypeKeypress,
 		"PRESS_SHORT",
@@ -247,7 +248,7 @@ func TestPublishDeviceTriggerEventUpdatesStamp(t *testing.T) {
 	}
 
 	ec.PublishDeviceTriggerEvent(
-		context.Background(),
+		context.Background(), time.Time{},
 		"HmIP-RF", "DEV001", 0,
 		hmenum.DeviceTriggerEventTypeKeypress,
 		"PRESS_SHORT", hmtypes.BoolValue(true),

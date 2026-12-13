@@ -6,6 +6,27 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **One timestamp per CCU telegram** (#1265). The CCU sends the values
+  queued for a client as one `system.multicall`, and every value used to be
+  stamped when it was processed, some twice: the data point's
+  `last_changed_at` / `last_seen_at` with one time and the WebSocket push's
+  `modified_at` with another, so the values of one telegram carried
+  different times and REST disagreed with the push for the same value. A
+  value now carries the time its telegram arrived, as go-hmrpc records it
+  per request; the data point, the bus event, the push, MQTT and the value
+  cache share it. On openccu-lite that is the time the box reports for the
+  event, which Loom used to drop.
+
+### Changed
+
+- **go-hmrpc v0.2.12 → v0.2.13**: callbacks carry the request's receive
+  time and batch (`hmrpc.ReceivedAt`, `hmrpc.Batch`), and the callback
+  server sends `Content-Length` on every answer: an answer over about 2 KiB
+  went out chunked, which the rfd / hs485d client drops, so a `listDevices`
+  answer for more than a few devices counted as a failed call.
+
 ## [0.115.0] - 2026-12-13
 
 ### Added

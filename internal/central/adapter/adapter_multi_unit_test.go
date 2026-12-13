@@ -3524,7 +3524,7 @@ func TestDispatchCombined_DevNil(t *testing.T) {
 	t.Parallel()
 	h, _ := newCBH(t, "ccu-b19-dc1")
 	// "UNKNOWN:1" → deviceAddressOf = "UNKNOWN" → not in registry → dev==nil
-	h.dispatchCombined("HmIP-RF", "UNKNOWN:1", "COMBINED_PARAMETER", value.String("L=50,L2=0"))
+	h.dispatchCombined(time.Now(), "HmIP-RF", "UNKNOWN:1", "COMBINED_PARAMETER", value.String("L=50,L2=0"))
 	// Must not panic.
 }
 
@@ -3538,7 +3538,7 @@ func TestDispatchCombined_DevFoundChNil(t *testing.T) {
 	h, cu := newCBH(t, "ccu-b19-dc2")
 	registerPlainDevice(cu, "DCDEV1B19")
 	// channel "DCDEV1B19:1" does not exist
-	h.dispatchCombined("HmIP-RF", "DCDEV1B19:1", "COMBINED_PARAMETER", value.String("L=50,L2=0"))
+	h.dispatchCombined(time.Now(), "HmIP-RF", "DCDEV1B19:1", "COMBINED_PARAMETER", value.String("L=50,L2=0"))
 	// Must not panic.
 }
 
@@ -3553,7 +3553,7 @@ func TestDispatchCombined_SubParamDpNil(t *testing.T) {
 	d := registerPlainDevice(cu, "DCDEV2B19")
 	d.AddChannel("DCDEV2B19:1", 1, "THERMOSTAT", hmenum.ParamsetKeyValues)
 	// Channel exists but no LEVEL DP → dp loop iterates, dp==nil → continue
-	h.dispatchCombined("HmIP-RF", "DCDEV2B19:1", "COMBINED_PARAMETER", value.String("L=50,L2=0"))
+	h.dispatchCombined(time.Now(), "HmIP-RF", "DCDEV2B19:1", "COMBINED_PARAMETER", value.String("L=50,L2=0"))
 	// Must not panic.
 }
 
@@ -3610,7 +3610,7 @@ func TestDispatchCombined_OnWireValueCalled(t *testing.T) {
 	h := NewCallbackHandlers(c, nil)
 	// LEVEL_COMBINED parses to {"LEVEL": float, "LEVEL_SLATS": float}.
 	// LEVEL DP exists on the channel → OnWireValue is called.
-	h.dispatchCombined("HmIP-RF", "DCDEV3B19:1", "LEVEL_COMBINED", value.String("0.5,0.2"))
+	h.dispatchCombined(time.Now(), "HmIP-RF", "DCDEV3B19:1", "LEVEL_COMBINED", value.String("0.5,0.2"))
 	// Must not panic.
 }
 
@@ -4221,7 +4221,7 @@ func TestDispatchCombined_OnWireValue_CoerceFail(t *testing.T) {
 
 	// "COMBINED_PARAMETER" "L=50,L2=0" → {LEVEL: 0.5, LEVEL_2: 0.0}
 	// LEVEL DP is bool, receives float 0.5 → OnWireValue returns false.
-	h.dispatchCombined("HmIP-RF", "DCDEV4B21:1", "COMBINED_PARAMETER", value.String("L=50,L2=0"))
+	h.dispatchCombined(time.Now(), "HmIP-RF", "DCDEV4B21:1", "COMBINED_PARAMETER", value.String("L=50,L2=0"))
 	// Must not panic.
 }
 
@@ -4249,7 +4249,7 @@ func TestDispatchCombined_DpNoOnWireValue_Skipped(t *testing.T) {
 
 	// LEVEL_COMBINED → {LEVEL: 0.5, LEVEL_SLATS: 0.2}.
 	// "LEVEL" DP found but no OnWireValue → !ok → continue.
-	h.dispatchCombined("HmIP-RF", "DCDEV5B21:1", "LEVEL_COMBINED", value.String("0.5,0.2"))
+	h.dispatchCombined(time.Now(), "HmIP-RF", "DCDEV5B21:1", "LEVEL_COMBINED", value.String("0.5,0.2"))
 	// Must not panic.
 }
 
