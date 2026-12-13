@@ -17,6 +17,7 @@
   import { t } from "$lib/i18n";
   import { makeTextMatcher } from "$lib/utils";
   import { prefs } from "$lib/stores/preferences.svelte";
+  import { useClock } from "$lib/clock.svelte";
   import { formatAbsoluteTime, formatRelativeTime, timestampSortKey } from "$lib/relative-time";
   import {
     deviceListFilters as saved,
@@ -345,7 +346,7 @@
   // Wall clock the relative "last refreshed" cells are computed against.
   // Re-stamped every 30 s so an open list keeps "3 minutes ago" honest
   // between live frames; the frames themselves move the per-device value.
-  let now = $state(new Date());
+  const clock = useClock();
   const relativeLocale = $derived(prefs.locale === "de" ? "de-DE" : "en-US");
 
   onMount(() => {
@@ -354,9 +355,6 @@
     centralStore.refresh();
     centralStore.ensureStream();
     areasStore.ensureLoaded();
-    const clock = setInterval(() => {
-      now = new Date();
-    }, 30_000);
     // When a central finishes bring-up its devices become fetchable, so
     // pull a fresh list the moment one flips to ready — the operator sees
     // the initializing state resolve into real devices without a reload.
@@ -366,7 +364,6 @@
       if (p.ready) void deviceStore.refresh();
     });
     return () => {
-      clearInterval(clock);
       unsub();
     };
   });
@@ -429,7 +426,7 @@
       <span class="text-[var(--ha-secondary-text-color)]">—</span>
     {/if}
   {:else if col.key === "refreshed"}
-    {@const relative = formatRelativeTime(device.availability?.LastRefreshed, now, relativeLocale)}
+    {@const relative = formatRelativeTime(device.availability?.LastRefreshed, clock.now, relativeLocale)}
     {#if relative}
       <span
         class="text-xs whitespace-nowrap"

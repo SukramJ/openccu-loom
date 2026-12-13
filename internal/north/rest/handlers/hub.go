@@ -30,6 +30,15 @@ func rfc3339OrEmpty(t time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
 
+// millisOrEmpty renders t in UTC with milliseconds, the form the data
+// point timestamps use, or "" for the zero time.
+func millisOrEmpty(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format("2006-01-02T15:04:05.000Z")
+}
+
 // HubIndex is an alias for the canonical interface in internal/restapi.
 type HubIndex = restapi.HubIndex
 
@@ -233,6 +242,16 @@ type SysvarSummary struct {
 	// Clients use it to group the entity under the owning physical device;
 	// when empty the entity belongs on the hub card.
 	DeviceAddress string `json:"device_address,omitempty"`
+	// LastChangedAt is when the daemon saw the value change last, in UTC
+	// with milliseconds; omitted before the first observation. The daemon
+	// keeps it across its own restarts; a change made while it was down is
+	// stamped with its first observation after the restart. The CCU's own
+	// timestamp is not used: ReGa resets it to its start time on every
+	// restart.
+	LastChangedAt string `json:"last_changed_at,omitempty"`
+	// LastSeenAt is when the daemon last observed the value, a repeated
+	// value included; same format, omitted before the first observation.
+	LastSeenAt string `json:"last_seen_at,omitempty"`
 }
 
 // SysvarSetRequest is the body of `PUT /sysvars/{name}`.
@@ -1061,6 +1080,8 @@ func toSysvarSummary(s *hub.Sysvar, serialSuffix string) SysvarSummary {
 	if ok {
 		sum.Value = v.Unwrap()
 	}
+	sum.LastChangedAt = millisOrEmpty(s.LastChangedAt())
+	sum.LastSeenAt = millisOrEmpty(s.LastSeenAt())
 	// Expose declared bounds when the CCU provided them. The bound is read
 	// type-aware: an INTEGER sysvar stores it in ParamValue.Int, a FLOAT in
 	// .Float — reading .Float raw would report 0/0 for every INTEGER variable.

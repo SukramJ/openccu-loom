@@ -1299,6 +1299,9 @@ func loadSysvars(ctx context.Context, jc *jsonrpc.Client, runner *rega.Runner, h
 	}
 	pruneRemovedSysvars(h, freshNames)
 	h.MarkSysvarsObserved()
+	if err := h.StoreSysvars(ctx); err != nil {
+		slog.Warn("hub.sysvars.history_store", slog.String("central", h.CentralName), slog.String("err", err.Error()))
+	}
 	return nil
 }
 
@@ -1385,6 +1388,9 @@ func upsertSysvar(h *hub.Hub, v *sysvarEntry, writer hub.SysvarWriter, opts hubS
 	existing.SetInternal(v.IsInternal)
 	if haveDescs || !ok {
 		existing.SetExplicitChannel(explicitChannel)
+	}
+	if !ok {
+		h.PrimeSysvar(existing)
 	}
 	if pv, pok := sysvarObservedValue(valueType, v.Value, alarmState); pok {
 		existing.OnValueObserved(pv, observedAt)

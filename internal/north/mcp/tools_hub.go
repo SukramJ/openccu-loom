@@ -172,6 +172,10 @@ type sysvarSummary struct {
 	Unit      string   `json:"unit,omitempty"`
 	ValueList []string `json:"value_list,omitempty"`
 	Central   string   `json:"central"`
+	// LastChanged is when the daemon saw the value change last, kept
+	// across its restarts ([hub.Sysvar.LastChangedAt]). Absent for a
+	// variable never observed.
+	LastChanged *time.Time `json:"last_changed,omitempty"`
 }
 
 type listSysvarsOut struct {
@@ -183,7 +187,7 @@ type listSysvarsOut struct {
 func registerListSysvars(s *mcpsdk.Server, d Deps) {
 	mcpsdk.AddTool(s, &mcpsdk.Tool{
 		Name:        "list_sysvars",
-		Description: "List CCU system variables (sysvars), optionally scoped to one central via central_name. Returns each variable's name, type, current value, and unit. Internal sysvars are omitted.",
+		Description: "List CCU system variables (sysvars), optionally scoped to one central via central_name. Returns each variable's name, type, current value, unit, and when its value last changed. Internal sysvars are omitted.",
 	}, func(_ context.Context, _ *mcpsdk.CallToolRequest, in centralScopeIn) (*mcpsdk.CallToolResult, listSysvarsOut, error) {
 		out := listSysvarsOut{Sysvars: []sysvarSummary{}}
 		scan, err := centralsToScan(d, in.CentralName)
@@ -213,6 +217,10 @@ func registerListSysvars(s *mcpsdk.Server, d Deps) {
 				}
 				if v, ok := sv.Value(); ok {
 					ss.Value = v.Unwrap()
+				}
+				if at := sv.LastChangedAt(); !at.IsZero() {
+					at = at.UTC()
+					ss.LastChanged = &at
 				}
 				out.Sysvars = append(out.Sysvars, ss)
 			}

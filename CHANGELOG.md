@@ -6,6 +6,28 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **System variables carry a change time** (#1264). Every system variable
+  now reports when the daemon last saw its value change
+  (`last_changed_at`) and when it last observed it at all
+  (`last_seen_at`): on `GET /sysvars` and `GET /sysvars/{name}`, as
+  `last_changed_at` on the `hub.sysvar_changed` WebSocket frame, as
+  `last_changed` on MCP's `list_sysvars`, and as a new "Changed" column in
+  the SPA's system-variable table. The times are kept across daemon
+  restarts in the new `sysvar_values` table, so a value that did not
+  change keeps its change time; a value that changed while the daemon was
+  down is stamped with its first observation after the restart. The CCU's
+  own timestamp is not used: ReGa resets it to its start time on every
+  restart. The store follows `persistence.values_cache` (on by default,
+  per-central opt-out included). API version 21.3.0.
+
+### Changed
+
+- The SPA's relative times ("3 minutes ago") in the device list, the
+  device detail and the system-variable table run on one shared clock
+  instead of one timer per view.
+
 ## [0.116.0] - 2026-12-13
 
 ### Added

@@ -401,6 +401,11 @@ func (g *ccuGeneration) registerLegacyRoute() {
 // connection stops: a central without its names is not brought up.
 func (g *ccuGeneration) beforeRegister(ctx context.Context) error {
 	recordCentralReadiness(g.unit, hmenum.ReadinessLoadingHub, 0, 0)
+	installSysvarHistory(ctx, g.unit, g.deps, g.cc.Name, g.logger)
+	// A change pushed since the last scan exists only in the model. The
+	// generation's teardown stores it: it runs on a re-init and on daemon
+	// shutdown, there before the database closes.
+	g.addClose(func() { storeSysvarHistory(g.unit, g.cc.Name, g.logger) }) //nolint:contextcheck // teardown: the generation's ctx is already cancelled when its closers run; the store bounds its own context
 	var hub HubSession
 	for {
 		var err error

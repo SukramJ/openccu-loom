@@ -98,6 +98,14 @@ type Sysvar struct {
 	previousValue    *hmtypes.ParamValue // value before last confirmed write
 	unconfirmedValue *hmtypes.ParamValue // optimistic write not yet confirmed
 	refreshedAt      time.Time           // timestamp of last confirmed OnValue
+	// modifiedAt is when the daemon saw the confirmed value change: set by
+	// the first observation and by every observation whose value differs
+	// from the one before; an observation repeating the value leaves it.
+	modifiedAt time.Time
+	// recalled is the record a previous daemon run left for this variable
+	// ([Hub.PrimeSysvar]). The first observation consumes it: a value equal
+	// to the recalled one keeps the recalled change time.
+	recalled *SysvarRecord
 	// valueObservedAt is when the CCU held the recorded value: the start of
 	// the request that read it. [Sysvar.OnValueObserved] drops a value read
 	// before it, so a full refresh whose request started before a pushed
@@ -529,6 +537,14 @@ func (s *Sysvar) onValue(v hmtypes.ParamValue, observedAt time.Time, ordered boo
 		cp := prev
 		s.previousValue = &cp
 	}
+	switch {
+	case was && prev.Equal(v):
+	case !was && s.recalled != nil && s.recalled.Value.Equal(v):
+		s.modifiedAt = s.recalled.LastChangedAt
+	default:
+		s.modifiedAt = now
+	}
+	s.recalled = nil
 	s.value = v
 	s.observed = true
 	s.refreshedAt = now
@@ -554,6 +570,49 @@ func (s *Sysvar) onValue(v hmtypes.ParamValue, observedAt time.Time, ordered boo
 		notifier(name, prev, v)
 	}
 	return true
+}
+
+// LastChangedAt reports when the daemon saw the confirmed value change
+// last; zero before the first observation. A value that changed while the
+// daemon was down is stamped with the first observation after the restart.
+func (s *Sysvar) LastChangedAt() time.Time {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.modifiedAt
+}
+
+// LastSeenAt reports when the daemon last observed the confirmed value, a
+// repeated value included; zero before the first observation.
+func (s *Sysvar) LastSeenAt() time.Time {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if !s.observed {
+		return time.Time{}
+	}
+	return s.refreshedAt
+}
+
+// Record returns the confirmed value with its two times, the state a later
+// daemon run recalls through [Hub.PrimeSysvar]. ok is false before the
+// first observation.
+func (s *Sysvar) Record() (SysvarRecord, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if !s.observed {
+		return SysvarRecord{}, false
+	}
+	return SysvarRecord{Value: s.value, LastSeenAt: s.refreshedAt, LastChangedAt: s.modifiedAt}, true
+}
+
+// recall hands the variable the record of a previous daemon run. It has
+// no effect once a value was observed.
+func (s *Sysvar) recall(r SysvarRecord) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.observed {
+		return
+	}
+	s.recalled = &r
 }
 
 // PreviousValue returns the sysvar value that was observed before the last

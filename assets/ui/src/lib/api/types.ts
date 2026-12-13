@@ -135,6 +135,7 @@ export type SysvarChangedEvent = {
   central: string;
   name: string;
   value: unknown;
+  last_changed_at?: string;
 };
 
 // --- UI schema -----------------------------------------------------

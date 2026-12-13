@@ -298,6 +298,7 @@ func wireSouthbound(ctx context.Context, d southboundWiringDeps, availClosers *[
 		MasterValues:        d.masterValuesStore,
 		ChannelFlags:        d.channelFlagsOverlay,
 		ValuesCache:         d.valuesCacheStore,
+		SysvarValues:        sysvarValuesStore(d.valuesCacheStore),
 		Descriptors:         d.descriptorStores,
 		PendingDevices:      d.pendingDeviceStores,
 		ValuesCacheCentralFilter: func(centralName string) bool {

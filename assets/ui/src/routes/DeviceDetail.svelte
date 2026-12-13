@@ -9,6 +9,7 @@
   import { deviceStore } from "$lib/stores/devices.svelte";
   import { subscribe } from "$lib/stores/events.svelte";
   import { prefs } from "$lib/stores/preferences.svelte";
+  import { useClock } from "$lib/clock.svelte";
   import { formatAbsoluteTime, formatRelativeTime } from "$lib/relative-time";
   import DeviceParameters from "$lib/components/device/DeviceParameters.svelte";
   import DeviceProjection from "$lib/components/device/DeviceProjection.svelte";
@@ -268,10 +269,10 @@
 
   // Wall clock for the header's relative "last refreshed" time, re-stamped
   // every 30 s; the `device.refreshed` frame below moves the value itself.
-  let now = $state(new Date());
+  const clock = useClock();
   const relativeLocale = $derived(prefs.locale === "de" ? "de-DE" : "en-US");
   const lastRefreshedRelative = $derived(
-    formatRelativeTime(detail?.availability?.LastRefreshed, now, relativeLocale),
+    formatRelativeTime(detail?.availability?.LastRefreshed, clock.now, relativeLocale),
   );
   const lastRefreshedAbsolute = $derived(
     formatAbsoluteTime(detail?.availability?.LastRefreshed, relativeLocale),
@@ -284,9 +285,6 @@
     // SPA's sidebar happens to load them too, but a host without that shell
     // (the web component) has only this page to ask.
     void infoStore.ensure();
-    const clock = setInterval(() => {
-      now = new Date();
-    }, 30_000);
     const unsub = subscribe((ev: EventEnvelope) => {
       if (ev.type !== "device_refreshed") return;
       const p = ev.payload as DeviceRefreshedEvent;
@@ -297,7 +295,6 @@
       };
     });
     return () => {
-      clearInterval(clock);
       unsub();
     };
   });

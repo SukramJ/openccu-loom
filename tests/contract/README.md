@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 8 of 565.
+Guards without a doc comment: 8 of 566.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -563,8 +563,9 @@ Guards without a doc comment: 8 of 565.
 | TestWSHandlerAcceptsAllowedOrigins | wiring_pins/security_csrf_origin_test.go | TestWSHandlerAcceptsAllowedOrigins pins that ws.Handler takes an allowedOrigins parameter (the third argument). |
 | TestWSHandlerOriginCheckWiredInDaemon | wiring_pins/security_csrf_origin_test.go | TestWSHandlerOriginCheckWiredInDaemon pins that cmd/openccu-loom passes a non-nil origin list to ws.Handler via the wsAllowedOrigins helper. |
 | TestCSRFMiddlewareMountedInRouter | wiring_pins/security_csrf_test.go | TestCSRFMiddlewareMountedInRouter pins that NewRouter calls auth.CSRFMiddleware when Deps.CSRFEnabled is true. |
-| TestCCUProfileAttachRegistersCallbackRoute | wiring_pins/south_profile_events_test.go | TestCCUProfileAttachRegistersCallbackRoute pins that the composition entry point attaches a CCU central's inbound events through its south profile: the per-central route on the shared callback receiver answers as soon as the central is wired (before the CCU is even ready — the route is permanent and precedes every announcement), and it is gone after the manager tears the central down. |
+| TestCCUProfileAttachRegistersCallbackRoute | wiring_pins/south_profile_events_test.go | TestCCUProfileAttachRegistersCallbackRoute pins that the composition entry point attaches a CCU central's inbound events through its south profile: the per-central route on the shared callback receiver answers once the central's bring-up has started its connection (before the CCU is even ready — the route is permanent and precedes every announcement), and it is gone after the manager tears the central down. |
 | TestWireCentralsGatesOnProfileReadiness | wiring_pins/south_profile_readiness_test.go | TestWireCentralsGatesOnProfileReadiness pins that the boot bring-up built by the real composition entry point waits on the central's south-profile readiness before it touches the system. |
+| TestLiteSysvarChangeTimeSurvivesARestart | wiring_pins/sysvar_history_wiring_test.go | TestLiteSysvarChangeTimeSurvivesARestart pins the system-variable history on the openccu-lite path through WireCentrals: a first daemon generation stores the Logic variables' change times in sysvar_values, and a second one over the same store reports the stored time for a variable whose value did not change. |
 | TestUnscopedDiscoveryCleanupRunsBeforeTheInitialSnapshot | wiring_pins/unscoped_discovery_cleanup_order_test.go | TestUnscopedDiscoveryCleanupRunsBeforeTheInitialSnapshot pins the one property that makes the sweep work at all: it clears retained discovery configs whose entity id carries an empty CCU-serial slot, and the snapshot is what re-announces those entities under a corrected id. |
 | TestWarningsSilenceRoundTripThroughTheRouter | wiring_pins/warnings_silence_roundtrip_test.go | TestWarningsSilenceRoundTripThroughTheRouter pins the whole collaboration the way production wires it: the warnings aggregator over a health source, the sqlite silence store, and the REST routes behind the real auth middleware. |
 | TestEveryWiringSetterHasAProductionCaller | wiring_setter_callers_test.go | TestEveryWiringSetterHasAProductionCaller asserts that every method which injects a collaborator is actually called by production code. |
