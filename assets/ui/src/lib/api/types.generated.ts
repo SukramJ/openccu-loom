@@ -8839,7 +8839,8 @@ export interface components {
         ProjectionEntry: {
             /**
              * @description The channel number the subject belongs to; `-1` for a
-             *     subject of the device itself (the firmware-update entity).
+             *     subject of the device itself (the firmware-update entity, the
+             *     "last seen" time).
              */
             channel: number;
             /**
@@ -8850,13 +8851,15 @@ export interface components {
              *     VALUES paramset. On `ha_discovery`: `data_point`,
              *     `channel_entity` (the entity of the channel's custom data
              *     point), `event`, `schedule`, `schedule_switch`, `combined`,
-             *     `update`, and `companion` (an entity announced alongside
+             *     `update`, `last_seen` (the device's "last seen" timestamp
+             *     sensor, disabled by default), and `companion` (an entity announced alongside
              *     another: the press button of a writable press, the notify
              *     entity of a text display). On `mqtt_raw`: `device`,
              *     `data_point`, `channel_state` (the aggregate state of the
              *     channel's custom data point), `week_profile`, `schedule`,
-             *     `schedule_switch`, `combined`. Absent on `rest`, whose
-             *     subjects are the data points of the VALUES paramset.
+             *     `schedule_switch`, `combined`. On `rest`: `device` for a
+             *     subject of the device itself; absent for the data points of
+             *     the VALUES paramset.
              */
             kind?: string;
             /**
@@ -8868,11 +8871,12 @@ export interface components {
              *     key of a schedule switch, the kind of a combined entity, or
              *     `<component>/<object_id>` of a companion. On `mqtt_raw` the
              *     parameter of a data point (`MASTER:<parameter>` for the
-             *     MASTER paramset), `online`, `info`, `diagnostics` or
-             *     `update` for a topic of the device, `active_entries` or
+             *     MASTER paramset), `online`, `info`, `diagnostics`, `update`
+             *     or `last_seen` for a topic of the device, `active_entries` or
              *     `attributes` of a schedule, the key of a schedule switch, the
              *     kind of a channel state or a combined data point. On `rest`
-             *     the parameter.
+             *     the parameter, or `last_seen` for the device's "last seen"
+             *     time.
              */
             key?: string;
             verdict: components["schemas"]["ProjectionVerdict"];
@@ -8921,7 +8925,9 @@ export interface components {
              *     `node_id`, `object_id`, and `discovery_topic` unless the
              *     bridge publishes one document per device. On `mqtt_raw`:
              *     `topic`, the retained topic the state is written to. On
-             *     `rest`: `path`, the data point's REST path.
+             *     `rest`: `path`, the data point's REST path, or for a subject
+             *     of the device the device's path and `field`, the member that
+             *     carries it.
              */
             identity?: {
                 [key: string]: string;

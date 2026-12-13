@@ -1358,6 +1358,7 @@ const EN: Catalog = {
   "config.field.north.mqtt.tls_ca_file": "Broker CA file",
   "config.field.north.mqtt.tls_insecure_skip_verify":
     "Skip broker certificate verification",
+  "config.field.north.mqtt.last_seen_interval": "\"Last seen\" publish interval",
   "config.field.north.mqtt.sub_devices_enabled":
     "One HA device per channel group",
   "config.field.north.matter.enabled": "Enable Matter bridge",
@@ -1595,6 +1596,8 @@ const EN: Catalog = {
     "Absolute path of a PEM CA bundle the broker certificate is verified against instead of the system roots — for a broker whose certificate a private CA issued. Requires a tls://, ssl:// or mqtts:// broker URL; a missing or unusable file is refused on save.",
   "config.help.north.mqtt.tls_insecure_skip_verify":
     "Dangerous: do not verify the broker certificate at all, so anyone on the network path can impersonate the broker and read the credentials. Requires a TLS broker URL, cannot be combined with the CA file, and is logged as a warning. Prefer the CA file.",
+  "config.help.north.mqtt.last_seen_interval":
+    "Shortest gap between two MQTT publishes of a device's \"last seen\" time. The time moves on every report of the device; the last report inside an interval is published when it ends. REST and MCP always carry the exact time. Empty means 60 s.",
   "config.help.north.mqtt.sub_devices_enabled":
     "Put each channel group of a multi-channel-group device, and a device's schedule, on a Home Assistant child device of the device. Needs Home Assistant 2026.11 or later; an older version drops the entities concerned.",
   "config.help.north.matter.enabled":
@@ -5607,6 +5610,7 @@ const DE: Catalog = {
   "config.field.north.mqtt.tls_ca_file": "CA-Datei des Brokers",
   "config.field.north.mqtt.tls_insecure_skip_verify":
     "Broker-Zertifikat nicht prüfen",
+  "config.field.north.mqtt.last_seen_interval": "Sendeintervall „Zuletzt gesehen“",
   "config.field.north.mqtt.sub_devices_enabled":
     "Ein HA-Gerät pro Kanal-Gruppe",
   "config.field.north.matter.enabled": "Matter-Bridge aktiv",
@@ -5847,6 +5851,8 @@ const DE: Catalog = {
     "Absoluter Pfad eines PEM-CA-Bundles, gegen das das Broker-Zertifikat statt gegen die System-Zertifikate geprüft wird — für einen Broker mit Zertifikat einer privaten CA. Erfordert eine tls://-, ssl://- oder mqtts://-Broker-URL; eine fehlende oder unbrauchbare Datei wird beim Speichern abgelehnt.",
   "config.help.north.mqtt.tls_insecure_skip_verify":
     "Gefährlich: Das Broker-Zertifikat wird gar nicht geprüft, jeder auf dem Netzwerkpfad kann sich als Broker ausgeben und die Zugangsdaten mitlesen. Erfordert eine TLS-Broker-URL, ist nicht mit der CA-Datei kombinierbar und wird als Warnung protokolliert. Besser die CA-Datei verwenden.",
+  "config.help.north.mqtt.last_seen_interval":
+    "Kürzester Abstand zwischen zwei MQTT-Veröffentlichungen der Zeit, zu der ein Gerät zuletzt gesehen wurde. Die Zeit rückt bei jeder Meldung des Geräts vor; die letzte Meldung innerhalb eines Intervalls wird an dessen Ende veröffentlicht. REST und MCP liefern immer die genaue Zeit. Leer bedeutet 60 s.",
   "config.help.north.mqtt.sub_devices_enabled":
     "Jede Kanalgruppe eines Geräts mit mehreren Kanalgruppen und den Zeitplan eines Geräts als Home-Assistant-Untergerät (Child Device) des Geräts anlegen. Erfordert Home Assistant 2026.11 oder neuer; eine ältere Version verwirft die betroffenen Entitäten.",
   "config.help.north.matter.enabled":

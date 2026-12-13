@@ -122,6 +122,9 @@ var mqttDocTopicPromises = map[string]docTopicPromise{
 	"<name>/status/<central>/<iface>/<addr>/update": {
 		kind: promisePublished, producers: []string{"DeviceUpdateState"},
 	},
+	"<name>/status/<central>/<iface>/<addr>/last_seen": {
+		kind: promisePublished, producers: []string{"DeviceLastSeen"},
+	},
 	"<name>/meta/<central>/<iface>/<addr>/<ch>/values/<param>": {
 		kind: promisePublished, producers: []string{"ParameterConfig", "SlotConfig"},
 	},
@@ -726,6 +729,7 @@ var mqttTopicProducers = map[string]topicProducer{
 	"DeviceInfo":          {shape: "<name>/status/<central>/<iface>/<addr>/info"},
 	"DeviceDiagnostics":   {shape: "<name>/status/<central>/<iface>/<addr>/diagnostics"},
 	"DeviceUpdateState":   {shape: "<name>/status/<central>/<iface>/<addr>/update"},
+	"DeviceLastSeen":      {shape: "<name>/status/<central>/<iface>/<addr>/last_seen"},
 	"DeviceUpdateCommand": {shape: "<name>/set/<central>/<iface>/<addr>/update"},
 
 	"WeekProfileState":      {shape: "<name>/status/<central>/<iface>/<addr>/<ch>/week_profile"},
@@ -767,6 +771,7 @@ var mqttTopicProducers = map[string]topicProducer{
 	"MQTTDeviceInfo":            {delegateOf: "DeviceInfo"},
 	"MQTTDeviceDiagnostics":     {delegateOf: "DeviceDiagnostics"},
 	"MQTTDeviceUpdateState":     {delegateOf: "DeviceUpdateState"},
+	"MQTTDeviceLastSeen":        {delegateOf: "DeviceLastSeen"},
 	"MQTTDeviceUpdateCommand":   {delegateOf: "DeviceUpdateCommand"},
 	"MQTTWeekProfileState":      {delegateOf: "WeekProfileState"},
 	"MQTTWeekProfileCommand":    {delegateOf: "WeekProfileCommand"},

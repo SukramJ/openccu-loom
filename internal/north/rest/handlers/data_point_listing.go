@@ -28,6 +28,18 @@ const (
 // REST path.
 const ListingIdentityPath = "path"
 
+// ListingIdentityField is the identity key of a device-level subject: the
+// member of the device resource at [ListingIdentityPath] that carries it.
+const ListingIdentityField = "field"
+
+// ListingKindDevice is the kind of a subject of the device itself; data
+// points carry no kind.
+const ListingKindDevice = "device"
+
+// ListingKeyLastSeen is the device's "last seen" time, carried exactly
+// (unthrottled) by the device resource.
+const ListingKeyLastSeen = "last_seen"
+
 // dataPointListing is the rule of GET …/channels/{no}/data-points for one
 // parameter of ch: the reason the default list leaves it out, or "". An
 // operator-hidden channel (G12) lists nothing; otherwise the visibility
@@ -67,7 +79,13 @@ func (*DataPointListingPlane) Plane() string { return projection.PlaneREST }
 // Project implements [projection.Source]. The REST surface is the daemon
 // itself, so the plane is always active.
 func (p *DataPointListingPlane) Project(_ context.Context, _ string, _ []*device.Device, dev *device.Device) (projection.PlaneView, error) {
-	view := projection.PlaneView{Plane: projection.PlaneREST, State: projection.StateActive, Entries: []projection.Entry{}}
+	view := projection.PlaneView{Plane: projection.PlaneREST, State: projection.StateActive, Entries: []projection.Entry{{
+		Channel: device.ChannelNumberDevice, Kind: ListingKindDevice, Key: ListingKeyLastSeen, Verdict: projection.VerdictPublished,
+		Identity: map[string]string{
+			ListingIdentityPath:  "/api/v1/devices/" + url.PathEscape(dev.Address),
+			ListingIdentityField: "availability.LastRefreshed",
+		},
+	}}}
 	for _, ch := range dev.Channels() {
 		if ch == nil || ch.Number == device.ChannelNumberDevice {
 			continue

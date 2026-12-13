@@ -1728,6 +1728,15 @@ type NorthMQTT struct {
 	// with `via_device`.
 	SubDevicesEnabled bool `yaml:"sub_devices_enabled" json:"sub_devices_enabled" cfg:"basic"`
 
+	// LastSeenInterval is the shortest gap between two publishes of one
+	// device's "last seen" item (`<addr>/last_seen` and its disabled-by-
+	// default Home Assistant sensor). The time moves on every report of
+	// the device, so the interval bounds the broker writes a chatty device
+	// causes; the last report inside an interval is published when it
+	// ends. REST and MCP carry the exact time regardless. Zero or unset
+	// falls back to 60 s.
+	LastSeenInterval time.Duration `yaml:"last_seen_interval,omitempty" json:"last_seen_interval,omitempty" cfg:"expert"`
+
 	// RetainCleanupWindowMs is the broker snapshot window (in milliseconds)
 	// used by RunRetainCleanupOnce and RunDiscoveryOrphanCleanupOnce.
 	// The daemon subscribes to the legacy/discovery topic prefix and waits

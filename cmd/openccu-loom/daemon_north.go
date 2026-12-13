@@ -919,6 +919,7 @@ func buildMQTT(cfg *config.Config, logger *slog.Logger, collector *metrics.MqttC
 		// doc for what it deletes when a default-base sibling is present.
 		RetractUnscopedDiscovery: cfg.North.MQTT.DiscoveryRetractUnscoped,
 		SubDevicesEnabled:        cfg.North.MQTT.SubDevicesEnabled,
+		LastSeenInterval:         cfg.North.MQTT.LastSeenInterval,
 		Locale:                   cfg.Locale,
 		Maintenance:              maintenance.config(cfg.North.MQTT.Maintenance),
 		Collector:                collector,

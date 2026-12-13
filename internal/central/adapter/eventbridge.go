@@ -125,6 +125,10 @@ type EventBridge struct {
 	// (UNREACH / STICKY_UNREACH flipping) does the topic change.
 	availabilityCache sync.Map
 
+	// lastSeen rate-limits each device's MQTT "last seen" item; see
+	// eventbridge_last_seen.go. Stopped by detach, re-opened by Start.
+	lastSeen lastSeenThrottle
+
 	// goroutineWG tracks background SafeGo goroutines (warm-up schedule
 	// loads) so Stop() can wait for them to exit rather than leaving
 	// orphaned goroutines after the bridge tears down.
@@ -224,6 +228,7 @@ func (b *EventBridge) Start(ctx context.Context) {
 	//nolint:contextcheck // worker inherits the bridge-lifetime context, not Start's ctx; stop() cancels it
 	f.start(b.lifetimeCtx)
 	b.fanout.Store(f)
+	b.lastSeen.reset()
 	b.started = true
 
 	for _, u := range b.registry.List() {
@@ -403,6 +408,12 @@ func (b *EventBridge) subscribeUnit(u *central.Unit) []func() {
 		// from this frame.
 		bus.Subscribe(func(e hmevent.DeviceFirmwareChangedEvent) {
 			b.publishDeviceFirmwareChangedWS(u.Name(), e)
+		}),
+		// A report that changed no value still moves the device's "last
+		// seen" time; this is the only event that says so. The MQTT item
+		// follows it under its own per-device interval.
+		bus.Subscribe(func(e hmevent.DeviceRefreshedEvent) {
+			b.onDeviceRefreshed(u, e)
 		}),
 		// An availability flip that did NOT come from an inbound value —
 		// the interface-wide force applied when its client leaves
@@ -627,6 +638,9 @@ func (b *EventBridge) detach() {
 	if stopCancel != nil {
 		stopCancel()
 	}
+	// Before the worker stops: a running interval would otherwise enqueue
+	// onto a bridge that no longer has one and publish inline.
+	b.lastSeen.stop()
 	if fanout != nil {
 		fanout.stop()
 	}
@@ -752,6 +766,7 @@ func (b *EventBridge) onDeviceRemoved(ctx context.Context, duringReload bool, e 
 	// their callbacks over. Release them here or they stay installed for
 	// the life of the daemon.
 	b.releaseLiveSubsForDevice(e.CentralName, e.Address)
+	b.lastSeen.forget(lastSeenKey{central: e.CentralName, iface: e.InterfaceID, device: e.Address})
 	if b.mqtt == nil {
 		// No broker to retract from, but the transition state still has
 		// to go: it describes a topic this daemon will not write again
@@ -1046,6 +1061,7 @@ func (b *EventBridge) publishDeviceSnapshot(ctx context.Context, centralName str
 	// firmware-tracker fields update.
 	b.publishDeviceInfo(ctx, centralName, ifaceID, d)
 	b.publishDeviceDiagnostics(ctx, centralName, ifaceID, d)
+	b.publishLastSeenSnapshot(ctx, centralName, ifaceID, d)
 
 	for _, ch := range d.Channels() {
 		_, channelNo := parseChannel(ch.Address)

@@ -255,6 +255,13 @@ func (b *TopicBuilder) DeviceDiagnostics(centralName, iface, address string) str
 	return pd.MQTTDeviceDiagnostics(b.Base, centralName)
 }
 
+// DeviceLastSeen is the retained per-device "last seen" topic: the time
+// the device was last observed from the CCU.
+func (b *TopicBuilder) DeviceLastSeen(centralName, iface, address string) string {
+	pd := naming.NewDevicePathData(hmtypes.ParseWireInterfaceID(iface), address)
+	return pd.MQTTDeviceLastSeen(b.Base, centralName)
+}
+
 // DeviceUpdateState is the retained JSON state topic for the HA
 // `update` entity.
 func (b *TopicBuilder) DeviceUpdateState(centralName, iface, address string) string {

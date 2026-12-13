@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"testing"
+	"time"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
 	hadiscovery "sukramj.dev/go-hamqtt/discovery"
@@ -45,6 +46,7 @@ import (
 //   - discovery_week_profile.go's week-profile select builder.
 //   - discovery_combined.go's projection-driven combined builder
 //     (number / sensor / select).
+//   - discovery_last_seen.go's per-device "last seen" sensor (state only).
 //   - discovery_update.go's per-device update entity, driven through
 //     a minimal fake mirroring [internal/model/device.Update.HADiscoveryPayload]'s
 //     shape (state/latest-version/json-attributes share one topic; no
@@ -192,6 +194,11 @@ func TestDevicePlaneTopicsRoundTrip(t *testing.T) {
 		Interface: iface, DeviceAddress: addr, Update: fakeUpdateSource{},
 	}))
 
+	// --- "Last seen" diagnostic sensor ---
+	collectDeviceDeclaredItem(t, declared, d.BuildLastSeenDiscovery(central, LastSeenEvent{
+		Interface: iface, DeviceAddress: addr,
+	}))
+
 	if len(declared) == 0 {
 		t.Fatal("no topics declared; the walk found no discovery payloads and would pass vacuously")
 	}
@@ -286,6 +293,11 @@ func runDevicePlane(t *testing.T, base, central, iface, addr string) *observedPl
 		"firmware": "1.0", "latest_firmware": "1.1", "in_progress": false,
 	}); err != nil {
 		t.Fatalf("publish update state: %v", err)
+	}
+
+	// --- "Last seen" diagnostic sensor ---
+	if err := bridge.PublishDeviceLastSeen(ctx, central, iface, addr, time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)); err != nil {
+		t.Fatalf("publish last seen: %v", err)
 	}
 
 	// The command half is observed rather than mirrored: the real

@@ -284,6 +284,12 @@ func (p PathData) MQTTDeviceDiagnostics(base, centralName string) string {
 	return p.deviceLeaf(base, centralName, "diagnostics")
 }
 
+// MQTTDeviceLastSeen returns the device's "last seen" status item
+// `<base>/status/<central>/<iface>/<addr>/last_seen`.
+func (p PathData) MQTTDeviceLastSeen(base, centralName string) string {
+	return p.deviceLeaf(base, centralName, "last_seen")
+}
+
 // MQTTDeviceUpdateState returns the HA `update`-entity status item
 // `<base>/status/<central>/<iface>/<addr>/update`.
 func (p PathData) MQTTDeviceUpdateState(base, centralName string) string {
