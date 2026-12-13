@@ -6,6 +6,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.116.0] - 2026-12-13
+
 ### Added
 
 - **"Last seen" per device on MQTT and MCP** (#1266). The last time a

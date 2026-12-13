@@ -41,7 +41,7 @@ var eventsWithoutSubscriber = map[string]string{
 	"DriftCorrectedEvent":       "diagnostic trace of a clock-drift correction; corrective action already happened",
 	// Not merely unconsumed: never published either. Its one publisher,
 	// EventCoordinator.PublishBackendParameterEvent
-	// (internal/central/coordinators/event.go:248), has no production caller —
+	// (internal/central/coordinators/event.go:261), has no production caller —
 	// only two tests reach it — so this event does not exist in a running
 	// daemon at all. The entry is kept so this guard stays green while that is
 	// decided; the decision is delete the publisher and the type, or wire the
