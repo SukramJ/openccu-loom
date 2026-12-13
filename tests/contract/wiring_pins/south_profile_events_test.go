@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"sukramj.dev/go-hmrpc/receiver"
 
@@ -22,10 +23,10 @@ import (
 
 // TestCCUProfileAttachRegistersCallbackRoute pins that the composition entry
 // point attaches a CCU central's inbound events through its south profile:
-// the per-central route on the shared callback receiver answers as soon
-// as the central is wired (before the CCU is even ready — the route is
-// permanent and precedes every announcement), and it is gone after the
-// manager tears the central down.
+// the per-central route on the shared callback receiver answers once the
+// central's bring-up has started its connection (before the CCU is even
+// ready — the route is permanent and precedes every announcement), and it
+// is gone after the manager tears the central down.
 //
 // A bring-up that stops calling the profile's event ingress leaves the route
 // unregistered: the CCU's first callback after `init` 404s and no push event
@@ -83,7 +84,15 @@ func TestCCUProfileAttachRegistersCallbackRoute(t *testing.T) {
 		return resp.StatusCode
 	}
 
-	if code := post(); code != http.StatusOK {
+	// WireCentrals returns before the bring-up goroutine has started the
+	// connection, and starting it is what registers the route, so the
+	// first answer may still be a 404 on a loaded host. Bounded: a route
+	// that is never registered still fails the pin.
+	code := post()
+	for deadline := time.Now().Add(5 * time.Second); code != http.StatusOK && time.Now().Before(deadline); code = post() {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if code != http.StatusOK {
 		t.Fatalf("callback route for %q answered %d; the profile's event ingress was not attached", name, code)
 	}
 	mgr.Teardown()
