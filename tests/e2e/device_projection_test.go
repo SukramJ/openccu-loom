@@ -110,6 +110,7 @@ func TestDeviceProjectionAnswersThroughTheDaemon(t *testing.T) {
 
 type measurementEntry struct {
 	Channel  int               `json:"channel"`
+	Kind     string            `json:"kind"`
 	Key      string            `json:"key"`
 	Verdict  string            `json:"verdict"`
 	Reason   string            `json:"reason"`
@@ -454,7 +455,8 @@ func TestRawProjectionIsWhatTheBrokerHolds(t *testing.T) {
 
 // TestRESTProjectionIsWhatTheListCarries is the round trip of the REST
 // plane: for every channel of every device, the data points the default
-// list returns are exactly the ones the projection calls published.
+// list returns are exactly the ones the projection calls published, and a
+// subject of the device itself names a member the device resource carries.
 func TestRESTProjectionIsWhatTheListCarries(t *testing.T) {
 	t.Parallel()
 	h := harness.Start(t, harness.Options{StartCCUNotReady: true, AuthMode: harness.AuthSession})
@@ -479,6 +481,10 @@ func TestRESTProjectionIsWhatTheListCarries(t *testing.T) {
 			var e measurementEntry
 			if err := json.Unmarshal(rawEntry, &e); err != nil {
 				t.Fatalf("decode entry: %v", err)
+			}
+			if e.Kind == "device" {
+				checkRESTDeviceEntry(t, h, addr, e)
+				continue
 			}
 			channels[e.Channel] = true
 			switch e.Verdict {
@@ -690,5 +696,34 @@ func settledBridgeEndpoints(t *testing.T, h *harness.Harness, quiet, limit time.
 			t.Fatalf("the bridge's endpoints did not settle within %s (last %d endpoints)", limit, len(last))
 		}
 		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+// checkRESTDeviceEntry asserts that a device-level entry of the REST plane
+// is published under the device's own path and that the member it names
+// is on the device resource.
+func checkRESTDeviceEntry(t *testing.T, h *harness.Harness, addr string, e measurementEntry) {
+	t.Helper()
+	if want := "/api/v1/devices/" + addr; e.Verdict != "published" || e.Identity["path"] != want {
+		t.Errorf("%s: device entry %s = %s at %q; want published at %q", addr, e.Key, e.Verdict, e.Identity["path"], want)
+		return
+	}
+	var doc map[string]any
+	getJSON(t, h, e.Identity["path"], &doc)
+	var cur any = doc
+	for seg := range strings.SplitSeq(e.Identity["field"], ".") {
+		obj, ok := cur.(map[string]any)
+		if !ok {
+			cur = nil
+			break
+		}
+		cur, ok = obj[seg]
+		if !ok {
+			cur = nil
+			break
+		}
+	}
+	if cur == nil {
+		t.Errorf("%s: device entry %s names field %q, which %s does not carry", addr, e.Key, e.Identity["field"], e.Identity["path"])
 	}
 }
