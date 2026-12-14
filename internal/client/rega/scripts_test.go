@@ -157,6 +157,34 @@ func TestScriptBodyContainsExpectedPlaceholders(t *testing.T) {
 	}
 }
 
+// TestSysvarDescriptionsScriptReportsTheWriteAge pins how the description
+// script reports a variable's last write: as an age on the CCU's own clock,
+// with both accessors assigned to typed locals. An accessor inline in a
+// Write() concatenation makes ReGa drop the enclosing if, which no test
+// against the simulator would notice.
+func TestSysvarDescriptionsScriptReportsTheWriteAge(t *testing.T) {
+	t.Parallel()
+	body, err := loadScript(hmenum.RegaScriptGetSystemVariableDescriptions)
+	if err != nil {
+		t.Fatalf("loadScript: %v", err)
+	}
+	for _, token := range []string{
+		`integer iNow = system.Date("%s").ToInteger();`,
+		"iWritten = oVar.TimestampSeconds();",
+		"iWriteAge = iNow - iWritten;",
+		`"last_write_age_seconds":' # iWriteAge # '}`,
+	} {
+		if !strings.Contains(body, token) {
+			t.Errorf("script does not contain %q", token)
+		}
+	}
+	for _, line := range strings.Split(body, "\n") {
+		if strings.Contains(line, "Write(") && strings.Contains(line, "Seconds()") {
+			t.Errorf("accessor called inline in a Write(): %s", strings.TrimSpace(line))
+		}
+	}
+}
+
 // TestRebootCCUScriptBody verifies the reboot script is registered and its
 // body persists runtime state before triggering the reboot. A reboot without
 // the preceding system.Save() would lose unsaved CCU state.

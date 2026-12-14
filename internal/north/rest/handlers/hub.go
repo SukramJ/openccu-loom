@@ -242,12 +242,14 @@ type SysvarSummary struct {
 	// Clients use it to group the entity under the owning physical device;
 	// when empty the entity belongs on the hub card.
 	DeviceAddress string `json:"device_address,omitempty"`
-	// LastChangedAt is when the daemon saw the value change last, in UTC
-	// with milliseconds; omitted before the first observation. The daemon
-	// keeps it across its own restarts; a change made while it was down is
-	// stamped with its first observation after the restart. The CCU's own
-	// timestamp is not used: ReGa resets it to its start time on every
-	// restart.
+	// LastChangedAt is when the value changed last, in UTC with
+	// milliseconds; omitted before the first observation. The daemon keeps
+	// it across its own restarts. A change made while it was not observing
+	// is stamped with the CCU's last write of the variable when the CCU
+	// reports one, else with the first observation after the restart;
+	// either is no earlier than the change (the CCU's write time to the
+	// whole second). The CCU's write time alone is no
+	// change time: a write of the same value and ReGa's restart move it too.
 	LastChangedAt string `json:"last_changed_at,omitempty"`
 	// LastSeenAt is when the daemon last observed the value, a repeated
 	// value included; same format, omitted before the first observation.

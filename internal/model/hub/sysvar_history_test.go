@@ -108,6 +108,69 @@ func TestSysvarRecallAppliesOnlyToTheFirstObservation(t *testing.T) {
 	}
 }
 
+// On the first observation after a restart, a value that differs from the
+// record takes the backend's write time when it lies between the record's
+// last sighting (less one second) and now; any other write time leaves
+// the observation's own stamp.
+func TestSysvarObserveTakesTheWriteTimeOfAChangeWhileDown(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	seen := now.Add(-time.Hour).Truncate(time.Second).Add(400 * time.Millisecond)
+	changed := seen.Add(-time.Hour)
+	stored := hub.SysvarRecord{Value: hmtypes.FloatValue(21.5), LastSeenAt: seen, LastChangedAt: changed}
+	inWindow := now.Add(-10 * time.Minute)
+
+	for _, tc := range []struct {
+		name     string
+		record   bool
+		observed bool
+		value    hmtypes.ParamValue
+		written  time.Time
+		want     string // "written", "recalled" or "now"
+	}{
+		{"write in window", true, false, hmtypes.FloatValue(19), inWindow, "written"},
+		{"write a second before the last sighting", true, false, hmtypes.FloatValue(19), seen.Add(-time.Second), "written"},
+		{"write before the last sighting", true, false, hmtypes.FloatValue(19), seen.Add(-1100 * time.Millisecond), "now"},
+		{"write in the future", true, false, hmtypes.FloatValue(19), now.Add(time.Hour), "now"},
+		{"no write time", true, false, hmtypes.FloatValue(19), time.Time{}, "now"},
+		{"unchanged value", true, false, hmtypes.FloatValue(21.5), inWindow, "recalled"},
+		{"no record", false, false, hmtypes.FloatValue(19), inWindow, "now"},
+		{"already observed", true, true, hmtypes.FloatValue(19), inWindow, "now"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := hub.NewHub("ccu")
+			sv := hub.NewSysvar("ccu", "Temperatur", "", hmenum.HubValueTypeFloat, nil)
+			hist := &memHistory{recall: map[string]hub.SysvarRecord{}}
+			if tc.record {
+				hist.recall[sv.KeySegment()] = stored
+			}
+			h.SetSysvarHistory(hist)
+			h.PrimeSysvar(sv)
+			if tc.observed {
+				sv.OnValue(hmtypes.FloatValue(20))
+			}
+			before := time.Now()
+			sv.Observe(hub.SysvarObservation{Value: tc.value, ObservedAt: before, WrittenAt: tc.written})
+			got := sv.LastChangedAt()
+			switch tc.want {
+			case "written":
+				if !got.Equal(tc.written) {
+					t.Errorf("change time %v, want the write time %v", got, tc.written)
+				}
+			case "recalled":
+				if !got.Equal(changed) {
+					t.Errorf("change time %v, want the recalled %v", got, changed)
+				}
+			default:
+				if got.Before(before) {
+					t.Errorf("change time %v, want the observation's own stamp (>= %v)", got, before)
+				}
+			}
+		})
+	}
+}
+
 // StoreSysvars hands the history every observed variable, keyed by its key
 // segment, and leaves out one never observed.
 func TestStoreSysvarsWritesEveryObservedVariable(t *testing.T) {

@@ -172,9 +172,9 @@ type sysvarSummary struct {
 	Unit      string   `json:"unit,omitempty"`
 	ValueList []string `json:"value_list,omitempty"`
 	Central   string   `json:"central"`
-	// LastChanged is when the daemon saw the value change last, kept
-	// across its restarts ([hub.Sysvar.LastChangedAt]). Absent for a
-	// variable never observed.
+	// LastChanged is when the value changed last, kept across daemon
+	// restarts ([hub.Sysvar.LastChangedAt]). Absent for a variable never
+	// observed.
 	LastChanged *time.Time `json:"last_changed,omitempty"`
 }
 
