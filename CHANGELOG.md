@@ -19,7 +19,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the stored one and only when it lies after the stored sighting; either
   way `last_changed_at` is no earlier than the change (to the CCU's whole
   second). ALARM variables and
-  openccu-lite keep the observation time.
+  openccu-lite keep the observation time. API version 21.3.1 (the
+  `last_changed_at` description only; no schema change).
 - `sukramj.dev/godevccu` v0.16.2 → v0.17.0 (test simulator: the system
   variable description script answers the last write age).
 
