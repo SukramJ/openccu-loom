@@ -4,6 +4,11 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.117.0
+
+- **Version follows OpenCCU-Loom 0.117.0**: system variables show when
+  their value last changed; see the OpenCCU-Loom changelog.
+
 # 0.116.0
 
 - **Version follows OpenCCU-Loom 0.116.0**: a per-device "last seen" time
