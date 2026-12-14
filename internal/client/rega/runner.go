@@ -563,6 +563,12 @@ type SystemVariableDescription struct {
 	// the only state source for these variables: the CCU keeps it in
 	// AlState() and answers SysVar.getAll with an empty value for them.
 	AlarmState string `json:"alarm_state"`
+	// LastWriteAgeSeconds is the whole seconds between the variable's last
+	// write (same value or not, or the CCU's load re-stamp) and the
+	// script's run, both on the CCU's clock: -1 when the CCU reports no
+	// write and for ALARM variables, whose state lives outside the stamped
+	// value. Nil when the answer carries no such field.
+	LastWriteAgeSeconds *int64 `json:"last_write_age_seconds"`
 }
 
 // GetSystemVariableDescriptions returns the URI-encoded description string

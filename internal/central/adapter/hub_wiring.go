@@ -1250,12 +1250,21 @@ func loadSysvars(ctx context.Context, jc *jsonrpc.Client, runner *rega.Runner, h
 	descByID := make(map[string]string)
 	chanByID := make(map[string]string)
 	alarmByID := make(map[string]string)
+	writtenByID := make(map[string]time.Time)
 	haveDescs := false
 	if runner != nil {
 		if descs, err := runner.GetSystemVariableDescriptions(ctx); err == nil {
 			haveDescs = true
+			// The script reports each write as an age on the CCU's clock;
+			// subtracting it from the time the answer arrived places the
+			// write on this daemon's clock, no earlier than it happened up
+			// to the stamp's whole-second resolution.
+			answeredAt := time.Now()
 			for _, d := range descs {
 				descByID[d.ID] = decodeRegaField(d.Description)
+				if age := d.LastWriteAgeSeconds; age != nil && *age >= 0 {
+					writtenByID[d.ID] = answeredAt.Add(-time.Duration(*age) * time.Second)
+				}
 				if d.AlarmState != "" {
 					alarmByID[d.ID] = d.AlarmState
 				}
@@ -1295,7 +1304,7 @@ func loadSysvars(ctx context.Context, jc *jsonrpc.Client, runner *rega.Runner, h
 		// The only marker that genuinely gates inclusion is INTERNAL, and
 		// that is handled by the includeInternalSysvars check above.
 		freshNames[v.Name] = struct{}{}
-		upsertSysvar(h, v, writer, opts, rawDesc, valueType, valueList, chanByID[v.ID], alarmByID[v.ID], haveDescs, observedAt)
+		upsertSysvar(h, v, writer, opts, rawDesc, valueType, valueList, chanByID[v.ID], alarmByID[v.ID], haveDescs, observedAt, writtenByID[v.ID])
 	}
 	pruneRemovedSysvars(h, freshNames)
 	h.MarkSysvarsObserved()
@@ -1340,8 +1349,10 @@ func pruneRemovedSysvars(h *hub.Hub, fresh map[string]struct{}) {
 // [sysvarObservedValue] for why the getAll value cannot carry it.
 //
 // observedAt is the start of the refresh request; a value pushed since then
-// is kept ([hub.Sysvar.OnValueObserved]).
-func upsertSysvar(h *hub.Hub, v *sysvarEntry, writer hub.SysvarWriter, opts hubScanOptions, rawDesc string, valueType hmenum.HubValueType, valueList []string, explicitChannel, alarmState string, haveDescs bool, observedAt time.Time) {
+// is kept ([hub.Sysvar.OnValueObserved]). writtenAt is the CCU's last write
+// of the variable on this daemon's clock, zero when unknown
+// ([hub.SysvarObservation.WrittenAt]).
+func upsertSysvar(h *hub.Hub, v *sysvarEntry, writer hub.SysvarWriter, opts hubScanOptions, rawDesc string, valueType hmenum.HubValueType, valueList []string, explicitChannel, alarmState string, haveDescs bool, observedAt, writtenAt time.Time) {
 	desc, isExtended := parseSysvarDescription(rawDesc)
 	existing, ok := h.Sysvar(v.Name)
 	if !ok {
@@ -1393,7 +1404,7 @@ func upsertSysvar(h *hub.Hub, v *sysvarEntry, writer hub.SysvarWriter, opts hubS
 		h.PrimeSysvar(existing)
 	}
 	if pv, pok := sysvarObservedValue(valueType, v.Value, alarmState); pok {
-		existing.OnValueObserved(pv, observedAt)
+		existing.Observe(hub.SysvarObservation{Value: pv, ObservedAt: observedAt, WrittenAt: writtenAt})
 	}
 	if !ok {
 		h.PutSysvar(existing)

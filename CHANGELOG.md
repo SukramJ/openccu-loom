@@ -4,6 +4,26 @@ All notable changes to OpenCCU-Loom are recorded in this file.
 The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **A system variable that changed while the daemon was down keeps a
+  closer change time** (#1271). On a CCU, the first observation after a
+  restart (or a reconnect) now stamps a changed value with the CCU's last
+  write of that variable instead of the observation time. The description
+  script reports the write as an age on the CCU's clock, so the daemon
+  places it on its own clock and CCU clock skew drops out. The CCU's write
+  time alone is no change time (a write of the same value and a ReGa
+  restart move it too), so it is used only for a value that differs from
+  the stored one and only when it lies after the stored sighting; either
+  way `last_changed_at` is no earlier than the change (to the CCU's whole
+  second). ALARM variables and
+  openccu-lite keep the observation time. API version 21.3.1 (the
+  `last_changed_at` description only; no schema change).
+- `sukramj.dev/godevccu` v0.16.2 → v0.17.0 (test simulator: the system
+  variable description script answers the last write age).
+
 ## [0.117.0] - 2026-12-14
 
 ### Added

@@ -9629,11 +9629,14 @@ export interface components {
             device_address?: string;
             /**
              * Format: date-time
-             * @description When the daemon saw the value change last (UTC, milliseconds).
-             *     Kept across daemon restarts; a change made while the daemon was
-             *     down is stamped with its first observation after the restart.
-             *     The CCU's own timestamp is not used, because ReGa resets it to
-             *     its start time on every restart. Absent before the first
+             * @description When the value changed last (UTC, milliseconds). Kept across
+             *     daemon restarts. A change made while the daemon was not
+             *     observing is stamped with the CCU's last write of the variable
+             *     when the CCU reports one, else with the first observation after
+             *     the restart; either is no earlier than the change (the CCU's
+             *     write time to the whole second). The CCU's write
+             *     time alone is no change time, because a write of the same value
+             *     and a ReGa restart move it too. Absent before the first
              *     observation.
              */
             last_changed_at?: string;

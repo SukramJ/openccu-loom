@@ -724,6 +724,35 @@ func TestGetServiceMessagesParsesMultiFunctionChannel(t *testing.T) {
 // runner surfaces them verbatim for the caller to decode. The encoded
 // summaries here mirror what the ReGa traversal emits: symbolic operators
 // (>=, :=) and a multibyte channel name.
+// The write age decodes per entry; an answer without the field leaves it
+// nil, which callers must not read as "written this second".
+func TestGetSystemVariableDescriptionsDecodesTheWriteAge(t *testing.T) {
+	t.Parallel()
+	capture := &scriptCapture{}
+	payload := `[{"id":"1","description":"","channel_address":"","alarm_state":"","last_write_age_seconds":42},` +
+		`{"id":"2","description":"","channel_address":"","alarm_state":"","last_write_age_seconds":-1},` +
+		`{"id":"3","description":"","channel_address":"","alarm_state":""}]`
+	srv := newFakeCCU(t, capture, payload)
+	defer srv.Close()
+
+	descs, err := newRunner(t, srv.URL).GetSystemVariableDescriptions(context.Background())
+	if err != nil {
+		t.Fatalf("GetSystemVariableDescriptions: %v", err)
+	}
+	if len(descs) != 3 {
+		t.Fatalf("len(descs)=%d, want 3", len(descs))
+	}
+	if a := descs[0].LastWriteAgeSeconds; a == nil || *a != 42 {
+		t.Errorf("entry 1 age = %v, want 42", a)
+	}
+	if a := descs[1].LastWriteAgeSeconds; a == nil || *a != -1 {
+		t.Errorf("entry 2 age = %v, want -1", a)
+	}
+	if a := descs[2].LastWriteAgeSeconds; a != nil {
+		t.Errorf("entry 3 age = %d, want nil for an absent field", *a)
+	}
+}
+
 func TestGetProgramDescriptionsParsesRuleSummaries(t *testing.T) {
 	t.Parallel()
 	capture := &scriptCapture{}

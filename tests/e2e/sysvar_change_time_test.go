@@ -74,15 +74,25 @@ func TestE2ESysvarChangeTimeSurvivesARestart(t *testing.T) {
 	}
 }
 
-// A value that changed while the daemon was down is stamped with the first
-// observation after the restart, not with the stored time.
-func TestE2ESysvarChangeWhileDownIsStampedOnTheFirstObservation(t *testing.T) {
+// A value that changed while the daemon was down is stamped with the CCU's
+// write time, not with the stored time and not with the first observation
+// after the restart. The CCU finishes booting well after the write, so the
+// first observation alone would be seconds late.
+func TestE2ESysvarChangeWhileDownIsStampedWithTheCCUWriteTime(t *testing.T) {
 	t.Parallel()
 	h := startSysvarDaemon(t, harness.Options{})
 	before := sysvarChangedAt(t, h)
 
+	var written time.Time
 	restartThroughTheGate(t, h, func() {
-		h.CCU().V().State().SetSystemVariable(pushedSysvar, 23.0)
+		st := h.CCU().V().State()
+		st.SetSystemVariable(pushedSysvar, 23.0)
+		sv, ok := st.SystemVariable(pushedSysvar)
+		if !ok {
+			t.Fatalf("simulator lost %s", pushedSysvar)
+		}
+		written = time.Unix(0, int64(sv.Timestamp*float64(time.Second)))
+		time.Sleep(2500 * time.Millisecond)
 	}, 23)
 
 	after := sysvarChangedAt(t, h)
@@ -93,6 +103,12 @@ func TestE2ESysvarChangeWhileDownIsStampedOnTheFirstObservation(t *testing.T) {
 	}
 	if !a.After(b) {
 		t.Errorf("last_changed_at after a change while down = %s, want later than %s", after, before)
+	}
+	// The CCU reports the write as a whole-second age, so the daemon's
+	// time is within a second of the write; the first observation is at
+	// least 2.5 s later.
+	if d := a.Sub(written); d < -time.Second || d > time.Second {
+		t.Errorf("last_changed_at = %s, want the CCU write time %s (±1 s), off by %s", after, written.UTC().Format(time.RFC3339Nano), d)
 	}
 }
 

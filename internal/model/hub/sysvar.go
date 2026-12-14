@@ -98,9 +98,11 @@ type Sysvar struct {
 	previousValue    *hmtypes.ParamValue // value before last confirmed write
 	unconfirmedValue *hmtypes.ParamValue // optimistic write not yet confirmed
 	refreshedAt      time.Time           // timestamp of last confirmed OnValue
-	// modifiedAt is when the daemon saw the confirmed value change: set by
-	// the first observation and by every observation whose value differs
-	// from the one before; an observation repeating the value leaves it.
+	// modifiedAt is when the confirmed value changed: set by the first
+	// observation (from the recalled record or the backend's write time
+	// where [Sysvar.onValue] allows it) and by every observation whose value
+	// differs from the one before; an observation repeating the value
+	// leaves it.
 	modifiedAt time.Time
 	// recalled is the record a previous daemon run left for this variable
 	// ([Hub.PrimeSysvar]). The first observation consumes it: a value equal
@@ -507,7 +509,7 @@ func (s *Sysvar) ConfirmedValue() (hmtypes.ParamValue, bool) {
 // The confirmed CCU state wins.
 // (hub/data_point.py:176) and write_value (hub/data_point.py:216-229).
 func (s *Sysvar) OnValue(v hmtypes.ParamValue) {
-	s.onValue(v, time.Now(), false)
+	s.onValue(SysvarObservation{Value: v, ObservedAt: time.Now()}, false)
 }
 
 // OnValueObserved records v as the value the CCU held at observedAt, the
@@ -518,10 +520,38 @@ func (s *Sysvar) OnValue(v hmtypes.ParamValue) {
 // newer than what that refresh brings back, and recording the refresh's
 // value would undo it until the next change or refresh.
 func (s *Sysvar) OnValueObserved(v hmtypes.ParamValue, observedAt time.Time) bool {
-	return s.onValue(v, observedAt, true)
+	return s.onValue(SysvarObservation{Value: v, ObservedAt: observedAt}, true)
 }
 
-func (s *Sysvar) onValue(v hmtypes.ParamValue, observedAt time.Time, ordered bool) bool {
+// SysvarObservation is one value a refresh read from the backend.
+type SysvarObservation struct {
+	// Value is the value the backend held.
+	Value hmtypes.ParamValue
+	// ObservedAt is the start of the request that read Value; a value
+	// observed later is kept (see [Sysvar.OnValueObserved]).
+	ObservedAt time.Time
+	// WrittenAt is the backend's time of the variable's last write, on the
+	// daemon's clock; zero when the backend does not report one. A write is
+	// the only way a value changes, and a later write or the backend's load
+	// re-stamp only moves this time forward, so it is never earlier than
+	// the value's last change. It refines the change time of a value that
+	// changed while the daemon was not observing; see [Sysvar.Observe].
+	WrittenAt time.Time
+}
+
+// Observe records o like [Sysvar.OnValueObserved] does. On the first
+// observation after a restart, when o.Value differs from the recalled
+// record, the change happened after the record was last seen and no later
+// than o.WrittenAt; the variable's change time then becomes o.WrittenAt
+// instead of the observation time, provided it lies between the record's
+// last sighting, less one second for the whole-second resolution backends
+// stamp at, and now. Any other WrittenAt is ignored.
+func (s *Sysvar) Observe(o SysvarObservation) bool {
+	return s.onValue(o, true)
+}
+
+func (s *Sysvar) onValue(o SysvarObservation, ordered bool) bool {
+	v, observedAt := o.Value, o.ObservedAt
 	now := time.Now()
 	s.mu.Lock()
 	if ordered && observedAt.Before(s.valueObservedAt) {
@@ -541,6 +571,8 @@ func (s *Sysvar) onValue(v hmtypes.ParamValue, observedAt time.Time, ordered boo
 	case was && prev.Equal(v):
 	case !was && s.recalled != nil && s.recalled.Value.Equal(v):
 		s.modifiedAt = s.recalled.LastChangedAt
+	case !was && s.recalled != nil && writtenWithin(o.WrittenAt, s.recalled.LastSeenAt, now):
+		s.modifiedAt = o.WrittenAt
 	default:
 		s.modifiedAt = now
 	}
@@ -572,9 +604,21 @@ func (s *Sysvar) onValue(v hmtypes.ParamValue, observedAt time.Time, ordered boo
 	return true
 }
 
-// LastChangedAt reports when the daemon saw the confirmed value change
-// last; zero before the first observation. A value that changed while the
-// daemon was down is stamped with the first observation after the restart.
+// writtenWithin reports whether a backend write time can bound a change
+// that happened after lastSeen: it lies between lastSeen, less one second
+// for the whole-second resolution the backend stamps at, and now.
+func writtenWithin(writtenAt, lastSeen, now time.Time) bool {
+	return !writtenAt.IsZero() &&
+		!writtenAt.Before(lastSeen.Add(-time.Second)) &&
+		!writtenAt.After(now)
+}
+
+// LastChangedAt reports when the confirmed value changed last; zero before
+// the first observation. A value that changed while the daemon was not
+// observing is stamped with the backend's last write time when the backend
+// reports one ([SysvarObservation.WrittenAt]), else with the first
+// observation after the restart; either is no earlier than the change
+// (the backend's write time to the whole second it stamps at).
 func (s *Sysvar) LastChangedAt() time.Time {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

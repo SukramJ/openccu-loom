@@ -1,5 +1,5 @@
 !# openccu-loom — get_system_variable_descriptions
-!# Output: [{"id":"<sysvar-id>","description":"<uri-encoded info>","channel_address":"<uri-encoded addr or empty>","alarm_state":"<0|1|empty>"}...]
+!# Output: [{"id":"<sysvar-id>","description":"<uri-encoded info>","channel_address":"<uri-encoded addr or empty>","alarm_state":"<0|1|empty>","last_write_age_seconds":<int>}...]
 !#
 !# alarm_state carries the triggered flag of an ALARM variable: "1" when
 !# it is currently raised, "0" when it is not, and "" for every variable
@@ -7,6 +7,14 @@
 !# variable keeps its state in AlState() and reports an EMPTY Value() —
 !# SysVar.getAll sources the value field from Value(), so the JSON-RPC
 !# catalogue carries no usable state for these variables at all.
+!#
+!# last_write_age_seconds is the whole seconds since the variable's last
+!# write (same value or not; ReGa also re-stamps variables when it loads
+!# them, while some keep a stamp of 0), taken on the CCU's own clock so the daemon can place the
+!# write on its clock without trusting the CCU's. -1 when the stamp is 0
+!# and for ALARM variables, whose state lives in AlState(). Both accessors
+!# are assigned to typed locals first: an accessor inline in a Write()
+!# concatenation makes ReGa drop the enclosing if.
 !#
 !# Walks the system-variable collection and emits a JSON array. The
 !# description is URL-encoded because sysvar .DPInfo() strings may
@@ -23,6 +31,8 @@
 string sVarId; string sDescription; string sChannelAddress; string sAlarmState;
 object oVar; object oCh;
 integer iChn;
+integer iNow = system.Date("%s").ToInteger();
+integer iWritten; integer iWriteAge;
 boolean bFirst = true;
 
 Write('[');
@@ -44,13 +54,21 @@ foreach (sVarId, dom.GetObject(ID_SYSTEM_VARIABLES).EnumIDs()) {
             sAlarmState = oVar.AlState().ToString();
         }
 
+        iWriteAge = -1;
+        if (oVar.ValueSubType() != istAlarm) {
+            iWritten = oVar.TimestampSeconds();
+            if (iWritten > 0) {
+                iWriteAge = iNow - iWritten;
+            }
+        }
+
         if (bFirst) {
             bFirst = false;
         } else {
             WriteLine(',');
         }
 
-        Write('{"id":"' # sVarId # '","description":"' # sDescription # '","channel_address":"' # sChannelAddress # '","alarm_state":"' # sAlarmState # '"}');
+        Write('{"id":"' # sVarId # '","description":"' # sDescription # '","channel_address":"' # sChannelAddress # '","alarm_state":"' # sAlarmState # '","last_write_age_seconds":' # iWriteAge # '}');
     }
 }
 Write(']');
