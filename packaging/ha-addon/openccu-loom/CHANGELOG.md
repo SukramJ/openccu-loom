@@ -1,5 +1,12 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.117.0
+
+- **System variables show when they last changed.** Every system variable
+  now carries the time its value last changed and the time it was last
+  seen, in the web interface (a new "Changed" column), the API and the
+  assistant tools. The times survive a restart of the add-on.
+
 ## 0.116.0
 
 - **"Last seen" per device.** When a device was last heard from — any
