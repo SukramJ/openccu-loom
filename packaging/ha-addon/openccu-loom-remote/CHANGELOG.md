@@ -4,6 +4,12 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.118.0
+
+- **Version follows OpenCCU-Loom 0.118.0**: system variables changed
+  while the daemon was down get a closer change time; see the
+  OpenCCU-Loom changelog.
+
 # 0.117.0
 
 - **Version follows OpenCCU-Loom 0.117.0**: system variables show when

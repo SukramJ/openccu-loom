@@ -6,6 +6,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.118.0] - 2026-12-15
+
 ### Changed
 
 - **A system variable that changed while the daemon was down keeps a
