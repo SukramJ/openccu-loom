@@ -359,6 +359,9 @@ Live config section read / write / delete + schema introspection
 | Method | Path | Summary | Access |
 |---|---|---|---|
 | GET | `/node/compatibility` | The commissioned ecosystems and known incompatibilities. | admin |
+| GET | `/node/diagnostic-reports` | The node's kept diagnostic reports, newest first (0.24.0). | admin |
+| POST | `/node/diagnostic-reports` | Cut a diagnostic report now (0.24.0). | admin |
+| GET | `/node/diagnostic-reports/{report}` | One diagnostic report, as JSON or Markdown, in the full or the public variant (0.24.0). | admin |
 | GET | `/node/endpoints` | The bridged endpoints a controller sees. | admin |
 | GET | `/node/endpoints/{ep}` | One endpoint the node serves, with its attribute values (0.4.1). | admin |
 | GET | `/node/endpoints/{ep}/events` | The events the node's event log holds for one endpoint (0.4.1). | admin |

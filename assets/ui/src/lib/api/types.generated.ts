@@ -5971,6 +5971,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/node/diagnostic-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The node's kept diagnostic reports, newest first (0.24.0).
+         * @description The heads of the reports go-fabric keeps for the node
+         *     (`Node.DiagnosticReports`, go-fabric v0.40.0): its pairings as a
+         *     commissionee, its fabrics' reachability, its composition changes,
+         *     the commands an endpoint answered, its software updates and its
+         *     starts, the newest of each kind (go-fabric keeps 20 per kind, across
+         *     restarts). `kind` narrows the list to one kind, `fabric_index` to
+         *     the reports of one fabric, `endpoint` to the command reports of one
+         *     endpoint. An unknown kind lists nothing.
+         */
+        get: operations["listDiagnosticReports"];
+        put?: never;
+        /**
+         * Cut a diagnostic report now (0.24.0).
+         * @description Runs one of the node's on-demand diagnoses and answers the report
+         *     it kept, in the full variant: `reachability` of the fabric
+         *     `fabric_index` (go-fabric `Node.DiagnoseReachability`, with its
+         *     probes), `composition` (`DiagnoseComposition`), `command` of the
+         *     endpoint `endpoint` since `since` (`DiagnoseCommand`), `update` —
+         *     the node's own update as a requestor (`DiagnoseOwnUpdate`), or with
+         *     `node_id_hex` and `fabric_index` that requestor's update from the
+         *     node's own OTA provider (`DiagnoseUpdate`) — and `startup`, a
+         *     self-test (`DiagnoseStartup`). The stream reports the new report as
+         *     `diagnostic_report`. 400 for a kind the node does not cut or a
+         *     member its kind does not take; 404 for a fabric, endpoint or
+         *     requestor the node neither serves nor recorded; 501 when the node
+         *     keeps no recorder for the kind.
+         */
+        post: operations["diagnoseNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/node/diagnostic-reports/{report}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A diagnostic report's id as the report list names it (0.24.0). */
+                report: components["parameters"]["ReportID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One diagnostic report, as JSON or Markdown, in the full or the public variant (0.24.0).
+         * @description The report in go-fabric's renderings (`diagreport.Report.JSON` and
+         *     `Markdown`): `format=json` (the default) is the report of schema
+         *     `go-fabric.diagreport/v1`, `format=markdown` its issue text — the
+         *     diagnosis, the steps to try and the evidence first, then the
+         *     attempt with the schema version and the code. `variant=public` (the
+         *     default) replaces every identifier by a hash stable within the
+         *     report and is fit for a public issue; `variant=full` is the report
+         *     as recorded: no secret, but every identifier, for the operator and
+         *     an assistant they trust. The answer carries `Content-Disposition:
+         *     attachment` with a file name of the kind, the id and the variant.
+         *     404 for an id the node does not keep.
+         */
+        get: operations["getDiagnosticReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/node/exposure/schema": {
         parameters: {
             query?: never;
@@ -6099,10 +6175,14 @@ export interface paths {
          *     endpoints_changed, exposure_changed, surface_changed,
          *     session_opened, session_closed, subscriptions_changed,
          *     attribute_changed, cluster_event, health_sample, diagnostic_event,
-         *     nodes_changed; `data:` is the JSON payload (`FabricEvent`,
-         *     `WindowEvent`, `{}`, `ExposureEvent`, `SurfaceChangedEvent`,
-         *     `SessionEvent`, `AttributeChangedEvent`, `EventRecord`,
-         *     `HealthSampleEvent`, `DiagnosticEvent`, `NodesChangedEvent`).
+         *     nodes_changed, diagnostic_report; `data:` is the JSON payload
+         *     (`FabricEvent`, `WindowEvent`, `{}`, `ExposureEvent`,
+         *     `SurfaceChangedEvent`, `SessionEvent`, `AttributeChangedEvent`,
+         *     `EventRecord`, `HealthSampleEvent`, `DiagnosticEvent`,
+         *     `NodesChangedEvent`, `DiagnosticReportSummary`).
+         *     diagnostic_report (0.24.0) is every report the node keeps from now
+         *     on (go-fabric `Node.OnDiagnosticReport`): its head, as `GET
+         *     /node/diagnostic-reports` lists it.
          *     fabric_added (an AddNOC installed the fabric), fabric_updated (an
          *     UpdateNOC, UpdateFabricLabel or SetVIDVerificationStatement changed
          *     it; `FabricEvent` as fabric_added) and commissioning_complete (a
@@ -13263,6 +13343,8 @@ export interface components {
             admin?: boolean;
             /** @description True when admin rights take the host's admin secret (0.18.0, Options.AdminSecret): the page asks the user for it and sends it in `X-Fabric-UI-Token`; `admin` says whether this request carried it. Absent otherwise. */
             admin_secret?: boolean;
+            /** @description Where the host files an issue about a diagnostic report (0.24.0, Options.IssueURL): a URL in which `{title}` and `{body}` stand for the URL-encoded title and text; the page offers "Open issue" only with it. Absent when the host names none. */
+            issue_url?: string;
             /** @description Whether the host keeps a node registry (0.6.0): `POST /nodes` creates a node and a `managed` node can be renamed and deleted. Absent without one. */
             node_registry?: boolean;
             config?: components["schemas"]["NodeConfig"];
@@ -13645,6 +13727,161 @@ export interface components {
         };
         DiagnosticEventList: {
             events: components["schemas"]["DiagnosticEvent"][];
+        };
+        /** @description An on-demand diagnosis (0.24.0). The controller takes `kind` and `node_id_hex`; the node family `fabric_index`, `endpoint`, `since` and, for a requestor of its OTA provider, `node_id_hex`. */
+        DiagnoseRequest: {
+            kind: components["schemas"]["NodeDiagnoseKind"];
+            /** @description The controller's commissioned node (reachability, update; required there); on a node, with fabric_index, the requestor of its own OTA provider (update). */
+            node_id_hex?: string;
+            /** @description A node's reachability report's fabric (required there), and the fabric of an update's requestor. */
+            fabric_index?: number;
+            /** @description A node's command report's endpoint (required there). */
+            endpoint?: number;
+            /**
+             * Format: date-time
+             * @description A node's command report: only the requests since then (the time the user acted); absent is the whole record.
+             */
+            since?: string;
+        };
+        /**
+         * @description A diagnostic report of schema `go-fabric.diagreport/v1` in
+         *     go-fabric's own JSON encoding (diagreport.Report.JSON), passed
+         *     through as go-fabric renders it (0.24.0). The members below are
+         *     what the pages read; a report carries more — the environment, the
+         *     kind's body (`pairing`, `commissionee`, `reachability`,
+         *     `composition`, `command`, `ota`, `camera`, `startup`), the
+         *     messages and the log — and a reader keeps what it does not know.
+         *     go-fabric's diagnostic-reports guide describes every member.
+         */
+        DiagnosticReport: {
+            /** @description go-fabric.diagreport/v1; a reader that finds another value does not read the report as this one. */
+            schema: string;
+            kind: string;
+            variant: components["schemas"]["NodeReportVariant"];
+            id: string;
+            role: string;
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            outcome: string;
+            error?: string;
+            diagnosis: components["schemas"]["ReportDiagnosis"];
+            steps: components["schemas"]["ReportStep"][] | null;
+            findings?: components["schemas"]["ReportFinding"][];
+            fabrics?: components["schemas"]["ReportFabric"][];
+            sections?: components["schemas"]["ReportSection"][];
+            /** @description The messages and the log were dropped: a successful attempt is kept so. */
+            compact?: boolean;
+            truncated?: {
+                section: string;
+                dropped: number;
+            }[];
+        } & {
+            [key: string]: unknown;
+        };
+        DiagnosticReportList: {
+            /** @description Newest first. */
+            reports: components["schemas"]["DiagnosticReportSummary"][];
+        };
+        /** @description The head of a kept diagnostic report (0.24.0): go-fabric's diagreport.Summary with what the report says of its peer. */
+        DiagnosticReportSummary: {
+            id: string;
+            /** @description The operation: pairing, reachability, composition, command, ota, camera, startup; a later go-fabric may add one. */
+            kind: string;
+            /** @description controller, or device for a node's own report. */
+            role: string;
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            /** @description succeeded, failed or cancelled. */
+            outcome: string;
+            /** @description The diagnosis's stable code (go-fabric diagreport.Code); absent when nothing needs explaining. */
+            code?: string;
+            /** @description Who acts first: user, environment, device, vendor, module, host, open, none. */
+            responsibility?: string;
+            /** @description The diagnosis's sentence in English, go-fabric's default text; a page translates by `code`. */
+            summary?: string;
+            /** @description Why the report was cut (on-demand, offline, fabric-removed, start, self-test, update-ended, host-failure, session-ended, start-failed); absent for a pairing. */
+            trigger?: string;
+            vendor_id?: number;
+            product_id?: number;
+            /** @description The peer node: on the controller the commissioned node a reachability, update or camera report is about; on a node the requestor of its own OTA provider. Absent for none. */
+            node_id_hex?: string;
+            /** @description The fabric the report concerns; absent for none. */
+            fabric_index?: number;
+            /** @description A command report's endpoint. */
+            endpoint?: number;
+        };
+        /** @description What go-fabric's classifier read from the report: a stable code, who acts on it, its English default sentence, the guided steps with stable ids, the evidence; empty when nothing needs explaining. */
+        ReportDiagnosis: {
+            code?: string;
+            responsibility?: string;
+            /** @description Who shares the responsibility, when someone does. */
+            shared?: string;
+            summary?: string;
+            steps?: components["schemas"]["ReportHint"][];
+            evidence?: string[];
+            /** @description The verdict rests on a correlation the signal does not prove: likely, never certain. */
+            likely?: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description A fabric the report concerns, mapped to its ecosystem. */
+        ReportFabric: {
+            index?: number;
+            fabric_id?: string;
+            admin_vendor_id?: number;
+            root_vendor_id?: number;
+            ecosystem?: string;
+            own?: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description The result of an active probe beside the diagnosis. */
+        ReportFinding: {
+            probe: string;
+            ok: boolean;
+            diagnosis?: components["schemas"]["ReportDiagnosis"];
+        } & {
+            [key: string]: unknown;
+        };
+        ReportHint: {
+            /** @description A guided step's stable id; a page translates by it. */
+            id: string;
+            /** @description The step in English. */
+            text: string;
+        };
+        /** @description A section the host added to the report. */
+        ReportSection: {
+            source: string;
+            title: string;
+            attrs?: {
+                key: string;
+                value: string;
+            }[];
+            text?: string;
+        };
+        /** @description One step of the operation's timeline. */
+        ReportStep: {
+            number: number;
+            sub: number;
+            name: string;
+            /** Format: date-time */
+            start: string;
+            /** Format: int64 */
+            duration_ms: number;
+            /** @description running, succeeded, failed or skipped. */
+            result: string;
+            error?: {
+                text?: string;
+                kinds?: string[];
+            } & {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
         };
         Column: {
             key: string;
@@ -14066,6 +14303,21 @@ export interface components {
          */
         NodeDiagnosticEventKind: "pairing" | "session" | "discovery" | "reachability" | "icd" | "ota" | "camera";
         /**
+         * @description The on-demand diagnoses a node or a controller cuts (0.24.0).
+         * @enum {string}
+         */
+        NodeDiagnoseKind: "reachability" | "composition" | "command" | "update" | "startup";
+        /**
+         * @description public: every identifier replaced, fit for a public issue; full: as recorded, no secret but every identifier (0.24.0).
+         * @enum {string}
+         */
+        NodeReportVariant: "public" | "full";
+        /**
+         * @description json: the report of schema go-fabric.diagreport/v1; markdown: its issue text (0.24.0).
+         * @enum {string}
+         */
+        NodeReportFormat: "json" | "markdown";
+        /**
          * @description The session's carrier (0.9.0); the controller's sessions only, absent when unknown.
          * @enum {string}
          */
@@ -14280,6 +14532,18 @@ export interface components {
          *     daemon trusts the client's key choice.
          */
         IdempotencyKey: string;
+        /** @description A diagnostic report's id as the report list names it (0.24.0). */
+        ReportID: string;
+        /** @description Only the reports of this kind (0.24.0): pairing, reachability, composition, command, ota, camera, startup, or a kind a later go-fabric adds. */
+        ReportKind: string;
+        /** @description Only the reports about this fabric (0.24.0). */
+        ReportFabric: number;
+        /** @description Only the command reports of this endpoint (0.24.0). */
+        ReportEndpoint: number;
+        /** @description public (the default): every identifier replaced, fit for a public issue; full: as recorded, no secret but every identifier (0.24.0). */
+        ReportVariant: components["schemas"]["NodeReportVariant"];
+        /** @description json (the default): the report of schema go-fabric.diagreport/v1; markdown: its issue text (0.24.0). */
+        ReportFormat: components["schemas"]["NodeReportFormat"];
     };
     requestBodies: never;
     headers: never;
@@ -22806,6 +23070,104 @@ export interface operations {
                 };
             };
             403: components["responses"]["NodeProblem"];
+            503: components["responses"]["NodeProblem"];
+        };
+    };
+    listDiagnosticReports: {
+        parameters: {
+            query?: {
+                /** @description Only the reports of this kind (0.24.0): pairing, reachability, composition, command, ota, camera, startup, or a kind a later go-fabric adds. */
+                kind?: components["parameters"]["ReportKind"];
+                /** @description Only the reports about this fabric (0.24.0). */
+                fabric_index?: components["parameters"]["ReportFabric"];
+                /** @description Only the command reports of this endpoint (0.24.0). */
+                endpoint?: components["parameters"]["ReportEndpoint"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticReportList"];
+                };
+            };
+            400: components["responses"]["NodeProblem"];
+            403: components["responses"]["NodeProblem"];
+            503: components["responses"]["NodeProblem"];
+        };
+    };
+    diagnoseNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagnoseRequest"];
+            };
+        };
+        responses: {
+            /** @description The report, full variant. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticReport"];
+                };
+            };
+            400: components["responses"]["NodeProblem"];
+            403: components["responses"]["NodeProblem"];
+            404: components["responses"]["NodeProblem"];
+            413: components["responses"]["NodeProblem"];
+            415: components["responses"]["NodeProblem"];
+            500: components["responses"]["NodeProblem"];
+            501: components["responses"]["NodeProblem"];
+            503: components["responses"]["NodeProblem"];
+        };
+    };
+    getDiagnosticReport: {
+        parameters: {
+            query?: {
+                /** @description public (the default): every identifier replaced, fit for a public issue; full: as recorded, no secret but every identifier (0.24.0). */
+                variant?: components["parameters"]["ReportVariant"];
+                /** @description json (the default): the report of schema go-fabric.diagreport/v1; markdown: its issue text (0.24.0). */
+                format?: components["parameters"]["ReportFormat"];
+            };
+            header?: never;
+            path: {
+                /** @description A diagnostic report's id as the report list names it (0.24.0). */
+                report: components["parameters"]["ReportID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    /** @description `attachment; filename="go-fabric-<kind>-<id>-<variant>.json"` (`.md` for Markdown). */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticReport"];
+                    "text/markdown": string;
+                };
+            };
+            400: components["responses"]["NodeProblem"];
+            403: components["responses"]["NodeProblem"];
+            404: components["responses"]["NodeProblem"];
+            500: components["responses"]["NodeProblem"];
             503: components["responses"]["NodeProblem"];
         };
     };

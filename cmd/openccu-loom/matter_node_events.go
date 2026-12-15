@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
-	"thingfabric.dev/go-fabric/node"
 
 	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
@@ -34,6 +33,7 @@ const (
 	nodeTopicEndpointsChanged = "node.endpoints_changed"
 	nodeTopicExposureChanged  = "node.exposure_changed"
 	nodeTopicSurfaceChanged   = "node.surface_changed"
+	nodeTopicDiagnosticReport = "node.diagnostic_report"
 )
 
 // nodeTopic is the hub topic of one of go-fabric-ui's event types and
@@ -49,7 +49,7 @@ type nodeTopic struct {
 
 // nodeTopics maps go-fabric-ui's event types onto the hub topics. An
 // event type the table does not name is not a broadcast of this daemon
-// (assets/wsapi.json declares exactly these seven) and is dropped rather
+// (assets/wsapi.json declares exactly these eight) and is dropped rather
 // than published under a topic no client subscribed to.
 var nodeTopics = map[string]nodeTopic{
 	fabricui.EventFabricAdded:      {nodeTopicFabricAdded, auth.RoleAdmin},
@@ -59,6 +59,7 @@ var nodeTopics = map[string]nodeTopic{
 	fabricui.EventEndpointsChanged: {nodeTopicEndpointsChanged, auth.RoleAdmin},
 	fabricui.EventExposureChanged:  {nodeTopicExposureChanged, auth.RoleAdmin},
 	fabricui.EventSurfaceChanged:   {nodeTopicSurfaceChanged, auth.RoleAdmin},
+	fabricui.EventDiagnosticReport: {nodeTopicDiagnosticReport, auth.RoleAdmin},
 }
 
 // nodeAuditActor is the audit principal of a change the node reports
@@ -67,24 +68,18 @@ var nodeTopics = map[string]nodeTopic{
 // (RemoveFabric by the controller itself).
 const nodeAuditActor = "node"
 
-// matterNodeObserved is what the bridge observes the node through;
-// *node.Node is one.
-type matterNodeObserved interface {
-	Observe(o node.Observers) (unsubscribe func())
-	Window() node.WindowSnapshot
-}
-
 // wireMatterNodeEvents bridges the node page family's events onto the
 // WebSocket hub, one topic per event type, and records a removed fabric
 // in the audit ledger. It returns the unsubscribe function.
 //
 // The events arrive on three paths. The endpoint changes are published
 // into go-fabric-ui's event source (src) by the daemon's reassembly hook.
-// The fabric, window and surface transitions are not: go-fabric-ui
-// observes the node for each open SSE stream alone and puts nothing into
-// src, so the bridge observes the node itself (n) through go-fabric-ui's
-// own conversion, fabricui.NodeObservers — publishing them into src
-// instead would hand every SSE stream each transition twice. The exposure
+// The fabric, window and surface transitions and the kept diagnostic
+// reports are not: go-fabric-ui observes the node for each open SSE
+// stream alone and puts nothing into src, so the bridge observes the node
+// itself (n) through go-fabric-ui's own conversion, fabricui.ObserveNode —
+// publishing them into src instead would hand every SSE stream each
+// transition twice. The exposure
 // changes reach the sink from the selection the exposure routes write
 // through ([exposureEvents]): go-fabric-ui publishes its own exposure
 // event into a hub of the handler's, which src does not see.
@@ -93,14 +88,14 @@ type matterNodeObserved interface {
 // cannot name: go-fabric-ui's routes (DELETE /node/fabrics/{index}, the
 // factory reset) and a controller's own RemoveFabric both reach here as
 // the same observer event, so the entry carries [nodeAuditActor].
-func wireMatterNodeEvents(src *fabricui.Events, n matterNodeObserved, hub *ws.Hub, rec audit.Recorder) func() {
+func wireMatterNodeEvents(src *fabricui.Events, n fabricui.NodeSource, hub *ws.Hub, rec audit.Recorder) func() {
 	sink := matterNodeEventSink(hub, rec)
 	var unsubs []func()
 	if src != nil {
 		unsubs = append(unsubs, src.Subscribe(sink))
 	}
 	if n != nil {
-		unsubs = append(unsubs, n.Observe(fabricui.NodeObservers(sink, n.Window().Open)))
+		unsubs = append(unsubs, fabricui.ObserveNode(n, sink))
 	}
 	return func() {
 		for _, u := range unsubs {

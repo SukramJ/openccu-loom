@@ -589,6 +589,9 @@
   "parameter",
   "unique_id"
  ],
+ "DiagnoseRequest": [
+  "kind"
+ ],
  "DiagnosticEvent": [
   "at",
   "kind",
@@ -597,6 +600,29 @@
  ],
  "DiagnosticEventList": [
   "events"
+ ],
+ "DiagnosticReport": [
+  "diagnosis",
+  "end",
+  "id",
+  "kind",
+  "outcome",
+  "role",
+  "schema",
+  "start",
+  "steps",
+  "variant"
+ ],
+ "DiagnosticReportList": [
+  "reports"
+ ],
+ "DiagnosticReportSummary": [
+  "end",
+  "id",
+  "kind",
+  "outcome",
+  "role",
+  "start"
  ],
  "DiscoveredCentral": [
   "already_configured",
@@ -1198,6 +1224,28 @@
   "new_address",
   "old_address",
   "status"
+ ],
+ "ReportDiagnosis": [],
+ "ReportFabric": [],
+ "ReportFinding": [
+  "ok",
+  "probe"
+ ],
+ "ReportHint": [
+  "id",
+  "text"
+ ],
+ "ReportSection": [
+  "source",
+  "title"
+ ],
+ "ReportStep": [
+  "duration_ms",
+  "name",
+  "number",
+  "result",
+  "start",
+  "sub"
  ],
  "RoomEntry": [
   "device_count",

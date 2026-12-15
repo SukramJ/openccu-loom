@@ -63,6 +63,6 @@ require (
 	sukramj.dev/go-mqtt v1.9.1
 	sukramj.dev/go-openccu-data v0.4.1
 	sukramj.dev/godevccu v0.17.0
-	thingfabric.dev/go-fabric v0.38.2
-	thingfabric.dev/go-fabric-ui v0.23.0
+	thingfabric.dev/go-fabric v0.41.0
+	thingfabric.dev/go-fabric-ui v0.24.1
 )

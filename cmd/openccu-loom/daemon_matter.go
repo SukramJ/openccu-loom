@@ -1129,6 +1129,10 @@ func wireMatterRuntime(ctx context.Context, cfg *config.Config, reg *central.Reg
 		Logger:           logger,
 		ConfiguredWindow: bundle.configuredCommissioning && !mcfg.Commissioning.EphemeralWindow,
 		NodeConfig:       matterNodeConfigView(mcfg),
+		// "Open issue" beside a diagnostic report files its public
+		// variant against this repository, where a Matter-stack cause is
+		// handed on to go-fabric.
+		IssueURL: matterIssueURL,
 		// Selected sources the bridge holds no endpoint for, on the status
 		// and selection pages instead of only in the log, and a scrub an
 		// erase left to the next boot.
@@ -1233,6 +1237,11 @@ func matterHealth(t *health.Tracker) *node.Health {
 // closes its PASE session and expires a fail-safe armed over it, which
 // would otherwise make the next window opened answer Busy until it
 // expires (go-fabric bridge/commissioning_window.go:245-249, :889-901).
+// matterIssueURL is go-fabric-ui's issue template (fabricui.Options.IssueURL):
+// a new issue in this daemon's repository with the report's title and its
+// public text, URL-encoded into {title} and {body} by the pages.
+const matterIssueURL = "https://github.com/SukramJ/openccu-loom/issues/new?title={title}&body={body}"
+
 type matterNodeSource struct{ *node.Node }
 
 // CloseWindow implements [fabricui.NodeSource].
