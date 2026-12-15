@@ -36,6 +36,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/i18n"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/north/matteradapter"
+	"github.com/SukramJ/openccu-loom/internal/north/mcp"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/ws"
 	"github.com/SukramJ/openccu-loom/internal/secret"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
@@ -686,6 +687,9 @@ type matterWiring struct {
 	// status is the daemon-side status seam the MCP tool and the health
 	// probe read; the REST status comes from go-fabric-ui over the node.
 	status *matterStatusReaderAdapter
+	// diagnostics is the MCP seam over the node's diagnostic reports, the
+	// source the node routes serve; nil while no node is wired.
+	diagnostics mcp.MatterDiagnostics
 	// exposureStore is the concrete allowlist store: the live-adopt
 	// orchestrator needs DeleteForCentral (matterExposureStore /
 	// setMatterExposureStore in central_adopt.go), the exposure provider
@@ -1108,6 +1112,9 @@ func wireMatterRuntime(ctx context.Context, cfg *config.Config, reg *central.Reg
 	// The pages read the node through the runtime's switch, which an erase
 	// sets to the node it brings up; Erase is that erase.
 	findings := matterWarnings(bundle.assembler, catalogs, cfg.Locale)
+	if bundle.rt.nodes != nil {
+		wiring.diagnostics = newMatterDiagnostics(bundle.rt.nodes)
+	}
 	wiring.nodeUI = fabricui.Options{
 		Node:  bundle.rt.nodes,
 		Erase: bundle.rt.Erase,

@@ -20,7 +20,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   repository. REST: `GET`/`POST /api/v1/node/diagnostic-reports`,
   `GET /api/v1/node/diagnostic-reports/{report}` (admin); WebSocket:
   `node.diagnostic_report` with the report's head, to admin connections
-  only. API version 21.5.0.
+  only; MCP: `list_matter_diagnostic_reports`,
+  `get_matter_diagnostic_report` and `trigger_matter_diagnosis` (admin; the
+  last one needs `allow_writes`, since a cut can push the oldest kept
+  report out), over the same report source the REST routes serve. API
+  version 21.5.0, WebSocket catalogue 2.4.
 
 ### Changed
 

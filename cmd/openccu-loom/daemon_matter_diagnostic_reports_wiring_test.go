@@ -13,6 +13,7 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/health"
+	"github.com/SukramJ/openccu-loom/internal/north/mcp"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/ws"
 )
 
@@ -111,5 +112,35 @@ func TestMatterDiagnosticReportsReachThePagesAndTheHub(t *testing.T) {
 	}
 	if !listed {
 		t.Errorf("report list = %s, want the report %s cut on demand", rec.Body.String(), cut.ID)
+	}
+
+	// The assistant's seam reads the same source: it lists the report the
+	// route cut, renders it, and a cut of its own is listed by the route.
+	if wiring.diagnostics == nil {
+		t.Fatal("matter runtime wired no MCP diagnostics seam")
+	}
+	seen := false
+	for _, r := range wiring.diagnostics.MatterReports("startup") {
+		seen = seen || r.ID == cut.ID
+	}
+	if !seen {
+		t.Errorf("MCP seam does not list the report %s the route cut", cut.ID)
+	}
+	if text, ok, err := wiring.diagnostics.MatterReport(cut.ID, false, true); err != nil || !ok || text == "" {
+		t.Errorf("MCP seam renders report %s = %q ok=%v err=%v, want its public Markdown", cut.ID, text, ok, err)
+	}
+	if _, ok, _ := wiring.diagnostics.MatterReport("no-such-report", false, true); ok {
+		t.Error("MCP seam found a report id the node does not keep")
+	}
+	head, markdown, err := wiring.diagnostics.DiagnoseMatter(ctx, mcp.MatterDiagnosis{Kind: "startup"})
+	if err != nil || head.ID == "" || markdown == "" {
+		t.Fatalf("MCP diagnosis = %+v err=%v", head, err)
+	}
+	rec = serveNodeAPIOn(t, mux, http.MethodGet, "/api/v1/node/diagnostic-reports/"+head.ID+"?format=json", "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("GET the MCP-cut report %s through the route = %d %s", head.ID, rec.Code, rec.Body.String())
+	}
+	if _, _, err := wiring.diagnostics.DiagnoseMatter(ctx, mcp.MatterDiagnosis{Kind: "reachability"}); err == nil {
+		t.Error("MCP reachability diagnosis without fabric_index succeeded; the route refuses it")
 	}
 }

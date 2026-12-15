@@ -106,7 +106,7 @@ curl -s -H "Authorization: Bearer $TOKEN" http://host:8119/info \
 
 ## 2. The tool surface
 
-Fifty tools, in two tiers: 37 read tools + 13 write tools. **Read
+Fifty-three tools, in two tiers: 39 read tools + 14 write tools. **Read
 tools** are always registered (each gated on its backing subsystem
 being wired). **Write tools** are registered only when
 `allow_writes: true` — and that flag includes arming and disarming the
@@ -151,6 +151,8 @@ device, or the call is rejected (ADR 0002, multi-CCU safety).
 | `list_triggered_motion` | `zone_id?` | The motion detectors that are currently latched and can be cleared. Omit `zone_id` for every zone. Registered only when the alarm domain is wired. |
 | `get_security_status` | — | Overall Security & Safety state: the folded severity, the hazard classes that have known sources, and the active faults. Registered only when the security domain is wired. |
 | `get_matter_status` | — | The Matter bridge's runtime state: enabled/listening, paired-controller (fabric) and bridged-endpoint counts, and whether a commissioning window is open. Registered only when the Matter bridge dependency is wired. |
+| `list_matter_diagnostic_reports` | `kind?` | The diagnostic reports the Matter bridge keeps, newest first (commissioning attempts, a fabric's reachability, composition changes, the commands an endpoint answered, software updates, starts), each with its outcome and the classifier's code and summary — the list `GET /api/v1/node/diagnostic-reports` serves. Requires an admin identity. Registered only when the Matter bridge runs. |
+| `get_matter_diagnostic_report` | `id`, `variant?` (`public` default, `full`), `format?` (`markdown` default, `json`) | One report: diagnosis, who acts on it, guided steps, evidence. `public` replaces every identifier and is fit for a public issue. Requires an admin identity. Registered only when the Matter bridge runs. |
 | `list_backups` | `central_name?` | Locally-stored CCU backup archives (id, owning central, size, creation time, download filename). Registered only when the backup store is wired. |
 | `get_addon_update_status` | — | The CCU add-on self-updater's status: current/available version, whether an update is available, and whether a download or install is currently running. Registered only when the add-on self-updater is wired. |
 | `list_groups` | `central_name?` | CCU heating groups (roster and members) per central. Registered only when the groups reader is wired. |
@@ -182,6 +184,7 @@ set — the same multi-CCU rule the rest of the surface follows.
 | `open_edit_session` | `address` (channel), `key` (`MASTER`) | Acquires the per-channel edit lock a `MASTER` `write_paramset` call needs. Returns `token` (pass as `edit_token`) and `expires`. Fails when another session already holds the lock. Registered only when the daemon's edit-lock registry is wired. |
 | `close_edit_session` | `address` (channel), `key` (`MASTER`), `edit_token` | Releases a lock `open_edit_session` opened. Registered only when the daemon's edit-lock registry is wired. |
 | `trigger_program` | `central_name`, `program_id` (CCU ISE object id) | Runs a CCU automation program. Recorded to the audit log. |
+| `trigger_matter_diagnosis` | `kind` (`reachability`, `composition`, `command`, `update`, `startup`), `fabric_index?`, `endpoint?`, `since?` (RFC3339), `node_id_hex?` | Cuts a Matter diagnostic report now and keeps it, as `POST /api/v1/node/diagnostic-reports` does; the bridge keeps a bounded number per kind, so a cut can push the oldest out. `reachability` needs `fabric_index`, `command` needs `endpoint`. Returns the report's head and its Markdown in the full variant. Requires an admin identity. Registered only when the Matter bridge runs. |
 | `arm_alarm_zone` | `zone_id`, `mode` (`perimeter`, `full`, `night`, `vacation`, `custom`) | Arms one alarm zone. Fails when a sensor blocks the arm — read `list_alarm_zones` first. |
 | `disarm_alarm_zone` | `zone_id` | Disarms one alarm zone. Zones whose policy requires a disarm code cannot be disarmed from here. |
 | `reset_motion` | `zone_id?` | Clears the latched motion detectors of one zone, or of every zone when `zone_id` is omitted. |

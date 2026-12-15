@@ -327,6 +327,10 @@ type Deps struct {
 	// tool unregistered rather than reporting a disabled bridge as if
 	// it had been asked and answered "off".
 	Matter MatterStatusReader
+	// MatterDiagnostics backs the Matter diagnostic-report tools: the
+	// reports the bridge keeps and the on-demand diagnoses. Nil leaves the
+	// tools unregistered.
+	MatterDiagnostics MatterDiagnostics
 	// Backups backs list_backups: the locally-stored CCU archives, the
 	// same read the REST GET /backups handler serves. Nil leaves the
 	// tool unregistered.
