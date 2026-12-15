@@ -29,6 +29,12 @@ type Event struct {
 	Type    string
 	When    time.Time
 	Payload any
+	// Audience is the least role a connection needs to receive the frame;
+	// empty reaches every connection. It is checked when the frame is
+	// written, not when it is published, so a frame replayed on resume and
+	// a connection whose role a reauth changed are both held to the role
+	// the connection holds at that moment.
+	Audience auth.Role
 }
 
 // Kind values surfaced on the WebSocket envelope. Producers set

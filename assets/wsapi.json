@@ -1,5 +1,5 @@
 {
- "version": "2.2",
+ "version": "2.3",
  "envelope": {
   "description": "Shape of every WebSocket frame the daemon emits — both command replies and broadcasts. The `payload` member is replaced per-frame; broadcast entries below name the OpenAPI schema (in assets/openapi.yaml under components.schemas) that pins its structure.",
   "fields": {
@@ -1482,6 +1482,7 @@
    "kind": "broadcast",
    "name": "node.fabric_added",
    "topic": "node.fabric_added",
+   "audience": "admin",
    "payload": "FabricEvent"
   },
   {
@@ -1490,6 +1491,7 @@
    "kind": "broadcast",
    "name": "node.fabric_removed",
    "topic": "node.fabric_removed",
+   "audience": "admin",
    "payload": "FabricEvent"
   },
   {
@@ -1514,6 +1516,7 @@
    "kind": "broadcast",
    "name": "node.endpoints_changed",
    "topic": "node.endpoints_changed",
+   "audience": "admin",
    "payload": "NodeEndpointsChangedPayload"
   },
   {
@@ -1522,6 +1525,7 @@
    "kind": "broadcast",
    "name": "node.exposure_changed",
    "topic": "node.exposure_changed",
+   "audience": "admin",
    "payload": "ExposureEvent"
   },
   {
@@ -1530,6 +1534,7 @@
    "kind": "broadcast",
    "name": "node.surface_changed",
    "topic": "node.surface_changed",
+   "audience": "admin",
    "payload": "SurfaceChangedEvent"
   },
   {

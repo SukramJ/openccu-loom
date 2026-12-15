@@ -20,13 +20,16 @@ const wsapiPath = "assets/wsapi.json"
 // Broadcasts carry kind "broadcast", a topic and a payload schema name;
 // client commands carry their argument map instead.
 type wsEntry struct {
-	Name        string          `json:"name"`
-	Category    string          `json:"category"`
-	Description string          `json:"description"`
-	Kind        string          `json:"kind"`
-	Topic       string          `json:"topic"`
-	Payload     string          `json:"payload"`
-	Args        json.RawMessage `json:"args"`
+	Name        string `json:"name"`
+	Category    string `json:"category"`
+	Description string `json:"description"`
+	Kind        string `json:"kind"`
+	Topic       string `json:"topic"`
+	Payload     string `json:"payload"`
+	// Audience is the least role a connection needs to receive the
+	// broadcast; empty reaches every connection.
+	Audience string          `json:"audience"`
+	Args     json.RawMessage `json:"args"`
 }
 
 func websocketPage(root string) ([]byte, error) {
@@ -44,11 +47,12 @@ func websocketPage(root string) ([]byte, error) {
 
 	broadcasts := make(map[string][]wsEntry)
 	commands := make(map[string][]wsEntry)
-	for _, e := range doc.Commands {
+	for i := range doc.Commands {
+		e := &doc.Commands[i]
 		if e.Kind == "broadcast" {
-			broadcasts[e.Category] = append(broadcasts[e.Category], e)
+			broadcasts[e.Category] = append(broadcasts[e.Category], *e)
 		} else {
-			commands[e.Category] = append(commands[e.Category], e)
+			commands[e.Category] = append(commands[e.Category], *e)
 		}
 	}
 
@@ -74,8 +78,13 @@ argument list, a type ending in `+"`?`"+` marks an optional argument.
 		entries := broadcasts[cat]
 		sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
 		rows := make([][]string, 0, len(entries))
-		for _, e := range entries {
-			rows = append(rows, []string{code(e.Name), code(e.Topic), code(e.Payload), cell(e.Description)})
+		for i := range entries {
+			e := &entries[i]
+			desc := e.Description
+			if e.Audience != "" {
+				desc = "**" + e.Audience + " connections only.** " + desc
+			}
+			rows = append(rows, []string{code(e.Name), code(e.Topic), code(e.Payload), cell(desc)})
 		}
 		table(&b, []string{"Name", "Topic", "Payload", "Description"}, rows)
 	}
@@ -86,7 +95,8 @@ argument list, a type ending in `+"`?`"+` marks an optional argument.
 		entries := commands[cat]
 		sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
 		rows := make([][]string, 0, len(entries))
-		for _, e := range entries {
+		for i := range entries {
+			e := &entries[i]
 			args, err := renderArgs(e.Args)
 			if err != nil {
 				return nil, fmt.Errorf("docsref: %s args of %q: %w", wsapiPath, e.Name, err)

@@ -245,6 +245,17 @@ func (c *client) shapeForThisClient(payload any) (any, bool) {
 	return payload, true
 }
 
+// admits reports whether this connection may receive ev: every frame
+// without an [Event.Audience], and a frame with one only when the
+// connection's identity holds that role. A connection without an identity
+// receives no audience-bound frame.
+func (c *client) admits(ev Event) bool {
+	if ev.Audience == "" {
+		return true
+	}
+	return c.Identity().HasRole(ev.Audience)
+}
+
 // classifyEnabled reports whether this client opted into inline
 // category / data_point_type on value-changed payloads.
 func (c *client) classifyEnabled() bool {
@@ -938,6 +949,10 @@ func (c *client) writePump() {
 			kind := ev.Kind
 			if kind == "" {
 				kind = KindChange
+			}
+			// A frame for a narrower audience is not this connection's.
+			if !c.admits(ev) {
+				continue
 			}
 			payload := ev.Payload
 			// Drop — or reshape — frames touching a device this client

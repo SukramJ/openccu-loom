@@ -143,6 +143,9 @@ func TestWireMatterNodeEventsPublishesEveryEventTypeUnderTheNodeTopic(t *testing
 		if frame.When.IsZero() {
 			t.Errorf("frame %d carries no timestamp", i)
 		}
+		if frame.Audience != nodeTopics[ev.Type].audience {
+			t.Errorf("%s audience = %q, want the table's %q", want, frame.Audience, nodeTopics[ev.Type].audience)
+		}
 		gotPayload, _ := json.Marshal(frame.Payload)
 		wantPayload, _ := json.Marshal(ev.Data)
 		if !bytes.Equal(gotPayload, wantPayload) {
