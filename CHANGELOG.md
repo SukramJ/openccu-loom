@@ -6,6 +6,19 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- **The WebSocket hub carries a Matter node event no further than
+  go-fabric-ui's own stream does.** `node.fabric_added`,
+  `node.fabric_removed`, `node.endpoints_changed`,
+  `node.exposure_changed` and `node.surface_changed` now reach admin
+  connections only, as the node page family's SSE stream already gave
+  them; `node.window_opened` and `node.window_closed` still reach every
+  connection. A broadcast in `assets/wsapi.json` declares the role it
+  needs as `audience`. The role is checked when a frame is written, so a
+  replayed frame and a connection whose role changed are held to the role
+  it holds then. API version 21.4.0.
+
 ## [0.118.0] - 2026-12-15
 
 ### Changed

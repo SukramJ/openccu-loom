@@ -12,6 +12,7 @@ import (
 	"thingfabric.dev/go-fabric/node"
 
 	"github.com/SukramJ/openccu-loom/internal/audit"
+	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/ws"
 )
 
@@ -35,18 +36,29 @@ const (
 	nodeTopicSurfaceChanged   = "node.surface_changed"
 )
 
+// nodeTopic is the hub topic of one of go-fabric-ui's event types and
+// the role a connection needs to receive it.
+type nodeTopic struct {
+	topic string
+	// audience is empty for an event go-fabric-ui streams to every
+	// request (its contract's x-non-admin-events on GET /node/stream) and
+	// the admin role for every other: the hub carries no node event
+	// further than the module's own stream does.
+	audience auth.Role
+}
+
 // nodeTopics maps go-fabric-ui's event types onto the hub topics. An
 // event type the table does not name is not a broadcast of this daemon
 // (assets/wsapi.json declares exactly these seven) and is dropped rather
 // than published under a topic no client subscribed to.
-var nodeTopics = map[string]string{
-	fabricui.EventFabricAdded:      nodeTopicFabricAdded,
-	fabricui.EventFabricRemoved:    nodeTopicFabricRemoved,
-	fabricui.EventWindowOpened:     nodeTopicWindowOpened,
-	fabricui.EventWindowClosed:     nodeTopicWindowClosed,
-	fabricui.EventEndpointsChanged: nodeTopicEndpointsChanged,
-	fabricui.EventExposureChanged:  nodeTopicExposureChanged,
-	fabricui.EventSurfaceChanged:   nodeTopicSurfaceChanged,
+var nodeTopics = map[string]nodeTopic{
+	fabricui.EventFabricAdded:      {nodeTopicFabricAdded, auth.RoleAdmin},
+	fabricui.EventFabricRemoved:    {nodeTopicFabricRemoved, auth.RoleAdmin},
+	fabricui.EventWindowOpened:     {nodeTopicWindowOpened, ""},
+	fabricui.EventWindowClosed:     {nodeTopicWindowClosed, ""},
+	fabricui.EventEndpointsChanged: {nodeTopicEndpointsChanged, auth.RoleAdmin},
+	fabricui.EventExposureChanged:  {nodeTopicExposureChanged, auth.RoleAdmin},
+	fabricui.EventSurfaceChanged:   {nodeTopicSurfaceChanged, auth.RoleAdmin},
 }
 
 // nodeAuditActor is the audit principal of a change the node reports
@@ -127,13 +139,14 @@ func (e exposureEvents) Apply(ctx context.Context, updates []fabricui.Update) (i
 // records a removed fabric in the audit ledger.
 func matterNodeEventSink(hub *ws.Hub, rec audit.Recorder) func(fabricui.Event) {
 	return func(ev fabricui.Event) {
-		topic, known := nodeTopics[ev.Type]
+		nt, known := nodeTopics[ev.Type]
 		if hub != nil && known {
 			hub.Publish(ws.Event{
-				Topic:   topic,
-				Type:    topic,
-				When:    time.Now().UTC(),
-				Payload: ev.Data,
+				Topic:    nt.topic,
+				Type:     nt.topic,
+				When:     time.Now().UTC(),
+				Payload:  ev.Data,
+				Audience: nt.audience,
 			})
 		}
 		if rec != nil && ev.Type == fabricui.EventFabricRemoved {
