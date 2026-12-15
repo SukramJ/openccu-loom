@@ -17,7 +17,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   connection. A broadcast in `assets/wsapi.json` declares the role it
   needs as `audience`. The role is checked when a frame is written, so a
   replayed frame and a connection whose role changed are held to the role
-  it holds then. API version 21.4.0.
+  it holds then. API version 21.4.0, WebSocket catalogue 2.3.
 
 ## [0.118.0] - 2026-12-15
 
