@@ -1,5 +1,12 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.118.0
+
+- **Closer change times for system variables changed while the add-on was
+  down.** After a restart or reconnect, a system variable whose value
+  changed in the meantime is stamped with the CCU's last write of it
+  instead of the moment the add-on noticed it.
+
 ## 0.117.0
 
 - **System variables show when they last changed.** Every system variable
