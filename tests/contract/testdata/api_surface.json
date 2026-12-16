@@ -1,5 +1,5 @@
 {
- "api_version": "21.6.0",
+ "api_version": "21.7.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -98,6 +98,7 @@
   "GET /devices/{addr}/projection": "getDeviceProjection",
   "GET /devices/{addr}/replace-candidates": "listDeviceReplaceCandidates",
   "GET /devices/{addr}/schedule": "getDeviceSchedule",
+  "GET /diagnoses": "listDiagnoses",
   "GET /diagnostics": "diagnosticsDump",
   "GET /diagnostics/capture": "listCaptures",
   "GET /diagnostics/capture/{id}": "getCapture",
@@ -1280,6 +1281,32 @@
    "node_id_hex:string",
    "since:string"
   ],
+  "Diagnosis": [
+   "code:string",
+   "key:string",
+   "kind:string",
+   "likely:boolean",
+   "parent:array\u003cstring\u003e",
+   "placeholders:object",
+   "report_id:string",
+   "responsibility:$ref:DiagnosisResponsibility",
+   "scope:$ref:DiagnosisScope",
+   "severity:$ref:DiagnosisSeverity",
+   "shared:array\u003cstring\u003e",
+   "since:string",
+   "state:$ref:DiagnosisState"
+  ],
+  "DiagnosisList": [
+   "items:array\u003c$ref:Diagnosis\u003e"
+  ],
+  "DiagnosisResponsibility": [],
+  "DiagnosisScope": [
+   "central:string",
+   "device:string",
+   "interface_id:string"
+  ],
+  "DiagnosisSeverity": [],
+  "DiagnosisState": [],
   "DiagnosticEvent": [
    "at:string",
    "detail:object",

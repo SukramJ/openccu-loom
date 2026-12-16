@@ -109,6 +109,11 @@ var wsBroadcastEmitters = map[string]wsBroadcastEmitter{
 		},
 		WireValue: "device.availability_changed",
 	},
+	"diagnosis.changed": {
+		Files:     []string{"internal/north/rest/ws/diagnosis_changed.go"},
+		Tokens:    []string{"hub.Publish(Event{", "string(hmevent.EventTypeDiagnosisChanged)"},
+		WireValue: string(hmevent.EventTypeDiagnosisChanged),
+	},
 	"device.refreshed": {
 		Files:     []string{"internal/north/rest/ws/device_refreshed.go"},
 		Tokens:    []string{"hub.Publish(Event{", "string(hmevent.EventTypeDeviceRefreshed)"},

@@ -5055,6 +5055,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/diagnoses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open diagnoses of every central (ADR 0098)
+         * @description The open set of diagnoses: conditions keyed by (central, kind, scope),
+         *     each with one primary code from the shared diagnosis catalogue. The
+         *     first kind is `ccu-reachability`. A diagnosis carries no text; a
+         *     client renders the code through the catalogue and falls back along
+         *     `parent` to the nearest code it knows.
+         *
+         *     This is the snapshot a client reconciles against. The
+         *     `diagnosis.changed` WebSocket broadcast signals each change; there is
+         *     no WebSocket list command.
+         */
+        get: operations["listDiagnoses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/metrics": {
         parameters: {
             query?: never;
@@ -11267,6 +11295,68 @@ export interface components {
             interface_id: string;
             device_address: string;
             available: boolean;
+        };
+        DiagnosisList: {
+            items: components["schemas"]["Diagnosis"][];
+        };
+        /**
+         * @description One diagnosis of a central (ADR 0098), the item of `GET /diagnoses`
+         *     and the payload of a `diagnosis.changed` broadcast (topic
+         *     `system.{central}.diagnoses`). It carries no text: `code`,
+         *     `severity`, `responsibility`, `shared` and `likely` are facts of the
+         *     shared diagnosis catalogue, and `placeholders` holds the values its
+         *     texts take.
+         */
+        Diagnosis: {
+            /** @description Identifies the condition, stable across code changes for as long as it holds. */
+            key: string;
+            /** @description Catalogue code, such as `ccu-unreachable`. */
+            code: string;
+            /** @description Ancestor chain of `code`, nearest first; a client that does not know `code` shows the nearest ancestor it knows. */
+            parent: string[];
+            /** @description Diagnosis kind, such as `ccu-reachability`. */
+            kind: string;
+            severity: components["schemas"]["DiagnosisSeverity"];
+            responsibility: components["schemas"]["DiagnosisResponsibility"];
+            /** @description Further responsibilities that may be involved. */
+            shared: string[];
+            /** @description The verdict is inferred; the daemon could not observe the cause directly. */
+            likely: boolean;
+            scope: components["schemas"]["DiagnosisScope"];
+            /** @description Values of the placeholders the catalogue texts of `code` take; a value the daemon could not determine is absent. */
+            placeholders: {
+                [key: string]: string;
+            };
+            /** @description The report that proves the diagnosis, when there is one. */
+            report_id?: string;
+            state: components["schemas"]["DiagnosisState"];
+            /**
+             * Format: date-time
+             * @description When the condition opened with this code, RFC 3339 UTC.
+             */
+            since: string;
+        };
+        /**
+         * @description Severity of a diagnosis, in Home Assistant's issue levels.
+         * @enum {string}
+         */
+        DiagnosisSeverity: "warning" | "error" | "critical";
+        /**
+         * @description Who has to act on a diagnosis.
+         * @enum {string}
+         */
+        DiagnosisResponsibility: "user" | "environment" | "ccu" | "device" | "loom" | "open" | "none";
+        /**
+         * @description `cleared` appears only on a broadcast; the open set holds open diagnoses.
+         * @enum {string}
+         */
+        DiagnosisState: "open" | "cleared";
+        DiagnosisScope: {
+            central: string;
+            /** @description The interface a code about one interface names. */
+            interface_id?: string;
+            /** @description The device a code about one device names. */
+            device?: string;
         };
         /**
          * @description Payload of a `device.refreshed` broadcast. Topic pattern
@@ -21991,6 +22081,29 @@ export interface operations {
             };
             500: components["responses"]["InternalError"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listDiagnoses: {
+        parameters: {
+            query?: {
+                /** @description Only return the named central's diagnoses. */
+                central?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The open diagnoses, by central name, then key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosisList"];
+                };
+            };
         };
     };
     metrics: {

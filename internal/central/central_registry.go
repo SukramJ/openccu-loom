@@ -15,6 +15,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/routingkey"
 	"github.com/SukramJ/openccu-loom/internal/wiring"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
@@ -265,6 +266,20 @@ func (r *Registry) Scoped(ctx context.Context) []*Unit {
 		return []*Unit{u}
 	}
 	return nil
+}
+
+// OpenDiagnoses returns the open diagnoses of every central ctx may see
+// ([Registry.Scoped]), in central name order and by key within a central;
+// a non-empty centralName narrows it to that central.
+func (r *Registry) OpenDiagnoses(ctx context.Context, centralName string) []hmevent.Diagnosis {
+	var out []hmevent.Diagnosis
+	for _, u := range r.Scoped(ctx) {
+		if u == nil || (centralName != "" && u.Name() != centralName) {
+			continue
+		}
+		out = append(out, u.Diagnoses.Open()...)
+	}
+	return out
 }
 
 // HoldsDevice reports whether a central named central is registered and

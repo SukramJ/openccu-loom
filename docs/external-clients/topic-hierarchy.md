@@ -191,6 +191,7 @@ hierarchical topic prefix:
 | `device.*` | events from every device across every central |
 | `central.home.state` | only the `home` central's lifecycle |
 | `system.*.status` | status events from every central |
+| `system.*.diagnoses` | diagnosis changes from every central (`diagnosis.changed`; the open set is `GET /diagnoses`) |
 | `system.daemon_status` | the daemon itself starting to shut down |
 | `hub.home.sysvars.*` | sysvar changes on the `home` central only |
 
@@ -294,7 +295,7 @@ Examples:
 |---|---|---|
 | `device.{addr}.*` | per-device events (DataPoint values, CDP state) | `device.0001ABCDE.*` |
 | `central.{name}.*` | CentralUnit lifecycle | `central.home.*` |
-| `system.{central}.*` | aggregated system-status / health | `system.home.*` |
+| `system.{central}.*` | aggregated system-status / health, diagnosis changes | `system.home.*` |
 | `hub.{central}.*` | CCU programs + system variables | `hub.home.*` |
 | `node.*` | the Matter bridge's node (go-fabric-ui's events: fabrics, the commissioning window, the endpoints, the exposure selection) | `node.*` |
 

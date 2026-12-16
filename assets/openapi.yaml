@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.6.0
+  version: 21.7.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -5570,6 +5570,32 @@ paths:
           description: Incidents cleared
         "500": { $ref: "#/components/responses/InternalError" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /diagnoses:
+    get:
+      operationId: listDiagnoses
+      summary: Open diagnoses of every central (ADR 0098)
+      description: |
+        The open set of diagnoses: conditions keyed by (central, kind, scope),
+        each with one primary code from the shared diagnosis catalogue. The
+        first kind is `ccu-reachability`. A diagnosis carries no text; a
+        client renders the code through the catalogue and falls back along
+        `parent` to the nearest code it knows.
+
+        This is the snapshot a client reconciles against. The
+        `diagnosis.changed` WebSocket broadcast signals each change; there is
+        no WebSocket list command.
+      tags: [diagnostics]
+      parameters:
+        - in: query
+          name: central
+          schema: { type: string }
+          description: Only return the named central's diagnoses.
+      responses:
+        "200":
+          description: The open diagnoses, by central name, then key.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiagnosisList" }
   /metrics:
     get:
       operationId: metrics
@@ -13999,6 +14025,83 @@ components:
         interface_id: { type: string }
         device_address: { type: string }
         available: { type: boolean }
+
+    DiagnosisList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Diagnosis" }
+    Diagnosis:
+      type: object
+      description: |
+        One diagnosis of a central (ADR 0098), the item of `GET /diagnoses`
+        and the payload of a `diagnosis.changed` broadcast (topic
+        `system.{central}.diagnoses`). It carries no text: `code`,
+        `severity`, `responsibility`, `shared` and `likely` are facts of the
+        shared diagnosis catalogue, and `placeholders` holds the values its
+        texts take.
+      required: [key, code, parent, kind, severity, responsibility, shared, likely, scope, placeholders, state, since]
+      properties:
+        key:
+          type: string
+          description: Identifies the condition, stable across code changes for as long as it holds.
+        code:
+          type: string
+          description: Catalogue code, such as `ccu-unreachable`.
+        parent:
+          type: array
+          items: { type: string }
+          description: Ancestor chain of `code`, nearest first; a client that does not know `code` shows the nearest ancestor it knows.
+        kind:
+          type: string
+          description: Diagnosis kind, such as `ccu-reachability`.
+        severity: { $ref: "#/components/schemas/DiagnosisSeverity" }
+        responsibility: { $ref: "#/components/schemas/DiagnosisResponsibility" }
+        shared:
+          type: array
+          items: { type: string }
+          description: Further responsibilities that may be involved.
+        likely:
+          type: boolean
+          description: The verdict is inferred; the daemon could not observe the cause directly.
+        scope: { $ref: "#/components/schemas/DiagnosisScope" }
+        placeholders:
+          type: object
+          additionalProperties: { type: string }
+          description: Values of the placeholders the catalogue texts of `code` take; a value the daemon could not determine is absent.
+        report_id:
+          type: string
+          description: The report that proves the diagnosis, when there is one.
+        state: { $ref: "#/components/schemas/DiagnosisState" }
+        since:
+          type: string
+          format: date-time
+          description: When the condition opened with this code, RFC 3339 UTC.
+    DiagnosisSeverity:
+      type: string
+      enum: [warning, error, critical]
+      description: Severity of a diagnosis, in Home Assistant's issue levels.
+    DiagnosisResponsibility:
+      type: string
+      enum: [user, environment, ccu, device, loom, open, none]
+      description: Who has to act on a diagnosis.
+    DiagnosisState:
+      type: string
+      enum: [open, cleared]
+      description: "`cleared` appears only on a broadcast; the open set holds open diagnoses."
+    DiagnosisScope:
+      type: object
+      required: [central]
+      properties:
+        central: { type: string }
+        interface_id:
+          type: string
+          description: The interface a code about one interface names.
+        device:
+          type: string
+          description: The device a code about one device names.
 
     DeviceRefreshedPayload:
       type: object

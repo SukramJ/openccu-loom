@@ -15,8 +15,10 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
+	"github.com/SukramJ/openccu-loom/internal/diagnosis"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	paramcoerce "github.com/SukramJ/openccu-loom/internal/parameter"
+	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
@@ -248,6 +250,9 @@ func registerReadTools(s *mcpsdk.Server, d Deps) {
 	}
 	if d.Incidents != nil {
 		registerListIncidents(s, d)
+	}
+	if d.Diagnoses != nil {
+		registerListDiagnoses(s, d)
 	}
 	if d.Warnings != nil {
 		registerListWarnings(s, d)
@@ -508,6 +513,30 @@ func registerListIncidents(s *mcpsdk.Server, d Deps) {
 				Type:        inc.Type,
 				InterfaceID: inc.InterfaceID,
 			})
+		}
+		return nil, out, nil
+	})
+}
+
+type listDiagnosesIn struct {
+	CentralName string `json:"central_name,omitempty" jsonschema:"optional CCU name to scope the result; omit to span every central"`
+}
+
+type listDiagnosesOut struct {
+	Diagnoses []hmapi.Diagnosis `json:"diagnoses"`
+}
+
+func registerListDiagnoses(s *mcpsdk.Server, d Deps) {
+	mcpsdk.AddTool(s, &mcpsdk.Tool{
+		Name: "list_diagnoses",
+		Description: "List the open diagnoses: conditions such as a CCU that cannot be reached, refused credentials or a callback path the CCU cannot use, " +
+			"each with a catalogue code, who has to act (responsibility), whether the verdict is inferred (likely), its scope and the placeholder values. " +
+			"The codes are those of the shared CCU diagnosis catalogue; the same set GET /diagnoses serves. Optionally scope to one CCU via central_name.",
+	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, in listDiagnosesIn) (*mcpsdk.CallToolResult, listDiagnosesOut, error) {
+		open := d.Diagnoses.OpenDiagnoses(ctx, strings.TrimSpace(in.CentralName))
+		out := listDiagnosesOut{Diagnoses: make([]hmapi.Diagnosis, 0, len(open))}
+		for i := range open {
+			out.Diagnoses = append(out.Diagnoses, diagnosis.ToAPI(&open[i]))
 		}
 		return nil, out, nil
 	})

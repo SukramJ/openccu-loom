@@ -63,6 +63,9 @@ func wireSystemStatusSubscribers(
 	wsDeviceRefreshed := ws.NewDeviceRefreshedSubscriber(reg, wsHub)
 	wsDeviceRefreshed.Start()
 
+	wsDiagnosis := ws.NewDiagnosisChangedSubscriber(reg, wsHub)
+	wsDiagnosis.Start()
+
 	wsOptimisticRollback := ws.NewOptimisticRollbackSubscriber(reg, wsHub)
 	wsOptimisticRollback.Start()
 
@@ -153,6 +156,7 @@ func wireSystemStatusSubscribers(
 			wsSecurity.Stop()
 		}
 		wsOptimisticRollback.Stop()
+		wsDiagnosis.Stop()
 		wsDeviceRefreshed.Stop()
 		wsDeviceTrigger.Stop()
 		wsDeviceLifecycle.Stop()

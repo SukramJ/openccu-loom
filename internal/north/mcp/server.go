@@ -31,6 +31,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/warnings"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
@@ -178,6 +179,13 @@ type IncidentsReader interface {
 	Incidents() []hmapi.Incident
 }
 
+// DiagnosesReader reads the open diagnoses (ADR 0098) of the centrals ctx
+// may see — the same open set REST GET /diagnoses serves.
+// *central.Registry satisfies it.
+type DiagnosesReader interface {
+	OpenDiagnoses(ctx context.Context, central string) []hmevent.Diagnosis
+}
+
 // WarningsSource is the narrow facade list_warnings reads —
 // *warnings.Aggregator satisfies it, so MCP and REST expose the same
 // aggregate.
@@ -302,6 +310,8 @@ type Deps struct {
 	Features  FeatureChecker
 	Audit     audit.Recorder
 	Incidents IncidentsReader
+	// Diagnoses serves list_diagnoses. Nil leaves the tool unregistered.
+	Diagnoses DiagnosesReader
 	// Warnings serves the operator warning aggregate (list_warnings).
 	// The tool reads the active set without per-user silences — an
 	// assistant has no silence list of its own. Nil disables the tool.

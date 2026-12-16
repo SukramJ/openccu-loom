@@ -1912,6 +1912,27 @@
       ]
     },
     {
+      "name": "LivenessOutcome",
+      "values": [
+        {
+          "go_name": "LivenessNoAnswer",
+          "wire_value": "no_answer"
+        },
+        {
+          "go_name": "LivenessNotServing",
+          "wire_value": "not_serving"
+        },
+        {
+          "go_name": "LivenessServing",
+          "wire_value": "serving"
+        },
+        {
+          "go_name": "LivenessUnsupported",
+          "wire_value": "unsupported"
+        }
+      ]
+    },
+    {
       "name": "Manufacturer",
       "values": [
         {

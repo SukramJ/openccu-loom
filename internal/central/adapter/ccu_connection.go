@@ -227,15 +227,15 @@ func runCCUConnection(
 func (g *ccuGeneration) diagnosisTopology() diagnosis.Topology {
 	cc := &g.cc
 	t := diagnosis.Topology{Host: cc.Host}
-	lite := g.profile.SystemType() == hmenum.SystemTypeOpenCCULite
-	if !lite && g.deps.CallbackHostFor != nil {
+	callsBack := g.profile.callsBack()
+	if callsBack && g.deps.CallbackHostFor != nil {
 		host := g.deps.CallbackHostFor(cc)
 		t.AdvertisedHost = &host
 	}
 	for _, spec := range cc.Interfaces {
 		iface := hmenum.Interface(strings.TrimSpace(spec.Name))
 		it := diagnosis.InterfaceTopology{ID: WireInterfaceID(cc.Name, iface), ListenerBound: true}
-		if !lite {
+		if callsBack {
 			it.ListenerBound = g.served[iface]
 			it.Port = callbackPortFor(g.cfg, g.deps.CallbackReceiver, iface)
 		}
@@ -365,6 +365,10 @@ func (*ccuProfile) configureConnection(g *ccuGeneration, cfg *ccu.Config) map[hm
 	}
 	return served
 }
+
+// callsBack implements [SouthProfile]: a CCU's interface processes call
+// back on the shared receiver.
+func (*ccuProfile) callsBack() bool { return true }
 
 // addonInterfaces implements [SouthProfile]: a CCU has no add-on
 // interfaces; every interface it serves is configured.

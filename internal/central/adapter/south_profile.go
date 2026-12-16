@@ -35,9 +35,10 @@ import (
 type SouthProfile interface {
 	// SystemType reports which system this profile talks to.
 	SystemType() hmenum.SystemType
-	// Liveness is the probe the MQTT hub publisher polls to decide whether
-	// the central's hub plane is live. Nil means "no probe": the plane folds
-	// to reachable on the interface state alone.
+	// Liveness is the probe every bring-up generation polls
+	// ([runLivenessPoll]); the MQTT hub plane's gate and the diagnosis
+	// recorder read its outcomes. Nil means "no probe": the plane folds to
+	// reachable on the interface state alone.
 	Liveness() LivenessProbe
 	// SystemServices returns the central's management ports (power, the
 	// astro position, the firmware download). They are installed once, when
@@ -62,6 +63,11 @@ type SouthProfile interface {
 	// interface set changed; the generation attaches every one it does not
 	// carry yet. A system without add-ons returns none.
 	addonInterfaces(g *ccuGeneration) []hmenum.Interface
+	// callsBack reports whether the system's interface processes call the
+	// daemon back on the callback receiver, so an interface's events depend
+	// on a bound listener and an announced host. A system that streams its
+	// events instead needs neither.
+	callsBack() bool
 	// connectionStarted runs once the generation's connection has started.
 	connectionStarted(g *ccuGeneration)
 }

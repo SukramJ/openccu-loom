@@ -23,6 +23,9 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
+// callsBack implements [SouthProfile]: a box streams its events.
+func (*liteProfile) callsBack() bool { return false }
+
 // configureConnection implements [SouthProfile]: the connection reads the
 // box's event stream instead of registering, and reaches every interface
 // through the box's XML-RPC proxy with the central's token. Every

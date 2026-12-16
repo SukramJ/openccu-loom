@@ -1,5 +1,5 @@
 {
- "version": "2.4",
+ "version": "2.5",
  "envelope": {
   "description": "Shape of every WebSocket frame the daemon emits — both command replies and broadcasts. The `payload` member is replaced per-frame; broadcast entries below name the OpenAPI schema (in assets/openapi.yaml under components.schemas) that pins its structure.",
   "fields": {
@@ -1353,6 +1353,14 @@
    "name": "system.status_changed",
    "topic": "system.{central}.status",
    "payload": "SystemStatusChangedPayload"
+  },
+  {
+   "category": "system",
+   "description": "Server-pushed: a diagnosis of a central opened, changed its code or placeholders, or cleared (ADR 0098). The payload is the diagnosis itself, as GET /diagnoses lists it. There is no list command: a client reads the open set from GET /diagnoses and reconciles against it, so a frame missed across a reconnect costs nothing.",
+   "kind": "broadcast",
+   "name": "diagnosis.changed",
+   "topic": "system.{central}.diagnoses",
+   "payload": "Diagnosis"
   },
   {
    "category": "system",

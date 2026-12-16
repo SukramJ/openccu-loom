@@ -51,6 +51,7 @@ var expectedWiringSeams = []string{
 	"ws.device_lifecycle",
 	"ws.device_refreshed",
 	"ws.device_trigger",
+	"ws.diagnosis_changed",
 	"ws.hub_events",
 	"ws.optimistic_rollback",
 	"ws.system_status",

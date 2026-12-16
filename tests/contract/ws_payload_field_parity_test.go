@@ -15,6 +15,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/SukramJ/openccu-loom/internal/north/rest/ws"
+	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 )
 
 // ws_payload_field_parity_test.go — field-level cross-asset contract guard.
@@ -81,6 +82,7 @@ var wsPayloadStructs = map[string]any{
 	"DeviceFirmwareChangedPayload":       ws.DeviceFirmwareChangedPayload{},
 	"DeviceMetadataChangedPayload":       ws.DeviceMetadataChangedPayload{},
 	"DeviceRefreshedPayload":             ws.DeviceRefreshedPayload{},
+	"Diagnosis":                          hmapi.Diagnosis{},
 	"DeviceReleasedPayload":              ws.DeviceReleasedPayload{},
 	"DeviceRemovedPayload":               ws.DeviceRemovedPayload{},
 	"DeviceTriggerPayload":               ws.DeviceTriggerPayload{},

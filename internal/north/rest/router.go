@@ -149,6 +149,9 @@ type Deps struct {
 	SysvarRefresh handlers.SysvarRefreshService
 	Interfaces    handlers.InterfaceIndex
 	Incidents     handlers.IncidentsReader
+	// Diagnoses backs GET /diagnoses, the open set of every central's
+	// diagnoses (ADR 0098). Nil leaves the route unmounted.
+	Diagnoses handlers.DiagnosesReader
 	// IncidentsAdmin backs DELETE /incidents, the bulk clear across every
 	// registered central. Admin-gated, following the published contract
 	// (assets/openapi.yaml declares the route `openIdConnect: [admin]` —
@@ -1118,6 +1121,9 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			}
 			if d.Incidents != nil {
 				pr.Get("/incidents", handlers.ListIncidents(d.Incidents))
+			}
+			if d.Diagnoses != nil {
+				pr.Get("/diagnoses", handlers.ListDiagnoses(d.Diagnoses))
 			}
 			if d.IncidentsAdmin != nil {
 				// Admin-gated to match the published contract: assets/openapi.yaml
