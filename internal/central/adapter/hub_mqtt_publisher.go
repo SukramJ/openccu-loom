@@ -1081,15 +1081,27 @@ func (p *HubMQTTPublisher) wireOneSysvar(
 	if sv == nil {
 		return
 	}
+	// A value the backend does not know clears the retained state topic,
+	// which a consumer reads as unknown; a retained publish cannot carry
+	// "no value" ([mqtt.Bridge.PublishSysvar]). One known to be unknown
+	// when it is wired clears what a previous daemon run left there.
 	val, observed := sv.Value()
+	unknown := sv.ValueUnknown()
 	p.publish(func() {
 		_ = b.PublishHubDiscovery(ctx, sysvarDiscoveryItem(centralName, sv, hubModel, disco, b))
-		if observed {
+		switch {
+		case observed:
 			w.PublishSysvar(ctx, centralName, sv, sysvarStateForMQTT(sv, val.Unwrap()))
+		case unknown:
+			_ = b.RetractSysvarState(ctx, centralName, sv)
 		}
 	})
 	unsubUpdate := sv.OnUpdate(func(_, next hmtypes.ParamValue) {
 		p.publish(func() {
+			if next.IsNone() {
+				_ = b.RetractSysvarState(ctx, centralName, sv)
+				return
+			}
 			w.PublishSysvar(ctx, centralName, sv, sysvarStateForMQTT(sv, next.Unwrap()))
 		})
 	})

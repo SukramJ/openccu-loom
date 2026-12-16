@@ -28,6 +28,16 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **A Logic system value the add-on no longer knows reads as unknown.**
+  From lite-addon-logic v1.0.0-beta.8 on, the add-on marks a system value
+  (`sun-azimuth`, `sun-elevation`) as unknown with `VALUE_KNOWN`. Its
+  system variable then drops its value instead of keeping the last one:
+  REST reports it with `observed: false` and no `value`, MCP lists it
+  without a value, the WebSocket change event gives `value: null` with the
+  last value as `previous`, the retained MQTT state topic is
+  cleared (Home Assistant shows "unknown"), and the value is not restored
+  after a restart. A value the add-on knows again is published as before.
+  Add-on versions without `VALUE_KNOWN` behave as before.
 - `thingfabric.dev/go-fabric` v0.38.2 → v0.41.0 and
   `thingfabric.dev/go-fabric-ui` v0.23.0 → v0.24.1 (SPA:
   `@thingfabric/fabric-ui` 0.23.0 → 0.24.1): the diagnostic reports above;

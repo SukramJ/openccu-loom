@@ -42,9 +42,10 @@ type Sysvar struct {
 	Writer SysvarWriter
 
 	// ValueNotifier is called by [OnValue] whenever the confirmed value
-	// actually changes. The hub coordinator wires this to publish a
-	// SysvarChangedEvent on the internal bus. Nil means no notification is
-	// sent (default until wired).
+	// actually changes, and by [Sysvar.OnValueUnknown] with a none next
+	// value when the backend stops knowing it. The hub coordinator wires
+	// this to publish a SysvarChangedEvent on the internal bus. Nil means no
+	// notification is sent (default until wired).
 	ValueNotifier func(name string, old, next hmtypes.ParamValue)
 
 	// Min / Max hold the declared lower and upper bound of the sysvar value
@@ -115,6 +116,9 @@ type Sysvar struct {
 	valueObservedAt time.Time
 	unconfirmedAt   time.Time // timestamp of last WriteUnconfirmedValue
 	observed        bool
+	// unknown records that the backend said it does not know the value
+	// ([Sysvar.OnValueUnknown]), as opposed to a variable not observed yet.
+	unknown         bool
 	callbacks       []func(old, next hmtypes.ParamValue)
 	removedHandlers []func()
 	// explicitChannel is the channel address the operator explicitly
@@ -579,6 +583,7 @@ func (s *Sysvar) onValue(o SysvarObservation, ordered bool) bool {
 	s.recalled = nil
 	s.value = v
 	s.observed = true
+	s.unknown = false
 	s.refreshedAt = now
 	s.unconfirmedValue = nil // confirmed value clears optimistic write
 	cbs := make([]func(old, next hmtypes.ParamValue), len(s.callbacks))
@@ -602,6 +607,67 @@ func (s *Sysvar) onValue(o SysvarObservation, ordered bool) bool {
 		notifier(name, prev, v)
 	}
 	return true
+}
+
+// OnValueUnknown records that the backend no longer knows the variable's
+// value as of observedAt, the start of the request or the receipt of the
+// event that said so: a value observed later is kept, as with
+// [Sysvar.OnValueObserved]. The variable returns to the state before its
+// first observation: [Sysvar.Value] and [Sysvar.Record] report no value,
+// so no surface shows the last value as current and no later daemon run
+// recalls it. The value it held becomes the previous value, the change time
+// moves to now, and the change handlers and the notifier see a none next
+// value; a variable that holds no value already only records the unknown
+// ([Sysvar.ValueUnknown]). It reports whether the variable changed.
+func (s *Sysvar) OnValueUnknown(observedAt time.Time) bool {
+	now := time.Now()
+	s.mu.Lock()
+	if observedAt.Before(s.valueObservedAt) {
+		s.mu.Unlock()
+		return false
+	}
+	s.valueObservedAt = observedAt
+	s.unknown = true
+	if !s.observed {
+		s.mu.Unlock()
+		return false
+	}
+	prev := s.value
+	cp := prev
+	s.previousValue = &cp
+	s.modifiedAt = now
+	s.recalled = nil
+	s.value = hmtypes.NoneValue()
+	s.observed = false
+	s.refreshedAt = now
+	s.unconfirmedValue = nil
+	s.unconfirmedAt = time.Time{}
+	cbs := make([]func(old, next hmtypes.ParamValue), len(s.callbacks))
+	copy(cbs, s.callbacks)
+	notifier := s.ValueNotifier
+	s.mu.Unlock()
+	name := s.LegacyName()
+	s.markUncertain()
+	for _, cb := range cbs {
+		if cb != nil {
+			cb(prev, hmtypes.NoneValue())
+		}
+	}
+	if notifier != nil {
+		notifier(name, prev, hmtypes.NoneValue())
+	}
+	return true
+}
+
+// ValueUnknown reports whether the backend said it does not know the
+// value: false for a variable that holds a value and for one not observed
+// yet. A surface that keeps a value of its own across daemon runs, such as
+// a retained MQTT topic, clears it on this, where a variable not observed
+// yet leaves it to the first observation.
+func (s *Sysvar) ValueUnknown() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.unknown
 }
 
 // writtenWithin reports whether a backend write time can bound a change
@@ -755,7 +821,8 @@ func (s *Sysvar) Writable() bool {
 }
 
 // OnUpdate registers a change handler and returns an idempotent
-// unsubscribe closure.
+// unsubscribe closure. A none next value means the backend stopped knowing
+// the value ([Sysvar.OnValueUnknown]).
 func (s *Sysvar) OnUpdate(fn func(old, next hmtypes.ParamValue)) func() {
 	s.mu.Lock()
 	s.callbacks = append(s.callbacks, fn)

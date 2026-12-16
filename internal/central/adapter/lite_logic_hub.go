@@ -61,6 +61,12 @@ const (
 	logicParamRun         = "RUN"
 	logicParamRunThen     = "RUN_THEN"
 	logicParamLastRun     = "LAST_RUN"
+	// logicParamValueKnown tells whether a system value's VALUE is known;
+	// only system values carry it (lite-addon-logic v1.0.0-beta.8
+	// internal/rpciface/devices.go:221). getValue answers it as whether the
+	// value is set (server.go:801), and a change reaches the subscriber as
+	// VALUE then VALUE_KNOWN in one multicall (server.go:290-293).
+	logicParamValueKnown = "VALUE_KNOWN"
 )
 
 // logicCountersNotMapped are the system values Loom already carries from
@@ -82,8 +88,12 @@ type logicObject struct {
 	key     string
 	program bool
 	alarm   bool
-	sysvar  *hub.Sysvar
-	prog    *hub.Program
+	// valueKnown records that the variable carries VALUE_KNOWN: its VALUE
+	// event is held until the VALUE_KNOWN of the same multicall says
+	// whether it is a value at all.
+	valueKnown bool
+	sysvar     *hub.Sysvar
+	prog       *hub.Program
 }
 
 // logicHub maps the Logic add-on's objects onto the hub of one bring-up
@@ -111,9 +121,13 @@ type logicHub struct {
 
 	mu      sync.Mutex
 	objects map[string]*logicObject // by device address
-	names   map[string]string       // metadata names, by device address
-	up      bool
-	loaded  bool
+	// held is the VALUE event of a variable with VALUE_KNOWN, by device
+	// address, until the VALUE_KNOWN that follows it. It is kept apart from
+	// the objects, which a reload replaces between the two events.
+	held   map[string]any
+	names  map[string]string // metadata names, by device address
+	up     bool
+	loaded bool
 	// attached records that the interface reported a state: the box
 	// lists the add-on, running or not.
 	attached bool
@@ -123,7 +137,7 @@ func newLogicHub(unit *central.Unit, name string, set *liteBackendSet, opts hubS
 	ctx, cancel := context.WithCancel(context.Background())
 	return &logicHub{
 		unit: unit, name: name, backends: set, opts: opts, logger: logger, stateChanged: stateChanged,
-		objects: make(map[string]*logicObject), names: make(map[string]string),
+		objects: make(map[string]*logicObject), names: make(map[string]string), held: make(map[string]any),
 		ctx: ctx, cancel: cancel,
 	}
 }
@@ -384,6 +398,7 @@ func (l *logicHub) applySysvar(h *hub.Hub, addr string, r *logicRead, metaName s
 		return
 	}
 	_, alarm := r.params[logicParamAcknowledge]
+	_, valueKnown := r.params[logicParamValueKnown]
 	vt := logicValueType(pd.Type, alarm)
 	vid, logicKey := logicIdentity(r.desc, l.anchor())
 	rawDesc := logicString(r.desc.Extra[logicFieldDescription])
@@ -431,14 +446,16 @@ func (l *logicHub) applySysvar(h *hub.Hub, addr string, r *logicRead, metaName s
 	if fresh {
 		h.PrimeSysvar(sv)
 	}
-	if pv, ok := logicSysvarValue(vt, r.values[logicParamValue]); ok {
+	if known, ok := r.values[logicParamValueKnown].(bool); valueKnown && ok && !known {
+		sv.OnValueUnknown(r.observed)
+	} else if pv, ok := logicSysvarValue(vt, r.values[logicParamValue]); ok {
 		sv.OnValueObserved(pv, r.observed)
 	}
 	if fresh {
 		h.PutSysvar(sv)
 	}
 	l.mu.Lock()
-	l.objects[addr] = &logicObject{address: addr, key: logicKeyOf(addr), alarm: alarm, sysvar: sv}
+	l.objects[addr] = &logicObject{address: addr, key: logicKeyOf(addr), alarm: alarm, valueKnown: valueKnown, sysvar: sv}
 	l.mu.Unlock()
 }
 
@@ -615,9 +632,24 @@ func (l *logicHub) event(address, parameter string, v any) {
 		return
 	}
 	switch {
+	case obj.sysvar != nil && parameter == logicParamValue && obj.valueKnown:
+		l.mu.Lock()
+		l.held[dev] = v
+		l.mu.Unlock()
 	case obj.sysvar != nil && parameter == logicParamValue:
-		if pv, ok := logicSysvarValue(obj.sysvar.Meta().ValueType, v); ok {
-			obj.sysvar.OnValue(pv)
+		l.applySysvarValue(obj.sysvar, v)
+	case obj.sysvar != nil && parameter == logicParamValueKnown:
+		l.mu.Lock()
+		held, ok := l.held[dev]
+		delete(l.held, dev)
+		l.mu.Unlock()
+		known, isBool := v.(bool)
+		switch {
+		case !isBool:
+		case !known:
+			obj.sysvar.OnValueUnknown(time.Now())
+		case ok:
+			l.applySysvarValue(obj.sysvar, held)
 		}
 	case obj.prog != nil && parameter == logicParamActive:
 		if active, ok := v.(bool); ok {
@@ -627,6 +659,13 @@ func (l *logicHub) event(address, parameter string, v any) {
 		// LAST_RUN is the block that ran, not a time; the event is when it
 		// ran. Recorded like a CCU program run the daemon did not start.
 		obj.prog.SeedLastExecution(time.Now())
+	}
+}
+
+// applySysvarValue records a VALUE event of a variable.
+func (*logicHub) applySysvarValue(sv *hub.Sysvar, v any) {
+	if pv, ok := logicSysvarValue(sv.Meta().ValueType, v); ok {
+		sv.OnValue(pv)
 	}
 }
 
