@@ -171,6 +171,7 @@ Live config section read / write / delete + schema introspection
 | GET | `/schedules` | Fleet-wide overview of week schedules | viewer |
 | GET | `/system/ccu` | Per-central CCU metadata | viewer |
 | GET | `/system/config-changes` | Config fields changed since the daemon started | viewer |
+| GET | `/system/feature-catalog` | The feature catalog of every system variant | viewer |
 | GET | `/system/restart-pending` | Whether a saved config change needs a daemon restart | viewer |
 | GET | `/system/status` | Recent system-status events | viewer |
 | POST | `/ui/event` | SPA telemetry sink (fire-and-forget) | viewer |

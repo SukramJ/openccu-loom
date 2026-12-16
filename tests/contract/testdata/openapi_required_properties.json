@@ -751,6 +751,27 @@
  "FactoryResetRequest": [
   "confirm"
  ],
+ "FeatureCatalog": [
+  "features",
+  "paths",
+  "schema_version",
+  "variants"
+ ],
+ "FeatureCatalogCell": [
+  "status"
+ ],
+ "FeatureCatalogEntry": [
+  "delivery",
+  "group",
+  "key",
+  "name",
+  "origin",
+  "support"
+ ],
+ "FeatureRequirement": [
+  "kind",
+  "value"
+ ],
  "Filter": [
   "field",
   "label",
