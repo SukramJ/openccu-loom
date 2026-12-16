@@ -772,6 +772,13 @@ func (p *HubMQTTPublisher) wireOneCentral(ctx context.Context, u *central.Unit) 
 
 	// --- System Update ---
 	publishUpdate := func(info hub.UpdateInfo) {
+		// The state topic follows the same feature gate as its discovery
+		// config: a central that does not offer system updates (a stock
+		// CCU has no update script) never gets a state the hold release
+		// or the gate would later have to retract.
+		if !hubFeatureOffered(u, hmenum.FeatureHubSystemUpdate) {
+			return
+		}
 		// Read the in-progress flag on the notifying goroutine, so the queued
 		// payload is the one the event described rather than whatever the
 		// aggregate holds when the worker gets round to it.
@@ -850,6 +857,11 @@ func (p *HubMQTTPublisher) applyHubFeatureGate(ctx context.Context, u *central.U
 			absent = append(absent, item)
 		}
 		retractHubDiscoveryItems(ctx, b, absent)
+		// The update entity's state topic is not a discovery item; withdraw
+		// it with its config once the set says updates are not offered.
+		if !hubFeatureOffered(u, hmenum.FeatureHubSystemUpdate) {
+			_ = b.RetractHubUpdate(ctx, u.Name())
+		}
 	})
 }
 

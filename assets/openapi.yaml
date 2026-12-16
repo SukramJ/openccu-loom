@@ -1934,6 +1934,14 @@ paths:
           description: Accepted
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: |
+            The central does not offer the install (`feature_unavailable`):
+            only OpenCCU ships the update script, and on the Home Assistant
+            app the Supervisor installs updates.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "502": { $ref: "#/components/responses/BadGateway" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 

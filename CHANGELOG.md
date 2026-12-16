@@ -50,7 +50,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   CCU or debmatic now reports them `not_supported_by_system` (no update
   entity is published for it). On OpenCCU as a Home Assistant app the
   Supervisor installs updates, so the install is not offered there, and a
-  triggered install is refused with the feature named.
+  triggered install is refused with the feature named (422
+  `feature_unavailable`, now documented on `POST /system/update/install`).
+  The MQTT `hub/update` state topic follows the same gate as its discovery
+  config: it is not published, and is retracted, where updates are not
+  offered.
 - `sukramj.dev/go-openccu-data` v0.4.1 → v0.5.0 (the feature catalog).
 - **A Logic system value the add-on no longer knows reads as unknown.**
   From lite-addon-logic v1.0.0-beta.8 on, the add-on marks a system value
