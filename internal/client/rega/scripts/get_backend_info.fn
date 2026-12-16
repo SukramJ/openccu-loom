@@ -4,7 +4,9 @@
 !#          "longitude":<deg>,"latitude":<deg>,"timezone":"<tz>"}
 !#
 !# Reads /VERSION for firmware version + product label, classifies
-!# anything that is not a real CCU/debmatic backend as "OpenCCU",
+!# anything that is not a real CCU/debmatic backend as "OpenCCU"
+!# (the debmatic test is an explicit "!=", so it does not depend on
+!# how the script engine binds a leading "!" in front of "=="),
 !# resolves the hostname, and reports whether the daemon is executing
 !# inside a Home-Assistant-App environment.
 !#
@@ -24,7 +26,7 @@ sVersion = sVersion.Trim();
 
 system.Exec("grep PRODUCT= /VERSION | tr -d '[:space:]' | cut -d= -f2", &sProduct);
 sProduct = sProduct.Trim();
-if ((!sProduct.Contains("ccu")) && (!sProduct == "debmatic")) {
+if ((!sProduct.Contains("ccu")) && (sProduct != "debmatic")) {
     sProduct = "OpenCCU";
 } else {
     sProduct = "CCU";
