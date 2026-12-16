@@ -29,6 +29,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/client/observer"
 	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/internal/config"
+	"github.com/SukramJ/openccu-loom/internal/diagnosis"
 	"github.com/SukramJ/openccu-loom/internal/metrics"
 	"github.com/SukramJ/openccu-loom/internal/store/session"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -171,6 +172,7 @@ func runCCUConnection(
 		// The hook only books the change: the connection must not be
 		// called from the watcher's goroutine.
 		OnInterfaceSetChanged: g.interfaceSetChanged,
+		Observe:               unit.Diagnoses.ObserveConnection,
 	})
 
 	conn, err := ccu.New(g.connectionConfig(pol))
@@ -181,6 +183,9 @@ func runCCUConnection(
 		return
 	}
 	g.conn = conn
+	// Before Start: the connection's first events land on the records this
+	// starts afresh.
+	unit.Diagnoses.ObserveTopology(g.diagnosisTopology())
 
 	if err := conn.Start(ctx); err != nil {
 		// Only a route this central already holds lands here: a second
@@ -210,6 +215,55 @@ func runCCUConnection(
 		}
 	})
 	profile.connectionStarted(g)
+	if probe := profile.Liveness(); probe != nil {
+		addCloser(runLivenessPoll(ctx, unit.EventBus, cc.Name, probe, regaLivenessInterval, logger))
+	}
+}
+
+// diagnosisTopology is the callback path of every configured interface, as
+// the diagnosis recorder reads it: whether the listener the interface needs
+// is bound, on which port, and the host announced to the CCU. An
+// openccu-lite box streams its events and needs neither.
+func (g *ccuGeneration) diagnosisTopology() diagnosis.Topology {
+	cc := &g.cc
+	t := diagnosis.Topology{Host: cc.Host}
+	lite := g.profile.SystemType() == hmenum.SystemTypeOpenCCULite
+	if !lite && g.deps.CallbackHostFor != nil {
+		host := g.deps.CallbackHostFor(cc)
+		t.AdvertisedHost = &host
+	}
+	for _, spec := range cc.Interfaces {
+		iface := hmenum.Interface(strings.TrimSpace(spec.Name))
+		it := diagnosis.InterfaceTopology{ID: WireInterfaceID(cc.Name, iface), ListenerBound: true}
+		if !lite {
+			it.ListenerBound = g.served[iface]
+			it.Port = callbackPortFor(g.cfg, g.deps.CallbackReceiver, iface)
+		}
+		t.Interfaces = append(t.Interfaces, it)
+	}
+	return t
+}
+
+// callbackPortFor is the port of the callback listener iface needs: the
+// bound port when the listener is up, else the configured one (none for an
+// XML-RPC listener configured with a range, which has no single port).
+func callbackPortFor(cfg *config.Config, recv *receiver.Receiver, iface hmenum.Interface) int {
+	if iface == hmenum.InterfaceCUxD {
+		if recv != nil && recv.BINRPCAddr().IsValid() {
+			return int(recv.BINRPCAddr().Port())
+		}
+		if cfg == nil {
+			return 0
+		}
+		return cfg.Callback.BinPort
+	}
+	if recv != nil && recv.XMLRPCAddr().IsValid() {
+		return int(recv.XMLRPCAddr().Port())
+	}
+	if cfg == nil || cfg.Callback.PortRange != "" {
+		return 0
+	}
+	return cfg.Callback.Port
 }
 
 // servedInterfaces is the set of configured interfaces whose callback

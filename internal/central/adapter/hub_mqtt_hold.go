@@ -143,7 +143,7 @@ func hubPlaneItemGroups(u *central.Unit, b *mqtt.Bridge, disco *mqtt.DefaultDisc
 }
 
 // HoldCentral is [HubMQTTPublisher.RetractCentral] for a restart of the
-// central: the ReGa poller stops as there, but the hub configs are held
+// central: its liveness subscription ends as there, but the hub configs are held
 // instead of retracted, the raw topics stay, and the central's gate reads
 // `offline` until the restarted central's wiring seeds it again.
 //
@@ -154,7 +154,7 @@ func (p *HubMQTTPublisher) HoldCentral(u *central.Unit, connectivityInterfaces [
 	if p == nil || u == nil || p.wiring == nil {
 		return
 	}
-	p.stopRegaLivenessPoll(u.Name())
+	p.unsubscribeRegaLiveness(u.Name())
 	b := p.wiring.Bridge()
 	if b == nil {
 		return

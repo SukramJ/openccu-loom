@@ -68,6 +68,13 @@ type Config struct {
 	// the box no longer reports. It must not call the connection; it runs
 	// on the watcher's goroutine, which the connection does not wait for.
 	OnInterfaceSetChanged func(iface hmenum.Interface, appeared bool)
+	// Observe receives every event of the connection before it is
+	// translated, with the central-scoped id of the interface it names (""
+	// for an event about the whole connection). It is the diagnosis
+	// recorder's input: the translation folds causes the recorder must
+	// tell apart (an overdue PONG and a timed-out call both read as
+	// "timeout" on the bus).
+	Observe func(interfaceID string, ev ccu.Event)
 }
 
 // queued is one reported event with its position in the report order.
@@ -189,6 +196,13 @@ func (w *Watcher) interfaceID(name string) string {
 // dispatch translates one event, updates the recovery bookkeeping and
 // settles the reconnect waiters it answers.
 func (w *Watcher) dispatch(q queued) {
+	if w.cfg.Observe != nil {
+		id := ""
+		if name := eventInterface(q.ev); name != "" {
+			id = w.interfaceID(name)
+		}
+		w.cfg.Observe(id, q.ev)
+	}
 	switch e := q.ev.(type) {
 	case ccu.StateChanged:
 		w.stateChanged(e)
@@ -332,5 +346,44 @@ func (w *Watcher) callCoalesced(e ccu.CallCoalesced) {
 	}
 	if w.cfg.OnCallCoalesced != nil {
 		w.cfg.OnCallCoalesced(id)
+	}
+}
+
+// eventInterface returns the interface an event names, or "" for an event
+// about the whole connection.
+func eventInterface(ev ccu.Event) string {
+	switch e := ev.(type) {
+	case ccu.StateChanged:
+		return e.Interface
+	case ccu.ConnectionLost:
+		return e.Interface
+	case ccu.PongMissed:
+		return e.Interface
+	case ccu.PongReceived:
+		return e.Interface
+	case ccu.RecoveryStarted:
+		return e.Interface
+	case ccu.RecoveryStageChanged:
+		return e.Interface
+	case ccu.RecoveryAttempted:
+		return e.Interface
+	case ccu.RecoveryCompleted:
+		return e.Interface
+	case ccu.RecoveryFailed:
+		return e.Interface
+	case ccu.CircuitChanged:
+		return e.Interface
+	case ccu.CallCoalesced:
+		return e.Interface
+	case ccu.RetryExhausted:
+		return e.Interface
+	case ccu.HookFailed:
+		return e.Interface
+	case ccu.InterfaceAppeared:
+		return e.Interface
+	case ccu.InterfaceDisappeared:
+		return e.Interface
+	default:
+		return ""
 	}
 }

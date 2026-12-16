@@ -976,6 +976,7 @@ func (h *CallbackHandlers) Error(ctx context.Context, interfaceID string, errorC
 		return
 	}
 	centralName := h.unit.Name()
+	h.unit.Diagnoses.ObserveCCUError(interfaceID, errorCode, msg)
 	bus := h.unit.EventBus
 	if bus != nil {
 		bus.Publish(hmevent.SystemStatusChangedEvent{

@@ -6,13 +6,17 @@ package adapter
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/httpx"
+	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
 
 // regaLivenessInterval is how often each CCU's `/ise/checkrega.cgi` is
@@ -201,28 +205,92 @@ func (t *regaLivenessTracker) forget(central string) {
 	delete(t.entries, central)
 }
 
-// regaLivenessTarget is one CCU's probe: what to call and how often.
-//
-// probe is a function rather than a URL so a test can drive the poller
-// deterministically without an HTTP server, and so the classification in
-// [probeRegaLiveness] can be tested on its own against one.
-type regaLivenessTarget struct {
-	interval time.Duration
-	probe    func(context.Context) systemProbeResult
+// livenessOutcome is a probe result in the bus vocabulary.
+func livenessOutcome(r systemProbeResult) hmenum.LivenessOutcome {
+	switch r {
+	case regaProbeServing:
+		return hmenum.LivenessServing
+	case regaProbeNotServing:
+		return hmenum.LivenessNotServing
+	case regaProbeUnsupported:
+		return hmenum.LivenessUnsupported
+	default:
+		return hmenum.LivenessNoAnswer
+	}
 }
 
-// newRegaLivenessTarget builds the production target for one central from
-// its south profile's liveness probe, or nil when the profile has none (a
-// CCU without a host to probe).
-func newRegaLivenessTarget(cc *config.CentralConfig) *regaLivenessTarget {
-	probe := southLivenessFor(cc, nil)
-	if probe == nil {
-		return nil
+// probeResultOf is the inverse of [livenessOutcome], for the hub plane's
+// tracker, which folds the outcomes it reads off the bus.
+func probeResultOf(o hmenum.LivenessOutcome) systemProbeResult {
+	switch o {
+	case hmenum.LivenessServing:
+		return regaProbeServing
+	case hmenum.LivenessNotServing:
+		return regaProbeNotServing
+	case hmenum.LivenessUnsupported:
+		return regaProbeUnsupported
+	default:
+		return regaProbeNoAnswer
 	}
-	return &regaLivenessTarget{
-		interval: regaLivenessInterval,
-		probe:    probe.Probe,
+}
+
+// runLivenessPoll polls one central's liveness marker every interval and
+// publishes each outcome as [hmevent.CentralLivenessProbedEvent] on bus. It
+// is the one poller of the marker: the hub plane's reachability gate and the
+// diagnosis recorder both read its outcomes, so the probe runs whether MQTT
+// is enabled or not, and a CCU is never asked twice per tick.
+//
+// The first probe runs at once, so a CCU that is still booting is known
+// before the first interval passes. The poll ends when ctx ends, or after
+// the system answered that the marker may not be asked: repeating a
+// question the CCU refused is load with no signal in it. That last outcome
+// is still published, so a consumer that concluded "down" earlier can
+// return to "unknown". The returned stop cancels the poll, aborting a probe
+// in flight, and waits for its goroutine; it is idempotent.
+func runLivenessPoll(
+	ctx context.Context, bus *events.Bus, centralName string, probe LivenessProbe, interval time.Duration, logger *slog.Logger,
+) (stop func()) {
+	if interval <= 0 {
+		interval = regaLivenessInterval
 	}
+	pollCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	var once sync.Once
+	stop = func() {
+		once.Do(func() {
+			cancel()
+			<-done
+		})
+	}
+	SafeGo("liveness_poll."+centralName, func() {
+		defer close(done)
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			res := probe.Probe(pollCtx)
+			if pollCtx.Err() != nil {
+				// A probe aborted by teardown says nothing about the system.
+				return
+			}
+			bus.Publish(hmevent.CentralLivenessProbedEvent{
+				Base:        hmevent.NewBase(),
+				CentralName: centralName,
+				Outcome:     livenessOutcome(res),
+			})
+			if res == regaProbeUnsupported {
+				logger.Warn("liveness.unsupported",
+					slog.String("central", centralName),
+					slog.String("probe", checkRegaPath))
+				return
+			}
+			select {
+			case <-pollCtx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	})
+	return stop
 }
 
 // regaLivenessClient is the HTTP client the probe uses: the central's
