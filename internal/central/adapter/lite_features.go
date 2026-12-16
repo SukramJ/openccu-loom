@@ -29,10 +29,14 @@ type liteRequirement struct {
 // need ReGa (the inbox, alarm messages, the com-test, the astro position,
 // safe mode) or an acknowledge the box does not offer are never available.
 // System variables and programs come from the Logic add-on while it runs,
-// under the device-control scope (ADR 0097, point 6). Every hmenum.Feature
+// under the device-control scope (ADR 0097, point 6); their change times
+// are not kept across restarts (only a CCU connection installs the
+// system-variable history) and no ValueChange push exists. Every hmenum.Feature
 // has a row (TestLiteFeatureTableCoversEveryKey).
 var liteFeatureTable = map[hmenum.Feature]liteRequirement{
 	hmenum.FeatureHubSysvars:              {logic: true, scope: occulited.ScopeRPCOperate},
+	hmenum.FeatureHubSysvarsPush:          {never: true},
+	hmenum.FeatureHubSysvarsChangeTime:    {never: true},
 	hmenum.FeatureHubPrograms:             {logic: true, scope: occulited.ScopeRPCOperate},
 	hmenum.FeatureHubAlarmMessages:        {never: true},
 	hmenum.FeatureHubInbox:                {never: true},
@@ -99,5 +103,5 @@ func liteFeatures(granted map[string]bool, logic logicAddonState) central.Featur
 			states[k] = central.FeatureState{Available: true}
 		}
 	}
-	return central.NewFeatures(hmenum.SystemTypeOpenCCULite, states)
+	return central.NewFeatures(hmenum.SystemTypeOpenCCULite, hmenum.SystemVariantOpenCCULite, states)
 }

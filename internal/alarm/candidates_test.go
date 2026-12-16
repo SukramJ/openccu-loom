@@ -954,13 +954,13 @@ func TestAlarmRefusesSysvarMirrorWithoutSysvars(t *testing.T) {
 	if eligible, known := s.OutputTargetEligible("lite", "", hmenum.AlarmOutputClassSysvarMirror); !eligible || known {
 		t.Errorf("unknown features: eligible=%v known=%v, want soft pass", eligible, known)
 	}
-	u.SetFeatures(central.NewFeatures(hmenum.SystemTypeOpenCCULite, map[hmenum.Feature]central.FeatureState{
+	u.SetFeatures(central.NewFeatures(hmenum.SystemTypeOpenCCULite, hmenum.SystemVariantOpenCCULite, map[hmenum.Feature]central.FeatureState{
 		hmenum.FeatureHubSysvars: {Reason: hmenum.FeatureReasonNotSupported},
 	}))
 	if eligible, known := s.OutputTargetEligible("lite", "", hmenum.AlarmOutputClassSysvarMirror); eligible || !known {
 		t.Errorf("no sysvars: eligible=%v known=%v, want refused", eligible, known)
 	}
-	u.SetFeatures(central.NewFeatures(hmenum.SystemTypeCCU, map[hmenum.Feature]central.FeatureState{
+	u.SetFeatures(central.NewFeatures(hmenum.SystemTypeCCU, hmenum.SystemVariantOpenCCU, map[hmenum.Feature]central.FeatureState{
 		hmenum.FeatureHubSysvars: {Available: true},
 	}))
 	if eligible, known := s.OutputTargetEligible("lite", "", hmenum.AlarmOutputClassSysvarMirror); !eligible || !known {

@@ -27,6 +27,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/model/weekprofile"
 	"github.com/SukramJ/openccu-loom/internal/north/filter"
 	"github.com/SukramJ/openccu-loom/internal/north/mqtt"
+	"github.com/SukramJ/openccu-loom/internal/north/rest/handlers"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/ws"
 	paramlib "github.com/SukramJ/openccu-loom/internal/parameter"
 	"github.com/SukramJ/openccu-loom/internal/payload"
@@ -2896,14 +2897,8 @@ func (b *EventBridge) onCentralFeatures(u *central.Unit, e hmevent.CentralFeatur
 	if b.wsHub == nil {
 		return
 	}
-	f := u.Features()
-	keys := hmenum.AllFeatures()
-	states := make(map[string]ws.CentralFeatureStatePayload, len(keys))
-	for _, k := range keys {
-		s := f.State(k)
-		states[string(k)] = ws.CentralFeatureStatePayload{Available: s.Available, Reason: string(s.Reason), Scope: s.Scope, Addon: s.Addon}
-	}
-	b.wsHub.PublishCentralFeaturesChanged(u.Name(), string(f.SystemType()), states, e.Timestamp())
+	f, reports := u.FeatureReports()
+	b.wsHub.PublishCentralFeaturesChanged(u.Name(), string(f.SystemType()), string(f.Variant()), handlers.CentralFeatureStates(reports), e.Timestamp())
 }
 
 // --- helpers ---

@@ -161,7 +161,7 @@ func TestSysvarListenerAppliesValuesInTheDeclaredType(t *testing.T) {
 
 	src := newFakeValueChangeSource()
 	src.values = jsonrpc.ValueChanges{Changes: []jsonrpc.ValueChange{change("2256", "20"), change("2257", "false")}}
-	l := startSysvarValueListener("ccu", src, h, nil, quietLogger(), testListenerTiming)
+	l := startSysvarValueListener("ccu", src, h, nil, nil, quietLogger(), testListenerTiming)
 	defer l.stop()
 
 	src.waitFor(t, "values")
@@ -195,7 +195,7 @@ func TestSysvarListenerRefreshesOnAnAlarmChange(t *testing.T) {
 	l := startSysvarValueListener("ccu", src, h, func(context.Context) error {
 		refreshed <- struct{}{}
 		return nil
-	}, quietLogger(), testListenerTiming)
+	}, nil, quietLogger(), testListenerTiming)
 	defer l.stop()
 
 	src.waitFor(t, "values")
@@ -226,7 +226,7 @@ func TestSysvarListenerRefreshesOnceForAnUnknownVariable(t *testing.T) {
 		refreshes++
 		mu.Unlock()
 		return nil
-	}, quietLogger(), timing)
+	}, nil, quietLogger(), timing)
 	defer l.stop()
 
 	src.waitFor(t, "values")
@@ -255,7 +255,7 @@ func TestSysvarListenerSpacesTheRefreshesForUnknownVariables(t *testing.T) {
 		refreshes++
 		mu.Unlock()
 		return nil
-	}, quietLogger(), testListenerTiming) // gap: an hour
+	}, nil, quietLogger(), testListenerTiming) // gap: an hour
 	defer l.stop()
 
 	src.waitFor(t, "values")
@@ -275,7 +275,7 @@ func TestSysvarListenerResyncsAfterLostChanges(t *testing.T) {
 	t.Parallel()
 	h := hub.NewHub("ccu")
 	src := newFakeValueChangeSource()
-	l := startSysvarValueListener("ccu", src, h, nil, quietLogger(), testListenerTiming)
+	l := startSysvarValueListener("ccu", src, h, nil, nil, quietLogger(), testListenerTiming)
 	defer l.stop()
 
 	src.waitFor(t, "values")
@@ -291,7 +291,7 @@ func TestSysvarListenerResubscribesAfterUnknownClient(t *testing.T) {
 	timing := testListenerTiming
 	timing.backoffMin, timing.backoffMax = time.Hour, time.Hour // a backoff would stall the test
 	src := newFakeValueChangeSource()
-	l := startSysvarValueListener("ccu", src, h, nil, quietLogger(), timing)
+	l := startSysvarValueListener("ccu", src, h, nil, nil, quietLogger(), timing)
 	defer l.stop()
 
 	src.waitFor(t, "values")
@@ -311,7 +311,7 @@ func TestSysvarListenerRecoversFromAFailedPoll(t *testing.T) {
 	t.Parallel()
 	h := hub.NewHub("ccu")
 	src := newFakeValueChangeSource()
-	l := startSysvarValueListener("ccu", src, h, nil, quietLogger(), testListenerTiming)
+	l := startSysvarValueListener("ccu", src, h, nil, nil, quietLogger(), testListenerTiming)
 	defer l.stop()
 
 	src.waitFor(t, "values")
@@ -327,7 +327,7 @@ func TestSysvarListenerEndsWhenTheMethodsAreMissing(t *testing.T) {
 	t.Parallel()
 	src := newFakeValueChangeSource()
 	src.subscribeErr = []error{&jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "method not found"}}
-	l := startSysvarValueListener("ccu", src, hub.NewHub("ccu"), nil, quietLogger(), testListenerTiming)
+	l := startSysvarValueListener("ccu", src, hub.NewHub("ccu"), nil, nil, quietLogger(), testListenerTiming)
 	select {
 	case <-l.done:
 	case <-time.After(3 * time.Second):
@@ -345,7 +345,7 @@ func TestSysvarListenerRetriesWhenNoClientIsFree(t *testing.T) {
 	t.Parallel()
 	src := newFakeValueChangeSource()
 	src.subscribeErr = []error{fmt.Errorf("%w: 409", jsonrpc.ErrValueChangeNoFreeClient)}
-	l := startSysvarValueListener("ccu", src, hub.NewHub("ccu"), nil, quietLogger(), testListenerTiming)
+	l := startSysvarValueListener("ccu", src, hub.NewHub("ccu"), nil, nil, quietLogger(), testListenerTiming)
 	defer l.stop()
 	src.waitFor(t, "subscribe")
 	src.waitFor(t, "subscribe")
@@ -357,12 +357,43 @@ func TestSysvarListenerRetriesWhenNoClientIsFree(t *testing.T) {
 func TestSysvarListenerUnsubscribesOnStop(t *testing.T) {
 	t.Parallel()
 	src := newFakeValueChangeSource()
-	l := startSysvarValueListener("ccu", src, hub.NewHub("ccu"), nil, quietLogger(), testListenerTiming)
+	l := startSysvarValueListener("ccu", src, hub.NewHub("ccu"), nil, nil, quietLogger(), testListenerTiming)
 	src.waitFor(t, "values")
 	l.stop()
 	src.mu.Lock()
 	defer src.mu.Unlock()
 	if len(src.unsubscribed) != 1 || src.unsubscribed[0] != "1" {
 		t.Errorf("unsubscribed %v, want [1]", src.unsubscribed)
+	}
+}
+
+// The listener reports what subscribing found: the methods are there once
+// the CCU took a subscription, missing on "method not found".
+func TestSysvarListenerReportsItsProbe(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		err  []error
+		want bool
+	}{
+		{"subscribed", nil, true},
+		{"method not found", []error{&jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "method not found"}}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			src := newFakeValueChangeSource()
+			src.subscribeErr = c.err
+			got := make(chan bool, 4)
+			l := startSysvarValueListener("ccu", src, hub.NewHub("ccu"), nil, func(ok bool) { got <- ok }, quietLogger(), testListenerTiming)
+			defer l.stop()
+			select {
+			case ok := <-got:
+				if ok != c.want {
+					t.Errorf("probe = %v, want %v", ok, c.want)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("the listener reported no probe")
+			}
+		})
 	}
 }

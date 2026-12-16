@@ -1191,6 +1191,9 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			// outside every domain group and needs no role beyond a session.
 			pr.Get("/i18n/entities", handlers.EntityNames(d.EntityNames))
 			pr.Get("/system/ccu", handlers.SystemCCU(d.SystemCCU))
+			// The feature catalog is shipped data like the entity names:
+			// nothing installation-specific, so a session is enough.
+			pr.Get("/system/feature-catalog", handlers.FeatureCatalog())
 			// Reboot one CCU host. Admin-gated like DELETE /devices; the
 			// handler serves 503 when d.CCUReboot is nil (bridge unwired).
 			pr.With(admin, middleware.CentralScope).Post("/system/ccu/{central}/reboot", handlers.PostCCUReboot(d.CCUReboot, d.AuditRecorder))

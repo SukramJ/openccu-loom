@@ -23,12 +23,18 @@ const pushedSysvar = "TargetTemperature"
 
 // The periodic refresh is pushed out to an hour, so within a test only the
 // CCU's ValueChange push can carry a changed value to the daemon. The tests
-// boot the CCU not ready and flip it, the order a running daemon sees.
+// boot the CCU not ready and flip it, the order a running daemon sees. The
+// simulated CCU reports itself as OpenCCU: the ValueChange methods are an
+// OpenCCU addition, and a stock CCU's feature set does not offer the push.
 func startSysvarDaemon(t *testing.T, opts harness.Options) *harness.Harness {
 	t.Helper()
 	opts.StartCCUNotReady = true
 	opts.SysvarScanInterval = time.Hour
 	h := harness.Start(t, opts)
+	st := h.CCU().V().State()
+	info := st.BackendInfo()
+	info.Product = "OpenCCU"
+	st.SetBackendInfo(info)
 	if err := h.REST().LoginSession(harness.AdminUser, harness.AdminPass); err != nil {
 		t.Fatalf("login: %v", err)
 	}
@@ -107,6 +113,7 @@ func TestE2ESysvarValueChangeOnPushesTheValue(t *testing.T) {
 	on := true
 	h := startSysvarDaemon(t, harness.Options{SysvarValueChange: &on})
 	waitLog(t, h, `"msg":"hub.sysvar_value_change.active"`)
+	waitPushFeature(t, h, true, "")
 	h.CCU().V().State().SetSystemVariable(pushedSysvar, 23.0)
 	waitSysvarValue(t, h, 23, 10*time.Second)
 }
@@ -117,6 +124,7 @@ func TestE2ESysvarValueChangeOffWaitsForTheRefresh(t *testing.T) {
 	t.Parallel()
 	off := false
 	h := startSysvarDaemon(t, harness.Options{SysvarValueChange: &off})
+	waitPushFeature(t, h, false, "not_configured")
 	h.CCU().V().State().SetSystemVariable(pushedSysvar, 23.0)
 	holdsSysvarValue(t, h, 21.5, 5*time.Second)
 }
@@ -130,11 +138,56 @@ func TestE2ESysvarValueChangeWithoutTheMethodsFallsBack(t *testing.T) {
 	// The CCU answers the subscribe with "method not found" (401), and the
 	// listener ends instead of retrying.
 	waitLog(t, h, `"msg":"hub.sysvar_value_change.unavailable"`)
+	waitPushFeature(t, h, false, "probe_failed")
 	h.CCU().V().State().SetSystemVariable(pushedSysvar, 23.0)
 	holdsSysvarValue(t, h, 21.5, 5*time.Second)
 	if n := strings.Count(h.Logs(), `"msg":"hub.sysvar_value_change.unavailable"`); n != 1 {
 		t.Errorf("the listener reported the missing methods %d times, want once", n)
 	}
+}
+
+// waitPushFeature waits until GET /system/ccu reports the hub.sysvars.push
+// feature as wanted: the listener's probe reaches the central's feature set
+// through the running daemon, not through a test that sets it.
+func waitPushFeature(t *testing.T, h *harness.Harness, available bool, reason string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	var last string
+	for time.Now().Before(deadline) {
+		req, err := h.REST().NewRequest(http.MethodGet, "/api/v1/system/ccu", nil)
+		if err != nil {
+			t.Fatalf("request: %v", err)
+		}
+		resp, err := h.REST().Do(req)
+		if err != nil {
+			t.Fatalf("GET /system/ccu: %v", err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		var out struct {
+			Entries []struct {
+				Features map[string]struct {
+					Available bool   `json:"available"`
+					Reason    string `json:"reason"`
+				} `json:"features"`
+			} `json:"entries"`
+		}
+		if err := json.Unmarshal(body, &out); err != nil {
+			t.Fatalf("decode %s: %v", body, err)
+		}
+		if len(out.Entries) > 0 {
+			f := out.Entries[0].Features["hub.sysvars.push"]
+			if f.Available == available && f.Reason == reason {
+				return
+			}
+			last = fmt.Sprintf("%+v", f)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatalf("hub.sysvars.push = %s, want available=%v reason=%q", last, available, reason)
 }
 
 func waitLog(t *testing.T, h *harness.Harness, line string) {

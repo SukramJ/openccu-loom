@@ -59,8 +59,17 @@ func TestLiteFeatureTableMatchesRefusingPorts(t *testing.T) {
 		},
 	}
 
+	// These keys describe how data arrives, not an action: there is no
+	// call to refuse.
+	noPort := map[hmenum.Feature]bool{
+		hmenum.FeatureHubSysvarsPush:       true,
+		hmenum.FeatureHubSysvarsChangeTime: true,
+	}
 	var absent []hmenum.Feature
 	for k, req := range liteFeatureTable {
+		if noPort[k] {
+			continue
+		}
 		if req.never || req.logic {
 			absent = append(absent, k)
 		}

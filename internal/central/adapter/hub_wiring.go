@@ -180,7 +180,7 @@ func wireHubSession(
 		return nil, HubData{}, nil, fmt.Errorf("rega.NewRunner: %w", err)
 	}
 
-	writer := &hubJSONRPCWriter{json: jc, rega: runner}
+	writer := &hubJSONRPCWriter{json: jc, rega: runner, unit: unit}
 	// Guarded setters (not direct field assignment) so the background WireHub
 	// recovery can re-apply these without racing a concurrent hub write.
 	unit.HubModel.SetMutator(writer)
@@ -504,7 +504,7 @@ func wireHubSession(
 		if unit.Hub != nil {
 			refresh = unit.Hub.RefreshSysvars
 		}
-		listener = startSysvarValueListener(cc.Name, jc, unit.HubModel, refresh, logger, defaultSysvarListenerTiming) //nolint:contextcheck // the listener lives as long as the session, not the wiring ctx; the closer ends it through stop
+		listener = startSysvarValueListener(cc.Name, jc, unit.HubModel, refresh, sysvarPushProbe(unit), logger, defaultSysvarListenerTiming) //nolint:contextcheck // the listener lives as long as the session, not the wiring ctx; the closer ends it through stop
 	}
 
 	closer := func() { //nolint:contextcheck // shutdown path must not inherit the already-expired wiring ctx
@@ -521,6 +521,19 @@ func wireHubSession(
 		logout(shutdownCtx)
 	}
 	return runner, HubData{Names: names, Rooms: rooms, Functions: functions}, closer, nil
+}
+
+// sysvarPushProbe records the ValueChange listener's probe as the central's
+// hub.sysvars.push feature: available once the CCU took a subscription,
+// probe_failed when it has no ValueChange methods.
+func sysvarPushProbe(unit *central.Unit) func(bool) {
+	return func(available bool) {
+		s := central.FeatureState{Available: true}
+		if !available {
+			s = central.FeatureState{Reason: hmenum.FeatureReasonProbeFailed}
+		}
+		unit.RecordFeatureProbe(hmenum.FeatureHubSysvarsPush, s)
+	}
 }
 
 // stampWireInterfaceIDs wraps a connectivity probe so every answer carries the
@@ -2225,6 +2238,9 @@ func (a hubMessageAck) AcknowledgeAllAlarmMessages(ctx context.Context) (int, er
 type hubJSONRPCWriter struct {
 	json *jsonrpc.Client
 	rega *rega.Runner
+	// unit gates the actions a central's feature set withholds; nil in
+	// tests that drive the writer alone.
+	unit *central.Unit
 }
 
 // ExecuteProgram runs the given program synchronously.
@@ -2721,6 +2737,16 @@ func (w *hubJSONRPCWriter) AcceptDeviceInInbox(
 // explicit success check turns that CCU-level decline into a real error, the
 // same way [backends.CcuBackend.TriggerFirmwareUpdate] already does.
 func (w *hubJSONRPCWriter) TriggerFirmwareUpdate(ctx context.Context) error {
+	// The feature set withholds the install where the CCU has no update
+	// script or the Supervisor owns the updates; a set not known yet (still
+	// booting) is tried as before.
+	if w.unit != nil {
+		if f := w.unit.Features(); f.Known() {
+			if err := f.Require(w.unit.Name(), hmenum.FeatureHubSystemUpdateInstall, hub.ErrNoFirmwareUpdater); err != nil {
+				return err
+			}
+		}
+	}
 	var resp struct {
 		Success         bool   `json:"success"`
 		ScriptAvailable bool   `json:"script_available"`

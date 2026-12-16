@@ -11,6 +11,7 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/config"
+	"github.com/SukramJ/openccu-loom/internal/north/rest/handlers"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -366,7 +367,7 @@ func TestSystemCCUReportsFeatures(t *testing.T) {
 		t.Errorf("before bring-up: recovery=%v system_type=%q, want false/empty", before.RecoveryModeSupported, before.SystemType)
 	}
 
-	unit.SetFeatures(central.NewFeatures(hmenum.SystemTypeOpenCCULite, map[hmenum.Feature]central.FeatureState{
+	unit.SetFeatures(central.NewFeatures(hmenum.SystemTypeOpenCCULite, hmenum.SystemVariantOpenCCULite, map[hmenum.Feature]central.FeatureState{
 		hmenum.FeatureSystemRecoveryMode: {Available: true},
 		hmenum.FeatureSystemReboot:       {Reason: hmenum.FeatureReasonMissingScope, Scope: "power"},
 	}))
@@ -384,7 +385,7 @@ func TestSystemCCUReportsFeatures(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	if !strings.Contains(string(raw), `"system.reboot":{"available":false,"reason":"missing_scope","scope":"power"}`) {
+	if !strings.Contains(string(raw), `"system.reboot":{"available":false,"reason":"missing_scope","scope":"power","delivery":"on_demand","unlock":[{"kind":"scope","value":"power"}]}`) {
 		t.Errorf("wire shape of a refused feature is wrong: %s", raw)
 	}
 }
@@ -394,11 +395,16 @@ func TestSystemCCUReportsFeatures(t *testing.T) {
 // not run.
 func TestFeatureStatesCarryTheReasonDetail(t *testing.T) {
 	t.Parallel()
-	f := central.NewFeatures(hmenum.SystemTypeOpenCCULite, map[hmenum.Feature]central.FeatureState{
+	unit, err := central.New(central.Config{Name: "box"})
+	if err != nil {
+		t.Fatalf("central.New: %v", err)
+	}
+	unit.SetFeatures(central.NewFeatures(hmenum.SystemTypeOpenCCULite, hmenum.SystemVariantOpenCCULite, map[hmenum.Feature]central.FeatureState{
 		hmenum.FeatureHubPrograms:  {Reason: hmenum.FeatureReasonAddonNotRunning, Addon: "Logic"},
 		hmenum.FeatureSystemReboot: {Reason: hmenum.FeatureReasonMissingScope, Scope: "power"},
-	})
-	states := featureStates(f)
+	}))
+	_, reports := unit.FeatureReports()
+	states := handlers.CentralFeatureStates(reports)
 	if got := states[string(hmenum.FeatureHubPrograms)]; got.Reason != "addon_not_running" || got.Addon != "Logic" {
 		t.Errorf("hub.programs = %+v, want addon_not_running with addon Logic", got)
 	}

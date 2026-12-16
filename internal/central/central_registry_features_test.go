@@ -24,7 +24,7 @@ func TestRegistryFeatureUnavailable(t *testing.T) {
 	if err := reg.Register(u); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	u.SetFeatures(NewFeatures(hmenum.SystemTypeOpenCCULite, map[hmenum.Feature]FeatureState{
+	u.SetFeatures(NewFeatures(hmenum.SystemTypeOpenCCULite, hmenum.SystemVariantOpenCCULite, map[hmenum.Feature]FeatureState{
 		hmenum.FeatureHubSysvars:   {Reason: hmenum.FeatureReasonNotSupported},
 		hmenum.FeatureDeviceRename: {Available: true},
 	}))
