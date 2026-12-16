@@ -4,6 +4,7 @@
 package ws
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -690,5 +691,42 @@ func TestHubEventsSubscriberSysvarChangeTime(t *testing.T) {
 	}
 	if want := sv.LastChangedAt().UTC().Format("2006-01-02T15:04:05.000Z"); p.LastChangedAt != want {
 		t.Errorf("last_changed_at = %q, want %q", p.LastChangedAt, want)
+	}
+}
+
+// TestHubEventsSubscriberSysvarValueUnknownIsNull pins that a system
+// variable whose backend stops knowing its value reaches WebSocket clients
+// as value null with the last value as previous, through the central's own
+// notifier wiring: a client must not keep showing the old value as current.
+func TestHubEventsSubscriberSysvarValueUnknownIsNull(t *testing.T) {
+	t.Parallel()
+
+	h := NewHub()
+	reg, cu := hubEventsRegistry(t)
+	sv := hub.NewSysvar("home", "Sonnenhoehe", "", hmenum.HubValueTypeFloat, nil)
+	sv.OnValue(hmtypes.FloatValue(12.5))
+	cu.HubModel.PutSysvar(sv)
+
+	sub := NewHubEventsSubscriber(reg, h)
+	sub.Start()
+	t.Cleanup(sub.Stop)
+
+	sv.OnValueUnknown(time.Now())
+	ev := pollHub(t, h, func(topic string) bool {
+		return topic == SysvarTopic("home", "Sonnenhoehe")
+	})
+	raw, err := json.Marshal(ev.Payload)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if v, ok := got["value"]; !ok || v != nil {
+		t.Errorf("value = %v (present %v), want null; payload %s", v, ok, raw)
+	}
+	if got["previous"] != 12.5 {
+		t.Errorf("previous = %v, want 12.5; payload %s", got["previous"], raw)
 	}
 }

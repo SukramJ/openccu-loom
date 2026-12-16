@@ -132,6 +132,26 @@ ADR 0068 requires that a key, once handed out, does not move.
    CCU, 2026-12-05). On lite, service messages and duty cycle come from the
    radio interfaces. `sun-azimuth` and `sun-elevation` become read-only
    sysvars (degrees) under point 4's key.
+   *Amendment (2026-12-16).* From lite-addon-logic v1.0.0-beta.8, a
+   system value carries `VALUE_KNOWN` beside `VALUE`
+   (`internal/rpciface/devices.go:221`), read as whether the value is set
+   (`server.go:801`). A change arrives as `VALUE` then `VALUE_KNOWN` in one
+   multicall (`server.go:290-293`). Loom holds the `VALUE` event until the
+   `VALUE_KNOWN` that follows it. If `VALUE_KNOWN` is false, the hub
+   variable drops its value instead of keeping the last one as current, and
+   a full read does the same. The variable then reports the state it has
+   before its first observation: REST gives `observed: false` and no
+   `value`, the WebSocket change event gives `value: null`, and no record
+   is kept for a later daemon run. On MQTT the raw state topic is
+   evicted, because a retained publish cannot carry "no value" and Home
+   Assistant reads an empty state as unknown. The eviction also runs when
+   the variable is wired while still unknown, so a value a previous run
+   left retained does not come back. When the value is known again, it
+   counts as a first observation. A variable without `VALUE_KNOWN` keeps
+   the behaviour before this amendment. This is a better fit than an
+   event type of its own: "unknown" is a state of the variable, and each
+   plane expresses it in its own terms through the existing change path.
+   aiohomematic has no such state.
 6. **The hub features follow the interface.** `FeatureHubSysvars` and
    `FeatureHubPrograms` change from `never` to "granted while a `Logic`
    interface is attached and running". The scope rule for device control
