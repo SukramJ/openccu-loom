@@ -332,3 +332,85 @@ func readServerFrame(br *bufio.Reader) (opcode byte, payload []byte, err error) 
 	}
 	return opcode, payload, nil
 }
+
+// PushedEvent is one server-pushed event frame.
+type PushedEvent struct {
+	Seq     uint64          `json:"seq"`
+	Topic   string          `json:"topic"`
+	Type    string          `json:"type"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+// Subscribe sends a `subscribe` frame for topics (glob patterns allowed)
+// and waits for its acknowledgement. A non-nil since asks the daemon to
+// replay every retained event after that cursor, as a reconnecting client
+// does; the replayed frames follow the acknowledgement.
+func (w *WSClient) Subscribe(topics []string, since *uint64, timeout time.Duration) error {
+	frame, err := json.Marshal(struct {
+		Op     string   `json:"op"`
+		Topics []string `json:"topics"`
+		Since  *uint64  `json:"since,omitempty"`
+	}{Op: "subscribe", Topics: topics, Since: since})
+	if err != nil {
+		return fmt.Errorf("encode subscribe: %w", err)
+	}
+	w.mu.Lock()
+	err = writeMaskedTextFrame(w.bw, frame)
+	w.mu.Unlock()
+	if err != nil {
+		return fmt.Errorf("write subscribe: %w", err)
+	}
+	deadline := time.Now().Add(timeout)
+	for {
+		payload, err := w.nextText(deadline)
+		if err != nil {
+			return err
+		}
+		var head struct {
+			Op string `json:"op"`
+		}
+		if json.Unmarshal(payload, &head) == nil && head.Op == "subscribed" {
+			return nil
+		}
+	}
+}
+
+// NextEvent reads frames until an event frame matches accept or timeout
+// expires. Every other frame is dropped.
+func (w *WSClient) NextEvent(timeout time.Duration, accept func(PushedEvent) bool) (PushedEvent, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		payload, err := w.nextText(deadline)
+		if err != nil {
+			return PushedEvent{}, err
+		}
+		var ev PushedEvent
+		if json.Unmarshal(payload, &ev) != nil || ev.Topic == "" {
+			continue
+		}
+		if accept(ev) {
+			return ev, nil
+		}
+	}
+}
+
+// nextText returns the next text frame's payload, answering pings.
+func (w *WSClient) nextText(deadline time.Time) ([]byte, error) {
+	for {
+		if err := w.conn.SetReadDeadline(deadline); err != nil {
+			return nil, fmt.Errorf("set deadline: %w", err)
+		}
+		op, payload, err := readServerFrame(w.br)
+		if err != nil {
+			return nil, fmt.Errorf("read frame: %w", err)
+		}
+		switch op {
+		case 0x9:
+			_ = w.writePong(payload)
+		case 0x8:
+			return nil, errors.New("server closed connection")
+		case 0x1:
+			return payload, nil
+		}
+	}
+}

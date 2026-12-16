@@ -86,3 +86,42 @@ func TestDiagnosisChangedSinkFansOutEveryEventType(t *testing.T) {
 		}
 	}
 }
+
+// TestDiagnosisChangedSinkSeedsWhatOpenedBeforeItAttached pins the boot
+// order: a central's bring-up starts before the WebSocket sinks attach, so
+// its first diagnosis opens with nobody listening. The sink puts the open
+// set on the hub as first observations when it attaches; without that a
+// client resuming from an earlier cursor never sees the diagnosis.
+func TestDiagnosisChangedSinkSeedsWhatOpenedBeforeItAttached(t *testing.T) {
+	t.Parallel()
+	hub := NewHub()
+	reg := central.NewRegistry()
+	cu, err := central.New(central.Config{Name: "test-ccu"})
+	if err != nil {
+		t.Fatalf("central.New: %v", err)
+	}
+	if err := reg.Register(cu); err != nil {
+		t.Fatalf("reg.Register: %v", err)
+	}
+	const iface = "test-ccu-HmIP-RF"
+	cu.Diagnoses.ObserveTopology(diagnosis.Topology{
+		Host:       "ccu.example",
+		Interfaces: []diagnosis.InterfaceTopology{{ID: iface, ListenerBound: true, Port: 8120}},
+	})
+	cu.Diagnoses.ObserveConnection(iface, ccu.RecoveryFailed{Interface: "HmIP-RF", Err: hmerr.ErrNoConnection})
+
+	sub := NewDiagnosisChangedSubscriber(reg, hub)
+	sub.Start()
+	t.Cleanup(sub.Stop)
+
+	frames := hub.Replay(0, func(t string) bool { return t == DiagnosisTopic("test-ccu") }).Events
+	if len(frames) != 1 {
+		t.Fatalf("%d frames after attaching, want the one open diagnosis", len(frames))
+	}
+	if frames[0].Kind != KindInitial {
+		t.Errorf("seed kind %q, want %q", frames[0].Kind, KindInitial)
+	}
+	if p, _ := frames[0].Payload.(hmapi.Diagnosis); p.Code != diagnosis.CodeRecoveryExhausted || p.State != "open" {
+		t.Errorf("seed payload %+v", frames[0].Payload)
+	}
+}

@@ -4,6 +4,8 @@
 package ws
 
 import (
+	"sync"
+
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/diagnosis"
 	"github.com/SukramJ/openccu-loom/internal/wiring"
@@ -57,14 +59,50 @@ func (s *DiagnosisChangedSubscriber) StartCentral(u *central.Unit) func() {
 		return nil
 	}
 	hub := s.hub
-	return u.EventBus.Subscribe(func(e hmevent.DiagnosisChangedEvent) {
+	// Seed and changes are ordered here, not on the bus: a change published
+	// on another goroutine can be delivered after the call that made it
+	// returned, so the open set read below may already be older than a
+	// change still on its way. A key a change has reached since the
+	// subscription is not seeded; for every other key no change can
+	// overtake the seed, because both publish under mu.
+	var (
+		mu      sync.Mutex
+		changed = map[string]bool{}
+	)
+	unsubscribe := u.EventBus.Subscribe(func(e hmevent.DiagnosisChangedEvent) {
+		mu.Lock()
+		defer mu.Unlock()
+		changed[e.Diagnosis.Key] = true
 		hub.Publish(Event{
+			Kind:    KindChange,
 			Topic:   DiagnosisTopic(e.Diagnosis.Scope.CentralName),
 			Type:    string(hmevent.EventTypeDiagnosisChanged),
 			When:    e.Timestamp(),
 			Payload: diagnosis.ToAPI(&e.Diagnosis),
 		})
 	})
+	// The central's bring-up starts before this sink attaches, so a
+	// diagnosis can already be open: it goes on the hub as a first
+	// observation, which a client resuming from an earlier cursor replays.
+	if u.Diagnoses != nil {
+		open := u.Diagnoses.Open()
+		mu.Lock()
+		for i := range open {
+			d := &open[i]
+			if changed[d.Key] {
+				continue
+			}
+			hub.Publish(Event{
+				Kind:    KindInitial,
+				Topic:   DiagnosisTopic(d.Scope.CentralName),
+				Type:    string(hmevent.EventTypeDiagnosisChanged),
+				When:    d.Since,
+				Payload: diagnosis.ToAPI(d),
+			})
+		}
+		mu.Unlock()
+	}
+	return unsubscribe
 }
 
 // Stop removes the registry observer and drops every subscription it

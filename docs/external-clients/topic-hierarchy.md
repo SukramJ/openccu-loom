@@ -191,7 +191,7 @@ hierarchical topic prefix:
 | `device.*` | events from every device across every central |
 | `central.home.state` | only the `home` central's lifecycle |
 | `system.*.status` | status events from every central |
-| `system.*.diagnoses` | diagnosis changes from every central (`diagnosis.changed`; the open set is `GET /diagnoses`) |
+| `system.home.diagnoses` | the `home` central's diagnosis changes (`diagnosis.changed`; the open set is `GET /diagnoses`) |
 | `system.daemon_status` | the daemon itself starting to shut down |
 | `hub.home.sysvars.*` | sysvar changes on the `home` central only |
 
