@@ -23,7 +23,7 @@ func TestCCUTaxonomyAdminRefusesNesting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
 	}
-	u.SetFeatures(ccuFeatures("CCU3"))
+	u.SetFeatures(ccuFeatures(ccuFeatureInput{Model: "CCU3"}))
 	reg := central.NewRegistry()
 	if err := reg.Register(u); err != nil {
 		t.Fatalf("Register: %v", err)

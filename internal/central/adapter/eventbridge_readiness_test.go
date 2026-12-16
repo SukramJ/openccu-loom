@@ -105,7 +105,7 @@ func TestCentralFeaturesChangePushesTheWholeSet(t *testing.T) {
 		t.Cleanup(unsub)
 	}
 
-	set := central.NewFeatures(hmenum.SystemTypeCCU, map[hmenum.Feature]central.FeatureState{
+	set := central.NewFeatures(hmenum.SystemTypeCCU, hmenum.SystemVariantOpenCCU, map[hmenum.Feature]central.FeatureState{
 		hmenum.FeatureHubSysvars:   {Available: true},
 		hmenum.FeatureTaxonomyTree: {Reason: hmenum.FeatureReasonNotSupported},
 	})

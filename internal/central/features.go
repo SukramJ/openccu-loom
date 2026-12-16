@@ -33,19 +33,25 @@ type FeatureState struct {
 // reports every feature unavailable with [hmenum.FeatureReasonNotReady]: a
 // central that has not finished its first bring-up offers nothing yet.
 type Features struct {
-	system hmenum.SystemType
-	states map[hmenum.Feature]FeatureState
+	system  hmenum.SystemType
+	variant hmenum.SystemVariant
+	states  map[hmenum.Feature]FeatureState
 }
 
-// NewFeatures builds a feature set for system from states. A key missing
-// from states reads as not supported by the system.
-func NewFeatures(system hmenum.SystemType, states map[hmenum.Feature]FeatureState) Features {
-	return Features{system: system, states: maps.Clone(states)}
+// NewFeatures builds a feature set for system, in the feature catalog's
+// column variant, from states. A key missing from states reads as not
+// supported by the system.
+func NewFeatures(system hmenum.SystemType, variant hmenum.SystemVariant, states map[hmenum.Feature]FeatureState) Features {
+	return Features{system: system, variant: variant, states: maps.Clone(states)}
 }
 
 // SystemType reports the system the set describes; empty before the first
 // bring-up.
 func (f Features) SystemType() hmenum.SystemType { return f.system }
+
+// Variant reports the feature catalog's column the central belongs to;
+// empty before the first bring-up and while the product is not resolved.
+func (f Features) Variant() hmenum.SystemVariant { return f.variant }
 
 // Known reports whether the set describes a resolved system rather than the
 // not-yet-ready placeholder.
@@ -86,7 +92,7 @@ func (f Features) Require(central string, k hmenum.Feature, legacy error) error 
 // Equal reports whether two sets describe the same system with the same
 // states.
 func (f Features) Equal(o Features) bool {
-	if f.system != o.system || (f.states == nil) != (o.states == nil) {
+	if f.system != o.system || f.variant != o.variant || (f.states == nil) != (o.states == nil) {
 		return false
 	}
 	return maps.Equal(f.states, o.states)
@@ -99,15 +105,56 @@ func (u *Unit) Features() Features {
 	return u.features
 }
 
-// SetFeatures records the central's feature set and publishes
-// [hmevent.CentralFeaturesChangedEvent] when it differs from the previous
-// one, so a bring-up that re-resolves the same set on every generation does
-// not wake every north-bound surface.
+// SetFeatures records the feature set the south-bound profile resolved and
+// publishes [hmevent.CentralFeaturesChangedEvent] when the central's set
+// differs from the previous one, so a bring-up that re-resolves the same set
+// on every generation does not wake every north-bound surface. Probe results
+// recorded earlier stay applied (see [Unit.RecordFeatureProbe]).
 func (u *Unit) SetFeatures(f Features) {
 	u.featuresMu.Lock()
-	changed := !u.features.Equal(f)
-	u.features = f
+	u.featureBase = f
+	changed := u.applyFeaturesLocked()
 	u.featuresMu.Unlock()
+	u.publishFeaturesChanged(changed)
+}
+
+// RecordFeatureProbe records what a probe of the system found for k: a
+// feature whose availability the system does not state up front, only an
+// attempt reveals (the ValueChange methods of a CCU). The result applies
+// only where the resolved set leaves k open — reported as
+// [hmenum.FeatureReasonNotReady] in a known set — so a feature the system
+// lacks or the configuration leaves off stays so whatever a probe finds. It
+// outlives a bring-up generation: the next generation's probe replaces it.
+func (u *Unit) RecordFeatureProbe(k hmenum.Feature, s FeatureState) {
+	u.featuresMu.Lock()
+	if u.featureProbes == nil {
+		u.featureProbes = map[hmenum.Feature]FeatureState{}
+	}
+	u.featureProbes[k] = s
+	changed := u.applyFeaturesLocked()
+	u.featuresMu.Unlock()
+	u.publishFeaturesChanged(changed)
+}
+
+// applyFeaturesLocked rebuilds the effective set from the base set and the
+// probe results and reports whether it changed. featuresMu must be held.
+func (u *Unit) applyFeaturesLocked() bool {
+	next := u.featureBase
+	if next.Known() && len(u.featureProbes) > 0 {
+		states := maps.Clone(next.states)
+		for k, s := range u.featureProbes {
+			if cur, ok := states[k]; ok && !cur.Available && cur.Reason == hmenum.FeatureReasonNotReady {
+				states[k] = s
+			}
+		}
+		next.states = states
+	}
+	changed := !u.features.Equal(next)
+	u.features = next
+	return changed
+}
+
+func (u *Unit) publishFeaturesChanged(changed bool) {
 	if changed && u.EventBus != nil {
 		u.EventBus.Publish(hmevent.CentralFeaturesChangedEvent{
 			Base:        hmevent.NewBase(),

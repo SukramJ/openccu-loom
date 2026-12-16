@@ -75,8 +75,11 @@ type sysvarValueListener struct {
 	// refresh runs the full system variable refresh; nil disables the
 	// refreshes the listener starts.
 	refresh func(context.Context) error
-	logger  *slog.Logger
-	timing  sysvarListenerTiming
+	// probe receives what subscribing found: true once the CCU took the
+	// subscription, false when it has no ValueChange methods. Nil drops it.
+	probe  func(available bool)
+	logger *slog.Logger
+	timing sysvarListenerTiming
 
 	cancel context.CancelFunc
 	done   chan struct{}
@@ -89,14 +92,16 @@ type sysvarValueListener struct {
 }
 
 // startSysvarValueListener starts the listener of one hub generation; stop
-// ends it.
-func startSysvarValueListener(central string, src valueChangeSource, h *hub.Hub, refresh func(context.Context) error, logger *slog.Logger, timing sysvarListenerTiming) *sysvarValueListener {
+// ends it. probe, when set, receives the outcome of every subscribe that
+// answers whether the CCU has the methods.
+func startSysvarValueListener(central string, src valueChangeSource, h *hub.Hub, refresh func(context.Context) error, probe func(available bool), logger *slog.Logger, timing sysvarListenerTiming) *sysvarValueListener {
 	ctx, cancel := context.WithCancel(context.Background())
 	l := &sysvarValueListener{
 		central: central,
 		src:     src,
 		hub:     h,
 		refresh: refresh,
+		probe:   probe,
 		logger:  logger.With(slog.String("central", central)),
 		timing:  timing,
 		cancel:  cancel,
@@ -132,6 +137,7 @@ func (l *sysvarValueListener) run(ctx context.Context) {
 		case errors.As(err, &rpcErr) && rpcErr.Code == jsonrpc.CodeMethodNotFound:
 			l.logger.Info("hub.sysvar_value_change.unavailable",
 				slog.String("reason", "the CCU has no ValueChange methods; system variables follow the periodic refresh"))
+			l.reportProbe(false)
 			return
 		case errors.Is(err, jsonrpc.ErrValueChangeNoFreeClient):
 			if !warnedNoFree {
@@ -152,6 +158,7 @@ func (l *sysvarValueListener) run(ctx context.Context) {
 			continue
 		}
 		warnedNoFree = false
+		l.reportProbe(true)
 		if !activeLogged {
 			l.logger.Info("hub.sysvar_value_change.active", slog.Duration("max_wait", sub.MaxWait))
 			activeLogged = true
@@ -178,6 +185,12 @@ func (l *sysvarValueListener) run(ctx context.Context) {
 			return
 		}
 		backoff = min(2*backoff, l.timing.backoffMax)
+	}
+}
+
+func (l *sysvarValueListener) reportProbe(available bool) {
+	if l.probe != nil {
+		l.probe(available)
 	}
 }
 

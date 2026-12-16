@@ -141,7 +141,7 @@ func installSysvarHistory(ctx context.Context, unit *central.Unit, deps WireDeps
 	if unit == nil || unit.HubModel == nil {
 		return
 	}
-	if deps.SysvarValues == nil || (deps.ValuesCacheCentralFilter != nil && !deps.ValuesCacheCentralFilter(centralName)) {
+	if !sysvarHistoryEnabled(deps, centralName) {
 		unit.HubModel.SetSysvarHistory(nil)
 		return
 	}
@@ -150,6 +150,13 @@ func installSysvarHistory(ctx context.Context, unit *central.Unit, deps WireDeps
 		logger.Warn("hub.sysvars.history_load", slog.String("central", centralName), slog.String("err", err.Error()))
 	}
 	unit.HubModel.SetSysvarHistory(hist)
+}
+
+// sysvarHistoryEnabled reports whether the central's system-variable
+// records are kept across restarts: a store is wired and the values cache
+// is not switched off for the central.
+func sysvarHistoryEnabled(deps WireDeps, centralName string) bool {
+	return deps.SysvarValues != nil && (deps.ValuesCacheCentralFilter == nil || deps.ValuesCacheCentralFilter(centralName))
 }
 
 // sysvarStoreTimeout bounds the store a generation teardown makes; the

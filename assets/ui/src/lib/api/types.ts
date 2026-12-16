@@ -514,6 +514,15 @@ export type SystemCCUEntry = components["schemas"]["SystemCCUEntry"];
 // `SystemCCUEntry.features` and the `central.features_changed` push carry it.
 export type CentralFeatureState = components["schemas"]["CentralFeatureState"];
 
+// The feature catalog (`GET /system/feature-catalog`): every feature key
+// with its delivery, names and, per system variant and access path, the
+// support cell. FeatureRequirement is one condition of a conditional cell,
+// also carried as `CentralFeatureState.unlock`.
+export type FeatureCatalog = components["schemas"]["FeatureCatalog"];
+export type FeatureCatalogEntry = components["schemas"]["FeatureCatalogEntry"];
+export type FeatureCatalogCell = components["schemas"]["FeatureCatalogCell"];
+export type FeatureRequirement = components["schemas"]["FeatureRequirement"];
+
 // Heating-group types re-exported from generated schema — one central's
 // roster (`GET /api/v1/groups`), read-only (GR01). Create/edit/delete
 // runs through the CCU jpages proxy and is exposed separately (ADR 0055).

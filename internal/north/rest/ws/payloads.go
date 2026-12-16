@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/north/rest/handlers"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
@@ -249,13 +250,9 @@ func (h *Hub) PublishCentralReadinessChanged(centralName, phase string, ready bo
 	})
 }
 
-// CentralFeatureStatePayload is one feature's availability on a central.
-type CentralFeatureStatePayload struct {
-	Available bool   `json:"available"`
-	Reason    string `json:"reason,omitempty"`
-	Scope     string `json:"scope,omitempty"`
-	Addon     string `json:"addon,omitempty"`
-}
+// CentralFeatureStatePayload is one feature's availability on a central,
+// in the shape `GET /system/ccu` reports it.
+type CentralFeatureStatePayload = handlers.CentralFeatureState
 
 // CentralFeaturesChangedPayload mirrors `EventTypeCentralFeaturesChanged`. It
 // carries the complete current set, not a delta, so a client that missed an
@@ -263,13 +260,14 @@ type CentralFeatureStatePayload struct {
 type CentralFeaturesChangedPayload struct {
 	Central    string                                `json:"central"`
 	SystemType string                                `json:"system_type,omitempty"`
+	Variant    string                                `json:"variant,omitempty"`
 	Features   map[string]CentralFeatureStatePayload `json:"features"`
 }
 
 // PublishCentralFeaturesChanged emits a central's current feature set, so a
 // client shows or hides what the central can do without polling
 // `/system/ccu`.
-func (h *Hub) PublishCentralFeaturesChanged(centralName, systemType string, features map[string]CentralFeatureStatePayload, when time.Time) {
+func (h *Hub) PublishCentralFeaturesChanged(centralName, systemType, variant string, features map[string]CentralFeatureStatePayload, when time.Time) {
 	h.Publish(Event{
 		Topic: CentralFeaturesTopic(centralName),
 		Type:  string(hmevent.EventTypeCentralFeaturesChanged),
@@ -277,6 +275,7 @@ func (h *Hub) PublishCentralFeaturesChanged(centralName, systemType string, feat
 		Payload: CentralFeaturesChangedPayload{
 			Central:    centralName,
 			SystemType: systemType,
+			Variant:    variant,
 			Features:   features,
 		},
 	})

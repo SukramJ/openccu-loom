@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.5.0
+  version: 21.6.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -1934,6 +1934,14 @@ paths:
           description: Accepted
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: |
+            The central does not offer the install (`feature_unavailable`):
+            only OpenCCU ships the update script, and on the Home Assistant
+            app the Supervisor installs updates.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "502": { $ref: "#/components/responses/BadGateway" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
@@ -2075,6 +2083,36 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ListSystemCCUResponse"
+
+  /system/feature-catalog:
+    get:
+      operationId: getFeatureCatalog
+      summary: The feature catalog of every system variant
+      description: |
+        The curated feature catalog the daemon ships (go-openccu-data's
+        `feature_catalog.json`): per feature key its group, its default
+        delivery (`push`, `poll`, `hybrid`, `on_demand`), its names in
+        English and German and, per system variant and access path
+        (`<variant>/<path>`, paths `direct` and `loom`), whether the variant
+        offers it and what a conditional offer requires. The keys are the
+        ones `GET /system/ccu` reports as `features`, and an entry's
+        `variant` names its own column, so a client can set a central's
+        own state beside what another variant would add. Static data with
+        nothing installation-specific; any signed-in role reads it.
+      tags: [core]
+      responses:
+        "200":
+          description: The feature catalog
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeatureCatalog"
+        "500":
+          description: The shipped catalog does not decode
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
 
   /system/ccu/{central}/reboot:
     post:
@@ -10494,8 +10532,15 @@ components:
           type: boolean
         reason:
           type: string
-          enum: [not_supported_by_system, missing_scope, not_ready, addon_not_running]
-          description: Why the feature is unavailable; absent when it is available.
+          enum: [not_supported_by_system, missing_scope, not_ready, addon_not_running, not_configured, probe_failed]
+          description: |
+            Why the feature is unavailable; absent when it is available.
+            `not_configured`: the system could offer it, but the daemon's
+            configuration leaves it off (an opt-in such as
+            `sysvar_value_change`, or the values cache that keeps system
+            variable change times). `probe_failed`: it is switched on, but
+            the daemon's probe found the system without it (a CCU without
+            the ValueChange methods).
         scope:
           type: string
           description: |
@@ -10507,6 +10552,132 @@ components:
             The add-on that would provide the feature, when `reason` is
             `addon_not_running`: it is installed on the system but does not
             run (for example `Logic` on openccu-lite).
+        delivery:
+          $ref: '#/components/schemas/FeatureDelivery'
+          description: |
+            How the feature's data reaches the daemon, from the feature
+            catalog: pushed by the system, read on a schedule, pushed
+            changes between scheduled reads (`hybrid`: system variables
+            while the ValueChange push runs), or an action or read a caller
+            starts. Absent for a key the catalog does not carry.
+        poll_interval_s:
+          type: integer
+          description: |
+            Period in seconds of the job that reads the feature's data, for
+            a `poll` or `hybrid` feature whose job runs on this central.
+        unlock:
+          type: array
+          description: |
+            For an unavailable feature: what the feature catalog's cell of
+            the central's own variant requires (a scope, an add-on, a
+            capability of the system, a setting). Absent when the feature
+            is available or the variant does not offer it at all; the
+            catalog (`GET /system/feature-catalog`) says which variant
+            would.
+          items:
+            $ref: '#/components/schemas/FeatureRequirement'
+    FeatureDelivery:
+      type: string
+      enum: [push, poll, hybrid, on_demand]
+      description: |
+        How a feature's data reaches the daemon: pushed by the system, read
+        on a schedule, pushed changes between scheduled reads, or an action
+        or read a caller starts.
+    FeatureCatalogCellStatus:
+      type: string
+      enum: [supported, unsupported, conditional]
+      description: Whether a variant offers a feature on a path; `conditional` lists its `requires`.
+    SystemVariant:
+      type: string
+      enum: [ccu, openccu, openccu_ha_app, openccu_lite]
+      description: |
+        A feature catalog column a central of this daemon can belong to: a
+        stock CCU or debmatic, OpenCCU, OpenCCU as a Home Assistant app, or
+        openccu-lite.
+    FeatureRequirement:
+      type: object
+      required: [kind, value]
+      description: One condition of a conditional feature catalog cell.
+      properties:
+        kind:
+          type: string
+          description: '`system`, `capability`, `addon`, `scope`, `backend` or `config`.'
+        value:
+          type: string
+          description: The scope, add-on, capability or setting it names.
+        note:
+          type: object
+          description: Explanation per language (`en`, `de`).
+          additionalProperties: { type: string }
+    FeatureCatalog:
+      type: object
+      required: [schema_version, paths, variants, features]
+      description: |
+        The curated feature catalog (go-openccu-data). `support` of a
+        feature is keyed `<variant>/<path>`.
+      properties:
+        schema_version: { type: integer }
+        paths:
+          type: object
+          description: Access paths (`direct`, `loom`) with their names.
+          additionalProperties:
+            type: object
+            properties:
+              name:
+                type: object
+                additionalProperties: { type: string }
+        variants:
+          type: object
+          description: |
+            System variants (`ccu`, `openccu`, `openccu_ha_app`,
+            `openccu_lite`, `ccu_jack`, `homegear`) with their names, an
+            optional note and the paths each is reachable on.
+          additionalProperties:
+            type: object
+            required: [name, paths]
+            properties:
+              name:
+                type: object
+                additionalProperties: { type: string }
+              note:
+                type: object
+                additionalProperties: { type: string }
+              paths:
+                type: array
+                items: { type: string }
+        features:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeatureCatalogEntry'
+    FeatureCatalogEntry:
+      type: object
+      required: [key, group, origin, delivery, name, support]
+      properties:
+        key: { type: string }
+        group: { type: string }
+        origin:
+          type: string
+          description: '`loom` for a key this daemon reports, `catalog` for one only the catalog names.'
+        delivery:
+          $ref: '#/components/schemas/FeatureDelivery'
+        name:
+          type: object
+          additionalProperties: { type: string }
+        support:
+          type: object
+          description: One cell per `<variant>/<path>`.
+          additionalProperties:
+            $ref: '#/components/schemas/FeatureCatalogCell'
+    FeatureCatalogCell:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/FeatureCatalogCellStatus'
+        requires:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeatureRequirement'
     SystemCCUEntry:
       type: object
       required: [name, host, available, is_ha_app, configured_interfaces, readiness, features]
@@ -10624,6 +10795,13 @@ components:
             RaspberryMatic); `openccu-lite` is a system managed through the
             occulited API. Absent until the central's first bring-up has
             resolved it.
+        variant:
+          $ref: '#/components/schemas/SystemVariant'
+          description: |
+            The feature catalog's column the central belongs to: a stock
+            CCU or debmatic, OpenCCU, OpenCCU as a Home Assistant app, or
+            openccu-lite (see `GET /system/feature-catalog`). Absent until
+            the product is resolved.
         features:
           type: object
           description: |
@@ -12844,6 +13022,9 @@ components:
         system_type:
           type: string
           enum: [ccu, openccu-lite]
+        variant:
+          $ref: '#/components/schemas/SystemVariant'
+          description: The central's feature catalog column, as on `/system/ccu`.
         features:
           type: object
           propertyNames:

@@ -81,6 +81,7 @@ import type {
   SysvarEntry,
   SysvarUsage,
   SystemCCUEntry,
+  FeatureCatalog,
   UISchema,
   Warning,
   PairingView,
@@ -1376,6 +1377,11 @@ export const api = {
   async getSystemCCUs(): Promise<SystemCCUEntry[]> {
     const r = await request<{ entries: SystemCCUEntry[] }>(`/system/ccu`);
     return r.entries;
+  },
+  // The shipped feature catalog: what every system variant offers, per
+  // access path. Static data, read by the Features page.
+  getFeatureCatalog(): Promise<FeatureCatalog> {
+    return request<FeatureCatalog>(`/system/feature-catalog`);
   },
   // Read-only heating-group roster (GR01), grouped by central. Groups
   // themselves are read from the CCU's groups.gson; create/edit/delete

@@ -213,9 +213,15 @@ type Unit struct {
 	// distinguish "still initializing" from "offline", per central.
 	readiness Readiness
 
-	// featuresMu guards features below.
+	// featuresMu guards featureBase, featureProbes and features below.
 	featuresMu sync.RWMutex
-	// features is what this central can do right now; see [Unit.Features].
+	// featureBase is the set the south-bound profile last resolved.
+	featureBase Features
+	// featureProbes are the probe results recorded per feature; see
+	// [Unit.RecordFeatureProbe].
+	featureProbes map[hmenum.Feature]FeatureState
+	// features is what this central can do right now: featureBase with the
+	// probe results applied; see [Unit.Features].
 	features Features
 
 	// stopHooksMu guards stopHooks.

@@ -20,6 +20,7 @@ type CentralReadinessChanged = {
 type CentralFeaturesChanged = {
   central: string;
   system_type?: SystemCCUEntry["system_type"];
+  variant?: SystemCCUEntry["variant"];
   features: Record<string, CentralFeatureState>;
 };
 
@@ -102,6 +103,7 @@ function createCentralStore() {
       ...items[i],
       features: p.features,
       ...(p.system_type ? { system_type: p.system_type } : {}),
+      ...(p.variant ? { variant: p.variant } : {}),
     };
   }
 

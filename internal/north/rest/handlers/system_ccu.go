@@ -6,6 +6,9 @@ package handlers
 import (
 	"context"
 	"net/http"
+
+	"github.com/SukramJ/openccu-loom/internal/central"
+	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
 // SystemCCUReader is the read facade `GET /api/v1/system/ccu` pulls
@@ -82,6 +85,10 @@ type SystemCCUEntry struct {
 	// SystemType is the kind of system behind the central (`ccu`,
 	// `openccu-lite`). Empty until the central's first bring-up resolved it.
 	SystemType string `json:"system_type,omitempty"`
+	// Variant is the feature catalog's column the central belongs to
+	// (`ccu`, `openccu`, `openccu_ha_app`, `openccu_lite`; see
+	// `GET /system/feature-catalog`). Empty until the product is resolved.
+	Variant string `json:"variant,omitempty"`
 	// Features reports, for every feature key, whether the central offers
 	// it right now and — when not — why: the system has no such feature,
 	// the daemon's credential lacks the scope, or the central is not ready
@@ -101,8 +108,9 @@ type SystemCCUEntry struct {
 // CentralFeatureState is one feature's availability on a central.
 type CentralFeatureState struct {
 	Available bool `json:"available"`
-	// Reason is `not_supported_by_system`, `missing_scope`, `not_ready` or
-	// `addon_not_running`; absent when Available.
+	// Reason is `not_supported_by_system`, `missing_scope`, `not_ready`,
+	// `addon_not_running`, `not_configured` or `probe_failed`; absent when
+	// Available.
 	Reason string `json:"reason,omitempty"`
 	// Scope names the credential scope that would grant the feature, when
 	// Reason is `missing_scope`.
@@ -110,6 +118,49 @@ type CentralFeatureState struct {
 	// Addon names the add-on that would provide the feature, when Reason
 	// is `addon_not_running`.
 	Addon string `json:"addon,omitempty"`
+	// Delivery is how the feature's data reaches the daemon: `push`,
+	// `poll`, `hybrid` (pushed changes between scheduled reads) or
+	// `on_demand`.
+	Delivery string `json:"delivery,omitempty"`
+	// PollIntervalS is the period in seconds of the job that reads the
+	// feature's data, where one runs.
+	PollIntervalS int `json:"poll_interval_s,omitempty"`
+	// Unlock lists what the feature catalog's cell of the central's
+	// variant requires, for a feature that is not available.
+	Unlock []FeatureRequirement `json:"unlock,omitempty"`
+}
+
+// FeatureRequirement is one condition of a conditional catalog cell.
+type FeatureRequirement struct {
+	// Kind is `system`, `capability`, `addon`, `scope`, `backend` or
+	// `config`.
+	Kind string `json:"kind"`
+	// Value names the scope, add-on, capability or setting.
+	Value string `json:"value"`
+	// Note explains the requirement per language (`en`, `de`).
+	Note map[string]string `json:"note,omitempty"`
+}
+
+// CentralFeatureStates renders a central's feature reports for the wire,
+// one entry per feature key, so a client never has to guess what an
+// absent key means.
+func CentralFeatureStates(reports map[hmenum.Feature]central.FeatureReport) map[string]CentralFeatureState {
+	out := make(map[string]CentralFeatureState, len(reports))
+	for k, r := range reports {
+		s := CentralFeatureState{
+			Available:     r.Available,
+			Reason:        string(r.Reason),
+			Scope:         r.Scope,
+			Addon:         r.Addon,
+			Delivery:      string(r.Delivery),
+			PollIntervalS: int(r.PollInterval.Seconds()),
+		}
+		for _, u := range r.Unlock {
+			s.Unlock = append(s.Unlock, FeatureRequirement{Kind: u.Kind, Value: u.Value, Note: u.Note})
+		}
+		out[string(k)] = s
+	}
+	return out
 }
 
 // SystemCCUInterface is one interface adapter as the CCU itself reports

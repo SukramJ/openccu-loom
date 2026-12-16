@@ -166,7 +166,8 @@ func (s *Scheduler) Add(j Job) error {
 // Jobs returns a snapshot of the registered jobs. Callers that need
 // to invoke job logic directly in tests (without starting the
 // scheduler) can use the returned slice to locate a job by name and
-// call its Run function. Must not be called concurrently with Add.
+// call its Run function; the feature reports read the periods. The
+// snapshot is taken under the same lock Add appends under.
 func (s *Scheduler) Jobs() []Job {
 	s.mu.Lock()
 	defer s.mu.Unlock()

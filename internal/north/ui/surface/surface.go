@@ -250,6 +250,7 @@ var registry = []Surface{
 	{ID: "nav.backups", Group: GroupSystem, Defaults: everywhere(), RoleAdmin: true, Gate: GateFeatureBackupCreate},
 	{ID: "nav.settings", Group: GroupSystem, Defaults: everywhere(), Floor: FloorAlways},
 	{ID: "nav.about", Group: GroupSystem, Defaults: everywhere(), Floor: FloorAlways},
+	{ID: "nav.features", Group: GroupSystem, Defaults: everywhere()},
 	{ID: "nav.licenses", Group: GroupSystem, Defaults: everywhere()},
 
 	// --- settings tabs --------------------------------------------

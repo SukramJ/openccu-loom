@@ -40,23 +40,51 @@ func (p *ccuProfile) BringUpHub(ctx context.Context, in HubBringUpInput) (HubSes
 	if err != nil {
 		return nil, err
 	}
-	// The hub bring-up has resolved the product, which is what the one
-	// model-dependent feature (recovery mode) needs.
-	in.Unit.SetFeatures(ccuFeatures(in.Unit.SystemInformation().Model))
+	// The hub bring-up has resolved the product and the environment, which
+	// is what the model-dependent features need.
+	si := in.Unit.SystemInformation()
+	in.Unit.SetFeatures(ccuFeatures(ccuFeatureInput{
+		Model:         si.Model,
+		IsHaApp:       si.IsHaApp,
+		SysvarPush:    in.CC.Behavior.SysvarValueChangeEnabled() && in.CC.Behavior.EnableSysvarScanEnabled(),
+		SysvarHistory: sysvarHistoryEnabled(in.Deps, in.CC.Name),
+	}))
 	return newCCUHubSession(*in.CC, in.Unit, runner, data, closer, in.Logger), nil
+}
+
+// ccuFeatureInput is what a CCU's feature set depends on.
+type ccuFeatureInput struct {
+	// Model is the product get_backend_info reports ("CCU", "OpenCCU");
+	// empty while it is not resolved.
+	Model string
+	// IsHaApp reports OpenCCU running as a Home Assistant app.
+	IsHaApp bool
+	// SysvarPush reports that the ValueChange listener is switched on
+	// (sysvar_value_change, with the system variable scan).
+	SysvarPush bool
+	// SysvarHistory reports that the system variables' change times are
+	// kept across restarts (the values cache of this central).
+	SysvarHistory bool
 }
 
 // ccuFeatures is what a CCU offers: everything the daemon has always done
 // against one, so no CCU code path consults a feature it would find absent.
 // A few keys are not unconditional. Rooms and functions are flat on a CCU, so
-// nested taxonomy nodes are not supported. Recovery mode and the system
-// backup exist on OpenCCU firmware only: get_backend_info classifies anything
-// that is not a stock CCU or debmatic as "OpenCCU", and an empty model means
-// the product is not resolved yet, which must read as "not offered" rather
-// than "offered". The backup is created by the create_backup_start script,
-// which runs the createBackup.sh that OpenCCU ships; restoring is withheld
-// together with it, so a system is never offered half of the function.
-func ccuFeatures(model string) central.Features {
+// nested taxonomy nodes are not supported. Recovery mode, the system backup
+// and the system update exist on OpenCCU firmware only: get_backend_info
+// classifies anything that is not a stock CCU or debmatic as "OpenCCU", and
+// an empty model means the product is not resolved yet, which must read as
+// "not offered" rather than "offered". The backup is created by the
+// create_backup_start script, which runs the createBackup.sh that OpenCCU
+// ships; restoring is withheld together with it, so a system is never
+// offered half of the function. The update check and install run the
+// checkFirmwareUpdate.sh that only OpenCCU ships
+// (trigger_firmware_update.fn); on the Home Assistant app the Supervisor
+// installs updates, so the install is not offered there. Pushed system
+// variable values depend on the CCU's ValueChange methods, which only a
+// probe reveals: the set leaves the key open (not ready) for the
+// listener's probe result ([central.Unit.RecordFeatureProbe]).
+func ccuFeatures(in ccuFeatureInput) central.Features {
 	states := make(map[hmenum.Feature]central.FeatureState, len(hmenum.AllFeatures()))
 	for _, k := range hmenum.AllFeatures() {
 		states[k] = central.FeatureState{Available: true}
@@ -66,20 +94,41 @@ func ccuFeatures(model string) central.Features {
 		hmenum.FeatureSystemRecoveryMode,
 		hmenum.FeatureSystemBackupCreate,
 		hmenum.FeatureSystemBackupRestore,
+		hmenum.FeatureHubSystemUpdate,
+		hmenum.FeatureHubSystemUpdateInstall,
+		hmenum.FeatureHubSysvarsPush,
 	}
-	var reason hmenum.FeatureReason
-	switch model {
+	var (
+		reason  hmenum.FeatureReason
+		variant hmenum.SystemVariant
+	)
+	switch in.Model {
 	case "":
 		reason = hmenum.FeatureReasonNotReady
 	case "CCU":
 		reason = hmenum.FeatureReasonNotSupported
+		variant = hmenum.SystemVariantCCU
+	default:
+		variant = hmenum.SystemVariantOpenCCU
+		if in.IsHaApp {
+			variant = hmenum.SystemVariantOpenCCUHaApp
+			states[hmenum.FeatureHubSystemUpdateInstall] = central.FeatureState{Reason: hmenum.FeatureReasonNotSupported}
+		}
+		if in.SysvarPush {
+			states[hmenum.FeatureHubSysvarsPush] = central.FeatureState{Reason: hmenum.FeatureReasonNotReady}
+		} else {
+			states[hmenum.FeatureHubSysvarsPush] = central.FeatureState{Reason: hmenum.FeatureReasonNotConfigured}
+		}
 	}
 	if reason != "" {
 		for _, k := range openCCUOnly {
 			states[k] = central.FeatureState{Reason: reason}
 		}
 	}
-	return central.NewFeatures(hmenum.SystemTypeCCU, states)
+	if !in.SysvarHistory {
+		states[hmenum.FeatureHubSysvarsChangeTime] = central.FeatureState{Reason: hmenum.FeatureReasonNotConfigured}
+	}
+	return central.NewFeatures(hmenum.SystemTypeCCU, variant, states)
 }
 
 // ccuHubSession is one bring-up generation of a CCU: the JSON-RPC session

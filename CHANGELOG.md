@@ -25,9 +25,37 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   last one needs `allow_writes`, since a cut can push the oldest kept
   report out), over the same report source the REST routes serve. API
   version 21.5.0, WebSocket catalogue 2.4.
+- **A Features page compares what each system variant offers.** The new
+  SPA page "Features" (next to About) lists every feature of the feature
+  catalog shipped with go-openccu-data: the selected central's own state,
+  how the data arrives (push, poll with its interval, push plus poll, on
+  demand), what would unlock a missing feature, and one column per system
+  variant reachable through the daemon (CCU, OpenCCU, OpenCCU HA app,
+  OpenCCU Lite) with the central's own column highlighted. REST: `GET
+  /api/v1/system/feature-catalog` serves the catalog; every feature state
+  on `GET /system/ccu` and the `central.features_changed` push gains
+  `delivery`, `poll_interval_s` and `unlock`, and the entry gains
+  `variant`. Two new feature keys: `hub.sysvars.push` (the ValueChange
+  listener's probe result: available, `probe_failed` on a CCU without the
+  methods, `not_configured` while `sysvar_value_change` is off) and
+  `hub.sysvars.change_time` (system variable change times kept across
+  restarts; `not_configured` with the values cache off). Two new reasons:
+  `not_configured` and `probe_failed`. API version 21.6.0.
 
 ### Changed
 
+- **The system update is offered on OpenCCU only.** `hub.system_update`
+  and `hub.system_update.install` were reported available on every CCU,
+  but both run `checkFirmwareUpdate.sh`, which only OpenCCU ships; a stock
+  CCU or debmatic now reports them `not_supported_by_system` (no update
+  entity is published for it). On OpenCCU as a Home Assistant app the
+  Supervisor installs updates, so the install is not offered there, and a
+  triggered install is refused with the feature named (422
+  `feature_unavailable`, now documented on `POST /system/update/install`).
+  The MQTT `hub/update` state topic follows the same gate as its discovery
+  config: it is not published, and is retracted, where updates are not
+  offered.
+- `sukramj.dev/go-openccu-data` v0.4.1 → v0.5.0 (the feature catalog).
 - **A Logic system value the add-on no longer knows reads as unknown.**
   From lite-addon-logic v1.0.0-beta.8 on, the add-on marks a system value
   (`sun-azimuth`, `sun-elevation`) as unknown with `VALUE_KNOWN`. Its
@@ -49,6 +77,13 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   from this release on, a store a later release wrote with a newer schema
   is refused at start instead of being read silently — go back to an
   older release by restoring the backup taken before the update.
+
+### Fixed
+
+- **The backend information script tells debmatic from OpenCCU with an
+  explicit inequality.** `get_backend_info.fn` tested debmatic as
+  `!sProduct == "debmatic"`, whose result depends on how the script engine
+  binds the leading `!`; it is now `sProduct != "debmatic"`.
 
 ### Security
 

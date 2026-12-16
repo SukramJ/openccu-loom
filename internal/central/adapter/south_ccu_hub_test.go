@@ -195,11 +195,13 @@ func TestReseedDoesNotMoveTheRefreshedTimestamp(t *testing.T) {
 func TestFeatureTablesCoverEveryKey(t *testing.T) {
 	t.Parallel()
 	for _, model := range []string{"", "CCU", "OpenCCU"} {
-		f := ccuFeatures(model)
-		for _, k := range hmenum.AllFeatures() {
-			s := f.State(k)
-			if !s.Available && s.Reason == "" {
-				t.Errorf("CCU(%q) table: %s unavailable without a reason", model, k)
+		for _, in := range []ccuFeatureInput{{Model: model}, {Model: model, IsHaApp: true, SysvarPush: true, SysvarHistory: true}} {
+			f := ccuFeatures(in)
+			for _, k := range hmenum.AllFeatures() {
+				s := f.State(k)
+				if !s.Available && s.Reason == "" {
+					t.Errorf("CCU(%+v) table: %s unavailable without a reason", in, k)
+				}
 			}
 		}
 	}
@@ -207,22 +209,79 @@ func TestFeatureTablesCoverEveryKey(t *testing.T) {
 
 func TestCCUFeatureSetIsAllAvailableExceptTaxonomyTree(t *testing.T) {
 	t.Parallel()
-	f := ccuFeatures("OpenCCU")
+	f := ccuFeatures(ccuFeatureInput{Model: "OpenCCU", SysvarHistory: true})
 	if f.SystemType() != hmenum.SystemTypeCCU {
 		t.Errorf("SystemType = %q, want ccu", f.SystemType())
 	}
+	if f.Variant() != hmenum.SystemVariantOpenCCU {
+		t.Errorf("Variant = %q, want openccu", f.Variant())
+	}
 	for _, k := range hmenum.AllFeatures() {
-		want := k != hmenum.FeatureTaxonomyTree
+		// The push is opt-in; the input leaves it off.
+		want := k != hmenum.FeatureTaxonomyTree && k != hmenum.FeatureHubSysvarsPush
 		if got := f.Available(k); got != want {
 			t.Errorf("%s available = %v, want %v", k, got, want)
 		}
 	}
 	// Recovery mode keeps today's product rule.
-	if ccuFeatures("CCU").Available(hmenum.FeatureSystemRecoveryMode) {
+	if ccuFeatures(ccuFeatureInput{Model: "CCU"}).Available(hmenum.FeatureSystemRecoveryMode) {
 		t.Error("a stock CCU3 must not offer recovery mode")
 	}
-	if s := ccuFeatures("").State(hmenum.FeatureSystemRecoveryMode); s.Available || s.Reason != hmenum.FeatureReasonNotReady {
+	if s := ccuFeatures(ccuFeatureInput{}).State(hmenum.FeatureSystemRecoveryMode); s.Available || s.Reason != hmenum.FeatureReasonNotReady {
 		t.Errorf("unknown product: recovery = %+v, want not offered (not_ready)", s)
+	}
+}
+
+// The update check and install run checkFirmwareUpdate.sh, which only
+// OpenCCU ships; on the Home Assistant app the Supervisor installs updates.
+func TestOnlyOpenCCUOffersTheSystemUpdate(t *testing.T) {
+	t.Parallel()
+	for _, k := range []hmenum.Feature{hmenum.FeatureHubSystemUpdate, hmenum.FeatureHubSystemUpdateInstall} {
+		if !ccuFeatures(ccuFeatureInput{Model: "OpenCCU"}).Available(k) {
+			t.Errorf("OpenCCU: %s must be offered", k)
+		}
+		if s := ccuFeatures(ccuFeatureInput{Model: "CCU"}).State(k); s.Available || s.Reason != hmenum.FeatureReasonNotSupported {
+			t.Errorf("stock CCU: %s = %+v, want not_supported_by_system", k, s)
+		}
+		if s := ccuFeatures(ccuFeatureInput{}).State(k); s.Available || s.Reason != hmenum.FeatureReasonNotReady {
+			t.Errorf("unknown product: %s = %+v, want not_ready", k, s)
+		}
+	}
+	app := ccuFeatures(ccuFeatureInput{Model: "OpenCCU", IsHaApp: true})
+	if app.Variant() != hmenum.SystemVariantOpenCCUHaApp {
+		t.Errorf("HA app variant = %q, want openccu_ha_app", app.Variant())
+	}
+	if !app.Available(hmenum.FeatureHubSystemUpdate) {
+		t.Error("HA app: the update check must be offered")
+	}
+	if s := app.State(hmenum.FeatureHubSystemUpdateInstall); s.Available || s.Reason != hmenum.FeatureReasonNotSupported {
+		t.Errorf("HA app: install = %+v, want not_supported_by_system", s)
+	}
+}
+
+// The push is decided by the listener's probe: the table leaves it open
+// where the listener runs, and closed where it does not.
+func TestCCUSysvarPushFollowsTheConfigurationAndTheProduct(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		in   ccuFeatureInput
+		want hmenum.FeatureReason
+	}{
+		{ccuFeatureInput{Model: "OpenCCU", SysvarPush: true}, hmenum.FeatureReasonNotReady},
+		{ccuFeatureInput{Model: "OpenCCU"}, hmenum.FeatureReasonNotConfigured},
+		{ccuFeatureInput{Model: "CCU", SysvarPush: true}, hmenum.FeatureReasonNotSupported},
+		{ccuFeatureInput{SysvarPush: true}, hmenum.FeatureReasonNotReady},
+	}
+	for _, c := range cases {
+		if s := ccuFeatures(c.in).State(hmenum.FeatureHubSysvarsPush); s.Available || s.Reason != c.want {
+			t.Errorf("%+v: push = %+v, want %s", c.in, s, c.want)
+		}
+	}
+	if s := ccuFeatures(ccuFeatureInput{Model: "CCU"}).State(hmenum.FeatureHubSysvarsChangeTime); s.Available || s.Reason != hmenum.FeatureReasonNotConfigured {
+		t.Errorf("without the history: change_time = %+v, want not_configured", s)
+	}
+	if !ccuFeatures(ccuFeatureInput{Model: "CCU", SysvarHistory: true}).Available(hmenum.FeatureHubSysvarsChangeTime) {
+		t.Error("with the history: change_time must be offered")
 	}
 }
 
@@ -230,13 +289,13 @@ func TestOnlyOpenCCUOffersSystemBackup(t *testing.T) {
 	t.Parallel()
 	backup := []hmenum.Feature{hmenum.FeatureSystemBackupCreate, hmenum.FeatureSystemBackupRestore}
 	for _, k := range backup {
-		if !ccuFeatures("OpenCCU").Available(k) {
+		if !ccuFeatures(ccuFeatureInput{Model: "OpenCCU"}).Available(k) {
 			t.Errorf("OpenCCU: %s must be offered", k)
 		}
-		if s := ccuFeatures("CCU").State(k); s.Available || s.Reason != hmenum.FeatureReasonNotSupported {
+		if s := ccuFeatures(ccuFeatureInput{Model: "CCU"}).State(k); s.Available || s.Reason != hmenum.FeatureReasonNotSupported {
 			t.Errorf("stock CCU: %s = %+v, want not offered (not_supported_by_system)", k, s)
 		}
-		if s := ccuFeatures("").State(k); s.Available || s.Reason != hmenum.FeatureReasonNotReady {
+		if s := ccuFeatures(ccuFeatureInput{}).State(k); s.Available || s.Reason != hmenum.FeatureReasonNotReady {
 			t.Errorf("unknown product: %s = %+v, want not offered (not_ready)", k, s)
 		}
 	}

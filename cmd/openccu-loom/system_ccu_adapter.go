@@ -67,10 +67,11 @@ func (a *systemCCUAdapter) List(ctx context.Context) []handlers.SystemCCUEntry {
 		entry.Timezone = si.Timezone
 		// Recovery mode is one feature among the rest; the central's
 		// profile decides it (on a CCU from the product label).
-		feats := c.Features()
+		feats, reports := c.FeatureReports()
 		entry.RecoveryModeSupported = feats.Available(hmenum.FeatureSystemRecoveryMode)
 		entry.SystemType = string(feats.SystemType())
-		entry.Features = featureStates(feats)
+		entry.Variant = string(feats.Variant())
+		entry.Features = handlers.CentralFeatureStates(reports)
 		// Only report a position the CCU actually resolved. Exact 0/0 is
 		// the zero value of an unresolved read, and reporting it as a
 		// coordinate would tell the operator their CCU sits off the coast
@@ -109,21 +110,4 @@ func interfaceNames(cc config.CentralConfig) []string {
 		names = append(names, ifc.Name)
 	}
 	return names
-}
-
-// featureStates renders every feature key of f, so a client never has to
-// guess what an absent key means.
-func featureStates(f central.Features) map[string]handlers.CentralFeatureState {
-	keys := hmenum.AllFeatures()
-	out := make(map[string]handlers.CentralFeatureState, len(keys))
-	for _, k := range keys {
-		s := f.State(k)
-		out[string(k)] = handlers.CentralFeatureState{
-			Available: s.Available,
-			Reason:    string(s.Reason),
-			Scope:     s.Scope,
-			Addon:     s.Addon,
-		}
-	}
-	return out
 }

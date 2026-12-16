@@ -771,7 +771,22 @@ func (p *HubMQTTPublisher) wireOneCentral(ctx context.Context, u *central.Unit) 
 	}))
 
 	// --- System Update ---
+	p.wireHubUpdate(ctx, u, b, centralName)
+
+	p.declareHubPlane(ctx, u, b, centralName)
+}
+
+// wireHubUpdate publishes the system-update state now and on every
+// change. The state topic follows the same feature gate as its discovery
+// config: a central that does not offer system updates (a stock CCU has no
+// update script) never gets a state the hold release or the gate would
+// later have to retract.
+func (p *HubMQTTPublisher) wireHubUpdate(ctx context.Context, u *central.Unit, b *mqtt.Bridge, centralName string) {
+	hubModel := u.HubModel
 	publishUpdate := func(info hub.UpdateInfo) {
+		if !hubFeatureOffered(u, hmenum.FeatureHubSystemUpdate) {
+			return
+		}
 		// Read the in-progress flag on the notifying goroutine, so the queued
 		// payload is the one the event described rather than whatever the
 		// aggregate holds when the worker gets round to it.
@@ -790,8 +805,6 @@ func (p *HubMQTTPublisher) wireOneCentral(ctx context.Context, u *central.Unit) 
 	p.addUnsub(hubModel.Update.OnUpdate(func(info hub.UpdateInfo) {
 		publishUpdate(info)
 	}))
-
-	p.declareHubPlane(ctx, u, b, centralName)
 }
 
 // gatedHubEntity is a hub-plane entity declared only while the central
@@ -850,6 +863,11 @@ func (p *HubMQTTPublisher) applyHubFeatureGate(ctx context.Context, u *central.U
 			absent = append(absent, item)
 		}
 		retractHubDiscoveryItems(ctx, b, absent)
+		// The update entity's state topic is not a discovery item; withdraw
+		// it with its config once the set says updates are not offered.
+		if !hubFeatureOffered(u, hmenum.FeatureHubSystemUpdate) {
+			_ = b.RetractHubUpdate(ctx, u.Name())
+		}
 	})
 }
 

@@ -1,5 +1,5 @@
 {
- "api_version": "21.5.0",
+ "api_version": "21.6.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -168,6 +168,7 @@
   "GET /system/addon-update": "getAddonUpdate",
   "GET /system/ccu": "listSystemCCU",
   "GET /system/config-changes": "getConfigChanges",
+  "GET /system/feature-catalog": "getFeatureCatalog",
   "GET /system/metrics": "getSystemMetrics",
   "GET /system/restart-pending": "getRestartPending",
   "GET /system/startup-capture": "getStartupCapture",
@@ -757,13 +758,17 @@
   "CentralFeatureState": [
    "addon:string",
    "available:boolean",
+   "delivery:$ref:FeatureDelivery",
+   "poll_interval_s:integer",
    "reason:string",
-   "scope:string"
+   "scope:string",
+   "unlock:array\u003c$ref:FeatureRequirement\u003e"
   ],
   "CentralFeaturesChangedPayload": [
    "central:string",
    "features:object",
-   "system_type:string"
+   "system_type:string",
+   "variant:$ref:SystemVariant"
   ],
   "CentralLinksChannelStatus": [
    "active:boolean",
@@ -1480,6 +1485,31 @@
   ],
   "FactoryResetRequest": [
    "confirm:string"
+  ],
+  "FeatureCatalog": [
+   "features:array\u003c$ref:FeatureCatalogEntry\u003e",
+   "paths:object",
+   "schema_version:integer",
+   "variants:object"
+  ],
+  "FeatureCatalogCell": [
+   "requires:array\u003c$ref:FeatureRequirement\u003e",
+   "status:$ref:FeatureCatalogCellStatus"
+  ],
+  "FeatureCatalogCellStatus": [],
+  "FeatureCatalogEntry": [
+   "delivery:$ref:FeatureDelivery",
+   "group:string",
+   "key:string",
+   "name:object",
+   "origin:string",
+   "support:object"
+  ],
+  "FeatureDelivery": [],
+  "FeatureRequirement": [
+   "kind:string",
+   "note:object",
+   "value:string"
   ],
   "Filter": [
    "field:string",
@@ -2781,6 +2811,7 @@
    "system_type:string",
    "timezone:string",
    "url:string",
+   "variant:$ref:SystemVariant",
    "version:string"
   ],
   "SystemRestartResponse": [
@@ -2810,6 +2841,7 @@
    "observed:boolean",
    "update_available:boolean"
   ],
+  "SystemVariant": [],
   "SysvarChangedPayload": [
    "central:string",
    "channel:string",

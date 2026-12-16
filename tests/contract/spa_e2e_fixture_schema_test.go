@@ -7,7 +7,7 @@ package contract
 // assets/openapi.yaml.
 //
 // assets/ui/tests/e2e/helpers/mock-api.ts is a router: it maps a request URL
-// to one of 59 hand-written JSON files under assets/ui/tests/e2e/fixtures/
+// to one of 60 hand-written JSON files under assets/ui/tests/e2e/fixtures/
 // and serves it as the mocked REST response. Nothing previously checked
 // those files against the contract the daemon actually serves, so the whole
 // browser-level suite could stay green while asserting a shape the daemon
@@ -51,6 +51,7 @@ type fixtureRoute struct {
 var fixtureRoutes = []fixtureRoute{
 	{"auth-me.json", "/auth/me", "GET"},
 	{"sbom.json", "/sbom", "GET"},
+	{"feature-catalog.json", "/system/feature-catalog", "GET"},
 	{"warnings.json", "/warnings", "GET"},
 	{"pairing-requests.json", "/pairing-requests", "GET"},
 	{"restart-pending.json", "/system/restart-pending", "GET"},

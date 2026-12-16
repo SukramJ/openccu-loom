@@ -212,6 +212,11 @@ export async function mockAllApis(page: Page): Promise<void> {
     route.fulfill({ json: fixture('sbom.json') }),
   );
 
+  // Features page (#/features): the shipped feature catalog.
+  await page.route('**/api/v1/system/feature-catalog', (route) =>
+    route.fulfill({ json: fixture('feature-catalog.json') }),
+  );
+
   // Surface profiles. The navigation, the settings tab list and the
   // device-detail tabs all gate on this, so an unmocked route would let
   // every view fall back to "visible" — which is the right production
@@ -721,6 +726,7 @@ export async function mockAllApis(page: Page): Promise<void> {
             available: true,
             model: 'CCU3',
             version: '3.75.7',
+            variant: 'ccu',
             is_ha_app: false,
             configured_interfaces: ['HmIP-RF'],
             auth_enabled: true,
