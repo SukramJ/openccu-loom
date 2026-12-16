@@ -122,6 +122,124 @@
       }
     },
     {
+      "key": "hub.sysvars.push",
+      "group": "hub",
+      "origin": "loom",
+      "delivery": "push",
+      "name": {
+        "en": "Pushed system variable values",
+        "de": "Gepushte Systemvariablen-Werte"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "capability",
+              "value": "valuechange",
+              "note": {
+                "en": "OpenCCU nightly since 3.89.14.20261204",
+                "de": "OpenCCU nightly seit 3.89.14.20261204"
+              }
+            }
+          ]
+        },
+        "openccu_ha_app/direct": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "capability",
+              "value": "valuechange",
+              "note": {
+                "en": "OpenCCU nightly since 3.89.14.20261204",
+                "de": "OpenCCU nightly seit 3.89.14.20261204"
+              }
+            }
+          ]
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "unsupported"
+        },
+        "openccu/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "capability",
+              "value": "valuechange",
+              "note": {
+                "en": "OpenCCU nightly since 3.89.14.20261204",
+                "de": "OpenCCU nightly seit 3.89.14.20261204"
+              }
+            }
+          ]
+        },
+        "openccu_ha_app/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "capability",
+              "value": "valuechange",
+              "note": {
+                "en": "OpenCCU nightly since 3.89.14.20261204",
+                "de": "OpenCCU nightly seit 3.89.14.20261204"
+              }
+            }
+          ]
+        },
+        "openccu_lite/loom": {
+          "status": "unsupported"
+        }
+      }
+    },
+    {
+      "key": "hub.sysvars.change_time",
+      "group": "hub",
+      "origin": "loom",
+      "delivery": "poll",
+      "name": {
+        "en": "Persisted system variable change time",
+        "de": "Gespeicherte Änderungszeit von Systemvariablen"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "unsupported"
+        }
+      }
+    },
+    {
       "key": "hub.programs",
       "group": "hub",
       "origin": "loom",
@@ -1528,124 +1646,6 @@
       }
     },
     {
-      "key": "hub.sysvars.push",
-      "group": "hub",
-      "origin": "catalog",
-      "delivery": "push",
-      "name": {
-        "en": "Pushed system variable values",
-        "de": "Gepushte Systemvariablen-Werte"
-      },
-      "support": {
-        "ccu/direct": {
-          "status": "unsupported"
-        },
-        "openccu/direct": {
-          "status": "conditional",
-          "requires": [
-            {
-              "kind": "capability",
-              "value": "valuechange",
-              "note": {
-                "en": "OpenCCU nightly since 3.89.14.20261204",
-                "de": "OpenCCU nightly seit 3.89.14.20261204"
-              }
-            }
-          ]
-        },
-        "openccu_ha_app/direct": {
-          "status": "conditional",
-          "requires": [
-            {
-              "kind": "capability",
-              "value": "valuechange",
-              "note": {
-                "en": "OpenCCU nightly since 3.89.14.20261204",
-                "de": "OpenCCU nightly seit 3.89.14.20261204"
-              }
-            }
-          ]
-        },
-        "ccu_jack/direct": {
-          "status": "unsupported"
-        },
-        "homegear/direct": {
-          "status": "unsupported"
-        },
-        "ccu/loom": {
-          "status": "unsupported"
-        },
-        "openccu/loom": {
-          "status": "conditional",
-          "requires": [
-            {
-              "kind": "capability",
-              "value": "valuechange",
-              "note": {
-                "en": "OpenCCU nightly since 3.89.14.20261204",
-                "de": "OpenCCU nightly seit 3.89.14.20261204"
-              }
-            }
-          ]
-        },
-        "openccu_ha_app/loom": {
-          "status": "conditional",
-          "requires": [
-            {
-              "kind": "capability",
-              "value": "valuechange",
-              "note": {
-                "en": "OpenCCU nightly since 3.89.14.20261204",
-                "de": "OpenCCU nightly seit 3.89.14.20261204"
-              }
-            }
-          ]
-        },
-        "openccu_lite/loom": {
-          "status": "unsupported"
-        }
-      }
-    },
-    {
-      "key": "hub.sysvars.change_time",
-      "group": "hub",
-      "origin": "catalog",
-      "delivery": "poll",
-      "name": {
-        "en": "Persisted system variable change time",
-        "de": "Gespeicherte Änderungszeit von Systemvariablen"
-      },
-      "support": {
-        "ccu/direct": {
-          "status": "unsupported"
-        },
-        "openccu/direct": {
-          "status": "unsupported"
-        },
-        "openccu_ha_app/direct": {
-          "status": "unsupported"
-        },
-        "ccu_jack/direct": {
-          "status": "unsupported"
-        },
-        "homegear/direct": {
-          "status": "unsupported"
-        },
-        "ccu/loom": {
-          "status": "supported"
-        },
-        "openccu/loom": {
-          "status": "supported"
-        },
-        "openccu_ha_app/loom": {
-          "status": "supported"
-        },
-        "openccu_lite/loom": {
-          "status": "unsupported"
-        }
-      }
-    },
-    {
       "key": "device.values.push",
       "group": "device",
       "origin": "catalog",
@@ -1665,7 +1665,17 @@
           "status": "supported"
         },
         "ccu_jack/direct": {
-          "status": "supported"
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "interfaces_requiring_periodic_refresh",
+              "note": {
+                "en": "CCU-Jack values are polled by default; pushed only when the integration delivers them via MQTT and CCU-Jack is removed from the periodic refresh",
+                "de": "CCU-Jack-Werte werden standardmäßig gepollt; gepusht nur, wenn die Integration sie per MQTT liefert und CCU-Jack aus dem periodischen Refresh genommen ist"
+              }
+            }
+          ]
         },
         "homegear/direct": {
           "status": "supported"
