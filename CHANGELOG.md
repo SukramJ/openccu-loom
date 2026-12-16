@@ -6,6 +6,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.119.0] - 2026-12-16
+
 ### Added
 
 - **Matter diagnostic reports.** The Matter bridge now keeps a diagnostic
@@ -76,10 +78,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fail-safe at once; the OTA provider no longer logs the update token;
   the public variant of a diagnostic report, the one "Open issue" files,
   also hides an IPv4 address written with its port in an error text; the
-  start report's probes no longer race the responder. The Matter store now records the schema version it was written with;
-  from this release on, a store a later release wrote with a newer schema
-  is refused at start instead of being read silently — go back to an
-  older release by restoring the backup taken before the update.
+  start report's probes no longer race the responder. The Matter store
+  now records the schema version it was written with; from this release
+  on, a store a later release wrote with a newer schema is refused at
+  start instead of being read silently — go back to an older release by
+  restoring the backup taken before the update.
 
 ### Fixed
 

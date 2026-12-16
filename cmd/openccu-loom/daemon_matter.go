@@ -1238,17 +1238,17 @@ func matterHealth(t *health.Tracker) *node.Health {
 	return &node.Health{}
 }
 
+// matterIssueURL is go-fabric-ui's issue template (fabricui.Options.IssueURL):
+// a new issue in this daemon's repository with the report's title and its
+// public text, URL-encoded into {title} and {body} by the pages.
+const matterIssueURL = "https://github.com/SukramJ/openccu-loom/issues/new?title={title}&body={body}"
+
 // matterNodeSource is the node as go-fabric-ui's pages reach it. Closing a
 // window there revokes it rather than node.Node.CloseWindow: the operator
 // who closes or replaces a window abandons the pairing on it: the revoke
 // closes its PASE session and expires a fail-safe armed over it, which
 // would otherwise make the next window opened answer Busy until it
 // expires (go-fabric bridge/commissioning_window.go:245-249, :889-901).
-// matterIssueURL is go-fabric-ui's issue template (fabricui.Options.IssueURL):
-// a new issue in this daemon's repository with the report's title and its
-// public text, URL-encoded into {title} and {body} by the pages.
-const matterIssueURL = "https://github.com/SukramJ/openccu-loom/issues/new?title={title}&body={body}"
-
 type matterNodeSource struct{ *node.Node }
 
 // CloseWindow implements [fabricui.NodeSource].

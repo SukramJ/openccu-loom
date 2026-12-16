@@ -82,8 +82,11 @@ type ccuFeatureInput struct {
 // (trigger_firmware_update.fn); on the Home Assistant app the Supervisor
 // installs updates, so the install is not offered there. Pushed system
 // variable values depend on the CCU's ValueChange methods, which only a
-// probe reveals: the set leaves the key open (not ready) for the
-// listener's probe result ([central.Unit.RecordFeatureProbe]).
+// probe reveals: on OpenCCU with the listener switched on, the set leaves
+// the key open (not ready) for its probe result
+// ([central.Unit.RecordFeatureProbe]); with the listener off it is not
+// configured, and on a stock CCU it is withheld with the other
+// OpenCCU-only keys.
 func ccuFeatures(in ccuFeatureInput) central.Features {
 	states := make(map[hmenum.Feature]central.FeatureState, len(hmenum.AllFeatures()))
 	for _, k := range hmenum.AllFeatures() {

@@ -1,5 +1,25 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.119.0
+
+- **Matter diagnostic reports.** The Matter bridge keeps a report of every
+  pairing attempt, of a controller that stopped reaching it, of its
+  software updates and of every start, with a diagnosis and the steps to
+  take. The Matter diagnostics page lists them, makes one on demand and
+  downloads each; "Open issue" files a version with every identifier
+  replaced.
+- **A Features page.** It shows what the connected CCU offers, how each
+  feature's data arrives and what would unlock a missing one, beside the
+  other system variants.
+- **The system update is offered on OpenCCU only.** A stock CCU or
+  debmatic no longer shows a system update it cannot run; on the OpenCCU
+  Home Assistant app the Supervisor installs updates.
+- **Unknown Logic values on openccu-lite read as unknown.** A sun position
+  the Logic add-on does not know shows as unknown instead of its last
+  value.
+- **Matter node events reach admin connections only**, as the Matter
+  pages' own stream already did.
+
 ## 0.118.0
 
 - **Closer change times for system variables changed while the add-on was

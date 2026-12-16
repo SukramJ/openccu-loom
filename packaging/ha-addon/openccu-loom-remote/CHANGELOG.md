@@ -4,6 +4,13 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.119.0
+
+- **Version follows OpenCCU-Loom 0.119.0**: Matter diagnostic reports, a
+  Features page, the system update offered on OpenCCU only, and unknown
+  Logic values on openccu-lite read as unknown; see the OpenCCU-Loom
+  changelog.
+
 # 0.118.0
 
 - **Version follows OpenCCU-Loom 0.118.0**: system variables changed
