@@ -1175,6 +1175,14 @@
           "wire_value": "hub.sysvars"
         },
         {
+          "go_name": "FeatureHubSysvarsChangeTime",
+          "wire_value": "hub.sysvars.change_time"
+        },
+        {
+          "go_name": "FeatureHubSysvarsPush",
+          "wire_value": "hub.sysvars.push"
+        },
+        {
           "go_name": "FeatureInstallMode",
           "wire_value": "install_mode"
         },
@@ -1237,6 +1245,27 @@
       ]
     },
     {
+      "name": "FeatureDelivery",
+      "values": [
+        {
+          "go_name": "FeatureDeliveryHybrid",
+          "wire_value": "hybrid"
+        },
+        {
+          "go_name": "FeatureDeliveryOnDemand",
+          "wire_value": "on_demand"
+        },
+        {
+          "go_name": "FeatureDeliveryPoll",
+          "wire_value": "poll"
+        },
+        {
+          "go_name": "FeatureDeliveryPush",
+          "wire_value": "push"
+        }
+      ]
+    },
+    {
       "name": "FeatureReason",
       "values": [
         {
@@ -1248,12 +1277,20 @@
           "wire_value": "missing_scope"
         },
         {
+          "go_name": "FeatureReasonNotConfigured",
+          "wire_value": "not_configured"
+        },
+        {
           "go_name": "FeatureReasonNotReady",
           "wire_value": "not_ready"
         },
         {
           "go_name": "FeatureReasonNotSupported",
           "wire_value": "not_supported_by_system"
+        },
+        {
+          "go_name": "FeatureReasonProbeFailed",
+          "wire_value": "probe_failed"
         }
       ]
     },
@@ -3665,6 +3702,27 @@
         {
           "go_name": "SystemTypeOpenCCULite",
           "wire_value": "openccu-lite"
+        }
+      ]
+    },
+    {
+      "name": "SystemVariant",
+      "values": [
+        {
+          "go_name": "SystemVariantCCU",
+          "wire_value": "ccu"
+        },
+        {
+          "go_name": "SystemVariantOpenCCU",
+          "wire_value": "openccu"
+        },
+        {
+          "go_name": "SystemVariantOpenCCUHaApp",
+          "wire_value": "openccu_ha_app"
+        },
+        {
+          "go_name": "SystemVariantOpenCCULite",
+          "wire_value": "openccu_lite"
         }
       ]
     },
