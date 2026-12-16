@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
+	"thingfabric.dev/go-fabric/diagreport"
 	"thingfabric.dev/go-fabric/eligibility"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/surface"
@@ -74,10 +75,24 @@ func (a *recordingAudit) Record(e audit.Entry)   { a.entries = append(a.entries,
 func (a *recordingAudit) List(int) []audit.Entry { return a.entries }
 
 // observedNode is a node the bridge observes: it hands the registered
-// observers to the test, which fires the transitions a node reports.
+// observers and report callbacks to the test, which fires the transitions
+// and kept reports a node reports. The embedded source is nil: a method
+// the bridge reaches beyond these panics, which is the test's way to see
+// it.
 type observedNode struct {
+	fabricui.NodeSource
 	window    node.WindowSnapshot
 	observers []node.Observers
+	reports   []func(diagreport.Summary)
+}
+
+func (n *observedNode) OnHealthSample(func(node.HealthSample)) func()       { return func() {} }
+func (n *observedNode) OnDiagnosticEvent(func(node.DiagnosticEvent)) func() { return func() {} }
+
+func (n *observedNode) OnDiagnosticReport(fn func(diagreport.Summary)) func() {
+	i := len(n.reports)
+	n.reports = append(n.reports, fn)
+	return func() { n.reports[i] = nil }
 }
 
 func (n *observedNode) Observe(o node.Observers) func() {
@@ -128,11 +143,26 @@ func TestWireMatterNodeEventsPublishesEveryEventTypeUnderTheNodeTopic(t *testing
 	src.Publish(events[4])
 	obs.OnFabricRemoved(node.FabricInfo{FabricIndex: 2})
 	obs.OnSurfaceChanged(surface.SurfaceChange{Endpoint: "ccu|000A|4"})
+	if len(n.reports) != 1 {
+		t.Fatalf("the bridge registered %d report callbacks, want 1", len(n.reports))
+	}
+	n.reports[0](diagreport.Summary{ID: "r1", Kind: diagreport.KindStartup, Role: diagreport.RoleDevice, Outcome: diagreport.OutcomeSucceeded})
 	// The hub's replay ring is what a subscriber resuming from cursor 0
 	// reads; it holds every published frame in order.
 	got := hub.Replay(0, func(topic string) bool { return strings.HasPrefix(topic, nodeTopicPrefix) }).Events
-	if len(got) != len(events) {
-		t.Fatalf("hub holds %d node frames, want %d: %+v", len(got), len(events), got)
+	if len(got) != len(events)+1 {
+		t.Fatalf("hub holds %d node frames, want %d: %+v", len(got), len(events)+1, got)
+	}
+	// The kept report is go-fabric-ui's report head, as GET
+	// /node/diagnostic-reports lists it.
+	report := got[len(events)]
+	reportPayload, _ := json.Marshal(report.Payload)
+	var head struct{ ID, Kind, Role, Outcome string }
+	if err := json.Unmarshal(reportPayload, &head); err != nil {
+		t.Fatalf("decode report head %s: %v", reportPayload, err)
+	}
+	if report.Topic != nodeTopicDiagnosticReport || head.ID != "r1" || head.Kind != "startup" || head.Outcome == "" {
+		t.Errorf("report frame = %q %s, want %q with the head of r1", report.Topic, reportPayload, nodeTopicDiagnosticReport)
 	}
 	for i, ev := range events {
 		want := nodeTopicPrefix + ev.Type
@@ -161,8 +191,11 @@ func TestWireMatterNodeEventsPublishesEveryEventTypeUnderTheNodeTopic(t *testing
 	if n.observers[0].OnFabricAdded != nil {
 		t.Fatal("the unsubscribe left the node observer registered")
 	}
-	if after := hub.Replay(0, nil).Events; len(after) != len(events) {
-		t.Fatalf("a frame reached the hub after the unsubscribe: %d frames, want %d", len(after), len(events))
+	if n.reports[0] != nil {
+		t.Fatal("the unsubscribe left the report callback registered")
+	}
+	if after := hub.Replay(0, nil).Events; len(after) != len(events)+1 {
+		t.Fatalf("a frame reached the hub after the unsubscribe: %d frames, want %d", len(after), len(events)+1)
 	}
 }
 

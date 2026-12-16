@@ -1,5 +1,5 @@
 {
- "api_version": "21.4.0",
+ "api_version": "21.5.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -133,6 +133,8 @@
   "GET /measurements/recording": "getRecordingOverride",
   "GET /metrics": "metrics",
   "GET /node/compatibility": "getCompatibility",
+  "GET /node/diagnostic-reports": "listDiagnosticReports",
+  "GET /node/diagnostic-reports/{report}": "getDiagnosticReport",
   "GET /node/endpoints": "listEndpoints",
   "GET /node/endpoints/{ep}": "getEndpointDetail",
   "GET /node/endpoints/{ep}/events": "listEndpointEvents",
@@ -257,6 +259,7 @@
   "POST /install-mode/interfaces": "setInstallModeInterface",
   "POST /install-mode/search": "installModeSearch",
   "POST /interfaces/{id}/reconnect": "reconnectInterface",
+  "POST /node/diagnostic-reports": "diagnoseNode",
   "POST /node/exposure/preview": "previewExposure",
   "POST /node/maintenance/erase": "erase",
   "POST /node/maintenance/factory-reset": "factoryReset",
@@ -1265,6 +1268,13 @@
    "unique_id:string",
    "value:unknown"
   ],
+  "DiagnoseRequest": [
+   "endpoint:integer",
+   "fabric_index:integer",
+   "kind:$ref:NodeDiagnoseKind",
+   "node_id_hex:string",
+   "since:string"
+  ],
   "DiagnosticEvent": [
    "at:string",
    "detail:object",
@@ -1274,6 +1284,44 @@
   ],
   "DiagnosticEventList": [
    "events:array\u003c$ref:DiagnosticEvent\u003e"
+  ],
+  "DiagnosticReport": [
+   "compact:boolean",
+   "diagnosis:$ref:ReportDiagnosis",
+   "end:string",
+   "error:string",
+   "fabrics:array\u003c$ref:ReportFabric\u003e",
+   "findings:array\u003c$ref:ReportFinding\u003e",
+   "id:string",
+   "kind:string",
+   "outcome:string",
+   "role:string",
+   "schema:string",
+   "sections:array\u003c$ref:ReportSection\u003e",
+   "start:string",
+   "steps:array|null",
+   "truncated:array\u003cobject\u003e",
+   "variant:$ref:NodeReportVariant"
+  ],
+  "DiagnosticReportList": [
+   "reports:array\u003c$ref:DiagnosticReportSummary\u003e"
+  ],
+  "DiagnosticReportSummary": [
+   "code:string",
+   "end:string",
+   "endpoint:integer",
+   "fabric_index:integer",
+   "id:string",
+   "kind:string",
+   "node_id_hex:string",
+   "outcome:string",
+   "product_id:integer",
+   "responsibility:string",
+   "role:string",
+   "start:string",
+   "summary:string",
+   "trigger:string",
+   "vendor_id:integer"
   ],
   "DiscoveredCentral": [
    "already_configured:boolean",
@@ -1809,6 +1857,7 @@
   ],
   "NodeConfigSource": [],
   "NodeConformanceStatus": [],
+  "NodeDiagnoseKind": [],
   "NodeDiagnosticEventKind": [],
   "NodeDiagnosticEventSeverity": [],
   "NodeEndpointsChangedPayload": [],
@@ -1820,6 +1869,8 @@
    "parent_path:string",
    "path:string"
   ],
+  "NodeReportFormat": [],
+  "NodeReportVariant": [],
   "NodeSessionTransport": [],
   "NodeState": [],
   "NodeSurfaceElementKind": [],
@@ -2146,6 +2197,47 @@
    "new_address:string",
    "old_address:string",
    "status:string"
+  ],
+  "ReportDiagnosis": [
+   "code:string",
+   "evidence:array\u003cstring\u003e",
+   "likely:boolean",
+   "responsibility:string",
+   "shared:string",
+   "steps:array\u003c$ref:ReportHint\u003e",
+   "summary:string"
+  ],
+  "ReportFabric": [
+   "admin_vendor_id:integer",
+   "ecosystem:string",
+   "fabric_id:string",
+   "index:integer",
+   "own:boolean",
+   "root_vendor_id:integer"
+  ],
+  "ReportFinding": [
+   "diagnosis:$ref:ReportDiagnosis",
+   "ok:boolean",
+   "probe:string"
+  ],
+  "ReportHint": [
+   "id:string",
+   "text:string"
+  ],
+  "ReportSection": [
+   "attrs:array\u003cobject\u003e",
+   "source:string",
+   "text:string",
+   "title:string"
+  ],
+  "ReportStep": [
+   "duration_ms:integer",
+   "error:object",
+   "name:string",
+   "number:integer",
+   "result:string",
+   "start:string",
+   "sub:integer"
   ],
   "RoomEntry": [
    "device_count:integer",
@@ -2499,6 +2591,7 @@
    "health_note:string",
    "healthy:boolean",
    "host_secrets:array\u003c$ref:HostSecret\u003e",
+   "issue_url:string",
    "listen_addr:string",
    "listening:boolean",
    "node_registry:boolean",

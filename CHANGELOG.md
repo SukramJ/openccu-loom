@@ -6,6 +6,40 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Matter diagnostic reports.** The Matter bridge now keeps a diagnostic
+  report of every commissioning attempt, of a fabric whose controller
+  stopped reaching it, of its composition changes, of the commands an
+  endpoint answered, of its software updates and of every start — with a
+  classified diagnosis, who acts on it, guided steps and the evidence. The
+  Matter diagnostics page lists them, cuts one on demand (reachability,
+  composition, command, update, startup) and downloads each as JSON or
+  Markdown, in a public variant with every identifier replaced or in
+  full. "Open issue" files the public variant as a new issue in this
+  repository. REST: `GET`/`POST /api/v1/node/diagnostic-reports`,
+  `GET /api/v1/node/diagnostic-reports/{report}` (admin); WebSocket:
+  `node.diagnostic_report` with the report's head, to admin connections
+  only; MCP: `list_matter_diagnostic_reports`,
+  `get_matter_diagnostic_report` and `trigger_matter_diagnosis` (admin; the
+  last one needs `allow_writes`, since a cut can push the oldest kept
+  report out), over the same report source the REST routes serve. API
+  version 21.5.0, WebSocket catalogue 2.4.
+
+### Changed
+
+- `thingfabric.dev/go-fabric` v0.38.2 → v0.41.0 and
+  `thingfabric.dev/go-fabric-ui` v0.23.0 → v0.24.1 (SPA:
+  `@thingfabric/fabric-ui` 0.23.0 → 0.24.1): the diagnostic reports above;
+  the CASE initiator that re-establishes subscriptions after a restart
+  paces on the controller's own MRP intervals; a controller's
+  CloseSession on the PASE session a fail-safe was armed over ends that
+  fail-safe at once; the OTA provider no longer logs the update token.
+  The Matter store now records the schema version it was written with;
+  from this release on, a store a later release wrote with a newer schema
+  is refused at start instead of being read silently — go back to an
+  older release by restoring the backup taken before the update.
+
 ### Security
 
 - **The WebSocket hub carries a Matter node event no further than

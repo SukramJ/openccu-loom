@@ -1,5 +1,5 @@
 {
- "version": "2.3",
+ "version": "2.4",
  "envelope": {
   "description": "Shape of every WebSocket frame the daemon emits — both command replies and broadcasts. The `payload` member is replaced per-frame; broadcast entries below name the OpenAPI schema (in assets/openapi.yaml under components.schemas) that pins its structure.",
   "fields": {
@@ -1536,6 +1536,15 @@
    "topic": "node.surface_changed",
    "audience": "admin",
    "payload": "SurfaceChangedEvent"
+  },
+  {
+   "category": "node",
+   "description": "Server-pushed: the node kept a diagnostic report — a commissioning attempt, a reachability, composition, command, update or startup report, cut on its own or by POST /api/v1/node/diagnostic-reports. Payload: the report's head as GET /api/v1/node/diagnostic-reports lists it; the report itself stays behind the admin-gated GET /api/v1/node/diagnostic-reports/{report}.",
+   "kind": "broadcast",
+   "name": "node.diagnostic_report",
+   "topic": "node.diagnostic_report",
+   "audience": "admin",
+   "payload": "DiagnosticReportSummary"
   },
   {
    "category": "alarm_panel",

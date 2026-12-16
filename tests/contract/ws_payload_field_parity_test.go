@@ -110,6 +110,12 @@ var wsPayloadStructs = map[string]any{
 // Never add a name here to silence a failure on a payload that *is* a ws
 // struct: registering it in [wsPayloadStructs] is the whole point.
 var wsPayloadsDeclaredElsewhere = map[string]string{
+	// node.diagnostic_report carries go-fabric-ui's report head, a type
+	// generated from the module's contract into its internal/api package,
+	// which this module cannot import. Its fields are held instead by
+	// TestNodeContractMatchesPinnedGoFabricUI, which compares the schema's
+	// properties here against that contract.
+	"DiagnosticReportSummary": "go-fabric-ui internal/api type, generated from its contract; properties held by TestNodeContractMatchesPinnedGoFabricUI",
 	// These three have no Go type at all: the publish sites assemble them
 	// as `map[string]any` literals (handlers/matter_exposures.go:397,428,
 	// handlers/matter_maintenance.go:111, cmd/openccu-loom/

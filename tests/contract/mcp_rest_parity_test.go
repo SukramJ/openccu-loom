@@ -299,29 +299,30 @@ func singularise(s string) string {
 // tool missing here is missing everywhere.
 func fullyWiredMCPDeps() mcp.Deps {
 	return mcp.Deps{
-		Centrals:     emptyCentrals{},
-		Devices:      emptyDevices{},
-		Writer:       mcpNoopWriter{},
-		Paramsets:    mcpNoopParamsets{},
-		Health:       mcpNoopHealth{},
-		Hubs:         mcpNoopHubs{},
-		Taxonomy:     fakeTaxonomySource{},
-		Audit:        mcpParityAuditRecorder{},
-		Incidents:    fakeIncidentsReader{},
-		Warnings:     mcpParityWarnings{},
-		Alarm:        mcpParityAlarm{},
-		AlarmControl: mcpParityAlarm{},
-		Security:     mcpParitySecurity{},
-		Matter:       mcpParityMatterStatus{},
-		Backups:      mcpParityBackups{},
-		AddonUpdate:  mcpParityAddonUpdate{},
-		Groups:       mcpParityFleet{},
-		Areas:        mcpParityFleet{},
-		Interfaces:   mcpParityFleet{},
-		Visibility:   mcpParityVisibility{},
-		Links:        mcpParityFleet{},
-		Schedules:    mcpParityFleet{},
-		AllowWrites:  true,
+		Centrals:          emptyCentrals{},
+		Devices:           emptyDevices{},
+		Writer:            mcpNoopWriter{},
+		Paramsets:         mcpNoopParamsets{},
+		Health:            mcpNoopHealth{},
+		Hubs:              mcpNoopHubs{},
+		Taxonomy:          fakeTaxonomySource{},
+		Audit:             mcpParityAuditRecorder{},
+		Incidents:         fakeIncidentsReader{},
+		Warnings:          mcpParityWarnings{},
+		Alarm:             mcpParityAlarm{},
+		AlarmControl:      mcpParityAlarm{},
+		Security:          mcpParitySecurity{},
+		Matter:            mcpParityMatterStatus{},
+		MatterDiagnostics: mcpParityMatterDiagnostics{},
+		Backups:           mcpParityBackups{},
+		AddonUpdate:       mcpParityAddonUpdate{},
+		Groups:            mcpParityFleet{},
+		Areas:             mcpParityFleet{},
+		Interfaces:        mcpParityFleet{},
+		Visibility:        mcpParityVisibility{},
+		Links:             mcpParityFleet{},
+		Schedules:         mcpParityFleet{},
+		AllowWrites:       true,
 	}
 }
 
@@ -368,6 +369,18 @@ func (mcpParityVisibility) List(context.Context, string) ([]sqlitestore.UnIgnore
 // other seam is: this builder's whole claim is that a tool missing from the
 // catalogue it produces is missing everywhere, and a nil seam quietly drops
 // its tool and makes the claim false.
+
+type mcpParityMatterDiagnostics struct{}
+
+func (mcpParityMatterDiagnostics) MatterReports(string) []mcp.MatterReportSummary { return nil }
+
+func (mcpParityMatterDiagnostics) MatterReport(string, bool, bool) (text string, found bool, err error) {
+	return "", false, nil
+}
+
+func (mcpParityMatterDiagnostics) DiagnoseMatter(context.Context, mcp.MatterDiagnosis) (mcp.MatterReportSummary, string, error) {
+	return mcp.MatterReportSummary{}, "", nil
+}
 
 type mcpParityMatterStatus struct{}
 

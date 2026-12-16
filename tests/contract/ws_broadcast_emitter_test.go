@@ -298,7 +298,7 @@ var wsBroadcastEmitters = map[string]wsBroadcastEmitter{
 			"cmd/openccu-loom/matter_node_events.go",
 			"cmd/openccu-loom/daemon_matter.go",
 		},
-		Tokens:    []string{`nodeTopicFabricAdded = "node.fabric_added"`, "hub.Publish(ws.Event{", "nt, known := nodeTopics[ev.Type]", "Topic:    nt.topic,", "Audience: nt.audience,", "unsubs = append(unsubs, n.Observe(fabricui.NodeObservers(sink, n.Window().Open)))", "return wireMatterNodeEvents(nil, n, wsHub, auditRec)"},
+		Tokens:    []string{`nodeTopicFabricAdded = "node.fabric_added"`, "hub.Publish(ws.Event{", "nt, known := nodeTopics[ev.Type]", "Topic:    nt.topic,", "Audience: nt.audience,", "unsubs = append(unsubs, fabricui.ObserveNode(n, sink))", "return wireMatterNodeEvents(nil, n, wsHub, auditRec)"},
 		WireValue: "node." + fabricui.EventFabricAdded,
 	},
 	"node.fabric_removed": {
@@ -306,7 +306,7 @@ var wsBroadcastEmitters = map[string]wsBroadcastEmitter{
 			"cmd/openccu-loom/matter_node_events.go",
 			"cmd/openccu-loom/daemon_matter.go",
 		},
-		Tokens:    []string{`nodeTopicFabricRemoved = "node.fabric_removed"`, "hub.Publish(ws.Event{", "nt, known := nodeTopics[ev.Type]", "Topic:    nt.topic,", "Audience: nt.audience,", "unsubs = append(unsubs, n.Observe(fabricui.NodeObservers(sink, n.Window().Open)))", "return wireMatterNodeEvents(nil, n, wsHub, auditRec)"},
+		Tokens:    []string{`nodeTopicFabricRemoved = "node.fabric_removed"`, "hub.Publish(ws.Event{", "nt, known := nodeTopics[ev.Type]", "Topic:    nt.topic,", "Audience: nt.audience,", "unsubs = append(unsubs, fabricui.ObserveNode(n, sink))", "return wireMatterNodeEvents(nil, n, wsHub, auditRec)"},
 		WireValue: "node." + fabricui.EventFabricRemoved,
 	},
 	"node.window_opened": {
@@ -314,7 +314,7 @@ var wsBroadcastEmitters = map[string]wsBroadcastEmitter{
 			"cmd/openccu-loom/matter_node_events.go",
 			"cmd/openccu-loom/daemon_matter.go",
 		},
-		Tokens:    []string{`nodeTopicWindowOpened = "node.window_opened"`, "hub.Publish(ws.Event{", "nt, known := nodeTopics[ev.Type]", "Topic:    nt.topic,", "Audience: nt.audience,", "unsubs = append(unsubs, n.Observe(fabricui.NodeObservers(sink, n.Window().Open)))", "return wireMatterNodeEvents(nil, n, wsHub, auditRec)"},
+		Tokens:    []string{`nodeTopicWindowOpened = "node.window_opened"`, "hub.Publish(ws.Event{", "nt, known := nodeTopics[ev.Type]", "Topic:    nt.topic,", "Audience: nt.audience,", "unsubs = append(unsubs, fabricui.ObserveNode(n, sink))", "return wireMatterNodeEvents(nil, n, wsHub, auditRec)"},
 		WireValue: "node." + fabricui.EventWindowOpened,
 	},
 	"node.window_closed": {
@@ -322,7 +322,7 @@ var wsBroadcastEmitters = map[string]wsBroadcastEmitter{
 			"cmd/openccu-loom/matter_node_events.go",
 			"cmd/openccu-loom/daemon_matter.go",
 		},
-		Tokens:    []string{`nodeTopicWindowClosed = "node.window_closed"`, "hub.Publish(ws.Event{", "nt, known := nodeTopics[ev.Type]", "Topic:    nt.topic,", "Audience: nt.audience,", "unsubs = append(unsubs, n.Observe(fabricui.NodeObservers(sink, n.Window().Open)))", "return wireMatterNodeEvents(nil, n, wsHub, auditRec)"},
+		Tokens:    []string{`nodeTopicWindowClosed = "node.window_closed"`, "hub.Publish(ws.Event{", "nt, known := nodeTopics[ev.Type]", "Topic:    nt.topic,", "Audience: nt.audience,", "unsubs = append(unsubs, fabricui.ObserveNode(n, sink))", "return wireMatterNodeEvents(nil, n, wsHub, auditRec)"},
 		WireValue: "node." + fabricui.EventWindowClosed,
 	},
 	"node.endpoints_changed": {
@@ -346,8 +346,16 @@ var wsBroadcastEmitters = map[string]wsBroadcastEmitter{
 			"cmd/openccu-loom/matter_node_events.go",
 			"cmd/openccu-loom/daemon_matter.go",
 		},
-		Tokens:    []string{`nodeTopicSurfaceChanged   = "node.surface_changed"`, "hub.Publish(ws.Event{", "nt, known := nodeTopics[ev.Type]", "Topic:    nt.topic,", "Audience: nt.audience,", "unsubs = append(unsubs, n.Observe(fabricui.NodeObservers(sink, n.Window().Open)))", "return wireMatterNodeEvents(nil, n, wsHub, auditRec)"},
+		Tokens:    []string{`nodeTopicSurfaceChanged   = "node.surface_changed"`, "hub.Publish(ws.Event{", "nt, known := nodeTopics[ev.Type]", "Topic:    nt.topic,", "Audience: nt.audience,", "unsubs = append(unsubs, fabricui.ObserveNode(n, sink))", "return wireMatterNodeEvents(nil, n, wsHub, auditRec)"},
 		WireValue: "node." + fabricui.EventSurfaceChanged,
+	},
+	"node.diagnostic_report": {
+		Files: []string{
+			"cmd/openccu-loom/matter_node_events.go",
+			"cmd/openccu-loom/daemon_matter.go",
+		},
+		Tokens:    []string{`nodeTopicDiagnosticReport = "node.diagnostic_report"`, "hub.Publish(ws.Event{", "nt, known := nodeTopics[ev.Type]", "Topic:    nt.topic,", "Audience: nt.audience,", "unsubs = append(unsubs, fabricui.ObserveNode(n, sink))", "return wireMatterNodeEvents(nil, n, wsHub, auditRec)"},
+		WireValue: "node." + fabricui.EventDiagnosticReport,
 	},
 	"pairing.requests_changed": {
 		Files: []string{

@@ -847,9 +847,12 @@ func mountMCP(cfg *config.Config, d restMountDeps, router http.Handler, loginLim
 		// assistant answering "is the bridge paired", "when was the last
 		// backup" or "is an update pending" reads exactly what the operator
 		// sees in the UI rather than a second, drifting projection.
-		Matter:      d.matter.status,
-		Backups:     d.backupAdapter,
-		AddonUpdate: addonUpdateServiceFrom(d.addonUpdater),
+		Matter: d.matter.status,
+		// The node's diagnostic reports, through the source the node routes
+		// serve (fabricui.NodeReports), so both surfaces answer alike.
+		MatterDiagnostics: d.matter.diagnostics,
+		Backups:           d.backupAdapter,
+		AddonUpdate:       addonUpdateServiceFrom(d.addonUpdater),
 		// The eight fleet read seams, built from the same daemon values the
 		// REST router receives. Each was a declared MCP/REST parity gap:
 		// the domain existed on REST and an assistant had no way to read

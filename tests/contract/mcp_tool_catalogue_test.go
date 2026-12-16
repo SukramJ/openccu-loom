@@ -58,25 +58,29 @@ func TestMCPWriteToolsGatedByAllowWrites(t *testing.T) {
 		"repair_device_config", "clear_device_config_cache",
 		// BidCos-RF gateway assignment (gated on RFInterface).
 		"assign_rf_interface",
+		// An on-demand Matter diagnosis keeps its report (gated on
+		// MatterDiagnostics).
+		"trigger_matter_diagnosis",
 	}
 
 	fullDeps := func(allowWrites bool) mcp.Deps {
 		return mcp.Deps{
-			Centrals:      emptyCentrals{},
-			Devices:       emptyDevices{},
-			Writer:        mcpNoopWriter{},
-			Paramsets:     mcpNoopParamsets{},
-			ParamsetApply: mcpNoopParamsetApply{},
-			ConfigRepair:  mcpNoopConfigRepair{},
-			ConfigCache:   mcpNoopConfigCache{},
-			RSSIMatrix:    mcpNoopRSSIMatrix{},
-			RFInterface:   mcpNoopRFInterface{},
-			Health:        mcpNoopHealth{},
-			Hubs:          mcpNoopHubs{},
-			Alarm:         mcpParityAlarm{},
-			AlarmControl:  mcpParityAlarm{},
-			Security:      mcpParitySecurity{},
-			AllowWrites:   allowWrites,
+			Centrals:          emptyCentrals{},
+			Devices:           emptyDevices{},
+			Writer:            mcpNoopWriter{},
+			Paramsets:         mcpNoopParamsets{},
+			ParamsetApply:     mcpNoopParamsetApply{},
+			ConfigRepair:      mcpNoopConfigRepair{},
+			ConfigCache:       mcpNoopConfigCache{},
+			RSSIMatrix:        mcpNoopRSSIMatrix{},
+			RFInterface:       mcpNoopRFInterface{},
+			Health:            mcpNoopHealth{},
+			Hubs:              mcpNoopHubs{},
+			Alarm:             mcpParityAlarm{},
+			AlarmControl:      mcpParityAlarm{},
+			Security:          mcpParitySecurity{},
+			MatterDiagnostics: mcpParityMatterDiagnostics{},
+			AllowWrites:       allowWrites,
 		}
 	}
 
@@ -128,21 +132,22 @@ func TestMCPToolNamingTaxonomy(t *testing.T) {
 	}
 
 	names := mcpToolNames(t, mcp.Deps{
-		Centrals:      emptyCentrals{},
-		Devices:       emptyDevices{},
-		Writer:        mcpNoopWriter{},
-		Paramsets:     mcpNoopParamsets{},
-		ParamsetApply: mcpNoopParamsetApply{},
-		ConfigRepair:  mcpNoopConfigRepair{},
-		ConfigCache:   mcpNoopConfigCache{},
-		RSSIMatrix:    mcpNoopRSSIMatrix{},
-		RFInterface:   mcpNoopRFInterface{},
-		Health:        mcpNoopHealth{},
-		Hubs:          mcpNoopHubs{},
-		Alarm:         mcpParityAlarm{},
-		AlarmControl:  mcpParityAlarm{},
-		Security:      mcpParitySecurity{},
-		AllowWrites:   true,
+		Centrals:          emptyCentrals{},
+		Devices:           emptyDevices{},
+		Writer:            mcpNoopWriter{},
+		Paramsets:         mcpNoopParamsets{},
+		ParamsetApply:     mcpNoopParamsetApply{},
+		ConfigRepair:      mcpNoopConfigRepair{},
+		ConfigCache:       mcpNoopConfigCache{},
+		RSSIMatrix:        mcpNoopRSSIMatrix{},
+		RFInterface:       mcpNoopRFInterface{},
+		Health:            mcpNoopHealth{},
+		Hubs:              mcpNoopHubs{},
+		Alarm:             mcpParityAlarm{},
+		AlarmControl:      mcpParityAlarm{},
+		Security:          mcpParitySecurity{},
+		MatterDiagnostics: mcpParityMatterDiagnostics{},
+		AllowWrites:       true,
 	})
 	if len(names) == 0 {
 		t.Fatal("no tools advertised")

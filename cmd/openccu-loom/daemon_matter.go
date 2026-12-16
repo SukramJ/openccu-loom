@@ -36,6 +36,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/i18n"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/north/matteradapter"
+	"github.com/SukramJ/openccu-loom/internal/north/mcp"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/ws"
 	"github.com/SukramJ/openccu-loom/internal/secret"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
@@ -686,6 +687,9 @@ type matterWiring struct {
 	// status is the daemon-side status seam the MCP tool and the health
 	// probe read; the REST status comes from go-fabric-ui over the node.
 	status *matterStatusReaderAdapter
+	// diagnostics is the MCP seam over the node's diagnostic reports, the
+	// source the node routes serve; nil while no node is wired.
+	diagnostics mcp.MatterDiagnostics
 	// exposureStore is the concrete allowlist store: the live-adopt
 	// orchestrator needs DeleteForCentral (matterExposureStore /
 	// setMatterExposureStore in central_adopt.go), the exposure provider
@@ -1108,6 +1112,9 @@ func wireMatterRuntime(ctx context.Context, cfg *config.Config, reg *central.Reg
 	// The pages read the node through the runtime's switch, which an erase
 	// sets to the node it brings up; Erase is that erase.
 	findings := matterWarnings(bundle.assembler, catalogs, cfg.Locale)
+	if bundle.rt.nodes != nil {
+		wiring.diagnostics = newMatterDiagnostics(bundle.rt.nodes)
+	}
 	wiring.nodeUI = fabricui.Options{
 		Node:  bundle.rt.nodes,
 		Erase: bundle.rt.Erase,
@@ -1129,6 +1136,10 @@ func wireMatterRuntime(ctx context.Context, cfg *config.Config, reg *central.Reg
 		Logger:           logger,
 		ConfiguredWindow: bundle.configuredCommissioning && !mcfg.Commissioning.EphemeralWindow,
 		NodeConfig:       matterNodeConfigView(mcfg),
+		// "Open issue" beside a diagnostic report files its public
+		// variant against this repository, where a Matter-stack cause is
+		// handed on to go-fabric.
+		IssueURL: matterIssueURL,
 		// Selected sources the bridge holds no endpoint for, on the status
 		// and selection pages instead of only in the log, and a scrub an
 		// erase left to the next boot.
@@ -1233,6 +1244,11 @@ func matterHealth(t *health.Tracker) *node.Health {
 // closes its PASE session and expires a fail-safe armed over it, which
 // would otherwise make the next window opened answer Busy until it
 // expires (go-fabric bridge/commissioning_window.go:245-249, :889-901).
+// matterIssueURL is go-fabric-ui's issue template (fabricui.Options.IssueURL):
+// a new issue in this daemon's repository with the report's title and its
+// public text, URL-encoded into {title} and {body} by the pages.
+const matterIssueURL = "https://github.com/SukramJ/openccu-loom/issues/new?title={title}&body={body}"
+
 type matterNodeSource struct{ *node.Node }
 
 // CloseWindow implements [fabricui.NodeSource].

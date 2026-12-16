@@ -1,5 +1,5 @@
 {
-  "wsapi_version": "2.3",
+  "wsapi_version": "2.4",
   "commands": {
     "addon_update.check": "",
     "addon_update.install": "",
@@ -134,6 +134,7 @@
     "links.put_paramset": "address:string, edit_token:string, parameters:object, peer_address:string",
     "links.remove": "receiver:string, sender:string",
     "links.set_info": "description:string?, name:string?, receiver:string, sender:string",
+    "node.diagnostic_report": "",
     "node.endpoints_changed": "",
     "node.exposure_changed": "",
     "node.fabric_added": "",
