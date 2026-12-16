@@ -101,8 +101,9 @@ func (r FeatureReason) String() string { return string(r) }
 // FeatureDelivery says how a feature's data reaches the daemon.
 type FeatureDelivery string
 
-// FeatureDelivery values; the shipped feature catalog uses the
-// same words.
+// FeatureDelivery values. The shipped feature catalog uses push, poll
+// and on_demand; hybrid is the daemon's own, reported for a polled feature
+// whose changes are also pushed.
 const (
 	// FeatureDeliveryPush: the system pushes every change.
 	FeatureDeliveryPush FeatureDelivery = "push"
