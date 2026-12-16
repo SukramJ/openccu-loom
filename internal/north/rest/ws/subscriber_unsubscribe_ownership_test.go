@@ -107,6 +107,20 @@ func wsSubscriberCases() []wsSubscriberCase {
 			topic: func(_, addr string) string { return DeviceLifecycleTopic(addr) },
 		},
 		{
+			name: "diagnosis changed",
+			build: func(reg *central.Registry, hub *Hub) registryObservingSubscriber {
+				s := NewDiagnosisChangedSubscriber(reg, hub)
+				return registryObservingSubscriber{s.Start, s.StartCentral, s.Stop}
+			},
+			publish: func(u *central.Unit, _ string) {
+				u.EventBus.Publish(hmevent.DiagnosisChangedEvent{Diagnosis: hmevent.Diagnosis{
+					Key: u.Name() + "/ccu-reachability", Code: "ccu-booting",
+					Scope: hmevent.DiagnosisScope{CentralName: u.Name()}, State: hmevent.DiagnosisOpen,
+				}})
+			},
+			topic: func(centralName, _ string) string { return DiagnosisTopic(centralName) },
+		},
+		{
 			name: "device trigger",
 			build: func(reg *central.Registry, hub *Hub) registryObservingSubscriber {
 				s := NewDeviceTriggerSubscriber(reg, hub)

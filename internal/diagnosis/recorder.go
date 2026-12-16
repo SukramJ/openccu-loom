@@ -1,0 +1,483 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package diagnosis
+
+import (
+	"errors"
+	"maps"
+	"slices"
+	"strconv"
+	"sync"
+	"time"
+
+	"sukramj.dev/go-hmrpc/ccu"
+	"sukramj.dev/go-hmrpc/reliability"
+
+	"github.com/SukramJ/openccu-loom/internal/central/events"
+	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmerr"
+	"github.com/SukramJ/openccu-loom/pkg/hmevent"
+)
+
+// Catalogue placeholders the recorder can fill. A code declares the ones
+// its texts use; the recorder supplies only those, and only when it knows
+// the value.
+const (
+	phCentral        = "central"
+	phHost           = "host"
+	phInterfaceID    = "interface_id"
+	phPort           = "port"
+	phAdvertisedHost = "advertised_host"
+	phCCUErrorCode   = "ccu_error_code"
+	phCCUErrorMsg    = "ccu_error_message"
+)
+
+// Topology is what a bring-up generation knows about how a central's
+// interfaces reach the daemon back. Every generation reports it once,
+// before it registers; it starts the interfaces' records afresh.
+type Topology struct {
+	// Host is the central's configured host.
+	Host string
+	// AdvertisedHost is the callback host the daemon resolved for this
+	// central; "" when it could not be determined. Nil when the central
+	// needs no callback host (an openccu-lite box streams its events).
+	AdvertisedHost *string
+	// Interfaces lists every configured interface of the central.
+	Interfaces []InterfaceTopology
+}
+
+// InterfaceTopology is one interface's callback path.
+type InterfaceTopology struct {
+	// ID is the central-scoped interface id (`<central>-<interface>`).
+	ID string
+	// ListenerBound reports whether the callback listener this interface
+	// needs is bound; true for an interface that needs none.
+	ListenerBound bool
+	// Port is the port of the listener this interface needs; zero when it
+	// needs none.
+	Port int
+}
+
+// ifaceSignals is the part of an interface's signal record that the
+// interface's own events move.
+type ifaceSignals struct {
+	failure       FailureReason
+	init          *InitOutcome
+	listenerBound bool
+	port          int
+	ccuError      *CCUError
+	stopped       bool
+	// pongPending counts consecutive overdue PONGs as the connection
+	// reports them. Each miss alone is noise (an interface process queues
+	// a PONG behind its event backlog); it becomes the record's
+	// pong_missed only when the connection itself gives up on the
+	// registration for missed PONGs.
+	pongPending int
+	pongMissed  int
+}
+
+// Recorder keeps the signal records of one central's interfaces, derives
+// its diagnoses and publishes every change as a
+// [hmevent.DiagnosisChangedEvent] on the central's bus. It is safe for
+// concurrent use; its observers run on the connection watcher's goroutine,
+// the bus and the callback handlers.
+type Recorder struct {
+	central string
+	bus     *events.Bus
+	cat     *Catalog
+	now     func() time.Time
+	unsub   func()
+
+	// mu guards everything below and is held across the publish, so the
+	// changes of one central reach the bus in the order they were derived.
+	mu             sync.Mutex
+	closed         bool
+	host           string
+	advertisedHost *string
+	marker         *ReGaMarker
+	ifaces         map[string]*ifaceSignals
+	open           map[string]hmevent.Diagnosis
+}
+
+// NewRecorder returns the recorder of one central. It reads the liveness
+// outcomes from bus and publishes its changes there. A nil catalogue or
+// bus yields a recorder that records nothing.
+func NewRecorder(central string, bus *events.Bus, cat *Catalog) *Recorder {
+	r := &Recorder{
+		central: central,
+		bus:     bus,
+		cat:     cat,
+		now:     time.Now,
+		ifaces:  map[string]*ifaceSignals{},
+		open:    map[string]hmevent.Diagnosis{},
+	}
+	if bus != nil && cat != nil {
+		r.unsub = bus.Subscribe(func(e hmevent.CentralLivenessProbedEvent) {
+			if e.CentralName == central {
+				r.observeLiveness(e.Outcome)
+			}
+		})
+	}
+	return r
+}
+
+// active reports whether the recorder records anything.
+func (r *Recorder) active() bool { return r != nil && r.bus != nil && r.cat != nil }
+
+// ObserveTopology starts the interfaces' records afresh for a new bring-up
+// generation of the central.
+func (r *Recorder) ObserveTopology(t Topology) {
+	if !r.active() {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.host = t.Host
+	r.advertisedHost = t.AdvertisedHost
+	r.ifaces = make(map[string]*ifaceSignals, len(t.Interfaces))
+	for _, it := range t.Interfaces {
+		r.ifaces[it.ID] = &ifaceSignals{failure: FailureNone, listenerBound: it.ListenerBound, port: it.Port}
+	}
+	r.reclassifyLocked()
+}
+
+// ObserveConnection maps one event of the central's connection onto the
+// record of interfaceID, the central-scoped id of the interface the event
+// names ("" for an event about the whole connection).
+func (r *Recorder) ObserveConnection(interfaceID string, ev ccu.Event) {
+	if !r.active() {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := r.ifaces[interfaceID]
+	if s == nil {
+		// An interface outside the topology (an openccu-lite box added one)
+		// is not diagnosed: its callback path was never reported.
+		return
+	}
+	if !applyEvent(s, ev) {
+		return
+	}
+	r.reclassifyLocked()
+}
+
+// applyEvent moves s by one connection event and reports whether it moved.
+func applyEvent(s *ifaceSignals, ev ccu.Event) bool {
+	before := *s
+	switch e := ev.(type) {
+	case ccu.StateChanged:
+		applyState(s, e)
+	case ccu.ConnectionLost:
+		applyCause(s, e.Cause, e.Err)
+	case ccu.RecoveryAttempted:
+		if e.Err != nil {
+			s.failure = failureReasonOf(e.Err)
+		}
+	case ccu.RecoveryFailed:
+		s.failure = FailureExhausted
+	case ccu.PongMissed:
+		s.pongPending = e.Missed
+	case ccu.PongReceived:
+		// A PONG that arrives proves the callback path, whatever it answers.
+		s.pongPending, s.pongMissed = 0, 0
+	case ccu.CircuitChanged:
+		switch e.To {
+		case reliability.StateOpen:
+			s.failure = FailureCircuitBreaker
+		case reliability.StateClosed:
+			if s.failure == FailureCircuitBreaker {
+				s.failure = FailureNone
+			}
+		case reliability.StateHalfOpen:
+			// A probe in flight decides nothing yet.
+		}
+	default:
+		return false
+	}
+	return !sameSignals(&before, s)
+}
+
+// applyState maps a state transition of one interface.
+func applyState(s *ifaceSignals, e ccu.StateChanged) {
+	switch e.To {
+	case ccu.StateConnected:
+		accepted := InitAccepted
+		s.init = &accepted
+		s.failure = FailureNone
+		// A new registration ends a CCU error report: the CCU reports
+		// errors as one-off callbacks without a counterpart, and a
+		// re-registration is the first point it has accepted the daemon
+		// again.
+		s.ccuError = nil
+		s.stopped = false
+	case ccu.StateStopped:
+		s.stopped = true
+	case ccu.StateIdle, ccu.StateWaitingForCCU, ccu.StateRegistering:
+		s.stopped = false
+	case ccu.StateReconnecting, ccu.StateFailed:
+		applyCause(s, e.Cause, e.Err)
+	}
+}
+
+// applyCause maps the cause of a lost or failed registration.
+func applyCause(s *ifaceSignals, c ccu.Cause, err error) {
+	switch c {
+	case ccu.CauseRegistrationFailed:
+		if errors.Is(err, ccu.ErrNoCallbackHost) {
+			host := InitNoCallbackHost
+			s.init = &host
+			return
+		}
+		refused := InitRefused
+		s.init = &refused
+		s.failure = failureReasonOf(err)
+	case ccu.CausePingFailed, ccu.CauseStreamClosed:
+		if err != nil {
+			s.failure = failureReasonOf(err)
+		}
+	case ccu.CausePongMissed:
+		s.pongMissed = max(s.pongPending, 1)
+	case ccu.CauseRecoveryExhausted:
+		s.failure = FailureExhausted
+	case ccu.CauseNone, ccu.CauseCallbackSilence, ccu.CauseNotListed,
+		ccu.CauseReconnectRequested, ccu.CauseInterfaceDown:
+		// No field of signal record v1 carries these: callback silence and
+		// a vanished interface are candidates that have no code yet.
+	}
+}
+
+// failureReasonOf maps an error onto the record's failure reason through
+// the daemon's error taxonomy.
+func failureReasonOf(err error) FailureReason {
+	switch hmerr.ExceptionToFailureReason(err) {
+	case hmenum.FailureReasonNone:
+		return FailureNone
+	case hmenum.FailureReasonAuth:
+		return FailureAuth
+	case hmenum.FailureReasonTimeout:
+		return FailureTimeout
+	case hmenum.FailureReasonNetwork:
+		return FailureNetwork
+	case hmenum.FailureReasonCircuitBreaker:
+		return FailureCircuitBreaker
+	case hmenum.FailureReasonInternal:
+		return FailureInternal
+	case hmenum.FailureReasonExhausted:
+		return FailureExhausted
+	default:
+		return FailureUnknown
+	}
+}
+
+// sameSignals reports whether two records are equal.
+func sameSignals(a, b *ifaceSignals) bool {
+	return a.failure == b.failure && ptrEq(a.init, b.init) && a.listenerBound == b.listenerBound &&
+		a.port == b.port && ptrEq(a.ccuError, b.ccuError) && a.stopped == b.stopped &&
+		a.pongPending == b.pongPending && a.pongMissed == b.pongMissed
+}
+
+func ptrEq[T comparable](a, b *T) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+// observeLiveness records one outcome of the central's liveness poll.
+func (r *Recorder) observeLiveness(o hmenum.LivenessOutcome) {
+	var m ReGaMarker
+	switch o {
+	case hmenum.LivenessServing:
+		m = MarkerServing
+	case hmenum.LivenessNotServing:
+		m = MarkerNotServing
+	case hmenum.LivenessNoAnswer:
+		m = MarkerNoAnswer
+	case hmenum.LivenessUnsupported:
+		m = MarkerUnsupported
+	default:
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.marker != nil && *r.marker == m {
+		return
+	}
+	r.marker = &m
+	r.reclassifyLocked()
+}
+
+// ObserveCCUError records an error(code, message) callback of the CCU for
+// interfaceID.
+func (r *Recorder) ObserveCCUError(interfaceID string, code int, msg string) {
+	if !r.active() {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := r.ifaces[interfaceID]
+	if s == nil {
+		return
+	}
+	s.ccuError = &CCUError{Code: code, Message: msg}
+	r.reclassifyLocked()
+}
+
+// Open returns the open diagnoses, ordered by key.
+func (r *Recorder) Open() []hmevent.Diagnosis {
+	if r == nil {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]hmevent.Diagnosis, 0, len(r.open))
+	for _, k := range slices.Sorted(maps.Keys(r.open)) {
+		out = append(out, cloneDiagnosis(r.open[k]))
+	}
+	return out
+}
+
+// Close clears every open diagnosis, publishing each as cleared, and stops
+// recording: the central is leaving.
+func (r *Recorder) Close() {
+	if !r.active() {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return
+	}
+	r.closed = true
+	r.ifaces = map[string]*ifaceSignals{}
+	r.reclassifyLocked()
+	if r.unsub != nil {
+		r.unsub()
+	}
+}
+
+// signalsOf assembles the record of one interface.
+func (r *Recorder) signalsOf(s *ifaceSignals) Signals {
+	sig := Signals{
+		FailureReason:  s.failure,
+		ReGaMarker:     r.marker,
+		Init:           s.init,
+		PongMissed:     s.pongMissed,
+		ListenerBound:  s.listenerBound,
+		AdvertisedHost: r.advertisedHost,
+		CCUError:       s.ccuError,
+	}
+	if s.stopped {
+		op := StopOperator
+		sig.Stop = &op
+	}
+	return sig
+}
+
+// reclassifyLocked derives the wanted open set and publishes the
+// difference to the current one. Callers hold r.mu.
+func (r *Recorder) reclassifyLocked() {
+	want := map[string]hmevent.Diagnosis{}
+	if !r.closed {
+		for _, id := range slices.Sorted(maps.Keys(r.ifaces)) {
+			s := r.ifaces[id]
+			code := Classify(r.signalsOf(s))
+			if code == "" {
+				continue
+			}
+			d, ok := r.diagnosisFor(code, id, s)
+			if !ok {
+				continue
+			}
+			if cur, taken := want[d.Key]; taken && rank(cur.Code) <= rank(code) {
+				continue
+			}
+			want[d.Key] = d
+		}
+	}
+	now := r.now()
+	for _, k := range slices.Sorted(maps.Keys(r.open)) {
+		if _, still := want[k]; still {
+			continue
+		}
+		gone := r.open[k]
+		delete(r.open, k)
+		gone.State = hmevent.DiagnosisCleared
+		r.publish(gone, now)
+	}
+	for _, k := range slices.Sorted(maps.Keys(want)) {
+		d := want[k]
+		cur, had := r.open[k]
+		if had && cur.Code == d.Code {
+			if maps.Equal(cur.Placeholders, d.Placeholders) {
+				continue
+			}
+			d.Since = cur.Since
+		} else {
+			d.Since = now
+		}
+		r.open[k] = d
+		r.publish(d, now)
+	}
+}
+
+// diagnosisFor builds the diagnosis of code raised by interface id. The
+// catalogue must know the code; a code it lacks is never raised.
+func (r *Recorder) diagnosisFor(code, id string, s *ifaceSignals) (hmevent.Diagnosis, bool) {
+	e, ok := r.cat.entry(code)
+	if !ok {
+		return hmevent.Diagnosis{}, false
+	}
+	scope := hmevent.DiagnosisScope{CentralName: r.central}
+	key := r.central + "/" + KindCCUReachability
+	if r.cat.interfaceScoped(code) {
+		scope.InterfaceID = id
+		key += "/" + id
+	}
+	values := map[string]string{phCentral: r.central, phHost: r.host, phInterfaceID: id}
+	if s.port > 0 {
+		values[phPort] = strconv.Itoa(s.port)
+	}
+	if r.advertisedHost != nil {
+		values[phAdvertisedHost] = *r.advertisedHost
+	}
+	if s.ccuError != nil {
+		values[phCCUErrorCode] = strconv.Itoa(s.ccuError.Code)
+		values[phCCUErrorMsg] = s.ccuError.Message
+	}
+	ph := map[string]string{}
+	for _, name := range e.Placeholders {
+		if v := values[name]; v != "" {
+			ph[name] = v
+		}
+	}
+	return hmevent.Diagnosis{
+		Key:            key,
+		Code:           code,
+		Parent:         r.cat.parents(code),
+		Kind:           KindCCUReachability,
+		Severity:       e.Severity,
+		Responsibility: e.Responsibility,
+		Shared:         slices.Clone(e.Shared),
+		Likely:         e.Likely,
+		Scope:          scope,
+		Placeholders:   ph,
+		State:          hmevent.DiagnosisOpen,
+	}, true
+}
+
+// publish sends one change on the bus.
+func (r *Recorder) publish(d hmevent.Diagnosis, at time.Time) {
+	r.bus.Publish(hmevent.DiagnosisChangedEvent{Base: hmevent.NewBaseAt(at), Diagnosis: cloneDiagnosis(d)})
+}
+
+// cloneDiagnosis copies the slices and the map, so a consumer can keep
+// what it was handed.
+func cloneDiagnosis(d hmevent.Diagnosis) hmevent.Diagnosis {
+	d.Parent = slices.Clone(d.Parent)
+	d.Shared = slices.Clone(d.Shared)
+	d.Placeholders = maps.Clone(d.Placeholders)
+	return d
+}

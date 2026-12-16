@@ -6,6 +6,33 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Diagnoses: why a CCU cannot be reached, with who has to act.** Every
+  central keeps the open set of its reachability diagnoses (ADR 0098): a
+  CCU still booting, refused credentials, a CCU that does not answer or
+  cannot be reached, a callback port that could not be bound, a callback
+  host that could not be determined, a CCU that cannot call back, an open
+  circuit breaker, exhausted recovery, an error the CCU reported, and a
+  stop. Each carries one code of the shared CCU diagnosis catalogue, who
+  has to act, whether the verdict is inferred, its scope (the central, or
+  the interface when the code names one) and the values its texts take —
+  no text of its own; a client renders the code through the catalogue. A
+  diagnosis clears when its cause is gone and is dropped with its
+  central. REST: `GET /api/v1/diagnoses` (viewer, `?central=` filter);
+  WebSocket: `diagnosis.changed` on `system.{central}.diagnoses`, with the
+  set already open when the sink attaches as first observations; MCP:
+  `list_diagnoses`. API version 21.7.0, WebSocket catalogue 2.5.
+
+### Changed
+
+- `sukramj.dev/go-openccu-data` v0.5.1 → v0.6.0 (the diagnosis catalogue
+  and its shared classifier fixtures).
+- The ReGa liveness probe runs once per central bring-up, whether or not
+  MQTT is enabled, and publishes every outcome on the central's event bus;
+  the MQTT hub plane and the diagnoses both read it. Previously the MQTT
+  hub publisher ran its own poller, so without MQTT there was no probe.
+
 ## [0.119.0] - 2026-12-16
 
 ### Added

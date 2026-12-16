@@ -60,11 +60,11 @@ func TestLiteHubPlaneNotOfflineFromCheckrega(t *testing.T) {
 	f := startTestFake(t, litefake.Options{})
 	cc := liteCentralFor(t, f, litefake.DefaultToken)
 
-	target := newRegaLivenessTarget(cc)
-	if target == nil {
-		t.Fatal("a lite central has no hub liveness target")
+	probe := southLivenessFor(cc, nil)
+	if probe == nil {
+		t.Fatal("a lite central has no liveness probe")
 	}
-	if got := target.probe(context.Background()); got != regaProbeServing {
+	if got := probe.Probe(context.Background()); got != regaProbeServing {
 		t.Errorf("lite liveness = %v, want serving", got)
 	}
 

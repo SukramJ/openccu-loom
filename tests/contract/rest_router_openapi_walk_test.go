@@ -42,6 +42,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/warnings"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 	"github.com/SukramJ/openccu-loom/pkg/hmlog"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
@@ -306,6 +307,10 @@ func (fakeCentralLinksService) CentralLinksStatus(context.Context, string) (hand
 type fakeIncidentsReader struct{}
 
 func (fakeIncidentsReader) Incidents() []handlers.Incident { return nil }
+
+type fakeDiagnosesReader struct{}
+
+func (fakeDiagnosesReader) OpenDiagnoses(context.Context, string) []hmevent.Diagnosis { return nil }
 
 type fakeIncidentsClearer struct{}
 
@@ -696,6 +701,7 @@ func fullyWiredRouterDeps() rest.Deps {
 		Reloader:                fakeReloaderService{},
 		CentralLinks:            fakeCentralLinksService{},
 		Incidents:               fakeIncidentsReader{},
+		Diagnoses:               fakeDiagnosesReader{},
 		Alarm:                   mustAlarmPanel(),
 		Security:                mustSecurityDomain(),
 		IncidentsAdmin:          fakeIncidentsClearer{},

@@ -21,6 +21,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/central/registry"
 	"github.com/SukramJ/openccu-loom/internal/central/statemachine"
 	clientpkg "github.com/SukramJ/openccu-loom/internal/client"
+	"github.com/SukramJ/openccu-loom/internal/diagnosis"
 	"github.com/SukramJ/openccu-loom/internal/health"
 	"github.com/SukramJ/openccu-loom/internal/metrics"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -104,6 +105,10 @@ type Unit struct {
 	// Recovery is the central's view of its interfaces' recovery; the
 	// south-bound wiring installs the source of each bring-up generation.
 	Recovery *connwatch.Recovery
+	// Diagnoses keeps the central's diagnoses (ADR 0098): the south-bound
+	// wiring feeds it what the connection observes, and it publishes every
+	// change as [hmevent.DiagnosisChangedEvent] on EventBus.
+	Diagnoses *diagnosis.Recorder
 	// Link is the LinkCoordinator that brokers LINK-paramset operations
 	// (AddLink, RemoveLink, GetLinks, GetLinkInfo). It becomes useful once a
 	// [coordinators.ClientResolver] is installed via
@@ -343,6 +348,10 @@ func New(cfg Config) (*Unit, error) {
 	}
 
 	bus := events.NewBus()
+	diagCatalog, err := diagnosis.LoadCatalog()
+	if err != nil {
+		return nil, err
+	}
 	cache := coordinators.NewCacheCoordinator()
 	devReg := registry.NewDeviceRegistry()
 	descReg := registry.NewDeviceDescriptionRegistry()
@@ -370,6 +379,7 @@ func New(cfg Config) (*Unit, error) {
 		Devices:        nil, // wired below: the coordinator needs the Unit as its domain model
 		Hub:            coordinators.NewHubCoordinator(cfg.Name, bus),
 		Recovery:       connwatch.NewRecovery(),
+		Diagnoses:      diagnosis.NewRecorder(cfg.Name, bus, diagCatalog),
 		// Link starts with a nil resolver — the southbound wiring
 		// adapter installs one via [Unit.SetLinkResolver]
 		// once the client coordinator has at least one InterfaceClient.
@@ -770,6 +780,10 @@ func (u *Unit) Stop() {
 	}
 
 	ctx := context.Background()
+
+	// The central's diagnoses end with it; clearing them first lets every
+	// north-bound consumer still attached see each one cleared.
+	u.Diagnoses.Close()
 
 	// StopTierNorthbound: external north-bound adapters detach while every
 	// coordinator is still live (final availability=offline, command flush).

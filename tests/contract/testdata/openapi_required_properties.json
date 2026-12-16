@@ -592,6 +592,26 @@
  "DiagnoseRequest": [
   "kind"
  ],
+ "Diagnosis": [
+  "code",
+  "key",
+  "kind",
+  "likely",
+  "parent",
+  "placeholders",
+  "responsibility",
+  "scope",
+  "severity",
+  "shared",
+  "since",
+  "state"
+ ],
+ "DiagnosisList": [
+  "items"
+ ],
+ "DiagnosisScope": [
+  "central"
+ ],
  "DiagnosticEvent": [
   "at",
   "kind",

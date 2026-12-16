@@ -161,6 +161,16 @@ const (
 	// credential's scopes changed. North-bound surfaces re-read the central's
 	// features to show or hide what it can do.
 	EventTypeCentralFeaturesChanged EventType = "central.features_changed"
+
+	// EventTypeCentralLivenessProbed fires after every poll of a central's
+	// liveness marker (the CCU's boot marker, an openccu-lite box's health
+	// read), changed or not: the hub plane's reachability gate re-folds on
+	// every tick, and the diagnosis recorder reads the outcome.
+	EventTypeCentralLivenessProbed EventType = "central.liveness_probed"
+
+	// EventTypeDiagnosisChanged fires when a diagnosis of a central opens,
+	// changes its code or placeholders, or clears (ADR 0098).
+	EventTypeDiagnosisChanged EventType = "diagnosis.changed"
 )
 
 // ---------- Central / clients ----------
@@ -214,6 +224,80 @@ type CentralSouthboundReadyEvent struct {
 
 // Type implements Event.
 func (CentralSouthboundReadyEvent) Type() EventType { return EventTypeCentralSouthboundReady }
+
+// CentralLivenessProbedEvent carries the outcome of one poll of a
+// central's liveness marker. It is published on every poll, so a consumer
+// that folds a run of outcomes (the hub plane's gate counts consecutive
+// failures to get an answer) sees every one.
+type CentralLivenessProbedEvent struct {
+	Base
+	CentralName string
+	Outcome     hmenum.LivenessOutcome
+}
+
+// Type implements Event.
+func (CentralLivenessProbedEvent) Type() EventType { return EventTypeCentralLivenessProbed }
+
+// DiagnosisState is the lifecycle state of a [Diagnosis].
+type DiagnosisState string
+
+// DiagnosisState values.
+const (
+	// DiagnosisOpen: the condition holds.
+	DiagnosisOpen DiagnosisState = "open"
+	// DiagnosisCleared: the condition no longer holds; a cleared
+	// diagnosis is broadcast once and is not part of the open set.
+	DiagnosisCleared DiagnosisState = "cleared"
+)
+
+// DiagnosisScope says what a diagnosis is about. CentralName is always
+// set; InterfaceID and Device narrow it when the code is about one
+// interface or one device.
+type DiagnosisScope struct {
+	CentralName string
+	InterfaceID string
+	Device      string
+}
+
+// Diagnosis is a condition with a lifecycle (ADR 0098 point 2), keyed by
+// (central, kind, scope), with at most one primary code per key. Code,
+// Parent, Severity, Responsibility, Shared and Likely come from the
+// shared diagnosis catalogue; a producer supplies the code and the
+// placeholders, never a text.
+type Diagnosis struct {
+	Key  string
+	Code string
+	// Parent is the ancestor chain of Code, nearest first; a consumer that
+	// does not know Code falls back to the nearest ancestor it knows.
+	Parent         []string
+	Kind           string
+	Severity       string
+	Responsibility string
+	Shared         []string
+	Likely         bool
+	Scope          DiagnosisScope
+	// Placeholders holds the values of the placeholders the catalogue
+	// declares for Code; a value the producer could not determine is
+	// absent.
+	Placeholders map[string]string
+	// ReportID names the report that proves the diagnosis; empty until
+	// reports exist.
+	ReportID string
+	State    DiagnosisState
+	// Since is when the condition opened with this code.
+	Since time.Time
+}
+
+// DiagnosisChangedEvent fires when a diagnosis opens, changes, or clears.
+// A consumer reconciles against the open set (REST) rather than relying
+// on having seen every change.
+type DiagnosisChangedEvent struct {
+	Base
+	Diagnosis Diagnosis
+}
+
+// Type implements Event.
+func (DiagnosisChangedEvent) Type() EventType { return EventTypeDiagnosisChanged }
 
 // ClientStateChangedEvent fires when a client's state machine transitions.
 type ClientStateChangedEvent struct {

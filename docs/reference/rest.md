@@ -235,6 +235,7 @@ Live config section read / write / delete + schema introspection
 | POST | `/admin/mqtt/reload` | Tear down + rebuild the MQTT stack (admin-only) | admin |
 | POST | `/admin/values-cache/reset` | Drop every row from the persistent VALUES cache (admin-only) | admin |
 | GET | `/admin/values-cache/stats` | Persistent VALUES-cache statistics (admin-only) | admin |
+| GET | `/diagnoses` | Open diagnoses of every central (ADR 0098) | viewer |
 | GET | `/diagnostics` | Composite diagnostics dump (health + interfaces + incidents + metrics + log-levels) | admin |
 | GET | `/diagnostics/capture` | List active + archived captures (admin-only) | admin |
 | POST | `/diagnostics/capture` | Start a RAM-buffered log capture (admin-only) | admin |

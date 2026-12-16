@@ -1,5 +1,5 @@
 {
-  "wsapi_version": "2.4",
+  "wsapi_version": "2.5",
   "commands": {
     "addon_update.check": "",
     "addon_update.install": "",
@@ -95,6 +95,7 @@
     "devices.export_definition": "address:string",
     "devices.get": "address:string",
     "devices.list": "",
+    "diagnosis.changed": "",
     "firmware.info": "central_name:string?",
     "firmware.refresh": "",
     "firmware.update": "central_name:string?",
