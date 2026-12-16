@@ -48,26 +48,7 @@ func wireSystemStatusSubscribers(
 	sysStatusBuf = handlers.NewSystemStatusBuffer(100)
 	stopSysStatusBuf := sysStatusBuf.Subscribe(reg)
 
-	wsSysStatus := ws.NewSystemStatusSubscriber(reg, wsHub)
-	wsSysStatus.Start()
-
-	wsHubEvents := ws.NewHubEventsSubscriber(reg, wsHub)
-	wsHubEvents.Start()
-
-	wsDeviceLifecycle := ws.NewDeviceLifecycleSubscriber(reg, wsHub)
-	wsDeviceLifecycle.Start()
-
-	wsDeviceTrigger := ws.NewDeviceTriggerSubscriber(reg, wsHub)
-	wsDeviceTrigger.Start()
-
-	wsDeviceRefreshed := ws.NewDeviceRefreshedSubscriber(reg, wsHub)
-	wsDeviceRefreshed.Start()
-
-	wsDiagnosis := ws.NewDiagnosisChangedSubscriber(reg, wsHub)
-	wsDiagnosis.Start()
-
-	wsOptimisticRollback := ws.NewOptimisticRollbackSubscriber(reg, wsHub)
-	wsOptimisticRollback.Start()
+	stopRegistryWS := startRegistryWSSubscribers(reg, wsHub)
 
 	// The alarm_panel.* broadcast subscriber rides the daemon-level alarm
 	// event bus (areas are daemon-level, not per-central), so it binds to
@@ -155,15 +136,35 @@ func wireSystemStatusSubscribers(
 		if wsSecurity != nil {
 			wsSecurity.Stop()
 		}
-		wsOptimisticRollback.Stop()
-		wsDiagnosis.Stop()
-		wsDeviceRefreshed.Stop()
-		wsDeviceTrigger.Stop()
-		wsDeviceLifecycle.Stop()
-		wsHubEvents.Stop()
-		wsSysStatus.Stop()
+		stopRegistryWS()
 		stopSysStatusBuf()
 	}
 
 	return sysStatusBuf, teardown
+}
+
+// startRegistryWSSubscribers starts the WebSocket sinks that observe every
+// central through the registry, and returns their teardown, which stops
+// them in reverse order.
+func startRegistryWSSubscribers(reg *central.Registry, wsHub *ws.Hub) (stop func()) {
+	subs := []interface {
+		Start()
+		Stop()
+	}{
+		ws.NewSystemStatusSubscriber(reg, wsHub),
+		ws.NewHubEventsSubscriber(reg, wsHub),
+		ws.NewDeviceLifecycleSubscriber(reg, wsHub),
+		ws.NewDeviceTriggerSubscriber(reg, wsHub),
+		ws.NewDeviceRefreshedSubscriber(reg, wsHub),
+		ws.NewDiagnosisChangedSubscriber(reg, wsHub),
+		ws.NewOptimisticRollbackSubscriber(reg, wsHub),
+	}
+	for _, s := range subs {
+		s.Start()
+	}
+	return func() {
+		for i := len(subs) - 1; i >= 0; i-- {
+			subs[i].Stop()
+		}
+	}
 }

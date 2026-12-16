@@ -238,13 +238,11 @@ func editLockKey(keyName, address, peer string) (string, error) {
 // Names also use the project's compact domain vocabulary (central,
 // datapoint, paramset, sysvar) rather than verbose spelled-out forms.
 // Every central-spanning read tool takes an optional central_name.
-func registerReadTools(s *mcpsdk.Server, d Deps) {
-	registerListCentrals(s, d)
-	registerListDevices(s, d)
-	registerGetDevice(s, d)
-	if d.Projection != nil {
-		registerGetDeviceProjection(s, d)
-	}
+// registerOperatorStateTools registers the read tools over what the daemon
+// tells its operator about itself: the audit trail, the incident journal,
+// the open diagnoses and the active warnings. Each is registered only when
+// its source is wired.
+func registerOperatorStateTools(s *mcpsdk.Server, d Deps) {
 	if d.Audit != nil {
 		registerListAudit(s, d)
 	}
@@ -257,6 +255,16 @@ func registerReadTools(s *mcpsdk.Server, d Deps) {
 	if d.Warnings != nil {
 		registerListWarnings(s, d)
 	}
+}
+
+func registerReadTools(s *mcpsdk.Server, d Deps) {
+	registerListCentrals(s, d)
+	registerListDevices(s, d)
+	registerGetDevice(s, d)
+	if d.Projection != nil {
+		registerGetDeviceProjection(s, d)
+	}
+	registerOperatorStateTools(s, d)
 	if d.Paramsets != nil {
 		registerReadParamset(s, d)
 		registerReadLinkParamset(s, d)

@@ -28,4 +28,3 @@ func (o *centralOrchestrator) centralConfigFor(name string) (config.CentralConfi
 	}
 	return config.CentralConfig{}, false
 }
-
