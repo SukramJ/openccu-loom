@@ -12,6 +12,8 @@ type Feature string
 // Feature values, grouped by the surface they gate.
 const (
 	FeatureHubSysvars              Feature = "hub.sysvars"
+	FeatureHubSysvarsPush          Feature = "hub.sysvars.push"
+	FeatureHubSysvarsChangeTime    Feature = "hub.sysvars.change_time"
 	FeatureHubPrograms             Feature = "hub.programs"
 	FeatureHubAlarmMessages        Feature = "hub.alarm_messages"
 	FeatureHubInbox                Feature = "hub.inbox"
@@ -50,7 +52,7 @@ const (
 // table must state each one, so an added key cannot silently default.
 func AllFeatures() []Feature {
 	return []Feature{
-		FeatureHubSysvars, FeatureHubPrograms, FeatureHubAlarmMessages, FeatureHubInbox,
+		FeatureHubSysvars, FeatureHubSysvarsPush, FeatureHubSysvarsChangeTime, FeatureHubPrograms, FeatureHubAlarmMessages, FeatureHubInbox,
 		FeatureHubServiceMessages, FeatureHubServiceMessagesAck, FeatureHubServiceMessagesMute,
 		FeatureHubSystemUpdate, FeatureHubSystemUpdateInstall,
 		FeatureSystemBackupCreate, FeatureSystemBackupRestore,
@@ -85,7 +87,52 @@ const (
 	// FeatureReasonAddonNotRunning: an add-on on the system provides the
 	// feature and is installed, but does not run right now.
 	FeatureReasonAddonNotRunning FeatureReason = "addon_not_running"
+	// FeatureReasonNotConfigured: the system could offer the feature, but
+	// the daemon's configuration leaves it off (an opt-in that is not set).
+	FeatureReasonNotConfigured FeatureReason = "not_configured"
+	// FeatureReasonProbeFailed: the feature is switched on, but the probe
+	// the daemon runs found the system without it.
+	FeatureReasonProbeFailed FeatureReason = "probe_failed"
 )
 
 // String returns the wire representation.
 func (r FeatureReason) String() string { return string(r) }
+
+// FeatureDelivery says how a feature's data reaches the daemon.
+type FeatureDelivery string
+
+// FeatureDelivery values; the shipped feature catalog uses the
+// same words.
+const (
+	// FeatureDeliveryPush: the system pushes every change.
+	FeatureDeliveryPush FeatureDelivery = "push"
+	// FeatureDeliveryPoll: the daemon reads the data on a schedule.
+	FeatureDeliveryPoll FeatureDelivery = "poll"
+	// FeatureDeliveryHybrid: pushed changes between scheduled reads.
+	FeatureDeliveryHybrid FeatureDelivery = "hybrid"
+	// FeatureDeliveryOnDemand: an action or read the caller starts.
+	FeatureDeliveryOnDemand FeatureDelivery = "on_demand"
+)
+
+// String returns the wire representation.
+func (d FeatureDelivery) String() string { return string(d) }
+
+// SystemVariant is the column of the feature catalog a central belongs
+// to: the system type narrowed by the product and the environment it runs
+// in. The values are the catalog's variant keys.
+type SystemVariant string
+
+// SystemVariant values a central of this daemon can be.
+const (
+	// SystemVariantCCU: a stock CCU2/CCU3 or debmatic.
+	SystemVariantCCU SystemVariant = "ccu"
+	// SystemVariantOpenCCU: OpenCCU firmware.
+	SystemVariantOpenCCU SystemVariant = "openccu"
+	// SystemVariantOpenCCUHaApp: OpenCCU running as a Home Assistant app.
+	SystemVariantOpenCCUHaApp SystemVariant = "openccu_ha_app"
+	// SystemVariantOpenCCULite: openccu-lite.
+	SystemVariantOpenCCULite SystemVariant = "openccu_lite"
+)
+
+// String returns the wire representation.
+func (v SystemVariant) String() string { return string(v) }
