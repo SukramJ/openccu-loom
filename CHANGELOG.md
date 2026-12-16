@@ -55,7 +55,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The MQTT `hub/update` state topic follows the same gate as its discovery
   config: it is not published, and is retracted, where updates are not
   offered.
-- `sukramj.dev/go-openccu-data` v0.4.1 → v0.5.0 (the feature catalog).
+- `sukramj.dev/go-openccu-data` v0.4.1 → v0.5.1 (the feature catalog,
+  openccu-data 2026.12.2).
 - **A Logic system value the add-on no longer knows reads as unknown.**
   From lite-addon-logic v1.0.0-beta.8 on, the add-on marks a system value
   (`sun-azimuth`, `sun-elevation`) as unknown with `VALUE_KNOWN`. Its
