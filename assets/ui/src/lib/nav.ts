@@ -34,6 +34,7 @@ export type RouteKind =
   | "alarm"
   | "security"
   | "about"
+  | "features"
   | "licenses"
   | "unknown";
 
@@ -247,6 +248,12 @@ export function navClusters(gates: NavGates): NavCluster[] {
           icon: "mdi:information-outline",
           label: t("nav.about"),
           matches: ["about"],
+        },
+        {
+          href: "#/features",
+          icon: "mdi:list-checks",
+          label: t("nav.features"),
+          matches: ["features"],
         },
         {
           href: "#/licenses",

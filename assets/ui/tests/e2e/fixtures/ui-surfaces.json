@@ -15,6 +15,7 @@
     "device.actions": true,
     "device.overview": true,
     "nav.about": true,
+    "nav.features": true,
     "nav.alarm": true,
     "nav.audit": true,
     "nav.backups": true,
@@ -253,6 +254,15 @@
         "lite": true
       },
       "floor": "always"
+    },
+    {
+      "id": "nav.features",
+      "group": "system",
+      "defaults": {
+        "embedded": true,
+        "standalone": true,
+        "lite": true
+      }
     },
     {
       "id": "nav.licenses",

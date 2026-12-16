@@ -49,6 +49,7 @@
   // Diagnostics + Logs are infrequently visited and not part of the core
   // device-control surface, so they are code-split.
   const loadDiagnostics = () => import("./routes/Diagnostics.svelte");
+  const loadFeatures = () => import("./routes/Features.svelte");
   const loadLogs = () => import("./routes/Logs.svelte");
   import Toaster from "$lib/components/ui/Toaster.svelte";
   import ShortcutHelp from "$lib/components/ui/ShortcutHelp.svelte";
@@ -297,6 +298,7 @@
     | { kind: "alarm"; subpath: string }
     | { kind: "security"; subpath: string }
     | { kind: "about" }
+    | { kind: "features" }
     | { kind: "licenses" }
     | { kind: "unknown" };
 
@@ -335,6 +337,7 @@
     if (path === "/firmware") return { kind: "firmware" };
     if (path === "/signal") return { kind: "signal" };
     if (path === "/about") return { kind: "about" };
+    if (path === "/features") return { kind: "features" };
     if (path === "/licenses") return { kind: "licenses" };
     if (path === "/matter" || path.startsWith("/matter/")) {
       return { kind: "matter", subpath: path.slice("/matter".length) || "" };
@@ -390,6 +393,7 @@
     route.kind === "alarm" ? t("page.title.alarm") :
     route.kind === "security" ? t("page.title.security") :
     route.kind === "about" ? t("page.title.about") :
+    route.kind === "features" ? t("page.title.features") :
     route.kind === "licenses" ? t("page.title.licenses") :
     t("page.title.default")
   }</title>
@@ -570,6 +574,14 @@
           {/await}
         {:else if route.kind === "about"}
           <About />
+        {:else if route.kind === "features"}
+          {#await loadFeatures()}
+            <LoadingState />
+          {:then { default: Features }}
+            <Features />
+          {:catch}
+            {@render routeLoadFailed()}
+          {/await}
         {:else if route.kind === "licenses"}
           <Licenses />
         {:else}

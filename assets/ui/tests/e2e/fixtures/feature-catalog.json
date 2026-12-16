@@ -1,0 +1,2303 @@
+{
+  "_comment": "Curated feature catalog (MIT, own work — not extracted from OpenCCU-Base). One entry per feature key: loom's hmenum.Feature keys verbatim (origin 'loom') plus catalog-only keys (origin 'catalog'). 'support' holds one cell per '<variant>/<path>' listed in 'variants'; a 'conditional' cell names what it requires. Nightly-only features are a capability requirement, never a version.",
+  "schema_version": 1,
+  "paths": {
+    "direct": {
+      "name": {
+        "en": "Direct (aiohomematic)",
+        "de": "Direkt (aiohomematic)"
+      }
+    },
+    "loom": {
+      "name": {
+        "en": "Via openccu-loom",
+        "de": "Über openccu-loom"
+      }
+    }
+  },
+  "variants": {
+    "ccu": {
+      "name": {
+        "en": "CCU",
+        "de": "CCU"
+      },
+      "note": {
+        "en": "CCU2/CCU3, piVCCU, debmatic",
+        "de": "CCU2/CCU3, piVCCU, debmatic"
+      },
+      "paths": ["direct", "loom"]
+    },
+    "openccu": {
+      "name": {
+        "en": "OpenCCU",
+        "de": "OpenCCU"
+      },
+      "paths": ["direct", "loom"]
+    },
+    "openccu_ha_app": {
+      "name": {
+        "en": "OpenCCU HA app",
+        "de": "OpenCCU HA-App"
+      },
+      "note": {
+        "en": "System updates are managed by the Home Assistant Supervisor",
+        "de": "Systemupdates verwaltet der Home-Assistant-Supervisor"
+      },
+      "paths": ["direct", "loom"]
+    },
+    "openccu_lite": {
+      "name": {
+        "en": "OpenCCU Lite",
+        "de": "OpenCCU Lite"
+      },
+      "paths": ["loom"]
+    },
+    "ccu_jack": {
+      "name": {
+        "en": "CCU-Jack",
+        "de": "CCU-Jack"
+      },
+      "paths": ["direct"]
+    },
+    "homegear": {
+      "name": {
+        "en": "Homegear",
+        "de": "Homegear"
+      },
+      "paths": ["direct"]
+    }
+  },
+  "features": [
+    {
+      "key": "hub.sysvars",
+      "group": "hub",
+      "origin": "loom",
+      "delivery": "poll",
+      "name": {
+        "en": "System variables",
+        "de": "Systemvariablen"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "supported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "addon",
+              "value": "Logic",
+              "note": {
+                "en": "Logic add-on running",
+                "de": "Logic-Add-on läuft"
+              }
+            },
+            {
+              "kind": "scope",
+              "value": "rpc:operate"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "hub.programs",
+      "group": "hub",
+      "origin": "loom",
+      "delivery": "poll",
+      "name": {
+        "en": "Programs",
+        "de": "Programme"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "addon",
+              "value": "Logic",
+              "note": {
+                "en": "Logic add-on running",
+                "de": "Logic-Add-on läuft"
+              }
+            },
+            {
+              "kind": "scope",
+              "value": "rpc:operate"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "hub.alarm_messages",
+      "group": "hub",
+      "origin": "loom",
+      "delivery": "poll",
+      "name": {
+        "en": "Alarm messages",
+        "de": "Alarmmeldungen"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "unsupported"
+        }
+      }
+    },
+    {
+      "key": "hub.inbox",
+      "group": "hub",
+      "origin": "loom",
+      "delivery": "poll",
+      "name": {
+        "en": "Device inbox",
+        "de": "Geräte-Posteingang"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "unsupported"
+        }
+      }
+    },
+    {
+      "key": "hub.service_messages",
+      "group": "hub",
+      "origin": "loom",
+      "delivery": "poll",
+      "name": {
+        "en": "Service messages",
+        "de": "Servicemeldungen"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "system:read"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "hub.service_messages.ack",
+      "group": "hub",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Acknowledge service messages",
+        "de": "Servicemeldungen bestätigen"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "unsupported"
+        }
+      }
+    },
+    {
+      "key": "hub.service_messages.suppress",
+      "group": "hub",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Suppress service messages",
+        "de": "Servicemeldungen unterdrücken"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "rpc:admin"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "hub.system_update",
+      "group": "hub",
+      "origin": "loom",
+      "delivery": "poll",
+      "name": {
+        "en": "System update check",
+        "de": "Prüfung auf Systemupdates"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "unsupported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "system:read"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "hub.system_update.install",
+      "group": "hub",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Install system update",
+        "de": "Systemupdate installieren"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "unsupported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "unsupported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "power"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "system.backup.create",
+      "group": "system",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Create backup",
+        "de": "Backup erstellen"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "unsupported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "backup"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "system.backup.restore",
+      "group": "system",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Restore backup",
+        "de": "Backup wiederherstellen"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "unsupported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "power"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "system.reboot",
+      "group": "system",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Reboot",
+        "de": "Neustart"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "power"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "system.poweroff",
+      "group": "system",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Power off",
+        "de": "Herunterfahren"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "power"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "system.recovery_mode",
+      "group": "system",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Recovery mode",
+        "de": "Recovery-Modus"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "unsupported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "power"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "system.safe_mode",
+      "group": "system",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Safe mode",
+        "de": "Abgesicherter Modus"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "unsupported"
+        }
+      }
+    },
+    {
+      "key": "system.position",
+      "group": "system",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "System location",
+        "de": "Standort der Zentrale"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "unsupported"
+        }
+      }
+    },
+    {
+      "key": "system.auth_delegation",
+      "group": "system",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Login with system accounts",
+        "de": "Anmeldung mit Konten der Zentrale"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "supported"
+        }
+      }
+    },
+    {
+      "key": "device.control",
+      "group": "device",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Device control",
+        "de": "Gerätesteuerung"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "supported"
+        },
+        "homegear/direct": {
+          "status": "supported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "rpc:operate"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "device.configure",
+      "group": "device",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Device configuration",
+        "de": "Gerätekonfiguration"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "supported"
+        },
+        "homegear/direct": {
+          "status": "supported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "rpc:configure"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "device.admin",
+      "group": "device",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Device administration",
+        "de": "Geräteverwaltung"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "rpc:admin"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "device.firmware_update",
+      "group": "device",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Device firmware update",
+        "de": "Geräte-Firmwareupdate"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "rpc:admin"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "device.communication_test",
+      "group": "device",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Communication test",
+        "de": "Kommunikationstest"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "unsupported"
+        }
+      }
+    },
+    {
+      "key": "device.rename",
+      "group": "device",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Rename devices",
+        "de": "Geräte umbenennen"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "meta:write"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "taxonomy.read",
+      "group": "taxonomy",
+      "origin": "loom",
+      "delivery": "poll",
+      "name": {
+        "en": "Rooms and functions",
+        "de": "Räume und Gewerke"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "meta:read"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "taxonomy.assign",
+      "group": "taxonomy",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Assign rooms and functions",
+        "de": "Räume und Gewerke zuordnen"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "meta:write"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "taxonomy.edit",
+      "group": "taxonomy",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Edit rooms and functions",
+        "de": "Räume und Gewerke bearbeiten"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "meta:write"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "taxonomy.tree",
+      "group": "taxonomy",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Nested rooms and functions",
+        "de": "Verschachtelte Räume und Gewerke"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "unsupported"
+        },
+        "openccu/loom": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "unsupported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "meta:write"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "heating_groups.read",
+      "group": "heating_groups",
+      "origin": "loom",
+      "delivery": "poll",
+      "name": {
+        "en": "Heating groups",
+        "de": "Heizungsgruppen"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "system:read"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "heating_groups.write",
+      "group": "heating_groups",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Edit heating groups",
+        "de": "Heizungsgruppen bearbeiten"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "system:write"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "install_mode",
+      "group": "install_mode",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Pairing mode",
+        "de": "Anlernmodus"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "rpc:configure"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "install_mode.local",
+      "group": "install_mode",
+      "origin": "loom",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Local pairing mode",
+        "de": "Lokaler Anlernmodus"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "rpc:admin"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "radio.duty_cycle",
+      "group": "radio",
+      "origin": "loom",
+      "delivery": "poll",
+      "name": {
+        "en": "Radio duty cycle",
+        "de": "Funk-Duty-Cycle"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "rpc:read"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "connectivity",
+      "group": "radio",
+      "origin": "loom",
+      "delivery": "poll",
+      "name": {
+        "en": "Connectivity",
+        "de": "Verbindungsstatus"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "supported"
+        },
+        "homegear/direct": {
+          "status": "supported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "rpc:read"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "hub.sysvars.push",
+      "group": "hub",
+      "origin": "catalog",
+      "delivery": "push",
+      "name": {
+        "en": "Pushed system variable values",
+        "de": "Gepushte Systemvariablen-Werte"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "capability",
+              "value": "valuechange",
+              "note": {
+                "en": "OpenCCU nightly since 3.89.14.20261204",
+                "de": "OpenCCU nightly seit 3.89.14.20261204"
+              }
+            }
+          ]
+        },
+        "openccu_ha_app/direct": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "capability",
+              "value": "valuechange",
+              "note": {
+                "en": "OpenCCU nightly since 3.89.14.20261204",
+                "de": "OpenCCU nightly seit 3.89.14.20261204"
+              }
+            }
+          ]
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "unsupported"
+        },
+        "openccu/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "capability",
+              "value": "valuechange",
+              "note": {
+                "en": "OpenCCU nightly since 3.89.14.20261204",
+                "de": "OpenCCU nightly seit 3.89.14.20261204"
+              }
+            }
+          ]
+        },
+        "openccu_ha_app/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "capability",
+              "value": "valuechange",
+              "note": {
+                "en": "OpenCCU nightly since 3.89.14.20261204",
+                "de": "OpenCCU nightly seit 3.89.14.20261204"
+              }
+            }
+          ]
+        },
+        "openccu_lite/loom": {
+          "status": "unsupported"
+        }
+      }
+    },
+    {
+      "key": "hub.sysvars.change_time",
+      "group": "hub",
+      "origin": "catalog",
+      "delivery": "poll",
+      "name": {
+        "en": "Persisted system variable change time",
+        "de": "Gespeicherte Änderungszeit von Systemvariablen"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "unsupported"
+        }
+      }
+    },
+    {
+      "key": "device.values.push",
+      "group": "device",
+      "origin": "catalog",
+      "delivery": "push",
+      "name": {
+        "en": "Pushed device values",
+        "de": "Gepushte Gerätewerte"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "supported"
+        },
+        "homegear/direct": {
+          "status": "supported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "rpc:read"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "device.links",
+      "group": "device",
+      "origin": "catalog",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Direct links",
+        "de": "Direktverknüpfungen"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "rpc:configure"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "device.paramsets",
+      "group": "device",
+      "origin": "catalog",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Parameter sets",
+        "de": "Parametersätze"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "supported"
+        },
+        "homegear/direct": {
+          "status": "supported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "rpc:configure"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "device.schedules",
+      "group": "device",
+      "origin": "catalog",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Week schedules",
+        "de": "Wochenprogramme"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "supported"
+        },
+        "openccu/direct": {
+          "status": "supported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "supported"
+        },
+        "ccu_jack/direct": {
+          "status": "supported"
+        },
+        "homegear/direct": {
+          "status": "supported"
+        },
+        "ccu/loom": {
+          "status": "supported"
+        },
+        "openccu/loom": {
+          "status": "supported"
+        },
+        "openccu_ha_app/loom": {
+          "status": "supported"
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "scope",
+              "value": "rpc:configure"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "loom.alarm",
+      "group": "loom",
+      "origin": "catalog",
+      "delivery": "push",
+      "name": {
+        "en": "Alarm panel",
+        "de": "Alarmanlage"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "alarm.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "alarm.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu_ha_app/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "alarm.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "alarm.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "loom.matter_bridge",
+      "group": "loom",
+      "origin": "catalog",
+      "delivery": "push",
+      "name": {
+        "en": "Matter bridge",
+        "de": "Matter-Bridge"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "matter.bridge.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "matter.bridge.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu_ha_app/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "matter.bridge.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "matter.bridge.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "loom.mqtt",
+      "group": "loom",
+      "origin": "catalog",
+      "delivery": "push",
+      "name": {
+        "en": "MQTT",
+        "de": "MQTT"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "mqtt.discovery.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "mqtt.discovery.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu_ha_app/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "mqtt.discovery.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "mqtt.discovery.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "loom.measurements",
+      "group": "loom",
+      "origin": "catalog",
+      "delivery": "push",
+      "name": {
+        "en": "Measurement forwarding",
+        "de": "Messwert-Weiterleitung"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "measurements.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "measurements.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu_ha_app/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "measurements.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "measurements.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "loom.mcp",
+      "group": "loom",
+      "origin": "catalog",
+      "delivery": "on_demand",
+      "name": {
+        "en": "MCP server",
+        "de": "MCP-Server"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "mcp.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "mcp.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu_ha_app/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "mcp.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "mcp.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "loom.webhook",
+      "group": "loom",
+      "origin": "catalog",
+      "delivery": "on_demand",
+      "name": {
+        "en": "Inbound webhooks",
+        "de": "Eingehende Webhooks"
+      },
+      "support": {
+        "ccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu/direct": {
+          "status": "unsupported"
+        },
+        "openccu_ha_app/direct": {
+          "status": "unsupported"
+        },
+        "ccu_jack/direct": {
+          "status": "unsupported"
+        },
+        "homegear/direct": {
+          "status": "unsupported"
+        },
+        "ccu/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "webhook.inbound.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "webhook.inbound.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu_ha_app/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "webhook.inbound.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        },
+        "openccu_lite/loom": {
+          "status": "conditional",
+          "requires": [
+            {
+              "kind": "config",
+              "value": "webhook.inbound.v1",
+              "note": {
+                "en": "enabled in the loom configuration",
+                "de": "in der loom-Konfiguration aktiviert"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
