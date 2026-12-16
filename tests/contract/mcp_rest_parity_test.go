@@ -374,7 +374,7 @@ type mcpParityMatterDiagnostics struct{}
 
 func (mcpParityMatterDiagnostics) MatterReports(string) []mcp.MatterReportSummary { return nil }
 
-func (mcpParityMatterDiagnostics) MatterReport(string, bool, bool) (string, bool, error) {
+func (mcpParityMatterDiagnostics) MatterReport(string, bool, bool) (text string, found bool, err error) {
 	return "", false, nil
 }
 

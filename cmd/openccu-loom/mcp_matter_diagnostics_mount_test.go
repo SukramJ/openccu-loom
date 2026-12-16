@@ -27,7 +27,7 @@ func (stubMatterDiagnostics) MatterReports(string) []mcp.MatterReportSummary {
 	return []mcp.MatterReportSummary{{ID: "mounted"}}
 }
 
-func (stubMatterDiagnostics) MatterReport(string, bool, bool) (string, bool, error) {
+func (stubMatterDiagnostics) MatterReport(string, bool, bool) (text string, found bool, err error) {
 	return "", false, nil
 }
 

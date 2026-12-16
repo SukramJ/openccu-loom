@@ -43,7 +43,7 @@ func (a matterDiagnosticsAdapter) MatterReports(kind string) []mcp.MatterReportS
 	return out
 }
 
-func (a matterDiagnosticsAdapter) MatterReport(id string, full, markdown bool) (string, bool, error) {
+func (a matterDiagnosticsAdapter) MatterReport(id string, full, markdown bool) (text string, found bool, err error) {
 	doc, ok := a.src.Report(id)
 	if !ok {
 		return "", false, nil
@@ -55,9 +55,9 @@ func (a matterDiagnosticsAdapter) MatterReport(id string, full, markdown bool) (
 	if markdown {
 		return doc.Markdown(variant), true, nil
 	}
-	body, err := doc.JSON(variant)
-	if err != nil {
-		return "", true, fmt.Errorf("render report %s: %w", id, err)
+	body, jerr := doc.JSON(variant)
+	if jerr != nil {
+		return "", true, fmt.Errorf("render report %s: %w", id, jerr)
 	}
 	return string(body), true, nil
 }

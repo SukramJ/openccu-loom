@@ -29,7 +29,7 @@ func (f *fakeMatterDiagnostics) MatterReports(kind string) []mcp.MatterReportSum
 	return []mcp.MatterReportSummary{{ID: "r1", Kind: "startup", Outcome: "succeeded"}}
 }
 
-func (f *fakeMatterDiagnostics) MatterReport(id string, full, markdown bool) (string, bool, error) {
+func (f *fakeMatterDiagnostics) MatterReport(id string, full, markdown bool) (text string, found bool, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.full, f.markdown = full, markdown
