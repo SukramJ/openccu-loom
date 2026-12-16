@@ -66,14 +66,16 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   cleared (Home Assistant shows "unknown"), and the value is not restored
   after a restart. A value the add-on knows again is published as before.
   Add-on versions without `VALUE_KNOWN` behave as before.
-- `thingfabric.dev/go-fabric` v0.38.2 → v0.41.0 and
+- `thingfabric.dev/go-fabric` v0.38.2 → v0.41.1 and
   `thingfabric.dev/go-fabric-ui` v0.23.0 → v0.24.1 (SPA:
   `@thingfabric/fabric-ui` 0.23.0 → 0.24.1): the diagnostic reports above;
   the CASE initiator that re-establishes subscriptions after a restart
   paces on the controller's own MRP intervals; a controller's
   CloseSession on the PASE session a fail-safe was armed over ends that
-  fail-safe at once; the OTA provider no longer logs the update token.
-  The Matter store now records the schema version it was written with;
+  fail-safe at once; the OTA provider no longer logs the update token;
+  the public variant of a diagnostic report, the one "Open issue" files,
+  also hides an IPv4 address written with its port in an error text; the
+  start report's probes no longer race the responder. The Matter store now records the schema version it was written with;
   from this release on, a store a later release wrote with a newer schema
   is refused at start instead of being read silently — go back to an
   older release by restoring the backup taken before the update.
