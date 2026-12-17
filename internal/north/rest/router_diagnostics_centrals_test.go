@@ -93,7 +93,7 @@ func registerCentral(t *testing.T, reg *central.Registry, name string) {
 func diagnosticsCentralScores(t *testing.T, h http.Handler) map[string]int {
 	t.Helper()
 	rr := httptest.NewRecorder()
-	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/diagnostics", http.NoBody))
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/diagnostics?anonymize=0", http.NoBody)) // raw: the plumbing is under test, not the anonymisation
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body: %s)", rr.Code, rr.Body.String())
 	}

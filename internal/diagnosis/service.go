@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package diagnosis
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+
+	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
+	"github.com/SukramJ/openccu-loom/pkg/hmapi"
+)
+
+// KeepPerScope is how many reports retention keeps per (central, kind,
+// scope), go-fabric's count per kind; a pinned report comes on top.
+const KeepPerScope = 20
+
+// Errors of an on-demand cut.
+var (
+	ErrUnknownCentral   = errors.New("diagnosis: unknown central")
+	ErrUnknownInterface = errors.New("diagnosis: unknown interface")
+)
+
+// ReportStore is the persistence the report service needs.
+type ReportStore interface {
+	Put(ctx context.Context, row *sqlite.DiagnosticReportRow) error
+	Prune(ctx context.Context, central, kind, scope string, keep int) (int64, error)
+	UnpinAll(ctx context.Context) error
+	List(ctx context.Context, f sqlite.DiagnosticReportFilter) ([]sqlite.DiagnosticReportRow, error)
+	Get(ctx context.Context, id string) (sqlite.DiagnosticReportRow, bool, error)
+}
+
+// ReportsConfig wires a [Reports] service.
+type ReportsConfig struct {
+	Store   ReportStore
+	Rules   *RedactionRules
+	Catalog *Catalog
+	// Env returns the host's facts about a central.
+	Env func(central string) Env
+	// Recorder returns the recorder of a central, for an on-demand cut.
+	Recorder func(central string) (*Recorder, bool)
+	Logger   *slog.Logger
+}
+
+// Reports is the daemon's report service: it renders the recorders' cuts
+// into reports, keeps them with retention and pinning, and serves them.
+// One per daemon, shared by every central.
+type Reports struct {
+	cfg   ReportsConfig
+	queue chan Cut
+	done  chan struct{}
+	once  sync.Once
+}
+
+// NewReports starts the service: it unpins every kept report (no
+// diagnosis is open at boot) and starts the worker that keeps the cuts
+// the recorders hand over. [Reports.Close] stops it.
+func NewReports(ctx context.Context, cfg *ReportsConfig) (*Reports, error) {
+	if cfg.Store == nil || cfg.Rules == nil || cfg.Catalog == nil || cfg.Env == nil {
+		return nil, errors.New("diagnosis: reports need a store, rules, a catalogue and an env")
+	}
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
+	}
+	if err := cfg.Store.UnpinAll(ctx); err != nil {
+		return nil, err
+	}
+	s := &Reports{cfg: *cfg, queue: make(chan Cut, 64), done: make(chan struct{})}
+	go s.run(context.WithoutCancel(ctx))
+	return s, nil
+}
+
+// Keep implements [ReportSink]. It never blocks: a cut that finds the
+// queue full is dropped and logged.
+func (s *Reports) Keep(c Cut) {
+	if s == nil {
+		return
+	}
+	select {
+	case s.queue <- c:
+	default:
+		s.cfg.Logger.Warn("diagnosis.report.dropped", slog.String("central", c.Central), slog.String("report", c.ID))
+	}
+}
+
+// Close stops the worker after it kept every queued cut.
+func (s *Reports) Close() {
+	if s == nil {
+		return
+	}
+	s.once.Do(func() {
+		close(s.queue)
+		<-s.done
+	})
+}
+
+// run keeps the queued cuts. Its lifetime is the service's, not the
+// boot context's: it ends when Close closes the queue, so the cuts of the
+// centrals' teardown are still kept.
+func (s *Reports) run(ctx context.Context) {
+	defer close(s.done)
+	for c := range s.queue {
+		if _, err := s.store(ctx, &c); err != nil {
+			s.cfg.Logger.Warn("diagnosis.report.keep_failed", slog.String("central", c.Central),
+				slog.String("report", c.ID), slog.String("err", err.Error()))
+		}
+	}
+}
+
+// store renders a cut, keeps it and applies retention.
+func (s *Reports) store(ctx context.Context, c *Cut) (hmapi.DiagnosticReport, error) {
+	env := s.cfg.Env(c.Central)
+	r := Assemble(c, &env, s.cfg.Catalog, s.cfg.Rules.NewSalt())
+	Fit(&r, MaxReportBytes)
+	body, err := json.Marshal(r)
+	if err != nil {
+		return r, fmt.Errorf("diagnosis: encode report: %w", err)
+	}
+	row := sqlite.DiagnosticReportRow{
+		ID: r.ID, Central: c.Central, Kind: r.Kind, Scope: c.InterfaceID, Trigger: r.Trigger,
+		Outcome: r.Outcome, Start: r.Start, End: r.End, Pinned: c.Pinned, Compact: c.Compact, Body: body,
+	}
+	if r.Diagnosis != nil {
+		row.Code = r.Diagnosis.Code
+	}
+	if err := s.cfg.Store.Put(ctx, &row); err != nil {
+		return r, err
+	}
+	if _, err := s.cfg.Store.Prune(ctx, c.Central, r.Kind, c.InterfaceID, KeepPerScope); err != nil {
+		return r, err
+	}
+	return r, nil
+}
+
+// CutNow cuts a report of central on demand (of one interface when iface
+// is set), keeps it and returns its full variant.
+func (s *Reports) CutNow(ctx context.Context, central, iface string) (hmapi.DiagnosticReport, error) {
+	if s.cfg.Recorder == nil {
+		return hmapi.DiagnosticReport{}, ErrUnknownCentral
+	}
+	rec, ok := s.cfg.Recorder(central)
+	if !ok || rec == nil {
+		return hmapi.DiagnosticReport{}, ErrUnknownCentral
+	}
+	c, ok := rec.Cut(iface)
+	if !ok {
+		if iface != "" {
+			return hmapi.DiagnosticReport{}, ErrUnknownInterface
+		}
+		return hmapi.DiagnosticReport{}, ErrUnknownCentral
+	}
+	return s.store(ctx, &c)
+}
+
+// List returns the heads of the kept reports matching f, newest first.
+func (s *Reports) List(ctx context.Context, central, kind, code string) ([]hmapi.DiagnosticReportHead, error) {
+	rows, err := s.cfg.Store.List(ctx, sqlite.DiagnosticReportFilter{Central: central, Kind: kind, Code: code})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]hmapi.DiagnosticReportHead, 0, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		out = append(out, hmapi.DiagnosticReportHead{
+			ID: r.ID, Kind: r.Kind, Scope: hmapi.DiagnosisScope{Central: r.Central, InterfaceID: r.Scope},
+			Trigger: r.Trigger, Start: r.Start, End: r.End, Outcome: r.Outcome, Code: r.Code,
+			Pinned: r.Pinned, Compact: r.Compact,
+		})
+	}
+	return out, nil
+}
+
+// Get returns the report of id in variant (full or public); ok is false
+// when it is not kept.
+func (s *Reports) Get(ctx context.Context, id, variant string) (hmapi.DiagnosticReport, bool, error) {
+	row, ok, err := s.cfg.Store.Get(ctx, id)
+	if err != nil || !ok {
+		return hmapi.DiagnosticReport{}, ok, err
+	}
+	var r hmapi.DiagnosticReport
+	if err := json.Unmarshal(row.Body, &r); err != nil {
+		return r, false, fmt.Errorf("diagnosis: decode report %s: %w", id, err)
+	}
+	if variant == hmapi.ReportVariantPublic {
+		r = Public(&r, s.cfg.Rules)
+	}
+	return r, true, nil
+}
+
+// Rules returns the redaction rules the service applies.
+func (s *Reports) Rules() *RedactionRules { return s.cfg.Rules }

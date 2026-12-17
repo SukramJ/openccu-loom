@@ -315,6 +315,9 @@ func registerReadTools(s *mcpsdk.Server, d Deps) {
 	if d.MatterDiagnostics != nil {
 		registerMatterDiagnosticReportReads(s, d)
 	}
+	if d.DiagnosticReports != nil {
+		registerDiagnosticReportReads(s, d)
+	}
 	if d.Backups != nil {
 		registerListBackups(s, d)
 	}
@@ -774,6 +777,9 @@ func registerWriteTools(s *mcpsdk.Server, d Deps) {
 	}
 	if d.MatterDiagnostics != nil {
 		registerTriggerMatterDiagnosis(s, d)
+	}
+	if d.DiagnosticReports != nil {
+		registerCutDiagnosticReport(s, d)
 	}
 	if d.AlarmControl != nil {
 		registerArmAlarmZone(s, d)

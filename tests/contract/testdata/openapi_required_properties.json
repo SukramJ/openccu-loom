@@ -237,6 +237,40 @@
  "BulkUpdateMatterExposableResponse": [
   "applied"
  ],
+ "CCUReport": [
+  "backend",
+  "calls",
+  "end",
+  "findings",
+  "id",
+  "kind",
+  "log",
+  "module",
+  "outcome",
+  "schema",
+  "scope",
+  "start",
+  "steps",
+  "topology",
+  "trigger",
+  "variant"
+ ],
+ "CCUReportCutRequest": [
+  "central"
+ ],
+ "CCUReportHead": [
+  "end",
+  "id",
+  "kind",
+  "outcome",
+  "pinned",
+  "scope",
+  "start",
+  "trigger"
+ ],
+ "CCUReportList": [
+  "items"
+ ],
  "CacheClearReport": [
   "centrals_reinit",
   "devices",

@@ -75,6 +75,10 @@ type Config struct {
 
 	// Logger for structured events. Defaults to slog.Default().
 	Logger *slog.Logger
+
+	// Reports keeps the diagnostic reports the central's diagnosis
+	// recorder cuts on its own (ADR 0098). Nil cuts none.
+	Reports diagnosis.ReportSink
 }
 
 // Unit is the per-CCU domain orchestrator. The name mirrors
@@ -379,7 +383,7 @@ func New(cfg Config) (*Unit, error) {
 		Devices:        nil, // wired below: the coordinator needs the Unit as its domain model
 		Hub:            coordinators.NewHubCoordinator(cfg.Name, bus),
 		Recovery:       connwatch.NewRecovery(),
-		Diagnoses:      diagnosis.NewRecorder(cfg.Name, bus, diagCatalog),
+		Diagnoses:      newDiagnosisRecorder(&cfg, bus, diagCatalog),
 		// Link starts with a nil resolver — the southbound wiring
 		// adapter installs one via [Unit.SetLinkResolver]
 		// once the client coordinator has at least one InterfaceClient.
@@ -1552,4 +1556,14 @@ func (u *Unit) ReadableGenericDataPoints() []device.ParameterDataPoint {
 		}
 	}
 	return out
+}
+
+// newDiagnosisRecorder builds the central's diagnosis recorder, handing
+// its own cuts to cfg.Reports when the daemon keeps reports.
+func newDiagnosisRecorder(cfg *Config, bus *events.Bus, cat *diagnosis.Catalog) *diagnosis.Recorder {
+	var opts []diagnosis.Option
+	if cfg.Reports != nil {
+		opts = append(opts, diagnosis.WithReportSink(cfg.Reports))
+	}
+	return diagnosis.NewRecorder(cfg.Name, bus, cat, opts...)
 }

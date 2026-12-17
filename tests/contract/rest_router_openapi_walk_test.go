@@ -27,6 +27,7 @@ import (
 	centralpkg "github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/cachereset"
 	"github.com/SukramJ/openccu-loom/internal/configstore"
+	"github.com/SukramJ/openccu-loom/internal/diagnosis"
 	"github.com/SukramJ/openccu-loom/internal/diagnostics"
 	"github.com/SukramJ/openccu-loom/internal/metrics"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -311,6 +312,38 @@ func (fakeIncidentsReader) Incidents() []handlers.Incident { return nil }
 type fakeDiagnosesReader struct{}
 
 func (fakeDiagnosesReader) OpenDiagnoses(context.Context, string) []hmevent.Diagnosis { return nil }
+
+// fakeDiagnosticReports keeps one report, "ccu-0011223344556677", and
+// knows one central, "ccu".
+type fakeDiagnosticReports struct{}
+
+func (fakeDiagnosticReports) List(context.Context, string, string, string) ([]hmapi.DiagnosticReportHead, error) {
+	return []hmapi.DiagnosticReportHead{}, nil
+}
+
+func (fakeDiagnosticReports) Get(_ context.Context, id, variant string) (hmapi.DiagnosticReport, bool, error) {
+	if id != "ccu-0011223344556677" {
+		return hmapi.DiagnosticReport{}, false, nil
+	}
+	return fakeDiagnosticReport(variant), true, nil
+}
+
+func (fakeDiagnosticReports) CutNow(_ context.Context, central, _ string) (hmapi.DiagnosticReport, error) {
+	if central != "ccu" {
+		return hmapi.DiagnosticReport{}, diagnosis.ErrUnknownCentral
+	}
+	return fakeDiagnosticReport(hmapi.ReportVariantFull), nil
+}
+
+func fakeDiagnosticReport(variant string) hmapi.DiagnosticReport {
+	return hmapi.DiagnosticReport{
+		Schema: hmapi.ReportSchemaID, ID: "ccu-0011223344556677", Kind: "ccu-reachability", Variant: variant,
+		Scope: hmapi.DiagnosisScope{Central: "ccu"}, Trigger: hmapi.ReportTriggerOnDemand, Outcome: hmapi.ReportOutcomeSucceeded,
+		Backend:  hmapi.ReportBackend{SystemType: "ccu", Interfaces: []hmapi.ReportInterface{}},
+		Topology: hmapi.ReportTopology{Listeners: []hmapi.ReportListener{}, AdvertisedHostSource: "none", Deployment: "standalone"},
+		Steps:    []hmapi.ReportStep{}, Calls: []hmapi.ReportCall{}, Log: []hmapi.ReportLogRecord{}, Findings: []hmapi.ReportFinding{},
+	}
+}
 
 type fakeIncidentsClearer struct{}
 
@@ -702,6 +735,7 @@ func fullyWiredRouterDeps() rest.Deps {
 		CentralLinks:            fakeCentralLinksService{},
 		Incidents:               fakeIncidentsReader{},
 		Diagnoses:               fakeDiagnosesReader{},
+		DiagnosticReports:       fakeDiagnosticReports{},
 		Alarm:                   mustAlarmPanel(),
 		Security:                mustSecurityDomain(),
 		IncidentsAdmin:          fakeIncidentsClearer{},

@@ -57,6 +57,9 @@ type InterfaceTopology struct {
 	// Port is the port of the listener this interface needs; zero when it
 	// needs none.
 	Port int
+	// Transport is how the daemon reaches the interface: `xmlrpc`,
+	// `binrpc` or `occulited`.
+	Transport string
 }
 
 // ifaceSignals is the part of an interface's signal record that the
@@ -98,19 +101,48 @@ type Recorder struct {
 	marker         *ReGaMarker
 	ifaces         map[string]*ifaceSignals
 	open           map[string]hmevent.Diagnosis
+	// topology is the configured interfaces of the current generation.
+	topology []InterfaceTopology
+	// windowStart is when the current generation started: a report's
+	// window opens there.
+	windowStart time.Time
+	// everReady records whether an interface of the central has ever
+	// registered: a diagnosis before that is a start-up failure.
+	everReady bool
+	// reportWindows are the pinned reports awaiting their re-cut.
+	reportWindows map[string]reportWindow
+
+	// sink keeps the reports the recorder cuts on its own; nil cuts none.
+	sink ReportSink
+	// capture is the rolling record; it has its own lock.
+	capture *capture
+}
+
+// Option configures a [Recorder].
+type Option func(*Recorder)
+
+// WithReportSink makes the recorder cut a report whenever a diagnosis
+// opens and re-cut it when the diagnosis clears, handing both to sink.
+func WithReportSink(sink ReportSink) Option {
+	return func(r *Recorder) { r.sink = sink }
 }
 
 // NewRecorder returns the recorder of one central. It reads the liveness
 // outcomes from bus and publishes its changes there. A nil catalogue or
 // bus yields a recorder that records nothing.
-func NewRecorder(central string, bus *events.Bus, cat *Catalog) *Recorder {
+func NewRecorder(central string, bus *events.Bus, cat *Catalog, opts ...Option) *Recorder {
 	r := &Recorder{
-		central: central,
-		bus:     bus,
-		cat:     cat,
-		now:     time.Now,
-		ifaces:  map[string]*ifaceSignals{},
-		open:    map[string]hmevent.Diagnosis{},
+		central:       central,
+		bus:           bus,
+		cat:           cat,
+		now:           time.Now,
+		ifaces:        map[string]*ifaceSignals{},
+		open:          map[string]hmevent.Diagnosis{},
+		reportWindows: map[string]reportWindow{},
+		capture:       newCapture(),
+	}
+	for _, o := range opts {
+		o(r)
 	}
 	if bus != nil && cat != nil {
 		r.unsub = bus.Subscribe(func(e hmevent.CentralLivenessProbedEvent) {
@@ -135,6 +167,9 @@ func (r *Recorder) ObserveTopology(t Topology) {
 	defer r.mu.Unlock()
 	r.host = t.Host
 	r.advertisedHost = t.AdvertisedHost
+	r.topology = slices.Clone(t.Interfaces)
+	r.windowStart = r.now()
+	r.capture.step(timelineEntry{at: r.windowStart, name: "bring-up generation started", result: "ok"})
 	r.ifaces = make(map[string]*ifaceSignals, len(t.Interfaces))
 	for _, it := range t.Interfaces {
 		r.ifaces[it.ID] = &ifaceSignals{failure: FailureNone, listenerBound: it.ListenerBound, port: it.Port}
@@ -157,6 +192,7 @@ func (r *Recorder) ObserveConnection(interfaceID string, ev ccu.Event) {
 		// is not diagnosed: its callback path was never reported.
 		return
 	}
+	r.recordEvent(interfaceID, ev)
 	if !applyEvent(s, ev) {
 		return
 	}
@@ -306,6 +342,11 @@ func (r *Recorder) observeLiveness(o hmenum.LivenessOutcome) {
 		return
 	}
 	r.marker = &m
+	result := "ok"
+	if m != MarkerServing {
+		result = "fail"
+	}
+	r.capture.step(timelineEntry{at: r.now(), name: "rega-ready: " + string(m), result: result})
 	r.reclassifyLocked()
 }
 
@@ -322,6 +363,7 @@ func (r *Recorder) ObserveCCUError(interfaceID string, code int, msg string) {
 		return
 	}
 	s.ccuError = &CCUError{Code: code, Message: msg}
+	r.capture.step(timelineEntry{at: r.now(), iface: interfaceID, name: "ccu error callback", result: "fail", err: strconv.Itoa(code) + " " + msg})
 	r.reclassifyLocked()
 }
 
@@ -405,6 +447,7 @@ func (r *Recorder) reclassifyLocked() {
 		gone := r.open[k]
 		delete(r.open, k)
 		gone.State = hmevent.DiagnosisCleared
+		r.reportClearedLocked(&gone, now)
 		r.publish(gone, now)
 	}
 	for _, k := range slices.Sorted(maps.Keys(want)) {
@@ -415,8 +458,14 @@ func (r *Recorder) reclassifyLocked() {
 				continue
 			}
 			d.Since = cur.Since
+			d.ReportID = cur.ReportID
 		} else {
+			if had {
+				// The code changed: the old report's verdict ends here.
+				r.reportClearedLocked(&cur, now)
+			}
 			d.Since = now
+			r.reportOpenedLocked(&d, now)
 		}
 		r.open[k] = d
 		r.publish(d, now)
@@ -480,4 +529,43 @@ func cloneDiagnosis(d hmevent.Diagnosis) hmevent.Diagnosis {
 	d.Shared = slices.Clone(d.Shared)
 	d.Placeholders = maps.Clone(d.Placeholders)
 	return d
+}
+
+// recordEvent files one connection event on the record's timeline.
+func (r *Recorder) recordEvent(iface string, ev ccu.Event) {
+	at := r.now()
+	switch e := ev.(type) {
+	case ccu.StateChanged:
+		if e.To == ccu.StateConnected {
+			r.everReady = true
+		}
+		entry := timelineEntry{at: at, iface: iface, name: "state " + e.From.String() + " -> " + e.To.String(), result: "ok"}
+		if e.To == ccu.StateFailed || e.To == ccu.StateReconnecting {
+			entry.result = "fail"
+		}
+		if e.Err != nil {
+			entry.err = e.Err.Error()
+		}
+		r.capture.step(entry)
+	case ccu.ConnectionLost:
+		entry := timelineEntry{at: at, iface: iface, name: "connection lost", result: "fail"}
+		if e.Err != nil {
+			entry.err = e.Err.Error()
+		}
+		r.capture.step(entry)
+	case ccu.RecoveryAttempted:
+		entry := timelineEntry{at: at, iface: iface, name: "recovery attempt", result: "ok"}
+		if e.Err != nil {
+			entry.result, entry.err = "fail", e.Err.Error()
+		}
+		r.capture.step(entry)
+	case ccu.RecoveryFailed:
+		r.capture.step(timelineEntry{at: at, iface: iface, name: "recovery exhausted", result: "fail"})
+	case ccu.PongMissed:
+		r.capture.step(timelineEntry{at: at, iface: iface, name: "pong overdue (" + strconv.Itoa(e.Missed) + ")", result: "fail"})
+	case ccu.PongReceived:
+		r.capture.pong(iface, e.RTT)
+	case ccu.CircuitChanged:
+		r.capture.step(timelineEntry{at: at, iface: iface, name: "circuit " + e.From.String() + " -> " + e.To.String(), result: "ok"})
+	}
 }

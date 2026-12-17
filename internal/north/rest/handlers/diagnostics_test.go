@@ -91,17 +91,28 @@ func TestDiagnosticsAnonymisesWhatItClaimsTo(t *testing.T) {
 	if !env.Anonymized {
 		t.Fatalf("anonymized = false, want the default true")
 	}
-	for _, secret := range []string{"ccu.example.lan", "LEQ1234567", "10.0.0.5", "0001D3C99C1234", "VCU0000123"} {
+	for _, secret := range []string{"ccu.example.lan", "LEQ1234567", "10.0.0.5", "0001D3C99C1234", "VCU0000123", `"home"`, `"home-`} {
 		if strings.Contains(body, secret) {
 			t.Errorf("anonymised dump still carries %q: %s", secret, body)
 		}
 	}
-	// The diagnostic signal has to survive: prose, verdicts and the join
-	// keys the envelope's sections are correlated by.
-	for _, kept := range []string{"connection refused", "unreachable", "UNREACH", "home", "home-HmIP-RF"} {
+	// The diagnostic signal has to survive: prose, verdicts and the
+	// interface name.
+	for _, kept := range []string{"connection refused", "unreachable", "UNREACH", "HmIP-RF"} {
 		if !strings.Contains(body, kept) {
 			t.Errorf("anonymised dump lost %q: %s", kept, body)
 		}
+	}
+	// The central becomes one token across the sections, so they still
+	// join: the interface's central, its id's central part and the status
+	// entry's central are the same token.
+	central := env.Interfaces[0].CentralID
+	if !strings.HasPrefix(central, "central#") {
+		t.Fatalf("central_id = %q, want a central token", central)
+	}
+	if env.Interfaces[0].ID != central+"-HmIP-RF" || env.SystemStatus[0].Central != central ||
+		env.SystemStatus[0].InterfaceID != central+"-HmIP-RF" {
+		t.Errorf("tokens do not join: interface %+v status %+v", env.Interfaces[0], env.SystemStatus[0])
 	}
 	// The stub's slices are stand-ins for a live store's; anonymisation
 	// must not write through to them.
@@ -157,7 +168,9 @@ func TestDiagnosticsCarriesPerCentralMetrics(t *testing.T) {
 	}
 
 	rr := httptest.NewRecorder()
-	handlers.Diagnostics(deps).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/diagnostics", http.NoBody))
+	// Raw values: the anonymised dump keys the block by the central's
+	// token, which the anonymisation test covers.
+	handlers.Diagnostics(deps).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/diagnostics?anonymize=0", http.NoBody))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rr.Code)
 	}

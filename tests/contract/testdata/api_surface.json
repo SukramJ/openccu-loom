@@ -1,5 +1,5 @@
 {
- "api_version": "21.7.0",
+ "api_version": "21.8.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -99,6 +99,8 @@
   "GET /devices/{addr}/replace-candidates": "listDeviceReplaceCandidates",
   "GET /devices/{addr}/schedule": "getDeviceSchedule",
   "GET /diagnoses": "listDiagnoses",
+  "GET /diagnostic-reports": "listCCUReports",
+  "GET /diagnostic-reports/{report}": "getCCUReport",
   "GET /diagnostics": "diagnosticsDump",
   "GET /diagnostics/capture": "listCaptures",
   "GET /diagnostics/capture/{id}": "getCapture",
@@ -252,6 +254,7 @@
   "POST /devices/{addr}/schedules/copy": "copyDeviceSchedule",
   "POST /devices/{addr}/test": "testDeviceCommunication",
   "POST /devices/{addr}/values-cache/reset": "resetValuesCacheDevice",
+  "POST /diagnostic-reports": "cutCCUReport",
   "POST /diagnostics/capture": "startCapture",
   "POST /diagnostics/capture/{id}/stop": "stopCapture",
   "POST /diagnostics/rpc-recording": "startRpcRecording",
@@ -716,6 +719,58 @@
   "BulkUpdateMatterExposableResponse": [
    "applied:integer"
   ],
+  "CCUReport": [
+   "backend:object",
+   "calls:array\u003cobject\u003e",
+   "compact:boolean",
+   "diagnosis:object",
+   "end:string",
+   "findings:array\u003cobject\u003e",
+   "id:string",
+   "kind:string",
+   "log:array\u003cobject\u003e",
+   "module:object",
+   "outcome:$ref:CCUReportOutcome",
+   "salt:string",
+   "schema:$ref:CCUReportSchemaID",
+   "scope:$ref:DiagnosisScope",
+   "start:string",
+   "steps:array\u003cobject\u003e",
+   "topology:object",
+   "trigger:$ref:CCUReportTrigger",
+   "truncated:array\u003cobject\u003e",
+   "variant:$ref:CCUReportVariant"
+  ],
+  "CCUReportAdvertisedHostSource": [],
+  "CCUReportCallOutcome": [],
+  "CCUReportCutRequest": [
+   "central:string",
+   "interface_id:string"
+  ],
+  "CCUReportFindingResult": [],
+  "CCUReportFormat": [],
+  "CCUReportHead": [
+   "code:string",
+   "compact:boolean",
+   "end:string",
+   "id:string",
+   "kind:string",
+   "outcome:$ref:CCUReportOutcome",
+   "pinned:boolean",
+   "scope:$ref:DiagnosisScope",
+   "start:string",
+   "trigger:$ref:CCUReportTrigger"
+  ],
+  "CCUReportList": [
+   "items:array\u003c$ref:CCUReportHead\u003e"
+  ],
+  "CCUReportListenerProtocol": [],
+  "CCUReportOutcome": [],
+  "CCUReportSchemaID": [],
+  "CCUReportStepResult": [],
+  "CCUReportTransport": [],
+  "CCUReportTrigger": [],
+  "CCUReportVariant": [],
   "CacheClearReport": [
    "centrals_reinit:array\u003cstring\u003e",
    "devices:integer",

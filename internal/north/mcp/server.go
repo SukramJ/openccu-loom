@@ -341,6 +341,9 @@ type Deps struct {
 	// reports the bridge keeps and the on-demand diagnoses. Nil leaves the
 	// tools unregistered.
 	MatterDiagnostics MatterDiagnostics
+	// DiagnosticReports backs the CCU diagnostic-report tools (ADR 0098).
+	// Nil leaves the tools unregistered.
+	DiagnosticReports DiagnosticReports
 	// Backups backs list_backups: the locally-stored CCU archives, the
 	// same read the REST GET /backups handler serves. Nil leaves the
 	// tool unregistered.

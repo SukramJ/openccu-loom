@@ -24,6 +24,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/channelflags"
 	"github.com/SukramJ/openccu-loom/internal/config"
+	"github.com/SukramJ/openccu-loom/internal/diagnosis"
 	"github.com/SukramJ/openccu-loom/internal/diagnostics"
 	"github.com/SukramJ/openccu-loom/internal/health"
 	"github.com/SukramJ/openccu-loom/internal/i18n"
@@ -132,6 +133,9 @@ type restMountDeps struct {
 	hubAdapter          *adapter.HubAdapter
 	ifaceAdapter        *adapter.InterfacesAdapter
 	incidents           handlers.IncidentsReader
+	// reports is the CCU diagnostic report service (ADR 0098); nil when
+	// the daemon keeps no reports.
+	reports *diagnosis.Reports
 	// warningsSvc backs GET /warnings (+ per-user silences) and the MCP
 	// list_warnings tool; the concrete type serves both narrow views.
 	warningsSvc *warnings.Aggregator
@@ -367,6 +371,7 @@ func mountRESTServer(ctx context.Context, cfg *config.Config, logger *slog.Logge
 		Interfaces:              d.ifaceAdapter,
 		Incidents:               d.incidents,
 		Diagnoses:               d.reg,
+		DiagnosticReports:       diagnosticReportsFrom(d.reports),
 		IncidentsAdmin:          incidentsClearerFrom(d.incidents),
 		Alarm:                   alarmPanelFrom(d.alarm),
 		Security:                securityDomainFrom(d.security),
@@ -853,6 +858,9 @@ func mountMCP(cfg *config.Config, d restMountDeps, router http.Handler, loginLim
 		// The node's diagnostic reports, through the source the node routes
 		// serve (fabricui.NodeReports), so both surfaces answer alike.
 		MatterDiagnostics: d.matter.diagnostics,
+		// The CCU diagnostic reports, through the service the REST
+		// routes serve.
+		DiagnosticReports: mcpDiagnosticReportsFrom(d.reports),
 		Backups:           d.backupAdapter,
 		AddonUpdate:       addonUpdateServiceFrom(d.addonUpdater),
 		// The eight fleet read seams, built from the same daemon values the
@@ -981,4 +989,22 @@ func editorComponent(logger *slog.Logger) handlers.EditorComponentSource {
 		return nil
 	}
 	return comp
+}
+
+// diagnosticReportsFrom is svc as the REST surface: nil when there is no
+// service, so the routes stay unmounted rather than holding a typed nil.
+func diagnosticReportsFrom(svc *diagnosis.Reports) handlers.DiagnosticReportsService {
+	if svc == nil {
+		return nil
+	}
+	return svc
+}
+
+// mcpDiagnosticReportsFrom is svc as the MCP surface; nil leaves the tools
+// unregistered.
+func mcpDiagnosticReportsFrom(svc *diagnosis.Reports) mcp.DiagnosticReports {
+	if svc == nil {
+		return nil
+	}
+	return svc
 }
