@@ -14260,6 +14260,8 @@ export interface components {
         DiagnosticReportList: {
             /** @description Newest first. */
             reports: components["schemas"]["DiagnosticReportSummary"][];
+            /** @description The host's own kinds the report source cuts on demand beside go-fabric's (0.25.0), in the host's order: a `DiagnoseRequest.kind` the family's `POST` accepts. go-fabric's own kinds are never listed; absent when the source declares none. */
+            diagnose_kinds?: string[];
         };
         /** @description The head of a kept diagnostic report (0.24.0): go-fabric's diagreport.Summary with what the report says of its peer. */
         DiagnosticReportSummary: {
@@ -14780,7 +14782,7 @@ export interface components {
          */
         NodeDiagnosticEventKind: "pairing" | "session" | "discovery" | "reachability" | "icd" | "ota" | "camera";
         /**
-         * @description The on-demand diagnoses a node or a controller cuts (0.24.0).
+         * @description The on-demand diagnoses a node or a controller cuts (0.24.0); the controller cuts `reachability`, `update` and `startup`. go-fabric-ui (0.25.0) also accepts a host's own kind its report source declares (`DiagnosticReportList.diagnose_kinds`); this daemon declares none, so any other kind is 400.
          * @enum {string}
          */
         NodeDiagnoseKind: "reachability" | "composition" | "command" | "update" | "startup";

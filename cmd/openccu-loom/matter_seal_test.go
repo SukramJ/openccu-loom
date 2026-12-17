@@ -72,7 +72,7 @@ func startSealTestBridge(t *testing.T, db *gosql.DB, cipher *secret.Cipher, trac
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	bundle := startMatterBridge(ctx, sealTestConfig(t, "ccu-seal"), buildTestRegistry(t, "ccu-seal"), db, cipher, tracker, nil, slog.New(slog.DiscardHandler), nil)
+	bundle, _ := startMatterBridge(ctx, sealTestConfig(t, "ccu-seal"), buildTestRegistry(t, "ccu-seal"), db, cipher, tracker, nil, slog.New(slog.DiscardHandler), nil)
 	if bundle != nil {
 		t.Cleanup(bundle.stop)
 	}

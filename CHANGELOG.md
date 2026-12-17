@@ -37,8 +37,28 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `explain_diagnostic_report`, `cut_diagnostic_report` (write-gated).
   API version 21.8.0.
 
+- **Matter: the startup report of a bridge that failed to start.** When
+  the Matter node cannot be built or started (another instance holds the
+  store, the port is taken, no multicast interface, …), go-fabric's
+  startup report with its classified diagnosis (`port-in-use`,
+  `store-locked`, `host-no-multicast-interface`, …) is no longer dropped
+  with the log line. The node pages report the bridge as *pending* with
+  the diagnosis as the reason instead of as disabled, the Reports view
+  shows that reason, and the assistant's `list_matter_diagnostic_reports` /
+  `get_matter_diagnostic_report` tools serve the report, including the public
+  variant for sharing. A new node that an erase builds and that does not
+  start keeps its report too, listed on the node's Diagnostics page
+  beside the stopped node's reports. The node's report routes serve the
+  boot-failure report once go-fabric-ui serves a pending node's reports
+  (thingfabric/go-fabric-ui#139). Closes #1282.
+
 ### Changed
 
+- go-fabric-ui 0.24.1 → 0.26.0 (Go module and npm `@thingfabric/fabric-ui`):
+  a host's report source on a node's pages (`Options.NodeReports`) and
+  a host's own report kinds cut on demand. The `/node` contract copy takes
+  `DiagnosticReportList.diagnose_kinds` and a `DiagnoseRequest.kind`
+  pattern; API 21.9.0.
 - The diagnostics dump (`GET /api/v1/diagnostics`) is anonymised with the
   report redactor: central names now become tokens too, the same token in
   every section, so interface ids, map keys and status entries still

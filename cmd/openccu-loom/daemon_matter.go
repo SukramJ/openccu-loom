@@ -18,6 +18,7 @@ import (
 	"thingfabric.dev/go-fabric-ui/fabricui"
 	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/diagreport"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/schema"
 	matterstore "thingfabric.dev/go-fabric/store"
@@ -336,13 +337,13 @@ func matterTimeSynchronization(mc config.NorthMatter) node.TimeSynchronization {
 // leaves the handle untouched for the caller to keep using. The facade is
 // handed the two stores, never the handle ([node.Store.DB] would apply
 // go-fabric's schema; the daemon carries it in its own migrations).
-func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Registry, db *gosql.DB, cipher *secret.Cipher, healthTracker *health.Tracker, labels device.ParameterTranslator, logger *slog.Logger, schedules interfaces.ClimateScheduleWriter) *matterBridgeBundle { //nolint:funlen // composition/wiring: long sequential setup
+func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Registry, db *gosql.DB, cipher *secret.Cipher, healthTracker *health.Tracker, labels device.ParameterTranslator, logger *slog.Logger, schedules interfaces.ClimateScheduleWriter) (*matterBridgeBundle, *diagreport.Report) { //nolint:funlen // composition/wiring: long sequential setup
 	if cfg == nil || !cfg.North.Matter.Enabled {
-		return nil
+		return nil, nil
 	}
 	if db == nil {
 		logger.Warn("matter.bridge.db_unavailable", slog.String("hint", "shared openccu-loom.db handle is nil; Matter bridge disabled"))
-		return nil
+		return nil, nil
 	}
 
 	// The daemon's migrations carry go-fabric's DDL; store.Upgrade does the
@@ -354,7 +355,7 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 	// store's queries later, mid-session, so the bridge does not start.
 	if err := matterstore.Upgrade(ctx, db); err != nil {
 		logger.Error("matter.bridge.store_upgrade_failed", slog.String("error", err.Error()))
-		return nil
+		return nil, nil
 	}
 	// The credential store is built on the daemon's shared handle: the
 	// daemon carries go-fabric's schema in its own migrations, so the node
@@ -365,16 +366,16 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 	sealer, err := matterSealer(cipher)
 	if err != nil {
 		logger.Error("matter.bridge.seal.key", slog.String("err", err.Error()))
-		return nil
+		return nil, nil
 	}
 	store, scrubOwed, err := openMatterStore(ctx, db, sealer)
 	if err != nil {
 		if errors.Is(err, errMatterSealKeyMissing) || errors.Is(err, errMatterSealKeyMismatch) {
 			matterSealRefused(err, healthTracker, logger)
-			return nil
+			return nil, nil
 		}
 		logger.Error("matter.bridge.store_open_failed", slog.String("err", err.Error()))
-		return nil
+		return nil, nil
 	}
 	if scrubOwed {
 		logger.Warn("matter.bridge.seal.scrub_owed",
@@ -409,9 +410,12 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 	// back under its numbers once the devices load.
 	walk := matterSnapshotter(reg)
 
-	fail := func(event string, err error) *matterBridgeBundle {
+	// A failure past this point is the node's to explain when go-fabric
+	// recorded the start: its startup report travels on the error and is
+	// handed back, since no node keeps it (matter_start_reports.go).
+	fail := func(event string, err error) (*matterBridgeBundle, *diagreport.Report) {
 		logger.Warn(event, slog.String("err", err.Error()))
-		return nil
+		return nil, matterFailedStart(err)
 	}
 
 	// The Matter subtree resolves no translation catalogues of its own, so
@@ -544,6 +548,7 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 		newReconciler: newReconciler,
 		walk:          walk,
 		nodes:         fabricui.NewNodeSwitch(matterNodeSource{n}),
+		failedStarts:  fabricui.NewMemoryReports(),
 		sealScrubOwed: scrubOwed,
 		db:            db,
 		logger:        logger,
@@ -669,7 +674,7 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 		configuredCommissioning: configured,
 		commissioningBlocked:    attestErr,
 		nodeLabel:               nodeLabel,
-	}
+	}, nil
 }
 
 // matterWiring carries what wireMatterRuntime hands the rest of the
@@ -1008,9 +1013,15 @@ func newMatterCentralHook(
 // events, the fabric fan-out — is not repeated here (ADR 0084 phase 3).
 func wireMatterRuntime(ctx context.Context, cfg *config.Config, reg *central.Registry, db *gosql.DB, cipher *secret.Cipher, healthTracker *health.Tracker, labels device.ParameterTranslator, catalogs *i18n.Catalogs, auditRec audit.Recorder, logger *slog.Logger, wsHub *ws.Hub, schedules interfaces.ClimateScheduleWriter) (wiring matterWiring, closers []func(), teardown func()) {
 	teardown = func() {}
-	bundle := startMatterBridge(ctx, cfg, reg, db, cipher, healthTracker, labels, logger, schedules)
+	bundle, failedStart := startMatterBridge(ctx, cfg, reg, db, cipher, healthTracker, labels, logger, schedules)
 	if bundle == nil {
 		wiring.projection = matteradapter.NewProjectionPlane(nil, nil)
+		if failedStart != nil {
+			// No node runs, but go-fabric recorded why: the pages serve the
+			// node as pending with the report's diagnosis as the reason, and
+			// the report beside it.
+			wiring.nodeUI, wiring.diagnostics = matterStartFailedWiring(failedStart, cfg.North.Matter.WithDefaults(), catalogs, cfg.Locale, logger)
+		}
 		return wiring, closers, teardown
 	}
 	// Defaulted view of the Matter config — the identical view
@@ -1112,12 +1123,18 @@ func wireMatterRuntime(ctx context.Context, cfg *config.Config, reg *central.Reg
 	// The pages read the node through the runtime's switch, which an erase
 	// sets to the node it brings up; Erase is that erase.
 	findings := matterWarnings(bundle.assembler, catalogs, cfg.Locale)
+	// The node's reports and the startup reports of the starts an erase
+	// brought up and that failed, which no node keeps; the pages and the
+	// assistant's tools read the same source.
+	var reports fabricui.DiagnosticReportSource
 	if bundle.rt.nodes != nil {
-		wiring.diagnostics = newMatterDiagnostics(bundle.rt.nodes)
+		reports = newMatterStartReports(bundle.rt.nodes, bundle.rt.failedStarts)
+		wiring.diagnostics = newMatterDiagnostics(reports)
 	}
 	wiring.nodeUI = fabricui.Options{
-		Node:  bundle.rt.nodes,
-		Erase: bundle.rt.Erase,
+		Node:        bundle.rt.nodes,
+		NodeReports: reports,
+		Erase:       bundle.rt.Erase,
 		Exposure: exposureEvents{sink: matterNodeEventSink(wsHub, auditRec), ExposureProvider: matteradapter.NewExposureProvider(matteradapter.ExposureProviderConfig{ //nolint:contextcheck // a fabric node event is pushed by the node, not by a request
 			Candidates: candidates.MatterCandidates,
 			Store:      mids,

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.8.0
+  version: 21.9.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -18105,6 +18105,10 @@ components:
           type: array
           description: Newest first.
           items: { $ref: "#/components/schemas/DiagnosticReportSummary" }
+        diagnose_kinds:
+          type: array
+          description: "The host's own kinds the report source cuts on demand beside go-fabric's (0.25.0), in the host's order: a `DiagnoseRequest.kind` the family's `POST` accepts. go-fabric's own kinds are never listed; absent when the source declares none."
+          items: { type: string, pattern: "^[a-z][a-z0-9-]{0,31}$" }
     DiagnosticReportSummary:
       type: object
       description: "The head of a kept diagnostic report (0.24.0): go-fabric's diagreport.Summary with what the report says of its peer."
@@ -18686,7 +18690,7 @@ components:
       enum: [pairing, session, discovery, reachability, icd, ota, camera]
     NodeDiagnoseKind:
       type: string
-      description: "The on-demand diagnoses a node or a controller cuts (0.24.0)."
+      description: "The on-demand diagnoses a node or a controller cuts (0.24.0); the controller cuts `reachability`, `update` and `startup`. go-fabric-ui (0.25.0) also accepts a host's own kind its report source declares (`DiagnosticReportList.diagnose_kinds`); this daemon declares none, so any other kind is 400."
       enum: [reachability, composition, command, update, startup]
     NodeReportVariant:
       type: string
