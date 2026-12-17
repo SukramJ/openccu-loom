@@ -14781,8 +14781,11 @@ export interface components {
          * @enum {string}
          */
         NodeDiagnosticEventKind: "pairing" | "session" | "discovery" | "reachability" | "icd" | "ota" | "camera";
-        /** @description The diagnosis to cut: go-fabric's `reachability`, `composition`, `command`, `update` or `startup` (the controller cuts `reachability`, `update` and `startup`), or (0.25.0) a host's own kind its report source declares (`DiagnosticReportList.diagnose_kinds`). Any other kind is 400. */
-        NodeDiagnoseKind: string;
+        /**
+         * @description The on-demand diagnoses a node or a controller cuts (0.24.0); the controller cuts `reachability`, `update` and `startup`. go-fabric-ui (0.25.0) also accepts a host's own kind its report source declares (`DiagnosticReportList.diagnose_kinds`); this daemon declares none, so any other kind is 400.
+         * @enum {string}
+         */
+        NodeDiagnoseKind: "reachability" | "composition" | "command" | "update" | "startup";
         /**
          * @description public: every identifier replaced, fit for a public issue; full: as recorded, no secret but every identifier (0.24.0).
          * @enum {string}

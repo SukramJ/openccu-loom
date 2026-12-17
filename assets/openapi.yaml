@@ -18690,8 +18690,8 @@ components:
       enum: [pairing, session, discovery, reachability, icd, ota, camera]
     NodeDiagnoseKind:
       type: string
-      description: "The diagnosis to cut: go-fabric's `reachability`, `composition`, `command`, `update` or `startup` (the controller cuts `reachability`, `update` and `startup`), or (0.25.0) a host's own kind its report source declares (`DiagnosticReportList.diagnose_kinds`). Any other kind is 400."
-      pattern: "^[a-z][a-z0-9-]{0,31}$"
+      description: "The on-demand diagnoses a node or a controller cuts (0.24.0); the controller cuts `reachability`, `update` and `startup`. go-fabric-ui (0.25.0) also accepts a host's own kind its report source declares (`DiagnosticReportList.diagnose_kinds`); this daemon declares none, so any other kind is 400."
+      enum: [reachability, composition, command, update, startup]
     NodeReportVariant:
       type: string
       description: "public: every identifier replaced, fit for a public issue; full: as recorded, no secret but every identifier (0.24.0)."
