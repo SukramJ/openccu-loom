@@ -240,6 +240,8 @@ var registry = []Surface{
 	{ID: "nav.signal", Group: GroupDiagnose, Defaults: everywhere()},
 	{ID: "nav.audit", Group: GroupDiagnose, Defaults: everywhere()},
 	{ID: "nav.logs", Group: GroupDiagnose, Defaults: everywhere(), RoleAdmin: true},
+	// The diagnostic reports' REST routes are admin-only.
+	{ID: "nav.reports", Group: GroupDiagnose, Defaults: everywhere(), RoleAdmin: true},
 
 	// --- navigation: bridges --------------------------------------
 	{ID: "nav.matter", Group: GroupBridges, Defaults: haOwned(), Gate: GateMatter, HAOwns: true},

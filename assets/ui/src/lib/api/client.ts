@@ -97,6 +97,14 @@ import { apiBase } from "./base";
 import { host, type HostRequest } from "$lib/host/host";
 import { CSRF_HEADER, SAFE_METHODS, csrfToken } from "$lib/host/page-host";
 
+/** A CCU diagnostic report, schema `openccu-loom.report/v1` (ADR 0098). */
+export type CCUReport = components["schemas"]["CCUReport"];
+/** One kept report as the list names it. */
+export type CCUReportHead = components["schemas"]["CCUReportHead"];
+export type CCUReportCutRequest = components["schemas"]["CCUReportCutRequest"];
+/** public replaces every identifier by a token; full is the report as recorded. */
+export type CCUReportVariant = "public" | "full";
+
 export type Identity = {
   subject: string;
   role: string;
@@ -1339,6 +1347,35 @@ export const api = {
     if (p.minLevel) qs.set("min_level", p.minLevel);
     const q = qs.toString() ? `?${qs.toString()}` : "";
     return `${apiBase()}/diagnostics/logs/stream${q}`;
+  },
+  // --- CCU diagnostic reports (ADR 0098) ---------------------
+  async listCCUReports(f: { central?: string; kind?: string; code?: string } = {}): Promise<CCUReportHead[]> {
+    const qs = new URLSearchParams();
+    if (f.central) qs.set("central", f.central);
+    if (f.kind) qs.set("kind", f.kind);
+    if (f.code) qs.set("code", f.code);
+    const q = qs.toString() ? `?${qs.toString()}` : "";
+    const r = await request<{ items?: CCUReportHead[] }>(`/diagnostic-reports${q}`);
+    return r?.items ?? [];
+  },
+  getCCUReport(id: string, variant: CCUReportVariant = "public"): Promise<CCUReport> {
+    return request<CCUReport>(`/diagnostic-reports/${encodeURIComponent(id)}?variant=${variant}&format=json`);
+  },
+  /** The report's Markdown rendering: the issue text for the public variant. */
+  async getCCUReportMarkdown(id: string, variant: CCUReportVariant = "public"): Promise<string> {
+    const body = await request<unknown>(
+      `/diagnostic-reports/${encodeURIComponent(id)}?variant=${variant}&format=markdown`,
+      { headers: { Accept: "text/markdown" } },
+    );
+    return typeof body === "string" ? body : "";
+  },
+  /** Cuts a report of the central's rolling record now; answers its full variant. */
+  cutCCUReport(req: CCUReportCutRequest): Promise<CCUReport> {
+    return request<CCUReport>(`/diagnostic-reports`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req),
+    });
   },
   // --- System admin -------------------------------------------
   getStartupCapture() {
