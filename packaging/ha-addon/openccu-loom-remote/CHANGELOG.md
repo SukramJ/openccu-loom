@@ -4,6 +4,11 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.120.0
+
+- **Version follows OpenCCU-Loom 0.120.0**: diagnoses that say why a CCU
+  cannot be reached and who has to act; see the OpenCCU-Loom changelog.
+
 # 0.119.0
 
 - **Version follows OpenCCU-Loom 0.119.0**: Matter diagnostic reports, a

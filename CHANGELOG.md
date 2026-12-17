@@ -6,6 +6,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.120.0] - 2026-12-17
+
 ### Added
 
 - **Diagnoses: why a CCU cannot be reached, with who has to act.** Every

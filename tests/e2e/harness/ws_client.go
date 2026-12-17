@@ -42,6 +42,11 @@ type WSClient struct {
 	bw     *bufio.Writer
 	mu     sync.Mutex // serialises writes (frame masking is per-write)
 	closed chan struct{}
+	// pending holds the text frames Subscribe read before its
+	// acknowledgement. The daemon registers the topics before it sends
+	// `subscribed`, so a live event can legitimately arrive first; NextEvent
+	// returns these before it reads the socket again.
+	pending [][]byte
 }
 
 // DialWS opens a WebSocket against the daemon's /api/v1/events endpoint
@@ -372,20 +377,35 @@ func (w *WSClient) Subscribe(topics []string, since *uint64, timeout time.Durati
 		if json.Unmarshal(payload, &head) == nil && head.Op == "subscribed" {
 			return nil
 		}
+		w.pending = append(w.pending, payload)
 	}
 }
 
 // NextEvent reads frames until an event frame matches accept or timeout
-// expires. Every other frame is dropped.
+// expires. Every other frame is dropped; the control frames among them
+// (`replay_lost`, `replay_done`, …) are named in the error on a timeout, so
+// a failing wait says what the stream did instead.
 func (w *WSClient) NextEvent(timeout time.Duration, accept func(PushedEvent) bool) (PushedEvent, error) {
 	deadline := time.Now().Add(timeout)
+	var ops []string
 	for {
-		payload, err := w.nextText(deadline)
-		if err != nil {
-			return PushedEvent{}, err
+		var payload []byte
+		if len(w.pending) > 0 {
+			payload, w.pending = w.pending[0], w.pending[1:]
+		} else {
+			var err error
+			if payload, err = w.nextText(deadline); err != nil {
+				return PushedEvent{}, fmt.Errorf("%w; control frames seen: %v", err, ops)
+			}
 		}
 		var ev PushedEvent
 		if json.Unmarshal(payload, &ev) != nil || ev.Topic == "" {
+			var head struct {
+				Op string `json:"op"`
+			}
+			if json.Unmarshal(payload, &head) == nil && head.Op != "" && head.Op != "ping" {
+				ops = append(ops, head.Op)
+			}
 			continue
 		}
 		if accept(ev) {

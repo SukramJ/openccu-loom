@@ -1,5 +1,15 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.120.0
+
+- **Why a CCU cannot be reached, and who has to act.** Every CCU keeps a
+  list of open reachability diagnoses. Examples: a CCU still starting,
+  refused credentials, a CCU that does not answer, a callback port that
+  could not be opened, a CCU that cannot call back. Each diagnosis says who
+  has to act on it and clears once its cause is gone. Apps and Home
+  Assistant read it through the API.
+- **The CCU liveness check also runs without MQTT.**
+
 ## 0.119.0
 
 - **Matter diagnostic reports.** The Matter bridge keeps a report of every
