@@ -54,6 +54,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `sukramj.dev/go-openccu-data` v0.6.0 → v0.6.1 (the `command` diagnosis
+  codes and their shared classifier fixtures).
 - go-fabric-ui 0.24.1 → 0.26.0 (Go module and npm `@thingfabric/fabric-ui`):
   a host's report source on a node's pages (`Options.NodeReports`) and
   a host's own report kinds cut on demand. The `/node` contract copy takes
