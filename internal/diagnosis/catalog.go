@@ -35,9 +35,10 @@ func (c *Catalog) entry(code string) (openccudata.Diagnosis, bool) {
 	return e, ok
 }
 
-// parents returns the ancestor chain of code, nearest first. The
-// catalogue's loader rejects a cycle; the bound here only keeps a broken
-// embed from looping.
+// parents returns the ancestor chain of code, nearest first. The data
+// module's own loader rejects a cycle and its test suite runs it on the
+// shipped catalogue; the Go accessor checks only the document's shape, so
+// the bound here keeps a broken embed from looping.
 func (c *Catalog) parents(code string) []string {
 	var chain []string
 	for cur := code; len(chain) <= len(c.codes); {

@@ -19,8 +19,9 @@ import (
 const KindCCUReachability = "ccu-reachability"
 
 // FailureReason is the signal record's classification of the last failed
-// call. Its values are the record's own vocabulary (the data module's
-// schemas/diagnosis_fixture.schema.json, signal record v1), mapped from
+// call. Its values are the record's own vocabulary (the data
+// module's openccu_data/data/schemas/diagnosis_fixture.schema.json, signal
+// record v1), mapped from
 // the daemon's error taxonomy in [failureReasonOf].
 type FailureReason string
 
