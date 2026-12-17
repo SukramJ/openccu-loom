@@ -10,6 +10,7 @@ import (
 	"log/slog"
 
 	"github.com/SukramJ/openccu-loom/internal/config"
+	"github.com/SukramJ/openccu-loom/internal/diagnosis"
 	"github.com/SukramJ/openccu-loom/internal/wiring"
 )
 
@@ -26,6 +27,9 @@ type Bootstrap struct {
 	// daemon passes the manifest it has already been declaring into since
 	// before the registry existed.
 	Manifest *wiring.Manifest
+	// Reports keeps the diagnostic reports of every central's recorder;
+	// nil cuts none.
+	Reports diagnosis.ReportSink
 }
 
 // Build materialises every central named in cfg.Centrals. Returns a
@@ -55,6 +59,7 @@ func (b *Bootstrap) Build(_ context.Context, cfg *config.Config) (*Registry, fun
 			KeySerial:    cc.KeySerial,
 			Interfaces:   ConfiguredInterfaces(cc.Interfaces),
 			Logger:       logger.With(slog.String("central", cc.Name)),
+			Reports:      b.Reports,
 		})
 		if err != nil {
 			return nil, func() {}, fmt.Errorf("central.Bootstrap(%s): %w", cc.Name, err)

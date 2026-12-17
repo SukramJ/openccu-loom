@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.7.0
+  version: 21.8.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -5596,6 +5596,122 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/DiagnosisList" }
+  /diagnostic-reports:
+    get:
+      operationId: listCCUReports
+      summary: Kept CCU diagnostic reports, newest first (ADR 0098, 21.8.0)
+      description: |
+        The heads of the CCU diagnostic reports the daemon keeps (schema
+        `openccu-loom.report/v1`). A report is an immutable record of one
+        rolling window of a central that proves a diagnosis: it is cut
+        when a diagnosis opens (`trigger` `offline`, or `start` before the
+        central's first registration), cut again compact when the
+        diagnosis clears (`recovered`), and on demand. The daemon keeps
+        the newest 20 per (central, kind, scope); the report behind an open
+        diagnosis is pinned and survives that. Matter reports are
+        `GET /node/diagnostic-reports`.
+      tags: [diagnostics]
+      security:
+        - basicAuth: []
+        - bearerAuth: []
+        - openIdConnect: [admin]
+      parameters:
+        - in: query
+          name: central
+          schema: { type: string }
+          description: Only the reports of this central.
+        - in: query
+          name: kind
+          schema: { type: string }
+          description: Only the reports of this kind (`ccu-reachability`).
+        - in: query
+          name: code
+          schema: { type: string }
+          description: Only the reports whose diagnosis has this code.
+      responses:
+        "200":
+          description: The report heads.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CCUReportList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: cutCCUReport
+      summary: Cut a CCU diagnostic report now (21.8.0)
+      description: |
+        Cuts a report of the central's rolling record on demand (of one
+        interface when `interface_id` is set), keeps it and answers its
+        full variant. It proves the open diagnosis of that scope, if one
+        holds; it pins nothing. 404 for a central or interface the daemon
+        does not run.
+      tags: [diagnostics]
+      security:
+        - basicAuth: []
+        - bearerAuth: []
+        - openIdConnect: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CCUReportCutRequest" }
+      responses:
+        "200":
+          description: The report, full variant.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CCUReport" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /diagnostic-reports/{report}:
+    parameters:
+      - in: path
+        name: report
+        required: true
+        schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" }
+        description: The report's id as the list names it.
+    get:
+      operationId: getCCUReport
+      summary: One CCU diagnostic report, as JSON or Markdown, full or public (21.8.0)
+      description: |
+        `variant=public` (the default) replaces every identifier by a
+        token keyed by the report's salt (`central#1a2b3c4d`; the
+        shared redaction rule list) and omits the salt: fit for a public
+        issue. `variant=full` is the report as recorded: no secret, but
+        every identifier. `format=markdown` is the issue text: the
+        diagnosis, its steps and evidence first, the probes, the context
+        and the timeline, the calls and the log folded. The answer
+        carries `Content-Disposition: attachment`. 404 for an id the
+        daemon does not keep.
+      tags: [diagnostics]
+      security:
+        - basicAuth: []
+        - bearerAuth: []
+        - openIdConnect: [admin]
+      parameters:
+        - in: query
+          name: variant
+          schema: { $ref: "#/components/schemas/CCUReportVariant" }
+          description: public (the default) or full.
+        - in: query
+          name: format
+          schema: { $ref: "#/components/schemas/CCUReportFormat" }
+          description: json (the default) or markdown.
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CCUReport" }
+            text/markdown:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /metrics:
     get:
       operationId: metrics
@@ -5639,12 +5755,18 @@ paths:
         The `metrics` block holds one typed snapshot per central, keyed
         by central name — RPC, callback-server, event-bus, cache,
         health, recovery, model and service counters as the daemon's
-        per-CCU aggregator sees them. It carries counters only, names
-        no device, and is therefore unaffected by `anonymize`.
+        per-CCU aggregator sees them. It carries counters only and
+        names no device; `anonymize` replaces its central-name keys.
 
-        Hashes device-address-shaped fields with a 12-hex sha256
-        prefix by default; pass `?anonymize=0` explicitly when
-        absolute fidelity is required.
+        By default the dump is anonymised with the redactor of the
+        diagnostic reports (ADR 0098, the shared redaction rule list,
+        21.8.0): central names, CCU hosts, device addresses, IP
+        addresses, URLs and long hex runs become per-dump tokens such as
+        `central#1a2b3c4d`. A central's token is the same in every
+        section, so interface ids (`central#1a2b3c4d-HmIP-RF`), map keys
+        and status entries still join; tokens of two dumps do not
+        correlate. Pass `?anonymize=0` explicitly when absolute fidelity
+        is required.
       tags: [diagnostics]
       security:
         - basicAuth: []
@@ -14102,6 +14224,224 @@ components:
         device:
           type: string
           description: The device a code about one device names.
+
+    CCUReportList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/CCUReportHead" }
+    CCUReportHead:
+      type: object
+      required: [id, kind, scope, trigger, start, end, outcome, pinned]
+      properties:
+        id: { type: string }
+        kind: { type: string }
+        scope: { $ref: "#/components/schemas/DiagnosisScope" }
+        trigger: { $ref: "#/components/schemas/CCUReportTrigger" }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        outcome: { $ref: "#/components/schemas/CCUReportOutcome" }
+        code:
+          type: string
+          description: The code of the report's diagnosis; absent when none held.
+        pinned:
+          type: boolean
+          description: The report is behind an open diagnosis; retention keeps it.
+        compact:
+          type: boolean
+          description: The calls and the log were dropped once the diagnosis cleared.
+    CCUReportTrigger:
+      type: string
+      enum: [on-demand, offline, start, recovered]
+    CCUReportOutcome:
+      type: string
+      description: "`cancelled`: the window ended because the central left."
+      enum: [succeeded, failed, recovered, cancelled]
+    CCUReportSchemaID:
+      type: string
+      enum: [openccu-loom.report/v1]
+    CCUReportVariant:
+      type: string
+      description: "public: every identifier replaced by a per-report token; full: as recorded."
+      enum: [public, full]
+    CCUReportFormat:
+      type: string
+      enum: [json, markdown]
+    CCUReportTransport:
+      type: string
+      enum: [xmlrpc, binrpc, occulited]
+    CCUReportListenerProtocol:
+      type: string
+      enum: [xmlrpc, binrpc]
+    CCUReportAdvertisedHostSource:
+      type: string
+      description: "override: the operator's public_host; egress: the local address toward the CCU; undetermined: neither; none: the central needs no callback."
+      enum: [override, egress, undetermined, none]
+    CCUReportStepResult:
+      type: string
+      enum: [ok, fail]
+    CCUReportCallOutcome:
+      type: string
+      enum: [ok, fault, error]
+    CCUReportFindingResult:
+      type: string
+      enum: [pass, fail, probe-not-run]
+    CCUReportCutRequest:
+      type: object
+      required: [central]
+      properties:
+        central: { type: string }
+        interface_id:
+          type: string
+          description: Cut the record of this interface only.
+    CCUReport:
+      type: object
+      description: |
+        A CCU diagnostic report, schema `openccu-loom.report/v1` (ADR 0098).
+        A reader that finds another `schema` does not read it as this one.
+      required: [schema, id, kind, variant, scope, trigger, start, end, outcome, module, backend, topology, steps, calls, log, findings]
+      properties:
+        schema: { $ref: "#/components/schemas/CCUReportSchemaID" }
+        id: { type: string }
+        kind: { type: string }
+        variant: { $ref: "#/components/schemas/CCUReportVariant" }
+        scope: { $ref: "#/components/schemas/DiagnosisScope" }
+        trigger: { $ref: "#/components/schemas/CCUReportTrigger" }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        outcome: { $ref: "#/components/schemas/CCUReportOutcome" }
+        module:
+          type: object
+          required: [version, go_version, os, arch]
+          properties:
+            version: { type: string }
+            go_version: { type: string }
+            os: { type: string }
+            arch: { type: string }
+        backend:
+          type: object
+          required: [system_type, host, interfaces]
+          properties:
+            system_type: { type: string }
+            host: { type: string }
+            product: { type: string }
+            firmware: { type: string }
+            interfaces:
+              type: array
+              items:
+                type: object
+                required: [id, type, transport, tls]
+                properties:
+                  id: { type: string }
+                  type: { type: string }
+                  transport: { $ref: "#/components/schemas/CCUReportTransport" }
+                  tls: { type: boolean }
+        topology:
+          type: object
+          required: [listeners, advertised_host_source, allow_list, deployment]
+          properties:
+            listeners:
+              type: array
+              items:
+                type: object
+                required: [protocol, bound]
+                properties:
+                  protocol: { $ref: "#/components/schemas/CCUReportListenerProtocol" }
+                  port: { type: integer }
+                  bound: { type: boolean }
+                  error: { type: string }
+            advertised_host: { type: string }
+            advertised_host_source: { $ref: "#/components/schemas/CCUReportAdvertisedHostSource" }
+            allow_list: { type: boolean }
+            deployment: { type: string }
+        steps:
+          type: array
+          items:
+            type: object
+            required: [number, name, start, duration_ms, result]
+            properties:
+              number: { type: integer }
+              name: { type: string }
+              start: { type: string, format: date-time }
+              duration_ms: { type: integer, format: int64 }
+              result: { $ref: "#/components/schemas/CCUReportStepResult" }
+              error: { type: string }
+        calls:
+          type: array
+          description: The RPC calls of the window; never their parameters.
+          items:
+            type: object
+            required: [at, method, duration_ms, outcome]
+            properties:
+              at: { type: string, format: date-time }
+              method: { type: string }
+              interface: { type: string }
+              duration_ms: { type: integer, format: int64 }
+              outcome: { $ref: "#/components/schemas/CCUReportCallOutcome" }
+              fault_code: { type: integer }
+              error: { type: string }
+        log:
+          type: array
+          description: The debug-level log capture of the window, whatever the host's log level.
+          items:
+            type: object
+            required: [at, level, message]
+            properties:
+              at: { type: string, format: date-time }
+              level: { type: string }
+              message: { type: string }
+              attrs:
+                type: object
+                additionalProperties: { type: string }
+        diagnosis:
+          type: object
+          required: [code, parent, responsibility, shared, likely, severity, summary, steps, evidence, placeholders]
+          properties:
+            code: { type: string }
+            parent: { type: array, items: { type: string } }
+            responsibility: { $ref: "#/components/schemas/DiagnosisResponsibility" }
+            shared: { type: array, items: { type: string } }
+            likely: { type: boolean }
+            severity: { $ref: "#/components/schemas/DiagnosisSeverity" }
+            summary: { type: string, description: "The catalogue's English summary, placeholders filled." }
+            steps:
+              type: array
+              items:
+                type: object
+                required: [id, text]
+                properties:
+                  id: { type: string }
+                  text: { type: string }
+            evidence: { type: array, items: { type: string } }
+            placeholders:
+              type: object
+              additionalProperties: { type: string }
+        findings:
+          type: array
+          description: The probes' results; `probe-not-run` carries its reason and never counts as a pass.
+          items:
+            type: object
+            required: [probe, result]
+            properties:
+              probe: { type: string }
+              result: { $ref: "#/components/schemas/CCUReportFindingResult" }
+              detail: { type: string }
+              diagnosis: { type: string }
+        compact: { type: boolean }
+        truncated:
+          type: array
+          description: What the 2 MiB cap cut, by section.
+          items:
+            type: object
+            required: [section, dropped]
+            properties:
+              section: { type: string }
+              dropped: { type: integer }
+        salt:
+          type: string
+          description: The full variant only; keys the public variant's tokens.
 
     DeviceRefreshedPayload:
       type: object

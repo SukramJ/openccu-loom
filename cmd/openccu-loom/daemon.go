@@ -181,12 +181,20 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	}
 
 	// --- central registry --------------------------------------
-	bootstrap := &central.Bootstrap{Logger: logger, Manifest: wiringManifest}
+	// The diagnostic report service (ADR 0098) comes before the registry:
+	// every central's recorder is built with it as its sink. Its deferred
+	// Close runs after the teardown below, so the centrals' last cuts are
+	// kept.
+	reportsEnv := &reportEnv{cfg: cfg}
+	reports := wireDiagnosticReports(ctx, auditDB, reportsEnv, logger)
+	defer reports.Close()
+	bootstrap := &central.Bootstrap{Logger: logger, Manifest: wiringManifest, Reports: reportSink(reports)}
 	reg, teardown, err := bootstrap.Build(ctx, cfg)
 	if err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
 	defer teardown()
+	reportsEnv.reg = reg
 
 	// The gate has to exist before the schedulers start, so the hub jobs
 	// registered during bring-up are protected from t=0.
@@ -505,6 +513,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// next restart.
 	callbackAllow := newCallbackAllowlist(ctx, cfg, sqCentrals, logger)
 	cb, stopCallback := wireCallbackReceiver(ctx, cfg, callbackAllow, logger)
+	reportsEnv.cb = cb
 	defer stopCallback()
 	// Every route reports its dispatched callbacks to the per-central
 	// metrics observers through this sink; it is what makes the `rpc_server`
@@ -614,7 +623,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	instanceName := cfg.North.Discovery.MDNS.ResolveInstanceName()
 	centralOrch := newCentralOrchestrator(reg, sb.bringUpManager, sbDeps, cfg, logger, instanceName,
 		valuesCacheStore, masterValuesStore, recordingStore, recordingOverrides,
-		channelFlagsStore, channelFlagsOverlay)
+		channelFlagsStore, channelFlagsOverlay, reportSink(reports))
 	// A runtime-adopted central must join the hub-discovery ready pipeline the
 	// same way boot-time centrals do, so its serial-gated hub discovery publishes
 	// once its bring-up resolves the serial.
@@ -955,6 +964,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 		hubAdapter:             hubAdapter,
 		ifaceAdapter:           ifaceAdapter,
 		incidents:              incidentsReader,
+		reports:                reports,
 		warningsSvc:            warningsSvc,
 		onPairingChange:        boxNoticeMirror.Nudge,
 		alarm:                  alarmSvc,

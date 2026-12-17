@@ -1,0 +1,94 @@
+// The CCU diagnostic reports (ADR 0098): the issue title, the issue URL and
+// the file a report is saved as. Everything that leaves the page for a
+// public tracker is the public variant, in which the daemon has replaced
+// every identifier by a token; the title carries the kind and the code only.
+import type { CCUReport, CCUReportHead } from "$lib/api/client";
+
+/** Where an operator files a report. */
+export const ISSUE_NEW_URL = "https://github.com/SukramJ/openccu-loom/issues/new";
+
+/**
+ * The longest issue URL the page opens. Browsers and GitHub cut longer
+ * URLs, so a body that does not fit is shortened and marked instead.
+ */
+export const ISSUE_URL_MAX = 7000;
+
+/** Appended to a shortened issue body; it is part of the issue, so English. */
+export const TRUNCATION_NOTE =
+  "\n\n_The report was shortened to fit the issue link; please attach the downloaded public report._\n";
+
+/** The issue's title: the kind and the diagnosis code, nothing that identifies the installation. */
+export function issueTitle(r: Pick<CCUReport, "kind" | "diagnosis">): string {
+  const code = r.diagnosis?.code;
+  return code ? `${r.kind}: ${code}` : r.kind;
+}
+
+/**
+ * The prefilled new-issue URL: the title and the public Markdown as body,
+ * the body cut at a code-point boundary until the URL fits ISSUE_URL_MAX.
+ */
+export function issueUrl(title: string, markdown: string): string {
+  const base = `${ISSUE_NEW_URL}?title=${encodeURIComponent(title)}&body=`;
+  const whole = base + encodeURIComponent(markdown);
+  if (whole.length <= ISSUE_URL_MAX) return whole;
+  // Code points, not UTF-16 units: a cut through a surrogate pair would
+  // make encodeURIComponent throw.
+  const points = Array.from(markdown);
+  const fits = (n: number) =>
+    (base + encodeURIComponent(points.slice(0, n).join("") + TRUNCATION_NOTE)).length <= ISSUE_URL_MAX;
+  let lo = 0;
+  let hi = points.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (fits(mid)) lo = mid;
+    else hi = mid - 1;
+  }
+  return base + encodeURIComponent(points.slice(0, lo).join("") + TRUNCATION_NOTE);
+}
+
+/** The badge variant of a report outcome. */
+export function outcomeVariant(outcome: CCUReportHead["outcome"]): "success" | "danger" | "warning" | "muted" {
+  if (outcome === "succeeded" || outcome === "recovered") return "success";
+  if (outcome === "failed") return "danger";
+  return "muted";
+}
+
+/**
+ * The badge variant of a probe's result. A probe that did not run is a
+ * warning, never a pass: it proves nothing about the cause.
+ */
+export function findingVariant(result: CCUReport["findings"][number]["result"]): "success" | "danger" | "warning" {
+  if (result === "pass") return "success";
+  if (result === "fail") return "danger";
+  return "warning";
+}
+
+/** A duration, compact: ms below a second, else seconds with one decimal. */
+export function durationText(ms: number): string {
+  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+
+/** Saves text through the browser's download. */
+export function saveText(filename: string, text: string, type: string): void {
+  const blob = new Blob([text], { type });
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = filename;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 0);
+}
+
+/**
+ * The label of an enum value under a catalogue prefix; a value the
+ * catalogue does not name (one a later daemon or go-fabric adds) shows as
+ * written rather than as its key.
+ */
+export function enumLabel(t: (key: string) => string, prefix: string, value: string): string {
+  const key = `${prefix}.${value}`;
+  const s = t(key);
+  return s === key ? value : s;
+}

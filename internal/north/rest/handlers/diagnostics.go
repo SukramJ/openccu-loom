@@ -11,11 +11,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/build"
+	"github.com/SukramJ/openccu-loom/internal/diagnosis"
 	"github.com/SukramJ/openccu-loom/internal/health"
 	"github.com/SukramJ/openccu-loom/internal/metrics"
+	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 )
 
 // DiagnosticsBuild is the build metadata block of a diagnostics dump.
@@ -266,56 +269,112 @@ func Diagnostics(deps DiagnosticsDeps) http.HandlerFunc { //nolint:gocognit,funl
 		}
 
 		if anonymize {
-			anonymiseDiagnostics(&env)
+			if err := anonymiseDiagnostics(&env); err != nil {
+				writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Anonymisation unavailable", err)
+				return
+			}
 		}
 		JSON(w, http.StatusOK, env)
 	}
 }
 
-// anonymiseDiagnostics replaces the site-identifying values in env in place.
+// anonymiseDiagnostics replaces the site-identifying values in env in place,
+// with the redactor of the diagnostic reports (ADR 0098 point 7) and a fresh
+// salt per dump: the dump is the artefact an operator attaches to a bug
+// report, and it says so itself in `anonymized`.
 //
-// The dump is positioned as the artefact an operator attaches to a bug report,
-// and it says so itself in `anonymized`. What it carries that names a site is
-// the CCU host of every interface plus the free text of incidents, health
-// notes and system-status reasons — journal excerpts and error strings that
-// splice in device addresses and the CCU's address. Those are tokenised with
-// the same stable 12-hex SHA-256 scheme [anonymiseSnapshot] uses, so two dumps
-// of the same installation still correlate.
+// Central names and CCU hosts become tokens first, so every field that names
+// them, the interface ids, the per-central maps' keys and the free text of
+// incidents, health notes and status reasons, carries the same token within
+// the dump: the envelope's sections still join, and the interface name of an
+// interface id stays readable. Tokens of two dumps do not correlate.
 //
-// Deliberately left intact: central names, interface ids, component names and
-// every counter. They are this envelope's join keys — the per-central score
-// map, the metrics map and the status entries are all keyed on them — and
-// tokenising them would cost the whole diagnostic value while hiding nothing
-// the free-text redaction does not already cover.
-func anonymiseDiagnostics(env *DiagnosticsEnvelope) {
-	for i := range env.Health.Components {
-		env.Health.Components[i].Note = anonymiseFreeText(env.Health.Components[i].Note)
+// Device serials outside the rule list's address pattern (a BidCos serial
+// such as "LEQ1234567") are tokenised by [anonymiseFreeText] afterwards
+// until the shared rule list carries a pattern for them.
+func anonymiseDiagnostics(env *DiagnosticsEnvelope) error {
+	rules, err := redactionRules()
+	if err != nil {
+		return err
 	}
+	red := rules.New(nil)
+	text := func(s string) string { return anonymiseFreeText(red.Text(s)) }
+
+	// The identifiers the structured fields name, before any free text.
 	for i := range env.Interfaces {
-		env.Interfaces[i].Host = anonToken("host", env.Interfaces[i].Host)
-		env.Interfaces[i].Note = anonymiseFreeText(env.Interfaces[i].Note)
+		red.Token("central", env.Interfaces[i].CentralID)
+		red.Token("host", env.Interfaces[i].Host)
 	}
+	for i := range env.SystemStatus {
+		red.Token("central", env.SystemStatus[i].Central)
+	}
+	for k := range env.Health.CentralScores {
+		red.Token("central", k)
+	}
+	for k := range env.Metrics {
+		red.Token("central", k)
+	}
+
+	env.Health.Components = slices.Clone(env.Health.Components)
+	for i := range env.Health.Components {
+		c := &env.Health.Components[i]
+		c.Name, c.Note = text(c.Name), text(c.Note)
+	}
+	env.Health.Clients = slices.Clone(env.Health.Clients)
+	for i := range env.Health.Clients {
+		env.Health.Clients[i].Name = text(env.Health.Clients[i].Name)
+	}
+	env.Health.CentralScores = rekey(env.Health.CentralScores, text)
+	env.Health.Gauges = rekey(env.Health.Gauges, text)
+	env.Metrics = rekey(env.Metrics, text)
+
 	// Copy before rewriting: the readers hand out slices whose elements
 	// (and whose nested string slices) may still be owned by a live store
 	// or ring buffer, and an anonymised response must not mutate them.
+	env.Interfaces = slices.Clone(env.Interfaces)
+	for i := range env.Interfaces {
+		it := &env.Interfaces[i]
+		it.ID, it.CentralID, it.Host, it.Note = text(it.ID), text(it.CentralID), text(it.Host), text(it.Note)
+	}
 	env.Incidents = slices.Clone(env.Incidents)
 	for i := range env.Incidents {
-		env.Incidents[i].Summary = anonymiseFreeText(env.Incidents[i].Summary)
-		env.Incidents[i].Detail = anonymiseFreeText(env.Incidents[i].Detail)
+		in := &env.Incidents[i]
+		in.Summary, in.Detail, in.InterfaceID = text(in.Summary), text(in.Detail), text(in.InterfaceID)
 	}
 	env.SystemStatus = slices.Clone(env.SystemStatus)
 	for i := range env.SystemStatus {
 		e := &env.SystemStatus[i]
-		e.Reason = anonymiseFreeText(e.Reason)
-		if len(e.Issues) == 0 {
-			continue
-		}
-		issues := make([]string, len(e.Issues))
-		for j, issue := range e.Issues {
-			issues[j] = anonymiseFreeText(issue)
-		}
-		e.Issues = issues
+		e.Central, e.InterfaceID, e.Reason = text(e.Central), text(e.InterfaceID), text(e.Reason)
+		e.Issues = mapStrings(e.Issues, text)
+		e.DegradedInterfaces = mapStrings(e.DegradedInterfaces, text)
 	}
+	return nil
+}
+
+// redactionRules compiles the shared redaction rule list once.
+var redactionRules = sync.OnceValues(diagnosis.LoadRedactionRules)
+
+// rekey returns m with every key passed through f.
+func rekey[V any](m map[string]V, f func(string) string) map[string]V {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]V, len(m))
+	for k, v := range m {
+		out[f(k)] = v
+	}
+	return out
+}
+
+func mapStrings(in []string, f func(string) string) []string {
+	if len(in) == 0 {
+		return in
+	}
+	out := make([]string, len(in))
+	for i, s := range in {
+		out[i] = f(s)
+	}
+	return out
 }
 
 var (

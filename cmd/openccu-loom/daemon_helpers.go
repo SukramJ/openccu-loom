@@ -15,6 +15,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/config"
+	"github.com/SukramJ/openccu-loom/internal/netroute"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/handlers"
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 )
@@ -226,25 +227,9 @@ func callbackHostFor(cfg *config.Config, cc *config.CentralConfig) string {
 	return egressHostToward(cc.Host)
 }
 
-// egressHostToward opens a throw-away UDP socket toward host and reads
-// back the local address the kernel picked. This is the standard "egress
-// interface" trick — no packets are actually sent because UDP "Dial"
-// only binds. Returns "" when host is empty or the bind fails.
-func egressHostToward(host string) string { //nolint:contextcheck // UDP bind uses context.Background(); it is instantaneous and has no cancellation point
-	if host == "" {
-		return ""
-	}
-	conn, err := (&net.Dialer{}).DialContext(context.Background(), "udp", host+":80")
-	if err != nil {
-		return ""
-	}
-	defer func() { _ = conn.Close() }()
-	addr, ok := conn.LocalAddr().(*net.UDPAddr)
-	if !ok {
-		return ""
-	}
-	return addr.IP.String()
-}
+// egressHostToward is the local address the kernel picks toward host
+// (netroute.EgressToward); "" when it cannot be determined.
+func egressHostToward(host string) string { return netroute.EgressToward(host) }
 
 // pickFirstCentral returns the first configured central's name, or "" when
 // none is configured. It is only for daemon-global surfaces that need one

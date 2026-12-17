@@ -27,6 +27,7 @@
     "nav.inbox": true,
     "nav.links": true,
     "nav.logs": true,
+    "nav.reports": true,
     "nav.matter": true,
     "nav.messages": true,
     "nav.programs": true,
@@ -195,6 +196,16 @@
     },
     {
       "id": "nav.logs",
+      "group": "diagnose",
+      "defaults": {
+        "embedded": true,
+        "standalone": true,
+        "lite": true
+      },
+      "role_admin": true
+    },
+    {
+      "id": "nav.reports",
       "group": "diagnose",
       "defaults": {
         "embedded": true,

@@ -17,6 +17,7 @@ import (
 // wiringFuncsWithoutSeam names the wiring functions that hand nothing
 // over, with what they do instead.
 var wiringFuncsWithoutSeam = map[string]string{
+	"wireDiagnosticReports":         "builds the report service and hands it back; the caller passes it to the bootstrap, the live-adopt orchestrator and the router as a constructor argument, which leaves no attach to declare",
 	"registerFirmwareJobsFor":       "runs once per central, from the boot walk and the live-adopt path alike; the manifest records daemon-level seams, and a name declared per central would collide",
 	"registerScheduledBackupJobFor": "runs once per central, from the boot walk and the live-adopt path alike; the manifest records daemon-level seams, and a name declared per central would collide",
 	"registerStandardJobs":          "installs the attach for the seam its caller declares; a second declaration would collide on the name",

@@ -51,6 +51,7 @@
   const loadDiagnostics = () => import("./routes/Diagnostics.svelte");
   const loadFeatures = () => import("./routes/Features.svelte");
   const loadLogs = () => import("./routes/Logs.svelte");
+  const loadReports = () => import("./routes/reports/Reports.svelte");
   import Toaster from "$lib/components/ui/Toaster.svelte";
   import ShortcutHelp from "$lib/components/ui/ShortcutHelp.svelte";
   import ConnectionBadge from "$lib/components/ui/ConnectionBadge.svelte";
@@ -288,6 +289,7 @@
     | { kind: "messages" }
     | { kind: "audit" }
     | { kind: "diagnostics" }
+    | { kind: "reports" }
     | { kind: "fleet" }
     | { kind: "logs" }
     | { kind: "settings"; tab?: string; liteMove?: string }
@@ -330,6 +332,7 @@
     if (path === "/messages") return { kind: "messages" };
     if (path === "/audit") return { kind: "audit" };
     if (path === "/diagnostics") return { kind: "diagnostics" };
+    if (path === "/reports") return { kind: "reports" };
     if (path === "/fleet") return { kind: "fleet" };
     if (path === "/logs") return { kind: "logs" };
     if (rawPath === "/settings") return { kind: "settings", ...settingsQuery(query) };
@@ -380,6 +383,7 @@
   {#if !isEmbedded()}
   <title>{
     route.kind === "diagnostics" ? t("page.title.diagnostics") :
+    route.kind === "reports" ? t("page.title.reports") :
     route.kind === "fleet" ? t("page.title.fleet") :
     route.kind === "groups" ? t("page.title.groups") :
     route.kind === "links" ? t("page.title.links") :
@@ -522,6 +526,22 @@
           {:catch}
             {@render routeLoadFailed()}
           {/await}
+        {:else if route.kind === "reports"}
+          {#if authStore.identity?.role === "admin"}
+            {#await loadReports()}
+              <LoadingState />
+            {:then { default: Reports }}
+              <Reports />
+            {:catch}
+              {@render routeLoadFailed()}
+            {/await}
+          {:else}
+            <section class="mx-auto max-w-6xl px-6 py-8">
+              <div class="rounded-lg border border-[var(--ha-divider-color)] bg-[var(--ha-secondary-background-color)] px-4 py-3 text-sm text-[var(--ha-secondary-text-color)]">
+                {t("reports.forbidden")}
+              </div>
+            </section>
+          {/if}
         {:else if route.kind === "fleet"}
           <Fleet />
         {:else if route.kind === "logs"}

@@ -1,15 +1,15 @@
 {
-  "generated": "65f0a799",
-  "head": "65f0a799",
+  "generated": "02332bc6",
+  "head": "02332bc6",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 6008,
-    "reachable": 3943,
-    "whitelisted": 1942,
+    "total_exported": 6078,
+    "reachable": 4009,
+    "whitelisted": 1946,
     "unreachable": 123
   },
   "by_package": [
@@ -6610,6 +6610,13 @@
     },
     {
       "package": "internal/north/rest/handlers",
+      "identifier": "CutDiagnosticReport",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/diagnostic_reports.go",
+      "line": 80
+    },
+    {
+      "package": "internal/north/rest/handlers",
       "identifier": "DataPointListingPlane",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/data_point_listing.go",
@@ -6939,38 +6946,45 @@
     },
     {
       "package": "internal/north/rest/handlers",
+      "identifier": "DiagnosticReportsService",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/diagnostic_reports.go",
+      "line": 21
+    },
+    {
+      "package": "internal/north/rest/handlers",
       "identifier": "Diagnostics",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/diagnostics.go",
-      "line": 133
+      "line": 136
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "DiagnosticsBuild",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/diagnostics.go",
-      "line": 22
+      "line": 25
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "DiagnosticsClient",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/diagnostics.go",
-      "line": 47
+      "line": 50
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "DiagnosticsDeps",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/diagnostics.go",
-      "line": 87
+      "line": 90
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "DiagnosticsEnvelope",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/diagnostics.go",
-      "line": 61
+      "line": 64
     },
     {
       "package": "internal/north/rest/handlers",
@@ -6991,7 +7005,7 @@
       "identifier": "DiagnosticsHealth",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/diagnostics.go",
-      "line": 31
+      "line": 34
     },
     {
       "package": "internal/north/rest/handlers",
@@ -7450,6 +7464,13 @@
     },
     {
       "package": "internal/north/rest/handlers",
+      "identifier": "GetDiagnosticReport",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/diagnostic_reports.go",
+      "line": 41
+    },
+    {
+      "package": "internal/north/rest/handlers",
       "identifier": "GetEditorComponent",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/ui_editor_component.go",
@@ -7684,7 +7705,7 @@
       "identifier": "HealthExtras",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/diagnostics.go",
-      "line": 117
+      "line": 120
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8090,6 +8111,13 @@
       "identifier": "ListDiagnoses",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/diagnoses.go",
+      "line": 28
+    },
+    {
+      "package": "internal/north/rest/handlers",
+      "identifier": "ListDiagnosticReports",
+      "reason": "auto-whitelist:pattern=rest-handler-pkg",
+      "file": "internal/north/rest/handlers/diagnostic_reports.go",
       "line": 28
     },
     {

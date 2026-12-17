@@ -1197,7 +1197,7 @@ func TestRouter_DiagnosticsForwardsCentralMetrics(t *testing.T) {
 	})
 
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/diagnostics", http.NoBody))
+	r.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/diagnostics?anonymize=0", http.NoBody)) // raw: the plumbing is under test, not the anonymisation
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rr.Code)
 	}

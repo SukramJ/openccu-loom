@@ -20,6 +20,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/channelflags"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/configstore"
+	"github.com/SukramJ/openccu-loom/internal/diagnosis"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/north/measurements"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/handlers"
@@ -89,6 +90,9 @@ type centralOrchestrator struct {
 	cfg          *config.Config
 	logger       *slog.Logger
 	instanceName string
+	// reports keeps the diagnostic reports of an adopted central's
+	// recorder, as the boot-time centrals' do; nil cuts none.
+	reports diagnosis.ReportSink
 
 	valuesCacheStore    *sqlite.ValuesCacheStore
 	masterValuesStore   *sqlite.MasterValuesStore
@@ -473,6 +477,7 @@ func newCentralOrchestrator(
 	recordingOverrides *measurements.RecordingOverrides,
 	channelFlagsStore *sqlite.ChannelFlagsStore,
 	channelFlagsOverlay *channelflags.Overlay,
+	reports diagnosis.ReportSink,
 ) *centralOrchestrator {
 	if bringUp == nil {
 		return nil
@@ -490,6 +495,7 @@ func newCentralOrchestrator(
 		recordingOverrides:  recordingOverrides,
 		channelFlagsStore:   channelFlagsStore,
 		channelFlagsOverlay: channelFlagsOverlay,
+		reports:             reports,
 		handles:             make(map[string]*centralHandle),
 	}
 }
@@ -537,6 +543,7 @@ func (o *centralOrchestrator) adoptCentralLocked(ctx context.Context, cc config.
 		KeySerial:    cc.KeySerial,
 		Interfaces:   central.ConfiguredInterfaces(cc.Interfaces),
 		Logger:       logger,
+		Reports:      o.reports,
 	})
 	if err != nil {
 		return fmt.Errorf("central_adopt: new unit %s: %w", cc.Name, err)

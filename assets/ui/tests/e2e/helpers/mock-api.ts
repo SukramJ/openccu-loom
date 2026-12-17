@@ -400,6 +400,13 @@ export async function mockAllApis(page: Page): Promise<void> {
     route.fulfill({ json: fixture('warnings.json') }),
   );
 
+  // CCU diagnostic reports (ADR 0098). Inline rather than a fixture file:
+  // the list is empty, which is the state the Reports view opens in on a
+  // healthy installation.
+  await page.route(/\/api\/v1\/diagnostic-reports(\?.*)?$/, (route) =>
+    route.fulfill({ json: { items: [] } }),
+  );
+
   // Diagnostics - more specific routes FIRST
   await page.route('**/api/v1/diagnostics/log-levels/**', (route) =>
     route.fulfill({ status: 200 }),
@@ -804,6 +811,8 @@ export async function mockAllApis(page: Page): Promise<void> {
   await page.route('**/api/v1/node/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     const sub = path.slice(path.indexOf('/node/') + '/node/'.length);
+    // The node's diagnostic reports answer a list, not the status document.
+    if (sub === 'diagnostic-reports') return route.fulfill({ json: { reports: [] } });
     route.fulfill({ json: fixture(nodeFixtures[sub] ?? 'node-status.json') });
   });
 

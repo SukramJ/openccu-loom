@@ -6,6 +6,46 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Diagnostic reports: the record that proves a diagnosis, shareable
+  without leaking addresses.** Each central keeps a rolling record of its
+  connection (the transitions, the RPC calls with method, duration,
+  outcome and fault code but never their parameters, and the debug log of
+  its connection, whatever the host's log level). When a diagnosis opens,
+  a report of schema `openccu-loom.report/v1` is cut and named in the
+  diagnosis's `report_id` (ADR 0098): trigger `start` before the
+  central's first registration, `offline` after it. The report carries
+  the diagnosis with the catalogue's summary, guided steps and evidence,
+  the probes (`rega-ready`, `callback-listeners-bound`,
+  `container-network`, `advertised-host-local`, `advertised-host-route`,
+  `ping-pong-round-trip`, `ccu-auth`, `callback-source-allowed`; a probe
+  that cannot decide says `probe-not-run` with its reason and never counts
+  as a pass), the backend (system type, product, firmware, interfaces
+  with transport and TLS) and the callback topology (listeners, advertised
+  host and how it was chosen, allow-list, deployment). It is pinned while
+  its diagnosis is open, cut again compact when the diagnosis clears
+  (`recovered`), and kept in the database, the newest 20 per central,
+  kind and scope; a report is capped at 2 MiB and names what the cap cut.
+  The public variant replaces every identifier (central, host, device
+  address, sysvar and program names, URLs, MACs, IP addresses, long hex
+  runs) by a per-report token, following the shared redaction rule list.
+  REST (admin): `GET /api/v1/diagnostic-reports` (filter by central, kind,
+  code), `GET /api/v1/diagnostic-reports/{id}` (public or full, JSON or
+  Markdown, as an attachment), `POST /api/v1/diagnostic-reports` (cut
+  now). MCP: `list_diagnostic_reports`, `get_diagnostic_report`,
+  `explain_diagnostic_report`, `cut_diagnostic_report` (write-gated).
+  API version 21.8.0.
+
+### Changed
+
+- The diagnostics dump (`GET /api/v1/diagnostics`) is anonymised with the
+  report redactor: central names now become tokens too, the same token in
+  every section, so interface ids, map keys and status entries still
+  join; IP addresses of every form, URLs, MACs and long hex runs are
+  caught as well. Tokens are per dump and no longer correlate across two
+  dumps. `?anonymize=0` is unchanged.
+
 ## [0.120.0] - 2026-12-17
 
 ### Added

@@ -138,6 +138,9 @@ func runCCUConnection(
 	addCloser func(func()),
 	logger *slog.Logger,
 ) {
+	// The diagnosis record captures the generation's log at debug level,
+	// whatever level the host logs at.
+	logger = slog.New(unit.Diagnoses.LogHandler(logger.Handler()))
 	g := &ccuGeneration{
 		cfg:        cfg,
 		cc:         *cc,
@@ -234,7 +237,7 @@ func (g *ccuGeneration) diagnosisTopology() diagnosis.Topology {
 	}
 	for _, spec := range cc.Interfaces {
 		iface := hmenum.Interface(strings.TrimSpace(spec.Name))
-		it := diagnosis.InterfaceTopology{ID: WireInterfaceID(cc.Name, iface), ListenerBound: true}
+		it := diagnosis.InterfaceTopology{ID: WireInterfaceID(cc.Name, iface), ListenerBound: true, Transport: transportOf(callsBack, iface)}
 		if callsBack {
 			it.ListenerBound = g.served[iface]
 			it.Port = callbackPortFor(g.cfg, g.deps.CallbackReceiver, iface)
@@ -322,6 +325,9 @@ func (g *ccuGeneration) connectionConfig(pol ccu.Policy) ccu.Config {
 				},
 			},
 			client.WireMarkObserver{},
+			g.unit.Diagnoses.CallObserver(func(iface string) string {
+				return WireInterfaceID(cc.Name, hmenum.Interface(iface))
+			}),
 		),
 		Policy: pol,
 		Logger: g.logger,
@@ -1168,4 +1174,18 @@ func (g *ccuGeneration) addonHubFor(iface hmenum.Interface) addonHub {
 		return ah
 	}
 	return nil
+}
+
+// transportOf names how the daemon reaches iface: a system that streams its
+// events (openccu-lite) is reached through its HTTP API, a CCU interface
+// over BIN-RPC or XML-RPC by the interface.
+func transportOf(callsBack bool, iface hmenum.Interface) string {
+	switch {
+	case !callsBack:
+		return "occulited"
+	case iface.IsBINRPC():
+		return "binrpc"
+	default:
+		return "xmlrpc"
+	}
 }

@@ -24,6 +24,7 @@ export type RouteKind =
   | "messages"
   | "audit"
   | "diagnostics"
+  | "reports"
   | "fleet"
   | "logs"
   | "settings"
@@ -198,6 +199,12 @@ export function navClusters(gates: NavGates): NavCluster[] {
                 icon: "mdi:text-box-search-outline" as const,
                 label: t("nav.logs"),
                 matches: ["logs"] as RouteKind[],
+              },
+              {
+                href: "#/reports",
+                icon: "mdi:clipboard" as const,
+                label: t("nav.reports"),
+                matches: ["reports"] as RouteKind[],
               },
             ]
           : []),
