@@ -10,7 +10,7 @@ const { mockList, mockGet, mockMarkdown, mockCut, mockCCUs, mockMatterList, matt
     mockCut: vi.fn(),
     mockCCUs: vi.fn(),
     mockMatterList: vi.fn(),
-    matterState: { enabled: false },
+    matterState: { enabled: false, state: "running", pending_reason: undefined as string | undefined },
     mockToastSuccess: vi.fn(),
     mockToastError: vi.fn(),
   }));
@@ -38,7 +38,7 @@ vi.mock("$lib/stores/fabric-node.svelte", () => ({
   fabricUI: {
     node: {
       get status() {
-        return { enabled: matterState.enabled };
+        return { enabled: matterState.enabled, state: matterState.state, pending_reason: matterState.pending_reason };
       },
     },
     client: { diagnosticReports: (...a: unknown[]) => mockMatterList(...a) },
@@ -114,6 +114,8 @@ const REPORT = {
 
 beforeEach(() => {
   matterState.enabled = false;
+  matterState.state = "running";
+  matterState.pending_reason = undefined;
   mockList.mockResolvedValue([HEAD]);
   mockGet.mockImplementation((_id: string, variant: string) =>
     Promise.resolve(
@@ -204,5 +206,17 @@ describe("Reports", () => {
     render(Reports);
     await waitFor(() => expect(screen.getByTestId("reports-matter")).toBeTruthy());
     expect(mockMatterList).toHaveBeenCalled();
+  });
+
+  it("names why a pending bridge did not start instead of reporting an error", async () => {
+    const { ApiError } = await import("@thingfabric/fabric-ui");
+    matterState.enabled = true;
+    matterState.state = "pending";
+    matterState.pending_reason = "The Matter bridge did not start: port 5540 is in use";
+    // The mock above takes the status alone.
+    const MockApiError = ApiError as unknown as new (status: number) => Error;
+    mockMatterList.mockRejectedValue(new MockApiError(503));
+    render(Reports);
+    await waitFor(() => expect(screen.getByText(matterState.pending_reason as string)).toBeTruthy());
   });
 });

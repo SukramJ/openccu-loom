@@ -60,7 +60,7 @@ func TestMatterBridgeStartRunsGoFabricStoreUpgrade(t *testing.T) {
 		t.Fatalf("seed VID setting: %v", err)
 	}
 
-	bundle := startMatterBridge(ctx, cfg, reg, db, nil, health.NewTracker(), nil, slog.New(slog.DiscardHandler), nil)
+	bundle, _ := startMatterBridge(ctx, cfg, reg, db, nil, health.NewTracker(), nil, slog.New(slog.DiscardHandler), nil)
 	if bundle == nil {
 		t.Fatal("the Matter bridge did not start; without it this pin asserts nothing")
 	}

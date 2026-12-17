@@ -60,7 +60,7 @@ func TestMatterBridgeEnforcesStoredACLAfterBoot(t *testing.T) {
 	t.Cleanup(cancel)
 
 	db := openTestLoomDB(t)
-	bundle := startMatterBridge(ctx, cfg, reg, db, nil, health.NewTracker(), nil, slog.New(slog.DiscardHandler), nil)
+	bundle, _ := startMatterBridge(ctx, cfg, reg, db, nil, health.NewTracker(), nil, slog.New(slog.DiscardHandler), nil)
 	if bundle == nil {
 		t.Fatal("the Matter bridge did not start; without it this pin asserts nothing")
 	}

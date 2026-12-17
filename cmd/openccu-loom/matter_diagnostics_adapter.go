@@ -16,22 +16,23 @@ import (
 )
 
 // matterDiagnosticsAdapter implements [mcp.MatterDiagnostics] over the
-// node's report source as go-fabric-ui builds it for the node routes
-// (fabricui.NodeReports), so the assistant's tools and GET/POST
-// /api/v1/node/diagnostic-reports answer the same kinds with the same
-// refusals. The source reads the node through the pages' switch, so a
-// node an erase brings up is the one the tools reach.
+// report source the node routes serve (fabricui.Options.NodeReports: the
+// node's own reports through the pages' switch, and the startup reports of
+// the starts that failed — matterStartReports), so the assistant's tools
+// and GET/POST /api/v1/node/diagnostic-reports answer the same kinds with
+// the same refusals, and a node an erase brings up is the one the tools
+// reach.
 type matterDiagnosticsAdapter struct {
 	src fabricui.DiagnosticReportSource
 }
 
-// newMatterDiagnostics is the adapter over n, nil when no node is wired
-// (the bridge is off): the tools then stay unregistered.
-func newMatterDiagnostics(n fabricui.NodeSource) mcp.MatterDiagnostics {
-	if n == nil {
+// newMatterDiagnostics is the adapter over src, nil without one (the
+// bridge is off): the tools then stay unregistered.
+func newMatterDiagnostics(src fabricui.DiagnosticReportSource) mcp.MatterDiagnostics {
+	if src == nil {
 		return nil
 	}
-	return matterDiagnosticsAdapter{src: fabricui.NodeReports(n)}
+	return matterDiagnosticsAdapter{src: src}
 }
 
 func (a matterDiagnosticsAdapter) MatterReports(kind string) []mcp.MatterReportSummary {

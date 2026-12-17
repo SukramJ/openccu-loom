@@ -33,7 +33,7 @@ func TestThermostatScheduleWriterIsTheSchedulesDomain(t *testing.T) {
 
 	matter := collapseSpaces(readMatterComposition(t))
 	for _, want := range []struct{ what, expr string }{
-		{"the runtime's writer to the bridge", "bundle := startMatterBridge(ctx, cfg, reg, db, cipher, healthTracker, labels, logger, schedules)"},
+		{"the runtime's writer to the bridge", "bundle, failedStart := startMatterBridge(ctx, cfg, reg, db, cipher, healthTracker, labels, logger, schedules)"},
 		{"the hold flag to the build options", "ThermostatHoldAndRunningState: mc.ThermostatHoldAndRunningState,"},
 		{"the schedules flag to the build options", "ThermostatSchedules: mc.ThermostatSchedules,"},
 		{"the writer to the build options", "ClimateSchedules: schedules,"},

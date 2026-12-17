@@ -102,6 +102,7 @@
   "login.submit": "Anmelden",
   "login.title": "Anmelden",
   "login.username": "Benutzername",
+  "matter.start_failed.reason": "Die Matter-Bridge ist nicht gestartet",
   "matter.expose.bulk_expose": "Auswahl verfügbar machen",
   "matter.expose.bulk_hide": "Auswahl verbergen",
   "matter.expose.conflict_hint": "Bereits über einen anderen Datenpunkt auf diesem Kanal exponiert.",

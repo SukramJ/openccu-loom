@@ -160,7 +160,7 @@ func bootThermostatBridgeWith(t *testing.T, hold, schedules bool, writer *record
 	if writer != nil {
 		w = writer
 	}
-	bundle := startMatterBridge(ctx, cfg, reg, openTestLoomDB(t), nil, health.NewTracker(), nil, slog.New(slog.DiscardHandler), w)
+	bundle, _ := startMatterBridge(ctx, cfg, reg, openTestLoomDB(t), nil, health.NewTracker(), nil, slog.New(slog.DiscardHandler), w)
 	if bundle == nil {
 		t.Fatal("startMatterBridge returned nil")
 	}
