@@ -765,32 +765,20 @@ func ParseSimpleRawParamset(raw map[string]any, bits TargetChannelBits) (*schedu
 }
 
 // decodeWireDuration renders a DURATION / RAMP_TIME (base, factor) pair
-// as a duration string, or "" when the pair carries no timed duration.
+// as a duration string: [PermanentDuration] for the (base 7, factor 31)
+// pair, "" when the pair carries no timed duration.
 //
-// Factors above [MaxTimeBaseFactor] are read as carrying no duration. The
-// CCU parks (base 7, factor 31) on every slot that has none: on an HmIP-PS
-// with no week program configured, all 75 slots read back exactly that.
+// (7, 31) is the CCU's own encoding for "Dauerhaft" (see
+// [PermanentDuration]). It is also the pair the CCU parks on every slot that
+// has no duration: on an HmIP-PS with no week program configured, all 75
+// slots read back exactly that.
 //
-// What this comment used to claim, and what measurement says. It justified
-// the swallow with "the CCU rejects a write of any factor past 30 with
-// fault -5". That is false. Writing 31 to 01_WP_DURATION_FACTOR over
-// XML-RPC succeeds and reads back as 31, and so does 32 — a value past the
-// declared MAX and past the five-bit field. The CCU does not validate this
-// field's bound on putParamset at all, so nothing here is refused and the
-// original justification never held.
-//
-// The real reason to keep swallowing it is different, and narrower: (7, 31)
-// is the CCU's own encoding for "Dauerhaft" — its weekly-program editor
-// writes exactly that pair for the first of its two options
-// (www/config/easymodes/js/HmIPWeeklyProgram.js) — and this function's
-// return type is a duration string, which has no way to say "permanent"
-// rather than "for this long". Rendering it as 31h would offer the operator
-// a timed duration the device does not hold.
-//
-// So the value is not surfaced because the TYPE cannot carry it, not
-// because the device refuses it. Giving it a representation is a contract
-// change, and until then a caller sees the same empty string for "no
-// duration" and for "permanent".
+// A factor of 0 or below, and any other factor above [MaxTimeBaseFactor],
+// is read as carrying no duration. The CCU does not refuse such a factor:
+// writing 31 to 01_WP_DURATION_FACTOR over XML-RPC succeeds and reads back
+// as 31, and so does 32, a value past the declared MAX and past the
+// five-bit field. The CCU does not validate this field's bound on
+// putParamset; the cap is this function's, not the device's.
 func decodeWireDuration(base, factor int) string {
 	if base == permanentBase && factor == permanentFactor {
 		return PermanentDuration
@@ -1197,7 +1185,7 @@ const ZeroDuration = schedule.ZeroDuration
 // field means "for this long". The CCU's weekly-program editor offers exactly
 // that choice, two options per switch point, and writes this pair for the
 // first (www/config/easymodes/js/HmIPWeeklyProgram.js: option value 0 sets
-// factor 31, base 7; "optionPermanently" is labelled "Dauerhaft").
+// factor 31, base 7; "optionPermanent" is labelled "Dauerhaft").
 //
 // It exists for the same reason [ZeroDuration] does. "" already means "leave
 // the device's duration alone" — [BuildSimpleRawParamset] writes a sparse
@@ -1205,9 +1193,10 @@ const ZeroDuration = schedule.ZeroDuration
 // "" and was indistinguishable from a slot carrying no duration at all. The
 // operator saw an empty field on a switch point the device holds forever.
 //
-// The same pair and the same word cover RAMP_TIME: the CCU builds both
-// editors from one helper (`_getDurationRamptimeHTML`), so the encoding is
-// shared.
+// RAMP_TIME uses the same base x factor encoding, and this package reads and
+// writes the same word there. That part is the daemon's choice, not a CCU
+// option: the CCU's ramp-time editor (`_getRampTime`) offers a factor input
+// and a base select only, no "Dauerhaft".
 const PermanentDuration = schedule.PermanentDuration
 
 // FormatTimeBaseFactor converts a (base, factor) pair from the CCU
