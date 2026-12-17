@@ -160,7 +160,7 @@ func awaitHealthComponent(t *testing.T, h *harness.Harness, name, symptom string
 // healthComponentNames returns every component name in the diagnostics
 // dump. Per-central components are scoped as `<central>/<component>`.
 func healthComponentNames(h *harness.Harness) ([]string, error) {
-	req, err := h.REST().NewRequest(http.MethodGet, "/api/v1/diagnostics", nil)
+	req, err := h.REST().NewRequest(http.MethodGet, "/api/v1/diagnostics?anonymize=0", nil)
 	if err != nil {
 		return nil, err
 	}

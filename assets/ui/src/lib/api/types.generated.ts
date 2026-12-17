@@ -11458,6 +11458,30 @@ export interface components {
          * @enum {string}
          */
         CCUReportOutcome: "succeeded" | "failed" | "recovered" | "cancelled";
+        /** @enum {string} */
+        CCUReportSchemaID: "openccu-loom.report/v1";
+        /**
+         * @description public: every identifier replaced by a per-report token; full: as recorded.
+         * @enum {string}
+         */
+        CCUReportVariant: "public" | "full";
+        /** @enum {string} */
+        CCUReportFormat: "json" | "markdown";
+        /** @enum {string} */
+        CCUReportTransport: "xmlrpc" | "binrpc" | "occulited";
+        /** @enum {string} */
+        CCUReportListenerProtocol: "xmlrpc" | "binrpc";
+        /**
+         * @description override: the operator's public_host; egress: the local address toward the CCU; undetermined: neither; none: the central needs no callback.
+         * @enum {string}
+         */
+        CCUReportAdvertisedHostSource: "override" | "egress" | "undetermined" | "none";
+        /** @enum {string} */
+        CCUReportStepResult: "ok" | "fail";
+        /** @enum {string} */
+        CCUReportCallOutcome: "ok" | "fault" | "error";
+        /** @enum {string} */
+        CCUReportFindingResult: "pass" | "fail" | "probe-not-run";
         CCUReportCutRequest: {
             central: string;
             /** @description Cut the record of this interface only. */
@@ -11468,12 +11492,10 @@ export interface components {
          *     A reader that finds another `schema` does not read it as this one.
          */
         CCUReport: {
-            /** @enum {string} */
-            schema: "openccu-loom.report/v1";
+            schema: components["schemas"]["CCUReportSchemaID"];
             id: string;
             kind: string;
-            /** @enum {string} */
-            variant: "full" | "public";
+            variant: components["schemas"]["CCUReportVariant"];
             scope: components["schemas"]["DiagnosisScope"];
             trigger: components["schemas"]["CCUReportTrigger"];
             /** Format: date-time */
@@ -11495,22 +11517,19 @@ export interface components {
                 interfaces: {
                     id: string;
                     type: string;
-                    /** @enum {string} */
-                    transport: "xmlrpc" | "binrpc" | "occulited";
+                    transport: components["schemas"]["CCUReportTransport"];
                     tls: boolean;
                 }[];
             };
             topology: {
                 listeners: {
-                    /** @enum {string} */
-                    protocol: "xmlrpc" | "binrpc";
+                    protocol: components["schemas"]["CCUReportListenerProtocol"];
                     port?: number;
                     bound: boolean;
                     error?: string;
                 }[];
                 advertised_host?: string;
-                /** @enum {string} */
-                advertised_host_source: "override" | "egress" | "undetermined" | "none";
+                advertised_host_source: components["schemas"]["CCUReportAdvertisedHostSource"];
                 allow_list: boolean;
                 deployment: string;
             };
@@ -11521,8 +11540,7 @@ export interface components {
                 start: string;
                 /** Format: int64 */
                 duration_ms: number;
-                /** @enum {string} */
-                result: "ok" | "fail";
+                result: components["schemas"]["CCUReportStepResult"];
                 error?: string;
             }[];
             /** @description The RPC calls of the window; never their parameters. */
@@ -11533,8 +11551,7 @@ export interface components {
                 interface?: string;
                 /** Format: int64 */
                 duration_ms: number;
-                /** @enum {string} */
-                outcome: "ok" | "fault" | "error";
+                outcome: components["schemas"]["CCUReportCallOutcome"];
                 fault_code?: number;
                 error?: string;
             }[];
@@ -11555,7 +11572,7 @@ export interface components {
                 shared: string[];
                 likely: boolean;
                 severity: components["schemas"]["DiagnosisSeverity"];
-                /** @description The catalogue's English summary */
+                /** @description The catalogue's English summary, placeholders filled. */
                 summary: string;
                 steps: {
                     id: string;
@@ -11569,8 +11586,7 @@ export interface components {
             /** @description The probes' results; `probe-not-run` carries its reason and never counts as a pass. */
             findings: {
                 probe: string;
-                /** @enum {string} */
-                result: "pass" | "fail" | "probe-not-run";
+                result: components["schemas"]["CCUReportFindingResult"];
                 detail?: string;
                 diagnosis?: string;
             }[];
@@ -22392,8 +22408,10 @@ export interface operations {
     getCCUReport: {
         parameters: {
             query?: {
-                variant?: "public" | "full";
-                format?: "json" | "markdown";
+                /** @description public (the default) or full. */
+                variant?: components["schemas"]["CCUReportVariant"];
+                /** @description json (the default) or markdown. */
+                format?: components["schemas"]["CCUReportFormat"];
             };
             header?: never;
             path: {
