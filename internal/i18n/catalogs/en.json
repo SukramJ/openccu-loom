@@ -102,6 +102,7 @@
   "login.submit": "Sign in",
   "login.title": "Sign in",
   "login.username": "Username",
+  "matter.start_failed.reason": "The Matter bridge did not start",
   "matter.expose.bulk_expose": "Expose selection",
   "matter.expose.bulk_hide": "Hide selection",
   "matter.expose.conflict_hint": "Already exposed via another data point on this channel.",

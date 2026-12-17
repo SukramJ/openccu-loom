@@ -98,7 +98,8 @@ func registerMatterDiagnosticReportReads(s *mcpsdk.Server, d Deps) {
 	mcpsdk.AddTool(s, &mcpsdk.Tool{
 		Name: "list_matter_diagnostic_reports",
 		Description: "List the diagnostic reports the Matter bridge keeps, newest first: commissioning attempts, " +
-			"a fabric's reachability, composition changes, the commands an endpoint answered, software updates and starts, " +
+			"a fabric's reachability, composition changes, the commands an endpoint answered, software updates and starts " +
+			"(a start that failed among them, also while no node runs), " +
 			"each with its outcome and the classifier's code and summary. Requires an admin identity.",
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, in listMatterDiagnosticReportsIn) (*mcpsdk.CallToolResult, listMatterDiagnosticReportsOut, error) {
 		if !callerIsAdmin(ctx) {

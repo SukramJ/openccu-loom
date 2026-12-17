@@ -72,9 +72,13 @@ type matterRuntime struct {
 	walk    func(context.Context) []matteradapter.DeviceSnapshot
 	labeler *matterNodeLabeler
 	// nodes is the node pages' source; an erase switches it to the new node.
-	nodes  *fabricui.NodeSwitch
-	db     *gosql.DB
-	logger *slog.Logger
+	nodes *fabricui.NodeSwitch
+	// failedStarts keeps the startup report of a node an erase built and
+	// that did not start: go-fabric hands it over on the error, and no node
+	// keeps it (matter_start_reports.go).
+	failedStarts *fabricui.MemoryReports
+	db           *gosql.DB
+	logger       *slog.Logger
 
 	// sealScrubOwed reports that the start sealed the credential store but
 	// could not scrub the clear bytes out of the file; go-fabric retries the
@@ -199,6 +203,7 @@ func (rt *matterRuntime) Erase(ctx context.Context) error {
 
 	n, err := rt.newNode(ctx, gendiagdef.BootReasonSoftwareReset)
 	if err != nil {
+		rt.keepFailedStart(err)
 		return fmt.Errorf("matter erase: build the new node: %w", err)
 	}
 	rec := rt.newReconciler(n)
@@ -212,6 +217,7 @@ func (rt *matterRuntime) Erase(ctx context.Context) error {
 			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			_ = n.Stop(stopCtx)
 			cancel()
+			rt.keepFailedStart(err)
 			return fmt.Errorf("matter erase: start the new node: %w", err)
 		}
 		// Degraded but running, as at the daemon's start.
@@ -245,6 +251,14 @@ func (rt *matterRuntime) Erase(ctx context.Context) error {
 		slog.String("addr", n.LocalAddr()),
 		slog.Int("boot_reason", int(n.BootReason())))
 	return nil
+}
+
+// keepFailedStart keeps the startup report a failed build or start of a
+// new node carries, so the pages list it beside the stopped node's reports.
+func (rt *matterRuntime) keepFailedStart(err error) {
+	if r := matterFailedStart(err); r != nil && rt.failedStarts != nil {
+		rt.failedStarts.Keep(r)
+	}
 }
 
 // scrubPending records a scrub the erase could not finish, for the boot
