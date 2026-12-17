@@ -356,7 +356,7 @@ func (c *CommandSubscriber) Close() {
 func (c *CommandSubscriber) syncingDropped(h hapublisher.CommandHandler) hapublisher.CommandHandler {
 	return func(ctx context.Context, cmd hapublisher.Command) {
 		c.syncDropped()
-		h(ctx, cmd)
+		h(hmreqctx.WithSurface(ctx, hmenum.SurfaceMQTT), cmd)
 	}
 }
 

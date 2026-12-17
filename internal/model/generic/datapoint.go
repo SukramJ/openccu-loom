@@ -309,6 +309,10 @@ type DataPoint[T comparable] struct {
 	validityGate func() bool
 
 	rollbackCallbacks []func(reason RollbackReason, rolledBack, restored T, restoredSet bool)
+	// settleSink is told when a CCU event settles one pending optimistic
+	// send: matched says whether the event carried the sent value. One
+	// slot, replaced on every set, so wiring it again never doubles it.
+	settleSink func(matched bool)
 
 	updateCallbacks []func(old, next T)
 	// confirmedUpdateCallbacks fires on CCU-confirmed transitions only:
@@ -1100,6 +1104,7 @@ func (d *DataPoint[T]) applyConfirmed(v T, at time.Time, observation bool) {
 	}
 	callbacks := make([]func(old, next T), len(d.updateCallbacks))
 	copy(callbacks, d.updateCallbacks)
+	settleSink := d.settleSink
 	// Confirmed-only callbacks fire when the CCU echo represents an
 	// actual transition (first observation, or a value diff). A
 	// CCU echo that confirms an identical value does not mark the
@@ -1132,7 +1137,8 @@ func (d *DataPoint[T]) applyConfirmed(v T, at time.Time, observation bool) {
 		// Mirrors the reference event() flow which always decrements
 		// pending_sends, then clears on mismatch.
 		_ = d.optimistic.ConfirmOne()
-		if valuesClose(snap.Value, v) {
+		matched := valuesClose(snap.Value, v)
+		if matched {
 			if d.optimistic.Snapshot().PendingSends == 0 {
 				d.optimistic.Clear()
 			}
@@ -1141,6 +1147,9 @@ func (d *DataPoint[T]) applyConfirmed(v T, at time.Time, observation bool) {
 			// without firing a rollback event; the regular update
 			// callback below already announces v.
 			d.optimistic.Clear()
+		}
+		if settleSink != nil {
+			settleSink(matched)
 		}
 	}
 
@@ -1618,6 +1627,18 @@ func (d *DataPoint[T]) OnRollback(fn func(reason RollbackReason, rolledBack, res
 			}
 		})
 	}
+}
+
+// SetSettleSink installs the sink told when a CCU event settles one
+// pending optimistic send, once per event: matched is true when the event
+// carried the sent value, false when the CCU reported another one (its
+// value then replaces the optimistic one, with no rollback). A send that
+// no event settles ends in a rollback instead ([OnRollback]). It replaces
+// any sink set before; nil removes it.
+func (d *DataPoint[T]) SetSettleSink(fn func(matched bool)) {
+	d.mu.Lock()
+	d.settleSink = fn
+	d.mu.Unlock()
 }
 
 // WaitForConfirmation blocks until the active optimistic round trip

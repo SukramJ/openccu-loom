@@ -237,7 +237,7 @@ Live config section read / write / delete + schema introspection
 | GET | `/admin/values-cache/stats` | Persistent VALUES-cache statistics (admin-only) | admin |
 | GET | `/diagnoses` | Open diagnoses of every central (ADR 0098) | viewer |
 | GET | `/diagnostic-reports` | Kept CCU diagnostic reports, newest first (ADR 0098, 21.8.0) | admin |
-| POST | `/diagnostic-reports` | Cut a CCU diagnostic report now (21.8.0) | admin |
+| POST | `/diagnostic-reports` | Cut a CCU diagnostic report now (21.8.0; kind `command` 21.10.0) | admin |
 | GET | `/diagnostic-reports/{report}` | One CCU diagnostic report, as JSON or Markdown, full or public (21.8.0) | admin |
 | GET | `/diagnostics` | Composite diagnostics dump (health + interfaces + incidents + metrics + log-levels) | admin |
 | GET | `/diagnostics/capture` | List active + archived captures (admin-only) | admin |

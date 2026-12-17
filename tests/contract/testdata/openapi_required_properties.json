@@ -255,6 +255,21 @@
   "trigger",
   "variant"
  ],
+ "CCUReportCommand": [
+  "address",
+  "at",
+  "config_pending",
+  "confirmation",
+  "duration_ms",
+  "interface_id",
+  "method",
+  "outcome",
+  "parameters",
+  "paramset",
+  "paramset_key",
+  "surface",
+  "unreach"
+ ],
  "CCUReportCutRequest": [
   "central"
  ],
@@ -270,6 +285,13 @@
  ],
  "CCUReportList": [
   "items"
+ ],
+ "CCUReportTarget": [
+  "address",
+  "config_pending",
+  "known",
+  "rx_mode",
+  "unreach"
  ],
  "CacheClearReport": [
   "centrals_reinit",

@@ -734,3 +734,27 @@ func TestValuesCloseExactForNonFloat(t *testing.T) {
 		t.Fatal("string match")
 	}
 }
+
+// TestOptimisticSettleReportsMatchAndMismatch pins [DataPoint.SetSettleSink]:
+// a CCU event while a send is pending settles it once, matched when it
+// carries the sent value; with no pending send an event settles nothing.
+func TestOptimisticSettleReportsMatchAndMismatch(t *testing.T) {
+	w := &optWriter{}
+	dp := newBoolDP(t, w, withOptTimeout(5*time.Second))
+	dp.OnEvent(false)
+	var got []bool
+	dp.SetSettleSink(func(bool) { t.Fatal("a replaced sink must not be told") })
+	dp.SetSettleSink(func(matched bool) { got = append(got, matched) })
+
+	dp.OnEvent(true) // no send pending
+	if len(got) != 0 {
+		t.Fatalf("settled %v with no send pending", got)
+	}
+	_ = sendBool(t, dp, false)
+	dp.OnEvent(false)
+	_ = sendBool(t, dp, true)
+	dp.OnEvent(false)
+	if len(got) != 2 || !got[0] || got[1] {
+		t.Fatalf("settles = %v, want [true false]", got)
+	}
+}

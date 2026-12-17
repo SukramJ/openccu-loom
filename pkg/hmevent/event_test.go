@@ -20,6 +20,7 @@ func TestEventCatalogueTypesUniqueAndNonEmpty(t *testing.T) {
 		ClientStateChangedEvent{},
 		DataPointValueChangedEvent{},
 		DataPointOptimisticRolledBackEvent{},
+		DataPointOptimisticSettledEvent{},
 		DataPointSourceChangedEvent{},
 		DeviceCreatedEvent{},
 		DeviceRemovedEvent{},

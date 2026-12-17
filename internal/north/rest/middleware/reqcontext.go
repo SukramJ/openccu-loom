@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 )
 
@@ -47,6 +48,7 @@ func ReqContextWithCentral(centralName string) func(http.Handler) http.Handler {
 			rc := hmreqctx.RequestContext{
 				RequestID:    RequestIDFrom(r.Context()),
 				Operation:    r.Method + " " + r.URL.Path,
+				Surface:      hmenum.SurfaceREST,
 				StartedAt:    time.Now(),
 				CentralName:  centralName,
 				TraceID:      traceID,
@@ -89,6 +91,7 @@ func SetCentralName(r *http.Request, name string) *http.Request {
 		rc = hmreqctx.RequestContext{
 			RequestID:    RequestIDFrom(r.Context()),
 			Operation:    r.Method + " " + r.URL.Path,
+			Surface:      hmenum.SurfaceREST,
 			StartedAt:    time.Now(),
 			TraceID:      traceID,
 			SpanID:       spanID,

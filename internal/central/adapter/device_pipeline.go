@@ -1744,6 +1744,28 @@ func bridgeDataPointRollbacksToBus(bus *events.Bus, dev *device.Device) {
 	}
 }
 
+// settleSinkSetter is the optional surface of a data point that keeps an
+// optimistic value until the CCU confirms it.
+type settleSinkSetter interface {
+	SetSettleSink(fn func(matched bool))
+	DataPointKey() hmtypes.DataPointKey
+}
+
+// bridgeSettlesToBus publishes a [hmevent.DataPointOptimisticSettledEvent]
+// for every CCU event that settles one of dp's pending optimistic sends.
+// The sink is a single slot, so the pass that runs this again on a device
+// the pipeline already wired replaces it instead of doubling the events.
+func bridgeSettlesToBus(bus *events.Bus, dp any) {
+	s, ok := dp.(settleSinkSetter)
+	if !ok {
+		return
+	}
+	key := s.DataPointKey()
+	s.SetSettleSink(func(matched bool) {
+		bus.Publish(hmevent.DataPointOptimisticSettledEvent{Base: hmevent.NewBase(), Key: key, Matched: matched})
+	})
+}
+
 // dpAvailabilitySetter is the construction-time setter contract for the
 // availability provider slot. Every type that embeds
 // [datapoint.BaseDataPointFields] satisfies this via promotion.
@@ -1879,17 +1901,20 @@ func wireDataPointLifecycle(bus *events.Bus, centralName string, dev *device.Dev
 	}
 	avail := dev.Available
 	for _, ch := range dev.Channels() {
-		// Wire availability on all VALUES DPs.
+		// Wire availability on all VALUES DPs, and publish their settled
+		// optimistic sends.
 		for _, dp := range ch.DataPoints() {
 			if as, ok := dp.(dpAvailabilitySetter); ok {
 				as.SetAvailabilityProvider(avail)
 			}
+			bridgeSettlesToBus(bus, dp)
 		}
 		// Wire availability on all MASTER DPs, and forward their changes.
 		for _, dp := range ch.MasterDataPoints() {
 			if as, ok := dp.(dpAvailabilitySetter); ok {
 				as.SetAvailabilityProvider(avail)
 			}
+			bridgeSettlesToBus(bus, dp)
 			bridgeMasterDataPointToBus(bus, dp)
 		}
 		// Wire the weekprofile ProfileDataPoint (not a ParameterDataPoint; held

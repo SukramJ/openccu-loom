@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
@@ -23,7 +24,15 @@ const KeepPerScope = 20
 var (
 	ErrUnknownCentral   = errors.New("diagnosis: unknown central")
 	ErrUnknownInterface = errors.New("diagnosis: unknown interface")
+	// ErrInvalidCut is a request the cut cannot serve: an unknown kind, a
+	// command report without an address, a window out of range.
+	ErrInvalidCut = errors.New("diagnosis: invalid cut request")
 )
+
+// MaxCommandWindow bounds the window of a command report: the ring keeps
+// a bounded number of writes, so a longer window promises what it cannot
+// hold.
+const MaxCommandWindow = 24 * time.Hour
 
 // ReportStore is the persistence the report service needs.
 type ReportStore interface {
@@ -120,8 +129,14 @@ func (s *Reports) store(ctx context.Context, c *Cut) (hmapi.DiagnosticReport, er
 	if err != nil {
 		return r, fmt.Errorf("diagnosis: encode report: %w", err)
 	}
+	// Retention runs per scope: an interface for the reachability kind, the
+	// device for the command kind.
+	scope := c.InterfaceID
+	if c.Command != nil {
+		scope = c.Command.Device
+	}
 	row := sqlite.DiagnosticReportRow{
-		ID: r.ID, Central: c.Central, Kind: r.Kind, Scope: c.InterfaceID, Trigger: r.Trigger,
+		ID: r.ID, Central: c.Central, Kind: r.Kind, Scope: scope, Trigger: r.Trigger,
 		Outcome: r.Outcome, Start: r.Start, End: r.End, Pinned: c.Pinned, Compact: c.Compact, Body: body,
 	}
 	if r.Diagnosis != nil {
@@ -130,25 +145,50 @@ func (s *Reports) store(ctx context.Context, c *Cut) (hmapi.DiagnosticReport, er
 	if err := s.cfg.Store.Put(ctx, &row); err != nil {
 		return r, err
 	}
-	if _, err := s.cfg.Store.Prune(ctx, c.Central, r.Kind, c.InterfaceID, KeepPerScope); err != nil {
+	if _, err := s.cfg.Store.Prune(ctx, c.Central, r.Kind, scope, KeepPerScope); err != nil {
 		return r, err
 	}
 	return r, nil
 }
 
-// CutNow cuts a report of central on demand (of one interface when iface
-// is set), keeps it and returns its full variant.
-func (s *Reports) CutNow(ctx context.Context, central, iface string) (hmapi.DiagnosticReport, error) {
+// CutNow cuts a report on demand, keeps it and returns its full variant:
+// of kind ccu-reachability for the central (of one interface when
+// InterfaceID is set), or of kind command for the device or channel at
+// Address over the window.
+func (s *Reports) CutNow(ctx context.Context, req *hmapi.DiagnosticReportCutRequest) (hmapi.DiagnosticReport, error) {
+	kind := req.Kind
+	if kind == "" {
+		kind = KindCCUReachability
+	}
+	var window time.Duration
+	switch kind {
+	case KindCCUReachability:
+	case KindCommand:
+		if req.Address == "" {
+			return hmapi.DiagnosticReport{}, fmt.Errorf("%w: a command report needs an address", ErrInvalidCut)
+		}
+		window = time.Duration(req.WindowSeconds) * time.Second
+		if req.WindowSeconds < 0 || window > MaxCommandWindow {
+			return hmapi.DiagnosticReport{}, fmt.Errorf("%w: window_seconds must lie in 0..%d", ErrInvalidCut, int(MaxCommandWindow/time.Second))
+		}
+	default:
+		return hmapi.DiagnosticReport{}, fmt.Errorf("%w: unknown kind %q", ErrInvalidCut, kind)
+	}
 	if s.cfg.Recorder == nil {
 		return hmapi.DiagnosticReport{}, ErrUnknownCentral
 	}
-	rec, ok := s.cfg.Recorder(central)
+	rec, ok := s.cfg.Recorder(req.Central)
 	if !ok || rec == nil {
 		return hmapi.DiagnosticReport{}, ErrUnknownCentral
 	}
-	c, ok := rec.Cut(iface)
+	var c Cut
+	if kind == KindCommand {
+		c, ok = rec.CutCommand(req.Address, window)
+	} else {
+		c, ok = rec.Cut(req.InterfaceID)
+	}
 	if !ok {
-		if iface != "" {
+		if kind == KindCCUReachability && req.InterfaceID != "" {
 			return hmapi.DiagnosticReport{}, ErrUnknownInterface
 		}
 		return hmapi.DiagnosticReport{}, ErrUnknownCentral
@@ -165,8 +205,12 @@ func (s *Reports) List(ctx context.Context, central, kind, code string) ([]hmapi
 	out := make([]hmapi.DiagnosticReportHead, 0, len(rows))
 	for i := range rows {
 		r := &rows[i]
+		scope := hmapi.DiagnosisScope{Central: r.Central, InterfaceID: r.Scope}
+		if r.Kind == KindCommand {
+			scope = hmapi.DiagnosisScope{Central: r.Central, Device: r.Scope}
+		}
 		out = append(out, hmapi.DiagnosticReportHead{
-			ID: r.ID, Kind: r.Kind, Scope: hmapi.DiagnosisScope{Central: r.Central, InterfaceID: r.Scope},
+			ID: r.ID, Kind: r.Kind, Scope: scope,
 			Trigger: r.Trigger, Start: r.Start, End: r.End, Outcome: r.Outcome, Code: r.Code,
 			Pinned: r.Pinned, Compact: r.Compact,
 		})

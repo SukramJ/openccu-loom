@@ -359,6 +359,7 @@ func New(cfg Config) (*Unit, error) {
 	cache := coordinators.NewCacheCoordinator()
 	devReg := registry.NewDeviceRegistry()
 	descReg := registry.NewDeviceDescriptionRegistry()
+	modelReg := registry.NewModelRegistry()
 	// Wire the built-in paramset patches (e.g. HM-CC-VG-1 SET_TEMPERATURE
 	// MIN/MAX correction). Without this wiring the patches were defined in
 	// `internal/store/patches/patches.go` but never applied (HM-CC-VG-1
@@ -372,7 +373,7 @@ func New(cfg Config) (*Unit, error) {
 		StateMachine:   statemachine.NewCentral(cfg.Name, bus),
 		EventBus:       bus,
 		DeviceRegistry: devReg,
-		ModelRegistry:  registry.NewModelRegistry(),
+		ModelRegistry:  modelReg,
 		HubModel:       hub.NewHub(cfg.Name),
 		DescRegistry:   descReg,
 		ParamsetReg:    psReg,
@@ -383,7 +384,7 @@ func New(cfg Config) (*Unit, error) {
 		Devices:        nil, // wired below: the coordinator needs the Unit as its domain model
 		Hub:            coordinators.NewHubCoordinator(cfg.Name, bus),
 		Recovery:       connwatch.NewRecovery(),
-		Diagnoses:      newDiagnosisRecorder(&cfg, bus, diagCatalog),
+		Diagnoses:      newDiagnosisRecorder(&cfg, bus, diagCatalog, modelReg),
 		// Link starts with a nil resolver — the southbound wiring
 		// adapter installs one via [Unit.SetLinkResolver]
 		// once the client coordinator has at least one InterfaceClient.
@@ -1560,10 +1561,29 @@ func (u *Unit) ReadableGenericDataPoints() []device.ParameterDataPoint {
 
 // newDiagnosisRecorder builds the central's diagnosis recorder, handing
 // its own cuts to cfg.Reports when the daemon keeps reports.
-func newDiagnosisRecorder(cfg *Config, bus *events.Bus, cat *diagnosis.Catalog) *diagnosis.Recorder {
-	var opts []diagnosis.Option
+func newDiagnosisRecorder(cfg *Config, bus *events.Bus, cat *diagnosis.Catalog, models *registry.ModelRegistry) *diagnosis.Recorder {
+	opts := []diagnosis.Option{diagnosis.WithDeviceLookup(deviceFlagsLookup(models))}
 	if cfg.Reports != nil {
 		opts = append(opts, diagnosis.WithReportSink(cfg.Reports))
 	}
 	return diagnosis.NewRecorder(cfg.Name, bus, cat, opts...)
+}
+
+// deviceFlagsLookup reads a write target's flags from the central's device
+// model for the write-outcome ring.
+func deviceFlagsLookup(models *registry.ModelRegistry) diagnosis.DeviceLookup {
+	return func(interfaceID, address string) (diagnosis.DeviceFlags, bool) {
+		d, ok := models.Get(address)
+		if !ok || d == nil || d.InterfaceID != interfaceID {
+			return diagnosis.DeviceFlags{}, false
+		}
+		a := d.Availability()
+		f := diagnosis.DeviceFlags{Model: d.Model, ProductGroup: d.ProductGroup, RxMode: int(d.RxMode)}
+		f.Unreach, _ = a.Channel0Bool(hmenum.ParameterUnreach)
+		f.ConfigPending, _ = a.Channel0Bool(hmenum.ParameterConfigPending)
+		if v, ok := a.Channel0Bool(hmenum.ParameterDutyCycle); ok {
+			f.DutyCycle = &v
+		}
+		return f, true
+	}
 }

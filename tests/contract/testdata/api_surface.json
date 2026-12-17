@@ -1,5 +1,5 @@
 {
- "api_version": "21.9.0",
+ "api_version": "21.10.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -722,6 +722,7 @@
   "CCUReport": [
    "backend:object",
    "calls:array\u003cobject\u003e",
+   "commands:array\u003c$ref:CCUReportCommand\u003e",
    "compact:boolean",
    "diagnosis:object",
    "end:string",
@@ -736,6 +737,7 @@
    "scope:$ref:DiagnosisScope",
    "start:string",
    "steps:array\u003cobject\u003e",
+   "target:$ref:CCUReportTarget",
    "topology:object",
    "trigger:$ref:CCUReportTrigger",
    "truncated:array\u003cobject\u003e",
@@ -743,9 +745,33 @@
   ],
   "CCUReportAdvertisedHostSource": [],
   "CCUReportCallOutcome": [],
+  "CCUReportCommand": [
+   "address:string",
+   "at:string",
+   "code:string",
+   "config_pending:boolean",
+   "confirmation:$ref:CCUReportConfirmation",
+   "duration_ms:number",
+   "error:string",
+   "fault_code:integer",
+   "fault_message:string",
+   "interface_id:string",
+   "method:$ref:CCUReportWriteMethod",
+   "outcome:$ref:CCUReportWriteOutcome",
+   "parameters:array\u003cstring\u003e",
+   "paramset:$ref:CCUReportParamset",
+   "paramset_key:string",
+   "rx_mode:string",
+   "surface:$ref:CCUReportSurface",
+   "unreach:boolean"
+  ],
+  "CCUReportConfirmation": [],
   "CCUReportCutRequest": [
+   "address:string",
    "central:string",
-   "interface_id:string"
+   "interface_id:string",
+   "kind:$ref:CCUReportKind",
+   "window_seconds:integer"
   ],
   "CCUReportFindingResult": [],
   "CCUReportFormat": [],
@@ -761,16 +787,32 @@
    "start:string",
    "trigger:$ref:CCUReportTrigger"
   ],
+  "CCUReportKind": [],
   "CCUReportList": [
    "items:array\u003c$ref:CCUReportHead\u003e"
   ],
   "CCUReportListenerProtocol": [],
   "CCUReportOutcome": [],
+  "CCUReportParamset": [],
   "CCUReportSchemaID": [],
   "CCUReportStepResult": [],
+  "CCUReportSurface": [],
+  "CCUReportTarget": [
+   "address:string",
+   "config_pending:boolean",
+   "duty_cycle:boolean",
+   "interface_id:string",
+   "known:boolean",
+   "model:string",
+   "phase:string",
+   "rx_mode:integer",
+   "unreach:boolean"
+  ],
   "CCUReportTransport": [],
   "CCUReportTrigger": [],
   "CCUReportVariant": [],
+  "CCUReportWriteMethod": [],
+  "CCUReportWriteOutcome": [],
   "CacheClearReport": [
    "centrals_reinit:array\u003cstring\u003e",
    "devices:integer",

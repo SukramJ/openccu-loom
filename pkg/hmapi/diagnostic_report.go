@@ -88,6 +88,12 @@ type DiagnosticReport struct {
 	// Compact marks a report whose calls and log were dropped once its
 	// diagnosis cleared.
 	Compact bool `json:"compact,omitempty"`
+	// Target is the device a report of kind `command` is about, as the
+	// device model saw it at the cut; absent for other kinds.
+	Target *ReportTarget `json:"target,omitempty"`
+	// Commands are the writes to the target in the report's window, oldest
+	// first; absent for other kinds.
+	Commands []ReportCommand `json:"commands,omitempty"`
 	// Truncated names what the size cap cut.
 	Truncated []ReportTruncation `json:"truncated,omitempty"`
 	// Salt keys the tokens of the public variant: one random value per
@@ -236,6 +242,62 @@ type DiagnosticReportHead struct {
 	Compact bool `json:"compact,omitempty"`
 }
 
+// ReportTarget is the device of a `command` report at the cut.
+type ReportTarget struct {
+	// Address is the device or channel address the report was cut for.
+	Address     string `json:"address"`
+	InterfaceID string `json:"interface_id,omitempty"`
+	// Known is false when the central's device model does not hold the
+	// device; the flags below are then unset.
+	Known bool   `json:"known"`
+	Model string `json:"model,omitempty"`
+	// RxMode is the RX_MODE bit set of the device description (1 ALWAYS,
+	// 2 BURST, 4 CONFIG, 8 WAKEUP, 16 LAZY_CONFIG).
+	RxMode        int  `json:"rx_mode"`
+	Unreach       bool `json:"unreach"`
+	ConfigPending bool `json:"config_pending"`
+	// DutyCycle is DUTY_CYCLE on channel 0; absent when the device has none.
+	DutyCycle *bool `json:"duty_cycle,omitempty"`
+	// Phase is the central's readiness phase at the cut.
+	Phase string `json:"phase,omitempty"`
+}
+
+// ReportCommand is one write in a `command` report: what was written,
+// through which surface, what the CCU answered and what followed.
+type ReportCommand struct {
+	At          time.Time `json:"at"`
+	DurationMS  float64   `json:"duration_ms"`
+	InterfaceID string    `json:"interface_id"`
+	Address     string    `json:"address"`
+	// Method is `set_value` or `put_paramset`.
+	Method string `json:"method"`
+	// Paramset is `values`, `master` or `link`; ParamsetKey is the key on
+	// the wire (a link partner's address for `link`).
+	Paramset    string `json:"paramset"`
+	ParamsetKey string `json:"paramset_key"`
+	// Parameters are the parameter names written, never their values.
+	Parameters []string `json:"parameters"`
+	// RxMode is the receive mode passed with the call; empty when none.
+	RxMode string `json:"rx_mode,omitempty"`
+	// Surface is the north-bound surface the write came from, `unknown`
+	// when its ingress did not say.
+	Surface string `json:"surface"`
+	// Outcome is how the call ended: the signal record's outcome, or
+	// `cancelled` / `error` for an end the record has no value for.
+	Outcome      string `json:"outcome"`
+	FaultCode    *int   `json:"fault_code,omitempty"`
+	FaultMessage string `json:"fault_message,omitempty"`
+	Error        string `json:"error,omitempty"`
+	// Confirmation is `confirmed`, `contradicted` (an event carried
+	// another value), `unconfirmed` (the optimistic window closed without
+	// one), `pending` (no event settled it yet) or `none`.
+	Confirmation  string `json:"confirmation"`
+	Unreach       bool   `json:"unreach"`
+	ConfigPending bool   `json:"config_pending"`
+	// Code is the catalogue code of the write; empty when it raised none.
+	Code string `json:"code,omitempty"`
+}
+
 // DiagnosticReportList is the body of the report list.
 type DiagnosticReportList struct {
 	Items []DiagnosticReportHead `json:"items"`
@@ -245,4 +307,13 @@ type DiagnosticReportList struct {
 type DiagnosticReportCutRequest struct {
 	Central     string `json:"central"`
 	InterfaceID string `json:"interface_id,omitempty"`
+	// Kind is the report kind: `ccu-reachability` (the default) or
+	// `command`.
+	Kind string `json:"kind,omitempty"`
+	// Address is the device or channel address a `command` report is cut
+	// for; required for that kind.
+	Address string `json:"address,omitempty"`
+	// WindowSeconds is how far back a `command` report reaches; 0 means
+	// the default of 600.
+	WindowSeconds int `json:"window_seconds,omitempty"`
 }

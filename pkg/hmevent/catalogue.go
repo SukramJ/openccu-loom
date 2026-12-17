@@ -21,10 +21,11 @@ func joinStrings(ss []string) string { return strings.Join(ss, ", ") }
 // Event tags. Keep the string form stable — metrics and the internal
 // event-bus subscription key both reference it.
 const (
-	EventTypeCentralStateChanged       EventType = "central.state_changed"
-	EventTypeClientStateChanged        EventType = "client.state_changed"
-	EventTypeDataPointValueChanged     EventType = "datapoint.value_changed"
-	EventTypeDataPointOptimisticRolled EventType = "datapoint.optimistic_rolled_back"
+	EventTypeCentralStateChanged        EventType = "central.state_changed"
+	EventTypeClientStateChanged         EventType = "client.state_changed"
+	EventTypeDataPointValueChanged      EventType = "datapoint.value_changed"
+	EventTypeDataPointOptimisticRolled  EventType = "datapoint.optimistic_rolled_back"
+	EventTypeDataPointOptimisticSettled EventType = "datapoint.optimistic_settled"
 	// EventTypeDataPointSourceChanged fires when a wire data point's
 	// lifecycle source token transitions (cache → live, live → stale,
 	// stale → live). The value itself does not change with the
@@ -392,6 +393,21 @@ type DataPointOptimisticRolledBackEvent struct {
 // Type implements Event.
 func (DataPointOptimisticRolledBackEvent) Type() EventType {
 	return EventTypeDataPointOptimisticRolled
+}
+
+// DataPointOptimisticSettledEvent fires when a CCU event settles one
+// pending optimistic send of a data point. Matched is true when the event
+// carried the sent value, false when the CCU reported another one. A send
+// that no event settles ends in a [DataPointOptimisticRolledBackEvent].
+type DataPointOptimisticSettledEvent struct {
+	Base
+	Key     hmtypes.DataPointKey
+	Matched bool
+}
+
+// Type implements Event.
+func (DataPointOptimisticSettledEvent) Type() EventType {
+	return EventTypeDataPointOptimisticSettled
 }
 
 // ---------- Devices ----------

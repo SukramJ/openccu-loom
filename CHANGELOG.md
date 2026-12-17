@@ -8,6 +8,24 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Diagnostic reports of kind `command`: why a write did not take
+  effect.** Each central keeps the outcome of its last 1024 CCU writes
+  (`setValue` / `putParamset`, from every surface, never the values
+  written): the interface, address, parameters or paramset, the receive
+  mode sent, the surface it came from (`rest`, `websocket`, `mqtt`,
+  `mcp`; `unknown` where the ingress does not say, Matter for now), the
+  outcome with fault code, and whether a CCU event confirmed the
+  optimistic value. `POST /api/v1/diagnostic-reports` with `kind:
+  command` and a device or channel `address` (optional `window_seconds`,
+  default 600) cuts a report of the target's writes and the device's
+  flags (`UNREACH`, `CONFIG_PENDING`, `DUTY_CYCLE`, receive mode). The
+  newest failing write is classified against the openccu-data catalogue
+  (`command-*` codes: permission denied, shed, circuit open, CCU
+  unreachable, reply lost, timeout, unknown target, paramset or
+  parameter, device not answering, CCU error, config pending, queued for
+  wake-up, unconfirmed) with its guided steps. The MCP tool
+  `cut_diagnostic_report` takes the same fields. REST API 21.10.0.
+
 - **Diagnostic reports: the record that proves a diagnosis, shareable
   without leaking addresses.** Each central keeps a rolling record of its
   connection (the transitions, the RPC calls with method, duration,

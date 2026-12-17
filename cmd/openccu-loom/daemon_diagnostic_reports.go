@@ -61,6 +61,7 @@ func (e *reportEnv) env(name string) diagnosis.Env {
 		if u, ok := e.reg.Get(name); ok {
 			si := u.SystemInformation()
 			env.Product, env.Firmware = si.Model, si.Version
+			env.Phase = string(u.Readiness().Phase)
 		}
 	}
 	for _, spec := range cc.Interfaces {

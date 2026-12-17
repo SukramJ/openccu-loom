@@ -55,6 +55,8 @@ type Env struct {
 	// LocalAddrs lists this host's addresses, loopback included; nil when
 	// they cannot be read.
 	LocalAddrs func() []netip.Addr
+	// Phase is the central's readiness phase.
+	Phase string
 	// EgressTo returns the local address the kernel picks toward host; ""
 	// when it cannot be determined.
 	EgressTo func(host string) string
@@ -64,10 +66,14 @@ type Env struct {
 // catalogue's English ones: a report is written for an issue; a surface
 // that shows it localised reads the code through the catalogue.
 func Assemble(c *Cut, env *Env, cat *Catalog, salt []byte) hmapi.DiagnosticReport {
+	kind := c.Kind
+	if kind == "" {
+		kind = KindCCUReachability
+	}
 	r := hmapi.DiagnosticReport{
 		Schema:  hmapi.ReportSchemaID,
 		ID:      c.ID,
-		Kind:    KindCCUReachability,
+		Kind:    kind,
 		Variant: hmapi.ReportVariantFull,
 		Scope:   hmapi.DiagnosisScope{Central: c.Central, InterfaceID: c.InterfaceID},
 		Trigger: c.Trigger,
@@ -102,6 +108,15 @@ func Assemble(c *Cut, env *Env, cat *Catalog, salt []byte) hmapi.DiagnosticRepor
 	}
 	if c.Diagnosis != nil {
 		r.Diagnosis = diagnosisOf(c, cat)
+	}
+	if cc := c.Command; cc != nil {
+		r.Scope.Device = cc.Address
+		r.Target = commandTargetOf(cc, env.Phase)
+		r.Commands = commandsOf(cc)
+		// The probes are those of the reachability kind; a command report
+		// carries its evidence in the writes.
+		r.Findings = []hmapi.ReportFinding{}
+		return r
 	}
 	r.Findings = Probe(c, env)
 	return r
@@ -171,6 +186,9 @@ func fill(text string, ph map[string]string) string {
 // evidenceOf lists the signal records the verdict rests on, one line per
 // field and interface.
 func evidenceOf(c *Cut) []string {
+	if c.Command != nil {
+		return commandEvidence(c.Command)
+	}
 	ev := []string{}
 	for _, id := range slices.Sorted(maps.Keys(c.Signals)) {
 		s := c.Signals[id]

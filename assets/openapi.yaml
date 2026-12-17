@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.9.0
+  version: 21.10.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -5638,13 +5638,19 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
     post:
       operationId: cutCCUReport
-      summary: Cut a CCU diagnostic report now (21.8.0)
+      summary: Cut a CCU diagnostic report now (21.8.0; kind `command` 21.10.0)
       description: |
-        Cuts a report of the central's rolling record on demand (of one
-        interface when `interface_id` is set), keeps it and answers its
-        full variant. It proves the open diagnosis of that scope, if one
-        holds; it pins nothing. 404 for a central or interface the daemon
-        does not run.
+        Cuts a report on demand, keeps it and answers its full variant; it
+        pins nothing. Kind `ccu-reachability` (the default) reports the
+        central's rolling record (of one interface when `interface_id` is
+        set) and proves the open diagnosis of that scope, if one holds.
+        Kind `command` (21.10.0) reports every write to the device or
+        channel at `address` within `window_seconds`: the surface it came
+        from, the CCU's answer, whether an event confirmed it and the
+        device's flags; its diagnosis is the catalogue code of the newest
+        write that raised one. 400 for an unknown kind, a command cut
+        without an address or a window out of range; 404 for a central or
+        interface the daemon does not run.
       tags: [diagnostics]
       security:
         - basicAuth: []
@@ -14288,6 +14294,31 @@ components:
     CCUReportFindingResult:
       type: string
       enum: [pass, fail, probe-not-run]
+    CCUReportKind:
+      type: string
+      enum: [ccu-reachability, command]
+    CCUReportWriteMethod:
+      type: string
+      enum: [set_value, put_paramset]
+    CCUReportParamset:
+      type: string
+      enum: [values, master, link]
+    CCUReportSurface:
+      type: string
+      description: "The north-bound surface a write came from; `unknown` when its ingress did not say."
+      enum: [rest, websocket, mqtt, mcp, matter, daemon, unknown]
+    CCUReportWriteOutcome:
+      type: string
+      description: "The diagnosis signal record's outcome, or `cancelled` / `error` for an end the record has no value for."
+      enum: [ok, fault, no_connection, reply_lost, timeout, circuit_open, shed, permission_denied, cancelled, error]
+    CCUReportConfirmation:
+      type: string
+      description: |
+        `confirmed`: an event carried the written value; `contradicted`:
+        an event carried another one; `unconfirmed`: the optimistic window
+        closed without one; `pending`: no event settled it yet; `none`:
+        no optimistic value applies (a failed write, a paramset write).
+      enum: [confirmed, contradicted, unconfirmed, pending, none]
     CCUReportCutRequest:
       type: object
       required: [central]
@@ -14295,7 +14326,18 @@ components:
         central: { type: string }
         interface_id:
           type: string
-          description: Cut the record of this interface only.
+          description: Kind `ccu-reachability`; cut the record of this interface only.
+        kind:
+          $ref: "#/components/schemas/CCUReportKind"
+          description: The report kind; `ccu-reachability` when absent (21.10.0).
+        address:
+          type: string
+          description: Kind `command`, required; the device or channel address whose writes the report covers (21.10.0).
+        window_seconds:
+          type: integer
+          minimum: 0
+          maximum: 86400
+          description: Kind `command`; how far back the report reaches, 600 when 0 or absent (21.10.0).
     CCUReport:
       type: object
       description: |
@@ -14442,6 +14484,54 @@ components:
         salt:
           type: string
           description: The full variant only; keys the public variant's tokens.
+        target: { $ref: "#/components/schemas/CCUReportTarget" }
+        commands:
+          type: array
+          description: Kind `command` (21.10.0); the writes to the target in the window, oldest first.
+          items: { $ref: "#/components/schemas/CCUReportCommand" }
+    CCUReportTarget:
+      type: object
+      description: |
+        The device of a `command` report as the central's device model saw
+        it at the cut (21.10.0). `known` is false when the model does not
+        hold the device; the flags are then unset.
+      required: [address, known, rx_mode, unreach, config_pending]
+      properties:
+        address: { type: string }
+        interface_id: { type: string }
+        known: { type: boolean }
+        model: { type: string }
+        rx_mode:
+          type: integer
+          description: RX_MODE bit set of the device description (1 ALWAYS, 2 BURST, 4 CONFIG, 8 WAKEUP, 16 LAZY_CONFIG).
+        unreach: { type: boolean }
+        config_pending: { type: boolean }
+        duty_cycle: { type: boolean, description: "DUTY_CYCLE on channel 0; absent when the device has none." }
+        phase: { type: string, description: "The central's readiness phase at the cut." }
+    CCUReportCommand:
+      type: object
+      description: |
+        One write of a `command` report (21.10.0): never the values written.
+      required: [at, duration_ms, interface_id, address, method, paramset, paramset_key, parameters, surface, outcome, confirmation, unreach, config_pending]
+      properties:
+        at: { type: string, format: date-time }
+        duration_ms: { type: number }
+        interface_id: { type: string }
+        address: { type: string }
+        method: { $ref: "#/components/schemas/CCUReportWriteMethod" }
+        paramset: { $ref: "#/components/schemas/CCUReportParamset" }
+        paramset_key: { type: string, description: "The paramset key on the wire; a link partner's address for `link`." }
+        parameters: { type: array, items: { type: string } }
+        rx_mode: { type: string, description: "The receive mode passed with the call; absent when none." }
+        surface: { $ref: "#/components/schemas/CCUReportSurface" }
+        outcome: { $ref: "#/components/schemas/CCUReportWriteOutcome" }
+        fault_code: { type: integer }
+        fault_message: { type: string }
+        error: { type: string }
+        confirmation: { $ref: "#/components/schemas/CCUReportConfirmation" }
+        unreach: { type: boolean }
+        config_pending: { type: boolean }
+        code: { type: string, description: "The catalogue code of the write; absent when it raised none." }
 
     DeviceRefreshedPayload:
       type: object
