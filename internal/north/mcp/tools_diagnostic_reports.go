@@ -130,7 +130,7 @@ func registerDiagnosticReportReads(s *mcpsdk.Server, d Deps) {
 		if err != nil || !ok {
 			return nil, explainDiagnosticReportOut{Found: ok}, err
 		}
-		return nil, explainDiagnosticReportOut{Found: true, Diagnosis: r.Diagnosis, Findings: r.Findings}, nil
+		return nil, explainDiagnosticReportOut{Found: true, Diagnosis: wireDiagnosis(r.Diagnosis), Findings: r.Findings}, nil
 	})
 }
 
@@ -156,4 +156,29 @@ func registerCutDiagnosticReport(s *mcpsdk.Server, d Deps) {
 		}
 		return nil, cutDiagnosticReportOut{ID: r.ID, Markdown: diagnosis.Markdown(&r)}, nil
 	})
+}
+
+// wireDiagnosis fills the lists and the map a report built by hand may
+// leave nil: the tool's output schema declares them, never null.
+func wireDiagnosis(d *hmapi.ReportDiagnosis) *hmapi.ReportDiagnosis {
+	if d == nil {
+		return nil
+	}
+	out := *d
+	if out.Parent == nil {
+		out.Parent = []string{}
+	}
+	if out.Shared == nil {
+		out.Shared = []string{}
+	}
+	if out.Steps == nil {
+		out.Steps = []hmapi.ReportGuideStep{}
+	}
+	if out.Evidence == nil {
+		out.Evidence = []string{}
+	}
+	if out.Placeholders == nil {
+		out.Placeholders = map[string]string{}
+	}
+	return &out
 }
