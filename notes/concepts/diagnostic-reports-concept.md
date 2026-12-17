@@ -315,3 +315,16 @@ Notes on the order:
 | Fields behind `connectivity_probe.go:76` | read it |
 | aiohomematic `central/health.py`, CCU WebUI boot page | read |
 | Sibling trees at the versions homematicip_local pins | re-read at the pins before slices 4/5 |
+
+### 9.1 Settled in slice 6 (loom #1288)
+
+Read at go-hmrpc v0.2.13 and loom `6c314b25`.
+
+| Item | Finding | Consequence |
+|---|---|---|
+| On-demand single PING round trip | go-hmrpc exports `(*proc.Client).Ping` (`proc/client.go:103`), but the PONG surfaces only as `ccu.PongReceived` (`ccu/watch.go:279`), emitted only while a keep-alive ping is owed and clearing it (`ccu/iface.go:258-268`). An extra ping's PONG is credited to the keep-alive or not reported | `ping-pong-round-trip` reads the keep-alive signal passively: fail on overdue PONGs, pass with the last round trip, else `probe-not-run`. An on-demand round trip needs a go-hmrpc API |
+| `ccu-auth` probe | `ValidateCredentials` (`internal/central/adapter/ccu_auth.go:73`) logs in and always logs out (`:80-96`); the firmware answers 501 "invalid credentials or too many sessions" (`OpenCCU-Base/www/api/methods/session/login.tcl:55`), which go-hmrpc maps to one `ErrAuthFailure` (`jsonrpc/client.go:507-518`) | No active login: it would take a CCU session and cannot tell a full session pool from wrong credentials. The probe reads the window passively: fail on failure reason `auth`, pass when calls succeeded, else `probe-not-run` |
+| Firmware and product for `backend` | `(*central.Unit).SystemInformation()` `.Model` / `.Version` (`central.go:856`), set once at bring-up from `get_backend_info` or the lite health release | Used as is; Model is "CCU", "OpenCCU" or "openccu-lite" only |
+| Fields behind `connectivity_probe.go:76` | `Interface.listInterfaces` lists the configured `INTERFACE_LIST` (`listinterfaces.tcl:18-27`), not process state | `interface-not-running` stays a candidate without a signal |
+| TLS failure distinguishable | go-hmrpc wraps transport errors as `ErrNoConnection` + the original (`internal/sendtrack/sendtrack.go:53-58`) and keeps the chain (`context.go:67`); whether `errors.As` reaches the stdlib TLS types is unverified (no sentinel, no test); `hmerr.ExceptionToFailureReason` has no TLS branch | `tls-failed` stays a candidate; a TLS failure classifies as `network` (or `timeout`) |
+| Advertised host source | Only the resolved string was recorded (`ccu_connection.go:231-233`) | The report derives `override` from `callback.public_host` and `egress` otherwise; the egress function moved to `internal/netroute`, shared by the callback host and the probe |
