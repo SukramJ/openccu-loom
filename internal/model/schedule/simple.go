@@ -184,7 +184,7 @@ var (
 //
 // What decides whether a duration is representable is the encoder that has to
 // produce the pair: weekprofile.ParseTimeBaseFactor picks the coarsest base
-// that divides the value into a factor of 1..30 and fails the write when none
+// that divides the value into a factor of 1..31 (1..30 at 1 h) and fails the write when none
 // does. This function is the domain's spelling check, not that search.
 func validateDuration(d string) error {
 	switch d {

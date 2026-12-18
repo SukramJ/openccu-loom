@@ -43,6 +43,12 @@ func TestPermanentDurationIsNotAnOrdinaryDuration(t *testing.T) {
 	}
 	// A slot carrying no duration still reads as "leave it alone", which is a
 	// different statement from "permanent" and must not be folded into it.
+	if got := decodeWireDuration(1, 31); got != "31s" {
+		t.Errorf("decodeWireDuration(1, 31) = %q, want %q; factor 31 is timed below HOUR_1", got, "31s")
+	}
+	if got := decodeWireDuration(1, 32); got != "" {
+		t.Errorf("decodeWireDuration(1, 32) = %q, want no duration past the field's MAX", got)
+	}
 	if got := decodeWireDuration(0, 0); got == PermanentDuration {
 		t.Errorf("decodeWireDuration(0, 0) = %q, want the zero duration", got)
 	}

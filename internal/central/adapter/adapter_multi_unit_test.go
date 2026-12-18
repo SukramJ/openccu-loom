@@ -8265,16 +8265,39 @@ func TestParseTimeBaseFactor_ParseFloatError(t *testing.T) {
 // TestParseTimeBaseFactor_NoMatchingBase pins that a duration no time
 // base can express within the factor cap is rejected outright.
 //
-// 31 seconds is the smallest such value: SEC_1 would need factor 31,
-// one past the cap, and 310 hundred-millisecond steps divide evenly by
-// no coarser base. Snapping it to a neighbour the CCU would accept —
-// 30s, or 35s — is the one thing the encoder must not do, because the
-// caller never sees the substitution.
+// 32 seconds is the smallest such value: SEC_1 would need factor 32,
+// one past the field's MAX of 31, and 320 hundred-millisecond steps
+// divide evenly by no coarser base. Snapping it to a neighbour the CCU
+// would accept — 31s, or 35s — is the one thing the encoder must not
+// do, because the caller never sees the substitution.
 func TestParseTimeBaseFactor_NoMatchingBase(t *testing.T) {
 	t.Parallel()
-	base, factor, ok := weekprofile.ParseTimeBaseFactor("31s")
+	base, factor, ok := weekprofile.ParseTimeBaseFactor("32s")
 	if ok {
-		t.Errorf("ParseTimeBaseFactor(%q) = (%d, %d, true), want rejection", "31s", base, factor)
+		t.Errorf("ParseTimeBaseFactor(%q) = (%d, %d, true), want rejection", "32s", base, factor)
+	}
+}
+
+// TestParseTimeBaseFactor_Factor31BelowHour pins that factor 31 is a
+// timed duration on every base but HOUR_1: the field's MAX is 31 and the
+// CCU's weekly-program editor accepts it, so 31 x 1 s is a value an
+// operator can enter. Only (HOUR_1, 31) is "Dauerhaft".
+func TestParseTimeBaseFactor_Factor31BelowHour(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		in           string
+		base, factor int
+	}{
+		{"3100ms", 0, 31},
+		{"31s", 1, 31},
+		{"155s", 2, 31},
+		{"31min", 4, 31},
+	}
+	for _, c := range cases {
+		b, f, ok := weekprofile.ParseTimeBaseFactor(c.in)
+		if !ok || b != c.base || f != c.factor {
+			t.Errorf("ParseTimeBaseFactor(%q) = (%d, %d, %v), want (%d, %d, true)", c.in, b, f, ok, c.base, c.factor)
+		}
 	}
 }
 

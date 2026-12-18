@@ -737,7 +737,7 @@ func TestParseTimeBaseFactorNegativeNumber(t *testing.T) {
 // TestParseTimeBaseFactorPermanentSentinel locks the (HOUR_1, 31)
 // sentinel round-trip. FormatTimeBaseFactor renders that pair as "31h";
 // without the pass-through, ParseTimeBaseFactor would reject it because
-// factor=31 exceeds the regular MaxTimeBaseFactor=30 cap. The sentinel
+// factor 31 on HOUR_1 is past the timed cap there (30; 31 is "Dauerhaft"). The sentinel
 // appears in the wild on lock auto-relock actions and on switch slots
 // where the CCU firmware default writes 31 into DURATION_FACTOR.
 func TestParseTimeBaseFactorPermanentSentinel(t *testing.T) {
