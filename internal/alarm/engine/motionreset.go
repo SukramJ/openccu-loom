@@ -10,6 +10,7 @@ import (
 
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 )
 
 // TriggeredMotionSensor identifies one enrolled sensor that is latched
@@ -196,13 +197,15 @@ func (e *Engine) resetTriggeredMotionForArm(ctx context.Context, a *zone, by, so
 	// The writes outlive the verb that scheduled them, so they detach
 	// onto the engine lifetime rather than the caller's context — the
 	// same seam the timer callbacks use. The caller's ctx bounds only
-	// the decision to start, not the radio traffic.
+	// the decision to start, not the radio traffic. The surface stays the
+	// caller's: a reset an operator's arm started is that operator's
+	// write, one an alarm schedule started is the daemon's.
 	//nolint:contextcheck // the writes deliberately outlive the verb: they
 	// run on the engine lifetime like the timer callbacks, so a caller
 	// whose request ends does not abort a half-finished reset sweep.
 	runCtx := context.WithoutCancel(ctx)
 	if e.lifeCtx != nil {
-		runCtx = e.lifeCtx
+		runCtx = hmreqctx.WithSurface(e.lifeCtx, hmreqctx.SurfaceFromContext(ctx))
 	}
 	go e.ResetTriggeredMotion(runCtx, zoneID, by, source)
 }

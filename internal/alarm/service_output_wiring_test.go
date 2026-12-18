@@ -20,6 +20,7 @@ import (
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
+	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 )
 
 // outputWiringStart is the created-at stamp of seeded rows, past the engine's
@@ -259,8 +260,16 @@ func TestServiceStopSilencesTheSmokeSounderItCanNoLongerBound(t *testing.T) {
 
 // recordingCommandWriter records the values written to the wire.
 type recordingCommandWriter struct {
-	mu   chan struct{}
-	seen []string
+	mu     chan struct{}
+	seen   []string
+	writes []surfaceWrite
+}
+
+// surfaceWrite is one write together with the surface its context carried.
+type surfaceWrite struct {
+	parameter hmenum.Parameter
+	value     string
+	surface   hmenum.Surface
 }
 
 func newRecordingCommandWriter() *recordingCommandWriter {
@@ -269,11 +278,38 @@ func newRecordingCommandWriter() *recordingCommandWriter {
 
 // SetValue implements the custom-data-point writer port.
 func (w *recordingCommandWriter) SetValue(
-	_ context.Context, _ string, _ hmenum.Parameter, value any, _ hmenum.CommandPriority,
+	ctx context.Context, _ string, parameter hmenum.Parameter, value any, _ hmenum.CommandPriority,
 ) error {
 	w.mu <- struct{}{}
 	defer func() { <-w.mu }()
 	w.seen = append(w.seen, fmt.Sprint(value))
+	w.writes = append(w.writes, surfaceWrite{parameter, fmt.Sprint(value), hmreqctx.SurfaceFromContext(ctx)})
+	return nil
+}
+
+// surfacesOf returns the surfaces of every write of value, in order.
+func (w *recordingCommandWriter) surfacesOf(value string) []hmenum.Surface {
+	w.mu <- struct{}{}
+	defer func() { <-w.mu }()
+	var out []hmenum.Surface
+	for _, r := range w.writes {
+		if r.value == value {
+			out = append(out, r.surface)
+		}
+	}
+	return out
+}
+
+// waitSurfaces polls until a write of value has been recorded or d passes,
+// and returns the surfaces seen (nil on timeout).
+func (w *recordingCommandWriter) waitSurfaces(value string, d time.Duration) []hmenum.Surface {
+	deadline := time.Now().Add(d)
+	for time.Now().Before(deadline) {
+		if got := w.surfacesOf(value); len(got) > 0 {
+			return got
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	return nil
 }
 

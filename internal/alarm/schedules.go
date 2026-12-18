@@ -17,6 +17,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/alarm/engine"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
+	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 )
 
 // alarmSourceSchedule tags journal entries and Arm calls the schedule
@@ -184,7 +185,7 @@ func (r *scheduleRunner) chainAt(idx int, gen uint64, e scheduleEntry) {
 		now := time.Now()
 		d := nextFire(now, hour, minute, e.sched.Days).Sub(now)
 		cancel := r.deps.Scheduler.Schedule(d, func() {
-			r.fire(context.Background(), e)
+			r.fire(hmreqctx.Daemon(), e)
 			r.mu.Lock()
 			live := r.started && r.gen == gen
 			r.mu.Unlock()

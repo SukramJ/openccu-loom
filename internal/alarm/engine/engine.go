@@ -16,6 +16,7 @@ import (
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
+	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 )
 
 // Sentinel errors returned by the engine's verbs.
@@ -351,7 +352,7 @@ func New(deps Deps) (*Engine, error) {
 		loopBreakerK: k,
 		zones:        map[string]*zone{},
 		sensorIndex:  map[string]string{},
-		lifeCtx:      context.Background(),
+		lifeCtx:      hmreqctx.Daemon(),
 	}, nil
 }
 

@@ -11,6 +11,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/alarm/outputs"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
+	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
@@ -290,7 +291,7 @@ func (m *sysvarMirror) onInbound(centralName string, e hmevent.SysvarChangedEven
 	if !ok {
 		return
 	}
-	ctx := context.Background()
+	ctx := hmreqctx.Daemon()
 	// Match the sysvar to a mirror target across zones. Two zones
 	// mirroring the same sysvar name would make an inbound intent
 	// ambiguous (and stomp each other's echo guard) — refuse loudly
@@ -318,7 +319,7 @@ func (m *sysvarMirror) onInbound(centralName string, e hmevent.SysvarChangedEven
 		return
 	}
 	if len(matches) > 1 {
-		m.journalIntentFault(context.Background(), "", "sysvar_intent_ambiguous",
+		m.journalIntentFault(hmreqctx.Daemon(), "", "sysvar_intent_ambiguous",
 			map[string]any{"sysvar": e.Name, "zones": len(matches)})
 		return
 	}
@@ -343,7 +344,7 @@ func (m *sysvarMirror) onInbound(centralName string, e hmevent.SysvarChangedEven
 // engine never entered. Nothing else converges it — the export runs off
 // real transitions only.
 func (m *sysvarMirror) applyIntent(t mirrorTarget, snap engine.ZoneSnapshot, idx int) {
-	ctx := context.Background()
+	ctx := hmreqctx.Daemon()
 	if idx == 0 {
 		if !t.allowDisarm {
 			// Pinned by contract test: a sysvar write cannot disarm a
