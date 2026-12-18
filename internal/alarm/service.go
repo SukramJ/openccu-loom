@@ -26,6 +26,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
+	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 )
 
 // Settings are the global engine settings from the alarm config
@@ -254,7 +255,7 @@ func (s *Service) Codes() *codes.Facade { return s.codes }
 // sink), so the store reads it needs are safe here.
 func (s *Service) NotifyCodesChanged() {
 	s.bus.Publish(hmevent.AlarmCodesChangedEvent{Base: hmevent.NewBaseAt(time.Now())})
-	s.refreshPanelCodePolicies(context.Background())
+	s.refreshPanelCodePolicies(hmreqctx.Daemon())
 }
 
 // EffectiveCodePolicy resolves the per-zone arm/disarm code requirement
@@ -431,6 +432,10 @@ func (s *Service) Start(ctx context.Context) error {
 		s.log.Info("alarm service disabled by configuration")
 		return nil
 	}
+	// Everything the service starts from here on (engine timers, the
+	// sysvar mirror, the reconciliation pass) is the daemon's own work,
+	// whatever context the boot sequence hands in.
+	ctx = hmreqctx.AsDaemon(ctx)
 	s.mu.Lock()
 	if s.started {
 		s.mu.Unlock()
@@ -539,7 +544,7 @@ func (s *Service) AttachCentral(name string) {
 		s.attachUnit(u)
 		// A runtime-adopted central is a blind window ending: adopt or
 		// stop its sounding sirens and refresh sensor values (§10.1).
-		ctx := context.Background()
+		ctx := hmreqctx.Daemon()
 		s.reconcile(ctx)
 		s.engine.ReevaluateSensors(ctx)
 		s.refreshSensorPresence(ctx)
@@ -696,7 +701,7 @@ func (s *Service) scheduleRetention() {
 	var chain func()
 	chain = func() {
 		cancel := sched.Schedule(24*time.Hour, func() {
-			if n, err := s.journal.Purge(context.Background(), maxAge); err != nil {
+			if n, err := s.journal.Purge(hmreqctx.Daemon(), maxAge); err != nil {
 				s.log.Error("alarm journal retention failed", "error", err)
 			} else if n > 0 {
 				s.log.Info("alarm journal retention", "deleted", n)
@@ -746,7 +751,7 @@ func (s *Service) purgeIncidents(maxAge time.Duration) {
 	if s.stores == nil || s.stores.Incidents == nil {
 		return
 	}
-	ctx := context.Background()
+	ctx := hmreqctx.Daemon()
 	cutoff := time.Now().Add(-maxAge).UnixMilli()
 	if n, err := s.stores.Incidents.PurgeClosedBefore(ctx, cutoff); err != nil {
 		s.log.Error("alarm incident retention failed", "error", err)

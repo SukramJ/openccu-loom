@@ -174,6 +174,20 @@ func WithSurface(ctx context.Context, surface hmenum.Surface) context.Context {
 	return WithRequestContext(ctx, rc)
 }
 
+// Daemon returns a fresh root context stamped [hmenum.SurfaceDaemon]: the
+// context of work the daemon starts on its own (a timer it owns, a bus
+// subscriber, a schedule fire), never of work a north-bound request asked
+// for.
+func Daemon() context.Context {
+	return AsDaemon(context.Background())
+}
+
+// AsDaemon returns ctx stamped [hmenum.SurfaceDaemon], keeping its
+// lifetime and every other request-context field.
+func AsDaemon(ctx context.Context) context.Context {
+	return WithSurface(ctx, hmenum.SurfaceDaemon)
+}
+
 // SurfaceFromContext returns the surface stamped on ctx, or
 // [hmenum.SurfaceUnknown] when no ingress stamped one.
 func SurfaceFromContext(ctx context.Context) hmenum.Surface {

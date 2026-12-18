@@ -8,6 +8,15 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **The alarm system's own writes carry the surface `daemon`.** A
+  `command` report now tells a write the alarm system started itself (a
+  siren cycle or entry-delay timer firing, a watchdog or shutdown stop, a
+  schedule arm, a keypad or sysvar intent, the reconciliation after a
+  restart, the sysvar mirror on openccu-lite) from one an operator sent;
+  such writes were recorded as `unknown`. A motion-sensor reset started
+  by an arm carries the surface of the arm (`rest` for an arm over REST,
+  `daemon` for a scheduled arm).
+
 - **Matter command reports carry the CCU's side.** When the Matter
   bridge cuts a command report for a bridged endpoint, the daemon adds a
   `CCU` section: the central, device, channel and model behind the

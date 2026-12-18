@@ -14,6 +14,7 @@ import (
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
+	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
@@ -99,7 +100,7 @@ func (s *Service) attachUnit(u *central.Unit) {
 		// immediately afterwards, which is what covers a central whose
 		// event fired before this subscription existed.
 		u.EventBus.Subscribe(func(_ hmevent.CentralSouthboundReadyEvent) {
-			ctx := context.Background()
+			ctx := hmreqctx.Daemon()
 			s.reconcile(ctx)
 			s.engine.ReevaluateSensors(ctx)
 			// The model is complete now, so "this channel is not in it"
@@ -117,7 +118,7 @@ func (s *Service) attachUnit(u *central.Unit) {
 // feed the state machine; device-level health parameters feed
 // availability and health flags of every sensor on the device.
 func (s *Service) onDataPoint(centralName string, e hmevent.DataPointValueChangedEvent) {
-	ctx := context.Background()
+	ctx := hmreqctx.Daemon()
 	s.mu.Lock()
 	binding, isSensorDP := s.dpIndex[dpKey(centralName, e.Key.InterfaceID, e.Key.ChannelAddress, e.Key.Parameter)]
 	devSensors := append([]string(nil), s.devIndex[devKey(centralName, hmtypes.DeviceAddress(e.Key.ChannelAddress))]...)
@@ -182,7 +183,7 @@ func (s *Service) onDeviceLifecycle(centralName, address string) {
 		return
 	}
 	available := s.deviceReachable(centralName, address)
-	ctx := context.Background()
+	ctx := hmreqctx.Daemon()
 	for _, id := range sensors {
 		s.engine.SetSensorAvailability(ctx, id, available)
 	}
@@ -310,7 +311,7 @@ func (s *Service) onConnectivity(centralName string, e hmevent.ConnectivityChang
 	if e.Unconfirmed {
 		return
 	}
-	ctx := context.Background()
+	ctx := hmreqctx.Daemon()
 	wireID := e.InterfaceID
 	s.mu.Lock()
 	m, ok := s.ifaceDown[centralName]

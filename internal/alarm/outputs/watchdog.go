@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 )
 
 // stopper bundles the class-specific stop write and its read-back
@@ -76,7 +77,7 @@ func (m *Manager) Shutdown(ctx context.Context) {
 		// The cancellation is dropped on purpose: a shutdown context that
 		// is already done is not a reason to leave a sounder latched, and
 		// the budget below is the bound that matters here.
-		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownStopBudget)
+		stopCtx, cancel := context.WithTimeout(hmreqctx.AsDaemon(context.WithoutCancel(ctx)), shutdownStopBudget)
 		for _, act := range pending {
 			s, ok := m.stopperFor(act.inst)
 			if !ok {
@@ -193,7 +194,7 @@ func (m *Manager) cancelWatchdog(outputID string) {
 //
 //nolint:contextcheck // watchdog stops deliberately detach from the scheduling caller's ctx
 func (m *Manager) runStop(inst *instance, act *activation, s stopper, verifyUntil time.Time) {
-	ctx := context.Background()
+	ctx := hmreqctx.Daemon()
 	// Shared-channel arbitration: another zone still demands this
 	// channel — leave the device on for it and drop this activation
 	// (the verify chain would read the intentionally-active device as
@@ -224,7 +225,7 @@ func (m *Manager) runStop(inst *instance, act *activation, s stopper, verifyUnti
 //
 //nolint:contextcheck // watchdog verification deliberately detaches from the scheduling caller's ctx
 func (m *Manager) verifyStop(inst *instance, act *activation, s stopper, verifyUntil time.Time) {
-	ctx := context.Background()
+	ctx := hmreqctx.Daemon()
 	if s.verify() {
 		m.clearActivation(act)
 		// A verified stop resolves this output's own outstanding failure
