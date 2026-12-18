@@ -101,7 +101,7 @@ func TestDurationBaseFactorRoundTrip(t *testing.T) {
 	}
 
 	for base := range 8 {
-		for factor := 1; factor <= MaxTimeBaseFactor; factor++ {
+		for factor := 1; factor <= maxTimedFactor(base); factor++ {
 			duration := FormatTimeBaseFactor(base, factor)
 			if duration == "" {
 				t.Fatalf("FormatTimeBaseFactor(%d, %d) rendered nothing", base, factor)
@@ -131,7 +131,7 @@ func TestDurationEncodingSettlesAfterOnePass(t *testing.T) {
 	t.Parallel()
 
 	for base := range 8 {
-		for factor := 1; factor <= MaxTimeBaseFactor; factor++ {
+		for factor := 1; factor <= maxTimedFactor(base); factor++ {
 			first := FormatTimeBaseFactor(base, factor)
 			b1, f1, ok := ParseTimeBaseFactor(first)
 			if !ok {
