@@ -241,9 +241,9 @@ func (e *SimpleEntry) Validate() error {
 		}
 	}
 	if e.RampTime != "" {
-		// The same grammar and the same reserved words: the CCU builds the
-		// duration and ramp-time editors from one helper, so the encoding is
-		// shared.
+		// The same grammar and the same reserved words: RAMP_TIME uses the
+		// same base x factor encoding. Accepting `permanent` here is the
+		// daemon's choice; the CCU's ramp-time editor offers no "Dauerhaft".
 		if err := validateDuration(e.RampTime); err != nil {
 			return fmt.Errorf("schedule: invalid ramp_time %q", e.RampTime)
 		}

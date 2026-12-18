@@ -12402,7 +12402,7 @@ export interface components {
              *     The reserved word `permanent` is the one value that is not a time: it means the switch point does not expire, and it is what the CCU's own weekly-program editor offers as the alternative to entering a duration. It reads back as `permanent` and is accepted on write (case-insensitively). Do not confuse it with the empty string, which means "leave the device's duration untouched".
              */
             duration?: string;
-            /** @description Dimmer ramp time, same format and exactness rule as `duration`, including the reserved word `permanent` — the CCU builds both editors from one helper, so the encoding is shared. */
+            /** @description Dimmer ramp time, same format and exactness rule as `duration`, including the reserved word `permanent`: RAMP_TIME uses the same base x factor encoding. The CCU's own ramp-time editor offers no "Dauerhaft"; a device can still hold the pair, and it reads back as `permanent`. */
             ramp_time?: string;
             lock_mode?: string;
             lock_action?: string;
