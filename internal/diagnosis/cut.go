@@ -17,7 +17,9 @@ import (
 // Cut is the recorder's content at one cut: the raw material of a report,
 // before the report service adds the host's facts and the probes.
 type Cut struct {
-	ID          string
+	ID string
+	// Kind is the report kind; empty is ccu-reachability.
+	Kind        string
 	Central     string
 	InterfaceID string
 	Trigger     string
@@ -43,6 +45,8 @@ type Cut struct {
 	// CallsOK counts the successful calls per interface ("" is the web
 	// side) since the bring-up generation started.
 	CallsOK map[string]int
+	// Command is the content of a cut of kind command; nil otherwise.
+	Command *CommandCut
 }
 
 // ReportSink keeps the cuts the recorder makes on its own. Keep must not

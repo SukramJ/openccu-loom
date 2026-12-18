@@ -14,27 +14,37 @@ import (
 	openccudata "sukramj.dev/go-openccu-data"
 )
 
-// fixture is one file under the data module's diagnosis_fixtures/<kind>/.
-type fixture struct {
-	Name    string  `json:"name"`
-	Signals Signals `json:"signals"`
+// fixtureOf is one file under the data module's diagnosis_fixtures/<kind>/,
+// S being the kind's signal record.
+type fixtureOf[S any] struct {
+	Name    string `json:"name"`
+	Signals S      `json:"signals"`
 	Expect  struct {
 		Code           *string `json:"code"`
 		Responsibility *string `json:"responsibility"`
 	} `json:"expect"`
 }
 
-// loadFixtures decodes every shared fixture of kind, strictly: a field the
-// record does not define, or a value outside its vocabulary, fails the
-// load instead of being read as absent.
+// fixture is a shared fixture of kind ccu-reachability.
+type fixture = fixtureOf[Signals]
+
+// loadFixtures decodes every shared fixture of kind ccu-reachability.
 func loadFixtures(t *testing.T, kind string) map[string]fixture {
+	t.Helper()
+	return loadFixturesOf(t, kind, (*Signals).validate)
+}
+
+// loadFixturesOf decodes every shared fixture of kind, strictly: a field
+// the record does not define, or a value outside its vocabulary, fails the
+// load instead of being read as absent.
+func loadFixturesOf[S any](t *testing.T, kind string, validate func(*S) error) map[string]fixtureOf[S] {
 	t.Helper()
 	dir := path.Join("diagnosis_fixtures", kind)
 	names, err := openccudata.ReadDir(dir)
 	if err != nil {
 		t.Fatalf("ReadDir(%s): %v", dir, err)
 	}
-	out := map[string]fixture{}
+	out := map[string]fixtureOf[S]{}
 	for _, name := range names {
 		if !strings.HasSuffix(name, ".json") {
 			continue
@@ -45,11 +55,11 @@ func loadFixtures(t *testing.T, kind string) map[string]fixture {
 		}
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.DisallowUnknownFields()
-		var f fixture
+		var f fixtureOf[S]
 		if err := dec.Decode(&f); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if err := f.Signals.validate(); err != nil {
+		if err := validate(&f.Signals); err != nil {
 			t.Fatalf("%s: signal outside record v1: %v", name, err)
 		}
 		out[name] = f

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/auth"
+	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
@@ -553,6 +554,7 @@ func (r *Router) enrichContext(ctx context.Context, command string, start time.T
 	rc := hmreqctx.RequestContext{
 		RequestID:   rid,
 		Operation:   "ws.command:" + command,
+		Surface:     hmenum.SurfaceWebSocket,
 		StartedAt:   start,
 		CentralName: r.centralName,
 	}

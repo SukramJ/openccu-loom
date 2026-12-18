@@ -157,13 +157,16 @@ func TestEventBridgeStartIsIdempotent(t *testing.T) {
 	pub := mqtt.NewNoopClient()
 	bridge := mqtt.NewBridge(mqtt.BridgeConfig{Base: "openccu-loom", CentralName: "ccu-01", RawEnabled: true}, pub)
 	eb := NewEventBridge(reg, nil, mqtt.NewWiring(bridge, nil))
+	// Other subscribers of the central's bus (its diagnosis recorder) are
+	// counted out: the pin is the bridge's own share.
+	bus := reg.List()[0].EventBus
+	before := bus.HandlerCount(hmevent.DataPointValueChangedEvent{}.Type())
 	eb.Start(context.Background())
 	eb.Start(context.Background()) // second Start must be a no-op re-attach
 	defer eb.Stop()
 
-	bus := reg.List()[0].EventBus
-	if got := bus.HandlerCount(hmevent.DataPointValueChangedEvent{}.Type()); got != 1 {
-		t.Fatalf("value-changed handlers after double Start: got %d, want 1", got)
+	if got := bus.HandlerCount(hmevent.DataPointValueChangedEvent{}.Type()) - before; got != 1 {
+		t.Fatalf("value-changed handlers the bridge added after double Start: got %d, want 1", got)
 	}
 
 	bus.Publish(stateChangeOn(d.Address))

@@ -27,6 +27,8 @@ import (
 	"context"
 	"maps"
 	"time"
+
+	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
 // RequestContext carries the identity and metadata of a single logical
@@ -37,6 +39,9 @@ type RequestContext struct {
 	// Operation is a short human-readable name for the operation,
 	// e.g. "put_paramset" or "ws_session_save".
 	Operation string
+	// Surface is the north-bound surface the request entered through;
+	// empty when the ingress did not stamp it.
+	Surface hmenum.Surface
 	// DeviceAddress is optionally set when the request targets a
 	// specific device or channel.
 	DeviceAddress string
@@ -158,6 +163,24 @@ func WithOperation(ctx context.Context, operation string) context.Context {
 	rc, _ := FromContext(ctx)
 	rc.Operation = operation
 	return WithRequestContext(ctx, rc)
+}
+
+// WithSurface returns ctx with the request-context Surface set,
+// preserving every other field already stamped on ctx. Every ingress calls
+// it once, so a south-bound write can name the surface it came from.
+func WithSurface(ctx context.Context, surface hmenum.Surface) context.Context {
+	rc, _ := FromContext(ctx)
+	rc.Surface = surface
+	return WithRequestContext(ctx, rc)
+}
+
+// SurfaceFromContext returns the surface stamped on ctx, or
+// [hmenum.SurfaceUnknown] when no ingress stamped one.
+func SurfaceFromContext(ctx context.Context) hmenum.Surface {
+	if rc, ok := FromContext(ctx); ok && rc.Surface != "" {
+		return rc.Surface
+	}
+	return hmenum.SurfaceUnknown
 }
 
 // RequestIDFromContext is a convenience wrapper that returns the

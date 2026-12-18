@@ -16,6 +16,7 @@ func TestEventTypeStringsStable(t *testing.T) {
 		"central.state_changed":            hmevent.EventTypeCentralStateChanged,
 		"datapoint.value_changed":          hmevent.EventTypeDataPointValueChanged,
 		"datapoint.optimistic_rolled_back": hmevent.EventTypeDataPointOptimisticRolled,
+		"datapoint.optimistic_settled":     hmevent.EventTypeDataPointOptimisticSettled,
 		"device.created":                   hmevent.EventTypeDeviceCreated,
 		"device.trigger":                   hmevent.EventTypeDeviceTrigger,
 		"recovery.started":                 hmevent.EventTypeRecoveryStarted,

@@ -112,16 +112,30 @@ names the device.
 The ring holds a fixed number of entries per central. The bound is chosen when
 it is implemented.
 
-**Where the entries come from:**
-- **`ValueWriter`**, the one chokepoint every surface writes through: Matter,
-  REST, MQTT, WS, MCP and the scheduler.
-- **The surface** is read from `hmreqctx` (`RequestContext.Operation`). A
-  surface that does not set it is recorded as `unknown`, never guessed.
-- **The cover's deferred write** runs through the same `ValueWriter` with a
-  context made by `context.WithoutCancel`, which keeps the values on it. So it
-  lands in the ring without its own seam.
-- **An entry's later confirmation or rollback** comes from a bus subscription
-  on `DataPointOptimisticRolledBackEvent`.
+**Where the entries come from** (as implemented; the first draft named
+`ValueWriter`, which six adapter paths bypass: paramset writes, schedules,
+config repair, the schedule switch, the lite logic hub and the bound writer):
+- **The interface client's write hook** (`client.Config.WriteHook`). Every
+  backend writes through `setValue` / `putParamset` on the interface
+  client, so the hook sees every write of every surface once, a write the
+  client refuses before the wire (circuit open, shed) included. The
+  composition root installs it per interface client
+  (`newWriteHook` in `internal/central/adapter/reliability_wiring.go`).
+- **The surface** is a typed field, `hmreqctx.RequestContext.Surface`,
+  stamped at each ingress: the REST request context middleware, the WS
+  command router, the MQTT command routes and the MCP handler. A write
+  whose context carries none is recorded as `unknown`, never guessed.
+  Matter writes read `unknown` until the Matter slice stamps them: loom
+  has no single Matter write entry (each profile declares its own sinks),
+  and whether go-fabric hands the node's start context to an invoke
+  handler is not verified.
+- **An entry's confirmation** comes from `DataPointOptimisticSettledEvent`,
+  which a VALUES or MASTER data point publishes when a CCU event settles a
+  pending optimistic send (matched or not), and its rollback from
+  `DataPointOptimisticRolledBackEvent`. Measured against godevccu: the
+  event a write causes can arrive before the write's reply, so before the
+  hook reports the write. The ring keeps such a settle for up to a minute
+  and hands it to the next matching write sent before it.
 
 ### 2.2 Classifier and codes (openccu-data, kind `command`)
 
@@ -245,7 +259,7 @@ Both are additive. Loom uses Attr `code` until they land.
    a release. go-openccu-data is regenerated after it.
 2. **go-fabric:** the issue of §2.5, implemented there.
 3. **loom #1283:**
-   - the ring and the `ValueWriter` hook;
+   - the ring and the interface client's write hook;
    - the classifier and the `command` kind (REST, MCP);
    - the endpoint lookup and the Matter section source.
    - **Acceptance:** a wiring pin through the composition root shows the
@@ -259,6 +273,8 @@ Both are additive. Loom uses Attr `code` until they land.
   device. This needs a lab capture on a device the owner names.
 - **rfd's interface-level `DUTY_CYCLE` push:** whether loom ingests it. The
   event's address is the gateway serial, without `:`.
+- **The settle bridge** (`bridgeSettlesToBus`) uses one slot per data
+  point, so a second wiring replaces the first instead of doubling it.
 - **Rollback listeners:** whether `bridgeDataPointRollbacksToBus` registers
   twice on a device reused by hot-plug ingest. That would duplicate WS frames.
 - **A BidCos `setValue` with an unchanged value:** whether it still produces a

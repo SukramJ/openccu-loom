@@ -77,6 +77,7 @@ func Public(full *hmapi.DiagnosticReport, rules *RedactionRules) hmapi.Diagnosti
 	for i := range r.Findings {
 		r.Findings[i].Detail = red.Text(r.Findings[i].Detail)
 	}
+	publicCommands(&r, red)
 	r.Variant = hmapi.ReportVariantPublic
 	r.Salt = ""
 	return r
@@ -117,6 +118,7 @@ func Markdown(r *hmapi.DiagnosticReport) string {
 		}
 	}
 	markdownFindings(w, r)
+	markdownCommands(w, r)
 	markdownContext(w, r)
 	markdownRecord(w, r)
 	w("\n<sub>%s · %s · %s</sub>\n", r.Schema, r.ID, r.Variant)

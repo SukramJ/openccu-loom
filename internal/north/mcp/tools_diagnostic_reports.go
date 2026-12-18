@@ -21,7 +21,7 @@ import (
 type DiagnosticReports interface {
 	List(ctx context.Context, central, kind, code string) ([]hmapi.DiagnosticReportHead, error)
 	Get(ctx context.Context, id, variant string) (hmapi.DiagnosticReport, bool, error)
-	CutNow(ctx context.Context, central, iface string) (hmapi.DiagnosticReport, error)
+	CutNow(ctx context.Context, req *hmapi.DiagnosticReportCutRequest) (hmapi.DiagnosticReport, error)
 }
 
 type listDiagnosticReportsIn struct {
@@ -55,8 +55,11 @@ type explainDiagnosticReportOut struct {
 }
 
 type cutDiagnosticReportIn struct {
-	CentralName string `json:"central_name" jsonschema:"the CCU to cut a report of"`
-	InterfaceID string `json:"interface_id,omitempty" jsonschema:"cut the record of this interface only (<central>-<interface>)"`
+	CentralName   string `json:"central_name" jsonschema:"the CCU to cut a report of"`
+	InterfaceID   string `json:"interface_id,omitempty" jsonschema:"kind ccu-reachability: cut the record of this interface only (<central>-<interface>)"`
+	Kind          string `json:"kind,omitempty" jsonschema:"ccu-reachability (default) or command"`
+	Address       string `json:"address,omitempty" jsonschema:"kind command: the device or channel address whose writes the report covers"`
+	WindowSeconds int    `json:"window_seconds,omitempty" jsonschema:"kind command: how far back the report reaches; default 600"`
 }
 
 type cutDiagnosticReportOut struct {
@@ -140,8 +143,11 @@ func registerDiagnosticReportReads(s *mcpsdk.Server, d Deps) {
 func registerCutDiagnosticReport(s *mcpsdk.Server, d Deps) {
 	mcpsdk.AddTool(s, &mcpsdk.Tool{
 		Name: "cut_diagnostic_report",
-		Description: "Cut a CCU diagnostic report now from the CCU's rolling record (of one interface when interface_id is set) and " +
-			"keep it. Returns its id and its text in the full variant. Requires an admin identity.",
+		Description: "Cut a CCU diagnostic report now and keep it. Kind ccu-reachability (the default) reports the CCU's connection " +
+			"from its rolling record (of one interface when interface_id is set). Kind command reports every write to the device or " +
+			"channel at address within the window: the surface it came from, the CCU's answer, whether an event confirmed it, the " +
+			"device's UNREACH / CONFIG_PENDING flags and the catalogue code of the newest failing write. Returns its id and its text " +
+			"in the full variant. Requires an admin identity.",
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, in cutDiagnosticReportIn) (*mcpsdk.CallToolResult, cutDiagnosticReportOut, error) {
 		if !callerIsAdmin(ctx) {
 			return nil, cutDiagnosticReportOut{}, errors.New("CCU diagnostic reports are admin-only")
@@ -150,7 +156,13 @@ func registerCutDiagnosticReport(s *mcpsdk.Server, d Deps) {
 		if central == "" {
 			return nil, cutDiagnosticReportOut{}, errors.New("central_name is required")
 		}
-		r, err := d.DiagnosticReports.CutNow(ctx, central, strings.TrimSpace(in.InterfaceID))
+		r, err := d.DiagnosticReports.CutNow(ctx, &hmapi.DiagnosticReportCutRequest{
+			Central:       central,
+			InterfaceID:   strings.TrimSpace(in.InterfaceID),
+			Kind:          strings.TrimSpace(in.Kind),
+			Address:       strings.TrimSpace(in.Address),
+			WindowSeconds: in.WindowSeconds,
+		})
 		if err != nil {
 			return nil, cutDiagnosticReportOut{}, err
 		}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 )
 
@@ -266,5 +267,20 @@ func TestReqContextMalformedTraceparentFallsBack(t *testing.T) {
 	}
 	if seen.ParentSpanID != "" {
 		t.Errorf("ParentSpanID=%q want empty (no parent inherited from malformed header)", seen.ParentSpanID)
+	}
+}
+
+// TestReqContextStampsTheRESTSurface pins that a REST request's context
+// names the REST surface, so a CCU write a handler makes is attributed to
+// it.
+func TestReqContextStampsTheRESTSurface(t *testing.T) {
+	t.Parallel()
+	var got hmenum.Surface
+	h := ReqContext(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got = hmreqctx.SurfaceFromContext(r.Context())
+	}))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPut, "/api/v1/x", http.NoBody))
+	if got != hmenum.SurfaceREST {
+		t.Fatalf("surface = %q, want rest", got)
 	}
 }

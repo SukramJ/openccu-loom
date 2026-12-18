@@ -151,6 +151,34 @@ type Config struct {
 	// Typed as a plain function, like [Config.SessionRecorderHook], to
 	// keep the client package free of a metrics dependency.
 	RPCOutcomeHook func(method string, duration time.Duration, outcome RPCOutcome)
+
+	// WriteHook, when non-nil, is called once per setValue or putParamset
+	// this client resolves — also for one it refused before the wire — on
+	// the caller's goroutine, with the caller's context. Every backend
+	// writes through [InterfaceClient.Call], so this is the one point that
+	// sees every write of the interface, whichever path issued it. It must
+	// not block.
+	WriteHook func(ctx context.Context, call WriteCall)
+}
+
+// WriteCall is one south-bound write as the interface client resolved it.
+type WriteCall struct {
+	// Method is the wire method: "setValue" or "putParamset".
+	Method string
+	// Params are the wire parameters exactly as the backend passed them.
+	Params []any
+	// Started is when the call entered the client.
+	Started time.Time
+	// Duration is how long the client took to resolve it.
+	Duration time.Duration
+	// Err is the call's error; nil when the CCU answered without a fault.
+	Err error
+}
+
+// isWriteMethod reports whether method is one of the wire writes
+// [Config.WriteHook] observes.
+func isWriteMethod(method string) bool {
+	return method == "setValue" || method == "putParamset"
 }
 
 // RPCOutcome classifies how one south-bound RPC ended, as the
@@ -342,18 +370,23 @@ func (c *InterfaceClient) Call(
 	method string,
 	params []any,
 	priority hmenum.CommandPriority,
-) (any, error) {
+) (out any, err error) {
+	started := time.Now()
+	if hook := c.cfg.WriteHook; hook != nil && isWriteMethod(method) {
+		defer func() {
+			hook(ctx, WriteCall{Method: method, Params: params, Started: started, Duration: time.Since(started), Err: err})
+		}()
+	}
 	if err := c.admit(); err != nil {
 		return nil, err
 	}
 
-	started := time.Now()
 	c.totalRequests.Add(1)
 	c.pendingRequests.Add(1)
 	defer c.pendingRequests.Add(-1)
 
 	callCtx, reached := withWireMark(withCallPriority(ctx, priority))
-	out, err := c.cfg.Caller.Call(callCtx, method, params)
+	out, err = c.cfg.Caller.Call(callCtx, method, params)
 	switch {
 	case err != nil:
 		c.noteFailure()

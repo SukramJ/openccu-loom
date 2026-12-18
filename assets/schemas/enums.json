@@ -3665,6 +3665,39 @@
       ]
     },
     {
+      "name": "Surface",
+      "values": [
+        {
+          "go_name": "SurfaceDaemon",
+          "wire_value": "daemon"
+        },
+        {
+          "go_name": "SurfaceMCP",
+          "wire_value": "mcp"
+        },
+        {
+          "go_name": "SurfaceMQTT",
+          "wire_value": "mqtt"
+        },
+        {
+          "go_name": "SurfaceMatter",
+          "wire_value": "matter"
+        },
+        {
+          "go_name": "SurfaceREST",
+          "wire_value": "rest"
+        },
+        {
+          "go_name": "SurfaceUnknown",
+          "wire_value": "unknown"
+        },
+        {
+          "go_name": "SurfaceWebSocket",
+          "wire_value": "websocket"
+        }
+      ]
+    },
+    {
       "name": "SystemEventType",
       "values": [
         {

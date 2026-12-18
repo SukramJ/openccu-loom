@@ -618,6 +618,7 @@ func (g *ccuGeneration) wireInterface(
 		Capabilities:        backends.CapabilityFor(kind),
 		BackendKind:         kind,
 		RPCOutcomeHook:      newRPCOutcomeHook(unit, wireID),
+		WriteHook:           newWriteHook(unit, wireID, iface),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("interface client: %w", err)

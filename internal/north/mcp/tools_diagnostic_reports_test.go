@@ -15,7 +15,7 @@ import (
 )
 
 type fakeReports struct {
-	variant, central, iface string
+	variant, central, iface, kind, address string
 }
 
 func (f *fakeReports) List(context.Context, string, string, string) ([]hmapi.DiagnosticReportHead, error) {
@@ -34,8 +34,8 @@ func (f *fakeReports) Get(_ context.Context, id, variant string) (hmapi.Diagnost
 	}, true, nil
 }
 
-func (f *fakeReports) CutNow(_ context.Context, central, iface string) (hmapi.DiagnosticReport, error) {
-	f.central, f.iface = central, iface
+func (f *fakeReports) CutNow(_ context.Context, req *hmapi.DiagnosticReportCutRequest) (hmapi.DiagnosticReport, error) {
+	f.central, f.iface, f.kind, f.address = req.Central, req.InterfaceID, req.Kind, req.Address
 	return hmapi.DiagnosticReport{ID: "ccu-2", Kind: "ccu-reachability"}, nil
 }
 
@@ -80,6 +80,14 @@ func TestDiagnosticReportToolsAreAdminOnlyAndGated(t *testing.T) {
 	}
 	if fake.central != "a" || fake.iface != "a-HmIP-RF" {
 		t.Errorf("cut reached the service as %q %q", fake.central, fake.iface)
+	}
+	if res := callTool(t, admin, "cut_diagnostic_report", map[string]any{
+		"central_name": "a", "kind": "command", "address": "KEQ0000001:1",
+	}); res.IsError {
+		t.Fatalf("command cut refused: %+v", res.Content)
+	}
+	if fake.kind != "command" || fake.address != "KEQ0000001:1" {
+		t.Errorf("command cut reached the service as kind %q address %q", fake.kind, fake.address)
 	}
 
 	ro := serveMCPAs(t, matterAdmin, mcp.Deps{DiagnosticReports: fake})

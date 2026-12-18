@@ -116,6 +116,13 @@ type Recorder struct {
 	sink ReportSink
 	// capture is the rolling record; it has its own lock.
 	capture *capture
+	// commands is the write-outcome ring; it has its own lock.
+	commands *commandRing
+	// devices reads a write target's flags from the device model; nil
+	// records the writes without them.
+	devices DeviceLookup
+	// unsubs end the bus subscriptions of the write-outcome ring.
+	unsubs []func()
 }
 
 // Option configures a [Recorder].
@@ -125,6 +132,12 @@ type Option func(*Recorder)
 // opens and re-cut it when the diagnosis clears, handing both to sink.
 func WithReportSink(sink ReportSink) Option {
 	return func(r *Recorder) { r.sink = sink }
+}
+
+// WithDeviceLookup gives the write-outcome ring the central's device
+// model, so each write keeps its target's flags.
+func WithDeviceLookup(lookup DeviceLookup) Option {
+	return func(r *Recorder) { r.devices = lookup }
 }
 
 // NewRecorder returns the recorder of one central. It reads the liveness
@@ -140,6 +153,7 @@ func NewRecorder(central string, bus *events.Bus, cat *Catalog, opts ...Option) 
 		open:          map[string]hmevent.Diagnosis{},
 		reportWindows: map[string]reportWindow{},
 		capture:       newCapture(),
+		commands:      newCommandRing(),
 	}
 	for _, o := range opts {
 		o(r)
@@ -150,8 +164,51 @@ func NewRecorder(central string, bus *events.Bus, cat *Catalog, opts ...Option) 
 				r.observeLiveness(e.Outcome)
 			}
 		})
+		r.unsubs = r.subscribeCommands(bus)
 	}
 	return r
+}
+
+// subscribeCommands follows what happens to a write after the CCU answered
+// it: the event that settles its optimistic value, the rollback when none
+// came, and the device flags that explain it. The bus is the central's
+// own, so every event is this central's.
+func (r *Recorder) subscribeCommands(bus *events.Bus) []func() {
+	ring := r.commands
+	return []func(){
+		bus.Subscribe(func(e hmevent.DataPointOptimisticSettledEvent) {
+			ring.settle(e.Key, e.Matched, r.now())
+		}),
+		bus.Subscribe(func(e hmevent.DataPointOptimisticRolledBackEvent) {
+			ring.rollback(e.Key, e.Reason)
+		}),
+		bus.Subscribe(func(e hmevent.DataPointValueChangedEvent) {
+			p := hmenum.Parameter(e.Key.Parameter)
+			if p != hmenum.ParameterUnreach && p != hmenum.ParameterConfigPending {
+				return
+			}
+			dev, ch := splitAddress(e.Key.ChannelAddress)
+			if ch == nil || *ch != 0 {
+				return
+			}
+			if b, ok := e.NewValue.Unwrap().(bool); ok && b {
+				ring.flagRose(e.Key.InterfaceID, dev, p, r.now())
+			}
+		}),
+	}
+}
+
+// ObserveWrite records one south-bound write in the central's
+// write-outcome ring.
+func (r *Recorder) ObserveWrite(w Write) {
+	if r == nil || r.commands == nil {
+		return
+	}
+	e, ok := entryOf(&w)
+	if !ok {
+		return
+	}
+	r.commands.add(e, r.devices)
 }
 
 // active reports whether the recorder records anything.
@@ -397,6 +454,9 @@ func (r *Recorder) Close() {
 	r.reclassifyLocked()
 	if r.unsub != nil {
 		r.unsub()
+	}
+	for _, u := range r.unsubs {
+		u()
 	}
 }
 

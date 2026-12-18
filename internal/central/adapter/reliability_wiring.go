@@ -15,8 +15,10 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/internal/config"
+	"github.com/SukramJ/openccu-loom/internal/diagnosis"
 	"github.com/SukramJ/openccu-loom/internal/metrics"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 )
 
 // cacheIncidentRecorder resolves the central's incident recorder at
@@ -76,6 +78,27 @@ func newRPCOutcomeHook(unit *central.Unit, interfaceID string) func(string, time
 		case client.RPCOutcomeIgnored, client.RPCOutcomeSuccess:
 			// Neither is failure evidence about the wire; no counter to bump.
 		}
+	}
+}
+
+// newWriteHook records every write of one interface in the central's
+// write-outcome ring, with the north-bound surface its context names.
+func newWriteHook(unit *central.Unit, interfaceID string, iface hmenum.Interface) func(context.Context, client.WriteCall) {
+	if unit == nil || unit.Diagnoses == nil {
+		return nil
+	}
+	rec := unit.Diagnoses
+	return func(ctx context.Context, call client.WriteCall) {
+		rec.ObserveWrite(diagnosis.Write{
+			InterfaceID: interfaceID,
+			Interface:   iface,
+			Method:      call.Method,
+			Params:      call.Params,
+			Started:     call.Started,
+			Duration:    call.Duration,
+			Err:         call.Err,
+			Surface:     hmreqctx.SurfaceFromContext(ctx),
+		})
 	}
 }
 

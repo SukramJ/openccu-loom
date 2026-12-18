@@ -5105,12 +5105,18 @@ export interface paths {
         get: operations["listCCUReports"];
         put?: never;
         /**
-         * Cut a CCU diagnostic report now (21.8.0)
-         * @description Cuts a report of the central's rolling record on demand (of one
-         *     interface when `interface_id` is set), keeps it and answers its
-         *     full variant. It proves the open diagnosis of that scope, if one
-         *     holds; it pins nothing. 404 for a central or interface the daemon
-         *     does not run.
+         * Cut a CCU diagnostic report now (21.8.0; kind `command` 21.10.0)
+         * @description Cuts a report on demand, keeps it and answers its full variant; it
+         *     pins nothing. Kind `ccu-reachability` (the default) reports the
+         *     central's rolling record (of one interface when `interface_id` is
+         *     set) and proves the open diagnosis of that scope, if one holds.
+         *     Kind `command` (21.10.0) reports every write to the device or
+         *     channel at `address` within `window_seconds`: the surface it came
+         *     from, the CCU's answer, whether an event confirmed it and the
+         *     device's flags; its diagnosis is the catalogue code of the newest
+         *     write that raised one. 400 for an unknown kind, a command cut
+         *     without an address or a window out of range; 404 for a central or
+         *     interface the daemon does not run.
          */
         post: operations["cutCCUReport"];
         delete?: never;
@@ -11482,10 +11488,40 @@ export interface components {
         CCUReportCallOutcome: "ok" | "fault" | "error";
         /** @enum {string} */
         CCUReportFindingResult: "pass" | "fail" | "probe-not-run";
+        /** @enum {string} */
+        CCUReportKind: "ccu-reachability" | "command";
+        /** @enum {string} */
+        CCUReportWriteMethod: "set_value" | "put_paramset";
+        /** @enum {string} */
+        CCUReportParamset: "values" | "master" | "link";
+        /**
+         * @description The north-bound surface a write came from; `unknown` when its ingress did not say.
+         * @enum {string}
+         */
+        CCUReportSurface: "rest" | "websocket" | "mqtt" | "mcp" | "matter" | "daemon" | "unknown";
+        /**
+         * @description The diagnosis signal record's outcome, or `cancelled` / `error` for an end the record has no value for.
+         * @enum {string}
+         */
+        CCUReportWriteOutcome: "ok" | "fault" | "no_connection" | "reply_lost" | "timeout" | "circuit_open" | "shed" | "permission_denied" | "cancelled" | "error";
+        /**
+         * @description `confirmed`: an event carried the written value; `contradicted`:
+         *     an event carried another one; `unconfirmed`: the optimistic window
+         *     closed without one; `pending`: no event settled it yet; `none`:
+         *     no optimistic value applies (a failed write, a paramset write).
+         * @enum {string}
+         */
+        CCUReportConfirmation: "confirmed" | "contradicted" | "unconfirmed" | "pending" | "none";
         CCUReportCutRequest: {
             central: string;
-            /** @description Cut the record of this interface only. */
+            /** @description Kind `ccu-reachability`; cut the record of this interface only. */
             interface_id?: string;
+            /** @description The report kind; `ccu-reachability` when absent (21.10.0). */
+            kind?: components["schemas"]["CCUReportKind"];
+            /** @description Kind `command`, required; the device or channel address whose writes the report covers (21.10.0). */
+            address?: string;
+            /** @description Kind `command`; how far back the report reaches, 600 when 0 or absent (21.10.0). */
+            window_seconds?: number;
         };
         /**
          * @description A CCU diagnostic report, schema `openccu-loom.report/v1` (ADR 0098).
@@ -11598,6 +11634,53 @@ export interface components {
             }[];
             /** @description The full variant only; keys the public variant's tokens. */
             salt?: string;
+            target?: components["schemas"]["CCUReportTarget"];
+            /** @description Kind `command` (21.10.0); the writes to the target in the window, oldest first. */
+            commands?: components["schemas"]["CCUReportCommand"][];
+        };
+        /**
+         * @description The device of a `command` report as the central's device model saw
+         *     it at the cut (21.10.0). `known` is false when the model does not
+         *     hold the device; the flags are then unset.
+         */
+        CCUReportTarget: {
+            address: string;
+            interface_id?: string;
+            known: boolean;
+            model?: string;
+            /** @description RX_MODE bit set of the device description (1 ALWAYS, 2 BURST, 4 CONFIG, 8 WAKEUP, 16 LAZY_CONFIG). */
+            rx_mode: number;
+            unreach: boolean;
+            config_pending: boolean;
+            /** @description DUTY_CYCLE on channel 0; absent when the device has none. */
+            duty_cycle?: boolean;
+            /** @description The central's readiness phase at the cut. */
+            phase?: string;
+        };
+        /** @description One write of a `command` report (21.10.0): never the values written. */
+        CCUReportCommand: {
+            /** Format: date-time */
+            at: string;
+            duration_ms: number;
+            interface_id: string;
+            address: string;
+            method: components["schemas"]["CCUReportWriteMethod"];
+            paramset: components["schemas"]["CCUReportParamset"];
+            /** @description The paramset key on the wire; a link partner's address for `link`. */
+            paramset_key: string;
+            parameters: string[];
+            /** @description The receive mode passed with the call; absent when none. */
+            rx_mode?: string;
+            surface: components["schemas"]["CCUReportSurface"];
+            outcome: components["schemas"]["CCUReportWriteOutcome"];
+            fault_code?: number;
+            fault_message?: string;
+            error?: string;
+            confirmation: components["schemas"]["CCUReportConfirmation"];
+            unreach: boolean;
+            config_pending: boolean;
+            /** @description The catalogue code of the write; absent when it raised none. */
+            code?: string;
         };
         /**
          * @description Payload of a `device.refreshed` broadcast. Topic pattern

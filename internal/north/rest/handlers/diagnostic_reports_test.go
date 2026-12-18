@@ -31,8 +31,11 @@ func (s *stubReports) Get(_ context.Context, id, variant string) (hmapi.Diagnost
 	return hmapi.DiagnosticReport{ID: "ccu-1", Kind: "ccu-reachability", Variant: variant}, true, nil
 }
 
-func (s *stubReports) CutNow(_ context.Context, central, _ string) (hmapi.DiagnosticReport, error) {
-	if central != "ccu" {
+func (s *stubReports) CutNow(_ context.Context, req *hmapi.DiagnosticReportCutRequest) (hmapi.DiagnosticReport, error) {
+	if req.Kind != "" && req.Kind != "ccu-reachability" && req.Kind != "command" {
+		return hmapi.DiagnosticReport{}, diagnosis.ErrInvalidCut
+	}
+	if req.Central != "ccu" {
 		return hmapi.DiagnosticReport{}, diagnosis.ErrUnknownCentral
 	}
 	return hmapi.DiagnosticReport{ID: "ccu-2"}, nil
@@ -78,5 +81,8 @@ func TestDiagnosticReportRoutes(t *testing.T) {
 	}
 	if rr := serveReports(svc, http.MethodPost, "/diagnostic-reports", `{"central":"ccu"}`); rr.Code != http.StatusOK {
 		t.Errorf("cut: %d %s", rr.Code, rr.Body)
+	}
+	if rr := serveReports(svc, http.MethodPost, "/diagnostic-reports", `{"central":"ccu","kind":"nonsense"}`); rr.Code != http.StatusBadRequest {
+		t.Errorf("cut of an unknown kind: %d", rr.Code)
 	}
 }

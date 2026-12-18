@@ -168,6 +168,13 @@ func (a *Availability) Info() AvailabilityInfo {
 	}
 }
 
+// Channel0Bool reads a boolean parameter of the device's channel 0 as the
+// CCU last reported it, with no override and no fallback; ok is false when
+// the channel or the parameter is absent or carries no value yet.
+func (a *Availability) Channel0Bool(p hmenum.Parameter) (value, ok bool) {
+	return a.channel0Bool(p)
+}
+
 func (a *Availability) channel0Bool(p hmenum.Parameter) (value, ok bool) {
 	ch := a.device.Channel(a.device.Address + ":0")
 	if ch == nil {

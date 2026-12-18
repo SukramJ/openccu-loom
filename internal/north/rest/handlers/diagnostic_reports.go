@@ -21,7 +21,7 @@ import (
 type DiagnosticReportsService interface {
 	List(ctx context.Context, central, kind, code string) ([]hmapi.DiagnosticReportHead, error)
 	Get(ctx context.Context, id, variant string) (hmapi.DiagnosticReport, bool, error)
-	CutNow(ctx context.Context, central, iface string) (hmapi.DiagnosticReport, error)
+	CutNow(ctx context.Context, req *hmapi.DiagnosticReportCutRequest) (hmapi.DiagnosticReport, error)
 }
 
 // ListDiagnosticReports serves GET /diagnostic-reports.
@@ -88,8 +88,11 @@ func CutDiagnosticReport(svc DiagnosticReportsService) http.HandlerFunc {
 			problem.Write(w, http.StatusBadRequest, problem.New(problem.TypeValidation, r, "Invalid body", "central is required"))
 			return
 		}
-		rep, err := svc.CutNow(r.Context(), req.Central, req.InterfaceID)
+		rep, err := svc.CutNow(r.Context(), &req)
 		switch {
+		case errors.Is(err, diagnosis.ErrInvalidCut):
+			problem.Write(w, http.StatusBadRequest, problem.New(problem.TypeValidation, r, "Invalid body", err.Error()))
+			return
 		case errors.Is(err, diagnosis.ErrUnknownCentral), errors.Is(err, diagnosis.ErrUnknownInterface):
 			problem.Write(w, http.StatusNotFound, problem.New(problem.TypeNotFound, r, "Not found", err.Error()))
 			return

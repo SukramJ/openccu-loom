@@ -328,8 +328,8 @@ func (fakeDiagnosticReports) Get(_ context.Context, id, variant string) (hmapi.D
 	return fakeDiagnosticReport(variant), true, nil
 }
 
-func (fakeDiagnosticReports) CutNow(_ context.Context, central, _ string) (hmapi.DiagnosticReport, error) {
-	if central != "ccu" {
+func (fakeDiagnosticReports) CutNow(_ context.Context, req *hmapi.DiagnosticReportCutRequest) (hmapi.DiagnosticReport, error) {
+	if req.Central != "ccu" {
 		return hmapi.DiagnosticReport{}, diagnosis.ErrUnknownCentral
 	}
 	return fakeDiagnosticReport(hmapi.ReportVariantFull), nil

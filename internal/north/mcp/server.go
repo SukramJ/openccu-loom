@@ -32,6 +32,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
+	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
@@ -424,10 +425,20 @@ func NewServer(d Deps) *mcpsdk.Server {
 // The cost is that server-initiated traffic (GET event streams, sampling,
 // elicitation) is unavailable — this adapter exposes plain
 // request/response tools, so nothing here needs it.
+//
+// Every request is stamped as entering through the MCP surface, so a CCU
+// write a tool makes names it.
 func Handler(d Deps) http.Handler {
 	srv := NewServer(d)
-	return mcpsdk.NewStreamableHTTPHandler(
+	return stampMCPSurface(mcpsdk.NewStreamableHTTPHandler(
 		func(*http.Request) *mcpsdk.Server { return srv },
 		&mcpsdk.StreamableHTTPOptions{Stateless: true},
-	)
+	))
+}
+
+// stampMCPSurface marks every request as entering through the MCP surface.
+func stampMCPSurface(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r.WithContext(hmreqctx.WithSurface(r.Context(), hmenum.SurfaceMCP)))
+	})
 }
