@@ -8,6 +8,18 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Matter command reports carry the CCU's side.** When the Matter
+  bridge cuts a command report for a bridged endpoint, the daemon adds a
+  `CCU` section: the central, device, channel and model behind the
+  endpoint, the device's `UNREACH` / `CONFIG_PENDING` / `DUTY_CYCLE`, the
+  diagnosis code, the number of writes and the decisive write's outcome,
+  duration and fault. The section refers to a `command` report of the
+  daemon's own over the same window (trigger `matter`), kept before the
+  bridge's report is, so the reference always resolves at
+  `GET /api/v1/diagnostic-reports/{id}`. Matter writes still carry the
+  surface `unknown` until go-fabric offers a hook on its handler context.
+  REST API 21.11.0.
+
 - **Diagnostic reports of kind `command`: why a write did not take
   effect.** Each central keeps the outcome of its last 1024 CCU writes
   (`setValue` / `putParamset`, from every surface, never the values
@@ -72,6 +84,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `thingfabric.dev/go-fabric` v0.41.1 → v0.43.0: `Section.Ref`, a
+  diagnostic report section's typed reference to the host's own report;
+  device model, paramset and parameter stay readable in the public
+  variant; the controller facade's `client.PeerUnreachableError`.
 - `sukramj.dev/go-openccu-data` v0.6.0 → v0.6.1 (the `command` diagnosis
   codes and their shared classifier fixtures).
 - go-fabric-ui 0.24.1 → 0.26.0 (Go module and npm `@thingfabric/fabric-ui`):

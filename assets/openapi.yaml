@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.10.0
+  version: 21.11.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -14260,7 +14260,8 @@ components:
           description: The calls and the log were dropped once the diagnosis cleared.
     CCUReportTrigger:
       type: string
-      enum: [on-demand, offline, start, recovered]
+      description: "`matter`: a `command` report cut for the device behind a bridged Matter endpoint when the Matter bridge cut its own command report; the bridge's report refers to it."
+      enum: [on-demand, offline, start, recovered, matter]
     CCUReportOutcome:
       type: string
       description: "`cancelled`: the window ended because the central left."

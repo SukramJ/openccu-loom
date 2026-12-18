@@ -65,7 +65,7 @@ func eraseRuntime(t *testing.T, central string) (matterWiring, http.Handler, *ws
 	ctx, cancel := context.WithCancel(context.Background())
 	mw, closers, teardown := wireMatterRuntime(
 		ctx, cfg, reg, db, nil, health.NewTracker(), nil, nil, nil,
-		slog.New(slog.DiscardHandler), hub, nil,
+		slog.New(slog.DiscardHandler), hub, nil, nil,
 	)
 	// One cleanup, cancel first: see TestMatterBootEventsAreReadableAfterWiring.
 	t.Cleanup(func() {

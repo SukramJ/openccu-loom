@@ -57,9 +57,25 @@ func (r *Recorder) CutCommand(address string, window time.Duration) (Cut, bool) 
 	if window <= 0 {
 		window = DefaultCommandWindow
 	}
-	device, channel := splitAddress(address)
 	end := r.now()
-	start := end.Add(-window)
+	return r.CutCommandSpan(address, end.Add(-window), end, hmapi.ReportTriggerOnDemand)
+}
+
+// CutCommandSpan cuts a report of kind command for address over the
+// span from start to end, cut for trigger. An end past now is cut at now,
+// so the report never claims a time the ring has not seen yet; a start
+// after the end is moved to it.
+func (r *Recorder) CutCommandSpan(address string, start, end time.Time, trigger string) (Cut, bool) {
+	if !r.active() {
+		return Cut{}, false
+	}
+	if now := r.now(); end.IsZero() || end.After(now) {
+		end = now
+	}
+	if start.After(end) {
+		start = end
+	}
+	device, channel := splitAddress(address)
 	cc := &CommandCut{Address: address, Device: device, Channel: channel}
 	cc.Writes = r.commands.window(device, channel, start, end, r.devices)
 
@@ -95,7 +111,7 @@ func (r *Recorder) CutCommand(address string, window time.Duration) (Cut, bool) 
 			d = &dd
 		}
 	}
-	c := r.cutLocked(newReportID(), cc.TargetInterfaceID, hmapi.ReportTriggerOnDemand, start, end, d)
+	c := r.cutLocked(newReportID(), cc.TargetInterfaceID, trigger, start, end, d)
 	c.Kind = KindCommand
 	c.Command = cc
 	c.Outcome = hmapi.ReportOutcomeSucceeded

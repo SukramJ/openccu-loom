@@ -43,7 +43,7 @@ func TestMatterCommissioningWindowReachesTheAdminCommissioningCluster(t *testing
 
 	wiring, closers, teardown := wireMatterRuntime(
 		ctx, cfg, reg, openTestLoomDB(t), nil, health.NewTracker(), nil, nil, nil,
-		slog.New(slog.DiscardHandler), nil, nil,
+		slog.New(slog.DiscardHandler), nil, nil, nil,
 	)
 	// Cancel here rather than in a t.Cleanup of its own. Cleanups run LIFO, and
 	// openTestLoomDB registers its close-and-remove between this call and the
@@ -134,7 +134,7 @@ func TestMatterNodePagesRevokeTheWindowTheyCloseOrReplace(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	wiring, closers, teardown := wireMatterRuntime(
 		ctx, cfg, reg, openTestLoomDB(t), nil, health.NewTracker(), nil, nil, nil,
-		slog.New(slog.DiscardHandler), nil, nil,
+		slog.New(slog.DiscardHandler), nil, nil, nil,
 	)
 	t.Cleanup(func() {
 		cancel()

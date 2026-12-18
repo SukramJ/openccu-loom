@@ -214,7 +214,7 @@ func TestAnErasedBridgeComesBackSealed(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	mw, closers, teardown := wireMatterRuntime(
 		ctx, sealTestConfig(t, "ccu-seal-erase"), buildTestRegistry(t, "ccu-seal-erase"), db, testCipher(t, 5), health.NewTracker(), nil, nil, nil,
-		slog.New(slog.DiscardHandler), nil, nil,
+		slog.New(slog.DiscardHandler), nil, nil, nil,
 	)
 	t.Cleanup(func() {
 		cancel()
@@ -276,7 +276,7 @@ func TestASealingWhoseScrubIsOwedWarnsOnThePages(t *testing.T) {
 			runCtx, cancel := context.WithCancel(ctx)
 			mw, closers, teardown := wireMatterRuntime(
 				runCtx, sealTestConfig(t, "ccu-seal-owed"), buildTestRegistry(t, "ccu-seal-owed"), db, testCipher(t, 8), health.NewTracker(), nil, nil, nil,
-				slog.New(slog.DiscardHandler), nil, nil,
+				slog.New(slog.DiscardHandler), nil, nil, nil,
 			)
 			t.Cleanup(func() {
 				cancel()

@@ -48,7 +48,7 @@ func TestOperatorSelectionChangeReachesTheWebSocketHub(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	wiring, closers, teardown := wireMatterRuntime(
 		ctx, cfg, reg, openTestLoomDB(t), nil, health.NewTracker(), nil, nil, nil,
-		slog.New(slog.DiscardHandler), hub, nil,
+		slog.New(slog.DiscardHandler), hub, nil, nil,
 	)
 	// One cleanup, cancel first: see TestMatterBootEventsAreReadableAfterWiring.
 	t.Cleanup(func() {
