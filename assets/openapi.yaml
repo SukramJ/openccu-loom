@@ -15514,8 +15514,10 @@ components:
           type: string
           description: >
             Dimmer ramp time, same format and exactness rule as `duration`,
-            including the reserved word `permanent` — the CCU builds both
-            editors from one helper, so the encoding is shared.
+            including the reserved word `permanent`: RAMP_TIME uses the same
+            base x factor encoding. The CCU's own ramp-time editor offers no
+            "Dauerhaft"; a device can still hold the pair, and it reads back
+            as `permanent`.
         lock_mode: { type: string }
         lock_action: { type: string }
         permission: { type: string }

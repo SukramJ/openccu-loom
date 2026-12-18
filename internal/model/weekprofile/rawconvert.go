@@ -773,17 +773,17 @@ func ParseSimpleRawParamset(raw map[string]any, bits TargetChannelBits) (*schedu
 // has no duration: on an HmIP-PS with no week program configured, all 75
 // slots read back exactly that.
 //
-// A factor of 0 or below, and any other factor above [MaxTimeBaseFactor],
-// is read as carrying no duration. The CCU does not refuse such a factor:
-// writing 31 to 01_WP_DURATION_FACTOR over XML-RPC succeeds and reads back
-// as 31, and so does 32, a value past the declared MAX and past the
-// five-bit field. The CCU does not validate this field's bound on
-// putParamset; the cap is this function's, not the device's.
+// A factor of 0 or below, and any factor above [maxTimedFactor] for its
+// base, is read as carrying no duration. The CCU does not refuse a factor
+// past the range: writing 32 to 01_WP_DURATION_FACTOR over XML-RPC succeeds
+// and reads back as 32, a value past the declared MAX and past the five-bit
+// field. The CCU does not validate this field's bound on putParamset; the
+// cap is this function's, not the device's.
 func decodeWireDuration(base, factor int) string {
 	if base == permanentBase && factor == permanentFactor {
 		return PermanentDuration
 	}
-	if factor <= 0 || factor > MaxTimeBaseFactor {
+	if factor <= 0 || factor > maxTimedFactor(base) {
 		return ""
 	}
 	return FormatTimeBaseFactor(base, factor)
@@ -1064,18 +1064,27 @@ func TargetChannelsBitmaskToList(mask int, bits TargetChannelBits) []string {
 // Duration / ramp-time encoding helpers
 // ---------------------------------------------------------------------------
 
-// MaxTimeBaseFactor is the largest DURATION_FACTOR / RAMP_TIME_FACTOR that
-// denotes a real duration. The encoder promotes to a larger TimeBase rather
-// than emit a factor above it, and the reader treats anything above it as
-// carrying no timed duration.
+// MaxTimeBaseFactor is the largest DURATION_FACTOR / RAMP_TIME_FACTOR, the
+// declared MAX of the field: every device in the descriptor corpus declares it
+// as MIN 0 / MAX 31. The CCU's weekly-program editor clamps its factor input
+// to that MAX at every base (www/config/easymodes/js/HmIPWeeklyProgram.js,
+// checkWPMinMaxValue), so 31 x 1 s is a duration an operator can enter.
 //
-// It is NOT the largest value the firmware accepts, which is what this comment
-// used to claim on the port's authority: every device in the descriptor corpus
-// declares DURATION_FACTOR as MIN 0 / MAX 31. 31 is inside the declared range
-// and is spoken for: with base 7 it is what the CCU writes for "Dauerhaft"
-// (see [permanentFactor]). That is why 30 caps a timed duration rather than
-// the field.
-const MaxTimeBaseFactor = 30
+// One pair is spoken for: 31 at base 7 is what the editor's duration field
+// writes for "Dauerhaft" (see [permanentFactor]). [maxTimedFactor] therefore stops a timed
+// duration at 30 on base 7 only. Capping every base at 30, as this constant
+// used to, dropped a value the CCU's own editor produces.
+const MaxTimeBaseFactor = 31
+
+// maxTimedFactor is the largest factor that denotes a timed duration on the
+// given base: [MaxTimeBaseFactor], except on [permanentBase], where
+// [permanentFactor] means "Dauerhaft".
+func maxTimedFactor(base int) int {
+	if base == permanentBase {
+		return permanentFactor - 1
+	}
+	return MaxTimeBaseFactor
+}
 
 // permanentBase and permanentFactor are what the CCU writes for "Dauerhaft"
 // — the encoding the lock domain uses for "until further notice": an
@@ -1090,8 +1099,8 @@ const MaxTimeBaseFactor = 30
 //	...
 //	if (parseInt(value) == 0) { factorElm.val(31); baseElm.val(7); }
 //
-// It sits one past [MaxTimeBaseFactor] because it is the top of the encoding,
-// not because the firmware special-cases it. (DURATION_BASE, DURATION_FACTOR)
+// It is the top of the encoding on the coarsest base, not a value the
+// firmware special-cases. (DURATION_BASE, DURATION_FACTOR)
 // is the CCU's `float_configtime` conversion split across two parameters:
 // value 0..31 in five bits, base an index into the factor table below. Base 7
 // is 3600 s, so 31 x 3600 = 111600 is the largest duration the pair can carry
@@ -1232,7 +1241,7 @@ func FormatTimeBaseFactor(base, factor int) string {
 // CCU paramset. ok is false for unparseable or non-representable input.
 //
 // It picks the *coarsest* base that divides the value evenly into a
-// factor of 1..[MaxTimeBaseFactor]. Coarsest-first matters because the
+// factor of 1..[maxTimedFactor]. Coarsest-first matters because the
 // factor is capped: 45s has no representation in SEC_1 (factor 45) and
 // lands on SEC_5 (factor 9), and every value that fits a coarse base
 // also fits several finer ones, so without a rule the two ends of the
@@ -1267,7 +1276,7 @@ func ParseTimeBaseFactor(d string) (base, factor int, ok bool) {
 		if total100ms%row.in100ms != 0 {
 			continue
 		}
-		if f := total100ms / row.in100ms; f >= 1 && f <= MaxTimeBaseFactor {
+		if f := total100ms / row.in100ms; f >= 1 && f <= maxTimedFactor(row.id) {
 			return row.id, f, true
 		}
 	}

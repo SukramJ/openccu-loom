@@ -102,6 +102,17 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   caught as well. Tokens are per dump and no longer correlate across two
   dumps. `?anonymize=0` is unchanged.
 
+### Fixed
+
+- **Weekly programs: a duration or ramp time with factor 31 below 1 h
+  is kept.** Every device in the descriptor corpus declares
+  DURATION_FACTOR and RAMP_TIME_FACTOR as 0..31, and the CCU's weekly-program editor accepts 31 at every time
+  base; only 31 at 1 h is "Dauerhaft" (`permanent`). The daemon capped a
+  timed value at 30 on every base, so a switch point set to, say,
+  31 x 1 s read back with no duration and an attempt to write `31s`,
+  `155s` or `31min` was refused. Factor 31 is now a timed value on every
+  base but 1 h, on read and on write.
+
 ## [0.120.0] - 2026-12-17
 
 ### Added
