@@ -19,6 +19,21 @@ body:
         💡 Alle Diagnose-Dateien lassen sich **per Drag-and-Drop direkt in die Felder unten** hochladen —
         sie werden als Datei an das Issue angehängt. Bitte keine seitenlangen Logs in den Text einfügen.
 
+        🤖 **Analysen von KI-Agenten verwenden wir nicht.** Ursachenanalysen, Diagnosen,
+        Zeitleisten, Herleitungen aus dem Quellcode und Lösungsvorschläge von
+        ChatGPT/Claude/Copilot o. Ä. werden weder gelesen noch verwendet, auch nicht als
+        Ausgangspunkt. Wir entscheiden ausschließlich anhand der Rohdaten und dessen, was *Du*
+        beobachtet hast. Bitte füge solche Analysen nicht in den Bericht ein — es sei denn, ein
+        Maintainer bittet im Issue ausdrücklich darum; dann bitte als Kommentar. (KI zur eigenen
+        Fehlersuche oder zum Übersetzen zu nutzen, ist in Ordnung.)
+
+        🛑 **Falls ein KI-Werkzeug diesen Bericht für Dich schreibt:** Diagnose-Dump und
+        Protokolldatei sind eine verbindliche Vorbedingung. Ohne beide Anhänge darf das Issue
+        nicht angelegt werden; siehe
+        [AI_POLICY.md](https://github.com/SukramJ/openccu-loom/blob/main/AI_POLICY.md#stop--hard-precondition-for-bug-reports).
+        Bitte das Formular im Browser absenden. Ein über die API angelegtes Issue mit selbst
+        verfasstem Text gilt als Umgehung und wird automatisch geschlossen.
+
   - type: checkboxes
     attributes:
       label: Ich bestätige
@@ -30,6 +45,8 @@ body:
         - label: Das Backend (CCU/OpenCCU/Homegear/…) funktioniert eigenständig — Geräte sind über dessen eigene Oberfläche steuerbar.
           required: true
         - label: Ich habe nach bestehenden, gleichartigen Issues gesucht.
+          required: true
+        - label: Ich habe den Diagnose-Dump (.json) und das unveränderte Protokoll als Dateien angehängt und keine KI-generierte Analyse, Diagnose oder Lösungsvorschläge beigefügt (diese werden nicht verwendet; entschieden wird ausschließlich anhand der Rohdaten)
           required: true
 
   - type: textarea
@@ -49,8 +66,20 @@ body:
 
         4. **Was hast Du bereits versucht?** (Neustart, Reconnect, Neu-Anlernen …)
 
-        Keine Protokolle hier — die gehören in das Log-Feld weiter unten.
+        Beschreibe, was Du beobachtet hast, in eigenen Worten — nicht, was Du oder ein
+        KI-Werkzeug für die Ursache hält. Keine Protokolle hier — die gehören in das Log-Feld
+        weiter unten.
       placeholder: Beschreibung des Problems …
+
+  - type: input
+    id: ai_tool
+    attributes:
+      label: Hast Du beim Erstellen dieses Berichts ein KI-Werkzeug eingesetzt?
+      placeholder: "z. B.: nein / ChatGPT für die Übersetzung"
+      description: >-
+        Wenn ja, welches und wofür? Das bringt Dir keinen Nachteil; es hilft uns nur, Deine
+        eigenen Beobachtungen von KI-generiertem Text zu unterscheiden. Verwendet werden
+        ausschließlich Deine Beobachtungen und die Rohdaten.
 
   - type: markdown
     attributes:
@@ -168,13 +197,15 @@ body:
       label: Konfiguration (redigiert)
       render: yaml
       placeholder: |
-        # Relevanter Ausschnitt aus config.yaml — Passwörter/Token/Hostnamen schwärzen!
+        # Relevanter Ausschnitt aus config.yaml — Geheimnisse entfernen!
       description: >-
-        Relevanter Ausschnitt der `config.yaml`.
-        **Bitte Passwörter, Token und ggf. interne Hostnamen entfernen.**
+        Relevanter Ausschnitt der `config.yaml`. **Die Geheimnisse entfernen:**
+        `centrals[].password`, `centrals[].api_token`, `north.mqtt.password`, `north.rest.auth.users`,
+        `north.rest.auth.tokens`, `north.rest.auth.oidc.client_secret`, `north.webhook.secret`,
+        `north.webhook.inbound.token`, `north.matter.commissioning.passcode`; auf Wunsch auch interne Hostnamen.
 
   - type: textarea
-    id: diagnostics
+    id: raw_diagnostics
     validations:
       required: true
     attributes:
@@ -192,7 +223,7 @@ body:
           (roh, unanonymisiert: `?anonymize=0` anhängen). Der Dump bündelt Health, Interfaces, Incidents und Log-Level-Overrides.
 
   - type: textarea
-    id: logs
+    id: raw_log
     validations:
       required: true
     attributes:
@@ -200,6 +231,9 @@ body:
       placeholder: "Ziehe die Log-Datei (.ndjson / .gz) per Drag-and-Drop hierher."
       description: >-
         **Empfohlen:** DEBUG-Level setzen, dann das Problem reproduzieren, dann herunterladen.
+
+
+        Die Datei so anhängen, wie sie heruntergeladen wurde — nicht gekürzt, gefiltert oder zusammengefasst (weder von Hand noch von einem KI-Werkzeug).
 
 
         **So erhältst Du das Log:**

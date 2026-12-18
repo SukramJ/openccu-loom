@@ -1,0 +1,19 @@
+name: Issue guard
+
+# Checks new and edited issues against the issue forms: required checklist, raw data
+# attached as files, no AI analysis. The logic lives in SukramJ/.github.
+
+# yamllint disable-line rule:truthy
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  guard:
+    uses: SukramJ/.github/.github/workflows/issue-guard.yml@main
+    with:
+      auto_close: ${{ vars.AUTO_CLOSE_INVALID_TEMPLATE || 'true' }}
