@@ -196,6 +196,33 @@ func (s *Reports) CutNow(ctx context.Context, req *hmapi.DiagnosticReportCutRequ
 	return s.store(ctx, &c)
 }
 
+// CutCommandSpan cuts a report of kind command for the device or channel
+// at address on central over the span from start to end (the span
+// bounded to [MaxCommandWindow]), keeps it before it returns and returns
+// its full variant. It is how another surface's own report refers to the
+// daemon's view of the same writes: the reference stays valid because
+// the report is kept synchronously, under ctx, not queued.
+func (s *Reports) CutCommandSpan(ctx context.Context, central, address string, start, end time.Time, trigger string) (hmapi.DiagnosticReport, error) {
+	if address == "" {
+		return hmapi.DiagnosticReport{}, fmt.Errorf("%w: a command report needs an address", ErrInvalidCut)
+	}
+	if s.cfg.Recorder == nil {
+		return hmapi.DiagnosticReport{}, ErrUnknownCentral
+	}
+	rec, ok := s.cfg.Recorder(central)
+	if !ok || rec == nil {
+		return hmapi.DiagnosticReport{}, ErrUnknownCentral
+	}
+	if !end.IsZero() && end.Sub(start) > MaxCommandWindow {
+		start = end.Add(-MaxCommandWindow)
+	}
+	c, ok := rec.CutCommandSpan(address, start, end, trigger)
+	if !ok {
+		return hmapi.DiagnosticReport{}, ErrUnknownCentral
+	}
+	return s.store(ctx, &c)
+}
+
 // List returns the heads of the kept reports matching f, newest first.
 func (s *Reports) List(ctx context.Context, central, kind, code string) ([]hmapi.DiagnosticReportHead, error) {
 	rows, err := s.cfg.Store.List(ctx, sqlite.DiagnosticReportFilter{Central: central, Kind: kind, Code: code})

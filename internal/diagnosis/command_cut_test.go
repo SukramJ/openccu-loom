@@ -102,3 +102,37 @@ func TestCommandReportPublicVariantLeaksNoAddress(t *testing.T) {
 		t.Errorf("public interface id %q lost its interface name", pub.Commands[0].InterfaceID)
 	}
 }
+
+// TestCommandCutSpanIsBoundedByTheSpanAndNow cuts a command report over
+// an explicit span: a write before the span is left out, an end past now
+// is cut at now, a start after the end collapses onto it, and the cut
+// carries the trigger it was asked for.
+func TestCommandCutSpanIsBoundedByTheSpanAndNow(t *testing.T) {
+	t.Parallel()
+	h := newCommandHarness(t)
+	h.rec.ObserveWrite(Write{
+		InterfaceID: tBidCos, Interface: hmenum.InterfaceBidCosRF, Method: "setValue",
+		Params: []any{tChannel, "STATE", true}, Started: time.Now().Add(-time.Minute), Duration: time.Millisecond,
+	})
+	h.write(hmenum.InterfaceBidCosRF, "setValue", nil, tChannel, "STATE", false)
+
+	before := time.Now()
+	c, ok := h.rec.CutCommandSpan(tDev, before.Add(-10*time.Second), before.Add(time.Hour), hmapi.ReportTriggerMatter)
+	if !ok {
+		t.Fatal("no cut")
+	}
+	if c.Trigger != hmapi.ReportTriggerMatter {
+		t.Errorf("trigger = %q, want %q", c.Trigger, hmapi.ReportTriggerMatter)
+	}
+	if c.End.After(time.Now()) {
+		t.Errorf("end %v lies past now: the cut claims a time the ring has not seen", c.End)
+	}
+	if n := len(c.Command.Writes); n != 1 {
+		t.Errorf("span holds %d writes, want 1: the write a minute before the span is outside it", n)
+	}
+
+	c, ok = h.rec.CutCommandSpan(tDev, before.Add(time.Hour), before.Add(-time.Hour), hmapi.ReportTriggerMatter)
+	if !ok || !c.Start.Equal(c.End) {
+		t.Fatalf("inverted span: ok %v start %v end %v, want start moved onto end", ok, c.Start, c.End)
+	}
+}

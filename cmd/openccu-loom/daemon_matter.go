@@ -24,6 +24,7 @@ import (
 	matterstore "thingfabric.dev/go-fabric/store"
 	"thingfabric.dev/go-fabric/surface"
 
+	"github.com/SukramJ/openccu-loom/internal/diagnosis"
 	matterendpoint "github.com/SukramJ/openccu-loom/internal/store/matterendpoint"
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 
@@ -1011,7 +1012,7 @@ func newMatterCentralHook(
 // itself — the commissioning window with its fail-safe, verifier installer
 // and CM=2 announcement, the PartsList providers, the StartUp / BootReason
 // events, the fabric fan-out — is not repeated here (ADR 0084 phase 3).
-func wireMatterRuntime(ctx context.Context, cfg *config.Config, reg *central.Registry, db *gosql.DB, cipher *secret.Cipher, healthTracker *health.Tracker, labels device.ParameterTranslator, catalogs *i18n.Catalogs, auditRec audit.Recorder, logger *slog.Logger, wsHub *ws.Hub, schedules interfaces.ClimateScheduleWriter) (wiring matterWiring, closers []func(), teardown func()) {
+func wireMatterRuntime(ctx context.Context, cfg *config.Config, reg *central.Registry, db *gosql.DB, cipher *secret.Cipher, healthTracker *health.Tracker, labels device.ParameterTranslator, catalogs *i18n.Catalogs, auditRec audit.Recorder, logger *slog.Logger, wsHub *ws.Hub, schedules interfaces.ClimateScheduleWriter, ccuReports *diagnosis.Reports) (wiring matterWiring, closers []func(), teardown func()) {
 	teardown = func() {}
 	bundle, failedStart := startMatterBridge(ctx, cfg, reg, db, cipher, healthTracker, labels, logger, schedules)
 	if bundle == nil {
@@ -1096,6 +1097,15 @@ func wireMatterRuntime(ctx context.Context, cfg *config.Config, reg *central.Reg
 		return wireMatterNodeEvents(nil, n, wsHub, auditRec) //nolint:contextcheck // a fabric node event is pushed by the node, not by a request
 	})
 	closers = append(closers, wireMatterNodeEvents(bundle.events, nil, wsHub, auditRec), bundle.rt.release) //nolint:contextcheck // a fabric node event is pushed by the node, not by a request
+	// The CCU's side of a Matter command report: the node asks every
+	// source of the kind before it keeps a report, so a source hangs on
+	// each node an erase brings up.
+	if ccuReports != nil && reg != nil && bundle.identity != nil {
+		sections := &matterCommandSection{reports: ccuReports, endpoints: bundle.identity, centrals: reg.Names, logger: logger}
+		bundle.rt.attach(func(n *node.Node) func() {
+			return n.AddDiagnosticSection(diagreport.KindCommand, sections.source)
+		})
+	}
 
 	wiring.status = &matterStatusReaderAdapter{
 		enabled:   mcfg.Enabled,

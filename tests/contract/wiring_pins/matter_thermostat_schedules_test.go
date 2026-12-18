@@ -27,7 +27,7 @@ func TestThermostatScheduleWriterIsTheSchedulesDomain(t *testing.T) {
 	if !strings.Contains(root, "schedulesDomain := adapter.NewSchedulesDomain(") {
 		t.Fatal("daemon.go no longer builds the schedules domain under the name this pin follows")
 	}
-	if !strings.Contains(root, "wireMatterRuntime(ctx, cfg, reg, auditDB, ov.cipher, healthTracker, parameterLabels, catalogs, auditRec, logger, wsHub, schedulesDomain)") {
+	if !strings.Contains(root, "wireMatterRuntime(ctx, cfg, reg, auditDB, ov.cipher, healthTracker, parameterLabels, catalogs, auditRec, logger, wsHub, schedulesDomain, reports)") {
 		t.Error("daemon.go does not hand the schedules domain to the Matter runtime — a controller's week-program commit has no writer")
 	}
 

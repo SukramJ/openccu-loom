@@ -38,7 +38,7 @@ func TestMatterRuntimeShutsCommissioningOnABrokenAttestationChain(t *testing.T) 
 	ctx, cancel := context.WithCancel(context.Background())
 	wiring, closers, teardown := wireMatterRuntime(
 		ctx, cfg, reg, openTestLoomDB(t), nil, tracker, nil, nil, nil,
-		slog.New(slog.DiscardHandler), nil, nil,
+		slog.New(slog.DiscardHandler), nil, nil, nil,
 	)
 	t.Cleanup(func() {
 		cancel()

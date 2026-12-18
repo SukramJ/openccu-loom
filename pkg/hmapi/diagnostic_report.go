@@ -34,6 +34,10 @@ const (
 	// ReportTriggerRecovered is the re-cut of a kept report once its
 	// diagnosis cleared: classified over the whole window, kept compact.
 	ReportTriggerRecovered = "recovered"
+	// ReportTriggerMatter is a cut of kind command for the device behind a
+	// Matter endpoint, made when the Matter bridge cut its own command
+	// report for that endpoint; the bridge's report refers to it.
+	ReportTriggerMatter = "matter"
 )
 
 // The outcomes of a report.

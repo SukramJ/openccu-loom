@@ -48,7 +48,7 @@ func failedBootRuntime(t *testing.T) matterWiring {
 	ctx, cancel := context.WithCancel(context.Background())
 	mw, closers, teardown := wireMatterRuntime(
 		ctx, cfg, buildTestRegistry(t, central), openTestLoomDB(t), nil, health.NewTracker(), nil, nil, nil,
-		slog.New(slog.DiscardHandler), ws.NewHub(), nil,
+		slog.New(slog.DiscardHandler), ws.NewHub(), nil, nil,
 	)
 	t.Cleanup(func() {
 		cancel()

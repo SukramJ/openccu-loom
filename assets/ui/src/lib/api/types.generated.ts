@@ -11457,8 +11457,11 @@ export interface components {
             /** @description The calls and the log were dropped once the diagnosis cleared. */
             compact?: boolean;
         };
-        /** @enum {string} */
-        CCUReportTrigger: "on-demand" | "offline" | "start" | "recovered";
+        /**
+         * @description `matter`: a `command` report cut for the device behind a bridged Matter endpoint when the Matter bridge cut its own command report; the bridge's report refers to it.
+         * @enum {string}
+         */
+        CCUReportTrigger: "on-demand" | "offline" | "start" | "recovered" | "matter";
         /**
          * @description `cancelled`: the window ended because the central left.
          * @enum {string}
