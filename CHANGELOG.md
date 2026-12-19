@@ -8,6 +8,14 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **A CCU report's issue title tells reports apart.** It used to be the
+  kind and the code only, so every reporter's issue for the same problem
+  carried the same title. It now adds the outcome when there is no code,
+  the system type with the interface type of the report's scope, the
+  device model of a command report, the daemon version and the report id,
+  for example `ccu-reachability: callback-unreachable-from-ccu · ccu/HmIP-RF
+  · loom 0.121.0 · r-20261219-2`. Nothing in it identifies the installation.
+
 - **The CCU report's issue action saves the public JSON report.** "Open
   GitHub issue" now also downloads `<id>.public.json`, and the prefilled
   body always opens with the request to attach that file, worded as the

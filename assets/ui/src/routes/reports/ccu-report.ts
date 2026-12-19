@@ -5,7 +5,8 @@
 import type { CCUReport, CCUReportHead } from "$lib/api/client";
 
 /** Where an operator files a report. */
-export const ISSUE_NEW_URL = "https://github.com/SukramJ/openccu-loom/issues/new";
+export const ISSUE_NEW_URL =
+  "https://github.com/SukramJ/openccu-loom/issues/new";
 
 /**
  * The longest issue URL the page opens. Browsers and GitHub cut longer
@@ -35,10 +36,40 @@ export function attachLine(file: string): string {
 export const TRUNCATION_NOTE =
   "\n\n_The report was shortened to fit the issue link; the attached file carries all of it._\n";
 
-/** The issue's title: the kind and the diagnosis code, nothing that identifies the installation. */
-export function issueTitle(r: Pick<CCUReport, "kind" | "diagnosis">): string {
-  const code = r.diagnosis?.code;
-  return code ? `${r.kind}: ${code}` : r.kind;
+/**
+ * The issue's title, from the public variant only, so nothing in it
+ * identifies the installation: the kind and the diagnosis code (the outcome
+ * when there is none), the system type with the interface type of the
+ * report's scope, the device model of a command report, the daemon version
+ * and the report id. Equal problems read alike, and two reporters' issues
+ * still differ. The scope's interface is matched by its token: the public
+ * variant replaces the scope's and the backend's interface ids with one
+ * redactor, so equal ids give equal tokens.
+ */
+export function issueTitle(
+  r: Pick<
+    CCUReport,
+    | "id"
+    | "kind"
+    | "diagnosis"
+    | "outcome"
+    | "scope"
+    | "backend"
+    | "target"
+    | "module"
+  >,
+): string {
+  const iface = r.scope.interface_id
+    ? r.backend.interfaces.find((it) => it.id === r.scope.interface_id)?.type
+    : undefined;
+  const parts = [
+    `${r.kind}: ${r.diagnosis?.code ?? r.outcome}`,
+    iface ? `${r.backend.system_type}/${iface}` : r.backend.system_type,
+    r.target?.model,
+    `loom ${r.module.version}`,
+    r.id,
+  ];
+  return parts.filter((part): part is string => Boolean(part)).join(" · ");
 }
 
 /**
@@ -47,7 +78,11 @@ export function issueTitle(r: Pick<CCUReport, "kind" | "diagnosis">): string {
  * never reaches it; a body that does not fit is cut at a code-point
  * boundary and marked until the URL fits ISSUE_URL_MAX.
  */
-export function issueUrl(title: string, markdown: string, file: string): string {
+export function issueUrl(
+  title: string,
+  markdown: string,
+  file: string,
+): string {
   const base = `${ISSUE_NEW_URL}?title=${encodeURIComponent(title)}&body=`;
   const body = `${attachLine(file)}\n\n${markdown.trim()}\n`;
   const whole = base + encodeURIComponent(body);
@@ -56,7 +91,8 @@ export function issueUrl(title: string, markdown: string, file: string): string 
   // make encodeURIComponent throw.
   const points = Array.from(body);
   const fits = (n: number) =>
-    (base + encodeURIComponent(points.slice(0, n).join("") + TRUNCATION_NOTE)).length <= ISSUE_URL_MAX;
+    (base + encodeURIComponent(points.slice(0, n).join("") + TRUNCATION_NOTE))
+      .length <= ISSUE_URL_MAX;
   let lo = 0;
   let hi = points.length;
   while (lo < hi) {
@@ -64,11 +100,15 @@ export function issueUrl(title: string, markdown: string, file: string): string 
     if (fits(mid)) lo = mid;
     else hi = mid - 1;
   }
-  return base + encodeURIComponent(points.slice(0, lo).join("") + TRUNCATION_NOTE);
+  return (
+    base + encodeURIComponent(points.slice(0, lo).join("") + TRUNCATION_NOTE)
+  );
 }
 
 /** The badge variant of a report outcome. */
-export function outcomeVariant(outcome: CCUReportHead["outcome"]): "success" | "danger" | "warning" | "muted" {
+export function outcomeVariant(
+  outcome: CCUReportHead["outcome"],
+): "success" | "danger" | "warning" | "muted" {
   if (outcome === "succeeded" || outcome === "recovered") return "success";
   if (outcome === "failed") return "danger";
   return "muted";
@@ -78,7 +118,9 @@ export function outcomeVariant(outcome: CCUReportHead["outcome"]): "success" | "
  * The badge variant of a probe's result. A probe that did not run is a
  * warning, never a pass: it proves nothing about the cause.
  */
-export function findingVariant(result: CCUReport["findings"][number]["result"]): "success" | "danger" | "warning" {
+export function findingVariant(
+  result: CCUReport["findings"][number]["result"],
+): "success" | "danger" | "warning" {
   if (result === "pass") return "success";
   if (result === "fail") return "danger";
   return "warning";
@@ -108,7 +150,11 @@ export function saveText(filename: string, text: string, type: string): void {
  * catalogue does not name (one a later daemon or go-fabric adds) shows as
  * written rather than as its key.
  */
-export function enumLabel(t: (key: string) => string, prefix: string, value: string): string {
+export function enumLabel(
+  t: (key: string) => string,
+  prefix: string,
+  value: string,
+): string {
   const key = `${prefix}.${value}`;
   const s = t(key);
   return s === key ? value : s;

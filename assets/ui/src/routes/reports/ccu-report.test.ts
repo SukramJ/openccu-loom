@@ -1,11 +1,85 @@
 import { describe, it, expect } from "vitest";
-import { ISSUE_URL_MAX, TRUNCATION_NOTE, attachLine, enumLabel, findingVariant, issueTitle, issueUrl } from "./ccu-report";
+import {
+  ISSUE_URL_MAX,
+  TRUNCATION_NOTE,
+  attachLine,
+  enumLabel,
+  findingVariant,
+  issueTitle,
+  issueUrl,
+} from "./ccu-report";
 
 const FILE = "r1.public.json";
 
 describe("ccu-report", () => {
-  it("titles an issue by kind and code only", () => {
-    expect(issueTitle({ kind: "ccu-reachability", diagnosis: undefined })).toBe("ccu-reachability");
+  const titled = {
+    id: "r-20261219-2",
+    kind: "ccu-reachability",
+    diagnosis: undefined,
+    outcome: "failed",
+    scope: { central: "central-1a2b", interface_id: "iface-3c4d" },
+    backend: {
+      system_type: "ccu",
+      host: "host-5e6f",
+      interfaces: [
+        {
+          id: "iface-0000",
+          type: "BidCos-RF",
+          transport: "xmlrpc",
+          tls: false,
+        },
+        { id: "iface-3c4d", type: "HmIP-RF", transport: "xmlrpc", tls: false },
+      ],
+    },
+    target: undefined,
+    module: {
+      version: "0.121.0",
+      go_version: "go1.27.4",
+      os: "linux",
+      arch: "arm64",
+    },
+  } as unknown as Parameters<typeof issueTitle>[0];
+
+  it("titles an issue by kind, outcome, system, interface, version and report id", () => {
+    expect(issueTitle(titled)).toBe(
+      "ccu-reachability: failed · ccu/HmIP-RF · loom 0.121.0 · r-20261219-2",
+    );
+  });
+
+  it("titles a diagnosed command report with its code and the device model", () => {
+    const command = {
+      ...titled,
+      kind: "command",
+      diagnosis: { code: "command-device-not-answering" },
+      target: {
+        address: "addr-7a8b",
+        model: "HMIP-PSM",
+        known: true,
+        rx_mode: "always",
+        unreach: false,
+        config_pending: false,
+      },
+    } as unknown as Parameters<typeof issueTitle>[0];
+    expect(issueTitle(command)).toBe(
+      "command: command-device-not-answering · ccu/HmIP-RF · HMIP-PSM · loom 0.121.0 · r-20261219-2",
+    );
+  });
+
+  it("leaves the interface out when the scope names none or an unknown one", () => {
+    const central = {
+      ...titled,
+      scope: { central: "central-1a2b" },
+    } as unknown as Parameters<typeof issueTitle>[0];
+    const unknown = {
+      ...titled,
+      scope: { central: "c", interface_id: "iface-ffff" },
+    } as unknown as Parameters<typeof issueTitle>[0];
+    expect(issueTitle(central)).toBe(
+      "ccu-reachability: failed · ccu · loom 0.121.0 · r-20261219-2",
+    );
+    expect(issueTitle(unknown)).toBe(
+      "ccu-reachability: failed · ccu · loom 0.121.0 · r-20261219-2",
+    );
   });
 
   it("keeps a short body whole, under the request to attach the JSON report", () => {
@@ -23,7 +97,10 @@ describe("ccu-report", () => {
     const body = new URL(raw).searchParams.get("body")!;
     expect(body.startsWith(`${attachLine(FILE)}\n\n`)).toBe(true);
     expect(body.endsWith(TRUNCATION_NOTE)).toBe(true);
-    const kept = body.slice(attachLine(FILE).length + 2, -TRUNCATION_NOTE.length);
+    const kept = body.slice(
+      attachLine(FILE).length + 2,
+      -TRUNCATION_NOTE.length,
+    );
     expect(kept.length).toBeGreaterThan(0);
     expect(long.startsWith(kept)).toBe(true);
     expect(body.split("Attach the downloaded").length).toBe(2);
@@ -35,6 +112,8 @@ describe("ccu-report", () => {
 
   it("shows an enum value the catalogue lacks as written", () => {
     expect(enumLabel((k) => k, "reports.outcome", "running")).toBe("running");
-    expect(enumLabel(() => "Failed", "reports.outcome", "failed")).toBe("Failed");
+    expect(enumLabel(() => "Failed", "reports.outcome", "failed")).toBe(
+      "Failed",
+    );
   });
 });
