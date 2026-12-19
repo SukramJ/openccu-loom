@@ -6,6 +6,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.121.0] - 2026-12-19
+
 ### Added
 
 - **Diagnosis `callback-shared-registration`.** When at least two PONGs

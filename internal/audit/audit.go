@@ -229,8 +229,8 @@ const (
 	ActionCentralDelete Action = "central_delete"
 
 	// ActionIncidentsClear records a bulk incident-store clear across
-	// every registered central (DELETE /api/v1/incidents; shares the
-	// domain call with the WS `incidents.clear` command).
+	// every registered central (DELETE /api/v1/incidents, the only clear
+	// path).
 	ActionIncidentsClear Action = "incidents_clear"
 
 	// Alarm-system surface. Command actions (arm / disarm / silence /

@@ -985,11 +985,12 @@ Consequence: a number of WS commands from the reference protocol are **not imple
 | `CentralInfo` | `central.info`, `central.connectivity`, `central.system_health`, `central.reconcile` | ditto |
 | `ThrottleStats` | `ccu.throttle_stats` | ditto |
 | `DeviceStatisticsQuery` | `ccu.device_statistics` | ditto |
-| `IncidentClearer` | `incidents.list`, `incidents.get`, `incidents.clear` | ditto |
 | `ExtendedHub` | `service_messages.disable`, `service_messages.suppressed`, `service_messages.unsuppress` | ditto |
 | `ParamsetReader` | `paramset.copy`, `paramset.form_schema` | ditto |
 
-`CacheClearer` (`ccu.cache_clear`) and `FirmwareRefresher` (`firmware.refresh`)
+`IncidentClearer` (`incidents.list`, `incidents.get`, `incidents.clear`) was
+removed with wsapi 3.0; `GET` and `DELETE /api/v1/incidents` are the incident
+paths. `CacheClearer` (`ccu.cache_clear`) and `FirmwareRefresher` (`firmware.refresh`)
 used to sit in that table and no longer belong there: both are wired in
 `cmd/openccu-loom/ws_adapters.go` — the first to `cachereset.Service` (ADR 0042),
 the second to `adapter.NewFirmwareDomain`. A table naming a live command as

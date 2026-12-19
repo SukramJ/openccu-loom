@@ -661,11 +661,10 @@ func mountRESTServer(ctx context.Context, cfg *config.Config, logger *slog.Logge
 // incidentsClearerFrom narrows the wired IncidentsReader down to the
 // optional handlers.IncidentsClearer surface DELETE /incidents needs.
 // *adapter.IncidentsStoreReader (the concrete type behind d.incidents)
-// implements both, so REST's bulk clear rides the same domain method an
-// external WS bridge would wire for the dormant `incidents.clear`
-// command (notes/parity/by_design.md "ws-rest-split"); a reader that
-// only satisfies IncidentsReader (e.g. a future non-SQLite-backed
-// implementation) simply leaves the route unmounted (nil → 404).
+// implements both, so REST's bulk clear empties the store REST and MCP
+// read; a reader that only satisfies IncidentsReader (e.g. a future
+// non-SQLite-backed implementation) simply leaves the route unmounted
+// (nil → 404).
 func incidentsClearerFrom(r handlers.IncidentsReader) handlers.IncidentsClearer {
 	c, _ := r.(handlers.IncidentsClearer)
 	return c
