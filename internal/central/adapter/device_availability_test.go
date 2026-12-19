@@ -23,6 +23,8 @@ func TestWireDeviceAvailabilityForcesUnavailableOnDisconnect(t *testing.T) {
 
 	closer := WireDeviceAvailability(c)
 	defer closer()
+	var announced []hmevent.DeviceLifecycleEvent
+	c.EventBus.Subscribe(func(e hmevent.DeviceLifecycleEvent) { announced = append(announced, e) })
 
 	c.EventBus.Publish(hmevent.ClientStateChangedEvent{
 		Base:        hmevent.NewBase(),
@@ -33,6 +35,10 @@ func TestWireDeviceAvailabilityForcesUnavailableOnDisconnect(t *testing.T) {
 	got := dev.Availability().Forced()
 	if got != hmenum.ForcedDeviceAvailabilityForceFalse {
 		t.Fatalf("disconnect → ForceFalse, got Forced=%q", got)
+	}
+	// The announcement says the interface moved it, not the device.
+	if len(announced) != 1 || announced[0].Available || announced[0].Cause != hmenum.AvailabilityCauseInterface {
+		t.Fatalf("announcements = %+v, want one unreachable by the interface", announced)
 	}
 }
 

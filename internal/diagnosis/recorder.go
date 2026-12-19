@@ -121,7 +121,10 @@ type Recorder struct {
 	// devices reads a write target's flags from the device model; nil
 	// records the writes without them.
 	devices DeviceLookup
-	// unsubs end the bus subscriptions of the write-outcome ring.
+	// history is the device history; it has its own lock.
+	history *deviceHistory
+	// unsubs end the bus subscriptions of the write-outcome ring and the
+	// device history.
 	unsubs []func()
 }
 
@@ -154,6 +157,7 @@ func NewRecorder(central string, bus *events.Bus, cat *Catalog, opts ...Option) 
 		reportWindows: map[string]reportWindow{},
 		capture:       newCapture(),
 		commands:      newCommandRing(),
+		history:       newDeviceHistory(),
 	}
 	for _, o := range opts {
 		o(r)
@@ -165,6 +169,7 @@ func NewRecorder(central string, bus *events.Bus, cat *Catalog, opts ...Option) 
 			}
 		})
 		r.unsubs = r.subscribeCommands(bus)
+		r.unsubs = append(r.unsubs, r.subscribeHistory(bus)...)
 	}
 	return r
 }

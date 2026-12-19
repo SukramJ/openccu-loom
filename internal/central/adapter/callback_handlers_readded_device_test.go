@@ -11,6 +11,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
+	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
@@ -58,6 +59,8 @@ func TestReaddedDeviceRefreshesInventoryOnceRegardlessOfAddressCount(t *testing.
 	w := client.NewValueWriter()
 	w.Register(c.Name(), hmtypes.ParseWireInterfaceID("HmIP-RF"), fake)
 	h.SetWriter(w)
+	var readded []string
+	c.EventBus.Subscribe(func(e hmevent.DeviceReaddedEvent) { readded = append(readded, e.Address) })
 
 	if err := h.ReaddedDevice(context.Background(), "HmIP-RF", []string{"DEV001", "DEV002", "DEV003"}); err != nil {
 		t.Fatalf("ReaddedDevice: %v", err)
@@ -70,5 +73,8 @@ func TestReaddedDeviceRefreshesInventoryOnceRegardlessOfAddressCount(t *testing.
 
 	if got := fake.callCount(); got != 1 {
 		t.Fatalf("ListDevices called %d times for 3 re-paired addresses, want exactly 1", got)
+	}
+	if len(readded) != 3 || readded[0] != "DEV001" {
+		t.Fatalf("readded announcements = %v, want one per re-paired address", readded)
 	}
 }

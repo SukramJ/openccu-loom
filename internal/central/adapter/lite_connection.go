@@ -182,6 +182,7 @@ func (h liteHandler) UpdateDevice(ctx context.Context, interfaceID, address stri
 // ReaddedDevice implements [ccu.Handler].
 func (h liteHandler) ReaddedDevice(ctx context.Context, interfaceID string, addresses []string) error {
 	if l := h.logic(interfaceID); l != nil {
+		h.publishReadded(h.canonicalInterfaceID(interfaceID), addresses)
 		l.devicesChanged("readded_device") //nolint:contextcheck // the reload outlives the callback; the logic hub's own context bounds it
 		return nil
 	}

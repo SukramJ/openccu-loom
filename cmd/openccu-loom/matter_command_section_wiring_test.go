@@ -80,40 +80,7 @@ func TestMatterCommandReportCarriesTheCCUSection(t *testing.T) {
 		t.Fatal("the matter runtime handed out no node or no endpoint store; without them this pin asserts nothing")
 	}
 
-	// The operator exposes the device the way the node pages do.
-	api := newNodeAPI(t, wiring.nodeUI)
-	rec := serveNodeAPIOn(t, api, http.MethodGet, "/api/v1/node/exposure", "")
-	var list struct {
-		Items []struct {
-			Key string `json:"key"`
-		} `json:"items"`
-	}
-	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &list) != nil || len(list.Items) == 0 {
-		t.Fatalf("GET /node/exposure = %d %s", rec.Code, rec.Body.String())
-	}
-	body := fmt.Sprintf(`{"items":[{"key":%q,"enabled":true}]}`, list.Items[0].Key)
-	if rec := serveNodeAPIOn(t, api, http.MethodPut, "/api/v1/node/exposure", body); rec.Code != http.StatusOK && rec.Code != http.StatusNoContent {
-		t.Fatalf("PUT /node/exposure = %d %s", rec.Code, rec.Body.String())
-	}
-	var ep datatype.EndpointNumber
-	deadline := time.Now().Add(5 * time.Second)
-	for ep == 0 {
-		recs, err := wiring.exposureStore.ListEndpoints(ctx, centralName)
-		if err != nil {
-			t.Fatalf("ListEndpoints: %v", err)
-		}
-		for i := range recs {
-			if k, ok := recs[i].Key.(matterendpoint.SourceKey); ok && k.DeviceAddress == deviceAddr {
-				ep = recs[i].EndpointID
-			}
-		}
-		if ep == 0 {
-			if time.Now().After(deadline) {
-				t.Fatal("the exposed device got no bridged endpoint")
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
-	}
+	ep := exposeBridgedDevice(ctx, t, &wiring, centralName, deviceAddr)
 
 	// The write the central's interface-client hook hands the recorder.
 	unit.Diagnoses.ObserveWrite(diagnosis.Write{
@@ -162,4 +129,44 @@ func TestMatterCommandReportCarriesTheCCUSection(t *testing.T) {
 	if kept.Kind != diagnosis.KindCommand || kept.Trigger != hmapi.ReportTriggerMatter || len(kept.Commands) != 1 {
 		t.Errorf("kept report = kind %s trigger %s with %d writes, want command / matter / 1", kept.Kind, kept.Trigger, len(kept.Commands))
 	}
+}
+
+// exposeBridgedDevice exposes the first source the node pages list, the
+// way an operator does, and waits for the bridged endpoint of deviceAddr.
+func exposeBridgedDevice(ctx context.Context, t *testing.T, wiring *matterWiring, centralName, deviceAddr string) datatype.EndpointNumber {
+	t.Helper()
+	api := newNodeAPI(t, wiring.nodeUI)
+	rec := serveNodeAPIOn(t, api, http.MethodGet, "/api/v1/node/exposure", "")
+	var list struct {
+		Items []struct {
+			Key string `json:"key"`
+		} `json:"items"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &list) != nil || len(list.Items) == 0 {
+		t.Fatalf("GET /node/exposure = %d %s", rec.Code, rec.Body.String())
+	}
+	body := fmt.Sprintf(`{"items":[{"key":%q,"enabled":true}]}`, list.Items[0].Key)
+	if rec := serveNodeAPIOn(t, api, http.MethodPut, "/api/v1/node/exposure", body); rec.Code != http.StatusOK && rec.Code != http.StatusNoContent {
+		t.Fatalf("PUT /node/exposure = %d %s", rec.Code, rec.Body.String())
+	}
+	var ep datatype.EndpointNumber
+	deadline := time.Now().Add(5 * time.Second)
+	for ep == 0 {
+		recs, err := wiring.exposureStore.ListEndpoints(ctx, centralName)
+		if err != nil {
+			t.Fatalf("ListEndpoints: %v", err)
+		}
+		for i := range recs {
+			if k, ok := recs[i].Key.(matterendpoint.SourceKey); ok && k.DeviceAddress == deviceAddr {
+				ep = recs[i].EndpointID
+			}
+		}
+		if ep == 0 {
+			if time.Now().After(deadline) {
+				t.Fatal("the exposed device got no bridged endpoint")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	return ep
 }

@@ -42,6 +42,12 @@ const (
 	EventTypeDeviceCreated               EventType = "device.created"
 	EventTypeDeviceReleased              EventType = "device.released"
 	EventTypeDeviceRemoved               EventType = "device.removed"
+	// EventTypeDeviceReplaced fires when the CCU replaced one paired device
+	// by another; the removal and the creation fire as well, this event
+	// joins the two.
+	EventTypeDeviceReplaced EventType = "device.replaced"
+	// EventTypeDeviceReadded fires when a paired device was paired again.
+	EventTypeDeviceReadded EventType = "device.readded"
 	// EventTypeDeviceMetadataChanged fires when an operator renames a
 	// device/channel or changes its room/function assignment. It carries no
 	// per-field detail — consumers re-derive the current name/room/function
@@ -501,6 +507,40 @@ type DeviceRemovedEvent struct {
 // Type implements Event.
 func (DeviceRemovedEvent) Type() EventType { return EventTypeDeviceRemoved }
 
+// DeviceReplacedEvent fires when the CCU replaced the device at OldAddress
+// by the one at NewAddress, after the model took the replacement in. The
+// removal of the old device and the creation of the new one fire on their
+// own; only this event says that the two are one replacement, which is
+// what a north-bound plane that keyed the old device needs to explain why
+// another device now stands in its place.
+type DeviceReplacedEvent struct {
+	Base
+	CentralName string
+	InterfaceID string
+	OldAddress  string
+	NewAddress  string
+	// OldModel and NewModel are the device types; the CCU approves a
+	// replacement by a compatible device of another type.
+	OldModel string
+	NewModel string
+}
+
+// Type implements Event.
+func (DeviceReplacedEvent) Type() EventType { return EventTypeDeviceReplaced }
+
+// DeviceReaddedEvent fires when the CCU reports that a paired device was
+// paired again (install mode on a device it already knew). The device
+// keeps its address; its descriptions are read again.
+type DeviceReaddedEvent struct {
+	Base
+	CentralName string
+	InterfaceID string
+	Address     string
+}
+
+// Type implements Event.
+func (DeviceReaddedEvent) Type() EventType { return EventTypeDeviceReadded }
+
 // DeviceMetadataChangedEvent fires when a device or channel is renamed, or
 // its room/function assignment changes. Address is always the device
 // address (never a channel address) — a channel-level change still
@@ -957,6 +997,9 @@ type DeviceLifecycleEvent struct {
 	Subtype hmenum.DeviceLifecycleSubtype
 	// Available is populated for AVAILABILITY_CHANGED events.
 	Available bool
+	// Cause is populated for AVAILABILITY_CHANGED events: what moved the
+	// availability.
+	Cause hmenum.AvailabilityCause
 	// Model is populated for CREATED and UPDATED events.
 	Model string
 	// Source is populated for CREATED events.

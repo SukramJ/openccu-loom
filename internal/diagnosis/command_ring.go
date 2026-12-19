@@ -71,6 +71,8 @@ type Write struct {
 
 // DeviceFlags is what the device model knows about a write's target device.
 type DeviceFlags struct {
+	// Name is the device's operator-assigned name.
+	Name         string
 	Model        string
 	ProductGroup hmenum.ProductGroup
 	// RxMode is the RX_MODE bit set of the device description; 0 when it

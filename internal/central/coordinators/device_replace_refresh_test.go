@@ -10,6 +10,7 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/central/registry"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
@@ -141,6 +142,8 @@ func TestReplaceDeviceEvictsOldAndIngestsNew(t *testing.T) {
 	dc, bus, devs, descs, psets := newDCFull(t)
 	created := collectCreated(bus)
 	removed := collectRemoved(bus)
+	var replaced []hmevent.DeviceReplacedEvent
+	bus.Subscribe(func(e hmevent.DeviceReplacedEvent) { replaced = append(replaced, e) })
 
 	// Seed old device with its MASTER paramset.
 	descs.Put(wireKey(hmenum.InterfaceBidCosRF), hmproto.DeviceDescription{
@@ -191,6 +194,11 @@ func TestReplaceDeviceEvictsOldAndIngestsNew(t *testing.T) {
 	}
 	if len(*created) != 1 || (*created)[0].Address != "NEW001" {
 		t.Errorf("created events=%+v, want single NEW001", *created)
+	}
+	// And one event that joins the two.
+	if len(replaced) != 1 || replaced[0].OldAddress != "OLD001" || replaced[0].NewAddress != "NEW001" ||
+		replaced[0].OldModel != "HM-Sec-SC" || replaced[0].NewModel != "HM-Sec-SC" {
+		t.Errorf("replaced events=%+v, want one OLD001 → NEW001 with both models", replaced)
 	}
 }
 

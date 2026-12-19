@@ -1101,15 +1101,7 @@ func wireMatterRuntime(ctx context.Context, cfg *config.Config, reg *central.Reg
 		return wireMatterNodeEvents(nil, n, wsHub, auditRec) //nolint:contextcheck // a fabric node event is pushed by the node, not by a request
 	})
 	closers = append(closers, wireMatterNodeEvents(bundle.events, nil, wsHub, auditRec), bundle.rt.release) //nolint:contextcheck // a fabric node event is pushed by the node, not by a request
-	// The CCU's side of a Matter command report: the node asks every
-	// source of the kind before it keeps a report, so a source hangs on
-	// each node an erase brings up.
-	if ccuReports != nil && reg != nil && bundle.identity != nil {
-		sections := &matterCommandSection{reports: ccuReports, endpoints: bundle.identity, centrals: reg.Names, logger: logger}
-		bundle.rt.attach(func(n *node.Node) func() {
-			return n.AddDiagnosticSection(diagreport.KindCommand, sections.source)
-		})
-	}
+	attachMatterReportSections(bundle, reg, ccuReports, logger)
 
 	wiring.status = &matterStatusReaderAdapter{
 		enabled:   mcfg.Enabled,
@@ -1325,4 +1317,30 @@ func (s matterNodeSource) revokeOwnWindow(ctx context.Context) error {
 // Matter's in the command ring instead of as unknown.
 func matterHandlerContext(ctx context.Context) context.Context {
 	return hmreqctx.WithSurface(ctx, hmenum.SurfaceMatter)
+}
+
+// attachMatterReportSections hangs the daemon's section sources on every
+// node the runtime brings up: the CCU's side of the bridge's command and
+// composition reports. Without the daemon's report service there is no
+// CCU side to add.
+func attachMatterReportSections(bundle *matterBridgeBundle, reg *central.Registry, ccuReports *diagnosis.Reports, logger *slog.Logger) {
+	// The CCU's side of a Matter command report: the node asks every
+	// source of the kind before it keeps a report, so a source hangs on
+	// each node an erase brings up.
+	if ccuReports != nil && reg != nil && bundle.identity != nil {
+		sections := &matterCommandSection{reports: ccuReports, endpoints: bundle.identity, centrals: reg.Names, logger: logger}
+		bundle.rt.attach(func(n *node.Node) func() {
+			return n.AddDiagnosticSection(diagreport.KindCommand, sections.source)
+		})
+	}
+	// The CCU's side of a composition report: why an endpoint's device
+	// was renamed, replaced or unreachable. The device-side reachability
+	// report is about a fabric, not a bridged device, so the daemon adds
+	// nothing to it.
+	if ccuReports != nil {
+		comp := &matterCompositionSection{history: ccuReports}
+		bundle.rt.attach(func(n *node.Node) func() {
+			return n.AddDiagnosticSection(diagreport.KindComposition, comp.source)
+		})
+	}
 }

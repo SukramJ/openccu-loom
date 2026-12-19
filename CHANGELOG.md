@@ -8,6 +8,30 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Matter composition reports carry the CCU's side.** When the Matter
+  bridge cuts a composition report, the daemon adds a `CCU` section for
+  every endpoint whose identity, name or reachability the report
+  questions (`endpoint-reused`, `unique-id-changed`, `stale-endpoint-use`,
+  `stale-name`, `reachable-flapping`): the central, device, channel,
+  model and name behind it, for a reused endpoint the device it named
+  before, and what the daemon saw of the device while it ran: its last
+  rename (old and new name), its replacement (by which device, of which
+  type), its re-pairing, and its availability changes in the report's
+  window with what moved each (the device's own `UNREACH`, a value from a
+  device held unreachable, or the interface's connection). At most 16
+  sections, endpoints with an identity or name concern first. The public
+  variant hashes the central, the addresses and the names. The
+  device-side reachability report concerns a fabric, not a bridged
+  device, and gets no section.
+
+- **Device lifecycle events say more.** An `AVAILABILITY_CHANGED`
+  lifecycle event carries its `Cause` (`device`, `device-data`,
+  `interface`); a device replacement publishes `DeviceReplacedEvent`
+  (old and new address and model) next to the removal and the creation,
+  and a re-paired device publishes `DeviceReaddedEvent`. The schema
+  export lists the new `AvailabilityCause` enumeration; REST API 21.13.0
+  (additive).
+
 - **Matter work in the daemon's traces and logs.** The Matter bridge
   hands its spans (Interaction Model reads, writes, invokes and
   subscriptions, the cluster call under a command, PASE and CASE, MRP

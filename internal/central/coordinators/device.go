@@ -2013,6 +2013,20 @@ func (c *DeviceCoordinator) ReplaceDevice(
 	if err := c.RefreshDeviceDescriptionsAndCreateMissingDevices(ctx, fetcher, iface); err != nil {
 		return fmt.Errorf("device_coordinator: replace_device: refresh: %w", err)
 	}
+	// The removal and the creation announced themselves; this joins them.
+	newModel := ""
+	if d, ok := c.descs.Get(iface, newAddr); ok {
+		newModel = d.Type
+	}
+	c.bus.Publish(hmevent.DeviceReplacedEvent{
+		Base:        hmevent.NewBase(),
+		CentralName: c.centralName,
+		InterfaceID: string(iface),
+		OldAddress:  oldAddr,
+		NewAddress:  newAddr,
+		OldModel:    oldEntry.Model,
+		NewModel:    newModel,
+	})
 	return nil
 }
 
