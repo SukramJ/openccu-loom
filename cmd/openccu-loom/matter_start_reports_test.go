@@ -95,12 +95,16 @@ func TestMatterBootStartFailureKeepsTheStartupReport(t *testing.T) {
 		Enabled       bool   `json:"enabled"`
 		State         string `json:"state"`
 		PendingReason string `json:"pending_reason"`
+		PendingReport string `json:"pending_report"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil {
 		t.Fatalf("GET /node/status = %d %s: %v", rec.Code, rec.Body.String(), err)
 	}
 	if !status.Enabled || status.State != "pending" || !strings.Contains(status.PendingReason, head.Summary) {
 		t.Errorf("GET /node/status = enabled %v state %q reason %q, want pending with the diagnosis %q", status.Enabled, status.State, status.PendingReason, head.Summary)
+	}
+	if status.PendingReport != head.ID {
+		t.Errorf("GET /node/status pending_report = %q, want the failed start's report %s, so the status page links to it", status.PendingReport, head.ID)
 	}
 
 	// The report routes serve a pending node's host source (go-fabric-ui

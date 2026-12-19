@@ -241,15 +241,17 @@ describe("Reports", () => {
     expect(mockMatterList).toHaveBeenCalled();
   });
 
-  it("names why a pending bridge did not start instead of reporting an error", async () => {
-    const { ApiError } = await import("@thingfabric/fabric-ui");
+  it("lists the failed start of a pending bridge", async () => {
+    // A bridge whose node did not start is pending; the node's report
+    // routes serve the daemon's kept startup report then (go-fabric-ui
+    // v0.27.0), so the list shows it like any other Matter report.
     matterState.enabled = true;
     matterState.state = "pending";
     matterState.pending_reason = "The Matter bridge did not start: port 5540 is in use";
-    // The mock above takes the status alone.
-    const MockApiError = ApiError as unknown as new (status: number) => Error;
-    mockMatterList.mockRejectedValue(new MockApiError(503));
+    mockMatterList.mockResolvedValue({
+      reports: [{ id: "startup-1", kind: "startup", start: "2026-12-19T08:00:00Z", outcome: "failed", code: "port-in-use" }],
+    });
     render(Reports);
-    await waitFor(() => expect(screen.getByText(matterState.pending_reason as string)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("port-in-use")).toBeTruthy());
   });
 });
