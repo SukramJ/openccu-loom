@@ -132,6 +132,12 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `thingfabric.dev/go-fabric` v0.44.0 → v0.45.0, go-fabric-ui v0.27.0 →
+  v0.28.0 (Go module) and `@thingfabric/fabric-ui` 0.26.0 → 0.28.0 (npm):
+  go-fabric's metrics port takes attributes (go-fabric issue 824); the
+  daemon attaches no Matter metrics port, so nothing changes in its
+  wiring. The Matter report view downloads a report's public JSON
+  variant and asks for it on "Copy issue text" and "Open issue".
 - `thingfabric.dev/go-fabric` v0.43.0 → v0.44.0 and go-fabric-ui
   v0.26.0 → v0.27.0 (Go module): go-fabric's host callbacks and host
   entry points take a `context.Context` first (go-fabric issue 811), and
