@@ -6,6 +6,14 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **The CCU report's issue action saves the public JSON report.** "Open
+  GitHub issue" now also downloads `<id>.public.json`, and the prefilled
+  body always opens with the request to attach that file, worded as the
+  Matter reports word it; a body too long for the link is still shortened
+  and marked, below the attach request.
+
 ## [0.121.0] - 2026-12-19
 
 ### Added
