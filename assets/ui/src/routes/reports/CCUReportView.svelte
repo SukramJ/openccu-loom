@@ -15,7 +15,16 @@
   import Badge from "$lib/components/ui/Badge.svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import Card from "$lib/components/ui/Card.svelte";
-  import { durationText, enumLabel, findingVariant, issueTitle, issueUrl, outcomeVariant, saveText } from "./ccu-report";
+  import {
+    durationText,
+    enumLabel,
+    findingVariant,
+    issueTitle,
+    issueUrl,
+    outcomeVariant,
+    publicReportFile,
+    saveText,
+  } from "./ccu-report";
 
   let { report }: { report: CCUReport } = $props();
 
@@ -58,12 +67,17 @@
 
   function download(text: string | null, ext: "md" | "json") {
     if (text === null) return;
-    saveText(`${report.id}.public.${ext}`, text, ext === "md" ? "text/markdown" : "application/json");
+    saveText(publicReportFile(report.id, ext), text, ext === "md" ? "text/markdown" : "application/json");
   }
 
+  // The issue body asks for the public JSON report as an attachment, so
+  // the click saves it too, after the tab is opened within the activation.
   function openIssue() {
-    if (publicMarkdown === null) return;
-    window.open(issueUrl(title, publicMarkdown), "_blank", "noopener,noreferrer");
+    if (publicMarkdown === null || publicJSON === null) return;
+    const file = publicReportFile(report.id, "json");
+    window.open(issueUrl(title, publicMarkdown, file), "_blank", "noopener,noreferrer");
+    download(publicJSON, "json");
+    toastStore.info(t("reports.attach_file", { file }));
   }
 </script>
 
@@ -95,7 +109,13 @@
       <Button size="sm" variant="outline" disabled={!ready} onclick={() => download(publicJSON, "json")}>
         {t("reports.download_json")}
       </Button>
-      <Button size="sm" disabled={!ready} onclick={openIssue} data-testid="ccu-report-open-issue">
+      <Button
+        size="sm"
+        disabled={!ready}
+        onclick={openIssue}
+        title={t("reports.open_issue_hint")}
+        data-testid="ccu-report-open-issue"
+      >
         {t("reports.open_issue")}
       </Button>
       {#if publicError}

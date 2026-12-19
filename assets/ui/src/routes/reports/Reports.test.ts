@@ -217,6 +217,29 @@ describe("Reports", () => {
     expect(url.toString()).not.toContain(CENTRAL);
   });
 
+  it("saves the public JSON report the issue asks to attach, in the same click", async () => {
+    const calls: string[] = [];
+    const open = vi.spyOn(window, "open").mockImplementation(() => {
+      calls.push("open");
+      return null;
+    });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      calls.push(`save:${this.download}`);
+    });
+    URL.createObjectURL = vi.fn(() => "blob:report");
+    URL.revokeObjectURL = vi.fn();
+    render(Reports);
+    await waitFor(() => expect(screen.getByText("ccu-reachability")).toBeTruthy());
+    await fireEvent.click(screen.getByText("ccu-reachability"));
+    const button = await screen.findByTestId("ccu-report-open-issue");
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+
+    await fireEvent.click(button);
+    expect(calls).toEqual(["open", "save:r1.public.json"]);
+    expect(new URL(open.mock.calls[0][0] as string).searchParams.get("body")).toContain("`r1.public.json`");
+    click.mockRestore();
+  });
+
   it("cuts a report for the central and shows it", async () => {
     mockCut.mockResolvedValue(REPORT);
     render(Reports);

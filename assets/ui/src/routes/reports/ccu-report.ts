@@ -13,9 +13,27 @@ export const ISSUE_NEW_URL = "https://github.com/SukramJ/openccu-loom/issues/new
  */
 export const ISSUE_URL_MAX = 7000;
 
-/** Appended to a shortened issue body; it is part of the issue, so English. */
+/** The file the public JSON report is saved as, and the issue asks to attach. */
+export function publicReportFile(id: string, ext: "md" | "json"): string {
+  return `${id}.public.${ext}`;
+}
+
+/**
+ * The issue body's request to attach the public JSON report, by its file
+ * name; worded as the Matter reports of go-fabric-ui word it, so both
+ * report surfaces ask the same. It is part of the issue, so English.
+ */
+export function attachLine(file: string): string {
+  return `**Attach the downloaded \`${file}\` to this issue** (drag it into the text box). It is the public variant: every identifier is replaced.`;
+}
+
+/**
+ * Appended to a shortened issue body; it is part of the issue, so English.
+ * The attach line on top already asks for the file, which carries the
+ * whole report, so the marker does not ask again.
+ */
 export const TRUNCATION_NOTE =
-  "\n\n_The report was shortened to fit the issue link; please attach the downloaded public report._\n";
+  "\n\n_The report was shortened to fit the issue link; the attached file carries all of it._\n";
 
 /** The issue's title: the kind and the diagnosis code, nothing that identifies the installation. */
 export function issueTitle(r: Pick<CCUReport, "kind" | "diagnosis">): string {
@@ -24,16 +42,19 @@ export function issueTitle(r: Pick<CCUReport, "kind" | "diagnosis">): string {
 }
 
 /**
- * The prefilled new-issue URL: the title and the public Markdown as body,
- * the body cut at a code-point boundary until the URL fits ISSUE_URL_MAX.
+ * The prefilled new-issue URL: the title, and as body the attach line on
+ * top, then the public Markdown. The attach line comes first so a cut
+ * never reaches it; a body that does not fit is cut at a code-point
+ * boundary and marked until the URL fits ISSUE_URL_MAX.
  */
-export function issueUrl(title: string, markdown: string): string {
+export function issueUrl(title: string, markdown: string, file: string): string {
   const base = `${ISSUE_NEW_URL}?title=${encodeURIComponent(title)}&body=`;
-  const whole = base + encodeURIComponent(markdown);
+  const body = `${attachLine(file)}\n\n${markdown.trim()}\n`;
+  const whole = base + encodeURIComponent(body);
   if (whole.length <= ISSUE_URL_MAX) return whole;
   // Code points, not UTF-16 units: a cut through a surrogate pair would
   // make encodeURIComponent throw.
-  const points = Array.from(markdown);
+  const points = Array.from(body);
   const fits = (n: number) =>
     (base + encodeURIComponent(points.slice(0, n).join("") + TRUNCATION_NOTE)).length <= ISSUE_URL_MAX;
   let lo = 0;
