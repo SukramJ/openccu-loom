@@ -185,6 +185,14 @@
           .map((l) => `${l.protocol}${l.port ? `:${l.port}` : ""} ${l.bound ? t("reports.ctx.bound") : t("reports.ctx.unbound")}${l.error ? ` (${l.error})` : ""}`)
           .join(", ") || "—"}
       </dd>
+      {#if report.topology.listeners.some((l) => l.refused?.length)}
+        <dt class="text-slate-500 dark:text-slate-400">{t("reports.ctx.refused")}</dt>
+        <dd class="text-slate-800 dark:text-slate-200">
+          {report.topology.listeners
+            .flatMap((l) => (l.refused ?? []).map((p) => `${l.protocol}: ${p.peer || "?"} ×${p.count}`))
+            .join(", ")}
+        </dd>
+      {/if}
       <dt class="text-slate-500 dark:text-slate-400">{t("reports.ctx.advertised_host")}</dt>
       <dd class="text-slate-800 dark:text-slate-200">
         {report.topology.advertised_host || "—"} ({report.topology.advertised_host_source})

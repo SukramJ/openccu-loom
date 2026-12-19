@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.14.0
+  version: 21.15.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -14395,6 +14395,22 @@ components:
                   port: { type: integer }
                   bound: { type: boolean }
                   error: { type: string }
+                  refused:
+                    type: array
+                    description: >-
+                      The peers whose connections the allowed callback
+                      sources refused on this listener in the window,
+                      newest first. The listeners are shared by every
+                      central, so the list is the same in every central's
+                      report. The public variant replaces each peer with a
+                      host token.
+                    items:
+                      type: object
+                      required: [peer, count, last]
+                      properties:
+                        peer: { type: string, description: "The peer's address; empty when it was not an IP address." }
+                        count: { type: integer }
+                        last: { type: string, format: date-time }
             advertised_host: { type: string }
             advertised_host_source: { $ref: "#/components/schemas/CCUReportAdvertisedHostSource" }
             allow_list: { type: boolean }

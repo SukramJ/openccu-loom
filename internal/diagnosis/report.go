@@ -45,6 +45,9 @@ type Env struct {
 	// and TLS flag.
 	Interfaces map[string]hmapi.ReportInterface
 	Listeners  []hmapi.ReportListener
+	// Refusals is the callback receiver's log of refused connections; nil
+	// when no receiver runs.
+	Refusals *RefusalLog
 	// AdvertisedHostOverride reports that the advertised host is the
 	// operator's override rather than the egress detection.
 	AdvertisedHostOverride bool
@@ -135,6 +138,10 @@ func topologyOf(c *Cut, env *Env) hmapi.ReportTopology {
 		AllowList:  env.AllowList,
 		Deployment: env.Deployment,
 	}
+	refused, _, _ := env.Refusals.refusalsIn(c.Start, c.End)
+	for i := range t.Listeners {
+		t.Listeners[i].Refused = refused[t.Listeners[i].Protocol]
+	}
 	switch {
 	case c.AdvertisedHost == nil:
 		t.AdvertisedHostSource = "none"
@@ -220,8 +227,45 @@ func Probe(c *Cut, env *Env) []hmapi.ReportFinding {
 	route := probeAdvertisedRoute(c, env)
 	return []hmapi.ReportFinding{
 		probeReGa(c), probeListeners(c), probeContainer(env, route), local, route, probePingPong(c), probeAuth(c),
-		notRun(ProbeCallbackSourceAllowed, "the callback receiver reports no refused peer yet (go-hmrpc#54)"),
+		probeSourceAllowed(c, env),
 	}
+}
+
+// probeSourceAllowed reads the receiver's refusals passively. A failure
+// names no code: the allow-list is the resolved CCU hosts, so a refused
+// peer may be the CCU sending from another address (NAT, a second
+// interface) as well as any other host, and only the operator can tell.
+func probeSourceAllowed(c *Cut, env *Env) hmapi.ReportFinding {
+	if !env.AllowList {
+		return pass(ProbeCallbackSourceAllowed, "the allow-list is off: every source is accepted")
+	}
+	if env.Refusals == nil {
+		return notRun(ProbeCallbackSourceAllowed, "no callback receiver runs")
+	}
+	byListener, total, truncated := env.Refusals.refusalsIn(c.Start, c.End)
+	if total == 0 {
+		if truncated {
+			return notRun(ProbeCallbackSourceAllowed, "the refusal log no longer reaches back to the window's start")
+		}
+		return pass(ProbeCallbackSourceAllowed, "no connection was refused in the window")
+	}
+	peers, parts := 0, []string{}
+	for _, l := range slices.Sorted(maps.Keys(byListener)) {
+		n := 0
+		for _, p := range byListener[l] {
+			n += p.Count
+		}
+		peers += len(byListener[l])
+		parts = append(parts, fmt.Sprintf("%s %d", l, n))
+	}
+	atLeast := ""
+	if truncated {
+		atLeast = "at least "
+	}
+	return fail(ProbeCallbackSourceAllowed, fmt.Sprintf(
+		"the allowed callback sources refused %s%d connection(s) from %d peer(s) (%s); a CCU that sends from an address other than its configured host is refused too",
+		atLeast, total, peers, strings.Join(parts, ", "),
+	), "")
 }
 
 func notRun(probe, why string) hmapi.ReportFinding {

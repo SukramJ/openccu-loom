@@ -49,6 +49,9 @@ func (e *reportEnv) env(name string) diagnosis.Env {
 		EgressTo:               netroute.EgressToward,
 		Listeners:              e.listeners(),
 	}
+	if e.cb != nil {
+		env.Refusals = e.cb.refusals
+	}
 	cc := e.centralConfig(name)
 	if cc == nil {
 		return env

@@ -89,7 +89,34 @@ type Signals struct {
 	// interface that failed on its last allowed retry attempt; nil when
 	// there was none or a call of that method has succeeded since.
 	RetryExhaustedMethod *string `json:"retry_exhausted_method"`
+	// CallbackRefused is the record's refusal of the central's CCU host by
+	// the allowed callback sources. The daemon never fills it: its
+	// allow-list is the resolved CCU hosts themselves
+	// (cmd/openccu-loom/daemon_helpers.go, callbackAllowlist.resolve), so a
+	// peer it refuses is never the CCU host of the same resolution. The
+	// refused peers are reported as evidence instead (probe
+	// callback-source-allowed). The field is kept so the shared fixtures
+	// decode and the rule is tested like every other.
+	CallbackRefused *CallbackRefused `json:"callback_refused"`
+	// PongUnaskedNotOwed counts the PONGs that carried the interface's own
+	// id while no keep-alive ping of it was owed, since the interface last
+	// registered.
+	PongUnaskedNotOwed int `json:"pong_unasked_not_owed"`
 }
+
+// CallbackRefused is the record's callback_refused object.
+type CallbackRefused struct {
+	// Listener is the listener of the latest refusal: `xmlrpc` or `binrpc`.
+	Listener string `json:"listener"`
+	// Count is the number of refusals in the capture window.
+	Count int `json:"count"`
+}
+
+// sharedRegistrationThreshold is the number of unasked own-id PONGs that
+// raises callback-shared-registration. The catalogue entry's signal fixes
+// it at two: one alone is a PONG of an earlier run's ping still queued at
+// the interface process.
+const sharedRegistrationThreshold = 2
 
 // validate rejects a value outside the record's vocabulary, so a fixture
 // carrying a value this classifier does not know fails loudly instead of
@@ -127,6 +154,17 @@ func (s *Signals) validate() error {
 	}
 	if m := s.RetryExhaustedMethod; m != nil && *m == "" {
 		return errors.New("retry_exhausted_method is empty")
+	}
+	if c := s.CallbackRefused; c != nil {
+		if c.Listener != "xmlrpc" && c.Listener != "binrpc" {
+			return fmt.Errorf("callback_refused.listener %q", c.Listener)
+		}
+		if c.Count < 1 {
+			return fmt.Errorf("callback_refused.count %d", c.Count)
+		}
+	}
+	if s.PongUnaskedNotOwed < 0 {
+		return fmt.Errorf("pong_unasked_not_owed %d", s.PongUnaskedNotOwed)
 	}
 	return nil
 }

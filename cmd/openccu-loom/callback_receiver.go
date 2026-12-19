@@ -15,6 +15,7 @@ import (
 	"sukramj.dev/go-hmrpc/receiver"
 
 	"github.com/SukramJ/openccu-loom/internal/config"
+	"github.com/SukramJ/openccu-loom/internal/diagnosis"
 )
 
 // callbackReceiver is the daemon's one callback receiver: the XML-RPC
@@ -35,6 +36,9 @@ type callbackReceiver struct {
 	// any. Non-nil means the daemon has no push path over that protocol;
 	// the caller reports it as a /health component.
 	xmlrpcErr, binrpcErr error
+	// refusals logs every connection the allowed callback sources refused,
+	// for the diagnostic reports.
+	refusals *diagnosis.RefusalLog
 }
 
 // xmlrpcPort and binrpcPort are the effective ports, 0 for a listener that
@@ -88,8 +92,12 @@ func xmlrpcListen(cfg *config.Config) (*receiver.Listen, error) {
 // one that failed, and the receiver keeps the one that bound.
 func bindCallbackReceiver(cfg *config.Config, allowlist func() []netip.Prefix, logger *slog.Logger) *callbackReceiver {
 	health := &callbackHealthHandler{}
+	refusals := diagnosis.NewRefusalLog()
 	base := receiver.Config{
-		PeerAllowlist:  allowlist,
+		PeerAllowlist: allowlist,
+		OnPeerRefused: func(p receiver.RefusedPeer) {
+			refusals.Record(p.Listener.String(), p.Remote.Addr(), p.Time)
+		},
 		MaxConnections: cfg.Callback.MaxConnections,
 		Fallback:       health,
 		Logger:         logger.With(slog.String("component", "callback")),
@@ -97,7 +105,7 @@ func bindCallbackReceiver(cfg *config.Config, allowlist func() []netip.Prefix, l
 	bin := &receiver.Listen{Host: callbackBindHost(cfg), Port: cfg.Callback.BinPort}
 	xml, xmlErr := xmlrpcListen(cfg)
 
-	out := &callbackReceiver{xmlrpcErr: xmlErr}
+	out := &callbackReceiver{xmlrpcErr: xmlErr, refusals: refusals}
 	bindWith := func(x, b *receiver.Listen) (*receiver.Receiver, error) {
 		c := base
 		c.XMLRPC, c.BINRPC = x, b

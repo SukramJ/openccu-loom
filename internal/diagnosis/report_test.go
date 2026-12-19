@@ -148,8 +148,18 @@ func sampleCut() Cut {
 	}
 }
 
+// sampleRefusedPeer is a peer the sample allow-list refused inside the
+// sample cut's window.
+const sampleRefusedPeer = "192.168.17.77"
+
 func sampleEnv() Env {
+	refusals := NewRefusalLog()
+	at := time.Date(2026, 12, 17, 10, 0, 10, 0, time.UTC)
+	refusals.Record("xmlrpc", netip.MustParseAddr(sampleRefusedPeer), at)
+	refusals.Record("xmlrpc", netip.MustParseAddr(sampleRefusedPeer), at.Add(time.Second))
 	return Env{
+		AllowList:  true,
+		Refusals:   refusals,
 		Module:     hmapi.ReportModule{Version: "test"},
 		SystemType: "ccu", Product: "OpenCCU", Firmware: "3.79.6",
 		Interfaces: map[string]hmapi.ReportInterface{"wohnzimmer-HmIP-RF": {Type: "HmIP-RF", Transport: "xmlrpc"}},
@@ -169,7 +179,7 @@ func TestPublicVariantLeaksNoIdentifier(t *testing.T) {
 	pub := Public(&full, rs)
 	b, _ := json.Marshal(pub)
 	md := Markdown(&pub)
-	for _, leak := range []string{"wohnzimmer", "192.168.17.4", "192.168.17.9", "0021BE9957782F", "Anwesenheit Markus", "Keller"} {
+	for _, leak := range []string{"wohnzimmer", "192.168.17.4", "192.168.17.9", "0021BE9957782F", "Anwesenheit Markus", "Keller", sampleRefusedPeer} {
 		if strings.Contains(string(b), leak) {
 			t.Errorf("public JSON contains %q", leak)
 		}
@@ -196,7 +206,10 @@ func TestProbeNotRunNeverCountsAsPass(t *testing.T) {
 	t.Parallel()
 	c := Cut{Signals: map[string]Signals{}}
 	env := Env{}
-	decidable := map[string]bool{ProbeContainerNetwork: true}
+	// The container probe and the source allow-list probe decide from the
+	// host's facts: with no container and no allow-list there is nothing
+	// left to run.
+	decidable := map[string]bool{ProbeContainerNetwork: true, ProbeCallbackSourceAllowed: true}
 	for _, f := range Probe(&c, &env) {
 		if decidable[f.Probe] {
 			continue
@@ -211,7 +224,8 @@ func TestProbeNotRunNeverCountsAsPass(t *testing.T) {
 }
 
 // The probes read the cut: overdue PONGs fail the round trip, a matching
-// egress passes the route, and the source allow-list probe stays not-run.
+// egress passes the route, and a refused peer in the window fails the
+// source allow-list probe.
 func TestProbesReadTheCut(t *testing.T) {
 	t.Parallel()
 	c, env := sampleCut(), sampleEnv()
@@ -224,7 +238,7 @@ func TestProbesReadTheCut(t *testing.T) {
 		ProbeAdvertisedHostRoute:   hmapi.FindingResultPass,
 		ProbeAdvertisedHostLocal:   hmapi.FindingResultPass,
 		ProbeListenersBound:        hmapi.FindingResultPass,
-		ProbeCallbackSourceAllowed: hmapi.FindingResultProbeNoRun,
+		ProbeCallbackSourceAllowed: hmapi.FindingResultFail,
 	}
 	for p, w := range want {
 		if got[p].Result != w {
@@ -385,5 +399,61 @@ func TestThePinnedReportSurvivesRetention(t *testing.T) {
 	}
 	if _, ok, _ := svc2.Get(ctx, "ccu-pinned", hmapi.ReportVariantFull); ok {
 		t.Fatal("an unpinned oldest report survived retention")
+	}
+}
+
+// The source allow-list probe reads the receiver's refusals in the cut's
+// window, names no code, and the listener carries the refused peers.
+func TestSourceAllowListProbeReadsTheRefusalsOfTheWindow(t *testing.T) {
+	t.Parallel()
+	c := sampleCut()
+	probe := func(env *Env) hmapi.ReportFinding {
+		t.Helper()
+		for _, f := range Probe(&c, env) {
+			if f.Probe == ProbeCallbackSourceAllowed {
+				return f
+			}
+		}
+		t.Fatal("no callback-source-allowed finding")
+		return hmapi.ReportFinding{}
+	}
+
+	env := sampleEnv()
+	f := probe(&env)
+	if f.Result != hmapi.FindingResultFail || f.Diagnosis != "" {
+		t.Fatalf("refusals in the window: %s diagnosis %q, want fail without a code", f.Result, f.Diagnosis)
+	}
+	if !strings.Contains(f.Detail, "2 connection(s) from 1 peer(s) (xmlrpc 2)") {
+		t.Errorf("detail %q", f.Detail)
+	}
+	full := Assemble(&c, &env, mustCatalog(t), mustRules(t).NewSalt())
+	l := full.Topology.Listeners[0]
+	if len(l.Refused) != 1 || l.Refused[0].Peer != sampleRefusedPeer || l.Refused[0].Count != 2 {
+		t.Errorf("listener refused %+v, want one peer refused twice", l.Refused)
+	}
+
+	outside := Env{AllowList: true, Refusals: NewRefusalLog()}
+	outside.Refusals.Record("binrpc", netip.MustParseAddr(sampleRefusedPeer), c.Start.Add(-time.Second))
+	if f := probe(&outside); f.Result != hmapi.FindingResultPass {
+		t.Errorf("a refusal before the window: %s, want pass", f.Result)
+	}
+	if f := probe(&Env{AllowList: false}); f.Result != hmapi.FindingResultPass {
+		t.Errorf("allow-list off: %s, want pass", f.Result)
+	}
+	if f := probe(&Env{AllowList: true}); f.Result != hmapi.FindingResultProbeNoRun {
+		t.Errorf("no receiver: %s, want probe-not-run", f.Result)
+	}
+
+	// A log that has overwritten the window's start cannot vouch for it.
+	full256 := Env{AllowList: true, Refusals: NewRefusalLog()}
+	for i := range refusalLogSize {
+		full256.Refusals.Record("xmlrpc", netip.MustParseAddr(sampleRefusedPeer), c.End.Add(time.Duration(i+1)*time.Second))
+	}
+	if f := probe(&full256); f.Result != hmapi.FindingResultProbeNoRun {
+		t.Errorf("truncated log without a refusal in the window: %s, want probe-not-run", f.Result)
+	}
+	full256.Refusals.Record("xmlrpc", netip.MustParseAddr(sampleRefusedPeer), c.Start.Add(time.Second))
+	if f := probe(&full256); f.Result != hmapi.FindingResultFail || !strings.Contains(f.Detail, "at least 1 ") {
+		t.Errorf("truncated log with a refusal: %s %q, want a fail with a lower bound", f.Result, f.Detail)
 	}
 }

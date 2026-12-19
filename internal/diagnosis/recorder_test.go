@@ -293,3 +293,31 @@ func TestAStoppedConnectionIsCancelledAndCloseClearsEverything(t *testing.T) {
 		t.Fatal("a closed recorder still records")
 	}
 }
+
+// Two PONGs under the own id that no ping owed raise
+// callback-shared-registration; another client's PONGs never count, and a
+// new registration starts the count afresh.
+func TestUnaskedOwnPongsRaiseASharedRegistration(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.rec.ObserveConnection(tRF, connected("HmIP-RF"))
+	for range 5 {
+		h.rec.ObserveConnection(tRF, ccu.PongUnasked{Interface: "HmIP-RF", ID: "other-HmIP-RF", Kind: ccu.UnaskedForeignID})
+	}
+	h.rec.ObserveConnection(tRF, ccu.PongUnasked{Interface: "HmIP-RF", ID: tRF, Kind: ccu.UnaskedNotOwed})
+	if got := h.codes(); len(got) != 0 {
+		t.Fatalf("foreign PONGs and one own unasked PONG opened %v", got)
+	}
+	h.rec.ObserveConnection(tRF, ccu.PongUnasked{Interface: "HmIP-RF", ID: tRF, Kind: ccu.UnaskedNotOwed})
+	d := h.last()
+	if d.Code != CodeCallbackSharedRegistration || d.State != hmevent.DiagnosisOpen || d.Scope.InterfaceID != tRF {
+		t.Fatalf("got %s/%s scope %+v, want %s open on %s", d.Code, d.State, d.Scope, CodeCallbackSharedRegistration, tRF)
+	}
+	if d.Placeholders[phInterfaceID] != tRF {
+		t.Errorf("placeholders %v", d.Placeholders)
+	}
+	h.rec.ObserveConnection(tRF, connected("HmIP-RF"))
+	if got := h.last(); got.State != hmevent.DiagnosisCleared || got.Code != CodeCallbackSharedRegistration {
+		t.Fatalf("a new registration left %+v, want the diagnosis cleared", got)
+	}
+}

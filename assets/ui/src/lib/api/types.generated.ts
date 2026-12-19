@@ -11569,6 +11569,14 @@ export interface components {
                     port?: number;
                     bound: boolean;
                     error?: string;
+                    /** @description The peers whose connections the allowed callback sources refused on this listener in the window, newest first. The listeners are shared by every central, so the list is the same in every central's report. The public variant replaces each peer with a host token. */
+                    refused?: {
+                        /** @description The peer's address; empty when it was not an IP address. */
+                        peer: string;
+                        count: number;
+                        /** Format: date-time */
+                        last: string;
+                    }[];
                 }[];
                 advertised_host?: string;
                 advertised_host_source: components["schemas"]["CCUReportAdvertisedHostSource"];
