@@ -207,6 +207,23 @@
       ]
     },
     {
+      "name": "AvailabilityCause",
+      "values": [
+        {
+          "go_name": "AvailabilityCauseDevice",
+          "wire_value": "device"
+        },
+        {
+          "go_name": "AvailabilityCauseDeviceData",
+          "wire_value": "device-data"
+        },
+        {
+          "go_name": "AvailabilityCauseInterface",
+          "wire_value": "interface"
+        }
+      ]
+    },
+    {
       "name": "Backend",
       "values": [
         {

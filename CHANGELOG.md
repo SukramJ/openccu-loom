@@ -28,7 +28,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   lifecycle event carries its `Cause` (`device`, `device-data`,
   `interface`); a device replacement publishes `DeviceReplacedEvent`
   (old and new address and model) next to the removal and the creation,
-  and a re-paired device publishes `DeviceReaddedEvent`.
+  and a re-paired device publishes `DeviceReaddedEvent`. The schema
+  export lists the new `AvailabilityCause` enumeration; REST API 21.13.0
+  (additive).
 
 - **Matter work in the daemon's traces and logs.** The Matter bridge
   hands its spans (Interaction Model reads, writes, invokes and
