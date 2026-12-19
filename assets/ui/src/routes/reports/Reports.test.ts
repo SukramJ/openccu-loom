@@ -197,7 +197,7 @@ describe("Reports", () => {
     expect(screen.queryByText("reports.ctx.refused")).toBeNull();
   });
 
-  it("opens an issue whose title carries kind and code only, with the public Markdown as body", async () => {
+  it("opens an issue titled by kind, code, system, version and report id, with the public Markdown as body", async () => {
     const open = vi.spyOn(window, "open").mockImplementation(() => null);
     render(Reports);
     await waitFor(() => expect(screen.getByText("ccu-reachability")).toBeTruthy());
@@ -211,7 +211,7 @@ describe("Reports", () => {
     const url = new URL(open.mock.calls[0][0] as string);
     expect(url.origin + url.pathname).toBe("https://github.com/SukramJ/openccu-loom/issues/new");
     const title = url.searchParams.get("title")!;
-    expect(title).toBe("ccu-reachability: ccu-callback-unreachable");
+    expect(title).toBe("ccu-reachability: ccu-callback-unreachable · ccu · loom 0.120.0 · r1");
     expect(title).not.toContain(CENTRAL);
     expect(url.searchParams.get("body")).toContain("central#1a2b3c4d");
     expect(url.toString()).not.toContain(CENTRAL);
