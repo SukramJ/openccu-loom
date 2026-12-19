@@ -115,9 +115,6 @@
   let matterLoading = $state(false);
   let matterError = $state<string | null>(null);
   let matterNotServed = $state(false);
-  // A bridge whose node did not start is pending, with go-fabric's
-  // diagnosis as the reason; the node's report routes answer 503 then.
-  let matterPending = $state<string | null>(null);
   let matterLoaded = false;
 
   async function loadMatter() {
@@ -127,12 +124,8 @@
       const l = await fabricUI.client.diagnosticReports({});
       matter = l.reports ?? [];
       matterNotServed = false;
-      matterPending = null;
     } catch (err) {
-      const status = fabricUI.node.status;
       if (err instanceof FabricApiError && err.status === 501) matterNotServed = true;
-      else if (err instanceof FabricApiError && err.status === 503 && status?.state === "pending")
-        matterPending = status.pending_reason ?? t("reports.matter.pending");
       else matterError = friendlyError(err, t);
     } finally {
       matterLoading = false;
@@ -264,8 +257,6 @@
             <ErrorState message={matterError} onRetry={() => void loadMatter()} />
           {:else if matterNotServed}
             <EmptyState message={t("reports.matter.not_served")} />
-          {:else if matterPending}
-            <EmptyState message={matterPending} />
           {:else}
             <DataTable
               rows={matter}

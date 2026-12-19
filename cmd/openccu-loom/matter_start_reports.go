@@ -93,8 +93,9 @@ func (s matterStartReports) OnReport(fn func(ctx context.Context, s fabricui.Rep
 
 // matterStartFailedPending is the node pages' pending state after a boot
 // whose node did not start: the reason names the report's diagnosis, in the
-// operator's language, so the status page says why and the report itself is
-// one click away.
+// operator's language, so the status page says why, and ReportID names the
+// failed start's report, which the status carries as pending_report and the
+// status page links to (go-fabric-ui fabricui.NodePending).
 func matterStartFailedPending(r *diagreport.Report, catalogs *i18n.Catalogs, locale string) fabricui.NodePending {
 	head := r.Summary()
 	why := head.Summary
@@ -111,7 +112,7 @@ func matterStartFailedPending(r *diagreport.Report, catalogs *i18n.Catalogs, loc
 	if since.IsZero() {
 		since = time.Now()
 	}
-	return fabricui.NodePending{Reason: reason, Since: since}
+	return fabricui.NodePending{Reason: reason, Since: since, ReportID: head.ID}
 }
 
 // matterStartFailedWiring is what the node pages and the assistant's tools

@@ -157,14 +157,16 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   startup report with its classified diagnosis (`port-in-use`,
   `store-locked`, `host-no-multicast-interface`, …) is no longer dropped
   with the log line. The node pages report the bridge as *pending* with
-  the diagnosis as the reason instead of as disabled, the Reports view
-  shows that reason, and the assistant's `list_matter_diagnostic_reports` /
-  `get_matter_diagnostic_report` tools serve the report, including the public
-  variant for sharing. A new node that an erase builds and that does not
+  the diagnosis as the reason instead of as disabled, and the
+  assistant's `list_matter_diagnostic_reports` /
+  `get_matter_diagnostic_report` tools serve the report, including the
+  public variant for sharing. A new node that an erase builds and that does not
   start keeps its report too, listed on the node's Diagnostics page
-  beside the stopped node's reports. The node's report routes serve the
-  boot-failure report once go-fabric-ui serves a pending node's reports
-  (thingfabric/go-fabric-ui#139). Closes #1282.
+  beside the stopped node's reports. The node's report routes
+  (`GET /api/v1/node/diagnostic-reports`) serve the boot-failure report,
+  the node status names it as `pending_report` so the Matter status page
+  links to it, and the Reports view lists it among the Matter reports.
+  Closes #1282 and #1295.
 
 ### Changed
 
