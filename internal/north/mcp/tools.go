@@ -119,6 +119,8 @@ type incidentSummary struct {
 	Detail      string `json:"detail,omitempty"`
 	Type        string `json:"type,omitempty"`
 	InterfaceID string `json:"interface_id,omitempty"`
+	Code        string `json:"code,omitempty" jsonschema:"diagnosis code of a timeline row"`
+	ReportID    string `json:"report_id,omitempty" jsonschema:"id of the diagnostic report that proves the row's diagnosis"`
 }
 
 type listIncidentsOut struct {
@@ -481,7 +483,7 @@ func registerListAudit(s *mcpsdk.Server, d Deps) {
 func registerListIncidents(s *mcpsdk.Server, d Deps) {
 	mcpsdk.AddTool(s, &mcpsdk.Tool{
 		Name:        "list_incidents",
-		Description: "Read the recent reliability incident journal (circuit-breaker trips, ping/pong mismatches, retry exhaustion). Newest first. Optionally scope to one CCU via central_name.",
+		Description: "Read the incident timeline: one row per diagnosis that opened or cleared (with its code and the id of the report that proves it). Newest first. Optionally scope to one CCU via central_name.",
 	}, func(_ context.Context, _ *mcpsdk.CallToolRequest, in listIncidentsIn) (*mcpsdk.CallToolResult, listIncidentsOut, error) {
 		limit := in.Limit
 		if limit <= 0 {
@@ -523,6 +525,8 @@ func registerListIncidents(s *mcpsdk.Server, d Deps) {
 				Detail:      inc.Detail,
 				Type:        inc.Type,
 				InterfaceID: inc.InterfaceID,
+				Code:        inc.Code,
+				ReportID:    inc.ReportID,
 			})
 		}
 		return nil, out, nil

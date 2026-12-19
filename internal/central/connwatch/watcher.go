@@ -53,9 +53,6 @@ type Config struct {
 	// OnCallCoalesced receives every read that joined one in flight, after
 	// it was published as [hmevent.RequestCoalescedEvent].
 	OnCallCoalesced func(interfaceID string)
-	// OnRetryExhausted receives every call that failed on its last
-	// allowed attempt.
-	OnRetryExhausted func(interfaceID, method string, attempts int, err error)
 	// OnReadiness receives the phases of the readiness gate before the
 	// first registration.
 	OnReadiness func(phase ccu.ReadinessPhase, reason string)
@@ -228,10 +225,6 @@ func (w *Watcher) dispatch(q queued) {
 		w.circuitChanged(e)
 	case ccu.CallCoalesced:
 		w.callCoalesced(e)
-	case ccu.RetryExhausted:
-		if w.cfg.OnRetryExhausted != nil {
-			w.cfg.OnRetryExhausted(w.interfaceID(e.Interface), e.Method, e.Attempts, e.Err)
-		}
 	case ccu.ReadinessChanged:
 		if w.cfg.OnReadiness != nil {
 			w.cfg.OnReadiness(e.Phase, e.Reason)

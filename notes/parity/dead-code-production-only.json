@@ -1,16 +1,16 @@
 {
-  "generated": "02332bc6",
-  "head": "02332bc6",
+  "generated": "533967d9",
+  "head": "533967d9",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 6078,
-    "reachable": 4009,
-    "whitelisted": 1946,
-    "unreachable": 123
+    "total_exported": 6153,
+    "reachable": 4082,
+    "whitelisted": 1951,
+    "unreachable": 120
   },
   "by_package": [
     {
@@ -94,7 +94,7 @@
     {
       "package": "pkg/hmenum",
       "unreachable_funcs": 1,
-      "unreachable_types": 22,
+      "unreachable_types": 20,
       "unreachable_other": 3
     },
     {
@@ -192,12 +192,6 @@
       "unreachable_funcs": 0,
       "unreachable_types": 0,
       "unreachable_other": 1
-    },
-    {
-      "package": "pkg/hmevent",
-      "unreachable_funcs": 0,
-      "unreachable_types": 1,
-      "unreachable_other": 0
     }
   ],
   "unreachable": [
@@ -646,7 +640,7 @@
       "package": "internal/north/mcp",
       "identifier": "EditLockVerifier",
       "file": "internal/north/mcp/server.go",
-      "line": 127,
+      "line": 128,
       "kind": "type"
     },
     {
@@ -819,20 +813,6 @@
     },
     {
       "package": "pkg/hmenum",
-      "identifier": "IntegrationIssueSeverity",
-      "file": "pkg/hmenum/incident.go",
-      "line": 74,
-      "kind": "type"
-    },
-    {
-      "package": "pkg/hmenum",
-      "identifier": "IntegrationIssueType",
-      "file": "pkg/hmenum/incident.go",
-      "line": 86,
-      "kind": "type"
-    },
-    {
-      "package": "pkg/hmenum",
       "identifier": "InterfacesRequiringPeriodicRefresh",
       "file": "pkg/hmenum/interface.go",
       "line": 185,
@@ -986,13 +966,6 @@
       "kind": "func"
     },
     {
-      "package": "pkg/hmevent",
-      "identifier": "IntegrationIssue",
-      "file": "pkg/hmevent/catalogue.go",
-      "line": 1074,
-      "kind": "type"
-    },
-    {
       "package": "pkg/hmlog",
       "identifier": "ContextualLogger",
       "file": "pkg/hmlog/contextual.go",
@@ -1038,21 +1011,21 @@
       "package": "pkg/hmreqctx",
       "identifier": "IsInService",
       "file": "pkg/hmreqctx/hmreqctx.go",
-      "line": 175,
+      "line": 212,
       "kind": "func"
     },
     {
       "package": "pkg/hmreqctx",
       "identifier": "ResetRequestContextForTesting",
       "file": "pkg/hmreqctx/hmreqctx.go",
-      "line": 189,
+      "line": 226,
       "kind": "func"
     },
     {
       "package": "pkg/hmreqctx",
       "identifier": "SetRequestContextForTesting",
       "file": "pkg/hmreqctx/hmreqctx.go",
-      "line": 183,
+      "line": 220,
       "kind": "func"
     },
     {
@@ -1083,7 +1056,7 @@
       "identifier": "Engine",
       "reason": "held as alarm.Service.engine and handed to the REST and WS alarm panels through their Engine() accessors; RTA scores call edges, so a type used only structurally is invisible to it",
       "file": "internal/alarm/engine/engine.go",
-      "line": 268
+      "line": 269
     },
     {
       "package": "internal/alarm/engine",
@@ -1097,7 +1070,7 @@
       "identifier": "NotReadyError",
       "reason": "matched with errors.As in the REST arm handler so a refused arm renders its blockers; RTA scores call edges, so a type used only structurally is invisible to it",
       "file": "internal/alarm/engine/engine.go",
-      "line": 134
+      "line": 135
     },
     {
       "package": "internal/alarm/engine",
@@ -1531,14 +1504,14 @@
       "identifier": "IncidentRecord",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/reliability/incident.go",
-      "line": 29
+      "line": 28
     },
     {
       "package": "internal/client/reliability",
       "identifier": "IncidentRecorder",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/client/reliability/incident.go",
-      "line": 20
+      "line": 19
     },
     {
       "package": "internal/client/reliability",
@@ -3120,7 +3093,7 @@
       "identifier": "AllowedInternalParameters",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/generic/datapoint.go",
-      "line": 2263
+      "line": 2284
     },
     {
       "package": "internal/model/generic",
@@ -3142,6 +3115,13 @@
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/generic/button.go",
       "line": 130
+    },
+    {
+      "package": "internal/model/generic",
+      "identifier": "CCUEventContext",
+      "reason": "auto-whitelist:pattern=generic-model-helper",
+      "file": "internal/model/generic/ccu_event_context.go",
+      "line": 16
     },
     {
       "package": "internal/model/generic",
@@ -3211,7 +3191,7 @@
       "identifier": "DetectStatusParameter",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/generic/datapoint.go",
-      "line": 2062
+      "line": 2083
     },
     {
       "package": "internal/model/generic",
@@ -3232,14 +3212,14 @@
       "identifier": "ElectricalGroup",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/generic/electrical.go",
-      "line": 27
+      "line": 29
     },
     {
       "package": "internal/model/generic",
       "identifier": "ElectricalGroupMember",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/generic/electrical.go",
-      "line": 76
+      "line": 78
     },
     {
       "package": "internal/model/generic",
@@ -3302,7 +3282,7 @@
       "identifier": "EventData",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/generic/datapoint.go",
-      "line": 2204
+      "line": 2225
     },
     {
       "package": "internal/model/generic",
@@ -3568,7 +3548,7 @@
       "identifier": "NewDataPoint",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/generic/datapoint.go",
-      "line": 346
+      "line": 350
     },
     {
       "package": "internal/model/generic",
@@ -3582,7 +3562,7 @@
       "identifier": "NewElectricalGroup",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/generic/electrical.go",
-      "line": 89
+      "line": 91
     },
     {
       "package": "internal/model/generic",
@@ -3771,7 +3751,7 @@
       "identifier": "StateChangeOpt",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/generic/datapoint.go",
-      "line": 2116
+      "line": 2137
     },
     {
       "package": "internal/model/generic",
@@ -3820,7 +3800,7 @@
       "identifier": "WithValue",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/generic/datapoint.go",
-      "line": 2152
+      "line": 2173
     },
     {
       "package": "internal/model/generic",
@@ -4632,7 +4612,7 @@
       "identifier": "AstroOffsetLimits",
       "reason": "auto-whitelist:pattern=weekprofile-converter",
       "file": "internal/model/weekprofile/rawconvert.go",
-      "line": 1363
+      "line": 1361
     },
     {
       "package": "internal/model/weekprofile",
@@ -4653,7 +4633,7 @@
       "identifier": "BuildSimpleRawParamset",
       "reason": "auto-whitelist:pattern=weekprofile-converter",
       "file": "internal/model/weekprofile/rawconvert.go",
-      "line": 823
+      "line": 811
     },
     {
       "package": "internal/model/weekprofile",
@@ -4786,7 +4766,7 @@
       "identifier": "FormatTimeBaseFactor",
       "reason": "auto-whitelist:pattern=weekprofile-converter",
       "file": "internal/model/weekprofile/rawconvert.go",
-      "line": 1226
+      "line": 1224
     },
     {
       "package": "internal/model/weekprofile",
@@ -4814,7 +4794,7 @@
       "identifier": "IsSimpleGroupActive",
       "reason": "auto-whitelist:pattern=weekprofile-converter",
       "file": "internal/model/weekprofile/rawconvert.go",
-      "line": 944
+      "line": 932
     },
     {
       "package": "internal/model/weekprofile",
@@ -4835,7 +4815,7 @@
       "identifier": "MaxTimeBaseFactor",
       "reason": "auto-whitelist:pattern=weekprofile-converter",
       "file": "internal/model/weekprofile/rawconvert.go",
-      "line": 1090
+      "line": 1077
     },
     {
       "package": "internal/model/weekprofile",
@@ -4919,14 +4899,14 @@
       "identifier": "ParseTimeBaseFactor",
       "reason": "auto-whitelist:pattern=weekprofile-converter",
       "file": "internal/model/weekprofile/rawconvert.go",
-      "line": 1260
+      "line": 1258
     },
     {
       "package": "internal/model/weekprofile",
       "identifier": "PermanentDuration",
       "reason": "auto-whitelist:pattern=weekprofile-converter",
       "file": "internal/model/weekprofile/rawconvert.go",
-      "line": 1211
+      "line": 1209
     },
     {
       "package": "internal/model/weekprofile",
@@ -5052,14 +5032,14 @@
       "identifier": "TargetChannelBits",
       "reason": "auto-whitelist:pattern=weekprofile-converter",
       "file": "internal/model/weekprofile/rawconvert.go",
-      "line": 998
+      "line": 986
     },
     {
       "package": "internal/model/weekprofile",
       "identifier": "TargetChannelBitsFrom",
       "reason": "auto-whitelist:pattern=weekprofile-converter",
       "file": "internal/model/weekprofile/rawconvert.go",
-      "line": 1008
+      "line": 996
     },
     {
       "package": "internal/model/weekprofile",
@@ -5073,14 +5053,14 @@
       "identifier": "TargetChannelsBitmaskToList",
       "reason": "auto-whitelist:pattern=weekprofile-converter",
       "file": "internal/model/weekprofile/rawconvert.go",
-      "line": 1048
+      "line": 1036
     },
     {
       "package": "internal/model/weekprofile",
       "identifier": "TargetChannelsListToBitmask",
       "reason": "auto-whitelist:pattern=weekprofile-converter",
       "file": "internal/model/weekprofile/rawconvert.go",
-      "line": 1028
+      "line": 1016
     },
     {
       "package": "internal/model/weekprofile",
@@ -5129,7 +5109,7 @@
       "identifier": "ZeroDuration",
       "reason": "auto-whitelist:pattern=weekprofile-converter",
       "file": "internal/model/weekprofile/rawconvert.go",
-      "line": 1190
+      "line": 1187
     },
     {
       "package": "internal/netutil",
@@ -5178,63 +5158,63 @@
       "identifier": "AddonUpdateService",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "internal/north/mcp/server.go",
-      "line": 200
+      "line": 201
     },
     {
       "package": "internal/north/mcp",
       "identifier": "AreaLister",
       "reason": "the declared type of Deps.Areas, filled at cmd/openccu-loom/daemon_rest_mount.go with the same area service REST receives; an interface reached only by assignment, which the analyzer's type heuristic cannot follow",
       "file": "internal/north/mcp/server.go",
-      "line": 215
+      "line": 216
     },
     {
       "package": "internal/north/mcp",
       "identifier": "BackupLister",
       "reason": "the Deps.Backups seam the composition root satisfies with *adapter.BackupAdapter; an interface reached only by assignment, which the analyzer's type heuristic cannot see used",
       "file": "internal/north/mcp/server.go",
-      "line": 263
+      "line": 264
     },
     {
       "package": "internal/north/mcp",
       "identifier": "EditLockManager",
       "reason": "the declared type of Deps.EditLocks, which the composition root fills at cmd/openccu-loom/daemon_rest_mount.go with the shared *handlers.EditSessions registry; an interface reached through its implementation, which the analyzer's type heuristic cannot follow",
       "file": "internal/north/mcp/server.go",
-      "line": 144
+      "line": 145
     },
     {
       "package": "internal/north/mcp",
       "identifier": "GroupsReader",
       "reason": "auto-whitelist:pattern=type-alias",
       "file": "internal/north/mcp/server.go",
-      "line": 207
+      "line": 208
     },
     {
       "package": "internal/north/mcp",
       "identifier": "InterfaceLister",
       "reason": "the declared type of Deps.Interfaces, filled at cmd/openccu-loom/daemon_rest_mount.go with the same interface index REST receives; an interface reached only by assignment, which the analyzer's type heuristic cannot follow",
       "file": "internal/north/mcp/server.go",
-      "line": 226
+      "line": 227
     },
     {
       "package": "internal/north/mcp",
       "identifier": "LinkLister",
       "reason": "the declared type of Deps.Links, filled at cmd/openccu-loom/daemon_rest_mount.go with the links domain; an interface reached only by assignment, which the analyzer's type heuristic cannot follow",
       "file": "internal/north/mcp/server.go",
-      "line": 244
+      "line": 245
     },
     {
       "package": "internal/north/mcp",
       "identifier": "ScheduleLister",
       "reason": "the declared type of Deps.Schedules, filled at cmd/openccu-loom/daemon_rest_mount.go with the schedules domain; an interface reached only by assignment, which the analyzer's type heuristic cannot follow",
       "file": "internal/north/mcp/server.go",
-      "line": 253
+      "line": 254
     },
     {
       "package": "internal/north/mcp",
       "identifier": "VisibilityLister",
       "reason": "the declared type of Deps.Visibility, filled at cmd/openccu-loom/daemon_rest_mount.go with the un-ignore store; an interface reached only by assignment, which the analyzer's type heuristic cannot follow",
       "file": "internal/north/mcp/server.go",
-      "line": 236
+      "line": 237
     },
     {
       "package": "internal/north/mqtt",
@@ -6732,7 +6712,7 @@
       "identifier": "DeleteIncidents",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/incidents.go",
-      "line": 167
+      "line": 165
     },
     {
       "package": "internal/north/rest/handlers",
@@ -7831,7 +7811,7 @@
       "identifier": "IncidentsClearer",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/incidents.go",
-      "line": 161
+      "line": 159
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8286,7 +8266,7 @@
       "identifier": "ListSystemStatus",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/system_status.go",
-      "line": 144
+      "line": 142
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8552,7 +8532,7 @@
       "identifier": "NewSystemStatusBuffer",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/system_status.go",
-      "line": 54
+      "line": 53
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9602,7 +9582,7 @@
       "identifier": "SystemStatusBuffer",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/system_status.go",
-      "line": 45
+      "line": 44
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9616,14 +9596,14 @@
       "identifier": "SystemStatusReader",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/system_status.go",
-      "line": 35
+      "line": 34
     },
     {
       "package": "internal/north/rest/handlers",
       "identifier": "SystemStatusResponse",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/system_status.go",
-      "line": 138
+      "line": 136
     },
     {
       "package": "internal/north/rest/handlers",
@@ -10344,14 +10324,14 @@
       "identifier": "CentralFromURL",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/north/rest/middleware/reqcontext.go",
-      "line": 107
+      "line": 110
     },
     {
       "package": "internal/north/rest/middleware",
       "identifier": "CentralScope",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/north/rest/middleware/reqcontext.go",
-      "line": 128
+      "line": 131
     },
     {
       "package": "internal/north/rest/middleware",
@@ -10477,14 +10457,14 @@
       "identifier": "ReqContext",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/north/rest/middleware/reqcontext.go",
-      "line": 31
+      "line": 32
     },
     {
       "package": "internal/north/rest/middleware",
       "identifier": "ReqContextWithCentral",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/north/rest/middleware/reqcontext.go",
-      "line": 43
+      "line": 44
     },
     {
       "package": "internal/north/rest/middleware",
@@ -10512,7 +10492,7 @@
       "identifier": "SetCentralName",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/north/rest/middleware/reqcontext.go",
-      "line": 85
+      "line": 87
     },
     {
       "package": "internal/north/rest/middleware",
@@ -10764,91 +10744,91 @@
       "identifier": "CommandError",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 238
+      "line": 236
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorBadRequest",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 291
+      "line": 289
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorFeatureUnavailable",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 326
+      "line": 324
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorForbidden",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 296
+      "line": 294
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorInternal",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 292
+      "line": 290
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorLocked",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 315
+      "line": 313
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorNotFound",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 321
+      "line": 319
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorNotImplemented",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 307
+      "line": 305
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorRateLimited",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 310
+      "line": 308
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorUnauthorized",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 293
+      "line": 291
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorUnencodableString",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 301
+      "line": 299
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandErrorUnknownCommand",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 290
+      "line": 288
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CommandHandler",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 232
+      "line": 230
     },
     {
       "package": "internal/north/rest/ws",
@@ -11135,7 +11115,7 @@
       "identifier": "ExtendedCommandsConfig",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 264
+      "line": 249
     },
     {
       "package": "internal/north/rest/ws",
@@ -11149,7 +11129,7 @@
       "identifier": "FeatureDetails",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 248
+      "line": 246
     },
     {
       "package": "internal/north/rest/ws",
@@ -11163,7 +11143,7 @@
       "identifier": "GroupsQuery",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 1114
+      "line": 1048
     },
     {
       "package": "internal/north/rest/ws",
@@ -11265,20 +11245,6 @@
     },
     {
       "package": "internal/north/rest/ws",
-      "identifier": "IncidentClearer",
-      "reason": "auto-whitelist:pattern=ws-command-pkg",
-      "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 234
-    },
-    {
-      "package": "internal/north/rest/ws",
-      "identifier": "IncidentLister",
-      "reason": "auto-whitelist:pattern=ws-command-pkg",
-      "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 242
-    },
-    {
-      "package": "internal/north/rest/ws",
       "identifier": "InstallModeChangedPayload",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/hub_events.go",
@@ -11359,7 +11325,7 @@
       "identifier": "NewCommandError",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 284
+      "line": 282
     },
     {
       "package": "internal/north/rest/ws",
@@ -11415,7 +11381,7 @@
       "identifier": "NewRouter",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 392
+      "line": 390
     },
     {
       "package": "internal/north/rest/ws",
@@ -11429,7 +11395,7 @@
       "identifier": "NewSystemStatusSubscriber",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/system_status.go",
-      "line": 63
+      "line": 62
     },
     {
       "package": "internal/north/rest/ws",
@@ -11527,7 +11493,7 @@
       "identifier": "RegisterExtendedCommands",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 348
+      "line": 329
     },
     {
       "package": "internal/north/rest/ws",
@@ -11548,7 +11514,7 @@
       "identifier": "Result",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 597
+      "line": 596
     },
     {
       "package": "internal/north/rest/ws",
@@ -11562,7 +11528,7 @@
       "identifier": "Router",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands.go",
-      "line": 372
+      "line": 370
     },
     {
       "package": "internal/north/rest/ws",
@@ -11681,14 +11647,14 @@
       "identifier": "SystemStatusSubscriber",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/system_status.go",
-      "line": 51
+      "line": 50
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "SystemStatusTopic",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/system_status.go",
-      "line": 42
+      "line": 41
     },
     {
       "package": "internal/north/rest/ws",
@@ -11723,7 +11689,7 @@
       "identifier": "UISchemaQuery",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 252
+      "line": 237
     },
     {
       "package": "internal/north/rest/ws",
@@ -11804,17 +11770,24 @@
     },
     {
       "package": "internal/observability",
+      "identifier": "Exporting",
+      "reason": "auto-whitelist:pattern=generic-model-helper",
+      "file": "internal/observability/tracing.go",
+      "line": 91
+    },
+    {
+      "package": "internal/observability",
       "identifier": "GetCurrentSpan",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/observability/tracing.go",
-      "line": 206
+      "line": 276
     },
     {
       "package": "internal/observability",
       "identifier": "GetCurrentTraceID",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/observability/tracing.go",
-      "line": 213
+      "line": 283
     },
     {
       "package": "internal/observability",
@@ -11877,7 +11850,7 @@
       "identifier": "ResetCurrentSpan",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/observability/tracing.go",
-      "line": 226
+      "line": 296
     },
     {
       "package": "internal/observability",
@@ -11933,7 +11906,7 @@
       "identifier": "SetCurrentSpan",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/observability/tracing.go",
-      "line": 221
+      "line": 291
     },
     {
       "package": "internal/observability",
@@ -11954,7 +11927,7 @@
       "identifier": "SpanEvent",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/observability/tracing.go",
-      "line": 106
+      "line": 176
     },
     {
       "package": "internal/observability",
@@ -11965,10 +11938,45 @@
     },
     {
       "package": "internal/observability",
+      "identifier": "SpanKind",
+      "reason": "auto-whitelist:pattern=generic-model-helper",
+      "file": "internal/observability/tracing.go",
+      "line": 71
+    },
+    {
+      "package": "internal/observability",
+      "identifier": "SpanKindClient",
+      "reason": "auto-whitelist:pattern=generic-model-helper",
+      "file": "internal/observability/tracing.go",
+      "line": 80
+    },
+    {
+      "package": "internal/observability",
+      "identifier": "SpanKindInternal",
+      "reason": "auto-whitelist:pattern=generic-model-helper",
+      "file": "internal/observability/tracing.go",
+      "line": 76
+    },
+    {
+      "package": "internal/observability",
+      "identifier": "SpanKindServer",
+      "reason": "auto-whitelist:pattern=generic-model-helper",
+      "file": "internal/observability/tracing.go",
+      "line": 78
+    },
+    {
+      "package": "internal/observability",
+      "identifier": "SpanLink",
+      "reason": "auto-whitelist:pattern=generic-model-helper",
+      "file": "internal/observability/tracing.go",
+      "line": 84
+    },
+    {
+      "package": "internal/observability",
       "identifier": "StartSpan",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/observability/tracing.go",
-      "line": 175
+      "line": 245
     },
     {
       "package": "internal/parameter",

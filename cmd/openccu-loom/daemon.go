@@ -244,7 +244,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// CacheCoordinator.GetIncidentRecorder(), so no separate handler-level
 	// wiring step is needed. Degrades gracefully when auditDB is nil. Shares
 	// auditDB (ov.db) rather than opening its own handle — see openLoomDB.
-	incidentStore, incidentTeardown := wireIncidentRecorder(auditDB, reg, logger)
+	incidentStore, incidentTeardown := wireIncidentRecorder(ctx, auditDB, reg, logger)
 	defer incidentTeardown()
 
 	// Audit every program run the daemon triggers, so a program reported as
@@ -913,7 +913,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	if auditDB != nil {
 		silenceStore = sqlitestore.NewWarningSilenceStore(auditDB)
 	}
-	warningsSvc := newWarningsAggregator(healthAdapter, incidentsReader, hubAdapter, silenceStore, liteMoves, reg)
+	warningsSvc := newWarningsAggregator(healthAdapter, reg, hubAdapter, silenceStore, liteMoves)
 
 	// On an openccu-lite box the same list stands on the box's Status page
 	// as the add-on's notices (ADR 0090). nil everywhere else.

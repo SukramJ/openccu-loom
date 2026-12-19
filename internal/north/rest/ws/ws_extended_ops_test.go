@@ -68,16 +68,6 @@ func (s *stubChangeHistoryClearer) ClearChangeHistory(_ context.Context) error {
 	return s.err
 }
 
-type stubIncidentClearer struct {
-	cleared bool
-	err     error
-}
-
-func (s *stubIncidentClearer) ClearIncidents(_ context.Context) error {
-	s.cleared = true
-	return s.err
-}
-
 type opsExtendedBundle struct {
 	router *Router
 	ts     *stubThrottleStats
@@ -85,7 +75,6 @@ type opsExtendedBundle struct {
 	ds     *stubDeviceStats
 	fr     *stubFirmwareRefresher
 	chc    *stubChangeHistoryClearer
-	ic     *stubIncidentClearer
 }
 
 func newRouterWithOpsExtended() *opsExtendedBundle {
@@ -96,7 +85,6 @@ func newRouterWithOpsExtended() *opsExtendedBundle {
 		ds:     &stubDeviceStats{data: map[string]any{"total": 42}},
 		fr:     &stubFirmwareRefresher{},
 		chc:    &stubChangeHistoryClearer{},
-		ic:     &stubIncidentClearer{},
 	}
 	RegisterExtendedCommands(b.router, ExtendedCommandsConfig{
 		ThrottleStats:        b.ts,
@@ -104,7 +92,6 @@ func newRouterWithOpsExtended() *opsExtendedBundle {
 		DeviceStatistics:     b.ds,
 		FirmwareRefresher:    b.fr,
 		ChangeHistoryClearer: b.chc,
-		IncidentClearer:      b.ic,
 	})
 	return b
 }
@@ -306,28 +293,6 @@ func TestChangeHistoryClearHandlerError(t *testing.T) {
 	chc := &stubChangeHistoryClearer{err: errors.New("db full")}
 	RegisterExtendedCommands(r, ExtendedCommandsConfig{ChangeHistoryClearer: chc})
 	dispatchOpsExpectErr(t, r, "change_history.clear")
-}
-
-// ---------------------------------------------------------------------------
-// incidents.clear
-// ---------------------------------------------------------------------------
-
-func TestIncidentsClearHandler(t *testing.T) {
-	b := newRouterWithOpsExtended()
-	out := dispatchOps(t, b.router, "incidents.clear").(map[string]any)
-	if out["success"] != true {
-		t.Fatalf("expected success=true, got %v", out)
-	}
-	if !b.ic.cleared {
-		t.Fatal("expected ClearIncidents to be called")
-	}
-}
-
-func TestIncidentsClearHandlerError(t *testing.T) {
-	r := NewRouter()
-	ic := &stubIncidentClearer{err: errors.New("store error")}
-	RegisterExtendedCommands(r, ExtendedCommandsConfig{IncidentClearer: ic})
-	dispatchOpsExpectErr(t, r, "incidents.clear")
 }
 
 // ---------------------------------------------------------------------------

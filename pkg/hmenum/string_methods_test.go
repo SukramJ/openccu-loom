@@ -426,19 +426,15 @@ func TestInternalCustomIDString(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// incident.go — IncidentType / IncidentSeverity / IntegrationIssueSeverity /
-//               IntegrationIssueType / DeviceTriggerEventType /
+// incident.go — IncidentType / IncidentSeverity / DeviceTriggerEventType /
 //               ServiceMessageType
 // ---------------------------------------------------------------------------
 
 func TestIncidentTypeString(t *testing.T) {
 	t.Parallel()
 	cases := map[IncidentType]string{
-		IncidentTypeAuthFailure:    "auth_failure",
-		IncidentTypeConnectionLost: "connection_lost",
-		IncidentTypeRPCFault:       "rpc_fault",
-		IncidentTypeParamsetPatch:  "paramset_patch",
-		IncidentTypeConfigError:    "config_error",
+		IncidentTypeDiagnosisOpened:  "diagnosis_opened",
+		IncidentTypeDiagnosisCleared: "diagnosis_cleared",
 	}
 	for it, want := range cases {
 		if got := it.String(); got != want {
@@ -458,33 +454,6 @@ func TestIncidentSeverityString(t *testing.T) {
 	for s, want := range cases {
 		if got := s.String(); got != want {
 			t.Errorf("IncidentSeverity(%q).String() = %q, want %q", s, got, want)
-		}
-	}
-}
-
-func TestIntegrationIssueSeverityString(t *testing.T) {
-	t.Parallel()
-	cases := map[IntegrationIssueSeverity]string{
-		IntegrationIssueSeverityError:   "error",
-		IntegrationIssueSeverityWarning: "warning",
-	}
-	for s, want := range cases {
-		if got := s.String(); got != want {
-			t.Errorf("IntegrationIssueSeverity(%q).String() = %q, want %q", s, got, want)
-		}
-	}
-}
-
-func TestIntegrationIssueTypeString(t *testing.T) {
-	t.Parallel()
-	cases := map[IntegrationIssueType]string{
-		IntegrationIssueTypePingPongMismatch:     "ping_pong_mismatch",
-		IntegrationIssueTypeFetchDataFailed:      "fetch_data_failed",
-		IntegrationIssueTypeIncompleteDeviceData: "incomplete_device_data",
-	}
-	for it, want := range cases {
-		if got := it.String(); got != want {
-			t.Errorf("IntegrationIssueType(%q).String() = %q, want %q", it, got, want)
 		}
 	}
 }

@@ -65,7 +65,7 @@ func startBoxNoticeFixture(t *testing.T, cfg *config.Config) *boxNoticeFixture {
 	fx := &boxNoticeFixture{fake: fake, tracker: health.NewTracker(), reg: central.NewRegistry(), admin: newFakeCentralAdmin()}
 	fx.moves = newLiteMoveLedger(fx.admin)
 	fx.mirror = startBoxNotices(t.Context(), cfg, boxNoticeDeps{
-		warnings: newWarningsAggregator(trackerHealth{fx.tracker}, nil, nil, nil, fx.moves, nil),
+		warnings: newWarningsAggregator(trackerHealth{fx.tracker}, nil, nil, nil, fx.moves),
 		catalogs: catalogs, health: fx.tracker, reg: fx.reg, admin: fx.admin, liteMoves: fx.moves,
 	}, slog.New(slog.DiscardHandler))
 	t.Cleanup(fx.mirror.Stop)
@@ -136,7 +136,7 @@ func TestBoxNoticesFollowTheHealthTracker(t *testing.T) {
 
 // TestBoxNoticesFollowACentralRegisteredLater pins the per-central seam:
 // a central that joins the registry after the mirror started is watched
-// too — its health and its recorded incidents reach the mirror.
+// too — its health and its diagnosis changes reach the mirror.
 func TestBoxNoticesFollowACentralRegisteredLater(t *testing.T) {
 	fx := startBoxNoticeFixture(t, &config.Config{})
 	if fx.mirror == nil {
@@ -156,8 +156,8 @@ func TestBoxNoticesFollowACentralRegisteredLater(t *testing.T) {
 	waitBoxNotices(t, "the first notice", func() bool { return fx.fake.AddonNoticePuts() > puts })
 
 	fx.fake.DropAddonNotices() // the box lost it; only a reconciliation puts it back
-	unit.EventBus.Publish(hmevent.IncidentRecordedEvent{})
-	waitBoxNotices(t, "the notice to be restored after the central recorded an incident", func() bool {
+	unit.EventBus.Publish(hmevent.DiagnosisChangedEvent{})
+	waitBoxNotices(t, "the notice to be restored after a diagnosis of the central changed", func() bool {
 		return len(fx.fake.AddonNotices()) == 1
 	})
 
@@ -248,7 +248,7 @@ func TestBoxNoticeTextsCoverEveryWarning(t *testing.T) {
 	for _, w := range []warnings.Warning{
 		{MessageKey: "warnings.health.unhealthy", Args: map[string]string{"component": "mqtt"}},
 		{MessageKey: "warnings.health.degraded", Args: map[string]string{"component": "mqtt"}},
-		{MessageKey: "warnings.incidents", Args: map[string]string{"component": "mqtt", "count": "3"}},
+		{MessageKey: "warnings.diagnosis", Args: map[string]string{"central": "attic", "code": "ccu-unreachable"}},
 		{MessageKey: "warnings.service_messages", Args: map[string]string{"central": "attic", "count": "3"}},
 		{MessageKey: "warnings.pairing_pending", Args: map[string]string{"count": "3"}},
 		{MessageKey: "warnings.lite_move_pending.no_token", Args: map[string]string{"central": "attic"}},

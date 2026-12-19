@@ -1921,7 +1921,7 @@ export interface paths {
          *     SystemStatusChangedEvents observed on the central event bus.
          *     Each entry carries the per-component health snapshot at the
          *     moment the event fired (central state, connection state,
-         *     degraded interfaces, freeform issues). The endpoint returns
+         *     degraded interfaces). The endpoint returns
          *     a 200 with an empty array when no events have been buffered
          *     yet — the buffer is wired only when a SystemStatusBuffer is
          *     installed in the REST router.
@@ -5039,15 +5039,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Diagnostic incidents */
+        /**
+         * Diagnostic incidents
+         * @description The incident timeline (ADR 0098): one row per diagnosis that
+         *     opened (`diagnosis_opened`) or cleared (`diagnosis_cleared`), with
+         *     its `code` and the `report_id` of the report that proves it.
+         */
         get: operations["listIncidents"];
         put?: never;
         post?: never;
         /**
          * Clear every stored incident across every registered central (admin)
          * @description Removes all rows from the incident store for every registered
-         *     central. Mirrors the WS `incidents.clear` command — both share
-         *     the same domain call (`adapter.IncidentsStoreReader.ClearIncidents`).
+         *     central. Open diagnoses stay open; only their timeline rows go.
          */
         delete: operations["clearIncidents"];
         options?: never;
@@ -10638,7 +10642,6 @@ export interface components {
             client_state?: string;
             callback_state?: string;
             degraded_interfaces?: string[];
-            issues?: string[];
             /** Format: date-time */
             event_at: string;
         };
@@ -12712,8 +12715,8 @@ export interface components {
             summary: string;
             detail?: string;
             /**
-             * @description Incident type the entry was recorded under (`rpc_fault`,
-             *     `pingpong_mismatch`, …). Vocabulary: the IncidentType enum in
+             * @description Incident type the entry was recorded under (`diagnosis_opened`,
+             *     `diagnosis_cleared`, …). Vocabulary: the IncidentType enum in
              *     `assets/schemas/enums.json`.
              */
             type?: string;
@@ -12723,6 +12726,17 @@ export interface components {
              *     incident.
              */
             interface_id?: string;
+            /**
+             * @description Diagnosis code of a timeline row (ADR 0098): the code that
+             *     opened or cleared. Absent on a row no diagnosis stands behind.
+             */
+            code?: string;
+            /**
+             * @description Id of the diagnostic report that proves the row's diagnosis,
+             *     readable at `GET /diagnostic-reports/{report}`. Absent when no
+             *     report was cut.
+             */
+            report_id?: string;
         };
         /** @description One pending-pairing candidate in GET /api/v1/inbox. */
         InboxDevice: {
@@ -13611,7 +13625,6 @@ export interface components {
                 central_state?: string;
                 connection_state?: string;
                 degraded_interfaces?: string[];
-                issues?: string[];
                 /** Format: date-time */
                 event_at: string;
             }[];

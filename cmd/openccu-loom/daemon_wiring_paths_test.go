@@ -12,6 +12,7 @@ package main
 //   - buildBackupAdapter: un-creatable directory → Warn path
 
 import (
+	"context"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -103,7 +104,7 @@ func TestWireIncidentRecorder_NilCache_ContinueBranch(t *testing.T) {
 	}
 
 	logger := slog.New(slog.DiscardHandler)
-	_, closer := wireIncidentRecorder(db, reg, logger)
+	_, closer := wireIncidentRecorder(context.Background(), db, reg, logger)
 	t.Cleanup(closer)
 }
 

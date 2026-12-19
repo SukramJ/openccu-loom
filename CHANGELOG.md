@@ -8,6 +8,22 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **The incident journal is a timeline of diagnoses** (ADR 0098). Every
+  diagnosis that opens, changes its code or clears writes one row:
+  `diagnosis_opened` with the catalogue's severity, `diagnosis_cleared`
+  as info, each with its diagnosis `code` and the `report_id` of the
+  report that proves it. `GET /incidents`, MCP `list_incidents` and the
+  `incident.recorded` webhook carry both fields; the SPA's diagnostics
+  timeline shows the code and links the report, which opens at
+  `#/reports/<id>`. A diagnosis already open when the journal attaches is
+  written too. REST API 21.14.0.
+
+- **Diagnosis `call-retry-exhausted`.** A call that fails on its last
+  allowed retry attempt while the connection is healthy opens
+  `call-retry-exhausted` on its interface, naming the method; it closes
+  once a call of that method succeeds there. Every connection failure
+  outranks it. It replaces the `retry_exhausted` journal row.
+
 - **Matter composition reports carry the CCU's side.** When the Matter
   bridge cuts a composition report, the daemon adds a `CCU` section for
   every endpoint whose identity, name or reachability the report
@@ -132,6 +148,16 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **go-openccu-data v0.6.2** (openccu-data 2026.12.6): the diagnosis
+  catalogue carries `call-retry-exhausted` and the `retry_exhausted_method`
+  signal.
+
+- **Warnings follow open diagnoses.** The warning list (SPA status card,
+  box notices) carries one `warnings.diagnosis` entry per open diagnosis
+  (`central`, `code`, `report_id`) for exactly as long as it is open,
+  instead of counting error-grade journal rows of the last 24 hours. Box
+  notices are refreshed on every diagnosis change.
+
 - `thingfabric.dev/go-fabric` v0.44.0 → v0.45.0, go-fabric-ui v0.27.0 →
   v0.28.0 (Go module) and `@thingfabric/fabric-ui` 0.26.0 → 0.28.0 (npm):
   go-fabric's metrics port takes attributes (go-fabric issue 824); the
@@ -169,6 +195,21 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   join; IP addresses of every form, URLs, MACs and long hex runs are
   caught as well. Tokens are per dump and no longer correlate across two
   dumps. `?anonymize=0` is unchanged.
+
+### Removed
+
+- **Journal rows the diagnoses replace.** Circuit-breaker transitions,
+  the CCU's `error` callback and calls that exhausted their retries no
+  longer write their own journal rows; `circuit-open`,
+  `ccu-reported-error` and `call-retry-exhausted` record them. The incident types
+  nothing produced are gone from the `IncidentType` enumeration, and so
+  are `IntegrationIssueType`, `IntegrationIssueSeverity` and the
+  never-filled `issues` field of the system-status event, REST
+  `GET /system/status`, the WebSocket `system.status_changed` payload and
+  the MQTT status message.
+- **WebSocket `incidents.list`, `incidents.get` and `incidents.clear`.**
+  They were stubs without a provider; `GET` and `DELETE /incidents` stay.
+  WebSocket API 3.0.
 
 ### Fixed
 

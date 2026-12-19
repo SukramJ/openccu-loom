@@ -240,7 +240,6 @@ func TestExtendedCommandsStubEveryOptionalProviderCommandWhenUnwired(t *testing.
 		"change_history.list", "change_history.clear",
 		"central.info", "central.connectivity", "central.system_health", "central.reconcile",
 		"ccu.throttle_stats", "ccu.device_statistics",
-		"incidents.list", "incidents.get", "incidents.clear",
 		"service_messages.disable", "service_messages.suppressed", "service_messages.unsuppress",
 		"paramset.form_schema", "paramset.copy",
 		"addon_update.check", "addon_update.install",

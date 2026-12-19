@@ -4,11 +4,13 @@
 package diagnosis
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sync"
 	"testing"
 
+	hmrpc "sukramj.dev/go-hmrpc"
 	"sukramj.dev/go-hmrpc/ccu"
 	"sukramj.dev/go-hmrpc/reliability"
 
@@ -236,6 +238,41 @@ func TestTheBreakerOpensAndClosesCircuitOpen(t *testing.T) {
 	h.rec.ObserveConnection(tRF, ccu.CircuitChanged{Interface: "HmIP-RF", From: reliability.StateHalfOpen, To: reliability.StateClosed})
 	if len(h.codes()) != 0 {
 		t.Fatalf("open %v after the breaker closed", h.codes())
+	}
+}
+
+// TestARetryExhaustedCallOpensUntilThatMethodSucceeds: a call that fails
+// on its last attempt opens call-retry-exhausted with its method; a
+// successful call of another method leaves it open, one of the same
+// method on the interface closes it, and a timeout outranks it.
+func TestARetryExhaustedCallOpensUntilThatMethodSucceeds(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	obs := h.rec.CallObserver(func(string) string { return tRF })
+	succeed := func(method string) {
+		obs.End(obs.Start(context.Background(), hmrpc.Context{Method: method, Interface: "HmIP-RF"}), hmrpc.Result{})
+	}
+	h.rec.ObserveConnection(tRF, connected("HmIP-RF"))
+	h.rec.ObserveConnection(tRF, ccu.RetryExhausted{Interface: "HmIP-RF", Method: "getParamset", Attempts: 3})
+	d := h.last()
+	if d.Code != CodeCallRetryExhausted || d.Placeholders[phMethod] != "getParamset" || d.Scope.InterfaceID != tRF {
+		t.Fatalf("got %+v", d)
+	}
+	succeed("getValue")
+	if h.codes()[d.Key] != CodeCallRetryExhausted {
+		t.Fatalf("open %v after another method succeeded", h.codes())
+	}
+	h.rec.ObserveConnection(tRF, ccu.ConnectionLost{Interface: "HmIP-RF", Cause: ccu.CausePingFailed, Err: context.DeadlineExceeded})
+	if got := h.codes(); got[d.Key] == CodeCallRetryExhausted {
+		t.Fatalf("a timeout does not outrank the exhausted call: %v", got)
+	}
+	h.rec.ObserveConnection(tRF, connected("HmIP-RF"))
+	if h.codes()[d.Key] != CodeCallRetryExhausted {
+		t.Fatalf("the exhausted call did not survive the reconnect: %v", h.codes())
+	}
+	succeed("getParamset")
+	if len(h.codes()) != 0 {
+		t.Fatalf("open %v after the method succeeded", h.codes())
 	}
 }
 

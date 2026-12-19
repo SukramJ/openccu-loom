@@ -654,3 +654,56 @@ func TestOutboundHealthyReportsCounters(t *testing.T) {
 		t.Errorf("Healthy() detail = %q, want it to name dropped=2 and failed=3", detail)
 	}
 }
+
+// TestOutboundIncidentPayloadCarriesTheDiagnosis pins the payload of
+// incident.recorded: a timeline row names its diagnosis code and the report
+// that proves it (ADR 0098), next to the fields it always carried.
+func TestOutboundIncidentPayloadCarriesTheDiagnosis(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		u := makeCentral(t, "ccuA")
+		reg := makeRegistry(t, u)
+		ft := &fakeTransport{}
+		cfg := config.NorthWebhook{Enabled: true, URL: "http://hook.test"}
+		o := NewOutbound(
+			reg, cfg, nil,
+			WithHTTPClient(&http.Client{Transport: ft}),
+			WithBackoff(instantBackoff()),
+		)
+		if err := o.Start(context.Background()); err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+		t.Cleanup(func() { _ = o.Stop(context.Background()) })
+
+		u.EventBus.Publish(hmevent.IncidentRecordedEvent{
+			Base:         hmevent.NewBase(),
+			CentralName:  "ccuA",
+			InterfaceID:  "ccuA-HmIP-RF",
+			IncidentType: hmenum.IncidentTypeDiagnosisOpened,
+			Severity:     hmenum.IncidentSeverityError,
+			Message:      "The CCU of ccuA cannot be reached.",
+			Code:         "ccu-unreachable",
+			ReportID:     "r-1",
+		})
+		waitForCount(t, ft, 1)
+
+		var got map[string]any
+		if err := json.Unmarshal(ft.get(0).body, &got); err != nil {
+			t.Fatalf("decode payload: %v", err)
+		}
+		want := map[string]any{
+			"event":         string(hmevent.EventTypeIncidentRecorded),
+			"central":       "ccuA",
+			"interface":     "ccuA-HmIP-RF",
+			"incident_type": "diagnosis_opened",
+			"severity":      "error",
+			"code":          "ccu-unreachable",
+			"report_id":     "r-1",
+		}
+		for k, v := range want {
+			if got[k] != v {
+				t.Errorf("payload[%q] = %v, want %v (payload %s)", k, got[k], v, ft.get(0).body)
+			}
+		}
+	})
+}

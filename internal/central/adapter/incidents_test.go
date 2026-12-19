@@ -65,7 +65,7 @@ func TestIncidentsStoreReaderHappyPath(t *testing.T) {
 	id1, err := store.Record(ctx, sqlite.Incident{
 		CentralName:    "ccu-a",
 		InterfaceID:    "HmIP-RF",
-		Type:           hmenum.IncidentTypeConnectionLost,
+		Type:           hmenum.IncidentType("connection_lost"),
 		Severity:       hmenum.IncidentSeverityError,
 		Message:        "lost connection",
 		Details:        "dial tcp: refused",
@@ -79,7 +79,7 @@ func TestIncidentsStoreReaderHappyPath(t *testing.T) {
 	id2, err := store.Record(ctx, sqlite.Incident{
 		CentralName: "ccu-a",
 		InterfaceID: "",
-		Type:        hmenum.IncidentTypeAuthFailure,
+		Type:        hmenum.IncidentType("auth_failure"),
 		Severity:    hmenum.IncidentSeverityWarning,
 		Message:     "",
 		Details:     "",
@@ -136,8 +136,8 @@ func TestIncidentsStoreReaderHappyPath(t *testing.T) {
 		t.Errorf("Severity=%q want %q", inc2.Severity, hmenum.IncidentSeverityWarning)
 	}
 	// Empty message → Summary falls back to string(Type).
-	if inc2.Summary != string(hmenum.IncidentTypeAuthFailure) {
-		t.Errorf("Summary=%q want %q (type fallback)", inc2.Summary, hmenum.IncidentTypeAuthFailure)
+	if inc2.Summary != string(hmenum.IncidentType("auth_failure")) {
+		t.Errorf("Summary=%q want %q (type fallback)", inc2.Summary, hmenum.IncidentType("auth_failure"))
 	}
 	if inc2.Detail != "" {
 		t.Errorf("Detail=%q want empty", inc2.Detail)
@@ -162,7 +162,7 @@ func TestIncidentsStoreReaderMultiCentral(t *testing.T) {
 		}
 		if _, err := store.Record(ctx, sqlite.Incident{
 			CentralName: name,
-			Type:        hmenum.IncidentTypeRPCFault,
+			Type:        hmenum.IncidentType("rpc_fault"),
 			Severity:    hmenum.IncidentSeverityWarning,
 			Message:     name + " fault",
 		}); err != nil {
@@ -205,7 +205,7 @@ func TestIncidentsStoreReaderCentralWithNoIncidents(t *testing.T) {
 	}
 	if _, err := store.Record(ctx, sqlite.Incident{
 		CentralName: "ccu-with",
-		Type:        hmenum.IncidentTypeConfigError,
+		Type:        hmenum.IncidentType("config_error"),
 		Severity:    hmenum.IncidentSeverityInfo,
 		Message:     "present",
 	}); err != nil {
@@ -250,7 +250,7 @@ func TestIncidentsStoreReaderIncidentsFilteredScopesToOneCentral(t *testing.T) {
 		}
 		if _, err := store.Record(ctx, sqlite.Incident{
 			CentralName: name,
-			Type:        hmenum.IncidentTypeRPCFault,
+			Type:        hmenum.IncidentType("rpc_fault"),
 			Severity:    hmenum.IncidentSeverityWarning,
 			Message:     name + " fault",
 		}); err != nil {
@@ -287,7 +287,7 @@ func TestIncidentsStoreReaderIncidentsFilteredEmptyCentralMergesAll(t *testing.T
 		}
 		if _, err := store.Record(ctx, sqlite.Incident{
 			CentralName: name,
-			Type:        hmenum.IncidentTypeRPCFault,
+			Type:        hmenum.IncidentType("rpc_fault"),
 			Severity:    hmenum.IncidentSeverityWarning,
 			Message:     name + " fault",
 		}); err != nil {
@@ -322,7 +322,7 @@ func TestIncidentsStoreReaderIncidentsFilteredLimitAppliedAfterMerge(t *testing.
 		for i := range 3 {
 			if _, err := store.Record(ctx, sqlite.Incident{
 				CentralName: name,
-				Type:        hmenum.IncidentTypeRPCFault,
+				Type:        hmenum.IncidentType("rpc_fault"),
 				Severity:    hmenum.IncidentSeverityWarning,
 				Message:     name + "-" + strconv.Itoa(i),
 			}); err != nil {
@@ -369,7 +369,7 @@ func TestIncidentsStoreReaderClearIncidentsClearsEveryRegisteredCentral(t *testi
 		}
 		if _, err := store.Record(ctx, sqlite.Incident{
 			CentralName: name,
-			Type:        hmenum.IncidentTypeRPCFault,
+			Type:        hmenum.IncidentType("rpc_fault"),
 			Severity:    hmenum.IncidentSeverityWarning,
 			Message:     name + " fault",
 		}); err != nil {
@@ -397,7 +397,7 @@ func TestToAPIIncidentFieldMapping(t *testing.T) {
 			ID:             42,
 			CentralName:    "ccu-x",
 			InterfaceID:    "BidCos-RF",
-			Type:           hmenum.IncidentTypeRPCError,
+			Type:           hmenum.IncidentType("rpc_error"),
 			Severity:       hmenum.IncidentSeverityCritical,
 			Message:        "rpc error",
 			Details:        "details here",
@@ -416,8 +416,8 @@ func TestToAPIIncidentFieldMapping(t *testing.T) {
 		if got.Detail != "details here\njournal line" {
 			t.Errorf("Detail=%q want details here\\njournal line", got.Detail)
 		}
-		if got.Type != string(hmenum.IncidentTypeRPCError) {
-			t.Errorf("Type=%q want %q", got.Type, hmenum.IncidentTypeRPCError)
+		if got.Type != string(hmenum.IncidentType("rpc_error")) {
+			t.Errorf("Type=%q want %q", got.Type, hmenum.IncidentType("rpc_error"))
 		}
 		if got.InterfaceID != "BidCos-RF" {
 			t.Errorf("InterfaceID=%q want BidCos-RF", got.InterfaceID)
@@ -442,18 +442,18 @@ func TestToAPIIncidentFieldMapping(t *testing.T) {
 		inc := sqlite.Incident{
 			CentralName: "ccu-y",
 			InterfaceID: "",
-			Type:        hmenum.IncidentTypePingPongMismatch,
+			Type:        hmenum.IncidentType("pingpong_mismatch"),
 			Message:     "",
 		}
 		got := toAPIIncident(&inc)
 		if got.Component != "ccu-y" {
 			t.Errorf("Component=%q want ccu-y", got.Component)
 		}
-		if got.Summary != string(hmenum.IncidentTypePingPongMismatch) {
+		if got.Summary != string(hmenum.IncidentType("pingpong_mismatch")) {
 			t.Errorf("Summary=%q want type fallback", got.Summary)
 		}
-		if got.Type != string(hmenum.IncidentTypePingPongMismatch) {
-			t.Errorf("Type=%q want %q", got.Type, hmenum.IncidentTypePingPongMismatch)
+		if got.Type != string(hmenum.IncidentType("pingpong_mismatch")) {
+			t.Errorf("Type=%q want %q", got.Type, hmenum.IncidentType("pingpong_mismatch"))
 		}
 		if got.InterfaceID != "" {
 			t.Errorf("InterfaceID=%q want empty for a central-level incident", got.InterfaceID)

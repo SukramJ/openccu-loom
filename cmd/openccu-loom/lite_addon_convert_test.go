@@ -200,7 +200,7 @@ func TestLiteAddonOnboardingNamesACentralItCannotMove(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the ledger never told its observers about the central that could not be moved")
 	}
-	got := aggr.Active()
+	got := aggr.Active(context.Background())
 	if len(got) != 1 || got[0].ID != "lite-move:Otto" || got[0].Central != "Otto" ||
 		got[0].MessageKey != "warnings.lite_move_pending.no_token" {
 		t.Fatalf("warnings = %+v, want one no_token move for Otto", got)
@@ -215,7 +215,7 @@ func TestLiteAddonOnboardingNamesACentralItCannotMove(t *testing.T) {
 	if err := store.Put(ctx, moved); err != nil {
 		t.Fatalf("switch: %v", err)
 	}
-	if got := aggr.Active(); len(got) != 0 {
+	if got := aggr.Active(context.Background()); len(got) != 0 {
 		t.Errorf("warnings after the switch = %+v, want none", got)
 	}
 }

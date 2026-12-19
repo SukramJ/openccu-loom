@@ -11,6 +11,7 @@
 package diagnosis
 
 import (
+	"errors"
 	"fmt"
 )
 
@@ -84,6 +85,10 @@ type Signals struct {
 	AdvertisedHost *string       `json:"advertised_host"`
 	CCUError       *CCUError     `json:"ccu_error"`
 	Stop           *StopReason   `json:"stop"`
+	// RetryExhaustedMethod is the method of the newest call on the
+	// interface that failed on its last allowed retry attempt; nil when
+	// there was none or a call of that method has succeeded since.
+	RetryExhaustedMethod *string `json:"retry_exhausted_method"`
 }
 
 // validate rejects a value outside the record's vocabulary, so a fixture
@@ -119,6 +124,9 @@ func (s *Signals) validate() error {
 		default:
 			return fmt.Errorf("stop %q", *st)
 		}
+	}
+	if m := s.RetryExhaustedMethod; m != nil && *m == "" {
+		return errors.New("retry_exhausted_method is empty")
 	}
 	return nil
 }

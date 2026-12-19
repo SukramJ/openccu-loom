@@ -30,12 +30,42 @@ type Incident struct {
 	Severity    hmenum.IncidentSeverity
 	Message     string
 	Details     string
+	// Code is the diagnosis code of a timeline row (ADR 0098); empty for
+	// a row no diagnosis stands behind.
+	Code string
+	// ReportID names the report that proves the row's diagnosis; empty
+	// when no report was cut.
+	ReportID string
 	// JournalExcerpt holds a short excerpt from the diagnostic journal at the
 	// time the incident was recorded.
 	JournalExcerpt string
 	FirstSeen      time.Time
 	LastSeen       time.Time
 	Count          int
+}
+
+// incidentColumns is the column list every read selects, in the order
+// [scanIncidents] scans it.
+const incidentColumns = `id, COALESCE(interface_id, ''), type, severity, message, COALESCE(details, ''), ` +
+	`COALESCE(journal_excerpt, ''), COALESCE(code, ''), COALESCE(report_id, ''), first_seen, last_seen, count`
+
+// scanIncidents reads every row of a query over [incidentColumns] and
+// closes rows.
+func scanIncidents(rows *sql.Rows, centralName, what string) ([]Incident, error) {
+	defer func() { _ = rows.Close() }()
+	var out []Incident
+	for rows.Next() {
+		inc := Incident{CentralName: centralName}
+		var typ, sev string
+		if err := rows.Scan(&inc.ID, &inc.InterfaceID, &typ, &sev, &inc.Message, &inc.Details,
+			&inc.JournalExcerpt, &inc.Code, &inc.ReportID, &inc.FirstSeen, &inc.LastSeen, &inc.Count); err != nil {
+			return nil, fmt.Errorf("%s: %w", what, err)
+		}
+		inc.Type = hmenum.IncidentType(typ)
+		inc.Severity = hmenum.IncidentSeverity(sev)
+		out = append(out, inc)
+	}
+	return out, rows.Err()
 }
 
 // IncidentStore persists diagnostic incidents.
@@ -51,11 +81,12 @@ func NewIncidentStore(db *sql.DB) *IncidentStore { return &IncidentStore{db: db}
 // (typically a rate-limiter in front of Record).
 func (s *IncidentStore) Record(ctx context.Context, inc Incident) (int64, error) {
 	const q = `
-INSERT INTO incidents (central_name, interface_id, type, severity, message, details, journal_excerpt, first_seen, last_seen, count)
-VALUES (?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)`
+INSERT INTO incidents (central_name, interface_id, type, severity, message, details, journal_excerpt, code, report_id, first_seen, last_seen, count)
+VALUES (?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)`
 	res, err := s.db.ExecContext(
 		ctx, q,
 		inc.CentralName, inc.InterfaceID, string(inc.Type), string(inc.Severity), inc.Message, inc.Details, inc.JournalExcerpt,
+		inc.Code, inc.ReportID,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("sqlite: record incident: %w", err)
@@ -64,7 +95,8 @@ VALUES (?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), CURRENT_TIMESTA
 }
 
 // BumpIfRecent merges a duplicate incident with an existing row whose
-// (central, interface, type, severity, message) tuple matches and
+// (central, interface, type, severity, message, code, report id) tuple
+// matches and
 // whose LastSeen is within the supplied window. Returns true when a
 // match was found and updated.
 func (s *IncidentStore) BumpIfRecent(ctx context.Context, inc Incident, window time.Duration) (bool, error) {
@@ -78,6 +110,8 @@ WHERE id = (
       AND type = ?
       AND severity = ?
       AND message = ?
+      AND COALESCE(code, '') = ?
+      AND COALESCE(report_id, '') = ?
       AND last_seen > datetime('now', ?)
     ORDER BY last_seen DESC
     LIMIT 1
@@ -86,7 +120,7 @@ WHERE id = (
 	res, err := s.db.ExecContext(
 		ctx, q,
 		inc.Details,
-		inc.CentralName, inc.InterfaceID, string(inc.Type), string(inc.Severity), inc.Message, offset,
+		inc.CentralName, inc.InterfaceID, string(inc.Type), string(inc.Severity), inc.Message, inc.Code, inc.ReportID, offset,
 	)
 	if err != nil {
 		return false, fmt.Errorf("sqlite: bump incident: %w", err)
@@ -98,29 +132,15 @@ WHERE id = (
 // GetAllIncidents returns all incidents for central ordered by last_seen
 // descending.
 func (s *IncidentStore) GetAllIncidents(ctx context.Context, centralName string) ([]Incident, error) {
-	const q = `
-SELECT id, COALESCE(interface_id, ''), type, severity, message, COALESCE(details, ''), COALESCE(journal_excerpt, ''), first_seen, last_seen, count
+	q := `
+SELECT ` + incidentColumns + `
 FROM incidents WHERE central_name = ?
 ORDER BY last_seen DESC`
 	rows, err := s.db.QueryContext(ctx, q, centralName)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: get all incidents: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-	var out []Incident
-	for rows.Next() {
-		var inc Incident
-		inc.CentralName = centralName
-		var typ, sev string
-		if err := rows.Scan(&inc.ID, &inc.InterfaceID, &typ, &sev,
-			&inc.Message, &inc.Details, &inc.JournalExcerpt, &inc.FirstSeen, &inc.LastSeen, &inc.Count); err != nil {
-			return nil, fmt.Errorf("sqlite: scan all incident: %w", err)
-		}
-		inc.Type = hmenum.IncidentType(typ)
-		inc.Severity = hmenum.IncidentSeverity(sev)
-		out = append(out, inc)
-	}
-	return out, rows.Err()
+	return scanIncidents(rows, centralName, "sqlite: scan all incident")
 }
 
 // GetIncidentsFiltered returns incidents for centralName bounded by
@@ -131,7 +151,7 @@ ORDER BY last_seen DESC`
 // pulling every row across every central into memory first.
 func (s *IncidentStore) GetIncidentsFiltered(ctx context.Context, centralName string, since, until time.Time, limit int) ([]Incident, error) {
 	q := `
-SELECT id, COALESCE(interface_id, ''), type, severity, message, COALESCE(details, ''), COALESCE(journal_excerpt, ''), first_seen, last_seen, count
+SELECT ` + incidentColumns + `
 FROM incidents WHERE central_name = ?`
 	args := []any{centralName}
 	if !since.IsZero() {
@@ -151,48 +171,20 @@ FROM incidents WHERE central_name = ?`
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: get filtered incidents: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-	var out []Incident
-	for rows.Next() {
-		var inc Incident
-		inc.CentralName = centralName
-		var typ, sev string
-		if err := rows.Scan(&inc.ID, &inc.InterfaceID, &typ, &sev,
-			&inc.Message, &inc.Details, &inc.JournalExcerpt, &inc.FirstSeen, &inc.LastSeen, &inc.Count); err != nil {
-			return nil, fmt.Errorf("sqlite: scan filtered incident: %w", err)
-		}
-		inc.Type = hmenum.IncidentType(typ)
-		inc.Severity = hmenum.IncidentSeverity(sev)
-		out = append(out, inc)
-	}
-	return out, rows.Err()
+	return scanIncidents(rows, centralName, "sqlite: scan filtered incident")
 }
 
 // GetIncidentsByType returns all incidents of incidentType for central.
 func (s *IncidentStore) GetIncidentsByType(ctx context.Context, centralName string, incidentType hmenum.IncidentType) ([]Incident, error) {
-	const q = `
-SELECT id, COALESCE(interface_id, ''), severity, message, COALESCE(details, ''), COALESCE(journal_excerpt, ''), first_seen, last_seen, count
+	q := `
+SELECT ` + incidentColumns + `
 FROM incidents WHERE central_name = ? AND type = ?
 ORDER BY last_seen DESC`
 	rows, err := s.db.QueryContext(ctx, q, centralName, string(incidentType))
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: get incidents by type: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-	var out []Incident
-	for rows.Next() {
-		var inc Incident
-		inc.CentralName = centralName
-		inc.Type = incidentType
-		var sev string
-		if err := rows.Scan(&inc.ID, &inc.InterfaceID, &sev,
-			&inc.Message, &inc.Details, &inc.JournalExcerpt, &inc.FirstSeen, &inc.LastSeen, &inc.Count); err != nil {
-			return nil, fmt.Errorf("sqlite: scan incident by type: %w", err)
-		}
-		inc.Severity = hmenum.IncidentSeverity(sev)
-		out = append(out, inc)
-	}
-	return out, rows.Err()
+	return scanIncidents(rows, centralName, "sqlite: scan incident by type")
 }
 
 // PurgeOld removes incidents older than maxAgeDays for central.
@@ -242,29 +234,15 @@ WHERE central_name = ?
 
 // GetIncidentsByInterface returns all incidents for the given interface ID.
 func (s *IncidentStore) GetIncidentsByInterface(ctx context.Context, centralName, interfaceID string) ([]Incident, error) {
-	const q = `
-SELECT id, COALESCE(interface_id, ''), type, severity, message, COALESCE(details, ''), COALESCE(journal_excerpt, ''), first_seen, last_seen, count
+	q := `
+SELECT ` + incidentColumns + `
 FROM incidents WHERE central_name = ? AND interface_id = ?
 ORDER BY last_seen DESC`
 	rows, err := s.db.QueryContext(ctx, q, centralName, interfaceID)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: get incidents by interface: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-	var out []Incident
-	for rows.Next() {
-		var inc Incident
-		inc.CentralName = centralName
-		var typ, sev string
-		if err := rows.Scan(&inc.ID, &inc.InterfaceID, &typ, &sev,
-			&inc.Message, &inc.Details, &inc.JournalExcerpt, &inc.FirstSeen, &inc.LastSeen, &inc.Count); err != nil {
-			return nil, fmt.Errorf("sqlite: scan incident by interface: %w", err)
-		}
-		inc.Type = hmenum.IncidentType(typ)
-		inc.Severity = hmenum.IncidentSeverity(sev)
-		out = append(out, inc)
-	}
-	return out, rows.Err()
+	return scanIncidents(rows, centralName, "sqlite: scan incident by interface")
 }
 
 // IncidentCount returns the total number of incidents stored for central.
@@ -339,6 +317,8 @@ func (s *IncidentStore) RecordIncident(ctx context.Context, inc reliability.Inci
 		Severity:    inc.Severity,
 		Message:     inc.Message,
 		Details:     inc.Details,
+		Code:        inc.Code,
+		ReportID:    inc.ReportID,
 	}
 	// Try deduplication first — within a 5-minute window the same
 	// (central, interface, type, severity, message) tuple is merged into
@@ -356,27 +336,13 @@ func (s *IncidentStore) RecordIncident(ctx context.Context, inc reliability.Inci
 
 // Recent returns the most recent limit incidents (all severities).
 func (s *IncidentStore) Recent(ctx context.Context, centralName string, limit int) ([]Incident, error) {
-	const q = `
-SELECT id, COALESCE(interface_id, ''), type, severity, message, COALESCE(details, ''), COALESCE(journal_excerpt, ''), first_seen, last_seen, count
+	q := `
+SELECT ` + incidentColumns + `
 FROM incidents WHERE central_name = ?
 ORDER BY last_seen DESC LIMIT ?`
 	rows, err := s.db.QueryContext(ctx, q, centralName, limit)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: recent incidents: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-	var out []Incident
-	for rows.Next() {
-		var inc Incident
-		inc.CentralName = centralName
-		var typ, sev string
-		if err := rows.Scan(&inc.ID, &inc.InterfaceID, &typ, &sev,
-			&inc.Message, &inc.Details, &inc.JournalExcerpt, &inc.FirstSeen, &inc.LastSeen, &inc.Count); err != nil {
-			return nil, fmt.Errorf("sqlite: scan incident: %w", err)
-		}
-		inc.Type = hmenum.IncidentType(typ)
-		inc.Severity = hmenum.IncidentSeverity(sev)
-		out = append(out, inc)
-	}
-	return out, rows.Err()
+	return scanIncidents(rows, centralName, "sqlite: scan incident")
 }

@@ -117,11 +117,10 @@ func (r *IncidentsStoreReader) IncidentsFiltered(centralFilter string, since, un
 	return out
 }
 
-// ClearIncidents implements ws.IncidentClearer, backing DELETE
-// /api/v1/incidents and the WS `incidents.clear` command from the same
-// domain call. It clears every registered central's incident rows so the
-// SQLite store and every reader (REST, WS, diagnostics) agree afterward;
-// per-central failures are joined rather than aborting the whole sweep.
+// ClearIncidents backs DELETE /api/v1/incidents. It clears every
+// registered central's incident rows so the SQLite store and every reader
+// (REST, MCP, diagnostics) agree afterward; per-central failures are
+// joined rather than aborting the whole sweep.
 func (r *IncidentsStoreReader) ClearIncidents(ctx context.Context) error {
 	if r == nil || r.store == nil || r.reg == nil {
 		return nil
@@ -168,5 +167,7 @@ func toAPIIncident(s *sqlite.Incident) hmapi.Incident {
 		Detail:      detail,
 		Type:        string(s.Type),
 		InterfaceID: s.InterfaceID,
+		Code:        s.Code,
+		ReportID:    s.ReportID,
 	}
 }

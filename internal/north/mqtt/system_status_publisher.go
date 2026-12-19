@@ -47,7 +47,6 @@ type systemStatusPayload struct {
 	InterfaceID        string   `json:"interface_id,omitempty"`
 	ErrorCode          int      `json:"error_code,omitempty"`
 	DegradedInterfaces []string `json:"degraded_interfaces,omitempty"`
-	Issues             []string `json:"issues,omitempty"`
 }
 
 // Start attaches one subscription per central the registry holds now, and one
@@ -91,7 +90,6 @@ func (p *SystemStatusPublisher) StartCentral(u *central.Unit) func() {
 			InterfaceID:        e.InterfaceID,
 			ErrorCode:          e.ErrorCode,
 			DegradedInterfaces: e.DegradedInterfaces,
-			Issues:             e.Issues,
 		}
 		ctx := context.Background()
 		// Nil while MQTT is disabled at runtime — the Wiring stays alive

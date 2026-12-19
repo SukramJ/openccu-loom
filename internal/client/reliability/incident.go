@@ -9,11 +9,10 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// IncidentRecorder is the contract every reliability primitive uses to log an
-// incident into a persistent backend. The daemon's implementation is the
-// recorder the central adapter resolves lazily from the cache coordinator
-// (cacheIncidentRecorder in internal/central/adapter/reliability_wiring.go),
-// which forwards to the store-backed recorder once it is installed.
+// IncidentRecorder is the contract the incident timeline writes through.
+// The daemon's implementation is the SQLite store wrapped so a stored row
+// is also published (adapter.PublishingIncidentRecorder); the diagnosis
+// timeline (adapter.AttachDiagnosisTimeline) is its writer.
 //
 // In Go the contract is synchronous but the recorder may dispatch
 // asynchronously internally.
@@ -33,4 +32,9 @@ type IncidentRecord struct {
 	Severity    hmenum.IncidentSeverity
 	Message     string
 	Details     string
+	// Code is the diagnosis code of a timeline row; empty for a row no
+	// diagnosis stands behind.
+	Code string
+	// ReportID names the report that proves the row's diagnosis.
+	ReportID string
 }

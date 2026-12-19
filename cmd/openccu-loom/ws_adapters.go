@@ -105,7 +105,7 @@ type wsCommandWiring struct {
 // wireWSCommands registers every WS command set onto hub.
 //
 // Adapters that cannot yet be bridged (ChangeHistory, ThrottleStats,
-// DeviceStatistics, IncidentClearer) are left nil — the corresponding command
+// DeviceStatistics) are left nil — the corresponding command
 // families are simply not registered, which is safe: the client receives
 // "unknown_command" rather than a panic.
 func wireWSCommands(wsHub *ws.Hub, w wsCommandWiring) {
@@ -184,7 +184,7 @@ func wireWSCommands(wsHub *ws.Hub, w wsCommandWiring) {
 		// firmware versions) across every central + interface. Backs
 		// firmware.refresh (mirrors the Python ws_refresh_firmware_data).
 		FirmwareRefresher: adapter.NewFirmwareDomain(w.registry, w.valueWriter),
-		// ChangeHistory, ThrottleStats, DeviceStatistics, IncidentClearer,
+		// ChangeHistory, ThrottleStats, DeviceStatistics,
 		// ChangeHistoryClearer, ExtendedHub, Central, ParamsetReader: all nil —
 		// see notes/parity/by_design.md "ws-rest-split". The in-tree Svelte SPA
 		// uses REST + WS event-stream; these families remain dormant until an

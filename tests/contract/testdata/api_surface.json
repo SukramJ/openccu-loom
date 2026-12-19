@@ -1,5 +1,5 @@
 {
- "api_version": "21.13.0",
+ "api_version": "21.14.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -1811,10 +1811,12 @@
    "serial:string"
   ],
   "Incident": [
+   "code:string",
    "component:string",
    "detail:string",
    "id:string",
    "interface_id:string",
+   "report_id:string",
    "severity:string",
    "summary:string",
    "type:string",
@@ -2957,7 +2959,6 @@
    "event_at:string",
    "healthy:boolean",
    "interface_id:string",
-   "issues:array\u003cstring\u003e",
    "reason:string"
   ],
   "SystemUpdateEntry": [

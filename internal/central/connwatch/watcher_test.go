@@ -295,7 +295,6 @@ func TestWatcherTranslatesSupervisionAndReliabilitySignals(t *testing.T) {
 		rtts      []time.Duration
 		circuits  []hmenum.CircuitState
 		coalesced []string
-		exhausted []string
 		phases    []ccu.ReadinessPhase
 		rega      []bool
 		ifaceSet  []string
@@ -304,7 +303,6 @@ func TestWatcherTranslatesSupervisionAndReliabilitySignals(t *testing.T) {
 		cfg.OnPongRTT = func(_ string, rtt time.Duration) { rtts = append(rtts, rtt) }
 		cfg.OnCircuitChanged = func(_ string, _, to hmenum.CircuitState) { circuits = append(circuits, to) }
 		cfg.OnCallCoalesced = func(id string) { coalesced = append(coalesced, id) }
-		cfg.OnRetryExhausted = func(_, method string, _ int, _ error) { exhausted = append(exhausted, method) }
 		cfg.OnReadiness = func(p ccu.ReadinessPhase, _ string) { phases = append(phases, p) }
 		cfg.OnReGaLiveness = func(alive bool, _ string) { rega = append(rega, alive) }
 		cfg.OnInterfaceSetChanged = func(iface hmenum.Interface, appeared bool) {
@@ -348,9 +346,6 @@ func TestWatcherTranslatesSupervisionAndReliabilitySignals(t *testing.T) {
 	}
 	if len(coalesced) != 1 || coalesced[0] != id {
 		t.Errorf("coalesce hook = %v", coalesced)
-	}
-	if len(exhausted) != 1 || exhausted[0] != "setValue" {
-		t.Errorf("exhausted hook = %v", exhausted)
 	}
 	if len(phases) != 1 || phases[0] != ccu.ReadinessWaiting {
 		t.Errorf("readiness hook = %v", phases)

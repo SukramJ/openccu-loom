@@ -178,8 +178,6 @@ func TestWriteCommandRolesAreRegistered(t *testing.T) {
 		CacheClearer:         &stubCacheClearer{},
 		DeviceStatistics:     &stubDeviceStats{},
 		FirmwareRefresher:    &stubFirmwareRefresher{},
-		IncidentClearer:      &stubIncidentClearer{},
-		IncidentLister:       &stubIncidentLister{},
 		AddonUpdater:         &fakeAddonUpdater{},
 		UISchema:             &stubUISchema{},
 		ParamsetReader:       paramsets,

@@ -36,7 +36,7 @@ func TestIncidentStoreRecordIncidentRoundtrip(t *testing.T) {
 	inc := reliability.IncidentRecord{
 		CentralName: "ccu1",
 		InterfaceID: "HmIP-RF",
-		Type:        hmenum.IncidentTypeCircuitBreakerTripped,
+		Type:        hmenum.IncidentType("circuit_breaker_tripped"),
 		Severity:    hmenum.IncidentSeverityError,
 		Message:     "circuit-breaker tripped: closed → open",
 		Details:     "rpc: timeout",
@@ -61,8 +61,8 @@ func TestIncidentStoreRecordIncidentRoundtrip(t *testing.T) {
 	if got.InterfaceID != "HmIP-RF" {
 		t.Errorf("InterfaceID=%q want HmIP-RF", got.InterfaceID)
 	}
-	if got.Type != hmenum.IncidentTypeCircuitBreakerTripped {
-		t.Errorf("Type=%q want %q", got.Type, hmenum.IncidentTypeCircuitBreakerTripped)
+	if got.Type != hmenum.IncidentType("circuit_breaker_tripped") {
+		t.Errorf("Type=%q want %q", got.Type, hmenum.IncidentType("circuit_breaker_tripped"))
 	}
 	if got.Severity != hmenum.IncidentSeverityError {
 		t.Errorf("Severity=%q want %q", got.Severity, hmenum.IncidentSeverityError)
@@ -88,7 +88,7 @@ func TestIncidentStoreRecordIncidentDeduplicatesWithinWindow(t *testing.T) {
 	inc := reliability.IncidentRecord{
 		CentralName: "ccu1",
 		InterfaceID: "BidCos-RF",
-		Type:        hmenum.IncidentTypePingPongMismatch,
+		Type:        hmenum.IncidentType("pingpong_mismatch"),
 		Severity:    hmenum.IncidentSeverityWarning,
 		Message:     "ping/pong: pending TTL exceeded",
 	}
@@ -123,7 +123,7 @@ func TestIncidentStoreRecordIncidentDifferentMessageCreatesNewRow(t *testing.T) 
 	base := reliability.IncidentRecord{
 		CentralName: "ccu1",
 		InterfaceID: "HmIP-RF",
-		Type:        hmenum.IncidentTypeConnectionLost,
+		Type:        hmenum.IncidentType("connection_lost"),
 		Severity:    hmenum.IncidentSeverityError,
 		Message:     "first message",
 	}
@@ -158,7 +158,7 @@ func TestIncidentStoreRecordIncidentMultiCCUIsolation(t *testing.T) {
 		if err := s.RecordIncident(ctx, reliability.IncidentRecord{
 			CentralName: ccu,
 			InterfaceID: "HmIP-RF",
-			Type:        hmenum.IncidentTypeRPCFault,
+			Type:        hmenum.IncidentType("rpc_fault"),
 			Severity:    hmenum.IncidentSeverityWarning,
 			Message:     ccu + " fault",
 		}); err != nil {

@@ -3,8 +3,8 @@
 
 // Package warnings computes the operator-facing warning list served at
 // GET /api/v1/warnings: one server-side aggregate over the daemon's
-// existing diagnostic surfaces — unhealthy health components, recent
-// error-grade incidents, per-central service-message backlogs and, when
+// existing diagnostic surfaces — unhealthy health components, open
+// diagnoses (ADR 0098), per-central service-message backlogs and, when
 // wired, pending client-pairing requests — so the Status card renders
 // one list instead of re-deriving each.
 //
@@ -25,15 +25,9 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/health"
 	"github.com/SukramJ/openccu-loom/internal/restapi"
-	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
-
-// incidentWindow bounds how far back an error-grade incident keeps a
-// warning alive. Incidents are a journal, not a state — without a
-// window every historic failure would warn forever. 24 hours keeps
-// "something failed today" visible across an operator's day.
-const incidentWindow = 24 * time.Hour
 
 // Severity grades a warning for display ordering.
 type Severity string
@@ -63,9 +57,12 @@ type HealthSource interface {
 	Snapshot() []health.Component
 }
 
-// IncidentSource is the incident journal read.
-type IncidentSource interface {
-	Incidents() []hmapi.Incident
+// DiagnosisSource is the open-diagnosis read (ADR 0098). A diagnosis is
+// a state, not a journal entry: it warns for exactly as long as it is
+// open, and a diagnosis of an interface a central no longer has is gone
+// with that interface's record.
+type DiagnosisSource interface {
+	OpenDiagnoses(ctx context.Context, central string) []hmevent.Diagnosis
 }
 
 // HubSource yields every central's hub for the service-message counts.
@@ -110,15 +107,6 @@ type LiteMoveSource interface {
 	PendingLiteMoves() []LiteMove
 }
 
-// InterfaceSource reports the wire interface id of every interface the
-// running centrals are configured with. An interface-scoped incident
-// whose interface is not in that set belongs to an interface the central
-// no longer has — dropped by an edit or by the move to openccu-lite — and
-// stays in the incident journal without raising a warning.
-type InterfaceSource interface {
-	ConfiguredInterfaceIDs() map[string]bool
-}
-
 // SilenceStore persists per-user silences. The production implementation
 // is sqlite.WarningSilenceStore.
 type SilenceStore interface {
@@ -134,17 +122,16 @@ type SilenceStore interface {
 // degrade to a shorter list rather than a panic.
 type Aggregator struct {
 	health    HealthSource
-	incidents IncidentSource
+	diagnoses DiagnosisSource
 	hubs      HubSource
 	pairing   PairingSource
 	liteMoves LiteMoveSource
-	ifaces    InterfaceSource
 	silences  SilenceStore
 }
 
 // New wires an Aggregator.
-func New(h HealthSource, inc IncidentSource, hubs HubSource, silences SilenceStore) *Aggregator {
-	return &Aggregator{health: h, incidents: inc, hubs: hubs, silences: silences}
+func New(h HealthSource, diag DiagnosisSource, hubs HubSource, silences SilenceStore) *Aggregator {
+	return &Aggregator{health: h, diagnoses: diag, hubs: hubs, silences: silences}
 }
 
 // WithPairing adds the client-pairing feed. A separate wither rather
@@ -163,19 +150,10 @@ func (a *Aggregator) WithLiteMoves(s LiteMoveSource) *Aggregator {
 	return a
 }
 
-// WithInterfaces adds the configured-interface feed that keeps incidents of
-// a dropped interface off the warning list. A wither for the same reason
-// as [Aggregator.WithPairing]. Without it every incident in the window
-// warns, whichever interface it names.
-func (a *Aggregator) WithInterfaces(s InterfaceSource) *Aggregator {
-	a.ifaces = s
-	return a
-}
-
 // Active computes the current warning set, unsilenced, in stable order
-// (errors first, then by ID).
-func (a *Aggregator) Active() []Warning {
-	now := time.Now()
+// (errors first, then by ID). ctx scopes the diagnoses to the centrals
+// the caller may see; an unscoped ctx sees every central.
+func (a *Aggregator) Active(ctx context.Context) []Warning {
 	var out []Warning
 
 	if a.health != nil {
@@ -196,7 +174,7 @@ func (a *Aggregator) Active() []Warning {
 		}
 	}
 
-	out = append(out, a.incidentWarnings(now)...)
+	out = append(out, a.diagnosisWarnings(ctx)...)
 
 	if a.hubs != nil {
 		for _, nh := range a.hubs.Hubs() {
@@ -242,54 +220,29 @@ func (a *Aggregator) Active() []Warning {
 	return out
 }
 
-// incidentWarnings is one warning per component with error-grade incidents
-// inside the window. An incident of an interface no central is configured
-// with any more is skipped when the interface feed is wired
-// ([Aggregator.WithInterfaces]).
-func (a *Aggregator) incidentWarnings(now time.Time) []Warning {
-	if a.incidents == nil {
+// diagnosisWarnings is one warning per open diagnosis. The warning is
+// keyed by the diagnosis key, so a silence follows the condition: it
+// ends when the diagnosis clears, and a re-opening alerts again.
+func (a *Aggregator) diagnosisWarnings(ctx context.Context) []Warning {
+	if a.diagnoses == nil {
 		return nil
 	}
-	var out []Warning
-	// One warning per component with error-grade incidents inside the
-	// window; the newest timestamp wins the display.
-	type agg struct {
-		count int
-		last  time.Time
-	}
-	byComponent := map[string]*agg{}
-	var configured map[string]bool
-	if a.ifaces != nil {
-		configured = a.ifaces.ConfiguredInterfaceIDs()
-	}
-	incidents := a.incidents.Incidents()
-	for i := range incidents {
-		inc := &incidents[i]
-		sev := hmenum.IncidentSeverity(inc.Severity)
-		if sev != hmenum.IncidentSeverityError && sev != hmenum.IncidentSeverityCritical {
-			continue
+	open := a.diagnoses.OpenDiagnoses(ctx, "")
+	out := make([]Warning, 0, len(open))
+	for i := range open {
+		d := &open[i]
+		sev := SeverityWarning
+		if d.Severity == string(hmenum.IncidentSeverityError) || d.Severity == string(hmenum.IncidentSeverityCritical) {
+			sev = SeverityError
 		}
-		if now.Sub(inc.When) > incidentWindow {
-			continue
+		args := map[string]string{"central": d.Scope.CentralName, "code": d.Code}
+		if d.ReportID != "" {
+			args["report_id"] = d.ReportID
 		}
-		if configured != nil && inc.InterfaceID != "" && !configured[inc.InterfaceID] {
-			continue
-		}
-		e := byComponent[inc.Component]
-		if e == nil {
-			e = &agg{}
-			byComponent[inc.Component] = e
-		}
-		e.count++
-		if inc.When.After(e.last) {
-			e.last = inc.When
-		}
-	}
-	for component, e := range byComponent {
 		out = append(out, Warning{
-			ID: "incident:" + component, Severity: SeverityError,
-			MessageKey: "warnings.incidents",
-			Args:       map[string]string{"component": component, "count": strconv.Itoa(e.count)},
+			ID: "diagnosis:" + d.Key, Severity: sev, Central: d.Scope.CentralName,
+			MessageKey: "warnings.diagnosis",
+			Args:       args,
 		})
 	}
 	return out
@@ -298,7 +251,7 @@ func (a *Aggregator) incidentWarnings(now time.Time) []Warning {
 // ForUser returns the active warnings annotated with the user's
 // silences, pruning silences that expired or whose warning cleared.
 func (a *Aggregator) ForUser(ctx context.Context, username string) ([]Warning, error) {
-	active := a.Active()
+	active := a.Active(ctx)
 	if a.silences == nil || username == "" {
 		return active, nil
 	}
@@ -347,7 +300,7 @@ func (a *Aggregator) SilenceWarning(ctx context.Context, username, warningID str
 	if !SilenceDays[days] {
 		return ErrBadPeriod
 	}
-	for _, w := range a.Active() {
+	for _, w := range a.Active(ctx) {
 		if w.ID == warningID {
 			now := time.Now()
 			return a.silences.Set(ctx, username, warningID, now.Add(time.Duration(days)*24*time.Hour), now)

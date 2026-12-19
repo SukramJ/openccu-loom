@@ -174,14 +174,14 @@ func TestWireSessionRecorderPersistence_ValidDB_ReturnsCloser(t *testing.T) {
 func TestWireIncidentRecorder_NilDB_IsNoop(t *testing.T) {
 	t.Parallel()
 	// Must not panic.
-	_, closer := wireIncidentRecorder(nil, central.NewRegistry(), slog.Default())
+	_, closer := wireIncidentRecorder(context.Background(), nil, central.NewRegistry(), slog.Default())
 	t.Cleanup(closer)
 }
 
 func TestWireIncidentRecorder_NilRegistry_IsNoop(t *testing.T) {
 	t.Parallel()
 	db := openTestLoomDB(t)
-	_, closer := wireIncidentRecorder(db, nil, slog.Default())
+	_, closer := wireIncidentRecorder(context.Background(), db, nil, slog.Default())
 	t.Cleanup(closer)
 }
 
@@ -190,7 +190,7 @@ func TestWireIncidentRecorder_ValidDB_DoesNotPanic(t *testing.T) {
 	db := openTestLoomDB(t)
 	reg := central.NewRegistry()
 	logger := slog.New(slog.DiscardHandler)
-	store, closer := wireIncidentRecorder(db, reg, logger)
+	store, closer := wireIncidentRecorder(context.Background(), db, reg, logger)
 	t.Cleanup(closer)
 	if store == nil {
 		t.Fatal("expected non-nil incident store for a valid shared db")

@@ -31,7 +31,6 @@ type SystemStatusChangedPayload struct {
 	ClientState        hmenum.ClientState  `json:"client_state,omitempty"`
 	CallbackState      string              `json:"callback_state,omitempty"`
 	DegradedInterfaces []string            `json:"degraded_interfaces,omitempty"`
-	Issues             []string            `json:"issues,omitempty"`
 	EventAt            time.Time           `json:"event_at"`
 }
 
@@ -114,7 +113,6 @@ func (s *SystemStatusSubscriber) StartCentral(u *central.Unit) func() {
 				ClientState:        e.ClientState,
 				CallbackState:      e.CallbackState,
 				DegradedInterfaces: e.DegradedInterfaces,
-				Issues:             e.Issues,
 				EventAt:            e.Timestamp(),
 			},
 		})

@@ -26,7 +26,7 @@ type source struct {
 	list []warnings.Warning
 }
 
-func (s *source) Active() []warnings.Warning {
+func (s *source) Active(context.Context) []warnings.Warning {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]warnings.Warning(nil), s.list...)

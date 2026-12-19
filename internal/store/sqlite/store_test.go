@@ -114,7 +114,7 @@ func TestIncidentStoreRecordAndList(t *testing.T) {
 	_, err := is.Record(context.Background(), Incident{
 		CentralName: "main",
 		InterfaceID: "HmIP-RF",
-		Type:        hmenum.IncidentTypeAuthFailure,
+		Type:        hmenum.IncidentType("auth_failure"),
 		Severity:    hmenum.IncidentSeverityError,
 		Message:     "auth failed",
 	})
@@ -138,7 +138,7 @@ func TestIncidentStoreBumpIfRecent(t *testing.T) {
 	inc := Incident{
 		CentralName: "main",
 		InterfaceID: "HmIP-RF",
-		Type:        hmenum.IncidentTypeAuthFailure,
+		Type:        hmenum.IncidentType("auth_failure"),
 		Severity:    hmenum.IncidentSeverityError,
 		Message:     "auth failed",
 	}

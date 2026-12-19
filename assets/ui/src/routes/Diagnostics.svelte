@@ -1372,9 +1372,20 @@
               <Badge variant={severityVariant(i.severity)}>
                 {incidentSeverityLabel(i.severity)}
               </Badge>
+              {#if i.type === "diagnosis_cleared"}
+                <Badge variant="muted">{t("diagnostics.incident_cleared")}</Badge>
+              {/if}
               <span class="font-medium">{i.summary}</span>
+              {#if i.code}
+                <span class="font-mono text-xs text-[var(--ha-secondary-text-color)]">{i.code}</span>
+              {/if}
               <span class="text-xs text-[var(--ha-secondary-text-color)]">{i.component}</span>
               <span class="text-xs text-[var(--ha-secondary-text-color)]">{formatDate(i.when)}</span>
+              {#if i.report_id}
+                <a class="text-xs underline" href={`#/reports/${encodeURIComponent(i.report_id)}`}>
+                  {t("diagnostics.incident_open_report")}
+                </a>
+              {/if}
             </div>
             {#if i.detail}
               <p class="mt-1 whitespace-pre-wrap font-mono text-xs text-slate-600 dark:text-slate-300">{i.detail}</p>

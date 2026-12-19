@@ -228,21 +228,6 @@ type AddonUpdater interface {
 	InstallAsync(ctx context.Context) error
 }
 
-// IncidentClearer is the write contract for `incidents.clear`.
-// Clears all entries from the incident store. Mirrors Python
-// `ws_clear_incidents` (websocket_api.py).
-type IncidentClearer interface {
-	ClearIncidents(ctx context.Context) error
-}
-
-// IncidentLister is the read contract for `incidents.list` and its alias
-// `incidents.get`. Returns a list of current diagnostic incidents across
-// all centrals. Mirrors Python `ws_get_incidents`
-// (`websocket_api.py` — closes parity-audit gap L12).
-type IncidentLister interface {
-	ListIncidents(ctx context.Context) ([]map[string]any, error)
-}
-
 // UISchemaQuery is the read contract for `paramset.form_schema`.
 // Returns a full UI schema (groups, parameters, visibility rules,
 // profiles) for one channel/paramset pair. Mirrors Python
@@ -286,10 +271,6 @@ type ExtendedCommandsConfig struct {
 	FirmwareRefresher FirmwareRefresher
 	// AddonUpdater backs `addon_update.check` / `addon_update.install`.
 	AddonUpdater AddonUpdater
-	// IncidentClearer backs `incidents.clear`.
-	IncidentClearer IncidentClearer
-	// IncidentLister backs `incidents.list` and its alias `incidents.get`.
-	IncidentLister IncidentLister
 	// UISchema backs `paramset.form_schema`.
 	UISchema UISchemaQuery
 	// ParamsetReader backs the read half of `paramset.copy`.
@@ -444,22 +425,6 @@ func registerReportCommands(router *Router, cfg ExtendedCommandsConfig) {
 		// reads as a misspelled one.
 		router.Register("addon_update.check", stubHandler("ws: addon_update.check: add-on updater not available in this deployment"))
 		router.Register("addon_update.install", stubHandler("ws: addon_update.install: add-on updater not available in this deployment"))
-	}
-	if cfg.IncidentClearer != nil {
-		// incidents.clear — clear the incident store.
-		router.Register("incidents.clear", incidentsClearHandler(cfg.IncidentClearer))
-	} else {
-		router.Register("incidents.clear", stubHandler("ws: incidents.clear: incident-clearer provider not configured in this deployment"))
-	}
-	if cfg.IncidentLister != nil {
-		// incidents.list and its alias incidents.get both map to the same
-		// handler closure. Mirrors Python ws_get_incidents (L12).
-		h := incidentsListHandler(cfg.IncidentLister)
-		router.Register("incidents.list", h)
-		router.Register("incidents.get", h)
-	} else {
-		router.Register("incidents.list", stubHandler("ws: incidents.list: incident-lister provider not configured in this deployment"))
-		router.Register("incidents.get", stubHandler("ws: incidents.get: incident-lister provider not configured in this deployment"))
 	}
 	if cfg.Groups != nil {
 		// groups.list — read-only heating-group listing (one entry per
@@ -1073,37 +1038,6 @@ func addonUpdateInstallHandler(u AddonUpdater) CommandHandler {
 			return nil, fmt.Errorf("addon_update.install: %w", err)
 		}
 		return map[string]any{"success": true}, nil
-	}
-}
-
-// incidentsClearHandler implements `incidents.clear`.
-// Clears all entries from the incident store.
-// Mirrors Python `ws_clear_incidents` (websocket_api.py).
-func incidentsClearHandler(c IncidentClearer) CommandHandler {
-	return func(ctx context.Context, _ json.RawMessage) (any, error) {
-		if err := c.ClearIncidents(ctx); err != nil {
-			return nil, fmt.Errorf("incidents.clear: %w", err)
-		}
-		return map[string]any{"success": true}, nil
-	}
-}
-
-// incidentsListHandler implements `incidents.list` and its alias
-// `incidents.get`. Returns the full incident list from the store.
-// Mirrors the Python reference `ws_get_incidents` WebSocket command.
-//
-// Request: {} (no params required).
-// Response: { "incidents": [ ... ] }
-func incidentsListHandler(l IncidentLister) CommandHandler {
-	return func(ctx context.Context, _ json.RawMessage) (any, error) {
-		items, err := l.ListIncidents(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("incidents.list: %w", err)
-		}
-		if items == nil {
-			items = []map[string]any{}
-		}
-		return map[string]any{"incidents": items}, nil
 	}
 }
 

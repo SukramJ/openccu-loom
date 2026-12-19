@@ -289,7 +289,7 @@
     | { kind: "messages" }
     | { kind: "audit" }
     | { kind: "diagnostics" }
-    | { kind: "reports" }
+    | { kind: "reports"; report?: string }
     | { kind: "fleet" }
     | { kind: "logs" }
     | { kind: "settings"; tab?: string; liteMove?: string }
@@ -333,6 +333,9 @@
     if (path === "/audit") return { kind: "audit" };
     if (path === "/diagnostics") return { kind: "diagnostics" };
     if (path === "/reports") return { kind: "reports" };
+    // One CCU diagnostic report, opened below the list: #/reports/<id>.
+    const reportMatch = rawPath.match(/^\/reports\/([^/]+)\/?$/);
+    if (reportMatch) return { kind: "reports", report: decodeURIComponent(reportMatch[1]) };
     if (path === "/fleet") return { kind: "fleet" };
     if (path === "/logs") return { kind: "logs" };
     if (rawPath === "/settings") return { kind: "settings", ...settingsQuery(query) };
@@ -531,7 +534,7 @@
             {#await loadReports()}
               <LoadingState />
             {:then { default: Reports }}
-              <Reports />
+              <Reports report={route.report} />
             {:catch}
               {@render routeLoadFailed()}
             {/await}

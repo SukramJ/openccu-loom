@@ -27,11 +27,11 @@ func registerListWarnings(s *mcpsdk.Server, d Deps) {
 	mcpsdk.AddTool(s, &mcpsdk.Tool{
 		Name: "list_warnings",
 		Description: "Read the active operator warnings: unhealthy or degraded health components, " +
-			"error-grade incidents of the last 24h grouped per component, and per-central " +
+			"open diagnoses (one per diagnosis, with its code and report id), and per-central " +
 			"service-message backlogs. Errors sort first. The same aggregate the Config UI's " +
 			"Status card shows, without per-user silences.",
-	}, func(_ context.Context, _ *mcpsdk.CallToolRequest, _ struct{}) (*mcpsdk.CallToolResult, listWarningsOut, error) {
-		active := d.Warnings.Active()
+	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, _ struct{}) (*mcpsdk.CallToolResult, listWarningsOut, error) {
+		active := d.Warnings.Active(ctx)
 		out := listWarningsOut{Warnings: make([]warningSummary, 0, len(active))}
 		for _, w := range active {
 			out.Warnings = append(out.Warnings, warningSummary{

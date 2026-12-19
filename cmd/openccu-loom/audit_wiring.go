@@ -132,7 +132,7 @@ func wireSessionRecorderPersistence(
 // circuit-breaker trips and callback failures were absent from the incidents
 // surface, which reads identically to a CCU that never had a problem.
 func wireIncidentRecorder(
-	db *gosql.DB, reg *central.Registry, logger *slog.Logger,
+	ctx context.Context, db *gosql.DB, reg *central.Registry, logger *slog.Logger,
 ) (store *sqlite.IncidentStore, teardown func()) {
 	if db == nil || reg == nil {
 		return nil, func() {}
@@ -143,20 +143,21 @@ func wireIncidentRecorder(
 	// consumers such as the webhook bridge subscribe to it). The store
 	// returned to the caller stays the raw SQLite store for read access.
 	recorder := adapter.NewPublishingIncidentRecorder(store, reg)
-	// The recorder is a single shared instance, so attaching is just the
-	// install; there is nothing per-central to unwire (the slot dies with the
-	// unit), hence the nil unwire.
+	// The recorder is a single shared instance installed per central; the
+	// per-central part to unwire is the diagnosis timeline, which writes
+	// one row through it for every diagnosis that opens, changes its code
+	// or clears (ADR 0098).
 	remove := reg.OnRegisterDeclared(wiring.Seam{
 		Name:         "audit.incident_recorder",
 		Collaborator: "*adapter.PublishingIncidentRecorder",
 		Phase:        wiring.PhasePerCentral,
-		Why:          "the central records no reliability incident, so GET /incidents stays empty and no IncidentRecordedEvent reaches the webhook bridge",
+		Why:          "the central writes no timeline row, so GET /incidents stays empty and no IncidentRecordedEvent reaches the webhook bridge",
 	}, func(u *central.Unit) func() {
 		if u == nil || u.Cache == nil {
 			return nil
 		}
 		u.Cache.SetIncidentRecorder(recorder)
-		return nil
+		return adapter.AttachDiagnosisTimeline(ctx, u, recorder, logger)
 	})
 	logger.Info(
 		"incident.recorder.ready",

@@ -6,50 +6,16 @@ package hmenum
 // IncidentType classifies entries in the incident store.
 type IncidentType string
 
-// IncidentType values.
+// IncidentType values. The journal is a timeline of diagnoses (ADR 0098):
+// a row records a diagnosis opening or clearing, and its code says which.
 const (
-	IncidentTypeAuthFailure        IncidentType = "auth_failure"
-	IncidentTypeConnectionLost     IncidentType = "connection_lost"
-	IncidentTypeCircuitBreakerOpen IncidentType = "circuit_breaker_open"
-	IncidentTypePingPongMismatch   IncidentType = "pingpong_mismatch"
-	IncidentTypeRPCFault           IncidentType = "rpc_fault"
-	IncidentTypeRecoveryFailed     IncidentType = "recovery_failed"
-	IncidentTypeParamsetPatch      IncidentType = "paramset_patch"
-	IncidentTypeDeviceProfileMiss  IncidentType = "device_profile_miss"
-	IncidentTypeConfigError        IncidentType = "config_error"
+	// IncidentTypeDiagnosisOpened is recorded when a diagnosis opens or
+	// changes its code.
+	IncidentTypeDiagnosisOpened IncidentType = "diagnosis_opened"
 
-	// RPC_ERROR — a generic RPC-level error (e.g. transport error,
-	// malformed response).
-	IncidentTypeRPCError IncidentType = "rpc_error"
-
-	// CALLBACK_TIMEOUT — the CCU did not deliver an event callback within the
-	// expected window.
-	IncidentTypeCallbackTimeout IncidentType = "callback_timeout"
-
-	// CIRCUIT_BREAKER_TRIPPED — the circuit breaker opened due to excessive
-	// failures.
-	IncidentTypeCircuitBreakerTripped IncidentType = "circuit_breaker_tripped"
-
-	// CIRCUIT_BREAKER_RECOVERED — the circuit breaker transitioned from
-	// open/half-open back to closed.
-	IncidentTypeCircuitBreakerRecovered IncidentType = "circuit_breaker_recovered"
-
-	// PARAMSET_INCONSISTENCY — a paramset read from the CCU contains
-	// structurally inconsistent data (e.g. duplicate keys, wrong type).
-	IncidentTypeParamsetInconsistency IncidentType = "paramset_inconsistency"
-
-	// IncidentTypePingPongMismatchHigh is recorded when the pending PONG count
-	// exceeds the configured threshold.
-	IncidentTypePingPongMismatchHigh IncidentType = "pingpong_mismatch_high"
-
-	// IncidentTypePingPongUnknownHigh is recorded when the unknown PONG count
-	// exceeds the configured threshold.
-	IncidentTypePingPongUnknownHigh IncidentType = "pingpong_unknown_high"
-
-	// IncidentTypeRetryExhausted is recorded when a Retrier consumes all
-	// configured attempts without success. The incident carries the last
-	// error as the message detail.
-	IncidentTypeRetryExhausted IncidentType = "retry_exhausted"
+	// IncidentTypeDiagnosisCleared is recorded when a diagnosis clears, or
+	// gives way to another code on the same key.
+	IncidentTypeDiagnosisCleared IncidentType = "diagnosis_cleared"
 )
 
 // String returns the wire representation.
@@ -68,33 +34,6 @@ const (
 
 // String returns the wire representation.
 func (s IncidentSeverity) String() string { return string(s) }
-
-// IntegrationIssueSeverity grades problems the daemon surfaces to
-// external integrations (Home Assistant repair-issue flow, for instance).
-type IntegrationIssueSeverity string
-
-// IntegrationIssueSeverity values.
-const (
-	IntegrationIssueSeverityError   IntegrationIssueSeverity = "error"
-	IntegrationIssueSeverityWarning IntegrationIssueSeverity = "warning"
-)
-
-// String returns the wire representation.
-func (s IntegrationIssueSeverity) String() string { return string(s) }
-
-// IntegrationIssueType names the categories of integration issues.
-type IntegrationIssueType string
-
-// IntegrationIssueType values.
-const (
-	IntegrationIssueTypePingPongMismatch     IntegrationIssueType = "ping_pong_mismatch"
-	IntegrationIssueTypeFetchDataFailed      IntegrationIssueType = "fetch_data_failed"
-	IntegrationIssueTypeIncompleteDeviceData IntegrationIssueType = "incomplete_device_data"
-	IntegrationIssueTypeParamsetInconsistent IntegrationIssueType = "paramset_inconsistency"
-)
-
-// String returns the wire representation.
-func (t IntegrationIssueType) String() string { return string(t) }
 
 // DeviceTriggerEventType names the domain event types the daemon
 // surfaces for non-state device events.
