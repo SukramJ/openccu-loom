@@ -1,5 +1,28 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.121.0
+
+- **Diagnostic reports for every CCU.** When a diagnosis opens, the
+  daemon keeps a report of the moments that prove it: the connection
+  steps, the calls, the log and what the CCU answered. The new Reports
+  page lists them, makes one on demand and shares a version with every
+  identifier replaced.
+- **Why a write did not take effect.** A report of kind "command" shows
+  every write to a device: where it came from (UI, MQTT, Matter, the
+  alarm system, …), the CCU's answer, whether the device confirmed it and
+  its flags (unreachable, configuration pending).
+- **Matter reports carry the CCU's side.** A Matter command or
+  composition report names the CCU device behind the endpoint and what
+  happened to it. A bridge that fails to start keeps its startup report,
+  and the Matter status page links to it.
+- **New diagnoses**: a call that keeps failing although the connection is
+  up, and a second client registered at the CCU under the same interface
+  id.
+- **Warnings and the incident journal follow the diagnoses.** Each open
+  diagnosis is one warning; the journal records when a diagnosis opens
+  and clears, with a link to its report.
+- **Weekly programs keep a duration or ramp time of 31 units below 1 h.**
+
 ## 0.120.0
 
 - **Why a CCU cannot be reached, and who has to act.** Every CCU keeps a

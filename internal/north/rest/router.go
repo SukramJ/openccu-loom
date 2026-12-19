@@ -159,10 +159,9 @@ type Deps struct {
 	// IncidentsAdmin backs DELETE /incidents, the bulk clear across every
 	// registered central. Admin-gated, following the published contract
 	// (assets/openapi.yaml declares the route `openIdConnect: [admin]` —
-	// see the mount site below). The WS `incidents.clear` command is a
-	// dormant not_implemented stub in this daemon
-	// (notes/parity/by_design.md "ws-rest-split"). Nil disables the
-	// route (404).
+	// see the mount site below). REST is the only clear path; the
+	// WebSocket API has no incidents command since wsapi 3.0. Nil
+	// disables the route (404).
 	IncidentsAdmin handlers.IncidentsClearer
 	// Alarm backs the /alarm surface (the alarm-panel engine + output
 	// drivers + config stores). Nil leaves every /alarm route unmounted
@@ -1138,7 +1137,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 				// Admin-gated to match the published contract: assets/openapi.yaml
 				// declares DELETE /incidents `openIdConnect: [admin]`. Clearing
 				// the incident history is irreversible, so enforcement follows the
-				// spec rather than the operator-tier WS `incidents.clear`.
+				// spec.
 				pr.With(admin).Delete("/incidents", handlers.DeleteIncidents(d.IncidentsAdmin, d.AuditRecorder))
 			}
 			if d.Alarm != nil {
