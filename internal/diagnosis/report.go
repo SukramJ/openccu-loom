@@ -264,7 +264,8 @@ func probeSourceAllowed(c *Cut, env *Env) hmapi.ReportFinding {
 	}
 	return fail(ProbeCallbackSourceAllowed, fmt.Sprintf(
 		"the allowed callback sources refused %s%d connection(s) from %d peer(s) (%s); a CCU that sends from an address other than its configured host is refused too",
-		atLeast, total, peers, strings.Join(parts, ", ")), "")
+		atLeast, total, peers, strings.Join(parts, ", "),
+	), "")
 }
 
 func notRun(probe, why string) hmapi.ReportFinding {
