@@ -25,8 +25,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   duration and fault. The section refers to a `command` report of the
   daemon's own over the same window (trigger `matter`), kept before the
   bridge's report is, so the reference always resolves at
-  `GET /api/v1/diagnostic-reports/{id}`. Matter writes still carry the
-  surface `unknown` until go-fabric offers a hook on its handler context.
+  `GET /api/v1/diagnostic-reports/{id}`. Matter writes carry the
+  surface `matter`, stamped on go-fabric's handler context, so a write a
+  controller's command causes (a cover's deferred position write and a
+  cluster timer the command armed among them) is told from an operator's.
   REST API 21.11.0.
 
 - **Diagnostic reports of kind `command`: why a write did not take
@@ -34,7 +36,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`setValue` / `putParamset`, from every surface, never the values
   written): the interface, address, parameters or paramset, the receive
   mode sent, the surface it came from (`rest`, `websocket`, `mqtt`,
-  `mcp`; `unknown` where the ingress does not say, Matter for now), the
+  `mcp`, `matter`, `daemon`; `unknown` where the ingress does not say), the
   outcome with fault code, and whether a CCU event confirmed the
   optimistic value. `POST /api/v1/diagnostic-reports` with `kind:
   command` and a device or channel `address` (optional `window_seconds`,

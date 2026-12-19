@@ -125,10 +125,12 @@ config repair, the schedule switch, the lite logic hub and the bound writer):
   stamped at each ingress: the REST request context middleware, the WS
   command router, the MQTT command routes and the MCP handler. A write
   whose context carries none is recorded as `unknown`, never guessed.
-  Matter writes read `unknown` until the Matter slice stamps them: loom
-  has no single Matter write entry (each profile declares its own sinks),
-  and whether go-fabric hands the node's start context to an invoke
-  handler is not verified.
+  Matter writes are stamped once, through go-fabric's
+  `node.Config.HandlerContext` hook (go-fabric #810, v0.44.0): loom has no
+  single Matter write entry (each profile declares its own sinks), and
+  go-fabric's handler context does not derive from the node's start
+  context. The daemon's own writes (the alarm system) start from
+  `hmreqctx.Daemon()` (#1302).
 - **An entry's confirmation** comes from `DataPointOptimisticSettledEvent`,
   which a VALUES or MASTER data point publishes when a CCU event settles a
   pending optimistic send (matched or not), and its rollback from

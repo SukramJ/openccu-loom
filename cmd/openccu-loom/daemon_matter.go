@@ -41,7 +41,9 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/north/mcp"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/ws"
 	"github.com/SukramJ/openccu-loom/internal/secret"
+	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
+	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
@@ -501,6 +503,7 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 			TimeSynchronization: matterTimeSynchronization(mc),
 			Surface:             surfacePolicies,
 			Logger:              logger,
+			HandlerContext:      matterHandlerContext,
 		}
 	}
 	// The node an erase brings up gets the credential store opened anew:
@@ -1313,4 +1316,12 @@ func (s matterNodeSource) revokeOwnWindow(ctx context.Context) error {
 		return nil
 	}
 	return s.CloseWindow(ctx)
+}
+
+// matterHandlerContext stamps the Matter surface on the base context every
+// handler of the node runs under, so a CCU write a controller's Invoke or
+// Write causes (and a cluster timer that command armed) is recorded as
+// Matter's in the command ring instead of as unknown.
+func matterHandlerContext(ctx context.Context) context.Context {
+	return hmreqctx.WithSurface(ctx, hmenum.SurfaceMatter)
 }

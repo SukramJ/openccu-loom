@@ -52,6 +52,14 @@ const (
 // bridged OnOff endpoint.
 func bootCommissionedBridge(t *testing.T) (context.Context, *matterBridgeBundle, *bridgetest.Session, datatype.EndpointNumber) {
 	t.Helper()
+	return bootCommissionedBridgeWithWriter(t, nil)
+}
+
+// bootCommissionedBridgeWithWriter is bootCommissionedBridge with the switch's
+// generic data point wired to writer, so a test can observe the CCU write an
+// Invoke causes. A nil writer leaves the data point without one.
+func bootCommissionedBridgeWithWriter(t *testing.T, writer generic.Writer) (context.Context, *matterBridgeBundle, *bridgetest.Session, datatype.EndpointNumber) {
+	t.Helper()
 
 	cfg := config.Default()
 	cfg.North.Matter.Enabled = true
@@ -89,6 +97,7 @@ func bootCommissionedBridge(t *testing.T) (context.Context, *matterBridgeBundle,
 			Type:       hmenum.ParameterTypeBool,
 			Operations: hmenum.OperationsRead | hmenum.OperationsWrite | hmenum.OperationsEvent,
 		},
+		Writer: writer,
 	}))
 	ch.SetCustomDataPoint(switchdev.New(ch, custom.RebasedChannelGroupConfig{}))
 	unit.ModelRegistry.Put(dev)
