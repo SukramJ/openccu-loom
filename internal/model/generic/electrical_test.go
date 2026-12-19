@@ -4,6 +4,7 @@
 package generic
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -62,7 +63,7 @@ func TestElectricalGroupRoutesEachParameterToItsOwnSlot(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		read func() (float64, bool)
+		read func(context.Context) (float64, bool)
 		want float64
 	}{
 		{"ActivePower", g.ActivePower, 1400},
@@ -71,7 +72,7 @@ func TestElectricalGroupRoutesEachParameterToItsOwnSlot(t *testing.T) {
 		{"Frequency", g.Frequency, 49.98},
 		{"Energy", g.Energy, 87654},
 	} {
-		got, ok := tc.read()
+		got, ok := tc.read(t.Context())
 		if !ok {
 			t.Errorf("%s: no observation, want %v", tc.name, tc.want)
 			continue
@@ -83,7 +84,7 @@ func TestElectricalGroupRoutesEachParameterToItsOwnSlot(t *testing.T) {
 
 	// The headline reading is active power: the group also has to satisfy the
 	// single-value measurement-source contract.
-	if v, ok := g.MatterFloatValue(); !ok || v != 1400 {
+	if v, ok := g.MatterFloatValue(t.Context()); !ok || v != 1400 {
 		t.Errorf("MatterFloatValue() = (%v, %v), want (1400, true)", v, ok)
 	}
 	if g.MatterMeasurementClass() != interfaces.MatterMeasurementElectrical {
@@ -106,19 +107,19 @@ func TestElectricalGroupUnpopulatedSlotReportsNoObservation(t *testing.T) {
 	if g == nil {
 		t.Fatal("NewElectricalGroup returned nil for a single member")
 	}
-	if v, ok := g.ActivePower(); !ok || v != 950 {
+	if v, ok := g.ActivePower(t.Context()); !ok || v != 950 {
 		t.Errorf("ActivePower() = (%v, %v), want (950, true)", v, ok)
 	}
 	for _, tc := range []struct {
 		name string
-		read func() (float64, bool)
+		read func(context.Context) (float64, bool)
 	}{
 		{"Voltage", g.Voltage},
 		{"Current", g.Current},
 		{"Frequency", g.Frequency},
 		{"Energy", g.Energy},
 	} {
-		if v, ok := tc.read(); ok {
+		if v, ok := tc.read(t.Context()); ok {
 			t.Errorf("%s reported an observation (%v) for a slot the device does not fill", tc.name, v)
 		}
 	}
@@ -143,7 +144,7 @@ func TestElectricalGroupHasEnergyIsAboutTheSourceNotTheReading(t *testing.T) {
 		t.Fatal("NewElectricalGroup returned nil for an energy-only channel")
 	}
 
-	if _, observed := g.Energy(); observed {
+	if _, observed := g.Energy(t.Context()); observed {
 		t.Fatal("the counter reports an observation before any event; the case tests nothing")
 	}
 	if !g.HasEnergy() {
@@ -181,7 +182,7 @@ func TestElectricalGroupPrefersConsumptionOverFeedIn(t *testing.T) {
 		if g == nil {
 			t.Fatalf("%s: NewElectricalGroup returned nil", tc.name)
 		}
-		v, ok := g.Energy()
+		v, ok := g.Energy(t.Context())
 		if !ok {
 			t.Errorf("%s: energy slot unfilled", tc.name)
 			continue
@@ -195,7 +196,7 @@ func TestElectricalGroupPrefersConsumptionOverFeedIn(t *testing.T) {
 	// would leave a metering endpoint with no energy cluster at all.
 	if g := NewElectricalGroup(feedIn); g == nil {
 		t.Error("NewElectricalGroup returned nil for a feed-in-only channel")
-	} else if v, ok := g.Energy(); !ok || v != 9000 {
+	} else if v, ok := g.Energy(t.Context()); !ok || v != 9000 {
 		t.Errorf("feed-in only: Energy() = (%v, %v), want (9000, true)", v, ok)
 	}
 }
@@ -219,7 +220,7 @@ func TestElectricalGroupIgnoresNonElectricalMembers(t *testing.T) {
 	if g == nil {
 		t.Fatal("NewElectricalGroup returned nil despite one electrical member")
 	}
-	if v, ok := g.ActivePower(); !ok || v != 42 {
+	if v, ok := g.ActivePower(t.Context()); !ok || v != 42 {
 		t.Errorf("ActivePower() = (%v, %v), want (42, true)", v, ok)
 	}
 }
@@ -243,13 +244,13 @@ func TestElectricalGroupNilCases(t *testing.T) {
 	if g.MatterMeasurementClass() != interfaces.MatterMeasurementNone {
 		t.Errorf("nil group class = %v, want None", g.MatterMeasurementClass())
 	}
-	if _, ok := g.ActivePower(); ok {
+	if _, ok := g.ActivePower(t.Context()); ok {
 		t.Error("nil group reported an active-power observation")
 	}
 	if g.HasEnergy() {
 		t.Error("nil group reported HasEnergy")
 	}
-	if unsub := g.OnMatterValueChanged(func() {}); unsub == nil {
+	if unsub := g.OnMatterValueChanged(func(context.Context) {}); unsub == nil {
 		t.Error("nil group returned a nil unsubscribe")
 	} else {
 		unsub()
@@ -273,7 +274,7 @@ func TestElectricalGroupFansOutChangeNotifications(t *testing.T) {
 	}
 
 	var fired int
-	unsub := g.OnMatterValueChanged(func() { fired++ })
+	unsub := g.OnMatterValueChanged(func(context.Context) { fired++ })
 	if unsub == nil {
 		t.Fatal("OnMatterValueChanged returned a nil unsubscribe")
 	}

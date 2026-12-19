@@ -144,7 +144,7 @@ func levelChanges(t *testing.T, srv *levelcontrol.Server) func() int {
 		mu sync.Mutex
 		n  int
 	)
-	t.Cleanup(srv.OnAttributeChange(func(contract.Change) {
+	t.Cleanup(srv.OnAttributeChange(func(context.Context, contract.Change) {
 		mu.Lock()
 		n++
 		mu.Unlock()

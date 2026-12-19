@@ -213,7 +213,7 @@ func TestThermostatConfirmedSetpointReachesTheServer(t *testing.T) {
 	})
 	srv := thermostatServer(t, r.climate)
 	reported := make(chan []datatype.AttributeID, 4)
-	unsub := srv.OnAttributeChange(func(c contract.Change) { reported <- c.Attributes })
+	unsub := srv.OnAttributeChange(func(_ context.Context, c contract.Change) { reported <- c.Attributes })
 	defer unsub()
 
 	r.setpoint.OnEvent(19.5)
@@ -265,7 +265,7 @@ func TestThermostatModeRecordersReachTheServer(t *testing.T) {
 		r.setpoint.OnEvent(20.0)
 		srv := thermostatServer(t, r.climate)
 		reported := make(chan []datatype.AttributeID, 4)
-		unsub := srv.OnAttributeChange(func(c contract.Change) { reported <- c.Attributes })
+		unsub := srv.OnAttributeChange(func(_ context.Context, c contract.Change) { reported <- c.Attributes })
 		defer unsub()
 		r.climate.OnSetPointMode(1) // MANU → ModeHeat
 		if got := readU8(t, srv, thermostatspec.AttrSystemMode); got != matterSysModeHeat {
@@ -619,7 +619,7 @@ func TestUnknownCommandsRejected(t *testing.T) {
 func TestClimateOnMatterValueChangedFiresOnConfirmedSetpointChange(t *testing.T) {
 	r := newRig(t, "HmIP-BWTH:1", KindIP, &stubWriter{}, custom.ClimateCapabilities{})
 	var count int
-	_ = r.climate.OnMatterValueChanged(func() { count++ })
+	_ = r.climate.OnMatterValueChanged(func(context.Context) { count++ })
 	r.setpoint.OnEvent(20.0)
 	r.setpoint.OnEvent(21.5)
 	if count != 2 {
@@ -633,7 +633,7 @@ func TestClimateOnMatterValueChangedFiresOnConfirmedSetpointChange(t *testing.T)
 func TestClimateOnMatterValueChangedUnsubscribeStopsCallback(t *testing.T) {
 	r := newRig(t, "HmIP-BWTH:1", KindIP, &stubWriter{}, custom.ClimateCapabilities{})
 	var count int
-	unsub := r.climate.OnMatterValueChanged(func() { count++ })
+	unsub := r.climate.OnMatterValueChanged(func(context.Context) { count++ })
 	r.setpoint.OnEvent(20.0)
 	unsub()
 	r.setpoint.OnEvent(21.5)
@@ -648,7 +648,7 @@ func TestClimateOnMatterValueChangedUnsubscribeStopsCallback(t *testing.T) {
 func TestClimateOnMatterValueChangedFansActualTemperature(t *testing.T) {
 	r := newRig(t, "HmIP-BWTH:1", KindIP, &stubWriter{}, custom.ClimateCapabilities{})
 	var count int
-	_ = r.climate.OnMatterValueChanged(func() { count++ })
+	_ = r.climate.OnMatterValueChanged(func(context.Context) { count++ })
 	r.actualTemperature.OnEvent(21.5)
 	if count != 1 {
 		t.Fatalf("expected 1 callback invocation from actualTemperature change, got %d", count)
@@ -659,7 +659,7 @@ func TestClimateOnMatterValueChangedFansActualTemperature(t *testing.T) {
 // nil-callback safety.
 func TestClimateOnMatterValueChangedNilSafe(t *testing.T) {
 	var c *Climate
-	unsub := c.OnMatterValueChanged(func() {})
+	unsub := c.OnMatterValueChanged(func(context.Context) {})
 	if unsub == nil {
 		t.Fatal("nil Climate: OnMatterValueChanged must return non-nil unsub")
 	}

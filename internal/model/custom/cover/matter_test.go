@@ -340,7 +340,7 @@ func TestOperationalStatusReflectsDirection(t *testing.T) {
 func TestGarageOnMatterValueChangedFiresOnConfirmedDoorStateChange(t *testing.T) {
 	g, doorStateDP, _ := newGarageRig(t, "HmIP-MOD-HO:1", &stubWriter{})
 	var count int
-	_ = g.OnMatterValueChanged(func() { count++ })
+	_ = g.OnMatterValueChanged(func(context.Context) { count++ })
 	fireDoorState(t, doorStateDP, string(DoorStateOpen))
 	fireDoorState(t, doorStateDP, string(DoorStateClosed))
 	if count != 2 {
@@ -354,7 +354,7 @@ func TestGarageOnMatterValueChangedFiresOnConfirmedDoorStateChange(t *testing.T)
 func TestGarageOnMatterValueChangedUnsubscribeStopsCallback(t *testing.T) {
 	g, doorStateDP, _ := newGarageRig(t, "HmIP-MOD-HO:1", &stubWriter{})
 	var count int
-	unsub := g.OnMatterValueChanged(func() { count++ })
+	unsub := g.OnMatterValueChanged(func(context.Context) { count++ })
 	fireDoorState(t, doorStateDP, string(DoorStateOpen))
 	unsub()
 	fireDoorState(t, doorStateDP, string(DoorStateClosed))
@@ -368,7 +368,7 @@ func TestGarageOnMatterValueChangedUnsubscribeStopsCallback(t *testing.T) {
 func TestGarageOnMatterValueChangedFansSection(t *testing.T) {
 	g, _, sectionDP := newGarageRig(t, "HmIP-MOD-HO:1", &stubWriter{})
 	var count int
-	_ = g.OnMatterValueChanged(func() { count++ })
+	_ = g.OnMatterValueChanged(func(context.Context) { count++ })
 	sectionDP.OnEvent(1)
 	if count != 1 {
 		t.Fatalf("expected 1 callback invocation from section change, got %d", count)
@@ -379,7 +379,7 @@ func TestGarageOnMatterValueChangedFansSection(t *testing.T) {
 // nil-callback safety.
 func TestGarageOnMatterValueChangedNilSafe(t *testing.T) {
 	var g *Garage
-	unsub := g.OnMatterValueChanged(func() {})
+	unsub := g.OnMatterValueChanged(func(context.Context) {})
 	if unsub == nil {
 		t.Fatal("nil Garage: OnMatterValueChanged must return non-nil unsub")
 	}
@@ -690,7 +690,7 @@ func TestConfirmedPositionReachesTheServerAndReports(t *testing.T) {
 		c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
 		srv := windowCoveringServer(t, c)
 		reported := make(chan []datatype.AttributeID, 8)
-		defer srv.OnAttributeChange(func(c contract.Change) { reported <- c.Attributes })()
+		defer srv.OnAttributeChange(func(_ context.Context, c contract.Change) { reported <- c.Attributes })()
 
 		c.OnLevel(0.3) // Matter 7000
 		if got := readU16(t, srv, windowcoveringspec.AttrCurrentPositionLiftPercent100ths); got != 7000 {
@@ -704,7 +704,7 @@ func TestConfirmedPositionReachesTheServerAndReports(t *testing.T) {
 		b := newBlindRig(t, "VCU3560967:1", &putWriter{}, custom.CoverCapabilities{SupportsTilt: true}, BlindKindHM)
 		srv := windowCoveringServer(t, b)
 		reported := make(chan []datatype.AttributeID, 8)
-		defer srv.OnAttributeChange(func(c contract.Change) { reported <- c.Attributes })()
+		defer srv.OnAttributeChange(func(_ context.Context, c contract.Change) { reported <- c.Attributes })()
 
 		b.level2.OnEvent(0.4) // Matter 6000
 		if got := readU16(t, srv, windowcoveringspec.AttrCurrentPositionTiltPercent100ths); got != 6000 {
@@ -718,7 +718,7 @@ func TestConfirmedPositionReachesTheServerAndReports(t *testing.T) {
 		c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{})
 		srv := windowCoveringServer(t, c)
 		reported := make(chan []datatype.AttributeID, 8)
-		defer srv.OnAttributeChange(func(c contract.Change) { reported <- c.Attributes })()
+		defer srv.OnAttributeChange(func(_ context.Context, c contract.Change) { reported <- c.Attributes })()
 
 		c.OnDirection(DirectionUp)
 		awaitReported(t, reported, windowcoveringspec.AttrOperationalStatus)

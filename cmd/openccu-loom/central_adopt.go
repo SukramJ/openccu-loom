@@ -658,7 +658,7 @@ func (o *centralOrchestrator) adoptCentralLocked(ctx context.Context, cc config.
 	}
 	undo = append(undo, func() { o.bringUp.RemoveCentral(cc.Name) })
 
-	avail, climate := wireCentralNorthbound(o.sbDeps, unit)
+	avail, climate := wireCentralNorthbound(o.sbDeps, unit) //nolint:contextcheck // the climate's hooks run on CCU events, not under the wiring ctx (generic.CCUEventContext)
 
 	o.mu.Lock()
 	o.handles[cc.Name] = &centralHandle{

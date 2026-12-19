@@ -29,9 +29,9 @@ func TestMatterOnOffServerAcceptsASynchronousEcho(t *testing.T) {
 	)
 	d, err := NewMatterDevice(t.Context(), nil, fabricdevice.OnOffPlugInUnitID,
 		fabricdevice.Options{StableKey: fabricdevice.StringKey("echo"), Name: "echo"},
-		MatterOnOffDeclaration(true, false, func(_ context.Context, on bool) error {
+		MatterOnOffDeclaration(true, false, func(ctx context.Context, on bool) error {
 			start := time.Now()
-			SetMatterOnOff(dev, on) // the echo, from inside the Sink
+			SetMatterOnOff(ctx, dev, on) // the echo, from inside the Sink
 			echoed <- time.Since(start)
 			return nil
 		}))

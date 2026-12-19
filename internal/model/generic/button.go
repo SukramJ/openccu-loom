@@ -273,7 +273,7 @@ func (g *ButtonGroup) WireMatterSwitchHandler(h MatterSwitchEventEmitter) func()
 				// implicit reset, never a gesture of its own.
 				return
 			}
-			g.dispatchPress(param, h)
+			g.dispatchPress(CCUEventContext(), param, h)
 		}))
 	}
 	return func() {
@@ -308,7 +308,7 @@ const (
 // update and fires the resulting event sequence. State transitions run
 // under the group mutex; the emitter is invoked after unlock so the
 // event pipeline can never re-enter the group under its lock.
-func (g *ButtonGroup) dispatchPress(param hmenum.Parameter, h MatterSwitchEventEmitter) {
+func (g *ButtonGroup) dispatchPress(ctx context.Context, param hmenum.Parameter, h MatterSwitchEventEmitter) {
 	g.mu.Lock()
 	seq := g.transitionLocked(param)
 	g.mu.Unlock()
@@ -321,18 +321,18 @@ func (g *ButtonGroup) dispatchPress(param hmenum.Parameter, h MatterSwitchEventE
 	for _, ev := range seq {
 		switch ev {
 		case pressEventInitial:
-			_ = h.FireInitialPress(switchPressedPosition)
+			_ = h.FireInitialPress(ctx, switchPressedPosition)
 		case pressEventShortRelease:
 			// PreviousPosition is the position BEFORE the release —
 			// the pressed position. Mirrors matter.js SwitchServer.ts
 			// shortRelease/longRelease emits, which carry
 			// `previousPosition: this.internal.previouslyReportedPosition`
 			// (1 at release time).
-			_ = h.FireShortRelease(switchPressedPosition)
+			_ = h.FireShortRelease(ctx, switchPressedPosition)
 		case pressEventLongPress:
-			_ = h.FireLongPress(switchPressedPosition)
+			_ = h.FireLongPress(ctx, switchPressedPosition)
 		case pressEventLongRelease:
-			_ = h.FireLongRelease(switchPressedPosition)
+			_ = h.FireLongRelease(ctx, switchPressedPosition)
 		}
 	}
 }

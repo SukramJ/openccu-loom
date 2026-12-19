@@ -7,6 +7,7 @@ import (
 	"context"
 	"slices"
 
+	"thingfabric.dev/go-fabric/cluster/alarm"
 	onoffdef "thingfabric.dev/go-fabric/cluster/spec/onoff"
 	smokecoalarmdef "thingfabric.dev/go-fabric/cluster/spec/smokecoalarm"
 	"thingfabric.dev/go-fabric/datatype"
@@ -52,7 +53,7 @@ var (
 // or stops outside Apple (triggered by a CCU program or the device itself)
 // dirty-marks the endpoint and reaches Apple's Subscribe. Tone/light
 // selection stays MQTT-only (no Matter cluster), so those DPs are not wired.
-func (s *Siren) OnMatterValueChanged(cb func()) func() {
+func (s *Siren) OnMatterValueChanged(cb func(context.Context)) func() {
 	if s == nil || cb == nil {
 		return func() {}
 	}
@@ -67,7 +68,7 @@ func (s *Siren) OnMatterValueChanged(cb func()) func() {
 // driven by the status DP; wiring it means a smoke/CO alarm raised at the
 // device reaches Apple's Subscribe rather than only surfacing after a manual
 // re-read.
-func (s *SmokeSiren) OnMatterValueChanged(cb func()) func() {
+func (s *SmokeSiren) OnMatterValueChanged(cb func(context.Context)) func() {
 	if s == nil || cb == nil {
 		return func() {}
 	}
@@ -127,10 +128,10 @@ func (s *Siren) MatterDevice(ctx context.Context, req interfaces.MatterDeviceReq
 					return s.TurnOff(ctx, matterDispatchPriority)
 				}))...)
 		},
-		Bind: func() {
+		Bind: func() { //nolint:contextcheck // the hooks run on CCU events after the build, not under its ctx (generic.CCUEventContext)
 			syncActive := func(_, _ bool) {
 				active, _ := s.IsActive()
-				generic.SetMatterOnOff(s.matterDevice.Current(), active)
+				generic.SetMatterOnOff(generic.CCUEventContext(), s.matterDevice.Current(), active)
 			}
 			if s.acousticActive != nil {
 				_ = s.acousticActive.OnConfirmedUpdate(syncActive)
@@ -139,9 +140,9 @@ func (s *Siren) MatterDevice(ctx context.Context, req interfaces.MatterDeviceReq
 				_ = s.opticalActive.OnConfirmedUpdate(syncActive)
 			}
 		},
-		Settle: func(d *fabricdevice.Device) {
+		Settle: func(ctx context.Context, d *fabricdevice.Device) {
 			if active, observed := s.IsActive(); observed {
-				generic.SetMatterOnOff(d, active)
+				generic.SetMatterOnOff(ctx, d, active)
 			}
 		},
 	})
@@ -173,19 +174,26 @@ func (s *SmokeSiren) MatterDevice(ctx context.Context, req interfaces.MatterDevi
 // alarmRefresher is the part of the SmokeCOAlarm server the siren drives
 // itself: re-reading its source and emitting the events the change calls
 // for.
-type alarmRefresher interface{ Refresh() }
+type alarmRefresher interface{ Refresh(ctx context.Context) }
+
+// The server is reached through a type assertion on d.Server, which a
+// changed method signature turns false without a compile error: the
+// SmokeAlarm events would stop in silence. This assertion fails the build
+// instead.
+var _ alarmRefresher = (*alarm.Server)(nil)
 
 // refreshMatterAlarm lets the alarm server diff the status it now reads
 // against the previous one and emit the SmokeAlarm / AllClear events the
 // change calls for. Before the first assembly there is no device and
-// nothing to tell.
+// nothing to tell. The status arrives as a CCU event, so the refresh
+// carries [generic.CCUEventContext].
 func (s *SmokeSiren) refreshMatterAlarm() {
 	d := s.matterDevice.Current()
 	if d == nil {
 		return
 	}
 	if srv, ok := d.Server(smokecoalarmdef.ClusterID).(alarmRefresher); ok {
-		srv.Refresh()
+		srv.Refresh(generic.CCUEventContext())
 	}
 }
 
@@ -198,7 +206,7 @@ func (s *SmokeSiren) refreshMatterAlarm() {
 type smokeAlarmSource struct{ s *SmokeSiren }
 
 // SmokeCOState implements [smokecoalarmdef.StateSource].
-func (src smokeAlarmSource) SmokeCOState() smokecoalarmdef.State {
+func (src smokeAlarmSource) SmokeCOState(context.Context) smokecoalarmdef.State {
 	var st smokecoalarmdef.State
 	if status, ok := src.s.Status(); ok {
 		st.SmokeState = smokeStatusToAlarmState(status)

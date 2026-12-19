@@ -4,6 +4,7 @@
 package interfaces
 
 import (
+	"context"
 	"testing"
 
 	"thingfabric.dev/go-fabric/datatype"
@@ -64,16 +65,16 @@ func TestMatterChangeNotifier_InterfaceShape(t *testing.T) {
 	// stubNotifier is a minimal MatterChangeNotifier that records
 	// whether OnMatterValueChanged was called and stores the callback.
 	var called int
-	var stored func()
+	var stored func(context.Context)
 	stub := stubChangeNotifier{
-		onSubscribe: func(cb func()) func() {
+		onSubscribe: func(cb func(context.Context)) func() {
 			called++
 			stored = cb
 			return func() { stored = nil }
 		},
 	}
 	var n MatterChangeNotifier = &stub
-	unsub := n.OnMatterValueChanged(func() {})
+	unsub := n.OnMatterValueChanged(func(context.Context) {})
 	if unsub == nil {
 		t.Fatal("OnMatterValueChanged must return a non-nil unsubscribe closure")
 	}
@@ -88,9 +89,9 @@ func TestMatterChangeNotifier_InterfaceShape(t *testing.T) {
 }
 
 type stubChangeNotifier struct {
-	onSubscribe func(func()) func()
+	onSubscribe func(func(context.Context)) func()
 }
 
-func (s *stubChangeNotifier) OnMatterValueChanged(cb func()) func() {
+func (s *stubChangeNotifier) OnMatterValueChanged(cb func(context.Context)) func() {
 	return s.onSubscribe(cb)
 }

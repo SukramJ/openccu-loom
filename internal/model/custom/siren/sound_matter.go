@@ -84,17 +84,17 @@ func (sp *SoundPlayer) MatterDevice(ctx context.Context, req interfaces.MatterDe
 					}),
 					levelcontroldef.Declare{Ramp: soundRamp{sp: sp}, Features: levelcontroldef.FeatureOnOff})...)
 		},
-		Bind: func() {
+		Bind: func() { //nolint:contextcheck // the hooks run on CCU events after the build, not under its ctx (generic.CCUEventContext)
 			if sp.direction != nil {
 				_ = sp.direction.OnConfirmedUpdate(func(_, _ int32) {
 					playing, _ := sp.IsPlaying()
-					generic.SetMatterOnOff(sp.matterDevice.Current(), playing)
+					generic.SetMatterOnOff(generic.CCUEventContext(), sp.matterDevice.Current(), playing)
 				})
 			}
 		},
-		Settle: func(d *fabricdevice.Device) {
+		Settle: func(ctx context.Context, d *fabricdevice.Device) {
 			if playing, observed := sp.IsPlaying(); observed {
-				generic.SetMatterOnOff(d, playing)
+				generic.SetMatterOnOff(ctx, d, playing)
 			}
 		},
 	})
@@ -121,7 +121,7 @@ func (sp *SoundPlayer) MatterEligibility() interfaces.MatterEligibilityVerdict {
 // dirty-marks the endpoint and reaches a controller's Subscribe rather than
 // waiting for its next read. The library LevelControl server forwards this
 // same notifier for its own cluster.
-func (sp *SoundPlayer) OnMatterValueChanged(cb func()) func() {
+func (sp *SoundPlayer) OnMatterValueChanged(cb func(context.Context)) func() {
 	if sp == nil || cb == nil {
 		return func() {}
 	}
@@ -175,7 +175,7 @@ type soundRamp struct{ sp *SoundPlayer }
 // server encodes as TLV null — CurrentLevel carries quality X (matter.js
 // level-control.element.ts:29-32), so an unread volume is reported as
 // unknown rather than as the real level 0.
-func (r soundRamp) Level() (uint8, bool) {
+func (r soundRamp) Level(context.Context) (uint8, bool) {
 	v, ok := r.sp.matterVolume()
 	if !ok {
 		return 0, false
@@ -228,7 +228,7 @@ func (soundRamp) MoveLevel(context.Context, levelcontroldef.MoveRequest, bool) e
 // OnMatterValueChanged forwards [SoundPlayer.OnMatterValueChanged], so the
 // LevelControl server dirty-marks on a volume or playback change at the
 // device, as it did while the player was its source.
-func (r soundRamp) OnMatterValueChanged(cb func()) func() {
+func (r soundRamp) OnMatterValueChanged(cb func(context.Context)) func() {
 	return r.sp.OnMatterValueChanged(cb)
 }
 

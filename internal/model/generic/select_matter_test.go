@@ -532,7 +532,7 @@ func TestSelectMatter_SupportedModesStayWithinTheListBound(t *testing.T) {
 			t.Fatalf("a %d-entry VALUE_LIST projected a device, want none",
 				matterSelectMaxModes+1)
 		}
-		if modes := s.SupportedModes(); len(modes) != 0 {
+		if modes := s.SupportedModes(t.Context()); len(modes) != 0 {
 			t.Fatalf("SupportedModes past the bound returned %d entries, want none", len(modes))
 		}
 	})
@@ -550,7 +550,7 @@ func TestSelectMatter_ModeLabelsStayWithinTheByteBound(t *testing.T) {
 	exact := strings.Repeat("B", matterModeLabelMaxBytes)
 	s, _ := newModeSelect(t, hmenum.OperationsRead|hmenum.OperationsWrite|hmenum.OperationsEvent,
 		[]string{long, exact})
-	modes := s.SupportedModes()
+	modes := s.SupportedModes(t.Context())
 	if len(modes) != 2 {
 		t.Fatalf("SupportedModes has %d entries, want 2", len(modes))
 	}

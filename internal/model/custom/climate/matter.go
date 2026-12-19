@@ -55,7 +55,7 @@ var (
 // reports a temperature reading; the setpoints and a mode the device
 // took on itself are reported by the server's own change notifier once
 // the confirmed value reaches it.
-func (c *Climate) OnMatterValueChanged(cb func()) func() {
+func (c *Climate) OnMatterValueChanged(cb func(context.Context)) func() {
 	if c == nil || cb == nil {
 		return func() {}
 	}
@@ -241,12 +241,12 @@ func (c *Climate) MatterDevice(ctx context.Context, req interfaces.MatterDeviceR
 			// they feed the device the holder holds after a rebuild.
 			if c.setpoint != nil {
 				_ = c.setpoint.OnConfirmedUpdate(func(_, _ float64) {
-					c.syncMatterSetpoint(thermostatInboundOf(c.matterDevice.Current()))
+					c.syncMatterSetpoint(generic.CCUEventContext(), thermostatInboundOf(c.matterDevice.Current()))
 				})
 			}
 			if c.actualTemperature != nil {
 				_ = c.actualTemperature.OnConfirmedUpdate(func(_, _ float64) {
-					c.syncMatterLocalTemperature(thermostatInboundOf(c.matterDevice.Current()))
+					c.syncMatterLocalTemperature(generic.CCUEventContext(), thermostatInboundOf(c.matterDevice.Current()))
 				})
 			}
 			c.wireMatterExtras(extras)
@@ -256,11 +256,11 @@ func (c *Climate) MatterDevice(ctx context.Context, req interfaces.MatterDeviceR
 		// again, which is a no-op when nothing changed. Without usable
 		// bounds this is also where the observed setpoint arrives,
 		// clamped to the server's default limits.
-		Settle: func(d *fabricdevice.Device) {
+		Settle: func(ctx context.Context, d *fabricdevice.Device) {
 			srv := thermostatInboundOf(d)
-			c.syncMatterSetpoint(srv)
-			c.syncMatterLocalTemperature(srv)
-			c.syncMatterModeTo(srv)
+			c.syncMatterSetpoint(ctx, srv)
+			c.syncMatterLocalTemperature(ctx, srv)
+			c.syncMatterModeTo(ctx, srv)
 		},
 	})
 }
@@ -273,20 +273,22 @@ func (c *Climate) MatterDevice(ctx context.Context, req interfaces.MatterDeviceR
 // Climate uses these setters and not the typed Set. A device without a
 // Thermostat server stores nothing.
 type thermostatInbound interface {
-	SetLocalTemperature(t *int16) error
-	SetSystemMode(mode thermostatspec.SystemModeEnum) error
-	SetOccupiedHeatingSetpoint(v int16) error
-	SetOccupiedCoolingSetpoint(v int16) error
+	SetLocalTemperature(ctx context.Context, t *int16) error
+	SetSystemMode(ctx context.Context, mode thermostatspec.SystemModeEnum) error
+	SetOccupiedHeatingSetpoint(ctx context.Context, v int16) error
+	SetOccupiedCoolingSetpoint(ctx context.Context, v int16) error
 }
 
 // noThermostat is the inbound side of a device without a Thermostat
 // server: nothing to store.
 type noThermostat struct{}
 
-func (noThermostat) SetLocalTemperature(*int16) error                  { return nil }
-func (noThermostat) SetSystemMode(thermostatspec.SystemModeEnum) error { return nil }
-func (noThermostat) SetOccupiedHeatingSetpoint(int16) error            { return nil }
-func (noThermostat) SetOccupiedCoolingSetpoint(int16) error            { return nil }
+func (noThermostat) SetLocalTemperature(context.Context, *int16) error { return nil }
+func (noThermostat) SetSystemMode(context.Context, thermostatspec.SystemModeEnum) error {
+	return nil
+}
+func (noThermostat) SetOccupiedHeatingSetpoint(context.Context, int16) error { return nil }
+func (noThermostat) SetOccupiedCoolingSetpoint(context.Context, int16) error { return nil }
 
 // thermostatInboundOf returns the inbound side of d's Thermostat server.
 func thermostatInboundOf(d *fabricdevice.Device) thermostatInbound {
@@ -302,50 +304,51 @@ func thermostatInboundOf(d *fabricdevice.Device) thermostatInbound {
 // syncMatterSetpoint stores the observed setpoint on srv — on both
 // occupied setpoints when COOL is advertised, since HM has one setpoint
 // — and the mode the setpoint implies (the OFF sentinel).
-func (c *Climate) syncMatterSetpoint(srv thermostatInbound) {
+func (c *Climate) syncMatterSetpoint(ctx context.Context, srv thermostatInbound) {
 	sp, observed := c.Setpoint()
 	if !observed {
 		return
 	}
 	v := celsiusToMatter(sp)
-	_ = srv.SetOccupiedHeatingSetpoint(v)
+	_ = srv.SetOccupiedHeatingSetpoint(ctx, v)
 	if c.matterThermoFeatures()&thermostatspec.FeatureCooling != 0 {
-		_ = srv.SetOccupiedCoolingSetpoint(v)
+		_ = srv.SetOccupiedCoolingSetpoint(ctx, v)
 	}
-	c.syncMatterModeTo(srv)
+	c.syncMatterModeTo(ctx, srv)
 }
 
 // syncMatterLocalTemperature stores the observed room temperature on
 // srv, null while none was observed.
-func (c *Climate) syncMatterLocalTemperature(srv thermostatInbound) {
+func (c *Climate) syncMatterLocalTemperature(ctx context.Context, srv thermostatInbound) {
 	t, observed := c.CurrentTemperature()
 	if !observed {
-		_ = srv.SetLocalTemperature(nil)
+		_ = srv.SetLocalTemperature(ctx, nil)
 		return
 	}
 	v := celsiusToMatter(t)
-	_ = srv.SetLocalTemperature(&v)
+	_ = srv.SetLocalTemperature(ctx, &v)
 }
 
 // syncMatterModeTo stores the device's current mode on srv, and the
 // setpoint hold it implies when the device serves the hold.
-func (c *Climate) syncMatterModeTo(srv thermostatInbound) {
+func (c *Climate) syncMatterModeTo(ctx context.Context, srv thermostatInbound) {
 	m, observed := c.Mode()
 	if !observed {
 		return
 	}
-	_ = srv.SetSystemMode(thermostatspec.SystemModeEnum(c.systemModeFromHmMode(m, c.matterThermoFeatures())))
-	c.syncMatterHold(srv)
+	_ = srv.SetSystemMode(ctx, thermostatspec.SystemModeEnum(c.systemModeFromHmMode(m, c.matterThermoFeatures())))
+	c.syncMatterHold(ctx, srv)
 }
 
 // syncMatterMode stores the device's current mode on the Thermostat
 // server, if one was built. The mode recorders call it after they
 // released the Climate's lock, so a mode the device took on itself —
 // the wall dial, a CCU program, the week program — reaches a subscribed
-// controller as a SystemMode report.
+// controller as a SystemMode report. The recorders run on CCU events,
+// so the store carries [generic.CCUEventContext].
 func (c *Climate) syncMatterMode() {
 	if d := c.matterDevice.Current(); d != nil {
-		c.syncMatterModeTo(thermostatInboundOf(d))
+		c.syncMatterModeTo(generic.CCUEventContext(), thermostatInboundOf(d))
 	}
 }
 

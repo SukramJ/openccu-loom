@@ -418,7 +418,8 @@ type stubFloatMeasurement struct {
 func (s stubFloatMeasurement) MatterMeasurementClass() contract.MeasurementClass {
 	return s.class
 }
-func (s stubFloatMeasurement) MatterFloatValue() (float64, bool) { return s.val, true }
+
+func (s stubFloatMeasurement) MatterFloatValue(context.Context) (float64, bool) { return s.val, true }
 
 // stubBoolMeasurement is the binary counterpart of stubFloatMeasurement.
 type stubBoolMeasurement struct {
@@ -428,7 +429,10 @@ type stubBoolMeasurement struct {
 func (s stubBoolMeasurement) MatterMeasurementClass() contract.MeasurementClass {
 	return s.class
 }
-func (s stubBoolMeasurement) MatterBoolValue() (value, observed bool) { return true, true }
+
+func (s stubBoolMeasurement) MatterBoolValue(context.Context) (value, observed bool) {
+	return true, true
+}
 
 // TestParityMatterJS_MeasurementDeviceTypeMandatoryClusters asserts that
 // every measurement endpoint the bridge materialises serves the full

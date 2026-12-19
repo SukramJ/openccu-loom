@@ -85,7 +85,7 @@ func (s matterStartReports) Diagnose(ctx context.Context, req fabricui.DiagnoseR
 	return s.node.Diagnose(ctx, req)
 }
 
-func (s matterStartReports) OnReport(fn func(fabricui.ReportSummary)) (unsubscribe func()) {
+func (s matterStartReports) OnReport(fn func(ctx context.Context, s fabricui.ReportSummary)) (unsubscribe func()) {
 	un1 := s.node.OnReport(fn)
 	un2 := s.kept().OnReport(fn)
 	return func() { un1(); un2() }
@@ -118,9 +118,9 @@ func matterStartFailedPending(r *diagreport.Report, catalogs *i18n.Catalogs, loc
 // reach after a boot whose node did not start: a pending node switch whose
 // reason is the report's diagnosis, the configuration the node was to run
 // with, and the failed start's report as the node's report source.
-func matterStartFailedWiring(r *diagreport.Report, mc config.NorthMatter, catalogs *i18n.Catalogs, locale string, logger *slog.Logger) (fabricui.Options, mcp.MatterDiagnostics) {
+func matterStartFailedWiring(ctx context.Context, r *diagreport.Report, mc config.NorthMatter, catalogs *i18n.Catalogs, locale string, logger *slog.Logger) (fabricui.Options, mcp.MatterDiagnostics) {
 	kept := fabricui.NewMemoryReports()
-	kept.Keep(r)
+	kept.Keep(ctx, r)
 	nodes := fabricui.NewPendingNodeSwitch(matterStartFailedPending(r, catalogs, locale))
 	reports := newMatterStartReports(nodes, kept)
 	return fabricui.Options{

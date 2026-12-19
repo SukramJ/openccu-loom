@@ -7,6 +7,7 @@
 package light
 
 import (
+	"context"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
@@ -491,7 +492,7 @@ func TestColorLightOnMatterValueChangedFiresOnHueOnly(t *testing.T) {
 	w := &stubWriter{}
 	cl, _, hue, _ := newColorLightRig(t, "X:1", w)
 	var count int
-	unsub := cl.OnMatterValueChanged(func() { count++ })
+	unsub := cl.OnMatterValueChanged(func(context.Context) { count++ })
 	defer unsub()
 	hue.OnEvent(int32(180))
 	if count != 1 {
@@ -505,7 +506,7 @@ func TestColorLightOnMatterValueChangedFiresOnSaturationOnly(t *testing.T) {
 	w := &stubWriter{}
 	cl, _, _, sat := newColorLightRig(t, "X:1", w)
 	var count int
-	unsub := cl.OnMatterValueChanged(func() { count++ })
+	unsub := cl.OnMatterValueChanged(func(context.Context) { count++ })
 	defer unsub()
 	sat.OnEvent(0.5)
 	if count != 1 {
@@ -517,7 +518,7 @@ func TestColorLightOnMatterValueChangedFiresOnSaturationOnly(t *testing.T) {
 // guard mirrors Climate.OnMatterValueChanged's contract.
 func TestColorLightOnMatterValueChangedNilSafe(t *testing.T) {
 	var cl *ColorLight
-	unsub := cl.OnMatterValueChanged(func() {})
+	unsub := cl.OnMatterValueChanged(func(context.Context) {})
 	if unsub == nil {
 		t.Fatal("nil ColorLight: OnMatterValueChanged must return non-nil unsub")
 	}
@@ -530,7 +531,7 @@ func TestColorTempLightOnMatterValueChangedFiresOnKelvinOnly(t *testing.T) {
 	w := &stubWriter{}
 	ctl, _, kelvin := newColorTempLightRig(t, "X:1", w, 2700, 6500)
 	var count int
-	unsub := ctl.OnMatterValueChanged(func() { count++ })
+	unsub := ctl.OnMatterValueChanged(func(context.Context) { count++ })
 	defer unsub()
 	kelvin.OnEvent(int32(300))
 	if count != 1 {
@@ -545,7 +546,7 @@ func TestRGBWLightOnMatterValueChangedFiresOnHueOrKelvin(t *testing.T) {
 	w := &multiWriter{}
 	r := newRGBWLightRigCh(t, "RGBW:1", w, 1)
 	var count int
-	unsub := r.OnMatterValueChanged(func() { count++ })
+	unsub := r.OnMatterValueChanged(func(context.Context) { count++ })
 	defer unsub()
 	r.hue.OnEvent(int32(120))
 	r.kelvin.OnEvent(int32(200))

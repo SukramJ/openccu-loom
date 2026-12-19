@@ -52,7 +52,7 @@ func (s *stubMeasurementSource) MatterMeasurementClass() contract.MeasurementCla
 // MatterFloatValue makes the stub the reading every float measurement of
 // the model is: go-fabric's device layer refuses a measurement whose class
 // materialises no cluster from its source.
-func (s *stubMeasurementSource) MatterFloatValue() (float64, bool) { return 21.5, true }
+func (s *stubMeasurementSource) MatterFloatValue(context.Context) (float64, bool) { return 21.5, true }
 
 // ─── helpers ─────────────────────────────────────────────────────────
 

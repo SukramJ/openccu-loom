@@ -4,6 +4,8 @@
 package generic
 
 import (
+	"context"
+
 	contract "thingfabric.dev/go-fabric/contract"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -214,7 +216,7 @@ func isDeviceHousekeepingParameter(p hmenum.Parameter) bool {
 // sensor specialisation. The bridge consumes this when it materialises
 // a Temperature / Humidity / Illuminance / Pressure measurement
 // cluster against a generic float sensor.
-func (s *Sensor[T]) MatterFloatValue() (float64, bool) {
+func (s *Sensor[T]) MatterFloatValue(_ context.Context) (float64, bool) {
 	if s == nil {
 		return 0, false
 	}
@@ -244,7 +246,7 @@ func (s *Sensor[T]) MatterFloatValue() (float64, bool) {
 // MatterBoolValue implements
 // [interfaces.MatterBoolMeasurementSource]. The bridge consumes this
 // when it materialises a BooleanState / OccupancySensing cluster.
-func (b *BinarySensor) MatterBoolValue() (value, observed bool) {
+func (b *BinarySensor) MatterBoolValue(_ context.Context) (value, observed bool) {
 	if b == nil {
 		return false, false
 	}
@@ -263,11 +265,11 @@ func (b *BinarySensor) MatterBoolValue() (value, observed bool) {
 // payload because the Matter dispatcher re-reads the current value via
 // MatterFloatValue before encoding the report; the notification's job
 // is to wake the dirty bucket, not to carry the value.
-func (s *Sensor[T]) OnMatterValueChanged(cb func()) func() {
+func (s *Sensor[T]) OnMatterValueChanged(cb func(context.Context)) func() {
 	if s == nil || s.DataPoint == nil || cb == nil {
 		return func() {}
 	}
-	return s.OnConfirmedUpdate(func(_, _ T) { cb() })
+	return s.OnConfirmedUpdate(func(_, _ T) { cb(CCUEventContext()) })
 }
 
 // OnMatterValueChanged implements [interfaces.MatterChangeNotifier]
@@ -275,11 +277,11 @@ func (s *Sensor[T]) OnMatterValueChanged(cb func()) func() {
 // for the rationale; the bool counterpart wraps OnConfirmedUpdate so
 // BooleanState / OccupancySensing reports stay aligned with confirmed
 // CCU transitions.
-func (b *BinarySensor) OnMatterValueChanged(cb func()) func() {
+func (b *BinarySensor) OnMatterValueChanged(cb func(context.Context)) func() {
 	if b == nil || b.DataPoint == nil || cb == nil {
 		return func() {}
 	}
-	return b.OnConfirmedUpdate(func(_, _ bool) { cb() })
+	return b.OnConfirmedUpdate(func(_, _ bool) { cb(CCUEventContext()) })
 }
 
 // OnMatterValueChanged implements [interfaces.MatterChangeNotifier]
@@ -291,11 +293,11 @@ func (b *BinarySensor) OnMatterValueChanged(cb func()) func() {
 // Subscribe report, so pushing optimistic state through the Matter
 // pipe would only contend with that UI and surface false flips when
 // the rollback timer fires after a missed CCU echo.
-func (s *Switch) OnMatterValueChanged(cb func()) func() {
+func (s *Switch) OnMatterValueChanged(cb func(context.Context)) func() {
 	if s == nil || s.DataPoint == nil || cb == nil {
 		return func() {}
 	}
-	return s.OnConfirmedUpdate(func(_, _ bool) { cb() })
+	return s.OnConfirmedUpdate(func(_, _ bool) { cb(CCUEventContext()) })
 }
 
 // OnMatterValueChanged implements [interfaces.MatterChangeNotifier]
@@ -310,11 +312,11 @@ func (s *Switch) OnMatterValueChanged(cb func()) func() {
 // Apple itself sent, never a change made at the wall switch or via the
 // CCU. Wraps OnConfirmedUpdate for the same optimistic-transition
 // rationale as [Switch.OnMatterValueChanged].
-func (f *Float) OnMatterValueChanged(cb func()) func() {
+func (f *Float) OnMatterValueChanged(cb func(context.Context)) func() {
 	if f == nil || f.DataPoint == nil || cb == nil {
 		return func() {}
 	}
-	return f.OnConfirmedUpdate(func(_, _ float64) { cb() })
+	return f.OnConfirmedUpdate(func(_, _ float64) { cb(CCUEventContext()) })
 }
 
 // OnMatterValueChanged implements [interfaces.MatterChangeNotifier]
@@ -326,9 +328,9 @@ func (f *Float) OnMatterValueChanged(cb func()) func() {
 // Apple's Subscribe sees the new value, not just the value it wrote
 // itself. Wraps OnConfirmedUpdate for the same optimistic-transition
 // rationale as [Float.OnMatterValueChanged].
-func (i *Integer) OnMatterValueChanged(cb func()) func() {
+func (i *Integer) OnMatterValueChanged(cb func(context.Context)) func() {
 	if i == nil || i.DataPoint == nil || cb == nil {
 		return func() {}
 	}
-	return i.OnConfirmedUpdate(func(_, _ int32) { cb() })
+	return i.OnConfirmedUpdate(func(_, _ int32) { cb(CCUEventContext()) })
 }

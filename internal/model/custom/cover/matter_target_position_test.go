@@ -766,7 +766,7 @@ func TestCoverOnMatterValueChangedFiresOnMotionOnlyUpdate(t *testing.T) {
 			t.Parallel()
 			c, dir, level := newDirectionRig(t, param, custom.CoverCapabilities{})
 			var count int
-			unsub := c.OnMatterValueChanged(func() { count++ })
+			unsub := c.OnMatterValueChanged(func(context.Context) { count++ })
 
 			dir.OnEvent(1) // motion start: UP — no LEVEL update involved
 			if count != 1 {
@@ -792,7 +792,7 @@ func TestBlindOnMatterValueChangedFiresOnTiltUpdate(t *testing.T) {
 	t.Parallel()
 	b := newBlindRig(t, "VCU3560967:1", &putWriter{}, custom.CoverCapabilities{SupportsTilt: true}, BlindKindHM)
 	var count int
-	unsub := b.OnMatterValueChanged(func() { count++ })
+	unsub := b.OnMatterValueChanged(func(context.Context) { count++ })
 
 	b.level2.OnEvent(0.3)
 	if count != 1 {

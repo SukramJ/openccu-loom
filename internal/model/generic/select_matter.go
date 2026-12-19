@@ -128,7 +128,7 @@ func (s *Select) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRe
 // north-bound name resolver — so the parameter name is what goes on the
 // wire. Inventing a prettier sentence here would put a string in front of
 // the user that no CCU source backs.
-func (s *Select) ModeDescription() string {
+func (s *Select) ModeDescription(_ context.Context) string {
 	if s == nil || s.DataPoint == nil {
 		return ""
 	}
@@ -146,7 +146,7 @@ func (s *Select) ModeDescription() string {
 // (matter.js mode-select-cluster.element.ts:29-32) for exactly this case, so
 // absent is a value the spec provides — picking a namespace would assert a
 // meaning the CCU never supplied.
-func (s *Select) ModeNamespace() (namespace uint8, present bool) { return 0, false }
+func (s *Select) ModeNamespace(_ context.Context) (namespace uint8, present bool) { return 0, false }
 
 // SupportedModes implements [msdef.ModeSource]: one option per
 // VALUE_LIST entry, Label from the list and Mode from the index, which is
@@ -161,7 +161,7 @@ func (s *Select) ModeNamespace() (namespace uint8, present bool) { return 0, fal
 // The list bound is [matterSelectMaxModes]; each Label is bounded by
 // [boundedModeLabel]. Both are the host's part of the
 // [msdef.ModeSource] contract.
-func (s *Select) SupportedModes() []msdef.ModeOptionStruct {
+func (s *Select) SupportedModes(_ context.Context) []msdef.ModeOptionStruct {
 	if s == nil || s.DataPoint == nil {
 		return nil
 	}
@@ -206,7 +206,7 @@ func boundedModeLabel(label string) string {
 // the CCU's statement about the parameter rather than this daemon's guess;
 // otherwise index 0, the first declared entry, as the only other
 // representable answer. Either way the first CCU push replaces it.
-func (s *Select) CurrentMode() uint8 {
+func (s *Select) CurrentMode(_ context.Context) uint8 {
 	if s == nil || s.DataPoint == nil {
 		return 0
 	}
@@ -249,9 +249,9 @@ func (s *Select) ChangeToMode(ctx context.Context, newMode uint8) error {
 // does: an optimistic write and its rollback are this daemon's guesses, and
 // reporting them would make a controller show a mode the CCU never
 // confirmed.
-func (s *Select) OnMatterValueChanged(cb func()) func() {
+func (s *Select) OnMatterValueChanged(cb func(context.Context)) func() {
 	if s == nil || s.DataPoint == nil || cb == nil {
 		return func() {}
 	}
-	return s.OnConfirmedUpdate(func(_, _ int32) { cb() })
+	return s.OnConfirmedUpdate(func(_, _ int32) { cb(CCUEventContext()) })
 }

@@ -37,7 +37,7 @@ func MatterOnOffDeclaration(lighting, initial bool, sink func(ctx context.Contex
 // subscribed controller and a confirmed command does not echo into a
 // second write. A nil device, or one without an OnOff server, has
 // nothing to store.
-func SetMatterOnOff(d *fabricdevice.Device, on bool) {
+func SetMatterOnOff(ctx context.Context, d *fabricdevice.Device, on bool) {
 	if d == nil {
 		return
 	}
@@ -45,5 +45,5 @@ func SetMatterOnOff(d *fabricdevice.Device, on bool) {
 	if err != nil {
 		return
 	}
-	_ = srv.Set(onoffdef.Patch{OnOff: &on})
+	_ = srv.Set(ctx, onoffdef.Patch{OnOff: &on})
 }

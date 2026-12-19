@@ -457,7 +457,7 @@ func TestSmokeSirenInvokeRejectsUnknownCommand(t *testing.T) {
 func TestSirenOnMatterValueChangedFiresOnConfirmedAcousticChange(t *testing.T) {
 	r := newRig(t, "HmIP-ASIR:3", &stubWriter{}, custom.SirenCapabilities{SupportsAcoustic: true})
 	var count int
-	_ = r.siren.OnMatterValueChanged(func() { count++ })
+	_ = r.siren.OnMatterValueChanged(func(context.Context) { count++ })
 	r.acousticActiveDP.OnEvent(true)
 	r.acousticActiveDP.OnEvent(false)
 	if count != 2 {
@@ -471,7 +471,7 @@ func TestSirenOnMatterValueChangedFiresOnConfirmedAcousticChange(t *testing.T) {
 func TestSirenOnMatterValueChangedUnsubscribeStopsCallback(t *testing.T) {
 	r := newRig(t, "HmIP-ASIR:3", &stubWriter{}, custom.SirenCapabilities{SupportsAcoustic: true})
 	var count int
-	unsub := r.siren.OnMatterValueChanged(func() { count++ })
+	unsub := r.siren.OnMatterValueChanged(func(context.Context) { count++ })
 	r.acousticActiveDP.OnEvent(true)
 	unsub()
 	r.acousticActiveDP.OnEvent(false)
@@ -484,7 +484,7 @@ func TestSirenOnMatterValueChangedUnsubscribeStopsCallback(t *testing.T) {
 // nil-callback safety.
 func TestSirenOnMatterValueChangedNilSafe(t *testing.T) {
 	var s *Siren
-	unsub := s.OnMatterValueChanged(func() {})
+	unsub := s.OnMatterValueChanged(func(context.Context) {})
 	if unsub == nil {
 		t.Fatal("nil Siren: OnMatterValueChanged must return non-nil unsub")
 	}
@@ -504,7 +504,7 @@ func TestSirenOnMatterValueChangedNilSafe(t *testing.T) {
 func TestSmokeSirenOnMatterValueChangedFiresOnConfirmedStatusChange(t *testing.T) {
 	r := newSmokeRig(t)
 	var count int
-	_ = r.siren.OnMatterValueChanged(func() { count++ })
+	_ = r.siren.OnMatterValueChanged(func(context.Context) { count++ })
 	fireSmokeStatus(t, r.status, string(SmokeStatusPrimaryAlarm))
 	fireSmokeStatus(t, r.status, string(SmokeStatusIdleOff))
 	if count != 2 {
@@ -517,7 +517,7 @@ func TestSmokeSirenOnMatterValueChangedFiresOnConfirmedStatusChange(t *testing.T
 func TestSmokeSirenOnMatterValueChangedUnsubscribeStopsCallback(t *testing.T) {
 	r := newSmokeRig(t)
 	var count int
-	unsub := r.siren.OnMatterValueChanged(func() { count++ })
+	unsub := r.siren.OnMatterValueChanged(func(context.Context) { count++ })
 	fireSmokeStatus(t, r.status, string(SmokeStatusPrimaryAlarm))
 	unsub()
 	fireSmokeStatus(t, r.status, string(SmokeStatusIdleOff))
@@ -530,7 +530,7 @@ func TestSmokeSirenOnMatterValueChangedUnsubscribeStopsCallback(t *testing.T) {
 // nil-callback safety.
 func TestSmokeSirenOnMatterValueChangedNilSafe(t *testing.T) {
 	var s *SmokeSiren
-	unsub := s.OnMatterValueChanged(func() {})
+	unsub := s.OnMatterValueChanged(func(context.Context) {})
 	if unsub == nil {
 		t.Fatal("nil SmokeSiren: OnMatterValueChanged must return non-nil unsub")
 	}
