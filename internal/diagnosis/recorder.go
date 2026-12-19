@@ -83,6 +83,10 @@ type ifaceSignals struct {
 	// registration for missed PONGs.
 	pongPending int
 	pongMissed  int
+	// unaskedNotOwed counts the PONGs under the interface's own id that
+	// answered no owed ping since it last registered: the trace of a
+	// second client pinging under the same id.
+	unaskedNotOwed int
 }
 
 // Recorder keeps the signal records of one central's interfaces, derives
@@ -309,6 +313,13 @@ func applyEvent(s *ifaceSignals, ev ccu.Event) bool {
 	case ccu.PongReceived:
 		// A PONG that arrives proves the callback path, whatever it answers.
 		s.pongPending, s.pongMissed = 0, 0
+	case ccu.PongUnasked:
+		// Another client's PONG is normal: the interface process sends every
+		// client's PONG to every registered client. Only one under the own
+		// id that no ping owed points at a second client under that id.
+		if e.Kind == ccu.UnaskedNotOwed {
+			s.unaskedNotOwed++
+		}
 	case ccu.CircuitChanged:
 		switch e.To {
 		case reliability.StateOpen:
@@ -339,6 +350,9 @@ func applyState(s *ifaceSignals, e ccu.StateChanged) {
 		// again.
 		s.ccuError = nil
 		s.stopped = false
+		// The unasked-PONG count runs from the latest registration, as the
+		// catalogue's signal for callback-shared-registration reads it.
+		s.unaskedNotOwed = 0
 	case ccu.StateStopped:
 		s.stopped = true
 	case ccu.StateIdle, ccu.StateWaitingForCCU, ccu.StateRegistering:
@@ -403,7 +417,7 @@ func sameSignals(a, b *ifaceSignals) bool {
 	return a.failure == b.failure && ptrEq(a.init, b.init) && a.listenerBound == b.listenerBound &&
 		a.port == b.port && ptrEq(a.ccuError, b.ccuError) && a.stopped == b.stopped &&
 		a.pongPending == b.pongPending && a.pongMissed == b.pongMissed &&
-		a.retryExhausted == b.retryExhausted
+		a.retryExhausted == b.retryExhausted && a.unaskedNotOwed == b.unaskedNotOwed
 }
 
 func ptrEq[T comparable](a, b *T) bool {
@@ -518,6 +532,8 @@ func (r *Recorder) signalsOf(s *ifaceSignals) Signals {
 		ListenerBound:  s.listenerBound,
 		AdvertisedHost: r.advertisedHost,
 		CCUError:       s.ccuError,
+
+		PongUnaskedNotOwed: s.unaskedNotOwed,
 	}
 	if s.retryExhausted != "" {
 		m := s.retryExhausted
@@ -685,6 +701,10 @@ func (r *Recorder) recordEvent(iface string, ev ccu.Event) {
 		r.capture.step(timelineEntry{at: at, iface: iface, name: "pong overdue (" + strconv.Itoa(e.Missed) + ")", result: "fail"})
 	case ccu.PongReceived:
 		r.capture.pong(iface, e.RTT)
+	case ccu.PongUnasked:
+		if e.Kind == ccu.UnaskedNotOwed {
+			r.capture.step(timelineEntry{at: at, iface: iface, name: "pong under the own id, no ping owed", result: "fail"})
+		}
 	case ccu.CircuitChanged:
 		r.capture.step(timelineEntry{at: at, iface: iface, name: "circuit " + e.From.String() + " -> " + e.To.String(), result: "ok"})
 	}

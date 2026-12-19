@@ -86,7 +86,7 @@ These are from note §5.1.
 | `container-network` | marker read exists (`daemon_helpers.go:317-320`) |
 | `ping-pong-round-trip` | signal exists; an on-demand single round trip is an open check (§9) |
 | `ccu-auth` | open check: reuse of the credential check for the central's own account |
-| `callback-source-allowed` | blocked on go-hmrpc (§2.4) |
+| `callback-source-allowed` | exists since slice 9: reads the receiver's refusal log passively, names no code (§9.3) |
 
 ### 2.3 First-wave codes
 
@@ -119,8 +119,7 @@ These have no signal yet. They stay out of the catalogue.
 | Candidate | Blocked on |
 |---|---|
 | `callback-host-not-local` | child of `callback-unreachable-from-ccu`, origin `loom`. Raised only together with overdue PONGs, otherwise a finding, because NAT makes it legitimate. Needs the new probe |
-| `callback-source-refused` | go-hmrpc v0.2.13 closes a refused peer with a DEBUG line only (`receiver/bind.go:117-130`, `binrpc/server.go:223-228`); `receiver.Config` has no hook and `PeerAllowlist` is `func() []netip.Prefix`. Needs a go-hmrpc issue for a refused-peer observer |
-| `callback-shared-registration` | go-hmrpc drops a foreign-id PONG (`ccu/dispatch.go:45-54`) and emits nothing for an own-id PONG with no ping owed (`ccu/iface.go:258-267`; documented `ccu/watch.go:278-279`). `PingPongMismatchUnknown` is referenced only in tests. Needs a go-hmrpc event for the unasked PONG |
+| `callback-source-refused` | in the catalogue since openccu-data 2026.12.7 and classified, but loom never fills `callback_refused` (§9.3) |
 | `interface-not-running` | the JSON-RPC fields behind `connectivity_probe.go:76` are not read |
 | `tls-failed` | no TLS class in the error chain; today it folds into `ccu-unreachable` |
 
@@ -337,3 +336,14 @@ Read at loom `dc206f55`; decided by the owner on 2026-12-19.
 |---|---|---|
 | Contract rule for the incident migration | `TestWSSurfaceChangesCarryTheRightBump` counts a removed command as breaking (`tests/contract/ws_surface_bump_test.go:71`); oasdiff v1.18.6 rates the removed `issues` property of `GET /system/status` as a warning (`response-optional-property-removed`), not an error; `assets/schemas/enums.json` has no classifier (`script/check_api_version_bump.sh:15-17`) | Dropped at once, no deprecation: wsapi 3.0, REST minor 21.14.0. None of it was ever filled on the loom backend (`incidents.*` had no provider, `issues` no producer) |
 | Producers of the journal | Five types had a producer: the breaker's three, `retry_exhausted`, and `callback_timeout`, which recorded the CCU's `error` callback | The breaker and the callback map onto `circuit-open` and `ccu-reported-error`; `retry_exhausted` got its own code first, `call-retry-exhausted` (openccu-data#69, signal `retry_exhausted_method`) |
+
+### 9.3 Settled in slice 9
+
+Read at go-hmrpc v0.2.14, go-openccu-data v0.6.3 and loom `9a3d2ca1`;
+decided by the owner on 2026-12-19.
+
+| Item | Finding | Consequence |
+|---|---|---|
+| Producer of `callback_refused` | The allow-list is loopback plus the resolved hosts of every central (`cmd/openccu-loom/daemon_helpers.go`, `callbackAllowlist.resolve`). A peer it refuses is therefore never the CCU host of the same resolution; a match against the CCU host could only happen in the up to 30 s before a refresh (a moved DNS record, a central adopted at runtime) | loom classifies `callback-source-refused` (the shared fixtures) but never fills the field. Every refusal goes into a daemon-wide log (`diagnosis.RefusalLog`, newest 256); a report's listeners list the refused peers of its window and the probe `callback-source-allowed` fails on them without naming a code, since a CCU sending from another address than its host (NAT, a second interface) cannot be told from any other peer |
+| `callback-shared-registration` | `ccu.PongUnasked` arrives through the connection watcher's `Observe` like every event; `UnaskedForeignID` is normal with any second client (go-hmrpc `ccu/watch.go`) | Count `UnaskedNotOwed` per interface, reset on every registration (`StateConnected`), raise at 2 as the catalogue's signal states |
+| Step text `check-callback-allowlist` | It asks to add the CCU's address to a list; loom has only the switch `callback.restrict_source_ips` | Raised at openccu-data for a wording that fits a switch |

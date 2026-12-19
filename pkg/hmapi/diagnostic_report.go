@@ -158,6 +158,22 @@ type ReportListener struct {
 	Port  int    `json:"port,omitempty"`
 	Bound bool   `json:"bound"`
 	Error string `json:"error,omitempty"`
+	// Refused lists the peers whose connections the allowed callback
+	// sources refused on this listener in the window, newest first. The
+	// listeners close a refused connection before it names a central, so
+	// the list is the same in every central's report.
+	Refused []ReportRefusedPeer `json:"refused,omitempty"`
+}
+
+// ReportRefusedPeer is one peer the allowed callback sources refused.
+type ReportRefusedPeer struct {
+	// Peer is the peer's address; empty when it was not an IP address. The
+	// public variant replaces it with a host token.
+	Peer string `json:"peer"`
+	// Count is the number of refused connections in the window.
+	Count int `json:"count"`
+	// Last is when the newest of them was refused.
+	Last time.Time `json:"last"`
 }
 
 // ReportStep is one step of the window's timeline.

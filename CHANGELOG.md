@@ -8,6 +8,26 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Diagnosis `callback-shared-registration`.** When at least two PONGs
+  carry an interface's own id while no keep-alive ping of it is owed,
+  since the interface last registered, the daemon opens
+  `callback-shared-registration` (warning) on that interface: another
+  client is registered at the CCU under the same interface id. A new
+  registration starts the count afresh. Another client's PONGs, which
+  the CCU sends to every registered client, never count.
+
+- **Diagnostic reports list refused callback peers.** With
+  `callback.restrict_source_ips` on, every connection the allowed
+  callback sources refuse is logged (the newest 256), and a report's
+  listeners carry the refused peers of its window (`refused`: peer,
+  count, last). The probe `callback-source-allowed` now runs: it fails
+  when a peer was refused in the window and passes otherwise. It names
+  no diagnosis: the allow-list consists of the CCU hosts themselves, so
+  a refused peer is a CCU sending from another address than its
+  configured host as much as any other host, and the daemon cannot tell
+  them apart. The public variant replaces each peer with a host token.
+  REST API 21.15.0.
+
 - **The incident journal is a timeline of diagnoses** (ADR 0098). Every
   diagnosis that opens, changes its code or clears writes one row:
   `diagnosis_opened` with the catalogue's severity, `diagnosis_cleared`
@@ -147,6 +167,18 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (thingfabric/go-fabric-ui#139). Closes #1282.
 
 ### Changed
+
+- **go-hmrpc v0.2.14**: the callback receiver reports every refused peer
+  (`receiver.Config.OnPeerRefused`), and a connection reports the PONGs it
+  did not ask for (`ccu.PongUnasked`). The daemon reads both for the
+  diagnoses and reports above.
+
+- **go-openccu-data v0.6.3** (openccu-data 2026.12.7): the diagnosis
+  catalogue carries `callback-source-refused` and
+  `callback-shared-registration` with the signals `callback_refused` and
+  `pong_unasked_not_owed`. The daemon classifies both; it raises
+  `callback-shared-registration` and never fills `callback_refused` (see
+  the reports entry above).
 
 - **go-openccu-data v0.6.2** (openccu-data 2026.12.6): the diagnosis
   catalogue carries `call-retry-exhausted` and the `retry_exhausted_method`

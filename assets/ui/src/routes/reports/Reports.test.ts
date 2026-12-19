@@ -172,6 +172,31 @@ describe("Reports", () => {
     expect(notRun.className).not.toContain("--ha-success-color");
   });
 
+  it("lists the refused callback peers only when a listener carries some", async () => {
+    mockGet.mockResolvedValue({
+      ...REPORT,
+      topology: {
+        ...REPORT.topology,
+        allow_list: true,
+        listeners: [{ protocol: "xmlrpc", port: 8120, bound: true, refused: [{ peer: "192.0.2.77", count: 3, last: HEAD.end }] }],
+      },
+    });
+    render(Reports);
+    await waitFor(() => expect(screen.getByText("ccu-reachability")).toBeTruthy());
+    await fireEvent.click(screen.getByText("ccu-reachability"));
+    await waitFor(() => expect(screen.getByTestId("ccu-report-view")).toBeTruthy());
+    expect(screen.getByText("reports.ctx.refused")).toBeTruthy();
+    expect(screen.getByText("xmlrpc: 192.0.2.77 ×3")).toBeTruthy();
+  });
+
+  it("shows no refused row when no peer was refused", async () => {
+    render(Reports);
+    await waitFor(() => expect(screen.getByText("ccu-reachability")).toBeTruthy());
+    await fireEvent.click(screen.getByText("ccu-reachability"));
+    await waitFor(() => expect(screen.getByTestId("ccu-report-view")).toBeTruthy());
+    expect(screen.queryByText("reports.ctx.refused")).toBeNull();
+  });
+
   it("opens an issue whose title carries kind and code only, with the public Markdown as body", async () => {
     const open = vi.spyOn(window, "open").mockImplementation(() => null);
     render(Reports);

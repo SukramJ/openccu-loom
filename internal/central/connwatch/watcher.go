@@ -354,6 +354,8 @@ func eventInterface(ev ccu.Event) string {
 		return e.Interface
 	case ccu.PongReceived:
 		return e.Interface
+	case ccu.PongUnasked:
+		return e.Interface
 	case ccu.RecoveryStarted:
 		return e.Interface
 	case ccu.RecoveryStageChanged:

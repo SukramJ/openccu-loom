@@ -30,6 +30,13 @@ func Public(full *hmapi.DiagnosticReport, rules *RedactionRules) hmapi.Diagnosti
 	if r.Topology.AdvertisedHost != "" {
 		r.Topology.AdvertisedHost = red.Token(classHost, r.Topology.AdvertisedHost)
 	}
+	for i := range r.Topology.Listeners {
+		for j, p := range r.Topology.Listeners[i].Refused {
+			if p.Peer != "" {
+				r.Topology.Listeners[i].Refused[j].Peer = red.Token(classHost, p.Peer)
+			}
+		}
+	}
 	if r.Diagnosis != nil {
 		for _, k := range slices.Sorted(maps.Keys(r.Diagnosis.Placeholders)) {
 			if class, ok := rules.identifier[k]; ok && class != classURL {
@@ -160,6 +167,9 @@ func markdownContext(w mdWriter, r *hmapi.DiagnosticReport) {
 		r.Topology.AdvertisedHost, r.Topology.AdvertisedHostSource, r.Topology.AllowList, r.Topology.Deployment)
 	for _, l := range r.Topology.Listeners {
 		w("  - listener %s port %d bound=%t %s\n", l.Protocol, l.Port, l.Bound, l.Error)
+		for _, p := range l.Refused {
+			w("    - refused `%s` ×%d, last %s\n", p.Peer, p.Count, p.Last.Format("15:04:05"))
+		}
 	}
 }
 

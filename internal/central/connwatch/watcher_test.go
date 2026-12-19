@@ -456,3 +456,24 @@ func stripBase(e hmevent.Event) hmevent.Event {
 		return e
 	}
 }
+
+// An unasked PONG reaches the observer under the daemon's id of the
+// interface it was addressed to: the diagnosis recorder counts it per
+// interface, and an event without the id is dropped there.
+func TestObserveNamesTheInterfaceOfAnUnaskedPong(t *testing.T) {
+	t.Parallel()
+	var ids []string
+	w, _ := newTestWatcher(t, func(cfg *Config) {
+		cfg.Observe = func(id string, ev ccu.Event) {
+			if _, ok := ev.(ccu.PongUnasked); ok {
+				ids = append(ids, id)
+			}
+		}
+	})
+	c := newClock()
+	w.Notify(ccu.PongUnasked{Base: c.base(), Interface: "HmIP-RF", ID: "x", Kind: ccu.UnaskedNotOwed})
+	w.Close()
+	if want := wireID(hmenum.InterfaceHmIPRF); len(ids) != 1 || ids[0] != want {
+		t.Fatalf("observed ids %q, want [%q]", ids, want)
+	}
+}
