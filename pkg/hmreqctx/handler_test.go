@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 )
 
@@ -223,6 +224,37 @@ func TestContextHandlerInjectsScopeFields(t *testing.T) {
 			if _, ok := record[field]; ok {
 				t.Errorf("%s present on an unscoped request: %v", field, record[field])
 			}
+		}
+	})
+}
+
+// TestContextHandlerEmitsSurfaceOnlyWhenStamped pins that a record logged
+// under a stamped surface names it, and that a record without one carries no
+// surface key at all.
+func TestContextHandlerEmitsSurfaceOnlyWhenStamped(t *testing.T) {
+	logLine := func(ctx context.Context) map[string]any {
+		t.Helper()
+		var buf bytes.Buffer
+		logger := slog.New(hmreqctx.NewContextHandler(slog.NewJSONHandler(&buf, nil)))
+		logger.InfoContext(ctx, "write")
+		var record map[string]any
+		if err := json.Unmarshal(buf.Bytes(), &record); err != nil {
+			t.Fatalf("log line is not valid JSON: %v\n%s", err, buf.String())
+		}
+		return record
+	}
+
+	t.Run("stamped", func(t *testing.T) {
+		ctx := hmreqctx.WithSurface(context.Background(), hmenum.SurfaceMatter)
+		if got := logLine(ctx)["surface"]; got != "matter" {
+			t.Errorf("surface: got %v, want %q", got, "matter")
+		}
+	})
+
+	t.Run("unstamped", func(t *testing.T) {
+		ctx := hmreqctx.WithRequestContext(context.Background(), hmreqctx.RequestContext{RequestID: "r3", StartedAt: time.Now()})
+		if got, ok := logLine(ctx)["surface"]; ok {
+			t.Errorf("surface present on a record without a stamped surface: %v", got)
 		}
 	})
 }

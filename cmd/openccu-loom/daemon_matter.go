@@ -504,6 +504,7 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 			Surface:             surfacePolicies,
 			Logger:              logger,
 			HandlerContext:      matterHandlerContext,
+			Tracer:              matterTracer{},
 		}
 	}
 	// The node an erase brings up gets the credential store opened anew:

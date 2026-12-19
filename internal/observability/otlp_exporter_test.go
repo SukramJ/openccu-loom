@@ -470,3 +470,129 @@ func mustStr(t *testing.T, m map[string]any, key string) string {
 	}
 	return s
 }
+
+// exportOneSpan installs an exporter on a test collector, runs build to
+// produce one span, and returns that span's decoded OTLP JSON.
+func exportOneSpan(t *testing.T, build func()) map[string]any {
+	t.Helper()
+	var received atomic.Pointer[[]byte]
+	gate := make(chan struct{})
+	var once sync.Once
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		once.Do(func() {
+			received.Store(&body)
+			close(gate)
+		})
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer ts.Close()
+
+	exp := observability.NewOTLPHTTPExporter(observability.OTLPHTTPConfig{
+		Endpoint:      ts.URL,
+		BatchSize:     1,
+		FlushInterval: time.Hour,
+		Client:        ts.Client(),
+	})
+	prev := observability.SetSpanExporter(exp)
+	defer observability.SetSpanExporter(prev)
+
+	build()
+
+	select {
+	case <-gate:
+	case <-time.After(5 * time.Second):
+		t.Fatal("collector did not receive a POST within 5 s")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := exp.Shutdown(ctx); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(*received.Load(), &doc); err != nil {
+		t.Fatalf("body is not valid JSON: %v", err)
+	}
+	rs0 := mustMap(t, mustSlice(t, doc, "resourceSpans")[0])
+	ss0 := mustMap(t, mustSlice(t, rs0, "scopeSpans")[0])
+	return mustMap(t, mustSlice(t, ss0, "spans")[0])
+}
+
+// TestOTLPJSON_KindLinksAndStatus pins that a span's role, links and failure
+// reach the wire: a server span with a link and a failure carries kind 2,
+// the hex-normalised link and an error status, a client span carries kind 3,
+// and a plain span carries kind 1 with no status and no links.
+func TestOTLPJSON_KindLinksAndStatus(t *testing.T) {
+	t.Run("server_with_link_and_failure", func(t *testing.T) {
+		span := exportOneSpan(t, func() {
+			sp, _ := observability.StartSpan(context.Background(), "server", nil)
+			sp.SetKind(observability.SpanKindServer)
+			sp.AddLink(observability.SpanLink{TraceID: "AB-CD", SpanID: "1F"})
+			sp.Fail("boom")
+			sp.End()
+		})
+		if got := span["kind"]; got != float64(2) {
+			t.Errorf("kind: got %v, want 2", got)
+		}
+		links := mustSlice(t, span, "links")
+		if len(links) != 1 {
+			t.Fatalf("links: got %d, want 1", len(links))
+		}
+		l := mustMap(t, links[0])
+		if got := mustStr(t, l, "traceId"); got != "0000000000000000000000000000abcd" {
+			t.Errorf("link traceId: got %q, want %q", got, "0000000000000000000000000000abcd")
+		}
+		if got := mustStr(t, l, "spanId"); got != "000000000000001f" {
+			t.Errorf("link spanId: got %q, want %q", got, "000000000000001f")
+		}
+		st := mustMap(t, span["status"])
+		if st["code"] != float64(2) || st["message"] != "boom" {
+			t.Errorf("status: got %v, want code 2 message boom", st)
+		}
+	})
+
+	t.Run("client", func(t *testing.T) {
+		span := exportOneSpan(t, func() {
+			sp, _ := observability.StartSpan(context.Background(), "client", nil)
+			sp.SetKind(observability.SpanKindClient)
+			sp.End()
+		})
+		if got := span["kind"]; got != float64(3) {
+			t.Errorf("kind: got %v, want 3", got)
+		}
+	})
+
+	t.Run("plain", func(t *testing.T) {
+		span := exportOneSpan(t, func() {
+			sp, _ := observability.StartSpan(context.Background(), "plain", nil)
+			sp.End()
+		})
+		if got := span["kind"]; got != float64(1) {
+			t.Errorf("kind: got %v, want 1", got)
+		}
+		for _, k := range []string{"status", "links"} {
+			if _, ok := span[k]; ok {
+				t.Errorf("plain span carries %q: %v", k, span[k])
+			}
+		}
+	})
+}
+
+// TestExporting_FollowsTheInstalledExporter pins that Exporting reports
+// whether an exporter is installed.
+func TestExporting_FollowsTheInstalledExporter(t *testing.T) {
+	prev := observability.SetSpanExporter(nil)
+	defer observability.SetSpanExporter(prev)
+	if observability.Exporting() {
+		t.Error("Exporting() true with no exporter installed")
+	}
+	exp := observability.NewOTLPHTTPExporter(observability.OTLPHTTPConfig{Endpoint: "http://127.0.0.1:1", FlushInterval: time.Hour})
+	observability.SetSpanExporter(exp)
+	if !observability.Exporting() {
+		t.Error("Exporting() false with an exporter installed")
+	}
+	observability.SetSpanExporter(nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_ = exp.Shutdown(ctx)
+}

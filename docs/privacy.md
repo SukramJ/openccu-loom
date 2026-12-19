@@ -66,7 +66,7 @@ host you name:
 | Your MQTT broker | `north.mqtt` (default off) | device state, Home Assistant discovery, command topics |
 | Your webhook endpoint | `north.webhook` (default off) | datapoint / status / incident events as HMAC-signed JSON |
 | Your InfluxDB | `north.measurements` (default off) | numeric data-point values, line protocol |
-| Your OTLP collector | `north.rest.tracing.otlp_endpoint` (default off) | trace spans of the daemon's own request handling |
+| Your OTLP collector | `north.rest.tracing.otlp_endpoint` (default off) | trace spans of the daemon's own request handling and of the Matter bridge's protocol work (request paths, the controller's node id and fabric index, session and exchange ids) |
 
 What these payloads contain is device data from your CCUs — treat the
 receiving systems accordingly.

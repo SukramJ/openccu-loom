@@ -56,6 +56,12 @@ func (h *ContextHandler) Handle(ctx context.Context, record slog.Record) error {
 		// in the output, which is precisely what the field was added for.
 		// Each is emitted only when set, so a record from a call path that
 		// never resolved a scope keeps the shape it always had.
+		// The surface names who asked for the work (rest, mqtt, matter,
+		// daemon, ...), so a log line of a write tells an operator's
+		// command from the daemon's own.
+		if rc.Surface != "" {
+			record.AddAttrs(slog.String("surface", string(rc.Surface)))
+		}
 		if rc.CentralName != "" {
 			record.AddAttrs(slog.String("central_name", rc.CentralName))
 		}

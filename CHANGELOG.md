@@ -8,6 +8,19 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Matter work in the daemon's traces and logs.** The Matter bridge
+  hands its spans (Interaction Model reads, writes, invokes and
+  subscriptions, the cluster call under a command, PASE and CASE, MRP
+  sends, commissioning) to the daemon's tracer: with
+  `north.rest.tracing.otlp_endpoint` set they reach the collector, and a
+  CCU write a Matter command causes is a child of that command's span.
+  Without a collector the span still stamps `trace_id` / `span_id` on
+  every Matter log record and on the write it leads to. The OTLP export
+  now carries each span's kind (server, client, internal), a failed
+  span's status and its links; it sent every span as internal before.
+  Every log record of a request also names its `surface` (`rest`,
+  `websocket`, `mqtt`, `mcp`, `matter`, `daemon`).
+
 - **The alarm system's own writes carry the surface `daemon`.** A
   `command` report now tells a write the alarm system started itself (a
   siren cycle or entry-delay timer firing, a watchdog or shutdown stop, a
