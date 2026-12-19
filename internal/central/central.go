@@ -1578,7 +1578,7 @@ func deviceFlagsLookup(models *registry.ModelRegistry) diagnosis.DeviceLookup {
 			return diagnosis.DeviceFlags{}, false
 		}
 		a := d.Availability()
-		f := diagnosis.DeviceFlags{Model: d.Model, ProductGroup: d.ProductGroup, RxMode: int(d.RxMode)}
+		f := diagnosis.DeviceFlags{Name: d.Name(), Model: d.Model, ProductGroup: d.ProductGroup, RxMode: int(d.RxMode)}
 		f.Unreach, _ = a.Channel0Bool(hmenum.ParameterUnreach)
 		f.ConfigPending, _ = a.Channel0Bool(hmenum.ParameterConfigPending)
 		if v, ok := a.Channel0Bool(hmenum.ParameterDutyCycle); ok {

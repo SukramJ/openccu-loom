@@ -51,6 +51,7 @@ func WireDeviceAvailability(unit *central.Unit) func() {
 					Address:     d.Address,
 					Subtype:     hmenum.DeviceLifecycleSubtypeAvailabilityChanged,
 					Available:   d.AvailabilityInfo().IsReachable,
+					Cause:       hmenum.AvailabilityCauseInterface,
 				})
 			}
 		}

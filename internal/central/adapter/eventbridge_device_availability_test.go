@@ -115,8 +115,9 @@ func TestEventBridgeAnnouncesAvailabilityTransition(t *testing.T) {
 			publishUnreach(true)
 			waitFor(t, func() bool { return len(read()) == 1 })
 			if got := read()[0]; got.Available || got.Address != d.Address ||
-				got.CentralName != u.Name() || got.InterfaceID != "HmIP-RF" {
-				t.Fatalf("first announcement = %+v", got)
+				got.CentralName != u.Name() || got.InterfaceID != "HmIP-RF" ||
+				got.Cause != hmenum.AvailabilityCauseDevice {
+				t.Fatalf("first announcement = %+v, want unreachable by the device's own report", got)
 			}
 
 			// The same value again is not a transition — announcing it

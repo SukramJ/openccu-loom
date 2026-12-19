@@ -223,6 +223,20 @@ func (s *Reports) CutCommandSpan(ctx context.Context, central, address string, s
 	return s.store(ctx, &c)
 }
 
+// DeviceHistory returns what the recorder of central saw of the device
+// at address while the daemon ran (see [Recorder.DeviceHistory]); false
+// when the central is unknown or its recorder saw nothing of the device.
+func (s *Reports) DeviceHistory(central, address string) (DeviceHistory, bool) {
+	if s == nil || s.cfg.Recorder == nil {
+		return DeviceHistory{}, false
+	}
+	rec, ok := s.cfg.Recorder(central)
+	if !ok || rec == nil {
+		return DeviceHistory{}, false
+	}
+	return rec.DeviceHistory(address)
+}
+
 // List returns the heads of the kept reports matching f, newest first.
 func (s *Reports) List(ctx context.Context, central, kind, code string) ([]hmapi.DiagnosticReportHead, error) {
 	rows, err := s.cfg.Store.List(ctx, sqlite.DiagnosticReportFilter{Central: central, Kind: kind, Code: code})

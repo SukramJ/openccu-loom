@@ -213,3 +213,28 @@ const (
 
 // String returns the wire representation.
 func (s DeviceLifecycleSubtype) String() string { return string(s) }
+
+// AvailabilityCause says what moved a device's effective availability: the
+// device's own report or the interface it lives on. A consumer that has to
+// say why a device became unreachable — the diagnosis of a flapping Matter
+// endpoint above all — tells a device the CCU no longer reaches apart from
+// a CCU the daemon no longer reaches.
+type AvailabilityCause string
+
+// AvailabilityCause values.
+const (
+	// AvailabilityCauseDevice is the device's own reachability report: a
+	// value of one of its reachability parameters (UNREACH, STICKY_UNREACH,
+	// CONFIG_PENDING) from the CCU.
+	AvailabilityCauseDevice AvailabilityCause = "device"
+	// AvailabilityCauseDeviceData is a value from a device the daemon held
+	// unreachable: the device produced data, so it is reachable again.
+	AvailabilityCauseDeviceData AvailabilityCause = "device-data"
+	// AvailabilityCauseInterface is the connection state of the interface
+	// the device lives on: lost forces every device on it unreachable,
+	// regained hands each back to its own report.
+	AvailabilityCauseInterface AvailabilityCause = "interface"
+)
+
+// String returns the wire representation.
+func (c AvailabilityCause) String() string { return string(c) }

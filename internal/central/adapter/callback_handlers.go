@@ -871,6 +871,7 @@ func (h *CallbackHandlers) ReaddedDevice(_ context.Context, interfaceID string, 
 	h.logger.Info("callback.readded_device",
 		slog.String("interface", interfaceID),
 		slog.Int("count", len(addresses)))
+	h.publishReadded(interfaceID, addresses)
 	if len(addresses) == 0 || h.unit == nil || h.unit.Devices == nil || h.writer == nil {
 		return nil
 	}
@@ -905,6 +906,23 @@ func (h *CallbackHandlers) ReaddedDevice(_ context.Context, interfaceID string, 
 		}
 	})
 	return nil
+}
+
+// publishReadded announces each re-paired address on the central's bus.
+// The CCU's report is the fact; whether the descriptions can be read again
+// afterwards is another matter, so the announcement does not wait for it.
+func (h *CallbackHandlers) publishReadded(interfaceID string, addresses []string) {
+	if h.unit == nil || h.unit.EventBus == nil {
+		return
+	}
+	for _, addr := range addresses {
+		h.unit.EventBus.Publish(hmevent.DeviceReaddedEvent{
+			Base:        hmevent.NewBase(),
+			CentralName: h.unit.Name(),
+			InterfaceID: interfaceID,
+			Address:     addr,
+		})
+	}
 }
 
 // deviceRefreshTimeout bounds one callback-triggered background refresh:

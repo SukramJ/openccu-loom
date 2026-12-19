@@ -1901,6 +1901,10 @@ func (b *EventBridge) refreshDeviceAvailability(ctx context.Context, centralName
 	if !ok || u == nil || u.EventBus == nil {
 		return
 	}
+	cause := hmenum.AvailabilityCauseDeviceData
+	if isReachabilityParameter(parameter) {
+		cause = hmenum.AvailabilityCauseDevice
+	}
 	u.EventBus.Publish(hmevent.DeviceLifecycleEvent{
 		Base:        hmevent.NewBase(),
 		CentralName: centralName,
@@ -1908,6 +1912,7 @@ func (b *EventBridge) refreshDeviceAvailability(ctx context.Context, centralName
 		Address:     deviceAddr,
 		Subtype:     hmenum.DeviceLifecycleSubtypeAvailabilityChanged,
 		Available:   online,
+		Cause:       cause,
 	})
 }
 
