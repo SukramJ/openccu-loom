@@ -189,7 +189,7 @@ sukramj.dev/go-openccu-data v0.6.2 h1:tJobmDXkMJGbsbmpVkxn7Q4urdewkzaJtPwNyer/9y
 sukramj.dev/go-openccu-data v0.6.2/go.mod h1:E+nXiZ+376lrmozl38Gow5rDbGHMWAKJ3AkxhuIrDi4=
 sukramj.dev/godevccu v0.17.0 h1:rZx5mm0rF0BfdVh0Vw688PLCA2eAG+10n1MLg+4ZeR0=
 sukramj.dev/godevccu v0.17.0/go.mod h1:8kiV0l01VMiTUDlsIkJszfxHN64KVM0Hqj/XHPX39+A=
-thingfabric.dev/go-fabric v0.44.0 h1:twhSLF/rJjun2jF6IPp5eMJ7st2dfktciGobTpopjyM=
-thingfabric.dev/go-fabric v0.44.0/go.mod h1:Fk4LubzrYZhE9Smh9sITnbG8VWTprf11R29eJtwvv9I=
-thingfabric.dev/go-fabric-ui v0.27.0 h1:N29IhegExg97cZw/yeclUCjf5BaGI7gP2DmuAWboT+s=
-thingfabric.dev/go-fabric-ui v0.27.0/go.mod h1:4Ye6yEZxMUowU02X0FinbIjuzgKABb0XctfIZylzs5Y=
+thingfabric.dev/go-fabric v0.45.0 h1:uakne3J8oQa2ejwPKMnRtYA8Pvqo57cB7gH9M6ogyeA=
+thingfabric.dev/go-fabric v0.45.0/go.mod h1:Fk4LubzrYZhE9Smh9sITnbG8VWTprf11R29eJtwvv9I=
+thingfabric.dev/go-fabric-ui v0.28.0 h1:fOCJQyHI6/cFVketVsVSYh4xaL+2/Z8kMnRAOQdDiF8=
+thingfabric.dev/go-fabric-ui v0.28.0/go.mod h1:3Fpw3nmqb/PvcrlQ1k65fjT78vxcMyHRkZ33Y8BR888=
