@@ -20,7 +20,6 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	clientpkg "github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	modevent "github.com/SukramJ/openccu-loom/internal/model/event"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -144,19 +143,6 @@ func (h *CallbackHandlers) DelayNewDeviceCreation() bool {
 // entities immediately.
 func (h *CallbackHandlers) SetDelayNewDeviceCreation(delay bool) {
 	h.delayNewDeviceCreation.Store(delay)
-}
-
-// incidentRecorder returns the incident recorder wired to the central's
-// CacheCoordinator, or nil when none has been set. Reading lazily from
-// the coordinator avoids a separate wiring step: wireIncidentRecorder (in
-// cmd/) installs the recorder on CacheCoordinator; from that point onward
-// every Error() callback automatically persists incidents without requiring
-// an explicit SetIncidentRecorder call on this handler.
-func (h *CallbackHandlers) incidentRecorder() reliability.IncidentRecorder {
-	if h.unit == nil || h.unit.Cache == nil {
-		return nil
-	}
-	return h.unit.Cache.GetIncidentRecorder()
 }
 
 // canonicalInterfaceID maps the interface_id the CCU echoes in a callback
@@ -1005,15 +991,6 @@ func (h *CallbackHandlers) Error(ctx context.Context, interfaceID string, errorC
 			Reason:      msg,
 			InterfaceID: interfaceID,
 			ErrorCode:   errorCode,
-		})
-	}
-	if rec := h.incidentRecorder(); rec != nil {
-		_ = rec.RecordIncident(ctx, reliability.IncidentRecord{
-			CentralName: centralName,
-			InterfaceID: interfaceID,
-			Type:        hmenum.IncidentTypeCallbackTimeout,
-			Severity:    hmenum.IncidentSeverityWarning,
-			Message:     fmt.Sprintf("callback error (code %d): %s", errorCode, msg),
 		})
 	}
 }

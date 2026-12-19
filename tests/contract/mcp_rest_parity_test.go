@@ -333,7 +333,7 @@ func fullyWiredMCPDeps() mcp.Deps {
 // mcpParityWarnings satisfies the warnings read seam.
 type mcpParityWarnings struct{}
 
-func (mcpParityWarnings) Active() []warnings.Warning { return nil }
+func (mcpParityWarnings) Active(context.Context) []warnings.Warning { return nil }
 
 // mcpParityFleet satisfies the eight fleet read seams at once. They were
 // the declared MCP/REST parity backlog until the tools landed; one type

@@ -68,11 +68,11 @@ func TestDiagnosticsAnonymisesWhatItClaimsTo(t *testing.T) {
 		}},
 		SystemStatus: &stubSystemStatusReader{entries: []handlers.SystemStatusEntry{
 			{
-				Central:     "home",
-				Component:   "interface",
-				InterfaceID: "home-HmIP-RF",
-				Reason:      "UNREACH on 0001D3C99C1234:2",
-				Issues:      []string{"paramset read failed for VCU0000123"},
+				Central:            "home",
+				Component:          "interface",
+				InterfaceID:        "home-HmIP-RF",
+				Reason:             "UNREACH on 0001D3C99C1234:2",
+				DegradedInterfaces: []string{"home-HmIP-RF"},
 			},
 		}},
 	}
@@ -91,7 +91,7 @@ func TestDiagnosticsAnonymisesWhatItClaimsTo(t *testing.T) {
 	if !env.Anonymized {
 		t.Fatalf("anonymized = false, want the default true")
 	}
-	for _, secret := range []string{"ccu.example.lan", "LEQ1234567", "10.0.0.5", "0001D3C99C1234", "VCU0000123", `"home"`, `"home-`} {
+	for _, secret := range []string{"ccu.example.lan", "LEQ1234567", "10.0.0.5", "0001D3C99C1234", `"home"`, `"home-`} {
 		if strings.Contains(body, secret) {
 			t.Errorf("anonymised dump still carries %q: %s", secret, body)
 		}
@@ -119,8 +119,8 @@ func TestDiagnosticsAnonymisesWhatItClaimsTo(t *testing.T) {
 	if got := deps.Incidents.Incidents()[0].Summary; got != "device LEQ1234567:1 unreachable" {
 		t.Errorf("source incident was mutated: %q", got)
 	}
-	if got := deps.SystemStatus.SystemStatusEntries()[0].Issues[0]; got != "paramset read failed for VCU0000123" {
-		t.Errorf("source status issue was mutated: %q", got)
+	if got := deps.SystemStatus.SystemStatusEntries()[0].DegradedInterfaces[0]; got != "home-HmIP-RF" {
+		t.Errorf("source degraded interface was mutated: %q", got)
 	}
 }
 

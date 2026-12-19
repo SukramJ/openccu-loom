@@ -361,7 +361,7 @@ func TestWireIncidentRecorder_WithCentralAndDB(t *testing.T) {
 	db := openTestLoomDB(t)
 	reg := buildTestRegistry(t, "ccu-inc")
 	logger := slog.New(slog.DiscardHandler)
-	_, closer := wireIncidentRecorder(db, reg, logger)
+	_, closer := wireIncidentRecorder(context.Background(), db, reg, logger)
 	t.Cleanup(closer)
 }
 
@@ -498,7 +498,7 @@ func TestWireAuditPersistenceWithDB_SharesHandleWithOtherWiring(t *testing.T) {
 	}
 	rec.Record(audit.Entry{User: "lifecycle-test", Parameter: "p"})
 
-	_, incidentCloser := wireIncidentRecorder(db, reg, logger)
+	_, incidentCloser := wireIncidentRecorder(context.Background(), db, reg, logger)
 	t.Cleanup(incidentCloser)
 
 	sessionCloser := wireSessionRecorderPersistence(db, reg, logger)

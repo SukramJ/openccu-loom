@@ -198,7 +198,7 @@ func TestSystemStatusChangedEvent_Construction(t *testing.T) {
 // ---------------------------------------------------------------------------
 // SystemStatusChangedEvent (partial) — ports
 // test_system_status_changed_event_partial
-// default to zero/nil (Issues defaults to empty slice).
+// default to zero/nil.
 // ---------------------------------------------------------------------------
 
 func TestSystemStatusChangedEvent_PartialConstruction(t *testing.T) {
@@ -217,10 +217,6 @@ func TestSystemStatusChangedEvent_PartialConstruction(t *testing.T) {
 	// ClientState, ConnectionState, InterfaceID should be zero values.
 	if e.ClientState != "" {
 		t.Fatalf("expected empty ClientState, got %s", e.ClientState)
-	}
-	// Issues defaults to nil (zero slice) — matches
-	if len(e.Issues) != 0 {
-		t.Fatalf("expected 0 issues, got %d", len(e.Issues))
 	}
 }
 

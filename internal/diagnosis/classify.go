@@ -18,6 +18,7 @@ const (
 	CodeInternal                   = "internal"
 	CodeCCUReportedError           = "ccu-reported-error"
 	CodeCallbackUnreachableFromCCU = "callback-unreachable-from-ccu"
+	CodeCallRetryExhausted         = "call-retry-exhausted"
 )
 
 // precedence is the order in which Classify tests the signals; the first
@@ -34,6 +35,9 @@ const (
 //   - The failure reason names what the last call ran into; among the
 //     reasons a credential refusal is the most specific, and a timeout is
 //     told apart from a network failure by the mapping already.
+//   - A call that exhausted its retries is a call failure the connection
+//     did not see; every failure reason above explains it, so it ranks
+//     below them.
 //   - A CCU error callback and overdue PONGs are evidence from a
 //     connection whose calls still succeed, so they rank below every call
 //     failure.
@@ -49,6 +53,7 @@ var precedence = []string{
 	CodeCircuitOpen,
 	CodeCCUInternalError,
 	CodeInternal,
+	CodeCallRetryExhausted,
 	CodeCCUReportedError,
 	CodeCallbackUnreachableFromCCU,
 }
@@ -100,6 +105,8 @@ func holds(code string, s *Signals) bool {
 		return s.FailureReason == FailureInternal
 	case CodeInternal:
 		return s.FailureReason == FailureUnknown
+	case CodeCallRetryExhausted:
+		return s.RetryExhaustedMethod != nil
 	case CodeCCUReportedError:
 		return s.CCUError != nil
 	case CodeCallbackUnreachableFromCCU:

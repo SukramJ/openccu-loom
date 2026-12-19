@@ -482,6 +482,8 @@ func (o *Outbound) onIncident(centralName string, e hmevent.IncidentRecordedEven
 		Severity:     string(e.Severity),
 		Message:      e.Message,
 		Details:      e.Details,
+		Code:         e.Code,
+		ReportID:     e.ReportID,
 		TS:           time.Now().UTC().Format(time.RFC3339),
 	}
 	o.enqueue(env)
@@ -770,6 +772,10 @@ type envelope struct {
 	Severity     string `json:"severity,omitempty"`
 	Message      string `json:"message,omitempty"`
 	Details      string `json:"details,omitempty"`
+	// Code and ReportID name the diagnosis behind a timeline row and the
+	// report that proves it (ADR 0098); absent on a row without one.
+	Code     string `json:"code,omitempty"`
+	ReportID string `json:"report_id,omitempty"`
 
 	// Alarm carries the alarm-plane detail for the alarm_panel.* event
 	// types; absent for every other event.

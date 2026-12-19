@@ -191,7 +191,7 @@ type DiagnosesReader interface {
 // *warnings.Aggregator satisfies it, so MCP and REST expose the same
 // aggregate.
 type WarningsSource interface {
-	Active() []warnings.Warning
+	Active(ctx context.Context) []warnings.Warning
 }
 
 // AddonUpdateService is an alias for the narrow facade the REST addon

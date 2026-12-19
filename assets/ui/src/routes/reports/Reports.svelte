@@ -5,7 +5,7 @@
      A CCU report opens below its list; a Matter report opens on the Matter
      area's diagnostics tab, which owns that family's report view. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { ApiError as FabricApiError, type DiagnosticReportSummary } from "@thingfabric/fabric-ui";
   import { api, friendlyError, type CCUReport, type CCUReportHead } from "$lib/api/client";
   import type { SystemCCUEntry } from "$lib/api/types";
@@ -27,6 +27,10 @@
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import CCUReportView from "./CCUReportView.svelte";
   import { enumLabel, outcomeVariant } from "./ccu-report";
+
+  // The report a deep link (#/reports/<id>) names; it opens below the
+  // list through the same path a row click takes.
+  let { report }: { report?: string } = $props();
 
   const when = (iso: string) => formatAbsoluteTime(iso, prefs.locale);
 
@@ -154,6 +158,13 @@
   onMount(() => {
     void load();
     void loadCentrals();
+  });
+
+  // Runs only when the link changes: a row clicked afterwards moves the
+  // selection without the link pulling it back.
+  $effect(() => {
+    const id = report;
+    if (id) untrack(() => { if (id !== selectedId) void open(id); });
   });
 </script>
 

@@ -33,7 +33,7 @@ func baseIncident(centralName, iface string) Incident {
 	return Incident{
 		CentralName: centralName,
 		InterfaceID: iface,
-		Type:        hmenum.IncidentTypeAuthFailure,
+		Type:        hmenum.IncidentType("auth_failure"),
 		Severity:    hmenum.IncidentSeverityError,
 		Message:     "auth failed",
 		Details:     "connection refused",
@@ -93,7 +93,7 @@ func TestIncidentStoreRecordRoundTripsFields(t *testing.T) {
 	inc := Incident{
 		CentralName: "ccu1",
 		InterfaceID: "BidCos-RF",
-		Type:        hmenum.IncidentTypeConnectionLost,
+		Type:        hmenum.IncidentType("connection_lost"),
 		Severity:    hmenum.IncidentSeverityCritical,
 		Message:     "lost connection after 5 retries",
 		Details:     "dial tcp: connection refused",
@@ -116,8 +116,8 @@ func TestIncidentStoreRecordRoundTripsFields(t *testing.T) {
 	if got.InterfaceID != "BidCos-RF" {
 		t.Errorf("InterfaceID=%q want BidCos-RF", got.InterfaceID)
 	}
-	if got.Type != hmenum.IncidentTypeConnectionLost {
-		t.Errorf("Type=%q want %q", got.Type, hmenum.IncidentTypeConnectionLost)
+	if got.Type != hmenum.IncidentType("connection_lost") {
+		t.Errorf("Type=%q want %q", got.Type, hmenum.IncidentType("connection_lost"))
 	}
 	if got.Severity != hmenum.IncidentSeverityCritical {
 		t.Errorf("Severity=%q want %q", got.Severity, hmenum.IncidentSeverityCritical)
@@ -140,7 +140,7 @@ func TestIncidentStoreRecordEmptyInterfaceID(t *testing.T) {
 	inc := Incident{
 		CentralName: "ccu1",
 		InterfaceID: "", // intentionally empty
-		Type:        hmenum.IncidentTypeConfigError,
+		Type:        hmenum.IncidentType("config_error"),
 		Severity:    hmenum.IncidentSeverityWarning,
 		Message:     "bad config key",
 	}
@@ -301,7 +301,7 @@ func TestIncidentStoreRecentLimitHonored(t *testing.T) {
 		inc := Incident{
 			CentralName: "ccu1",
 			InterfaceID: "HmIP-RF",
-			Type:        hmenum.IncidentTypeRPCFault,
+			Type:        hmenum.IncidentType("rpc_fault"),
 			Severity:    hmenum.IncidentSeverityWarning,
 			Message:     "rpc fault",
 		}
@@ -404,7 +404,7 @@ func TestIncidentStoreNoteOnSeverityFilter(t *testing.T) {
 	} {
 		_, _ = s.Record(ctx, Incident{
 			CentralName: "ccu1",
-			Type:        hmenum.IncidentTypeRPCFault,
+			Type:        hmenum.IncidentType("rpc_fault"),
 			Severity:    sev,
 			Message:     string(sev),
 		})
@@ -440,12 +440,12 @@ func TestIncidentStoreIncidentCount(t *testing.T) {
 	}
 
 	for range 3 {
-		if _, err := s.Record(ctx, p2Incident("ccu1", "HmIP-RF", hmenum.IncidentTypeRPCError)); err != nil {
+		if _, err := s.Record(ctx, p2Incident("ccu1", "HmIP-RF", hmenum.IncidentType("rpc_error"))); err != nil {
 			t.Fatalf("Record: %v", err)
 		}
 	}
 	// Different central.
-	if _, err := s.Record(ctx, p2Incident("ccu2", "HmIP-RF", hmenum.IncidentTypeRPCError)); err != nil {
+	if _, err := s.Record(ctx, p2Incident("ccu2", "HmIP-RF", hmenum.IncidentType("rpc_error"))); err != nil {
 		t.Fatalf("Record ccu2: %v", err)
 	}
 
@@ -467,12 +467,12 @@ func TestIncidentStoreClearIncidents(t *testing.T) {
 	ctx := context.Background()
 
 	for range 2 {
-		if _, err := s.Record(ctx, p2Incident("ccu1", "HmIP-RF", hmenum.IncidentTypeCallbackTimeout)); err != nil {
+		if _, err := s.Record(ctx, p2Incident("ccu1", "HmIP-RF", hmenum.IncidentType("callback_timeout"))); err != nil {
 			t.Fatalf("Record: %v", err)
 		}
 	}
 	// Different central — must survive ClearIncidents for ccu1.
-	if _, err := s.Record(ctx, p2Incident("ccu2", "HmIP-RF", hmenum.IncidentTypeCallbackTimeout)); err != nil {
+	if _, err := s.Record(ctx, p2Incident("ccu2", "HmIP-RF", hmenum.IncidentType("callback_timeout"))); err != nil {
 		t.Fatalf("Record ccu2: %v", err)
 	}
 
@@ -510,7 +510,7 @@ func TestIncidentStoreGetIncidentsFilteredLimitHonored(t *testing.T) {
 	ctx := context.Background()
 
 	for i := range 5 {
-		inc := p2Incident("ccu1", "HmIP-RF", hmenum.IncidentTypeRPCFault)
+		inc := p2Incident("ccu1", "HmIP-RF", hmenum.IncidentType("rpc_fault"))
 		inc.Message = fmt.Sprintf("msg-%d", i)
 		if _, err := s.Record(ctx, inc); err != nil {
 			t.Fatalf("record %d: %v", i, err)
@@ -539,7 +539,7 @@ func TestIncidentStoreGetIncidentsFilteredZeroLimitReturnsAll(t *testing.T) {
 	ctx := context.Background()
 
 	for range 4 {
-		if _, err := s.Record(ctx, p2Incident("ccu1", "HmIP-RF", hmenum.IncidentTypeRPCFault)); err != nil {
+		if _, err := s.Record(ctx, p2Incident("ccu1", "HmIP-RF", hmenum.IncidentType("rpc_fault"))); err != nil {
 			t.Fatalf("record: %v", err)
 		}
 	}
@@ -591,7 +591,7 @@ func TestIncidentStoreGetIncidentsFilteredSinceUntilWindow(t *testing.T) {
 	// last_seen timestamps to build a window that excludes the oldest and
 	// the newest row.
 	for range 3 {
-		if _, err := s.Record(ctx, p2Incident("ccu1", "HmIP-RF", hmenum.IncidentTypeRPCFault)); err != nil {
+		if _, err := s.Record(ctx, p2Incident("ccu1", "HmIP-RF", hmenum.IncidentType("rpc_fault"))); err != nil {
 			t.Fatalf("record: %v", err)
 		}
 	}
@@ -631,11 +631,11 @@ func TestIncidentStoreGetIncidentsByInterface(t *testing.T) {
 	ctx := context.Background()
 
 	for range 2 {
-		if _, err := s.Record(ctx, p2Incident("ccu1", "HmIP-RF", hmenum.IncidentTypeRPCError)); err != nil {
+		if _, err := s.Record(ctx, p2Incident("ccu1", "HmIP-RF", hmenum.IncidentType("rpc_error"))); err != nil {
 			t.Fatalf("Record HmIP-RF: %v", err)
 		}
 	}
-	if _, err := s.Record(ctx, p2Incident("ccu1", "BidCos-RF", hmenum.IncidentTypeRPCError)); err != nil {
+	if _, err := s.Record(ctx, p2Incident("ccu1", "BidCos-RF", hmenum.IncidentType("rpc_error"))); err != nil {
 		t.Fatalf("Record BidCos-RF: %v", err)
 	}
 
@@ -671,7 +671,7 @@ func TestIncidentStoreRecordIncidentCtx(t *testing.T) {
 	ctx := context.Background()
 
 	err := s.RecordIncidentCtx(ctx, "ccu1", "BidCos-RF",
-		hmenum.IncidentTypeAuthFailure, hmenum.IncidentSeverityError, "ctx-based record")
+		hmenum.IncidentType("auth_failure"), hmenum.IncidentSeverityError, "ctx-based record")
 	if err != nil {
 		t.Fatalf("RecordIncidentCtx: %v", err)
 	}
@@ -700,7 +700,7 @@ func TestIncidentStorePurgeOld(t *testing.T) {
 	for range 2 {
 		_, err := s.Record(ctx, Incident{
 			CentralName: "ccu1",
-			Type:        hmenum.IncidentTypeAuthFailure,
+			Type:        hmenum.IncidentType("auth_failure"),
 			Severity:    hmenum.IncidentSeverityError,
 			Message:     "old",
 		})
@@ -732,7 +732,7 @@ func TestIncidentStoreEnforcePerTypeCap(t *testing.T) {
 	for range 5 {
 		_, err := s.Record(ctx, Incident{
 			CentralName: "ccu1",
-			Type:        hmenum.IncidentTypeAuthFailure,
+			Type:        hmenum.IncidentType("auth_failure"),
 			Severity:    hmenum.IncidentSeverityError,
 			Message:     "fail",
 		})
@@ -778,7 +778,7 @@ func TestIncidentStoreIncidentCountGaps(t *testing.T) {
 	for range 3 {
 		_, _ = s.Record(ctx, Incident{
 			CentralName: "ccu1",
-			Type:        hmenum.IncidentTypeAuthFailure,
+			Type:        hmenum.IncidentType("auth_failure"),
 			Severity:    hmenum.IncidentSeverityError,
 			Message:     "x",
 		})
@@ -802,7 +802,7 @@ func TestIncidentStoreClearIncidentsGaps(t *testing.T) {
 
 	_, _ = s.Record(ctx, Incident{
 		CentralName: "ccu1",
-		Type:        hmenum.IncidentTypeAuthFailure,
+		Type:        hmenum.IncidentType("auth_failure"),
 		Severity:    hmenum.IncidentSeverityError,
 		Message:     "x",
 	})
@@ -827,7 +827,7 @@ func TestIncidentStoreRecordWithLimits(t *testing.T) {
 
 	inc := Incident{
 		CentralName: "ccu1",
-		Type:        hmenum.IncidentTypeAuthFailure,
+		Type:        hmenum.IncidentType("auth_failure"),
 		Severity:    hmenum.IncidentSeverityError,
 		Message:     "limits-test",
 	}
@@ -853,7 +853,7 @@ func TestIncidentJournalExcerptRoundtrip(t *testing.T) {
 	inc := Incident{
 		CentralName:    "ccu1",
 		InterfaceID:    "HmIP-RF",
-		Type:           hmenum.IncidentTypeRPCError,
+		Type:           hmenum.IncidentType("rpc_error"),
 		Severity:       hmenum.IncidentSeverityError,
 		Message:        "ping/pong mismatch",
 		JournalExcerpt: excerpt,
@@ -887,7 +887,7 @@ func TestIncidentJournalExcerptEmptyIsAllowed(t *testing.T) {
 
 	inc := Incident{
 		CentralName: "ccu1",
-		Type:        hmenum.IncidentTypeRPCError,
+		Type:        hmenum.IncidentType("rpc_error"),
 		Severity:    hmenum.IncidentSeverityWarning,
 		Message:     "no excerpt",
 	}
@@ -915,7 +915,7 @@ func TestIncidentJournalExcerptInGetIncidentsByType(t *testing.T) {
 	const excerpt = "journal data"
 	inc := Incident{
 		CentralName:    "ccu1",
-		Type:           hmenum.IncidentTypeCallbackTimeout,
+		Type:           hmenum.IncidentType("callback_timeout"),
 		Severity:       hmenum.IncidentSeverityError,
 		Message:        "timeout",
 		JournalExcerpt: excerpt,
@@ -924,7 +924,7 @@ func TestIncidentJournalExcerptInGetIncidentsByType(t *testing.T) {
 		t.Fatalf("Record: %v", err)
 	}
 
-	list, err := s.GetIncidentsByType(ctx, "ccu1", hmenum.IncidentTypeCallbackTimeout)
+	list, err := s.GetIncidentsByType(ctx, "ccu1", hmenum.IncidentType("callback_timeout"))
 	if err != nil {
 		t.Fatalf("GetIncidentsByType: %v", err)
 	}
@@ -944,7 +944,7 @@ func TestIncidentJournalExcerptInRecent(t *testing.T) {
 	const excerpt = "recent excerpt"
 	inc := Incident{
 		CentralName:    "ccu1",
-		Type:           hmenum.IncidentTypeRPCError,
+		Type:           hmenum.IncidentType("rpc_error"),
 		Severity:       hmenum.IncidentSeverityWarning,
 		Message:        "recent incident",
 		JournalExcerpt: excerpt,
@@ -975,8 +975,8 @@ func TestEnforcePerTypeCap_TwoTypesInOneCall(t *testing.T) {
 
 	const maxCap = 2
 	typesUnderTest := []hmenum.IncidentType{
-		hmenum.IncidentTypeConnectionLost,
-		hmenum.IncidentTypeAuthFailure,
+		hmenum.IncidentType("connection_lost"),
+		hmenum.IncidentType("auth_failure"),
 	}
 
 	// Insert maxCap+1 rows for each type so each type has one row to trim.

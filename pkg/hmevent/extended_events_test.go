@@ -4,8 +4,7 @@
 // extended_events_test.go covers additional event types:
 // DataPointValueReceivedEvent,
 // ConnectionHealthChangedEvent, CacheInvalidatedEvent,
-// RecoveryAttemptedEvent,
-// IntegrationIssue.
+// RecoveryAttemptedEvent.
 
 package hmevent_test
 
@@ -78,43 +77,5 @@ func TestRecoveryAttemptedEventType(t *testing.T) {
 	}
 	if e.AttemptNumber != 2 {
 		t.Fatalf("wrong attempt number: %d", e.AttemptNumber)
-	}
-}
-
-func TestIntegrationIssueIssueID(t *testing.T) {
-	t.Parallel()
-	issue := hmevent.IntegrationIssue{
-		IssueType:   hmenum.IntegrationIssueTypePingPongMismatch,
-		Severity:    hmenum.IntegrationIssueSeverityWarning,
-		InterfaceID: "ccu1-HmIP-RF",
-	}
-	want := "ping_pong_mismatch_ccu1-HmIP-RF"
-	if got := issue.IssueID(); got != want {
-		t.Fatalf("IssueID: want %q, got %q", want, got)
-	}
-}
-
-func TestIntegrationIssueTranslationKey(t *testing.T) {
-	t.Parallel()
-	issue := hmevent.IntegrationIssue{
-		IssueType:   hmenum.IntegrationIssueTypeFetchDataFailed,
-		Severity:    hmenum.IntegrationIssueSeverityWarning,
-		InterfaceID: "ccu1-BidCos-RF",
-	}
-	if got := issue.TranslationKey(); got != "fetch_data_failed" {
-		t.Fatalf("TranslationKey: want %q, got %q", "fetch_data_failed", got)
-	}
-}
-
-func TestIntegrationIssueWithDeviceAddresses(t *testing.T) {
-	t.Parallel()
-	issue := hmevent.IntegrationIssue{
-		IssueType:       hmenum.IntegrationIssueTypeIncompleteDeviceData,
-		Severity:        hmenum.IntegrationIssueSeverityError,
-		InterfaceID:     "ccu1-HmIP-RF",
-		DeviceAddresses: []string{"VCU0000001", "VCU0000002"},
-	}
-	if len(issue.DeviceAddresses) != 2 {
-		t.Fatalf("want 2 device addresses, got %d", len(issue.DeviceAddresses))
 	}
 }

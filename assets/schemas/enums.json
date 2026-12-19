@@ -1783,106 +1783,12 @@
       "name": "IncidentType",
       "values": [
         {
-          "go_name": "IncidentTypeAuthFailure",
-          "wire_value": "auth_failure"
+          "go_name": "IncidentTypeDiagnosisCleared",
+          "wire_value": "diagnosis_cleared"
         },
         {
-          "go_name": "IncidentTypeCallbackTimeout",
-          "wire_value": "callback_timeout"
-        },
-        {
-          "go_name": "IncidentTypeCircuitBreakerOpen",
-          "wire_value": "circuit_breaker_open"
-        },
-        {
-          "go_name": "IncidentTypeCircuitBreakerRecovered",
-          "wire_value": "circuit_breaker_recovered"
-        },
-        {
-          "go_name": "IncidentTypeCircuitBreakerTripped",
-          "wire_value": "circuit_breaker_tripped"
-        },
-        {
-          "go_name": "IncidentTypeConfigError",
-          "wire_value": "config_error"
-        },
-        {
-          "go_name": "IncidentTypeConnectionLost",
-          "wire_value": "connection_lost"
-        },
-        {
-          "go_name": "IncidentTypeDeviceProfileMiss",
-          "wire_value": "device_profile_miss"
-        },
-        {
-          "go_name": "IncidentTypeParamsetInconsistency",
-          "wire_value": "paramset_inconsistency"
-        },
-        {
-          "go_name": "IncidentTypeParamsetPatch",
-          "wire_value": "paramset_patch"
-        },
-        {
-          "go_name": "IncidentTypePingPongMismatch",
-          "wire_value": "pingpong_mismatch"
-        },
-        {
-          "go_name": "IncidentTypePingPongMismatchHigh",
-          "wire_value": "pingpong_mismatch_high"
-        },
-        {
-          "go_name": "IncidentTypePingPongUnknownHigh",
-          "wire_value": "pingpong_unknown_high"
-        },
-        {
-          "go_name": "IncidentTypeRPCError",
-          "wire_value": "rpc_error"
-        },
-        {
-          "go_name": "IncidentTypeRPCFault",
-          "wire_value": "rpc_fault"
-        },
-        {
-          "go_name": "IncidentTypeRecoveryFailed",
-          "wire_value": "recovery_failed"
-        },
-        {
-          "go_name": "IncidentTypeRetryExhausted",
-          "wire_value": "retry_exhausted"
-        }
-      ]
-    },
-    {
-      "name": "IntegrationIssueSeverity",
-      "values": [
-        {
-          "go_name": "IntegrationIssueSeverityError",
-          "wire_value": "error"
-        },
-        {
-          "go_name": "IntegrationIssueSeverityWarning",
-          "wire_value": "warning"
-        }
-      ]
-    },
-    {
-      "name": "IntegrationIssueType",
-      "values": [
-        {
-          "go_name": "IntegrationIssueTypeFetchDataFailed",
-          "wire_value": "fetch_data_failed"
-        },
-        {
-          "go_name": "IntegrationIssueTypeIncompleteDeviceData",
-          "wire_value": "incomplete_device_data"
-        },
-        {
-          "go_name": "IntegrationIssueTypeParamsetInconsistent",
-          "wire_value": "paramset_inconsistency"
-        },
-        {
-          "go_name": "IntegrationIssueTypePingPongMismatch",
-          "wire_value": "ping_pong_mismatch"
+          "go_name": "IncidentTypeDiagnosisOpened",
+          "wire_value": "diagnosis_opened"
         }
       ]
     },

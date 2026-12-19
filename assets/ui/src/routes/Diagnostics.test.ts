@@ -419,6 +419,51 @@ describe("Diagnostics — daemon enums reach the operator localized", () => {
   });
 });
 
+describe("Diagnostics — diagnosis timeline", () => {
+  it("shows a diagnosis row's code and links its report", async () => {
+    mockIncidents.mockResolvedValue([
+      {
+        id: 7,
+        when: "2026-07-28T10:40:24Z",
+        type: "diagnosis_opened",
+        severity: "error",
+        component: "ccu-test",
+        summary: "CCU unreachable",
+        code: "ccu-unreachable",
+        report_id: "rep-42",
+      },
+    ]);
+    render(Diagnostics);
+
+    await waitFor(() => {
+      expect(screen.getByText("ccu-unreachable")).toBeInTheDocument();
+    });
+    const link = screen.getByText("diagnostics.incident_open_report").closest("a");
+    expect(link?.getAttribute("href")).toBe("#/reports/rep-42");
+    expect(screen.queryByText("diagnostics.incident_cleared")).not.toBeInTheDocument();
+  });
+
+  it("marks a cleared diagnosis and omits the link when no report is attached", async () => {
+    mockIncidents.mockResolvedValue([
+      {
+        id: 8,
+        when: "2026-07-28T10:45:00Z",
+        type: "diagnosis_cleared",
+        severity: "info",
+        component: "ccu-test",
+        summary: "CCU reachable again",
+        code: "ccu-unreachable",
+      },
+    ]);
+    render(Diagnostics);
+
+    await waitFor(() => {
+      expect(screen.getByText("diagnostics.incident_cleared")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("diagnostics.incident_open_report")).not.toBeInTheDocument();
+  });
+});
+
 // The RPC-recording poll costs one request per interval for as long as the
 // view is open, so a running recording is followed at 5 s while an idle list
 // is only checked once a minute. The idle poll is not optional: a recording
@@ -585,10 +630,10 @@ describe("Diagnostics — warnings panel", () => {
   it("silences a warning for the chosen period, toasts and reloads the list", async () => {
     mockGetWarnings.mockResolvedValue([
       {
-        id: "incident:xmlrpc",
+        id: "diagnosis:ccu-test/reachability",
         severity: "warning",
-        message_key: "warnings.incidents",
-        args: { component: "xmlrpc", count: "3" },
+        message_key: "warnings.diagnosis",
+        args: { central: "ccu-test", code: "ccu-unreachable" },
         silenced: false,
       },
     ]);
@@ -605,7 +650,7 @@ describe("Diagnostics — warnings panel", () => {
     await fireEvent.click(button);
 
     await waitFor(() =>
-      expect(mockSilenceWarning).toHaveBeenCalledWith("incident:xmlrpc", 7),
+      expect(mockSilenceWarning).toHaveBeenCalledWith("diagnosis:ccu-test/reachability", 7),
     );
     await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledTimes(1));
     expect(mockToastError).not.toHaveBeenCalled();

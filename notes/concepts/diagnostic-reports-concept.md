@@ -328,3 +328,12 @@ Read at go-hmrpc v0.2.13 and loom `6c314b25`.
 | Fields behind `connectivity_probe.go:76` | `Interface.listInterfaces` lists the configured `INTERFACE_LIST` (`listinterfaces.tcl:18-27`), not process state | `interface-not-running` stays a candidate without a signal |
 | TLS failure distinguishable | go-hmrpc wraps transport errors as `ErrNoConnection` + the original (`internal/sendtrack/sendtrack.go:53-58`) and keeps the chain (`context.go:67`); whether `errors.As` reaches the stdlib TLS types is unverified (no sentinel, no test); `hmerr.ExceptionToFailureReason` has no TLS branch | `tls-failed` stays a candidate; a TLS failure classifies as `network` (or `timeout`) |
 | Advertised host source | Only the resolved string was recorded (`ccu_connection.go:231-233`) | The report derives `override` from `callback.public_host` and `egress` otherwise; the egress function moved to `internal/netroute`, shared by the callback host and the probe |
+
+### 9.2 Settled in slice 7 (loom #1289)
+
+Read at loom `dc206f55`; decided by the owner on 2026-12-19.
+
+| Item | Finding | Consequence |
+|---|---|---|
+| Contract rule for the incident migration | `TestWSSurfaceChangesCarryTheRightBump` counts a removed command as breaking (`tests/contract/ws_surface_bump_test.go:71`); oasdiff v1.18.6 rates the removed `issues` property of `GET /system/status` as a warning (`response-optional-property-removed`), not an error; `assets/schemas/enums.json` has no classifier (`script/check_api_version_bump.sh:15-17`) | Dropped at once, no deprecation: wsapi 3.0, REST minor 21.14.0. None of it was ever filled on the loom backend (`incidents.*` had no provider, `issues` no producer) |
+| Producers of the journal | Five types had a producer: the breaker's three, `retry_exhausted`, and `callback_timeout`, which recorded the CCU's `error` callback | The breaker and the callback map onto `circuit-open` and `ccu-reported-error`; `retry_exhausted` got its own code first, `call-retry-exhausted` (openccu-data#69, signal `retry_exhausted_method`) |

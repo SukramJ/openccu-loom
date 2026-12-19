@@ -14,16 +14,16 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/health"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/internal/restapi"
-	"github.com/SukramJ/openccu-loom/pkg/hmapi"
+	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
 
 type fakeHealth struct{ components []health.Component }
 
 func (f fakeHealth) Snapshot() []health.Component { return f.components }
 
-type fakeIncidents struct{ incidents []hmapi.Incident }
+type fakeDiagnoses []hmevent.Diagnosis
 
-func (f fakeIncidents) Incidents() []hmapi.Incident { return f.incidents }
+func (f fakeDiagnoses) OpenDiagnoses(context.Context, string) []hmevent.Diagnosis { return f }
 
 type fakeHubs struct{ hubs []restapi.NamedHub }
 
@@ -95,16 +95,20 @@ func TestActiveAggregatesAllThreeSources(t *testing.T) {
 				{Name: "rest", Status: health.StatusHealthy},
 				{Name: "ccu", Status: health.StatusDegraded},
 			}},
-			fakeIncidents{[]hmapi.Incident{
-				{Component: "xmlrpc", Severity: "error", When: t0.Add(-time.Hour)},
-				{Component: "xmlrpc", Severity: "error", When: t0.Add(-2 * time.Hour)},
-				{Component: "xmlrpc", Severity: "error", When: t0.Add(-48 * time.Hour)}, // outside window
-				{Component: "mqtt", Severity: "info", When: t0.Add(-time.Hour)},         // below grade
-			}},
+			fakeDiagnoses{
+				{
+					Key: "c1/ccu-reachability/c1-HmIP-RF", Code: "ccu-unreachable", Severity: "error",
+					Scope: hmevent.DiagnosisScope{CentralName: "c1", InterfaceID: "c1-HmIP-RF"}, ReportID: "r1",
+				},
+				{
+					Key: "c1/ccu-reachability/c1-BidCos-RF", Code: "circuit-open", Severity: "warning",
+					Scope: hmevent.DiagnosisScope{CentralName: "c1", InterfaceID: "c1-BidCos-RF"},
+				},
+			},
 			fakeHubs{[]restapi.NamedHub{{Central: "c1", Hub: h}}},
 			nil,
 		)
-		got := a.Active()
+		got := a.Active(context.Background())
 
 		byID := map[string]Warning{}
 		for _, w := range got {
@@ -119,11 +123,16 @@ func TestActiveAggregatesAllThreeSources(t *testing.T) {
 		if _, ok := byID["health:rest"]; ok {
 			t.Error("healthy component produced a warning")
 		}
-		if w := byID["incident:xmlrpc"]; w.Args["count"] != "2" {
-			t.Errorf("incident:xmlrpc = %+v (the 48h-old one must not count)", w)
+		if w := byID["diagnosis:c1/ccu-reachability/c1-HmIP-RF"]; w.Severity != SeverityError ||
+			w.MessageKey != "warnings.diagnosis" || w.Central != "c1" ||
+			w.Args["code"] != "ccu-unreachable" || w.Args["central"] != "c1" || w.Args["report_id"] != "r1" {
+			t.Errorf("error-grade diagnosis = %+v", w)
 		}
-		if _, ok := byID["incident:mqtt"]; ok {
-			t.Error("info-grade incident produced a warning")
+		if w := byID["diagnosis:c1/ccu-reachability/c1-BidCos-RF"]; w.Severity != SeverityWarning ||
+			w.Args["code"] != "circuit-open" {
+			t.Errorf("warning-grade diagnosis = %+v", w)
+		} else if _, ok := w.Args["report_id"]; ok {
+			t.Errorf("a diagnosis without a report carries report_id: %+v", w)
 		}
 		// A fresh hub has no service messages, so no servicemsg warning.
 		if _, ok := byID["servicemsg:c1"]; ok {
@@ -212,11 +221,11 @@ func (f fakePairing) PendingCount() int { return f.n }
 
 func TestPairingSourceFeedsAWarning(t *testing.T) {
 	a := New(nil, nil, nil, nil).WithPairing(fakePairing{n: 2})
-	got := a.Active()
+	got := a.Active(context.Background())
 	if len(got) != 1 || got[0].ID != "pairing:pending" || got[0].Args["count"] != "2" || got[0].Severity != SeverityWarning {
 		t.Fatalf("got %+v", got)
 	}
-	if got := New(nil, nil, nil, nil).WithPairing(fakePairing{n: 0}).Active(); len(got) != 0 {
+	if got := New(nil, nil, nil, nil).WithPairing(fakePairing{n: 0}).Active(context.Background()); len(got) != 0 {
 		t.Fatalf("zero pending produced %+v", got)
 	}
 }
@@ -230,7 +239,7 @@ func TestLiteMoveSourceFeedsOneWarningPerCentral(t *testing.T) {
 		{Central: "kearney", Reason: LiteMoveNoToken},
 		{Central: "attic", Reason: LiteMoveAmbiguous},
 	})
-	got := a.Active()
+	got := a.Active(context.Background())
 	if len(got) != 2 {
 		t.Fatalf("got %+v", got)
 	}
@@ -246,51 +255,14 @@ func TestLiteMoveSourceFeedsOneWarningPerCentral(t *testing.T) {
 			t.Errorf("warning %d = %+v, want %+v", i, g, w)
 		}
 	}
-	if got := New(nil, nil, nil, nil).WithLiteMoves(fakeLiteMoves{}).Active(); len(got) != 0 {
+	if got := New(nil, nil, nil, nil).WithLiteMoves(fakeLiteMoves{}).Active(context.Background()); len(got) != 0 {
 		t.Fatalf("no pending move produced %+v", got)
-	}
-}
-
-type fakeInterfaces map[string]bool
-
-func (f fakeInterfaces) ConfiguredInterfaceIDs() map[string]bool { return f }
-
-// TestIncidentOfAnInterfaceNoLongerConfiguredRaisesNoWarning: an incident
-// stays in the journal when its interface is dropped, but the warning list
-// describes what is wrong now, so only incidents of a configured interface,
-// and the central-level ones, still warn.
-func TestIncidentOfAnInterfaceNoLongerConfiguredRaisesNoWarning(t *testing.T) {
-	now := time.Now()
-	inc := fakeIncidents{incidents: []hmapi.Incident{
-		{When: now, Component: "kearney/kearney-CUxD", InterfaceID: "kearney-CUxD", Severity: "error"},
-		{When: now, Component: "kearney/kearney-HmIP-RF", InterfaceID: "kearney-HmIP-RF", Severity: "error"},
-		{When: now, Component: "kearney", Severity: "critical"},
-	}}
-	ids := func(ws []Warning) map[string]bool {
-		out := map[string]bool{}
-		for _, w := range ws {
-			out[w.ID] = true
-		}
-		return out
-	}
-
-	got := ids(New(nil, inc, nil, nil).WithInterfaces(fakeInterfaces{"kearney-HmIP-RF": true}).Active())
-	want := map[string]bool{"incident:kearney/kearney-HmIP-RF": true, "incident:kearney": true}
-	if !maps.Equal(got, want) {
-		t.Errorf("with CUxD dropped: warnings %v, want %v", got, want)
-	}
-
-	// Without the feed nothing is known about the configuration, and every
-	// incident in the window warns as before.
-	got = ids(New(nil, inc, nil, nil).Active())
-	if len(got) != 3 {
-		t.Errorf("without the interface feed: warnings %v, want all three", got)
 	}
 }
 
 func TestNilSourcesContributeNothing(t *testing.T) {
 	a := New(nil, nil, nil, nil)
-	if got := a.Active(); len(got) != 0 {
+	if got := a.Active(context.Background()); len(got) != 0 {
 		t.Errorf("nil sources produced %+v", got)
 	}
 	got, err := a.ForUser(context.Background(), "markus")

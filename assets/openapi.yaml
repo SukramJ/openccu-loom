@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.13.0
+  version: 21.14.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -2338,7 +2338,7 @@ paths:
         SystemStatusChangedEvents observed on the central event bus.
         Each entry carries the per-component health snapshot at the
         moment the event fired (central state, connection state,
-        degraded interfaces, freeform issues). The endpoint returns
+        degraded interfaces). The endpoint returns
         a 200 with an empty array when no events have been buffered
         yet — the buffer is wired only when a SystemStatusBuffer is
         installed in the REST router.
@@ -5516,6 +5516,10 @@ paths:
     get:
       operationId: listIncidents
       summary: Diagnostic incidents
+      description: |
+        The incident timeline (ADR 0098): one row per diagnosis that
+        opened (`diagnosis_opened`) or cleared (`diagnosis_cleared`), with
+        its `code` and the `report_id` of the report that proves it.
       tags: [diagnostics]
       parameters:
         - in: query
@@ -5558,8 +5562,7 @@ paths:
       summary: Clear every stored incident across every registered central (admin)
       description: |
         Removes all rows from the incident store for every registered
-        central. Mirrors the WS `incidents.clear` command — both share
-        the same domain call (`adapter.IncidentsStoreReader.ClearIncidents`).
+        central. Open diagnoses stay open; only their timeline rows go.
       tags: [diagnostics]
       security:
         - basicAuth: []
@@ -13208,9 +13211,6 @@ components:
         degraded_interfaces:
           type: array
           items: { type: string }
-        issues:
-          type: array
-          items: { type: string }
         event_at:
           type: string
           format: date-time
@@ -15931,8 +15931,8 @@ components:
         type:
           type: string
           description: |
-            Incident type the entry was recorded under (`rpc_fault`,
-            `pingpong_mismatch`, …). Vocabulary: the IncidentType enum in
+            Incident type the entry was recorded under (`diagnosis_opened`,
+            `diagnosis_cleared`, …). Vocabulary: the IncidentType enum in
             `assets/schemas/enums.json`.
         interface_id:
           type: string
@@ -15940,6 +15940,17 @@ components:
             Interface of an interface-scoped incident, the same id
             `GET /interfaces` reports as `id`. Absent for a central-level
             incident.
+        code:
+          type: string
+          description: |
+            Diagnosis code of a timeline row (ADR 0098): the code that
+            opened or cleared. Absent on a row no diagnosis stands behind.
+        report_id:
+          type: string
+          description: |
+            Id of the diagnostic report that proves the row's diagnosis,
+            readable at `GET /diagnostic-reports/{report}`. Absent when no
+            report was cut.
 
     InboxDevice:
       type: object
@@ -17305,9 +17316,6 @@ components:
               central_state: { type: string }
               connection_state: { type: string }
               degraded_interfaces:
-                type: array
-                items: { type: string }
-              issues:
                 type: array
                 items: { type: string }
               event_at: { type: string, format: date-time }

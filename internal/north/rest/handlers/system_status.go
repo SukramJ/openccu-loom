@@ -26,7 +26,6 @@ type SystemStatusEntry struct {
 	CentralState       hmenum.CentralState `json:"central_state,omitempty"`
 	ConnectionState    string              `json:"connection_state,omitempty"`
 	DegradedInterfaces []string            `json:"degraded_interfaces,omitempty"`
-	Issues             []string            `json:"issues,omitempty"`
 	EventAt            time.Time           `json:"event_at"`
 }
 
@@ -128,7 +127,6 @@ func (b *SystemStatusBuffer) SubscribeCentral(u *central.Unit) func() {
 			CentralState:       e.CentralState,
 			ConnectionState:    e.ConnectionState,
 			DegradedInterfaces: e.DegradedInterfaces,
-			Issues:             e.Issues,
 			EventAt:            e.Timestamp(),
 		})
 	})

@@ -191,7 +191,7 @@ func TestIncidentStore_ClosedDB_Record(t *testing.T) {
 	s := closedDB(t)
 	_, err := s.incidents.Record(context.Background(), Incident{
 		CentralName: "c",
-		Type:        hmenum.IncidentTypeAuthFailure,
+		Type:        hmenum.IncidentType("auth_failure"),
 		Severity:    hmenum.IncidentSeverityError,
 		Message:     "test",
 	})
@@ -205,7 +205,7 @@ func TestIncidentStore_ClosedDB_BumpIfRecent(t *testing.T) {
 	s := closedDB(t)
 	_, err := s.incidents.BumpIfRecent(context.Background(), Incident{
 		CentralName: "c",
-		Type:        hmenum.IncidentTypeAuthFailure,
+		Type:        hmenum.IncidentType("auth_failure"),
 		Message:     "test",
 	}, time.Hour)
 	if err == nil {
@@ -225,7 +225,7 @@ func TestIncidentStore_ClosedDB_GetAllIncidents(t *testing.T) {
 func TestIncidentStore_ClosedDB_GetIncidentsByType(t *testing.T) {
 	t.Parallel()
 	s := closedDB(t)
-	_, err := s.incidents.GetIncidentsByType(context.Background(), "c", hmenum.IncidentTypeAuthFailure)
+	_, err := s.incidents.GetIncidentsByType(context.Background(), "c", hmenum.IncidentType("auth_failure"))
 	if err == nil {
 		t.Error("GetIncidentsByType on closed DB: want error, got nil")
 	}
@@ -281,7 +281,7 @@ func TestIncidentStore_ClosedDB_RecordWithLimits(t *testing.T) {
 	s := closedDB(t)
 	_, err := s.incidents.RecordWithLimits(context.Background(), Incident{
 		CentralName: "c",
-		Type:        hmenum.IncidentTypeAuthFailure,
+		Type:        hmenum.IncidentType("auth_failure"),
 		Severity:    hmenum.IncidentSeverityError,
 		Message:     "test",
 	}, DefaultMaxAgeDays, DefaultMaxPerType)

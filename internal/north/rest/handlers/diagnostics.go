@@ -345,7 +345,6 @@ func anonymiseDiagnostics(env *DiagnosticsEnvelope) error {
 	for i := range env.SystemStatus {
 		e := &env.SystemStatus[i]
 		e.Central, e.InterfaceID, e.Reason = text(e.Central), text(e.InterfaceID), text(e.Reason)
-		e.Issues = mapStrings(e.Issues, text)
 		e.DegradedInterfaces = mapStrings(e.DegradedInterfaces, text)
 	}
 	return nil

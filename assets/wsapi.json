@@ -1,5 +1,5 @@
 {
- "version": "2.5",
+ "version": "3.0",
  "envelope": {
   "description": "Shape of every WebSocket frame the daemon emits — both command replies and broadcasts. The `payload` member is replaced per-frame; broadcast entries below name the OpenAPI schema (in assets/openapi.yaml under components.schemas) that pins its structure.",
   "fields": {
@@ -56,9 +56,6 @@
    "central.reconcile",
    "ccu.throttle_stats",
    "ccu.device_statistics",
-   "incidents.list",
-   "incidents.get",
-   "incidents.clear",
    "service_messages.disable",
    "service_messages.suppressed",
    "service_messages.unsuppress",
@@ -846,21 +843,6 @@
    "name": "hub.system_update_changed",
    "topic": "hub.{central}.system_update",
    "payload": "HubSystemUpdateChangedPayload"
-  },
-  {
-   "category": "incidents",
-   "description": "Clear all entries from the incident store. Mirrors Python ws_clear_incidents (V8-N17).",
-   "name": "incidents.clear"
-  },
-  {
-   "category": "incidents",
-   "description": "Alias for incidents.list kept for Python ws_get_incidents name parity (L12). Returns the same payload as incidents.list.",
-   "name": "incidents.get"
-  },
-  {
-   "category": "incidents",
-   "description": "Return all stored diagnostic incidents ordered by last_seen descending. Mirrors Python ws_get_incidents (L12).",
-   "name": "incidents.list"
   },
   {
    "category": "inbox",

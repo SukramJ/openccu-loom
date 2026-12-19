@@ -116,10 +116,11 @@ func (r *Recorder) CallObserver(ifaceID func(iface string) string) hmrpc.Observe
 	if r == nil {
 		return hmrpc.NopObserver{}
 	}
-	return callObserver{c: r.capture, id: ifaceID, now: r.now}
+	return callObserver{r: r, c: r.capture, id: ifaceID, now: r.now}
 }
 
 type callObserver struct {
+	r   *Recorder
 	c   *capture
 	id  func(string) string
 	now func() time.Time
@@ -172,6 +173,9 @@ func (o callObserver) End(span hmrpc.Span, res hmrpc.Result) {
 		o.c.callOK[s.iface]++
 	}
 	o.c.mu.Unlock()
+	if res.Err == nil {
+		o.r.observeCallOK(s.iface, s.call.Method)
+	}
 }
 
 // LogHandler wraps inner so the record captures every record of the

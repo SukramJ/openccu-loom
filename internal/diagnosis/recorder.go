@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"sukramj.dev/go-hmrpc/ccu"
@@ -31,6 +32,7 @@ const (
 	phAdvertisedHost = "advertised_host"
 	phCCUErrorCode   = "ccu_error_code"
 	phCCUErrorMsg    = "ccu_error_message"
+	phMethod         = "method"
 )
 
 // Topology is what a bring-up generation knows about how a central's
@@ -71,6 +73,9 @@ type ifaceSignals struct {
 	port          int
 	ccuError      *CCUError
 	stopped       bool
+	// retryExhausted is the method of the newest call that failed on its
+	// last allowed attempt, until a call of that method succeeds.
+	retryExhausted string
 	// pongPending counts consecutive overdue PONGs as the connection
 	// reports them. Each miss alone is noise (an interface process queues
 	// a PONG behind its event backlog); it becomes the record's
@@ -126,6 +131,10 @@ type Recorder struct {
 	// unsubs end the bus subscriptions of the write-outcome ring and the
 	// device history.
 	unsubs []func()
+	// retryPending is whether an interface holds a retry-exhausted method,
+	// kept beside mu so the per-call success path takes no lock in the
+	// common case. Written under mu.
+	retryPending atomic.Bool
 }
 
 // Option configures a [Recorder].
@@ -261,6 +270,22 @@ func (r *Recorder) ObserveConnection(interfaceID string, ev ccu.Event) {
 	r.reclassifyLocked()
 }
 
+// observeCallOK clears the retry-exhausted method of interfaceID once a
+// call of that method succeeds there.
+func (r *Recorder) observeCallOK(interfaceID, method string) {
+	if !r.retryPending.Load() || !r.active() {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := r.ifaces[interfaceID]
+	if s == nil || s.retryExhausted == "" || s.retryExhausted != method {
+		return
+	}
+	s.retryExhausted = ""
+	r.reclassifyLocked()
+}
+
 // applyEvent moves s by one connection event and reports whether it moved.
 func applyEvent(s *ifaceSignals, ev ccu.Event) bool {
 	before := *s
@@ -275,6 +300,10 @@ func applyEvent(s *ifaceSignals, ev ccu.Event) bool {
 		}
 	case ccu.RecoveryFailed:
 		s.failure = FailureExhausted
+	case ccu.RetryExhausted:
+		if e.Method != "" {
+			s.retryExhausted = e.Method
+		}
 	case ccu.PongMissed:
 		s.pongPending = e.Missed
 	case ccu.PongReceived:
@@ -373,7 +402,8 @@ func failureReasonOf(err error) FailureReason {
 func sameSignals(a, b *ifaceSignals) bool {
 	return a.failure == b.failure && ptrEq(a.init, b.init) && a.listenerBound == b.listenerBound &&
 		a.port == b.port && ptrEq(a.ccuError, b.ccuError) && a.stopped == b.stopped &&
-		a.pongPending == b.pongPending && a.pongMissed == b.pongMissed
+		a.pongPending == b.pongPending && a.pongMissed == b.pongMissed &&
+		a.retryExhausted == b.retryExhausted
 }
 
 func ptrEq[T comparable](a, b *T) bool {
@@ -429,6 +459,19 @@ func (r *Recorder) ObserveCCUError(interfaceID string, code int, msg string) {
 	r.reclassifyLocked()
 }
 
+// Summary renders the catalogue summary of d in English with its
+// placeholders, or "" when the catalogue does not know the code.
+func (r *Recorder) Summary(d *hmevent.Diagnosis) string {
+	if r == nil || r.cat == nil || d == nil {
+		return ""
+	}
+	e, ok := r.cat.entry(d.Code)
+	if !ok {
+		return ""
+	}
+	return fill(e.Summary["en"], d.Placeholders)
+}
+
 // Open returns the open diagnoses, ordered by key.
 func (r *Recorder) Open() []hmevent.Diagnosis {
 	if r == nil {
@@ -476,6 +519,10 @@ func (r *Recorder) signalsOf(s *ifaceSignals) Signals {
 		AdvertisedHost: r.advertisedHost,
 		CCUError:       s.ccuError,
 	}
+	if s.retryExhausted != "" {
+		m := s.retryExhausted
+		sig.RetryExhaustedMethod = &m
+	}
 	if s.stopped {
 		op := StopOperator
 		sig.Stop = &op
@@ -486,6 +533,11 @@ func (r *Recorder) signalsOf(s *ifaceSignals) Signals {
 // reclassifyLocked derives the wanted open set and publishes the
 // difference to the current one. Callers hold r.mu.
 func (r *Recorder) reclassifyLocked() {
+	pending := false
+	for _, s := range r.ifaces {
+		pending = pending || s.retryExhausted != ""
+	}
+	r.retryPending.Store(pending)
 	want := map[string]hmevent.Diagnosis{}
 	if !r.closed {
 		for _, id := range slices.Sorted(maps.Keys(r.ifaces)) {
@@ -560,6 +612,9 @@ func (r *Recorder) diagnosisFor(code, id string, s *ifaceSignals) (hmevent.Diagn
 	if s.ccuError != nil {
 		values[phCCUErrorCode] = strconv.Itoa(s.ccuError.Code)
 		values[phCCUErrorMsg] = s.ccuError.Message
+	}
+	if s.retryExhausted != "" {
+		values[phMethod] = s.retryExhausted
 	}
 	ph := map[string]string{}
 	for _, name := range e.Placeholders {

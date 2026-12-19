@@ -45,7 +45,7 @@ const (
 
 // WarningSource is the warning list the mirror follows.
 type WarningSource interface {
-	Active() []warnings.Warning
+	Active(ctx context.Context) []warnings.Warning
 }
 
 // Box is the part of the box's API the mirror uses. Each call carries the
@@ -165,7 +165,7 @@ func (m *Mirror) reconcileOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	want := m.desired(have.Max)
+	want := m.desired(ctx, have.Max)
 	held := make(map[string]occulited.Notice, len(have.Notices))
 	for _, n := range have.Notices {
 		held[n.ID] = n
@@ -214,9 +214,9 @@ func sameNotice(held, n occulited.Notice) bool {
 // desired is the notice set the active warnings call for, at most limit
 // notices: errors before warnings, and one notice that counts whatever
 // did not fit. A limit below one is read as no limit the box announced.
-func (m *Mirror) desired(limit int) map[string]occulited.Notice {
+func (m *Mirror) desired(ctx context.Context, limit int) map[string]occulited.Notice {
 	var active []warnings.Warning
-	for _, w := range m.cfg.Warnings.Active() {
+	for _, w := range m.cfg.Warnings.Active(ctx) {
 		if m.cfg.Skip != nil && m.cfg.Skip(w) {
 			continue
 		}

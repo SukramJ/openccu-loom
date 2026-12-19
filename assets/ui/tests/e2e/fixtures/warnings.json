@@ -8,10 +8,11 @@
       "silenced": false
     },
     {
-      "id": "incident:xmlrpc",
+      "id": "diagnosis:ccu-test/reachability",
       "severity": "warning",
-      "message_key": "warnings.incidents",
-      "args": { "component": "xmlrpc", "count": "3" },
+      "central": "ccu-test",
+      "message_key": "warnings.diagnosis",
+      "args": { "central": "ccu-test", "code": "ccu-unreachable" },
       "silenced": false
     },
     {

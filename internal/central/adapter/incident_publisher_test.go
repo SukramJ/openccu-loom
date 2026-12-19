@@ -51,7 +51,7 @@ func TestPublishingIncidentRecorderPublishesOnSuccess(t *testing.T) {
 	inc := reliability.IncidentRecord{
 		CentralName: "ccu-publish",
 		InterfaceID: "HmIP-RF",
-		Type:        hmenum.IncidentTypeConnectionLost,
+		Type:        hmenum.IncidentType("connection_lost"),
 		Severity:    hmenum.IncidentSeverityError,
 		Message:     "connection dropped",
 		Details:     "tcp: dial refused",
@@ -122,7 +122,7 @@ func TestPublishingIncidentRecorderNoPublishOnInnerError(t *testing.T) {
 	inc := reliability.IncidentRecord{
 		CentralName: "ccu-fail",
 		InterfaceID: "BidCos-RF",
-		Type:        hmenum.IncidentTypeRPCError,
+		Type:        hmenum.IncidentType("rpc_error"),
 		Severity:    hmenum.IncidentSeverityWarning,
 		Message:     "rpc fault",
 	}
@@ -159,7 +159,7 @@ func TestPublishingIncidentRecorderUnknownCentralNoPublish(t *testing.T) {
 	inc := reliability.IncidentRecord{
 		CentralName: "ccu-unknown",
 		InterfaceID: "HmIP-RF",
-		Type:        hmenum.IncidentTypePingPongMismatch,
+		Type:        hmenum.IncidentType("pingpong_mismatch"),
 		Severity:    hmenum.IncidentSeverityInfo,
 		Message:     "mismatch",
 	}
@@ -185,7 +185,7 @@ func TestPublishingIncidentRecorderNilRegistryNoPanic(t *testing.T) {
 
 	inc := reliability.IncidentRecord{
 		CentralName: "ccu-x",
-		Type:        hmenum.IncidentTypeRetryExhausted,
+		Type:        hmenum.IncidentTypeDiagnosisOpened,
 		Severity:    hmenum.IncidentSeverityWarning,
 		Message:     "all retries exhausted",
 	}

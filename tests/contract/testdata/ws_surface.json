@@ -1,5 +1,5 @@
 {
-  "wsapi_version": "2.5",
+  "wsapi_version": "3.0",
   "commands": {
     "addon_update.check": "",
     "addon_update.install": "",
@@ -116,9 +116,6 @@
     "hub.sysvar_changed": "",
     "inbox.accept": "device_address:string, functions:array?, include_channels:boolean?, name:string?, rooms:array?",
     "inbox.list": "central_name:string?",
-    "incidents.clear": "",
-    "incidents.get": "",
-    "incidents.list": "",
     "install_mode.disable": "central_name:string?, interface_id:string",
     "install_mode.enable": "central_name:string?, duration_seconds:integer, interface_id:string, key:string?, sgtin:string?",
     "install_mode.search": "central:string?, central_name:string?, interface_id:string",

@@ -257,6 +257,12 @@ type Incident struct {
 	// InterfaceID names the interface of an interface-scoped incident — the
 	// id `GET /interfaces` reports — and is empty for a central-level one.
 	InterfaceID string `json:"interface_id,omitempty"`
+	// Code is the diagnosis code a timeline row records (ADR 0098); empty
+	// for a row no diagnosis stands behind.
+	Code string `json:"code,omitempty"`
+	// ReportID names the diagnostic report that proves the row's
+	// diagnosis, readable at GET /diagnostic-reports/{report}.
+	ReportID string `json:"report_id,omitempty"`
 }
 
 // --- Interfaces ---

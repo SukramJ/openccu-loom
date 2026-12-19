@@ -68,5 +68,7 @@ func (p *PublishingIncidentRecorder) publish(inc reliability.IncidentRecord) {
 		Severity:     inc.Severity,
 		Message:      inc.Message,
 		Details:      inc.Details,
+		Code:         inc.Code,
+		ReportID:     inc.ReportID,
 	})
 }

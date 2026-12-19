@@ -27,7 +27,6 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/client/observer"
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/diagnosis"
 	"github.com/SukramJ/openccu-loom/internal/metrics"
@@ -170,8 +169,7 @@ func runCCUConnection(
 		OnCircuitChanged: func(id string, from, to hmenum.CircuitState) { observeCircuitChange(unit, id, from, to, logger) },
 		OnCallCoalesced:  func(id string) { observeCallCoalesced(unit, id) },
 		//nolint:contextcheck // watcher hook: the incident write is fire-and-forget and belongs to no request
-		OnRetryExhausted: func(id, _ string, _ int, err error) { recordRetryExhausted(unit, id, err) },
-		OnReadiness:      g.readinessChanged,
+		OnReadiness: g.readinessChanged,
 		// The hook only books the change: the connection must not be
 		// called from the watcher's goroutine.
 		OnInterfaceSetChanged: g.interfaceSetChanged,
@@ -1108,8 +1106,9 @@ func (o connectionHealthObserver) End(span hmrpc.Span, result hmrpc.Result) {
 	}
 }
 
-// observeCircuitChange logs one breaker transition, counts it and records
-// it as an incident; the watcher has already published it on the bus.
+// observeCircuitChange logs one breaker transition and counts it; the
+// watcher has already published it on the bus, and the diagnosis recorder
+// turns an open breaker into circuit-open.
 func observeCircuitChange(unit *central.Unit, interfaceID string, from, to hmenum.CircuitState, logger *slog.Logger) {
 	if logger != nil {
 		logger.Info("circuit-breaker state changed",
@@ -1121,9 +1120,6 @@ func observeCircuitChange(unit *central.Unit, interfaceID string, from, to hmenu
 	if obs := unitObserver(unit); obs != nil {
 		obs.ObserveCounter(metrics.MetricKeys.CircuitStateTransition(interfaceID).String(), 1)
 	}
-	// Fire-and-forget: the breaker must not be coupled to the availability
-	// of the incident store.
-	_ = cacheIncidentRecorder{cache: unit.Cache}.RecordIncident(context.Background(), circuitIncident(unit.Name(), interfaceID, from, to))
 }
 
 // observeCallCoalesced counts one read that joined an identical read in
@@ -1132,22 +1128,6 @@ func observeCallCoalesced(unit *central.Unit, interfaceID string) {
 	if obs := unitObserver(unit); obs != nil {
 		obs.ObserveCounter(metrics.MetricKeys.CoalescerCoalesced(interfaceID).String(), 1)
 	}
-}
-
-// recordRetryExhausted records a call that failed on its last allowed
-// attempt as an incident.
-func recordRetryExhausted(unit *central.Unit, interfaceID string, err error) {
-	msg := "retry: all attempts exhausted"
-	if err != nil {
-		msg += ": " + err.Error()
-	}
-	_ = cacheIncidentRecorder{cache: unit.Cache}.RecordIncident(context.Background(), reliability.IncidentRecord{
-		CentralName: unit.Name(),
-		InterfaceID: interfaceID,
-		Type:        hmenum.IncidentTypeRetryExhausted,
-		Severity:    hmenum.IncidentSeverityWarning,
-		Message:     msg,
-	})
 }
 
 // addonHub is a hub session that serves an add-on interface itself rather

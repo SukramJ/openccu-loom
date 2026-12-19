@@ -5,44 +5,18 @@ package adapter
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	rpcrel "sukramj.dev/go-hmrpc/reliability"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
-	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/client"
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/diagnosis"
 	"github.com/SukramJ/openccu-loom/internal/metrics"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 )
-
-// cacheIncidentRecorder resolves the central's incident recorder at
-// record time instead of capture time. The persistent recorder is
-// installed on the CacheCoordinator during daemon boot and may be
-// (re)wired after southbound clients are built, so reliability hooks
-// must not bind the concrete recorder when they are installed. A nil
-// cache or an uninstalled recorder degrades to a silent no-op —
-// incidents are best-effort by contract.
-type cacheIncidentRecorder struct {
-	cache *coordinators.CacheCoordinator
-}
-
-// RecordIncident implements [reliability.IncidentRecorder].
-func (r cacheIncidentRecorder) RecordIncident(ctx context.Context, inc reliability.IncidentRecord) error {
-	if r.cache == nil {
-		return nil
-	}
-	rec := r.cache.GetIncidentRecorder()
-	if rec == nil {
-		return nil
-	}
-	return rec.RecordIncident(ctx, inc)
-}
 
 // newRPCOutcomeHook returns the [client.Config.RPCOutcomeHook] that feeds
 // one interface's outcomes into its central's metrics observer.
@@ -131,27 +105,4 @@ func reliabilityPolicy(relCfg config.ReliabilityConfig) rpcrel.Policy {
 		p.Throttle.Write.InterCommandDelay = relCfg.CommandThrottleInterCommandDelay
 	}
 	return p
-}
-
-// circuitIncident is the incident one breaker transition records: a trip
-// is an error, a probe a warning, a recovery an informational entry.
-func circuitIncident(centralName, interfaceID string, from, to hmenum.CircuitState) reliability.IncidentRecord {
-	inc := reliability.IncidentRecord{CentralName: centralName, InterfaceID: interfaceID}
-	switch to {
-	case hmenum.CircuitStateOpen:
-		inc.Type = hmenum.IncidentTypeCircuitBreakerTripped
-		inc.Severity = hmenum.IncidentSeverityError
-		inc.Message = fmt.Sprintf("circuit-breaker tripped: %s → %s", from, to)
-	case hmenum.CircuitStateHalfOpen:
-		inc.Type = hmenum.IncidentTypeCircuitBreakerOpen
-		inc.Severity = hmenum.IncidentSeverityWarning
-		inc.Message = fmt.Sprintf("circuit-breaker probing: %s → %s", from, to)
-	case hmenum.CircuitStateClosed:
-		inc.Type = hmenum.IncidentTypeCircuitBreakerRecovered
-		inc.Severity = hmenum.IncidentSeverityInfo
-		inc.Message = fmt.Sprintf("circuit-breaker recovered: %s → %s", from, to)
-	default:
-		inc.Type = hmenum.IncidentTypeCircuitBreakerOpen
-	}
-	return inc
 }

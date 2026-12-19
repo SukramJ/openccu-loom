@@ -4,19 +4,11 @@
 package hmevent
 
 import (
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
-
-// itoa converts an integer to its decimal string representation.
-func itoa(n int) string { return strconv.Itoa(n) }
-
-// joinStrings joins a slice of strings with ", " separator.
-func joinStrings(ss []string) string { return strings.Join(ss, ", ") }
 
 // Event tags. Keep the string form stable — metrics and the internal
 // event-bus subscription key both reference it.
@@ -860,12 +852,6 @@ type SystemStatusChangedEvent struct {
 	// [DegradedInterfaces]. Populated by [Unit.EvaluateCentralState]
 	// when the state machine carries per-interface failure information.
 	DegradedInterfaceReasons map[string]hmenum.FailureReason
-
-	// Issues carries structured diagnostic markers (ping-pong,
-	// init failures, paramset-fetch errors). Each entry is an
-	// opaque code; consumers translate to user-facing strings via
-	// the i18n catalogue.
-	Issues []string
 }
 
 // Type implements Event.
@@ -886,6 +872,11 @@ type IncidentRecordedEvent struct {
 	Severity     hmenum.IncidentSeverity
 	Message      string
 	Details      string
+	// Code is the diagnosis code of a timeline row (ADR 0098); empty for
+	// a row no diagnosis stands behind.
+	Code string
+	// ReportID names the report that proves the row's diagnosis.
+	ReportID string
 }
 
 // Type implements Event.
@@ -1125,57 +1116,3 @@ type RecoveryAttemptedEvent struct {
 
 // Type implements Event.
 func (RecoveryAttemptedEvent) Type() EventType { return EventTypeRecoveryAttempted }
-
-// IntegrationIssue represents a structured diagnostic problem that requires
-// operator attention (ping-pong mismatch, fetch failure, incomplete device
-// data, paramset inconsistency). Carried in the Issues field of
-// [SystemStatusChangedEvent].
-type IntegrationIssue struct {
-	// IssueType is the category of problem.
-	IssueType hmenum.IntegrationIssueType
-	// Severity indicates whether this is a warning or error.
-	Severity hmenum.IntegrationIssueSeverity
-	// InterfaceID is the CCU interface where the issue occurred.
-	InterfaceID string
-	// DeviceAddresses lists affected devices (non-empty for
-	// IncompleteDeviceData and ParamsetInconsistency issues).
-	DeviceAddresses []string
-	// MissingParameters lists missing parameter names (non-empty for
-	// ParamsetInconsistency issues).
-	MissingParameters []string
-	// MismatchCount is the ping-pong mismatch counter (PingPongMismatch only).
-	MismatchCount int
-}
-
-// IssueID returns the canonical identifier that uniquely names this
-// issue instance.
-func (i IntegrationIssue) IssueID() string {
-	return string(i.IssueType) + "_" + i.InterfaceID
-}
-
-// TranslationKey returns the i18n catalogue key for this issue type.
-func (i IntegrationIssue) TranslationKey() string { return string(i.IssueType) }
-
-// TranslationPlaceholders returns all key/value pairs that should be
-// interpolated into the translated string for this issue. The map always
-// contains "interface_id"; additional keys depend on the issue type: -
-// "mismatch_count" for PingPongMismatch issues (when MismatchCount > 0). -
-// "device_count" and "device_addresses" for IncompleteDeviceData and
-// ParamsetInconsistency issues (when DeviceAddresses is non-empty). -
-// "parameter_count" and "missing_parameters" for ParamsetInconsistency issues
-// (when MissingParameters is non-empty).
-func (i IntegrationIssue) TranslationPlaceholders() map[string]string {
-	result := map[string]string{"interface_id": i.InterfaceID}
-	if i.MismatchCount > 0 {
-		result["mismatch_count"] = itoa(i.MismatchCount)
-	}
-	if len(i.DeviceAddresses) > 0 {
-		result["device_count"] = itoa(len(i.DeviceAddresses))
-		result["device_addresses"] = joinStrings(i.DeviceAddresses)
-	}
-	if len(i.MissingParameters) > 0 {
-		result["parameter_count"] = itoa(len(i.MissingParameters))
-		result["missing_parameters"] = joinStrings(i.MissingParameters)
-	}
-	return result
-}

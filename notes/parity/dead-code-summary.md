@@ -1,15 +1,15 @@
 # Dead-Code Summary
 
-Generated: 02332bc6
-HEAD: 02332bc6
+Generated: 533967d9
+HEAD: 533967d9
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6078 |
-| Reachable | 4076 |
-| Whitelisted | 1946 |
+| Total Exported | 6153 |
+| Reachable | 4146 |
+| Whitelisted | 1951 |
 | **Unreachable** | **56** |
 
 ## What these numbers cannot see

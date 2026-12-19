@@ -141,6 +141,14 @@ describe("Reports", () => {
     expect(mockList).toHaveBeenCalled();
   });
 
+  it("opens the report a deep link names without a row click", async () => {
+    render(Reports, { props: { report: "r1" } });
+    await waitFor(() => expect(screen.getByTestId("ccu-report-view")).toBeTruthy());
+    expect(mockGet).toHaveBeenCalledWith("r1", "full");
+    // The view reads the public variant itself; the page opens the full one once.
+    expect(mockGet.mock.calls.filter((c) => c[1] === "full")).toHaveLength(1);
+  });
+
   it("opens a report with its diagnosis on top and marks a probe that did not run apart from a pass", async () => {
     const { container } = render(Reports);
     await waitFor(() => expect(screen.getByText("ccu-reachability")).toBeTruthy());

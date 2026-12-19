@@ -103,7 +103,7 @@ func TestCacheSetIncidentRecorderWireAndRead(t *testing.T) {
 	_ = got.RecordIncident(context.Background(), reliability.IncidentRecord{
 		CentralName: "central1",
 		InterfaceID: "HmIP-RF",
-		Type:        hmenum.IncidentTypePingPongMismatch,
+		Type:        hmenum.IncidentType("pingpong_mismatch"),
 		Severity:    hmenum.IncidentSeverityWarning,
 		Message:     "test-incident",
 	})

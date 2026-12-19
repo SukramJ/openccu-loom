@@ -11,61 +11,96 @@ import (
 	gosql "database/sql"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
-	"github.com/SukramJ/openccu-loom/internal/client/reliability"
+	"github.com/SukramJ/openccu-loom/internal/diagnosis"
 	"github.com/SukramJ/openccu-loom/internal/store/session"
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
 
 // TestSeamEffect_IncidentRecorder_ReachesTheStoreForALaterCentral asserts
 // what the audit.incident_recorder seam's Why claims: that a central's
-// reliability incident lands where GET /incidents reads it.
+// diagnoses land as timeline rows where GET /incidents reads them, and that
+// each row reaches the webhook bridge as an IncidentRecordedEvent.
 //
 // The central is registered AFTER the wiring runs. A seam that walked the
 // registry once at wiring time would pass a test that registered first and
 // fail every operator who adopts a CCU at runtime, so registering late is
-// the only ordering that tells the two apart.
+// the only ordering that tells the two apart. The diagnosis comes from the
+// central's own recorder, fed the signal the CCU's error callback feeds it,
+// so the row is attributable to the timeline and to nothing else: no other
+// path writes a row with a diagnosis code.
 func TestSeamEffect_IncidentRecorder_ReachesTheStoreForALaterCentral(t *testing.T) {
 	db := openMigratedTestDB(t, "seam_effect_incident.db")
 	reg := central.NewRegistry()
 
-	store, teardown := wireIncidentRecorder(db, reg, discardTestLogger())
+	store, teardown := wireIncidentRecorder(context.Background(), db, reg, discardTestLogger())
 	t.Cleanup(teardown)
 	if store == nil {
 		t.Fatal("wireIncidentRecorder returned no store — there would be nothing to read back")
 	}
 
-	unit := registerSeamEffectCentral(t, reg, "late-central")
-	if unit.Cache == nil {
-		t.Fatal("the registered central has no cache coordinator — the seam's collaborator " +
-			"has nowhere to attach, so this test would measure the fixture")
-	}
-
-	rec := unit.Cache.GetIncidentRecorder()
-	if rec == nil {
-		t.Fatal("no incident recorder reached the central's cache coordinator: a reliability " +
-			"incident is dropped, GET /incidents stays empty, and no IncidentRecordedEvent " +
-			"reaches the webhook bridge")
-	}
-	if err := rec.RecordIncident(context.Background(), reliability.IncidentRecord{
-		CentralName: "late-central",
-		InterfaceID: "late-central-HmIP-RF",
-		Type:        hmenum.IncidentTypePingPongMismatch,
-		Severity:    hmenum.IncidentSeverityWarning,
-		Message:     "seam effect probe",
-	}); err != nil {
-		t.Fatalf("record incident: %v", err)
-	}
-
-	rows, err := store.GetAllIncidents(context.Background(), "late-central")
+	const name = "late-central"
+	iface := central.WireInterfaceID(name, hmenum.InterfaceHmIPRF)
+	unit, err := central.New(central.Config{Name: name, Reports: discardReports{}})
 	if err != nil {
-		t.Fatalf("read incidents: %v", err)
+		t.Fatalf("central.New: %v", err)
+	}
+	if unit.Cache == nil || unit.Diagnoses == nil {
+		t.Fatal("the central has no cache coordinator or diagnosis recorder — the seam's " +
+			"collaborators have nowhere to attach, so this test would measure the fixture")
+	}
+	published := make(chan hmevent.IncidentRecordedEvent, 4)
+	unit.EventBus.Subscribe(func(e hmevent.IncidentRecordedEvent) { published <- e })
+	if err := reg.Register(unit); err != nil {
+		t.Fatalf("reg.Register: %v", err)
+	}
+
+	unit.Diagnoses.ObserveTopology(diagnosis.Topology{
+		Host:       "ccu.invalid",
+		Interfaces: []diagnosis.InterfaceTopology{{ID: iface, ListenerBound: true}},
+	})
+	unit.Diagnoses.ObserveCCUError(iface, -2, "seam effect probe")
+	open := unit.Diagnoses.Open()
+	if len(open) != 1 || open[0].ReportID == "" {
+		t.Fatalf("precondition: open diagnoses = %+v, want one with a report", open)
+	}
+
+	var rows []sqlitestore.Incident
+	deadline := time.Now().Add(5 * time.Second)
+	for len(rows) == 0 && time.Now().Before(deadline) {
+		rows, err = store.GetAllIncidents(context.Background(), name)
+		if err != nil {
+			t.Fatalf("read incidents: %v", err)
+		}
+		if len(rows) == 0 {
+			time.Sleep(10 * time.Millisecond)
+		}
 	}
 	if len(rows) != 1 {
-		t.Errorf("store holds %d incident(s), want 1 — the recorder is attached but what it "+
-			"records does not reach the store the REST surface reads", len(rows))
+		t.Fatalf("store holds %d row(s), want 1 — the diagnosis opened but no timeline row "+
+			"reached the store the REST surface reads", len(rows))
+	}
+	if r := rows[0]; r.Type != hmenum.IncidentTypeDiagnosisOpened || r.Code != open[0].Code ||
+		r.ReportID != open[0].ReportID || r.InterfaceID != iface {
+		t.Errorf("timeline row = %+v, want diagnosis_opened with code %q, report %q on %s",
+			r, open[0].Code, open[0].ReportID, iface)
+	}
+	select {
+	case e := <-published:
+		if e.Code != open[0].Code || e.ReportID != open[0].ReportID {
+			t.Errorf("published incident = %+v, want code %q and report %q", e, open[0].Code, open[0].ReportID)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("no IncidentRecordedEvent reached the central's bus — the webhook bridge never hears of the row")
 	}
 }
+
+// discardReports is a report sink that keeps nothing: the recorder still
+// hands out report ids, which is all the timeline carries.
+type discardReports struct{}
+
+func (discardReports) Keep(diagnosis.Cut) {}
 
 // TestSeamEffect_SessionRecorderPersistence_SurvivesALaterCentral asserts
 // the audit.session_recorder_persistence seam's Why: that a central's

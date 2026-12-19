@@ -62,17 +62,17 @@ type boxNoticeDeps struct {
 
 // newWarningsAggregator builds the operator warning list from every source
 // the daemon has at that point of the boot. The pairing feed joins later,
-// with the REST server ([warnings.Aggregator.WithPairing]). ifaces is the
-// central registry: an incident of an interface no registered central is
-// configured with any more raises no warning.
+// with the REST server ([warnings.Aggregator.WithPairing]). diag is the
+// central registry's open-diagnosis read; a nil registry contributes none.
 func newWarningsAggregator(
-	h warnings.HealthSource, inc warnings.IncidentSource, hubs warnings.HubSource,
-	silences warnings.SilenceStore, liteMoves *liteMoveLedger, ifaces *central.Registry,
+	h warnings.HealthSource, diag *central.Registry, hubs warnings.HubSource,
+	silences warnings.SilenceStore, liteMoves *liteMoveLedger,
 ) *warnings.Aggregator {
-	a := warnings.New(h, inc, hubs, silences)
-	if ifaces != nil {
-		a.WithInterfaces(ifaces)
+	var ds warnings.DiagnosisSource
+	if diag != nil {
+		ds = diag
 	}
+	a := warnings.New(h, ds, hubs, silences)
 	if liteMoves != nil {
 		a.WithLiteMoves(liteMoves)
 	}
@@ -169,7 +169,7 @@ func runBoxNotices(ctx context.Context, mc boxnotice.Config, d boxNoticeDeps) *b
 			Name:         "box_notices.sources",
 			Collaborator: "boxnotice.Mirror.Nudge",
 			Phase:        wiring.PhasePerCentral,
-			Why:          "a central's health, incidents and service messages change the warning list the box's Status page mirrors; without the subscription a warning reaches the box only at the next resynchronisation, minutes later",
+			Why:          "a central's health, diagnoses and service messages change the warning list the box's Status page mirrors; without the subscription a warning reaches the box only at the next resynchronisation, minutes later",
 		}, func(u *central.Unit) func() { return watchCentralWarnings(u, m.Nudge) }))
 	}
 	return &boxNotices{mirror: m, stop: func() {
@@ -196,7 +196,7 @@ func watchCentralWarnings(u *central.Unit, nudge func()) func() {
 		detach = append(detach, u.Health.OnStatusChange(nudge))
 	}
 	if u.EventBus != nil {
-		detach = append(detach, u.EventBus.Subscribe(func(hmevent.IncidentRecordedEvent) { nudge() }))
+		detach = append(detach, u.EventBus.Subscribe(func(hmevent.DiagnosisChangedEvent) { nudge() }))
 	}
 	if u.HubModel != nil && u.HubModel.ServiceMessages != nil {
 		detach = append(detach, u.HubModel.ServiceMessages.OnUpdate(func([]hubmodel.ServiceMessage) { nudge() }))

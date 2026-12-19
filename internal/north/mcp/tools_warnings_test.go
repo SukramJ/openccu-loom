@@ -4,6 +4,7 @@
 package mcp_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/north/mcp"
@@ -12,7 +13,7 @@ import (
 
 type fakeWarningsSource struct{ active []warnings.Warning }
 
-func (f *fakeWarningsSource) Active() []warnings.Warning { return f.active }
+func (f *fakeWarningsSource) Active(context.Context) []warnings.Warning { return f.active }
 
 // TestListWarningsMirrorsTheAggregate verifies list_warnings projects the
 // aggregator's active set — id, severity, central, message key and args —

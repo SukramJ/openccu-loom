@@ -500,7 +500,7 @@ func TestWireIncidentRecorder_WithRegistryContainingCache_DoesNotPanic(t *testin
 	// a CacheCoordinator which has a SetIncidentRecorder method.
 	reg := buildTestRegistry(t, "ccu-01")
 	logger := slog.New(slog.DiscardHandler)
-	_, closer := wireIncidentRecorder(db, reg, logger)
+	_, closer := wireIncidentRecorder(context.Background(), db, reg, logger)
 	t.Cleanup(closer)
 	// If the Cache field is non-nil and SetIncidentRecorder is called, must not panic.
 }
