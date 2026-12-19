@@ -13871,6 +13871,8 @@ export interface components {
             state?: components["schemas"]["NodeState"];
             /** @description Why the node is pending, in the host's language (0.23.0, the pending `NodeSwitch`'s reason); absent unless `state` is pending, and when the host names no reason. */
             pending_reason?: string;
+            /** @description (0.26.0) The diagnostic report that explains why the node is pending (a failed start's, say; the pending `NodeSwitch`'s `NodePending.ReportID`), one `GET /node/diagnostic-reports/{report}` serves from the host's report source while the node is pending; absent unless `state` is pending and the host names one. */
+            pending_report?: string;
             /**
              * Format: date-time
              * @description Since when the node is pending, as the host counts it (0.23.0); present exactly when `state` is pending.
@@ -14427,6 +14429,11 @@ export interface components {
                 value: string;
             }[];
             text?: string;
+            /** @description (0.26.0) The host's own report about the same operation (go-fabric diagreport.SectionRef). path is relative to the host's base: no scheme, no leading slash, no dot segment, no query; segments of letters, digits and ._~- (go-fabric drops any other path). In the public variant an id shaped like a random report id stays and any other is hashed, and the path keeps the segments that are the id or carry no digit. */
+            ref?: {
+                id: string;
+                path?: string;
+            };
         };
         /** @description One step of the operation's timeline. */
         ReportStep: {
