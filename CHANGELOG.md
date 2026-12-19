@@ -8,6 +8,19 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Matter work in the daemon's traces and logs.** The Matter bridge
+  hands its spans (Interaction Model reads, writes, invokes and
+  subscriptions, the cluster call under a command, PASE and CASE, MRP
+  sends, commissioning) to the daemon's tracer: with
+  `north.rest.tracing.otlp_endpoint` set they reach the collector, and a
+  CCU write a Matter command causes is a child of that command's span.
+  Without a collector the span still stamps `trace_id` / `span_id` on
+  every Matter log record and on the write it leads to. The OTLP export
+  now carries each span's kind (server, client, internal), a failed
+  span's status and its links; it sent every span as internal before.
+  Every log record of a request also names its `surface` (`rest`,
+  `websocket`, `mqtt`, `mcp`, `matter`, `daemon`).
+
 - **The alarm system's own writes carry the surface `daemon`.** A
   `command` report now tells a write the alarm system started itself (a
   siren cycle or entry-delay timer firing, a watchdog or shutdown stop, a
@@ -25,8 +38,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   duration and fault. The section refers to a `command` report of the
   daemon's own over the same window (trigger `matter`), kept before the
   bridge's report is, so the reference always resolves at
-  `GET /api/v1/diagnostic-reports/{id}`. Matter writes still carry the
-  surface `unknown` until go-fabric offers a hook on its handler context.
+  `GET /api/v1/diagnostic-reports/{id}`. Matter writes carry the
+  surface `matter`, stamped on go-fabric's handler context, so a write a
+  controller's command causes (a cover's deferred position write and a
+  cluster timer the command armed among them) is told from an operator's.
   REST API 21.11.0.
 
 - **Diagnostic reports of kind `command`: why a write did not take
@@ -34,7 +49,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`setValue` / `putParamset`, from every surface, never the values
   written): the interface, address, parameters or paramset, the receive
   mode sent, the surface it came from (`rest`, `websocket`, `mqtt`,
-  `mcp`; `unknown` where the ingress does not say, Matter for now), the
+  `mcp`, `matter`, `daemon`; `unknown` where the ingress does not say), the
   outcome with fault code, and whether a CCU event confirmed the
   optimistic value. `POST /api/v1/diagnostic-reports` with `kind:
   command` and a device or channel `address` (optional `window_seconds`,

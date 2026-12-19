@@ -237,7 +237,9 @@ func (e *OTLPHTTPExporter) logWarn(msg string, args ...any) {
 //	        "startTimeUnixNano": "<decimal-int64-string>",
 //	        "endTimeUnixNano":   "<decimal-int64-string>",
 //	        "attributes": [ {"key":"k","value":{"stringValue":"v"}} ],
-//	        "events":    [ {"timeUnixNano":"<str>","name":"...","attributes":[...]} ]
+//	        "events":    [ {"timeUnixNano":"<str>","name":"...","attributes":[...]} ],
+//	        "links":     [ {"traceId":"<hex>","spanId":"<hex>"} ],   // omitted when none
+//	        "status":    { "code": 2, "message": "..." }             // failed spans only
 //	      } ]
 //	    } ]
 //	  } ]
@@ -267,6 +269,40 @@ type otlpSpan struct {
 	EndTimeUnixNano   string          `json:"endTimeUnixNano"`
 	Attributes        []otlpAttribute `json:"attributes,omitempty"`
 	Events            []otlpEvent     `json:"events,omitempty"`
+	Links             []otlpLink      `json:"links,omitempty"`
+	Status            *otlpStatus     `json:"status,omitempty"`
+}
+
+// otlpLink is one span link.
+type otlpLink struct {
+	TraceID string `json:"traceId"`
+	SpanID  string `json:"spanId"`
+}
+
+// otlpStatus is a span's status; only a failed span carries one.
+type otlpStatus struct {
+	Code    int    `json:"code"`
+	Message string `json:"message,omitempty"`
+}
+
+// OTLP SpanKind and StatusCode values (opentelemetry-proto trace.proto).
+const (
+	otlpKindInternal = 1
+	otlpKindServer   = 2
+	otlpKindClient   = 3
+	otlpStatusError  = 2
+)
+
+// otlpKind maps a span's role to its OTLP enum value.
+func otlpKind(k SpanKind) int {
+	switch k {
+	case SpanKindServer:
+		return otlpKindServer
+	case SpanKindClient:
+		return otlpKindClient
+	default:
+		return otlpKindInternal
+	}
 }
 
 type otlpScopeSpans struct {
@@ -336,17 +372,31 @@ func spanToOTLP(s *Span) otlpSpan {
 
 	attrs := anyMapToOTLP(s.Attributes())
 	events := eventsToOTLP(s.Events())
+	spanLinks := s.Links()
+	var links []otlpLink
+	if len(spanLinks) > 0 {
+		links = make([]otlpLink, 0, len(spanLinks))
+	}
+	for _, l := range spanLinks {
+		links = append(links, otlpLink{TraceID: traceIDToHex(l.TraceID), SpanID: spanIDToHex(l.SpanID)})
+	}
+	var status *otlpStatus
+	if failed, msg := s.Status(); failed {
+		status = &otlpStatus{Code: otlpStatusError, Message: msg}
+	}
 
 	return otlpSpan{
 		TraceID:           traceHex,
 		SpanID:            spanHex,
 		ParentSpanID:      parentHex,
 		Name:              s.Name,
-		Kind:              1,
+		Kind:              otlpKind(s.Kind()),
 		StartTimeUnixNano: strconv.FormatInt(s.StartedAt.UnixNano(), 10),
 		EndTimeUnixNano:   strconv.FormatInt(s.EndedAt.UnixNano(), 10),
 		Attributes:        attrs,
 		Events:            events,
+		Links:             links,
+		Status:            status,
 	}
 }
 

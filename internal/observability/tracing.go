@@ -61,6 +61,76 @@ type Span struct {
 	mu         sync.Mutex
 	attributes map[string]any
 	events     []spanEvent
+	kind       SpanKind
+	links      []SpanLink
+	failed     bool
+	statusMsg  string
+}
+
+// SpanKind is a span's role in an exchange with a peer, as OTLP names it.
+type SpanKind uint8
+
+// Span kinds. The zero value is internal work.
+const (
+	// SpanKindInternal is work inside the daemon.
+	SpanKindInternal SpanKind = iota
+	// SpanKindServer is work a peer asked for.
+	SpanKindServer
+	// SpanKindClient is work the daemon asks a peer for.
+	SpanKindClient
+)
+
+// SpanLink names a span that caused this one without being its parent.
+type SpanLink struct {
+	TraceID string
+	SpanID  string
+}
+
+// Exporting reports whether a span exporter is installed, so a producer
+// can skip building attributes nobody will receive.
+func Exporting() bool { return spanExporter.Load() != nil }
+
+// SetKind sets the span's role. Thread-safe.
+func (s *Span) SetKind(k SpanKind) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.kind = k
+}
+
+// Kind returns the span's role.
+func (s *Span) Kind() SpanKind {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.kind
+}
+
+// AddLink records a span that caused this one. Thread-safe.
+func (s *Span) AddLink(l SpanLink) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.links = append(s.links, l)
+}
+
+// Links returns a copy of the span's links.
+func (s *Span) Links() []SpanLink {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]SpanLink(nil), s.links...)
+}
+
+// Fail marks the span as failed with msg as its status message.
+// Thread-safe.
+func (s *Span) Fail(msg string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failed, s.statusMsg = true, msg
+}
+
+// Status reports whether the span failed and with which message.
+func (s *Span) Status() (failed bool, msg string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.failed, s.statusMsg
 }
 
 type spanEvent struct {
