@@ -4,6 +4,7 @@
 package generic
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -217,7 +218,7 @@ func TestSensorNilSafeMatterMeasurementClass(t *testing.T) {
 func TestSensor_OnMatterValueChanged_FiresOnValueUpdate(t *testing.T) {
 	s := NewFloatSensor(baseCfg(hmenum.ParameterActualTemperature, hmenum.ParameterTypeFloat, hmenum.OperationsRead|hmenum.OperationsEvent))
 	var count int
-	_ = s.OnMatterValueChanged(func() { count++ })
+	_ = s.OnMatterValueChanged(func(context.Context) { count++ })
 	s.OnEvent(21.5)
 	s.OnEvent(22.0)
 	if count != 2 {
@@ -231,7 +232,7 @@ func TestSensor_OnMatterValueChanged_FiresOnValueUpdate(t *testing.T) {
 func TestSensor_OnMatterValueChanged_UnsubscribeStopsCallback(t *testing.T) {
 	s := NewFloatSensor(baseCfg(hmenum.ParameterActualTemperature, hmenum.ParameterTypeFloat, hmenum.OperationsRead|hmenum.OperationsEvent))
 	var count int
-	unsub := s.OnMatterValueChanged(func() { count++ })
+	unsub := s.OnMatterValueChanged(func(context.Context) { count++ })
 	s.OnEvent(21.5)
 	unsub()
 	s.OnEvent(22.0)
@@ -252,7 +253,7 @@ func TestSensor_OnMatterValueChanged_NilSensorSafe(t *testing.T) {
 				p = true
 			}
 		}()
-		unsub = s.OnMatterValueChanged(func() {})
+		unsub = s.OnMatterValueChanged(func(context.Context) {})
 		return false
 	}(); panicked {
 		t.Fatal("nil sensor: OnMatterValueChanged must not panic")
@@ -304,7 +305,7 @@ func TestSensor_OnMatterValueChanged_NilCallbackSafe(t *testing.T) {
 func TestBinarySensor_OnMatterValueChanged_FiresOnValueUpdate(t *testing.T) {
 	b := NewBinarySensor(baseCfg(hmenum.ParameterMotion, hmenum.ParameterTypeBool, hmenum.OperationsRead|hmenum.OperationsEvent))
 	var count int
-	_ = b.OnMatterValueChanged(func() { count++ })
+	_ = b.OnMatterValueChanged(func(context.Context) { count++ })
 	b.OnEvent(true)
 	b.OnEvent(false)
 	if count != 2 {
@@ -317,7 +318,7 @@ func TestBinarySensor_OnMatterValueChanged_FiresOnValueUpdate(t *testing.T) {
 func TestBinarySensor_OnMatterValueChanged_UnsubscribeStopsCallback(t *testing.T) {
 	b := NewBinarySensor(baseCfg(hmenum.ParameterMotion, hmenum.ParameterTypeBool, hmenum.OperationsRead|hmenum.OperationsEvent))
 	var count int
-	unsub := b.OnMatterValueChanged(func() { count++ })
+	unsub := b.OnMatterValueChanged(func(context.Context) { count++ })
 	b.OnEvent(true)
 	unsub()
 	b.OnEvent(false)
@@ -337,7 +338,7 @@ func TestBinarySensor_OnMatterValueChanged_NilSensorSafe(t *testing.T) {
 				p = true
 			}
 		}()
-		unsub = b.OnMatterValueChanged(func() {})
+		unsub = b.OnMatterValueChanged(func(context.Context) {})
 		return false
 	}(); panicked {
 		t.Fatal("nil BinarySensor: OnMatterValueChanged must not panic")
@@ -387,7 +388,7 @@ func TestSwitch_OnMatterValueChanged_IgnoresOptimisticWrite(t *testing.T) {
 	s := NewSwitch(baseCfg(hmenum.ParameterState, hmenum.ParameterTypeBool, hmenum.OperationsRead|hmenum.OperationsEvent|hmenum.OperationsWrite))
 
 	var matterCount, updateCount int
-	_ = s.OnMatterValueChanged(func() { matterCount++ })
+	_ = s.OnMatterValueChanged(func(context.Context) { matterCount++ })
 	_ = s.OnUpdate(func(_, _ bool) { updateCount++ })
 
 	// Optimistic Apply path — fires updateCallbacks only.
@@ -408,7 +409,7 @@ func TestSwitch_OnMatterValueChanged_FiresOnConfirmedEvent(t *testing.T) {
 	s := NewSwitch(baseCfg(hmenum.ParameterState, hmenum.ParameterTypeBool, hmenum.OperationsRead|hmenum.OperationsEvent|hmenum.OperationsWrite))
 
 	var matterCount, updateCount int
-	_ = s.OnMatterValueChanged(func() { matterCount++ })
+	_ = s.OnMatterValueChanged(func(context.Context) { matterCount++ })
 	_ = s.OnUpdate(func(_, _ bool) { updateCount++ })
 
 	s.OnEvent(true)
@@ -430,7 +431,7 @@ func TestSwitch_OnMatterValueChanged_SkipsIdempotentEcho(t *testing.T) {
 	s := NewSwitch(baseCfg(hmenum.ParameterState, hmenum.ParameterTypeBool, hmenum.OperationsRead|hmenum.OperationsEvent|hmenum.OperationsWrite))
 
 	var matterCount, updateCount int
-	_ = s.OnMatterValueChanged(func() { matterCount++ })
+	_ = s.OnMatterValueChanged(func(context.Context) { matterCount++ })
 	_ = s.OnUpdate(func(_, _ bool) { updateCount++ })
 
 	s.OnEvent(true) // first observation — fires
@@ -451,7 +452,7 @@ func TestBinarySensor_OnMatterValueChanged_IgnoresOptimisticWrite(t *testing.T) 
 	b := NewBinarySensor(baseCfg(hmenum.ParameterMotion, hmenum.ParameterTypeBool, hmenum.OperationsRead|hmenum.OperationsEvent))
 
 	var matterCount int
-	_ = b.OnMatterValueChanged(func() { matterCount++ })
+	_ = b.OnMatterValueChanged(func(context.Context) { matterCount++ })
 
 	b.WriteUnconfirmedValue(true, time.Time{})
 
@@ -466,7 +467,7 @@ func TestSensor_OnMatterValueChanged_SkipsIdempotentEcho(t *testing.T) {
 	s := NewFloatSensor(baseCfg(hmenum.ParameterActualTemperature, hmenum.ParameterTypeFloat, hmenum.OperationsRead|hmenum.OperationsEvent))
 
 	var matterCount int
-	_ = s.OnMatterValueChanged(func() { matterCount++ })
+	_ = s.OnMatterValueChanged(func(context.Context) { matterCount++ })
 
 	s.OnEvent(21.5)
 	s.OnEvent(21.5) // identical confirmed value — no Matter dirty.
@@ -489,7 +490,7 @@ func TestSensor_OnMatterValueChanged_SkipsIdempotentEcho(t *testing.T) {
 func TestFloat_OnMatterValueChanged_FiresOnConfirmedChange(t *testing.T) {
 	f := NewFloat(baseCfg(hmenum.ParameterLevel, hmenum.ParameterTypeFloat, hmenum.OperationsRead|hmenum.OperationsWrite|hmenum.OperationsEvent))
 	var count int
-	_ = f.OnMatterValueChanged(func() { count++ })
+	_ = f.OnMatterValueChanged(func(context.Context) { count++ })
 	f.OnEvent(0.5)
 	f.OnEvent(0.75)
 	if count != 2 {
@@ -503,7 +504,7 @@ func TestFloat_OnMatterValueChanged_FiresOnConfirmedChange(t *testing.T) {
 func TestFloat_OnMatterValueChanged_UnsubscribeStopsCallback(t *testing.T) {
 	f := NewFloat(baseCfg(hmenum.ParameterLevel, hmenum.ParameterTypeFloat, hmenum.OperationsRead|hmenum.OperationsWrite|hmenum.OperationsEvent))
 	var count int
-	unsub := f.OnMatterValueChanged(func() { count++ })
+	unsub := f.OnMatterValueChanged(func(context.Context) { count++ })
 	f.OnEvent(0.5)
 	unsub()
 	f.OnEvent(0.75)
@@ -517,7 +518,7 @@ func TestFloat_OnMatterValueChanged_UnsubscribeStopsCallback(t *testing.T) {
 // non-nil, safe-to-call unsubscribe closure.
 func TestFloat_OnMatterValueChanged_NilFloatSafe(t *testing.T) {
 	var f *Float
-	unsub := f.OnMatterValueChanged(func() {})
+	unsub := f.OnMatterValueChanged(func(context.Context) {})
 	if unsub == nil {
 		t.Fatal("nil Float: OnMatterValueChanged must return non-nil unsub")
 	}
@@ -551,7 +552,7 @@ func TestFloat_OnMatterValueChanged_NilCallbackSafe(t *testing.T) {
 func TestInteger_OnMatterValueChanged_FiresOnConfirmedChange(t *testing.T) {
 	i := NewInteger(baseCfg(hmenum.ParameterHue, hmenum.ParameterTypeInteger, hmenum.OperationsRead|hmenum.OperationsWrite|hmenum.OperationsEvent))
 	var count int
-	_ = i.OnMatterValueChanged(func() { count++ })
+	_ = i.OnMatterValueChanged(func(context.Context) { count++ })
 	i.OnEvent(30)
 	i.OnEvent(60)
 	if count != 2 {
@@ -565,7 +566,7 @@ func TestInteger_OnMatterValueChanged_FiresOnConfirmedChange(t *testing.T) {
 func TestInteger_OnMatterValueChanged_UnsubscribeStopsCallback(t *testing.T) {
 	i := NewInteger(baseCfg(hmenum.ParameterHue, hmenum.ParameterTypeInteger, hmenum.OperationsRead|hmenum.OperationsWrite|hmenum.OperationsEvent))
 	var count int
-	unsub := i.OnMatterValueChanged(func() { count++ })
+	unsub := i.OnMatterValueChanged(func(context.Context) { count++ })
 	i.OnEvent(30)
 	unsub()
 	i.OnEvent(60)
@@ -579,7 +580,7 @@ func TestInteger_OnMatterValueChanged_UnsubscribeStopsCallback(t *testing.T) {
 // non-nil, safe-to-call unsubscribe closure.
 func TestInteger_OnMatterValueChanged_NilIntegerSafe(t *testing.T) {
 	var i *Integer
-	unsub := i.OnMatterValueChanged(func() {})
+	unsub := i.OnMatterValueChanged(func(context.Context) {})
 	if unsub == nil {
 		t.Fatal("nil Integer: OnMatterValueChanged must return non-nil unsub")
 	}

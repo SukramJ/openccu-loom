@@ -335,7 +335,7 @@ var wsBroadcastEmitters = map[string]wsBroadcastEmitter{
 			"cmd/openccu-loom/matter_node_events.go",
 			"cmd/openccu-loom/daemon_matter.go",
 		},
-		Tokens:    []string{`nodeTopicEndpointsChanged = "node.endpoints_changed"`, "hub.Publish(ws.Event{", "nt, known := nodeTopics[ev.Type]", "Topic:    nt.topic,", "Audience: nt.audience,", "closers = append(closers, wireMatterNodeEvents(bundle.events, nil, wsHub, auditRec), bundle.rt.release)", "bundle.events.Publish(fabricui.Event{Type: fabricui.EventEndpointsChanged"},
+		Tokens:    []string{`nodeTopicEndpointsChanged = "node.endpoints_changed"`, "hub.Publish(ws.Event{", "nt, known := nodeTopics[ev.Type]", "Topic:    nt.topic,", "Audience: nt.audience,", "closers = append(closers, wireMatterNodeEvents(bundle.events, nil, wsHub, auditRec), bundle.rt.release)", "bundle.events.Publish(ctx, fabricui.Event{Type: fabricui.EventEndpointsChanged"},
 		WireValue: "node." + fabricui.EventEndpointsChanged,
 	},
 	"node.exposure_changed": {

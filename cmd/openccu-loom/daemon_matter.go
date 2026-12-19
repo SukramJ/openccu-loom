@@ -1021,7 +1021,7 @@ func wireMatterRuntime(ctx context.Context, cfg *config.Config, reg *central.Reg
 			// No node runs, but go-fabric recorded why: the pages serve the
 			// node as pending with the report's diagnosis as the reason, and
 			// the report beside it.
-			wiring.nodeUI, wiring.diagnostics = matterStartFailedWiring(failedStart, cfg.North.Matter.WithDefaults(), catalogs, cfg.Locale, logger)
+			wiring.nodeUI, wiring.diagnostics = matterStartFailedWiring(ctx, failedStart, cfg.North.Matter.WithDefaults(), catalogs, cfg.Locale, logger)
 		}
 		return wiring, closers, teardown
 	}
@@ -1088,8 +1088,8 @@ func wireMatterRuntime(ctx context.Context, cfg *config.Config, reg *central.Reg
 		if mb == nil {
 			return nil
 		}
-		mb.SetOnReassembled(func(int) {
-			bundle.events.Publish(fabricui.Event{Type: fabricui.EventEndpointsChanged, Data: struct{}{}})
+		mb.SetOnReassembled(func(ctx context.Context, _ int) {
+			bundle.events.Publish(ctx, fabricui.Event{Type: fabricui.EventEndpointsChanged, Data: struct{}{}})
 		})
 		return nil
 	})
@@ -1248,7 +1248,7 @@ const matterHealthComponent = "matter"
 // condition the probe states rather than a sample, recorded at once past
 // the tracker's flap damping, as the bridge's probe recorded it
 // (bridge/health_probe.go:113-129).
-func (r matterHealthRecorder) onSample(s node.HealthSample) {
+func (r matterHealthRecorder) onSample(_ context.Context, s node.HealthSample) {
 	if s.Healthy {
 		r.Record(matterHealthComponent, s)
 		return

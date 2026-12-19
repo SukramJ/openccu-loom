@@ -290,7 +290,7 @@ func TestLockButtonKindWritesBUTTONLOCK(t *testing.T) {
 // subscribed controller.
 func notifications(l *Lock) *atomic.Int32 {
 	var n atomic.Int32
-	l.OnMatterValueChanged(func() { n.Add(1) })
+	l.OnMatterValueChanged(func(context.Context) { n.Add(1) })
 	return &n
 }
 

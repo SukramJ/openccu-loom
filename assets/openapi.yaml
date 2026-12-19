@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.11.0
+  version: 21.12.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -17718,6 +17718,7 @@ components:
         enabled: { type: boolean, description: "Whether the node family is served for the node: false without a node (`state` disabled), true while it is pending or running." }
         state: { $ref: "#/components/schemas/NodeState" }
         pending_reason: { type: string, description: "Why the node is pending, in the host's language (0.23.0, the pending `NodeSwitch`'s reason); absent unless `state` is pending, and when the host names no reason." }
+        pending_report: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$", description: "(0.26.0) The diagnostic report that explains why the node is pending (a failed start's, say; the pending `NodeSwitch`'s `NodePending.ReportID`), one `GET /node/diagnostic-reports/{report}` serves from the host's report source while the node is pending; absent unless `state` is pending and the host names one." }
         pending_since: { type: string, format: date-time, description: "Since when the node is pending, as the host counts it (0.23.0); present exactly when `state` is pending." }
         listening: { type: boolean }
         listen_addr: { type: string }
@@ -18278,6 +18279,13 @@ components:
               key: { type: string }
               value: { type: string }
         text: { type: string }
+        ref:
+          type: object
+          description: "(0.26.0) The host's own report about the same operation (go-fabric diagreport.SectionRef). path is relative to the host's base: no scheme, no leading slash, no dot segment, no query; segments of letters, digits and ._~- (go-fabric drops any other path). In the public variant an id shaped like a random report id stays and any other is hashed, and the path keeps the segments that are the id or carry no digit."
+          required: [id]
+          properties:
+            id: { type: string }
+            path: { type: string, pattern: "^[A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*$", maxLength: 256 }
     ReportStep:
       type: object
       description: One step of the operation's timeline.

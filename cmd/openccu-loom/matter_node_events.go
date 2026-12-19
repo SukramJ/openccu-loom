@@ -113,7 +113,7 @@ func wireMatterNodeEvents(src *fabricui.Events, n fabricui.NodeSource, hub *ws.H
 // twice.
 type exposureEvents struct {
 	fabricui.ExposureProvider
-	sink func(fabricui.Event)
+	sink func(context.Context, fabricui.Event)
 }
 
 // Apply stores the updates and, when that succeeded, reports their keys.
@@ -126,14 +126,14 @@ func (e exposureEvents) Apply(ctx context.Context, updates []fabricui.Update) (i
 	for i := range updates {
 		keys = append(keys, updates[i].Key)
 	}
-	e.sink(fabricui.Event{Type: fabricui.EventExposureChanged, Data: fabricui.ExposureEvent{Keys: keys}})
+	e.sink(ctx, fabricui.Event{Type: fabricui.EventExposureChanged, Data: fabricui.ExposureEvent{Keys: keys}})
 	return applied, nil
 }
 
 // matterNodeEventSink publishes one node event under its hub topic and
 // records a removed fabric in the audit ledger.
-func matterNodeEventSink(hub *ws.Hub, rec audit.Recorder) func(fabricui.Event) {
-	return func(ev fabricui.Event) {
+func matterNodeEventSink(hub *ws.Hub, rec audit.Recorder) func(context.Context, fabricui.Event) {
+	return func(ctx context.Context, ev fabricui.Event) {
 		nt, known := nodeTopics[ev.Type]
 		if hub != nil && known {
 			hub.Publish(ws.Event{
@@ -149,8 +149,10 @@ func matterNodeEventSink(hub *ws.Hub, rec audit.Recorder) func(fabricui.Event) {
 			if f, ok := ev.Data.(fabricui.FabricEvent); ok {
 				note = fmt.Sprintf("fabric_index=%d", f.FabricIndex)
 			}
-			// no request: a node event is pushed by the fabric, not by an operator.
-			audit.RecordFrom(context.Background(), rec, audit.Entry{User: nodeAuditActor, Action: audit.ActionMatterFabricRevoke, Note: note})
+			// The event's context carries the values of the change behind
+			// it (go-fabric v0.44.0, issue 811); the user stays
+			// nodeAuditActor.
+			audit.RecordFrom(ctx, rec, audit.Entry{User: nodeAuditActor, Action: audit.ActionMatterFabricRevoke, Note: note})
 		}
 	}
 }

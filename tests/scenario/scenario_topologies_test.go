@@ -66,7 +66,7 @@ func newScenarioSnapshotter(snapshots []matteradapter.DeviceSnapshot) (bridge.Sn
 // source with a manually-fireable OnMatterValueChanged callback.
 type scenarioFakeNotifier struct {
 	mu    sync.Mutex
-	cbs   []func()
+	cbs   []func(context.Context)
 	key   hmtypes.DataPointKey
 	value float64
 }
@@ -82,13 +82,13 @@ func (n *scenarioFakeNotifier) MatterMeasurementClass() contract.MeasurementClas
 	return contract.MeasurementTemperature
 }
 
-func (n *scenarioFakeNotifier) MatterFloatValue() (float64, bool) {
+func (n *scenarioFakeNotifier) MatterFloatValue(context.Context) (float64, bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.value, true
 }
 
-func (n *scenarioFakeNotifier) OnMatterValueChanged(cb func()) func() {
+func (n *scenarioFakeNotifier) OnMatterValueChanged(cb func(context.Context)) func() {
 	if cb == nil {
 		return func() {}
 	}
@@ -118,11 +118,11 @@ func (n *scenarioFakeNotifier) OnMatterValueChanged(cb func()) func() {
 func (n *scenarioFakeNotifier) fire() {
 	n.mu.Lock()
 	n.value += 0.5
-	cbs := append([]func(){}, n.cbs...)
+	cbs := append([]func(context.Context){}, n.cbs...)
 	n.mu.Unlock()
 	for _, cb := range cbs {
 		if cb != nil {
-			cb()
+			cb(context.Background()) // the fake's own change: no request behind it
 		}
 	}
 }
@@ -282,7 +282,7 @@ func buildManyTempSensorsTopology() (*scenarioTopology, error) {
 type scenarioFakeOnOffEndpointSource struct {
 	key   hmtypes.DataPointKey
 	mu    sync.Mutex
-	cbs   []func()
+	cbs   []func(context.Context)
 	on    bool
 	dvers atomic.Uint32
 }
@@ -413,7 +413,7 @@ func (n *scenarioFakeOnOffEndpointSource) MatterDataVersion() datatype.DataVersi
 	return datatype.DataVersion(n.dvers.Load())
 }
 
-func (n *scenarioFakeOnOffEndpointSource) OnMatterValueChanged(cb func()) func() {
+func (n *scenarioFakeOnOffEndpointSource) OnMatterValueChanged(cb func(context.Context)) func() {
 	if cb == nil {
 		return func() {}
 	}
@@ -434,12 +434,12 @@ func (n *scenarioFakeOnOffEndpointSource) OnMatterValueChanged(cb func()) func()
 func (n *scenarioFakeOnOffEndpointSource) fire() {
 	n.mu.Lock()
 	n.on = !n.on
-	cbs := append([]func(){}, n.cbs...)
+	cbs := append([]func(context.Context){}, n.cbs...)
 	n.mu.Unlock()
 	n.dvers.Add(1)
 	for _, cb := range cbs {
 		if cb != nil {
-			cb()
+			cb(context.Background()) // the fake's own change: no request behind it
 		}
 	}
 }
@@ -486,7 +486,7 @@ func newOnOffFireAdapter(src *scenarioFakeOnOffEndpointSource) *scenarioFakeNoti
 		key:   src.key,
 		value: 0,
 	}
-	adapter.cbs = append(adapter.cbs, src.fire)
+	adapter.cbs = append(adapter.cbs, func(context.Context) { src.fire() })
 	return adapter
 }
 

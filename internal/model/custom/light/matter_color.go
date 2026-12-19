@@ -13,6 +13,7 @@ import (
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
+	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
@@ -56,7 +57,7 @@ var (
 // (hue+saturation) and colorIndex is non-nil per device family; each
 // embedded DP's own OnMatterValueChanged guards a nil receiver, so the
 // unused one contributes a no-op unsubscribe.
-func (l *ColorLight) OnMatterValueChanged(cb func()) func() {
+func (l *ColorLight) OnMatterValueChanged(cb func(context.Context)) func() {
 	if l == nil || cb == nil {
 		return func() {}
 	}
@@ -74,7 +75,7 @@ func (l *ColorLight) OnMatterValueChanged(cb func()) func() {
 // device family (HmIP COLOR_TEMPERATURE vs. the RF tunable-white
 // COLOR_LEVEL channel); the unused one's nil-guarded
 // OnMatterValueChanged contributes a no-op unsubscribe.
-func (l *ColorTempLight) OnMatterValueChanged(cb func()) func() {
+func (l *ColorTempLight) OnMatterValueChanged(cb func(context.Context)) func() {
 	if l == nil || cb == nil {
 		return func() {}
 	}
@@ -90,7 +91,7 @@ func (l *ColorTempLight) OnMatterValueChanged(cb func()) func() {
 // [ColorLight.OnMatterValueChanged] for the rationale. RGBWLight adds its
 // own kelvin (COLOR_TEMPERATURE) axis on top of the embedded ColorLight's
 // hue/saturation/colorIndex, so both must fan into the callback.
-func (l *RGBWLight) OnMatterValueChanged(cb func()) func() {
+func (l *RGBWLight) OnMatterValueChanged(cb func(context.Context)) func() {
 	if l == nil || cb == nil {
 		return func() {}
 	}
@@ -202,7 +203,7 @@ func miredsToKelvin(m uint16) int32 {
 type colorPlan struct {
 	declare func() ccdef.Declare
 	bind    func()
-	settle  func(srv colorInbound)
+	settle  func(ctx context.Context, srv colorInbound)
 }
 
 // colorInbound is the inbound side of the kit's ColorControl server: the
@@ -210,7 +211,7 @@ type colorPlan struct {
 // the colour it holds. go-fabric cluster/light's ColorControlServer is
 // one.
 type colorInbound interface {
-	Set(c ccdef.Color)
+	Set(ctx context.Context, c ccdef.Color)
 	Color() ccdef.Color
 }
 
@@ -232,10 +233,10 @@ func colorInboundOf(d *fabricdevice.Device) colorInbound {
 // resyncTo returns a hook that stores the light's current colour through
 // settle on the ColorControl server of the device the holder holds when
 // the hook fires; nothing before the first build.
-func (l *Light) resyncTo(settle func(srv colorInbound)) func() {
+func (l *Light) resyncTo(settle func(ctx context.Context, srv colorInbound)) func() {
 	return func() {
 		if srv := colorInboundOf(l.matterDevice.Current()); srv != nil {
-			settle(srv)
+			settle(generic.CCUEventContext(), srv)
 		}
 	}
 }
@@ -404,7 +405,7 @@ func (l *ColorTempLight) MatterDeviceType() datatype.DeviceTypeID {
 // LevelControl from the embedded Light's declarations plus ColorControl
 // with the CT feature.
 func (l *ColorTempLight) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return l.matterLightDevice(ctx, l, matterDeviceTypeColorTemperatureLight, req, l.colorPlan())
+	return l.matterLightDevice(ctx, l, matterDeviceTypeColorTemperatureLight, req, l.colorPlan()) //nolint:contextcheck // the hooks run on CCU events after the build, not under its ctx (generic.CCUEventContext)
 }
 
 // hsColor is the server-side colour of the light's observed hue and
@@ -443,9 +444,9 @@ func (l *ColorTempLight) ctColor() (ccdef.Color, bool) {
 // or by a CCU program reaches a subscribed controller and a confirmed
 // command does not echo into a second write.
 func (l *ColorTempLight) colorPlan() *colorPlan {
-	settle := func(srv colorInbound) {
+	settle := func(ctx context.Context, srv colorInbound) {
 		if c, observed := l.ctColor(); observed {
-			srv.Set(c)
+			srv.Set(ctx, c)
 		}
 	}
 	return &colorPlan{
@@ -494,7 +495,7 @@ func (l *ColorLight) MatterDeviceType() datatype.DeviceTypeID {
 // with the HS and XY features, and the CT feature the device type
 // mandates mapped onto the colour ([ctViaHS]).
 func (l *ColorLight) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return l.matterLightDevice(ctx, l, matterDeviceTypeExtendedColorLight, req, l.colorPlan())
+	return l.matterLightDevice(ctx, l, matterDeviceTypeExtendedColorLight, req, l.colorPlan()) //nolint:contextcheck // the hooks run on CCU events after the build, not under its ctx (generic.CCUEventContext)
 }
 
 // matterColorServer plans the HS light's ColorControl server for every build; see
@@ -506,9 +507,9 @@ func (l *ColorLight) MatterDevice(ctx context.Context, req interfaces.MatterDevi
 // x/y attributes start from the observed colour so a read before the
 // first MoveToColor is not the zero colour.
 func (l *ColorLight) colorPlan() *colorPlan {
-	settle := func(srv colorInbound) {
+	settle := func(ctx context.Context, srv colorInbound) {
 		if c, observed := l.hsColor(); observed && !confirmsXY(srv.Color(), c) && !confirmsCT(srv.Color(), c) {
-			srv.Set(c)
+			srv.Set(ctx, c)
 		}
 	}
 	return &colorPlan{
@@ -563,7 +564,7 @@ func (l *RGBWLight) MatterDeviceType() datatype.DeviceTypeID {
 // LevelControl from the embedded Light's declarations plus ColorControl
 // with the HS, XY and CT features.
 func (l *RGBWLight) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return l.matterLightDevice(ctx, l, matterDeviceTypeExtendedColorLight, req, l.colorPlan())
+	return l.matterLightDevice(ctx, l, matterDeviceTypeExtendedColorLight, req, l.colorPlan()) //nolint:contextcheck // the hooks run on CCU events after the build, not under its ctx (generic.CCUEventContext)
 }
 
 // matterColorMode is the colour mode the device is in: CT while the
@@ -650,9 +651,9 @@ func (l *RGBWLight) colorPlan() *colorPlan {
 			// the device the holder holds after a rebuild. Each colour
 			// axis confirms in its own mode ([RGBWLight.syncAxisTo]);
 			// the operating mode and the settle use the device's mode.
-			l.onColorConfirmed(l.resyncTo(func(srv colorInbound) { l.syncAxisTo(srv, colorModeHS) }))
+			l.onColorConfirmed(l.resyncTo(func(ctx context.Context, srv colorInbound) { l.syncAxisTo(ctx, srv, colorModeHS) }))
 			if l.kelvin != nil {
-				resyncCT := l.resyncTo(func(srv colorInbound) { l.syncAxisTo(srv, colorModeCT) })
+				resyncCT := l.resyncTo(func(ctx context.Context, srv colorInbound) { l.syncAxisTo(ctx, srv, colorModeCT) })
 				_ = l.kelvin.OnConfirmedUpdate(func(_, _ int32) { resyncCT() })
 			}
 		},
@@ -663,9 +664,9 @@ func (l *RGBWLight) colorPlan() *colorPlan {
 // syncColorTo stores the device's current colour on srv, in the mode
 // [RGBWLight.matterColorMode] derives from the device — unless it is
 // the late confirmation of an x/y write ([confirmsXY]).
-func (l *RGBWLight) syncColorTo(srv colorInbound) {
+func (l *RGBWLight) syncColorTo(ctx context.Context, srv colorInbound) {
 	if c, observed := l.deviceColor(); observed && !confirmsXY(srv.Color(), c) {
-		srv.Set(c)
+		srv.Set(ctx, c)
 	}
 }
 
@@ -680,9 +681,9 @@ func (l *RGBWLight) syncColorTo(srv colorInbound) {
 // CT; measured on the chip-tool HmIP-LSC bridge). A light with an
 // operating mode keeps the mode-derived colour: the mode names the axis
 // the device obeys, whichever parameter the CCU repeats.
-func (l *RGBWLight) syncAxisTo(srv colorInbound, mode ccdef.EnhancedColorModeEnum) {
+func (l *RGBWLight) syncAxisTo(ctx context.Context, srv colorInbound, mode ccdef.EnhancedColorModeEnum) {
 	if !l.colorTempCombined {
-		l.syncColorTo(srv)
+		l.syncColorTo(ctx, srv)
 		return
 	}
 	// deviceColor fills every observed axis; only the mode is the axis's.
@@ -698,20 +699,21 @@ func (l *RGBWLight) syncAxisTo(srv colorInbound, mode ccdef.EnhancedColorModeEnu
 			return
 		}
 	}
-	srv.Set(c)
+	srv.Set(ctx, c)
 }
 
 // matterColorSync stores the device's current colour on the ColorControl
 // server, if one was built. [RGBWLight.recordMode] calls it on every
 // operating-mode change so a device switched to TUNABLE_WHITE reports
-// the CT mode without a colour event.
+// the CT mode without a colour event. The mode recorder runs on CCU
+// events, so the store carries [generic.CCUEventContext].
 func (l *RGBWLight) matterColorSync() {
 	// A bare RGBWLight literal (tests of the mode table) has no Light.
 	if l == nil || l.ColorLight == nil || l.Light == nil {
 		return
 	}
 	if srv := colorInboundOf(l.matterDevice.Current()); srv != nil {
-		l.syncColorTo(srv)
+		l.syncColorTo(generic.CCUEventContext(), srv)
 	}
 }
 

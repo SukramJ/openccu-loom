@@ -231,7 +231,7 @@ func TestLockReportable(t *testing.T) {
 func TestLockOnMatterValueChangedFiresOnConfirmedStateChange(t *testing.T) {
 	r := newRig(t, "HmIP-DLD:1", KindIP, &stubWriter{}, custom.LockCapabilities{})
 	var count int
-	_ = r.lock.OnMatterValueChanged(func() { count++ })
+	_ = r.lock.OnMatterValueChanged(func(context.Context) { count++ })
 	fireLockEnum(t, r.stateDP, string(StateLocked))
 	fireLockEnum(t, r.stateDP, string(StateUnlocked))
 	if count != 2 {
@@ -245,7 +245,7 @@ func TestLockOnMatterValueChangedFiresOnConfirmedStateChange(t *testing.T) {
 func TestLockOnMatterValueChangedUnsubscribeStopsCallback(t *testing.T) {
 	r := newRig(t, "HmIP-DLD:1", KindIP, &stubWriter{}, custom.LockCapabilities{})
 	var count int
-	unsub := r.lock.OnMatterValueChanged(func() { count++ })
+	unsub := r.lock.OnMatterValueChanged(func(context.Context) { count++ })
 	fireLockEnum(t, r.stateDP, string(StateLocked))
 	unsub()
 	fireLockEnum(t, r.stateDP, string(StateUnlocked))
@@ -258,7 +258,7 @@ func TestLockOnMatterValueChangedUnsubscribeStopsCallback(t *testing.T) {
 // nil-callback safety.
 func TestLockOnMatterValueChangedNilSafe(t *testing.T) {
 	var l *Lock
-	unsub := l.OnMatterValueChanged(func() {})
+	unsub := l.OnMatterValueChanged(func(context.Context) {})
 	if unsub == nil {
 		t.Fatal("nil Lock: OnMatterValueChanged must return non-nil unsub")
 	}

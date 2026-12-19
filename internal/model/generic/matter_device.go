@@ -44,7 +44,7 @@ type MatterDeviceBuild struct {
 	// once d is held: a confirmation that landed between New's read of
 	// the state and the swap is not lost, and storing an unchanged value
 	// again is a no-op. nil when the source has nothing to settle.
-	Settle func(d *fabricdevice.Device)
+	Settle func(ctx context.Context, d *fabricdevice.Device)
 }
 
 // Device returns the held device for req, building it under ctx through b on first
@@ -75,7 +75,7 @@ func (h *MatterDeviceHolder) Device(ctx context.Context, req interfaces.MatterDe
 		b.Bind()
 	}
 	if b.Settle != nil {
-		b.Settle(d)
+		b.Settle(ctx, d)
 	}
 	return d, nil
 }

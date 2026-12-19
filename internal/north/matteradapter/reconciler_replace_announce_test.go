@@ -4,6 +4,7 @@
 package matteradapter_test
 
 import (
+	"context"
 	"sync"
 	"testing"
 	"time"
@@ -66,7 +67,7 @@ func TestARebuiltDeviceIsAnnouncedToItsController(t *testing.T) {
 			Cluster: bdbidef.ClusterID, HasCluster: true,
 			Attribute: bdbidef.AttrSoftwareVersionString, HasAttribute: true,
 		}},
-		Updated: func(r *client.Report) error {
+		Updated: func(_ context.Context, r *client.Report) error {
 			mu.Lock()
 			defer mu.Unlock()
 			for i := range r.Attributes {

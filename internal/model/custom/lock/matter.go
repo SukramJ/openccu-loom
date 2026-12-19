@@ -22,7 +22,7 @@ import (
 // changes, which advance the cluster's DataVersion there.
 var (
 	_ interfaces.MatterDeviceSource   = (*Lock)(nil)
-	_ doorlockdef.StateSource         = (*Lock)(nil)
+	_ doorlockdef.StateSource         = matterLockSource{}
 	_ interfaces.MatterChangeNotifier = (*Lock)(nil)
 )
 
@@ -53,7 +53,7 @@ func (l *Lock) MatterDeviceType() datatype.DeviceTypeID { return matterDeviceTyp
 // DataVersion in the bridge and reaches Apple's Subscribe. Each DP's
 // OnMatterValueChanged guards a nil receiver, so the kind's absent DPs
 // contribute a no-op unsubscribe.
-func (l *Lock) OnMatterValueChanged(cb func()) func() {
+func (l *Lock) OnMatterValueChanged(cb func(context.Context)) func() {
 	if l == nil || cb == nil {
 		return func() {}
 	}
@@ -77,9 +77,22 @@ func (l *Lock) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequ
 	return l.matterDevice.Device(ctx, req, generic.MatterDeviceBuild{
 		New: func(ctx context.Context, host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
 			return generic.NewMatterDevice(ctx, l, matterDeviceTypeDoorLock, req.Options,
-				append(host, doorlockdef.Declare{StateSource: l, Features: doorlockdef.FeatureUnbolting})...)
+				append(host, doorlockdef.Declare{StateSource: matterLockSource{l}, Features: doorlockdef.FeatureUnbolting})...)
 		},
 	})
+}
+
+// matterLockSource is the [doorlockdef.StateSource] of a Lock: the
+// cluster reads the lock state with the read's context, which the model's
+// accessors do not take, and the three commands are the Lock's own.
+type matterLockSource struct{ *Lock }
+
+// IsJammed implements [doorlockdef.StateSource] with [Lock.IsJammed].
+func (s matterLockSource) IsJammed(context.Context) bool { return s.Lock.IsJammed() }
+
+// IsLocked implements [doorlockdef.StateSource] with [Lock.IsLocked].
+func (s matterLockSource) IsLocked(context.Context) (locked, observed bool) {
+	return s.Lock.IsLocked()
 }
 
 // LockDoor implements [doorlockdef.StateSource]: LockDoor, and an

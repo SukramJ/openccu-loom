@@ -17,6 +17,7 @@ import (
 	"thingfabric.dev/go-fabric/contract"
 	fabricdevice "thingfabric.dev/go-fabric/device"
 
+	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/internal/model/schedule"
 	"github.com/SukramJ/openccu-loom/internal/model/weekprofile"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
@@ -237,10 +238,10 @@ func (c *Climate) matterRunningState() thermostatspec.RelayStateBitmap {
 // the kit's Thermostat server: values the device took on itself, stored
 // and reported without the Sink or the port.
 type thermostatExtrasInbound interface {
-	SetTemperatureSetpointHold(hold thermostatspec.TemperatureSetpointHoldEnum) error
-	SetThermostatRunningState(state thermostatspec.RelayStateBitmap) error
-	SetSchedules(schedules []thermostatspec.ScheduleStruct) error
-	SetActiveScheduleHandle(handle []byte) error
+	SetTemperatureSetpointHold(ctx context.Context, hold thermostatspec.TemperatureSetpointHoldEnum) error
+	SetThermostatRunningState(ctx context.Context, state thermostatspec.RelayStateBitmap) error
+	SetSchedules(ctx context.Context, schedules []thermostatspec.ScheduleStruct) error
+	SetActiveScheduleHandle(ctx context.Context, handle []byte) error
 }
 
 // The kit's Thermostat server is reached through a type assertion on
@@ -268,31 +269,34 @@ func thermostatExtrasInboundOf(d *fabricdevice.Device) thermostatExtrasInbound {
 
 // syncMatterHold stores the hold the device's mode implies on srv, when
 // the device serves it.
-func (c *Climate) syncMatterHold(srv thermostatInbound) {
+func (c *Climate) syncMatterHold(ctx context.Context, srv thermostatInbound) {
 	if !c.matterExtrasServed().hold {
 		return
 	}
 	if in, ok := srv.(thermostatExtrasInbound); ok {
-		_ = in.SetTemperatureSetpointHold(c.matterHold())
+		_ = in.SetTemperatureSetpointHold(ctx, c.matterHold())
 	}
 }
 
 // syncMatterRunningState stores the running state the device's activity
-// implies, when the built device serves it.
+// implies, when the built device serves it. The activity recorder runs on
+// CCU events, so the store carries [generic.CCUEventContext].
 func (c *Climate) syncMatterRunningState() {
 	if !c.matterExtrasServed().running {
 		return
 	}
 	if in := c.matterExtrasInbound(); in != nil {
-		_ = in.SetThermostatRunningState(c.matterRunningState())
+		_ = in.SetThermostatRunningState(generic.CCUEventContext(), c.matterRunningState())
 	}
 }
 
 // syncMatterSchedules stores the week programs and the active one, when
 // the built device serves them: after a profile load or save, a pointer
 // change, and a hybrid device's heating/cooling switch (which moves every
-// program between the Heat and Cool schedule types).
+// program between the Heat and Cool schedule types). None of these
+// carries a context, so the stores carry [generic.CCUEventContext].
 func (c *Climate) syncMatterSchedules() {
+	ctx := generic.CCUEventContext()
 	if !c.matterExtrasServed().schedules {
 		return
 	}
@@ -302,12 +306,12 @@ func (c *Climate) syncMatterSchedules() {
 		return
 	}
 	list, active := c.matterScheduleState(wp)
-	if err := in.SetSchedules(list); err != nil {
+	if err := in.SetSchedules(ctx, list); err != nil {
 		slog.Warn("matter.thermostat.schedules_refused",
 			slog.String("channel", c.matterChannelAddress()), slog.String("err", err.Error()))
 		return
 	}
-	if err := in.SetActiveScheduleHandle(active); err != nil {
+	if err := in.SetActiveScheduleHandle(ctx, active); err != nil {
 		slog.Warn("matter.thermostat.active_schedule_refused",
 			slog.String("channel", c.matterChannelAddress()), slog.String("err", err.Error()))
 	}

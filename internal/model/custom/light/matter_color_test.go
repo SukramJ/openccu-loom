@@ -281,7 +281,7 @@ func TestColorTempServerConfirmedKelvinReachesTheServer(t *testing.T) {
 	l := newCTLight(t, w)
 	srv := colorServer(t, l)
 	reported := make(chan []datatype.AttributeID, 4)
-	unsub := srv.OnAttributeChange(func(c contract.Change) { reported <- c.Attributes })
+	unsub := srv.OnAttributeChange(func(_ context.Context, c contract.Change) { reported <- c.Attributes })
 	defer unsub()
 
 	l.kelvin.OnEvent(int32(4000))
@@ -686,7 +686,7 @@ func TestRGBWLightOperatingModeChangeMovesTheServer(t *testing.T) {
 	l.kelvin.OnEvent(int32(4000))
 	srv := colorServer(t, l)
 	reported := make(chan []datatype.AttributeID, 8)
-	unsub := srv.OnAttributeChange(func(c contract.Change) { reported <- c.Attributes })
+	unsub := srv.OnAttributeChange(func(_ context.Context, c contract.Change) { reported <- c.Attributes })
 	defer unsub()
 
 	l.recordMode("2_TUNABLE_WHITE")

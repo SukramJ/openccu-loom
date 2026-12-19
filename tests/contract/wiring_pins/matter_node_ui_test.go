@@ -58,7 +58,7 @@ func TestNodePageFamilyIsWiredThroughTheCompositionRoot(t *testing.T) {
 	}
 	// A reassembly the handler did not trigger (a central becoming ready,
 	// hot-plug) still announces itself.
-	if !strings.Contains(matter, "bundle.events.Publish(fabricui.Event{Type: fabricui.EventEndpointsChanged") {
+	if !strings.Contains(matter, "bundle.events.Publish(ctx, fabricui.Event{Type: fabricui.EventEndpointsChanged") {
 		t.Error("a reassembly outside the handler publishes no endpoints_changed — the endpoint list goes stale until the operator reloads")
 	}
 

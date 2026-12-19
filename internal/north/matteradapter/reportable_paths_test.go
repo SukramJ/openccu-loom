@@ -33,7 +33,11 @@ func (s *stubFloatMeasNotifier) DataPointKey() hmtypes.DataPointKey {
 func (s *stubFloatMeasNotifier) MatterMeasurementClass() contract.MeasurementClass {
 	return s.class
 }
-func (s *stubFloatMeasNotifier) MatterFloatValue() (float64, bool) { return s.val, s.obs }
+
+func (s *stubFloatMeasNotifier) MatterFloatValue(context.Context) (float64, bool) {
+	return s.val, s.obs
+}
+
 func (s *stubFloatMeasNotifier) OnMatterValueChanged(_ func()) func() {
 	return func() {}
 }

@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -83,13 +84,18 @@ type observedNode struct {
 	fabricui.NodeSource
 	window    node.WindowSnapshot
 	observers []node.Observers
-	reports   []func(diagreport.Summary)
+	reports   []func(context.Context, diagreport.Summary)
 }
 
-func (n *observedNode) OnHealthSample(func(node.HealthSample)) func()       { return func() {} }
-func (n *observedNode) OnDiagnosticEvent(func(node.DiagnosticEvent)) func() { return func() {} }
+func (n *observedNode) OnHealthSample(func(context.Context, node.HealthSample)) func() {
+	return func() {}
+}
 
-func (n *observedNode) OnDiagnosticReport(fn func(diagreport.Summary)) func() {
+func (n *observedNode) OnDiagnosticEvent(func(context.Context, node.DiagnosticEvent)) func() {
+	return func() {}
+}
+
+func (n *observedNode) OnDiagnosticReport(fn func(context.Context, diagreport.Summary)) func() {
 	i := len(n.reports)
 	n.reports = append(n.reports, fn)
 	return func() { n.reports[i] = nil }
@@ -134,19 +140,19 @@ func TestWireMatterNodeEventsPublishesEveryEventTypeUnderTheNodeTopic(t *testing
 		{Type: fabricui.EventFabricRemoved, Data: fabricui.FabricEvent{FabricIndex: 2}},
 		{Type: fabricui.EventSurfaceChanged, Data: fabricui.SurfaceChangedEvent{Endpoints: []string{"ccu|000A|4"}}},
 	}
-	obs.OnFabricAdded(node.FabricInfo{FabricIndex: 2, VendorID: 0x1349, Label: "Home"})
-	obs.OnWindowTransition(node.WindowSnapshot{Open: true, Discriminator: 3840, Timeout: 300 * time.Second})
+	obs.OnFabricAdded(t.Context(), node.FabricInfo{FabricIndex: 2, VendorID: 0x1349, Label: "Home"})
+	obs.OnWindowTransition(t.Context(), node.WindowSnapshot{Open: true, Discriminator: 3840, Timeout: 300 * time.Second})
 	// A repeated snapshot of the same state is no transition.
-	obs.OnWindowTransition(node.WindowSnapshot{Open: true, Discriminator: 3840, Timeout: 300 * time.Second})
-	obs.OnWindowTransition(node.WindowSnapshot{})
-	src.Publish(events[3])
-	src.Publish(events[4])
-	obs.OnFabricRemoved(node.FabricInfo{FabricIndex: 2})
-	obs.OnSurfaceChanged(surface.SurfaceChange{Endpoint: "ccu|000A|4"})
+	obs.OnWindowTransition(t.Context(), node.WindowSnapshot{Open: true, Discriminator: 3840, Timeout: 300 * time.Second})
+	obs.OnWindowTransition(t.Context(), node.WindowSnapshot{})
+	src.Publish(t.Context(), events[3])
+	src.Publish(t.Context(), events[4])
+	obs.OnFabricRemoved(t.Context(), node.FabricInfo{FabricIndex: 2})
+	obs.OnSurfaceChanged(t.Context(), surface.SurfaceChange{Endpoint: "ccu|000A|4"})
 	if len(n.reports) != 1 {
 		t.Fatalf("the bridge registered %d report callbacks, want 1", len(n.reports))
 	}
-	n.reports[0](diagreport.Summary{ID: "r1", Kind: diagreport.KindStartup, Role: diagreport.RoleDevice, Outcome: diagreport.OutcomeSucceeded})
+	n.reports[0](t.Context(), diagreport.Summary{ID: "r1", Kind: diagreport.KindStartup, Role: diagreport.RoleDevice, Outcome: diagreport.OutcomeSucceeded})
 	// The hub's replay ring is what a subscriber resuming from cursor 0
 	// reads; it holds every published frame in order.
 	got := hub.Replay(0, func(topic string) bool { return strings.HasPrefix(topic, nodeTopicPrefix) }).Events
@@ -187,7 +193,7 @@ func TestWireMatterNodeEventsPublishesEveryEventTypeUnderTheNodeTopic(t *testing
 	}
 
 	unsub()
-	src.Publish(fabricui.Event{Type: fabricui.EventEndpointsChanged, Data: struct{}{}})
+	src.Publish(t.Context(), fabricui.Event{Type: fabricui.EventEndpointsChanged, Data: struct{}{}})
 	if n.observers[0].OnFabricAdded != nil {
 		t.Fatal("the unsubscribe left the node observer registered")
 	}

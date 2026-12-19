@@ -201,7 +201,7 @@ func TestElectricalSensorClusterSetDoesNotDependOnReportedValues(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s is %T, not a Matter measurement source", p, dp)
 		}
-		if _, observed := src.MatterFloatValue(); !observed {
+		if _, observed := src.MatterFloatValue(t.Context()); !observed {
 			t.Fatalf("%s still reports no observation after OnEvent; the test would measure nothing", p)
 		}
 	}

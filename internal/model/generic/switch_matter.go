@@ -71,12 +71,12 @@ func (s *Switch) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRe
 					return s.Set(ctx, false, matterDispatchPriority)
 				}))...)
 		},
-		Bind: func() {
-			_ = s.OnConfirmedUpdate(func(_, on bool) { SetMatterOnOff(s.matterDevice.Current(), on) })
+		Bind: func() { //nolint:contextcheck // the hooks run on CCU events after the build, not under its ctx (CCUEventContext)
+			_ = s.OnConfirmedUpdate(func(_, on bool) { SetMatterOnOff(CCUEventContext(), s.matterDevice.Current(), on) })
 		},
-		Settle: func(d *fabricdevice.Device) {
+		Settle: func(ctx context.Context, d *fabricdevice.Device) {
 			if on, observed := s.Value(); observed {
-				SetMatterOnOff(d, on)
+				SetMatterOnOff(ctx, d, on)
 			}
 		},
 	})

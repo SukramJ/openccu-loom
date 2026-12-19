@@ -103,13 +103,11 @@ func TestMatterBootStartFailureKeepsTheStartupReport(t *testing.T) {
 		t.Errorf("GET /node/status = enabled %v state %q reason %q, want pending with the diagnosis %q", status.Enabled, status.State, status.PendingReason, head.Summary)
 	}
 
-	// The report routes refuse a pending node before they read the host's
-	// source (go-fabric-ui fabricui/handler.go nodeServes at v0.26.0);
-	// thingfabric/go-fabric-ui#139 lets them serve it. When this answers
-	// 200, assert the report on the route instead.
+	// The report routes serve a pending node's host source (go-fabric-ui
+	// v0.27.0, thingfabric/go-fabric-ui#139): the failed start is listed.
 	rec = serveNodeAPIOn(t, api, http.MethodGet, "/api/v1/node/diagnostic-reports?kind=startup", "")
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Errorf("GET /node/diagnostic-reports on a pending node = %d %s; go-fabric-ui now serves the host's reports while pending — pin the report on the route here", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), head.ID) {
+		t.Errorf("GET /node/diagnostic-reports on a pending node = %d %s, want the failed start %s listed", rec.Code, rec.Body.String(), head.ID)
 	}
 }
 
@@ -172,7 +170,7 @@ func TestMatterNodeRoutesServeTheRuntimesFailedStarts(t *testing.T) {
 	if !ok {
 		t.Fatalf("wireMatterRuntime hands the node routes %T, not the source over the node and its failed starts", mw.nodeUI.NodeReports)
 	}
-	src.failed.Keep(report)
+	src.failed.Keep(t.Context(), report)
 
 	rec := serveNodeAPIOn(t, api, http.MethodGet, "/api/v1/node/diagnostic-reports?kind=startup", "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), report.ID) {

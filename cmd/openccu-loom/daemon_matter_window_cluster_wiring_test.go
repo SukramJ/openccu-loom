@@ -89,10 +89,10 @@ func TestMatterCommissioningWindowReachesTheAdminCommissioningCluster(t *testing
 		t.Fatalf("open commissioning window: %d %s", rec.Code, rec.Body.String())
 	}
 	window := bridge.CommissioningWindow()
-	if window == nil || !window.IsOpen() || !window.IsOwnWindow() {
+	if window == nil || !window.IsOpen(t.Context()) || !window.IsOwnWindow() {
 		t.Fatalf("after the REST open the facade's window is open=%v own=%v; want the node's own window open — "+
 			"the REST opener never reached the window the AdministratorCommissioning cluster is wired to",
-			window != nil && window.IsOpen(), window != nil && window.IsOwnWindow())
+			window != nil && window.IsOpen(t.Context()), window != nil && window.IsOwnWindow())
 	}
 	if got := window.RequestedDurationSeconds(); got != 180 {
 		t.Fatalf("the window runs for %d s, want the requested 180", got)
@@ -150,8 +150,8 @@ func TestMatterNodePagesRevokeTheWindowTheyCloseOrReplace(t *testing.T) {
 		t.Fatalf("matter runtime did not hand the node page family a node (%T); without it this pin asserts nothing", wiring.nodeUI.Node)
 	}
 	window := n.Bridge().CommissioningWindow()
-	if !window.IsOpen() || !window.IsOwnWindow() {
-		t.Fatalf("boot window open=%v own=%v, want the uncommissioned node's own window", window.IsOpen(), window.IsOwnWindow())
+	if !window.IsOpen(t.Context()) || !window.IsOwnWindow() {
+		t.Fatalf("boot window open=%v own=%v, want the uncommissioned node's own window", window.IsOpen(t.Context()), window.IsOwnWindow())
 	}
 	closer := &countingPaseCloser{}
 	window.SetPaseSessionCloser(closer)

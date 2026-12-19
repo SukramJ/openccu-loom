@@ -83,9 +83,9 @@ func (l *FixedColorLight) colorPlan() *colorPlan {
 	// The slot the device snaps a white to is rarely the exact
 	// conversion, so the confirmed slot moves the server to HS;
 	// [confirmsCT] keeps the CT mode only for an exact echo.
-	settle := func(srv colorInbound) {
+	settle := func(ctx context.Context, srv colorInbound) {
 		if c, observed := l.hsColor(); observed && !confirmsXY(srv.Color(), c) && !confirmsCT(srv.Color(), c) {
-			srv.Set(c)
+			srv.Set(ctx, c)
 		}
 	}
 	return &colorPlan{
@@ -133,13 +133,13 @@ func (l *FixedColorLight) MatterDeviceType() datatype.DeviceTypeID {
 // palette-quantised ColorControl with the HS and XY features, and the CT
 // feature the device type mandates mapped onto the palette ([ctViaHS]).
 func (l *FixedColorLight) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
-	return l.matterLightDevice(ctx, l, matterDeviceTypeExtendedColorLight, req, l.colorPlan())
+	return l.matterLightDevice(ctx, l, matterDeviceTypeExtendedColorLight, req, l.colorPlan()) //nolint:contextcheck // the hooks run on CCU events after the build, not under its ctx (generic.CCUEventContext)
 }
 
 // OnMatterValueChanged implements [interfaces.MatterChangeNotifier],
 // shadowing the embedded *Light's so a confirmed COLOR or CHANNEL_COLOR
 // dirty-marks the endpoint like the on/off and brightness changes do.
-func (l *FixedColorLight) OnMatterValueChanged(cb func()) func() {
+func (l *FixedColorLight) OnMatterValueChanged(cb func(context.Context)) func() {
 	if l == nil || cb == nil {
 		return func() {}
 	}
@@ -167,7 +167,7 @@ func (l *SoundPlayerLED) MatterDevice(ctx context.Context, req interfaces.Matter
 
 // OnMatterValueChanged for SoundPlayerLED notifies on the on/off and
 // brightness changes the endpoint serves, not on a colour it does not.
-func (l *SoundPlayerLED) OnMatterValueChanged(cb func()) func() {
+func (l *SoundPlayerLED) OnMatterValueChanged(cb func(context.Context)) func() {
 	if l == nil || cb == nil {
 		return func() {}
 	}

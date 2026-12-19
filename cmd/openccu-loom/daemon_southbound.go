@@ -415,7 +415,7 @@ func wireSouthbound(ctx context.Context, d southboundWiringDeps, availClosers *[
 	// *availClosers pointer so the later Matter-phase appends are included.
 	var climateClosers []func()
 	for _, u := range reg.List() {
-		availCloser, climateCloser := wireCentralNorthbound(d, u)
+		availCloser, climateCloser := wireCentralNorthbound(d, u) //nolint:contextcheck // the climate's hooks run on CCU events, not under the wiring ctx (generic.CCUEventContext)
 		if availCloser != nil {
 			*availClosers = append(*availClosers, availCloser)
 		}

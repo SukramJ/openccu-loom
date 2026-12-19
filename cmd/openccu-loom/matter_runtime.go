@@ -203,7 +203,7 @@ func (rt *matterRuntime) Erase(ctx context.Context) error {
 
 	n, err := rt.newNode(ctx, gendiagdef.BootReasonSoftwareReset)
 	if err != nil {
-		rt.keepFailedStart(err)
+		rt.keepFailedStart(ctx, err)
 		return fmt.Errorf("matter erase: build the new node: %w", err)
 	}
 	rec := rt.newReconciler(n)
@@ -217,7 +217,7 @@ func (rt *matterRuntime) Erase(ctx context.Context) error {
 			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			_ = n.Stop(stopCtx)
 			cancel()
-			rt.keepFailedStart(err)
+			rt.keepFailedStart(ctx, err)
 			return fmt.Errorf("matter erase: start the new node: %w", err)
 		}
 		// Degraded but running, as at the daemon's start.
@@ -255,9 +255,9 @@ func (rt *matterRuntime) Erase(ctx context.Context) error {
 
 // keepFailedStart keeps the startup report a failed build or start of a
 // new node carries, so the pages list it beside the stopped node's reports.
-func (rt *matterRuntime) keepFailedStart(err error) {
+func (rt *matterRuntime) keepFailedStart(ctx context.Context, err error) {
 	if r := matterFailedStart(err); r != nil && rt.failedStarts != nil {
-		rt.failedStarts.Keep(r)
+		rt.failedStarts.Keep(ctx, r)
 	}
 }
 

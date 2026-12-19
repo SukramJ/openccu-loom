@@ -67,7 +67,7 @@ var (
 // from the eventual position echo. Mirrors the reactor set matter.js
 // installs in WindowCoveringServer.ts initialize() (:147-155), which
 // reacts to position and operational-status sources alike.
-func (c *Cover) OnMatterValueChanged(cb func()) func() {
+func (c *Cover) OnMatterValueChanged(cb func(context.Context)) func() {
 	if c == nil || cb == nil {
 		return func() {}
 	}
@@ -80,7 +80,7 @@ func (c *Cover) OnMatterValueChanged(cb func()) func() {
 // OnMatterValueChanged implements [interfaces.MatterChangeNotifier] for
 // Blind: the Cover carriers (LEVEL + motion) plus the slat-tilt axis
 // (LEVEL_2) feeding CurrentPositionTiltPercent100ths.
-func (b *Blind) OnMatterValueChanged(cb func()) func() {
+func (b *Blind) OnMatterValueChanged(cb func(context.Context)) func() {
 	if b == nil || cb == nil {
 		return func() {}
 	}
@@ -96,7 +96,7 @@ func (b *Blind) OnMatterValueChanged(cb func()) func() {
 // and the optional section DP. Fan both in so a door operated at the wall
 // button or by a CCU program reaches Apple's Subscribe rather than only the
 // commands Apple itself sent.
-func (g *Garage) OnMatterValueChanged(cb func()) func() {
+func (g *Garage) OnMatterValueChanged(cb func(context.Context)) func() {
 	if g == nil || cb == nil {
 		return func() {}
 	}
@@ -426,24 +426,26 @@ func (c *Cover) matterWindowCoveringDevice(ctx context.Context, source any, req 
 				Mover:    wcMover{c: c, ports: ports},
 			})...)
 		},
-		Bind: func() {
+		Bind: func() { //nolint:contextcheck // the hooks run on CCU events after the build, not under its ctx (generic.CCUEventContext)
 			// The hooks resolve the server when they fire, so they feed
 			// the device the holder holds after a rebuild.
 			if c.Float != nil {
-				_ = c.OnConfirmedUpdate(func(_, _ float64) { c.syncMatterLiftTo(wcServerOf(c.matterDevice.Current())) })
+				_ = c.OnConfirmedUpdate(func(_, _ float64) {
+					c.syncMatterLiftTo(generic.CCUEventContext(), wcServerOf(c.matterDevice.Current()))
+				})
 			}
 			if ports.onTiltConfirmed != nil {
-				ports.onTiltConfirmed(func() { c.syncMatterTiltTo(wcServerOf(c.matterDevice.Current())) })
+				ports.onTiltConfirmed(func() { c.syncMatterTiltTo(generic.CCUEventContext(), wcServerOf(c.matterDevice.Current())) })
 			}
 		},
 		// A confirmation that landed between the initial read and the
 		// hook registration is not lost: the current values are stored
 		// again, which is a no-op when nothing changed.
-		Settle: func(d *fabricdevice.Device) { //nolint:contextcheck // Settle runs after the build, not under its ctx; the lift-target read is the node's own
+		Settle: func(ctx context.Context, d *fabricdevice.Device) {
 			srv := wcServerOf(d)
-			c.syncMatterLiftTo(srv)
-			c.syncMatterTiltTo(srv)
-			c.syncMatterMotionTo(srv, false, c.moving())
+			c.syncMatterLiftTo(ctx, srv)
+			c.syncMatterTiltTo(ctx, srv)
+			c.syncMatterMotionTo(ctx, srv, false, c.moving())
 		},
 	})
 }
@@ -478,29 +480,29 @@ func nullablePosition(p *uint16) *spec.Nullable[uint16] {
 	return &v
 }
 
-func (w wcServer) set(p windowcoveringspec.Patch) {
+func (w wcServer) set(ctx context.Context, p windowcoveringspec.Patch) {
 	if w.srv != nil {
-		_ = w.srv.Set(p)
+		_ = w.srv.Set(ctx, p)
 	}
 }
 
 // setCurrentPosition stores the current position of the axes given.
-func (w wcServer) setCurrentPosition(lift, tilt *uint16) {
-	w.set(windowcoveringspec.Patch{CurrentPositionLiftPercent100ths: nullablePosition(lift), CurrentPositionTiltPercent100ths: nullablePosition(tilt)})
+func (w wcServer) setCurrentPosition(ctx context.Context, lift, tilt *uint16) {
+	w.set(ctx, windowcoveringspec.Patch{CurrentPositionLiftPercent100ths: nullablePosition(lift), CurrentPositionTiltPercent100ths: nullablePosition(tilt)})
 }
 
 // setTargetPosition stores the target position of the axes given.
-func (w wcServer) setTargetPosition(lift, tilt *uint16) {
+func (w wcServer) setTargetPosition(ctx context.Context, lift, tilt *uint16) {
 	if lift == nil && tilt == nil {
 		return
 	}
-	w.set(windowcoveringspec.Patch{TargetPositionLiftPercent100ths: nullablePosition(lift), TargetPositionTiltPercent100ths: nullablePosition(tilt)})
+	w.set(ctx, windowcoveringspec.Patch{TargetPositionLiftPercent100ths: nullablePosition(lift), TargetPositionTiltPercent100ths: nullablePosition(tilt)})
 }
 
 // setOperationalStatus stores OperationalStatus.
-func (w wcServer) setOperationalStatus(status uint8) {
+func (w wcServer) setOperationalStatus(ctx context.Context, status uint8) {
 	v := windowcoveringspec.OperationalStatusBitmap(status)
-	w.set(windowcoveringspec.Patch{OperationalStatus: &v})
+	w.set(ctx, windowcoveringspec.Patch{OperationalStatus: &v})
 }
 
 // MatterRead reads one of the server's attributes for the reader in ctx.
@@ -547,35 +549,36 @@ func (c *Cover) moving() bool { return c.IsOpening() || c.IsClosing() }
 // (WindowCoveringServer.ts:142) and the StopMotion snap leaves it
 // (:492). A commanded target survives until the motion it started ends
 // — [Cover.syncMatterMotion] snaps it on the moving→stopped transition.
-func (c *Cover) syncMatterLiftTo(srv wcServer) {
+func (c *Cover) syncMatterLiftTo(ctx context.Context, srv wcServer) {
 	pct, ok := c.matterLiftPosition()
 	if !ok {
 		return
 	}
-	srv.setCurrentPosition(&pct, nil)
+	srv.setCurrentPosition(ctx, &pct, nil)
 	if !c.moving() && !c.matterCommanded.Load() {
-		srv.setTargetPosition(&pct, nil)
+		srv.setTargetPosition(ctx, &pct, nil)
 	}
 }
 
 // syncMatterTiltTo is [Cover.syncMatterLiftTo] for the tilt axis.
-func (c *Cover) syncMatterTiltTo(srv wcServer) {
+func (c *Cover) syncMatterTiltTo(ctx context.Context, srv wcServer) {
 	pct, ok := c.matterTiltPosition()
 	if !ok {
 		return
 	}
-	srv.setCurrentPosition(nil, &pct)
+	srv.setCurrentPosition(ctx, nil, &pct)
 	if !c.moving() && !c.matterCommanded.Load() {
-		srv.setTargetPosition(nil, &pct)
+		srv.setTargetPosition(ctx, nil, &pct)
 	}
 }
 
 // syncMatterMotion stores the cover's motion on the WindowCovering
 // server, if one was built; [Cover.OnDirection] calls it after every
-// motion update with the moving state before and after it.
+// motion update with the moving state before and after it. The motion
+// update is a CCU event, so the stores carry [generic.CCUEventContext].
 func (c *Cover) syncMatterMotion(wasMoving, nowMoving bool) {
 	if d := c.matterDevice.Current(); d != nil {
-		c.syncMatterMotionTo(wcServerOf(d), wasMoving, nowMoving)
+		c.syncMatterMotionTo(generic.CCUEventContext(), wcServerOf(d), wasMoving, nowMoving)
 	}
 }
 
@@ -605,22 +608,22 @@ func (c *Cover) syncMatterMotion(wasMoving, nowMoving bool) {
 //
 // An unobserved position reports the direction limit while moving and
 // leaves the target alone at the stop.
-func (c *Cover) syncMatterMotionTo(srv wcServer, wasMoving, nowMoving bool) {
+func (c *Cover) syncMatterMotionTo(ctx context.Context, srv wcServer, wasMoving, nowMoving bool) {
 	opening, closing := c.IsOpening(), c.IsClosing()
 	motion := motionForOpeningClosing(opening, closing)
-	srv.setOperationalStatus(motion | motion<<matterWCLiftShift)
+	srv.setOperationalStatus(ctx, motion|motion<<matterWCLiftShift)
 
 	lift, hasLift := c.matterLiftPosition()
 	switch {
 	case opening:
-		if target, ok := storedLiftTarget(srv); !ok || !hasLift || target >= lift {
+		if target, ok := storedLiftTarget(ctx, srv); !ok || !hasLift || target >= lift {
 			limit := uint16(0)
-			srv.setTargetPosition(&limit, nil)
+			srv.setTargetPosition(ctx, &limit, nil)
 		}
 	case closing:
-		if target, ok := storedLiftTarget(srv); !ok || !hasLift || target <= lift {
+		if target, ok := storedLiftTarget(ctx, srv); !ok || !hasLift || target <= lift {
 			limit := matterCoverPctMax
-			srv.setTargetPosition(&limit, nil)
+			srv.setTargetPosition(ctx, &limit, nil)
 		}
 	case wasMoving && !nowMoving:
 		c.matterCommanded.Store(false)
@@ -631,15 +634,14 @@ func (c *Cover) syncMatterMotionTo(srv wcServer, wasMoving, nowMoving bool) {
 		if tilt, ok := c.matterTiltPosition(); ok {
 			tiltTarget = &tilt
 		}
-		srv.setTargetPosition(liftTarget, tiltTarget)
+		srv.setTargetPosition(ctx, liftTarget, tiltTarget)
 	}
 }
 
 // storedLiftTarget reads the server's TargetPositionLiftPercent100ths, as
-// the node itself.
-func storedLiftTarget(srv wcServer) (uint16, bool) {
-	ctx := contract.WithSubject(context.Background(), contract.InternalSubject())
-	v, ok := srv.MatterRead(ctx, windowcoveringspec.AttrTargetPositionLiftPercent100ths)
+// the node itself, with the values of ctx.
+func storedLiftTarget(ctx context.Context, srv wcServer) (uint16, bool) {
+	v, ok := srv.MatterRead(contract.WithSubject(ctx, contract.InternalSubject()), windowcoveringspec.AttrTargetPositionLiftPercent100ths)
 	if !ok {
 		return 0, false
 	}

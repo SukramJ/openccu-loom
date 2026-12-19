@@ -162,11 +162,11 @@ func (l *Light) matterLightDevice(ctx context.Context, source any, deviceType da
 			}
 			return generic.NewMatterDevice(ctx, source, deviceType, req.Options, decls...)
 		},
-		Bind: func() {
+		Bind: func() { //nolint:contextcheck // the hooks run on CCU events after the build, not under its ctx (generic.CCUEventContext)
 			if l.Float != nil {
 				_ = l.OnConfirmedUpdate(func(_, _ float64) {
 					on, _ := l.IsOn()
-					generic.SetMatterOnOff(l.matterDevice.Current(), on)
+					generic.SetMatterOnOff(generic.CCUEventContext(), l.matterDevice.Current(), on)
 				})
 			}
 			if color != nil {
@@ -176,13 +176,13 @@ func (l *Light) matterLightDevice(ctx context.Context, source any, deviceType da
 		// A confirmation that landed between the initial read and the
 		// hook registration is not lost: the current value is stored
 		// again, which is a no-op when nothing changed.
-		Settle: func(d *fabricdevice.Device) {
+		Settle: func(ctx context.Context, d *fabricdevice.Device) {
 			if on, observed := l.IsOn(); observed {
-				generic.SetMatterOnOff(d, on)
+				generic.SetMatterOnOff(ctx, d, on)
 			}
 			if color != nil {
 				if srv := colorInboundOf(d); srv != nil {
-					color.settle(srv)
+					color.settle(ctx, srv)
 				}
 			}
 		},

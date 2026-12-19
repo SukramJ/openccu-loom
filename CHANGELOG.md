@@ -93,6 +93,20 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `thingfabric.dev/go-fabric` v0.43.0 → v0.44.0 and go-fabric-ui
+  v0.26.0 → v0.27.0 (Go module): go-fabric's host callbacks and host
+  entry points take a `context.Context` first (go-fabric issue 811), and
+  go-fabric-ui's Go callbacks with it. The Matter bridge passes the
+  context it is handed on — the node's events reach the WebSocket hub
+  and the audit ledger under it, a rebuild's endpoint change is
+  published under it, a device build stores its initial state under it.
+  A change the CCU reports reaches the Matter servers without a context
+  of its own yet (`generic.CCUEventContext`), since the model's event
+  path carries none; go-fabric's new tracing port is not adopted yet.
+  From go-fabric-ui 0.27.0: the node's report routes serve the startup
+  report of a failed start while the node is pending (they answered 503
+  before), and the `/node` contract copy takes `Status.pending_report`
+  and `ReportSection.ref`; API 21.12.0.
 - `thingfabric.dev/go-fabric` v0.41.1 → v0.43.0: `Section.Ref`, a
   diagnostic report section's typed reference to the host's own report;
   device model, paramset and parameter stay readable in the public

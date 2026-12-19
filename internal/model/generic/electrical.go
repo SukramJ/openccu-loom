@@ -4,6 +4,8 @@
 package generic
 
 import (
+	"context"
+
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
@@ -132,20 +134,30 @@ func (g *ElectricalGroup) MatterMeasurementClass() interfaces.MatterMeasurementC
 }
 
 // ActivePower returns the POWER reading in watts.
-func (g *ElectricalGroup) ActivePower() (float64, bool) { return readSlot(g, g.slotActivePower) }
+func (g *ElectricalGroup) ActivePower(ctx context.Context) (float64, bool) {
+	return readSlot(ctx, g, g.slotActivePower)
+}
 
 // Voltage returns the VOLTAGE reading in volts.
-func (g *ElectricalGroup) Voltage() (float64, bool) { return readSlot(g, g.slotVoltage) }
+func (g *ElectricalGroup) Voltage(ctx context.Context) (float64, bool) {
+	return readSlot(ctx, g, g.slotVoltage)
+}
 
 // Current returns the CURRENT reading in milliamperes, the unit the CCU
 // reports it in.
-func (g *ElectricalGroup) Current() (float64, bool) { return readSlot(g, g.slotCurrent) }
+func (g *ElectricalGroup) Current(ctx context.Context) (float64, bool) {
+	return readSlot(ctx, g, g.slotCurrent)
+}
 
 // Frequency returns the FREQUENCY reading in hertz.
-func (g *ElectricalGroup) Frequency() (float64, bool) { return readSlot(g, g.slotFrequency) }
+func (g *ElectricalGroup) Frequency(ctx context.Context) (float64, bool) {
+	return readSlot(ctx, g, g.slotFrequency)
+}
 
 // Energy returns the ENERGY_COUNTER reading in watt-hours.
-func (g *ElectricalGroup) Energy() (float64, bool) { return readSlot(g, g.slotEnergy) }
+func (g *ElectricalGroup) Energy(ctx context.Context) (float64, bool) {
+	return readSlot(ctx, g, g.slotEnergy)
+}
 
 // HasEnergy reports whether the channel carries an energy counter at all,
 // which is a different question from whether a reading has arrived yet.
@@ -171,7 +183,7 @@ func (g *ElectricalGroup) slotEnergy() interfaces.MatterFloatMeasurementSource {
 // readSlot reads one slot, treating a nil group and an unpopulated slot alike:
 // the reading is absent, which the cluster layer renders as a Matter null
 // rather than as an unsupported attribute.
-func readSlot(g *ElectricalGroup, slot func() interfaces.MatterFloatMeasurementSource) (float64, bool) {
+func readSlot(ctx context.Context, g *ElectricalGroup, slot func() interfaces.MatterFloatMeasurementSource) (float64, bool) {
 	if g == nil {
 		return 0, false
 	}
@@ -179,20 +191,22 @@ func readSlot(g *ElectricalGroup, slot func() interfaces.MatterFloatMeasurementS
 	if src == nil {
 		return 0, false
 	}
-	return src.MatterFloatValue()
+	return src.MatterFloatValue(ctx)
 }
 
 // MatterFloatValue implements [interfaces.MatterFloatMeasurementSource] with
 // the group's headline reading, active power. Present so the group satisfies
 // the same interface as a single-parameter measurement source; the cluster
 // layer reads the typed accessors instead.
-func (g *ElectricalGroup) MatterFloatValue() (float64, bool) { return g.ActivePower() }
+func (g *ElectricalGroup) MatterFloatValue(ctx context.Context) (float64, bool) {
+	return g.ActivePower(ctx)
+}
 
 // OnMatterValueChanged implements [interfaces.MatterChangeNotifier] by
 // subscribing to every member. Without the fan-out, a controller subscribed to
 // the endpoint would see only whichever parameter happened to own the
 // notification, and the other attributes would update on read alone.
-func (g *ElectricalGroup) OnMatterValueChanged(cb func()) func() {
+func (g *ElectricalGroup) OnMatterValueChanged(cb func(context.Context)) func() {
 	if g == nil || cb == nil {
 		return func() {}
 	}

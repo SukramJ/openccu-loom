@@ -25,10 +25,25 @@ type matterSwitchEmitter4 struct {
 	longReleases  int
 }
 
-func (s *matterSwitchEmitter4) FireInitialPress(_ uint8) error { s.initPresses++; return nil }
-func (s *matterSwitchEmitter4) FireShortRelease(_ uint8) error { s.shortReleases++; return nil }
-func (s *matterSwitchEmitter4) FireLongPress(_ uint8) error    { s.longPresses++; return nil }
-func (s *matterSwitchEmitter4) FireLongRelease(_ uint8) error  { s.longReleases++; return nil }
+func (s *matterSwitchEmitter4) FireInitialPress(_ context.Context, _ uint8) error {
+	s.initPresses++
+	return nil
+}
+
+func (s *matterSwitchEmitter4) FireShortRelease(_ context.Context, _ uint8) error {
+	s.shortReleases++
+	return nil
+}
+
+func (s *matterSwitchEmitter4) FireLongPress(_ context.Context, _ uint8) error {
+	s.longPresses++
+	return nil
+}
+
+func (s *matterSwitchEmitter4) FireLongRelease(_ context.Context, _ uint8) error {
+	s.longReleases++
+	return nil
+}
 
 // matterSwitchEmitter6 records calls to the six-method Matter switch
 // event emitter interface (including multi-press events).
@@ -36,12 +51,27 @@ type matterSwitchEmitter6 struct {
 	initial, short, long, longRelease int
 }
 
-func (s *matterSwitchEmitter6) FireInitialPress(pos uint8) error { s.initial++; return nil }
-func (s *matterSwitchEmitter6) FireShortRelease(pos uint8) error { s.short++; return nil }
-func (s *matterSwitchEmitter6) FireLongPress(pos uint8) error    { s.long++; return nil }
-func (s *matterSwitchEmitter6) FireLongRelease(pos uint8) error  { s.longRelease++; return nil }
-func (s *matterSwitchEmitter6) FireMultiPressOngoing(uint8)      {}
-func (s *matterSwitchEmitter6) FireMultiPressComplete(uint8)     {}
+func (s *matterSwitchEmitter6) FireInitialPress(_ context.Context, pos uint8) error {
+	s.initial++
+	return nil
+}
+
+func (s *matterSwitchEmitter6) FireShortRelease(_ context.Context, pos uint8) error {
+	s.short++
+	return nil
+}
+
+func (s *matterSwitchEmitter6) FireLongPress(_ context.Context, pos uint8) error {
+	s.long++
+	return nil
+}
+
+func (s *matterSwitchEmitter6) FireLongRelease(_ context.Context, pos uint8) error {
+	s.longRelease++
+	return nil
+}
+func (s *matterSwitchEmitter6) FireMultiPressOngoing(context.Context, uint8)  {}
+func (s *matterSwitchEmitter6) FireMultiPressComplete(context.Context, uint8) {}
 
 // ---------------------------------------------------------------------------
 // button.go — WireMatterSwitchHandler and Press branches
@@ -222,22 +252,22 @@ type matterSwitchSeqRecorder struct {
 	seq []string
 }
 
-func (r *matterSwitchSeqRecorder) FireInitialPress(_ uint8) error {
+func (r *matterSwitchSeqRecorder) FireInitialPress(_ context.Context, _ uint8) error {
 	r.seq = append(r.seq, "IP")
 	return nil
 }
 
-func (r *matterSwitchSeqRecorder) FireShortRelease(_ uint8) error {
+func (r *matterSwitchSeqRecorder) FireShortRelease(_ context.Context, _ uint8) error {
 	r.seq = append(r.seq, "SR")
 	return nil
 }
 
-func (r *matterSwitchSeqRecorder) FireLongPress(_ uint8) error {
+func (r *matterSwitchSeqRecorder) FireLongPress(_ context.Context, _ uint8) error {
 	r.seq = append(r.seq, "LP")
 	return nil
 }
 
-func (r *matterSwitchSeqRecorder) FireLongRelease(_ uint8) error {
+func (r *matterSwitchSeqRecorder) FireLongRelease(_ context.Context, _ uint8) error {
 	r.seq = append(r.seq, "LR")
 	return nil
 }

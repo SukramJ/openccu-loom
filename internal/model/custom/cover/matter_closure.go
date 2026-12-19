@@ -9,6 +9,8 @@ import (
 	"thingfabric.dev/go-fabric/cluster/spec"
 	closuredef "thingfabric.dev/go-fabric/cluster/spec/closurecontrol"
 	fabricdevice "thingfabric.dev/go-fabric/device"
+
+	"github.com/SukramJ/openccu-loom/internal/model/generic"
 )
 
 // matterDeviceTypeClosure is the Matter Closure device type (0x0230).
@@ -110,9 +112,11 @@ func (m garageMover) StopIgnored(ctx context.Context) error {
 // ClosureControl server, if the device was built. Only then: building it
 // here would create a device for a drive no controller has asked about,
 // and the device seeds itself from DoorState when it is built anyway.
+// The drive's state arrives as a CCU event, so the store carries
+// [generic.CCUEventContext].
 func (g *Garage) publishClosure() {
 	if d := g.matterDevice.Current(); d != nil {
-		g.publishClosureTo(d)
+		g.publishClosureTo(generic.CCUEventContext(), d)
 	}
 }
 
@@ -120,7 +124,7 @@ func (g *Garage) publishClosure() {
 // ClosureControl server of d through its typed Set: the Position of
 // OverallCurrentState (null between the stops) and MainState, the server
 // deriving SecureState and emitting the events the change calls for.
-func (g *Garage) publishClosureTo(d *fabricdevice.Device) {
+func (g *Garage) publishClosureTo(ctx context.Context, d *fabricdevice.Device) {
 	if g == nil || d == nil {
 		return
 	}
@@ -144,7 +148,7 @@ func (g *Garage) publishClosureTo(d *fabricdevice.Device) {
 	// position alone can never say whether the door is moving.
 	main := closureMainStateFor(g.IsOpening(), g.IsClosing())
 	overall := spec.ValueOf(closuredef.OverallCurrentStateStruct{Position: &position})
-	_ = srv.Set(closuredef.Patch{
+	_ = srv.Set(ctx, closuredef.Patch{
 		OverallCurrentState: &overall,
 		MainState:           &main,
 	})

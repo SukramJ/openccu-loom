@@ -34,7 +34,7 @@ var _ levelcontroldef.NativeRamp = lightRamp{}
 
 // Level implements [levelcontroldef.NativeRamp]: the observed brightness
 // on the 0..254 scale, unknown until the CCU answered.
-func (r lightRamp) Level() (uint8, bool) {
+func (r lightRamp) Level(context.Context) (uint8, bool) {
 	b, observed := r.l.Brightness()
 	if !observed {
 		return 0, false
@@ -88,7 +88,7 @@ func (r lightRamp) Stop(ctx context.Context) error {
 // the native source settles an owed switch-off the moment the device
 // notifies, so a ramp to the minimum that the CCU confirmed switches the
 // OnOff attribute off then, not only at the ramp's deadline.
-func (r lightRamp) OnMatterValueChanged(cb func()) func() {
+func (r lightRamp) OnMatterValueChanged(cb func(context.Context)) func() {
 	return r.l.OnMatterValueChanged(cb)
 }
 

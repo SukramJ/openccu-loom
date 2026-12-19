@@ -1,5 +1,5 @@
 {
- "api_version": "21.11.0",
+ "api_version": "21.12.0",
  "operations": {
   "DELETE /alarm/codes/{id}": "deleteAlarmCode",
   "DELETE /alarm/zones/{id}": "deleteAlarmZone",
@@ -2381,6 +2381,7 @@
   ],
   "ReportSection": [
    "attrs:array\u003cobject\u003e",
+   "ref:object",
    "source:string",
    "text:string",
    "title:string"
@@ -2751,6 +2752,7 @@
    "listening:boolean",
    "node_registry:boolean",
    "pending_reason:string",
+   "pending_report:string",
    "pending_since:string",
    "state:$ref:NodeState",
    "surface:object",
