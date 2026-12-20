@@ -1,5 +1,19 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.122.0
+
+- **Issues from diagnostic reports go through the issue form.** "Open
+  GitHub issue" on a CCU or a Matter report opens the bug-report form
+  with the report filled in, so the repository no longer closes it as
+  written outside the form; you tick the checklist and describe what you
+  saw.
+- **Report issues tell reports apart.** The title names the kind, the
+  code, the system and interface (or the Matter role), the failed step,
+  the date, the report id and the daemon version; CCU and Matter reports
+  use one layout for title and text.
+- **The public JSON report is saved with the issue.** The same click
+  downloads `<id>.public.json`, which the issue asks you to attach.
+
 ## 0.121.0
 
 - **Diagnostic reports for every CCU.** When a diagnosis opens, the

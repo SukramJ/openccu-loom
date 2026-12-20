@@ -4,6 +4,12 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.122.0
+
+- **Version follows OpenCCU-Loom 0.122.0**: issues from diagnostic reports
+  go through the issue form, with a title that tells reports apart and the
+  public JSON report saved to attach; see the OpenCCU-Loom changelog.
+
 # 0.121.0
 
 - **Version follows OpenCCU-Loom 0.121.0**: diagnostic reports that prove
