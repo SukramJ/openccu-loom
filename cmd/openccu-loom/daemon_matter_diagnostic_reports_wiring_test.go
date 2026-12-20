@@ -8,9 +8,12 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/build"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/health"
 	"github.com/SukramJ/openccu-loom/internal/north/mcp"
@@ -69,6 +72,9 @@ func TestMatterDiagnosticReportsReachThePagesAndTheHub(t *testing.T) {
 	}
 	if status.IssueURL != matterIssueURL {
 		t.Errorf("status issue_url = %q, want the daemon's template %q", status.IssueURL, matterIssueURL)
+	}
+	if want := "title={title}" + url.QueryEscape(" · loom "+build.Version) + "&"; !strings.Contains(status.IssueURL, want) {
+		t.Errorf("status issue_url = %q, want the daemon version after the title: %q", status.IssueURL, want)
 	}
 
 	// The id of a report cut on demand is new, so no frame can carry it
