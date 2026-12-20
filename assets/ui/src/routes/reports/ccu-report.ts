@@ -1,8 +1,13 @@
 // The CCU diagnostic reports (ADR 0098): the issue title, the issue URL and
 // the file a report is saved as. Everything that leaves the page for a
 // public tracker is the public variant, in which the daemon has replaced
-// every identifier by a token; the title carries the kind and the code only.
+// every identifier by a token. Title and text follow the one issue schema
+// of every diagnostic report, built by go-fabric-ui's issue builders, so an
+// issue from a CCU report reads as one from a Matter report does.
+import { attachLine, issueTextOf, issueTitleOf } from "@thingfabric/fabric-ui/issue";
 import type { CCUReport, CCUReportHead } from "$lib/api/client";
+
+export { attachLine };
 
 /** Where an operator files a report. */
 export const ISSUE_NEW_URL =
@@ -29,17 +34,8 @@ export function publicReportFile(id: string, ext: "md" | "json"): string {
 }
 
 /**
- * The issue body's request to attach the public JSON report, by its file
- * name; worded as the Matter reports of go-fabric-ui word it, so both
- * report surfaces ask the same. It is part of the issue, so English.
- */
-export function attachLine(file: string): string {
-  return `**Attach the downloaded \`${file}\` to this issue** (drag it into the text box). It is the public variant: every identifier is replaced.`;
-}
-
-/**
  * Appended to a shortened issue body; it is part of the issue, so English.
- * The attach line on top already asks for the file, which carries the
+ * The attach line near the top already asks for the file, which carries the
  * whole report, so the marker does not ask again.
  */
 export const TRUNCATION_NOTE =
@@ -47,13 +43,15 @@ export const TRUNCATION_NOTE =
 
 /**
  * The issue's title, from the public variant only, so nothing in it
- * identifies the installation: the kind and the diagnosis code (the outcome
- * when there is none), the system type with the interface type of the
- * report's scope, the device model of a command report, the daemon version
- * and the report id. Equal problems read alike, and two reporters' issues
- * still differ. The scope's interface is matched by its token: the public
- * variant replaces the scope's and the backend's interface ids with one
- * redactor, so equal ids give equal tokens.
+ * identifies the installation: the shared schema's head (kind, and the
+ * diagnosis code or the outcome when there is none), then the context — the
+ * system type with the interface type of the report's scope, and the device
+ * model of a command report —, the first failed step, the start date and
+ * the report id; the daemon version last, as the Matter issue title carries
+ * it. Equal problems read alike, and two reporters' issues still differ.
+ * The scope's interface is matched by its token: the public variant
+ * replaces the scope's and the backend's interface ids with one redactor,
+ * so equal ids give equal tokens.
  */
 export function issueTitle(
   r: Pick<
@@ -65,40 +63,58 @@ export function issueTitle(
     | "scope"
     | "backend"
     | "target"
+    | "steps"
+    | "start"
     | "module"
   >,
 ): string {
   const iface = r.scope.interface_id
     ? r.backend.interfaces.find((it) => it.id === r.scope.interface_id)?.type
     : undefined;
-  const parts = [
-    `${r.kind}: ${r.diagnosis?.code ?? r.outcome}`,
-    iface ? `${r.backend.system_type}/${iface}` : r.backend.system_type,
-    r.target?.model,
-    `loom ${r.module.version}`,
-    r.id,
-  ];
-  return parts.filter((part): part is string => Boolean(part)).join(" · ");
+  const title = issueTitleOf({
+    kind: r.kind,
+    code: r.diagnosis?.code,
+    outcome: r.outcome,
+    context: [
+      iface ? `${r.backend.system_type}/${iface}` : r.backend.system_type,
+      r.target?.model,
+    ],
+    failedStep: r.steps.find((s) => s.result === "fail")?.name,
+    start: r.start,
+    id: r.id,
+  });
+  return `${title} · loom ${r.module.version}`;
+}
+
+/**
+ * The issue text: the shared schema's head (the report's schema marker,
+ * kind, code and id), the request to attach the public JSON report by its
+ * file name, then the public Markdown.
+ */
+export function issueBody(
+  markdown: string,
+  r: Pick<CCUReport, "schema" | "id" | "kind" | "diagnosis">,
+  file: string,
+): string {
+  return issueTextOf(
+    markdown,
+    { schema: r.schema, kind: r.kind, code: r.diagnosis?.code, id: r.id },
+    file,
+  );
 }
 
 /**
  * The prefilled new-issue URL: the issue form (ISSUE_FORM) with the title,
- * the daemon version in the form's version field, and in its report field
- * the attach line on top, then the public Markdown. The attach line comes
- * first so a cut never reaches it; a text that does not fit is cut at a
+ * the daemon version in the form's version field, and the issue text
+ * (issueBody) in its report field. The head and the attach line come first
+ * so a cut never reaches them; a text that does not fit is cut at a
  * code-point boundary and marked until the URL fits ISSUE_URL_MAX.
  */
-export function issueUrl(
-  title: string,
-  markdown: string,
-  file: string,
-  version: string,
-): string {
+export function issueUrl(title: string, body: string, version: string): string {
   const base =
     `${ISSUE_NEW_URL}?template=${ISSUE_FORM}` +
     `&title=${encodeURIComponent(title)}` +
     `&version=${encodeURIComponent(version)}&report=`;
-  const body = `${attachLine(file)}\n\n${markdown.trim()}\n`;
   const whole = base + encodeURIComponent(body);
   if (whole.length <= ISSUE_URL_MAX) return whole;
   // Code points, not UTF-16 units: a cut through a surrogate pair would

@@ -197,7 +197,7 @@ describe("Reports", () => {
     expect(screen.queryByText("reports.ctx.refused")).toBeNull();
   });
 
-  it("opens the issue form titled by kind, code, system, version and report id, with the public Markdown in its report field", async () => {
+  it("opens the issue form titled by the shared schema, with the head and the public Markdown in its report field", async () => {
     const open = vi.spyOn(window, "open").mockImplementation(() => null);
     render(Reports);
     await waitFor(() => expect(screen.getByText("ccu-reachability")).toBeTruthy());
@@ -211,10 +211,11 @@ describe("Reports", () => {
     const url = new URL(open.mock.calls[0][0] as string);
     expect(url.origin + url.pathname).toBe("https://github.com/SukramJ/openccu-loom/issues/new");
     const title = url.searchParams.get("title")!;
-    expect(title).toBe("ccu-reachability: ccu-callback-unreachable · ccu · loom 0.120.0 · r1");
+    expect(title).toBe("Diagnostic report: ccu-reachability (ccu-callback-unreachable) · ccu · init · 2026-12-17 · r1 · loom 0.120.0");
     expect(title).not.toContain(CENTRAL);
     expect(url.searchParams.get("template")).toBe("bug_report.yml");
     expect(url.searchParams.get("report")).toContain("central#1a2b3c4d");
+    expect(url.searchParams.get("report")).toMatch(/^Schema: `openccu-loom\.report\/v1`/);
     expect(url.toString()).not.toContain(CENTRAL);
   });
 
