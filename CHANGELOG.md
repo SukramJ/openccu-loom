@@ -8,6 +8,17 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **An issue opened from a report goes through the issue form.** The
+  Matter and the CCU reports' "Open GitHub issue" opened a free issue
+  body, which the repository's issue guard closes as composed outside the
+  form. It now opens the bug-report form with the title, the daemon
+  version and the report in the form's new **Generated diagnostic
+  report** field; the reporter ticks the checklist and describes what
+  they observed, and the generated report stands in for the diagnostics
+  dump and the log (the guard recognises it by its schema marker,
+  SukramJ/.github#3). The two upload fields are no longer required by the
+  form itself; the guard still requires them when no report is there.
+
 - **A Matter report's issue title tells reports apart.** go-fabric-ui
   0.28.0 → 0.29.0 (Go module and `@thingfabric/fabric-ui`): the title of an
   issue opened from a Matter start or diagnostic report now carries the

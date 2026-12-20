@@ -46,7 +46,7 @@ body:
           required: true
         - label: Ich habe nach bestehenden, gleichartigen Issues gesucht.
           required: true
-        - label: Ich habe den Diagnose-Dump (.json) und das unveränderte Protokoll als Dateien angehängt und keine KI-generierte Analyse, Diagnose oder Lösungsvorschläge beigefügt (diese werden nicht verwendet; entschieden wird ausschließlich anhand der Rohdaten)
+        - label: Ich habe den Diagnose-Dump (.json) und das unveränderte Protokoll als Dateien angehängt oder der erzeugte Diagnosebericht steht in seinem Feld unten, und keine KI-generierte Analyse, Diagnose oder Lösungsvorschläge beigefügt (diese werden nicht verwendet; entschieden wird ausschließlich anhand der Rohdaten)
           required: true
 
   - type: textarea
@@ -205,13 +205,24 @@ body:
         `north.webhook.inbound.token`, `north.matter.commissioning.passcode`; auf Wunsch auch interne Hostnamen.
 
   - type: textarea
+    id: report
+    attributes:
+      label: Erzeugter Diagnosebericht
+      description: >-
+        Füllt der Daemon aus, wenn Du das Issue aus einem Diagnosebericht öffnest (Config-UI →
+        **Berichte** oder ein Matter-Bericht). Den Text so lassen und den öffentlichen JSON-Bericht,
+        den die Seite heruntergeladen hat, in dieses Feld ziehen. Ein erzeugter Bericht ersetzt den
+        Diagnose-Dump und das Protokoll darunter; ohne ihn sind beide Pflicht.
+
+  - type: textarea
     id: raw_diagnostics
-    validations:
-      required: true
     attributes:
       label: Diagnose-Dump (`.json`) — keine Logs hier!
       placeholder: "Ziehe die .json-Diagnosedatei per Drag-and-Drop hierher."
       description: >-
+        Pflicht, außer der erzeugte Diagnosebericht oben ist ausgefüllt.
+
+
         ⚠️ Nur die **`.json`-Diagnosedatei** hochladen — keine Log-Inhalte (die gehören ins Feld darunter).
 
 
@@ -224,12 +235,13 @@ body:
 
   - type: textarea
     id: raw_log
-    validations:
-      required: true
     attributes:
       label: Protokoll (am besten DEBUG)
       placeholder: "Ziehe die Log-Datei (.ndjson / .gz) per Drag-and-Drop hierher."
       description: >-
+        Pflicht, außer der erzeugte Diagnosebericht oben ist ausgefüllt.
+
+
         **Empfohlen:** DEBUG-Level setzen, dann das Problem reproduzieren, dann herunterladen.
 
 
