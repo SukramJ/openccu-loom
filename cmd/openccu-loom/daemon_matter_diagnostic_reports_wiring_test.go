@@ -76,6 +76,16 @@ func TestMatterDiagnosticReportsReachThePagesAndTheHub(t *testing.T) {
 	if want := "title={title}" + url.QueryEscape(" · loom "+build.Version) + "&"; !strings.Contains(status.IssueURL, want) {
 		t.Errorf("status issue_url = %q, want the daemon version after the title: %q", status.IssueURL, want)
 	}
+	// The issue guard closes an issue composed outside the form: the
+	// template opens the form and puts the report into its report field.
+	for _, want := range []string{"?template=bug_report.yml&", "&report={body}"} {
+		if !strings.Contains(status.IssueURL, want) {
+			t.Errorf("status issue_url = %q, want the issue form's %q", status.IssueURL, want)
+		}
+	}
+	if strings.Contains(status.IssueURL, "body={body}") {
+		t.Errorf("status issue_url = %q opens a free body, which the issue guard closes", status.IssueURL)
+	}
 
 	// The id of a report cut on demand is new, so no frame can carry it
 	// before the request: the hub is read for that id alone, which the

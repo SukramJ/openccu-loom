@@ -82,9 +82,17 @@ describe("ccu-report", () => {
     );
   });
 
+  it("opens the issue form with the version and the report in its field", () => {
+    const url = new URL(issueUrl("k: c", "short body", FILE, "0.121.0"));
+    expect(url.searchParams.get("template")).toBe("bug_report.yml");
+    expect(url.searchParams.get("title")).toBe("k: c");
+    expect(url.searchParams.get("version")).toBe("0.121.0");
+    expect(url.searchParams.has("body")).toBe(false);
+  });
+
   it("keeps a short body whole, under the request to attach the JSON report", () => {
-    const url = new URL(issueUrl("k: c", "short body", FILE));
-    const body = url.searchParams.get("body")!;
+    const url = new URL(issueUrl("k: c", "short body", FILE, "0.121.0"));
+    const body = url.searchParams.get("report")!;
     expect(body).toBe(`${attachLine(FILE)}\n\nshort body\n`);
     expect(body).toContain("`r1.public.json`");
     expect(body).not.toContain(TRUNCATION_NOTE);
@@ -92,9 +100,9 @@ describe("ccu-report", () => {
 
   it("caps a long body and marks the cut, keeping the attach request", () => {
     const long = "ü😀x".repeat(5000);
-    const raw = issueUrl("k: c", long, FILE);
+    const raw = issueUrl("k: c", long, FILE, "0.121.0");
     expect(raw.length).toBeLessThanOrEqual(ISSUE_URL_MAX);
-    const body = new URL(raw).searchParams.get("body")!;
+    const body = new URL(raw).searchParams.get("report")!;
     expect(body.startsWith(`${attachLine(FILE)}\n\n`)).toBe(true);
     expect(body.endsWith(TRUNCATION_NOTE)).toBe(true);
     const kept = body.slice(

@@ -9,6 +9,15 @@ export const ISSUE_NEW_URL =
   "https://github.com/SukramJ/openccu-loom/issues/new";
 
 /**
+ * The issue form a report opens, with the text in its `report` field
+ * (`.github/ISSUE_TEMPLATE/bug_report.yml`). The repository's issue guard
+ * closes an issue composed outside the form; a generated report in that
+ * field, recognised by its schema marker, stands in for the raw uploads,
+ * while the reporter still ticks the checklist and describes what they saw.
+ */
+export const ISSUE_FORM = "bug_report.yml";
+
+/**
  * The longest issue URL the page opens. Browsers and GitHub cut longer
  * URLs, so a body that does not fit is shortened and marked instead.
  */
@@ -73,17 +82,22 @@ export function issueTitle(
 }
 
 /**
- * The prefilled new-issue URL: the title, and as body the attach line on
- * top, then the public Markdown. The attach line comes first so a cut
- * never reaches it; a body that does not fit is cut at a code-point
- * boundary and marked until the URL fits ISSUE_URL_MAX.
+ * The prefilled new-issue URL: the issue form (ISSUE_FORM) with the title,
+ * the daemon version in the form's version field, and in its report field
+ * the attach line on top, then the public Markdown. The attach line comes
+ * first so a cut never reaches it; a text that does not fit is cut at a
+ * code-point boundary and marked until the URL fits ISSUE_URL_MAX.
  */
 export function issueUrl(
   title: string,
   markdown: string,
   file: string,
+  version: string,
 ): string {
-  const base = `${ISSUE_NEW_URL}?title=${encodeURIComponent(title)}&body=`;
+  const base =
+    `${ISSUE_NEW_URL}?template=${ISSUE_FORM}` +
+    `&title=${encodeURIComponent(title)}` +
+    `&version=${encodeURIComponent(version)}&report=`;
   const body = `${attachLine(file)}\n\n${markdown.trim()}\n`;
   const whole = base + encodeURIComponent(body);
   if (whole.length <= ISSUE_URL_MAX) return whole;

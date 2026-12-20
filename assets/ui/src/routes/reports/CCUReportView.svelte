@@ -75,7 +75,7 @@
   function openIssue() {
     if (publicMarkdown === null || publicJSON === null) return;
     const file = publicReportFile(report.id, "json");
-    window.open(issueUrl(title, publicMarkdown, file), "_blank", "noopener,noreferrer");
+    window.open(issueUrl(title, publicMarkdown, file, report.module.version), "_blank", "noopener,noreferrer");
     download(publicJSON, "json");
     toastStore.info(t("reports.attach_file", { file }));
   }

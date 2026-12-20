@@ -1263,14 +1263,19 @@ func matterHealth(t *health.Tracker) *node.Health {
 }
 
 // matterIssueURL is go-fabric-ui's issue template (fabricui.Options.IssueURL):
-// a new issue in this daemon's repository with the report's title and its
-// public text, URL-encoded into {title} and {body} by the pages. The title
-// gains the daemon version after the pages' own title, as a CCU report's
-// issue title carries it (assets/ui/src/routes/reports/ccu-report.ts), so
-// reporters on different releases stay apart; the pages encode only the
-// placeholders, so the suffix is encoded here.
-var matterIssueURL = "https://github.com/SukramJ/openccu-loom/issues/new?title={title}" +
-	url.QueryEscape(" · loom "+build.Version) + "&body={body}"
+// this daemon's issue form (.github/ISSUE_TEMPLATE/bug_report.yml) with the
+// report's title, the daemon version in the form's version field and the
+// report's public text in its report field, URL-encoded into {title} and
+// {body} by the pages. The repository's issue guard closes an issue composed
+// outside the form; the report in that field, recognised by its schema
+// marker, stands in for the raw uploads. The title gains the daemon version
+// after the pages' own title, as a CCU report's issue title carries it
+// (assets/ui/src/routes/reports/ccu-report.ts); the pages encode only the
+// placeholders, so the fixed parts are encoded here.
+var matterIssueURL = "https://github.com/SukramJ/openccu-loom/issues/new?template=bug_report.yml&title={title}" +
+	url.QueryEscape(" · loom "+build.Version) +
+	"&version=" + url.QueryEscape(build.Version) +
+	"&report={body}"
 
 // matterNodeSource is the node as go-fabric-ui's pages reach it. Closing a
 // window there revokes it rather than node.Node.CloseWindow: the operator

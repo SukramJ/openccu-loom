@@ -44,7 +44,7 @@ body:
           required: true
         - label: I searched for existing, similar issues.
           required: true
-        - label: I have attached the diagnostics dump (.json) and the unmodified log as files, and I have not added an AI-generated analysis, diagnosis or proposed fix (those are not used; decisions are based on the raw data only)
+        - label: I have attached the diagnostics dump (.json) and the unmodified log as files, or the generated diagnostic report fills its field below, and I have not added an AI-generated analysis, diagnosis or proposed fix (those are not used; decisions are based on the raw data only)
           required: true
 
   - type: textarea
@@ -202,13 +202,24 @@ body:
         `north.webhook.inbound.token`, `north.matter.commissioning.passcode`; internal host names too, if you like.
 
   - type: textarea
+    id: report
+    attributes:
+      label: Generated diagnostic report
+      description: >-
+        Filled in by the daemon when you open the issue from a diagnostic report (Config UI →
+        **Reports**, or a Matter report). Leave the text as it is and drag the public JSON report
+        the page downloaded into this field. A generated report stands in for the diagnostics
+        dump and the log below; without one, both are required.
+
+  - type: textarea
     id: raw_diagnostics
-    validations:
-      required: true
     attributes:
       label: Diagnostics dump (`.json`) — no logs here!
       placeholder: "Drag and drop the .json diagnostics file here."
       description: >-
+        Required unless the generated diagnostic report above is filled in.
+
+
         ⚠️ Upload only the **`.json` diagnostics file** — no log content (that goes in the field below).
 
 
@@ -221,12 +232,13 @@ body:
 
   - type: textarea
     id: raw_log
-    validations:
-      required: true
     attributes:
       label: Log (DEBUG preferred)
       placeholder: "Drag and drop the log file (.ndjson / .gz) here."
       description: >-
+        Required unless the generated diagnostic report above is filled in.
+
+
         **Recommended:** set DEBUG level, then reproduce the problem, then download.
 
 
