@@ -8,6 +8,15 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **A Matter report's issue title tells reports apart.** go-fabric-ui
+  0.28.0 → 0.29.0 (Go module and `@thingfabric/fabric-ui`): the title of an
+  issue opened from a Matter start or diagnostic report now carries the
+  kind, the code (else the outcome), the role, the failed step, the start
+  date and the report id instead of `Diagnostic report: startup` alone.
+  The daemon's issue template appends the daemon version, as the CCU
+  report's title does: `Diagnostic report: <kind> (<code>) · <role> ·
+  <failed step> · <start date> · <id> · loom <version>`.
+
 - **A CCU report's issue title tells reports apart.** It used to be the
   kind and the code only, so every reporter's issue for the same problem
   carried the same title. It now adds the outcome when there is no code,

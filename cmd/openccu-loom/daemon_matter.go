@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -1263,8 +1264,13 @@ func matterHealth(t *health.Tracker) *node.Health {
 
 // matterIssueURL is go-fabric-ui's issue template (fabricui.Options.IssueURL):
 // a new issue in this daemon's repository with the report's title and its
-// public text, URL-encoded into {title} and {body} by the pages.
-const matterIssueURL = "https://github.com/SukramJ/openccu-loom/issues/new?title={title}&body={body}"
+// public text, URL-encoded into {title} and {body} by the pages. The title
+// gains the daemon version after the pages' own title, as a CCU report's
+// issue title carries it (assets/ui/src/routes/reports/ccu-report.ts), so
+// reporters on different releases stay apart; the pages encode only the
+// placeholders, so the suffix is encoded here.
+var matterIssueURL = "https://github.com/SukramJ/openccu-loom/issues/new?title={title}" +
+	url.QueryEscape(" · loom "+build.Version) + "&body={body}"
 
 // matterNodeSource is the node as go-fabric-ui's pages reach it. Closing a
 // window there revokes it rather than node.Node.CloseWindow: the operator
