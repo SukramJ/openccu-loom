@@ -303,7 +303,6 @@ Notes on the order:
 
 | Item | Settling check |
 |---|---|
-| Runtime HA gap | HA with one Loom entry and one CCU entry, stop an interface, read the issue registry. Expected: `connection_failed` on the CCU entry only |
 | Contract rule for dropping never-produced enum values and WS stubs | `tests/contract/testdata/api_surface.json`, `ws_surface.json`, the version rule behind `openapi.yaml` 21.6.0. If breaking: deprecate first, drop at the next major |
 | Writers of `SystemStatusChangedEvent.Issues` in Loom | read the publishers; `handlers/diagnostics.go:317` is the dump anonymiser, not a writer |
 | Bind error errno class (in use vs denied) | read go-hmrpc `receiver` bind path |
@@ -347,3 +346,12 @@ decided by the owner on 2026-12-19.
 | Producer of `callback_refused` | The allow-list is loopback plus the resolved hosts of every central (`cmd/openccu-loom/daemon_helpers.go`, `callbackAllowlist.resolve`). A peer it refuses is therefore never the CCU host of the same resolution; a match against the CCU host could only happen in the up to 30 s before a refresh (a moved DNS record, a central adopted at runtime) | loom classifies `callback-source-refused` (the shared fixtures) but never fills the field. Every refusal goes into a daemon-wide log (`diagnosis.RefusalLog`, newest 256); a report's listeners list the refused peers of its window and the probe `callback-source-allowed` fails on them without naming a code, since a CCU sending from another address than its host (NAT, a second interface) cannot be told from any other peer |
 | `callback-shared-registration` | `ccu.PongUnasked` arrives through the connection watcher's `Observe` like every event; `UnaskedForeignID` is normal with any second client (go-hmrpc `ccu/watch.go`) | Count `UnaskedNotOwed` per interface, reset on every registration (`StateConnected`), raise at 2 as the catalogue's signal states |
 | Step text `check-callback-allowlist` | It asks to add the CCU's address to a list; loom has only the switch `callback.restrict_source_ips` | Raised as openccu-data#73 for a wording that fits a switch |
+
+### 9.4 Settled by the live check (#1285)
+
+Run on 2026-12-20 against the test CCU `.39` with homematicip_local
+2.14.0b7; the result is recorded in #1285.
+
+| Item | Finding | Consequence |
+|---|---|---|
+| Runtime HA gap | HA keeps only one homematicip_local entry per CCU (Loom or direct), so the check ran in two passes. The outage came from `monit stop HMIPServer`; a plain init-script stop is restarted by monit within one cycle (OpenCCU `buildroot-external/overlay/base-openccu/etc/monitrc:315-320`). Loom entry (add-on 0.121.0): `diagnosis_ccu_internal_error` for HmIP-RF and VirtualDevices, no `connection_failed`. Direct entry: `connection_failed` and `client_failed` for both interfaces. Every issue cleared itself after recovery | The expectation holds: `connection_failed` on the direct entry only, the Loom entry reports the outage through the daemon's diagnosis. `client_failed` on the direct entry was not predicted and needs no change |
