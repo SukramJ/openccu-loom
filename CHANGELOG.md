@@ -6,6 +6,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.122.0] - 2026-12-20
+
 ### Changed
 
 - **Matter and CCU report issues follow one schema.** go-fabric-ui
