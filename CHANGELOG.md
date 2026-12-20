@@ -8,6 +8,16 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Matter and CCU report issues follow one schema.** go-fabric-ui
+  0.29.0 → 0.30.0 (Go module and `@thingfabric/fabric-ui`), whose new
+  `@thingfabric/fabric-ui/issue` export carries the issue builders the
+  Matter reports use. The CCU report's issue is now built with them: the
+  title reads `Diagnostic report: <kind> (<code or outcome>) · <system
+  type>/<interface type> · <device model> · <failed step> · <start date> ·
+  <id> · loom <version>`, as a Matter report's does, and the text opens
+  with the same head (`Schema`, `Kind`, `Code`, `Report`), then the request
+  to attach the public JSON, then the public Markdown.
+
 - **An issue opened from a report goes through the issue form.** The
   Matter and the CCU reports' "Open GitHub issue" opened a free issue
   body, which the repository's issue guard closes as composed outside the
@@ -33,8 +43,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   carried the same title. It now adds the outcome when there is no code,
   the system type with the interface type of the report's scope, the
   device model of a command report, the daemon version and the report id,
-  for example `ccu-reachability: callback-unreachable-from-ccu · ccu/HmIP-RF
-  · loom 0.121.0 · r-20261219-2`. Nothing in it identifies the installation.
+  in the shared schema of the first entry above. Nothing in it identifies
+  the installation.
 
 - **The CCU report's issue action saves the public JSON report.** "Open
   GitHub issue" now also downloads `<id>.public.json`, and the prefilled
