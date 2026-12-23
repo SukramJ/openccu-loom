@@ -11,6 +11,7 @@ import (
 	levelcontroldef "thingfabric.dev/go-fabric/cluster/spec/levelcontrol"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
+	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -18,8 +19,9 @@ import (
 // server: the kit builds [levelcontrol.NativeSource] over [lightRamp]
 // (levelcontroldef.Declare{Ramp}), which keeps Options and OnLevel,
 // applies the ExecuteIfOff gate, turns each of the eight commands into
-// one target level and one duration, and couples the "with On/Off"
-// commands to the device's OnOff server — the device ramps natively
+// one target level and one duration, and hands a "with On/Off" command
+// that switches the light to the ramp as one switch
+// ([levelcontroldef.NativeSwitcher]) — the device ramps natively
 // through RAMP_TIME. The transition engine is not used on purpose — it
 // would write one LEVEL per 100 ms step over the radio for the whole
 // transition, where one atomic {LEVEL, RAMP_TIME} put_paramset lets the
@@ -30,7 +32,10 @@ import (
 // dimmer's single LEVEL knob, ramped by the device through RAMP_TIME.
 type lightRamp struct{ l *Light }
 
-var _ levelcontroldef.NativeRamp = lightRamp{}
+var (
+	_ levelcontroldef.NativeRamp     = lightRamp{}
+	_ levelcontroldef.NativeSwitcher = lightRamp{}
+)
 
 // Level implements [levelcontroldef.NativeRamp]: the observed brightness
 // on the 0..254 scale, unknown until the CCU answered.
@@ -46,11 +51,7 @@ func (r lightRamp) Level(context.Context) (uint8, bool) {
 // where the channel carries RAMP_TIME. A "with On/Off" command to
 // MinLevel is LEVEL=0 — an HM dimmer's single knob is its On/Off too, so
 // the device couples the two itself (Matter §1.6.4.1.2, chip
-// LevelControlCluster.cpp:359-361). The OnOff attribute follows: the
-// source switches it off once the ramp to the minimum has arrived — on
-// the LEVEL confirmation the ramp notifies ([lightRamp.OnMatterValueChanged]),
-// or at the ramp's deadline — and the LEVEL confirmation corrects the
-// value if the device answered otherwise.
+// LevelControlCluster.cpp:359-361).
 func (r lightRamp) Ramp(ctx context.Context, level uint8, d time.Duration, withOnOff bool) error {
 	l := r.l
 	off := withOnOff && level <= levelcontroldef.LightingLevelMin
@@ -65,6 +66,34 @@ func (r lightRamp) Ramp(ctx context.Context, level uint8, d time.Duration, withO
 		return l.setLevelRamped(ctx, target, d, matterDispatchPriority)
 	}
 	return l.SetLevel(ctx, target, matterDispatchPriority)
+}
+
+// SwitchOn implements [levelcontroldef.NativeSwitcher]: a "with On/Off"
+// command that turns the light on is one LEVEL write at the target. Without
+// it the source runs the On command first, whose sink ([Light.TurnOn]) would
+// show the last or the full brightness for a moment before the target. The
+// OnOff attribute follows at once; the LEVEL confirmation corrects it if the
+// device answers otherwise.
+func (r lightRamp) SwitchOn(ctx context.Context, level uint8, d time.Duration) error {
+	if err := r.Ramp(ctx, level, d, true); err != nil {
+		return err
+	}
+	generic.SetMatterOnOff(ctx, r.l.matterDevice.Current(), true)
+	return nil
+}
+
+// SwitchOff implements [levelcontroldef.NativeSwitcher]: a "with On/Off"
+// command that ends at the minimum is one write of LEVEL=0. Without a ramp the
+// OnOff attribute follows at once; with one the light is on until the LEVEL
+// confirmation of its end.
+func (r lightRamp) SwitchOff(ctx context.Context, d time.Duration) error {
+	if err := r.Ramp(ctx, levelcontroldef.LightingLevelMin, d, true); err != nil {
+		return err
+	}
+	if d <= 0 || !r.l.Capabilities.Transition {
+		generic.SetMatterOnOff(ctx, r.l.matterDevice.Current(), false)
+	}
+	return nil
 }
 
 // Stop implements [levelcontroldef.NativeRamp]: the classic HM dimmers
@@ -84,10 +113,8 @@ func (r lightRamp) Stop(ctx context.Context) error {
 	return nil
 }
 
-// OnMatterValueChanged implements [contract.ChangeNotifier] on the ramp:
-// the native source settles an owed switch-off the moment the device
-// notifies, so a ramp to the minimum that the CCU confirmed switches the
-// OnOff attribute off then, not only at the ramp's deadline.
+// OnMatterValueChanged implements [contract.ChangeNotifier] on the ramp, so
+// a level the CCU confirms is reported.
 func (r lightRamp) OnMatterValueChanged(cb func(context.Context)) func() {
 	return r.l.OnMatterValueChanged(cb)
 }
