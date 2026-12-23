@@ -32584,7 +32584,6 @@
             {
               "id": 3,
               "name": "C",
-              "title": "Common type is as specified",
               "conformance": {
                 "text": "M",
                 "ast": {
@@ -32595,7 +32594,6 @@
             {
               "id": 4,
               "name": "D",
-              "title": "Common type is as specified",
               "conformance": {
                 "text": "M",
                 "ast": {
@@ -32656,7 +32654,6 @@
             {
               "id": 10,
               "name": "A",
-              "title": "Common type is as specified",
               "conformance": {
                 "text": "M",
                 "ast": {
@@ -32667,7 +32664,6 @@
             {
               "id": 11,
               "name": "B",
-              "title": "Common type is as specified",
               "conformance": {
                 "text": "M",
                 "ast": {
@@ -32678,7 +32674,6 @@
             {
               "id": 12,
               "name": "F",
-              "title": "Common type is as specified",
               "conformance": {
                 "text": "M",
                 "ast": {
@@ -32689,7 +32684,6 @@
             {
               "id": 13,
               "name": "N",
-              "title": "Common type is as specified",
               "conformance": {
                 "text": "M",
                 "ast": {
@@ -32840,7 +32834,6 @@
             {
               "id": 28,
               "name": "J",
-              "title": "Common type is as specified",
               "conformance": {
                 "text": "M",
                 "ast": {
@@ -42701,7 +42694,6 @@
             {
               "id": 0,
               "name": "A",
-              "title": "Indicate the network interface is currently using IEEE 802.11a against the wireless access point.",
               "conformance": {
                 "text": "M",
                 "ast": {
@@ -42712,7 +42704,6 @@
             {
               "id": 1,
               "name": "B",
-              "title": "Indicate the network interface is currently using IEEE 802.11b against the wireless access point.",
               "conformance": {
                 "text": "M",
                 "ast": {
@@ -42723,7 +42714,6 @@
             {
               "id": 2,
               "name": "G",
-              "title": "Indicate the network interface is currently using IEEE 802.11g against the wireless access point.",
               "conformance": {
                 "text": "M",
                 "ast": {
@@ -42734,7 +42724,6 @@
             {
               "id": 3,
               "name": "N",
-              "title": "Indicate the network interface is currently using IEEE 802.11n against the wireless access point.",
               "conformance": {
                 "text": "M",
                 "ast": {

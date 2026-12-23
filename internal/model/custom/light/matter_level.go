@@ -69,11 +69,9 @@ func (r lightRamp) Ramp(ctx context.Context, level uint8, d time.Duration, withO
 }
 
 // SwitchOn implements [levelcontroldef.NativeSwitcher]: a "with On/Off"
-// command that turns the light on is one LEVEL write at the target. Without
-// it the source runs the On command first, whose sink ([Light.TurnOn]) would
-// show the last or the full brightness for a moment before the target. The
-// OnOff attribute follows at once; the LEVEL confirmation corrects it if the
-// device answers otherwise.
+// command that turns the light on is one LEVEL write at the target. The OnOff
+// attribute is the light's own here: it follows at once, and the LEVEL
+// confirmation corrects it if the device answers otherwise.
 func (r lightRamp) SwitchOn(ctx context.Context, level uint8, d time.Duration) error {
 	if err := r.Ramp(ctx, level, d, true); err != nil {
 		return err
