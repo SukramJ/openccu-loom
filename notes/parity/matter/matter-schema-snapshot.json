@@ -4,7 +4,7 @@
     "specificationVersion": 17170688,
     "interactionModelRevision": 12,
     "dataModelRevision": 21,
-    "sourceCommit": "db91886cbe742f28d2d6ae513dfc33988436bf02"
+    "sourceCommit": "effbe215178f50e654c72b67f8f1df3b32d4b258"
   },
   "deviceTypes": [
     {
@@ -98601,38 +98601,10 @@
                 "metatype": "array",
                 "primitive": "list",
                 "entry": {
-                  "type": "struct",
+                  "type": "AtomicAttributeStatusStruct",
                   "metatype": "object",
                   "primitive": "struct",
-                  "fields": [
-                    {
-                      "id": 0,
-                      "name": "AttributeId",
-                      "type": "attrib-id",
-                      "metatype": "integer",
-                      "primitive": "uint32",
-                      "conformance": {
-                        "text": "M",
-                        "ast": {
-                          "type": "M"
-                        }
-                      }
-                    },
-                    {
-                      "id": 1,
-                      "name": "StatusCode",
-                      "type": "status",
-                      "metatype": "enum",
-                      "primitive": "uint8",
-                      "scope": "global",
-                      "conformance": {
-                        "text": "M",
-                        "ast": {
-                          "type": "M"
-                        }
-                      }
-                    }
-                  ]
+                  "scope": "global"
                 },
                 "conformance": {
                   "text": "M",
@@ -98691,9 +98663,10 @@
               {
                 "id": 0,
                 "name": "RequestType",
-                "type": "enum8",
+                "type": "AtomicRequestTypeEnum",
                 "metatype": "enum",
                 "primitive": "uint8",
+                "scope": "global",
                 "conformance": {
                   "text": "M",
                   "ast": {

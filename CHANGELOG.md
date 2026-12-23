@@ -6,6 +6,22 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **go-fabric v0.45.0 → v0.46.0.** The Matter stack follows matter.js at
+  `effbe2151`; the pinned schema snapshot
+  (`notes/parity/matter/matter-schema-snapshot.json`) moves with it. What a
+  controller sees of the bridge: a Move with a rate on a dimmer whose level the
+  CCU has not reported yet answers FAILURE instead of jumping to the end of the
+  range, and a Step of size 0 is refused. Pairing: a window that opens takes
+  the first pairing request at once, and a revoked window lets no pairing go on.
+- **Database migration 065** adds a column to the Matter group table: a group a
+  controller created without a name is stored as one.
+- The dimmer takes a "with On/Off" level command as one switch
+  (`levelcontroldef.NativeSwitcher`), which keeps it one write to the CCU:
+  go-fabric v0.46.0 otherwise runs the On command first, and the light would
+  show its last or its full brightness before the target.
+
 ## [0.122.0] - 2026-12-20
 
 ### Changed

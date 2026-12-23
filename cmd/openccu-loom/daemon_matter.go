@@ -1282,7 +1282,7 @@ var matterIssueURL = "https://github.com/SukramJ/openccu-loom/issues/new?templat
 // who closes or replaces a window abandons the pairing on it: the revoke
 // closes its PASE session and expires a fail-safe armed over it, which
 // would otherwise make the next window opened answer Busy until it
-// expires (go-fabric bridge/commissioning_window.go:245-249, :889-901).
+// expires (go-fabric bridge.CommissioningWindow.RevokeWindow).
 type matterNodeSource struct{ *node.Node }
 
 // CloseWindow implements [fabricui.NodeSource].

@@ -109,9 +109,9 @@ func TestMatterCommissioningWindowReachesTheAdminCommissioningCluster(t *testing
 // countingPaseCloser counts the revocations that reach the PASE sessions.
 type countingPaseCloser struct{ calls atomic.Int32 }
 
-func (c *countingPaseCloser) ClosePaseSessions(context.Context) error {
+func (c *countingPaseCloser) ClosePaseSessions(context.Context, uint64) ([]datatype.SessionID, error) {
 	c.calls.Add(1)
-	return nil
+	return nil, nil
 }
 
 // TestMatterNodePagesRevokeTheWindowTheyCloseOrReplace pins the effect of

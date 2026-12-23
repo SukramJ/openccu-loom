@@ -128,14 +128,14 @@ func TestMatterBootEventsSurviveAnInterfaceFlap(t *testing.T) {
 	t.Parallel()
 
 	log := im.NewEventLog()
-	_ = log.AppendRecord(im.EventRecord{Priority: im.EventPriorityCritical, Endpoint: 0, Cluster: basicInformationClusterID, EventID: basicInformationStartUpEvent})
-	_ = log.AppendRecord(im.EventRecord{Priority: im.EventPriorityCritical, Endpoint: 0, Cluster: generalDiagnosticsClusterID, EventID: generalDiagnosticsBootReasonE})
+	_, _ = log.AppendRecord(im.EventRecord{Priority: im.EventPriorityCritical, Endpoint: 0, Cluster: basicInformationClusterID, EventID: basicInformationStartUpEvent})
+	_, _ = log.AppendRecord(im.EventRecord{Priority: im.EventPriorityCritical, Endpoint: 0, Cluster: generalDiagnosticsClusterID, EventID: generalDiagnosticsBootReasonE})
 
 	// Two flips per device, on the scale of a large central — well past the
 	// buffer's harvesting threshold, so this measures retention and not
 	// headroom.
 	for range 5000 {
-		_ = log.AppendRecord(im.EventRecord{Priority: im.EventPriorityInfo, Endpoint: 1, Cluster: 0x0039, EventID: 0x0003})
+		_, _ = log.AppendRecord(im.EventRecord{Priority: im.EventPriorityInfo, Endpoint: 1, Cluster: 0x0039, EventID: 0x0003})
 	}
 
 	for _, tc := range []struct {

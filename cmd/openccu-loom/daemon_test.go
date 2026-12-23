@@ -14,9 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"thingfabric.dev/go-fabric/secure/operational"
-	matterstore "thingfabric.dev/go-fabric/store"
-
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/health"
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
@@ -303,26 +300,4 @@ func openMigratedTestDB(t *testing.T, name string) *gosql.DB {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	return db
-}
-
-// buildTestOperationalManager constructs a minimal *operational.Manager backed
-// by a migrated SQLite store, for unit tests that exercise buildPaseAdapter.
-// The schema has to exist before operational.NewManager touches the matter_*
-// tables.
-func buildTestOperationalManager(t *testing.T) *operational.Manager {
-	t.Helper()
-	return operational.NewManager(matterstore.New(openMigratedTestDB(t, "matter_test.db")))
-}
-
-// ─── CASE wiring tests (5) ───────────────────────────────────────────────────
-
-// matterStoreFromManager extracts the matterstore.Store underlying a
-// test operational manager. operational.Manager doesn't expose its
-// store, so we re-open against the same DSN — but [buildTestOperationalManager]
-// already wraps a fresh DB. For these focused tests we just rebuild
-// a parallel store against the same shared sqlite path, which works
-// because operational.Manager doesn't lock the schema.
-func matterStoreFromManager(t *testing.T, _ *operational.Manager) *matterstore.Store {
-	t.Helper()
-	return matterstore.New(openMigratedTestDB(t, "matter_persistent_test.db"))
 }

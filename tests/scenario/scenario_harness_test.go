@@ -253,8 +253,7 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 	}
 	// The lookup describes each scenario session in one DescriptorFor —
 	// its fabric, its subject (the harness's one CASE peer) and its CASE
-	// auth mode: Start refuses a lookup that is no
-	// bridge.SessionDescriptorResolver.
+	// auth mode.
 	if err := br.AttachSessionLookup(scenarioFabricResolver{
 		sessions: bridgeSessionByID,
 		fabrics:  fabricByID,
@@ -283,7 +282,7 @@ func newScenarioHarness(t *testing.T, s *scenario) *scenarioHarness {
 	// The remaining required ports. The scenario sessions live in the
 	// lookup above, not in a registry: no handshake runs, so the registry
 	// stays empty and no CASE handler is ever resolved.
-	if err := br.AttachSessionRegistry(operational.NewManager(nil)); err != nil {
+	if err := br.AttachSessionRegistry(operational.NewManager()); err != nil {
 		t.Fatalf("scenario: attach session registry: %v", err)
 	}
 	if err := br.AttachCaseHandlerProvider(bridge.NewPerExchangeCaseProvider(nil)); err != nil {
@@ -493,11 +492,14 @@ func (h *scenarioHarness) activeSub(idx int) (*subscription.Subscription, *chann
 	return h.subs[idx], h.peerSessions[idx], h.s.Given.Subscriptions[idx]
 }
 
-// scenarioFabricResolver implements bridge.SessionLookup and
-// bridge.SessionDescriptorResolver, so per-spec FabricIndex values flow
-// through the bridge's session descriptor into the request's subject and
-// its fabric-scoped reads.
+// scenarioFabricResolver implements bridge.SessionLookup, so per-spec
+// FabricIndex values flow through the bridge's session descriptor into the
+// request's subject and its fabric-scoped reads.
 type scenarioFabricResolver struct {
+	// The embedded nil lookup answers what no scenario session states: the
+	// peer's MRP schedule, its transport parameters and the activity marks.
+	*bridge.OperationalSessionLookup
+
 	sessions map[datatype.SessionID]*channel.Session
 	fabrics  map[datatype.SessionID]datatype.FabricIndex
 }
@@ -507,7 +509,7 @@ func (r scenarioFabricResolver) Lookup(id datatype.SessionID) (*channel.Session,
 	return sess, ok
 }
 
-// DescriptorFor implements bridge.SessionDescriptorResolver: every
+// DescriptorFor implements bridge.SessionLookup: every
 // scenario session is a CASE session of the harness's one peer, without
 // CATs, on its spec's fabric.
 func (r scenarioFabricResolver) DescriptorFor(id datatype.SessionID) (bridge.SessionDescriptor, bool) {
@@ -531,27 +533,6 @@ func sortedSessionIDs(m map[datatype.SessionID]*channel.Session) []datatype.Sess
 	}
 	slices.Sort(out)
 	return out
-}
-
-// securityFlagsByte reconstructs the Security-Flags byte associated
-// with hdr from the typed fields the message package exposes. The
-// encrypt / decrypt pair takes it as additional authenticated data and
-// go-fabric derives it internally from the same fields, so a
-// divergence here shows up as an authentication failure rather than as
-// a wrong assertion.
-func securityFlagsByte(hdr *message.Header) uint8 {
-	var b uint8
-	b |= uint8(hdr.SessionType&0xFF) & 0x1F
-	if hdr.Privacy {
-		b |= 0x80
-	}
-	if hdr.Control {
-		b |= 0x40
-	}
-	if hdr.HasExtension {
-		b |= 0x20
-	}
-	return b
 }
 
 // run walks every step in order. Any per-step failure is reported via
@@ -786,7 +767,7 @@ func (h *scenarioHarness) readDatagram(ctx string, deadline time.Time) (dg outbo
 		h.t.Errorf("%s: no peer session for header.SessionID=%d (have %v)", ctx, hdr.SessionID, sortedSessionIDs(h.peerSessionByID))
 		return outboundDatagram{}, false, false
 	}
-	plain, _, err := peerSess.Decrypt(&hdr, securityFlagsByte(&hdr), got[hdrLen:])
+	plain, _, err := peerSess.Decrypt(&hdr, got[hdrLen:])
 	if err != nil {
 		h.t.Errorf("%s: decrypt: %v", ctx, err)
 		return outboundDatagram{}, false, false
@@ -1035,7 +1016,7 @@ func (h *scenarioHarness) sendFromPeer(spec scenarioSubSpec, opcode uint8, excha
 		DestSize:   message.DestNodeID,
 		DestNodeID: uint64(h.bridgeNodeID), // the wire header carries the raw id
 	}
-	enc, err := peerSess.Encrypt(&hdr, securityFlagsByte(&hdr), payload)
+	sealed, err := peerSess.Encrypt(&hdr, payload)
 	if err != nil {
 		h.t.Errorf("scenario: peer.Encrypt (opcode 0x%02X): %v", opcode, err)
 		return false
@@ -1045,7 +1026,7 @@ func (h *scenarioHarness) sendFromPeer(spec scenarioSubSpec, opcode uint8, excha
 		h.t.Errorf("scenario: message header (opcode 0x%02X): %v", opcode, err)
 		return false
 	}
-	datagram := slices.Concat(hdrBytes, enc.Ciphertext)
+	datagram := slices.Concat(hdrBytes, sealed)
 	if _, err := h.peerConn.WriteToUDP(datagram, h.bridgeIn); err != nil {
 		h.t.Errorf("scenario: WriteToUDP (opcode 0x%02X): %v", opcode, err)
 		return false
@@ -1090,7 +1071,7 @@ func (h *scenarioHarness) ackIfNeeded(spec scenarioSubSpec, hdr message.Header, 
 		h.t.Errorf("scenario: standalone ack protocol header: %v", err)
 		return
 	}
-	enc, err := peerSess.Encrypt(&ackHdr, securityFlagsByte(&ackHdr), ackPayload)
+	sealed, err := peerSess.Encrypt(&ackHdr, ackPayload)
 	if err != nil {
 		h.t.Errorf("scenario: peer.Encrypt (standalone ack): %v", err)
 		return
@@ -1100,7 +1081,7 @@ func (h *scenarioHarness) ackIfNeeded(spec scenarioSubSpec, hdr message.Header, 
 		h.t.Errorf("scenario: standalone ack message header: %v", err)
 		return
 	}
-	datagram := slices.Concat(ackBytes, enc.Ciphertext)
+	datagram := slices.Concat(ackBytes, sealed)
 	if _, err := h.peerConn.WriteToUDP(datagram, h.bridgeIn); err != nil {
 		h.t.Errorf("scenario: WriteToUDP (standalone ack): %v", err)
 	}

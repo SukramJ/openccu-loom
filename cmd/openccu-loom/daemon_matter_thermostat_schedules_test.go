@@ -38,10 +38,6 @@ const (
 	thermoSchedDiscrim    uint16            = 3840
 	thermoSchedFabricID   datatype.FabricID = 0x0FAC
 	thermoSchedDeviceNode datatype.NodeID   = 0x0D0E
-	// atomicBeginWrite / atomicCommitWrite are the AtomicRequest types
-	// go-fabric's Thermostat server takes (cluster/thermo/atomic.go:29-30).
-	atomicBeginWrite  uint8 = 0
-	atomicCommitWrite uint8 = 1
 )
 
 // fixedClimateLoader answers a week-profile read with one schedule.
@@ -253,7 +249,7 @@ func TestMatterThermostatScheduleCommitReachesTheWriter(t *testing.T) {
 		t.Fatalf("Commission: %v", err)
 	}
 
-	atomic := func(kind uint8) {
+	atomic := func(kind thermostatspec.AtomicRequestTypeEnum) {
 		t.Helper()
 		timeout := uint16(5000)
 		req := thermostatspec.AtomicRequestRequest{RequestType: kind, AttributeRequests: []datatype.AttributeID{thermostatspec.AttrSchedules}, Timeout: &timeout}
@@ -277,7 +273,7 @@ func TestMatterThermostatScheduleCommitReachesTheWriter(t *testing.T) {
 		flat(2, 1800, thermostatspec.ScheduleTransitionStruct{DayOfWeek: thermostatspec.ScheduleDayOfWeekMonday, TransitionTime: 17 * 60, HeatingSetpoint: &hot}),
 	}
 
-	atomic(atomicBeginWrite)
+	atomic(thermostatspec.AtomicRequestTypeBeginWrite)
 	status, err := sess.Write(ctx, im.ConcreteAttributePath{
 		Endpoint: ep, Cluster: thermostatspec.ClusterID, Attribute: thermostatspec.AttrSchedules,
 		HasEndpoint: true, HasCluster: true, HasAttribute: true,
@@ -291,7 +287,7 @@ func TestMatterThermostatScheduleCommitReachesTheWriter(t *testing.T) {
 	if err != nil || status != contract.StatusSuccess {
 		t.Fatalf("pending Schedules write = %v, %v", status, err)
 	}
-	atomic(atomicCommitWrite)
+	atomic(thermostatspec.AtomicRequestTypeCommitWrite)
 
 	writer.mu.Lock()
 	defer writer.mu.Unlock()
