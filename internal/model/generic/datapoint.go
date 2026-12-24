@@ -6,6 +6,7 @@ package generic
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sync"
 	"time"
 
@@ -309,6 +310,16 @@ type DataPoint[T comparable] struct {
 	validityGate func() bool
 
 	rollbackCallbacks []func(reason RollbackReason, rolledBack, restored T, restoredSet bool)
+	// ignoresOutdatedReports keeps the optimistic value when the CCU
+	// reports an outdated one before confirming it; see
+	// [IgnoreOutdatedReports]. Protected by mu.
+	ignoresOutdatedReports bool
+
+	// heldReport is true while a report was recorded behind the optimistic
+	// value, which a rollback then has to announce to the confirmed-update
+	// subscribers. Protected by mu.
+	heldReport bool
+
 	// settleSink is told when a CCU event settles one pending optimistic
 	// send: matched says whether the event carried the sent value. One
 	// slot, replaced on every set, so wiring it again never doubles it.
@@ -1010,11 +1021,28 @@ func (d *DataPoint[T]) OnWireValueAt(v any, at time.Time) bool {
 		d.OnEventAt(typed, at)
 		return true
 	}
-	if conv, ok := coerceWire[T](v); ok {
+	if conv, ok := d.coerceReported(v); ok {
 		d.OnEventAt(conv, at)
 		return true
 	}
 	return false
+}
+
+// coerceReported converts a value the CCU reported into T. An ENUM value may
+// arrive as its VALUE_LIST name instead of the index (ReGa holds the name for
+// an HmIP-FALMOT-C12 VALVE_STATE without an actuator); the name then stands
+// for its index.
+func (d *DataPoint[T]) coerceReported(v any) (T, bool) {
+	if conv, ok := coerceWire[T](v); ok {
+		return conv, true
+	}
+	if name, ok := v.(string); ok && d.Descriptor.Type == hmenum.ParameterTypeEnum {
+		if idx, found := labelIndex(d.Descriptor.ValueList, name); found {
+			return coerceWire[T](idx)
+		}
+	}
+	var zero T
+	return zero, false
 }
 
 // OnSeedValue is the bulk-reconciliation counterpart of [OnWireValue]: the
@@ -1033,7 +1061,7 @@ func (d *DataPoint[T]) OnSeedValue(v any) bool {
 		d.applyConfirmed(typed, time.Now(), false)
 		return true
 	}
-	if conv, ok := coerceWire[T](v); ok {
+	if conv, ok := d.coerceReported(v); ok {
 		d.applyConfirmed(conv, time.Now(), false)
 		return true
 	}
@@ -1065,6 +1093,8 @@ func (d *DataPoint[T]) OnEvent(v T) {
 // rollback event — the CCU's value already replaces the
 // optimistic one) and observers are notified that the value
 // changed from the optimistic guess to v. This.
+// - On a data point with [IgnoreOutdatedReports], a mismatch that is only
+// an outdated report leaves the optimistic value in place.
 func (d *DataPoint[T]) OnEventAt(v T, at time.Time) {
 	d.applyConfirmed(v, at, true)
 }
@@ -1105,6 +1135,8 @@ func (d *DataPoint[T]) applyConfirmed(v T, at time.Time, observation bool) {
 	callbacks := make([]func(old, next T), len(d.updateCallbacks))
 	copy(callbacks, d.updateCallbacks)
 	settleSink := d.settleSink
+	ignoresOutdated := d.ignoresOutdatedReports
+	d.heldReport = false
 	// Confirmed-only callbacks fire when the CCU echo represents an
 	// actual transition (first observation, or a value diff). A
 	// CCU echo that confirms an identical value does not mark the
@@ -1138,17 +1170,29 @@ func (d *DataPoint[T]) applyConfirmed(v T, at time.Time, observation bool) {
 		// pending_sends, then clears on mismatch.
 		_ = d.optimistic.ConfirmOne()
 		matched := valuesClose(snap.Value, v)
-		if matched {
+		settles := true
+		switch {
+		case matched:
 			if d.optimistic.Snapshot().PendingSends == 0 {
 				d.optimistic.Clear()
+			} else if ignoresOutdated {
+				d.holdReport(v)
 			}
-		} else {
+		case ignoresOutdated && isOutdatedReport(snap, v):
+			// The shown value does not change, so the update callbacks stay
+			// silent. A replaced target confirms the send that carried it;
+			// the value from before the first send settles nothing.
+			d.holdReport(v)
+			callbacks = nil
+			matched = isSupersededTarget(snap, v)
+			settles = matched
+		default:
 			// Mismatch: CCU is authoritative. Drop the tracker
 			// without firing a rollback event; the regular update
 			// callback below already announces v.
 			d.optimistic.Clear()
 		}
-		if settleSink != nil {
+		if settleSink != nil && settles {
 			settleSink(matched)
 		}
 	}
@@ -1168,6 +1212,41 @@ func (d *DataPoint[T]) applyConfirmed(v T, at time.Time, observation bool) {
 			cb(at)
 		}
 	}
+}
+
+// IgnoreOutdatedReports keeps a sent value when the CCU reports an outdated
+// one before confirming it: the value from before the command, or a target a
+// later command has replaced. The optimistic value then ends with its
+// confirmation, with any other reported value, or with the rollback timer,
+// which restores the value reported last.
+//
+// It is for devices that report the previous value once more right after a
+// command. The price is that a command the device does not execute stays
+// visible until the timer fires.
+func (d *DataPoint[T]) IgnoreOutdatedReports() {
+	d.mu.Lock()
+	d.ignoresOutdatedReports = true
+	d.mu.Unlock()
+}
+
+// holdReport records v, already stored as the confirmed value, behind the
+// optimistic value that stays in place.
+func (d *DataPoint[T]) holdReport(v T) {
+	d.optimistic.Keep(v)
+	d.mu.Lock()
+	d.heldReport = true
+	d.mu.Unlock()
+}
+
+// isOutdatedReport reports whether v is the value from before the first
+// unconfirmed send or a target replaced since then.
+func isOutdatedReport[T comparable](snap optimistic.Snapshot[T], v T) bool {
+	return (snap.InitialSet && valuesClose(snap.Initial, v)) || isSupersededTarget(snap, v)
+}
+
+// isSupersededTarget reports whether v is a sent target a later send replaced.
+func isSupersededTarget[T comparable](snap optimistic.Snapshot[T], v T) bool {
+	return slices.ContainsFunc(snap.Superseded, func(target T) bool { return valuesClose(target, v) })
 }
 
 // OnRefreshed registers a handler that fires whenever [RefreshedAt]
@@ -1239,7 +1318,8 @@ func (d *DataPoint[T]) OnUpdate(fn func(old, next T)) func() {
 // value source changed (cache to live, stale to live). [MarkStale] and
 // [MarkLive] also fire it, with old == next. Optimistic Apply, rollback,
 // and idempotent CCU echoes that change neither value nor source do NOT
-// trigger the handler. Returns an idempotent unsubscribe closure.
+// trigger the handler, with one exception: a rollback that uncovers a report
+// [IgnoreOutdatedReports] had held back fires it with the restored value. Returns an idempotent unsubscribe closure.
 //
 // The Matter Subscribe engine uses this hook so Apple Home's
 // ReportData stream only carries CCU-confirmed transitions — matches
@@ -1771,8 +1851,13 @@ func (d *DataPoint[T]) rollback(reason RollbackReason) {
 	}
 	cbs := make([]func(reason RollbackReason, rolledBack, restored T, restoredSet bool), len(d.rollbackCallbacks))
 	copy(cbs, d.rollbackCallbacks)
-	updateCbs := make([]func(old, next T), len(d.updateCallbacks))
-	copy(updateCbs, d.updateCallbacks)
+	updateCbs := slices.Clone(d.updateCallbacks)
+	if d.heldReport {
+		// The confirmed-update subscribers saw the held report while the
+		// optimistic value still covered it; tell them again.
+		updateCbs = append(updateCbs, d.confirmedUpdateCallbacks...)
+		d.heldReport = false
+	}
 	d.mu.Unlock()
 	for _, cb := range cbs {
 		if cb != nil {

@@ -206,9 +206,31 @@ func New(cfg Config) *Light {
 		})
 	}
 	if level != nil {
+		if reportsPreviousLevel(cfg.Channel) {
+			level.IgnoreOutdatedReports()
+		}
 		l.registerLightServices()
 	}
 	return l
+}
+
+// reportsPreviousLevel reports whether the channel belongs to a HmIP device.
+// Their dimmers can report the previous LEVEL once more right after a command
+// (recorded for the group channels of an HmIP-DRG-DALI: the old value about
+// 20 ms after the command, the new one 0.7 s to 2.6 s later). Taking that
+// report over showed the old state and dropped a turn-off sent before the
+// confirmation as "no change". RF dimmers have their own protection, see
+// [Light.effectiveLevel].
+func reportsPreviousLevel(ch *device.Channel) bool {
+	if ch == nil || ch.Device() == nil {
+		return false
+	}
+	switch ch.Device().ProductGroup { //nolint:exhaustive // only the HmIP families report the previous level
+	case hmenum.ProductGroupHmIP, hmenum.ProductGroupHmIPW:
+		return true
+	default:
+		return false
+	}
 }
 
 // LightModifiedAt returns the wall time of the last outbound command sent

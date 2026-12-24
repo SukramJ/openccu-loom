@@ -30,6 +30,22 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`levelcontroldef.NativeSwitcher`): it stays one write to the CCU, and the
   OnOff attribute follows the light's LEVEL.
 
+### Fixed
+
+- **A quick turn-off of an HmIP dimmer is no longer lost.** An HmIP-DRG-DALI
+  can report the previous level of a group channel once more right after a
+  command. The light then counted as switched back, and a turn-off sent before
+  the confirmation was dropped as "no change". The sent level of an HmIP dimmer
+  now stays until it is confirmed, another level is reported or 30 seconds have
+  passed; then the level reported last is shown.
+- **One text value no longer voids the bulk read of an interface.** An
+  HmIP-FALMOT-C12 channel without an actuator holds `VALVE_STATE` as the text
+  `STATE_NOT_AVAILABLE`; `fetch_all_device_data.fn` wrote it without quotes, the
+  answer was no valid JSON, and no data point of the interface got its start
+  value from it. Such a value is now quoted and stored as the ENUM's index.
+- **The HmIP-RCB1 battery level is calculated for its single AAA cell** instead
+  of two.
+
 ## [0.122.0] - 2026-12-20
 
 ### Changed
