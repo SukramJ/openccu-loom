@@ -128,9 +128,8 @@ func (s *MasterValuesStore) SaveChannel(
 	return nil
 }
 
-// SaveParameter upserts a single parameter value. Used by the
-// operator-write path where Channel.WriteParamset commits one parameter
-// at a time.
+// SaveParameter upserts a single parameter value. Nothing in
+// production calls it; the write path stores whole channels.
 func (s *MasterValuesStore) SaveParameter(
 	ctx context.Context, centralName, interfaceID, channelAddress, parameterName string, value any,
 ) error {

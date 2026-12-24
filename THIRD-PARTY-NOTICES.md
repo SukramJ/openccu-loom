@@ -135,7 +135,7 @@ the matter.js `path:function` they mirror.
   binary is the parity schema snapshot — the matter.js element model extracted
   from HEAD. Since the Matter wire stack moved out in 0.74.0 it is embedded by
   the [go-fabric](https://github.com/thingfabric/go-fabric) module rather than by
-  this repository: `parity/schema.json` (3,893,121 bytes at v0.46.0), embedded by the
+  this repository: `parity/schema.json` (3,893,121 bytes at v0.47.0), embedded by the
   `//go:embed` in go-fabric's `parity/parity.go` and reaching every binary
   built here through the module dependency in `go.mod`.
   The master copy it is kept in sync with stays in this repository, at
@@ -280,7 +280,21 @@ Matter pages; the exact versions are pinned in
 | `tailwind-merge` | MIT |
 
 - `@thingfabric/fabric-ui` source: <https://github.com/thingfabric/go-fabric-ui>
-  (`ui/`), copyright SukramJ; license text at
-  [`licenses/Apache-2.0.txt`](./licenses/Apache-2.0.txt).
+  (`ui/`), Copyright 2026 The go-fabric-ui Authors; license text at
+  [`licenses/Apache-2.0.txt`](./licenses/Apache-2.0.txt). It has portions of
+  other projects; the package's own `THIRD-PARTY-NOTICES.md` lists the files:
+  - matter.js, Copyright 2022-2026 Matter.js Authors (its notice:
+    [`licenses/NOTICE-matter.js.txt`](./licenses/NOTICE-matter.js.txt)),
+    matterjs-server, Copyright 2025-2026 Open Home Foundation, Home Assistant
+    frontend, Copyright The Home Assistant Authors, and
+    [home-assistant-matter-hub](https://github.com/RiDDiX/home-assistant-matter-hub)
+    (its licence file names no holder), all Apache-2.0. The Go module has
+    portions of the first two as well.
+  - shadcn/ui, Copyright 2023 shadcn, MIT:
+    [`licenses/LICENSE-shadcn-ui.txt`](./licenses/LICENSE-shadcn-ui.txt).
+  - qrcode, Copyright 2012 Ryan Day, MIT:
+    [`licenses/LICENSE-qrcode.txt`](./licenses/LICENSE-qrcode.txt).
+  - Tailwind CSS, Copyright Tailwind Labs, Inc., MIT:
+    [`licenses/LICENSE-tailwindcss.txt`](./licenses/LICENSE-tailwindcss.txt).
 - The MIT texts are covered by [`licenses/MIT.txt`](./licenses/MIT.txt); the
   ISC license of `@lucide/svelte` travels in its package's `LICENSE` file.

@@ -6,9 +6,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.123.0] - 2026-12-24
+
 ### Changed
 
-- **go-fabric v0.45.0 → v0.46.0.** The Matter stack follows matter.js at
+- **go-fabric v0.45.0 → v0.47.0.** The Matter stack follows matter.js at
   `effbe2151`; the pinned schema snapshot
   (`notes/parity/matter/matter-schema-snapshot.json`) moves with it. What a
   controller sees of the bridge: a Move with a rate on a dimmer whose level the
@@ -22,10 +24,16 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   controller created without a name is stored as one. **Take a backup before
   the update:** an earlier version does not open the Matter store afterwards
   (its bridge stays off); the way back is the backup.
-- go-fabric-ui v0.30.0 → v0.31.0 (Go module and `@thingfabric/fabric-ui`). What
-  it adds is on its controller pages, which this daemon does not serve.
+- **go-fabric-ui v0.30.0 → v0.32.0** (Go module and `@thingfabric/fabric-ui`).
+  The Matter pages say "pairing window" throughout, the button that opens one
+  reads "Open pairing window"; once a controller holds the bridge, the same
+  action is "Share with another system". On a narrow screen the tab bar scrolls to the
+  active tab. The new links between devices are on the controller pages, which
+  this daemon does not serve; the REST contract is unchanged.
 - `THIRD-PARTY-NOTICES.md` and `licenses/` carry go-fabric's `NOTICE` and the
-  licences of the projects it is in part derived from.
+  licences of the projects go-fabric and go-fabric-ui are in part derived from.
+- Comments that named callers, consumers or files that do not exist were
+  corrected; no behaviour changes with it.
 - The dimmer takes a "with On/Off" level command as one switch
   (`levelcontroldef.NativeSwitcher`): it stays one write to the CCU, and the
   OnOff attribute follows the light's LEVEL.

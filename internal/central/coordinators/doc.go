@@ -4,7 +4,7 @@
 // Package coordinators hosts the per-central coordinators from
 // SPECIFICATION §11.3. Each coordinator is a small, focused actor that
 // consumes events from the internal bus and acts on a specific domain
-// (cache, clients, events, devices, hub, connection recovery).
+// (cache, clients, configuration, events, devices, hub, links).
 //
 // Coordinators are owned by [*central.Unit] — they have a 1:1
 // relationship with their central. Instances are safe for concurrent

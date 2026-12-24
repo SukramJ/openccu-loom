@@ -429,8 +429,9 @@ func (DeviceCreatedEvent) Type() EventType { return EventTypeDeviceCreated }
 // It exists because releasing is the only moment a fully-built, already
 // materialised device becomes publishable. Nothing on the wire changes,
 // so no value event carries it, and the device was created long before —
-// without this the MQTT discovery, the Matter endpoint set and the
-// outbound webhook would keep withholding it until a daemon restart.
+// without this the MQTT discovery and the Matter endpoint set would keep
+// withholding it until a daemon restart. The outbound webhook needs no
+// event: it asks for the release state on every delivery.
 type DeviceReleasedEvent struct {
 	Base
 	CentralName string
@@ -1063,8 +1064,7 @@ type DataPointValueReceivedEvent struct {
 	InterfaceID    string
 	ChannelAddress string
 	Parameter      string
-	// Value is the already-coerced Go value; the raw string form
-	// travels as [RPCParameterReceivedEvent].
+	// Value is the already-coerced Go value.
 	Value any
 }
 

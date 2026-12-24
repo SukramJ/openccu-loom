@@ -176,8 +176,8 @@ type ProfileDataPoint struct {
 	scheduleCategory hmenum.DataPointCategory
 
 	// supportedScheduleFields caches the fields extracted from the MASTER
-	// paramset by [SetSupportedScheduleFields]. Nil until the pipeline
-	// populates it. Read by [SupportedScheduleFields].
+	// paramset by [SetSupportedScheduleFields], which nothing in
+	// production calls, so it stays nil there. Read by [SupportedScheduleFields].
 	supportedScheduleFields []hmenum.ScheduleField
 }
 
@@ -376,8 +376,7 @@ func (dp *ProfileDataPoint) SupportedScheduleFields() []hmenum.ScheduleField {
 }
 
 // SetSupportedScheduleFields stores the supported schedule fields extracted
-// from the MASTER paramset. Called by the pipeline once the MASTER paramset
-// is available. Subsequent calls to [SupportedScheduleFields] return this value.
+// from the MASTER paramset. Nothing in production calls it. Subsequent calls to [SupportedScheduleFields] return this value.
 func (dp *ProfileDataPoint) SetSupportedScheduleFields(fields []hmenum.ScheduleField) {
 	dp.mu.Lock()
 	dp.supportedScheduleFields = fields

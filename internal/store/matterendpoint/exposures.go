@@ -20,7 +20,7 @@ import (
 // `matter_exposures` table therefore yields an empty topology except for
 // the root endpoint — the §1 "Allowlist instead of Denylist" guarantee
 // from `notes/concepts/matter-ui-concept.md`.
-// loom:reachable:reason="returned through the GetExposure port the REST exposures handler declares (internal/north/rest/handlers/matter_exposures.go:26)"
+// loom:reachable:reason="read and written through the ExposureStore port of the exposure provider (internal/north/matteradapter/exposure_provider.go)"
 type ExposureRecord struct {
 	Key          SourceKey
 	Enabled      bool

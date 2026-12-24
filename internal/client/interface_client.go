@@ -8,7 +8,7 @@
 //
 // The orchestrator is deliberately small — it does not know about
 // CCU method semantics. Backend-specific method wrappers live in
-// internal/client/backends (post-0.1.0 scaffolding) and the
+// internal/client/backends and the
 // coordinators.
 package client
 

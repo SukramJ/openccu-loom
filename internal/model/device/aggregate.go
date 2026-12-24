@@ -320,9 +320,9 @@ func (d *Device) SubscribeToDeviceUpdated(fn func()) func() {
 }
 
 // NotifyUpdated fires every handler registered via
-// [Device.SubscribeToDeviceUpdated]. Called by the device-state
-// pipeline whenever a high-level transition (reachability, low
-// battery, config-pending, …) is observed.
+// [Device.SubscribeToDeviceUpdated]. Nothing in production
+// calls it or subscribes; device-state transitions reach the north-bound
+// adapters over the event bus.
 func (d *Device) NotifyUpdated() {
 	d.updatedMu.Lock()
 	handlers := make([]func(), len(d.updatedHandlers))

@@ -18,7 +18,7 @@ import (
 // matter_exposures persists it as a TEXT column with a CHECK constraint
 // (migration 009), so the database rejects unknown kinds at insert time;
 // in matter_endpoints it is part of the rendered key.
-// loom:reachable:reason="passed by the adapter when it emits a candidate (internal/north/matteradapter/candidates.go:93); a named string type reached only as an argument is invisible to the analyzer"
+// loom:reachable:reason="passed by the adapter when it emits a candidate (internal/north/matteradapter/candidates.go); a named string type reached only as an argument is invisible to the analyzer"
 type DPKind string
 
 // DPKind values. The string forms match the dp_kind CHECK constraint of

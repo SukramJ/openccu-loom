@@ -209,8 +209,7 @@ func (t *CommandTracker) GetLastSentValue(dpk hmtypes.DataPointKey) (any, bool) 
 }
 
 // HasInFlight returns true when there is a tracked sent value for dpk
-// that has not yet expired. Used to detect whether a callback event
-// can be considered the confirmation of a recent send.
+// that has not yet expired. Nothing in production calls it.
 func (t *CommandTracker) HasInFlight(dpk hmtypes.DataPointKey) bool {
 	_, ok := t.GetLastSentValue(dpk)
 	return ok

@@ -97,8 +97,9 @@ var ErrMissingDescriptor = errors.New("client: WriteOptions.CheckAgainstPD requi
 // - Routes through the registered backend's SetValue (which goes
 // through the InterfaceClient's reliability stack via
 // BackendCaller — coalescer, throttle, circuit, retry).
-// - When [WriteOptions.WaitForCallback] is true, currently returns
-// immediately (Cluster 4 will wire the subscribe-and-wait logic).
+// - When [WriteOptions.WaitForCallback] is true, waits after the write
+// until the value is confirmed or the timeout passes
+// ([WaitForStateChangeOrTimeout]); without a resolved bus it returns at once.
 //
 // The simpler [ValueWriter.SetValue] remains for callers that don't
 // need the option surface; it is implemented in terms of this method.

@@ -17,9 +17,8 @@ package mqtt
 //
 // Lookup priority mirrors the upstream HA-integration reference's EntityDescriptionRule priority
 // field: device-and-param entries shadow param-only entries for the same
-// parameter when the device prefix matches. The existing lookup helpers in
-// entity_descriptions.go use the same prefix-match strategy via
-// [hasModelPrefix]; extend them to consult these tables after the
+// parameter when the device prefix matches. The lookups in
+// entity_description_lookup.go consult these tables.
 
 // ---------------------------------------------------------------------------
 // Number

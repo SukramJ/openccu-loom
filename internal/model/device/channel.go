@@ -1112,9 +1112,8 @@ func (c *Channel) OnLinkPeerChanged(fn func()) func() {
 }
 
 // NotifyLinkPeerChanged fires every registered link-peer-changed handler.
-// Called by the link coordinator after AddLink / RemoveLink resolves
-// successfully so subscribers (e.g. group thermostat custom-DPs that need to
-// recompute capabilities) can react.
+// Called by [Channel.OnConfigChanged]. No production code subscribes: the
+// climate activity sources follow [hmevent.LinkPeerChangedEvent] on the bus.
 func (c *Channel) NotifyLinkPeerChanged() {
 	if c == nil {
 		return
@@ -1218,8 +1217,8 @@ type configChangedDP interface {
 // Channel.on_config_changed (model/device.py):
 //
 //  1. Re-reads the MASTER paramset description via Channel.Refresh.
-//  2. Fires NotifyLinkPeerChanged so WireClimateLinkPeerRefresh can
-//     re-fetch link peers for this channel.
+//  2. Fires NotifyLinkPeerChanged for the [Channel.OnLinkPeerChanged]
+//     subscribers.
 //  3. Calls OnConfigChanged on every generic DP, generic event,
 //     calculated DP, and custom DP that implements the optional hook.
 //
@@ -1237,7 +1236,7 @@ func (c *Channel) OnConfigChanged(ctx context.Context) error {
 		}
 	}
 
-	// Step 2: trigger link-peer refresh so subscriptions stay current.
+	// Step 2: tell the link-peer subscribers.
 	c.NotifyLinkPeerChanged()
 
 	// Step 3: collect all configurable DPs under the read lock, then
@@ -1462,8 +1461,8 @@ func (c *Channel) TypeTranslation() string {
 }
 
 // SetTypeTranslation records the CCU-translations label for this
-// channel's type. Called by the ingest pipeline after loading the
-// translations catalogue.
+// channel's type. Nothing in production calls it, so
+// [Channel.TypeTranslation] returns the raw type.
 func (c *Channel) SetTypeTranslation(t string) {
 	c.mu.Lock()
 	c.typeTranslation = t
@@ -1488,7 +1487,7 @@ func (c *Channel) LinkPeerSourceCategories() []string {
 }
 
 // SetLinkPeerSourceCategories records the source categories for central
-// link management. Called by the ingest pipeline.
+// link management. Nothing in production calls it.
 func (c *Channel) SetLinkPeerSourceCategories(cats []string) {
 	c.mu.Lock()
 	c.linkPeerSourceCategories = append([]string(nil), cats...)
@@ -1526,7 +1525,7 @@ func (c *Channel) LinkPeerTargetCategories() []string {
 }
 
 // SetLinkPeerTargetCategories records the target categories for central
-// link management. Called by the ingest pipeline.
+// link management. Nothing in production calls it.
 func (c *Channel) SetLinkPeerTargetCategories(cats []string) {
 	c.mu.Lock()
 	c.linkPeerTargetCategories = append([]string(nil), cats...)

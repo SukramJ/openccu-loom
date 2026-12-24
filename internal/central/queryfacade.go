@@ -40,7 +40,7 @@ type QueryFacade struct {
 // components. Designed to be cheap — the caller may recreate it per
 // request if the dependency graph evolves.
 //
-// loom:reachable:reason="used by REST/WS handler wiring in daemon.go to expose the per-central query surface"
+// loom:reachable:reason="called by Unit.QueryFacade, through which the alarm and security indexes read the per-central model"
 func NewQueryFacade(name string, devices *registry.DeviceRegistry, model *registry.ModelRegistry, h *health.Tracker) *QueryFacade {
 	return &QueryFacade{name: name, devices: devices, model: model, health: h}
 }
