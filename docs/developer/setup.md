@@ -15,7 +15,7 @@ How to get a working OpenCCU-Loom build on your machine, run it locally, and kee
 | `goose` | SQLite migrations |
 | Node + npm | only to build the Svelte SPA |
 | Python 3.14+ | only for the cross-stack snapshot scripts under `script/` |
-| Docker + buildx | integration tests (Mosquitto) and multi-arch images |
+| Docker + buildx | integration tests (Mosquitto) and Docker images |
 
 The integration tests run a pure-Go CCU simulator, so no Python toolchain is needed to run them — only Mosquitto via Docker.
 
@@ -73,7 +73,7 @@ make ui-dev    # Vite dev server, proxies /api to :8119
 | `make generate` | run all code generators (includes `make docs-reference`) |
 | `make snapshot` | full cross-stack model-snapshot pipeline |
 | `make matter-smoke` | chip-tool PASE smoke against the Matter bridge (Linux host) |
-| `make docker` | multi-arch Docker images (buildx) |
+| `make docker` | amd64 Docker image (buildx) |
 | `make release` | goreleaser snapshot (local test build) |
 
 Run `make help` for the complete list with descriptions.

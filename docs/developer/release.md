@@ -83,7 +83,7 @@ Never tag before both add-on versions match.
 
 Pushing a `v*` tag runs [`.github/workflows/release.yml`](https://github.com/SukramJ/openccu-loom/blob/main/.github/workflows/release.yml):
 
-- **goreleaser** — builds the SPA bundle and the SBOM first, then the binaries and the multi-arch images, and publishes the GitHub release with the changelog section as its body.
+- **goreleaser** — builds the SPA bundle and the SBOM first, then the binaries and the amd64 images, and publishes the GitHub release with the changelog section as its body.
 - **Home Assistant add-ons** — after the version check above, builds and publishes both add-on images.
 - **Client regeneration** — the `notify-client-repo` job dispatches a `daemon-release` event to [openccu-loom-client](https://github.com/SukramJ/openccu-loom-client). It marks the release as breaking when the `APIVersion` major is higher than at the previous tag. The receiving workflow regenerates the wire bindings and opens a pull request there; it does not bump, merge or tag. Whether the hand-written layer of the client must follow is a separate decision — see that repository's [`daemon-update` skill](https://github.com/SukramJ/openccu-loom-client/blob/main/.claude/skills/daemon-update/SKILL.md). Without the `TYPES_REPO_DISPATCH_TOKEN` secret the job warns and skips the dispatch.
 - **Node-RED** — not automated. [node-red-contrib-openccu-loom](https://github.com/SukramJ/node-red-contrib-openccu-loom) pins `SUPPORTED_API_MAJOR` in `lib/client.js`; after an `APIVersion` major bump every server node warns until it is raised there.
