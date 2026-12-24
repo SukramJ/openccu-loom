@@ -134,8 +134,8 @@ func ResetValuesCacheDevice(svc ValuesCacheService, lookup DeviceLookup) http.Ha
 	}
 }
 
-// writeJSON is a small marshal+write helper used by the handlers in
-// this file. Mirrors the pattern from diagnostics_capture.go.
+// writeJSON is a small marshal+write helper used by the handlers of
+// this file and of i18n.go.
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

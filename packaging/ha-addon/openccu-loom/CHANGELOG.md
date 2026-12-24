@@ -1,5 +1,21 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.123.0
+
+- **Take a backup before this update if you use the Matter bridge.** The
+  update changes the Matter database. An earlier version does not open it
+  afterwards and its bridge stays off; the way back is the backup.
+- **A quick turn-off of an HmIP dimmer is no longer lost.** An
+  HmIP-DRG-DALI can report the old level once more right after a command;
+  the turn-off that followed was then dropped.
+- **Start values with an HmIP-FALMOT-C12.** A channel without an actuator
+  no longer keeps all devices of the interface from getting their values
+  in the bulk read at start.
+- **The HmIP-RCB1 battery level** is calculated for its single AAA cell.
+- **Matter**: a pairing window takes the first pairing request at once,
+  and a dimmer whose level is not known yet no longer jumps to the end of
+  its range. The Matter pages use clearer words for pairing.
+
 ## 0.122.0
 
 - **Issues from diagnostic reports go through the issue form.** "Open

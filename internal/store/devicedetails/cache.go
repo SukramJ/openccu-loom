@@ -378,8 +378,7 @@ func (c *Cache) GetFunctionText(address string) string {
 
 // DeviceChannelISEIDs returns a copy of the ise-id map. Mirrors
 // the `device_channel_ise_ids` DelegatedProperty in
-// `details.py:75`. Used by the configui to retrieve IDs for
-// Channel.setName / Device.setName calls.
+// `details.py:75`. Nothing in production calls it.
 func (c *Cache) DeviceChannelISEIDs() map[string]int {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -464,8 +463,7 @@ func (c *Cache) RemoveDevice(deviceAddress string, channels []string) {
 
 // HasName reports whether a name has been cached for the given
 // address. Helpful when the caller needs to distinguish "no name set"
-// from "empty string set". Used by the auto-generated fallback chain
-// in [internal/model/device].
+// from "empty string set". Nothing in production calls it.
 func (c *Cache) HasName(address string) bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()

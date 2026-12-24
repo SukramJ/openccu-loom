@@ -22,7 +22,7 @@ import (
 // identifier (e.g. the function name or a job tag).
 // fn may be nil — in that case nothing happens.
 //
-// loom:reachable:reason="utility wrapper for panic-safe goroutines; called from central_bringup.go, auto_refresh.go, eventbridge.go's background tasks and hub_mqtt_publisher.go's ReGa liveness poller"
+// loom:reachable:reason="utility wrapper for panic-safe goroutines; called from central_bringup.go, auto_refresh.go, eventbridge.go's background tasks and rega_liveness.go's poller, among others"
 func SafeGo(name string, fn func()) {
 	if fn == nil {
 		return

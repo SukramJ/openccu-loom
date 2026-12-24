@@ -30,8 +30,9 @@ const weekProfileKeyName = "COMBINED/WEEKPROFILE"
 //
 // Reads stay split across the underlying ClimatePeriod data points;
 // the wrapper publishes one composite-update event per CCU-side change
-// so SPA + MQTT consumers can subscribe to "schedule changed" instead
-// of tracking each profile slot individually.
+// so a consumer can subscribe to "schedule changed" instead of tracking
+// each profile slot individually. The daemon builds none; see
+// [NewWeekProfile].
 //
 // Writes are atomic: Set serializes the schedule and hands it to the
 // configured Writer in one call. Mirrors the

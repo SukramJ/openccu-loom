@@ -247,12 +247,10 @@ var closerSeams = []closerSeam{
 var closerSeamsUnderInvestigation = map[string]string{
 	"adapter.EventSourceFeed.StartCentral": "production wiring is correct -- " +
 		"cmd/openccu-loom/central_adopt.go stores the returned unwire and replays " +
-		"it on removeCentral -- but the only test that reaches the seam " +
-		"(cmd/openccu-loom/central_adopt_boot_removal_test.go) substitutes a stub " +
-		"hook for it instead of calling the real EventSourceFeed.StartCentral; no " +
-		"test proves a runtime-adopted central's device-trigger events reach " +
-		"modevent.Source.Fire, or that removing that central detaches the " +
-		"subscription. Reported as a finding, not fixed here.",
+		"it on removeCentral -- and event_source_feed_wrapped_test.go proves that " +
+		"a device-trigger event reaches modevent.Source.Fire, but it only defers " +
+		"the closer; no test proves that calling it, as removing a central does, " +
+		"detaches the subscription. Reported as a finding, not fixed here.",
 	"webhook.Outbound.AttachCentral": "outbound_attach_central_test.go calls " +
 		"AttachCentral three times and checks only whether the returned detach " +
 		"is nil or non-nil -- the closer itself is never invoked, so nothing " +

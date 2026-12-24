@@ -58,11 +58,12 @@ var eventsWithoutSubscriber = map[string]string{
 	// therefore no longer listed here.
 	"ConnectionHealthChangedEvent": "recovery telemetry; the health tracker derives its own verdict from the client state",
 
-	// The functional path is the data point's own change callback, which
-	// the event bridge subscribes to and which drives MQTT and the SPA.
-	// This event duplicates that signal on the bus for a consumer that
-	// was never written.
-	"WeekProfileChangedEvent": "the schedule change reaches MQTT/SPA through ProfileDataPoint.OnChange, not through the bus",
+	// The functional path is the change callbacks of the profile and of its
+	// data point, which the event bridge subscribes to and which drive MQTT
+	// and the SPA. This event would duplicate that signal on the bus; its
+	// only trigger, ProfileDataPoint.ReloadSchedule, has no production
+	// caller, so it is not emitted at runtime either.
+	"WeekProfileChangedEvent": "the schedule change reaches MQTT/SPA through Profile.OnChange and ProfileDataPoint.OnChange, not through the bus",
 }
 
 // TestEveryEventTypeHasASubscriber asserts that every event type the

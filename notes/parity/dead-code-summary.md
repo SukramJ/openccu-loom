@@ -1,7 +1,7 @@
 # Dead-Code Summary
 
-Generated: 7cbc0f1a
-HEAD: 7cbc0f1a
+Generated: f292cbd9
+HEAD: f292cbd9
 
 ## Overview
 
@@ -70,7 +70,7 @@ live. Each needs a different question than "is there an edge to it".
 
 | Package | Identifier | File | Line |
 |---|---|---|---|
-| internal/model/optimistic | New | internal/model/optimistic/tracker.go | 107 |
+| internal/model/optimistic | New | internal/model/optimistic/tracker.go | 120 |
 | pkg/hmlog | ForSubsystem | pkg/hmlog/factory.go | 131 |
 
 ## Full By-Package Breakdown

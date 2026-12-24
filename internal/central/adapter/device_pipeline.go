@@ -1846,10 +1846,8 @@ func bridgeMasterDataPointToBus(bus *events.Bus, dp device.ParameterDataPoint) {
 // Nothing subscribes to that event. The signal that actually reaches
 // MQTT is the data point's own change callback, which the event bridge
 // registers on — see eventbridge.go's ProfileDataPoint OnChange wiring —
-// and that callback only publishes to MQTT: there is no WS schedule
-// broadcast, so an SPA schedule view that is already open does not
-// learn about a CCU-side or second-operator schedule change until the
-// user navigates away and back. The bus event is a second announcement
+// and that callback publishes the MQTT state and the WebSocket
+// `schedules.changed` frame. The bus event is a second announcement
 // of the same fact with no listener, kept because removing a published
 // event type is a wire-visible change; it is declared as unconsumed in
 // the contract test that enumerates them.

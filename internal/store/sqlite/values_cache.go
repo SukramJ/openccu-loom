@@ -248,11 +248,11 @@ func (s *ValuesCacheStore) LoadChannel(
 }
 
 // LoadAll returns every cached value across every channel of every
-// central. Used by the boot-time restore pass to bulk-apply the
-// snapshot in a single SQLite read.
+// central. Reads the whole snapshot in a single query; nothing in
+// production calls it.
 //
 // Result is keyed by (central, interface, channel) → list of cached
-// values, mirroring the restore loop in the device pipeline.
+// values.
 func (s *ValuesCacheStore) LoadAll(ctx context.Context) (
 	map[string]map[string]map[string][]CachedValue, error,
 ) {

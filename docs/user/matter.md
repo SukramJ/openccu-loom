@@ -93,7 +93,7 @@ The flow is the same idea everywhere: add an accessory, then scan the QR or ente
     3. Acknowledge any uncertified-device prompt.
     4. Let Alexa discover the bridged accessories.
 
-After pairing the bridge once, the individual Homematic devices appear in the app automatically. Adding the bridge to additional ecosystems uses a fresh commissioning window — open one from the Matter view (the **commissioning window** action) and pair again with the new code.
+After pairing the bridge once, the individual Homematic devices appear in the app automatically. Adding the bridge to additional ecosystems uses a fresh commissioning window — open one on the **Pair** tab of the Matter view (**Share with another system**) and pair again with the new code.
 
 ## Supported device types
 

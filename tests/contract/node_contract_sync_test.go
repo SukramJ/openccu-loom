@@ -29,7 +29,8 @@ import (
 // its name (Warning as NodeWarning, Problem as loom's own). A schema only the
 // module's other route families reach — the controller family, which loom
 // does not serve (fabricui.Options.Controller stays nil) — is no part of the
-// /node contract and is not required. A go-fabric-ui bump that adds a route
+// /node contract and is not required; nor is one only the module's Problem
+// names, since loom's own Problem stands in for it. A go-fabric-ui bump that adds a route
 // or a field turns this red until the copy is refreshed; a hand edit of the
 // copy turns it red at once.
 func TestNodeContractMatchesPinnedGoFabricUI(t *testing.T) {
@@ -160,6 +161,9 @@ var namedSchema = regexp.MustCompile("`([A-Za-z][A-Za-z0-9]*)`")
 // payload schemas a description names. The walk reads the "$ref" strings
 // of each operation's JSON form and the backticked names that are
 // component schemas, so it follows exactly what the contract file states.
+// From /node/ it does not descend into Problem: loom answers with its own
+// Problem schema, so what only the module's names (the outcome of a link
+// operation of the controller family) is no part of loom's contract.
 func schemasReachedFrom(doc *openapi3.T, node bool) map[string]bool {
 	type ref struct{ kind, name string }
 	var queue []ref
@@ -198,6 +202,9 @@ func schemasReachedFrom(doc *openapi3.T, node bool) map[string]bool {
 		switch r.kind {
 		case "schemas":
 			schemas[r.name] = true
+			if node && r.name == "Problem" {
+				continue
+			}
 			if s := doc.Components.Schemas[r.name]; s != nil {
 				enqueue(s.Value)
 			}

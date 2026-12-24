@@ -4,6 +4,12 @@ Keep entries condensed; the full history lives in the repository's
 top-level CHANGELOG.md. Newest version first.
 -->
 
+# 0.123.0
+
+- **Version follows OpenCCU-Loom 0.123.0**: fixes for HmIP dimmers, start
+  values and the HmIP-RCB1 battery, and an updated Matter bridge. Take a
+  backup of the daemon before updating it; see the OpenCCU-Loom changelog.
+
 # 0.122.0
 
 - **Version follows OpenCCU-Loom 0.122.0**: issues from diagnostic reports
