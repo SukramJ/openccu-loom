@@ -223,10 +223,6 @@ func TestApplyVisibilityUnIgnore_EmptyRegistry_NoPatterns_ReturnsZero(t *testing
 	// No UnIgnore patterns in config.
 	reg := buildTestRegistry(t, "ccu-one")
 
-	// Use an in-memory SQLite store from the test helper.
-	mgr := buildTestOperationalManager(t)
-	store := matterStoreFromManager(t, mgr)
-	_ = store // the visibility store is a different type — we need a nil here to trigger the early return
 	// Pass nil store to hit the nil guard.
 	got := applyVisibilityUnIgnore(context.Background(), cfg, reg, nil, nil, logger)
 	if got != 0 {

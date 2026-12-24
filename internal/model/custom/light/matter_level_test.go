@@ -20,6 +20,7 @@ import (
 	"thingfabric.dev/go-fabric/cluster/levelcontrol"
 	"thingfabric.dev/go-fabric/cluster/spec"
 	levelcontroldef "thingfabric.dev/go-fabric/cluster/spec/levelcontrol"
+	"thingfabric.dev/go-fabric/cluster/specserver"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -464,14 +465,53 @@ func TestLevelMoveRateFromHalfIsDistanceOverRate(t *testing.T) {
 	}
 }
 
-// TestLevelRatedMoveWithUnknownLevelAppliesWithoutRamp pins that a rated
-// Move with no observed level has no distance to time, so it applies at
-// once instead of inventing a ramp.
-func TestLevelRatedMoveWithUnknownLevelAppliesWithoutRamp(t *testing.T) {
+// TestLevelRatedMoveWithUnknownLevelFails pins that a rated Move with no
+// observed level has no distance to time: it answers FAILURE and nothing
+// reaches the CCU.
+func TestLevelRatedMoveWithUnknownLevelFails(t *testing.T) {
 	l, w := newLevelRig(t, custom.LightCapabilities{Dimmable: true, Transition: true}, false)
-	invokeLevel(t, l, levelcontroldef.CmdMoveWithOnOff, levelcontroldef.MoveWithOnOffRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Value: 10}})
-	if got := singleLevelSet(t, w.snapshot()); got != 1.0 {
-		t.Fatalf("rated MoveWithOnOff with unknown level wrote %v, want an instant 1.0", got)
+	req := levelcontroldef.MoveWithOnOffRequest{MoveMode: levelcontroldef.MoveModeUp, Rate: spec.Nullable[uint8]{Value: 10}}
+	_, err := levelServer(t, l).MatterInvoke(context.Background(), levelcontroldef.CmdMoveWithOnOff, req)
+	if got := specserver.StatusOf(err); got != contract.StatusFailure {
+		t.Fatalf("rated MoveWithOnOff with unknown level = %v (%v), want FAILURE", got, err)
+	}
+	if calls := w.snapshot(); len(calls) != 0 {
+		t.Fatalf("a refused Move reached the CCU: %+v", calls)
+	}
+}
+
+// TestLevelRampedSwitchIsOneWrite pins a "with On/Off" command with a
+// transition on a dimmer that ramps: one put of LEVEL and RAMP_TIME in both
+// directions. OnOff is true as soon as the light comes on; on the way off it
+// stays true until the LEVEL confirmation.
+func TestLevelRampedSwitchIsOneWrite(t *testing.T) {
+	ramped := custom.LightCapabilities{Dimmable: true, Transition: true}
+	for _, tc := range []struct {
+		name         string
+		from         float64
+		level        uint8
+		want         float64
+		after, final bool
+	}{
+		{"on", 0, 100, matterLevelToHM(100), true, true},
+		{"off", 0.5, matterLevelMinDefault, 0, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l, w := newLevelRig(t, ramped, false)
+			l.OnLevel(tc.from)
+			oo := onOffServer(t, l)
+			invokeLevel(t, l, levelcontroldef.CmdMoveToLevelWithOnOff, levelcontroldef.MoveToLevelWithOnOffRequest{Level: tc.level, TransitionTime: spec.Nullable[uint16]{Value: 20}})
+			if lvl, ramp := singleRampPut(t, w.snapshot()); !near(lvl, tc.want) || !near(ramp, 2) {
+				t.Fatalf("LEVEL=%v RAMP_TIME=%v, want %v / 2", lvl, ramp, tc.want)
+			}
+			if v, _ := oo.MatterRead(context.Background(), onoffdef.AttrOnOff); v != tc.after {
+				t.Fatalf("OnOff during the ramp = %v, want %v", v, tc.after)
+			}
+			l.OnLevel(tc.want)
+			if v, _ := oo.MatterRead(context.Background(), onoffdef.AttrOnOff); v != tc.final {
+				t.Fatalf("OnOff after the confirmation = %v, want %v", v, tc.final)
+			}
+		})
 	}
 }
 
