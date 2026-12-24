@@ -581,7 +581,7 @@ docs-reference: ## regenerate docs/reference/{configuration,websocket,rest}.md f
 	$(GO) run ./script/gen_docs_reference.go
 
 .PHONY: docker
-docker: ## build multi-arch Docker images (requires buildx)
+docker: ## build the amd64 Docker image (requires buildx)
 	@if [ ! -f Dockerfile ]; then \
 		echo "Dockerfile not present yet (Phase 0 follow-up)"; exit 1; \
 	fi

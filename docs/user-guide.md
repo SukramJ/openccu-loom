@@ -25,8 +25,8 @@ docker run -d --restart unless-stopped \
   ghcr.io/sukramj/openccu-loom:latest run --config /app/config.yaml
 ```
 
-Multi-arch images (amd64, arm64) are published to
-`ghcr.io/sukramj/openccu-loom`.
+Images for amd64 are published to `ghcr.io/sukramj/openccu-loom`; there is
+no arm64 image at the moment. On arm64, use the binary or the OpenCCU add-on.
 
 `--restart unless-stopped` (already set in the repository's
 `docker-compose.yaml`) is what makes the Config UI's **Restart** action

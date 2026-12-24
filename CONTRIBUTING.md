@@ -311,5 +311,5 @@ git tag -s vX.Y.Z -m "vX.Y.Z"
 git push origin vX.Y.Z
 ```
 
-The release workflow runs `goreleaser release`, builds multi-arch
-Docker images, and publishes to GitHub Releases + ghcr.io.
+The release workflow runs `goreleaser release`, builds the
+amd64 Docker images, and publishes to GitHub Releases + ghcr.io.

@@ -470,7 +470,7 @@ touches nothing on the Homematic side at all.
 
 ### Recommended: run the daemon on the CCU
 
-If your CCU is an OpenCCU box (or a CCU3) and you have no
+If your CCU is a 64-bit OpenCCU box (aarch64 or x86-64) and you have no
 reason not to, **install the CCU add-on and run the daemon there**. It is
 the topology the split architecture was designed for.
 
@@ -494,8 +494,7 @@ the topology the split architecture was designed for.
   and defaults to CCU-delegated login — so there is no second user
   database to maintain.
 - **Installing costs nothing on OpenCCU** — the add-on
-  installs and starts in place, no reboot. (Stock CCU3 firmware reboots
-  on every add-on install; that is the CCU WebUI's behaviour, not ours.)
+  installs and starts in place, no reboot.
 
 **Choose a separate host instead when:**
 
