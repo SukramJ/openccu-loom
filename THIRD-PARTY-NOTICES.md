@@ -21,10 +21,14 @@ cover content that actually ships inside the binary:
   [`docs/attribution.md`](./docs/attribution.md).
 
 Full license texts referenced below live under [`licenses/`](./licenses/):
-[`MIT.txt`](./licenses/MIT.txt), [`Apache-2.0.txt`](./licenses/Apache-2.0.txt)
-and [`LICENSE-filippo.io-nistec.txt`](./licenses/LICENSE-filippo.io-nistec.txt),
-alongside the reproduced upstream
-[`NOTICE-matter.js.txt`](./licenses/NOTICE-matter.js.txt).
+[`MIT.txt`](./licenses/MIT.txt), [`Apache-2.0.txt`](./licenses/Apache-2.0.txt),
+[`LICENSE-filippo.io-nistec.txt`](./licenses/LICENSE-filippo.io-nistec.txt) and
+the licences of what go-fabric is in part derived from
+([thingfabric.dev/go-fabric](#thingfabricdevgo-fabric--apache-20)), alongside
+the reproduced upstream
+[`NOTICE-matter.js.txt`](./licenses/NOTICE-matter.js.txt),
+[`NOTICE-connectedhomeip.txt`](./licenses/NOTICE-connectedhomeip.txt) and
+[`NOTICE-go-fabric.txt`](./licenses/NOTICE-go-fabric.txt).
 
 ---
 
@@ -131,12 +135,12 @@ the matter.js `path:function` they mirror.
   binary is the parity schema snapshot — the matter.js element model extracted
   from HEAD. Since the Matter wire stack moved out in 0.74.0 it is embedded by
   the [go-fabric](https://github.com/thingfabric/go-fabric) module rather than by
-  this repository: `parity/schema.json` (522,654 bytes), embedded by the
+  this repository: `parity/schema.json` (3,893,121 bytes at v0.46.0), embedded by the
   `//go:embed` in go-fabric's `parity/parity.go` and reaching every binary
   built here through the module dependency in `go.mod`.
   The master copy it is kept in sync with stays in this repository, at
   `notes/parity/matter/matter-schema-snapshot.json`, because the licence pin
-  travels with it; the two are byte-identical (verified 2026-09-08).
+  travels with it; the two are byte-identical (verified 2026-12-24).
 
 ### home-assistant-matter-bridge — Apache-2.0
 
@@ -189,7 +193,7 @@ direct dependencies declared in [`go.mod`](./go.mod) include:
 | Module | License (family) |
 | --- | --- |
 | `filippo.io/nistec` | BSD-3-Clause |
-| `thingfabric.dev/go-fabric` | MIT up to v0.4.0; Apache-2.0 from v0.5.0 (this daemon pins v0.28.0) — its `NOTICE` (the matter.js lineage, reproduced in [`licenses/NOTICE-matter.js.txt`](./licenses/NOTICE-matter.js.txt)) applies to what it mirrors |
+| `thingfabric.dev/go-fabric` | MIT up to v0.4.0; Apache-2.0 from v0.5.0 — its `NOTICE` applies, see [below](#thingfabricdevgo-fabric--apache-20) |
 | `thingfabric.dev/go-fabric-ui` | Apache-2.0 — the node page family's HTTP handlers (`fabricui`), mounted under `/api/v1/node`; the module also carries its built standalone bundle, which this daemon does not serve |
 | `sukramj.dev/go-hamqtt` | MIT |
 | `sukramj.dev/go-ha-catalog` | MIT |
@@ -215,8 +219,27 @@ the indirect dependencies in `go.mod`) is permissive on the same basis. To
 regenerate an exhaustive, machine-verified list, run a tool such as
 `go-licenses report ./...` against the module graph.
 
-One of these carries a per-module notice obligation and is therefore recorded
+Two of these carry a per-module notice obligation and are therefore recorded
 in full below.
+
+### thingfabric.dev/go-fabric — Apache-2.0
+
+The Matter stack, linked into the binary. Its `NOTICE`, reproduced in
+[`licenses/NOTICE-go-fabric.txt`](./licenses/NOTICE-go-fabric.txt), names the
+projects it is in part derived from; the module's own `THIRD-PARTY-NOTICES.md`
+lists the files.
+
+- matter.js, connectedhomeip and matterjs-server, Apache-2.0: the first two
+  have a `NOTICE` of their own, reproduced in
+  [`licenses/NOTICE-matter.js.txt`](./licenses/NOTICE-matter.js.txt) and
+  [`licenses/NOTICE-connectedhomeip.txt`](./licenses/NOTICE-connectedhomeip.txt).
+- zigbee-herdsman-converters, Copyright (c) 2018 Koen Kanters, MIT:
+  [`licenses/LICENSE-zigbee-herdsman-converters.txt`](./licenses/LICENSE-zigbee-herdsman-converters.txt).
+- cie-rgb-converter, Copyright (c) 2017 www.usolved.net, MIT:
+  [`licenses/LICENSE-cie-rgb-converter.txt`](./licenses/LICENSE-cie-rgb-converter.txt).
+- grandcat/zeroconf, Copyright (c) 2016 Stefan Smarzly, Copyright (c) 2014
+  Oleksandr Lobunets, MIT:
+  [`licenses/LICENSE-grandcat-zeroconf.txt`](./licenses/LICENSE-grandcat-zeroconf.txt).
 
 ### filippo.io/nistec — BSD-3-Clause
 

@@ -22,6 +22,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   controller created without a name is stored as one. **Take a backup before
   the update:** an earlier version does not open the Matter store afterwards
   (its bridge stays off); the way back is the backup.
+- `THIRD-PARTY-NOTICES.md` and `licenses/` carry go-fabric's `NOTICE` and the
+  licences of the projects it is in part derived from.
 - The dimmer takes a "with On/Off" level command as one switch
   (`levelcontroldef.NativeSwitcher`): it stays one write to the CCU, and the
   OnOff attribute follows the light's LEVEL.
