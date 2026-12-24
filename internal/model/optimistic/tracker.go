@@ -16,6 +16,7 @@
 package optimistic
 
 import (
+	"slices"
 	"sync"
 	"time"
 )
@@ -69,6 +70,15 @@ type Snapshot[T comparable] struct {
 	Active        bool
 	PreviousValue T
 	PreviousSet   bool
+
+	// Initial is the value before the first unconfirmed send; InitialSet
+	// is false when none had been observed. Unlike PreviousValue it does
+	// not move with [Tracker.Keep].
+	Initial    T
+	InitialSet bool
+	// Superseded holds the targets a later send replaced since then,
+	// without duplicates. Read-only: the slice is shared.
+	Superseded []T
 }
 
 // Tracker is one optimistic-update state machine. Methods are concur-
@@ -95,6 +105,9 @@ type Tracker[T comparable] struct {
 	value         T
 	previousValue T
 	previousSet   bool
+	initial       T
+	initialSet    bool
+	superseded    []T
 	pendingSends  int
 	sentAt        time.Time
 	timeout       *time.Timer
@@ -139,6 +152,9 @@ func (t *Tracker[T]) Snapshot() Snapshot[T] {
 		Active:        true,
 		PreviousValue: t.previousValue,
 		PreviousSet:   t.previousSet,
+		Initial:       t.initial,
+		InitialSet:    t.initialSet,
+		Superseded:    t.superseded[:len(t.superseded):len(t.superseded)],
 	}
 }
 
@@ -162,7 +178,11 @@ func (t *Tracker[T]) ApplyBurst(value, current T, currentSet bool, additionalPen
 	if !t.active && t.pendingSends == 0 {
 		t.previousValue = current
 		t.previousSet = currentSet
+		t.initial = current
+		t.initialSet = currentSet
 		t.done = make(chan struct{})
+	} else if !slices.Contains(t.superseded, t.value) {
+		t.superseded = append(t.superseded, t.value)
 	}
 	t.active = true
 	t.value = value
@@ -193,6 +213,19 @@ func (t *Tracker[T]) ConfirmOne() bool {
 		t.pendingSends--
 	}
 	return t.pendingSends == 0
+}
+
+// Keep records a value the backend reported while the optimistic value
+// stays in place. The reported value is the state of the device, so it
+// becomes the rollback anchor. No-op on an inactive tracker.
+func (t *Tracker[T]) Keep(reported T) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.active {
+		return
+	}
+	t.previousValue = reported
+	t.previousSet = true
 }
 
 // Rollback resets the tracker and returns (rolledBack, restored,
@@ -226,6 +259,9 @@ func (t *Tracker[T]) resetLocked() {
 	t.value = zero
 	t.previousValue = zero
 	t.previousSet = false
+	t.initial = zero
+	t.initialSet = false
+	t.superseded = nil
 	t.pendingSends = 0
 	t.sentAt = time.Time{}
 	if t.timeout != nil {

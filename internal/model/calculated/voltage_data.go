@@ -117,7 +117,7 @@ var batteryData = map[string]BatteryConfig{
 	"HmIP-FCI1":      {Battery: BatteryTypeCR2032, Quantity: 1},
 	"HmIP-FCI6":      {Battery: BatteryTypeAAA, Quantity: 1},
 	"HmIP-MP3P":      {Battery: BatteryTypeBaby, Quantity: 2},
-	"HmIP-RCB1":      {Battery: BatteryTypeAAA, Quantity: 2},
+	"HmIP-RCB1":      {Battery: BatteryTypeAAA, Quantity: 1},
 	"HmIP-SPDR":      {Battery: BatteryTypeAA, Quantity: 2},
 	"HmIP-STHD":      {Battery: BatteryTypeAAA, Quantity: 2},
 	"HmIP-STHO":      {Battery: BatteryTypeAA, Quantity: 2},

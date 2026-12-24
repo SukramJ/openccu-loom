@@ -54,3 +54,26 @@ func TestFetchAllDeviceDataV25Safeguards(t *testing.T) {
 		t.Fatal("an empty value must be coerced to 0 only for a string VarType (#3228)")
 	}
 }
+
+// TestFetchAllDeviceDataQuotesTextValues pins the v2.6 rule: a text value of
+// a data point that is no string (an ENUM name such as STATE_NOT_AVAILABLE)
+// is written as a JSON string. Bare, it makes the whole answer invalid JSON,
+// and the interface loses every value of the bulk read.
+func TestFetchAllDeviceDataQuotesTextValues(t *testing.T) {
+	t.Parallel()
+
+	body, err := loadScript(hmenum.RegaScriptFetchAllDeviceData)
+	if err != nil {
+		t.Fatalf("loadScript: %v", err)
+	}
+	norm := regexp.MustCompile(`\s+`).ReplaceAllString(body, " ")
+	const guard = `if (((iDP_Value_Type != 2) && (iDP_Value_VarType == 4)) && (vDP_Value != "")) {`
+	_, rest, found := strings.Cut(norm, guard)
+	if !found {
+		t.Fatal("a non-empty text value of a non-string data point must be handled")
+	}
+	branch, _, _ := strings.Cut(rest, "}")
+	if !strings.Contains(branch, `vDP_Value = '"' # vDP_Value.UriEncode() # '"';`) {
+		t.Fatalf("the text value must be written as an encoded JSON string, got %q", branch)
+	}
+}

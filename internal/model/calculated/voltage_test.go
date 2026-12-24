@@ -217,3 +217,12 @@ func TestOperatingVoltageLevelSensorConcurrentSourceRegistrationDoesNotRace(t *t
 	})
 	wg.Wait()
 }
+
+// TestHmIPRCB1RunsOnOneCell pins the single AAA cell of the HmIP-RCB1: with
+// two, a fresh cell read as a nearly empty battery.
+func TestHmIPRCB1RunsOnOneCell(t *testing.T) {
+	cfg, ok := LookupBatteryConfig("HmIP-RCB1")
+	if !ok || cfg.Battery != BatteryTypeAAA || cfg.VoltageMax() != 1.5 {
+		t.Fatalf("LookupBatteryConfig(HmIP-RCB1) = %+v, %v; want one AAA cell (1.5 V)", cfg, ok)
+	}
+}
