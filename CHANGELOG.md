@@ -152,6 +152,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A mistyped value in `OPENCCU_LOOM_REST_OPENAPI_VALIDATE` or
   `OPENCCU_LOOM_UI_EMBEDDED` stops the start with an error. It was ignored.
 - Clearing a cache stays in the audit log across a restart.
+- Removing a CCU also deletes its stored system variable values, devices
+  waiting for acceptance, diagnostic reports, incidents, session recordings
+  and device descriptions. They came back with the next CCU of the same name.
+- A ramp on HBW-LC4-IN4-DR and HBW-LC-RGBWW-IN6-DR no longer starts a timer
+  that switches the light off after 31 hours.
 - If an MQTT reload that keeps the client id fails to connect, the previous
   configuration comes back. MQTT stayed off.
 
