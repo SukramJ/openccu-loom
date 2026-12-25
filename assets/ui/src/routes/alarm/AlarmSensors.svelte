@@ -54,7 +54,7 @@
     "panic",
   ];
 
-  // Boolean behaviour flags (§6.2). entry_delay_s / hold_time / group are
+  // Boolean behaviour flags (§6.2). entry_delay_override_s / hold_time / group are
   // rendered separately as their own value fields in the drawer. `chime`
   // is the door-chime-while-disarmed flag (§15 row 23,
   // internal/alarm/engine/config.go SensorConfig.Chime) — plays a chirp
@@ -174,6 +174,14 @@
     updateSensorConfig(s.id, {
       [key]: n === undefined || Number.isNaN(n) ? undefined : n,
     });
+  }
+
+  // The editor used to store this value as entry_delay_s, a key the engine
+  // does not read. A value left under it never applied, so it is not shown;
+  // entering a new one removes it.
+  function setEntryDelayOverride(s: AlarmSensor, raw: string) {
+    updateSensorConfig(s.id, { entry_delay_s: undefined });
+    setNum(s, "entry_delay_override_s", raw);
   }
 
   // --- data loading ------------------------------------------------
@@ -747,8 +755,8 @@
                       type="number"
                       min="0"
                       class="h-8 w-16 rounded-md border border-[var(--ha-divider-color)] bg-[var(--ha-card-background-color)] px-1 text-center text-sm text-[var(--ha-primary-text-color)]"
-                      value={cfgNum(s, "entry_delay_s") ?? ""}
-                      oninput={(e) => setNum(s, "entry_delay_s", e.currentTarget.value)}
+                      value={cfgNum(s, "entry_delay_override_s") ?? ""}
+                      oninput={(e) => setEntryDelayOverride(s, e.currentTarget.value)}
                       aria-label={`${displayName(s)} · ${t("alarm.flag.entry_delay_override")}`}
                     />
                   </td>
@@ -774,7 +782,7 @@
           {#each filtered as s (s.id)}
             {@const modes = cfgModes(s)}
             {@const flags = BOOL_FLAGS.filter((f) => cfgBool(s, f))}
-            {@const entryOverride = cfgNum(s, "entry_delay_s")}
+            {@const entryOverride = cfgNum(s, "entry_delay_override_s")}
             <Card class="flex flex-col gap-2 p-3">
               <div class="flex items-start gap-2">
                 <input
@@ -935,8 +943,8 @@
                 type="number"
                 min="0"
                 class="h-9 w-24 rounded-md border border-[var(--ha-divider-color)] bg-[var(--ha-card-background-color)] px-2 text-right text-sm text-[var(--ha-primary-text-color)]"
-                value={cfgNum(s, "entry_delay_s") ?? ""}
-                oninput={(e) => setNum(s, "entry_delay_s", e.currentTarget.value)}
+                value={cfgNum(s, "entry_delay_override_s") ?? ""}
+                oninput={(e) => setEntryDelayOverride(s, e.currentTarget.value)}
               />
             </label>
             <p class="text-xs text-[var(--ha-secondary-text-color)]">{t("alarm.flag.entry_delay_override.hint")}</p>

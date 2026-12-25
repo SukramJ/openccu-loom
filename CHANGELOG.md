@@ -61,6 +61,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Settings: several help texts described something else than the daemon does**,
   among them the callback ports, the Matter setup code, the OIDC role claim and
   the MQTT password.
+- **Alarm: the entry delay of a single sensor takes effect.** The editor stored
+  it under a name the alarm engine does not read, so the zone's delay applied. A
+  value entered earlier has to be entered again.
 
 ## [0.123.0] - 2026-12-24
 
