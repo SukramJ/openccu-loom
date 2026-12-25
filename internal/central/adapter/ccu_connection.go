@@ -404,9 +404,8 @@ func connectionURL(cc config.CentralConfig, iface hmenum.Interface) string {
 // ccuPolicy is the connection's policy: go-hmrpc's defaults with the
 // daemon's call policy and the keep-alive cadence below.
 //
-// The keep-alive pings every [connectionCheckerInterval], the cadence of the
-// per-interface probe it replaces. check_connection_interval only tightens
-// it: a positive interval shorter than that cadence replaces it, and zero or
+// The keep-alive pings every [connectionCheckerInterval].
+// check_connection_interval only tightens it: a positive interval shorter than that cadence replaces it, and zero or
 // a negative one leaves the keep-alive running at it, so a dropped
 // registration is still noticed by its missing PONGs.
 func ccuPolicy(cc config.CentralConfig, rel config.ReliabilityConfig) ccu.Policy {
@@ -660,7 +659,7 @@ func (g *ccuGeneration) wireInterface(
 
 // stateChanged is the watcher's state hook: the interface client follows
 // the connection, and an interface's first connected state starts its
-// ingest (D1). It runs on the watcher's goroutine and never blocks it.
+// ingest. It runs on the watcher's goroutine and never blocks it.
 func (g *ccuGeneration) stateChanged(_ string, iface hmenum.Interface, from, to hmenum.ClientState, reason hmenum.FailureReason) {
 	g.mu.Lock()
 	ci := g.ifaces[iface]
@@ -923,11 +922,12 @@ func (g *ccuGeneration) afterReconnect(ctx context.Context, name string) error {
 // pruneUnlisted deletes the interface's devices the system no longer
 // lists. A device removed while the interface was not registered, or while
 // a box's stream had a gap, sends no deleteDevices this process could have
-// seen, and the inventory exchange that follows a registration only
-// announces devices: rfd answers init with newDevices and replaceDevice,
-// never with deleteDevices (OpenCCU-Base
-// src/libhsscomm/HSSManager.cpp:196-246), and the openccu-lite connection
-// runs the same exchange. An empty listing deletes nothing: an interface
+// seen, and the inventory exchange that follows a registration does not make
+// up for it: rfd names a removed device with deleteDevices only when the
+// registering side's listDevices answer still contains it (OpenCCU-Base
+// src/libhsscomm/HSSManager.cpp:283-343), and
+// [CallbackHandlers.ListDevices] answers with an empty list. The
+// openccu-lite connection's exchange only announces devices. An empty listing deletes nothing: an interface
 // that lists no device while this process holds some is taken as not
 // loaded yet, not as emptied.
 func (g *ccuGeneration) pruneUnlisted(ctx context.Context, ci *ccuInterface) error {

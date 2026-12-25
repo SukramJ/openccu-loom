@@ -22,7 +22,7 @@ const channelFlagsEvictTimeout = 30 * time.Second
 
 // ChannelFlagsEvictor is the handle [WireChannelFlagsEviction] returns. It
 // mirrors [ValuesCacheEvictor], for the operator-set per-channel Hidden/
-// Locked overrides (G12): without it, a device unpaired and later re-paired
+// Locked overrides: without it, a device unpaired and later re-paired
 // at the same address — a factory reset is the common path, since the CCU
 // keeps the serial as the address — silently inherits the previous
 // pairing's overrides instead of starting with none.

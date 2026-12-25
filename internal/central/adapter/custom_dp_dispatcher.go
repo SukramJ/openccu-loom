@@ -180,8 +180,8 @@ func (d *CustomDPDispatcher) resolveCustomDP(
 //	FixedColorLight → Light
 //	ColorLight → Light
 //
-// More specific types must be matched first because Go's type switches
-// match only the declared receiver type, not embedded fields.
+// A type assertion to a concrete pointer matches that type alone, never a
+// type that embeds it, so every subtype needs a case of its own.
 func (d *CustomDPDispatcher) dispatch(
 	ctx context.Context,
 	dp device.AttachableDataPoint,
@@ -240,8 +240,8 @@ func (d *CustomDPDispatcher) dispatch(
 		return d.dispatchClimate(ctx, c.ClimateDP(), operation, params, priority)
 	}
 
-	// --- Cover family (Blind / Garage before Cover — both embed Cover
-	// for some Methods but are concrete types themselves) ---
+	// --- Cover family (Blind embeds Cover, Garage does not; each is a
+	// concrete type with a case of its own) ---
 	if b, ok := dp.(*cover.Blind); ok {
 		return d.dispatchBlind(ctx, b, operation, params, priority)
 	}
@@ -1021,11 +1021,8 @@ func paramString(params map[string]any, key string) (string, error) {
 
 // paramStringOptional reads an optional string parameter. Returns
 // (value, true) when the key is present AND the value is a string;
-// (zero, false) when missing or wrong type. Useful for HA-Discovery
-// JSON payloads where the same command_topic accepts several
-// shapes (e.g. mqtt-light schema=json: {state, brightness} OR just
-// {brightness}).
-func paramStringOptional(params map[string]any, key string) (string, bool) { //nolint:unparam // key is designed for multiple call sites; currently only "state" is used but the function is intentionally generic
+// (zero, false) when missing or wrong type.
+func paramStringOptional(params map[string]any, key string) (string, bool) { //nolint:unparam // key is designed for multiple call sites; currently only "label" is used but the function is intentionally generic
 	v, ok := params[key]
 	if !ok {
 		return "", false
