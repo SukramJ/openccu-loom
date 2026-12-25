@@ -234,7 +234,7 @@ const EN: Catalog = {
   "alarm.outputs.candidates.load_failed": "Loading output candidates failed",
   "alarm.outputs.soundfile": "Soundfile",
   "alarm.outputs.soundfile.hint":
-    "MP3 soundfile played for chirps. Empty uses the device default.",
+    "MP3 soundfile played for chirps. Without a selection this output plays no chirps.",
   "alarm.outputs.sysvar.central": "Central",
   "alarm.outputs.sysvar.central.hint":
     "CCU the variable lives on — the mirror writes (and, for managed variables, creates) it there.",
@@ -535,7 +535,7 @@ const EN: Catalog = {
   "alarm.codes.disabled": "Disabled",
   "alarm.codes.duress.badge": "Duress",
   "alarm.codes.duress.warning":
-    "A duress code disarms the zone exactly like a normal code — nothing changes on the panel — but silently raises a duress event to the configured notification targets instead. Nothing appears in the visible journal until the incident is resolved; the full audit trail is kept internally. Never hand out a duress code casually.",
+    "A duress code disarms the zone exactly like a normal code — nothing changes on the panel — but silently raises a duress event to the configured notification targets. The visible journal does not show it; administrators can read the entry through the API. Never hand out a duress code casually.",
   "alarm.codes.edit": "Edit code",
   "alarm.codes.empty": "No codes yet",
   "alarm.codes.empty.description":
@@ -633,7 +633,7 @@ const EN: Catalog = {
   "alarm.policies.code.require_disarm.never": "Never",
   "alarm.policies.code.require_silence": "Require code to silence",
   "alarm.policies.code.require_silence.hint":
-    "Applies to anonymous input surfaces only — MQTT, keypad and remote key. Authenticated operator sessions always bypass this check.",
+    "Applies to MQTT only. Keypads and remote keys are already authenticated by their binding; operator sessions always bypass this check.",
   "alarm.policies.code.source.keypad": "Keypad",
   "alarm.policies.code.source.mqtt": "MQTT",
   "alarm.policies.code.source.remote": "Remote key",
@@ -668,7 +668,7 @@ const EN: Catalog = {
   "alarm.policies.schedules.time": "Time",
   "alarm.policies.section.codes": "Codes",
   "alarm.policies.section.codes.hint":
-    "Alarm codes are managed on the Codes tab and are independent of login accounts. These switches decide when a code must be entered; they only apply to anonymous surfaces such as MQTT, keypads and remote keys.",
+    "Alarm codes are managed on the Codes tab and are independent of login accounts. These switches decide when a code must be entered. They apply to anonymous surfaces such as MQTT, not to keypads, remote keys or operator sessions.",
   "alarm.policies.section.hazard": "Hazard outputs",
   "alarm.policies.section.hazard.hint":
     "Always-on output policy for hazard-class triggers (smoke, water, gas) — these sensors fire around the clock, independent of the armed mode.",
@@ -1957,7 +1957,7 @@ const EN: Catalog = {
   "settings.startup_capture_saved": "Saved. Takes effect on next restart.",
   "settings.mqtt.reload_title": "Apply MQTT changes",
   "settings.mqtt.reload_description":
-    "After saving the section above the new values land in the configuration store, but the running MQTT stack keeps using the previous broker connection. Click reload to tear down + rebuild the stack without a daemon restart. The new connection is established before the old one is dropped — on failure the previous stack continues unchanged.",
+    "Saving the section above already rebuilds the MQTT connection with the new values. This button repeats it without a daemon restart, for example when the broker was unreachable while saving. If the new connection fails, the previous one keeps running.",
   "settings.mqtt.reload": "Reload MQTT now",
   "settings.mqtt.reload_running": "Reloading…",
   "settings.mqtt.reload_success": "MQTT reloaded ({ms} ms).",
@@ -1987,7 +1987,7 @@ const EN: Catalog = {
   "admin.cache_clear.button": "Clear CCU cache",
   "admin.cache_clear.title": "Clear CCU cache",
   "admin.cache_clear.body":
-    "Discards all CCU-derived in-memory and on-disk caches (device data, paramsets, values, master profiles). The daemon re-pulls everything from the CCU on next access. Config, visibility settings, auth sessions and Matter state are NOT affected.",
+    "Discards all CCU-derived in-memory and on-disk caches (device data, paramsets, values, master profiles). The daemon then re-pulls everything from the CCU at once. Config, visibility settings, auth sessions and Matter state are NOT affected.",
   "admin.cache_clear.confirm": "Clear cache",
   "admin.cache_clear.success":
     "Cache cleared — {devices} devices, {paramsets} paramsets, {values} values, {centrals} centrals re-initialised.",
@@ -4579,7 +4579,7 @@ const DE: Catalog = {
     "Laden der Ausgangs-Kandidaten fehlgeschlagen",
   "alarm.outputs.soundfile": "Sounddatei",
   "alarm.outputs.soundfile.hint":
-    "MP3-Sounddatei für Signaltöne. Leer nutzt den Geräte-Standard.",
+    "MP3-Sounddatei für Signaltöne. Ohne Auswahl spielt dieser Ausgang keine Signaltöne.",
   "alarm.outputs.sysvar.central": "Zentrale",
   "alarm.outputs.sysvar.central.hint":
     "CCU, auf der die Variable liegt — der Spiegel schreibt sie dort (und legt verwaltete Variablen dort an).",
@@ -4901,7 +4901,7 @@ const DE: Catalog = {
   "alarm.codes.disabled": "Deaktiviert",
   "alarm.codes.duress.badge": "Duress",
   "alarm.codes.duress.warning":
-    "Ein Zwangs-Code (Duress) schaltet die Zone wie ein normaler Code unscharf – am Panel ist kein Unterschied sichtbar –, löst aber im Hintergrund still ein Duress-Ereignis an die konfigurierten Benachrichtigungsziele aus. Im sichtbaren Journal erscheint bis zur Klärung nichts; das vollständige Audit-Protokoll wird intern weitergeführt. Diesen Code niemals leichtfertig weitergeben.",
+    "Ein Zwangs-Code (Duress) schaltet die Zone wie ein normaler Code unscharf – am Panel ist kein Unterschied sichtbar –, löst aber im Hintergrund still ein Duress-Ereignis an die konfigurierten Benachrichtigungsziele aus. Das sichtbare Journal zeigt es nicht; der Eintrag bleibt für Administratoren über die API abrufbar. Diesen Code niemals leichtfertig weitergeben.",
   "alarm.codes.edit": "Code bearbeiten",
   "alarm.codes.empty": "Noch keine Codes",
   "alarm.codes.empty.description":
@@ -5002,7 +5002,7 @@ const DE: Catalog = {
   "alarm.policies.code.require_disarm.never": "Nie",
   "alarm.policies.code.require_silence": "Code zum Stummschalten erforderlich",
   "alarm.policies.code.require_silence.hint":
-    "Gilt nur für anonyme Eingabewege — MQTT, Codetastatur und Funkschlüssel. Authentifizierte Operator-Sitzungen umgehen diese Prüfung immer.",
+    "Gilt nur für MQTT. Codetastatur und Funkschlüssel sind bereits über ihre Bindung authentifiziert; Operator-Sitzungen umgehen die Prüfung immer.",
   "alarm.policies.code.source.keypad": "Codetastatur",
   "alarm.policies.code.source.mqtt": "MQTT",
   "alarm.policies.code.source.remote": "Funkschlüssel",
@@ -5037,7 +5037,7 @@ const DE: Catalog = {
   "alarm.policies.schedules.time": "Uhrzeit",
   "alarm.policies.section.codes": "Codes",
   "alarm.policies.section.codes.hint":
-    "Alarm-Codes werden im Reiter Codes verwaltet und sind unabhängig von Login-Konten. Diese Schalter legen fest, wann ein Code eingegeben werden muss; sie wirken nur auf anonyme Eingabewege wie MQTT, Codetastatur und Funkschlüssel.",
+    "Alarm-Codes werden im Reiter Codes verwaltet und sind unabhängig von Login-Konten. Diese Schalter legen fest, wann ein Code eingegeben werden muss. Sie wirken nur auf anonyme Eingabewege wie MQTT, nicht auf Codetastatur, Funkschlüssel und Operator-Sitzungen.",
   "alarm.policies.section.hazard": "Gefahrenausgänge",
   "alarm.policies.section.hazard.hint":
     "Immer aktive Ausgangs-Richtlinie für Gefahren-Auslöser (Rauch, Wasser, Gas) — diese Sensoren feuern rund um die Uhr, unabhängig vom Scharf-Modus.",
@@ -6351,7 +6351,7 @@ const DE: Catalog = {
     "Gespeichert. Wirkt beim nächsten Neustart.",
   "settings.mqtt.reload_title": "MQTT-Änderungen anwenden",
   "settings.mqtt.reload_description":
-    "Nach dem Speichern oben sind die neuen Werte zwar im Konfigurationsspeicher, aber der laufende MQTT-Stack nutzt weiter die alte Broker-Verbindung. Mit dieser Schaltfläche wird der Stack ohne Daemon-Neustart neu aufgebaut. Die neue Verbindung wird aufgebaut, bevor die alte getrennt wird — schlägt sie fehl, läuft der alte Stack unverändert weiter.",
+    "Beim Speichern oben wird die MQTT-Verbindung bereits mit den neuen Werten neu aufgebaut. Mit dieser Schaltfläche wiederholst du das ohne Daemon-Neustart, zum Beispiel wenn der Broker beim Speichern nicht erreichbar war. Schlägt die neue Verbindung fehl, läuft die bisherige weiter.",
   "settings.mqtt.reload": "MQTT jetzt neu laden",
   "settings.mqtt.reload_running": "Lädt neu …",
   "settings.mqtt.reload_success": "MQTT neu geladen ({ms} ms).",
@@ -6383,7 +6383,7 @@ const DE: Catalog = {
   "admin.cache_clear.button": "CCU-Cache leeren",
   "admin.cache_clear.title": "CCU-Cache leeren",
   "admin.cache_clear.body":
-    "Verwirft alle CCU-abgeleiteten In-Memory- und On-Disk-Caches (Gerätedaten, Paramsets, Values, Master-Profile). Der Daemon lädt alles beim nächsten Zugriff neu von der CCU. Konfiguration, Sichtbarkeitseinstellungen, Auth-Sessions und Matter-Zustand bleiben unverändert.",
+    "Verwirft alle CCU-abgeleiteten In-Memory- und On-Disk-Caches (Gerätedaten, Paramsets, Values, Master-Profile). Der Daemon lädt danach sofort alles neu von der CCU. Konfiguration, Sichtbarkeitseinstellungen, Auth-Sessions und Matter-Zustand bleiben unverändert.",
   "admin.cache_clear.confirm": "Cache leeren",
   "admin.cache_clear.success":
     "Cache geleert — {devices} Geräte, {paramsets} Paramsets, {values} Values, {centrals} Centrals neu initialisiert.",
