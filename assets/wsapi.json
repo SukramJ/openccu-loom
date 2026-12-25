@@ -879,7 +879,7 @@
   },
   {
    "category": "install_mode",
-   "description": "Scan the wired bus (BidCos-Wired) for new devices; returns the count found (they join the inbox for acceptance). Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one. `central` is accepted as a deprecated alias for `central_name`.",
+   "description": "Scan the wired bus (BidCos-Wired) for new devices; returns the count found (they join the inbox for acceptance). `interface_id` accepts either the bare interface type (\"BidCos-Wired\") or the composite `<central>-<interface>` id other commands publish. Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one. `central` is accepted as a deprecated alias for `central_name`.",
    "name": "install_mode.search",
    "args": {
     "interface_id": "string",

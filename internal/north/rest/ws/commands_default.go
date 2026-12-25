@@ -920,9 +920,6 @@ var installModeKnownInterfaces = []hmenum.Interface{
 // hub.*.connectivity.* broadcast topic; see pkg/hmtypes.WireInterfaceID)
 // and returns the bare form the registry expects, so a client that reuses
 // the composite id it read elsewhere is not rejected with "not registered".
-// Only install_mode.enable and install_mode.disable call it;
-// install_mode.search passes its argument on as given and needs the bare
-// form.
 func normalizeInstallModeInterfaceID(raw string) string {
 	for _, known := range installModeKnownInterfaces {
 		if raw == string(known) {
@@ -1030,7 +1027,7 @@ func installModeSearchHandler(q HubQuery) CommandHandler {
 		if central == "" {
 			central = args.Central
 		}
-		found, err := q.SearchWiredDevices(ctx, args.InterfaceID, central)
+		found, err := q.SearchWiredDevices(ctx, normalizeInstallModeInterfaceID(args.InterfaceID), central)
 		if err != nil {
 			return nil, commandErr(CommandErrorInternal, "search_devices: ", err)
 		}
