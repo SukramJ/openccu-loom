@@ -645,13 +645,12 @@ func (o *Outbound) enqueue(env envelope) {
 // countDrop records one discarded delivery. The first drop is logged at warn
 // level because it marks the moment the endpoint stopped keeping up — after
 // that the queue usually overflows continuously, so further drops are logged
-// at debug to keep a dead receiver from flooding the log. Callers hold o.mu.
+// at debug to keep a dead receiver from flooding the log. The warning names
+// no event, for the reason given at deliver. Callers hold o.mu.
 func (o *Outbound) countDrop(event string) {
 	if o.dropped.Add(1) == 1 {
 		o.logger.Warn("webhook.outbound.queue_overflow",
-			slog.String("event", event),
 			slog.Int("capacity", cap(o.queue)))
-		return
 	}
 	o.logger.Debug("webhook.outbound.dropped", slog.String("event", event))
 }
@@ -670,6 +669,10 @@ func (o *Outbound) worker(queue chan delivery) {
 // A 2xx/3xx/4xx (non-5xx) response ends the attempt loop: 4xx is a client
 // error the retry would not fix. Final failure increments the failed counter
 // and logs; it never panics or blocks indefinitely.
+//
+// The warning names no event, whichever it was. Some of them must not be
+// known on site, a silent panic or a duress code, and a line that left the
+// name out for those alone would tell just as much.
 func (o *Outbound) deliver(d delivery) {
 	attempts := len(o.backoff) + 1
 	for attempt := range attempts {
@@ -689,9 +692,9 @@ func (o *Outbound) deliver(d delivery) {
 				reason = err.Error()
 			}
 			o.logger.Warn("webhook.outbound.delivery_failed",
-				slog.String("event", d.event),
 				slog.String("reason", reason),
 				slog.Int("attempts", attempts))
+			o.logger.Debug("webhook.outbound.delivery_failed_event", slog.String("event", d.event))
 		}
 	}
 }

@@ -4,8 +4,10 @@
 package webhook
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -354,6 +356,46 @@ func TestOutboundForwardsHiddenIncidents(t *testing.T) {
 		synctest.Wait()
 		if ft.count() != 3 {
 			t.Errorf("a stopped bridge delivered %d requests, want 3", ft.count())
+		}
+	})
+}
+
+// TestDeliveryFailureNamesNoEvent sends an ordinary report, a hidden panic
+// and a duress code to an endpoint that is down. Each failure is in the log,
+// and the three lines are the same but for their time: a name would give the
+// covert ones away, and so would a name missing from them alone.
+func TestDeliveryFailureNamesNoEvent(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var log bytes.Buffer
+		ft := &fakeTransport{responses: []int{http.StatusServiceUnavailable}}
+		plain, covert := events.NewBus(), events.NewBus()
+		o := NewOutbound(
+			central.NewRegistry(), config.NorthWebhook{Enabled: true, URL: "http://hook.test"},
+			slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+				if a.Key == slog.TimeKey {
+					return slog.Attr{}
+				}
+				return a
+			}})),
+			WithHTTPClient(&http.Client{Transport: ft}), WithBackoff(instantBackoff()),
+		)
+		o.SetAlarmBuses(plain, covert)
+		if err := o.Start(context.Background()); err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+		log.Reset()
+		base := hmevent.NewBaseAt(fixedNow)
+		plain.Publish(hmevent.AlarmStateChangedEvent{Base: base, ZoneID: "eg"})
+		covert.Publish(hmevent.AlarmTriggeredEvent{Base: base, ZoneID: "eg", IncidentID: -1, Covert: true})
+		plain.Publish(hmevent.AlarmDuressEvent{Base: base, ZoneID: "eg"})
+		time.Sleep(time.Hour) // the retries
+		if err := o.Stop(context.Background()); err != nil {
+			t.Fatalf("Stop: %v", err)
+		}
+		lines := strings.Split(strings.TrimSpace(log.String()), "\n")
+		if len(lines) != 3 || lines[0] != lines[1] || lines[1] != lines[2] || !strings.Contains(lines[0], "delivery_failed") {
+			t.Errorf("log = %s\nwant three equal lines about a failed delivery", log.String())
 		}
 	})
 }

@@ -173,7 +173,7 @@ func (e *Engine) alwaysOnFire(ctx context.Context, a *zone, cause incidentCause,
 	dur := a.cfg.Modes[a.mode].triggerDuration()
 	e.openIncident(ctx, a, &s.track, cause, now, dur)
 	e.scheduleSideTimer(a, s, dur)
-	e.persist(ctx, a)
+	e.persistTrack(ctx, a, &s.track)
 	e.recordSource(ctx, a, &s.track, cause)
 	e.fireCycle(ctx, a, &s.track, a.sideCycle(cause.Kind, cause.Silent))
 	e.trackEntry(ctx, a, &s.track, JournalEntry{
@@ -290,7 +290,7 @@ func (e *Engine) endHidden(ctx context.Context, a *zone, reason, event, by, sour
 		Class: hmenum.AlarmJournalClassTrigger, Event: event, Actor: by, Source: source,
 	})
 	e.closeSide(ctx, a, s, reason)
-	e.persist(ctx, a)
+	e.persistTrack(ctx, a, &s.track)
 	e.publishCovertState(a, hmenum.AlarmZoneStateTriggered, a.state, ended.IncidentID, by, source,
 		[]hmevent.AlarmIncidentEnd{ended})
 }

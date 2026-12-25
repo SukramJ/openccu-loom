@@ -760,7 +760,7 @@ func (s *Service) scheduleRetention() {
 			if n, err := s.journal.Purge(hmreqctx.Daemon(), maxAge); err != nil {
 				s.log.Error("alarm journal retention failed", "error", err)
 			} else if n > 0 {
-				s.log.Info("alarm journal retention", "deleted", n)
+				s.log.Debug("alarm journal retention", "deleted", n)
 			}
 			s.purgeIncidents(maxAge)
 			s.mu.Lock()
@@ -800,6 +800,9 @@ func incidentCauseKind(causeJSON string) string {
 // cascade, so sweeping orphans afterwards is what keeps the ledger
 // from outliving every incident it describes.
 //
+// The counts are logged at debug: hidden incidents are among them, and
+// nobody may learn from the ordinary log that there was one.
+//
 // Retention runs on the service lifetime, detached from any caller.
 //
 //nolint:contextcheck // periodic retention has no caller ctx
@@ -812,7 +815,7 @@ func (s *Service) purgeIncidents(maxAge time.Duration) {
 	if n, err := s.stores.Incidents.PurgeClosedBefore(ctx, cutoff); err != nil {
 		s.log.Error("alarm incident retention failed", "error", err)
 	} else if n > 0 {
-		s.log.Info("alarm incident retention", "deleted", n)
+		s.log.Debug("alarm incident retention", "deleted", n)
 	}
 	if s.stores.IncidentSources == nil {
 		return
@@ -820,7 +823,7 @@ func (s *Service) purgeIncidents(maxAge time.Duration) {
 	if n, err := s.stores.IncidentSources.PurgeOrphans(ctx); err != nil {
 		s.log.Error("alarm incident source retention failed", "error", err)
 	} else if n > 0 {
-		s.log.Info("alarm incident source retention", "deleted", n)
+		s.log.Debug("alarm incident source retention", "deleted", n)
 	}
 }
 

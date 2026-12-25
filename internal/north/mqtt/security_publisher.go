@@ -318,9 +318,18 @@ func (p *SecurityMQTTPublisher) publish(ctx context.Context, m securityMsg) {
 	case securityMsgState:
 		err = b.PublishSecurityState(ctx, m.topic, m.val, m.hm)
 	}
-	if err != nil {
-		p.logger.Error("security mqtt publish failed", "topic", m.topic, "error", err)
+	if err == nil {
+		return
 	}
+	if m.kind == securityMsgEvent {
+		// A report of a silent panic or a duress code goes out on this
+		// topic alone, so the topic without another beside it would tell of
+		// one. No report names its topic, or a missing name would.
+		p.logger.Error("security mqtt report not published", "error", err)
+		p.logger.Debug("security mqtt report not published", "topic", m.topic)
+		return
+	}
+	p.logger.Error("security mqtt publish failed", "topic", m.topic, "error", err)
 }
 
 // --- Bridge publishers for the Security & Safety plane ----------------
@@ -423,15 +432,20 @@ func (b *Bridge) RetractSecurityState(ctx context.Context, topic string) error {
 // therefore enqueues its retractions first and the queue discards from
 // the end, so the messages at risk are the ones a later pass repairs.
 //
-// A drop is never silent: it is logged with the topic and counted in
+// A drop is never silent: it is logged, a state with its topic, and counted in
 // `publish_errors`, because a message that never reaches the broker is
 // a failed publish however it failed.
 func (p *SecurityMQTTPublisher) enqueue(m securityMsg) {
 	select {
 	case p.msgCh <- m:
 	default:
-		p.logger.Warn("security mqtt queue full; dropped the newest message",
-			"dropped_topic", m.topic, "kind", m.kind)
+		if m.kind == securityMsgEvent {
+			p.logger.Warn("security mqtt queue full; dropped a report") // no topic; see publish
+			p.logger.Debug("security mqtt queue full; dropped a report", "dropped_topic", m.topic)
+		} else {
+			p.logger.Warn("security mqtt queue full; dropped the newest message",
+				"dropped_topic", m.topic, "kind", m.kind)
+		}
 		if b := p.wiring.Bridge(); b != nil {
 			b.incPublishErrors("")
 		}

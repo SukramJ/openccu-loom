@@ -1914,6 +1914,27 @@ func (e *Engine) onAutoRearmElapsed(ctx context.Context, a *zone) {
 // transition — the machine keeps operating from memory (S7).
 // The caller holds the lock.
 func (e *Engine) persist(ctx context.Context, a *zone) {
+	if err := e.writeState(ctx, a); err != nil {
+		e.log.Error("alarm state persist failed", "zone", a.id, "error", err)
+		e.journalFault(ctx, a, "state_persist_failed", err, 0)
+	}
+}
+
+// persistTrack is persist for a change of t alone. When t is hidden, so is
+// the failure: it would tell when the hidden incident began or ended. The
+// next change of the zone itself reports a store that keeps failing.
+func (e *Engine) persistTrack(ctx context.Context, a *zone, t *track) {
+	if !t.covert {
+		e.persist(ctx, a)
+		return
+	}
+	if err := e.writeState(ctx, a); err != nil {
+		e.log.Log(ctx, t.failureLevel(), "alarm state persist failed", "zone", a.id, "error", err)
+		e.trackFault(ctx, a, t, "state_persist_failed", err)
+	}
+}
+
+func (e *Engine) writeState(ctx context.Context, a *zone) error {
 	now := time.Now()
 	var timers []persistedTimer
 	addTimer := func(running bool, kind string, deadline time.Time) {
@@ -1943,13 +1964,7 @@ func (e *Engine) persist(ctx context.Context, a *zone) {
 		ContextJSON: a.encodeContext(),
 		UpdatedAtMS: unixMS(now),
 	}
-	if err := e.stateStore.Upsert(ctx, row); err != nil {
-		e.log.Error("alarm state persist failed", "zone", a.id, "error", err)
-		e.journalEntry(ctx, a, JournalEntry{
-			Class: hmenum.AlarmJournalClassFault, Event: "state_persist_failed",
-			Details: map[string]any{"error": err.Error()},
-		})
-	}
+	return e.stateStore.Upsert(ctx, row)
 }
 
 // publishState emits the state-changed event for a transition away from

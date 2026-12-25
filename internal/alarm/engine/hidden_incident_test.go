@@ -700,6 +700,48 @@ func TestHiddenPanicSurvivesAFailingDatabase(t *testing.T) {
 	})
 }
 
+// TestHiddenPanicOnAFailingStateStore refuses the state row of the zone
+// while a silent panic starts and ends. The failure is on record, but where
+// the panic itself is: a visible entry would tell when the button was
+// pressed.
+func TestHiddenPanicOnAFailingStateStore(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		var log bytes.Buffer
+		h.logger = slog.New(slog.NewTextHandler(&log, nil))
+		h.seedStandardZone()
+		h.seedSilentButtons("panic")
+		h.start()
+		if _, err := h.db.ExecContext(h.ctx, `CREATE TRIGGER refuse_state BEFORE UPDATE ON alarm_state
+			BEGIN SELECT RAISE(FAIL, 'disk full'); END`); err != nil {
+			t.Fatalf("refuse updates: %v", err)
+		}
+		h.press("panic")
+		h.advance(5 * time.Minute)
+		h.wantCovert("triggered -1 panic 1", "disarmed>triggered -1", "triggered>disarmed -1")
+		hidden := 0
+		for _, e := range h.journal.all() {
+			if !e.Hidden {
+				t.Errorf("visible journal row: %+v", e)
+			} else if e.Event == "state_persist_failed" {
+				hidden++
+			}
+		}
+		if hidden != 2 {
+			t.Errorf("%d hidden entries about the failure, want one for the start and one for the end", hidden)
+		}
+		if log.Len() > 0 {
+			t.Errorf("the log tells about the panic: %s", log.String())
+		}
+
+		// The next change anybody can see reports the failure as always.
+		h.armFull()
+		if !h.journal.has("state_persist_failed") || log.Len() == 0 {
+			t.Error("a visible change left the failure out")
+		}
+	})
+}
+
 // TestRestartKeepsAShownSilentPanicSilent restarts a silent panic at the
 // full visibility together with whatever joined it. Alone it stays
 // silent, also when the row was written before a cause said so; with a
