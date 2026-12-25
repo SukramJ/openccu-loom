@@ -29,24 +29,18 @@ var ErrStateChangeTimeout = errors.New("client: timeout waiting for CCU state-ch
 
 // WaitForStateChangeOrTimeout subscribes to
 // [hmevent.DataPointValueChangedEvent] on the given bus and blocks
-// until every (key, value) pair in `dpkValues` has been confirmed —
-// i.e. an event arrived whose Key matches and whose NewValue equals
-// the expected value (with fuzzy float comparison rounded to 2
-// Decimal places. Returns nil on
-// successful confirmation of every entry; returns
-// [ErrStateChangeTimeout] when the deadline elapses before the
-// confirmation set is complete; returns the context error when the
-// caller's context is canceled.
+// until every (key, value) pair in `dpkValues` has been confirmed, i.e. an
+// event arrived whose Key matches and whose NewValue equals the expected
+// value; floats are compared after rounding to two decimal places, see
+// [valuesMatch].
 //
-// `wait_for_state_change_or_timeout(device, dpk_values, wait_for_callback)`
-// (`client/state_change.py:34-49`). The Go signature drops the
-// `device` argument because the bus subscription is by Key
-// (the bus already routes events by key); resolution of the key to a
-// DataPoint happens at the caller's level when needed.
+// It returns nil once every entry is confirmed, [ErrStateChangeTimeout] when
+// the deadline elapses first, and the context error when the caller's context
+// is canceled.
 //
-// Empty `dpkValues` returns nil immediately. A timeout of 0 falls
-// Back to a 60-second default — mirrors
-// `wait_for_callback` parameter when callers pass None.
+// The subscription sees every value change of the bus; the handler picks the
+// events by key. Empty `dpkValues` returns nil immediately. A timeout of 0
+// selects 60 seconds.
 func WaitForStateChangeOrTimeout(
 	ctx context.Context,
 	bus *events.Bus,
@@ -126,7 +120,7 @@ func WaitForStateChangeOrTimeout(
 // XML; across OpenCCU-Base firmware/rftypes the observed factors run from 1
 // to 1000, so the real quantum straddles 0.01 in both directions. The wire
 // text is not two decimals either: XML-RPC serialises doubles with "%f", six
-// decimals (src/libXmlRpc/src/XmlRpcValue.cpp:65).
+// decimals (src/libXmlRpc/src/XmlRpcValue.cpp:94).
 //
 // Both directions of the mismatch are reachable, and
 // [TestHmCliValuesMatchTwoDecimalBucketIsAPolicy] measures them: with

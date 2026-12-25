@@ -20,15 +20,18 @@ const (
 	HomegearModelGoDevCCU = "godevccu"
 )
 
-// HomegearBackend talks to a Homegear daemon (or
-// Homegear-compat mode). Homegear speaks **only XML-RPC** — there is
-// no JSON-RPC / ReGa surface. System variables, metadata and device
-// names are therefore reached via dedicated XML-RPC methods
-// (`getSystemVariable`, `setSystemVariable`, `deleteSystemVariable`,
-// `getAllSystemVariables`, `getMetadata`, `setMetadata`,
-// `deleteMetadata`, `clientServerInitialized`). Firmware updates,
-// programs, rooms, functions, install-mode and CCU-side backups have
-// no Homegear analog and surface as [ErrUnsupported].
+// HomegearBackend talks to a Homegear daemon (or Homegear-compat mode) over
+// XML-RPC. Homegear has no ReGa runtime and none of the CCU's JSON-RPC methods.
+// System variables, metadata and device names are therefore reached via
+// dedicated XML-RPC methods (`getSystemVariable`, `setSystemVariable`,
+// `deleteSystemVariable`, `getAllSystemVariables`, `getMetadata`,
+// `setMetadata`, `deleteMetadata`).
+//
+// What this backend does not implement surfaces as [ErrUnsupported]. That is
+// not a statement about Homegear: it registers methods of its own for the
+// install mode, rooms, service messages, link names, teams, reception levels,
+// the device search and firmware updates (Homegear src/RPC/RpcServer.cpp),
+// none of which is used here.
 type HomegearBackend struct {
 	xml     Caller
 	version string
@@ -106,10 +109,8 @@ func (b *HomegearBackend) GetValue(
 	return getValueViaCaller(ctx, b.xml, address, parameter)
 }
 
-// UpdateFirmware implements Operations. Homegear has no native
-// firmware-update RPC analog to the CCU's `Device.updateFirmware`
-// JSON call — Homegear is XML-RPC-only and does not expose a
-// firmware-update method. Always returns [ErrUnsupported].
+// UpdateFirmware implements Operations. Not implemented by this backend, which
+// does not use Homegear's own updateFirmware; always returns [ErrUnsupported].
 func (b *HomegearBackend) UpdateFirmware(_ context.Context, _ string) error {
 	return ErrUnsupported
 }
@@ -126,32 +127,32 @@ func (b *HomegearBackend) ClearConfigCache(_ context.Context, _ string) error {
 	return ErrUnsupported
 }
 
-// RSSIInfo implements Operations. Homegear has no CCU-style pairwise
-// reception matrix; always returns [ErrUnsupported].
+// RSSIInfo implements Operations. Not implemented by this backend, which does
+// not use Homegear's own rssiInfo; always returns [ErrUnsupported].
 func (b *HomegearBackend) RSSIInfo(_ context.Context) (map[string]map[string][2]int, error) {
 	return nil, ErrUnsupported
 }
 
-// SetBidcosInterface implements Operations. Homegear has no CCU-style RF
-// gateway assignment; always returns [ErrUnsupported].
+// SetBidcosInterface implements Operations. Homegear has no method of that
+// name (its setInterface is not used here); always returns [ErrUnsupported].
 func (b *HomegearBackend) SetBidcosInterface(_ context.Context, _, _ string, _ bool) error {
 	return ErrUnsupported
 }
 
-// SearchDevices implements Operations. Homegear has no wired-bus scan;
-// always returns [ErrUnsupported].
+// SearchDevices implements Operations. Not implemented by this backend, which
+// does not use Homegear's own searchDevices; always returns [ErrUnsupported].
 func (b *HomegearBackend) SearchDevices(_ context.Context) (int, error) {
 	return 0, ErrUnsupported
 }
 
-// SetTeam implements Operations. Homegear has no team concept; always
-// returns [ErrUnsupported].
+// SetTeam implements Operations. Not implemented by this backend, which does
+// not use Homegear's own setTeam; always returns [ErrUnsupported].
 func (b *HomegearBackend) SetTeam(_ context.Context, _, _ string) error {
 	return ErrUnsupported
 }
 
-// ListTeams implements Operations. Homegear has no team concept; always
-// returns [ErrUnsupported].
+// ListTeams implements Operations. Not implemented by this backend, which does
+// not use Homegear's own listTeams; always returns [ErrUnsupported].
 func (b *HomegearBackend) ListTeams(_ context.Context) ([]hmproto.DeviceDescription, error) {
 	return nil, ErrUnsupported
 }
@@ -162,14 +163,14 @@ func (b *HomegearBackend) TestDevice(_ context.Context, _ string, _, _ float64) 
 	return hmapi.CommunicationTestResult{}, ErrUnsupported
 }
 
-// ListReplaceableDevices implements Operations. Homegear has no
-// device-replacement concept; always returns [ErrUnsupported].
+// ListReplaceableDevices implements Operations. Homegear has no method of that
+// name; always returns [ErrUnsupported].
 func (b *HomegearBackend) ListReplaceableDevices(_ context.Context, _ string) ([]hmproto.DeviceDescription, error) {
 	return nil, ErrUnsupported
 }
 
-// ReplaceDevice implements Operations. Homegear has no
-// device-replacement concept; always returns [ErrUnsupported].
+// ReplaceDevice implements Operations. Homegear has no method of that name;
+// always returns [ErrUnsupported].
 func (b *HomegearBackend) ReplaceDevice(_ context.Context, _, _ string) error {
 	return ErrUnsupported
 }
@@ -180,11 +181,9 @@ func (b *HomegearBackend) ReplaceDevice(_ context.Context, _, _ string) error {
 //
 // The flag word 0 is carried over from [CcuBackend.GetLinks], where it is
 // grounded in the CCU firmware. Homegear is a re-implementation, not that
-// firmware, so what its getLinks does with the flag word is unverified here:
-// no source in the reference set states it. What would settle it is
-// Homegear's own getLinks implementation. Until then, treat 0 as "the
-// default", which is the only claim both sides support, and do not assume
-// the CCU bit meanings apply.
+// firmware: its getLinks takes the integer too and hands it to the device
+// family that owns the channel. What the families do with the bits is
+// unverified here, so do not assume the CCU bit meanings apply.
 func (b *HomegearBackend) GetLinks(ctx context.Context, channelAddress string) ([]hmproto.LinkDescription, error) {
 	return getLinksViaCaller(ctx, b.xml, "homegear", channelAddress)
 }
@@ -227,9 +226,9 @@ func (b *HomegearBackend) PutLinkParamset(ctx context.Context, channelAddress, p
 	return putLinkParamsetViaCaller(ctx, b.xml, channelAddress, peerAddress, values)
 }
 
-// ActivateLinkParamset implements Operations. Homegear's XML-RPC does not
-// document activateLinkParamset; return ErrUnsupported until validated
-// against a real Homegear instance rather than risk a spurious fault.
+// ActivateLinkParamset implements Operations. Homegear registers the method,
+// but the call has not been validated against a real instance, so this backend
+// returns [ErrUnsupported].
 func (*HomegearBackend) ActivateLinkParamset(context.Context, string, string, bool) error {
 	return ErrUnsupported
 }
@@ -243,10 +242,10 @@ func (b *HomegearBackend) ReportValueUsage(ctx context.Context, channelAddress, 
 	return err
 }
 
-// DeleteDevice implements Operations. Homegear's wire surface mirrors
-// the CCU's `deleteDevice(address, flags)`. flags is the CCU delete bitmask
-// ([DeleteFlagReset], [DeleteFlagForce]); 0 keeps the bidirectional unpair
-// handshake.
+// DeleteDevice implements Operations. The wire shape is the CCU's
+// `deleteDevice(address, flags)`, and Homegear's BidCoS family reads the bits
+// as the CCU does: [DeleteFlagReset], [DeleteFlagForce]; 0 keeps the
+// bidirectional unpair handshake.
 func (b *HomegearBackend) DeleteDevice(ctx context.Context, address string, flags int) error {
 	if b.xml == nil {
 		return ErrNotWired
@@ -268,10 +267,8 @@ func (b *HomegearBackend) GetSystemVariable(ctx context.Context, name string) (a
 }
 
 // GetAllSystemVariablesRaw returns the full sysvar map as a plain
-// name→value map. This Homegear-specific helper backs
-// GetAllSystemVariables below. The Operations interface method
-// GetAllSystemVariables (below) wraps this into the standard
-// []map[string]any shape.
+// name→value map. [HomegearBackend.GetAllSystemVariables] wraps it into the
+// []map[string]any shape the Operations interface asks for.
 func (b *HomegearBackend) GetAllSystemVariablesRaw(ctx context.Context) (map[string]any, error) {
 	if b.xml == nil {
 		return nil, ErrNotWired
@@ -379,24 +376,25 @@ func (*HomegearBackend) GetInboxDevices(context.Context, string) ([]map[string]a
 	return nil, ErrUnsupported
 }
 
-// CreateSystemVariableBool returns ErrUnsupported on Homegear; Homegear uses its own sysvar XML-RPC methods.
+// CreateSystemVariableBool returns ErrUnsupported on Homegear; its setSystemVariable is reached through [HomegearBackend.SetSystemVariable].
 func (*HomegearBackend) CreateSystemVariableBool(context.Context, string, bool) (map[string]any, error) {
 	return nil, ErrUnsupported
 }
 
-// CreateSystemVariableEnum returns ErrUnsupported on Homegear; Homegear uses its own sysvar XML-RPC methods.
+// CreateSystemVariableEnum returns ErrUnsupported on Homegear; its setSystemVariable is reached through [HomegearBackend.SetSystemVariable].
 func (*HomegearBackend) CreateSystemVariableEnum(context.Context, string, []string) (map[string]any, error) {
 	return nil, ErrUnsupported
 }
 
-// CreateSystemVariableFloat returns ErrUnsupported on Homegear; Homegear uses its own sysvar XML-RPC methods.
+// CreateSystemVariableFloat returns ErrUnsupported on Homegear; its setSystemVariable is reached through [HomegearBackend.SetSystemVariable].
 func (*HomegearBackend) CreateSystemVariableFloat(context.Context, string, float64, float64) (map[string]any, error) {
 	return nil, ErrUnsupported
 }
 
-// DetermineParameter implements Operations. Homegear supports the
-// `determineParameter` XML-RPC method analogously to the CCU. Returns
-// ErrNotWired when the XML caller is not configured.
+// DetermineParameter implements Operations by sending the CCU's
+// `determineParameter`. Homegear registers no method of that name, so a
+// Homegear instance answers the call with a fault. Returns ErrNotWired when
+// the XML caller is not configured.
 func (b *HomegearBackend) DetermineParameter(ctx context.Context, channelAddress, parameter string) (any, error) {
 	if b.xml == nil {
 		return nil, ErrNotWired
@@ -405,18 +403,15 @@ func (b *HomegearBackend) DetermineParameter(ctx context.Context, channelAddress
 }
 
 // --- Extended Operations: Operations interface conformance ----------------
-// GetSystemVariable and GetAllSystemVariables are already defined above as
-// non-interface Homegear-specific methods. They need to be present on the
-// Operations interface but the Homegear versions have a different signature
-// (GetAllSystemVariables returns map[string]any, not []map[string]any).
-// We satisfy Operations with thin wrappers.
+// GetSystemVariable is defined above and satisfies the interface as it is;
+// GetAllSystemVariables below wraps GetAllSystemVariablesRaw.
 
-// GetInstallMode implements Operations. Homegear has no CCU-style
-// install-mode RPC; returns ErrUnsupported.
+// GetInstallMode implements Operations. Not implemented by this backend, which
+// does not use Homegear's own getInstallMode; returns ErrUnsupported.
 func (*HomegearBackend) GetInstallMode(context.Context) (int, error) { return 0, ErrUnsupported }
 
-// SetInstallMode implements Operations. Homegear has no CCU-style
-// install-mode RPC; returns ErrUnsupported.
+// SetInstallMode implements Operations. Not implemented by this backend, which
+// does not use Homegear's own setInstallMode; returns ErrUnsupported.
 func (*HomegearBackend) SetInstallMode(context.Context, bool, int, int, string) error {
 	return ErrUnsupported
 }
@@ -427,7 +422,7 @@ func (*HomegearBackend) SetInstallModeLocal(context.Context, int, string, string
 	return ErrUnsupported
 }
 
-// GetServiceMessages implements Operations. Not available on Homegear.
+// GetServiceMessages implements Operations. Not implemented by this backend.
 func (*HomegearBackend) GetServiceMessages(context.Context, string) ([]map[string]any, error) {
 	return nil, ErrUnsupported
 }
@@ -442,7 +437,7 @@ func (*HomegearBackend) GetAlarmMessages(context.Context) ([]map[string]any, err
 	return nil, ErrUnsupported
 }
 
-// GetAllRooms implements Operations. Not available on Homegear.
+// GetAllRooms implements Operations. Not implemented by this backend.
 func (*HomegearBackend) GetAllRooms(context.Context) (map[string][]string, error) {
 	return nil, ErrUnsupported
 }
@@ -535,12 +530,12 @@ func (*HomegearBackend) GetIseIDByAddress(context.Context, string) (int, error) 
 	return 0, ErrUnsupported
 }
 
-// GetLinkInfo implements Operations. Not available on Homegear.
+// GetLinkInfo implements Operations. Not implemented by this backend.
 func (*HomegearBackend) GetLinkInfo(context.Context, string, string, string) (map[string]any, error) {
 	return nil, ErrUnsupported
 }
 
-// SetLinkInfo implements Operations. Not available on Homegear.
+// SetLinkInfo implements Operations. Not implemented by this backend.
 func (*HomegearBackend) SetLinkInfo(context.Context, string, string, string, string, string) (bool, error) {
 	return false, ErrUnsupported
 }
@@ -555,6 +550,6 @@ func (*HomegearBackend) HasProgramIDs(context.Context, string) (bool, error) {
 	return false, ErrUnsupported
 }
 
-// DownloadFirmware implements Operations. Homegear is not a CCU and
-// exposes no equivalent self-update call. Returns [ErrUnsupported].
+// DownloadFirmware implements Operations. Not implemented by this backend:
+// it is the CCU's own system update. Returns [ErrUnsupported].
 func (*HomegearBackend) DownloadFirmware(context.Context) error { return ErrUnsupported }

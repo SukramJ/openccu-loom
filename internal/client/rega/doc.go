@@ -30,10 +30,10 @@
 // that must not be skipped.
 //
 // Which fields those are is decided by UriEncode(), and the scripts do not
-// apply it everywhere: 7 of the 37 embedded scripts call it at all, at 16
+// apply it everywhere: 7 of the 37 embedded scripts call it at all, at 17
 // call sites (counted by reading each .fn as bytes). They encode the fields
-// that can carry non-ASCII — names, descriptions, room and function labels
-// — plus the assigned channel address in
+// that can carry non-ASCII — names, descriptions, room and function labels,
+// string values — plus the assigned channel address in
 // get_system_variable_descriptions.fn. Everything else is written raw:
 // object IDs, device addresses, timestamps, the serial, the firmware
 // version, the hostname. url.QueryUnescape over a raw field is not a

@@ -11,18 +11,17 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// Combined-Parameter wire-shape conversion. Mirrors the Python
-// Reference in
+// Decoding of the combined parameters, whose one wire string carries two
+// values:
 //
-//   - COMBINED_PARAMETER (HmIP thermostats): CSV with KEY=VALUE
-//     pairs, e.g. "L=100,L2=50". Keys map to LEVEL / LEVEL_2.
-//   - LEVEL_COMBINED (cover/dimmer with ramp): comma-separated
-//     hex (or decimal fallback) pair, e.g. "0x64,0x32". Splits
-//     into LEVEL + LEVEL_SLATS.
+//   - COMBINED_PARAMETER (HmIP): comma-separated KEY=VALUE pairs in
+//     percent, e.g. "L=100,L2=50". Keys map to LEVEL / LEVEL_2.
+//   - LEVEL_COMBINED (blinds): a comma-separated hex pair, e.g.
+//     "0x64,0x32", in steps of 1/200. Splits into LEVEL + LEVEL_SLATS.
+//     A half without the 0x prefix stays the string it was.
 //
-// Behaviour deliberately mimics:1 — including the
-// silent-fallback paths and the "no comma → empty result" rule for
-// LEVEL_COMBINED — so contract tests against the Python output match.
+// A value that does not have this shape yields no result; the caller
+// then has nothing to update.
 
 // Combined-parameter shorthand keys + their canonical Parameter names.
 //
@@ -61,31 +60,23 @@ var CombinedParameters = []hmenum.Parameter{
 // IsCombinedParameter reports whether name designates a wire shape
 // that needs structural decomposition before reaching the model layer.
 //
-// It reads [CombinedParameters]. It used to compare against two string
-// constants instead, which made the exported set a description of this
-// function rather than its input: the two could drift, and the contract
-// test that compares the set against the write path's own
-// (TestConvertableParameterParity) would have kept passing while the
-// callback path decomposed a different set than it advertised.
+// It reads [CombinedParameters], so the exported set is the input of this
+// function and not a description of it: the contract test that compares the
+// set against the write path's own (TestConvertableParameterSetsAgree)
+// thereby covers what the callback path really decomposes.
 func IsCombinedParameter(name string) bool {
 	return slices.Contains(CombinedParameters, hmenum.Parameter(name))
 }
 
-// ParseCombinedParameter is the decode a running daemon uses for
-// COMBINED_PARAMETER and LEVEL_COMBINED callbacks: the callback handler gates
-// on [IsCombinedParameter] and calls this, and the command tracker resolves
-// optimistic values through it. It is now the only decode: internal/model/value
-// carried a second, exported CPV pair with the same scale constants and a
-// different parser — the two disagreed on a decimal LEVEL_COMBINED byte, which
-// yielded a float there and passes through as a string here — and ADR 0070
-// removed it. The encode direction still lives in
-// internal/parameter.ConvertHMLevelToCPV.
+// ParseCombinedParameter parses a CCU combined-parameter wire string into the
+// values of its constituent parameters. It returns ok=false and a nil map when
+// the value cannot be parsed; the caller then drops the update.
 //
-// ParseCombinedParameter parses a CCU combined-parameter wire string
-// into the resulting paramset map. Returns ok=false (and a nil map)
-// When the value cannot be parsed — mirrors
-// "silent fail with empty dict" contract so that downstream
-// processing simply drops the update.
+// It is the only decode in the daemon: the callback handler gates on
+// [IsCombinedParameter] and calls this, and
+// InterfaceClient.WriteUnconfirmedValue in the parent package
+// resolves the values it tracks through it. The encode direction is
+// internal/parameter.ConvertHMLevelToCPV.
 //
 // Supported parameters:
 //
@@ -123,8 +114,7 @@ func parseCombined(value string) (map[string]any, bool) {
 		short, raw := before, after
 		canonical := combinedShortToParameter(short)
 		if canonical == "" {
-			// Unknown shorthand — ignore (matches python's silent
-			// dict.get() miss).
+			// Unknown shorthand: skipped, the other pairs still count.
 			continue
 		}
 		v, ok := convertCpvLevelHmip(raw)
@@ -139,13 +129,9 @@ func parseCombined(value string) (map[string]any, bool) {
 	return out, true
 }
 
-// parseLevelCombined handles "0x64,0x32"-style HM cover/dimmer
-// values. Both halves go through the hex→float converter, with the
-// non-hex branch returning the raw string (matching python). The
-// "no comma → empty dict" quirk is preserved verbatim, as is the
-// "exactly two parts" requirement (python's `l1, l2 = split(",")`
-// raises ValueError on any other count, which the outer try/except
-// converts to an empty result).
+// parseLevelCombined handles "0x64,0x32"-style blind values. Both halves go
+// through [convertCpvLevelHm], which hands a non-hex half back as the string it
+// was. A value without a comma, or with more than two parts, yields no result.
 func parseLevelCombined(value string) (map[string]any, bool) {
 	if !strings.Contains(value, ",") {
 		return nil, false
@@ -178,9 +164,7 @@ func combinedShortToParameter(short string) string {
 
 // convertCpvLevelHmip parses an HmIP-style level: a decimal integer
 // where 0..100 maps to 0..1 float. A non-numeric input yields
-// (nil, false), aborting the surrounding combined-parameter parse —
-// the python implementation lets `int(value)` raise and the outer
-// try/except swallows it into an empty dict.
+// (nil, false), which ends the parse of the whole combined value.
 func convertCpvLevelHmip(value string) (any, bool) {
 	n, err := strconv.Atoi(strings.TrimSpace(value))
 	if err != nil {
@@ -190,10 +174,9 @@ func convertCpvLevelHmip(value string) (any, bool) {
 }
 
 // convertCpvLevelHm parses an HM-style hex level: 0xNN where the
-// numeric value divided by 200 maps to 0..1 float. Non-hex input
-// silently falls back to the raw string — this mirrors the python
-// branch `if not value.startswith('0x'): return value`. Callers
-// receive a string in that case and must be prepared for it.
+// numeric value divided by 200 maps to 0..1 float. Input without the
+// prefix comes back as the raw string, so callers must be prepared to
+// receive one.
 func convertCpvLevelHm(value string) any {
 	v := strings.TrimSpace(value)
 	if !strings.HasPrefix(v, "0x") && !strings.HasPrefix(v, "0X") {
@@ -201,10 +184,8 @@ func convertCpvLevelHm(value string) any {
 	}
 	n, err := strconv.ParseUint(v[2:], 16, 64)
 	if err != nil {
-		// Hex prefix but unparseable — match python's outer
-		// try/except: treat as silent failure by returning the raw
-		// value through. The caller still produces a dict, just
-		// with a string in this slot.
+		// Hex prefix but not a number: hand the raw value through, as
+		// for a value without the prefix.
 		return v
 	}
 	return float64(n) / 100 / 2

@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-// Package client provides IC-level orchestration methods: SetValue, PutParamset,
-// fetch helpers, bulk-data discovery, and IC-level wrappers for backend
-// operations (service messages, install mode, rooms, functions, etc.).
-//
-// These mirror the gap items from the Python reference parity analysis:
-// - InterfaceClient.set_value / put_paramset (orchestration layer)
-// - InterfaceClient.fetch_all_device_data / fetch_device_details
-// fetch_paramset_descriptions
-// - InterfaceClient._write_unconfirmed_value / last_value_send_tracker
-// - IC-level delegate wrappers for all new backend Operations methods.
+// The methods of [InterfaceClient] above the plain call: the tracking of sent
+// values, the fetch helpers of the discovery, the forced availability, and the
+// wrappers around [backends.Operations] that turn a missing capability into an
+// empty result.
+
 package client
 
 import (
@@ -28,13 +23,13 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// LastValueSendTracker — optimistic update tracking
+// CommandTracker — tracking of sent values
 // ---------------------------------------------------------------------------
 
-// CommandTracker returns the command tracker attached to this client (the
-// last_value_send_tracker in Python terms). It is constructed lazily on first
-// access and stored on the client itself, under c.mu — there is no setter,
-// so this accessor is the only way one comes into existence.
+// CommandTracker returns the command tracker attached to this client. It is
+// constructed lazily on first access and stored on the client itself, under
+// c.mu — there is no setter, so this accessor is the only way one comes into
+// existence.
 //
 // The tracker stamps every entry with this id, and its entries are cleared
 // by [reliability.CommandTracker.ClearForKey] from the callback path, which
@@ -60,13 +55,10 @@ func (c *InterfaceClient) CommandTracker() *reliability.CommandTracker {
 // no north-bound adapter consults the recorded value — optimistic read-back
 // lives on the data point itself (generic.DataPoint's unconfirmed slot).
 //
-// When parameter is in ConvertableParameters (COMBINED_PARAMETER or
-// LEVEL_COMBINED), the combined wire string is decomposed into its constituent
-// sub-parameters before recording — mirroring the Python add_set_value
-// behaviour that routes convertable parameters through add_combined_parameter
-// rather than recording the raw combined string. This ensures that subsequent
-// north-bound reads on the constituent DPs (e.g. LEVEL, LEVEL_2) see the
-// optimistic value rather than the opaque combined shorthand.
+// When parameter is a combined one (COMBINED_PARAMETER or LEVEL_COMBINED), the
+// wire string is decomposed first and the constituent parameters are recorded
+// instead (e.g. LEVEL and LEVEL_2): the callback path decomposes the echo the
+// same way and clears the entries under those names.
 func (c *InterfaceClient) WriteUnconfirmedValue(
 	channelAddress string,
 	parameter hmenum.Parameter,
@@ -153,8 +145,8 @@ func (c *InterfaceClient) FetchParamsetDescriptions(
 			continue
 		}
 		pKey := hmenum.ParamsetKey(pKeyStr)
-		// Skip LINK paramsets — they are only relevant for device linking
-		// and are fetched dynamically.
+		// A LINK description belongs to a pair of channels; it is read
+		// when a link is edited, not during discovery.
 		if pKey == hmenum.ParamsetKeyLink {
 			continue
 		}
@@ -203,7 +195,7 @@ func (c *InterfaceClient) GetDeviceDescriptionWithCoalescing(
 }
 
 // ---------------------------------------------------------------------------
-// IC-level delegate wrappers for new backend Operations methods
+// Wrappers around the backend operations
 // ---------------------------------------------------------------------------
 
 // AcceptDeviceInInbox accepts a device from the pairing inbox. Returns false
@@ -363,7 +355,7 @@ func (c *InterfaceClient) RemoveLink(ctx context.Context, b backends.Operations,
 }
 
 // ---------------------------------------------------------------------------
-// IC-level wrappers for new Operations methods
+// Further wrappers: system variables, ids, link names, programs
 // ---------------------------------------------------------------------------
 
 // DeleteSystemVariable deletes a CCU system variable by name. Returns false
@@ -463,20 +455,17 @@ const (
 	ForcedAvailabilityFalse ForcedAvailability = 2
 )
 
-// MarkAllDevicesForced stores the forced-availability mode for this interface
-// so the domain layer can override real availability. The actual
-// device-marking logic is left to the caller (coordinator / device registry)
-// which holds the device list. This method stores the requested mode so
-// coordinators can query it.
+// MarkAllDevicesForced stores the forced-availability mode for this interface.
+// It marks no device itself: the caller, which holds the device list, does
+// that.
 func (c *InterfaceClient) MarkAllDevicesForced(mode ForcedAvailability) {
 	c.mu.Lock()
 	c.forcedAvailability = mode
 	c.mu.Unlock()
 }
 
-// ForcedAvailabilityMode returns the current forced-availability mode.
-// Coordinators call this on reconnect / disconnect events to learn what
-// availability state to push to the device registry.
+// ForcedAvailabilityMode returns the mode last stored by
+// [InterfaceClient.MarkAllDevicesForced]. No production code reads it.
 func (c *InterfaceClient) ForcedAvailabilityMode() ForcedAvailability {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -488,35 +477,25 @@ func (c *InterfaceClient) ForcedAvailabilityMode() ForcedAvailability {
 // ---------------------------------------------------------------------------
 
 // DeviceDescriptionFinder resolves a device address to its raw device
-// description map. The consumer-side interface placed here mirrors the
-// Go convention of defining interfaces in the consumer package; the
-// concrete implementation is the central's CacheCoordinator
-// (DeviceDescriptionRegistry).
-//
-// Returns (nil, nil) when the address is unknown — matching Python's
-// None return from find_device_description.
+// description map. It returns (nil, nil) when the address is unknown. The
+// daemon carries no implementation of it.
 type DeviceDescriptionFinder interface {
 	FindDeviceDescription(ctx context.Context, address string) (map[string]any, error)
 }
 
-// ParamsetDescriptionPersister is called after new paramset descriptions have
-// been fetched to trigger a durable write.
+// ParamsetDescriptionPersister is asked for a durable write after paramset
+// descriptions have been fetched. It is not handed the descriptions.
 type ParamsetDescriptionPersister interface {
 	PersistParamsetDescriptions(ctx context.Context) error
 }
 
-// UpdateParamsetDescriptions is a convenience wrapper that:
+// UpdateParamsetDescriptions looks up the device description of deviceAddress
+// via finder, reads the paramset descriptions of that device from the backend
+// through [InterfaceClient.FetchParamsetDescriptions] and then asks persister
+// to save.
 //
-//  1. Looks up the device description for deviceAddress via finder.
-//  2. When found, fetches fresh paramset descriptions from the backend via
-//     [FetchParamsetDescriptions].
-//  3. Persists the result via persister (mirrors Python
-//     `central.save_files(save_paramset_descriptions=True)`).
-//
-// Returns nil silently when the address is not found in the finder — this
-// matches the Python reference implementation's early-return behavior
-// (interface_client.py:1284). Mirrors `update_paramset_descriptions`
-// (interface_client.py:1280).
+// An address the finder does not know is no error: nothing is read and nil is
+// returned. No production code calls it.
 func (c *InterfaceClient) UpdateParamsetDescriptions(
 	ctx context.Context,
 	b backends.Operations,
@@ -529,7 +508,7 @@ func (c *InterfaceClient) UpdateParamsetDescriptions(
 		return fmt.Errorf("UpdateParamsetDescriptions: find device description: %w", err)
 	}
 	if desc == nil {
-		// Address unknown — silent no-op, mirrors Python's guard check.
+		// Address unknown: nothing to do.
 		return nil
 	}
 	if _, err := c.FetchParamsetDescriptions(ctx, b, desc); err != nil {
@@ -549,10 +528,6 @@ func (c *InterfaceClient) UpdateParamsetDescriptions(
 func isUnsupported(err error) bool {
 	return errors.Is(err, backends.ErrUnsupported) || errors.Is(err, hmerr.ErrUnsupported)
 }
-
-// ---------------------------------------------------------------------------
-// GetValue — direct single-parameter read
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // GetAllPrograms with client-side marker filtering
@@ -587,9 +562,8 @@ func (c *InterfaceClient) GetAllProgramsFiltered(
 	return out, nil
 }
 
-// containsAnyMarker returns true when s contains at least one marker as
-// a substring. The client-side filter mirrors the substring check in
-// json_rpc.py:get_all_programs.
+// containsAnyMarker reports whether s contains at least one marker as a
+// substring.
 func containsAnyMarker(s string, markers []string) bool {
 	for _, m := range markers {
 		if m != "" && containsSubstring(s, m) {
@@ -615,9 +589,8 @@ func containsSubstring(s, sub string) bool {
 // GetAllSystemVariablesFiltered with markedOnly filter
 // ---------------------------------------------------------------------------
 
-// GetAllSystemVariablesFiltered returns all CCU system variables, optionally
-// filtering to only those whose name starts with a marker prefix. When
-// markedOnly is false all variables are returned.
+// GetAllSystemVariablesFiltered returns all CCU system variables or, with
+// markedOnly, only those whose name contains one of the markers.
 func (c *InterfaceClient) GetAllSystemVariablesFiltered(
 	ctx context.Context,
 	b backends.Operations,
@@ -695,7 +668,7 @@ func (c *InterfaceClient) ReportValueUsage(
 
 // GetMetadata reads a metadata blob attached to a device. Delegates to
 // [backends.Operations.GetMetadata]. Returns [backends.ErrUnsupported] on
-// backends that do not support metadata (all non-Homegear backends).
+// CUxD, the one backend without metadata.
 func (c *InterfaceClient) GetMetadata(
 	ctx context.Context,
 	b backends.Operations,

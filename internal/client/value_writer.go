@@ -14,10 +14,10 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
-// ValueWriter dispatches SetValue calls to the right backend.
-// Coordinators register (centralName, interfaceID) → backend pairs;
-// the north-bound adapters call [ValueWriter.SetValue] without
-// needing to know which transport backs the interface.
+// ValueWriter dispatches SetValue calls to the right backend. The south-bound
+// bring-up registers (centralName, interfaceID) → backend pairs; the
+// north-bound adapters call [ValueWriter.SetValue] without needing to know
+// which transport backs the interface.
 //
 // SetValueWithOptions / PutParamsetWithOptions also need a
 // [BusResolver] that yields the central event bus to subscribe to
@@ -41,17 +41,13 @@ type ValueWriter struct {
 // returns immediately as if [WriteOptions.WaitForCallback] were false.
 type BusResolver func(centralName string) (bus any, ok bool)
 
-// CommandTrackerFn is the optimistic-update hook the daemon installs so
-// [ValueWriter.SetValueWithOptions] can immediately record a sent value
-// in the [reliability.CommandTracker] of the matching
+// CommandTrackerFn is the hook the daemon installs so that a sent value is
+// recorded in the [reliability.CommandTracker] of the matching
 // [InterfaceClient]. The function receives the interfaceID plus the
 // (channelAddress, parameter, paramsetKey, value) tuple and should call
-// [InterfaceClient.WriteUnconfirmedValue] on the correct IC.
-//
-// Returning false means "no tracker available for this interface"
-// the writer silently skips optimistic-update tracking. Nil function
-// value disables the feature entirely (default until the daemon wires
-// a resolver via [ValueWriter.SetCommandTrackerFn]).
+// [InterfaceClient.WriteUnconfirmedValue] on the correct client; for an
+// interface without a client it does nothing. A nil function, the state until
+// [ValueWriter.SetCommandTrackerFn] is called, records nothing.
 type CommandTrackerFn func(interfaceID, channelAddress string, parameter hmenum.Parameter, paramsetKey hmenum.ParamsetKey, value any)
 
 // valueWriterKey is the backend registry's key: a central plus the canonical
@@ -157,10 +153,11 @@ func (w *ValueWriter) SetBusResolver(r BusResolver) {
 	w.mu.Unlock()
 }
 
-// SetCommandTrackerFn installs the optimistic-update hook that is called
-// after every successful [SetValueWithOptions] to record the sent value
-// in the matching [InterfaceClient]'s [reliability.CommandTracker].
-// nil disables optimistic-update tracking (default).
+// SetCommandTrackerFn installs the hook that is called for every value of a
+// successful [ValueWriter.SetValueWithOptions] or
+// [ValueWriter.PutParamsetWithOptions] to record it in the matching
+// [InterfaceClient]'s [reliability.CommandTracker]. nil records nothing
+// (default).
 //
 // The daemon composition root wires a closure that looks up the IC via
 // the central registry and calls [InterfaceClient.WriteUnconfirmedValue].
@@ -170,9 +167,9 @@ func (w *ValueWriter) SetCommandTrackerFn(fn CommandTrackerFn) {
 	w.mu.Unlock()
 }
 
-// InFlightTracker returns the shared [reliability.InFlightTracker] so callers
-// (e.g. callback coordinators) can check whether a key is currently being
-// written to the CCU. The tracker is always non-nil.
+// InFlightTracker returns the shared [reliability.InFlightTracker], which
+// answers whether a key is currently being written to the CCU. The tracker is
+// always non-nil. Outside this package only tests read it.
 func (w *ValueWriter) InFlightTracker() *reliability.InFlightTracker {
 	return w.inFlight
 }

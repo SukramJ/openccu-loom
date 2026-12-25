@@ -10,9 +10,10 @@ import (
 )
 
 // toDeviceDescription converts a decoded struct into the typed
-// [hmproto.DeviceDescription] by round-tripping through JSON. It
-// Normalises a few CCU quirks first
-// for boolean fields, while the real CCU sends true/false.
+// [hmproto.DeviceDescription] by round-tripping through JSON. Before that it
+// brings the boolean and the string-list fields into the shape the typed
+// struct expects, because a backend may deliver a flag as a number and a list
+// as another type.
 func toDeviceDescription(m map[string]any) (hmproto.DeviceDescription, error) {
 	normaliseBoolFields(m, "ROAMING", "UPDATABLE", "DIRECT_LINK_DEACTIVATED")
 	normaliseStringSlice(m, "CHILDREN", "PARAMSETS")

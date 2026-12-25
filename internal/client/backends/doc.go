@@ -5,6 +5,5 @@
 // strategy implementations (CcuBackend, CuxdBackend, HomegearBackend,
 // LiteBackend).
 //
-// CCU-Jack is dropped: its backend stub and its interface enum value
-// are no longer shipped.
+// CCU-Jack has no backend here.
 package backends

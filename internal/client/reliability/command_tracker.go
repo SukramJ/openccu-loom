@@ -35,16 +35,18 @@ type CommandTrackerConfig struct {
 	// incoming-frame path); it carries no expiry at all — the only bound is
 	// a depth of 10, and an overflow silently drops the OLDEST frame. So the
 	// confirming VALUES callback can arrive minutes later or never, and no
-	// finite TTL can cover that path. Of the shipped RF device types a
-	// substantial minority declare a wake-up-only rx mode, including wall
-	// thermostats users write setpoints to.
+	// finite TTL can cover that path. The wake-up-only rx mode is common among
+	// the shipped RF device types (82 of the 143 rx_modes attributes in
+	// src/devicetypes/rftypes name WAKEUP and no BURST), including
+	// wall thermostats users write setpoints to.
 	//
 	// What the firmware does bound is the synchronous case, and 60 s covers
 	// it with room: per-frame BidCos wait times are 1500 / 4500 / 12500 ms
 	// (src/rfd/BidcosFrameWaitTime.h) and the HmIP legacy call budget is
 	// Legacy.ResponseTimeout, 20 s in the shipped configuration
-	// (../OpenCCU-Base/etc/config_templates/crRFD.conf:16) and 25 s when the
-	// key is unset.
+	// (OpenCCU-Base etc/config_templates/crRFD.conf:16). The budget that
+	// applies when the key is unset is taken as 25 s; that value is
+	// unverified.
 	// [TestHmCliCommandTrackerTTLCoversSynchronousBudgets] pins that margin.
 	//
 	// The daemon's OWN retry waits do not compete with this TTL either,
@@ -67,7 +69,7 @@ type CommandTrackerConfig struct {
 	// On a real CCU that chain does not arise on this path in the first
 	// place: fault -8 is thrown at exactly one place in the CCU sources,
 	// inside RFDevice::UpdateFirmware (OpenCCU-Base
-	// src/rfd/RFDevice.cpp:1492 `throw XmlRpcException("not enough
+	// src/rfd/RFDevice.cpp:1538 `throw XmlRpcException("not enough
 	// DutyCycle free",-8)`, the only XmlRpcException carrying -8 in the
 	// tree), so no value write produces it.
 	//
@@ -114,9 +116,10 @@ type cachedCommand struct {
 // CommandTracker tracks recently-sent commands per DataPointKey with
 // automatic expiry and configurable size limits.
 //
-// Used by InterfaceClient as the last_value_send_tracker to enable
-// optimistic UI updates: after a SetValue/PutParamset call the sent
-// value is immediately visible before the CCU pushes back a callback.
+// An entry lives from the successful setValue/putParamset until the CCU's
+// echo clears it or the TTL passes. The daemon reads the number of entries,
+// as a metric; the optimistic value a user sees is kept on the data point,
+// not here.
 //
 // Thread-safe: all public methods are protected by a mutex.
 type CommandTracker struct {
