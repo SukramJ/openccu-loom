@@ -179,6 +179,35 @@ type incidentCause struct {
 	// Silent marks a silent panic, so that a restart in the middle of one
 	// does not make it loud.
 	Silent bool `json:"silent,omitempty"`
+	// Keys lists the panic keys that joined the incident after it opened.
+	// A key is no data point, so the source ledger cannot hold it.
+	Keys []panicKey `json:"panic_keys,omitempty"`
+}
+
+// panicKey is a panic raised by name instead of by a data point: a key of
+// a remote control, or the TRIGGER command over MQTT, which has no name.
+type panicKey struct {
+	Name   string `json:"name,omitempty"`
+	Silent bool   `json:"silent,omitempty"`
+}
+
+// panicKeys returns every panic key of the incident, the one that opened
+// it first.
+func (c *incidentCause) panicKeys() []panicKey {
+	if c.Kind != causeKindPanic || c.SensorID != "" {
+		return c.Keys
+	}
+	return append([]panicKey{{Name: c.SensorName, Silent: c.Silent}}, c.Keys...)
+}
+
+// panicKeyNames returns the names of those keys for an event.
+func (c *incidentCause) panicKeyNames() []string {
+	keys := c.panicKeys()
+	out := make([]string, 0, len(keys))
+	for i := range keys {
+		out = append(out, keys[i].Name)
+	}
+	return out
 }
 
 // pendingElapsedCause builds the cause of an expired entry delay from
@@ -1553,7 +1582,7 @@ func (t *track) ending() hmevent.AlarmIncidentEnd {
 	cause := decodeCause(t.incident.CauseJSON)
 	return hmevent.AlarmIncidentEnd{
 		IncidentID: t.incident.ID, Cause: cause.Kind, SensorName: cause.SensorName,
-		Sources: t.sourcesCopy(),
+		Sources: t.sourcesCopy(), PanicKeys: cause.panicKeyNames(),
 	}
 }
 

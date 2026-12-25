@@ -42,6 +42,7 @@ type IncidentStore interface {
 	IncrementRetriggerCycles(ctx context.Context, id int64) error
 	IncrementRestoreRefires(ctx context.Context, id int64) error
 	SetTriggerDeadline(ctx context.Context, id, deadlineMS int64) error
+	UpdateCause(ctx context.Context, id int64, causeJSON string) error
 	Close(ctx context.Context, id, atMS int64, reason string) error
 }
 

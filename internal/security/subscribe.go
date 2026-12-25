@@ -475,7 +475,7 @@ func (a *aggregate) zoneFor(id, name string) security.ZoneState {
 }
 
 // onAlarmTriggered folds an incident into the zone view and reports it.
-// The engine sends the event again when a further source joins.
+// The engine sends the event again when a further source or key joins.
 //
 // An intrusion is reported in its own class. A hazard or panic incident
 // is reported in the class of its sources, and only where the sources do
@@ -484,7 +484,8 @@ func (s *Service) onAlarmTriggered(e hmevent.AlarmTriggeredEvent) {
 	alwaysOn := engine.AlwaysOnCause(e.Cause)
 	s.mu.Lock()
 	sources := s.agg.classify(e.Sources)
-	before := s.agg.recordIncident(e.ZoneID, zoneIncident{id: e.IncidentID, alwaysOn: alwaysOn, sources: sources})
+	incident := zoneIncident{id: e.IncidentID, alwaysOn: alwaysOn, sources: sources, keys: e.PanicKeys}
+	before := s.agg.recordIncident(e.ZoneID, incident)
 	z := s.agg.zoneFor(e.ZoneID, e.ZoneName)
 	z.State = hmenum.AlarmZoneStateTriggered
 	z.Mode = e.Mode
@@ -493,7 +494,7 @@ func (s *Service) onAlarmTriggered(e hmevent.AlarmTriggeredEvent) {
 	s.agg.zones[e.ZoneID] = z
 	reports := []classReport{{class: hmenum.SecurityClassIntrusion, sources: sources}}
 	if alwaysOn {
-		reports = s.agg.alwaysOnReports(triggerName(e.SensorName, e.ZoneName), sources, before)
+		reports = s.agg.alwaysOnReports(incident, before, e.ZoneName)
 	} else if s.agg.classSince[hmenum.SecurityClassIntrusion] == 0 {
 		s.agg.classSince[hmenum.SecurityClassIntrusion] = z.SinceMS
 	}
@@ -560,7 +561,8 @@ func (s *Service) onAlarmStateChanged(e hmevent.AlarmStateChangedEvent) {
 		// An intrusion report of an end names the zone and no source.
 		classes := []classReport{{class: hmenum.SecurityClassIntrusion}}
 		if engine.AlwaysOnCause(end.Cause) {
-			classes = s.agg.alwaysOnReports(triggerName(end.SensorName, e.ZoneName), s.agg.classify(end.Sources), nil)
+			classes = s.agg.alwaysOnReports(
+				zoneIncident{sources: s.agg.classify(end.Sources), keys: end.PanicKeys}, zoneIncident{}, e.ZoneName)
 		}
 		reports = append(reports, classes...)
 	}

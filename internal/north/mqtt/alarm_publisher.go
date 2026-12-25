@@ -311,7 +311,13 @@ func (p *AlarmMQTTPublisher) onTriggered(e hmevent.AlarmTriggeredEvent) {
 	// Prefer the accumulated source list: a second detector firing
 	// during the same incident belongs in open_sensors too. The single
 	// headline name remains the fallback for causes without a source.
-	if names := alarmSourceNames(e.Sources); len(names) > 0 {
+	names := alarmSourceNames(e.Sources)
+	for _, key := range e.PanicKeys {
+		if key != "" {
+			names = append(names, key)
+		}
+	}
+	if len(names) > 0 {
 		pay.OpenSensors = names
 	} else if e.SensorName != "" {
 		pay.OpenSensors = []string{e.SensorName}

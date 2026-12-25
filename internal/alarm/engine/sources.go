@@ -5,7 +5,9 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
+	"slices"
 	"time"
 
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
@@ -74,6 +76,34 @@ func (e *Engine) recordSource(ctx context.Context, a *zone, t *track, cause inci
 	if err := e.ledger.Append(ctx, row); err != nil {
 		e.log.Log(ctx, t.failureLevel(), "alarm incident source append failed",
 			"zone", a.id, "incident", incidentID, "ref", ref.Ref, "error", err)
+	}
+	return true
+}
+
+// recordKey adds a panic key to the open incident t and reports whether it
+// is new there. As with a source, a repeat of the same key is the same
+// call for help. The caller holds the lock.
+func (e *Engine) recordKey(ctx context.Context, a *zone, t *track, cause incidentCause) bool {
+	if cause.Kind != causeKindPanic || cause.SensorID != "" {
+		return false
+	}
+	doc := decodeCause(t.incident.CauseJSON)
+	if slices.ContainsFunc(doc.panicKeys(), func(k panicKey) bool { return k.Name == cause.SensorName }) {
+		return false
+	}
+	doc.Keys = append(doc.Keys, panicKey{Name: cause.SensorName, Silent: cause.Silent})
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		// invariant: incidentCause always marshals.
+		return true
+	}
+	t.incident.CauseJSON = string(raw)
+	if t.incident.ID == 0 {
+		return true
+	}
+	if err := e.incidents.UpdateCause(ctx, t.incident.ID, t.incident.CauseJSON); err != nil {
+		e.log.Log(ctx, t.failureLevel(), "alarm incident panic key append failed",
+			"zone", a.id, "incident", t.incident.ID, "error", err)
 	}
 	return true
 }
@@ -169,18 +199,23 @@ func (e *Engine) fireCycle(ctx context.Context, a *zone, t *track, opts FireOpti
 }
 
 // publishSourcesChanged re-publishes the trigger event for a zone
-// whose source list grew while it was already triggered. The state
+// whose list of sources or panic keys grew while it was already triggered. The state
 // machine deliberately does not re-trigger in that case, so this is
 // the only signal a consumer gets that a second detector fired.
 //
 // The headline sensor stays the one that opened the incident; the
-// growth is in Sources. The caller holds the lock.
+// growth is in Sources and PanicKeys. The caller holds the lock.
 func (e *Engine) publishSourcesChanged(a *zone, t *track, causeKind string) {
 	sources := t.sourcesCopy()
-	if len(sources) == 0 {
+	cause := decodeCause(t.incident.CauseJSON)
+	keys := cause.panicKeyNames()
+	first := hmevent.SecuritySourceRef{Name: cause.SensorName}
+	switch {
+	case len(sources) > 0:
+		first = sources[0]
+	case len(keys) == 0:
 		return
 	}
-	first := sources[0]
 	e.sink.Publish(hmevent.AlarmTriggeredEvent{
 		Base:       hmevent.NewBaseAt(time.Now()),
 		ZoneID:     a.id,
@@ -191,6 +226,7 @@ func (e *Engine) publishSourcesChanged(a *zone, t *track, causeKind string) {
 		Cause:      causeKind,
 		Mode:       a.mode,
 		Sources:    sources,
+		PanicKeys:  keys,
 		Covert:     t.covert,
 	})
 }

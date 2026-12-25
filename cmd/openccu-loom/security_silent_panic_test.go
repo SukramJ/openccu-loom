@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -591,6 +592,38 @@ func TestLoudAlarmNamesNoSilentPanicSource(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestAPanicKeyIsReportedDuringASmokeAlarm presses the panic key of a
+// remote control, which is no data point, while a smoke alarm runs. Its
+// call has to go out like that of a button, once, and end with the alarm.
+func TestAPanicKeyIsReportedDuringASmokeAlarm(t *testing.T) {
+	t.Parallel()
+	s := newPanicStack(t, panicStackOptions{visibility: hmenum.DuressVisibilityFull, smoke: true})
+	var mu sync.Mutex
+	var reports []string
+	t.Cleanup(s.svc.Bus().Subscribe(func(e hmevent.SecurityNotificationEvent) {
+		mu.Lock()
+		defer mu.Unlock()
+		reports = append(reports, string(e.Verb)+" "+string(e.Class)+" "+e.Args["sensors"])
+	}))
+	eng := s.alarmSvc.Engine()
+	s.contact(motionChan, true)
+	s.await("the smoke alarm", func() bool { return s.triggers.Load() == 1 })
+	for range 2 {
+		if err := eng.PanicTrigger(t.Context(), panicZone, false, "Fernbedienung", engine.CodeSourceRemote); err != nil {
+			t.Fatalf("panic key: %v", err)
+		}
+	}
+	if err := eng.Disarm(t.Context(), panicZone, "anna", engine.CodeSourceRESTOperator); err != nil {
+		t.Fatalf("disarm: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"triggered smoke " + motionChan, "triggered panic Fernbedienung", "cleared panic Fernbedienung"}
+	if !slices.Equal(reports, want) || s.triggers.Load() != 2 {
+		t.Errorf("reports = %q after %d trigger events, want %q after 2", reports, s.triggers.Load(), want)
 	}
 }
 

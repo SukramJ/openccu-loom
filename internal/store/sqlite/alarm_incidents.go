@@ -199,6 +199,17 @@ func (s *AlarmIncidentStore) SetTriggerDeadline(ctx context.Context, id, deadlin
 	return nil
 }
 
+// UpdateCause replaces the incident's cause document. The document names
+// every trigger that has no data point of its own, so it grows when one
+// joins the running incident.
+func (s *AlarmIncidentStore) UpdateCause(ctx context.Context, id int64, causeJSON string) error {
+	const q = `UPDATE alarm_incidents SET cause_json = ? WHERE id = ?`
+	if _, err := s.db.ExecContext(ctx, q, causeJSON, id); err != nil {
+		return fmt.Errorf("sqlite: update alarm incident cause: %w", err)
+	}
+	return nil
+}
+
 // Close marks the incident closed with a stable machine-readable
 // reason. Closing is idempotent; the first close wins.
 func (s *AlarmIncidentStore) Close(ctx context.Context, id, atMS int64, reason string) error {

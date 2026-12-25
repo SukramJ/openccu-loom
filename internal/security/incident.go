@@ -6,6 +6,7 @@ package security
 import (
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/SukramJ/openccu-loom/internal/alarm/engine"
 	"github.com/SukramJ/openccu-loom/internal/model/security"
@@ -23,21 +24,24 @@ type zoneIncident struct {
 	// well, because incidents that could not be stored share the id 0.
 	alwaysOn bool
 	sources  []hmevent.SecuritySourceRef
+	// keys names the panic keys, which are no data points and so never
+	// among the sources.
+	keys []string
 }
 
-// recordIncident stores the sources of a trigger event and returns the
-// ones the incident had before. The caller holds the lock.
-func (a *aggregate) recordIncident(zoneID string, in zoneIncident) (before []hmevent.SecuritySourceRef) {
+// recordIncident stores what a trigger event says about its incident and
+// returns what was known before. The caller holds the lock.
+func (a *aggregate) recordIncident(zoneID string, in zoneIncident) (before zoneIncident) {
 	list := a.incidents[zoneID]
 	for i := range list {
 		if list[i].id == in.id && list[i].alwaysOn == in.alwaysOn {
-			before = list[i].sources
-			list[i].sources = in.sources
+			before = list[i]
+			list[i] = in
 			return before
 		}
 	}
 	a.incidents[zoneID] = append(list, in)
-	return nil
+	return zoneIncident{}
 }
 
 // dropIncidents forgets the ended incidents of a zone. The caller holds
@@ -118,7 +122,7 @@ func (a *aggregate) classify(refs []hmevent.SecuritySourceRef) []hmevent.Securit
 type classReport struct {
 	class   hmenum.SecurityClass
 	sources []hmevent.SecuritySourceRef
-	// trigger names the panic key when there is no source.
+	// trigger names the panic keys when there is no source.
 	trigger string
 }
 
@@ -129,17 +133,13 @@ type classReport struct {
 // the push buttons, which have no release, a panic key, which is no data
 // point at all, and a hazard sensor this domain cannot place.
 //
-// trigger is what the opening trigger was called, and before holds the
-// sources an earlier event of the incident named. The caller holds the
-// lock.
-func (a *aggregate) alwaysOnReports(trigger string, sources, before []hmevent.SecuritySourceRef) []classReport {
-	if len(sources) == 0 {
-		return []classReport{{class: hmenum.SecurityClassPanic, trigger: trigger}}
-	}
+// before is what an earlier event of the incident named. The caller holds
+// the lock.
+func (a *aggregate) alwaysOnReports(in, before zoneIncident, zoneName string) []classReport {
 	var out []classReport
-	for j := range sources {
-		ref := &sources[j]
-		if slices.ContainsFunc(before, func(b hmevent.SecuritySourceRef) bool { return b.Ref == ref.Ref }) {
+	for j := range in.sources {
+		ref := &in.sources[j]
+		if slices.ContainsFunc(before.sources, func(b hmevent.SecuritySourceRef) bool { return b.Ref == ref.Ref }) {
 			continue
 		}
 		if src, ok := a.sources[ref.Ref]; ok && (!src.relevant || src.reportsItself() || a.withheld(src)) {
@@ -156,5 +156,12 @@ func (a *aggregate) alwaysOnReports(trigger string, sources, before []hmevent.Se
 		}
 		out[i].sources = append(out[i].sources, *ref)
 	}
-	return out
+	keys := slices.DeleteFunc(slices.Clone(in.keys), func(k string) bool { return slices.Contains(before.keys, k) })
+	if len(keys) == 0 || slices.ContainsFunc(out, func(r classReport) bool { return r.class == hmenum.SecurityClassPanic }) {
+		return out
+	}
+	named := slices.DeleteFunc(keys, func(k string) bool { return k == "" })
+	return append(out, classReport{
+		class: hmenum.SecurityClassPanic, trigger: triggerName(strings.Join(named, ", "), zoneName),
+	})
 }

@@ -677,8 +677,8 @@ func (e *Engine) restoreSide(ctx context.Context, a *zone, s *sideSlot, run *res
 // sideCycles returns the output cycles a restored always-on incident
 // fires again: one per class that takes part in it, because a fire that
 // joined a panic sounded with its own outputs before the restart. Classes
-// come from the cause that opened the incident and from the source ledger.
-// A joined panic key leaves no source and is not among them.
+// come from the cause document, which names the opening trigger and every
+// panic key that joined, and from the source ledger.
 //
 // A silent panic joins the others without a cycle of its own, since every
 // cycle notifies. The ledger does not say whether a source was silent, and
@@ -686,7 +686,11 @@ func (e *Engine) restoreSide(ctx context.Context, a *zone, s *sideSlot, run *res
 // configuration of the sensor answers.
 func (a *zone) sideCycles(s *sideSlot, ledger []incidentCause) []FireOptions {
 	var kinds []string
-	causes := append([]incidentCause{decodeCause(s.incident.CauseJSON)}, ledger...)
+	opened := decodeCause(s.incident.CauseJSON)
+	causes := append([]incidentCause{opened}, ledger...)
+	for _, key := range opened.Keys {
+		causes = append(causes, incidentCause{Kind: causeKindPanic, Silent: key.Silent})
+	}
 	for i := range causes {
 		c := &causes[i]
 		sensor, known := a.sensors[c.SensorID]

@@ -253,6 +253,9 @@ type AlarmIncidentEnd struct {
 	SensorName string
 	// Sources lists the data points that contributed, oldest first.
 	Sources []SecuritySourceRef
+	// PanicKeys names the panic keys that contributed, as in
+	// [AlarmTriggeredEvent.PanicKeys].
+	PanicKeys []string
 }
 
 // Type implements Event.
@@ -287,6 +290,11 @@ type AlarmTriggeredEvent struct {
 	// while the siren already sounds appends here, which is what makes
 	// "which detectors fired?" answerable at all.
 	Sources []SecuritySourceRef
+	// PanicKeys names the panic keys that contributed, the opening one
+	// first. A key of a remote control or the TRIGGER command over MQTT is
+	// no data point and therefore never among Sources; the command has the
+	// empty name.
+	PanicKeys []string
 	// Covert marks the event of an incident no ordinary surface may show,
 	// a silent panic the visibility setting hides. The alarm service
 	// publishes such an event on a bus of its own, so a consumer meets it

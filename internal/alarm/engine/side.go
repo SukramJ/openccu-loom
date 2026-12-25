@@ -178,8 +178,8 @@ func (e *Engine) alwaysOnFire(ctx context.Context, a *zone, cause incidentCause,
 		IncidentID: s.incident.ID,
 		SensorID:   cause.SensorID, SensorName: cause.SensorName,
 		Cause: cause.Kind, Mode: a.mode,
-		Sources: s.sourcesCopy(),
-		Covert:  s.covert,
+		Sources: s.sourcesCopy(), PanicKeys: cause.panicKeyNames(),
+		Covert: s.covert,
 	})
 	if s.covert {
 		// Above a running intrusion alarm the start is no transition.
@@ -211,7 +211,7 @@ func (e *Engine) publishCovertState(a *zone, from, to hmenum.AlarmZoneState, inc
 
 // layerSide adds a further activation to an open side incident: the
 // class outputs fire once more unless the incident is silenced, and the
-// source is recorded. The trigger window is not extended. The caller
+// source or the panic key is recorded. The trigger window is not extended. The caller
 // holds the lock.
 func (e *Engine) layerSide(ctx context.Context, a *zone, s *sideSlot, cause incidentCause, by, source string) {
 	if !s.incident.Silenced {
@@ -222,7 +222,7 @@ func (e *Engine) layerSide(ctx context.Context, a *zone, s *sideSlot, cause inci
 		Actor: by, Source: source,
 		Details: map[string]any{"cause": cause.Kind, "sensor_id": cause.SensorID},
 	})
-	if e.recordSource(ctx, a, &s.track, cause) {
+	if e.recordSource(ctx, a, &s.track, cause) || e.recordKey(ctx, a, &s.track, cause) {
 		e.publishSourcesChanged(a, &s.track, decodeCause(s.incident.CauseJSON).Kind)
 	}
 }

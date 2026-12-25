@@ -90,15 +90,18 @@ func TestAnAlwaysOnIncidentIsReportedOncePerSource(t *testing.T) {
 			svc, _ := newTestService(t)
 			reports := collectNotifications(t, svc)
 			var sources []hmevent.SecuritySourceRef
+			var keys []string
 			if tc.src != nil {
 				sources = append(sources, indexSource(svc, "A:1", tc.parameter, tc.src))
+			} else {
+				keys = append(keys, "Fernbedienung")
 			}
 			svc.onAlarmTriggered(hmevent.AlarmTriggeredEvent{
-				ZoneID: "eg", ZoneName: "Erdgeschoss", IncidentID: 1, Cause: tc.cause, SensorName: "Fernbedienung", Sources: sources,
+				ZoneID: "eg", ZoneName: "Erdgeschoss", IncidentID: 1, Cause: tc.cause, Sources: sources, PanicKeys: keys,
 			})
 			svc.onAlarmStateChanged(hmevent.AlarmStateChangedEvent{
 				ZoneID: "eg", ZoneName: "Erdgeschoss", From: hmenum.AlarmZoneStateTriggered, To: hmenum.AlarmZoneStateDisarmed,
-				Ended: []hmevent.AlarmIncidentEnd{{IncidentID: 1, Cause: tc.cause, SensorName: "Fernbedienung", Sources: sources}},
+				Ended: []hmevent.AlarmIncidentEnd{{IncidentID: 1, Cause: tc.cause, Sources: sources, PanicKeys: keys}},
 			})
 			wantTold(t, *reports, tc.want...)
 		})
@@ -123,6 +126,29 @@ func TestAJoiningSourceIsReportedAlone(t *testing.T) {
 		})
 	}
 	wantTold(t, *reports, "triggered panic A:1", "triggered panic B:1")
+}
+
+// TestAJoiningKeyIsReportedAlone lets two panic keys join a smoke alarm,
+// one with a name and one without, for which the zone stands in. The end
+// is one report about the panic, whoever raised it.
+func TestAJoiningKeyIsReportedAlone(t *testing.T) {
+	t.Parallel()
+	svc, _ := newTestService(t)
+	reports := collectNotifications(t, svc)
+	smoke := []hmevent.SecuritySourceRef{
+		indexSource(svc, "S:1", "STATE", &indexedSource{class: hmenum.SecurityClassSmoke, relevant: true}),
+	}
+	keys := []string{"Fernbedienung", ""}
+	for n := 0; n <= len(keys); n++ {
+		svc.onAlarmTriggered(hmevent.AlarmTriggeredEvent{
+			ZoneID: "eg", ZoneName: "Erdgeschoss", IncidentID: 1, Cause: "hazard", Sources: smoke, PanicKeys: keys[:n],
+		})
+	}
+	svc.onAlarmStateChanged(hmevent.AlarmStateChangedEvent{
+		ZoneID: "eg", ZoneName: "Erdgeschoss", From: hmenum.AlarmZoneStateTriggered, To: hmenum.AlarmZoneStateDisarmed,
+		Ended: []hmevent.AlarmIncidentEnd{{IncidentID: 1, Cause: "hazard", Sources: smoke, PanicKeys: keys}},
+	})
+	wantTold(t, *reports, "triggered panic Fernbedienung", "triggered panic Erdgeschoss", "cleared panic Fernbedienung")
 }
 
 // TestTheZoneViewHoldsEveryRunningIncident runs a smoke and an intrusion

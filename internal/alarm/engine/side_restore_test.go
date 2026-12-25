@@ -161,6 +161,51 @@ func TestRestoredAlarmSoundsForEveryClassInIt(t *testing.T) {
 	})
 }
 
+// TestAPanicKeyJoinsARunningAlarm raises a panic by key during a smoke
+// alarm. A key is no data point, but its call is news like that of a
+// button: the event goes out again, once per key, and after a restart the
+// panic outputs sound together with the smoke ones.
+func TestAPanicKeyJoinsARunningAlarm(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		cfg := defaultZoneConfig()
+		cfg.HazardOutputs = engine.OutputPolicy{SmokeSounders: true}
+		cfg.PanicOutputs = engine.OutputPolicy{ExcludeOutdoor: true}
+		h.seedZone("eg", "Erdgeschoss", cfg)
+		h.seedSmoke()
+		h.start()
+		h.eng.HandleSensorEvent(h.ctx, "smoke", true)
+		for _, key := range []string{"Fernbedienung", "Fernbedienung", ""} {
+			if err := h.eng.PanicTrigger(h.ctx, "eg", false, key, engine.CodeSourceRemote); err != nil {
+				t.Fatalf("panic: %v", err)
+			}
+		}
+		var got []string
+		for _, e := range h.sink.triggered() {
+			got = append(got, fmt.Sprintf("%d %s %s %d %q", e.IncidentID, e.Cause, e.SensorName, len(e.Sources), e.PanicKeys))
+		}
+		want := []string{`1 hazard smoke 1 []`, `1 hazard smoke 1 ["Fernbedienung"]`, `1 hazard smoke 1 ["Fernbedienung" ""]`}
+		if !slices.Equal(got, want) {
+			t.Errorf("trigger events = %q, want %q", got, want)
+		}
+
+		h.restart(time.Second)
+		var policies []engine.OutputPolicy
+		for _, fire := range h.outputs.fires {
+			policies = append(policies, fire.Opts.Policy)
+		}
+		if !slices.Equal(policies, []engine.OutputPolicy{cfg.HazardOutputs, cfg.PanicOutputs}) {
+			t.Errorf("cycles after the restart = %+v, want the smoke and the panic outputs", policies)
+		}
+		if err := h.eng.PanicTrigger(h.ctx, "eg", false, "Fernbedienung", engine.CodeSourceRemote); err != nil {
+			t.Fatalf("panic: %v", err)
+		}
+		if again := h.sink.triggered(); len(again) != 0 {
+			t.Errorf("the same key is news again after the restart: %+v", again)
+		}
+	})
+}
+
 // TestRestartsDegradeAnAlwaysOnAlarm restarts until the loop breaker
 // takes the sirens out of the cycle.
 func TestRestartsDegradeAnAlwaysOnAlarm(t *testing.T) {
