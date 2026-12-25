@@ -48,11 +48,16 @@ alarming" cannot express a smoke alarm in a zone that keeps protecting.
    when nobody claims it any more. The time an output stays on is never
    longer than what one incident has paid for on its acoustic account. *Silence* and *disarm* stay zone-wide: they
    stop every output, claimed or not. Claims are kept in memory. After a
-   restart no output is claimed and every stop goes through.
+   restart an output is claimed once its incident has fired again. A stop
+   then goes through for everything unclaimed. The exception is an alarm that
+   goes on without firing again, because the clock cannot be right: nothing
+   tells which outputs are its own, so another incident's stop waits for its
+   end.
 
 4. **A silent panic only notifies.** It fires the notification outputs and
    no other class, at every visibility level and also when it is resumed
-   after a restart. A silent sensor is always an always-on sensor.
+   after a restart. A silent sensor is always an always-on sensor,
+   whatever its stored configuration says.
 
 5. **Below `alarm.duress_visibility: full` a silent panic is hidden.** Its
    events are published on a **bus of their own**, not on the ordinary alarm
@@ -78,7 +83,9 @@ alarming" cannot express a smoke alarm in a zone that keeps protecting.
    always-on incidents are restored by separate rules. A hidden incident
    stays hidden whatever the setting is by then. A state row an earlier
    version wrote while an always-on alarm had interrupted the machine is
-   translated into this form when it is read.
+   translated into this form when it is read. An incident the start itself
+   opens, because an entry delay ran out while the daemon was down, is
+   reported like any other; a resumed one is not reported again.
 
 9. **The Security class `panic` follows the incident**, not the data point:
    it is active as long as a shown panic runs. A panic key has no data point

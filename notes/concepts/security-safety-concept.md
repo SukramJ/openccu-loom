@@ -656,7 +656,9 @@ Die Registry kennt **keine Label-Dimension**. Die Aufschlüsselung steht deshalb
 im Namen, nicht in einem Label — der Entwurf ging von `{class,reason}`-Labels
 aus, die es nicht gibt:
 
-* `security_notifications_<class>_total` — ein Zähler je Gefahrenklasse.
+* `security_notifications_<class>_total` — ein Zähler je Gefahrenklasse. Eine
+  Meldung, die nicht gespeichert werden darf (`Retainable` ist aus), zählt nicht
+  mit: ein Zähler hielte sie fest.
 * `security_faults_raised_total`, `security_faults_cleared_total`.
 * `security_faults_open` — stehender Bestand. Er wird **auch** aus dem
   Zustandsereignis nachgeführt, nicht nur aus Störungsübergängen: ein Neustart
@@ -824,17 +826,30 @@ ausschließlich den Webhook.** Eine Installation ohne Webhook wird auf dieser St
 überhaupt konfigurierbar wurde. `notify_only` als Default vermeidet ihn; wer
 `hidden` wählt, wählt ihn bewusst mit, und der Hilfetext muss das sagen.
 
-`hidden` reproduziert das heutige Verhalten exakt. Der Kniff bei `notify_only` ist das Auslassen des **retained** `last_alarm`: die Meldung erreicht das Handy, bleibt aber flüchtig und steht nicht dauerhaft in einem Dashboard-Attribut. Nur `full` hebt zusätzlich die bestehende WebSocket-Unterdrückung (`pkg/hmevent/alarm.go:56-62`) und den `Hidden`-Journaleintrag (`internal/alarm/journal/journal.go:52-53`) auf.
+`hidden` reproduziert das heutige Verhalten exakt. Der Kniff bei `notify_only` ist das Auslassen des **retained** `last_alarm`: die Meldung erreicht das Handy, bleibt aber flüchtig und steht nicht dauerhaft in einem Dashboard-Attribut. Für den Duress-Code hebt nur `full` zusätzlich die bestehende WebSocket-Unterdrückung (`pkg/hmevent/alarm.go:56-62`) und den `Hidden`-Journaleintrag (`internal/alarm/journal/journal.go:52-53`) auf.
 
-Gilt gleichermaßen für den Duress-Code und für `SensorConfig.PanicSilent`.
+Gilt gleichermaßen für den Duress-Code und für `SensorConfig.PanicSilent`. Eine
+stille Panik benachrichtigt auf jeder Stufe nur: keine Sirene, kein Blitz, kein
+Alarmlicht. Unterhalb von `full` ist ihr Incident **verborgen** — Zonenzustand,
+Journal, Incident-Liste, Klasse `panic`, Severity und alle retained Topics bleiben,
+wie sie sind (ADR 0099).
 
 **Wo die Regel steht.** Die Politik wird **einmal** ausgewertet, in der
 Domäne: `notify` setzt `Retainable` gemäß der Stufe, und jede Nordfläche
 befolgt das Flag, statt die Politik erneut abzuleiten. Eine zweimal
 implementierte Regel ist eine Regel, die irgendwann mit sich selbst
-uneins wird. Ein verdeckt eröffneter Incident unterliegt derselben Politik
-wie ein Duress-Code — das Auslöseereignis trägt keine Stille-Markierung, das
-Flag wird aus den benannten Quellen aufgelöst.
+uneins wird. Bei einer stillen Panik entscheidet die Alarm-Engine beim Eröffnen
+des Incidents, ob er verborgen ist; er bleibt es bis zu seinem Ende. Seine
+Ereignisse tragen `Covert` und laufen auf einem **eigenen Bus**
+(`alarm.Service.CovertBus`), den nur der ausgehende Webhook und diese Domäne
+abonnieren. Die Domäne meldet sie mit `Retainable: false` und ändert weder
+Klasse noch Zone noch Severity (`internal/security/covert.go`). Läuft keine
+Alarm-Engine, meldet die Domäne den Sensor selbst nach derselben Regel.
+
+**Auch Fehlerpfade verraten nichts.** Schlägt für einen verborgenen Incident
+etwas fehl, ist der Journaleintrag verborgen und die Logzeile auf Debug. Ein
+gescheiterter Webhook- oder MQTT-Versand steht im Log, nennt aber für keine
+Meldung ihr Ereignis: ein Name, der nur bei verdeckten fehlt, wäre ein Hinweis.
 
 **Pflichten:**
 * Label + Hilfetext in **beiden** Locales (`config.field.alarm.duress_visibility`, `config.help.…`) — sonst schlägt `TestConfigFieldsHaveLabelsAndHelp` fehl.

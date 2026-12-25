@@ -182,7 +182,7 @@ const EN: Catalog = {
     "Plays the door-chime tone on chirp outputs when this sensor activates while the zone is disarmed — never during a walk test.",
   "alarm.flag.panic_silent": "Silent panic (duress)",
   "alarm.flag.panic_silent.hint":
-    "Activations fire the panic policy with all acoustic outputs suppressed — notifications only. For duress buttons that must not sound locally.",
+    "An activation sends notifications and nothing else: no siren, no flash, no alarm light. Unless duress and silent panic visibility is set to full, the panel does not show it. The sensor is always on. For buttons that nobody on site may notice.",
   "alarm.flag.hold_time": "Hold time (s)",
   "alarm.flag.hold_time.hint":
     "The activation must persist this many seconds before it counts — filters twitchy motion sensors and rattling doors. If the sensor clears earlier, the activation is discarded. Never applied to always-on (hazard/panic) sensors.",
@@ -673,7 +673,7 @@ const EN: Catalog = {
     "Always-on output policy for hazard-class triggers (smoke, water, gas) — these sensors fire around the clock, independent of the armed mode.",
   "alarm.policies.section.panic": "Panic outputs",
   "alarm.policies.section.panic.hint":
-    "Always-on output policy for panic-class triggers — independent of the armed mode. A sensor marked as silent panic suppresses acoustic outputs for its activations regardless of this policy.",
+    "Always-on output policy for panic-class triggers — independent of the armed mode. A sensor marked as silent panic only sends notifications, regardless of this policy.",
   "alarm.policies.section.prealarm": "Pre-alarm",
   "alarm.policies.section.rearm": "Post-trigger & auto re-arm",
   "alarm.policies.section.schedules": "Schedules",
@@ -4527,7 +4527,7 @@ const DE: Catalog = {
     "Spielt den Türgong auf Signalton-Ausgängen, wenn dieser Sensor bei unscharfer Zone aktiviert wird — nie während eines Begehungstests.",
   "alarm.flag.panic_silent": "Stiller Panik-Alarm",
   "alarm.flag.panic_silent.hint":
-    "Aktivierungen feuern die Panik-Richtlinie ohne akustische Ausgänge — nur Benachrichtigungen. Für Panik-Taster, die vor Ort lautlos bleiben müssen.",
+    "Eine Aktivierung sendet nur Benachrichtigungen: keine Sirene, kein Blitz, kein Alarmlicht. Solange die Sichtbarkeit von Bedrohungscode und stiller Panik nicht auf „full“ steht, zeigt das Panel sie nicht an. Der Sensor ist immer aktiv. Für Taster, deren Auslösung vor Ort niemand bemerken darf.",
   "alarm.flag.hold_time": "Haltezeit (s)",
   "alarm.flag.hold_time.hint":
     "Die Aktivierung muss so viele Sekunden anstehen, bevor sie zählt — filtert zappelige Bewegungsmelder und klappernde Türen. Wird der Sensor vorher wieder inaktiv, verfällt die Aktivierung. Gilt nie für Immer-aktiv-Sensoren (Gefahr/Panik).",
@@ -5044,7 +5044,7 @@ const DE: Catalog = {
     "Immer aktive Ausgangs-Richtlinie für Gefahren-Auslöser (Rauch, Wasser, Gas) — diese Sensoren feuern rund um die Uhr, unabhängig vom Scharf-Modus.",
   "alarm.policies.section.panic": "Panikausgänge",
   "alarm.policies.section.panic.hint":
-    "Immer aktive Ausgangs-Richtlinie für Panik-Auslöser — unabhängig vom Scharf-Modus. Ein als stiller Panik-Auslöser markierter Sensor unterdrückt akustische Ausgänge bei seinen Auslösungen unabhängig von dieser Richtlinie.",
+    "Immer aktive Ausgangs-Richtlinie für Panik-Auslöser — unabhängig vom Scharf-Modus. Ein als stiller Panik-Alarm markierter Sensor sendet unabhängig von dieser Richtlinie nur Benachrichtigungen.",
   "alarm.policies.section.prealarm": "Voralarm",
   "alarm.policies.section.rearm":
     "Nachlauf & automatisches Wiederscharfschalten",

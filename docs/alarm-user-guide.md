@@ -154,7 +154,7 @@ zero.
 | **Auto-bypass** | If the sensor would block arming, it is bypassed automatically until the next disarm instead of failing the arm. |
 | **Trigger when unavailable** | Treats the sensor becoming unreachable while armed as an activation; off raises only a warning. |
 | **Door chime while disarmed** | Plays the door-chime tone on chirp outputs when the sensor activates while the zone is disarmed. |
-| **Silent panic (duress)** | Panic sensors only: an activation sends notifications and nothing else — no siren, no flash, no alarm light. Saving it also sets *Always on*. By default the panel does not show it; see [Duress and silent panic](#duress-and-silent-panic). |
+| **Silent panic (duress)** | Panic sensors only: an activation sends notifications and nothing else — no siren, no flash, no alarm light. It is always *Always on*, whatever was stored. By default the panel does not show it; see [Duress and silent panic](#duress-and-silent-panic). |
 | **Hold time (s)** | The activation must persist this long before it counts — filters twitchy motion sensors and doors rattling in wind. A cleared activation is discarded. Never applied to always-on sensors. Not available for buttons: a press has no duration, so saving a hold time for one is refused. |
 | **Cross-zoning group** | Sensors sharing a group name only trigger when a second member activates within 60 seconds; a lone activation is journaled but does not sound the alarm. Kills single-PIR false alarms. |
 
@@ -539,7 +539,15 @@ only when somebody disarms the zone who is
   or
 - using a keypad slot or remote key enrolled on the Codes tab,
 
-and does not use a duress code. A correct PIN sent over MQTT, for example
+and does not use a duress code.
+
+**The Homematic(IP) Local integration for Home Assistant counts as logged
+in.** It disarms over REST with its own login, so a disarm on its alarm
+panel ends the panic, with or without a PIN, for everybody who can operate
+that panel. Only a duress code entered there leaves the panic running. Keep
+this in mind for a wall tablet that shows the panel.
+
+A correct PIN sent over MQTT, for example
 from the Home Assistant panel of the MQTT discovery, disarms the zone but
 does **not** end the panic: whoever the panic is about could force somebody
 to enter it. The panel gives no hint in either case. *Silence* does not end

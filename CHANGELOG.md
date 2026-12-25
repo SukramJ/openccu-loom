@@ -18,7 +18,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the webhook reports. The raw MQTT topic of the panic button still shows the
   press.
 - **A hidden silent panic is ended by a logged-in operator or by an enrolled
-  keypad slot or remote key only.** A PIN sent over MQTT disarms the zone but
+  keypad slot or remote key only.** The Homematic(IP) Local integration counts
+  as logged in. A PIN sent over MQTT disarms the zone but
   does not end the panic; it then runs until the alarm duration is over. A
   duress code never ends it.
 - **An intrusion and a hazard or panic alarm are separate alarms.** Each has
@@ -36,7 +37,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   without the mark if you do not want that.
 - **A hold time for a button sensor is refused**, and a stored one is ignored
   with a warning in the log.
-- A silent panic sensor is saved as *Always on*.
+- A silent panic sensor is always *Always on*, also when it was stored without
+  it.
+- Webhook deliveries and MQTT reports that fail are logged without the name of
+  the event; the debug log has it.
 - **Going back to an earlier version** while a hazard or panic alarm runs
   closes that alarm, and its incident list shows silent panics that were
   hidden.
@@ -60,6 +64,13 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   being dropped.
 - With the alarm engine switched off, every press of a panic button is
   reported, and a silent panic at `hidden` reaches the webhook.
+- **A panic is reported when the alarm service failed to start**, and one
+  unreadable output no longer keeps it from starting. That output is skipped
+  and shows in the log, the journal and the health.
+- An entry delay that runs out while the daemon is down is reported by
+  Security after the restart, not only by the alarm panel.
+- An alarm light no longer goes off when a second alarm starts shortly
+  after the first one ended.
 - The sources of `security/alarm` and the active classes come in a fixed
   order, the most severe class first.
 
