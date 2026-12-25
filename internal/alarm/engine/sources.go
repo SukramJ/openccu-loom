@@ -76,6 +76,12 @@ func (e *Engine) recordSource(ctx context.Context, a *zone, incidentID int64, ca
 	return true
 }
 
+// sourceContributed reports whether the sensor is already recorded as a
+// source of the zone's open incident.
+func (a *zone) sourceContributed(s *sensorState) bool {
+	return a.incident != nil && a.sourceSeen[causeFromSensor("", s.row).sourceRef(0).Ref]
+}
+
 // restoreSources rehydrates the in-memory source accumulator of a
 // restored incident from the durable ledger.
 //

@@ -448,6 +448,14 @@ func (s *Service) warnContradictingEnrollments(rows []sqlitestore.AlarmSensorRow
 				"channel", row.ChannelAddress, "parameter", row.Parameter)
 			continue
 		}
+		if engine.AlwaysOnViolated(row.SensorType, cfg) {
+			s.log.Warn("hazard or silent panic sensor is not always_on: it only fires while the zone is armed in one of its listed modes",
+				"sensor", row.ID, "zone", row.ZoneID, "parameter", row.Parameter)
+		}
+		if engine.HoldTimeInert(row.Parameter, cfg) {
+			s.log.Warn("alarm sensor has a hold_time on a button-press parameter: a press does not persist, so the hold time is ignored",
+				"sensor", row.ID, "zone", row.ZoneID, "parameter", row.Parameter)
+		}
 		channelType, model := s.channelInfoOf(row)
 		cls, ok := safety.Classify(model, channelType, param)
 		if !ok {
@@ -458,10 +466,6 @@ func (s *Service) warnContradictingEnrollments(rows []sqlitestore.AlarmSensorRow
 				"sensor", row.ID, "zone", row.ZoneID,
 				"channel", row.ChannelAddress, "parameter", row.Parameter,
 				"recommended", cls.ActiveValues)
-		}
-		if engine.AlwaysOnViolated(row.SensorType, cfg) {
-			s.log.Warn("hazard sensor is not always_on: it only fires while the zone is armed in one of its listed modes",
-				"sensor", row.ID, "zone", row.ZoneID, "parameter", row.Parameter)
 		}
 	}
 }

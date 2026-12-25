@@ -1027,9 +1027,18 @@ func (e *Engine) HandleSensorEvent(ctx context.Context, sensorID string, active 
 	if a == nil {
 		return
 	}
+	if s.momentary && (!active || a.sourceContributed(s)) {
+		// Only a press counts, never its end. A held button repeats the
+		// press for as long as it is held; inside the incident the first
+		// one is part of, a repeat adds nothing, and acting on it would
+		// restart the siren every time.
+		return
+	}
 	wasActive := s.activeKnown && s.active
-	s.active = active
-	s.activeKnown = true
+	if !s.momentary {
+		s.active = active
+		s.activeKnown = true
+	}
 	defer e.refreshReadiness(a)
 
 	if s.row.SensorType == hmenum.AlarmSensorTypeTamper && active &&

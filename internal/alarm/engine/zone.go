@@ -18,6 +18,12 @@ import (
 type sensorState struct {
 	row sqlitestore.AlarmSensorRow
 	cfg SensorConfig
+	// momentary marks a sensor on a button-press parameter. A press has no
+	// end: the CCU sends true for every press and never false, so the
+	// sensor has pulses instead of a state and active stays false. Kept as
+	// a state, the first press would hold the sensor active until the
+	// daemon restarts, and every later press would be no change.
+	momentary bool
 
 	// active is the last observed activation value; activeKnown
 	// reports whether any value has been observed yet.
@@ -36,6 +42,27 @@ type sensorState struct {
 	// the window is seconds-short.
 	holdCancel func()
 	holdSeq    uint64
+}
+
+// newSensorState builds the runtime view of a freshly enrolled sensor.
+func newSensorState(row *sqlitestore.AlarmSensorRow, cfg SensorConfig) *sensorState {
+	s := &sensorState{available: true}
+	s.enroll(row, cfg)
+	return s
+}
+
+// enroll takes over an enrollment, new or changed, and keeps the runtime
+// state the sensor already has.
+func (s *sensorState) enroll(row *sqlitestore.AlarmSensorRow, cfg SensorConfig) {
+	s.row = *row
+	s.cfg = cfg
+	s.momentary = IsMomentary(row.Parameter)
+	if s.momentary {
+		// A hold time asks whether the sensor is still active when it
+		// runs out, which a press never is: the sensor would never fire.
+		s.cfg.HoldTimeSeconds = 0
+		s.active, s.activeKnown = false, false
+	}
 }
 
 // cancelHold stops a running hold-time debounce timer.

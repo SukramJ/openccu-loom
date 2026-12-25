@@ -155,7 +155,7 @@ func (e *Engine) loadConfig(ctx context.Context) error {
 			}
 			continue
 		}
-		a.sensors[row.ID] = &sensorState{row: *row, cfg: cfg, available: true}
+		a.sensors[row.ID] = newSensorState(row, cfg)
 		e.sensorIndex[row.ID] = row.ZoneID
 	}
 	return nil
@@ -603,11 +603,16 @@ func (e *Engine) restoreAutoRearm(ctx context.Context, a *zone, timers []persist
 // refreshSensorValues pulls fresh activation values into the sensor
 // states without routing activations. Restore paths that make
 // decisions off sensor state (readiness re-checks) call this first.
+// Momentary sensors have no value to read: whatever the reader returns is
+// a press that is over.
 func (e *Engine) refreshSensorValues(ctx context.Context, a *zone) {
 	if e.reader == nil {
 		return
 	}
 	for _, s := range a.sensors {
+		if s.momentary {
+			continue
+		}
 		if active, known := e.reader.CurrentActive(ctx, s.row); known {
 			s.active = active
 			s.activeKnown = true
@@ -626,6 +631,10 @@ func (e *Engine) reEvaluateAfterRestore(ctx context.Context, a *zone) {
 	}
 	for _, id := range sortedSensorIDs(a) {
 		s := a.sensors[id]
+		if s.momentary {
+			// A press during the downtime leaves no trace to find.
+			continue
+		}
 		active, known := e.reader.CurrentActive(ctx, s.row)
 		if !known {
 			continue

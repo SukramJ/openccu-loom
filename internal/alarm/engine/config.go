@@ -301,7 +301,8 @@ type SensorConfig struct {
 	// before it counts (notes/concepts/alarm-concept.md §6.2) — the debounce for
 	// twitchy PIRs and doors rattling in wind. 0 counts instantly.
 	// Applies to the arm-state path only, never to always-on
-	// hazard/panic sensors.
+	// hazard/panic sensors, and never to a button press, which does not
+	// persist; see [HoldTimeInert].
 	HoldTimeSeconds int `json:"hold_time,omitempty"`
 	// Group names an optional cross-zoning group: a grouped sensor only
 	// triggers when a second distinct member of the same group
@@ -328,10 +329,32 @@ func RequiresAlwaysOn(sensorType hmenum.AlarmSensorType) bool {
 	return sensorType == hmenum.AlarmSensorTypeHazard
 }
 
-// AlwaysOnViolated reports whether cfg contradicts [RequiresAlwaysOn] for a
-// sensor of this type.
+// AlwaysOnViolated reports whether cfg lacks the always-on flag although the
+// sensor needs it: by its type, see [RequiresAlwaysOn], or because it is
+// meant to raise a silent panic.
 func AlwaysOnViolated(sensorType hmenum.AlarmSensorType, cfg SensorConfig) bool {
-	return RequiresAlwaysOn(sensorType) && !cfg.AlwaysOn
+	return (RequiresAlwaysOn(sensorType) || silentPanic(sensorType, cfg)) && !cfg.AlwaysOn
+}
+
+// silentPanic reports whether the sensor is configured for a silent panic.
+// The flag is read on the always-on path alone, so without always-on the
+// sensor would raise an ordinary, loud alarm while the zone is armed and
+// nothing at all while it is not.
+func silentPanic(sensorType hmenum.AlarmSensorType, cfg SensorConfig) bool {
+	return sensorType == hmenum.AlarmSensorTypePanic && cfg.PanicSilent
+}
+
+// IsMomentary reports whether a sensor on this parameter reports button
+// presses instead of a state.
+func IsMomentary(parameter string) bool {
+	return hmenum.Parameter(parameter).IsClickEvent()
+}
+
+// HoldTimeInert reports whether cfg asks for a hold time that the parameter
+// cannot serve: a press is over at once, so nothing is left to persist.
+// The write path refuses it; the engine reads a stored one as zero.
+func HoldTimeInert(parameter string, cfg SensorConfig) bool {
+	return cfg.HoldTimeSeconds > 0 && IsMomentary(parameter)
 }
 
 // InMode reports whether the sensor participates in mode.

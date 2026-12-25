@@ -154,11 +154,10 @@ func (e *Engine) reloadSensorsLocked(ctx context.Context, sensorRows []sqlitesto
 			newSensorsByZone[row.ZoneID] = set
 		}
 		if old, ok := a.sensors[row.ID]; ok {
-			old.row = *row
-			old.cfg = cfg
+			old.enroll(row, cfg)
 			set[row.ID] = old
 		} else {
-			set[row.ID] = &sensorState{row: *row, cfg: cfg, available: true}
+			set[row.ID] = newSensorState(row, cfg)
 		}
 		newIndex[row.ID] = row.ZoneID
 	}
