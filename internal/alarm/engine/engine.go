@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -333,6 +335,9 @@ type Engine struct {
 	// unreadableSensors are the stored sensors the last load left out; see
 	// [Engine.UnreadableSensors].
 	unreadableSensors map[string]string // sensor ID → zone ID
+	// unreadableZones are the stored zones whose configuration the last
+	// load could not read; see [Engine.UnreadableZones].
+	unreadableZones map[string]UnreadableZone
 
 	// lifeCtx bounds timer-driven work. Timer fires outlive the
 	// request that scheduled them, so they deliberately detach from
@@ -993,7 +998,13 @@ func (e *Engine) Silence(ctx context.Context, zoneID, by, source string) error {
 func (e *Engine) SilenceWithCode(ctx context.Context, zoneID, by, source, code string) error {
 	policy, _, ok := e.zoneCodeContext(zoneID)
 	if !ok {
-		return ErrUnknownZone
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if !e.leftOut(zoneID) {
+			return ErrUnknownZone
+		}
+		e.silenceLeftOut(ctx, zoneID, by, source)
+		return nil
 	}
 	identity, duress, cerr := e.resolveCode(ctx, zoneID, policy, CodeVerbSilence, code, source)
 	if cerr != nil {
@@ -1021,6 +1032,11 @@ func (e *Engine) SilenceAll(ctx context.Context, by, source string) {
 	defer e.mu.Unlock()
 	for _, id := range e.sortedZoneIDs() {
 		e.silenceLocked(ctx, e.zones[id], by, source)
+	}
+	for _, id := range slices.Sorted(maps.Keys(e.unreadableZones)) {
+		if e.leftOut(id) {
+			e.silenceLeftOut(ctx, id, by, source)
+		}
 	}
 }
 

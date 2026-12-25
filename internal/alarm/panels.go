@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/alarm/engine"
 	"github.com/SukramJ/openccu-loom/internal/model/alarmpanel"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
@@ -124,7 +123,7 @@ func (s *Service) modesForZone(ctx context.Context, zoneID string) []hmenum.Alar
 	if err != nil || !ok {
 		return nil
 	}
-	cfg, err := engine.ParseZoneConfig(row.ConfigJSON)
+	cfg, err := s.zoneConfig(&row)
 	if err != nil {
 		return nil
 	}
@@ -194,11 +193,12 @@ func (s *Service) onPanelHealthEvent(e hmevent.AlarmHealthChangedEvent) {
 	}
 }
 
-// setPanelZoneHealth applies a zone-scoped health to exactly the zone panel
-// the failing (or recovered) output or unreadable sensor belongs to. It never touches another zone's panel or the master
-// aggregate: an output enrolled in one zone must not take away the
-// ability to disarm the other zones, or the whole house, at the exact
-// moment an alarm needs that control.
+// setPanelZoneHealth applies a zone-scoped health to exactly one zone panel:
+// that of the zone with the failing (or recovered) output or the unreadable
+// configuration. It never touches another zone's panel or the master
+// aggregate: an output enrolled in one zone must not take away the ability
+// to disarm the other zones, or the whole house, at the exact moment an
+// alarm needs that control.
 func (s *Service) setPanelZoneHealth(zoneID string, healthy bool) {
 	r := s.panels
 	if r == nil {

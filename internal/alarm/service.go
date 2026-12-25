@@ -91,7 +91,7 @@ type Service struct {
 	running atomic.Bool
 	// unhealthy is the last health announced; see [Service.Healthy].
 	unhealthy atomic.Bool
-	// faults keeps the outputs and the sensors from clearing each other's
+	// faults keeps the outputs, zones and sensors from clearing each other's
 	// part of the health.
 	faults faults
 
@@ -232,6 +232,7 @@ func NewService(deps Deps) (*Service, error) {
 	s.intents = newIntentRouter(s)
 	s.schedules = newScheduleRunner(scheduleRunnerDeps{
 		Zones:   deps.Stores.Zones,
+		Config:  s.zoneConfig,
 		Engine:  eng,
 		Journal: s.journal,
 		Publish: s.publish,
@@ -297,7 +298,7 @@ func (s *Service) EffectiveCodePolicy(ctx context.Context, zoneID string) (armRe
 	if err != nil || !ok {
 		return false, false
 	}
-	cfg, err := engine.ParseZoneConfig(row.ConfigJSON)
+	cfg, err := s.zoneConfig(&row)
 	if err != nil {
 		return false, false
 	}
@@ -423,7 +424,7 @@ func (s *Service) Reload(ctx context.Context) error {
 	if err := s.engine.Reload(ctx); err != nil {
 		return err
 	}
-	s.refreshSensorFaults()
+	s.refreshConfigFaults()
 	s.seedPanels(ctx)
 	s.schedules.start(ctx) // recompute every schedule's daily-time chain
 	// Enrollment decides which data points the Security & Safety domain
@@ -504,7 +505,7 @@ func (s *Service) Start(ctx context.Context) error {
 	// the model here: a device deleted while the daemon was down is
 	// otherwise restored as available and never corrected.
 	s.refreshSensorPresence(ctx)
-	s.refreshSensorFaults()
+	s.refreshConfigFaults()
 	s.seedPanels(ctx)
 	s.scheduleRetention()
 	s.schedules.start(ctx)
@@ -739,6 +740,18 @@ func (s *Service) reconcile(ctx context.Context) {
 			}
 		} else {
 			s.manager.StopUnowned(ctx, snap.ID)
+		}
+	}
+	// A zone the engine had to leave out can still have a siren on from
+	// before the restart, and nobody else would end it.
+	for zoneID, zone := range s.engine.UnreadableZones() {
+		if zone.Running != nil || len(s.manager.Sounding(ctx, zoneID)) == 0 {
+			continue
+		}
+		if alarming, incidentID := s.engine.StoredAlarm(ctx, zoneID); alarming {
+			s.manager.BoundSounding(ctx, zoneID, incidentID)
+		} else {
+			s.manager.StopUnowned(ctx, zoneID)
 		}
 	}
 }

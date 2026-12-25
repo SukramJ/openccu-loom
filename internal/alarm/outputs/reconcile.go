@@ -98,6 +98,24 @@ func (m *Manager) AdoptBounded(ctx context.Context, zoneID string, incidentID in
 	}
 }
 
+// BoundSounding gives every sounding output of a zone the engine had to
+// leave out the stop its alarm would have had. An output whose stop is still
+// to come keeps it, so a repeated pass does not extend the time.
+func (m *Manager) BoundSounding(ctx context.Context, zoneID string, incidentID int64) {
+	var ids []string
+	for _, so := range m.Sounding(ctx, zoneID) {
+		m.mu.Lock()
+		_, bounded := m.active[so.OutputID]
+		m.mu.Unlock()
+		if bounded {
+			continue
+		}
+		ids = append(ids, so.OutputID)
+		m.journalEntry(ctx, hmenum.AlarmJournalClassTrigger, zoneID, "sounding_siren_adopted", so.OutputID, incidentID, nil)
+	}
+	m.AdoptBounded(ctx, zoneID, incidentID, ids)
+}
+
 // StopUnowned stops every sounding output of a disarmed zone that has
 // no declared third-party owner (S4: only a siren whose owning zone
 // is disarmed, with no always-hot link and no shared-with-CCU flag,

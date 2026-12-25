@@ -451,8 +451,13 @@ Security & Safety device card publishes:
 - A **problem** flag (`binary_sensor`) — a fault-class condition is
   open on a relevant device.
 - An **engine health** flag — the alarm engine reports itself
-  unhealthy (an unreachable siren, a failed stop verification, a sensor
-  or output whose stored configuration cannot be read).
+  unhealthy (an unreachable siren, a failed stop verification, a zone,
+  sensor or output whose stored configuration cannot be read). A running
+  zone goes on protecting with the configuration it had, but a restart
+  leaves it out: it then protects nothing until you repair its
+  configuration. It comes back in the state it was in — armed, if it was
+  armed. A siren that still sounds in such a zone stops after its
+  configured time, and you can silence it.
 - Two **event entities** — one for alarms, one for faults — the
   automation primitive: they fire on every occurrence, including a
   second identical one, which a plain state sensor would not.

@@ -77,6 +77,13 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A sensor whose stored configuration cannot be read shows as a fault.** It
   does not protect. The journal said so, but the alarm health and the panel of
   its zone did not. The log claimed that a default rule applied.
+- **A zone whose stored configuration cannot be read shows as a fault.** After
+  a restart it was missing without a health report. A siren still on in it
+  could stay on and could not be silenced, and repairing the configuration
+  brought the zone back disarmed. Now the health names the zone, the siren
+  stops, and the repaired zone resumes the state it was in. A running zone kept
+  its protection before as well, but its panel lost the modes and the code
+  requirement, and its schedules stopped.
 - **A refused arm keeps the automatic re-arm.** Trying to arm with an open
   window dropped it without a word, and the zone stayed disarmed.
 - A disarmed zone no longer shows as ready to arm while the CCU of its sensors

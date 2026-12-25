@@ -113,30 +113,27 @@ func (e *Engine) loadConfig(ctx context.Context) error {
 	}
 	e.zones = map[string]*zone{}
 	e.sensorIndex = map[string]string{}
-	e.unreadableSensors = nil
+	e.unreadableSensors, e.unreadableZones = nil, nil
 	unreadable := map[string]string{}
+	unreadableZones := map[string]UnreadableZone{}
 	for i := range zoneRows {
 		row := &zoneRows[i]
 		cfg, err := ParseZoneConfig(row.ConfigJSON)
 		if err != nil {
-			// One poisoned row must not brick every other zone: skip
-			// it loudly (S7) — the zone simply does not exist until
-			// its configuration is repaired.
-			e.log.Error("alarm zone config unparseable — zone skipped", "zone", row.ID, "error", err)
-			if _, jerr := e.journal.Append(ctx, JournalEntry{
-				ZoneID: row.ID, Class: hmenum.AlarmJournalClassFault,
-				Event: "zone_config_unparseable", Details: map[string]any{"error": err.Error()},
-			}); jerr != nil {
-				e.log.Error("alarm journal append failed", "error", jerr)
-			}
+			// One poisoned row must not brick every other zone.
+			e.noteUnreadableZone(ctx, unreadableZones, row, err)
 			continue
 		}
 		e.zones[row.ID] = newZone(row.ID, row.Name, cfg)
 	}
+	e.unreadableZones = unreadableZones
 	for i := range sensorRows {
 		row := &sensorRows[i]
 		a, ok := e.zones[row.ZoneID]
 		if !ok {
+			if e.leftOut(row.ZoneID) {
+				continue // the report of the zone covers its sensors
+			}
 			// A sensor of a deleted zone is a configuration leftover;
 			// visible in logs, not fatal.
 			e.log.Warn("alarm sensor references unknown zone", "sensor", row.ID, "zone", row.ZoneID)

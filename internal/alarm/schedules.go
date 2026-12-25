@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/alarm/engine"
+	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
@@ -46,6 +47,8 @@ type scheduleRunnerDeps struct {
 	// Zones loads every zone's persisted config, which carries the
 	// per-zone Schedules list (notes/concepts/alarm-concept.md §15 row 19).
 	Zones engine.ZoneStore
+	// Config reads the configuration of a stored zone; nil parses the row.
+	Config func(row *sqlitestore.AlarmZoneRow) (engine.ZoneConfig, error)
 	// Engine resolves the current zone state and drives the AutoArm
 	// verb.
 	Engine scheduleEngine
@@ -100,6 +103,11 @@ func newScheduleRunner(deps scheduleRunnerDeps) *scheduleRunner {
 	if deps.Scheduler == nil {
 		deps.Scheduler = engine.NewTimerScheduler()
 	}
+	if deps.Config == nil {
+		deps.Config = func(row *sqlitestore.AlarmZoneRow) (engine.ZoneConfig, error) {
+			return engine.ParseZoneConfig(row.ConfigJSON)
+		}
+	}
 	return &scheduleRunner{deps: deps}
 }
 
@@ -151,7 +159,7 @@ func (r *scheduleRunner) loadEntries(ctx context.Context) ([]scheduleEntry, erro
 	var out []scheduleEntry
 	for i := range rows {
 		row := &rows[i]
-		cfg, err := engine.ParseZoneConfig(row.ConfigJSON)
+		cfg, err := r.deps.Config(row)
 		if err != nil {
 			r.deps.Logger.Error("alarm schedules: zone config malformed, skipping", "zone", row.ID, "error", err)
 			continue
