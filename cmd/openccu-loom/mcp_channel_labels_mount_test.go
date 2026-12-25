@@ -23,10 +23,11 @@ import (
 
 // TestMountMCPNamesTheChannelTypes pins that list_channels over the real
 // mount carries the channel type's label in the daemon's language, the one
-// the REST device routes answer with.
+// the REST device routes answer with, and the type itself where the catalogue
+// has no label.
 func TestMountMCPNamesTheChannelTypes(t *testing.T) {
 	t.Parallel()
-	const address, channelType = "VCU0000001", "SWITCH_TRANSMITTER"
+	const address, channelType, untranslated = "VCU0000001", "SWITCH_TRANSMITTER", "NO_SUCH_CHANNEL_TYPE"
 	unit, err := central.New(central.Config{Name: "ccu"})
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
@@ -35,6 +36,7 @@ func TestMountMCPNamesTheChannelTypes(t *testing.T) {
 		InterfaceID: "ccu-HmIP-RF", Interface: hmenum.InterfaceHmIPRF, Address: address, Model: "HmIP-PS",
 	})
 	dev.AddChannel(address+":2", 2, channelType, hmenum.ParamsetKeyValues)
+	dev.AddChannel(address+":3", 3, untranslated, hmenum.ParamsetKeyValues)
 	unit.ModelRegistry.Put(dev)
 	reg := central.NewRegistry()
 	if err := reg.Register(unit); err != nil {
@@ -83,13 +85,17 @@ func TestMountMCPNamesTheChannelTypes(t *testing.T) {
 	}
 	out, _ := res.StructuredContent.(map[string]any)
 	channels, _ := out["channels"].([]any)
+	got := map[string]any{}
 	for _, raw := range channels {
-		if ch, _ := raw.(map[string]any); ch["type"] == channelType {
-			if ch["type_label"] != want {
-				t.Errorf("type_label = %v, want %q", ch["type_label"], want)
-			}
-			return
+		if ch, ok := raw.(map[string]any); ok {
+			typ, _ := ch["type"].(string)
+			got[typ] = ch["type_label"]
 		}
 	}
-	t.Fatalf("no channel of type %s in %v", channelType, out)
+	if got[channelType] != want {
+		t.Errorf("type_label of %s = %v, want %q", channelType, got[channelType], want)
+	}
+	if got[untranslated] != untranslated {
+		t.Errorf("type_label of a type without a translation = %v, want the type itself", got[untranslated])
+	}
 }
