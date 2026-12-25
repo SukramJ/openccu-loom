@@ -1,10 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
-  Heating-groups view (read and admin). Groups (HmIP / BidCos)
-  are read from the CCU's groups.gson via `CCU.getHeatingGroupList`;
-  create / edit / delete run through the CCU jpages proxy (ADR 0055)
-  behind the New / Edit / Delete controls. Admin-gated on the server.
+  Heating-groups view (read and admin) over `GET /groups` and its write
+  routes. On a CCU the daemon reads the groups (HmIP / BidCos) with
+  `CCU.getHeatingGroupList` and writes them through the jpages proxy
+  (ADR 0055); on openccu-lite both go through the box's groups API. The
+  server lets only an admin create, edit or delete.
 -->
 <script lang="ts">
   import { centralStore } from "$lib/stores/centrals.svelte";

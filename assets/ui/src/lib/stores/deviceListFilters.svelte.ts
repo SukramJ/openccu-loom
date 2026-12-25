@@ -45,7 +45,7 @@ function load(): DeviceListFilters {
 
 export const deviceListFilters = $state<DeviceListFilters>(load());
 
-// Persist the current filter/sort state. Call after mutating the store (the
+// Persist the current filter state. Call after mutating the store (the
 // DeviceList view does so from its sync effect). Best-effort; ignores a
 // disabled or full localStorage.
 export function persistDeviceListFilters(): void {

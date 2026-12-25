@@ -14,8 +14,8 @@
       matched onto the central cards by name. Loaded best-effort:
       a failure only hides the update badge, never the page.
 
-  The license/link card mirrors the no-JS /about diagnostic page so
-  both surfaces tell the same licensing story.
+  The license card names the same licences as the no-JS /about
+  diagnostic page.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
@@ -42,7 +42,7 @@
     error = null;
     try {
       // Info + centrals decide the page; the update list is a
-      // best-effort enhancement (may be forbidden for non-admins).
+      // best-effort enhancement.
       const [, entries] = await Promise.all([
         infoStore.refresh(),
         api.getSystemCCUs(),

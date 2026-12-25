@@ -23,7 +23,6 @@ import {
 } from "$lib/theme/lite-shell.svelte";
 
 const KEY = "openccu-loom.prefs.v1";
-// LEGACY_KEY removed: clean break on rebrand to OpenCCU-Loom
 
 export type Theme = "light" | "dark" | "system";
 export type Skin = "loom" | "ha";
@@ -43,8 +42,9 @@ type Prefs = {
   expertMode: boolean;
   // writePreview shows what a MASTER or LINK save will write, and to which
   // request, before it goes out. On by default: those paramsets are device
-  // configuration an operator cannot inspect from the device itself, and the
-  // CCU's two backends disagree on what a refused value does. VALUES writes
+  // configuration an operator cannot inspect from the device itself, and what
+  // becomes of a refused value depends on the interface process (see
+  // $lib/channel/write-preview). VALUES writes
   // never take this path — they are immediate control actions whose effect is
   // the point.
   writePreview: boolean;

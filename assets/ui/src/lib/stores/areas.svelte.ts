@@ -3,8 +3,8 @@
 
 // Operator-defined Areas: room groupings ABOVE CCU rooms (a floor, a
 // shed, a terrace roof) — distinct from alarm zones. One shared,
-// lazily-loaded singleton so every filter surface (DeviceList,
-// Overview, the alarm sensor/output pickers, the wizard, GroupEditor)
+// lazily-loaded singleton so every filter surface (DeviceList, the
+// alarm sensor/output pickers, the alarm wizard, GroupEditor)
 // and the Settings admin section read the same authoritative list: the
 // admin section mutates via the REST API directly, then calls
 // `refresh()` so every other consumer picks up the change without its

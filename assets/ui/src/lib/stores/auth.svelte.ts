@@ -152,8 +152,8 @@ function createAuthStore() {
   }
 
   // expire is called by the API client when any non-login call returns
-  // 401 — typically a stale session cookie (the daemon restarted and lost
-  // its in-memory sessions), but it can also be a momentarily lapsed HA
+  // 401 — typically a stale session cookie (the session expired, was idle
+  // too long or was revoked), but it can also be a momentarily lapsed HA
   // Ingress session (ADR 0044), where the operator has no local credential
   // and a bounce to the login screen is a dead end.
   //

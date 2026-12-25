@@ -114,8 +114,8 @@ import {
 } from "@lucide/svelte";
 
 // IconName uses an HA-style namespace (`mdi:`) so call-sites read like
-// HA templates. The mapping below is deliberately small — we only add
-// what the SPA actually consumes.
+// HA templates. The mapping below is deliberately small: a name is added
+// when a view needs it.
 export type IconName =
   | "mdi:alert"
   | "mdi:alert-circle"
@@ -272,8 +272,8 @@ const REGISTRY: Record<IconName, Component> = {
   "mdi:server-network": Network,
   "mdi:settings": Settings,
   "mdi:shield": Shield,
-  // No dedicated shield-home glyph in Lucide; ShieldCheck reads as
-  // "protection active" for the alarm-panel nav entry.
+  // ShieldCheck reads as "protection active" for the alarm-panel nav
+  // entry.
   "mdi:shield-home": ShieldCheck,
   "mdi:signal": Signal,
   "mdi:sliders": SlidersHorizontal,
@@ -306,9 +306,8 @@ const REGISTRY: Record<IconName, Component> = {
   "mdi:smoke-detector-variant": AlertOctagonReplacement(),
   "mdi:water-alert": Droplets,
   "mdi:weather-windy": Wind,
-  // Security & Safety domain class glyphs (gas/CO have no dedicated Lucide
-  // pick, so they share the Cloud glyph already used for the loose-registry
-  // gas/vapor tokens above).
+  // Security & Safety domain class glyphs. Gas and CO share the Cloud glyph
+  // LOOSE_REGISTRY below uses for smog and CO2.
   "mdi:shield-alert": ShieldAlert,
   "mdi:gas-cylinder": Cloud,
   "mdi:molecule-co": Cloud,
@@ -392,9 +391,8 @@ const LOOSE_REGISTRY: Record<string, Component> = {
   "mdi:text": TypeIcon,
 };
 
-// AlertOctagon is not exported under that name in every lucide
-// version — fall back to AlertTriangle. Helper keeps the LOOSE_REGISTRY
-// readable as a single literal.
+// The smoke-detector token shows Lucide's triangle, the SPA's glyph for a
+// warning. One function, because both registries carry the token.
 function AlertOctagonReplacement(): Component {
   return AlertTriangle;
 }
@@ -411,8 +409,8 @@ export function resolveIconLoose(name: string | undefined): Component {
   return LOOSE_REGISTRY[name] ?? Gauge;
 }
 
-// Convenience: domain-driven icon picker. Used by the device-list and
-// the quick-control tab to assign icons to a homematic channel-type.
+// Icon for an entity domain ("switch", "cover", …); an unknown or missing
+// domain gets the cog.
 export function domainIcon(
   domain:
     | "switch"

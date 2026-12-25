@@ -54,8 +54,9 @@ const LOW_BATTERY: StateSlot = { slot: "LOWBAT" };
 const DEFAULT_STATE: readonly StateSlot[] = [{ slot: "STATE", labels: ACTIVE_IDLE }];
 
 // Ordered candidates: the first one the channel has is the state, the
-// others are read out beside it. A family that is absent uses STATE;
-// WIN_SC and EVENT_INTERFACE have no slot that reports a state at all.
+// others are read out beside it. A family that is absent uses STATE.
+// WIN_SC (settings and commands) and EVENT_INTERFACE (key events) have no
+// such slot, so their channels show no state.
 const STATE_SLOTS: Partial<Record<ControlFamily, readonly StateSlot[]>> = {
   ACCESS_RECEIVER: [ACCESS_STATE],
   ACCESS_TRANSCEIVER: [ACCESS_STATE],

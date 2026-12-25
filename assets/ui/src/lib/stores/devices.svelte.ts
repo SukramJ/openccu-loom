@@ -70,7 +70,7 @@ function createDeviceStore() {
     }
   }
 
-  // Two live inputs:
+  // Three live inputs:
   //
   //  - `device.availability_changed` patches one device in place, so the
   //    availability column and the available/unavailable filter follow a

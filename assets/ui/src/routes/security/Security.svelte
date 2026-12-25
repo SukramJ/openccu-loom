@@ -13,7 +13,8 @@
   // alarm engine — a smoke/water/gas-only installation still gets the
   // hazard classes and the fault ledger, it just never has zones. Owns
   // the tab sub-router only; each tab fetches its own data (there is no
-  // WS push for this domain yet, so no shared store like alarmPanelStore).
+  // shared store like alarmPanelStore). Overview fetches again on every
+  // `security.*` broadcast, Faults on `security.fault_changed`.
 
   type Tab = "overview" | "sources" | "faults";
 
