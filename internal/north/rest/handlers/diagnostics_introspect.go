@@ -67,7 +67,7 @@ func DiagnosticsEventBusTap(svc DiagnosticsIntrospectService) http.HandlerFunc {
 		central, ok := svc.ResolveCentral(r.URL.Query().Get("central"))
 		if !ok {
 			problem.Write(w, http.StatusBadRequest,
-				problem.New(problem.TypeBadRequest, r, "central required", "pass ?central=NAME (multiple or unknown central)"))
+				problem.New(problem.TypeBadRequest, r, "Central missing or unknown", "pass ?central=NAME"))
 			return
 		}
 

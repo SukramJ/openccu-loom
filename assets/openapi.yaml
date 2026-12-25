@@ -87,11 +87,13 @@ paths:
                 type: object
                 description: CycloneDX 1.6 document; shape governed by the CycloneDX spec, not this contract.
                 additionalProperties: true
+        "304": { description: The copy named by If-None-Match is current. }
         "404":
           description: This build was produced without an SBOM.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /pairing:
     post:
@@ -426,6 +428,11 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
         "404":
           description: No active warning with this id.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "413":
+          description: The body exceeds 1 MiB.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1689,8 +1696,10 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SysvarSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "404":
           $ref: "#/components/responses/NotFound"
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
     put:
       operationId: putSysvar
       summary: Set the sysvar runtime value. Idempotent — body carries {value} only.
@@ -1781,7 +1790,8 @@ paths:
         program registry (localized name, canonical unique id, internal
         flag, observed active state) when known. Consumed as a warning in
         the SPA's delete-confirmation. 503 when no CCU-side reader is
-        wired; 400 when the sysvar name is ambiguous across CCUs.
+        wired; 400 when the name is ambiguous across CCUs or
+        `central` is unknown.
       parameters:
         - name: name
           in: path
@@ -2017,6 +2027,11 @@ paths:
           description: Accepted
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "413":
+          description: The body exceeds 1 MiB.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "422":
           description: |
             The central does not offer the install (`feature_unavailable`):
@@ -2225,8 +2240,14 @@ paths:
       responses:
         "202":
           description: Reboot triggered
+        "400": { $ref: "#/components/responses/BadRequest" }
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          description: The system cannot be rebooted by the daemon.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "502": { $ref: "#/components/responses/BadGateway" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
@@ -3661,6 +3682,11 @@ paths:
           description: Pairing window opened
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: The device's interface has no install mode.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "502": { $ref: "#/components/responses/BadGateway" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /devices/{addr}/channels/{no}/paramsets/{key}/determine:
@@ -3843,6 +3869,11 @@ paths:
           description: Import applied successfully
         "400":
           $ref: "#/components/responses/BadRequest"
+        "413":
+          description: The body exceeds 1 MiB.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "423":
           $ref: "#/components/responses/Locked"
         "500":
@@ -6350,6 +6381,11 @@ paths:
       responses:
         "204": { description: Certificate replaced and reloaded }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "413":
+          description: The form is larger than two parts of 1 MiB need.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /admin/mqtt/reload:
     post:

@@ -82,45 +82,57 @@ func requireMutationHub(w http.ResponseWriter, r *http.Request, idx HubIndex) (*
 	h := resolveHubForMutation(idx, r.URL.Query().Get("central"))
 	if h == nil {
 		problem.Write(w, http.StatusBadRequest,
-			problem.New(problem.TypeBadRequest, r, "central required (multiple CCUs)", ""))
+			problem.New(problem.TypeBadRequest, r, "Central missing or unknown", ""))
 		return nil, false
 	}
 	return h, true
 }
 
-// resolveHubForRead picks the hub for a read-only request that identifies the
-// resource by name. When `centralName` is supplied it is used directly.
-// When absent and the named resource exists on exactly one central, that
-// central is returned — the caller passes a resourceOnHub predicate that
-// performs the membership test. It returns nil when the resource is on more
-// than one central, when several centrals are configured and none has it, and
-// when `centralName` is unknown.
-func resolveHubForRead(idx HubIndex, centralName string, resourceOnHub func(*hub.Hub) bool) *hub.Hub {
+// requireReadHub resolves the hub a read of one named resource targets and
+// writes the problem response when it cannot. onHub tells whether a hub holds
+// the resource. With `?central=` that central is read; without it the one
+// central that holds the resource. A resource no central holds is 404 with
+// notFoundTitle; a name several centrals hold and an unknown `?central=` are
+// 400, because only the caller can resolve them. Callers return immediately
+// when ok is false.
+func requireReadHub(w http.ResponseWriter, r *http.Request, idx HubIndex, notFoundTitle, key string, onHub func(*hub.Hub) bool) (h *hub.Hub, ok bool) {
 	if idx == nil {
-		return nil
+		problem.Write(w, http.StatusServiceUnavailable,
+			problem.New(problem.TypeServiceUnready, r, "Hub unavailable", "no hub wired"))
+		return nil, false
 	}
-	if centralName != "" {
-		return idx.HubFor(centralName)
-	}
-	hubs := idx.Hubs()
-	if len(hubs) == 1 {
-		return hubs[0].Hub
-	}
-	if len(hubs) == 0 {
-		return idx.Hub()
-	}
-	// Multiple centrals: find the one hub on which the resource exists.
-	var found *hub.Hub
-	for _, nh := range hubs {
-		if nh.Hub != nil && resourceOnHub(nh.Hub) {
-			if found != nil {
-				// Ambiguous: name appears on more than one central.
-				return nil
-			}
-			found = nh.Hub
+	var candidates []*hub.Hub
+	if name := r.URL.Query().Get("central"); name != "" {
+		h := idx.HubFor(name)
+		if h == nil {
+			problem.Write(w, http.StatusBadRequest,
+				problem.New(problem.TypeBadRequest, r, "Central missing or unknown", "no central named "+name))
+			return nil, false
 		}
+		candidates = append(candidates, h)
+	} else if hubs := idx.Hubs(); len(hubs) > 0 {
+		for _, nh := range hubs {
+			candidates = append(candidates, nh.Hub)
+		}
+	} else {
+		candidates = append(candidates, idx.Hub())
 	}
-	return found
+	for _, c := range candidates {
+		if c == nil || !onHub(c) {
+			continue
+		}
+		if h != nil {
+			problem.Write(w, http.StatusBadRequest,
+				problem.New(problem.TypeBadRequest, r, "Central missing or unknown", "several centrals hold "+key+"; name one with ?central="))
+			return nil, false
+		}
+		h = c
+	}
+	if h == nil {
+		problem.Write(w, http.StatusNotFound, problem.New(problem.TypeNotFound, r, notFoundTitle, key))
+		return nil, false
+	}
+	return h, true
 }
 
 // ProgramSummary is one entry in `GET /api/v1/programs`.
@@ -479,19 +491,12 @@ func toProgramSummary(p *hub.Program, central, serialSuffix string) ProgramSumma
 // Mirrors the GET /sysvars/{name} shape.
 func GetProgram(idx HubIndex) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if idx == nil {
-			problem.Write(w, http.StatusServiceUnavailable,
-				problem.New(problem.TypeServiceUnready, r, "Hub unavailable", "no hub wired"))
-			return
-		}
 		id := chi.URLParam(r, "id")
-		h := resolveHubForRead(idx, r.URL.Query().Get("central"), func(hh *hub.Hub) bool {
+		h, ok := requireReadHub(w, r, idx, "Program not found", id, func(hh *hub.Hub) bool {
 			_, ok := hh.Program(id)
 			return ok
 		})
-		if h == nil {
-			problem.Write(w, http.StatusBadRequest,
-				problem.New(problem.TypeBadRequest, r, "central required (multiple CCUs)", ""))
+		if !ok {
 			return
 		}
 		p, ok := h.Program(id)
@@ -913,19 +918,12 @@ func ListSysvars(idx HubIndex) http.HandlerFunc {
 // (same name on multiple centrals) requires the caller to supply `?central=`.
 func GetSysvar(idx HubIndex) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if idx == nil {
-			problem.Write(w, http.StatusServiceUnavailable,
-				problem.New(problem.TypeServiceUnready, r, "Hub unavailable", "no hub wired"))
-			return
-		}
 		name := chi.URLParam(r, "name")
-		h := resolveHubForRead(idx, r.URL.Query().Get("central"), func(hh *hub.Hub) bool {
+		h, ok := requireReadHub(w, r, idx, "Sysvar not found", name, func(hh *hub.Hub) bool {
 			_, ok := hh.Sysvar(name)
 			return ok
 		})
-		if h == nil {
-			problem.Write(w, http.StatusBadRequest,
-				problem.New(problem.TypeBadRequest, r, "central required (multiple CCUs)", ""))
+		if !ok {
 			return
 		}
 		s, ok := h.Sysvar(name)
@@ -966,24 +964,12 @@ type SysvarUsageResponse struct {
 // registry. Read-only; a delete-confirmation warning consumes it.
 func GetSysvarUsage(idx HubIndex) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if idx == nil {
-			problem.Write(w, http.StatusServiceUnavailable,
-				problem.New(problem.TypeServiceUnready, r, "Hub unavailable", "no hub wired"))
-			return
-		}
 		name := chi.URLParam(r, "name")
-		h := resolveHubForRead(idx, r.URL.Query().Get("central"), func(hh *hub.Hub) bool {
+		h, ok := requireReadHub(w, r, idx, "Sysvar not found", name, func(hh *hub.Hub) bool {
 			_, ok := hh.Sysvar(name)
 			return ok
 		})
-		if h == nil {
-			problem.Write(w, http.StatusBadRequest,
-				problem.New(problem.TypeBadRequest, r, "central required (multiple CCUs)", ""))
-			return
-		}
-		if _, ok := h.Sysvar(name); !ok {
-			problem.Write(w, http.StatusNotFound,
-				problem.New(problem.TypeNotFound, r, "Sysvar not found", name))
+		if !ok {
 			return
 		}
 		usage, err := h.SysvarUsageRemote(r.Context(), name)

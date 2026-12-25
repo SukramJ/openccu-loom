@@ -161,7 +161,7 @@ func WebhookInboundProgram(idx HubIndex) http.HandlerFunc {
 		h := resolveHubForMutation(idx, strings.TrimSpace(req.Central))
 		if h == nil {
 			problem.Write(w, http.StatusBadRequest,
-				problem.New(problem.TypeBadRequest, r, "central required (multiple CCUs)", ""))
+				problem.New(problem.TypeBadRequest, r, "Central missing or unknown", ""))
 			return
 		}
 		p, ok := h.Program(strings.TrimSpace(req.Program))

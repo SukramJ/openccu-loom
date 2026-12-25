@@ -150,7 +150,7 @@ func ImportChannelConfig(svc ConfigExportService, locks *EditSessions) http.Hand
 		// multi-GB POST would pin a goroutine allocating unbounded heap.
 		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBodyBytes))
 		if err != nil {
-			problem.Write(w, http.StatusBadRequest,
+			problem.Write(w, DecodeJSONStatus(err),
 				problem.New(problem.TypeBadRequest, r, "Cannot read request body", err.Error()))
 			return
 		}

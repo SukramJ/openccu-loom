@@ -107,7 +107,7 @@ func PostSystemUpdateInstall(idx HubIndex, backup PreUpdateBackupPort, rec audit
 		}
 		var req systemUpdateInstallRequest
 		if err := decodeOptionalJSON(r, &req); err != nil {
-			problem.Write(w, http.StatusBadRequest,
+			problem.Write(w, DecodeJSONStatus(err),
 				problem.New(problem.TypeBadRequest, r, "Invalid JSON body", err.Error()))
 			return
 		}

@@ -61,7 +61,7 @@ func ListLogLevels(svc LogLevelsService) http.HandlerFunc {
 				problem.New(problem.TypeServiceUnready, r, "log-levels service unwired", ""))
 			return
 		}
-		out := LogLevelsResponse{Default: hmlog.FormatLevel(svc.Default())}
+		out := LogLevelsResponse{Default: hmlog.FormatLevel(svc.Default()), Overrides: []LogLevelEntry{}}
 		for _, ov := range svc.Snapshot() {
 			entry := LogLevelEntry{
 				Path:      ov.Path,

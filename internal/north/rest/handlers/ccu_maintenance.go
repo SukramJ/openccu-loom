@@ -31,9 +31,9 @@ type CCURebootPort interface {
 // the reboot and recovers automatically via the readiness gate.
 //
 // Responses: 202 once the reboot was triggered, 400 on a missing central, 404
-// when the central is unknown, 502 when the call failed or the system cannot
-// be rebooted this way, 503 when the service is unwired. A triggered reboot is
-// audited.
+// when the central is unknown, 422 when the system cannot be rebooted this
+// way, 502 when the call failed, 503 when the service is unwired. A triggered
+// reboot is audited.
 func PostCCUReboot(svc CCURebootPort, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
@@ -51,6 +51,11 @@ func PostCCUReboot(svc CCURebootPort, rec audit.Recorder) http.HandlerFunc {
 			if errors.Is(err, hmerr.ErrUnknownCentral) {
 				problem.Write(w, http.StatusNotFound,
 					problem.New(problem.TypeNotFound, r, "Unknown central", centralName))
+				return
+			}
+			if errors.Is(err, backends.ErrUnsupported) {
+				problem.Write(w, http.StatusUnprocessableEntity,
+					problem.New(problem.TypeValidation, r, "Reboot not supported by this system", err.Error()))
 				return
 			}
 			writeServerError(w, r, http.StatusBadGateway, problem.TypeUpstreamUnavailable, "CCU reboot failed", err)
@@ -273,9 +278,8 @@ type FirmwareDownloadRequest struct {
 // `POST /system/firmware/update` performs). The router gates it on the
 // admin role.
 //
-// The body has to be a JSON object, and `{}` is enough with a single CCU: an
-// empty body is answered 400. See [FirmwareDownloadRequest.URL] for why a
-// supplied URL is ignored rather than rejected.
+// The body is optional with a single CCU. See [FirmwareDownloadRequest.URL]
+// for why a supplied URL is ignored rather than rejected.
 //
 // Responses: 202 once the download was triggered, 400 on a malformed
 // body, 404 when the central is unknown, 409 when the system is already
@@ -291,7 +295,7 @@ func PostSystemFirmwareDownload(svc FirmwareDownloadPort, rec audit.Recorder) ht
 			return
 		}
 		var req FirmwareDownloadRequest
-		if err := DecodeJSON(r, &req); err != nil {
+		if err := decodeOptionalJSON(r, &req); err != nil {
 			problem.Write(w, DecodeJSONStatus(err),
 				problem.New(problem.TypeBadRequest, r, "Invalid JSON", err.Error()))
 			return
