@@ -6,6 +6,7 @@ package contract
 import (
 	"context"
 	"maps"
+	"strconv"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
@@ -127,6 +128,88 @@ func TestWeekprofileLocksWireDecodeGoesThroughTheModel(t *testing.T) {
 		got, want := wp.ScheduleEnabled(), twin.ScheduleEnabled()
 		if !maps.Equal(got, want) {
 			t.Errorf("wire %v (stored %#v): bridge decoded %v, model decodes %v", raw, stored, got, want)
+		}
+	}
+}
+
+// TestWeekprofileStringLocksReachTheScheduleSwitches drives the one device whose
+// WEEK_PROGRAM_CHANNEL_LOCKS is a STRING through the live bridge. HmIP-DRG-DALI
+// has 48 light channels and a decimal mask of up to 281474976710655, so both the
+// type and the width differ from every other device.
+func TestWeekprofileStringLocksReachTheScheduleSwitches(t *testing.T) {
+	t.Parallel()
+	const (
+		centralName = "ccu-01"
+		interfaceID = "HmIP-RF"
+		address     = "00WPDALI001"
+	)
+	ctx := context.Background()
+
+	c, err := central.New(central.Config{Name: centralName})
+	if err != nil {
+		t.Fatalf("central.New: %v", err)
+	}
+	reg := central.NewRegistry()
+	if err := reg.Register(c); err != nil {
+		t.Fatalf("registry.Register: %v", err)
+	}
+	d := device.New(device.Config{
+		Address:     address,
+		Interface:   hmenum.InterfaceHmIPRF,
+		InterfaceID: interfaceID,
+		Model:       "HmIP-DRG-DALI",
+	})
+	schedCh := d.AddChannel(address+":49", 49, "UNIVERSAL_LIGHT_WEEK_PROFILE", hmenum.ParamsetKeyMaster)
+	locksDP := generic.NewStringSensor(generic.Spec{
+		Key: hmtypes.DataPointKey{
+			InterfaceID:    interfaceID,
+			ChannelAddress: schedCh.Address,
+			ParamsetKey:    hmenum.ParamsetKeyValues,
+			Parameter:      string(hmenum.ParameterWeekProgramChannelLocks),
+		},
+		Descriptor: hmproto.ParameterData{
+			Type:       hmenum.ParameterTypeString,
+			Operations: hmenum.OperationsRead | hmenum.OperationsEvent,
+		},
+	})
+	schedCh.Put(locksDP)
+
+	channels := make([]weekprofile.TypedChannel, 0, 48)
+	for no := 1; no <= 48; no++ {
+		channels = append(channels, weekprofile.TypedChannel{No: no, Type: "UNIVERSAL_LIGHT_RECEIVER"})
+	}
+	targets := map[string]weekprofile.TargetChannelInfo{}
+	for no, bit := range weekprofile.TargetBitOrder("HmIP-DRG-DALI", channels) {
+		targets[strconv.Itoa(no)+"_1"] = weekprofile.TargetChannelInfo{
+			ChannelNo: no, ChannelType: "primary", Bit: bit, BitKnown: true,
+		}
+	}
+	wp := weekprofile.NewProfileDataPoint(weekprofile.ProfileDataPointConfig{
+		CentralName:    centralName,
+		ChannelAddress: schedCh.Address,
+		ScheduleType:   weekprofile.ScheduleTypeDefault,
+		ProfileCount:   1,
+	})
+	wp.SetAvailableTargetChannels(targets)
+	schedCh.AttachWeekProfile(wp)
+	c.ModelRegistry.Put(d)
+	c.MarkSouthboundReady()
+
+	bridge := mqtt.NewBridge(mqtt.BridgeConfig{
+		Base: "openccu-loom", CentralName: centralName, RawEnabled: true,
+	}, mqtt.NewNoopClient())
+	eb := adapter.NewEventBridge(reg, nil, mqtt.NewWiring(bridge, nil))
+	t.Cleanup(eb.Stop)
+	eb.Start(ctx)
+	eb.PublishCentralSnapshot(ctx, centralName)
+
+	// Channels 2 and 40: bits 1 and 39.
+	if !locksDP.OnWireValue("549755813890") {
+		t.Fatal("OnWireValue rejected the string mask")
+	}
+	for key, enabled := range wp.ScheduleEnabled() {
+		if want := key != "2_1" && key != "40_1"; enabled != want {
+			t.Errorf("schedule of %s: enabled=%v, want %v", key, enabled, want)
 		}
 	}
 }

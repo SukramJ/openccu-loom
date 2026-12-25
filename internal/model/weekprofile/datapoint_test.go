@@ -6,6 +6,7 @@ package weekprofile
 import (
 	"context"
 	"errors"
+	"maps"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -650,5 +651,85 @@ func TestExtractSupportedScheduleFieldsEmptyParamset(t *testing.T) {
 	fields := ExtractSupportedScheduleFields(map[string]struct{}{})
 	if len(fields) != 0 {
 		t.Fatalf("expected empty result, got %v", fields)
+	}
+}
+
+// daliTargets are three of the 48 light channels of an HmIP-DRG-DALI. Its lock
+// mask has one bit per channel, the channel number minus one, so channel 33 and
+// up do not fit into 32 bits.
+func daliTargets() map[string]TargetChannelInfo {
+	return map[string]TargetChannelInfo{
+		"1_1":  {ChannelNo: 1, ChannelType: "primary", Bit: 0, BitKnown: true},
+		"33_1": {ChannelNo: 33, ChannelType: "primary", Bit: 32, BitKnown: true},
+		"48_1": {ChannelNo: 48, ChannelType: "primary", Bit: 47, BitKnown: true},
+	}
+}
+
+// TestSyncChannelLocksFromWireString covers the STRING form of the mask, a
+// decimal number of up to 48 bits.
+func TestSyncChannelLocksFromWireString(t *testing.T) {
+	t.Parallel()
+	all := map[string]bool{"1_1": true, "33_1": true, "48_1": true}
+	for _, tc := range []struct {
+		name string
+		raw  any
+		want map[string]bool
+	}{
+		{"nothing locked", "0", all},
+		{"channel 1 locked", "1", map[string]bool{"1_1": false, "33_1": true, "48_1": true}},
+		{"channel 33 locked", "4294967296", map[string]bool{"1_1": true, "33_1": false, "48_1": true}},
+		{"every channel locked", "281474976710655", map[string]bool{"1_1": false, "33_1": false, "48_1": false}},
+		{"number above 32 bits", float64(1 << 47), map[string]bool{"1_1": true, "33_1": true, "48_1": false}},
+		{"empty string leaves the state", "", all},
+		{"text leaves the state", "locked", all},
+		{"negative leaves the state", "-1", all},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dp := NewProfileDataPoint(ProfileDataPointConfig{})
+			dp.SetAvailableTargetChannels(daliTargets())
+			dp.SyncChannelLocksFromWire(tc.raw)
+			if got := dp.ScheduleEnabled(); !maps.Equal(got, tc.want) {
+				t.Errorf("SyncChannelLocksFromWire(%#v): got %v, want %v", tc.raw, got, tc.want)
+			}
+		})
+	}
+}
+
+type lockWriteRecorder struct{ values []any }
+
+func (r *lockWriteRecorder) SetValue(
+	_ context.Context, _ string, _ hmenum.Parameter, value any, _ hmenum.CommandPriority,
+) error {
+	r.values = append(r.values, value)
+	return nil
+}
+
+// TestSetScheduleEnabledWritesChannelsAboveBit31 covers the write side of the
+// same mask: a channel beyond bit 31 is addressable on its own and is part of
+// the write that switches every channel.
+func TestSetScheduleEnabledWritesChannelsAboveBit31(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		key  string
+		want string
+	}{
+		{"33_1", "WPTCLS=4294967296,WPTCL=0"},
+		{"48_1", "WPTCLS=140737488355328,WPTCL=0"},
+		{"", "WPTCLS=140741783322625,WPTCL=0"},
+	} {
+		t.Run("key="+tc.key, func(t *testing.T) {
+			t.Parallel()
+			rec := &lockWriteRecorder{}
+			dp := NewProfileDataPoint(ProfileDataPointConfig{})
+			dp.SetAvailableTargetChannels(daliTargets())
+			dp.AttachWriter(rec, "00DALI:49")
+			if err := dp.SetScheduleEnabled(context.Background(), tc.key, false, hmenum.CommandPriorityHigh); err != nil {
+				t.Fatalf("SetScheduleEnabled: %v", err)
+			}
+			if len(rec.values) != 1 || rec.values[0] != tc.want {
+				t.Errorf("wrote %v, want [%s]", rec.values, tc.want)
+			}
+		})
 	}
 }

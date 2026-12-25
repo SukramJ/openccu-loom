@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 8 of 567.
+Guards without a doc comment: 8 of 568.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -406,6 +406,7 @@ Guards without a doc comment: 8 of 567.
 | TestWeekprofileLocksBackendFallbackUsesTheModelBitTable | weekprofile_locks_combined_parameter_test.go | TestWeekprofileLocksBackendFallbackUsesTheModelBitTable pins the adapter's unmodelled-device write path to the week-profile model's own encoding. |
 | TestWeekprofileLocksWireFormatLivesOnlyInTheModel | weekprofile_locks_combined_parameter_test.go | TestWeekprofileLocksWireFormatLivesOnlyInTheModel is the cheap recurrence guard for the same defect: the WPTCLS/WPTCL payload grammar must be spelled in exactly one package. |
 | TestWeekprofileLocksWireDecodeGoesThroughTheModel | weekprofile_locks_wire_decode_test.go | TestWeekprofileLocksWireDecodeGoesThroughTheModel pins the event bridge's WEEK_PROGRAM_CHANNEL_LOCKS handling to the week-profile data point's own decode. |
+| TestWeekprofileStringLocksReachTheScheduleSwitches | weekprofile_locks_wire_decode_test.go | TestWeekprofileStringLocksReachTheScheduleSwitches drives the one device whose WEEK_PROGRAM_CHANNEL_LOCKS is a STRING through the live bridge. |
 | TestWeekprofileSlotsClimateTimeGrammarIsOneAcceptanceSet | weekprofile_slots_climate_time_grammar_test.go | TestWeekprofileSlotsClimateTimeGrammarIsOneAcceptanceSet pins the climate HH:MM grammar against explicit expectations on every layer that reads or writes one. |
 | TestWeekprofileSlotsClimateTimeRoundTrip | weekprofile_slots_climate_time_grammar_test.go | TestWeekprofileSlotsClimateTimeRoundTrip pins that the formatter and the parser are inverse over the whole legal range, marker included. |
 | TestWeekprofileSlotsEncoderCarriesEverythingTheValidatorAdmits | weekprofile_slots_slot_limit_test.go | TestWeekprofileSlotsEncoderCarriesEverythingTheValidatorAdmits pins the per-weekday slot count as one fact across two packages that used to spell it separately. |

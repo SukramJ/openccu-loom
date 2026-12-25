@@ -21,6 +21,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -593,7 +596,7 @@ func (dp *ProfileDataPoint) ScheduleEnabled() map[string]bool {
 // and dispatches a CCU write through the configured writer when one is
 // attached:
 //
-//   - Resolves channelKey → bitmask via [ProfileDataPoint.ChannelKeyBit].
+//   - Resolves channelKey → bitmask, the bit [TargetBitOrder] assigned.
 //   - Renders the COMBINED_PARAMETER value as
 //     "WPTCLS=<bit>,WPTCL=<0|2>".
 //   - Writes to `<scheduleChannelAddress>.COMBINED_PARAMETER` with the
@@ -653,16 +656,16 @@ func (dp *ProfileDataPoint) SetScheduleEnabled(
 	if writer == nil || sca == "" {
 		return nil
 	}
-	var bitmask uint32
+	var bitmask uint64
 	if channelKey == "" {
 		// Aggregate write: OR of every known key.
 		for k := range dp.ScheduleEnabled() {
-			if bit, ok := dp.ChannelKeyBit(k); ok {
+			if bit, ok := dp.channelKeyMask(k); ok {
 				bitmask |= bit
 			}
 		}
 	} else {
-		bit, ok := dp.ChannelKeyBit(channelKey)
+		bit, ok := dp.channelKeyMask(channelKey)
 		if !ok {
 			dp.restoreScheduleEnabled(previousEnabled, previousHold)
 			return fmt.Errorf("weekprofile: unknown channel key %q", channelKey)
@@ -736,24 +739,25 @@ func (dp *ProfileDataPoint) SyncScheduleEnabled(state map[string]bool) {
 	}
 }
 
-// SyncChannelLocksFromWire decodes the raw WEEK_PROGRAM_CHANNEL_LOCKS integer
-// value and applies the result to the in-memory schedule-enabled map.
+// SyncChannelLocksFromWire decodes the raw WEEK_PROGRAM_CHANNEL_LOCKS value and
+// applies the result to the in-memory schedule-enabled map.
 //
 // This is the boot-time and event-update path: the CCU delivers a bitmask
-// integer for the WEEK_PROGRAM_CHANNEL_LOCKS parameter (inverted: a SET bit
-// means LOCKED/disabled, a CLEAR bit means ENABLED). This method decodes the
+// for the WEEK_PROGRAM_CHANNEL_LOCKS parameter (inverted: a SET bit means
+// LOCKED/disabled, a CLEAR bit means ENABLED). This method decodes the
 // bitmask via [ParseChannelLocks] using the keys registered in
 // [AvailableTargetChannels], then delegates to [SyncScheduleEnabled].
 //
 // rawValue is the wire value as delivered by the CCU callback — typically
 // uint32, int, or float64 depending on the transport and HmIP generation.
+// HmIP-DRG-DALI declares the parameter as a STRING instead: a decimal mask of 48
+// bits (MAX "281474976710655"), one per light channel.
 //
 // Three inputs leave the state untouched rather than deriving a verdict from
 // them:
 //
-//   - nil or an unrecognised type. That includes a string, although
-//     HmIP-DRG-DALI declares WEEK_PROGRAM_CHANNEL_LOCKS as a STRING whose
-//     mask has 48 bits, one per channel: its locks are not decoded here;
+//   - nil, an unrecognised type, or a string that is no unsigned decimal
+//     number;
 //   - a device with no registered target channels, because the enabled map is
 //     keyed by what the device advertises and a decode over synthetic keys
 //     would publish channels the device never claimed;
@@ -772,30 +776,36 @@ func (dp *ProfileDataPoint) SyncChannelLocksFromWire(rawValue any) {
 	}
 	bits := TargetChannelBitsFrom(atc)
 
-	var locks uint32
+	var locks uint64
 	switch v := rawValue.(type) {
 	case uint32:
-		locks = v
+		locks = uint64(v)
+	case string:
+		mask, err := strconv.ParseUint(strings.TrimSpace(v), 10, 64)
+		if err != nil {
+			return
+		}
+		locks = mask
 	case int:
 		if v < 0 {
 			return
 		}
-		locks = uint32(v) //nolint:gosec // non-negative check above prevents overflow; see #20
+		locks = uint64(v) //nolint:gosec // non-negative check above; see #20
 	case int32:
 		if v < 0 {
 			return
 		}
-		locks = uint32(v) //nolint:gosec // non-negative check above prevents overflow; see #20
+		locks = uint64(v) //nolint:gosec // non-negative check above; see #20
 	case int64:
 		if v < 0 {
 			return
 		}
-		locks = uint32(v) //nolint:gosec // non-negative check above prevents overflow; see #20
+		locks = uint64(v) //nolint:gosec // non-negative check above; see #20
 	case float64:
 		if v < 0 {
 			return
 		}
-		locks = uint32(v)
+		locks = uint64(v)
 	default:
 		return
 	}
@@ -859,15 +869,27 @@ func (dp *ProfileDataPoint) AvailableTargetChannels() map[string]TargetChannelIn
 // bit mask for a registered channel key, as [TargetBitOrder] assigned it
 // to the key's channel. Returns (0, false) for a key that is not
 // registered or whose channel the device's own list does not carry — the
-// caller refuses the write rather than addressing a neighbour.
+// caller refuses the write rather than addressing a neighbour. The same goes
+// for a bit above 31 (HmIP-DRG-DALI channels 33 to 48), which this type cannot
+// hold; [ProfileDataPoint.SetScheduleEnabled] writes those.
 func (dp *ProfileDataPoint) ChannelKeyBit(key string) (uint32, bool) {
+	mask, ok := dp.channelKeyMask(key)
+	if !ok || mask > math.MaxUint32 {
+		return 0, false
+	}
+	return uint32(mask), true
+}
+
+// channelKeyMask is [ProfileDataPoint.ChannelKeyBit] in the full width of the
+// mask.
+func (dp *ProfileDataPoint) channelKeyMask(key string) (uint64, bool) {
 	dp.mu.RLock()
 	info, ok := dp.availableTargetChannels[key]
 	dp.mu.RUnlock()
-	if !ok || !info.BitKnown || info.Bit > 31 {
+	if !ok || !info.BitKnown || info.Bit > 63 {
 		return 0, false
 	}
-	return uint32(1) << info.Bit, true
+	return uint64(1) << info.Bit, true
 }
 
 // ScheduleChannelAddress returns the channel address used as the write

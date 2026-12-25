@@ -198,14 +198,13 @@ func isDALIUniversalLightModel(model string) bool {
 	return model == "HmIP-DRG-DALI" || model == "HmIP-LSC"
 }
 
-// ParseChannelLocks decodes the raw WEEK_PROGRAM_CHANNEL_LOCKS integer
-// value into a per-key enabled/disabled map. Only keys carried by
-// `known` — each with the bit [TargetBitOrder] assigned its channel —
-// are populated.
+// ParseChannelLocks decodes the WEEK_PROGRAM_CHANNEL_LOCKS mask into a
+// per-key enabled/disabled map. Only keys carried by `known` — each with
+// the bit [TargetBitOrder] assigned its channel — are populated.
 //
 // Inverted bit logic: a SET bit means LOCKED (returned as `false`);
 // a CLEAR bit means ENABLED (returned as `true`).
-func ParseChannelLocks(locksValue uint32, known TargetChannelBits) map[string]bool {
+func ParseChannelLocks(locksValue uint64, known TargetChannelBits) map[string]bool {
 	out := make(map[string]bool, len(known))
 	for key, bit := range known {
 		out[key] = locksValue&(1<<bit) == 0
@@ -375,7 +374,10 @@ func FilterRawScheduleByFields(raw map[string]any, supported []hmenum.ScheduleFi
 // with the mode's name in WEEK_PROGRAM_TARGET_CHANNEL_LOCK and the channels in
 // WEEK_PROGRAM_TARGET_CHANNEL_LOCKS (iseHmIPWeeklyProgram.js:198-206). On two
 // real devices WPTCL=0 selected MANU and WPTCL=2 selected AUTO.
-func BuildCombinedParameterValue(bitmask uint32, enabled bool) string {
+//
+// The mask is a decimal number of up to 48 bits on HmIP-DRG-DALI, whose editor
+// row sums 2^(channel-1) into the same string (iseHmIPWeeklyProgram.js:347).
+func BuildCombinedParameterValue[M uint32 | uint64](bitmask M, enabled bool) string {
 	mode := 0
 	if enabled {
 		mode = 2
