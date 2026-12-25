@@ -377,7 +377,7 @@ func FilterRawScheduleByFields(raw map[string]any, supported []hmenum.ScheduleFi
 //
 // The mask is a decimal number of up to 48 bits on HmIP-DRG-DALI, whose editor
 // row sums 2^(channel-1) into the same string (iseHmIPWeeklyProgram.js:347).
-func BuildCombinedParameterValue[M uint32 | uint64](bitmask M, enabled bool) string {
+func BuildCombinedParameterValue(bitmask uint64, enabled bool) string {
 	mode := 0
 	if enabled {
 		mode = 2

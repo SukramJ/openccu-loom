@@ -44,7 +44,7 @@ const scheduleFallbackChannelKey = "1_1"
 // position 0: that is the first checkbox of any editor page, and the only
 // key this path resolves. Which key to fall back to is wiring policy and
 // stays here; what bit it carries comes from the device's own channel list.
-func scheduleFallbackBitmask(dev *device.Device) (uint32, error) {
+func scheduleFallbackBitmask(dev *device.Device) (uint64, error) {
 	if dev == nil {
 		return 1, nil
 	}
@@ -58,10 +58,10 @@ func scheduleFallbackBitmask(dev *device.Device) (uint32, error) {
 			lowest, first = bit, false
 		}
 	}
-	if lowest > 31 {
+	if lowest > 63 {
 		return 0, fmt.Errorf("unknown channel key %q: bit %d out of range", scheduleFallbackChannelKey, lowest)
 	}
-	return uint32(1) << lowest, nil
+	return uint64(1) << lowest, nil
 }
 
 // SetScheduleEnabled enables or disables the weekly program on the
@@ -148,7 +148,7 @@ func (s *SchedulesDomain) SetScheduleEnabled(
 // found in the model only [scheduleFallbackChannelKey] resolves, to the
 // lowest bit of the device's own schedule-relevant channel list, the shape
 // of the most common single-channel device.
-func (s *SchedulesDomain) channelKeyBitmask(ctx context.Context, deviceAddress, channelKey string) (uint32, error) {
+func (s *SchedulesDomain) channelKeyBitmask(ctx context.Context, deviceAddress, channelKey string) (uint64, error) {
 	_ = ctx // reserved for future use
 
 	var dev *device.Device
@@ -187,7 +187,7 @@ func (s *SchedulesDomain) channelKeyBitmask(ctx context.Context, deviceAddress, 
 
 	// Empty channelKey → all channels registered on the week profile.
 	if wp != nil {
-		var bitmask uint32
+		var bitmask uint64
 		for key := range wp.ScheduleEnabled() {
 			if b, ok := wp.ChannelKeyBit(key); ok {
 				bitmask |= b

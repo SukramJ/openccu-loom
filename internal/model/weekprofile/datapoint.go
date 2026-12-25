@@ -21,7 +21,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -660,12 +659,12 @@ func (dp *ProfileDataPoint) SetScheduleEnabled(
 	if channelKey == "" {
 		// Aggregate write: OR of every known key.
 		for k := range dp.ScheduleEnabled() {
-			if bit, ok := dp.channelKeyMask(k); ok {
+			if bit, ok := dp.ChannelKeyBit(k); ok {
 				bitmask |= bit
 			}
 		}
 	} else {
-		bit, ok := dp.channelKeyMask(channelKey)
+		bit, ok := dp.ChannelKeyBit(channelKey)
 		if !ok {
 			dp.restoreScheduleEnabled(previousEnabled, previousHold)
 			return fmt.Errorf("weekprofile: unknown channel key %q", channelKey)
@@ -869,20 +868,9 @@ func (dp *ProfileDataPoint) AvailableTargetChannels() map[string]TargetChannelIn
 // bit mask for a registered channel key, as [TargetBitOrder] assigned it
 // to the key's channel. Returns (0, false) for a key that is not
 // registered or whose channel the device's own list does not carry — the
-// caller refuses the write rather than addressing a neighbour. The same goes
-// for a bit above 31 (HmIP-DRG-DALI channels 33 to 48), which this type cannot
-// hold; [ProfileDataPoint.SetScheduleEnabled] writes those.
-func (dp *ProfileDataPoint) ChannelKeyBit(key string) (uint32, bool) {
-	mask, ok := dp.channelKeyMask(key)
-	if !ok || mask > math.MaxUint32 {
-		return 0, false
-	}
-	return uint32(mask), true
-}
-
-// channelKeyMask is [ProfileDataPoint.ChannelKeyBit] in the full width of the
-// mask.
-func (dp *ProfileDataPoint) channelKeyMask(key string) (uint64, bool) {
+// caller refuses the write rather than addressing a neighbour. The mask is 64
+// bits wide because an HmIP-DRG-DALI has 48 target channels.
+func (dp *ProfileDataPoint) ChannelKeyBit(key string) (uint64, bool) {
 	dp.mu.RLock()
 	info, ok := dp.availableTargetChannels[key]
 	dp.mu.RUnlock()

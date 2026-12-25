@@ -119,7 +119,7 @@ func TestWeekprofileLocksBackendFallbackUsesTheModelBitTable(t *testing.T) {
 		if len(backend.values) != written+1 {
 			t.Fatalf("enabled=%v: got %d COMBINED_PARAMETER writes, want %d", enabled, len(backend.values), written+1)
 		}
-		want := weekprofile.BuildCombinedParameterValue(uint32(1)<<bit, enabled)
+		want := weekprofile.BuildCombinedParameterValue(uint64(1)<<bit, enabled)
 		if got := backend.values[written]; got != want {
 			t.Errorf("enabled=%v: wrote %q, model renders %q", enabled, got, want)
 		}

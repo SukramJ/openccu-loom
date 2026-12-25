@@ -35,6 +35,7 @@ import (
 	"strings"
 
 	"github.com/SukramJ/openccu-loom/internal/model/schedule"
+	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
 // ---------------------------------------------------------------------------
@@ -910,6 +911,23 @@ func BuildSimpleRawParamset(s *schedule.Simple, deactivateUpTo int, bits TargetC
 		}
 	}
 	return out, nil
+}
+
+// EncodeTargetChannels brings the TARGET_CHANNELS masks of a raw schedule into
+// the type the channel declares them with. Most devices declare an INTEGER of
+// at most 24 bits; the ones with up to 48 target channels (HmIP-DRG-DALI,
+// HmIP-RGBW, HmIP-LSC) declare a STRING holding the decimal number, which an
+// XML-RPC integer of 32 bits could not carry either.
+//
+// typeOf answers the declared type of a parameter, or "" when it is unknown;
+// such a mask stays a number.
+func EncodeTargetChannels(raw map[string]any, typeOf func(parameter string) hmenum.ParameterType) {
+	for key, v := range raw {
+		mask, isInt := v.(int)
+		if isInt && strings.HasSuffix(key, "_WP_TARGET_CHANNELS") && typeOf(key) == hmenum.ParameterTypeString {
+			raw[key] = strconv.Itoa(mask)
+		}
+	}
 }
 
 // IsSimpleGroupActive reports whether a raw schedule group is active,

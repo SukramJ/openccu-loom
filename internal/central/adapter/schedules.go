@@ -25,6 +25,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
+	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
@@ -1084,11 +1085,11 @@ func (s *SchedulesDomain) PutClimateSchedule(
 	// submitted representation is still intact.
 	corrections := normalizeClimateScheduleTimes(sched)
 	var raw map[string]any
-	// The MASTER paramset description drives two decisions below:
+	// The MASTER paramset description drives three decisions below:
 	// which schedule fields the device advertises (unsupported keys are
-	// filtered out), and whether a climate device uses the bare
-	// (prefix-less) schema.
-	descKeys, err := scheduleDescKeys(ctx, backend, channelAddr)
+	// filtered out), which type the target channels are written in, and
+	// whether a climate device uses the bare (prefix-less) schema.
+	desc, descKeys, err := scheduleDescription(ctx, backend, channelAddr)
 	if err != nil {
 		return nil, err
 	}
@@ -1103,6 +1104,9 @@ func (s *SchedulesDomain) PutClimateSchedule(
 			// field is unverified; it may refuse the whole write.
 			supported := weekprofile.ExtractSupportedScheduleFields(descKeys)
 			raw = weekprofile.FilterRawScheduleByFields(raw, supported)
+			weekprofile.EncodeTargetChannels(raw, func(parameter string) hmenum.ParameterType {
+				return desc[parameter].Type
+			})
 		}
 	case "climate", "":
 		// A bare-schema thermostat (HM-CC-RT-DN) must receive prefix-less
@@ -1590,26 +1594,26 @@ func serializeClimateScheduleBare(sched *hmapi.ClimateSchedule) (map[string]any,
 	return out, nil
 }
 
-// scheduleDescKeys reads the MASTER paramset description of a channel
-// and returns its key set.
+// scheduleDescription reads the MASTER paramset description of a channel
+// and returns it together with its key set.
 //
 // The error is propagated rather than folded into an empty key set: both
 // decisions the set drives — the bare-vs-prefixed schema and the
 // unsupported-field filter — degrade into writes the CCU discards silently, so
 // a caller that cannot read the description must fail loudly instead of
 // reporting a save it did not perform.
-func scheduleDescKeys(
+func scheduleDescription(
 	ctx context.Context, backend paramsetBackend, channelAddr string,
-) (map[string]struct{}, error) {
-	desc, err := backend.GetParamsetDescription(ctx, channelAddr, hmenum.ParamsetKeyMaster)
+) (desc map[string]hmproto.ParameterData, keys map[string]struct{}, err error) {
+	desc, err = backend.GetParamsetDescription(ctx, channelAddr, hmenum.ParamsetKeyMaster)
 	if err != nil {
-		return nil, fmt.Errorf("schedules: master paramset description of %s: %w", channelAddr, err)
+		return nil, nil, fmt.Errorf("schedules: master paramset description of %s: %w", channelAddr, err)
 	}
-	keys := make(map[string]struct{}, len(desc))
+	keys = make(map[string]struct{}, len(desc))
 	for k := range desc {
 		keys[k] = struct{}{}
 	}
-	return keys, nil
+	return desc, keys, nil
 }
 
 // filterClimateScheduleByDescKeys keeps only the ENDTIME_/TEMPERATURE_ slot

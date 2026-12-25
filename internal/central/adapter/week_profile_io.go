@@ -264,9 +264,9 @@ func (sv *defaultChannelSaver) declaredGroups(ctx context.Context) int {
 // writer, so `wp.Simple().Load(ctx)` routes directly through ch.
 //
 // As with [bindClimateScheduleIO], only Load has a production caller.
-// The saver below skips the supported-field filter and the lock
-// encoding the REST write path applies, so it is not yet an equivalent
-// write route.
+// The saver below skips the supported-field filter, the lock encoding and
+// the declared type of the target channels, all of which the REST write
+// path applies, so it is not yet an equivalent write route.
 //
 // domain is the resolved schedule bucket (see [resolveScheduleDomain]); the
 // loader uses it to decode lock-specific fields on the read path.
