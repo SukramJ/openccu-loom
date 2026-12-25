@@ -382,8 +382,10 @@ func (s *Service) loadFaults(ctx context.Context, centralName string) error {
 // publishState announces a folded severity change.
 func (s *Service) publishState(snap security.Snapshot) {
 	var active []hmenum.SecurityClass
-	for c, st := range snap.Classes {
-		if st.Active {
+	// In the order the classes are declared, so two announcements of the
+	// same state carry the same list.
+	for _, c := range hmenum.SecurityClasses() {
+		if snap.Classes[c].Active {
 			active = append(active, c)
 		}
 	}
