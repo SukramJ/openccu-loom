@@ -257,25 +257,3 @@ func triggerEvent(a *zone, t *track, causeKind string, at time.Time) hmevent.Ala
 		Covert:     t.covert,
 	}
 }
-
-// IncidentSources returns the accumulated sources of a zone's running
-// incident, oldest first. It returns nil for an unknown zone or one
-// without a running incident.
-//
-// It is an inspection accessor without a production caller,
-// and deliberately so. The notification fan-out cannot call it: its
-// sink runs with the engine lock already held, so every cycle carries
-// its own snapshot instead ([FireOptions.Sources]). REST answers from
-// the durable ledger, which also covers incidents that have closed.
-func (e *Engine) IncidentSources(zoneID string) []hmevent.SecuritySourceRef {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	a, ok := e.zones[zoneID]
-	if !ok {
-		return nil
-	}
-	if shown := a.shownTracks(); len(shown) > 0 {
-		return shown[0].sourcesCopy()
-	}
-	return nil
-}

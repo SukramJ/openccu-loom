@@ -261,10 +261,6 @@ func (s *Service) armFailureHookRef() ArmFailureHook {
 	return fn
 }
 
-// Codes returns the codes facade the engine validates against. No
-// production code outside this package calls it.
-func (s *Service) Codes() *codes.Facade { return s.codes }
-
 // NotifyCodesChanged publishes the codes-changed reconcile poke on the
 // alarm bus. The composition root wires it into the code CRUD adapter;
 // the MQTT publisher re-derives its discovery flags (effective
