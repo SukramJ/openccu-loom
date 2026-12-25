@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
@@ -89,9 +92,12 @@ func (a *DevicesAdapter) Resolve(ctx context.Context, address string) (dev *devi
 	return d, name, true
 }
 
-// RefreshDevices calls ListDevices on every wired backend that owns a
-// modelled device. The answers are not used and a failing backend is skipped:
-// neither the registry nor the model changes here.
+// RefreshDevices asks every interface for its device list and brings in the
+// devices the model does not hold, on the path a newDevices callback takes;
+// the names are read again on the way. A device waiting for the operator's
+// acceptance stays held back, and one the CCU no longer lists stays in the
+// model. An interface that fails does not stop the others; its error is part
+// of the returned one.
 func (a *DevicesAdapter) RefreshDevices(ctx context.Context) error {
 	if a.registry == nil {
 		return errors.New("adapter: no registry wired")
@@ -101,24 +107,52 @@ func (a *DevicesAdapter) RefreshDevices(ctx context.Context) error {
 		// nothing to ask.
 		return nil
 	}
+	var errs []error
 	for _, u := range a.registry.List() {
-		// The registry knows interface ids only via devices; iterate
-		// the unique interfaces seen on this central.
-		seen := make(map[string]struct{})
+		// An interface without a device in the model is known by its client
+		// only.
+		ids := make(map[string]struct{})
+		for _, e := range u.Clients.List() {
+			ids[e.InterfaceID] = struct{}{}
+		}
 		for _, dev := range u.ModelRegistry.List() {
-			if _, dup := seen[dev.InterfaceID]; dup {
-				continue
-			}
-			seen[dev.InterfaceID] = struct{}{}
-			backend, ok := a.writer.Backend(u.Name(), hmtypes.ParseWireInterfaceID(dev.InterfaceID))
-			if !ok {
-				continue
-			}
-			if _, err := backend.ListDevices(ctx); err != nil {
-				continue // best-effort
+			ids[dev.InterfaceID] = struct{}{}
+		}
+		for _, id := range slices.Sorted(maps.Keys(ids)) {
+			if err := a.refreshInterface(ctx, u, id); err != nil {
+				errs = append(errs, fmt.Errorf("adapter: refresh %s on %s: %w", id, u.Name(), err))
 			}
 		}
 	}
+	return errors.Join(errs...)
+}
+
+// refreshInterface is the per-interface half of [DevicesAdapter.RefreshDevices].
+func (a *DevicesAdapter) refreshInterface(ctx context.Context, u *central.Unit, interfaceID string) error {
+	iface := hmtypes.ParseWireInterfaceID(interfaceID)
+	backend, ok := a.writer.Backend(u.Name(), iface)
+	if !ok {
+		return nil // not connected yet; its bring-up reads the inventory
+	}
+	descs, err := backend.ListDevices(ctx)
+	if err != nil {
+		return err
+	}
+	descs, _ = u.Devices.SplitParked(iface, descs)
+	if len(descs) == 0 {
+		return nil
+	}
+	if err := u.IngestDevices(ctx, interfaceID, descs); err != nil {
+		return err
+	}
+	// Booking announces a device, so it covers only what the model holds.
+	modelled := make([]hmproto.DeviceDescription, 0, len(descs))
+	for i := range descs {
+		if _, ok := u.ModelRegistry.Get(deviceAddressOf(descs[i].Address)); ok {
+			modelled = append(modelled, descs[i])
+		}
+	}
+	u.Devices.HandleNewDevices(ctx, iface, modelled)
 	return nil
 }
 

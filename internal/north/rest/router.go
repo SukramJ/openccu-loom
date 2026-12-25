@@ -106,8 +106,9 @@ type Deps struct {
 	// CustomDPWriter drives POST .../cdps/{name}/{operation}.
 	// Nil disables the mutating endpoint (list/get remain available).
 	CustomDPWriter handlers.CustomDPWriter
-	// RefreshDevices triggers a fresh ListDevices sweep across every
-	// backend on demand. Optional — nil disables `POST /devices/refresh`.
+	// RefreshDevices re-reads the device list of every interface and brings
+	// in the devices the model misses. Optional — nil disables
+	// `POST /devices/refresh`.
 	RefreshDevices handlers.RefreshDevicesService
 	// Reloader re-pulls a single device's or channel's config from its
 	// CCU. Optional — nil disables `POST /devices/{addr}/reload` and

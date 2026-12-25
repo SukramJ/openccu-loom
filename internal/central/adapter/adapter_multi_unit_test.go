@@ -9215,8 +9215,8 @@ func TestRefreshDevices_NoBackend(t *testing.T) {
 	}
 }
 
-// TestRefreshDevices_ListDevicesError exercises line 92 (ListDevices error →
-// continue) using b33ListDevicesErr.
+// TestRefreshDevices_ListDevicesError pins that a failing listDevices reaches
+// the caller.
 func TestRefreshDevices_ListDevicesError(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
@@ -9235,8 +9235,8 @@ func TestRefreshDevices_ListDevicesError(t *testing.T) {
 	w.Register("ccu-b33-rd-lderr", "HmIP-RF", b)
 
 	a := NewDevicesAdapter(reg).WithWriter(w)
-	if err := a.RefreshDevices(context.Background()); err != nil {
-		t.Errorf("unexpected error: %v", err)
+	if err := a.RefreshDevices(context.Background()); err == nil {
+		t.Error("RefreshDevices = nil, want the listDevices error")
 	}
 }
 

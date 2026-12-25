@@ -494,15 +494,15 @@ func nameIndex(idx DeviceIndex, enum taxonomy.EnumID, names func(*device.Device)
 }
 
 // RefreshDevicesService is the optional facade behind `POST /devices/refresh`.
-// The adapter calls ListDevices on every backend that owns a modelled device
-// and discards the answers: neither the registry nor the model changes, and a
-// failing backend is skipped.
+// The adapter reads the device list of every interface, adds the devices the
+// model does not hold and re-reads the names. It returns the errors of the
+// interfaces that failed after it has tried all of them.
 type RefreshDevicesService interface {
 	RefreshDevices(ctx context.Context) error
 }
 
-// RefreshDevices asks every CCU backend for its device list; see
-// [RefreshDevicesService] for what that does and does not change.
+// RefreshDevices re-reads the device list of every CCU; see
+// [RefreshDevicesService]. The refresh is done when the 202 is written.
 func RefreshDevices(svc RefreshDevicesService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
