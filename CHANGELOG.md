@@ -73,6 +73,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   requires. Before, the CCU rejected it. Not tested on a real device.
 - **CCU firmware download: the error for a failed download** no longer names a
   path the CCU does not use.
+- **openccu-lite: creating, changing or deleting a system variable while the Logic
+  add-on runs** is answered with "not available" (HTTP 422). Before, it reported
+  success and did nothing.
 
 ## [0.123.0] - 2026-12-24
 

@@ -17,6 +17,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/i18n"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
 
 // liteHubRefresh is the periodic read side of an openccu-lite central's
@@ -235,42 +236,48 @@ func (a liteAcknowledger) AcknowledgeAllAlarmMessages(context.Context) (int, err
 	return 0, a.refuse()
 }
 
-// liteReGaRefusal answers for the hub coordinator's ReGa-backed writers
-// with the feature set's refusal instead of "not wired". A lite central
-// installs it as the system-variable creator; program runs and value
-// writes go to the Logic add-on ([liteProfile.wireHubWriters]). It refuses
-// only while the feature is unavailable: with a running Logic add-on the
-// creators return without an error and create nothing.
+// refuseLiteFeature refuses a call that has no counterpart on openccu-lite
+// whatever the feature set says. A feature can be available there without
+// every call that belongs to it: the running Logic add-on makes system
+// variables available for reading and writing, not for creating, editing or
+// deleting. While the feature is unavailable the feature set's own reason is
+// kept; otherwise the call is not supported by the system.
+func refuseLiteFeature(unit *central.Unit, name string, k hmenum.Feature, legacy error) error {
+	if err := unit.Features().Require(name, k, legacy); err != nil {
+		return err
+	}
+	return &hmerr.FeatureUnavailableError{
+		Central: name,
+		Feature: k,
+		Reason:  hmenum.FeatureReasonNotSupported,
+		Legacy:  legacy,
+	}
+}
+
+// liteReGaRefusal is the hub coordinator's system-variable creator of a
+// lite central: it refuses every creation ([refuseLiteFeature]). Program
+// runs and value writes go to the Logic add-on
+// ([liteProfile.wireHubWriters]).
 type liteReGaRefusal struct {
 	unit *central.Unit
 	name string
 }
 
-func (r liteReGaRefusal) refuse(k hmenum.Feature, legacy error) error {
-	return r.unit.Features().Require(r.name, k, legacy)
-}
-
-// ExecuteProgram implements [coordinators.ProgramExecutor].
-func (r liteReGaRefusal) ExecuteProgram(context.Context, string) error {
-	return r.refuse(hmenum.FeatureHubPrograms, coordinators.ErrNoProgramExecutor)
-}
-
-// SetSysvar implements [coordinators.SysvarValueWriter].
-func (r liteReGaRefusal) SetSysvar(context.Context, string, any) error {
-	return r.refuse(hmenum.FeatureHubSysvars, coordinators.ErrNoSysvarWriter)
+func (r liteReGaRefusal) refuse() error {
+	return refuseLiteFeature(r.unit, r.name, hmenum.FeatureHubSysvars, hub.ErrNoSysvarMutator)
 }
 
 // CreateSysvarBool implements [coordinators.SysvarCreator].
 func (r liteReGaRefusal) CreateSysvarBool(context.Context, string, bool) (map[string]any, error) {
-	return nil, r.refuse(hmenum.FeatureHubSysvars, hub.ErrNoSysvarMutator)
+	return nil, r.refuse()
 }
 
 // CreateSysvarEnum implements [coordinators.SysvarCreator].
 func (r liteReGaRefusal) CreateSysvarEnum(context.Context, string, []string) (map[string]any, error) {
-	return nil, r.refuse(hmenum.FeatureHubSysvars, hub.ErrNoSysvarMutator)
+	return nil, r.refuse()
 }
 
 // CreateSysvarFloat implements [coordinators.SysvarCreator].
 func (r liteReGaRefusal) CreateSysvarFloat(context.Context, string, float64, float64) (map[string]any, error) {
-	return nil, r.refuse(hmenum.FeatureHubSysvars, hub.ErrNoSysvarMutator)
+	return nil, r.refuse()
 }

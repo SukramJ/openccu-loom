@@ -93,3 +93,63 @@ func TestLiteFeatureTableMatchesRefusingPorts(t *testing.T) {
 		}
 	}
 }
+
+// TestLiteSysvarManagementIsRefusedWhileLogicRuns pins that a call without a
+// counterpart on openccu-lite is refused also when its feature is available:
+// a running Logic add-on makes system variables readable and writable, and a
+// nil answer to a create, edit or delete would reach the operator as a
+// success that changed nothing.
+func TestLiteSysvarManagementIsRefusedWhileLogicRuns(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	unit, err := central.New(central.Config{Name: "box"})
+	if err != nil {
+		t.Fatalf("central.New: %v", err)
+	}
+	features := liteFeatures(occulited.ExpandScopes([]string{"*"}), logicRunning)
+	unit.SetFeatures(features)
+	if err := features.Require("box", hmenum.FeatureHubSysvars, hub.ErrNoSysvarMutator); err != nil {
+		t.Fatalf("system variables are not available with a running Logic add-on: %v", err)
+	}
+	p := &liteProfile{cc: config.CentralConfig{Name: "box"}, logger: slog.New(slog.DiscardHandler)}
+	logic := newLogicHub(unit, "box", &liteBackendSet{}, hubScanOptions{}, slog.New(slog.DiscardHandler), nil)
+	p.wireHubWriters(unit, newLiteSystem(p, unit), logic)
+
+	for name, tc := range map[string]struct {
+		feature hmenum.Feature
+		call    func() error
+	}{
+		"create": {hmenum.FeatureHubSysvars, func() error {
+			return unit.HubModel.CreateSysvarRemote(ctx, hub.SysvarCreateSpec{Name: "x"})
+		}},
+		"update": {hmenum.FeatureHubSysvars, func() error {
+			return unit.HubModel.UpdateSysvarRemote(ctx, hub.SysvarUpdateSpec{Name: "x", Unit: "V"})
+		}},
+		"delete": {hmenum.FeatureHubSysvars, func() error { return unit.HubModel.DeleteSysvarRemote(ctx, "x") }},
+		"usage": {hmenum.FeatureHubSysvars, func() error {
+			_, err := unit.HubModel.SysvarUsageRemote(ctx, "x")
+			return err
+		}},
+		"create bool": {hmenum.FeatureHubSysvars, func() error {
+			_, err := unit.Hub.CreateSysvarBool(ctx, "x", true)
+			return err
+		}},
+		"create enum": {hmenum.FeatureHubSysvars, func() error {
+			_, err := unit.Hub.CreateSysvarEnum(ctx, "x", []string{"a", "b"})
+			return err
+		}},
+		"create float": {hmenum.FeatureHubSysvars, func() error {
+			_, err := unit.Hub.CreateSysvarFloat(ctx, "x", 0, 1)
+			return err
+		}},
+		"accept inbox": {hmenum.FeatureHubInbox, func() error {
+			return unit.HubModel.AcceptInboxDeviceRemote(ctx, "VCU0000001")
+		}},
+	} {
+		err := tc.call()
+		fe, ok := errors.AsType[*hmerr.FeatureUnavailableError](err)
+		if !ok || fe.Feature != tc.feature || fe.Reason != hmenum.FeatureReasonNotSupported || fe.Central != "box" {
+			t.Errorf("%s: err = %v, want a not_supported_by_system refusal of %s", name, err, tc.feature)
+		}
+	}
+}

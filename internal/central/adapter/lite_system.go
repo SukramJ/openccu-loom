@@ -344,9 +344,8 @@ func (s *liteSystem) monitorInstall(upd *hub.Update) {
 // and function assignments through the metadata store, backups and the
 // system update through the system API. Creating, editing and deleting
 // system variables, their usage and the inbox have no counterpart here and
-// answer with the feature set alone: a refusal while the feature is
-// unavailable. System variables are available while the Logic add-on runs;
-// their methods then return without an error and change nothing on the box.
+// are always refused ([refuseLiteFeature]), also while the Logic add-on
+// runs: its variables are read and written, but managed in the add-on.
 type liteHubWriter struct {
 	*liteSystem
 	meta *liteMetaWriter
@@ -397,26 +396,26 @@ func (w *liteHubWriter) SetDeviceFunctions(ctx context.Context, address string, 
 // CreateSysvar implements [hub.SysvarMutator]. The box's variables belong
 // to the Logic add-on; nothing here creates one (see [liteHubWriter]).
 func (w *liteHubWriter) CreateSysvar(context.Context, hub.SysvarCreateSpec) error {
-	return w.require(hmenum.FeatureHubSysvars, hub.ErrNoSysvarMutator)
+	return refuseLiteFeature(w.unit, w.name, hmenum.FeatureHubSysvars, hub.ErrNoSysvarMutator)
 }
 
 // UpdateSysvar implements [hub.SysvarMutator].
 func (w *liteHubWriter) UpdateSysvar(context.Context, hub.SysvarUpdateSpec) error {
-	return w.require(hmenum.FeatureHubSysvars, hub.ErrNoSysvarMutator)
+	return refuseLiteFeature(w.unit, w.name, hmenum.FeatureHubSysvars, hub.ErrNoSysvarMutator)
 }
 
 // DeleteSysvar implements [hub.SysvarMutator].
 func (w *liteHubWriter) DeleteSysvar(context.Context, string) error {
-	return w.require(hmenum.FeatureHubSysvars, hub.ErrNoSysvarMutator)
+	return refuseLiteFeature(w.unit, w.name, hmenum.FeatureHubSysvars, hub.ErrNoSysvarMutator)
 }
 
 // SysvarUsagePrograms implements [hub.SysvarUsageReader].
 func (w *liteHubWriter) SysvarUsagePrograms(context.Context, string) ([]hub.SysvarUsage, error) {
-	return nil, w.require(hmenum.FeatureHubSysvars, hub.ErrNoSysvarUsageReader)
+	return nil, refuseLiteFeature(w.unit, w.name, hmenum.FeatureHubSysvars, hub.ErrNoSysvarUsageReader)
 }
 
 // AcceptDeviceInInbox implements [hub.InboxAccepter]; the inbox is a ReGa
 // concept.
 func (w *liteHubWriter) AcceptDeviceInInbox(context.Context, string) error {
-	return w.require(hmenum.FeatureHubInbox, hub.ErrNoInboxAccepter)
+	return refuseLiteFeature(w.unit, w.name, hmenum.FeatureHubInbox, hub.ErrNoInboxAccepter)
 }
