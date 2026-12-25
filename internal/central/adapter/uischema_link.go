@@ -270,18 +270,25 @@ func (a *UISchemaAdapter) findCentralFor(ctx context.Context, deviceAddress stri
 var _ = hmenum.ParamsetKeyLink
 
 // declaresSpecialValue reports whether a parameter's SPECIAL field carries
-// the named member. It reads the object form keyed by the member's id,
-// {"OLD_LEVEL": 1.005}, which nearly all entries of the simulator's device
-// corpus have. The list form, [{"ID": "OLD_LEVEL", "VALUE": 1.005}], is not
-// recognised.
+// the named member. The field comes in two forms: the object keyed by the
+// member's id, {"OLD_LEVEL": 1.005}, and the list the CCU's interface
+// processes answer with, [{"ID": "OLD_LEVEL", "VALUE": 1.005}].
 func declaresSpecialValue(special json.RawMessage, id string) bool {
-	if len(special) == 0 {
+	var byID map[string]json.RawMessage
+	if json.Unmarshal(special, &byID) == nil {
+		_, ok := byID[id]
+		return ok
+	}
+	var list []struct {
+		ID string `json:"ID"`
+	}
+	if json.Unmarshal(special, &list) != nil {
 		return false
 	}
-	var members map[string]any
-	if err := json.Unmarshal(special, &members); err != nil {
-		return false
+	for _, member := range list {
+		if member.ID == id {
+			return true
+		}
 	}
-	_, ok := members[id]
-	return ok
+	return false
 }

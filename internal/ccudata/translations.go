@@ -590,16 +590,25 @@ func (t *Translations) ParameterHelpText(locale, parameter string) string {
 	return ""
 }
 
-// UILabel returns a translated UI string by key. Keys are
-// case-insensitive; the extractor lower-cases them during indexing.
+// UILabel returns a translated UI string by key, or the key itself when the
+// locale has none. A caller with a fallback of its own asks
+// [Translations.UILabelOk]. Keys are case-insensitive; the extractor
+// lower-cases them during indexing.
 func (t *Translations) UILabel(locale, key string) string {
-	if t == nil || key == "" {
-		return key
-	}
-	if v, ok := t.UILabels[locale][strings.ToLower(key)]; ok {
+	if v, ok := t.UILabelOk(locale, key); ok {
 		return v
 	}
 	return key
+}
+
+// UILabelOk returns the translated UI string of key and whether the locale
+// has one.
+func (t *Translations) UILabelOk(locale, key string) (string, bool) {
+	if t == nil || key == "" {
+		return "", false
+	}
+	v, ok := t.UILabels[locale][strings.ToLower(key)]
+	return v, ok
 }
 
 // DeviceIcon returns the icon file name for a `type subtype` key; the icon

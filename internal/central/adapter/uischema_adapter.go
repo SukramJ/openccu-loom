@@ -644,36 +644,35 @@ func (a *UISchemaAdapter) groupLabel(locale, key string) string {
 	return a.translations.UILabel(locale, key)
 }
 
-// groupLabelWithFallback resolves a group title from the translation table,
-// or from the inline locale→label map of the easymode archive when there is
-// no table or no key.
-//
-// [ccudata.Translations.UILabel] answers a missing key with the key itself,
-// never with "". With a table and a key the first lookup therefore always
-// returns: a key the locale lacks is shown as the key, and neither the
-// English retry nor the inline map is reached.
+// groupLabelWithFallback resolves a group title: the translation table in the
+// requested locale, the table in English, the inline locale→label map of the
+// easymode archive in the same order, and last the key itself.
 func (a *UISchemaAdapter) groupLabelWithFallback(locale, key string, inlineLabels map[string]string) string {
-	// Translation table.
-	if a.translations != nil && key != "" {
-		if t := a.translations.UILabel(locale, key); t != "" {
-			return t
-		}
-		if locale != "en" {
-			if t := a.translations.UILabel("en", key); t != "" {
-				return t
-			}
-		}
+	if t := a.translatedUILabel(locale, key); t != "" {
+		return t
 	}
-	// Inline label map from the easymode archive.
-	if len(inlineLabels) > 0 {
-		if t := inlineLabels[locale]; t != "" {
-			return t
-		}
-		if t := inlineLabels["en"]; t != "" {
-			return t
-		}
+	if t := inlineLabels[locale]; t != "" {
+		return t
+	}
+	if t := inlineLabels["en"]; t != "" {
+		return t
 	}
 	return key
+}
+
+// translatedUILabel looks key up in the translation table, first in locale
+// and then in English. It answers "" when neither has it, where
+// [ccudata.Translations.UILabel] would answer with the key and hide the
+// caller's own fallback.
+func (a *UISchemaAdapter) translatedUILabel(locale, key string) string {
+	if a.translations == nil {
+		return ""
+	}
+	if t, _ := a.translations.UILabelOk(locale, key); t != "" {
+		return t
+	}
+	t, _ := a.translations.UILabelOk("en", key)
+	return t
 }
 
 func (a *UISchemaAdapter) errorLabel(locale, key string) string {
@@ -714,22 +713,16 @@ func (a *UISchemaAdapter) expandPresets(locale, presetID string) []hmapi.UISchem
 }
 
 // resolvePresetLabel returns the display label for one preset entry: the
-// translation of its label key, or opt.Label when it has no key or there is
-// no translation table. As in [UISchemaAdapter.groupLabelWithFallback], a key
-// the locale lacks is returned as the key, so neither the English retry nor
-// opt.Label is reached for it.
+// translation of its label key in the requested locale or in English, the
+// label the archive carries inline, and last the key itself.
 func (a *UISchemaAdapter) resolvePresetLabel(locale string, opt ccudata.OptionPresetVal) string {
-	if opt.LabelKey != "" && a.translations != nil {
-		if t := a.translations.UILabel(locale, opt.LabelKey); t != "" {
-			return t
-		}
-		if locale != "en" {
-			if t := a.translations.UILabel("en", opt.LabelKey); t != "" {
-				return t
-			}
-		}
+	if t := a.translatedUILabel(locale, opt.LabelKey); t != "" {
+		return t
 	}
-	return opt.Label
+	if opt.Label != "" {
+		return opt.Label
+	}
+	return opt.LabelKey
 }
 
 // valueList resolves one VALUE_LIST into labelled entries; [ValueListLabel]

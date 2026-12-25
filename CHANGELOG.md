@@ -78,6 +78,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   success and did nothing.
 - **A number system variable can be created without a minimum or maximum.** Before,
   the CCU rejected it.
+- **Device settings: a label without a translation falls back to English** instead
+  of showing its key, and links offer "last level" on more devices.
 
 ## [0.123.0] - 2026-12-24
 
