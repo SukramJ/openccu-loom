@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/SukramJ/openccu-loom/script/thirdparty"
 )
 
 // packageLicences is what every package holds: three files and the directory
@@ -174,7 +176,8 @@ func TestCCUAddonHoldsAndInstallsTheLicences(t *testing.T) {
 	requireLicences(t, root, filepath.Join(usrLocal, "addons", "openccu-loom"), "the installed add-on")
 }
 
-// requireLicences compares what dir holds with the tree, byte by byte.
+// requireLicences compares what dir holds with the tree, byte by byte, the
+// texts of the linked modules and the bundled packages among it.
 func requireLicences(t *testing.T, root, dir, what string) {
 	t.Helper()
 	var files []string
@@ -190,6 +193,9 @@ func requireLicences(t *testing.T, root, dir, what string) {
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+	if !slices.Contains(files, filepath.FromSlash(thirdparty.File)) {
+		t.Errorf("the tree does not hold %s", thirdparty.File)
 	}
 	for _, f := range files {
 		want, err := os.ReadFile(filepath.Join(root, f))

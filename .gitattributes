@@ -41,4 +41,6 @@ notes/parity/loom-reachable-audit.md                   linguist-generated
 
 # Of others, unchanged.
 licenses/**                                            linguist-vendored
+# The texts of others byte by byte, line endings included.
+licenses/THIRD-PARTY-LICENSES.txt                      -text linguist-generated
 notes/parity/matter/matter-schema-snapshot.json        linguist-vendored

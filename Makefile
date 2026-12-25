@@ -580,6 +580,10 @@ generate: ## run all code generators
 docs-reference: ## regenerate docs/reference/{configuration,websocket,rest}.md from the config schema, wsapi.json and openapi.yaml
 	$(GO) run ./script/gen_docs_reference.go
 
+.PHONY: third-party-licenses
+third-party-licenses: ## regenerate licenses/THIRD-PARTY-LICENSES.txt from the linked Go modules and the bundled npm packages (needs assets/ui/node_modules)
+	$(GO) run ./script/gen_third_party_licenses.go
+
 .PHONY: docker
 docker: ## build the amd64 Docker image (requires buildx)
 	@if [ ! -f Dockerfile ]; then \
