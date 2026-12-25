@@ -1123,13 +1123,11 @@ func (b *CcuBackend) HasProgramIDs(ctx context.Context, iseID string) (bool, err
 // firmware for itself, via the JSON-RPC method CCU.downloadFirmware. Returns
 // [ErrUnsupported] when no JSON-RPC caller is wired.
 //
-// The operation takes no target: the CCU chooses the image. A stock CCU
-// builds the URL of eQ-3's update server from its own /VERSION and board
-// serial, stores the image at /tmp/fup.tgz, and fails closed for a major
-// version it does not know (only 2 and 3 map to a product id). OpenCCU
-// fetches its latest release for the box's platform and stores it at
-// /usr/local/tmp/firmwareUpdateFile (OpenCCU-Base
-// src/webui/www/api/methods/ccu/downloadFirmware.tcl).
+// The operation takes no target: the CCU chooses the image and where it
+// stores it. OpenCCU fetches its latest release for the box's platform and
+// stores it at /usr/local/tmp/firmwareUpdateFile (OpenCCU-Base
+// www/api/methods/ccu/downloadFirmware.tcl). Which path another CCU firmware
+// uses is not verified, so no answer of this method names one.
 //
 // Two properties of the CCU-side method shape this implementation:
 //
@@ -1154,7 +1152,7 @@ func (b *CcuBackend) DownloadFirmware(ctx context.Context) error {
 	}
 	if !ok {
 		return errors.New("ccu.DownloadFirmware: the CCU reported the download failed " +
-			"(no firmware for its version and serial, or the transfer to /tmp/fup.tgz failed)")
+			"(it could not determine an image for this system, or the transfer failed)")
 	}
 	return nil
 }

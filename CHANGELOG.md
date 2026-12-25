@@ -71,6 +71,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **BidCos devices: letting the device determine a parameter value** (for example
   the load error calibration of a dimmer) sends the call in the form the CCU
   requires. Before, the CCU rejected it. Not tested on a real device.
+- **CCU firmware download: the error for a failed download** no longer names a
+  path the CCU does not use.
 
 ## [0.123.0] - 2026-12-24
 
