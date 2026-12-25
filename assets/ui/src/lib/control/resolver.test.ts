@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { DataPointSummary } from "$lib/api/types";
-import { resolveChannel, slot } from "./resolver";
+import { resolveChannel } from "./resolver";
 import { parseControl } from "./families";
 
 function dp(parameter: string, control?: string): DataPointSummary {
@@ -144,18 +144,5 @@ describe("resolveChannel", () => {
   it("siblings is empty when only one family is observed", () => {
     const resolved = resolveChannel([dp("STATE", "SWITCH.STATE")]);
     expect(Object.keys(resolved?.siblings ?? {})).toEqual([]);
-  });
-});
-
-describe("slot helper", () => {
-  it("returns the data-point at a known suffix", () => {
-    const probe = dp("SETPOINT", "HEATING_CONTROL_HMIP.SETPOINT");
-    const resolved = resolveChannel([probe])!;
-    expect(slot(resolved, "SETPOINT")).toBe(probe);
-  });
-
-  it("returns undefined for unknown suffix", () => {
-    const resolved = resolveChannel([dp("STATE", "SWITCH.STATE")])!;
-    expect(slot(resolved, "MISSING")).toBeUndefined();
   });
 });

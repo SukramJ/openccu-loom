@@ -153,6 +153,8 @@
         <span class="text-xs text-[var(--ha-secondary-text-color)]">{t("light.color_temp")}</span>
         <ControlColorTempSlider
           value={kelvin}
+          min={typeof ctDP?.min === "number" ? ctDP.min : undefined}
+          max={typeof ctDP?.max === "number" ? ctDP.max : undefined}
           disabled={!(ctDP?.operations.write)}
           label={t("light.color_temp")}
           onChange={(v) => onSetSlot("COLOR_TEMPERATURE", v)}

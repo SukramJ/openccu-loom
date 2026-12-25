@@ -92,6 +92,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   statistics for them.
 - **MQTT: the cleanup of old discovery entries uses its own broker connection** and
   no longer the one for commands.
+- **Control tiles without a device profile show the actual state** of motion, rain,
+  water, smoke, battery, access and lock channels instead of a dash. The tile of
+  an HmIP thermostat marks the mode the device reports, not always "Auto". Colour
+  temperature sliders cover the range of the lamp, HM-LC-DW-WM has a slider for
+  its white tone, and the RGBW tile has a button for white.
 
 ## [0.123.0] - 2026-12-24
 

@@ -121,9 +121,8 @@ export const controlWidgets: Partial<Record<ControlFamily, WidgetEntry>> = {
   BUTTON: asWidget(ButtonEvent),
   BTN_SHORT_ONLY: asWidget(ButtonEvent),
 
-  // Read-only binary sensors. BinarySensor reads the STATE slot; a
-  // channel whose family names its slot differently (for example
-  // MOTION_DETECTION_STATE) shows no state.
+  // Read-only state sensors. `binary-state.ts` names the slot that
+  // carries the state for every family routed to BinarySensor.
   DANGER: asWidget(BinarySensor),
   DOOR_SENSOR: asWidget(BinarySensor),
   DOOR_STATE_TRANSCEIVER: asWidget(BinarySensor),
@@ -136,8 +135,7 @@ export const controlWidgets: Partial<Record<ControlFamily, WidgetEntry>> = {
   WIN_SC_SECURE: asWidget(BinarySensor),
   WIN_SC_SENSOR: asWidget(BinarySensor),
 
-  // Battery status in the BinarySensor layout. The slot is LOWBAT,
-  // which the widget does not read, so it shows no state.
+  // Battery status (LOWBAT) in the BinarySensor layout.
   BATTERIE: asWidget(BinarySensor),
 
   // Colour lighting.
@@ -174,8 +172,8 @@ export const controlWidgets: Partial<Record<ControlFamily, WidgetEntry>> = {
   DIGITAL_ANALOG_OUTPUT: asWidget(Sensor),
   GENERIC_INPUT_TRANSMITTER: asWidget(Sensor),
 
-  // Binary long tail: access, arming, relock and door-side states and
-  // device status. As above, only a STATE slot is read.
+  // Long tail: access, arming, relock and door-side states and device
+  // status.
   ACCESS_RECEIVER: asWidget(BinarySensor),
   ACCESS_TRANSCEIVER: asWidget(BinarySensor),
   ARMING: asWidget(BinarySensor),

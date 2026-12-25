@@ -126,21 +126,3 @@ export function parseSBOM(doc: unknown): SbomRow[] {
     };
   });
 }
-
-/**
- * Case-insensitive substring match over name / version / license / author —
- * the text columns the Licenses table renders. The page does not call it: it
- * searches through DataTable's own box, whose matcher (`makeTextMatcher` in
- * `./utils`) also accepts a regular expression. Only the tests use this one.
- */
-export function searchRows(rows: SbomRow[], query: string): SbomRow[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return rows;
-  return rows.filter(
-    (r) =>
-      r.name.toLowerCase().includes(q) ||
-      r.version.toLowerCase().includes(q) ||
-      r.license.toLowerCase().includes(q) ||
-      r.author.toLowerCase().includes(q),
-  );
-}

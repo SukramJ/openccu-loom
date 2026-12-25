@@ -17,8 +17,8 @@
   };
 
   type Props = {
-    /** Currently selected option's `value`. */
-    value: number | string;
+    /** Currently selected option's `value`; undefined while unknown. */
+    value: number | string | undefined;
     options: Option[];
     color: string;
     disabled?: boolean;

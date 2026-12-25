@@ -119,23 +119,6 @@ export function formatPrimaryValue(
 }
 
 /**
- * Compact secondary-readout label, e.g. "124 lx" or "21.3 °C".
- * A number without a unit is returned bare.
- */
-export function formatSecondaryValue(dp: DataPointSummary): string {
-  const v = dp.value;
-  if (v === null || v === undefined) return "—";
-  const enumLabel = enumValueLabel(dp);
-  if (enumLabel !== undefined) return enumLabel;
-  if (typeof v === "boolean") return v ? "✓" : "✗";
-  if (typeof v === "number") {
-    const num = formatNumber(v, dp);
-    return dp.unit ? `${num} ${dp.unit}` : num;
-  }
-  return String(v);
-}
-
-/**
  * Resolve an ENUM-typed DP's wire value to its `value_list` token
  * (`CLOSED`, `PARTY-MODE`, …). A read-only ENUM is published as the raw
  * numeric index, so any caller that switches on the token has to map the

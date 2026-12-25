@@ -65,7 +65,11 @@
   );
   const currentTemp = $derived(tempDP?.value);
   const currentHumidity = $derived(humidityDP?.value);
-  const modeValue = $derived(modeDP?.value);
+  // HmIP takes the mode on CONTROL_MODE, which is write-only, and reports
+  // the one in effect in SETPOINT_MODE. Until that has been reported no
+  // mode is known, and none is shown as active.
+  const reportedModeDP = $derived(isRf ? modeDP : resolved.slots.SETPOINT_MODE);
+  const modeValue = $derived(reportedModeDP?.observed ? reportedModeDP.value : undefined);
 
   // HmIP CONTROL_MODE is an INTEGER without VALUE_LIST on the wire, so
   // the labels are named here. The numbers are those of aiohomematic's
@@ -159,7 +163,7 @@
     {#if !isRf && modeDP && modeDP.operations.write}
       <!-- HmIP mode picker — writes CONTROL_MODE directly. -->
       <HvacModesFeature
-        value={typeof modeValue === "number" || typeof modeValue === "string" ? modeValue : 0}
+        value={typeof modeValue === "number" || typeof modeValue === "string" ? modeValue : undefined}
         options={HMIP_MODES}
         color={tileColor}
         onChange={(v) => onSetSlot("CONTROL_MODE", v)}

@@ -1,31 +1,19 @@
-// Per-device maintenance store. Tracks the values of the well-known
-// `:0`-channel data points (UNREACH, LOW_BAT, DUTY_CYCLE,
-// CONFIG_PENDING, RSSI_DEVICE) without an API call per device. The device
-// page reads the pending state from it for its header badge, and
-// ChannelPanel reloads its form when the pending state clears.
+// Per-device maintenance store. Tracks the pending data points of the
+// `:0` channel (CONFIG_PENDING, UPDATE_PENDING) without an API call per
+// device. The device page reads the pending state from it for its header
+// badge, and ChannelPanel reloads its form when the pending state clears.
 //
-// The store does NOT bulk-fetch on mount. Instead, it lazily mirrors
-// every `data_point` envelope arriving on the WS bus that targets a
-// `:0` channel. The subscription starts at the first use, so the store
+// The store does NOT bulk-fetch on mount. Instead, it lazily mirrors the
+// `data_point` envelopes of these parameters arriving on the WS bus. The
+// subscription starts at the first use, so the store
 // knows only the values that have changed since then.
 //
-// Devices we have not yet seen carry the value `undefined` in the
-// returned record; the UI treats that as "unknown" and shows neither
-// a positive nor a negative pill.
+// A device that has reported neither since then counts as not pending.
 
 import { subscribe } from "./events.svelte";
 import type { DataPointChangedEvent } from "$lib/api/types";
 
-const TRACKED = new Set([
-  "UNREACH",
-  "LOW_BAT",
-  "DUTY_CYCLE",
-  "DUTY_CYCLE_LEVEL",
-  "CARRIER_SENSE_LEVEL",
-  "CONFIG_PENDING",
-  "UPDATE_PENDING",
-  "RSSI_DEVICE",
-]);
+const TRACKED = new Set(["CONFIG_PENDING", "UPDATE_PENDING"]);
 
 type DeviceMaintenance = Record<string, unknown>;
 
@@ -58,14 +46,10 @@ function ensureBound() {
     const next = { ...state.byDevice };
     next[addr] = { ...prev, [p.parameter]: p.value };
     state.byDevice = next;
-    // Detect a true→false transition on CONFIG_PENDING / UPDATE_PENDING
-    // and fan-out to subscribers. Only fire the first time we observe
-    // the transition (prev was truthy AND next is falsy).
-    if (
-      (p.parameter === "CONFIG_PENDING" || p.parameter === "UPDATE_PENDING") &&
-      Boolean(previousValue) === true &&
-      Boolean(p.value) === false
-    ) {
+    // Detect a true→false transition and fan-out to subscribers. Only fire
+    // the first time we observe the transition (prev was truthy AND next
+    // is falsy).
+    if (Boolean(previousValue) === true && Boolean(p.value) === false) {
       const handlers = settledHandlers.get(addr);
       if (handlers) {
         for (const fn of handlers) fn();
@@ -75,31 +59,6 @@ function ensureBound() {
 }
 
 export const maintenanceStore = {
-  /**
-   * Returns the maintenance map for `address` (well-known DP names →
-   * latest observed values). Returns `null` when nothing has been
-   * observed yet; the UI then renders no badge instead of a stale or
-   * misleading one.
-   */
-  get(address: string): DeviceMaintenance | null {
-    ensureBound();
-    return state.byDevice[address] ?? null;
-  },
-  /**
-   * Reactive accessor — Svelte 5 components read this in a $derived
-   * to opt into change-tracking on the underlying rune object.
-   */
-  bind(): void {
-    ensureBound();
-  },
-  /**
-   * Direct read of the rune state for components that want to derive
-   * over the full set in one go.
-   */
-  all(): Record<string, DeviceMaintenance> {
-    ensureBound();
-    return state.byDevice;
-  },
   /**
    * True iff CONFIG_PENDING or UPDATE_PENDING is currently set on the
    * device. The header badge of the device page reads this.

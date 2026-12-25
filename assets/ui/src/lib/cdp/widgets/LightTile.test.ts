@@ -191,3 +191,34 @@ describe("LightTile — signal-light effects", () => {
     );
   });
 });
+
+describe("LightTile — colour temperature", () => {
+  it("runs the slider over the range the data point describes", async () => {
+    mockListDataPoints.mockResolvedValue([
+      {
+        parameter: "COLOR_TEMPERATURE",
+        type: "INTEGER",
+        value: 1500,
+        min: 1000,
+        max: 10200,
+        observed: true,
+        operations: { read: true, write: true, event: true },
+      } as unknown as DataPointSummary,
+    ]);
+    render(LightTile, {
+      props: {
+        address: ADDRESS,
+        cdp: {
+          name: "light",
+          kind: "light",
+          channel_no: 1,
+          capabilities: { color_temp: true },
+        } as unknown as CustomDPSummary,
+        title: "Lampe",
+      },
+    });
+    const slider = await screen.findByRole("slider", { name: "cdp.light.color_temp" });
+    expect([slider.getAttribute("min") ?? slider.getAttribute("aria-valuemin"),
+      slider.getAttribute("max") ?? slider.getAttribute("aria-valuemax")]).toEqual(["1000", "10200"]);
+  });
+});
