@@ -12,6 +12,8 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/health"
 	"github.com/SukramJ/openccu-loom/internal/i18n"
+	"github.com/SukramJ/openccu-loom/internal/north/webhook"
+	"github.com/SukramJ/openccu-loom/internal/wiring"
 )
 
 // wireAlarmService constructs the alarm service on the shared daemon
@@ -56,6 +58,26 @@ func wireAlarmService(cfg *config.Config, reg *central.Registry, db *gosql.DB, t
 		return nil
 	}
 	return svc
+}
+
+// wireWebhookAlarm forwards alarm-panel events (state, trigger,
+// notification, journal, health, reminder, duress) through the outbound
+// webhook (notes/concepts/alarm-concept.md §13.4), hidden incidents
+// included: the webhook is one of the two ways a silent panic leaves the
+// house at all.
+//
+// The buses have to be handed over before the north bridges start, and
+// that is a declared constraint rather than a comment: Outbound.Start
+// reads them once and subscribes, so a bus handed over afterwards is
+// stored and never read, and the setter says nothing about it either way.
+func wireWebhookAlarm(m *wiring.Manifest, outbound *webhook.Outbound, alarmSvc *alarm.Service) {
+	m.Attach(wiring.Seam{
+		Name:         "webhook.alarm_bus",
+		Collaborator: "*alarm.Service alarm and covert bus",
+		Phase:        wiring.PhaseOrdered,
+		Before:       []wiring.Mark{wiring.MarkNorthBridgesStarted},
+		Why:          "no alarm-panel event, a silent panic included, is ever forwarded to the operator's webhook endpoint, and the endpoint stays silent with nothing on this side reporting a failure",
+	}, func() { outbound.SetAlarmBuses(alarmSvc.Bus(), alarmSvc.CovertBus()) })
 }
 
 // alarmCentralHook adapts the alarm service onto the orchestrator's

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -19,7 +20,7 @@ import (
 )
 
 // This file covers the notes/concepts/alarm-concept.md §13.4 forwarding gap:
-// Outbound.SetAlarmBus wires the daemon-level alarm event bus so state
+// Outbound.SetAlarmBuses wires the daemon-level alarm event bus so state
 // changes, triggers, journal entries, health transitions, reminders and
 // the silent duress fan-out reach the webhook endpoint under their own
 // EventType strings, riding the existing allow-list. A fake bus (no
@@ -28,7 +29,7 @@ import (
 
 // alarmOutboundFixture builds an Outbound with an empty registry (no
 // per-central subscriptions) wired to a standalone alarm bus via
-// SetAlarmBus, started against a fake transport.
+// SetAlarmBuses, started against a fake transport.
 func alarmOutboundFixture(t *testing.T, ft *fakeTransport) (*Outbound, *events.Bus) {
 	t.Helper()
 	reg := central.NewRegistry()
@@ -39,7 +40,7 @@ func alarmOutboundFixture(t *testing.T, ft *fakeTransport) (*Outbound, *events.B
 		WithHTTPClient(&http.Client{Transport: ft}),
 		WithBackoff(instantBackoff()),
 	)
-	o.SetAlarmBus(bus)
+	o.SetAlarmBuses(bus, nil)
 	if err := o.Start(context.Background()); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -261,7 +262,7 @@ func TestOutboundAlarmEventTypeFilterAppliesToAlarmPlane(t *testing.T) {
 			Events: []string{string(hmevent.EventTypeAlarmTriggered)},
 		}
 		o := NewOutbound(reg, cfg, nil, WithHTTPClient(&http.Client{Transport: ft}), WithBackoff(instantBackoff()))
-		o.SetAlarmBus(bus)
+		o.SetAlarmBuses(bus, nil)
 		if err := o.Start(context.Background()); err != nil {
 			t.Fatalf("Start: %v", err)
 		}
@@ -299,6 +300,60 @@ func TestOutboundStopUnsubscribesAlarmBus(t *testing.T) {
 		synctest.Wait()
 		if ft.count() != 0 {
 			t.Fatalf("POST count after Stop = %d, want 0", ft.count())
+		}
+	})
+}
+
+// TestOutboundForwardsHiddenIncidents hands the bridge both alarm buses and
+// checks that the three event types of a hidden incident are delivered from
+// the covert one with the ordinary payload, until Stop.
+func TestOutboundForwardsHiddenIncidents(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ft := &fakeTransport{}
+		covert := events.NewBus()
+		o := NewOutbound(
+			central.NewRegistry(), config.NorthWebhook{Enabled: true, URL: "http://hook.test"}, nil,
+			WithHTTPClient(&http.Client{Transport: ft}), WithBackoff(instantBackoff()),
+		)
+		o.SetAlarmBuses(events.NewBus(), covert)
+		if err := o.Start(context.Background()); err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+		base := hmevent.NewBaseAt(fixedNow)
+		covert.Publish(hmevent.AlarmTriggeredEvent{Base: base, ZoneID: "eg", IncidentID: -1, Covert: true})
+		covert.Publish(hmevent.AlarmStateChangedEvent{Base: base, ZoneID: "eg", IncidentID: -1, Covert: true})
+		covert.Publish(hmevent.AlarmNotificationEvent{Base: base, ZoneID: "eg", IncidentID: -1, Webhook: true, Covert: true})
+		waitForCount(t, ft, 3)
+
+		got := map[string]bool{}
+		for i := range ft.count() {
+			env, detail := alarmEnvelope(t, ft.get(i))
+			got[env.Event] = true
+			if detail["incident_id"] != float64(-1) {
+				t.Errorf("%s: incident_id = %v, want -1", env.Event, detail["incident_id"])
+			}
+			for k := range detail {
+				if strings.Contains(strings.ToLower(k), "covert") {
+					t.Errorf("%s: payload carries the internal field %q", env.Event, k)
+				}
+			}
+		}
+		for _, want := range []hmevent.EventType{
+			hmevent.EventTypeAlarmTriggered, hmevent.EventTypeAlarmStateChanged, hmevent.EventTypeAlarmNotification,
+		} {
+			if !got[string(want)] {
+				t.Errorf("%s was not delivered", want)
+			}
+		}
+
+		if err := o.Stop(context.Background()); err != nil {
+			t.Fatalf("Stop: %v", err)
+		}
+		covert.Publish(hmevent.AlarmTriggeredEvent{Base: base, ZoneID: "eg", IncidentID: -2, Covert: true})
+		synctest.Wait()
+		if ft.count() != 3 {
+			t.Errorf("a stopped bridge delivered %d requests, want 3", ft.count())
 		}
 	})
 }

@@ -40,6 +40,13 @@ func (s *Service) subscribeAlarm() {
 		s.alarmBus.Subscribe(s.onAlarmDuress),
 		s.alarmBus.Subscribe(s.onAlarmPanelChanged),
 	}
+	if s.covertAlarmBus != nil {
+		unsubs = append(
+			unsubs,
+			s.covertAlarmBus.Subscribe(s.onCovertTriggered),
+			s.covertAlarmBus.Subscribe(s.onCovertStateChanged),
+		)
+	}
 	s.mu.Lock()
 	s.unsubs = append(s.unsubs, unsubs...)
 	s.mu.Unlock()

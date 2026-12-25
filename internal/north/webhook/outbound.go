@@ -62,9 +62,11 @@ type Outbound struct {
 	centralAllow map[string]struct{} // empty => all centrals
 
 	// alarmBus is the daemon-level alarm event bus (nil until wired via
-	// SetAlarmBus). It is separate from the per-central buses because
-	// alarm zones are daemon-level, not central-scoped.
-	alarmBus *events.Bus
+	// SetAlarmBuses). It is separate from the per-central buses because
+	// alarm zones are daemon-level, not central-scoped. covertAlarmBus is
+	// its counterpart for hidden incidents.
+	alarmBus       *events.Bus
+	covertAlarmBus *events.Bus
 	// securityBus is the Security & Safety domain bus (nil until wired
 	// via SetSecurityBus). Independent of alarmBus: the domain reports
 	// with or without an alarm engine.
@@ -126,14 +128,20 @@ func NewOutbound(reg *central.Registry, cfg config.NorthWebhook, logger *slog.Lo
 	return o
 }
 
-// SetAlarmBus wires the daemon-level alarm event bus so the bridge also
-// forwards alarm-panel events (state, trigger, notification, journal,
+// SetAlarmBuses wires the daemon-level alarm event buses so the bridge
+// also forwards alarm-panel events (state, trigger, notification, journal,
 // health, reminder, duress) under their EventType strings through the existing
 // allow-list (notes/concepts/alarm-concept.md §13.4). Must be called before Start;
-// a nil bus leaves the alarm plane unwired.
-func (o *Outbound) SetAlarmBus(bus *events.Bus) {
+// a nil bus leaves its half of the alarm plane unwired.
+//
+// covert carries the events of a silent panic that the visibility setting
+// hides on site. The webhook delivers them like any other: it reports to
+// whoever the operator chose, not to the people in the room. Both buses
+// are handed over in one call so that neither can be forgotten.
+func (o *Outbound) SetAlarmBuses(bus, covert *events.Bus) {
 	o.mu.Lock()
 	o.alarmBus = bus
+	o.covertAlarmBus = covert
 	o.mu.Unlock()
 }
 
@@ -176,6 +184,9 @@ func (o *Outbound) Start(_ context.Context) error {
 	}
 	if o.alarmBus != nil {
 		o.subscribeAlarm(o.alarmBus)
+	}
+	if o.covertAlarmBus != nil {
+		o.subscribeCovertAlarm(o.covertAlarmBus)
 	}
 	// AttachCentral refuses to subscribe until the bridge reports started, so
 	// the flag has to be set before the observer replays over the centrals
@@ -273,6 +284,18 @@ func (o *Outbound) subscribeAlarm(bus *events.Bus) {
 		bus.Subscribe(o.onAlarmHealthChanged),
 		bus.Subscribe(o.onAlarmReminder),
 		bus.Subscribe(o.onAlarmDuress),
+	)
+}
+
+// subscribeCovertAlarm attaches the handlers for the three event types an
+// alarm service publishes about a hidden incident. The payload is the
+// ordinary one; the negative incident id is the only difference.
+func (o *Outbound) subscribeCovertAlarm(bus *events.Bus) {
+	o.unsubs = append(
+		o.unsubs,
+		bus.Subscribe(o.onAlarmStateChanged),
+		bus.Subscribe(o.onAlarmTriggered),
+		bus.Subscribe(o.onAlarmNotification),
 	)
 }
 

@@ -53,9 +53,9 @@ func wireSecurityService(cfg *config.Config, reg *central.Registry, db *gosql.DB
 		recordUnhealthy("persistence-unavailable")
 		return nil
 	}
-	var bus *events.Bus
+	var bus, covertBus *events.Bus
 	if alarmSvc != nil {
-		bus = alarmSvc.Bus()
+		bus, covertBus = alarmSvc.Bus(), alarmSvc.CovertBus()
 	}
 	svc, err := security.New(security.Deps{
 		Settings: security.Settings{
@@ -74,9 +74,10 @@ func wireSecurityService(cfg *config.Config, reg *central.Registry, db *gosql.DB
 			Sensors: sqlitestore.NewAlarmSensorStore(db),
 			Zones:   sqlitestore.NewAlarmZoneStore(db),
 		},
-		AlarmBus: bus,
-		Logger:   logger,
-		Catalogs: catalogs,
+		AlarmBus:       bus,
+		CovertAlarmBus: covertBus,
+		Logger:         logger,
+		Catalogs:       catalogs,
 	})
 	if err != nil {
 		logger.Error("security service construction failed", slog.String("err", err.Error()))

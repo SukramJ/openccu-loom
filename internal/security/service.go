@@ -72,8 +72,11 @@ type Deps struct {
 	// alarm engine is disabled; the domain then runs without the
 	// intrusion and zone halves rather than not at all.
 	AlarmBus *events.Bus
-	Logger   *slog.Logger
-	Catalogs *i18n.Catalogs
+	// CovertAlarmBus carries the alarm events of hidden incidents, a
+	// silent panic kept off the ordinary surfaces. Nil like AlarmBus.
+	CovertAlarmBus *events.Bus
+	Logger         *slog.Logger
+	Catalogs       *i18n.Catalogs
 }
 
 // Service is the daemon-level Security & Safety component.
@@ -82,8 +85,11 @@ type Service struct {
 	reg      *central.Registry
 	stores   *Stores
 	alarmBus *events.Bus
-	log      *slog.Logger
-	render   *renderer
+	// covertAlarmBus is the source of the reports about hidden incidents;
+	// see covert.go.
+	covertAlarmBus *events.Bus
+	log            *slog.Logger
+	render         *renderer
 
 	// bus carries the domain's own events. It is separate from the
 	// alarm bus so a consumer can subscribe to one without the other.
@@ -129,6 +135,7 @@ func New(deps Deps) (*Service, error) {
 		reg:             deps.Registry,
 		stores:          deps.Stores,
 		alarmBus:        deps.AlarmBus,
+		covertAlarmBus:  deps.CovertAlarmBus,
 		log:             log,
 		render:          newRenderer(deps.Catalogs, deps.Settings.Locale, deps.Settings.PublicURL),
 		bus:             events.NewBus(),

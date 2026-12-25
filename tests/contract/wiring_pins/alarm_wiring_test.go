@@ -48,3 +48,14 @@ func TestPin_AlarmCentralHook_Installed(t *testing.T) {
 		"cmd/openccu-loom",
 		"centralOrch", "setAlarmCentralHook")
 }
+
+// TestPin_AlarmBuses_ReachTheWebhook pins that the daemon hands the alarm
+// buses to the outbound webhook. The effect, a hidden incident arriving at
+// the endpoint, is asserted through the same function in
+// cmd/openccu-loom/covert_bus_wiring_test.go; this pin covers the one line
+// that test cannot run, the call in the daemon itself.
+func TestPin_AlarmBuses_ReachTheWebhook(t *testing.T) {
+	contract.MustFindCallerInFile(t,
+		"cmd/openccu-loom/daemon.go",
+		"", "wireWebhookAlarm")
+}

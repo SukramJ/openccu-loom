@@ -71,11 +71,17 @@ type Service struct {
 	// its zone-scoped ZoneHealth signal (K1).
 	outputHealth outputs.HealthFunc
 
-	bus     *events.Bus
-	journal *alarmjournal.Journal
-	engine  *engine.Engine
-	manager *outputs.Manager
-	codes   *codes.Facade
+	bus *events.Bus
+	// covertBus carries the events of incidents that must not show on any
+	// ordinary surface. A second bus rather than a marker on the first: a
+	// surface that knows nothing of the rule then shows nothing, while a
+	// marker would have every surface show the panic until it is taught to
+	// look.
+	covertBus *events.Bus
+	journal   *alarmjournal.Journal
+	engine    *engine.Engine
+	manager   *outputs.Manager
+	codes     *codes.Facade
 
 	mu      sync.Mutex
 	started bool
@@ -122,6 +128,7 @@ func NewService(deps Deps) (*Service, error) {
 		stores:    deps.Stores,
 		log:       logger,
 		bus:       events.NewBus(),
+		covertBus: events.NewBus(),
 		unsubs:    map[string][]func(){},
 		dpIndex:   map[string]sensorBinding{},
 		enums:     newEnumResolver(deps.Registry),
@@ -375,6 +382,14 @@ func (s *Service) Name() string { return "alarm" }
 // webhook adapters subscribe here).
 func (s *Service) Bus() *events.Bus { return s.bus }
 
+// CovertBus exposes the bus of hidden incidents: the state, trigger and
+// notification events of a silent panic the visibility setting keeps off
+// the ordinary surfaces. Only a consumer that reports past the people on
+// site belongs here — the operator's webhook and the Security & Safety
+// domain, which decides on the phone report. Anything that renders on
+// site, retains or counts must stay on [Service.Bus].
+func (s *Service) CovertBus() *events.Bus { return s.covertBus }
+
 // Engine exposes the engine for command surfaces (REST/WS handlers,
 // hmcli).
 func (s *Service) Engine() *engine.Engine { return s.engine }
@@ -580,7 +595,11 @@ func (s *Service) notifyOutputFired(n outputs.Notification) {
 	// label on the list left exactly those notifications unlabelled and
 	// indistinguishable from an intrusion alert.
 	cause := incidentCauseKind(n.Incident.CauseJSON)
-	s.bus.Publish(hmevent.AlarmNotificationEvent{
+	bus := s.bus
+	if n.Incident.Hidden {
+		bus = s.covertBus
+	}
+	bus.Publish(hmevent.AlarmNotificationEvent{
 		Base:       hmevent.NewBaseAt(time.Now()),
 		ZoneID:     n.Row.ZoneID,
 		ZoneName:   n.ZoneName,
@@ -592,14 +611,23 @@ func (s *Service) notifyOutputFired(n outputs.Notification) {
 		Webhook:    n.Config.NotifyWebhookEnabled(),
 		Cause:      cause,
 		Sources:    n.Sources,
+		Covert:     n.Incident.Hidden,
 	})
 }
 
 // publish fans an alarm event onto the alarm bus. Bus.Publish is
 // generic over the concrete type, so the sink dispatches explicitly.
+//
+// A covert event goes to the covert bus and nowhere else: neither the
+// CCU system variable that mirrors the zone nor the panel entity may move
+// for an incident that must not show.
 func (s *Service) publish(e hmevent.Event) {
 	switch ev := e.(type) {
 	case hmevent.AlarmStateChangedEvent:
+		if ev.Covert {
+			s.covertBus.Publish(ev)
+			return
+		}
 		s.bus.Publish(ev)
 		if s.sysvarMirror != nil {
 			s.sysvarMirror.onStateChanged(ev)
@@ -608,6 +636,10 @@ func (s *Service) publish(e hmevent.Event) {
 			s.onPanelStateEvent(ev)
 		}
 	case hmevent.AlarmTriggeredEvent:
+		if ev.Covert {
+			s.covertBus.Publish(ev)
+			return
+		}
 		s.bus.Publish(ev)
 	case hmevent.AlarmReadinessChangedEvent:
 		s.bus.Publish(ev)
