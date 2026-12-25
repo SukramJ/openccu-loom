@@ -1144,7 +1144,7 @@ func purgeCentralState(
 	name string,
 	logger *slog.Logger,
 ) {
-	if n, err := sqlite.DeleteCentralState(ctx, db, name); err != nil {
+	if n, err := sqlite.DeleteCentralState(ctx, name, db); err != nil {
 		logger.Warn("central.remove.purge_state",
 			slog.String("central", name), slog.String("err", err.Error()))
 	} else {

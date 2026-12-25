@@ -9,28 +9,30 @@ import (
 	"fmt"
 )
 
-// centralStateTables are the tables whose rows end with the central they
+// centralStateTables lists the tables whose rows end with the central they
 // belong to. A row left behind is read again by the next central adopted
 // under the name, which may be another CCU.
-var centralStateTables = []string{
-	"interfaces",
-	"devices",
-	"paramsets",
-	"values_cache",
-	"master_values",
-	"sysvar_values",
-	"pending_devices",
-	"session_recorder",
-	"incidents",
-	"diagnostic_reports",
-	"visibility_unignore",
-	"channel_flags",
-	"measurement_recording_overrides",
+func centralStateTables() []string {
+	return []string{
+		"interfaces",
+		"devices",
+		"paramsets",
+		"values_cache",
+		"master_values",
+		"sysvar_values",
+		"pending_devices",
+		"session_recorder",
+		"incidents",
+		"diagnostic_reports",
+		"visibility_unignore",
+		"channel_flags",
+		"measurement_recording_overrides",
+	}
 }
 
 // DeleteCentralState deletes every row stored for centralName in
 // [centralStateTables], all of them or none, and reports how many.
-func DeleteCentralState(ctx context.Context, db *sql.DB, centralName string) (int64, error) {
+func DeleteCentralState(ctx context.Context, centralName string, db *sql.DB) (int64, error) {
 	if db == nil {
 		return 0, nil
 	}
@@ -40,7 +42,7 @@ func DeleteCentralState(ctx context.Context, db *sql.DB, centralName string) (in
 	}
 	defer func() { _ = tx.Rollback() }()
 	var total int64
-	for _, table := range centralStateTables {
+	for _, table := range centralStateTables() {
 		res, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE central_name = ?", centralName) //nolint:gosec // G202: table comes from the fixed list above
 		if err != nil {
 			return 0, fmt.Errorf("sqlite: delete central state from %s: %w", table, err)
