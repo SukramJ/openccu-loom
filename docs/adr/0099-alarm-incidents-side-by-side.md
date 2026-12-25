@@ -1,6 +1,6 @@
 # ADR 0099 — Alarm incidents run side by side, and a silent panic hides
 
-- **Status**: proposed (2026-12-25)
+- **Status**: accepted (2026-12-25)
 - **Related**: [ADR 0059 — the Security & Safety MQTT plane](./0059-security-safety-mqtt-plane.md);
   the working concepts
   [`notes/concepts/alarm-concept.md`](https://github.com/SukramJ/openccu-loom/blob/main/notes/concepts/alarm-concept.md)
