@@ -27,3 +27,18 @@
 *.tar    binary
 *.tgz    binary
 *.bin    binary
+
+# Written by a generator: collapsed in diffs, left out of the language statistics.
+*_gen.go                                               linguist-generated
+assets/schemas/*.json                                  linguist-generated
+assets/ui/src/lib/api/types.generated.ts               linguist-generated
+docs/reference/configuration.md                        linguist-generated
+docs/reference/rest.md                                 linguist-generated
+docs/reference/websocket.md                            linguist-generated
+notes/parity/dead-code-*.json                          linguist-generated
+notes/parity/dead-code-summary.md                      linguist-generated
+notes/parity/loom-reachable-audit.md                   linguist-generated
+
+# Of others, unchanged.
+licenses/**                                            linguist-vendored
+notes/parity/matter/matter-schema-snapshot.json        linguist-vendored
