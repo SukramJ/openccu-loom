@@ -1321,24 +1321,25 @@ func (e *Engine) HandleCentralConnectivity(ctx context.Context, centralName stri
 	}
 	for _, id := range e.sortedZoneIDs() {
 		a := e.zones[id]
-		affected := false
-		var firstAffected *sensorState
+		enrolled, affected := false, false
 		for _, s := range a.sensors {
 			if s.row.CentralName != centralName {
 				continue
 			}
+			enrolled = true
 			s.available = connected
 			if s.cfg.InMode(a.mode) && !a.bypassed[s.row.ID] {
 				affected = true
-				if firstAffected == nil {
-					firstAffected = s
-				}
 			}
+		}
+		// The readiness is about every mode the zone can be armed in, not
+		// only the running one: a disarmed zone has to show it as well.
+		if enrolled {
+			e.refreshReadiness(a)
 		}
 		if !affected {
 			continue
 		}
-		e.refreshReadiness(a)
 		if connected {
 			e.journalEntry(ctx, a, JournalEntry{
 				Class: hmenum.AlarmJournalClassFault, Event: "central_restored",
