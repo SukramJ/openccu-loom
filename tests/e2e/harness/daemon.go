@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -616,21 +617,26 @@ func waitForHealth(t *testing.T, restAddr string, deadline time.Duration, exited
 	defer expire.Stop()
 
 	hc := &http.Client{Timeout: 1 * time.Second}
+	last := "no answer"
 	for {
 		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, url, http.NoBody)
 		// Health is mounted unauthenticated; no auth header needed.
 		resp, err := hc.Do(req)
-		if err == nil {
+		if err != nil {
+			last = err.Error()
+		} else {
+			body, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
 			_ = resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
 				return nil
 			}
+			last = fmt.Sprintf("%s %s", resp.Status, body)
 		}
 		select {
 		case <-tick.C:
 			continue
 		case <-expire.C:
-			return errors.New("startup deadline elapsed")
+			return fmt.Errorf("startup deadline elapsed; last answer of %s: %s", url, last)
 		case <-exited:
 			return errors.New("daemon exited before becoming healthy")
 		}
