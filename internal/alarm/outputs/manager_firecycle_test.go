@@ -14,10 +14,9 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// TestFireCycle_AcousticSirenActivatesWithConfiguredDuration covers
-// S1 case 1: an acoustic siren fires at its own configured duration,
-// the ledger write lands before the device write, and the duration
-// is never zero.
+// TestFireCycle_AcousticSirenActivatesWithConfiguredDuration: an acoustic
+// siren fires at its own configured duration, the ledger write lands
+// before the device write, and the duration is never zero.
 func TestFireCycle_AcousticSirenActivatesWithConfiguredDuration(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -61,9 +60,8 @@ func TestFireCycle_AcousticSirenActivatesWithConfiguredDuration(t *testing.T) {
 	})
 }
 
-// TestFireCycle_AcousticDurationDefaultsToManagerDefault covers S1
-// case 2: an output without duration_s uses the manager's configured
-// default siren duration.
+// TestFireCycle_AcousticDurationDefaultsToManagerDefault: an output
+// without duration_s uses the manager's configured default siren duration.
 func TestFireCycle_AcousticDurationDefaultsToManagerDefault(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -83,11 +81,11 @@ func TestFireCycle_AcousticDurationDefaultsToManagerDefault(t *testing.T) {
 	})
 }
 
-// TestFireCycle_AcousticDurationClampsToHardCeiling covers S1 case 3:
-// an output requesting an oversized duration_s clamps to the
-// MaxAcousticSeconds hard ceiling, independent of the per-incident
-// budget (the harness uses a budget well above the ceiling so the
-// ceiling — not the budget — is the binding constraint).
+// TestFireCycle_AcousticDurationClampsToHardCeiling: an output requesting
+// an oversized duration_s clamps to the MaxAcousticSeconds hard ceiling,
+// independent of the per-incident budget (the harness uses a budget well
+// above the ceiling so the ceiling — not the budget — is the binding
+// constraint).
 func TestFireCycle_AcousticDurationClampsToHardCeiling(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -108,10 +106,10 @@ func TestFireCycle_AcousticDurationClampsToHardCeiling(t *testing.T) {
 	})
 }
 
-// TestFireCycle_CumulativeAcousticBudgetClampsAndExhausts covers S1
-// case 4: the per-incident acoustic budget clamps a later cycle to
-// whatever remains, and a third cycle with an exhausted budget fires
-// nothing and journals acoustic_budget_exhausted.
+// TestFireCycle_CumulativeAcousticBudgetClampsAndExhausts: the
+// per-incident acoustic budget clamps a later cycle to whatever remains,
+// and a third cycle with an exhausted budget fires nothing and journals
+// acoustic_budget_exhausted.
 func TestFireCycle_CumulativeAcousticBudgetClampsAndExhausts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -155,9 +153,9 @@ func TestFireCycle_CumulativeAcousticBudgetClampsAndExhausts(t *testing.T) {
 	})
 }
 
-// TestFireCycle_LedgerWriteFailureBlocksActivation covers S1 case 5:
-// a ledger accounting failure must block the device write — the safe
-// direction is to under-activate, never to activate unaccounted.
+// TestFireCycle_LedgerWriteFailureBlocksActivation: a ledger accounting
+// failure must block the device write — the safe direction is to
+// under-activate, never to activate unaccounted.
 func TestFireCycle_LedgerWriteFailureBlocksActivation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -177,9 +175,9 @@ func TestFireCycle_LedgerWriteFailureBlocksActivation(t *testing.T) {
 	})
 }
 
-// TestFireCycle_SilentPolicySuppressesAcousticOutputsOnly covers S1
-// case 6: Policy.Silent suppresses every acoustic-class output but
-// leaves the optical siren and the alarm light firing.
+// TestFireCycle_SilentPolicySuppressesAcousticOutputsOnly: Policy.Silent
+// suppresses every acoustic-class output but leaves the optical siren and
+// the alarm light firing.
 func TestFireCycle_SilentPolicySuppressesAcousticOutputsOnly(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -208,9 +206,9 @@ func TestFireCycle_SilentPolicySuppressesAcousticOutputsOnly(t *testing.T) {
 	})
 }
 
-// TestFireCycle_DegradedRestrictsToOpticalAndLight covers S1 case 7:
-// the restart-loop breaker restricts a cycle to optical + light
-// outputs; every acoustic class (including smoke) is skipped.
+// TestFireCycle_DegradedRestrictsToOpticalAndLight: the restart-loop
+// breaker restricts a cycle to optical + light outputs; every acoustic
+// class (including smoke) is skipped.
 func TestFireCycle_DegradedRestrictsToOpticalAndLight(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -310,9 +308,9 @@ func TestFireCycle_PreAlarmAndDegradedIntersect(t *testing.T) {
 	})
 }
 
-// TestFireCycle_ExcludeOutdoorSkipsOutdoorSiren covers S1 case 8: an
-// outdoor-flagged siren is skipped when the mode policy excludes
-// outdoor sirens, and fires normally otherwise.
+// TestFireCycle_ExcludeOutdoorSkipsOutdoorSiren: an outdoor-flagged siren
+// is skipped when the mode policy excludes outdoor sirens, and fires
+// normally otherwise.
 func TestFireCycle_ExcludeOutdoorSkipsOutdoorSiren(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -339,8 +337,8 @@ func TestFireCycle_ExcludeOutdoorSkipsOutdoorSiren(t *testing.T) {
 	})
 }
 
-// TestFireCycle_SmokeSoundersGatedByPolicy covers S1 case 9: the
-// smoke-sounder class fires only when Policy.SmokeSounders is set.
+// TestFireCycle_SmokeSoundersGatedByPolicy: the smoke-sounder class fires
+// only when Policy.SmokeSounders is set.
 func TestFireCycle_SmokeSoundersGatedByPolicy(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -364,10 +362,9 @@ func TestFireCycle_SmokeSoundersGatedByPolicy(t *testing.T) {
 	})
 }
 
-// TestFireCycle_ModeFilterSkipsOutputsOutsideMode covers S1 case 10:
-// an output configured for a subset of modes does not fire for an
-// incident outside that subset, while an unrestricted output still
-// does.
+// TestFireCycle_ModeFilterSkipsOutputsOutsideMode: an output configured
+// for a subset of modes does not fire for an incident outside that subset,
+// while an unrestricted output still does.
 func TestFireCycle_ModeFilterSkipsOutputsOutsideMode(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -390,10 +387,9 @@ func TestFireCycle_ModeFilterSkipsOutputsOutsideMode(t *testing.T) {
 	})
 }
 
-// TestFireCycle_SwitchedSirenActivatesBoundedWithLedgerBeforeWrite
-// covers S1 case 11: a switch-actuator-backed siren activates via
-// TurnOnBounded at the clamped duration and configured level, with
-// the ledger write landing first.
+// TestFireCycle_SwitchedSirenActivatesBoundedWithLedgerBeforeWrite: a
+// switch-actuator-backed siren activates via TurnOnBounded at the clamped
+// duration and configured level, with the ledger write landing first.
 func TestFireCycle_SwitchedSirenActivatesBoundedWithLedgerBeforeWrite(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -428,10 +424,10 @@ func TestFireCycle_SwitchedSirenActivatesBoundedWithLedgerBeforeWrite(t *testing
 	})
 }
 
-// TestFireCycle_SmokeSounderCancelsWatchdogOnActivationError covers
-// S1 case 12: the smoke-sounder path arms its stop watchdog before
-// the activation write, so a failing write must cancel the pending
-// watchdog rather than leave it to fire a stray stop later.
+// TestFireCycle_SmokeSounderCancelsWatchdogOnActivationError: the
+// smoke-sounder path arms its stop watchdog before the activation write,
+// so a failing write must cancel the pending watchdog rather than leave it
+// to fire a stray stop later.
 func TestFireCycle_SmokeSounderCancelsWatchdogOnActivationError(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -592,10 +588,9 @@ func TestOutputConfig_NotifyWebhookEnabledDefaultsToTrue(t *testing.T) {
 	}
 }
 
-// TestFireCycle_PerOutputFailureIsolatesRemainingOutputs covers S1
-// case 13: one output's activation failure is journaled and joined
-// into the returned error but never stops sibling outputs from
-// firing.
+// TestFireCycle_PerOutputFailureIsolatesRemainingOutputs: one output's
+// activation failure is journaled and joined into the returned error but
+// never stops sibling outputs from firing.
 func TestFireCycle_PerOutputFailureIsolatesRemainingOutputs(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)

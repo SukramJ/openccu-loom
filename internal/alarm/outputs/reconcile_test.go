@@ -21,11 +21,11 @@ func containsOutput(out []SoundingOutput, outputID string) (SoundingOutput, bool
 	return SoundingOutput{}, false
 }
 
-// TestReconcile_SoundingReportsOnlyObservedActiveOutputs covers S4
-// case 23: Sounding reports an output only when its live read-back is
-// both active and observed; an active-but-unobserved siren is
-// treated as silent, and a smoke sounder reports sounding only when
-// it is both active and flagged as an intrusion sounder.
+// TestReconcile_SoundingReportsOnlyObservedActiveOutputs: Sounding reports
+// an output only when its live read-back is both active and observed; an
+// active-but-unobserved siren is treated as silent, and a smoke sounder
+// reports sounding only when it is both active and flagged as an intrusion
+// sounder.
 func TestReconcile_SoundingReportsOnlyObservedActiveOutputs(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -82,11 +82,10 @@ func TestReconcile_SoundingReportsOnlyObservedActiveOutputs(t *testing.T) {
 	})
 }
 
-// TestReconcile_AdoptBoundedArmsWatchdogAndAccountsFullDuration
-// covers S4 case 24: adopting an already-sounding output arms its
-// stop watchdog at the full bounded duration and accounts that full
-// duration on the ledger — the elapsed sounding time is unknown, so
-// over-counting is the safe direction.
+// TestReconcile_AdoptBoundedArmsWatchdogAndAccountsFullDuration: adopting
+// an already-sounding output arms its stop watchdog at the full bounded
+// duration and accounts that full duration on the ledger — the elapsed
+// sounding time is unknown, so over-counting is the safe direction.
 func TestReconcile_AdoptBoundedArmsWatchdogAndAccountsFullDuration(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -111,10 +110,9 @@ func TestReconcile_AdoptBoundedArmsWatchdogAndAccountsFullDuration(t *testing.T)
 	})
 }
 
-// TestReconcile_StopUnownedStopsNonSharedButSparesSharedWithCCU
-// covers S4 case 25: reconciliation stops a sounding output with no
-// declared third-party owner, but a shared_with_ccu output is left
-// alone.
+// TestReconcile_StopUnownedStopsNonSharedButSparesSharedWithCCU:
+// reconciliation stops a sounding output with no declared third-party
+// owner, but a shared_with_ccu output is left alone.
 func TestReconcile_StopUnownedStopsNonSharedButSparesSharedWithCCU(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)

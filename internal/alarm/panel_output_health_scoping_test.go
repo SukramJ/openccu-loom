@@ -18,10 +18,10 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// TestOutputFailureScopesPanelAvailabilityToItsOwnZone covers K1: a
-// siren enrolled only in one zone must not remove Home Assistant's
-// disarm control from every other zone (or the whole house) at exactly
-// the moment an alarm needs it.
+// TestOutputFailureScopesPanelAvailabilityToItsOwnZone: a siren enrolled
+// only in one zone must not remove Home Assistant's disarm control from
+// every other zone (or the whole house) at exactly the moment an alarm
+// needs it.
 //
 // Two armable zones share nothing but the master aggregate. Zone A's
 // only output points at a central that was never registered, so

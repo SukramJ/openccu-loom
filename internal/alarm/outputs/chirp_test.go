@@ -12,10 +12,9 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// TestChirp_ArmSquawkPlaysToneOnChirpOutputOnly covers S5 case 18:
-// an arm squawk plays the configured confirmation tone at low
-// priority, bounded to the fixed chirp duration, and only on
-// chirp-class outputs.
+// TestChirp_ArmSquawkPlaysToneOnChirpOutputOnly: an arm squawk plays the
+// configured confirmation tone at low priority, bounded to the fixed chirp
+// duration, and only on chirp-class outputs.
 func TestChirp_ArmSquawkPlaysToneOnChirpOutputOnly(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -50,9 +49,8 @@ func TestChirp_ArmSquawkPlaysToneOnChirpOutputOnly(t *testing.T) {
 	})
 }
 
-// TestChirp_RateLimitDropsSecondEmissionWithinGap covers S5 case 19:
-// a second chirp on the same output within the minimum gap is
-// dropped.
+// TestChirp_RateLimitDropsSecondEmissionWithinGap: a second chirp on the
+// same output within the minimum gap is dropped.
 func TestChirp_RateLimitDropsSecondEmissionWithinGap(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -72,10 +70,10 @@ func TestChirp_RateLimitDropsSecondEmissionWithinGap(t *testing.T) {
 	})
 }
 
-// TestChirp_CountdownTickPatternThinsAsRemainingShrinks covers S5
-// case 20: the countdown-tick pattern is due on multiples of ten
-// above ten seconds remaining, then on even seconds within the final
-// ten, and dropped otherwise.
+// TestChirp_CountdownTickPatternThinsAsRemainingShrinks: the
+// countdown-tick pattern is due on multiples of ten above ten seconds
+// remaining, then on even seconds within the final ten, and dropped
+// otherwise.
 func TestChirp_CountdownTickPatternThinsAsRemainingShrinks(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -112,9 +110,9 @@ func TestChirp_CountdownTickPatternThinsAsRemainingShrinks(t *testing.T) {
 	})
 }
 
-// TestChirp_SuppressedWhileZoneActivationInFlight covers S5 case 21:
-// any chirp for an zone with a pending alarm activation is dropped —
-// chirp radio budget never competes with a stop.
+// TestChirp_SuppressedWhileZoneActivationInFlight: any chirp for an zone
+// with a pending alarm activation is dropped — chirp radio budget never
+// competes with a stop.
 func TestChirp_SuppressedWhileZoneActivationInFlight(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -134,9 +132,9 @@ func TestChirp_SuppressedWhileZoneActivationInFlight(t *testing.T) {
 	})
 }
 
-// TestChirp_MP3OutputPlaysSoundfileInsteadOfSiren covers S5 case 22:
-// a chirp output configured with a soundfile index plays the MP3
-// chirp instead of writing a siren tone.
+// TestChirp_MP3OutputPlaysSoundfileInsteadOfSiren: a chirp output
+// configured with a soundfile index plays the MP3 chirp instead of writing
+// a siren tone.
 func TestChirp_MP3OutputPlaysSoundfileInsteadOfSiren(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
