@@ -119,6 +119,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   for one CCU covered all of them.
 - **The version page names the Apache-2.0 licence** of the source; it still
   said MIT.
+- **The software bill of materials is served correctly to every client.** One
+  that rules out gzip gets the plain document, the two forms no longer share
+  a validator, and a page reloaded after an update shows the new release. A
+  damaged archive is reported as an error.
 
 ## [0.123.0] - 2026-12-24
 
