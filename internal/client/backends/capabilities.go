@@ -165,10 +165,6 @@ type Capabilities struct {
 	// Rooms is true when the backend can enumerate CCU rooms.
 	Rooms bool
 
-	// Metadata is true when the backend supports object metadata
-	// (getMetadata / setMetadata).
-	Metadata bool
-
 	// Rename is true when the backend supports renaming devices and channels via
 	// JSON-RPC.
 	Rename bool
@@ -216,7 +212,6 @@ func CapabilityFor(kind Kind) Capabilities {
 			Rooms:                  true,
 			Rename:                 true,
 			IseIDLookup:            true,
-			Metadata:               true,
 		}
 	case KindCUxD:
 		// CUxD uses BIN-RPC only; no JSON-RPC surface.
@@ -236,9 +231,6 @@ func CapabilityFor(kind Kind) Capabilities {
 		// XML-RPC methods (see HomegearBackend).
 		// GetAllSysvars is false: Homegear uses XML-RPC getAllSystemVariables,
 		// not the CCU JSON-RPC SysVar.getAll endpoint.
-		// Metadata is false although Homegear registers getMetadata /
-		// setMetadata / deleteMetadata and [HomegearBackend] calls them,
-		// e.g. for the device name; no production code reads the flag.
 		return Capabilities{
 			RPCCallback:          true,
 			PingPong:             false,
@@ -248,7 +240,6 @@ func CapabilityFor(kind Kind) Capabilities {
 			DeleteSystemVariable: true,
 			DeleteDevice:         true, // deleteDevice(address, flags) via XML-RPC
 			LinkOperations:       true, // getLinks/addLink/removeLink/getLinkPeers + LINK paramsets via XML-RPC
-			Metadata:             false,
 			ValueListRead:        true,
 		}
 	case KindOpenCCULite:
@@ -276,7 +267,6 @@ func CapabilityFor(kind Kind) Capabilities {
 			SuppressServiceMessage: true,
 			ValueListRead:          true,
 			VirtualKey:             true,
-			Metadata:               true,
 		}
 	default:
 		return Capabilities{}

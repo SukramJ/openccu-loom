@@ -376,7 +376,7 @@ func advertisedCapabilityNames(caps Capabilities) []string {
 		"SetProgramState": caps.SetProgramState, "SetSystemVariable": caps.SetSystemVariable,
 		"SuppressServiceMessage": caps.SuppressServiceMessage, "ValueListRead": caps.ValueListRead,
 		"VirtualKey": caps.VirtualKey, "Functions": caps.Functions, "Rooms": caps.Rooms,
-		"Metadata": caps.Metadata, "Rename": caps.Rename, "IseIDLookup": caps.IseIDLookup,
+		"Rename": caps.Rename, "IseIDLookup": caps.IseIDLookup,
 	}
 	out := make([]string, 0, len(fields))
 	for name, on := range fields {

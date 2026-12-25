@@ -402,9 +402,8 @@ func TestHomegearOperationsInterfaceCompliance(t *testing.T) {
 }
 
 // TestHomegearCapabilitiesAdvertisedMatchImplementation verifies that the
-// three capability flags that were previously missing (LinkOperations,
-// DeleteDevice, Metadata) are now correctly advertised in the Homegear
-// capability matrix and that the implementations work as expected.
+// Homegear capability matrix advertises LinkOperations and DeleteDevice, which
+// the backend implements over XML-RPC.
 func TestHomegearCapabilitiesAdvertisedMatchImplementation(t *testing.T) {
 	t.Parallel()
 	caps := CapabilityFor(KindHomegear)
@@ -414,9 +413,6 @@ func TestHomegearCapabilitiesAdvertisedMatchImplementation(t *testing.T) {
 	}
 	if !caps.DeleteDevice {
 		t.Error("KindHomegear: DeleteDevice must be true — deleteDevice(address,0) is implemented via XML-RPC")
-	}
-	if caps.Metadata {
-		t.Error("KindHomegear: Metadata must be false — Homegear does not implement getMetadata/setMetadata/deleteMetadata")
 	}
 }
 
