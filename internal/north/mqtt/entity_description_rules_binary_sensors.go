@@ -4,14 +4,13 @@
 package mqtt
 
 // binarySensorRulesByDeviceAndParam contains per-(device-prefix,
-// parameter) entity-description overrides ported from
-// binary_sensors.py
-// (BINARY_SENSOR_RULES entries that carry a devices= tuple).
+// parameter) entity-description overrides, one entry per device and
+// parameter of the Home Assistant integration's binary-sensor rules that
+// name devices.
 //
-// Lookup follows the same prefix-matching semantics used by
-// numberDescriptionsByDeviceAndParam: exact hit first, then
-// hasModelPrefix walk. SuggestedDisplayPrecision is -1 for all
-// binary-sensor entries (no decimal rendering).
+// Lookup takes an exact hit first, then walks the entries with
+// [hasModelPrefix].
+//
 // The device_class of these rules is deliberately absent: it is the domain's
 // answer, resolved from parameter.BinarySensorQuantityFor and translated by
 // quantityToBinarySensorDeviceClass. This table used to carry it too and,
@@ -19,10 +18,9 @@ package mqtt
 // internal/parameter reached REST, WS and Matter while MQTT kept publishing
 // the stale class for every model named here.
 //
-// What stays is what only this plane knows: which entity key to use, whether
-// HA enables it by default, and the display precision. The by-parameter table
-// below still carries its own device classes; those were not measured against
-// the domain and are left alone.
+// What stays is what only this plane knows: which entity key to use and
+// whether HA enables it by default. The by-parameter table below carries
+// device classes of its own, which are written over the domain's.
 var binarySensorRulesByDeviceAndParam = map[devParam]HARegistryDescription{
 	// HmIP-DLP — door sensor (magnetic contact), STATE → door
 	{"HmIP-DLP", "STATE"}: {
@@ -58,7 +56,7 @@ var binarySensorRulesByDeviceAndParam = map[devParam]HARegistryDescription{
 	// HmIP-SWD is deliberately absent: it is the water sensor, it has no
 	// STATE parameter, and hasModelPrefix requires a "-" separator so the
 	// entry could not serve HmIP-SWDM*/HmIP-SWDO* as a prefix either.
-	// Divergence from the ported table, see notes/parity/by_design.md.
+	// See BD-Safety-SWDWindowRuleDropped in notes/parity/by_design.md.
 	{"HmIP-SWDO", "STATE"}: {
 		Key: "STATE",
 	},
@@ -82,7 +80,7 @@ var binarySensorRulesByDeviceAndParam = map[devParam]HARegistryDescription{
 		Key: "STATE",
 	},
 
-	// HM-Sec-Win — working/motion flag; disabled by default (diagnostic)
+	// HM-Sec-Win — WORKING flag; disabled by default
 	{"HM-Sec-Win", "WORKING"}: {
 		Key:              "WORKING",
 		EnabledByDefault: new(false),
@@ -109,15 +107,10 @@ var binarySensorRulesByDeviceAndParam = map[devParam]HARegistryDescription{
 	},
 }
 
-// binarySensorRulesByParam contains generic per-parameter
-// entity-description overrides ported from
-// binary_sensors.py
-// (BINARY_SENSOR_RULES entries without a devices= tuple).
-//
-// Parameters that already appear in binarySensorDescriptionsByParameter
-// (entity_descriptions.go) are included here as well so this table is
-// self-contained for external parity; the caller decides which table
-// takes precedence. Tuple parameter lists expand to one entry per key.
+// binarySensorRulesByParam contains the per-parameter overrides that name
+// no device: one entry per parameter of the integration's rules without a
+// device list. An entry of binarySensorRulesByDeviceAndParam that matches the
+// device takes precedence.
 var binarySensorRulesByParam = map[string]HARegistryDescription{
 	// Safety / alarm sensors
 	"ALARMSTATE": {
@@ -246,7 +239,7 @@ var binarySensorRulesByParam = map[string]HARegistryDescription{
 		Key:         "PROCESS",
 		DeviceClass: "running",
 	},
-	// Note: generic WORKING (no devices=) also maps to "running".
+	// WORKING without a device maps to "running" as well.
 	// The device-specific HM-Sec-Win/WORKING override in
 	// binarySensorRulesByDeviceAndParam takes priority for
 	// that device and sets enabled_default=false.

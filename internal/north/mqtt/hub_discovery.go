@@ -23,10 +23,11 @@ import (
 
 // Hub-entity discovery — sysvars, programs, alarm/service messages,
 // install-mode, per-interface connectivity. Each maps to a single HA
-// entity rooted on a synthetic device that represents the central
-// Itself. The
-// device block uses a stable identifier `openccu-loom_central_<name>`
-// so HA groups every hub entity under one card.
+// entity rooted on a synthetic device that represents the central itself.
+// The device block uses the stable identifier `openccu-loom_central_<name>`,
+// so HA groups every hub entity under one card. A sysvar or program linked
+// to a physical device sits on that device's card instead
+// ([hubEntityDeviceBlock]).
 //
 // All builders return the canonical (component, nodeID, objectID,
 // payload, ok) shape consumed by [Bridge.publishDiscovery].
@@ -147,8 +148,8 @@ type HubSysvarSpec struct {
 
 // HubInfo carries the optional CCU metadata that enriches the synthetic
 // HA device block for hub entities. All fields are optional — zero
-// values fall back to static defaults. Populate via [DefaultDiscoveryBuilder.WithHubInfo]
-// after querying the CCU's getVersion / system.getSystemInfo call.
+// values fall back to static defaults. The daemon fills one per central from
+// the central's system information, through [Bridge.SetHubInfoFor].
 type HubInfo struct {
 	// Name overrides the central identifier as the HA device name.
 	Name string
@@ -168,10 +169,9 @@ type HubInfo struct {
 }
 
 // hubDeviceBlock builds the synthetic HA `device` block that groups
-// every hub entity belonging to one central. Identifier matches the
-// `<central>_<addr>` shape we use elsewhere; here `<addr>` is the
-// literal "central" so HA can distinguish the hub-device card from
-// the per-physical-device cards.
+// every hub entity belonging to one central. Its identifier
+// ([centralDeviceIdentifier]) keeps the hub card apart from the cards of the
+// physical devices ([physicalDeviceIdentifier]).
 // When info carries non-zero fields they override the static defaults.
 func hubDeviceBlock(centralName string, info HubInfo) *hadiscovery.DeviceInfo {
 	name := centralName
@@ -206,9 +206,6 @@ func hubDeviceBlock(centralName string, info HubInfo) *hadiscovery.DeviceInfo {
 // already published for it; only `identifiers` (plus `via_device` for the
 // device-not-yet-published case) is needed here. When deviceAddress is empty
 // the entity stays on the central hub card via [hubDeviceBlock].
-//
-// This is the north-bound consumer of the sysvar-to-device association
-// (the Python reference's `model/hub/data_point.py:84` via channel.device).
 func hubEntityDeviceBlock(centralName, deviceAddress string, info HubInfo) *hadiscovery.DeviceInfo {
 	if deviceAddress == "" {
 		return hubDeviceBlock(centralName, info)
@@ -604,7 +601,7 @@ func (d *DefaultDiscoveryBuilder) BuildSysvarDiscovery(centralName string, sv Hu
 			component = string(HAComponentSensor)
 			desc.StateClass = hacatalog.StateClassMeasurement
 		}
-		// HA's `number` entity defaults to min=1, max=100 when the
+		// HA's `number` entity defaults to min=0, max=100 when the
 		// discovery payload omits these fields — which is what
 		// triggered the "Invalid value … (range 0.0 - 100.0)" warnings
 		// for energy / sunshine counters delivering 10 ⁶+ readings.
@@ -809,8 +806,8 @@ func (d *DefaultDiscoveryBuilder) buildProgramRole(
 }
 
 // BuildProgramDiscovery emits one HA `switch` per CCU program.
-// `turn_on` triggers the program (write to /trigger); state reflects
-// the most recent execution active flag.
+// Turning it on triggers the program (write to /trigger); the state is the
+// program's active flag.
 //
 // Deprecated: kept for sources that declare no roles. Prefer
 // [DefaultDiscoveryBuilder.BuildProgramDiscoveryRoles].
@@ -1059,7 +1056,7 @@ func (d *DefaultDiscoveryBuilder) BuildInstallModeSensorDiscovery(centralName, i
 // per-interface remaining-seconds sensor with a button
 // (`install_mode_hmip-button`, `install_mode_bidcos-button`); HA
 // publishes the press token to the command topic and the command
-// subscriber translates it into a POST install-mode for the interface.
+// subscriber opens the interface's install mode.
 func (d *DefaultDiscoveryBuilder) BuildInstallModeButtonDiscovery(centralName, iface string) DiscoveryItem {
 	if iface == "" {
 		return DiscoveryItem{}
@@ -1329,9 +1326,8 @@ func (d *DefaultDiscoveryBuilder) BuildLastEventAgeDiscovery(centralName string)
 
 // BuildHubUpdateDiscovery exposes the CCU's firmware-update state as
 // a HA `update` entity. The state topic carries a JSON object with
-// `installed_version`, `latest_version`, and `in_progress` fields.
-// Mirrors the hub update entity (Category=HubUpdate,
-// translation_key="update", enabled_default=True).
+// `installed_version`, `latest_version`, and `in_progress` fields. The
+// entity is enabled by default.
 func (d *DefaultDiscoveryBuilder) BuildHubUpdateDiscovery(centralName string) DiscoveryItem {
 	serial10, ok := d.hubSerial(centralName)
 	if !ok {
@@ -1631,7 +1627,7 @@ func (b *Bridge) LegacyObjectContested(item, owner DiscoveryItem) bool {
 // with it. The name slug stands in only while the id is unresolved.
 //
 // It mirrors [hub.Program.CanonicalUniqueID], which serves the same key on
-// the REST/WS plane; TestHubProgramUniqueIDMatchesAcrossPlanes pins the two
+// the REST/WS plane; TestHubUniqueIDMatchesAcrossPlanes pins the two
 // against each other.
 func programUniqueSlug(p HubProgramSpec) string {
 	return routingkey.ProgramKeySegment(p.ID, p.Name)

@@ -22,9 +22,8 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// QoSProfile is the per-category default. Individual topics can
-// override via the bridge config (not yet implemented — MVP uses
-// the defaults).
+// QoSProfile holds one QoS per topic category. The daemon leaves
+// [BridgeConfig.QoS] empty, so [DefaultQoS] applies.
 type QoSProfile struct {
 	State     QoS
 	Commands  QoS
@@ -239,7 +238,7 @@ type Event struct {
 	Usage hmenum.DataPointUsage
 
 	// Device, when non-nil, is consulted by the
-	// [DefaultDiscoveryBuilder] for its `info_payload` map. Any
+	// [DefaultDiscoveryBuilder] for its info partition. Any
 	// struct that carries `payload:"info"` tags works — the
 	// internal/payload package does the partitioning.
 	Device any
@@ -264,7 +263,7 @@ type Event struct {
 	// point (DEW_POINT, ENTHALPY, OPERATING_VOLTAGE_LEVEL, …) rather
 	// than a wire VALUES parameter. The discovery builder uses this to
 	// route `state_topic` to `calculated/<name>` instead of
-	// `values/<name>`; without it HA reads an empty topic and renders
+	// the wire parameter's item; without it HA reads an empty topic and renders
 	// the entity as `unavailable` even though the calculator is
 	// actively publishing on the calculated bucket. Mirrors the
 	// `BucketCalculated` routing in [EventBridge.publishSlotState].
@@ -478,13 +477,12 @@ type CustomDPDisplayNamer interface {
 	CustomDPDisplayName() string
 }
 
-// IgnoreMultipleChannelsForNameInspector is an optional extension on
-// the channel inspector consulted by [displayChannelName]. When the
-// channel implements it and returns true, the discovery name builder
-// treats the channel as if it were the only primary even if the
-// device hosts multiple primaries of the same custom-DP category.
-// Lock sets it to true so multi-channel locks render as
-// "<Lock>" / "<Lock>" rather than "<Lock> ch1" / "<Lock> ch2".
+// IgnoreMultipleChannelsForNameInspector reads the channel's flag that its
+// custom data point is named as if it were the device's only primary. Nothing
+// in this package asks for it: the model applies the flag when it composes
+// the name (device.BuildCustomDataPointName), and [displayChannelName] takes
+// that name. The lock profile sets the flag, so the locks of a device with
+// several carry no `ch<N>` marker.
 type IgnoreMultipleChannelsForNameInspector interface {
 	IgnoreMultipleChannelsForName() bool
 }
@@ -795,9 +793,9 @@ func (b *Bridge) SweepSubscriber() Subscriber {
 // entities) carry the populated `sw_version`, `serial_number` and
 // `configuration_url` fields. Pass an empty [HubInfo] to clear.
 //
-// Single-CCU helper: sets the default HubInfo applied when no
-// per-central entry exists. Multi-CCU deployments should call
-// [SetHubInfoFor] for each registered central instead.
+// It sets the default HubInfo applied when no per-central entry exists.
+// The daemon does not call it; it registers every central through
+// [Bridge.SetHubInfoFor].
 //
 // No-op when the bridge runs without a [DefaultDiscoveryBuilder]
 // (e.g. tests that inject a custom builder).
@@ -840,11 +838,10 @@ func (b *Bridge) DefaultBuilder() *DefaultDiscoveryBuilder {
 	return nil
 }
 
-// RepublishDiscovery re-emits every cached Discovery config. Used by
-// the HA-Birth-Sync hook: when HA emits `homeassistant/status: online`
-// after a restart the broker has the retained configs but HA may not
-// pick them up reliably across some firmwares — a deterministic
-// re-publish closes that race.
+// RepublishDiscovery re-emits every declared Discovery config. The daemon
+// calls it on every broker connect, because a broker that restarted without
+// its store holds none of the retained configs. The replay on Home
+// Assistant's birth message is separate; see [BirthSync].
 func (b *Bridge) RepublishDiscovery(ctx context.Context) error {
 	// Best-effort per topic, inside the runtime: a breaker that is open for
 	// one entity must not abort the replay for every entity behind it,
@@ -868,8 +865,7 @@ func (b *Bridge) RepublishDiscovery(ctx context.Context) error {
 //
 // The level is the one [Bridge.SetConnected] last set, starting at 1 (no
 // central reachable yet), so a reconnect never claims more than the daemon
-// knows. The info document is composed with [BridgeConfig.InfoSupplier] on
-// every call.
+// knows. The info document is composed anew on every call.
 func (b *Bridge) AnnounceOnline(ctx context.Context) error {
 	// Through the runtime rather than by hand, so the level, its retain flag
 	// and the topic cannot drift from the Last Will the composition root
@@ -923,6 +919,7 @@ func (b *Bridge) SetConnected(ctx context.Context, level int) (bool, error) {
 //
 // The info document on `<base>/info` is left at its last value for the same
 // reason: it describes the run that just ended.
+//
 // The per-CCU reachability gates go first, before the instance level — see
 // [Bridge.announceHubStatusOffline] for the ordering and why the gate needs
 // no will of its own.
@@ -944,7 +941,7 @@ func (b *Bridge) PublishState(ctx context.Context, ev Event) error {
 }
 
 // PublishDiscoveryOnly publishes ONLY the HA-Discovery payload for the given
-// event — no state, no legacy mirror, no slot-state side effect. HA shows the
+// event — no state and no slot-state side effect. HA shows the
 // entity as `unavailable` until a wire event populates the slot-state topic,
 // but the entity *exists* in HA's registry — the operator sees it on the
 // device card from boot, not "after the first observed value".
@@ -959,14 +956,13 @@ func (b *Bridge) PublishDiscoveryOnly(ctx context.Context, ev Event) error {
 
 // PublishCustomDPState publishes the curated derived-state JSON for
 // a custom-DP at its `<base>/status/…/<ch>/custom/<kind>` item. Unlike
-// per-DP wire publishes, the body is a plain map[string]any (the
-// custom-DP's own [Source.StatePayload]) — derived fields like
+// per-DP wire publishes, the value is a document (the
+// custom-DP's own [pload.StatePayload]) — derived fields like
 // `hvac_mode`, `preset_mode`, `action`, `lock_state`, … that have no
 // single wire-DP analogue.
 //
-// Mirrors ADR 0011 §"Custom-DP aggregate" — the
-// aggregate carries derived fields only; direct wire values stay
-// under values/<param>/state.
+// The aggregate carries derived fields only (ADR 0011); a wire value stays
+// on its own parameter's status item.
 func (b *Bridge) PublishCustomDPState(ctx context.Context, centralName, iface string, slot pload.TopicSlot, state pload.StatePayload) error {
 	if !b.cfg.RawEnabled {
 		return nil
@@ -1138,10 +1134,9 @@ func (b *Bridge) PublishSlotState(ctx context.Context, centralName, iface string
 	return nil
 }
 
-// PublishDeviceInfo publishes the umfangreich device-info JSON to
-// the per-device retained `<addr>/info` topic. The info shape is
-// declared in ADR 0011 §"Device info"; producers (typically a
-// device-pipeline adapter) hand a pre-built map[string]any.
+// PublishDeviceInfo publishes the full device-info document to the
+// per-device retained `<addr>/info` topic. The event bridge hands it a
+// [pload.DeviceInfo].
 func (b *Bridge) PublishDeviceInfo(ctx context.Context, centralName, iface, address string, info pload.InfoPayload) error {
 	if !b.cfg.RawEnabled {
 		return nil
@@ -1541,9 +1536,9 @@ func (b *Bridge) cleanupCentralNames() []string {
 	return nil
 }
 
-// EvictState publishes an empty retained payload (nil / zero bytes)
-// to the raw-plane state topic for the given data point. This deletes
-// the retained message from the broker so that HA — and any other
+// EvictState publishes an empty retained payload (nil / zero bytes) to the
+// raw-plane state topic for the given data point. The daemon does not call it.
+// The empty payload deletes the retained message from the broker so that HA — and any other
 // subscriber — stops showing a stale value from a previous daemon
 // run. Should only be called when the daemon cannot obtain a fresh
 // observed value (LoadValue returned observed=false or an error).
@@ -1565,9 +1560,8 @@ func (b *Bridge) EvictState(
 		return nil
 	}
 	topic := b.dataPointStateTopic(centralName, iface, address, channel, parameter)
-	// Empty payload with retain=true is the MQTT specification's
-	// mechanism for deleting a retained message. HA's docs explicitly
-	// recommend this pattern for clearing stale entity state.
+	// An empty payload with retain=true is how MQTT deletes a retained
+	// message.
 	if err := b.client.Publish(ctx, topic, []byte{}, b.cfg.QoS.State, true); err != nil {
 		return err
 	}
@@ -1985,11 +1979,10 @@ func (b *Bridge) announce(ctx context.Context, central string, d DiscoveryDescri
 
 // RetractDiscoveryForDevice retracts every HA-Discovery config this bridge
 // declared for the given device address — publishing an empty retained payload
-// to each topic — and drops those entries from the publisher's declared set. Called when
-// the daemon processes a device-removed callback so the removed device's
-// entities disappear from Home Assistant immediately, rather than lingering as
-// permanently "unavailable" until the next boot's orphan-cleanup pass evicts
-// them. Pruning the declared entries additionally stops the dedup gate from
+// to each topic — and drops those entries from the publisher's declared set,
+// so the device's entities disappear from Home Assistant at once. The daemon
+// does not call this form: on a device removal it knows the central and calls
+// [Bridge.RetractDiscoveryForCentralDevice]. Pruning the declared entries additionally stops the dedup gate from
 // suppressing a re-publish should the same address reappear later.
 //
 // The discovery topic shape is

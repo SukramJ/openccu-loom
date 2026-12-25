@@ -17,7 +17,7 @@ import (
 )
 
 // ScheduleEntityEvent carries the device + channel context the discovery
-// builder needs to emit the Zeitplan-sensor HA entity — an HA sensor
+// builder needs to emit the schedule-sensor HA entity — an HA sensor
 // with rich json_attributes carrying the week-profile state.
 type ScheduleEntityEvent struct {
 	// Central is the CCU identifier (required for topic scoping).
@@ -121,9 +121,8 @@ func (c scheduleDiscoveryContext) ObjectID(*hamodel.Device, hamodel.Entity) stri
 //
 // The platform Fields are Home Assistant vocabulary for one platform
 // rather than model semantics, which is the case [hadiscovery.Builder]
-// exists for. `optimistic` and the json-attributes pair used to live here
-// too; go-hamqtt v0.24.0 carries all three on the description, so they are
-// declared with the rest of the entity.
+// exists for. `optimistic` and the json-attributes pair are part of
+// [hamodel.Description] and are declared with the rest of the entity.
 type scheduleEntity struct {
 	hamodel.Basic
 
@@ -180,7 +179,7 @@ func (d *DefaultDiscoveryBuilder) renderScheduleItem(
 }
 
 // BuildScheduleEntityDiscovery builds the HA Discovery `sensor` payload
-// for a device's Zeitplan entity. The native state is the count of
+// for a device's schedule sensor. The native state is the count of
 // active schedule entries; the rich schedule structure is exposed via
 // json_attributes_topic.
 //
@@ -246,7 +245,7 @@ func (d *DefaultDiscoveryBuilder) BuildScheduleEntityDiscovery(centralName strin
 	return d.renderScheduleItem(dev, entity, layout, objectID, nodeID, objectID)
 }
 
-// PublishScheduleEntityDiscovery publishes the Zeitplan-sensor HA
+// PublishScheduleEntityDiscovery publishes the schedule-sensor HA
 // Discovery payload. Retained and deduplicated through the shared
 // discovery cache.
 //
@@ -262,7 +261,7 @@ func (b *Bridge) DescribeScheduleEntityDiscovery(centralName string, ev Schedule
 }
 
 // PublishScheduleEntityState publishes the active-entry count to the
-// Zeitplan sensor's state topic.
+// schedule sensor's state topic.
 //
 // No-ops when the raw plane is disabled.
 func (b *Bridge) PublishScheduleEntityState(
@@ -281,7 +280,7 @@ func (b *Bridge) PublishScheduleEntityState(
 }
 
 // PublishScheduleEntityAttrs publishes the rich schedule structure to
-// the Zeitplan sensor's json_attributes topic. attrs is JSON-marshalled
+// the schedule sensor's json_attributes topic. attrs is JSON-marshalled
 // verbatim — callers populate it from
 // [weekprofile.ProfileDataPoint] state.
 //
@@ -310,7 +309,7 @@ func (b *Bridge) PublishScheduleEntityAttrs(
 }
 
 // ScheduleSwitchEvent carries the context the discovery builder needs
-// to emit one HA `switch` entity per ScheduleChannelSwitch on a
+// to emit one HA `switch` entity per [weekprofile.ChannelSwitch] of a
 // device.
 type ScheduleSwitchEvent struct {
 	Central       string
@@ -331,7 +330,7 @@ type ScheduleSwitchEvent struct {
 }
 
 // BuildScheduleSwitchDiscovery builds the HA Discovery `switch` payload
-// for one ScheduleChannelSwitch. Each schedule device emits N switches
+// for one [weekprofile.ChannelSwitch]. Each schedule device emits N switches
 // (one per available target channel); HA renders them as a row of
 // toggles for enabling / disabling the schedule per receiver.
 //
@@ -403,7 +402,7 @@ func (d *DefaultDiscoveryBuilder) BuildScheduleSwitchDiscovery(centralName strin
 }
 
 // PublishScheduleSwitchDiscovery publishes the HA Discovery payload for
-// one ScheduleChannelSwitch entity. Retained + deduplicated.
+// one schedule switch. Retained + deduplicated.
 func (b *Bridge) PublishScheduleSwitchDiscovery(ctx context.Context, centralName string, ev ScheduleSwitchEvent) error {
 	return b.announce(ctx, centralName, b.DescribeScheduleSwitchDiscovery(centralName, ev), false)
 }
@@ -415,7 +414,7 @@ func (b *Bridge) DescribeScheduleSwitchDiscovery(centralName string, ev Schedule
 }
 
 // scheduleSubDeviceDescriptor builds the HA `device` block for the
-// schedule entities: the Zeitplan sensor and the ScheduleChannelSwitches
+// schedule entities: the schedule sensor and the schedule switches
 // sit on a device of their own rather than on the physical device's card,
 // which keeps the entities that control the real outputs apart from
 // schedule administration.
@@ -485,7 +484,7 @@ func scheduleSubDeviceDescriptor(ev Event, hubURL, scheduleLabel string, childDe
 }
 
 // PublishScheduleSwitchState publishes the boolean state of one
-// ScheduleChannelSwitch (true=enabled, false=disabled). Retained.
+// schedule switch (true=enabled, false=disabled). Retained.
 func (b *Bridge) PublishScheduleSwitchState(
 	ctx context.Context,
 	centralName, iface, address string,

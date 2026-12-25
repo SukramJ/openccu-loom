@@ -9,48 +9,34 @@ import (
 	hamodel "sukramj.dev/go-hamqtt/model"
 )
 
-// ApplyEntityDescription overlays
-// HARegistryDescription for (component, parameter, model, unit, postfix)
-// Onto a discovery body.
-// REGISTRY is the authoritative HA-attribute source.
-//
-// When a rule matches, the helper applies it AUTHORITATIVELY: every
-// HA-attribute field is set from the description, and any field the
-// description leaves empty is deleted from the body. This mirrors HA-
-// native behaviour: a rule covering a device sets exactly the
-// attributes it declares; an empty field means "explicit default", not
-// "fall through to a different table". Without authoritative
-// replacement, the legacy Quantity-/EntityDescriptionFor pass would
-// keep emitting a `device_class` (or other field) for parameters where
-// the HA-native integration's device-specific rule purposefully omits
-// it (canonical case: `HMW-IO-12-Sw14-DR FREQUENCY` — generic rule sets
-// `device_class=frequency`, but the device-specific priority-10 rule
-// drops it together with overriding the unit to `mHz`).
-//
-// Fields that
-// the openccu-loom chain emits them on its own). When the lookup has
-// no match these are deleted from the body so legacy
-// `EntityDescriptionFor` values do not leak through. Other fields
-// (`device_class`, `state_class`, `unit_of_measurement`) keep their
-// fall-through to the Quantity-/legacy-derived defaults because those
-// Are also OCCU-rooted via
-// clearAuthoritativeFields drops the fields the HA integration is the sole
-// source for when no rule matched. Without it the legacy
-// EntityDescriptionFor's SuggestedDisplayPrecision (whose zero value emits an
-// intPtr(0)) would leak `suggested_display_precision: 0` onto every number
-// entity the integration has no rule for.
+// clearAuthoritativeFields drops the two fields whose only source is
+// [HARegistryDescriptionLookup]: the display precision and the parity marker
+// `translation_key`. [applyEntityDescription] calls it when no rule matched,
+// so a precision set by [EntityDescriptionFor] does not stay. The other
+// fields (`device_class`, `state_class`, `unit_of_measurement`, …) keep what
+// the quantity tables and [EntityDescriptionFor] gave them.
 func clearAuthoritativeFields(comp *hadiscovery.Component) {
 	comp.Precision = nil
 	delete(comp.Extra, "translation_key")
 }
 
-// The function deletes [entityDescriptionAuthoritativeFields] from the body
-// when no rule matches; for matched rules it applies authoritative
-// replacement on every HA-attribute field. Returns the matched rule (nil on
-// a miss) so a caller that needs a field this function doesn't copy into
-// body — e.g. Multiplier, applied separately by [applyMultiplierSensor] /
-// [applyMultiplierNumber] because it needs the parameter's live value,
-// not a static body field — does not have to re-run the lookup.
+// applyEntityDescription writes the description
+// [HARegistryDescriptionLookup] returns for (component, parameter, model,
+// unit, postfix) onto a rendered component.
+//
+// A matching rule is authoritative: device_class, state_class,
+// entity_category, icon, translation_key, precision and enabled-by-default
+// are set from it, and the ones it leaves empty are cleared. An empty field
+// of a rule is an answer, not a gap to fill from another table:
+// `HMW-IO-12-Sw14-DR` FREQUENCY has the unit `mHz` and no device class,
+// although the generic FREQUENCY rule has `frequency`. Unit and options are
+// only replaced when the rule names them. Without a match
+// [clearAuthoritativeFields] runs.
+//
+// It returns the matched rule, nil on a miss, so a caller that needs a field
+// not copied here does not repeat the lookup: the Multiplier goes into the
+// templates and bounds, by [applyMultiplierSensor] and
+// [applyMultiplierNumber].
 func applyEntityDescription(comp *hadiscovery.Component, component, parameter, model, unit, postfix string) *HARegistryDescription {
 	desc := HARegistryDescriptionLookup(component, parameter, model, unit, postfix)
 	if desc == nil {
@@ -64,9 +50,8 @@ func applyEntityDescription(comp *hadiscovery.Component, component, parameter, m
 	setTranslationKey(comp, desc.TranslationKey)
 	if desc.UnitOfMeasurement != "" {
 		// `unit_of_measurement` is special: an empty
-		// `native_unit_of_measurement` in the rule means HA falls back
-		// to `data_point.unit`.
-		// Keep the legacy body value when the rule doesn't override.
+		// unit in the rule means the data point's own unit holds, so the
+		// value already on the component stays.
 		comp.UnitOfMeasure = desc.UnitOfMeasurement
 	}
 	if desc.SuggestedDisplayPrecision != nil {
@@ -147,9 +132,8 @@ func applyEntityDescriptionStrict(desc *hamodel.Description, component, paramete
 	desc.Icon = rule.Icon
 	setModelTranslationKey(desc, rule.TranslationKey)
 	if rule.UnitOfMeasurement != "" {
-		// `unit_of_measurement` is special: an empty
-		// `native_unit_of_measurement` in the rule means HA falls back to the
-		// data point's own unit, so the builder's value survives.
+		// `unit_of_measurement` is special: an empty unit in the rule means
+		// the data point's own unit holds, so the builder's value survives.
 		desc.Unit = hamodel.Unit(rule.UnitOfMeasurement)
 	}
 	if rule.SuggestedDisplayPrecision != nil {
