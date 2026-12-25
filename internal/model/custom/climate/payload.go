@@ -19,7 +19,7 @@ import (
 )
 
 // Compile-time guarantee that *Climate satisfies the universal Source
-// contract (ADR 0007 step 4) and the HA-Discovery payload builder
+// contract (ADR 0007) and the HA-Discovery payload builder
 // contract (ADR 0010).
 var (
 	_ payload.Source                   = (*Climate)(nil)

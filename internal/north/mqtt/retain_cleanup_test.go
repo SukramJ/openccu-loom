@@ -24,7 +24,7 @@ import (
 )
 
 // TestLegacyAggregateStateMatcherPositiveCases pins what counts as a
-// legacy aggregate-state topic — the shape ADR 0011 phase 1b retired.
+// legacy aggregate-state topic — the shape ADR 0011 retired.
 func TestLegacyAggregateStateMatcherPositiveCases(t *testing.T) {
 	t.Parallel()
 	base := "openccu-loom"

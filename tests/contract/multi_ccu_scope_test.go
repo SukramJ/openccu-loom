@@ -5,7 +5,7 @@ package contract
 
 // multi_ccu_scope_test.go — ADR 0002 tripwire
 //
-// Enforces the Multi-CCU invariant from ADR 0002 and audit §11/11:
+// Enforces the Multi-CCU invariant from ADR 0002:
 // every coordinator / store method must carry centralName plumbing;
 // no static singletons may hold a single-CCU assumption.
 //

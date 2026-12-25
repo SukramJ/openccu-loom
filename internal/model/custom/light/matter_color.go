@@ -297,7 +297,7 @@ func xyToHM(x, y uint16) (hue int32, saturation float64) {
 // colour the server holds in the XY mode — the x/y target converted the
 // way [xyToHM] wrote it, within one attribute unit, hue around the wrap.
 // go-fabric matches a confirmation against the in-flight colour only
-// while its writer runs (#79); a real CCU confirms a write as a later
+// while its writer runs (go-fabric #79); a real CCU confirms a write as a later
 // event, after the command answered, and a Set with that echo would
 // count as a colour of the device's own and move the server to HS. The
 // echo is no change, so the hooks skip it; a colour that differs — the

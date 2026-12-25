@@ -230,7 +230,7 @@ func TestSwitchTurnOnWithTimerRollsBackOptimisticOnPutParamsetError(t *testing.T
 		t.Fatal("expected wire error from PutParamset")
 	}
 	if s.IsOptimistic() {
-		t.Fatal("optimistic STATE must roll back immediately on PutParamset error (#3238), not linger until timeout")
+		t.Fatal("optimistic STATE must roll back immediately on PutParamset error, not linger until timeout")
 	}
 	if v, _ := s.Value(); v != false {
 		t.Fatalf("value must revert to last confirmed false, got %v", v)

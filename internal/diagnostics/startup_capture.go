@@ -86,7 +86,7 @@ func LoadStartupCapture(dataDir string) (StartupCaptureConfig, error) {
 		return DefaultStartupCapture(), nil
 	}
 	path := filepath.Join(dataDir, StartupCaptureFileName)
-	raw, err := os.ReadFile(path) //nolint:gosec // path is composed from the operator-controlled data dir; see #20
+	raw, err := os.ReadFile(path) //nolint:gosec // path is composed from the operator-controlled data dir
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return DefaultStartupCapture(), nil

@@ -3213,7 +3213,7 @@ func (b *EventBridge) publishWeekProfileSnapshot(
 		// cancelled request must not abort the warm-up fetch. Skipped once
 		// the bridge is tearing down (see beginBackgroundLoad).
 		if b.beginBackgroundLoad() {
-			SafeGo("eventbridge.climate_schedule_load", func() { //nolint:contextcheck // background goroutine bounded by b.lifetimeCtx; Stop() cancels and drains; see #20
+			SafeGo("eventbridge.climate_schedule_load", func() { //nolint:contextcheck // background goroutine bounded by b.lifetimeCtx; Stop() cancels and drains
 				defer b.goroutineWG.Done()
 				loadCtx, cancel := context.WithTimeout(b.lifetimeCtx, 30*time.Second)
 				defer cancel()
@@ -3403,7 +3403,7 @@ func (b *EventBridge) publishScheduleEntitySnapshot(
 	if sp := wp.Simple(); sp != nil {
 		capturedSP := sp
 		if b.beginBackgroundLoad() {
-			SafeGo("eventbridge.simple_schedule_load", func() { //nolint:contextcheck // background goroutine bounded by b.lifetimeCtx; Stop() cancels and drains; see #20
+			SafeGo("eventbridge.simple_schedule_load", func() { //nolint:contextcheck // background goroutine bounded by b.lifetimeCtx; Stop() cancels and drains
 				defer b.goroutineWG.Done()
 				loadCtx, cancel := context.WithTimeout(b.lifetimeCtx, 30*time.Second)
 				defer cancel()

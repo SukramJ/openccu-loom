@@ -16,7 +16,7 @@ import (
 )
 
 // Compile-time guarantee that *Switch satisfies the universal Source
-// contract. ADR-0007 step 5.
+// contract. ADR 0007.
 //
 // Switch inherits ServiceRegistry (and the generic turn_on / turn_off /
 // set service methods) from its embedded *generic.Switch. The only

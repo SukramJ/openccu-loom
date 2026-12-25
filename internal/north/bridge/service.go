@@ -35,7 +35,7 @@ type Service interface {
 // of retained CCU state reaches the broker), whereas Matter and the REST HTTP
 // server start AFTER hydration. The registry starts phase-by-phase so this
 // real, non-uniform dependency graph is honoured explicitly instead of being
-// implicit in defer placement. See ADR 0047 §2.
+// implicit in defer placement. See ADR 0047 decision 2.
 type Phase int
 
 const (

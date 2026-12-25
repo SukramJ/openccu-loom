@@ -36,10 +36,9 @@ const matterDispatchPriority = hmenum.CommandPriorityHigh
 // OnOffPlugInUnit (0x010A) endpoint with the OnOff cluster (BooleanState
 // is not conformant there) — Matter has no Siren cluster covering
 // tone/optical configuration, so those features remain MQTT-only per
-// ADR 0012 §5 ("out of Matter
-// scope" table). SmokeSiren projects onto a SmokeCOAlarm (0x0076)
-// endpoint with the SmokeCOAlarm cluster (0x005C). SoundPlayer projects
-// onto a Speaker (0x0022) endpoint — see sound_matter.go.
+// ADR 0012 §"Out of Matter scope". SmokeSiren projects onto a
+// SmokeCOAlarm (0x0076) endpoint with the SmokeCOAlarm cluster (0x005C).
+// SoundPlayer projects onto a Speaker (0x0022) endpoint — see sound_matter.go.
 var (
 	_ interfaces.MatterDeviceSource   = (*Siren)(nil)
 	_ interfaces.MatterDeviceSource   = (*SmokeSiren)(nil)

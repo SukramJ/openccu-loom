@@ -33,7 +33,7 @@ import (
 // Same rule applies to `Info` / `Config`.
 //
 // This test is the lightweight Go equivalent of the custom
-// golangci-lint analyser called for in ADR 0007 mitigations §C.
+// golangci-lint analyser called for in ADR 0007 §Mitigations.
 func TestSourceNoDualStatePayload(t *testing.T) {
 	t.Parallel()
 
@@ -110,7 +110,7 @@ func TestSourceNoDualStatePayload(t *testing.T) {
 				continue
 			}
 			if fields := taggedFields(typ, c.tag); len(fields) > 0 {
-				t.Errorf("type %s defines %s() AND tags fields %v with payload:%q — pick one (ADR 0007 mitigation §C)",
+				t.Errorf("type %s defines %s() AND tags fields %v with payload:%q — pick one (ADR 0007 §Mitigations)",
 					typ.String(), c.method, fields, c.tag)
 			}
 		}

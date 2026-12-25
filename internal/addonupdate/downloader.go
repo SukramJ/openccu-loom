@@ -89,7 +89,7 @@ func (d *Downloader) stagePath() string {
 // to the stage path, verifies its SHA256, and only then renames it
 // onto StagePath. A failure at any step (network, missing checksum
 // line, mismatch) leaves the stage path untouched — verify-before-move
-// is the atomicity guarantee ADR 0057's consequence #1 documents.
+// is the atomicity guarantee ADR 0057 names under Consequences.
 func (d *Downloader) DownloadAndStage(ctx context.Context, info ReleaseInfo) error {
 	sum, err := d.fetchChecksum(ctx, info)
 	if err != nil {

@@ -416,7 +416,7 @@ func awaitShutdown(ctx context.Context, logger *slog.Logger, northBridges *north
 	// AnnounceOffline: on MQTT a broker holds the last will, so a client
 	// learns about a stopped daemon either way, while a WebSocket client
 	// sees only a socket that stopped answering — indistinguishable from
-	// its own network dropping (#591). The announcement is bounded and
+	// its own network dropping. The announcement is bounded and
 	// best-effort; a SIGKILL cannot send it, and detecting that stays the
 	// client's job.
 	if wsHub != nil {

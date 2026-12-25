@@ -290,7 +290,7 @@ func TestHubStatusGateCancellationBeatsAFiringTimer(t *testing.T) {
 // TestPublishHubReachabilityWritesTheDocumentedTopicAtQoS1 reads the topic
 // and the delivery level back off the transport.
 //
-// QoS 1 for the same reason PR #803 pinned it for every other availability
+// QoS 1 for the same reason as every other availability
 // flip and retraction: a level is written only on a transition, so a lost
 // one is not repaired by a later publish. A lost `offline` here IS the
 // defect this topic exists to fix, left unfixed.

@@ -72,7 +72,7 @@ func addonUpdateChannelResolver(cfg *config.Config, ov *auditOverlay, logger *sl
 }
 
 // startAddonUpdatePeriodicCheck launches the boot-delayed, jittered
-// recurring release check (ADR 0057 §4) and returns its stop func.
+// recurring release check (ADR 0057 decision 4) and returns its stop func.
 // A nil updater yields a no-op stopper.
 func startAddonUpdatePeriodicCheck(ctx context.Context, updater *addonupdate.Updater, cfg *config.Config, logger *slog.Logger) func() {
 	if updater == nil {

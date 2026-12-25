@@ -178,7 +178,7 @@ func (a *BackupAdapter) TriggerBackup(_ context.Context) (string, error) {
 		// The backup deliberately outlives the request context: the handler
 		// returns 202 immediately, which cancels the request ctx, so runBackup
 		// must use its own background context with [backupRunTimeout].
-		go a.runBackup(u, id) //nolint:gosec,contextcheck // G118: detached on purpose; runBackup uses its own backupRunTimeout context so the 202 response cannot cancel the backup; see #20
+		go a.runBackup(u, id) //nolint:gosec,contextcheck // G118: detached on purpose; runBackup uses its own backupRunTimeout context so the 202 response cannot cancel the backup
 		return id, nil
 	}
 	return "", ErrNoCentralRegistered
@@ -205,7 +205,7 @@ func (a *BackupAdapter) TriggerBackupForCentral(_ context.Context, centralName s
 		}
 	}
 	id := a.mintBackupID(u.Name())
-	go a.runBackup(u, id) //nolint:gosec,contextcheck // G118: detached on purpose; runBackup uses its own backupRunTimeout context so the trigger context cannot cancel the backup; see #20
+	go a.runBackup(u, id) //nolint:gosec,contextcheck // G118: detached on purpose; runBackup uses its own backupRunTimeout context so the trigger context cannot cancel the backup
 	return id, nil
 }
 

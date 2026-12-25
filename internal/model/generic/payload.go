@@ -13,7 +13,7 @@ import (
 
 // Compile-time guarantees that the concrete generic data-point types
 // satisfy the universal Source contract through method promotion from
-// the embedded *DataPoint[T]. ADR 0007 step 3.
+// the embedded *DataPoint[T]. ADR 0007.
 var (
 	_ payload.Source = (*Switch)(nil)
 	_ payload.Source = (*BinarySensor)(nil)

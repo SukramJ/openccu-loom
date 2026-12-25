@@ -494,7 +494,7 @@ func TestCollectorRollsBackPreStagedOptimisticOnSendError(t *testing.T) {
 		t.Fatal("expected wire error from collector Send")
 	}
 	if dp.IsOptimistic() {
-		t.Fatal("collector send error must roll back the pre-staged optimistic value immediately (#3238)")
+		t.Fatal("collector send error must roll back the pre-staged optimistic value immediately")
 	}
 	if v, _ := dp.Value(); v != 0.0 {
 		t.Fatalf("value must revert to last confirmed 0.0, got %v", v)
@@ -685,7 +685,7 @@ func TestApplyOptimisticBurstSkipKeepsWorkingRollback(t *testing.T) {
 	// 30s timeout.
 	rb2()
 	if dp.IsOptimistic() {
-		t.Fatal("burst-skip rollback must revert the active optimistic state (#3238)")
+		t.Fatal("burst-skip rollback must revert the active optimistic state")
 	}
 	if v, _ := dp.Value(); v != 0.0 {
 		t.Fatalf("value must roll back to previous confirmed 0.0, got %v", v)

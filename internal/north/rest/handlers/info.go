@@ -103,7 +103,7 @@ const (
 	// write-capable tools are permitted (AllowWrites); a client reads
 	// the finer-grained token to decide whether to attempt a write tool.
 	CapabilityMCP = "mcp.v1"
-	//nolint:gosec // G101 false positive: a capability token, not a credential; see #20
+	//nolint:gosec // G101 false positive: a capability token, not a credential
 	CapabilityMCPWrite = "mcp.write.v1"
 	// CapabilityAlarm is surfaced when the daemon-level alarm service
 	// is mounted — the same condition that mounts the /alarm REST

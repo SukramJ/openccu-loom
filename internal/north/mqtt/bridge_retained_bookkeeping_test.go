@@ -324,8 +324,8 @@ func TestPublishSlotConfigRepublishesAfterAFailedPublish(t *testing.T) {
 // means for the life of the process: every data point's descriptor companion
 // stays empty, and every reader of min/max/value_list/unit reads nothing.
 //
-// This is the defect #811 fixed for the per-CCU reachability gate, one field
-// below it in the same struct and left live.
+// The per-CCU reachability gate, one field above it in the same struct, has the
+// same duty.
 func TestSlotConfigIsReseededAfterABrokerReconnect(t *testing.T) {
 	t.Parallel()
 

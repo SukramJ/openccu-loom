@@ -257,7 +257,7 @@ type AddonUpdateConfig struct {
 	Enabled *bool `yaml:"enabled,omitempty" json:"enabled,omitempty" cfg:"expert"`
 	// CheckInterval is the recurring release-check cadence, layered on
 	// top of the delayed boot check and the manual check/install
-	// verbs (ADR 0057 §4). Zero means "use the compiled-in default"
+	// verbs (ADR 0057 decision 4). Zero means "use the compiled-in default"
 	// (24h, applied in [Config.applyDefaults]); disabling the periodic
 	// check is Enabled=false, not a zero interval.
 	CheckInterval time.Duration `yaml:"check_interval,omitempty" json:"check_interval,omitzero" cfg:"expert"`
@@ -2255,7 +2255,7 @@ func Load(path string) (*Config, error) {
 	if path == "" {
 		return nil, ErrNoConfig
 	}
-	buf, err := os.ReadFile(path) //nolint:gosec // path comes from operator-supplied CLI arg; see #20
+	buf, err := os.ReadFile(path) //nolint:gosec // path comes from operator-supplied CLI arg
 	if err != nil {
 		return nil, fmt.Errorf("config: read %s: %w", path, err)
 	}

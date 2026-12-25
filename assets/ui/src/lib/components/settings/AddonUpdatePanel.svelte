@@ -111,7 +111,7 @@
     }
   }
 
-  // An install stops the daemon that triggered it (ADR 0057 §3), so the
+  // An install stops the daemon that triggered it (ADR 0057 decision 3), so the
   // WS socket drops and reconnects on its own. Track the installing→
   // reconnected transition so a successful restart surfaces a toast
   // instead of silently repainting the card underneath the operator.

@@ -3,7 +3,7 @@
 
 package main
 
-// bridge_registration_guard_test.go pins the ADR 0047 §7 invariant:
+// bridge_registration_guard_test.go pins the ADR 0047 decision 6 invariant:
 // every north-bound surface registers on the northBridges registry
 // (completeness) and the registration order determines the reverse-stop
 // teardown order (stability). The seam is deps.onNorthBridges, which is

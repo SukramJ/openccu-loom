@@ -18,14 +18,14 @@
 // reproduced in notes/parity/dead-code-summary.md):
 //
 //   - It classifies package-level members only. No method and no struct
-//     field is ever counted — reachable, whitelisted or unreachable. PR #808
-//     deleted one dead field, two dead methods and one dead package-level
-//     function; total-exported moved by exactly one and the unreachable
+//     field is ever counted — reachable, whitelisted or unreachable. When
+//     one dead field, two dead methods and one dead package-level function
+//     were deleted, total-exported moved by exactly one and the unreachable
 //     count did not move at all.
 //   - A flag-gated dead subtree reads as reachable. RTA follows call edges
 //     and cannot evaluate a config flag, so code behind a flag that is the
-//     zero value on every build ever produced counts as live. PR #799 found
-//     an entire file in that state.
+//     zero value on every build ever produced counts as live. An
+//     entire file has been in that state.
 //
 // So a stable unreachable count is not evidence that no dead code was added,
 // and a listed-as-reachable symbol is not evidence that anything reaches it.
@@ -446,10 +446,10 @@ func TestReachabilitySnapshotHasNoTestFiles(t *testing.T) {
 // identifier read by reachable code and one read by nothing — and reports the
 // two different answers a measurement has to be able to give.
 //
-// 61 -> 59: ADR 0070's step A deleted six production-dead exports
+// 61 -> 59: the move-up of ADR 0070 deleted six production-dead exports
 // (routingkey.PseudoAddresses, payload.For, payload.Merge,
 // payload.ChannelState, payload.DRGDaliLightState,
-// naming.PathData.MQTTChannelAggregateState) and unexported a seventh; step B
+// naming.PathData.MQTTChannelAggregateState) and unexported a seventh. It also
 // deleted the naming.Bucket alias with its five constants and unexported the
 // six *PathRoot constants. This one is a change of the tree, not of the
 // measurement.

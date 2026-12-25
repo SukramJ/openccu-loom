@@ -17,7 +17,7 @@ import (
 // slowest package in this module (cmd/openccu-loom, ~500 s under -race on a
 // developer box), and crossing it does not report "slow suite": go test panics
 // and names whichever test happened to be running, which is usually a
-// bystander — see #829, where a wedged broker shutdown in a cleanup presented
+// bystander — a wedged broker shutdown in a cleanup once presented
 // for weeks as an unrelated test hanging.
 //
 // A ceiling only does that job if local and CI agree on it. If the Makefile

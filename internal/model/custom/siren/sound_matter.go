@@ -47,7 +47,8 @@ func (sp *SoundPlayer) MatterDeviceType() datatype.DeviceTypeID { return matterD
 // when the host's facts change.
 //
 // OnOff is go-fabric's server without the LT feature: the Speaker device
-// type (speaker.element.ts:18-19) reads OnOff as mute / unmute, mandates no
+// type (matter.js packages/model/src/standard/resources/
+// speaker.resource.ts:18-20) reads OnOff as mute / unmute, mandates no
 // Lighting feature, and so the cluster carries OnOff, Off, On and Toggle
 // only. The HmIP-MP3P carries no mute parameter, and it does not need
 // one: the whole of its audio output is one LEVEL knob, and
@@ -103,8 +104,7 @@ func (sp *SoundPlayer) MatterDevice(ctx context.Context, req interfaces.MatterDe
 // MatterEligibility marks SoundPlayer as partially mappable. Volume and the
 // audible/silent state map onto the Speaker device type in full; the sound
 // file and the repetition count — the two things that decide *what* plays —
-// have no Matter cluster and stay MQTT-only, per ADR 0012 §5 ("out of Matter
-// scope").
+// have no Matter cluster and stay MQTT-only (notes/parity/by_design.md).
 func (sp *SoundPlayer) MatterEligibility() interfaces.MatterEligibilityVerdict {
 	return interfaces.MatterEligibilityVerdict{
 		State:      interfaces.MatterEligibilityPartial,

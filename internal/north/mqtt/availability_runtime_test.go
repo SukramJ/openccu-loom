@@ -155,8 +155,8 @@ func TestEveryAvailabilityWriteIsAtLeastOnce(t *testing.T) {
 // library cannot make on this plane.
 //
 // [hapublisher.New] compares [hapublisher.Config.StatusTopic] against its
-// layout and panics at the composition root on a disagreement, which is what
-// #797 wired the discovery runtime's layout up for.
+// layout and panics at the composition root on a disagreement, which is why
+// the discovery runtime carries its layout.
 // The availability publisher's [hapublisher.StateConfig] carries no status
 // topic, so its constructor has nothing to compare — and this is the one string every
 // entity's `availability` list references, where under the default
@@ -189,7 +189,7 @@ func TestAvailabilityLayoutAgreesWithTheBridgeStatusTopic(t *testing.T) {
 // derivation of the topic for the device plane.
 //
 // Device availability topics were in no index at all: only the security
-// plane's marker was recorded (#796) and the alarm plane's (#797), so a
+// plane's and the alarm plane's markers were recorded, so a
 // device's marker could be retracted only by reconstructing its name in a
 // second place, and no sweep path could reach it. The shared publisher's map
 // is simultaneously the transition gate, the topic listing, the republish

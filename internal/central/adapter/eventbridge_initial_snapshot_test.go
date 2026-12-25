@@ -345,8 +345,8 @@ func TestEventBridgeRoutesCalculatedDPToCalculatedBucket(t *testing.T) {
 	}
 }
 
-// TestEventBridgePublishesADR0011SlotState pins the ADR 0011 phase 1b
-// parallel publish path: every value-change event additionally lands
+// TestEventBridgePublishesADR0011SlotState pins the ADR 0011
+// slot publish path: every value-change event additionally lands
 // at the per-DP slot topic (`channels/<n>/values/<param>/state`)
 // carrying the canonical [payload.PerDPState] JSON wrapper. Both publish
 // paths run in parallel until the legacy aggregate publish is retired.

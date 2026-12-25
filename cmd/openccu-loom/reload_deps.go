@@ -65,7 +65,7 @@ type reloadDeps struct {
 	// onNorthBridges is a test-only observation hook invoked once during
 	// boot, after every north-bound surface has been registered on the
 	// registry and before the late StartAll. It lets a wiring test assert
-	// the registration-completeness + reverse-stop order (ADR 0047 §7)
+	// the registration-completeness + reverse-stop order (ADR 0047 decisions 2 and 6)
 	// without exposing the registry through the production return path. Nil
 	// in production (set only by the guard test). Read once on the boot
 	// goroutine, so it needs no atomic.

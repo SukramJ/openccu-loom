@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// ADR 0057 §4 cadence defaults: a delayed boot check (so a co-booting
+// ADR 0057 decision 4 cadence defaults: a delayed boot check (so a co-booting
 // CCU / network is not hammered at cold start), then every 24h ± up
 // to 1h of jitter so a fleet does not stamp GitHub simultaneously.
 const (
@@ -28,7 +28,7 @@ const (
 const DefaultCheckTimeout = 2 * time.Minute
 
 // PeriodicChecker drives the boot-delayed, jittered recurring
-// addon-update check (ADR 0057 §4) on its own goroutine. It does not
+// addon-update check (ADR 0057 decision 4) on its own goroutine. It does not
 // use [internal/scheduler].Scheduler directly: that scheduler's Job
 // runs on one fixed Interval, with no boot-delay-distinct-from-cadence
 // or per-tick jitter, both of which this feature's cadence needs.

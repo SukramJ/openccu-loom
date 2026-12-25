@@ -3,7 +3,7 @@
 
 package contract
 
-// TestMQTTBridgeIsADumbRouter pins ADR 0011 §"Bridge cleanup": the MQTT bridge
+// TestMQTTBridgeIsADumbRouter pins ADR 0011 §"What stays in the bridge": the MQTT bridge
 // package must not contain references to Custom-DP Go package paths or
 // Custom-DP type identifier strings outside of test fixtures. The bridge
 // routes by DataPointCategory and HAComponent constants only.

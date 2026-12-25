@@ -342,11 +342,11 @@ func TestUnscopedDiscoveryCleanupCoversEverySecondaryCentral(t *testing.T) {
 // TestUnscopedDiscoveryCleanupHonoursTheUnscopedOptIn pins the one half of
 // this pass where `north.mqtt.discovery_retract_unscoped` still governs.
 //
-// The node-id scope introduced by #817 means a daemon on a non-default
+// The node-id scope means a daemon on a non-default
 // `topic_base` wrote its OWN pre-scope configs under the bare
 // `<central-slug>_` spelling — and that spelling is byte-for-byte what a
-// default-base sibling publishes live. #826's finding is that the two cannot
-// be told apart by any predicate, which is why claiming them is the
+// default-base sibling publishes live. The two cannot be told apart by any
+// predicate, which is why claiming them is the
 // operator's decision and not the daemon's.
 //
 // That reasoning survives intact here and is threaded through

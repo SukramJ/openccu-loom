@@ -45,13 +45,13 @@ func TestFetchAllDeviceDataV25Safeguards(t *testing.T) {
 	norm := regexp.MustCompile(`\s+`).ReplaceAllString(body, " ")
 
 	if !strings.Contains(norm, `(!oDP.LastTimestamp()) && (sUse_Interface == "VirtualDevices")`) {
-		t.Fatal("VirtualDevices data points must be gated on a valid LastTimestamp() (#3228)")
+		t.Fatal("VirtualDevices data points must be gated on a valid LastTimestamp()")
 	}
 	if !strings.Contains(norm, "vDP_Value.VarType()") {
-		t.Fatal("empty-value detection must use VarType() (#3228)")
+		t.Fatal("empty-value detection must use VarType()")
 	}
 	if !strings.Contains(norm, `(iDP_Value_VarType == 4) && (vDP_Value == "")`) {
-		t.Fatal("an empty value must be coerced to 0 only for a string VarType (#3228)")
+		t.Fatal("an empty value must be coerced to 0 only for a string VarType")
 	}
 }
 

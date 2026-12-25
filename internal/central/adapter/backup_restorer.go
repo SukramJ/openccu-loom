@@ -262,7 +262,7 @@ func buildMultipart(id string, payload io.Reader) (*bytes.Buffer, string, error)
 func defaultRestoreClient(insecure bool) *http.Client {
 	tr := &http.Transport{}
 	if insecure {
-		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // operator opt-in; see #20
+		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // operator opt-in
 	}
 	return &http.Client{Timeout: 5 * time.Minute, Transport: tr}
 }

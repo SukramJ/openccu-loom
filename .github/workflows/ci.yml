@@ -159,7 +159,7 @@ jobs:
   # that put the largest package at ~83 % of a hard ceiling, and crossing it
   # does not report "slow suite": `go test` panics, dumps every goroutine, and
   # names whichever test was *running* at that instant — which is very often a
-  # bystander. #829 is exactly that story: a wedged mochi-mqtt broker shutdown
+  # bystander. It has happened here: a wedged mochi-mqtt broker shutdown
   # inside a cleanup presented for weeks as "this unrelated test hangs", and
   # unrelated diffs "reproduced" it.
   #

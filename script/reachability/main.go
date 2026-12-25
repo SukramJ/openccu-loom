@@ -40,7 +40,7 @@
 // consts. Methods live in the program's method sets, not in Members, and
 // struct fields are not members at all. **No method and no struct field is
 // ever classified** — neither as reachable, nor whitelisted, nor
-// unreachable. The measured consequence (PR #808): that PR deleted four
+// unreachable. The measured consequence: a change deleted four
 // things, all genuinely dead — `payload.MQTTTopicSet.Config` (a field),
 // `payload.MQTTTopicSet.IsZero` and `hub.InstallMode.MQTTTopics` (methods),
 // and `naming.MQTTHubInstallMode` (a package-level func). Total-exported
@@ -52,8 +52,8 @@
 // 2. Flag-gated subtrees read as reachable. RTA reasons about call edges,
 // not about values, so it cannot evaluate a config flag. A subtree behind
 // `if cfg.Feature.Enabled` is reachable to the analyzer even when the flag
-// is the zero value on every build ever produced. The measured consequence
-// (PR #799): `internal/north/mqtt/legacy_alias.go` and all six guarded
+// is the zero value on every build ever produced. The measured consequence:
+// `internal/north/mqtt/legacy_alias.go` and all six guarded
 // branches in bridge.go were dead for the daemon's whole life —
 // `BridgeConfig.LegacyAlias` had no YAML key, no environment override, no
 // flag and no build tag, and the one production construction site never
@@ -872,7 +872,7 @@ in mind.
    classified.** The analyzer walks each SSA package's Members map, which
    holds package-level funcs, types, vars and consts. Methods are in the
    program's method sets, not in Members; fields are not members at all.
-   PR #808 deleted four dead things: payload.MQTTTopicSet.Config (a
+   A change deleted four dead things: payload.MQTTTopicSet.Config (a
    field), payload.MQTTTopicSet.IsZero and
    hub.InstallMode.MQTTTopics (methods), and
    naming.MQTTHubInstallMode (a package-level func). Total Exported moved
@@ -882,7 +882,7 @@ in mind.
    removed.
 
 2. **A flag-gated dead subtree reads as reachable.** RTA reasons about call
-   edges, not values, so it cannot evaluate a config flag. PR #799 found
+   edges, not values, so it cannot evaluate a config flag. A search by hand found
    internal/north/mqtt/legacy_alias.go and six guarded branches in
    bridge.go dead for the daemon's whole life — the gating field had no
    YAML key, no environment override, no flag and no build tag, and the one

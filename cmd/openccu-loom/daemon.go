@@ -824,7 +824,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// wireValueWriterHooks (daemon_wiring.go).
 	wireValueWriterHooks(reg, valueWriter, linksDomain, logger)
 
-	// --- WS-Commands wiring (Task #35 — KRITISCH) ------------- Bridges the
+	// --- WS-Commands wiring ------------- Bridges the
 	// REST domain adapters onto the narrower WS-specific interfaces (LinkQuery,
 	// ScheduleQuery, HubQuery, …). Without this the wsHub.Router() is empty and
 	// every {"op":"call"} frame returns unknown_command — the entire SPA WS

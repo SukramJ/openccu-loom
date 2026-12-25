@@ -50,7 +50,7 @@ func (b *BinarySensor) MatterPowerSourceSelection() contract.PowerSourceSelectio
 // Matter measurement class lookup used by both Sensor[T] and
 // BinarySensor. Returns [interfaces.MatterMeasurementNone] for
 // parameters that do not project onto a Matter cluster — those stay
-// MQTT-only per the ADR 0012 §6 generic-DP table.
+// MQTT-only per ADR 0012 §"Generic DPs".
 //
 // The classifier is name-driven, not signature-driven: a Float Sensor on
 // `ACTUAL_TEMPERATURE` and an Integer Sensor on `LEVEL` follow

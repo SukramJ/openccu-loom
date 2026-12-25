@@ -789,17 +789,17 @@ func (dp *ProfileDataPoint) SyncChannelLocksFromWire(rawValue any) {
 		if v < 0 {
 			return
 		}
-		locks = uint64(v) //nolint:gosec // non-negative check above; see #20
+		locks = uint64(v) //nolint:gosec // non-negative check above
 	case int32:
 		if v < 0 {
 			return
 		}
-		locks = uint64(v) //nolint:gosec // non-negative check above; see #20
+		locks = uint64(v) //nolint:gosec // non-negative check above
 	case int64:
 		if v < 0 {
 			return
 		}
-		locks = uint64(v) //nolint:gosec // non-negative check above; see #20
+		locks = uint64(v) //nolint:gosec // non-negative check above
 	case float64:
 		if v < 0 {
 			return

@@ -187,7 +187,7 @@ type Event struct {
 	// Source, when non-nil, lets the discovery aggregator read the
 	// channel's semantic state straight from the model instead of
 	// driving every HA-discovery field through a per-parameter wire
-	// topic + Jinja template. ADR 0007 step 10.
+	// topic + Jinja template. ADR 0007.
 	Source pload.Source
 
 	Central        string
@@ -624,7 +624,7 @@ type Bridge struct {
 	// rawTopics tracks every retained per-data-point raw-plane state
 	// topic this bridge has published (canonical PerDPState + custom-DP
 	// slot state; the legacy-alias mirror that used to be the third
-	// producer was deleted in #799). Device removal walks this
+	// producer is gone). Device removal walks this
 	// set the same way [Bridge.RetractDiscoveryForDevice] walks
 	// declared — an address-scoped needle match — so a removed
 	// device's retained state does not linger on the broker for
@@ -1025,8 +1025,8 @@ const haJSONLightKind = "light"
 // dedup cache in front of the ADR 0011 `/config` companions.
 //
 // It is a named type with a [runtimeGate] method rather than a clause inside
-// [Bridge.ResetRuntimeGates] because #811 made that method walk a registered
-// list instead of naming its gates one by one, and a gate that cannot be
+// [Bridge.ResetRuntimeGates] because that method walks a registered list
+// rather than naming its gates one by one, and a gate that cannot be
 // registered is a gate the reconnect path silently keeps missing.
 // configCache was exactly that: a dedup gate one field above `rawTopics`
 // that survived every reset, so after a broker restart without a persistent
@@ -2230,8 +2230,8 @@ func (b *Bridge) RetractRawStateForDevice(ctx context.Context, centralName, ifac
 	// CCUs — the virtual remote and the BidCoS pseudo devices carry the
 	// identical address on every one of them, so an address-only needle
 	// blanked a second CCU's live retained state. The unscopable
-	// legacy-alias mirror that used to be the exception to this is gone
-	// (#799): every retained topic this bridge writes now carries the
+	// legacy-alias mirror that used to be the exception to this is gone:
+	// every retained topic this bridge writes now carries the
 	// central segment, so the scoping has no hole left in it.
 	//
 	// The needle matches the ONE segment the address actually occupies,
@@ -2427,7 +2427,7 @@ func renderValue(v any) ([]byte, error) {
 	// `true`/`false`, strings unquoted, ints in base 10, float32 at bitSize
 	// 32 so the shortest form round-trips through a float32 rather than
 	// exposing the widening artefact, float64 as the shortest decimal that
-	// parses back to the same float64 — the precision #796 established here
+	// parses back to the same float64 — the precision this plane needs
 	// and the reason the shared renderer departed from its own reference.
 	// Anything else falls through to JSON in both.
 	return hapublisher.RenderRawValue(v)

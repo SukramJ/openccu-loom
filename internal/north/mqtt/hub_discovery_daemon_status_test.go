@@ -34,8 +34,8 @@ func daemonStatusPayload(t *testing.T, central string) map[string]any {
 // the daemon dies. This one reports that death, so pointing its
 // availability at the same topic it reads its state from would make it go
 // `unavailable` in exactly the situation it exists to report — and a
-// disconnect would once again be visible only as an absence, which is the
-// state #591 describes.
+// disconnect would once again be visible only as an absence, which is
+// the state the sensor exists to end.
 func TestDaemonStatusSensorCarriesNoAvailability(t *testing.T) {
 	t.Parallel()
 	body := daemonStatusPayload(t, "Haus CCÜ")

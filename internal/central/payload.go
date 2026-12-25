@@ -11,7 +11,7 @@ import (
 )
 
 // Compile-time guarantee that *Unit satisfies the universal
-// Source contract. ADR 0007 step 8 — top-level service.
+// Source contract. ADR 0007.
 var _ payload.Source = (*Unit)(nil)
 
 // Info returns the typed identity payload of the central.

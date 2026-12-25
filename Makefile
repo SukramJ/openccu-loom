@@ -2,9 +2,6 @@
 # Copyright (C) 2026 The openccu-loom Authors.
 #
 # openccu-loom — developer makefile
-#
-# Phase 0 skeleton: real behaviour is filled in as later phases land.
-# Targets print a TODO marker where the backing config is not yet written.
 
 SHELL := /usr/bin/env bash
 .SHELLFLAGS := -euo pipefail -c
@@ -59,8 +56,8 @@ GO_BUILD_FLAGS := -trimpath -ldflags="$(LDFLAGS)"
 #
 # WHEN THIS TRIPS, DO NOT RAISE IT REFLEXIVELY. `go test` prints a full
 # goroutine dump on timeout and names whichever test happened to be *running*,
-# which is usually not the culprit — see #829, where a wedged broker shutdown
-# in a cleanup presented for weeks as "some unrelated test hangs". Read the
+# which is usually not the culprit: a wedged broker shutdown
+# in a cleanup once presented for weeks as "some unrelated test hangs". Read the
 # dump: a goroutine parked for minutes on a lock or a channel is a deadlock and
 # the number is not the problem. Raising the ceiling is only ever correct when
 # the dump shows every goroutine still making progress, and then the new value

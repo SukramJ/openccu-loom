@@ -48,7 +48,7 @@ func newRegaRunner(t *testing.T, srvURL string) *rega.Runner {
 }
 
 // TestInterfaceClientAcknowledgeMessageNoRunner verifies that without a
-// RegaRunner and without a backend the method returns ErrUnsupported (Task #34).
+// RegaRunner and without a backend the method returns ErrUnsupported.
 func TestInterfaceClientAcknowledgeMessageNoRunner(t *testing.T) {
 	c, _ := New(Config{
 		Supervision: testSupervision{},
@@ -64,7 +64,7 @@ func TestInterfaceClientAcknowledgeMessageNoRunner(t *testing.T) {
 
 // TestInterfaceClientAcknowledgeMessageSuccess verifies that with a
 // RegaRunner the method returns (true, nil) on a successful CCU
-// acknowledgement (Task #34).
+// acknowledgement.
 func TestInterfaceClientAcknowledgeMessageSuccess(t *testing.T) {
 	srv := newAckServer(t, `{"success":true,"error":""}`)
 	defer srv.Close()
@@ -88,8 +88,8 @@ func TestInterfaceClientAcknowledgeMessageSuccess(t *testing.T) {
 
 // TestInterfaceClientAcknowledgeMessageCCURejectsIsError verifies that
 // a CCU-level rejection (success=false + error message) surfaces as an
-// error from AcknowledgeMessage (Task #34 — functional parity with
-// rega.Runner.AcknowledgeMessage).
+// error from AcknowledgeMessage, as it does from
+// rega.Runner.AcknowledgeMessage.
 func TestInterfaceClientAcknowledgeMessageCCURejectsIsError(t *testing.T) {
 	srv := newAckServer(t, `{"success":false,"error":"message not found"}`)
 	defer srv.Close()
