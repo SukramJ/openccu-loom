@@ -19,9 +19,9 @@ import (
 // alternative receiver names onto canonical ones.
 //
 // The payload per receiver type is kept as raw JSON, so no Go type has to
-// follow the document's shape. The daemon itself reads Aliases only (the
-// UI-schema adapter); the link profiles a UI shows are decoded from
-// [ProfilesFS] by the link-profile store.
+// follow the document's shape. The UI-schema adapter takes a receiver's document
+// through [ProfileStore.Resolve] for the profile block of a link schema; the
+// link-profile store decodes the same archives from [ProfilesFS] on its own.
 type ProfileStore struct {
 	// Receivers maps `<RECEIVER_TYPE>` → raw JSON of that receiver's
 	// profile document (one entry per `.json.gz` file in the embedded
@@ -46,60 +46,6 @@ func (s *ProfileStore) Resolve(receiverType string) (json.RawMessage, bool) {
 	}
 	raw, ok := s.Receivers[target]
 	return raw, ok
-}
-
-// ResolvedProfile holds the locale-resolved name and description for a single
-// profile entry.
-type ResolvedProfile struct {
-	ID          int
-	Name        string
-	Description string
-}
-
-// ResolvedProfile returns the profile at id for the given receiver type,
-// resolved against locale. Falls back to "en" when the locale has no
-// translation, and to a generic name ("Profile <id>") when neither
-// locale nor "en" provides a value. Profile ids repeat across the sender
-// types of a receiver; which sender type's entry is returned is not defined.
-func (s *ProfileStore) ResolvedProfile(receiverType string, id int, locale string) (ResolvedProfile, bool) {
-	raw, ok := s.Resolve(receiverType)
-	if !ok {
-		return ResolvedProfile{}, false
-	}
-
-	// The profile JSON is a map of sender type → {profiles: [...]}
-	// with each entry carrying id, name{locale:str}, description{locale:str}.
-	var outer map[string]struct {
-		Profiles []struct {
-			ID          int               `json:"id"`
-			Name        map[string]string `json:"name"`
-			Description map[string]string `json:"description"`
-		} `json:"profiles"`
-	}
-	if err := json.Unmarshal(raw, &outer); err != nil {
-		return ResolvedProfile{}, false
-	}
-
-	for _, doc := range outer {
-		for _, p := range doc.Profiles {
-			if p.ID != id {
-				continue
-			}
-			name := p.Name[locale]
-			if name == "" {
-				name = p.Name["en"]
-			}
-			if name == "" {
-				name = fmt.Sprintf("Profile %d", id)
-			}
-			desc := p.Description[locale]
-			if desc == "" {
-				desc = p.Description["en"]
-			}
-			return ResolvedProfile{ID: id, Name: name, Description: desc}, true
-		}
-	}
-	return ResolvedProfile{}, false
 }
 
 // LoadProfilesEmbedded walks the embedded `profiles/` directory and
@@ -130,8 +76,8 @@ func LoadProfilesEmbedded() (*ProfileStore, error) {
 		if err != nil {
 			return store, fmt.Errorf("ccudata: decode profile %s: %w", name, err)
 		}
-		// Display strings may carry the WebUI's HTML references; they
-		// are decoded once here — see [unescapeUITextJSON].
+		// Display strings may carry the WebUI's HTML references and
+		// percent sequences; they are decoded once here — see [unescapeUITextJSON].
 		plain, err := unescapeUITextJSON(raw)
 		if err != nil {
 			return store, fmt.Errorf("ccudata: unescape profile %s: %w", name, err)

@@ -423,9 +423,10 @@ func (s *Store) load(receiverChannelType string) (map[string][]Profile, error) {
 	bucket := make(map[string][]Profile, len(raw))
 	for senderType, v := range raw {
 		// The archive stores display strings as the CCU WebUI's HTML
-		// fragments ("Bew&auml;sserungsaktor"); consumers render them as
-		// plain text, so they are decoded once here rather than in each
-		// consumer. Constraint parameters are identifiers and stay untouched.
+		// fragments ("Bew&auml;sserungsaktor") or with percent sequences
+		// ("Bet%E4tigung"); consumers render them as plain text, so they
+		// are decoded once here rather than in each consumer. Constraint
+		// parameters are identifiers and stay untouched.
 		for i := range v.Profiles {
 			ccudata.UnescapeUITextMap(v.Profiles[i].Name)
 			ccudata.UnescapeUITextMap(v.Profiles[i].Description)

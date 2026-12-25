@@ -15,9 +15,13 @@ import (
 // not register — only a complete reference is a defect.
 var htmlReferencePattern = regexp.MustCompile(`&(?:[a-zA-Z][a-zA-Z0-9]{1,10}|#\d{1,5});`)
 
+// percentSequencePattern matches a percent sequence for a character outside
+// ASCII ("Bet%E4tigung"). A digit in front makes it a percentage, not a letter.
+var percentSequencePattern = regexp.MustCompile(`(?:^|\D)%[A-Fa-f][0-9A-Fa-f]`)
+
 // TestEmbeddedLoadersDeliverPlainText is the standing guard behind the
 // per-store decoding: whatever a loader hands to the daemon must be plain
-// text, not the CCU WebUI's HTML fragments.
+// text, not the CCU WebUI's HTML fragments or percent sequences.
 //
 // It works on each loader's *result*, re-serialised to JSON. That is the
 // exact set of fields the Go structures decode, so an archive that carries
@@ -62,6 +66,10 @@ func TestEmbeddedLoadersDeliverPlainText(t *testing.T) {
 			found := htmlReferencePattern.FindAllString(buf.String(), 6)
 			if len(found) > 0 {
 				t.Errorf("%s delivers %d HTML reference(s), e.g. %q — decode them at the load site",
+					tc.loader, len(found), found)
+			}
+			if found := percentSequencePattern.FindAllString(buf.String(), 6); len(found) > 0 {
+				t.Errorf("%s delivers %d percent sequence(s), e.g. %q — decode them at the load site",
 					tc.loader, len(found), found)
 			}
 		})

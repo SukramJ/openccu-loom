@@ -7,10 +7,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"html"
+	"strconv"
+	"strings"
 )
 
-// UnescapeUIText decodes the HTML character references the CCU's own
-// display strings may carry.
+// UnescapeUIText decodes the HTML character references and the percent
+// sequences the CCU's own display strings may carry.
 //
 // The extracts come from the CCU WebUI, whose texts are HTML fragments: a
 // profile called "Bewässerungsaktor" can be spelled
@@ -21,12 +23,41 @@ import (
 // these as plain text — correctly so, since escaping them again is what
 // stops a device name from injecting markup.
 //
+// Other texts of the WebUI spell the same letters as percent sequences in
+// ISO-8859-1 ("Bet%E4tigung"); see [unescapeLatin1Percent].
+//
 // Decoding therefore belongs on the read side, once per load, rather than
-// in each consumer. It is a no-op for a string without a reference.
+// in each consumer. It is a no-op for a string without either form.
 func UnescapeUIText(s string) string {
 	// html.UnescapeString allocates a new string only when it finds an
-	// '&', so the common case costs one scan and no allocation.
-	return html.UnescapeString(s)
+	// '&', so the common case costs two scans and no allocation.
+	return unescapeLatin1Percent(html.UnescapeString(s))
+}
+
+// unescapeLatin1Percent replaces every %XX that stands for a printable
+// ISO-8859-1 character outside ASCII (A0 to FF). Everything else keeps its
+// percent sign: a sequence that is cut short or not hexadecimal, a code in the
+// ASCII range ("%20"), which no text of the archives uses, and a percent sign
+// behind a digit, which ends a percentage ("100%ab").
+func unescapeLatin1Percent(s string) string {
+	if !strings.Contains(s, "%") {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	afterDigit := false
+	for i := 0; i < len(s); i++ {
+		if s[i] == '%' && !afterDigit && i+2 < len(s) {
+			if code, err := strconv.ParseUint(s[i+1:i+3], 16, 8); err == nil && code >= 0xA0 {
+				b.WriteRune(rune(code))
+				i += 2
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+		afterDigit = s[i] >= '0' && s[i] <= '9'
+	}
+	return b.String()
 }
 
 // UnescapeUITextMap applies [UnescapeUIText] to every value of a

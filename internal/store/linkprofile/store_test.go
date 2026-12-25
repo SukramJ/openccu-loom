@@ -5,10 +5,13 @@ package linkprofile_test
 
 import (
 	"context"
+	"io/fs"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/SukramJ/openccu-loom/internal/ccudata"
 	"github.com/SukramJ/openccu-loom/internal/store/linkprofile"
 )
 
@@ -850,5 +853,52 @@ func TestProfileNamesAreNotHTMLEscaped(t *testing.T) {
 	}
 	if !sawUmlaut {
 		t.Error("expected at least one decoded umlaut in this receiver's profile names")
+	}
+}
+
+// TestEveryLinkProfileTextIsDecoded walks every receiver and sender type of the
+// embedded catalogue and checks the texts the store hands out. The archives
+// spell letters outside ASCII as HTML references or as Latin-1 percent sequences
+// ("Bet%E4tigung"); a digit in front of the percent sign makes it a percentage.
+func TestEveryLinkProfileTextIsDecoded(t *testing.T) {
+	t.Parallel()
+	undecoded := regexp.MustCompile(`(?:^|\D)%[A-Fa-f][0-9A-Fa-f]|&(?:[a-zA-Z][a-zA-Z0-9]{1,10}|#\d{1,5});`)
+	entries, err := fs.ReadDir(ccudata.ProfilesFS(), ".")
+	if err != nil {
+		t.Fatalf("list the catalogue: %v", err)
+	}
+	s := linkprofile.New()
+	var texts, umlauts int
+	for _, e := range entries {
+		receiver, isArchive := strings.CutSuffix(e.Name(), ".json.gz")
+		if !isArchive {
+			continue
+		}
+		senders, err := s.SenderTypes(receiver)
+		if err != nil {
+			t.Fatalf("SenderTypes(%s): %v", receiver, err)
+		}
+		for _, sender := range senders {
+			profiles, err := s.GetLinkProfiles(context.Background(), receiver, sender, "de")
+			if err != nil {
+				t.Fatalf("GetLinkProfiles(%s, %s): %v", receiver, sender, err)
+			}
+			for _, p := range profiles {
+				for _, byLocale := range []map[string]string{p.Name, p.Description} {
+					for locale, text := range byLocale {
+						texts++
+						if found := undecoded.FindString(text); found != "" {
+							t.Errorf("%s from %s, profile %d [%s]: %q in %q", receiver, sender, p.ID, locale, found, text)
+						}
+						if strings.Contains(text, "Betätigung") {
+							umlauts++
+						}
+					}
+				}
+			}
+		}
+	}
+	if texts == 0 || umlauts == 0 {
+		t.Fatalf("read %d texts, %d with the word \"Betätigung\"; the walk did not reach the catalogue", texts, umlauts)
 	}
 }

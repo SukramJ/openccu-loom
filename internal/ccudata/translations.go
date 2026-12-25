@@ -697,22 +697,6 @@ func (t *Translations) ResolveChannelType(channelType string, isHmIP bool) strin
 	return channelType
 }
 
-// ProfileLabel resolves a localized profile name from a ProfileStore
-// entry. It is a convenience wrapper around [ProfileStore.ResolvedProfile]
-// that returns only the Name string: the store's generic label
-// when the profile has no name, and an empty string when there is no such
-// profile. No production code calls it.
-func (t *Translations) ProfileLabel(store *ProfileStore, receiverType string, id int, locale string) string {
-	if store == nil {
-		return ""
-	}
-	rp, ok := store.ResolvedProfile(receiverType, id, locale)
-	if !ok {
-		return ""
-	}
-	return rp.Name
-}
-
 func localeSuffix(key string) string {
 	if before, after, found := strings.CutLast(key, "_"); found && before != "" {
 		return after
