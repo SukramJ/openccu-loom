@@ -6,6 +6,7 @@ package engine
 import (
 	"encoding/json"
 	"maps"
+	"slices"
 	"sort"
 	"time"
 
@@ -108,6 +109,8 @@ type zone struct {
 	bypassed map[string]bool
 	// The embedded track is the incident of the arm-state machine.
 	track
+	// visible is the always-on incident every surface shows.
+	visible sideSlot
 
 	// openAtArm records the member sensors that were active when the
 	// arm completed. A restore uses it to tell "was already open when
@@ -125,13 +128,6 @@ type zone struct {
 	timerCancel    func()
 	timerSeq       uint64
 
-	// preTriggerState / preTriggerMode record the state an always-on
-	// (hazard/panic) incident interrupted. Always-on incidents drive
-	// the panel to triggered (visible everywhere) but return to the
-	// prior state on post-trigger, not into armed. An empty
-	// preTriggerState marks a normal intrusion incident.
-	preTriggerState hmenum.AlarmZoneState
-	preTriggerMode  hmenum.AlarmMode
 	// preAlarm reports that the open incident is still in its pre-alarm
 	// phase (only pre-alarm output classes have fired). It survives a
 	// restart via context_json; a restore treats it as a full trigger.
@@ -181,6 +177,7 @@ func newZone(id, name string, cfg ZoneConfig) *zone {
 		mode:      hmenum.AlarmModeDisarmed,
 		bypassed:  map[string]bool{},
 		openAtArm: map[string]bool{},
+		visible:   sideSlot{timerKind: TimerKindSideVisible},
 	}
 }
 
@@ -220,8 +217,11 @@ type zoneContext struct {
 	// SilencedIncidentID is the redundant silence marker (S3): the
 	// open incident this zone has silenced, 0 when none.
 	SilencedIncidentID int64 `json:"silenced_incident_id,omitempty"`
-	// PreTriggerState / PreTriggerMode persist the state an always-on
-	// incident interrupted, so a restore returns to the prior state.
+	// SilencedVisibleID is the same marker for the always-on incident.
+	SilencedVisibleID int64 `json:"silenced_visible_incident_id,omitempty"`
+	// PreTriggerState / PreTriggerMode are read, never written: a
+	// daemon that let an always-on incident interrupt the state machine
+	// left here what the zone was doing (see fromInterruptedState).
 	PreTriggerState hmenum.AlarmZoneState `json:"pre_trigger_state,omitempty"`
 	PreTriggerMode  hmenum.AlarmMode      `json:"pre_trigger_mode,omitempty"`
 	// PreAlarm persists that the open incident is in its pre-alarm
@@ -235,10 +235,8 @@ type zoneContext struct {
 // state and mode plus the full residue set an armed or triggered
 // episode can leave behind. It is the single definition of what
 // "returned to disarmed" means, because the residue fields are
-// persisted (encodeContext writes pendingCause, preTriggerState,
-// preTriggerMode and preAlarm into context_json), and a leftover
-// preTriggerState re-routes the next ordinary trigger through the
-// always-on exit. Timers are the caller's business — a post-trigger
+// persisted (encodeContext writes pendingCause and preAlarm into
+// context_json). Timers are the caller's business — a post-trigger
 // disarm cancels the state timers and then schedules the auto-rearm.
 func (a *zone) resetToDisarmed() {
 	a.state = hmenum.AlarmZoneStateDisarmed
@@ -246,8 +244,6 @@ func (a *zone) resetToDisarmed() {
 	a.bypassed = map[string]bool{}
 	a.openAtArm = map[string]bool{}
 	a.pendingCause = ""
-	a.preTriggerState = ""
-	a.preTriggerMode = ""
 	a.preAlarm = false
 }
 
@@ -333,8 +329,7 @@ func (a *zone) encodeContext() string {
 	doc := zoneContext{
 		PendingCause:       a.pendingCause,
 		SilencedIncidentID: a.silencedIncidentID,
-		PreTriggerState:    a.preTriggerState,
-		PreTriggerMode:     a.preTriggerMode,
+		SilencedVisibleID:  a.visible.silencedIncidentID,
 		PreAlarm:           a.preAlarm,
 		AutoRearmMode:      a.autoRearmMode,
 	}
@@ -386,23 +381,29 @@ type ZoneSnapshot struct {
 	TimerTotal time.Duration
 }
 
-// snapshot builds an ZoneSnapshot; the caller holds the engine lock.
+// snapshot builds a ZoneSnapshot; the caller holds the engine lock.
 func (a *zone) snapshot(now time.Time) ZoneSnapshot {
+	view := a.view()
 	snap := ZoneSnapshot{
 		ID:    a.id,
 		Name:  a.name,
-		State: a.state,
-		Mode:  a.mode,
+		State: view.state,
+		Mode:  view.mode,
 	}
 	for id := range a.bypassed {
 		snap.Bypassed = append(snap.Bypassed, id)
 	}
 	sort.Strings(snap.Bypassed)
-	if a.incident != nil {
-		snap.IncidentID = a.incident.ID
-		snap.IncidentSilenced = a.incident.Silenced
+	if shown := a.shownTracks(); len(shown) > 0 {
+		snap.IncidentID = shown[0].incident.ID
+		// Silenced means nothing sounds any more, which one silenced
+		// incident of two does not say.
+		snap.IncidentSilenced = !slices.ContainsFunc(shown, func(t *track) bool { return !t.incident.Silenced })
 	}
-	if a.timerCancel != nil {
+	// A countdown the machine runs under an always-on alarm is not
+	// reported: the zone shows triggered, and a panel with both would
+	// contradict itself.
+	if a.timerCancel != nil && view.state == a.state {
 		snap.TimerKind = a.timerKind
 		snap.TimerTotal = a.timerRemaining
 		if r := a.timerDeadline.Sub(now); r > 0 {

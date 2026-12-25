@@ -91,59 +91,6 @@ func TestPostTriggerDisarm_RestoreJournalsTheDisarm(t *testing.T) {
 	})
 }
 
-// TestPostTriggerDisarm_RestoreClearsTheAlwaysOnResidue pins the field
-// set a return to disarmed must leave behind. A zone can be persisted
-// Triggered while its context still carries the always-on pre-trigger
-// tuple and its incident row is unrecoverable (a failed incidents.Create
-// leaves IncidentID 0, journalled as incident_persist_failed). The
-// restore then disarms it. If preTriggerState survives that disarm, the
-// next ordinary intrusion trigger routes to finishAlwaysOn and the zone
-// comes back armed instead of disarming.
-func TestPostTriggerDisarm_RestoreClearsTheAlwaysOnResidue(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		h := newHarness(t)
-		cfg := defaultZoneConfig()
-		cfg.PostTrigger = hmenum.AlarmPostTriggerDisarm
-		h.seedZone("eg", "Erdgeschoss", cfg)
-		h.seedSensor("window", "eg", hmenum.AlarmSensorTypeWindow, engine.SensorConfig{
-			Modes: []hmenum.AlarmMode{hmenum.AlarmModeFull},
-		})
-		h.seedSensor("hazard", "eg", hmenum.AlarmSensorTypeHazard, engine.SensorConfig{
-			AlwaysOn: true,
-		})
-		h.start()
-		h.armFull()
-
-		// An always-on hazard records the pre-trigger tuple in the context.
-		h.eng.HandleSensorEvent(h.ctx, "hazard", true)
-		h.wantState("eg", hmenum.AlarmZoneStateTriggered)
-
-		// Make the incident unrecoverable across the restart, the way a
-		// failed incidents.Create does: the state row stays Triggered with
-		// the pre-trigger tuple, but no open incident can be attached.
-		if inc, ok := h.openIncident("eg"); ok {
-			if err := h.incidents.Close(h.ctx, inc.ID, testStart.Add(time.Second).UnixMilli(), "lost"); err != nil {
-				t.Fatalf("close incident: %v", err)
-			}
-		}
-
-		h.restart(5 * time.Minute)
-		h.wantState("eg", hmenum.AlarmZoneStateDisarmed)
-		// Confirms which restore arm ran: the unrecoverable-incident one.
-		if !h.journal.has("incident_lost_on_restore") {
-			t.Fatalf("the restore did not take the lost-incident path; journal = %v", h.journal.events())
-		}
-
-		row, ok, err := h.states.Get(h.ctx, "eg")
-		if err != nil || !ok {
-			t.Fatalf("state row: ok=%v err=%v", ok, err)
-		}
-		if got := hmAlmDecodePreTriggerState(t, row.ContextJSON); got != "" {
-			t.Fatalf("persisted pre_trigger_state = %q after a disarm, want cleared", got)
-		}
-	})
-}
-
 // hmAlmDecodePreTriggerState reads the persisted always-on pre-trigger
 // state out of a zone's context document.
 func hmAlmDecodePreTriggerState(t *testing.T, contextJSON string) string {

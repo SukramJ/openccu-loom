@@ -52,7 +52,7 @@ func (e *Engine) WalkTestStart(ctx context.Context, zoneID, by, source string) e
 	if !ok {
 		return ErrUnknownZone
 	}
-	if a.state != hmenum.AlarmZoneStateDisarmed {
+	if a.view().state != hmenum.AlarmZoneStateDisarmed {
 		return ErrInvalidState
 	}
 	if a.walk != nil {
@@ -153,7 +153,7 @@ func (e *Engine) abortWalkTestForArm(ctx context.Context, a *zone, by, source st
 // walkTestObserve records a sensor activation during a running
 // session. The caller holds the lock; returns true when consumed.
 func (e *Engine) walkTestObserve(ctx context.Context, a *zone, sensorID string, active bool) bool {
-	if a.walk == nil || a.state != hmenum.AlarmZoneStateDisarmed {
+	if a.walk == nil || a.view().state != hmenum.AlarmZoneStateDisarmed {
 		return false
 	}
 	if !active {

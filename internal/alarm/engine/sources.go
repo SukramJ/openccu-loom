@@ -5,6 +5,7 @@ package engine
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
@@ -97,20 +98,22 @@ func (t *track) sourceContributed(s *sensorState) bool {
 // behaviour) rather than failing the restore: an unreadable audit row
 // must never keep a triggered zone from coming back up.
 //
+// It returns the distinct cause kinds the ledger holds for the incident.
+//
 // The caller holds the lock.
-func (e *Engine) restoreSources(ctx context.Context, a *zone, t *track) {
+func (e *Engine) restoreSources(ctx context.Context, a *zone, t *track) (causeKinds []string) {
 	t.resetSources()
 	if e.ledger == nil || t.incidentID() == 0 {
-		return
+		return nil
 	}
 	rows, err := e.ledger.ListByIncident(ctx, t.incident.ID)
 	if err != nil {
 		e.log.Error("alarm incident source restore failed",
 			"zone", a.id, "incident", t.incident.ID, "error", err)
-		return
+		return nil
 	}
 	if len(rows) == 0 {
-		return
+		return nil
 	}
 	t.sourceSeen = make(map[string]bool, len(rows))
 	t.sources = make([]hmevent.SecuritySourceRef, 0, len(rows))
@@ -120,6 +123,9 @@ func (e *Engine) restoreSources(ctx context.Context, a *zone, t *track) {
 			continue
 		}
 		t.sourceSeen[row.Ref] = true
+		if !slices.Contains(causeKinds, row.Cause) {
+			causeKinds = append(causeKinds, row.Cause)
+		}
 		t.sources = append(t.sources, hmevent.SecuritySourceRef{
 			Ref:            row.Ref,
 			Central:        row.CentralName,
@@ -134,6 +140,7 @@ func (e *Engine) restoreSources(ctx context.Context, a *zone, t *track) {
 			AtMS:           row.AtMS,
 		})
 	}
+	return causeKinds
 }
 
 // fireCycle hands one output cycle of the open incident t to the driver
@@ -195,5 +202,8 @@ func (e *Engine) IncidentSources(zoneID string) []hmevent.SecuritySourceRef {
 	if !ok {
 		return nil
 	}
-	return a.sourcesCopy()
+	if shown := a.shownTracks(); len(shown) > 0 {
+		return shown[0].sourcesCopy()
+	}
+	return nil
 }

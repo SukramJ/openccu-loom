@@ -67,7 +67,7 @@ func (e *Engine) Reload(ctx context.Context) error {
 		if _, keep := desired[id]; keep {
 			continue
 		}
-		if a.state != hmenum.AlarmZoneStateDisarmed {
+		if a.view().state != hmenum.AlarmZoneStateDisarmed {
 			e.journalEntry(ctx, a, JournalEntry{
 				Class: hmenum.AlarmJournalClassFault, Event: "zone_removed_while_armed",
 			})
@@ -187,15 +187,16 @@ func (e *Engine) reloadSensorsLocked(ctx context.Context, sensorRows []sqlitesto
 	e.sensorIndex = newIndex
 }
 
-// disarmLocked is the internal disarm transition for engine-initiated
-// paths that already hold the lock.
+// disarmLocked is the disarm transition for callers that already hold
+// the lock. It ends every incident the zone has open.
 func (e *Engine) disarmLocked(ctx context.Context, a *zone, by, source string) {
-	from := a.state
+	from := a.view()
 	a.cancelTimers()
 	a.cancelAutoRearm()
-	if a.incident != nil {
-		e.silenceIncident(ctx, a, by, source)
+	if shown := a.shownTracks(); len(shown) > 0 {
+		e.silenceTracks(ctx, a, shown, by, source)
 		e.closeIncident(ctx, a, &a.track, closeReasonDisarm)
+		e.closeSide(ctx, a, &a.visible, closeReasonDisarm)
 	}
 	a.resetToDisarmed()
 	e.persist(ctx, a)
