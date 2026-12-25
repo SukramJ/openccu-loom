@@ -1689,11 +1689,10 @@ func sessionOpenHandler(store *configui.SessionStore, backend SessionBackend) Co
 		if err != nil {
 			return nil, commandErr(CommandErrorInternal, "open: ", err)
 		}
-		// Sessions are stored without typed descriptions at the WS layer (the ws
-		// layer stays decoupled from the wire protocol). The opaque descriptions
-		// map is forwarded to the client so the frontend can render parameter
-		// constraints (Min/Max/ValueList/Unit) without a second round-trip.
-		store.Put(key, configui.NewSession(nil, initial))
+		// The session holds values only. The descriptions go to the client, which
+		// renders the parameter constraints (Min/Max/ValueList/Unit) from them
+		// without a second round-trip.
+		store.Put(key, configui.NewSession(initial))
 		return map[string]any{
 			"central_name":    args.CentralName,
 			"channel_address": args.ChannelAddress,

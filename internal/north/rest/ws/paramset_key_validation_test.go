@@ -244,14 +244,14 @@ func TestSessionMutateCommandsValidateKey(t *testing.T) {
 	for name, h := range mk {
 		for _, k := range unrecognisedKeys {
 			store := configui.NewSessionStore()
-			store.Put(masterKey, configui.NewSession(nil, map[string]any{"P": 1}))
+			store.Put(masterKey, configui.NewSession(map[string]any{"P": 1}))
 			_, err := h(store)(context.Background(), rawArgs(t, map[string]any{
 				"channel_address": "ABC0001:1", "paramset_key": k, "parameter": "P", "value": 2,
 			}))
 			wantBadRequestNamingKeys(t, err)
 		}
 		store := configui.NewSessionStore()
-		store.Put(masterKey, configui.NewSession(nil, map[string]any{"P": 1}))
+		store.Put(masterKey, configui.NewSession(map[string]any{"P": 1}))
 		if _, err := h(store)(context.Background(), rawArgs(t, map[string]any{
 			"channel_address": "ABC0001:1", "parameter": "P", "value": 2,
 		})); err != nil {

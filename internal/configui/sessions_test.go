@@ -36,7 +36,7 @@ func TestSessionStorePutAndGet(t *testing.T) {
 
 	st := NewSessionStore()
 	key := makeKey("ccu1", "000ABCDE:1")
-	sess := NewSession(nil, nil)
+	sess := NewSession(nil)
 	st.Put(key, sess)
 
 	got := st.Get(key)
@@ -78,7 +78,7 @@ func TestSessionStoreDeletePresentKey(t *testing.T) {
 
 	st := NewSessionStore()
 	key := makeKey("ccu1", "000ABCDE:1")
-	st.Put(key, NewSession(nil, nil))
+	st.Put(key, NewSession(nil))
 
 	if ok := st.Delete(key); !ok {
 		t.Fatal("Delete returned false for a present key, want true")
@@ -106,8 +106,8 @@ func TestSessionStoreKeys(t *testing.T) {
 	st := NewSessionStore()
 	k1 := makeKey("ccu1", "AAAA:1")
 	k2 := makeKey("ccu2", "BBBB:1")
-	st.Put(k1, NewSession(nil, nil))
-	st.Put(k2, NewSession(nil, nil))
+	st.Put(k1, NewSession(nil))
+	st.Put(k2, NewSession(nil))
 
 	keys := st.Keys()
 	if len(keys) != 2 {
@@ -131,8 +131,8 @@ func TestSessionStoreReplaceSession(t *testing.T) {
 
 	st := NewSessionStore()
 	key := makeKey("ccu1", "000ABCDE:1")
-	sess1 := NewSession(nil, nil)
-	sess2 := NewSession(nil, nil)
+	sess1 := NewSession(nil)
+	sess2 := NewSession(nil)
 	st.Put(key, sess1)
 	st.Put(key, sess2)
 
@@ -156,7 +156,7 @@ func TestSessionStorePutSweepsSessionsPastMaxAge(t *testing.T) {
 		st := NewSessionStore()
 
 		abandoned := makeKey("ccu1", "000ABCDE:1")
-		st.Put(abandoned, NewSession(nil, nil))
+		st.Put(abandoned, NewSession(nil))
 		if st.Len() != 1 {
 			t.Fatalf("Len()=%d after first Put, want 1", st.Len())
 		}
@@ -165,7 +165,7 @@ func TestSessionStorePutSweepsSessionsPastMaxAge(t *testing.T) {
 		// Put.
 		time.Sleep(sessionMaxAge - time.Second)
 		other := makeKey("ccu1", "000ABCDE:2")
-		st.Put(other, NewSession(nil, nil))
+		st.Put(other, NewSession(nil))
 		if st.Get(abandoned) == nil {
 			t.Fatal("abandoned session swept before reaching sessionMaxAge")
 		}
@@ -175,7 +175,7 @@ func TestSessionStorePutSweepsSessionsPastMaxAge(t *testing.T) {
 		// even though nothing ever called Delete for it.
 		time.Sleep(2 * time.Second)
 		yetAnother := makeKey("ccu1", "000ABCDE:3")
-		st.Put(yetAnother, NewSession(nil, nil))
+		st.Put(yetAnother, NewSession(nil))
 
 		if st.Get(abandoned) != nil {
 			t.Error("abandoned session survived past sessionMaxAge — the leak this guard exists to catch")

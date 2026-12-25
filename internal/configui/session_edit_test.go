@@ -4,22 +4,11 @@
 package configui
 
 import (
-	"encoding/json"
 	"testing"
-
-	"github.com/SukramJ/openccu-loom/pkg/hmenum"
-	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 )
 
-func sampleDescriptions() map[string]hmproto.ParameterData {
-	return map[string]hmproto.ParameterData{
-		"TEMPERATURE_OFFSET": {Type: hmenum.ParameterTypeFloat, Default: json.RawMessage("0")},
-		"DECAL":              {Type: hmenum.ParameterTypeBool, Default: json.RawMessage("false")},
-	}
-}
-
 func TestSessionInitiallyClean(t *testing.T) {
-	s := NewSession(sampleDescriptions(), map[string]any{"TEMPERATURE_OFFSET": 0.5, "DECAL": false})
+	s := NewSession(map[string]any{"TEMPERATURE_OFFSET": 0.5, "DECAL": false})
 	if s.IsDirty() {
 		t.Fatal("fresh session must not be dirty")
 	}
@@ -32,7 +21,7 @@ func TestSessionInitiallyClean(t *testing.T) {
 }
 
 func TestSessionSetTracksUndoAndDirty(t *testing.T) {
-	s := NewSession(sampleDescriptions(), map[string]any{"TEMPERATURE_OFFSET": 0.5})
+	s := NewSession(map[string]any{"TEMPERATURE_OFFSET": 0.5})
 	s.Set("TEMPERATURE_OFFSET", 1.5)
 	if !s.IsDirty() {
 		t.Fatal("after Set must be dirty")
@@ -46,7 +35,7 @@ func TestSessionSetTracksUndoAndDirty(t *testing.T) {
 }
 
 func TestSessionSetSameValueIsNoOp(t *testing.T) {
-	s := NewSession(sampleDescriptions(), map[string]any{"TEMPERATURE_OFFSET": 0.5})
+	s := NewSession(map[string]any{"TEMPERATURE_OFFSET": 0.5})
 	s.Set("TEMPERATURE_OFFSET", 0.5)
 	if s.IsDirty() || s.CanUndo() {
 		t.Fatal("Set with identical value must not push undo entry")
@@ -54,7 +43,7 @@ func TestSessionSetSameValueIsNoOp(t *testing.T) {
 }
 
 func TestSessionUndoRedoRoundTrip(t *testing.T) {
-	s := NewSession(sampleDescriptions(), map[string]any{"TEMPERATURE_OFFSET": 0.5})
+	s := NewSession(map[string]any{"TEMPERATURE_OFFSET": 0.5})
 	s.Set("TEMPERATURE_OFFSET", 1.5)
 	if !s.Undo() {
 		t.Fatal("Undo must succeed")
@@ -77,7 +66,7 @@ func TestSessionUndoRedoRoundTrip(t *testing.T) {
 }
 
 func TestSessionSetClearsRedoStack(t *testing.T) {
-	s := NewSession(sampleDescriptions(), map[string]any{"TEMPERATURE_OFFSET": 0.5})
+	s := NewSession(map[string]any{"TEMPERATURE_OFFSET": 0.5})
 	s.Set("TEMPERATURE_OFFSET", 1.5)
 	s.Undo()
 	if !s.CanRedo() {
@@ -90,7 +79,7 @@ func TestSessionSetClearsRedoStack(t *testing.T) {
 }
 
 func TestSessionDiscardRevertsAll(t *testing.T) {
-	s := NewSession(sampleDescriptions(), map[string]any{"TEMPERATURE_OFFSET": 0.5, "DECAL": false})
+	s := NewSession(map[string]any{"TEMPERATURE_OFFSET": 0.5, "DECAL": false})
 	s.Set("TEMPERATURE_OFFSET", 1.5)
 	s.Set("DECAL", true)
 	s.Discard()
@@ -106,7 +95,7 @@ func TestSessionDiscardRevertsAll(t *testing.T) {
 }
 
 func TestSessionChangesOnlyShowsDelta(t *testing.T) {
-	s := NewSession(sampleDescriptions(), map[string]any{"TEMPERATURE_OFFSET": 0.5, "DECAL": false})
+	s := NewSession(map[string]any{"TEMPERATURE_OFFSET": 0.5, "DECAL": false})
 	s.Set("DECAL", true)
 	got := s.Changes()
 	if len(got) != 1 {
@@ -118,7 +107,7 @@ func TestSessionChangesOnlyShowsDelta(t *testing.T) {
 }
 
 func TestSessionChangedParametersCarriesFromTo(t *testing.T) {
-	s := NewSession(sampleDescriptions(), map[string]any{"TEMPERATURE_OFFSET": 0.5})
+	s := NewSession(map[string]any{"TEMPERATURE_OFFSET": 0.5})
 	s.Set("TEMPERATURE_OFFSET", 1.5)
 	got := s.ChangedParameters()
 	if len(got) != 1 {
@@ -134,7 +123,7 @@ func TestSessionChangedParametersCarriesFromTo(t *testing.T) {
 // Comparing two of those with Go's == panics, which used to take the whole
 // connection down mid-frame. Every diffing path must survive them.
 func TestSessionToleratesUncomparableValues(t *testing.T) {
-	s := NewSession(sampleDescriptions(), map[string]any{"TEMPERATURE_OFFSET": 0.5})
+	s := NewSession(map[string]any{"TEMPERATURE_OFFSET": 0.5})
 
 	s.Set("TEMPERATURE_OFFSET", []any{1.0, 2.0})
 	s.Set("TEMPERATURE_OFFSET", []any{1.0, 2.0})
@@ -165,7 +154,7 @@ func TestSessionToleratesUncomparableValues(t *testing.T) {
 // the diff either: the initial and the current side then hold the same
 // uncomparable dynamic type, which is exactly the case Go's == rejects.
 func TestSessionToleratesUncomparableInitialValues(t *testing.T) {
-	s := NewSession(sampleDescriptions(), map[string]any{"TEMPERATURE_OFFSET": []any{1.0}})
+	s := NewSession(map[string]any{"TEMPERATURE_OFFSET": []any{1.0}})
 
 	if s.IsDirty() {
 		t.Fatal("untouched session must be clean")

@@ -7,8 +7,6 @@ import (
 	"maps"
 	"reflect"
 	"sync"
-
-	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 )
 
 // undoEntry stores one change for the undo/redo stacks.
@@ -43,9 +41,9 @@ type Session struct {
 }
 
 // NewSession constructs a session over a snapshot of current CCU values. The
-// map is copied — the caller may continue to mutate the original freely. The
-// paramset descriptions are not read: a session does not check values.
-func NewSession(_ map[string]hmproto.ParameterData, initialValues map[string]any) *Session {
+// map is copied — the caller may continue to mutate the original freely. A
+// session does not check values, so it takes no paramset descriptions.
+func NewSession(initialValues map[string]any) *Session {
 	curCopy := make(map[string]any, len(initialValues))
 	initCopy := make(map[string]any, len(initialValues))
 	for k, v := range initialValues {
