@@ -8,4 +8,5 @@ shadcn-svelte	shadcn-svelte, Copyright 2023 Hunter Johnston, 2023 CokaKoala, 202
 Tailwind CSS	Tailwind CSS, Copyright Tailwind Labs, Inc., MIT	MIT	licenses/LICENSE-tailwindcss.txt	\btailwindlabs/tailwindcss\b|\bTailwind CSS\b
 chi	chi, Copyright 2015-present Peter Kieltyka, Google Inc., MIT	MIT	licenses/LICENSE-chi.txt	\bgo-chi/chi\b
 ioBroker.hm-rega	ioBroker.hm-rega, Copyright 2014-2026 bluefox, 2014 hobbyquaker, MIT	MIT	licenses/LICENSE-ioBroker.hm-rega.txt	\bhm-rega\b
+Alarmo	Alarmo, Apache-2.0	Apache-2.0	LICENSE	\bnielsfaber/alarmo\b
 thermal_comfort	thermal_comfort, Copyright 2019 dolezsa, 2019-2020 Federico Tartarini, MIT	MIT	licenses/LICENSE-thermal_comfort.txt	\bthermal_comfort\b

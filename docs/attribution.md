@@ -114,6 +114,14 @@ Compliance: Apache-2.0, as OpenCCU-Loom; copyright The Home Assistant Authors,
 as its `pyproject.toml` names them. The files with portions of it have its
 notice in their head.
 
+## Alarmo — Apache-2.0
+
+- Source: <https://github.com/nielsfaber/alarmo>
+- Used as: the model for the options of an alarm sensor.
+
+Compliance: Apache-2.0, as OpenCCU-Loom; its `LICENSE` names no holder. The
+file with a portion of it has its notice in its head.
+
 ## EQ-3 OCCU — HMSL
 
 - Source: <https://github.com/eq-3/occu> (local mirror `../occu/`)

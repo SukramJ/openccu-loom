@@ -380,6 +380,16 @@ Home Assistant, Copyright The Home Assistant Authors, Apache-2.0
   `internal/testsupport/hajinja/hajinja.go`, `pkg/hmenum/alarm.go`,
   `pkg/hmenum/quantity.go`.
 
+### Alarmo — Apache-2.0
+
+Alarmo, Apache-2.0 ([text](LICENSE)).
+
+- Source: <https://github.com/nielsfaber/alarmo>, read at `183f4e9b8`. Its
+  `LICENSE` names no holder and no years, and it has no `NOTICE` file.
+- Portions: the options of a sensor, from `SensorEntry` in
+  `custom_components/alarmo/store.py`.
+- Files: `internal/alarm/engine/config.go`.
+
 ### shadcn-svelte — MIT
 
 shadcn-svelte, Copyright 2023 Hunter Johnston, 2023 CokaKoala, 2023 shadcn, MIT
