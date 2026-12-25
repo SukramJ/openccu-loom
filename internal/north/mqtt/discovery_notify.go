@@ -174,10 +174,10 @@ func (c notifyDiscoveryContext) MethodTopic(_ *hamodel.Device, _ hamodel.Entity,
 //
 // The payload is rendered by the shared model's per-entity discovery form
 // ([hadiscovery.RenderComponent]), which attaches the device and origin
-// blocks and omits `platform`. The entity name mirrors the text entity
-// (empty → `name: null`, so HA renders the display name alone) and the
-// availability list is the description's default pair — bridge and device —
-// rendered through this daemon's own topic builder.
+// blocks and omits `platform`. An empty entity name becomes `name: null`, so
+// HA renders the display name alone, and the availability list is the
+// description's default pair — bridge and device — rendered through this
+// daemon's own topic builder.
 //
 // Returns the zero DiscoveryItem (OK=false) when ev does not carry a
 // text-display custom-DP.
@@ -195,7 +195,7 @@ func (d *DefaultDiscoveryBuilder) BuildTextDisplayNotify(ev Event) DiscoveryItem
 		return DiscoveryItem{}
 	}
 	// The same device block the channel's other entities hang off, so the
-	// notify entity groups under the same HA device card as the text entity.
+	// notify entity groups under the same HA device card.
 	dev := modelDeviceFromInfo(deviceDescriptor(ev, d.hubURLFor(ev), d.SubDevicesEnabled, d.tr(subDeviceGroupLabelKey)))
 	if dev == nil {
 		return DiscoveryItem{}

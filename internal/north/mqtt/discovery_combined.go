@@ -17,11 +17,8 @@ import (
 //
 // Component comes from the data point's own
 // [payload.CombinedProjection]; everything else identifies the channel.
-// The split is deliberate: the model layer knows what the entity *is*
-// and the bridge knows *where* it lives, and neither has to learn the
-// other's half. Before the projection seam existed there was one event
-// type and one builder per combined kind, so a new kind that nobody
-// remembered to add a builder for published nothing at all.
+// The split is deliberate: the model layer knows what the entity *is* and the
+// bridge knows *where* it lives, and neither has to learn the other's half.
 // loom:reachable:reason="constructed in EventBridge.publishCombinedProjection and passed to Bridge.PublishCombinedDiscovery on every combined data point the model carries; reached only as a composite literal at that call site"
 type CombinedEvent struct {
 	// Central is the CCU identifier (required for topic scoping).
@@ -125,11 +122,10 @@ func (c combinedDiscoveryContext) UniqueID(*hamodel.Device, hamodel.Entity) stri
 func (c combinedDiscoveryContext) NodeID(*hamodel.Device) string { return c.nodeID }
 
 // ObjectID implements [hadiscovery.Context] with the empty string, which
-// suppresses `default_entity_id`. This is the one plane of the daemon that
-// has never published an entity-id seed: Home Assistant derives the entity
-// id from the device name and the projection's `name` instead, and adding a
-// seed now would rename every combined entity at once with nothing
-// downstream able to undo it.
+// suppresses `default_entity_id`. This plane has never published an entity-id
+// seed: Home Assistant derives the entity id from the device name and the
+// projection's `name` instead, and adding a seed now would rename every
+// combined entity at once with nothing downstream able to undo it.
 func (c combinedDiscoveryContext) ObjectID(*hamodel.Device, hamodel.Entity) string { return "" }
 
 // BuildCombinedDiscovery builds the HA Discovery payload for one combined

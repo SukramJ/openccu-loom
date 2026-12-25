@@ -101,9 +101,7 @@ func wireAddonUpdateWS(m *wiring.Manifest, updater *addonupdate.Updater, hub *ws
 		return func() {}
 	}
 	// A plain listener registration on the updater, not an observer that
-	// declares itself — which is why the exemption that used to cover
-	// this function claimed a mechanism it does not have. Nothing else
-	// carries the seam, so it is declared here.
+	// declares itself, so the seam is declared here.
 	var unsub func()
 	m.Attach(wiring.Seam{
 		Name:         "ws.addon_update_status",

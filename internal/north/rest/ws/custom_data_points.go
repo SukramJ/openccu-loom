@@ -16,8 +16,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// CustomDPIndex is the minimal read surface the WS custom-DP commands
-// need. The concrete implementation wires against the CentralRegistry.
+// CustomDPIndex is the minimal read surface the WS custom-DP commands need.
 type CustomDPIndex interface {
 	// Devices returns all registered devices.
 	Devices() []*device.Device

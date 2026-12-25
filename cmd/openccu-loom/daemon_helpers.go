@@ -73,13 +73,13 @@ const callbackAllowlistRefresh = 30 * time.Second
 // comes up, reports live, and then never updates a value. Re-resolving also
 // covers an existing CCU whose address changed under it.
 //
-// Both tiers are consulted, the same union [hasConfiguredCentral] uses: the
-// boot config (YAML plus the DB rows layered in at boot) and the SQLite
-// centrals table a runtime adopt writes. Loopback is always included so a
-// co-located CCU (pushing from 127.0.0.1) keeps working. A host that is an IP
-// literal becomes a /32 or /128; a hostname is resolved to all of its A/AAAA
-// records, and one that fails to resolve is skipped with a warning rather
-// than silently blackholed — the operator opted in, so a visible log beats an
+// Both tiers are consulted, as in [hasConfiguredCentral]: the boot config
+// (YAML plus the DB rows layered in at boot) and the SQLite centrals table a
+// runtime adopt writes. Loopback is always included so a co-located CCU
+// (pushing from 127.0.0.1) keeps working. A host that is an IP literal
+// becomes a /32 or /128; a hostname is resolved to all of its A/AAAA records,
+// and one that fails to resolve is skipped with a warning rather than
+// silently blackholed — the operator opted in, so a visible log beats an
 // invisible drop.
 //
 // Resolution runs on its own goroutine, ticking until ctx is done, so no DNS
@@ -232,8 +232,7 @@ func callbackHostFor(cfg *config.Config, cc *config.CentralConfig) string {
 func egressHostToward(host string) string { return netroute.EgressToward(host) }
 
 // pickFirstCentral returns the first configured central's name, or "" when
-// none is configured. It is only for daemon-global surfaces that need one
-// default label (the MQTT metrics collector, the discovery TXT bundle);
+// none is configured. It is only the MQTT bridge's default central name;
 // anything that acts on a specific CCU must resolve the name it means.
 func pickFirstCentral(cfg *config.Config) string {
 	if len(cfg.Centrals) == 0 {
@@ -256,9 +255,7 @@ func singleCentralName(reg *central.Registry) string {
 	return ""
 }
 
-// Compile-time check that the unused handlers import stays referenced
-// (the router builds DTOs from it when Paramsets is nil, which is the
-// case in the MVP composition).
+// Compile-time check that the config adapter satisfies the REST port.
 var _ handlers.ConfigReader = (*adapter.ConfigAdapter)(nil)
 
 // detectSupervisedRestart reports whether the daemon is running

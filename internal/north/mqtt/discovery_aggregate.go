@@ -24,11 +24,7 @@ import (
 )
 
 // isPressParameter reports whether p is a click-event parameter, asking
-// [event.Classify] rather than a list kept here. The set used to be
-// duplicated in this file and exported for the EventBridge to share; a copy
-// of an enumerable domain set caps its holder at the size its author knew
-// about, which is why this plane published only keypresses while the model
-// had known three event kinds all along.
+// [event.Classify] so the set of kinds lives in the model alone.
 func isPressParameter(p string) bool {
 	kind, known := event.Classify(hmenum.Parameter(strings.ToUpper(p)))
 	return known && kind == event.KindKeypress
@@ -356,8 +352,7 @@ func (d *DefaultDiscoveryBuilder) BuildChannelEvent(ev Event) (component, nodeID
 //
 // The keypress kind keeps [DefaultDiscoveryBuilder.BuildChannelEvent]: it
 // carries the doorbell device-class mapping and an established identity that
-// this must not disturb. Until 0.69.0 the other two kinds were not published
-// on this plane at all, so everything here is additive — no key moves.
+// this must not disturb.
 //
 // Returns ("", "", "", nil, false) when the channel carries no parameter of
 // the kind, or for a kind this builder does not serve.
@@ -399,12 +394,11 @@ func (d *DefaultDiscoveryBuilder) BuildChannelKindEvent(ev Event, kind event.Kin
 
 	// No device_class for any of the three kinds. Home Assistant's event
 	// platform accepts only doorbell, button and motion
-	// (homeassistant/components/event/const.py EventDeviceClass) and
-	// refuses the component otherwise, so the entity never existed in
-	// HA; "problem" is a binary_sensor class. The reference integration
-	// raises a device error as a Home Assistant bus event (the reference
-	// integration's DeviceTriggerEventType.DEVICE_ERROR) with no entity
-	// class to mirror.
+	// (homeassistant/components/event/const.py EventDeviceClass) and refuses
+	// the component otherwise; "problem" is a binary_sensor class. The
+	// reference integration raises a device error as a Home Assistant bus
+	// event (DeviceTriggerEventType.DEVICE_ERROR) with no entity class to
+	// mirror.
 	deviceClass := ""
 
 	out, rendered := d.renderChannelEvent(channelEventSpec{
@@ -581,9 +575,8 @@ func customDPEntity(ev Event) (hamodel.Entity, bool) {
 // the bare device name — indistinguishable from any other single-primary
 // entity on the same device (canonical case: an HmIP-eTRV's climate and its
 // BUTTON_LOCK child lock both landing on "<device name>"). Resolving the key
-// through this daemon's own catalogue and using the result as the name is what
-// tells them apart; a key with no catalogue entry keeps the null, same as
-// before.
+// through this daemon's own catalogue and using the result as the name is
+// what tells them apart; a key with no catalogue entry keeps the null.
 func (d *DefaultDiscoveryBuilder) aggregateEntityName(ev Event, desc *hamodel.Description) string {
 	if name := displayChannelName(ev); name != "" {
 		return name
@@ -647,10 +640,8 @@ func (d *DefaultDiscoveryBuilder) aggregateChannel(ev Event) (component, nodeID,
 
 	desc := entity.Desc()
 	// Strict variant: when neither a rule nor a category-default matches,
-	// every HA-attribute field is cleared so an unknown model gets no
-	// `device_class` etc. (mirroring HA-native behaviour). Without it the
-	// legacy openccu-loom table would keep emitting `device_class=shutter`
-	// for models the HA integration has no cover rule for.
+	// every HA-attribute field is cleared, so an unknown model gets no
+	// `device_class` etc. (mirroring HA-native behaviour).
 	//
 	// Postfix propagation: the HA integration matches Lock variants
 	// (BUTTON_LOCK, …) by `dp.data_point_name_postfix`. Pull it from the
@@ -664,11 +655,10 @@ func (d *DefaultDiscoveryBuilder) aggregateChannel(ev Event) (component, nodeID,
 	applyEntityDescriptionStrict(desc, component, "", ev.Model, ev.canonicalUnit(), postfix)
 	name := d.aggregateEntityName(ev, desc)
 	desc.Name = hamodel.L(name)
-	// CDP_SECONDARY entities (mirror channels declared via the profile's
-	// `secondary_channels`) are hidden by default in HA
-	// (model/data_point.py:399). The operator can re-enable them from the
-	// device card; without this flag they show up as duplicate primary
-	// entities and pollute the dashboard.
+	// Secondary custom-DP channels (mirror channels declared via the
+	// profile's `secondary_channels`) are hidden by default in HA. The
+	// operator can re-enable them from the device card; without this flag
+	// they show up as duplicate primary entities and pollute the dashboard.
 	if insp, is := ev.Channel.(CustomDPNamingInspector); is && insp.IsCustomDPSecondaryChannel() {
 		desc.Enabled = new(false)
 	}
@@ -678,11 +668,10 @@ func (d *DefaultDiscoveryBuilder) aggregateChannel(ev Event) (component, nodeID,
 	ctx := aggregateDiscoveryContext{
 		Layout: d.aggregateTopicLayout(ev),
 		Lang:   d.Locale,
-		// A custom data point's aggregate carries a curated document, not
-		// the `{"value": …}` envelope the per-parameter plane publishes,
-		// and every field of it names its own template. The envelope
-		// default would project one onto entities that deliberately
-		// publish none.
+		// A custom data point's aggregate carries a curated document as its
+		// `val`, and every field of it names its own template. The encoding's
+		// default would project one onto entities that deliberately publish
+		// none.
 		Enc:        hadiscovery.RawEncoding,
 		Translator: d.tr,
 		uniqueID:   uniqueID,
@@ -829,9 +818,8 @@ func (c discoveryCtx) WireParameterCommandTopic(channelAddress, parameter string
 }
 
 // WireParameterStateTopic is the canonical per-parameter state topic — the
-// same shape every consumer uses. Home Assistant reads the PerDPState envelope
-// `{"value": …, "available": …, "modified_at": …, "type": …, "unit": …}`
-// through a `value_json.val` template.
+// same shape every consumer uses. It carries a status object (ADR 0083),
+// which Home Assistant reads through a `value_json.val` template.
 func (c discoveryCtx) WireParameterStateTopic(channelAddress, parameter string) string {
 	address, channel := c.channelOf(channelAddress)
 	return c.d.TopicBuilder.ParameterState(

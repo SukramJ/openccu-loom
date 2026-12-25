@@ -24,12 +24,9 @@ import (
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 )
 
-// auditOverlay bundles the SQLite-backed audit / config stores opened in
-// the early "audit DB + config overlay" phase of the composition root.
-// Every field is read further down daemonServeWithDeps; the per-field
-// call-site aliases keep the downstream wiring unchanged. Fields stay nil
-// when the audit DB could not be opened (in-memory-only audit), preserving
-// the original nil-DB degraded behaviour.
+// auditOverlay bundles the SQLite-backed audit / config stores opened in the
+// early "audit DB + config overlay" phase of the composition root. The stores
+// stay nil when the audit DB could not be opened (in-memory-only audit).
 type auditOverlay struct {
 	buf          *audit.Buffer
 	rec          audit.Recorder
@@ -80,10 +77,9 @@ type auditOverlay struct {
 	// dbOpenErr holds the failure of the shared <DataDir>/openccu-loom.db
 	// open, if any — set alongside db == nil. The daemon surfaces it as the
 	// critical `sqlite` /health component (mapped to HTTP 503) rather than
-	// leaving that component unregistered: every downstream store that
-	// would have started its own health probe is guarded on `db != nil`
-	// too, so a nil db otherwise leaves /health with nothing at all to
-	// report the one failure that matters most.
+	// leaving that component unregistered: the sqlite health probe only
+	// starts with an open handle, so a nil db otherwise leaves /health with
+	// nothing at all to report the one failure that matters most.
 	dbOpenErr error
 }
 
@@ -96,23 +92,19 @@ func effectiveDataDir(cfg *config.Config) string {
 	return cfg.DataDir
 }
 
-// openLoomDB opens the single shared <DataDir>/openccu-loom.db database used
-// by every persistence-backed subsystem in the composition root (audit,
-// session recorder, incident recorder, Matter bridge). Centralising the open
-// here means those subsystems receive the already-open handle as a parameter
-// instead of each independently resolving the dataDir fallback, building the
-// DSN, and opening the file — four opens racing to migrate the same SQLite
-// file at boot. Returns nil (logged as a warning) when the DB cannot be
-// opened; callers must degrade gracefully on a nil handle. err carries the
-// open failure so a caller that surfaces it on /health has more than the
-// boot log to point at.
+// openLoomDB opens the shared <DataDir>/openccu-loom.db handle the audit and
+// config stores, the session recorder, the incident recorder and the Matter
+// bridge use. They receive the already-open handle as a parameter instead of
+// each opening and migrating the same file. The values, master-values,
+// descriptor and un-ignore stores open handles of their own on that file.
+// Returns nil (logged as a warning) when the DB cannot be opened; callers
+// must degrade gracefully on a nil handle. err carries the open failure so a
+// caller that surfaces it on /health has more than the boot log to point at.
 //
 // The open runs on its own [context.Background] timeout rather than the
-// caller's ctx: this executes early in the composition root, before the
-// central registry exists, and must not abort mid-migration just because the
-// daemon's lifecycle ctx (which also carries shutdown) happens to already be
-// cancelled — e.g. a signal arriving in the same instant as boot. Every
-// original per-site open this replaces used the same independent timeout.
+// caller's ctx: it must not abort mid-migration just because the daemon's
+// lifecycle ctx (which also carries shutdown) happens to already be cancelled
+// — e.g. a signal arriving in the same instant as boot.
 func openLoomDB(cfg *config.Config, logger *slog.Logger) (db *gosql.DB, err error) {
 	if cfg == nil {
 		return nil, nil
@@ -147,13 +139,11 @@ func wireAuditOverlay(ctx context.Context, m *wiring.Manifest, cfg *config.Confi
 	teardown = func() {}
 
 	ov.buf = audit.NewBuffer(500)
-	// Open the single shared <DataDir>/openccu-loom.db handle here, before any
-	// downstream wiring. wireAuditPersistenceWithDB, wireSessionRecorderPersistence,
-	// wireIncidentRecorder and startMatterBridge all read/write the same file;
-	// threading this one handle down (instead of each opening its own) avoids
-	// four independent sqlite.Open calls racing to migrate the same database on
-	// every boot. teardown closes it last (LIFO defer in daemonServeWithDeps),
-	// after every downstream user has torn down.
+	// Open the shared <DataDir>/openccu-loom.db handle here, before any
+	// downstream wiring: audit, session recorder, incident recorder and the
+	// Matter bridge all work on this one handle. teardown closes it last
+	// (LIFO defer in daemonServeWithDeps), after every downstream user has
+	// torn down.
 	ov.db, ov.dbOpenErr = openLoomDB(cfg, logger) //nolint:contextcheck // deliberately opens on its own timeout, independent of the lifecycle ctx — see openLoomDB doc comment
 	var stopAuditSink func()
 	ov.rec, ov.durableStats, stopAuditSink = wireAuditPersistenceWithDB(ov.db, ov.buf, logger) //nolint:contextcheck // the durable sink persists on its own per-write timeout, detached from the boot ctx by design
@@ -303,10 +293,9 @@ func wireAuditOverlay(ctx context.Context, m *wiring.Manifest, cfg *config.Confi
 			logger.Error("configstore.overlay.validate", slog.String("err", err.Error()),
 				slog.String("effect", "the daemon runs on a config that failed validation; the affected setting may not be in effect"))
 		}
-		// Replay the persisted audit history into the in-memory read
-		// buffer so GET /api/v1/audit surfaces past changes instead of
-		// only what happened since this boot (the recorder persists to
-		// SQLite, but the read path is the buffer).
+		// Replay the persisted audit history into the in-memory buffer, so a
+		// reader of the buffer sees past changes too. GET /api/v1/audit
+		// queries SQLite directly.
 		hydrateAuditBuffer(ctx, ov.buf, sqlitestore.NewAuditStore(ov.db), logger)
 	}
 	return ov, teardown
@@ -377,22 +366,20 @@ func hydrateAuditBuffer(ctx context.Context, buf *audit.Buffer, store *sqlitesto
 	}
 }
 
-// ccuArchive bundles the optional CCU translation / easymode / profile
-// archives loaded in the "CCU translation archive" phase. Each field is read
-// downstream (parameter-label adapters, UI-schema adapter, …).
+// ccuArchive bundles the CCU translation / easymode / profile archives. Each
+// field is read downstream (parameter-label adapters, UI-schema adapter, …).
 type ccuArchive struct {
 	translations *ccudata.Translations
 	easymode     *ccudata.Easymode
 	profiles     *ccudata.ProfileStore
 }
 
-// loadCCUArchive loads the optional CCU translation archive plus the embedded
-// easymode + profile stores. Operators can drop a translations file into
-// cfg.CCUData.TranslationsPath so the UI shows localised device/parameter
-// labels; a missing/empty path falls back to the raw CCU strings, and parse
-// errors are logged and degraded to empty. Loaded BEFORE the EventBridge so
-// the bridge can hand the labeler down into the MQTT discovery `name` field —
-// without it HA shows raw uppercase parameter ids.
+// loadCCUArchive loads the CCU translations, easymode and profile stores.
+// Operators can point cfg.CCUData.TranslationsPath at a translations file; an
+// empty path or an unreadable file falls back to the embedded one, and a
+// failing embedded load to empty. Loaded BEFORE the EventBridge so the bridge
+// can hand the labeler down into the MQTT discovery `name` field — without it
+// HA shows raw uppercase parameter ids.
 func loadCCUArchive(cfg *config.Config, logger *slog.Logger) *ccuArchive {
 	return &ccuArchive{
 		translations: loadTranslations(cfg, logger),

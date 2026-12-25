@@ -7,14 +7,9 @@ import "github.com/SukramJ/openccu-loom/internal/model/device"
 
 // DeviceScopedPayload is a broadcast payload whose subject is one device.
 //
-// It exists so the per-connection onboarding filter (`released_only`) can
-// ask a payload which device it is about instead of matching on its type.
-// The type-switch this replaces listed five of the ten device-scoped
-// payloads, and the five it missed included the device-trigger frame — a
-// client that turns those into automations would have fired them for a
-// device it had explicitly asked not to see. A list that has to be
-// extended by hand every time a payload is added is a list that will be
-// wrong again; a method the compiler asks for is not.
+// It exists so the per-connection onboarding filter (`released_only`) can ask
+// a payload which device it is about instead of matching on a hand-kept list
+// of types.
 //
 // Implement it on a payload whose subject IS a device. A hub entity that
 // merely NAMES a device it relates to implements
@@ -64,8 +59,7 @@ func (p OptimisticRollbackPayload) DeviceAddr() string { return p.DeviceAddress 
 // unit and re-reads the whole device.
 //
 // It lives here rather than in the adapter that publishes it so both this
-// filter and the payload-field parity guard can see it; as an unexported
-// adapter struct it was invisible to each.
+// filter and the payload-field parity guard can see it.
 type DeviceMetadataChangedPayload struct {
 	Central       string `json:"central"`
 	InterfaceID   string `json:"interface_id"`

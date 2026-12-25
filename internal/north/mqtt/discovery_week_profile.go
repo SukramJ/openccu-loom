@@ -150,9 +150,7 @@ func (c weekProfileDiscoveryContext) ObjectID(*hamodel.Device, hamodel.Entity) s
 // ([hadiscovery.RenderComponent]), which attaches the device and origin
 // blocks and omits `platform`.
 //
-// The returned [DiscoveryItem] uses the same (component, nodeID, objectID)
-// shape as [DiscoveryItem] elsewhere — hand it to [Bridge.PublishHubDiscovery]
-// or [Bridge.PublishWeekProfileDiscovery].
+// The returned item goes to [Bridge.PublishWeekProfileDiscovery].
 //
 // Returns DiscoveryItem{OK: false} when:
 // - wp is nil, AvailableProfiles is empty (non-climate channels), or
@@ -285,11 +283,9 @@ func (b *Bridge) PublishWeekProfileDiscovery(ctx context.Context, centralName st
 	return b.publishDiscovery(ctx, centralName, item.Component, item.NodeID, item.ObjectID, item.Payload)
 }
 
-// PublishWeekProfileState publishes the current active profile key
-// (e.g. "P3") to the week-profile state topic with retain=true.
-//
-// An empty string currentProfile is published as an empty payload,
-// which HA interprets as "no state". Retained.
+// PublishWeekProfileState publishes the current active profile key (e.g.
+// "P3") as the `val` of the retained week-profile status object. An empty
+// currentProfile clears the topic.
 //
 // No-ops when the raw plane is disabled.
 func (b *Bridge) PublishWeekProfileState(ctx context.Context, centralName, iface, address string, channel int, currentProfile string) error {

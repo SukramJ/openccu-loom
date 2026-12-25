@@ -41,7 +41,7 @@ func ingressPrefix(r *http.Request) string {
 
 // uiRedirect issues a 303 See Other redirect to a daemon-local path, prefixing
 // it with the Ingress base path when the request arrived through HA Ingress.
-// path must be a local absolute path (e.g. "/login", "/setup?wzerr=admin").
+// path must be a local absolute path (e.g. "/health").
 func uiRedirect(w http.ResponseWriter, r *http.Request, path string) {
 	//nolint:gosec // G710: path is a caller-supplied local path; ingressPrefix is a validated local prefix — no foreign origin.
 	http.Redirect(w, r, ingressPrefix(r)+path, http.StatusSeeOther)

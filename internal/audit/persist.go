@@ -68,9 +68,8 @@ func (r *PersistedRecorder) Record(entry Entry) {
 	}
 }
 
-// List delegates to the buffer (fast in-memory snapshot). Persistent
-// reads go directly through the [SinkFunc]'s owner — the buffer is
-// authoritative for the live dashboard.
+// List delegates to the buffer (fast in-memory snapshot). Persistent reads go
+// directly through the [SinkFunc]'s owner.
 func (r *PersistedRecorder) List(limit int) []Entry {
 	if r.buf == nil {
 		return nil
@@ -91,9 +90,9 @@ const persistTimeout = 5 * time.Second
 var ErrAuditOverflow = errors.New("audit: persistence queue full")
 
 // DurableSinkStats surfaces overflow / latency telemetry from
-// [NewDurableSink]. The pointer is returned alongside the sink so
-// admin and health endpoints can read it without touching the
-// goroutine that owns the queue.
+// [NewDurableSink]. The pointer is returned alongside the sink so the
+// daemon's health gauges can read it without touching the goroutine that owns
+// the queue.
 type DurableSinkStats struct {
 	enqueued   *atomic.Uint64
 	dropped    *atomic.Uint64
@@ -144,12 +143,8 @@ type DurableSinkOptions struct {
 	Logger *slog.Logger
 }
 
-// NewDurableSink wraps sink in a background goroutine with a bounded
-// queue, surfacing overflows as [ErrAuditOverflow] instead of silent
-// drops. Closes audit R11: the previous [AsyncSink] dropped under
-// pressure with only a once-per-process slog warning, breaking the
-// SPECIFICATION.md §4.5 "append-only" guarantee. The durable sink converts
-// overflow into a typed error the producer can act on.
+// NewDurableSink wraps sink in a background goroutine with a bounded queue,
+// surfacing overflows as [ErrAuditOverflow] instead of silent drops.
 //
 // Returns the sink function, a pointer to live stats, and a stop
 // closure that flushes the queue and joins the worker goroutine.
@@ -185,10 +180,9 @@ func NewDurableSink(sink SinkFunc, opts DurableSinkOptions) (SinkFunc, *DurableS
 		for {
 			select {
 			case <-stop:
-				// Drain remaining entries before exiting so an
-				// orderly shutdown does not lose the tail of the
-				// queue. The wrapped sink's own ctx-handling caps
-				// the total drain time.
+				// Drain remaining entries before exiting so an orderly
+				// shutdown does not lose the tail of the queue. The wrapped
+				// sink bounds each write, not the drain as a whole.
 				for {
 					select {
 					case e := <-ch:

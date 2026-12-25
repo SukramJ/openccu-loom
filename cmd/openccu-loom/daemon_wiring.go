@@ -82,12 +82,10 @@ func seedCentralHealthAndMetricsFor(
 	u.Health.Record("central", health.Sample{Healthy: true, Note: "started"})
 	u.SetObservabilityRecorder(obsRecorder)
 
-	// Pin the primary interface explicitly when the operator
-	// configured `primary_interface` for this central. Empty
-	// (default) keeps the built-in HmIP-RF substring heuristic.
-	// Multi-CCU setups with HmIP-Wired-only or BidCos-only
-	// installations rely on this to score the right interface
-	// as the central's primary.
+	// Pin the primary interface explicitly when the operator configured
+	// `primary_interface` for this central. Empty (default) keeps the
+	// tracker's HmIP-RF substring match, which finds nothing on an
+	// HmIP-Wired-only or BidCos-only CCU.
 	if primaryInterface != "" {
 		u.Health.SetPrimaryInterface(primaryInterface)
 		logger.Info("health.primary_interface.pinned",
@@ -143,10 +141,9 @@ func seedCentralHealthAndMetricsFor(
 	u.SetAggregator(agg)
 }
 
-// wireValueWriterHooks attaches the per-central LinkCoordinator and the two
-// ValueWriter resolver hooks (bus resolver + optimistic CommandTracker) onto
-// every registered central. Grouping these wirings keeps the composition
-// root's branch-count down without changing behaviour.
+// wireValueWriterHooks attaches the per-central LinkCoordinator to every
+// registered central and installs the two ValueWriter resolver hooks (bus
+// resolver + optimistic CommandTracker).
 //
 // LinkCoordinator wiring is UNCONDITIONAL — it runs even when REST is off.
 // Both REST (internal/north/rest/handlers/links.go) and the WS link commands

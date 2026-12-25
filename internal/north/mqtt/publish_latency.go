@@ -88,11 +88,7 @@ func (p *LatencyProbe) record(d time.Duration) {
 
 // LatencyStats summarises the recent acknowledged publishes.
 //
-// Every field here is published as a gauge. Window occupancy and the single
-// most recent sample were dropped rather than carried: occupancy saturates
-// within seconds of bring-up and then cannot distinguish a live median from a
-// stale one (which is what Total is for), and one sample is noise next to the
-// median beside it.
+// Every field here is published as a gauge.
 // loom:reachable:reason="returned by LatencyProbe.Stats through mqttSupervisor.PublishLatency and read field-by-field by the mqtt.publish_ack_* diagnostics gauges; the analyzer sees the accessor, not the struct behind it"
 type LatencyStats struct {
 	// Total counts every timed publish since start. A total that advances
@@ -122,9 +118,7 @@ func (p *LatencyProbe) Stats() LatencyStats {
 	}
 	sorted := make([]time.Duration, len(p.samples))
 	copy(sorted, p.samples)
-	// Insertion sort: the window is small and nearly always already
-	// near-sorted only by accident, but 128 elements make the constant
-	// factor irrelevant next to pulling in a sort for one call site.
+	// Insertion sort: the window holds at most [latencyWindow] samples.
 	for i := 1; i < len(sorted); i++ {
 		for j := i; j > 0 && sorted[j] < sorted[j-1]; j-- {
 			sorted[j], sorted[j-1] = sorted[j-1], sorted[j]

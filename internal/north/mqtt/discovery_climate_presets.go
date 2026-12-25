@@ -100,10 +100,8 @@ func weekProgramNumber(slug string) (int, bool) {
 	return n, true
 }
 
-// presetModeSlugs reads the preset list back out of the body. The
-// climate builder writes a []string, but the body travels through
-// generic map handling, so the []any form is accepted too rather than
-// silently skipping the translation.
+// presetModeSlugs reads a selection list out of the discovery body, whatever
+// slice type its builder wrote. Its caller is [applySelectionLabels].
 func presetModeSlugs(v any) ([]string, bool) {
 	switch list := v.(type) {
 	case []string:
@@ -145,9 +143,7 @@ func presetModeTemplates(vocab *hamodel.Enum, lang string) (valueTemplate, comma
 			command.WriteString(", ")
 		}
 		// Both directions read the same [hamodel.Enum], so the two dicts
-		// cannot disagree about which label belongs to which slug. The
-		// earlier pair of index-aligned slices could, and a reorder in one
-		// of them would have renamed a preset in one direction only.
+		// cannot disagree about which label belongs to which slug.
 		label := vocab.Label(slug, lang)
 		state.WriteString(jinjaQuote(slug) + ": " + jinjaQuote(label))
 		command.WriteString(jinjaQuote(label) + ": " + jinjaQuote(slug))

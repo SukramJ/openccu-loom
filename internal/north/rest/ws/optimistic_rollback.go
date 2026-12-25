@@ -71,10 +71,6 @@ func (s *OptimisticRollbackSubscriber) Start() {
 // StartCentral attaches this subscriber to a single central's event bus and
 // returns the unwire (nil when there was nothing to attach). It is the
 // observer the registry runs per central.
-//
-// Start used to walk the registry as it stood at boot, so a write that
-// never landed on a central adopted at runtime rolled back silently: no
-// `datapoint.optimistic_rolled_back` frame reached any client until a restart.
 func (s *OptimisticRollbackSubscriber) StartCentral(u *central.Unit) func() {
 	if s == nil || s.reg == nil || s.hub == nil || u == nil {
 		return nil

@@ -88,11 +88,9 @@ type configAssembler struct {
 	fn func(context.Context) (*config.Config, error)
 }
 
-// mqttReseedHook re-publishes the full MQTT snapshot (Discovery
-// configs + availability + per-DP slot state) for every known
-// device. It wraps [adapter.EventBridge.PublishInitialSnapshot] so
-// the reload handler can re-seed a freshly-swapped bridge without
-// importing the adapter package. Boxed in a struct because
+// mqttReseedHook re-publishes the full MQTT snapshot (Discovery configs +
+// availability + per-DP slot state) for every known device, through
+// [adapter.EventBridge.PublishInitialSnapshot]. Boxed in a struct because
 // [atomic.Pointer] needs a pointer element type.
 type mqttReseedHook struct {
 	fn func(context.Context)

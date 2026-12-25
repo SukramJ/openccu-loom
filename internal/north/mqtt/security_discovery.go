@@ -94,11 +94,9 @@ func securityDeviceBlock(name, configURL string) *hadiscovery.DeviceInfo {
 // so the emitter and this list must never drift — they share this
 // constant for that reason.
 //
-// SecurityVerbTest is deliberately absent: nothing constructs it yet.
-// Announcing a type no producer emits is a promise the plane cannot
-// keep, and a consumer that filters on the announced set would silently
-// wait for an event that never arrives. It joins the list together with
-// the endpoint that fires it.
+// SecurityVerbTest is deliberately absent: no producer emits it, and a
+// consumer that filters on the announced set would silently wait for an event
+// that never arrives.
 var securityEventTypes = []string{
 	string(hmenum.SecurityVerbTriggered),
 	string(hmenum.SecurityVerbCleared),
@@ -135,12 +133,9 @@ type securityEntity struct {
 	// event marks a non-retained event entity, which must carry no
 	// value template and no device class.
 	event bool
-	// topic overrides the derived state topic. Class and zone entities
-	// need it because their topics are nested (`security/class/<c>`)
-	// while their keys are flat (`class_<c>`) — deriving the topic from
-	// the key declared `security/class_smoke` while the publisher wrote
-	// `security/class/smoke`, so every one of those entities appeared in
-	// a consumer and stayed unavailable forever.
+	// topic overrides the derived state topic. Class and zone entities need
+	// it because their topics are nested (`security/class/<c>`) while their
+	// keys are flat (`class_<c>`).
 	topic string
 	// options is the enum vocabulary. A sensor with device_class enum
 	// and no options is refused outright, per the rule this package
@@ -241,9 +236,7 @@ func (c securityDiscoveryContext) ObjectID(*hamodel.Device, hamodel.Entity) stri
 // [hamodel.Basic] plus the platform Fields the model does not carry.
 //
 // Fields are Home Assistant vocabulary for one platform rather than model
-// semantics, which is the case [hadiscovery.Builder] exists for. The
-// json-attributes pair used to live here too; go-hamqtt v0.24.0 carries it
-// on the description, so it is declared with the rest of the entity.
+// semantics, which is the case [hadiscovery.Builder] exists for.
 type securityModelEntity struct {
 	hamodel.Basic
 

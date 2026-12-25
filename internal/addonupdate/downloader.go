@@ -25,9 +25,9 @@ import (
 const DefaultStagePath = "/usr/local/tmp/new_addon.tar.gz"
 
 // maxDownloadBytes bounds both the add-on tarball and checksums.txt
-// downloads. The real tarball bundles three architectures' binaries
-// plus the embedded SPA; this ceiling is generous but finite so a
-// misbehaving or compromised endpoint cannot exhaust disk.
+// downloads. The real tarball bundles the binaries of both architectures
+// (arm64, amd64), each with the embedded SPA; this ceiling is generous but
+// finite so a misbehaving or compromised endpoint cannot exhaust disk.
 const maxDownloadBytes = 512 << 20 // 512 MiB
 
 // Sentinel errors surfaced by [Downloader.DownloadAndStage].

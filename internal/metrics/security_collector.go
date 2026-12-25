@@ -11,11 +11,9 @@ import (
 
 // SecurityCollector holds the Security & Safety metrics.
 //
-// The registry carries no label dimension, so the breakdown lives in
-// the metric name: one counter per hazard class rather than one counter
-// with a class label. That is the shape the registry supports, and
-// "how many smoke reports" is the question a dashboard actually asks —
-// a single undifferentiated total cannot answer it.
+// The breakdown lives in the metric name: one counter per hazard class. "How
+// many smoke reports" is the question a dashboard asks, and a single
+// undifferentiated total cannot answer it.
 type SecurityCollector struct {
 	notifications map[hmenum.SecurityClass]*Counter
 	faultsRaised  *Counter

@@ -20,25 +20,19 @@ import (
 // publishDeviceBundle puts one node's whole discovery document on the broker,
 // in the only order Home Assistant accepts.
 //
-// The order is not a preference, and it is not this daemon's to keep any
-// more. Measured against a live instance (ADR 0070, amendment of
-// 2026-09-10), publishing a bundle while a per-entity config for the same
-// unique id is still retained is refused:
+// Measured against a live instance (ADR 0070), publishing a bundle while a
+// per-entity config for the same unique id is still retained is refused:
 //
 //	WARNING [mqtt.entity] Received a conflicting MQTT discovery message …
 //	previously discovered on topic homeassistant/sensor/…/config; the
 //	conflicting discovery message was received on topic
 //	homeassistant/device/…/config
 //
-// A log line on the consumer's side is the entire signal. That measurement
-// is now written beside the code that acts on it, in
-// [hapublisher.Runtime.PublishBundle]: it retracts the superseded per-entity
-// topics first, aborts before the bundle if a retraction fails, and skips
-// the pair entirely when the document has not moved. The one difference from
-// what this daemon did by hand is that a superseded topic is retracted once
-// per process rather than on every change of the document — after the first
-// retraction the broker holds nothing there, and a boot that rewrites a
-// device forty times used to send forty rounds of them.
+// A log line on the consumer's side is the entire signal.
+// [hapublisher.Runtime.PublishBundle] therefore retracts the superseded
+// per-entity topics first, once per process, aborts before the bundle if a
+// retraction fails, and skips the pair entirely when the document has not
+// moved.
 //
 // What is left here is what the runtime deliberately did not take: the store
 // lookup, the per-central counters and the per-component validity count.
@@ -116,8 +110,8 @@ func (b *Bridge) publishDeviceBundle(ctx context.Context, centralName, nodeID st
 // deleted_entities, keyed on (domain, platform, unique_id), and creating one
 // with the same key takes its name, area, labels, options and, when it is
 // still free, its entity_id back
-// (homeassistant/helpers/entity_registry.py:1685-1710 and :1827-1845 at core
-// 2026.11.3).
+// (homeassistant/helpers/entity_registry.py async_get_or_create and
+// async_remove).
 //
 // It reports whether it retracted, so a failed publish after it can say
 // that the node is now absent from Home Assistant.
@@ -199,17 +193,17 @@ func sharesIdentifier(a, b []string) bool {
 //
 // Per component rather than per document, because that is the granularity at
 // which Home Assistant decides: a component's own schema failure costs that
-// entity (homeassistant/components/mqtt/entity.py:324-347), an unknown key is
-// stripped from it (extra=REMOVE_EXTRA), and a missing platform or unique_id,
-// which would refuse the whole document, is withheld by the runtime's
-// containment instead. The bundle counted is the one rendered, before
+// entity (async_setup_entity_entry_helper in
+// homeassistant/components/mqtt/entity.py), an unknown key is stripped from
+// it (extra=REMOVE_EXTRA), and a missing platform or unique_id, which would
+// refuse the whole document, is withheld by the runtime's containment
+// instead. The bundle counted is the one rendered, before
 // containment, so a withheld component is counted here and only here.
 //
 // It stays on this side of the ADR 0070 boundary because it is a metrics
 // policy rather than publish mechanics. It runs on a document the runtime
-// reports as actually published, so a boot that re-renders an unchanged
-// fleet raises the counter once per distinct document rather than once per
-// call — which is what the dedup gate used to buy it here.
+// reports as actually published, so a boot that re-renders an unchanged fleet
+// raises the counter once per distinct document rather than once per call.
 func (b *Bridge) countInvalidComponents(centralName string, bundle *hadiscovery.Bundle) {
 	findings := hadiscovery.Inspect(bundle, hadiscovery.InspectOptions{Ignore: discoveryKeysHomeAssistantIgnores})
 	seen := map[string]bool{}

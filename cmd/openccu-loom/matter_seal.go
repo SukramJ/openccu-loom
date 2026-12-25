@@ -23,10 +23,10 @@ import (
 const matterSealLabel = "openccu-loom matter-store seal v1"
 
 // matterSealCanaryKey is the reserved matter_settings row go-fabric's
-// NewSealed writes to mark a sealed database (go-fabric store/seal.go:427,
-// settingSealCanary). go-fabric exports no probe for it; matterStoreSealed
-// reads the row, and TestMatterStoreSealedFollowsTheCanary pins that the
-// probe answers as NewSealed and Erase leave the database.
+// NewSealed writes to mark a sealed database (settingSealCanary in
+// go-fabric's store/seal.go). go-fabric exports no probe for it;
+// matterStoreSealed reads the row, and TestMatterStoreSealedFollowsTheCanary
+// pins that the probe answers as NewSealed and Erase leave the database.
 const matterSealCanaryKey = "store.seal_canary"
 
 // The reasons a sealed store does not open; the bridge stays off.

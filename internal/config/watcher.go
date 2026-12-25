@@ -13,11 +13,9 @@ import (
 	"time"
 )
 
-// DefaultWatchInterval is the polling cadence of [Watcher.Run].
-// Polling beats fsnotify for our use case: stays stdlib-only (no
-// dependency on github.com/fsnotify/fsnotify, which CLAUDE.md flags
-// as "discuss before adding"), survives editor-rename atomicity
-// quirks, and the daemon does not need millisecond-precise reload.
+// DefaultWatchInterval is the polling cadence of [Watcher.Run]. Polling beats
+// fsnotify for our use case: it stays stdlib-only, survives editor-rename
+// atomicity quirks, and the daemon does not need millisecond-precise reload.
 const DefaultWatchInterval = 5 * time.Second
 
 // ReloadHandler is called once per detected config change. The
@@ -36,11 +34,8 @@ type ReloadHandler func(prev, next *Config) error
 // is exposed through [Watcher.Current] for consumers that want to
 // re-read at their own cadence rather than subscribing to changes.
 //
-// Closes audit O14: the original Load path required a daemon
-// restart for any config change. The watcher gives operators a
-// hot-reload escape hatch for non-structural tweaks (log level,
-// REST listen address, central credentials) without dropping
-// CCU connections.
+// Which changes take effect without a restart is the handler's decision, not
+// the watcher's.
 type Watcher struct {
 	path     string
 	interval time.Duration
@@ -107,19 +102,17 @@ func WithLogger(l *slog.Logger) WatcherOption {
 	}
 }
 
-// WithHandler installs a [ReloadHandler] that fires on every
-// successful reload. Multiple handlers are not supported in 0.1.0;
-// the daemon's composition root chains its own fan-out if it needs
-// more than one consumer.
+// WithHandler installs the [ReloadHandler] that fires on every successful
+// reload. There is one; a later call replaces it.
 func WithHandler(h ReloadHandler) WatcherOption {
 	return func(w *Watcher) {
 		w.handler = h
 	}
 }
 
-// Current returns the most recently loaded [Config]. The pointer
-// is stable for the lifetime of the daemon; callers must not mutate
-// the returned value (treat it as read-only).
+// Current returns the most recently loaded [Config]. Every reload replaces
+// the pointer; callers must not mutate the returned value (treat it as
+// read-only).
 func (w *Watcher) Current() *Config {
 	return w.current.Load()
 }

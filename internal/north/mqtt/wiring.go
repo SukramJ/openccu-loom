@@ -12,15 +12,8 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/payload"
 )
 
-// Wiring bridges domain-level value-change events into the MQTT
-// bridge. The implementation is deliberately Hub-agnostic: callers
-// hand individual [Event] values to [Publish]; the central-layer
-// coordinator translates its own DataPointValueChanged events into
-// these calls.
-//
-// Wiring also owns the tiny drift-detection record set — the
-// `mqtt_discovery_state` table (see ADR 0011). In the MVP it
-// lives in memory; the SQLite backing is a planned future improvement.
+// Wiring forwards domain-level value-change events to the MQTT bridge.
+// Callers hand individual [Event] values to [Wiring.Publish].
 //
 // The wrapped [*Bridge] sits behind an [atomic.Pointer] so an external
 // supervisor can swap the bridge (and the underlying transport

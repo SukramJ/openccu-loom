@@ -22,9 +22,9 @@ import "github.com/SukramJ/openccu-loom/pkg/hmenum"
 //     ON_TIME / RAMP_TIME / DURATION_VALUE never surface as number
 //     entities. They stay writable through the per-DP command topic and
 //     the custom-DP service methods (`set_on_time`, …).
-//   - event_group / no_create — internal book-keeping categories.
+//   - no_create — an internal book-keeping category.
 func componentFromCategory(c hmenum.DataPointCategory) (HAComponent, bool) {
-	switch c { //nolint:exhaustive // Undefined/action/action_number categories do not surface as an HA entity; caller falls through to heuristic
+	switch c { //nolint:exhaustive // Undefined/action/action_number categories do not surface as an HA entity
 	case hmenum.DataPointCategorySensor,
 		hmenum.DataPointCategoryHubSensor:
 		return HAComponentSensor, true
@@ -78,9 +78,8 @@ func componentFromCategory(c hmenum.DataPointCategory) (HAComponent, bool) {
 }
 
 // isIntegerParameter reports whether the descriptor on `ev` carries
-// `Type=INTEGER`. Used by the Number-builder to pick the right
-// `step` default (1.0 for integers, 0.01 for floats — mirrors
-// ).
+// `Type=INTEGER`. [perDatapointVocabulary] uses it to pick a number's `step`
+// default: 1.0 for integers, 0.01 for floats.
 func isIntegerParameter(ev Event) bool {
 	return ev.descType() == hmenum.ParameterTypeInteger
 }

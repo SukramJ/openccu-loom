@@ -11,7 +11,7 @@ import (
 )
 
 // bindSettle is how long Start waits to catch a fast listener-bind failure
-// before reporting success. Mirrors the previous serverGroup.startAll settle.
+// before reporting success.
 const bindSettle = 20 * time.Millisecond
 
 // Service adapts the blocking [*Server] to the north-bound bridge.Service

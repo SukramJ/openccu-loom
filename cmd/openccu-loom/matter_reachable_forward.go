@@ -16,9 +16,8 @@ import (
 // a change the §9.13.6 ReachableChanged event.
 //
 // It rides the registry observer, which replays over the centrals present at
-// boot and runs for every one adopted later: the forward used to be wired
-// twice, by a boot walk and again by the live-adopt hook. The returned remove
-// drops every subscription.
+// boot and runs for every one adopted later. The returned remove drops every
+// subscription.
 func wireMatterReachableForward(reg *central.Registry, notify func(centralName, address string, reachable bool)) (remove func()) {
 	if reg == nil || notify == nil {
 		return func() {}

@@ -30,12 +30,10 @@ type socketCloser interface {
 // RevokeWithSockets returns a revoker that performs the session
 // revocation and then closes the subject's open WebSocket connections.
 //
-// Revocation used to stop at the HTTP boundary: sessions and bearer
-// tokens were invalidated while an already-open socket kept dispatching
-// commands under the identity it captured at upgrade, so a demoted or
-// deleted principal retained admin-tier writes for the life of that
-// connection. The two halves belong to one operation, which is why they
-// are composed here rather than left to each call site to remember.
+// An open socket keeps dispatching commands under the identity it captured at
+// upgrade, so a demoted or deleted principal would retain its writes for the
+// life of that connection. The two halves belong to one operation, which is
+// why they are composed here rather than left to each call site to remember.
 //
 // A nil hub returns sessions unchanged, so a daemon without a live
 // WebSocket surface keeps the plain session behaviour.

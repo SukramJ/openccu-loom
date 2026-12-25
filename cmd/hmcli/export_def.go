@@ -20,9 +20,8 @@ import (
 )
 
 // cmdExportDef downloads a device-definition zip from a running daemon's REST
-// API and writes it to a file or stdout. The archive is byte-compatible with
-// the Python reference's export_device_definition, so it can be dropped into
-// godevccu as a device fixture.
+// API and writes it to a file or stdout. Its two JSON members have the format
+// godevccu reads as a device fixture.
 //
 //	hmcli export-def -host http://localhost:8119 -address 00021BE9957782 \
 //	    -token <api-token> -out HM-Dev.zip

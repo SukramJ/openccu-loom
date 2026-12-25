@@ -62,15 +62,13 @@ func TopicBaseConformant(base string) bool {
 
 // Connected is the instance's `<base>/connected` topic: a plain retained
 // `0`/`1`/`2` (`0` by Last Will and on graceful stop, `1` while no central
-// is reachable, `2` while at least one is). It replaces the former
-// `bridge/status` online/offline marker.
+// is reachable, `2` while at least one is).
 func (b *TopicBuilder) Connected() string {
 	return b.Base + "/" + hatopic.FunctionConnected
 }
 
-// Info is the retained instance-introspection document `<base>/info`
-// (spec §6). The daemon's build and boot metadata that used to live on
-// `bridge/health` are folded into it.
+// Info is the retained instance-introspection document `<base>/info` (spec
+// §6), with the daemon's build and boot metadata.
 func (b *TopicBuilder) Info() string {
 	return b.Base + "/" + hatopic.FunctionInfo
 }
@@ -119,14 +117,12 @@ func (b *TopicBuilder) DiscoveryNodeScope() string {
 //	homeassistant/<component>/<base-slug>_<node_id>/<object_id>/config
 //
 // The `<base-slug>_` scope is this builder's own contribution and the reason
-// the method takes a receiver at all: ADR 0006 rule 4 has always said the
-// discovery node derives from the topic base, and until this scope existed it
-// did not — two daemons under different bases wrote the same config topics.
-// It is empty on the default base, so the shape the topic-schema document
-// names is unchanged and so is every topic a default-base daemon publishes.
-// Applied HERE rather than at each of the thirteen node-id producers because
-// this is the one function all of them funnel through on the way to a topic;
-// the bundle plane is the single exception and scopes in [Bridge.routeToBundle].
+// the method takes a receiver at all: the discovery node derives from the
+// topic base (ADR 0006 rule 4), so two daemons under different bases do not
+// write the same config topics. It is empty on the default base. Applied HERE
+// rather than at each node-id producer because this is the one function all
+// of them funnel through on the way to a topic; the bundle plane is the
+// single exception and scopes in [Bridge.routeToBundle].
 func (b *TopicBuilder) DiscoveryConfig(component, nodeID, objectID string) string {
 	return naming.DiscoveryConfigTopic(component, naming.ScopedDiscoveryNodeID(b.Base, nodeID), objectID)
 }
@@ -400,14 +396,11 @@ func (b *TopicBuilder) HubInfo(centralName string) string {
 // HubDiagnostics renders the reserved per-CCU diagnostics shape
 // `<base>/status/<central>/hub/diagnostics`.
 //
-// **Nothing publishes it.** It went undocumented until 2026-09-12, when
-// it was written into docs/mqtt-topic-schema.md's reserved table
-// alongside [TopicBuilder.HubInfo] rather than left unmentioned. The
-// radio and load figures it would have
-// aggregated reach consumers as per-device data points (DUTY_CYCLE,
-// CARRIER_SENSE_LEVEL, …) plus the central-wide metric topics
-// [TopicBuilder.HubSystemHealthScore], [TopicBuilder.HubConnectionLatency]
-// and [TopicBuilder.HubLastEventAge]. See [TopicBuilder.HubInfo].
+// **Nothing publishes it.** The radio and load figures it would aggregate
+// reach consumers as per-device data points (DUTY_CYCLE, CARRIER_SENSE_LEVEL,
+// …) plus the central-wide metric topics [TopicBuilder.HubSystemHealthScore],
+// [TopicBuilder.HubConnectionLatency] and [TopicBuilder.HubLastEventAge]. See
+// [TopicBuilder.HubInfo].
 func (b *TopicBuilder) HubDiagnostics(centralName string) string {
 	return naming.MQTTHubDiagnostics(b.Base, centralName)
 }
@@ -416,11 +409,8 @@ func (b *TopicBuilder) HubDiagnostics(centralName string) string {
 // (`<base>/status/<central>/system/health_score`). Matches the state_topic
 // in BuildSystemHealthDiscovery.
 //
-// The central segment is [naming.TopicSafe]d like every other topic on
-// the plane. It used to be lower-cased instead, which put the metric
-// sensors of a central whose name carries an upper-case letter, a dot
-// or an umlaut on a different segment than the rest of its topics — and
-// on a different segment than the discovery payload declared.
+// The central segment is [naming.TopicSafe]d like every other topic on the
+// plane.
 func (b *TopicBuilder) HubSystemHealthScore(centralName string) string {
 	return b.systemTopic(centralName, "health_score")
 }
@@ -535,10 +525,9 @@ func safe(s string) string {
 // path for at the ENTITY level: history, long-term statistics, the entity id,
 // renames, the area and every automation that names the entity are lost.
 // Applying this unconditionally would charge that to every single-daemon
-// installation in the fleet for a collision it cannot have. A non-default
-// base is the operator saying "there is more than one of me", so it is the
-// configuration that pays — and it is exactly the configuration that is
-// broken today.
+// installation for a collision it cannot have. A non-default base is the
+// operator saying "there is more than one of me", so it is the configuration
+// that pays.
 func scopedDaemonIdentity(base, uniqueID string) string {
 	if uniqueID == "" {
 		return ""

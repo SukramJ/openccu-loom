@@ -27,13 +27,9 @@ func newBundleStoreIf(on bool) *discoveryBundleStore {
 }
 
 // routeToBundle is what [Bridge.publishDiscovery] becomes in device-bundle
-// mode: the same call from the same eight producers, landing in a document
-// instead of on a topic of its own.
-//
-// Putting the diversion at that one function is what keeps this change
-// small. The producers build a typed component and marshal it at 54
-// construction sites across 11 files; they all funnel through
-// publishDiscovery, so the fan-in converts here or nowhere.
+// mode: the same call from the same producers, landing in a document instead
+// of on a topic of its own. Every producer funnels through publishDiscovery,
+// so the fan-in converts at that one function.
 //
 // An empty payload is a retraction, and in a document a retraction is a
 // tombstone rather than an absence — Home Assistant removes a component only
@@ -171,22 +167,18 @@ func (b *Bridge) markBundleDirty(nodeID, centralName string) {
 // documents.
 //
 // The shared runtime builds that symmetry into
-// [hapublisher.Runtime.PublishComponent], which retracts the device
-// document before the per-entity config of the same node. It does not cover
-// this daemon, and the reason is the payload: PublishComponent renders the
-// body from a [hadiscovery.Component] through EntityJSON, while every one
-// of this daemon's 54 producers hands the publish path bytes it has already
-// marshalled — bytes pinned to the byte under
-// `testdata/discovery_golden*.json`, which HA keys entities off. Routing
-// them through PublishComponent would re-render them. So this pass stays,
-// and it is the cheaper shape anyway: one narrow subscribe for the whole
-// fleet instead of one retraction message per entity.
+// [hapublisher.Runtime.PublishComponent], which retracts the device document
+// before the per-entity config of the same node. It does not cover this
+// daemon: PublishComponent renders the body from a [hadiscovery.Component]
+// through EntityJSON, while this daemon's producers hand the publish path
+// bytes they have already marshalled, pinned under
+// `testdata/discovery_golden*.json`. This pass is also the cheaper shape: one
+// narrow subscribe for the whole fleet instead of one retraction message per
+// entity.
 //
 // It runs before the snapshot rather than with the orphan sweep, which runs
-// after it. That is the whole point: the sweep would clear the documents
-// too — it has recognised the bundle topic shape since the first slice of
-// step 13 — but only after the configs it invalidates have already been
-// refused.
+// after it: the sweep would clear the documents too, but only after the
+// configs they invalidate have already been refused.
 //
 // It also needs none of the sweep's machinery. The sweep decides what is an
 // orphan by comparing against what this process declared; here there is

@@ -87,8 +87,8 @@ type mqttSupervisor struct {
 
 	healthTracker *health.Tracker
 	collector     *metrics.MqttCollector // nil when no metrics registry provided
-	// channelHidden reports whether the operator has hidden a channel (G12) so
-	// the (re)built bridge skips its MQTT state. Nil disables the gate.
+	// channelHidden reports whether the operator has hidden a channel, so the
+	// (re)built bridge skips its MQTT state. Nil disables the gate.
 	channelHidden func(central, channelAddress string) bool
 	// centralNames resolves the centrals the daemon currently serves, for the
 	// retained `<base>/info` document every (re)built bridge republishes. Nil
@@ -152,13 +152,12 @@ type mqttSwap struct {
 	hooksAttached bool
 }
 
-// SubscriberBuilder is the caller-supplied closure the supervisor
-// invokes after each successful (re)build of the stack. The closure
-// receives the freshly-connected client and the bridge it should
-// route to, builds whatever subscribers are needed (birth sync,
-// command subscriber, …), starts them, and returns a stop function
-// that tears them down. Returning a non-nil error aborts the swap
-// — the supervisor rolls back to the previous stack.
+// SubscriberBuilder is the caller-supplied closure the supervisor invokes
+// after each successful (re)build of the stack. The closure receives the
+// freshly-connected client and the bridge it should route to, builds whatever
+// subscribers are needed (birth sync, command subscriber, …), starts them,
+// and returns a stop function that tears them down. A non-nil error is
+// logged; the stack then runs without subscribers.
 type SubscriberBuilder func(ctx context.Context, client mqtt.Client, bridge *mqtt.Bridge) (stop func(), err error)
 
 // newMQTTSupervisor returns a supervisor that has not yet built a
@@ -184,15 +183,12 @@ func newMQTTSupervisor(logger *slog.Logger, healthTracker *health.Tracker, centr
 	return s
 }
 
-// SetChannelHidden wires the operator-hidden-channel gate (G12) that every
+// SetChannelHidden wires the operator-hidden-channel gate that every
 // (re)built bridge consults. A nil fn disables the gate.
 //
 // The bridge captures the gate at build time and offers no setter afterwards,
 // so this MUST run before [mqttSupervisor.Start] — a gate installed later
-// reaches only the bridges a subsequent Swap builds, and the boot-built bridge
-// that lives for the whole daemon lifetime keeps publishing hidden channels.
-// [wireSharedInfrastructure] takes the overlay as a parameter for exactly that
-// reason.
+// reaches only the bridges a subsequent Swap builds.
 func (s *mqttSupervisor) SetChannelHidden(fn func(central, channelAddress string) bool) {
 	s.mu.Lock()
 	s.channelHidden = fn
@@ -259,21 +255,18 @@ func (s *mqttSupervisor) SetSubscriberBuilder(b SubscriberBuilder) {
 	s.mu.Unlock()
 }
 
-// AttachSubscribers invokes the configured [SubscriberBuilder] against
-// the currently-active stack. No-op when no builder is configured or
-// when no stack is active. Errors from the builder are logged but not
-// returned — the publish path continues to work without subscribers.
-// Safe to call exactly once at boot after [SetSubscriberBuilder]; not
-// intended to be re-called manually (Swap handles re-attachment).
+// AttachSubscribers invokes the configured [SubscriberBuilder] against the
+// currently-active stack. No-op when no builder is configured, when no stack
+// is active, or when the stack already has its subscribers. An error from the
+// builder is logged and returned; the publish path continues to work without
+// subscribers. A boot step — Swap handles re-attachment.
 func (s *mqttSupervisor) AttachSubscribers(ctx context.Context) error {
 	s.mu.Lock()
 	if s.current == nil || s.subBuilder == nil {
 		s.mu.Unlock()
 		return nil
 	}
-	// Already attached — supervisor only owns one subscriber set per
-	// stack generation. AttachSubscribers is an explicit boot step,
-	// not a hot-reload helper.
+	// Already attached — one subscriber set per stack generation.
 	if s.current.stopSubs != nil {
 		s.mu.Unlock()
 		return nil
@@ -296,12 +289,11 @@ func (s *mqttSupervisor) AttachSubscribers(ctx context.Context) error {
 	return nil
 }
 
-// Wiring returns the stable [*mqtt.Wiring] pointer used by all
-// downstream consumers (EventBridge, HubMQTTPublisher, hub-MQTT
-// publisher). [Start] allocates it whatever the boot config says, so a
-// consumer that binds it after Start binds the pointer every later stack
-// is installed into. Returns nil only before Start has run — consumers
-// must still handle that case (they already do).
+// Wiring returns the stable [*mqtt.Wiring] pointer used by all downstream
+// consumers (EventBridge, HubMQTTPublisher, …). [Start] allocates it whatever
+// the boot config says, so a consumer that binds it after Start binds the
+// pointer every later stack is installed into. Returns nil only before Start
+// has run.
 func (s *mqttSupervisor) Wiring() *mqtt.Wiring {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -324,10 +316,8 @@ func (s *mqttSupervisor) ensureWiring(b *mqtt.Bridge) *mqtt.Wiring {
 	return s.wiring
 }
 
-// CurrentClient returns the active mqtt.Client. Returns nil when no
-// stack is built. Intended for the initial post-Start subscriber
-// wiring path in daemon.go; hot-reload paths get the client via the
-// SubscriberBuilder argument instead.
+// CurrentClient returns the active mqtt.Client, or nil when no stack is
+// built. Only tests call it.
 func (s *mqttSupervisor) CurrentClient() mqtt.Client {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -337,8 +327,8 @@ func (s *mqttSupervisor) CurrentClient() mqtt.Client {
 	return s.current.client
 }
 
-// CurrentBridge returns the active [*mqtt.Bridge]. Returns nil when
-// no stack is built.
+// CurrentBridge returns the active [*mqtt.Bridge], or nil when no stack is
+// built. Only tests call it.
 func (s *mqttSupervisor) CurrentBridge() *mqtt.Bridge {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -411,10 +401,9 @@ func (s *mqttSupervisor) Start(ctx context.Context, cfg *config.Config) error {
 	if subBuilder != nil {
 		stop, sErr := subBuilder(ctx, swap.client, wiring.Bridge())
 		if sErr != nil {
-			// Subscriber failure during initial Start does not abort
-			// the daemon — the publish path still works without
-			// command subscribers. Log and continue, mirroring the
-			// pre-supervisor behaviour in daemon.go.
+			// Subscriber failure during initial Start does not abort the
+			// daemon — the publish path still works without command
+			// subscribers.
 			s.logger.Warn("mqtt.supervisor.subscribers.start", slog.String("err", sErr.Error()))
 		} else {
 			s.mu.Lock()
@@ -444,7 +433,7 @@ func (s *mqttSupervisor) Start(ctx context.Context, cfg *config.Config) error {
 //
 // ctx is the daemon-lifetime context [Start] received; [Shutdown] cancels the
 // loop early. Only one loop runs at a time, and it stops as soon as any other
-// path (a config reload, POST /mqtt/reload) has built a stack.
+// path (a config reload, POST /admin/mqtt/reload) has built a stack.
 func (s *mqttSupervisor) retryInitialConnect(ctx context.Context, cfg *config.Config) {
 	s.mu.Lock()
 	if s.retryCancel != nil {
@@ -502,10 +491,11 @@ func (s *mqttSupervisor) retryInitialConnect(ctx context.Context, cfg *config.Co
 	}()
 }
 
-// Swap rebuilds the MQTT stack from newCfg. The new stack must
-// connect successfully before the old one is torn down — on
-// connect failure the previous stack continues unchanged and the
-// error is returned.
+// Swap rebuilds the MQTT stack from newCfg. The new stack must connect
+// successfully before the old one is torn down — on connect failure the
+// previous stack continues unchanged and the error is returned. The exception
+// is a swap that keeps a non-empty client_id: there the old stack stops
+// first, and a connect failure leaves no stack at all.
 //
 // Diff filtering is the caller's responsibility (see [mqttDiffersStructurally]).
 // A force-swap with byte-identical config is legal but pointless.
@@ -546,17 +536,13 @@ func (s *mqttSupervisor) Swap(ctx context.Context, newCfg *config.Config) error 
 		return nil
 	}
 
-	// MQTT allows one session per ClientID (MQTT-3.1.4-2: a connect with
-	// an id in use takes the session over and the broker closes the old
-	// socket). With the new stack connecting while the old one is still up
-	// — the order that gives a rollback on connect failure — an unchanged
-	// client_id turned the swap into a takeover fight: the old lifecycle
-	// saw its socket drop, reconnected at once under the same id and
-	// kicked the new client while its subscribers were being built, so
-	// the new generation ended with no command subscriptions and an open
-	// breaker. When the id is shared the old stack has to be gone before
-	// the new one connects; the rollback is then a reconnect through the
-	// supervisor's retry loop rather than the predecessor staying live.
+	// MQTT allows one session per ClientID (MQTT-3.1.4-2: a connect with an
+	// id in use takes the session over and the broker closes the old socket).
+	// Connecting the new stack while the old one is still up would let the
+	// old lifecycle reconnect under the same id and kick the new client while
+	// its subscribers are being built. When the id is shared the old stack
+	// therefore has to be gone before the new one connects. The price is that
+	// a failed connect below has no predecessor to fall back to.
 	if oldSwap != nil && newCfg.North.MQTT.ClientID != "" && newCfg.North.MQTT.ClientID == oldSwap.cfg.ClientID {
 		s.logger.Info("mqtt.supervisor.swap.same_client_id",
 			slog.String("client_id", newCfg.North.MQTT.ClientID),
@@ -588,24 +574,17 @@ func (s *mqttSupervisor) Swap(ctx context.Context, newCfg *config.Config) error 
 	s.announceConnected(ctx, newSwap)
 
 	// Stop the predecessor's subscribers before the new ones go on the wire.
-	//
-	// This used to be left to the teardown below, which runs AFTER the new
-	// subscriber set is built — so for the length of that build both
-	// generations held command subscriptions on their own live connections
-	// and the broker delivered every inbound write to both. The teardown-first
-	// path above is no help: it is guarded on a matching, non-empty
-	// `client_id`, and `client_id` has no default (internal/config: NorthMQTT),
-	// so the ordinary swap of a daemon that never set one took exactly this
-	// route. A doubled write is a doubled physical action — a second
+	// Left to the teardown below, both generations would hold command
+	// subscriptions on their own live connections for the length of the
+	// build, and the broker would deliver every inbound write to both. The
+	// teardown-first path above does not cover this: it needs a matching,
+	// non-empty `client_id`, and `client_id` has no default (internal/config:
+	// NorthMQTT). A doubled write is a doubled physical action — a second
 	// PRESS_SHORT, a second program run, a second alarm arm.
 	//
 	// Only the subscribers stop here, not the stack: the old client and its
-	// lifecycle stay up until the new subscriber set is live, which is what
-	// keeps a failed build a rollback rather than an outage. The cost is the
-	// same gap the comment this replaces described — a few ms in which an
-	// inbound command has no listener — and that is the right side of the
-	// trade: a dropped command is retried by whoever sent it, a doubled one is
-	// not.
+	// lifecycle stay up until the new subscriber set is live. The cost is a
+	// gap of a few ms in which an inbound command has no listener.
 	if oldSwap != nil {
 		s.mu.Lock()
 		stopOld := oldSwap.stopSubs
@@ -666,14 +645,13 @@ func (s *mqttSupervisor) Shutdown(ctx context.Context) {
 	if swap == nil {
 		return
 	}
-	// Retract the bridge's liveness marker before the client disconnects.
-	// The broker drops the Last Will of a client that disconnects cleanly,
-	// so on a normal stop this publish is the only thing that ever writes
-	// `offline` to the topic every discovery payload names as an
-	// availability source. It runs here rather than in [teardown] because a
-	// config swap also tears a stack down, and announcing the bridge offline
-	// mid-swap would blink every entity unavailable for the length of a
-	// reconnect.
+	// Retract the bridge's liveness marker before the client disconnects. The
+	// broker drops the Last Will of a client that disconnects cleanly, so on
+	// a normal stop this publish is the only thing that ever writes the down
+	// level to the topic every discovery payload names as an availability
+	// source. It runs here rather than in [teardown] because a config swap
+	// also tears a stack down, and announcing the bridge offline mid-swap
+	// would blink every entity unavailable for the length of a reconnect.
 	if swap.bridge != nil {
 		if err := swap.bridge.AnnounceOffline(ctx); err != nil {
 			s.logger.Warn("mqtt.supervisor.announce_offline", slog.String("err", err.Error()))
@@ -683,7 +661,7 @@ func (s *mqttSupervisor) Shutdown(ctx context.Context) {
 }
 
 // brokerURLRefused reports whether cfg enables MQTT with a broker_url that
-// carries a user name or password, and logs that at error once per call.
+// carries a user name or password, and logs that at error.
 //
 // The MQTT client refuses such a URL at connect. A save is refused for it
 // ([config.NorthMQTT.ValidateForSave]); a configuration loaded with it — an
@@ -717,11 +695,10 @@ func mqttBrokerURLRefused(m config.NorthMQTT) bool {
 	return m.Enabled && m.BrokerURLHasCredentials()
 }
 
-// buildSwap constructs a fresh stack from cfg and starts its
-// lifecycle. The returned swap has health probe wired (if a tracker
-// is configured) but no subscribers — the caller assigns those
-// after a successful Wiring.SwapBridge so the new bridge is live
-// before subscriber handlers can race.
+// buildSwap constructs a fresh stack from cfg and starts its lifecycle. The
+// returned swap has its health probe wired (if a tracker is configured) but
+// no subscribers — the caller attaches those after it has committed the new
+// bridge into the shared Wiring.
 //
 // ctx bounds only the build itself. Everything with a lifetime of its own —
 // the reconnect loop, the health probe — runs on [mqttSupervisor.lifecycleCtx]
@@ -986,12 +963,6 @@ func makeMQTTSubscriberBuilder(
 		// generation's subscribers before the next one watches.
 		//
 		// Every early return from here on closes what it already built.
-		// The command plane's worker pool now belongs to its Start rather
-		// than to its constructor — the shared router starts no goroutines
-		// until then, and rolls its own subscriptions back on a refused
-		// SUBSCRIBE — but the birth replay's does not, and a Close that is
-		// cheap when there is nothing to close is the shape that survives
-		// either.
 		birthSync := mqtt.NewBirthSync(sub, bridge, logger)
 		if err := birthSync.Start(ctx); err != nil {
 			birthSync.Close()
@@ -1068,26 +1039,18 @@ func makeMQTTSubscriberBuilder(
 			addonUnsub = addonUpdater.OnChange(publishState)
 		}
 
-		// Subscriptions are tied to the underlying client; the
-		// supervisor's teardown calls lifecycle.Stop() which
-		// Disconnects the client and drops every active filter, so an
-		// explicit per-subscriber unsubscribe is a no-op for them.
-		//
-		// Their worker pools are not: each subscriber owns goroutines that
-		// exit only on Close, and every stack swap builds a fresh pair.
-		// Closing them here keeps a reload from leaking a pool per
-		// generation: the command plane runs the commands it accepted for
-		// at most the shared router's stop budget, the birth replay is
-		// cancelled. The
-		// command plane's Close additionally unsubscribes every route before
-		// it drains, which is the one thing the old hand-rolled subscriber
-		// never did. The addon-update OnChange subscription is bound to the
+		// The teardown closes both subscribers explicitly: each owns
+		// goroutines that exit only on Close, and every stack swap builds a
+		// fresh pair. The command plane runs the commands it accepted for at
+		// most the shared router's stop budget; the birth replay is
+		// cancelled. The addon-update OnChange subscription is bound to the
 		// Updater rather than to the mqtt client, so it needs its own
 		// unsubscribe.
-		// The teardown deliberately takes no context. Both Close calls
-		// unsubscribe before they drain, and an UNSUBSCRIBE sent under the
-		// context a shutdown has already cancelled never reaches the
-		// broker — see CommandSubscriber.Close.
+		//
+		// The teardown deliberately takes no context. The command plane's
+		// Close unsubscribes before it drains, and an UNSUBSCRIBE sent under
+		// a context a shutdown has already cancelled never reaches the broker
+		// — see CommandSubscriber.Close.
 		return func() { //nolint:contextcheck // teardown must outlive the caller's ctx
 			if addonUnsub != nil {
 				addonUnsub()

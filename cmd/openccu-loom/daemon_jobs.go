@@ -81,8 +81,7 @@ func registerStandardJobsFor(u *central.Unit, cfg *config.Config, logger *slog.L
 		jobs.BidcosInterfacesRefresh = u.Hub.RefreshBidcosInterfaces
 	}
 	// MetricLastEventAgeSecs: seconds since the most recent CCU callback
-	// across the central's interfaces. The metric and its MetricHubSensor
-	// are wired, but nothing observes the value without this job.
+	// across the central's interfaces. Nothing else observes the value.
 	if u.Events != nil && u.HubModel != nil {
 		jobs.LastEventAgeRefresh = func(_ context.Context) error {
 			if age, ok := u.Events.NewestEventAge(time.Now()); ok {
@@ -151,21 +150,16 @@ func registerStandardJobsFor(u *central.Unit, cfg *config.Config, logger *slog.L
 // description cache) and the firmware overview never notices an update the
 // CCU performed — the slow check re-pulls descriptions AND propagates them
 // onto the live device models; the delivery/updating checks poll faster
-// while an update transaction is running. Cadences mirror the reference
-// scheduler (central/scheduler.py:212-220).
+// while an update transaction is running.
 func registerFirmwareJobs(reg *central.Registry, valueWriter *clientpkg.ValueWriter, logger *slog.Logger) {
 	if valueWriter == nil {
 		return
 	}
-	// Declared for the same reason its standard-jobs sibling is, and it
-	// was missed the first time round: the two functions have the same
-	// shape, and only one of them said so.
-	//
-	// Unlike the standard jobs this one carries no ordering constraint.
-	// It runs after the schedulers are already going, and a firmware
-	// check that starts one interval late costs a delay rather than a
-	// gap — where a health heartbeat registered late leaves the central
-	// component decaying to UNKNOWN.
+	// Unlike the standard jobs this one carries no ordering constraint. It
+	// runs after the schedulers are already going, and a firmware check that
+	// starts one interval late costs a delay rather than a gap — where a
+	// health heartbeat registered late leaves the central component decaying
+	// to UNKNOWN.
 	reg.Manifest().Attach(wiring.Seam{
 		Name:         "jobs.firmware_per_central",
 		Collaborator: "registerFirmwareJobsFor",
@@ -178,10 +172,8 @@ func registerFirmwareJobs(reg *central.Registry, valueWriter *clientpkg.ValueWri
 	})
 }
 
-// firmwareDeliveringStates / firmwareUpdatingStates are the lifecycle
-// groups the fast-cadence jobs poll. Mirrors the reference scheduler's
-// _fetch_device_firmware_update_data_in_delivery / _in_update
-// (central/scheduler.py:431-468).
+// firmwareDeliveringStates / firmwareUpdatingStates are the lifecycle groups
+// the fast-cadence jobs poll.
 var (
 	firmwareDeliveringStates = []hmenum.DeviceFirmwareState{
 		hmenum.DeviceFirmwareStateDeliverFirmwareImage,
@@ -246,15 +238,7 @@ func registerScheduledBackupJobs(reg *central.Registry, cfg *config.Config, back
 }
 
 // registerScheduledBackupJobFor registers one central's automatic-backup job.
-// Factored out — mirroring registerStandardJobsFor / registerFirmwareJobsFor —
-// so the live CCU-adopt orchestrator registers it for a runtime-added central
-// too. Without that, `backup.schedule` applied daemon-wide but produced
-// nothing for an adopted CCU: no job, no error, no log line, and the absence
-// was only discoverable by noticing its backup list never filled — typically
-// when a restore was already needed.
-//
-// A disabled schedule or an absent adapter stays a no-op, so both the boot
-// loop and the adopt path can call it unconditionally.
+// A disabled schedule or an absent adapter is a no-op.
 func registerScheduledBackupJobFor(u *central.Unit, cfg *config.Config, backupAdapter *adapter.BackupAdapter, logger *slog.Logger) {
 	if u == nil || cfg == nil || cfg.Backup.Schedule <= 0 || backupAdapter == nil {
 		return
@@ -262,10 +246,8 @@ func registerScheduledBackupJobFor(u *central.Unit, cfg *config.Config, backupAd
 	name := u.Name()
 	keepLast := cfg.Backup.KeepLast
 	run := func(ctx context.Context) error {
-		// Await create completion (synchronous) so the new backup is
-		// durably saved BEFORE pruning. The old detached trigger returned
-		// immediately, so Prune ran against the pre-create fleet and left
-		// KeepLast+1 in steady state.
+		// Create synchronously, so the new backup is durably saved BEFORE
+		// pruning; otherwise Prune would leave KeepLast+1.
 		if _, err := backupAdapter.CreateBackupForCentral(ctx, name); err != nil {
 			return err
 		}

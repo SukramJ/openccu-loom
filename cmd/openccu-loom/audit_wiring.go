@@ -74,15 +74,11 @@ func buildBackupAdapter(cfg *config.Config, reg *central.Registry, logger *slog.
 }
 
 // wireSessionRecorderPersistence connects the shared SQLite database handle
-// to every central's [session.Recorder] so recorded CCU-call sessions
-// survive a daemon restart and can be inspected offline. Returns a shutdown
-// closer that stops every per-central auto-persist ticker; nil-safe to call
-// when the wiring degraded (no DB available, no centrals registered).
-//
-// It also returns a per-central hook the live-adopt orchestrator installs: the
-// loop below walks the registry exactly once, so a CCU adopted at runtime
-// persisted no recorded session at all — an operator who activated recording
-// on it lost every capture on the next restart.
+// to every central's [session.Recorder] so recorded CCU-call sessions survive
+// a daemon restart and can be inspected offline. It rides the registry
+// observer, so a CCU adopted at runtime is covered too. The returned teardown
+// stops every per-central auto-persist ticker; nil-safe to call when the
+// wiring degraded (no DB available, no centrals registered).
 //
 // db is the shared <DataDir>/openccu-loom.db handle opened once by
 // [openLoomDB] in the composition root; this function never opens or closes
@@ -167,8 +163,8 @@ func wireIncidentRecorder(
 }
 
 // wireAuditPersistenceWithDB layers SQLite persistence on top of the in-
-// memory audit buffer. The result is what the adapter layer hands
-// every domain that records changes.
+// memory audit buffer. The result is the recorder every domain that audits
+// its changes records through.
 //
 // The wiring degrades gracefully — if the data directory cannot host
 // a SQLite database, the buffered Recorder is returned unchanged so

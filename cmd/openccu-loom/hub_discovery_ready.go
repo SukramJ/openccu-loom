@@ -13,7 +13,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
 
-// hubDiscoveryReadyDebounce coalesces a burst of CentralSouthboundReadyEvents
+// hubDiscoveryReadyDebounce coalesces a burst of CentralSouthboundReadyEvent
 // (staggered multi-CCU bring-ups) into a single hub-publisher re-Start.
 const hubDiscoveryReadyDebounce = 750 * time.Millisecond
 

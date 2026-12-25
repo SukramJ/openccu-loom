@@ -11,7 +11,7 @@ import (
 )
 
 // SweepSubscriber is the subscribe-only client the bridge's retained-store
-// sweeps ride on, and the reason they no longer ride the command plane's.
+// sweeps ride on, separate from the command plane's.
 //
 // # Why a second connection
 //
@@ -20,7 +20,7 @@ import (
 // the discovery passes — and every one of those overlaps the command plane's
 // filters. Two overlapping filters on ONE client is not a cosmetic
 // duplication: a broker sends one copy of a PUBLISH per matching
-// subscription (MQTT 3.1.1 §4.7.3 / 5.0 §3.3.4), and go-mqtt's
+// subscription (MQTT 3.1.1 §3.3.5 / 5.0 §3.3.4), and go-mqtt's
 // `TCPClient.dispatch` then re-matches each arriving copy against its whole
 // local filter list, so both handlers run for both copies. The command
 // handler therefore executes the inbound write TWICE for the length of every

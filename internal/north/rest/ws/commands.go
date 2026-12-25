@@ -30,8 +30,8 @@ import (
 // the RF matrix) or whose execution costs a CCU round-trip is listed here
 // too, so the two planes cannot disagree about the same operation.
 //
-// Keeping the policy in one table — rather than tagging each of the ~90
-// registration sites across the command files — makes the privilege boundary
+// Keeping the policy in one table — rather than tagging each registration
+// site across the command files — makes the privilege boundary
 // auditable and testable in a single place. TestWriteCommandRolesAreRegistered
 // guards against typos by pinning every entry to a really-registered command,
 // and the viewer-rejection tests assert the gate actually blocks writes.
@@ -49,11 +49,10 @@ var writeCommandRoles = map[string]auth.Role{
 	// recording.start / recording.stop mirror the admin-gated REST
 	// `/diagnostics/rpc-recording` routes (both `.With(admin)`). Arming the
 	// diagnostic RPC recorder changes what the daemon captures about its own
-	// CCU traffic, so the socket must charge the same admin toll as REST — an
-	// operator-tier gate here made the REST gate a formality.
+	// CCU traffic, so the socket must charge the same admin toll as REST.
 	"recording.start": auth.RoleAdmin,
 	"recording.stop":  auth.RoleAdmin,
-	// Heating-group administration (GR02) mirrors the admin-gated REST
+	// Heating-group administration mirrors the admin-gated REST
 	// POST/PUT/DELETE /groups routes: creating/editing/deleting a group
 	// rewires real devices on the CCU.
 	"groups.create": auth.RoleAdmin,
@@ -73,7 +72,7 @@ var writeCommandRoles = map[string]auth.Role{
 	"alarm_panel.silence":     auth.RoleOperator,
 	"alarm_panel.silence_all": auth.RoleOperator,
 	// Alarm codes are security material: every code command — including
-	// the list — is operator-gated, never viewer-open (§11/§16).
+	// the list — is operator-gated, never viewer-open.
 	"alarm_panel.codes_list":              auth.RoleOperator,
 	"alarm_panel.codes_create":            auth.RoleOperator,
 	"alarm_panel.codes_update":            auth.RoleOperator,
@@ -353,13 +352,11 @@ func wrapDomainError(op string, err error) *CommandError {
 	return NewCommandError(classifyDomainErrorCode(err), op+": "+err.Error())
 }
 
-// Router routes inbound `call` frames to a registered handler by
-// command name. Mirrors Home Assistant's `async_register_command`
-// Pattern that
+// Router routes inbound `call` frames to a registered handler by command name.
 // and returns a JSON-serialisable result.
 //
-// The router applies the same cross-cutting boundary as the REST
-// router (audit O13): every Dispatch enriches its context with a
+// The router applies the same cross-cutting boundary as the REST router:
+// every Dispatch enriches its context with a
 // [hmreqctx.RequestContext], times the call, and (when a logger is
 // wired via [SetBoundary]) emits one `ws.command` slog record per
 // outcome with the same `request_id`/`operation`/`elapsed`/
@@ -447,7 +444,7 @@ func (r *Router) Commands() []string {
 // result into a [Result]. Unknown commands surface as a CommandError
 // with code [CommandErrorUnknownCommand].
 //
-// Cross-cutting work (audit O13): the dispatch enriches ctx with a
+// Cross-cutting work: the dispatch enriches ctx with a
 // [hmreqctx.RequestContext] tagged `op="ws.command"`, captures the
 // elapsed time, and emits one structured slog record per outcome
 // when [SetBoundary] has wired a logger. The shape mirrors the REST
@@ -542,10 +539,8 @@ func (r *Router) Dispatch(ctx context.Context, command string, args json.RawMess
 }
 
 // enrichContext returns ctx with a [hmreqctx.RequestContext] installed
-// under the WS-boundary tag. The request id is preserved from a
-// caller-supplied RequestContext (when present, e.g. when the same
-// connection was already tagged), otherwise a fresh one is minted.
-// Empty boundary fields fall through unchanged.
+// under the WS-boundary tag. The request id is taken over from a
+// caller-supplied RequestContext and stays empty without one.
 func (r *Router) enrichContext(ctx context.Context, command string, start time.Time) context.Context {
 	rid := hmreqctx.RequestIDFromContext(ctx)
 	rc := hmreqctx.RequestContext{

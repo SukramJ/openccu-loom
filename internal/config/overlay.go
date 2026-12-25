@@ -16,10 +16,8 @@ import (
 // for Kubernetes / docker deployments where most settings come from
 // the image and a handful are tenant-specific.
 //
-// Unrecognised variables are ignored (silent no-op). The recognised
-// set is intentionally narrow; extending it is a deliberate design
-// decision per CLAUDE.md "no koanf without an ADR" — full koanf
-// would pull in a heavy dependency tree we have not budgeted for.
+// Unrecognised variables are ignored (silent no-op). The recognised set is
+// intentionally narrow.
 //
 // Recognised variables:
 //
@@ -43,9 +41,10 @@ import (
 //
 // A recognised variable that is present but fails to parse (e.g.
 // OPENCCU_LOOM_CALLBACK_PORT=abc) is reported as an error naming the
-// offending variable rather than being silently dropped — mirroring the
-// strict-boot philosophy of [LoadEnvFile]: a typo must surface at boot,
-// not vanish into a quietly-kept default.
+// offending variable, like in [LoadEnvFile]: a typo must surface at boot. The
+// exceptions are the two tri-state switches (REST_OPENAPI_VALIDATE and
+// UI_EMBEDDED): an unparseable value leaves their default in place without an
+// error, see [overlayBoolPtr].
 func (c *Config) OverlayFromEnv(getenv func(string) string) error {
 	if getenv == nil {
 		getenv = os.Getenv

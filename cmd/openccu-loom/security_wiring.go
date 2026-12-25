@@ -20,26 +20,22 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// wireSecurityService constructs the Security & Safety domain.
-//
-// It takes the alarm service only for its event bus, and tolerates a
-// securityHealthComponent is the /health component name for the
-// Security & Safety domain. It mirrors the alarm domain's "alarm".
+// securityHealthComponent is the /health component name for the Security &
+// Safety domain.
 const securityHealthComponent = "security"
 
-// nil one: the domain reports hazards and faults with or without an
-// alarm engine, and an installation with smoke and water detectors but
-// no burglar alarm is exactly the case the domain exists for.
+// wireSecurityService constructs the Security & Safety domain.
 //
-// Returns nil when the persistence tier is unavailable. The fault
-// ledger is the reason: `since` has to survive a restart, and an
-// in-memory fallback would report every long-standing fault as new on
-// every boot.
-// Both failure exits record on the health tracker, as the alarm service
-// twelve lines away already did. Without that the Security & Safety
-// domain could be absent for a whole daemon lifetime with a single Warn
-// line as the only trace: every hazard and fault surface answers as if
-// the installation simply had no sensors, and /health stays green.
+// It takes the alarm service only for its event bus, and tolerates a nil one:
+// the domain reports hazards and faults with or without an alarm engine, and
+// an installation with smoke and water detectors but no burglar alarm is
+// exactly the case the domain exists for.
+//
+// Returns nil when the persistence tier is unavailable. The fault ledger is
+// the reason: `since` has to survive a restart, and an in-memory fallback
+// would report every long-standing fault as new on every boot. Both failure
+// exits record on the health tracker: a missing domain answers as if the
+// installation simply had no sensors.
 func wireSecurityService(cfg *config.Config, reg *central.Registry, db *gosql.DB,
 	alarmSvc *alarm.Service, tracker *health.Tracker, catalogs *i18n.Catalogs, logger *slog.Logger,
 ) *security.Service {

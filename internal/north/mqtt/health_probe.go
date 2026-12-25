@@ -85,17 +85,14 @@ func probeOnce(client ConnectionStatus, tracker HealthRecorder) {
 		})
 		return
 	}
-	// Disconnected — escalate to UNHEALTHY immediately via the
-	// double-sample flap-damp rule. The MQTT bridge is either fully
-	// online or off; there is no useful middle ground for the
-	// diagnostic surface.
+	// Disconnected. The MQTT bridge is either fully online or off; there is
+	// no useful middle ground for the diagnostic surface.
 	last := client.LastConnectedAt()
 	note := "disconnected (never connected)"
 	if !last.IsZero() {
 		note = fmt.Sprintf("disconnected (last_ok=%s)", last.UTC().Format(time.RFC3339))
 	}
-	// Reported, not sampled: the client tells us it is disconnected. This used
-	// to record twice with an invented "(escalated)" note to clear the
-	// tracker's flap-damping.
+	// Reported, not sampled: the client tells us it is disconnected, so the
+	// verdict takes effect without the tracker's flap-damping.
 	tracker.RecordUnhealthy(HealthComponentName, health.Sample{Note: note})
 }

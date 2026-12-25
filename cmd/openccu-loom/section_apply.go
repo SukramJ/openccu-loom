@@ -38,13 +38,10 @@ type sectionReloader interface {
 // the table. Everything else answers "not applied", which is the honest
 // report: the value is stored and takes effect at the next restart.
 //
-// The gap this closes: `north.mqtt` declares no restart-required field,
-// so the schema and the save response both told an operator the change
-// was live. It was not. The running Bridge bakes the topic base and the
-// two plane toggles into an immutable BridgeConfig at construction, and
-// the one path that rebuilds it — the file watcher's hot reload — never
-// fires for a section the SPA writes straight into the database. The
-// rebuild machinery existed and simply had no caller on this path.
+// `north.mqtt` declares no restart-required field, and the running Bridge
+// bakes the topic base and the plane toggles into an immutable BridgeConfig.
+// The file watcher's hot reload does not fire for a section the SPA writes to
+// the database, so the save path has to rebuild the stack itself.
 type sectionApplier struct {
 	mqtt   sectionReloader
 	matter matterSectionApplier

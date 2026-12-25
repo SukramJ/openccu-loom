@@ -98,13 +98,13 @@ func withOfflineDB(dataDir string, fn func(context.Context, *gosql.DB) error) er
 
 // resetMatterStore returns the Matter bridge to its factory state without a
 // running node, the way out of a lost master key (ADR 0092): the endpoint
-// records and the credential store erased — the seal canary with them, so
-// the next start opens the store under whatever key it has — and a fresh
-// random UniqueID pinned, so a controller's cache does not take the bridge
-// that comes back for the one it knew. It needs no key: go-fabric's Erase
-// deletes rows and opens none (store/erase.go:78-98). Mirrors the erase
-// node.FactoryReset makes (go-fabric node/factory_reset.go:98-168); the
-// daemon's own state — the exposure selection, the root serial — stays.
+// records and the credential store erased — the seal canary with them, so the
+// next start opens the store under whatever key it has — and a fresh random
+// UniqueID pinned, so a controller's cache does not take the bridge that
+// comes back for the one it knew. It needs no key: go-fabric's store.Erase
+// deletes rows and opens none. It does the erase node.FactoryReset makes, in
+// the same order; the daemon's own state — the exposure selection, the root
+// serial — stays.
 func resetMatterStore(ctx context.Context, db *gosql.DB) error {
 	if err := matterendpoint.New(db).EraseEndpoints(ctx); err != nil {
 		return fmt.Errorf("matter reset: erase endpoint records: %w", err)

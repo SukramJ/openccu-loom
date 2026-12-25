@@ -8,15 +8,10 @@ import (
 	hamodel "sukramj.dev/go-hamqtt/model"
 )
 
-// modelDeviceFromInfo lifts the device descriptor this daemon harvests into
-// the shared model's [hamodel.Device], so the render pipeline emits the
-// device block instead of a builder stamping one on afterwards.
-//
-// It exists because a daemon migrating one plane at a time still harvests
-// its device blocks the old way, through [deviceDescriptor], and needs a
-// [hamodel.Device] to render the new way. Three planes each wrote this
-// conversion out in full, under three names, before the shared module
-// carried it.
+// modelDeviceFromInfo lifts the device descriptor this daemon harvests
+// through [deviceDescriptor] into the shared model's [hamodel.Device], so the
+// render pipeline emits the device block instead of a builder stamping one on
+// afterwards.
 //
 // The identifiers keep an EMPTY namespace, which the shared model renders
 // verbatim. That is what lets the published `openccu-loom_<serial>`,
