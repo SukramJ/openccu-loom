@@ -27,10 +27,11 @@ type CentralFeaturesChanged = {
 /**
  * Svelte 5 rune-based store for the per-central fleet and its
  * readiness-gated southbound bring-up. Surfaces that need to know
- * whether a CCU is still initializing (Fleet, Overview, DeviceList,
- * Matter pairing) import this module once and read the reactive
- * `items`; live readiness transitions arrive over the WS stream and
- * patch the matching entry in place.
+ * whether a CCU is still initializing, or what it supports (the app
+ * frame, the device list and detail, the inbox, the Matter page and
+ * others), read the reactive `items`; live readiness transitions
+ * arrive over the WS stream and patch the matching entry in place.
+ * The fleet view is not among them: it loads the list itself.
  */
 function createCentralStore() {
   let items = $state<SystemCCUEntry[]>([]);

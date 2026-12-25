@@ -7,11 +7,13 @@
 //   - Single module-level store; the <Toaster/> component subscribes
 //     and renders into a fixed viewport corner.
 //   - Severity drives colour (info / success / warn / error).
-//   - Each toast has a numeric id so React-style key removal works
-//     reliably even when the same message fires twice in a row.
+//   - Each toast has a numeric id which the Toaster uses as the
+//     key of its list, so that the same message twice in a row stays two
+//     entries.
 //   - Default lifetime is 4 s (info/success) or sticky (warn/error)
-//     until the user dismisses — mirrors the Home Assistant defaults
-//     aiohomematic-config inherits.
+//     until the user dismisses. The 4 s are also Home Assistant's
+//     default (its notification-manager.ts); keeping warnings and errors
+//     on screen is a rule of this UI.
 
 export type ToastSeverity = "info" | "success" | "warn" | "error";
 

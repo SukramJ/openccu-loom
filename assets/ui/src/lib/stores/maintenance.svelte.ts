@@ -1,13 +1,13 @@
 // Per-device maintenance store. Tracks the values of the well-known
 // `:0`-channel data points (UNREACH, LOW_BAT, DUTY_CYCLE,
-// CONFIG_PENDING, RSSI_DEVICE) so the DeviceList can render compact
-// status badges without N+1 API calls.
+// CONFIG_PENDING, RSSI_DEVICE) without an API call per device. The device
+// page reads the pending state from it for its header badge, and
+// ChannelPanel reloads its form when the pending state clears.
 //
 // The store does NOT bulk-fetch on mount. Instead, it lazily mirrors
 // every `data_point` envelope arriving on the WS bus that targets a
-// `:0` channel — the daemon publishes each MAINT-DP as it changes,
-// which means after a short warm-up the store has fresh values for
-// every reachable device, and it stays live afterwards.
+// `:0` channel. The subscription starts at the first use, so the store
+// knows only the values that have changed since then.
 //
 // Devices we have not yet seen carry the value `undefined` in the
 // returned record; the UI treats that as "unknown" and shows neither
@@ -102,8 +102,7 @@ export const maintenanceStore = {
   },
   /**
    * True iff CONFIG_PENDING or UPDATE_PENDING is currently set on the
-   * device. The header badge reads this; SensorChannelList /
-   * ChannelPanel render a "scheduled" notice based on the same value.
+   * device. The header badge of the device page reads this.
    */
   isPending(address: string): boolean {
     ensureBound();

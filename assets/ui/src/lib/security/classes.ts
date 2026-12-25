@@ -1,11 +1,11 @@
 // Shared Security & Safety domain constants (notes/concepts/security-safety-concept.md
-// §4). The hazard/fault class taxonomy, kept in the exact escalation order
+// §4.2). The hazard/fault class taxonomy, kept in the exact escalation order
 // `hmenum.SecurityClasses()` returns (pkg/hmenum/security.go) — GET /security
 // emits `classes` in that order, so a dropdown built from any other order
 // (e.g. alphabetical, or the openapi.yaml enum listing) would visibly
 // disagree with the Overview tiles. Also carries the glyph each class
-// renders with. Centralised so the Overview, Sources and Faults views under
-// routes/security/ never drift on the order or the icon.
+// renders with. Under routes/security/ the Sources view takes the order from
+// here and the Overview the icon; the Faults view uses neither.
 import type { IconName } from "$lib/icons";
 import type { SecurityClass } from "$lib/api/types";
 

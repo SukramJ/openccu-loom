@@ -94,13 +94,14 @@
   let acceptTarget = $state<InboxDevice | null>(null);
   let acceptDraft = $state<AcceptDraft>(emptyAcceptDraft());
   let acceptSubmitting = $state(false);
-  // GR05: optionally assign the accepted device to a heating group.
+  // Optionally assign the accepted device to a heating group.
   let acceptGroups = $state<GroupEntry[]>([]);
   let acceptGroupId = $state<number | "">("");
 
   // Replace dialog — swap a paired device for the new (inbox) one.
-  // Mirrors the CCU WebUI: the action lives on the new device's row and
-  // is offered only for BidCos interfaces (HmIP cannot be replaced).
+  // As in the CCU WebUI the action lives on the new device's row. It is
+  // offered for BidCos interfaces only; the WebUI skips HmIP as well
+  // (config/ic_seldevice.cgi).
   let replaceTarget = $state<{ address: string; central: string } | null>(
     null,
   );
@@ -185,9 +186,9 @@
     // into service — it is materialised and configured — so the action
     // does not apply and offering it would only confuse the last step.
     if (d.awaiting_release) return false;
-    // The CCU exposes replaceDevice on BidCos only; HmIP throws
-    // NotImplementedException, so hide the action there (the server
-    // still enforces it). An unknown interface stays hidden.
+    // Replacement works on the BidCos interfaces only, so the action is
+    // hidden elsewhere; the daemon applies the same rule
+    // (Interface.SupportsReplace). An unknown interface stays hidden.
     return d.interface === "BidCos-RF" || d.interface === "BidCos-Wired";
   }
 
@@ -258,7 +259,7 @@
     void loadAcceptGroups(d.central ?? "");
   }
 
-  // GR05: load the target central's heating groups so the accept dialog can
+  // Load the target central's heating groups so the accept dialog can
   // offer one. A failure leaves the picker empty (assignment stays optional).
   async function loadAcceptGroups(central: string) {
     try {
@@ -690,8 +691,8 @@
 
 {#if replaceTarget}
   <!-- Replace dialog: pick the paired device the new device replaces.
-       The CCU migrates links / teams / ReGa references; the old device
-       is unpaired. -->
+       The swap itself, and what it carries over, is the CCU's
+       (`replaceDevice`); the daemon only passes the two addresses. -->
   <div
     class="modal-safe-pad fixed inset-0 z-50 flex items-center justify-center"
     style="background-color: rgb(0 0 0 / 0.45);"

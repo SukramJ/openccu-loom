@@ -6,10 +6,9 @@ import type { EventEnvelope } from "$lib/api/types";
 /**
  * Pending-message counters for the sidebar badge.
  *
- * The daemon already broadcasts `hub.service_message` / `hub.alarm_message`
+ * The daemon broadcasts `hub.service_message` / `hub.alarm_message`
  * whenever a central's list changes, each carrying that central's current
- * count — until now nothing consumed them, so an operator only learned
- * about a pending message by opening the message list. This store seeds the
+ * count. This store seeds the
  * counts from the hub snapshot and then keeps them live from the
  * broadcasts, so acknowledging a message anywhere (this tab, another tab,
  * the CCU WebUI) moves the badge without a reload.

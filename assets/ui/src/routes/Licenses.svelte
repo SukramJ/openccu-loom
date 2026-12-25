@@ -1,8 +1,9 @@
 <!--
   Licenses / SBOM (#/licenses). Renders the CycloneDX 1.6 software bill of
   materials the release build embeds (GET /api/v1/sbom): the Go module
-  graph of the daemon plus the npm dependency tree of this Config UI, with
-  license identifiers. A development build carries no SBOM and answers
+  graph of the daemon plus the npm dependency tree of this Config UI. The
+  npm entries carry license identifiers; the Go modules are listed without
+  one. A development build carries no SBOM and answers
   404 — that is a property of the build, not an error state, so it renders
   as EmptyState rather than ErrorState (see api.getSBOM in
   $lib/api/client.ts).

@@ -18,27 +18,27 @@
   import { confirmStore } from "$lib/stores/confirm.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
 
-  // Firmware overview — shows all devices that have firmware metadata,
-  // grouped by update availability. Uses:
+  // Firmware overview — shows all devices that have firmware metadata, with
+  // a filter for those that can be updated. Uses:
   //   REST  GET  /api/v1/devices          (device list with updatable flag)
   //   REST  GET  /api/v1/devices/{addr}   (firmware detail: current, available, update_state)
   //   REST  POST /api/v1/devices/{addr}/firmware/update  (trigger OTA update)
-  // The WS firmware.info command is wired to a CCU-wide firmware cache;
+  // The WS firmware.info command is about the CCU's own firmware;
   // the per-device info already rides in every DeviceDetail response, so
   // we load detail lazily only for devices that are updatable.
 
   // ---- state ----------------------------------------------------------
 
   // Duty cycle (percent) at or above which a firmware update is flagged
-  // as risky in the confirm dialog. Mirrors the backend gate; the update
-  // is never blocked, only warned.
+  // as risky in the confirm dialog. The same value as the daemon's
+  // DutyCycleWarningThreshold; the update is never blocked, only warned.
   const DUTY_CYCLE_WARN = 80;
 
   let detailMap = $state<Record<string, DeviceDetail>>({});
   let loadingDetail = $state<Set<string>>(new Set());
   let updating = $state<Set<string>>(new Set());
-  // Per-interface transmit duty cycle from GET /interfaces (D02 surfaces
-  // it for BidCos interfaces). Keyed by "<central>|<interface_id>" so the
+  // Per-interface transmit duty cycle from GET /interfaces (present
+  // where the CCU reports one). Keyed by "<central>|<interface_id>" so the
   // update-confirm dialog can warn when a device's radio is saturated.
   let interfaceDutyCycle = $state<Record<string, number>>({});
   let filterMode = $state<"all" | "updatable">(

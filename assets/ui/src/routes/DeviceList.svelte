@@ -306,8 +306,8 @@
     }));
   });
 
-  // Columns for the table view mode. The select column carries the
-  // multi-select checkbox; name/model/interface/status sort on click.
+  // Columns of the table. The select column carries the multi-select
+  // checkbox; the columns marked sortable sort on click.
   const columns: DataColumn<DeviceSummary>[] = $derived([
     // The `get` is a stub so the table's search does not choke on a column
     // with none; there is nothing to filter a checkbox by, so it opts out.

@@ -2,8 +2,9 @@ import { api, friendlyError } from "$lib/api/client";
 import { t } from "$lib/i18n";
 import type { AlarmOutput, AlarmOutputCandidate, AlarmSensor } from "$lib/api/types";
 
-// §4 mode order — shared with every other alarm surface so the delay
-// table and the mode chips read identically everywhere.
+// Mode order of the delay table and the mode chips. The other alarm views
+// (overview, sensors, outputs, policies) each keep a list of their own in the
+// same order; a change here has to be repeated there.
 const MODE_ORDER = ["perimeter", "full", "night", "vacation", "custom"] as const;
 export type AlarmWizardMode = (typeof MODE_ORDER)[number];
 export { MODE_ORDER as ALARM_WIZARD_MODE_ORDER };
@@ -11,9 +12,10 @@ export { MODE_ORDER as ALARM_WIZARD_MODE_ORDER };
 export type AlarmWizardDelayField = "exit" | "entry" | "trigger";
 export type AlarmWizardDelays = Record<AlarmWizardMode, Record<AlarmWizardDelayField, number>>;
 
-// Defaults mirror internal/alarm/engine/config.go's ModeConfig field
-// names (exit_delay_s / entry_delay_s / trigger_time_s) — 180s is also
-// that package's DefaultTriggerSeconds.
+// The wizard's own suggestions for ModeConfig's exit_delay_s, entry_delay_s
+// and trigger_time_s (internal/alarm/engine/config.go). Only the 180 s are
+// the engine's default too (DefaultTriggerSeconds); an exit or entry delay
+// that is not set means no delay there.
 const DEFAULT_DELAYS = { exit: 30, entry: 15, trigger: 180 } as const;
 
 // The engine hard-caps one mode's trigger_time_s at MaxTriggerSeconds
@@ -31,8 +33,8 @@ function defaultDelays(): AlarmWizardDelays {
 }
 
 /**
- * Svelte 5 rune-based store for the alarm setup wizard (docs/alarm-
- * concept.md §12.3, pattern: alarmPanel.svelte.ts). A module singleton
+ * Svelte 5 rune-based store for the alarm setup wizard
+ * (notes/concepts/alarm-concept.md §12.3, pattern: alarmPanel.svelte.ts). A module singleton
  * holds every step's collected data, so navigating away from the
  * wizard route (e.g. to double-check an existing zone) and back
  * preserves progress instead of resetting on unmount. AlarmWizard.svelte
