@@ -109,8 +109,13 @@ func decodeCause(raw string) incidentCause {
 }
 
 // alwaysOn reports whether the cause opens a side incident.
-func (c incidentCause) alwaysOn() bool {
-	return c.Kind == causeKindHazard || c.Kind == causeKindPanic
+func (c incidentCause) alwaysOn() bool { return AlwaysOnCause(c.Kind) }
+
+// AlwaysOnCause reports whether the cause token of an alarm event belongs
+// to a hazard or panic incident, which runs beside the arm-state machine,
+// and not to an intrusion.
+func AlwaysOnCause(kind string) bool {
+	return kind == causeKindHazard || kind == causeKindPanic
 }
 
 // PanicTrigger fires a panic incident on zoneID independent of its arm
@@ -181,7 +186,7 @@ func (e *Engine) alwaysOnFire(ctx context.Context, a *zone, cause incidentCause,
 		// Leaving it out gives an event from triggered to triggered one
 		// meaning: the hidden incident ended, the intrusion goes on.
 		if a.state != hmenum.AlarmZoneStateTriggered {
-			e.publishCovertState(a, a.state, hmenum.AlarmZoneStateTriggered, s.incident.ID, by, source)
+			e.publishCovertState(a, a.state, hmenum.AlarmZoneStateTriggered, s.incident.ID, by, source, nil)
 		}
 		return
 	}
@@ -192,13 +197,15 @@ func (e *Engine) alwaysOnFire(ctx context.Context, a *zone, cause incidentCause,
 // triggered) of a hidden incident on the bus of its own. The zone does
 // not move with it, so the other side of the transition is the machine
 // state. The caller holds the lock.
-func (e *Engine) publishCovertState(a *zone, from, to hmenum.AlarmZoneState, incidentID int64, by, source string) {
+func (e *Engine) publishCovertState(a *zone, from, to hmenum.AlarmZoneState, incidentID int64, by, source string,
+	ended []hmevent.AlarmIncidentEnd,
+) {
 	e.sink.Publish(hmevent.AlarmStateChangedEvent{
 		Base:   hmevent.NewBaseAt(time.Now()),
 		ZoneID: a.id, ZoneName: a.name,
 		From: from, To: to, Mode: a.mode,
 		ChangedBy: by, Source: source, IncidentID: incidentID,
-		Covert: true,
+		Covert: true, Ended: ended,
 	})
 }
 
@@ -269,13 +276,14 @@ func (e *Engine) endHidden(ctx context.Context, a *zone, reason, event, by, sour
 	if s.incident == nil {
 		return
 	}
-	incID := s.incident.ID
+	ended := s.ending()
 	e.trackEntry(ctx, a, &s.track, JournalEntry{
 		Class: hmenum.AlarmJournalClassTrigger, Event: event, Actor: by, Source: source,
 	})
 	e.closeSide(ctx, a, s, reason)
 	e.persist(ctx, a)
-	e.publishCovertState(a, hmenum.AlarmZoneStateTriggered, a.state, incID, by, source)
+	e.publishCovertState(a, hmenum.AlarmZoneStateTriggered, a.state, ended.IncidentID, by, source,
+		[]hmevent.AlarmIncidentEnd{ended})
 }
 
 // closeSide closes the incident of a slot, if one is open, and empties

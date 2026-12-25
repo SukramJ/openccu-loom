@@ -235,6 +235,24 @@ type AlarmStateChangedEvent struct {
 	// running intrusion alarm goes from triggered to triggered. See
 	// [AlarmTriggeredEvent.Covert].
 	Covert bool
+	// Ended lists the incidents that closed since the zone's previous
+	// state event. A zone can hold an intrusion and a hazard or panic
+	// incident side by side, and the states alone do not say which of them
+	// is over. The field stays inside the daemon like Covert.
+	Ended []AlarmIncidentEnd
+}
+
+// AlarmIncidentEnd names one incident that closed.
+type AlarmIncidentEnd struct {
+	// IncidentID references the incident, 0 when it could not be stored.
+	IncidentID int64
+	// Cause is the token of the trigger that opened it, as in
+	// [AlarmTriggeredEvent.Cause].
+	Cause string
+	// SensorName is what the opening trigger was called.
+	SensorName string
+	// Sources lists the data points that contributed, oldest first.
+	Sources []SecuritySourceRef
 }
 
 // Type implements Event.

@@ -119,6 +119,9 @@ type zone struct {
 	// hidden is a silent panic the visibility setting keeps off every
 	// surface. It changes nothing a surface or a verb could reveal it by.
 	hidden sideSlot
+	// ended collects the shown incidents that closed since the last
+	// published state event, which names them.
+	ended []hmevent.AlarmIncidentEnd
 
 	// openAtArm records the member sensors that were active when the
 	// arm completed. A restore uses it to tell "was already open when

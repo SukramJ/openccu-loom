@@ -670,3 +670,50 @@ func TestSmokeDuringTheDuressProbeIsNotDisarmedOnIt(t *testing.T) {
 		}
 	})
 }
+
+// TestStateEventNamesTheEndedIncidents lets an intrusion alarm run out while
+// a smoke alarm keeps the zone triggered. No state event tells of that
+// moment, so the next one has to name both incidents with their sources.
+// A hidden panic is named on its own event alone.
+func TestStateEventNamesTheEndedIncidents(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.seedStandardZone()
+		h.seedSmoke()
+		h.seedSilentButtons("panic")
+		h.start()
+		h.armFull()
+		h.eng.HandleSensorEvent(h.ctx, "window", true)
+		h.advance(30 * time.Second)
+		h.eng.HandleSensorEvent(h.ctx, "smoke", true)
+		h.press("panic")
+		h.advance(40 * time.Second)
+		if h.openKinds()[1] != "" || h.openKinds()[2] == "" {
+			t.Fatalf("open incidents = %v, want the smoke alarm without the intrusion", h.openKinds())
+		}
+		if err := h.eng.Disarm(h.ctx, "eg", "x", engine.CodeSourceWSOperator); err != nil {
+			t.Fatalf("disarm: %v", err)
+		}
+		// A later event has nothing left to name.
+		h.eng.HandleSensorEvent(h.ctx, "window", false)
+		h.armFull()
+		var got []string
+		for _, e := range h.sink.events {
+			sc, ok := e.(hmevent.AlarmStateChangedEvent)
+			if !ok {
+				continue
+			}
+			for _, end := range sc.Ended {
+				got = append(got, fmt.Sprintf("%s>%s covert %v: %d %s %s", sc.From, sc.To, sc.Covert, end.IncidentID, end.Cause, end.Sources[0].SensorID))
+			}
+		}
+		want := []string{
+			"triggered>disarmed covert false: 1 sensor window",
+			"triggered>disarmed covert false: 2 hazard smoke",
+			"triggered>disarmed covert true: -1 panic panic",
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("ended incidents = %q, want %q", got, want)
+		}
+	})
+}

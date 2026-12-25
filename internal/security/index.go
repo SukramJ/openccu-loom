@@ -268,7 +268,9 @@ func (s *Service) indexUnit(u *central.Unit, overrides map[string]sqlitestore.Se
 				// under smoke has made it a smoke detector, and nobody may
 				// withhold a smoke alarm.
 				src.silentPanic = src.class == hmenum.SecurityClassPanic && silentPanicFromConfig(enrolled[key])
-				if raw, ok := dp.RawValue(); ok {
+				src.momentary = param.IsClickEvent()
+				src.alwaysOn = alwaysOnFromConfig(enrolled[key])
+				if raw, ok := dp.RawValue(); ok && !src.momentary {
 					// The seed takes the verdict but never the warning:
 					// this loop walks every data point of every device on
 					// every rebuild, so an unresolved value would be
@@ -410,6 +412,17 @@ func silentPanicFromConfig(row sqlitestore.AlarmSensorRow) bool {
 		return false
 	}
 	return cfg.PanicSilent
+}
+
+// alwaysOnFromConfig resolves the always-on flag of an enrolment. A row
+// nobody can read counts as not set, since the alarm engine skips that
+// sensor.
+func alwaysOnFromConfig(row sqlitestore.AlarmSensorRow) bool {
+	if row.ID == "" {
+		return false
+	}
+	cfg, err := engine.ParseSensorConfig(row.ConfigJSON)
+	return err == nil && cfg.AlwaysOn
 }
 
 // loadOverrides indexes the operator decisions by routing key.

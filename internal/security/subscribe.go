@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/alarm/engine"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/model/alarmpanel"
 	"github.com/SukramJ/openccu-loom/internal/model/safety"
@@ -186,6 +187,13 @@ func (s *Service) onDataPoint(centralName string, e hmevent.DataPointValueChange
 		return
 	}
 	now := nowMS(time.Now())
+	if src.momentary {
+		s.mu.Unlock()
+		if active {
+			s.reportPress(src, now)
+		}
+		return
+	}
 	changed := s.agg.setActive(key, active, now)
 	if !changed {
 		s.mu.Unlock()
@@ -193,12 +201,15 @@ func (s *Service) onDataPoint(centralName string, e hmevent.DataPointValueChange
 	}
 	if s.agg.withheld(src) {
 		// A covert trigger moves nothing an observer could see, not even
-		// an unchanged state published again at a telling moment. What is
-		// left of it here is the report, which is never retained.
-		sources := s.agg.reportSources(src.class)
+		// an unchanged state published again at a telling moment. The
+		// alarm engine opens a hidden incident for it, whose events are
+		// reported in covert.go. Without an engine this is the only place
+		// left to report it, and the report is never retained.
 		s.mu.Unlock()
-		if src.relevant && src.class.Hazard() && s.settings.DuressVisibility.AllowsNotification() {
-			s.reportHazard(src.class, active, sources, false)
+		if s.alarmBus == nil && src.reportsItself() && s.settings.DuressVisibility.AllowsNotification() {
+			ref := src.ref
+			ref.AtMS = now
+			s.reportHazard(src.class, active, []hmevent.SecuritySourceRef{ref}, false)
 		}
 		return
 	}
@@ -246,6 +257,24 @@ func (s *Service) onDataPoint(centralName string, e hmevent.DataPointValueChange
 	} else {
 		s.applyFault(context.Background(), src, active)
 	}
+}
+
+// reportPress reports a push button, unless the alarm engine does. The
+// engine opens an incident for every press of an always-on button and
+// reports its end as well, which the button itself has no value for. It
+// ignores any other button while the zone is disarmed, and a call for help
+// has to reach somebody then too.
+func (s *Service) reportPress(src *indexedSource, atMS int64) {
+	if !src.relevant || !src.class.Hazard() || (src.alwaysOn && s.alarmBus != nil) {
+		return
+	}
+	covert := src.silentPanic && !s.settings.DuressVisibility.AllowsRetained()
+	if covert && !s.settings.DuressVisibility.AllowsNotification() {
+		return
+	}
+	ref := src.ref
+	ref.AtMS = atMS
+	s.reportHazard(src.class, true, []hmevent.SecuritySourceRef{ref}, !covert)
 }
 
 // reportHazard reports a hazard source turning on or off.
@@ -372,7 +401,7 @@ func (s *Service) onAlarmPanelChanged(e hmevent.AlarmPanelChangedEvent) {
 		s.mu.Lock()
 		_, had := s.agg.zones[e.ZoneID]
 		delete(s.agg.zones, e.ZoneID)
-		delete(s.agg.covertZones, e.ZoneID)
+		delete(s.agg.incidents, e.ZoneID)
 		snap := s.agg.snapshot()
 		s.mu.Unlock()
 		if had {
@@ -412,10 +441,8 @@ func (s *Service) onAlarmPanelChanged(e hmevent.AlarmPanelChangedEvent) {
 	//
 	// The panel token collapses the protection mode into the armed
 	// variants, so the mode is left to its own writers; an unknown token
-	// leaves the state untouched rather than inventing one. So does the
-	// triggered state of an incident this domain withholds.
-	if st, ok := alarmpanel.ZoneStateFromToken(e.State); ok &&
-		(st != hmenum.AlarmZoneStateTriggered || !s.agg.covertZones[e.ZoneID]) {
+	// leaves the state untouched rather than inventing one.
+	if st, ok := alarmpanel.ZoneStateFromToken(e.State); ok {
 		z.State = st
 	}
 	s.agg.zones[e.ZoneID] = z
@@ -431,127 +458,88 @@ func (s *Service) onAlarmPanelChanged(e hmevent.AlarmPanelChangedEvent) {
 // block the engine behind an unresponsive database.
 const zoneRefreshTimeout = 5 * time.Second
 
-// onAlarmTriggered folds an intrusion incident into the zone view.
-//
-// The view names only the sources the visibility policy lets it name. An
-// incident that covert sources alone opened does not show at all: the
-// zone keeps the state the incident interrupted, and a covert source that
-// joins an incident already on show changes nothing about it.
-func (s *Service) onAlarmTriggered(e hmevent.AlarmTriggeredEvent) {
-	s.mu.Lock()
-	z := s.agg.zones[e.ZoneID]
-	z.ID = e.ZoneID
-	z.Name = e.ZoneName
+// zoneFor returns the view of a zone an alarm event names. The caller
+// holds the lock.
+func (a *aggregate) zoneFor(id, name string) security.ZoneState {
+	z := a.zones[id]
+	z.ID = id
+	z.Name = name
 	if z.Slug == "" {
 		// The zone-slug refresh has not reached this zone yet. Derive
 		// one rather than fall back to the UUID: the slug reaches an
 		// MQTT topic and a consumer entity id, and a UUID there is
 		// exactly what the field exists to avoid.
-		z.Slug = zoneSlugFallback(e.ZoneName, e.ZoneID)
+		z.Slug = zoneSlugFallback(name, id)
 	}
-	visible := s.agg.visibleRefs(e.Sources)
-	partlyWithheld := len(visible) < len(e.Sources)
-	onShow := z.State == hmenum.AlarmZoneStateTriggered && z.IncidentID == e.IncidentID
-	switch {
-	case partlyWithheld && onShow && len(visible) == len(z.Sources):
-		s.mu.Unlock()
-	case partlyWithheld && len(visible) == 0:
-		s.agg.covertZones[e.ZoneID] = true
-		s.mu.Unlock()
-	default:
-		delete(s.agg.covertZones, e.ZoneID)
-		z.State = hmenum.AlarmZoneStateTriggered
-		z.Mode = e.Mode
-		z.IncidentID = e.IncidentID
-		z.Sources = visible
-		z.ByClass = groupByClass(visible)
-		z.SinceMS = nowMS(time.Now())
-		s.agg.zones[e.ZoneID] = z
-		if s.agg.classSince[hmenum.SecurityClassIntrusion] == 0 {
-			s.agg.classSince[hmenum.SecurityClassIntrusion] = z.SinceMS
-		}
-		snap := s.agg.snapshot()
-		s.mu.Unlock()
-
-		s.publishZone(z)
-		s.publishState(snap)
-	}
-
-	// An incident opened by a covert panic source is bound by the same
-	// policy as a duress code. The trigger event carries no silent
-	// marker, so the flag is resolved from the sources it names.
-	covert := s.incidentIsCovert(e.Sources)
-	vis := s.settings.DuressVisibility
-	if covert && !vis.AllowsNotification() {
-		return
-	}
-	s.notify(reportInput{
-		Class:      hmenum.SecurityClassIntrusion,
-		Verb:       hmenum.SecurityVerbTriggered,
-		Sources:    e.Sources,
-		ZoneID:     e.ZoneID,
-		ZoneSlug:   z.Slug,
-		ZoneName:   e.ZoneName,
-		Mode:       e.Mode,
-		IncidentID: e.IncidentID,
-		At:         time.Now(),
-		Retainable: !covert || vis.AllowsRetained(),
-	}, false)
+	return z
 }
 
-// incidentIsCovert reports whether any source of an incident is a
-// covert panic trigger.
+// onAlarmTriggered folds an incident into the zone view and reports it.
+// The engine sends the event again when a further source joins.
 //
-// One covert source is enough: the point of the flag is that nobody
-// present learns the alarm fired, and a retained report naming the
-// zone defeats that regardless of what else contributed.
-func (s *Service) incidentIsCovert(refs []hmevent.SecuritySourceRef) bool {
-	if len(refs) == 0 {
-		return false
-	}
+// An intrusion is reported in its own class. A hazard or panic incident
+// is reported in the class of its sources, and only where the sources do
+// not report themselves; see [aggregate.alwaysOnReports].
+func (s *Service) onAlarmTriggered(e hmevent.AlarmTriggeredEvent) {
+	alwaysOn := engine.AlwaysOnCause(e.Cause)
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i := range refs {
-		if src, ok := s.agg.sources[refs[i].Ref]; ok && src.silentPanic {
-			return true
-		}
+	sources := s.agg.classify(e.Sources)
+	before := s.agg.recordIncident(e.ZoneID, zoneIncident{id: e.IncidentID, alwaysOn: alwaysOn, sources: sources})
+	z := s.agg.zoneFor(e.ZoneID, e.ZoneName)
+	z.State = hmenum.AlarmZoneStateTriggered
+	z.Mode = e.Mode
+	z.SinceMS = nowMS(time.Now())
+	s.agg.projectIncidents(&z)
+	s.agg.zones[e.ZoneID] = z
+	reports := []classReport{{class: hmenum.SecurityClassIntrusion, sources: sources}}
+	if alwaysOn {
+		reports = s.agg.alwaysOnReports(triggerName(e.SensorName, e.ZoneName), sources, before)
+	} else if s.agg.classSince[hmenum.SecurityClassIntrusion] == 0 {
+		s.agg.classSince[hmenum.SecurityClassIntrusion] = z.SinceMS
 	}
-	return false
+	snap := s.agg.snapshot()
+	s.mu.Unlock()
+
+	s.publishZone(z)
+	s.publishState(snap)
+	for i := range reports {
+		s.notify(reportInput{
+			Class:      reports[i].class,
+			Verb:       hmenum.SecurityVerbTriggered,
+			Sources:    reports[i].sources,
+			Trigger:    reports[i].trigger,
+			ZoneID:     e.ZoneID,
+			ZoneSlug:   z.Slug,
+			ZoneName:   e.ZoneName,
+			Mode:       e.Mode,
+			IncidentID: e.IncidentID,
+			At:         time.Now(),
+			Retainable: true,
+		}, false)
+	}
 }
 
-// onAlarmStateChanged tracks the zone state and reports a cleared
-// incident.
-//
-// A zone whose incident is withheld does not enter the triggered state
-// here, and leaving it is only a change when the zone ends up in another
-// state than the one it kept showing.
+// triggerName is what a report names when the incident has no data point.
+func triggerName(sensor, zone string) string {
+	if sensor != "" {
+		return sensor
+	}
+	return zone
+}
+
+// onAlarmStateChanged tracks the zone state and reports the incidents that
+// ended, each in the class its start was reported in.
 func (s *Service) onAlarmStateChanged(e hmevent.AlarmStateChangedEvent) {
 	s.mu.Lock()
-	covert := s.agg.covertZones[e.ZoneID]
-	if covert && e.To == hmenum.AlarmZoneStateTriggered {
-		s.mu.Unlock()
-		return
-	}
-	delete(s.agg.covertZones, e.ZoneID)
-	z := s.agg.zones[e.ZoneID]
-	unchanged := z.State == e.To && z.Mode == e.Mode && z.Name == e.ZoneName
-	z.ID = e.ZoneID
-	z.Name = e.ZoneName
-	if z.Slug == "" {
-		// The zone-slug refresh has not reached this zone yet. Derive
-		// one rather than fall back to the UUID: the slug reaches an
-		// MQTT topic and a consumer entity id, and a UUID there is
-		// exactly what the field exists to avoid.
-		z.Slug = zoneSlugFallback(e.ZoneName, e.ZoneID)
-	}
-	wasTriggered := z.State == hmenum.AlarmZoneStateTriggered
+	z := s.agg.zoneFor(e.ZoneID, e.ZoneName)
 	z.State = e.To
 	z.Mode = e.Mode
-	if e.To != hmenum.AlarmZoneStateTriggered {
-		z.Sources = nil
-		z.ByClass = nil
-		z.IncidentID = 0
+	if e.To == hmenum.AlarmZoneStateTriggered {
+		s.agg.dropIncidents(e.ZoneID, e.Ended)
+	} else {
+		delete(s.agg.incidents, e.ZoneID)
 	}
+	s.agg.projectIncidents(&z)
 	s.agg.zones[e.ZoneID] = z
 	// classSince is keyed by class alone, globally across zones, while
 	// the state machine runs per zone. Releasing the entry on any
@@ -560,33 +548,39 @@ func (s *Service) onAlarmStateChanged(e hmevent.AlarmStateChangedEvent) {
 	// intrusion active with a since of zero, and every consumer painted
 	// a running break-in as having begun at the Unix epoch. Both
 	// producers of the entry have to be spent before it is released —
-	// no zone still triggered, and no intrusion source still active,
-	// which is the same guard the wire path applies in onDataPoint.
-	if e.To != hmenum.AlarmZoneStateTriggered &&
-		!s.agg.anyZoneTriggered() &&
+	// no intrusion still running in a zone, and no intrusion source still
+	// active, which is the same guard the wire path applies in onDataPoint.
+	if !s.agg.intrusionRunning() &&
 		!s.agg.classState(hmenum.SecurityClassIntrusion).Active {
 		delete(s.agg.classSince, hmenum.SecurityClassIntrusion)
+	}
+	var reports []classReport
+	for i := range e.Ended {
+		end := &e.Ended[i]
+		// An intrusion report of an end names the zone and no source.
+		classes := []classReport{{class: hmenum.SecurityClassIntrusion}}
+		if engine.AlwaysOnCause(end.Cause) {
+			classes = s.agg.alwaysOnReports(triggerName(end.SensorName, e.ZoneName), s.agg.classify(end.Sources), nil)
+		}
+		reports = append(reports, classes...)
 	}
 	snap := s.agg.snapshot()
 	s.mu.Unlock()
 
-	if !covert || !unchanged {
-		s.publishZone(z)
-		s.publishState(snap)
-	}
-	if covert && !s.settings.DuressVisibility.AllowsNotification() {
-		return
-	}
-	if (wasTriggered || covert) && e.To != hmenum.AlarmZoneStateTriggered {
+	s.publishZone(z)
+	s.publishState(snap)
+	for i := range reports {
 		s.notify(reportInput{
-			Class:      hmenum.SecurityClassIntrusion,
+			Class:      reports[i].class,
 			Verb:       hmenum.SecurityVerbCleared,
+			Sources:    reports[i].sources,
+			Trigger:    reports[i].trigger,
 			ZoneID:     e.ZoneID,
 			ZoneSlug:   z.Slug,
 			ZoneName:   e.ZoneName,
 			Mode:       e.Mode,
 			At:         time.Now(),
-			Retainable: !covert,
+			Retainable: true,
 		}, false)
 	}
 }
@@ -602,8 +596,8 @@ func (s *Service) onAlarmHealthChanged(e hmevent.AlarmHealthChangedEvent) {
 	s.publishState(snap)
 }
 
-// onAlarmDuress reports a duress-code use or a silent panic trigger,
-// bounded by the configured visibility.
+// onAlarmDuress reports a duress-code use, bounded by the configured
+// visibility.
 //
 // The policy is applied here, at the single point where the report is
 // created, rather than in each plane: a decision replicated across MQTT,

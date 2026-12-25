@@ -1533,9 +1533,21 @@ func (e *Engine) closeIncident(ctx context.Context, a *zone, t *track, reason st
 			e.trackFault(ctx, a, t, "incident_persist_failed", err)
 		}
 	}
+	if !t.covert {
+		a.ended = append(a.ended, t.ending())
+	}
 	t.incident = nil
 	t.silencedIncidentID = 0
 	t.resetSources()
+}
+
+// ending describes the open incident of t for the event of its end.
+func (t *track) ending() hmevent.AlarmIncidentEnd {
+	cause := decodeCause(t.incident.CauseJSON)
+	return hmevent.AlarmIncidentEnd{
+		IncidentID: t.incident.ID, Cause: cause.Kind, SensorName: cause.SensorName,
+		Sources: t.sourcesCopy(),
+	}
 }
 
 // scheduleStateTimer replaces the zone's state timer. The caller
@@ -1919,7 +1931,9 @@ func (e *Engine) publishState(a *zone, from zoneView, by, source string) {
 		ZoneID: a.id, ZoneName: a.name,
 		From: from.state, To: to.state, Mode: to.mode,
 		ChangedBy: by, Source: source, IncidentID: a.shownIncidentID(),
+		Ended: a.ended,
 	})
+	a.ended = nil
 }
 
 // journalEntry appends to the journal; failures are logged only — a

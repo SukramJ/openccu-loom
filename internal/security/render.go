@@ -51,9 +51,12 @@ func newRenderer(cat *i18n.Catalogs, locale, baseURL string) *renderer {
 // which fields they can fill, and positional arguments would make a
 // missing zone indistinguishable from a missing mode.
 type reportInput struct {
-	Class      hmenum.SecurityClass
-	Verb       hmenum.SecurityVerb
-	Sources    []hmevent.SecuritySourceRef
+	Class   hmenum.SecurityClass
+	Verb    hmenum.SecurityVerb
+	Sources []hmevent.SecuritySourceRef
+	// Trigger names what set the condition off when no source does: the
+	// owner of a panic key, or else the zone.
+	Trigger    string
 	ZoneID     string
 	ZoneSlug   string
 	ZoneName   string
@@ -106,8 +109,8 @@ func (r *renderer) args(in reportInput) map[string]string {
 		"reason":  string(in.Reason),
 		"class":   string(in.Class),
 		"central": firstCentral(in.Sources),
-		"sensor":  "",
-		"sensors": "",
+		"sensor":  in.Trigger,
+		"sensors": in.Trigger,
 	}
 	if len(names) > 0 {
 		args["sensor"] = names[0]

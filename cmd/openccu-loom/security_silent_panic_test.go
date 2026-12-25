@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -41,6 +42,8 @@ const (
 	panicChannel = panicDevice + ":1"
 	motionDevice = "0001D3C9900002"
 	motionChan   = motionDevice + ":1"
+	doorDevice   = "0001D3C9900003"
+	doorChan     = doorDevice + ":1"
 	panicZone    = "eg"
 )
 
@@ -72,6 +75,14 @@ type panicStackOptions struct {
 	class hmenum.SecurityClass
 	// config replaces the stored sensor configuration.
 	config string
+	// button makes the panic sensor a push button, which has no release,
+	// and adds a front door with an entry delay of two seconds.
+	button bool
+	// smoke files the hazard contact under smoke, so that the domain can
+	// place it.
+	smoke bool
+	// alarmOff switches the alarm engine off in the configuration.
+	alarmOff bool
 }
 
 func newPanicStack(t *testing.T, opts panicStackOptions) *panicStack {
@@ -81,7 +92,7 @@ func newPanicStack(t *testing.T, opts panicStackOptions) *panicStack {
 	now := time.Now().UnixMilli()
 
 	zoneCfg, err := json.Marshal(engine.ZoneConfig{
-		Modes: map[hmenum.AlarmMode]engine.ModeConfig{hmenum.AlarmModeFull: {}},
+		Modes: map[hmenum.AlarmMode]engine.ModeConfig{hmenum.AlarmModeFull: {EntryDelaySeconds: 2}},
 	})
 	if err != nil {
 		t.Fatalf("marshal zone config: %v", err)
@@ -93,22 +104,34 @@ func newPanicStack(t *testing.T, opts panicStackOptions) *panicStack {
 		t.Fatalf("seed zone: %v", err)
 	}
 	sensors := sqlitestore.NewAlarmSensorStore(db)
-	enrol(t, sensors, "panic", panicChannel, hmenum.AlarmSensorTypePanic,
+	panicParam := hmenum.ParameterState
+	if opts.button {
+		panicParam = hmenum.ParameterPressShort
+		enrol(t, sensors, "door", doorChan, hmenum.ParameterState, hmenum.AlarmSensorTypeDoor,
+			engine.SensorConfig{Modes: []hmenum.AlarmMode{hmenum.AlarmModeFull}, UseEntryDelay: true})
+	}
+	enrol(t, sensors, "panic", panicChannel, panicParam, hmenum.AlarmSensorTypePanic,
 		engine.SensorConfig{AlwaysOn: true, PanicSilent: opts.silent})
-	enrol(t, sensors, "motion", motionChan, hmenum.AlarmSensorTypeHazard, engine.SensorConfig{AlwaysOn: true})
+	enrol(t, sensors, "motion", motionChan, hmenum.ParameterState, hmenum.AlarmSensorTypeHazard, engine.SensorConfig{AlwaysOn: true})
 
 	if opts.config != "" {
 		if _, err := db.Exec(`UPDATE alarm_sensors SET config_json = ? WHERE id = 'panic'`, opts.config); err != nil {
 			t.Fatalf("replace the sensor config: %v", err)
 		}
 	}
-	if opts.class != "" {
+	file := func(channel string, class hmenum.SecurityClass) {
 		if err := sqlitestore.NewSecuritySourceStore(db).Upsert(ctx, sqlitestore.SecuritySource{
-			CentralName: panicCentral, InterfaceID: panicIface, ChannelAddress: panicChannel,
-			Parameter: string(hmenum.ParameterState), Class: string(opts.class), Included: true, UpdatedAt: now,
+			CentralName: panicCentral, InterfaceID: panicIface, ChannelAddress: channel,
+			Parameter: string(hmenum.ParameterState), Class: string(class), Included: true, UpdatedAt: now,
 		}); err != nil {
-			t.Fatalf("file the contact under %s: %v", opts.class, err)
+			t.Fatalf("file the contact under %s: %v", class, err)
 		}
+	}
+	if opts.class != "" {
+		file(panicChannel, opts.class)
+	}
+	if opts.smoke {
+		file(motionChan, hmenum.SecurityClassSmoke)
 	}
 
 	unit, err := central.New(central.Config{Name: panicCentral})
@@ -119,12 +142,21 @@ func newPanicStack(t *testing.T, opts panicStackOptions) *panicStack {
 	if err := reg.Register(unit); err != nil {
 		t.Fatalf("register central: %v", err)
 	}
-	addContact(t, unit, panicDevice, panicChannel, opts.pressedAtBoot)
+	if opts.button {
+		addButton(unit, panicDevice, panicChannel, opts.pressedAtBoot)
+		addContact(t, unit, doorDevice, doorChan, false)
+	} else {
+		addContact(t, unit, panicDevice, panicChannel, opts.pressedAtBoot)
+	}
 	addContact(t, unit, motionDevice, motionChan, false)
 	unit.MarkSouthboundReady()
 
 	cfg := config.Default()
 	cfg.Alarm.DuressVisibility = string(opts.visibility)
+	if opts.alarmOff {
+		off := false
+		cfg.Alarm.Enabled = &off
+	}
 	// Enabled with no broker URL selects the recording no-op client, so the
 	// boot path builds a complete bridge with no network involved.
 	cfg.North.MQTT.Enabled = true
@@ -168,13 +200,13 @@ func newPanicStack(t *testing.T, opts panicStackOptions) *panicStack {
 				auth.Identity{Subject: "op", Scheme: auth.SchemeSession, Role: auth.RoleAdmin})))
 		})
 	}
-	s.router = rest.NewRouter(rest.Deps{StartedAt: time.Now(), Security: s.svc, AuthResolve: identity})
+	s.router = rest.NewRouter(rest.Deps{StartedAt: time.Now(), Alarm: alarmPanelFrom(s.alarmSvc), Security: s.svc, AuthResolve: identity})
 	return s
 }
 
 // enrol writes one alarm sensor row, as the sensor form does.
 func enrol(t *testing.T, store *sqlitestore.AlarmSensorStore, id, channel string,
-	typ hmenum.AlarmSensorType, cfg engine.SensorConfig,
+	param hmenum.Parameter, typ hmenum.AlarmSensorType, cfg engine.SensorConfig,
 ) {
 	t.Helper()
 	raw, err := json.Marshal(cfg)
@@ -184,7 +216,7 @@ func enrol(t *testing.T, store *sqlitestore.AlarmSensorStore, id, channel string
 	now := time.Now().UnixMilli()
 	if err := store.Upsert(context.Background(), sqlitestore.AlarmSensorRow{
 		ID: id, ZoneID: panicZone, CentralName: panicCentral, InterfaceID: panicIface,
-		ChannelAddress: channel, Parameter: string(hmenum.ParameterState),
+		ChannelAddress: channel, Parameter: string(param),
 		SensorType: typ, Name: id, ConfigJSON: string(raw), CreatedAtMS: now, UpdatedAtMS: now,
 	}); err != nil {
 		t.Fatalf("enrol %s: %v", id, err)
@@ -209,6 +241,39 @@ func addContact(t *testing.T, unit *central.Unit, address, channel string, activ
 	}
 	ch.Put(dp)
 	unit.ModelRegistry.Put(dev)
+}
+
+func addButton(unit *central.Unit, address, channel string, pressed bool) {
+	dev := device.New(device.Config{
+		InterfaceID: panicIface, Interface: hmenum.InterfaceHmIPRF, Address: address, Model: "HmIP-WRC2",
+	})
+	ch := dev.AddChannel(channel, 1, "KEY_TRANSCEIVER", hmenum.ParamsetKeyValues)
+	dp := generic.NewButton(generic.Spec{
+		Key: hmtypes.DataPointKey{
+			InterfaceID: panicIface, ChannelAddress: channel,
+			ParamsetKey: hmenum.ParamsetKeyValues, Parameter: string(hmenum.ParameterPressShort),
+		},
+		Descriptor: hmproto.ParameterData{Type: hmenum.ParameterTypeAction},
+	})
+	if pressed {
+		dp.OnWireValue(true)
+	}
+	ch.Put(dp)
+	unit.ModelRegistry.Put(dev)
+}
+
+// press delivers one press of the panic button. A button never reports a
+// release.
+func (s *panicStack) press() {
+	s.unit.EventBus.Publish(hmevent.DataPointValueChangedEvent{
+		Base: hmevent.NewBase(),
+		Key: hmtypes.DataPointKey{
+			InterfaceID: panicIface, ChannelAddress: panicChannel,
+			ParamsetKey: hmenum.ParamsetKeyValues, Parameter: string(hmenum.ParameterPressShort),
+		},
+		OldValue: hmtypes.BoolValue(true),
+		NewValue: hmtypes.BoolValue(true),
+	})
 }
 
 // contact delivers one value of a contact the way the south side does.
@@ -446,8 +511,20 @@ func TestSilentPanicStaysOffTheSecurityPlane(t *testing.T) {
 					t.Errorf("report is retained: %s", p.Payload)
 				}
 			}
-			if tc.reported && !strings.Contains(string(reports[0].Payload), panicChannel) {
-				t.Errorf("the report names no source: %s", reports[0].Payload)
+			if !tc.reported {
+				return
+			}
+			// One report for the start and one for the end, and none that
+			// calls the panic an intrusion as well.
+			lines := make([]string, 0, len(reports))
+			for _, p := range reports {
+				lines = append(lines, s.line("event", p.Payload))
+			}
+			if got, want := brief(lines, "event_type", "val", "class"), []string{"event triggered panic", "event cleared panic"}; !slices.Equal(got, want) {
+				t.Errorf("reports = %q, want %q", got, want)
+			}
+			if !strings.Contains(lines[0], panicChannel) {
+				t.Errorf("the report names no source: %s", lines[0])
 			}
 		})
 	}
@@ -474,6 +551,18 @@ func TestSilentPanicActiveAtBootStaysOffTheSecurityPlane(t *testing.T) {
 			s.flushPlane()
 			s.expectNothingShown()
 		})
+	}
+}
+
+// TestAnOldPressIsNoActivation starts the domain next to a button whose last
+// press is still in the model. A button has no release, so that value says
+// nothing about now.
+func TestAnOldPressIsNoActivation(t *testing.T) {
+	t.Parallel()
+	s := newPanicStack(t, panicStackOptions{visibility: hmenum.DuressVisibilityFull, button: true, pressedAtBoot: true})
+	s.await("the panic class on the broker", func() bool { return len(s.securityPublishes("class/panic")) > 0 })
+	if st := s.retained("class/panic"); st.Val != false || s.panicSource().Active {
+		t.Errorf("class = %+v, source = %+v, want both inactive", st, s.panicSource())
 	}
 }
 
@@ -519,7 +608,7 @@ func TestMarkingAnActivePanicSensorSilentTakesItOffThePlane(t *testing.T) {
 	}
 	setSilent := func(silent bool) {
 		t.Helper()
-		enrol(t, s.sensors, "panic", panicChannel, hmenum.AlarmSensorTypePanic,
+		enrol(t, s.sensors, "panic", panicChannel, hmenum.ParameterState, hmenum.AlarmSensorTypePanic,
 			engine.SensorConfig{AlwaysOn: true, PanicSilent: silent})
 		if err := s.svc.RebuildIndex(context.Background()); err != nil {
 			t.Fatalf("RebuildIndex: %v", err)

@@ -54,7 +54,9 @@ func wireSecurityService(cfg *config.Config, reg *central.Registry, db *gosql.DB
 		return nil
 	}
 	var bus, covertBus *events.Bus
-	if alarmSvc != nil {
+	// A switched-off engine opens no incident, so nothing would answer for a
+	// source this domain leaves to it. It counts as no engine at all.
+	if alarmSvc != nil && cfg.Alarm.AlarmEnabled() {
 		bus, covertBus = alarmSvc.Bus(), alarmSvc.CovertBus()
 	}
 	svc, err := security.New(security.Deps{

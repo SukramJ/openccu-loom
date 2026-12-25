@@ -58,18 +58,22 @@ func TestHiddenIncidentIsReportedAndLeavesNoState(t *testing.T) {
 				Sources: []hmevent.SecuritySourceRef{{Name: "Panik Bett"}},
 			})
 			covert.Publish(hmevent.AlarmStateChangedEvent{
-				ZoneID: "eg", ZoneName: "Erdgeschoss", IncidentID: -1, Covert: true, To: hmenum.AlarmZoneStateTriggered,
+				ZoneID: "eg", ZoneName: "Erdgeschoss", IncidentID: -1, Covert: true,
+				From: hmenum.AlarmZoneStateArmed, To: hmenum.AlarmZoneStateTriggered,
 			})
+			// The end, while an intrusion alarm keeps the zone triggered.
 			covert.Publish(hmevent.AlarmStateChangedEvent{
-				ZoneID: "eg", ZoneName: "Erdgeschoss", IncidentID: -1, Covert: true, To: hmenum.AlarmZoneStateDisarmed,
+				ZoneID: "eg", ZoneName: "Erdgeschoss", IncidentID: -1, Covert: true,
+				From: hmenum.AlarmZoneStateTriggered, To: hmenum.AlarmZoneStateTriggered,
+				Ended: []hmevent.AlarmIncidentEnd{{IncidentID: -1, Cause: "panic", Sources: []hmevent.SecuritySourceRef{{Name: "Panik Bett"}}}},
 			})
 
 			verbs := make([]hmenum.SecurityVerb, 0, len(reports))
 			for i := range reports {
 				r := &reports[i]
 				verbs = append(verbs, r.Verb)
-				if r.Class != hmenum.SecurityClassPanic || r.Retainable || r.IncidentID != -1 || r.ZoneSlug == "" {
-					t.Errorf("report = %+v, want an unretained panic report of incident -1", *r)
+				if r.Class != hmenum.SecurityClassPanic || r.Retainable || r.IncidentID != -1 || r.ZoneSlug == "" || r.Args["sensor"] != "Panik Bett" {
+					t.Errorf("report = %+v, want an unretained panic report of incident -1 that names its button", *r)
 				}
 			}
 			if !slices.Equal(verbs, tc.verbs) {

@@ -57,11 +57,9 @@ type aggregate struct {
 	// and local surfaces. It sits here because every surface reads this
 	// aggregate, so one decision covers all of them.
 	withholdCovert bool
-	// covertZones marks the zones whose running incident was opened by
-	// withheld sources alone. Such a zone keeps showing the state the
-	// incident interrupted; the mark is how the later transitions of the
-	// same incident are recognised, because they name no source.
-	covertZones map[string]bool
+	// incidents holds the running incidents of each zone, in the order they
+	// opened. Hidden incidents are never among them.
+	incidents map[string][]zoneIncident
 }
 
 // indexedSource is one classified data point.
@@ -85,6 +83,13 @@ type indexedSource struct {
 	// The visibility policy has to see it here; PanicSilent otherwise
 	// lives only inside the alarm engine's opaque config document.
 	silentPanic bool
+	// momentary marks a push button. It reports presses and never a
+	// release, so it is never active: the first press would hold its class
+	// active for good.
+	momentary bool
+	// alwaysOn marks an enrolment the alarm engine opens an incident for
+	// whatever the arm state is.
+	alwaysOn bool
 	// relevant marks the source as security-relevant. A source that is
 	// merely classifiable is not automatically aggregated: tamper,
 	// battery and technical are gated on the device carrying an alarm
@@ -104,7 +109,7 @@ func newAggregate() *aggregate {
 		faults:        map[string]*security.Fault{},
 		engineHealthy: true,
 		indexHealthy:  true,
-		covertZones:   map[string]bool{},
+		incidents:     map[string][]zoneIncident{},
 	}
 }
 
@@ -126,20 +131,12 @@ func (a *aggregate) activeSince(key string, src *indexedSource) (atMS int64, on 
 	return atMS, on
 }
 
-// visibleRefs drops the withheld sources from refs. The caller holds the
-// lock.
-func (a *aggregate) visibleRefs(refs []hmevent.SecuritySourceRef) []hmevent.SecuritySourceRef {
-	if !a.withholdCovert {
-		return refs
-	}
-	out := make([]hmevent.SecuritySourceRef, 0, len(refs))
-	for i := range refs {
-		if src, ok := a.sources[refs[i].Ref]; ok && a.withheld(src) {
-			continue
-		}
-		out = append(out, refs[i])
-	}
-	return out
+// reportsItself reports whether the data-point path announces the source
+// turning on and off. An intrusion class is excluded there, because
+// whether a detection means a break-in is the engine's verdict.
+func (src *indexedSource) reportsItself() bool {
+	return src.relevant && !src.momentary &&
+		src.class.Hazard() && src.class != hmenum.SecurityClassIntrusion
 }
 
 // setActive records an activation change and reports whether it moved.
@@ -198,25 +195,6 @@ func (a *aggregate) classState(c hmenum.SecurityClass) security.ClassState {
 	return st
 }
 
-// reportSources lists what a report about a covert activation of class c
-// names: every active source of the class, the withheld ones included.
-// The report is the one place that may name them, because it reaches a
-// phone and is never retained. The caller holds the lock.
-func (a *aggregate) reportSources(c hmenum.SecurityClass) []hmevent.SecuritySourceRef {
-	var refs []hmevent.SecuritySourceRef
-	for key, src := range a.sources {
-		at, on := a.active[key]
-		if !on || src.class != c || !src.relevant {
-			continue
-		}
-		ref := src.ref
-		ref.AtMS = at
-		refs = append(refs, ref)
-	}
-	sortRefs(refs)
-	return refs
-}
-
 // sortRefs orders sources oldest first.
 func sortRefs(refs []hmevent.SecuritySourceRef) {
 	sort.Slice(refs, func(i, j int) bool {
@@ -238,25 +216,10 @@ func (a *aggregate) settleClassSince() {
 		switch {
 		case st.Active && a.classSince[c] == 0:
 			a.classSince[c] = st.Sources[0].AtMS
-		case !st.Active && (c != hmenum.SecurityClassIntrusion || !a.anyZoneTriggered()):
+		case !st.Active && (c != hmenum.SecurityClassIntrusion || !a.intrusionRunning()):
 			delete(a.classSince, c)
 		}
 	}
-}
-
-// anyZoneTriggered reports whether an incident is still running in any
-// zone. The caller holds the lock.
-//
-// The intrusion timeline is global while the zone state machine is per
-// zone, so a global timeline may only be released once every zone has
-// left the triggered state.
-func (a *aggregate) anyZoneTriggered() bool {
-	for id := range a.zones {
-		if a.zones[id].State == hmenum.AlarmZoneStateTriggered {
-			return true
-		}
-	}
-	return false
 }
 
 // severity folds the whole domain onto one value. The caller holds the
