@@ -206,18 +206,39 @@ func (e *Engine) fireCycle(ctx context.Context, a *zone, t *track, opts FireOpti
 // The headline sensor stays the one that opened the incident; the
 // growth is in Sources and PanicKeys. The caller holds the lock.
 func (e *Engine) publishSourcesChanged(a *zone, t *track, causeKind string) {
-	sources := t.sourcesCopy()
-	cause := decodeCause(t.incident.CauseJSON)
-	keys := cause.panicKeyNames()
-	first := hmevent.SecuritySourceRef{Name: cause.SensorName}
-	switch {
-	case len(sources) > 0:
-		first = sources[0]
-	case len(keys) == 0:
-		return
+	ev := triggerEvent(a, t, causeKind, time.Now())
+	if len(ev.Sources) > 0 || len(ev.PanicKeys) > 0 {
+		e.sink.Publish(ev)
 	}
-	e.sink.Publish(hmevent.AlarmTriggeredEvent{
-		Base:       hmevent.NewBaseAt(time.Now()),
+}
+
+// ShownIncidents hands every open incident a surface shows to take, each
+// as the trigger event that describes it as a whole. It is for a listener
+// that starts while alarms are running, which is every listener after a
+// restart. Nothing reaches the event sink until it returns, so what take
+// is given is older than every event that follows.
+func (e *Engine) ShownIncidents(take func(hmevent.AlarmTriggeredEvent)) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, id := range e.sortedZoneIDs() {
+		a := e.zones[id]
+		for _, t := range a.shownTracks() {
+			take(triggerEvent(a, t, decodeCause(t.incident.CauseJSON).Kind, time.UnixMilli(t.incident.StartedAtMS)))
+		}
+	}
+}
+
+// triggerEvent describes the open incident t with everything that has
+// contributed to it so far. The caller holds the lock.
+func triggerEvent(a *zone, t *track, causeKind string, at time.Time) hmevent.AlarmTriggeredEvent {
+	cause := decodeCause(t.incident.CauseJSON)
+	sources := t.sourcesCopy()
+	first := hmevent.SecuritySourceRef{SensorID: cause.SensorID, Name: cause.SensorName}
+	if len(sources) > 0 {
+		first = sources[0]
+	}
+	return hmevent.AlarmTriggeredEvent{
+		Base:       hmevent.NewBaseAt(at),
 		ZoneID:     a.id,
 		ZoneName:   a.name,
 		IncidentID: t.incidentID(),
@@ -226,9 +247,9 @@ func (e *Engine) publishSourcesChanged(a *zone, t *track, causeKind string) {
 		Cause:      causeKind,
 		Mode:       a.mode,
 		Sources:    sources,
-		PanicKeys:  keys,
+		PanicKeys:  cause.panicKeyNames(),
 		Covert:     t.covert,
-	})
+	}
 }
 
 // IncidentSources returns the accumulated sources of a zone's running

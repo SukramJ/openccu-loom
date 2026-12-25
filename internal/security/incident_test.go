@@ -223,6 +223,65 @@ func TestSmokeStartsNoIntrusionTimeline(t *testing.T) {
 	}
 }
 
+// TestAPanicKeyKeepsTheClassPublished uses a panic key in an installation
+// without any panic sensor. The class appears with the panic and stays, so
+// that its end reads as inactive instead of as a class that is gone.
+func TestAPanicKeyKeepsTheClassPublished(t *testing.T) {
+	t.Parallel()
+	svc, _ := newTestService(t)
+	if _, shown := svc.Snapshot().Classes[hmenum.SecurityClassPanic]; shown {
+		t.Fatal("the panic class shows without a sensor or a key")
+	}
+	svc.onAlarmTriggered(hmevent.AlarmTriggeredEvent{ZoneID: "eg", IncidentID: 1, Cause: "panic", PanicKeys: []string{""}})
+	if st := svc.Snapshot().Classes[hmenum.SecurityClassPanic]; !st.Active || st.SinceMS == 0 {
+		t.Errorf("panic class during the panic = %+v, want it active with a start time", st)
+	}
+	svc.onAlarmStateChanged(hmevent.AlarmStateChangedEvent{
+		ZoneID: "eg", From: hmenum.AlarmZoneStateTriggered, To: hmenum.AlarmZoneStateDisarmed,
+		Ended: []hmevent.AlarmIncidentEnd{{IncidentID: 1, Cause: "panic", PanicKeys: []string{""}}},
+	})
+	if st, shown := svc.Snapshot().Classes[hmenum.SecurityClassPanic]; !shown || st.Active || st.SinceMS != 0 {
+		t.Errorf("panic class after the panic = %+v (shown %v), want it inactive", st, shown)
+	}
+}
+
+// TestAShownIncidentKeepsWithheldSourcesOut runs a shown incident with a
+// button in it that must not move the class: one marked as silent since,
+// and one the operator excluded.
+func TestAShownIncidentKeepsWithheldSourcesOut(t *testing.T) {
+	t.Parallel()
+	for name, src := range map[string]*indexedSource{
+		"silent":   {class: hmenum.SecurityClassPanic, relevant: true, momentary: true, silentPanic: true},
+		"excluded": {class: hmenum.SecurityClassPanic, momentary: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			svc, _ := newTestService(t)
+			svc.onAlarmTriggered(hmevent.AlarmTriggeredEvent{
+				ZoneID: "eg", IncidentID: 1, Cause: "panic",
+				Sources: []hmevent.SecuritySourceRef{indexSource(svc, "A:1", "PRESS_SHORT", src)},
+			})
+			if st := svc.Snapshot().Classes[hmenum.SecurityClassPanic]; st.Active || len(st.Sources) != 0 {
+				t.Errorf("panic class = %+v, want it inactive", st)
+			}
+		})
+	}
+}
+
+// TestADeletedZoneEndsItsPanic deletes a zone while a panic runs in it. No
+// state event tells of the end then.
+func TestADeletedZoneEndsItsPanic(t *testing.T) {
+	t.Parallel()
+	svc, _ := newTestService(t)
+	var changes []bool
+	t.Cleanup(svc.Bus().Subscribe(func(e hmevent.SecurityClassChangedEvent) { changes = append(changes, e.Active) }))
+	svc.onAlarmTriggered(hmevent.AlarmTriggeredEvent{ZoneID: "eg", IncidentID: 1, Cause: "panic", PanicKeys: []string{""}})
+	svc.onAlarmPanelChanged(hmevent.AlarmPanelChangedEvent{ZoneID: "eg", Removed: true})
+	if !slices.Equal(changes, []bool{true, false}) {
+		t.Errorf("class changes = %v, want the panic to begin and to end", changes)
+	}
+}
+
 // TestAPressReportsAndNeverLatches presses buttons twice. A button has no
 // release, so the first press must not hold its class active. The domain
 // reports a press itself only where the alarm engine does not.

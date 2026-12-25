@@ -4,6 +4,7 @@
 package security
 
 import (
+	"slices"
 	"sort"
 	"time"
 
@@ -60,6 +61,10 @@ type aggregate struct {
 	// incidents holds the running incidents of each zone, in the order they
 	// opened. Hidden incidents are never among them.
 	incidents map[string][]zoneIncident
+	// panicKeyUsed keeps the panic class published once a panic key has been
+	// used, also where no panic sensor exists: the end of the panic has to
+	// be readable as such, not as a class that is gone.
+	panicKeyUsed bool
 }
 
 // indexedSource is one classified data point.
@@ -162,6 +167,11 @@ func (a *aggregate) setActive(ref string, on bool, atMS int64) bool {
 // keeps the class published as inactive: a class that left the snapshot
 // instead would leave an active value retained by an earlier run
 // standing on the broker.
+//
+// The panic class lasts as long as the incident that shows it, because a
+// panic source has no state that would say so; see
+// [aggregate.runningPanic]. A panic key makes the class active without a
+// source.
 func (a *aggregate) classState(c hmenum.SecurityClass) security.ClassState {
 	st := security.ClassState{Class: c}
 	centrals := map[string]bool{}
@@ -182,6 +192,20 @@ func (a *aggregate) classState(c hmenum.SecurityClass) security.ClassState {
 		}
 	}
 	st.Active = len(st.Sources) > 0
+	if c == hmenum.SecurityClassPanic {
+		sources, _, running := a.runningPanic()
+		for i := range sources {
+			ref := &sources[i]
+			if slices.ContainsFunc(st.Sources, func(r hmevent.SecuritySourceRef) bool { return r.Ref == ref.Ref }) {
+				continue
+			}
+			st.Sources = append(st.Sources, *ref)
+			if ref.Central != "" {
+				centrals[ref.Central] = true
+			}
+		}
+		st.Active = st.Active || running
+	}
 	if st.Active {
 		sortRefs(st.Sources)
 		st.SinceMS = a.classSince[c]
@@ -212,13 +236,22 @@ func sortRefs(refs []hmevent.SecuritySourceRef) {
 // the class back to this one. The caller holds the lock.
 func (a *aggregate) settleClassSince() {
 	for _, c := range hmenum.SecurityClasses() {
-		st := a.classState(c)
-		switch {
-		case st.Active && a.classSince[c] == 0:
+		a.settleSince(c)
+	}
+}
+
+// settleSince does the same for one class. The caller holds the lock.
+func (a *aggregate) settleSince(c hmenum.SecurityClass) {
+	st := a.classState(c)
+	switch {
+	case st.Active && a.classSince[c] == 0:
+		if len(st.Sources) > 0 {
 			a.classSince[c] = st.Sources[0].AtMS
-		case !st.Active && (c != hmenum.SecurityClassIntrusion || !a.intrusionRunning()):
-			delete(a.classSince, c)
+		} else {
+			_, a.classSince[c], _ = a.runningPanic()
 		}
+	case !st.Active && (c != hmenum.SecurityClassIntrusion || !a.intrusionRunning()):
+		delete(a.classSince, c)
 	}
 }
 
@@ -281,7 +314,7 @@ func (a *aggregate) snapshot() security.Snapshot {
 		// A class the index knows nothing about is omitted rather than
 		// published as permanently inactive: an installation without
 		// gas detectors should not advertise a gas alarm.
-		if st.Known == 0 {
+		if st.Known == 0 && !st.Active && (c != hmenum.SecurityClassPanic || !a.panicKeyUsed) {
 			continue
 		}
 		snap.Classes[c] = st

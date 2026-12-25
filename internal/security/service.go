@@ -75,8 +75,14 @@ type Deps struct {
 	// CovertAlarmBus carries the alarm events of hidden incidents, a
 	// silent panic kept off the ordinary surfaces. Nil like AlarmBus.
 	CovertAlarmBus *events.Bus
-	Logger         *slog.Logger
-	Catalogs       *i18n.Catalogs
+	// OpenIncidents hands over every incident the alarm engine shows right
+	// now, each as a trigger event and none of them hidden. The bus tells
+	// only what begins and ends while somebody listens, and an alarm goes
+	// on across a restart. No event may reach the bus while it runs, or the
+	// end of an incident could overtake its hand-over. Nil like AlarmBus.
+	OpenIncidents func(take func(hmevent.AlarmTriggeredEvent))
+	Logger        *slog.Logger
+	Catalogs      *i18n.Catalogs
 }
 
 // Service is the daemon-level Security & Safety component.
@@ -88,6 +94,7 @@ type Service struct {
 	// covertAlarmBus is the source of the reports about hidden incidents;
 	// see covert.go.
 	covertAlarmBus *events.Bus
+	openIncidents  func(take func(hmevent.AlarmTriggeredEvent))
 	log            *slog.Logger
 	render         *renderer
 
@@ -136,6 +143,7 @@ func New(deps Deps) (*Service, error) {
 		stores:          deps.Stores,
 		alarmBus:        deps.AlarmBus,
 		covertAlarmBus:  deps.CovertAlarmBus,
+		openIncidents:   deps.OpenIncidents,
 		log:             log,
 		render:          newRenderer(deps.Catalogs, deps.Settings.Locale, deps.Settings.PublicURL),
 		bus:             events.NewBus(),

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/alarm/engine"
 	"github.com/SukramJ/openccu-loom/internal/model/security"
@@ -27,15 +28,19 @@ type zoneIncident struct {
 	// keys names the panic keys, which are no data points and so never
 	// among the sources.
 	keys []string
+	// sinceMS is when the incident was first seen.
+	sinceMS int64
 }
 
 // recordIncident stores what a trigger event says about its incident and
 // returns what was known before. The caller holds the lock.
 func (a *aggregate) recordIncident(zoneID string, in zoneIncident) (before zoneIncident) {
+	a.panicKeyUsed = a.panicKeyUsed || len(in.keys) > 0
 	list := a.incidents[zoneID]
 	for i := range list {
 		if list[i].id == in.id && list[i].alwaysOn == in.alwaysOn {
 			before = list[i]
+			in.sinceMS = before.sinceMS
 			list[i] = in
 			return before
 		}
@@ -73,8 +78,9 @@ func (a *aggregate) projectIncidents(z *security.ZoneState) {
 			z.IncidentID = list[i].id
 			named = true
 		}
-		for j := range list[i].sources {
-			if ref := &list[i].sources[j]; !seen[ref.Ref] {
+		sources := a.classify(list[i].sources)
+		for j := range sources {
+			if ref := &sources[j]; !seen[ref.Ref] {
 				seen[ref.Ref] = true
 				z.Sources = append(z.Sources, *ref)
 			}
@@ -82,6 +88,56 @@ func (a *aggregate) projectIncidents(z *security.ZoneState) {
 	}
 	sort.SliceStable(z.Sources, func(i, j int) bool { return z.Sources[i].AtMS < z.Sources[j].AtMS })
 	z.ByClass = groupByClass(z.Sources)
+}
+
+// runningPanic returns the panic half of the running incidents: whether
+// there is one, since when, and its sources. Nothing else tells how long a
+// panic lasts: a button never releases, a contact may be let go at once,
+// and a key is no data point. The caller holds the lock.
+func (a *aggregate) runningPanic() (sources []hmevent.SecuritySourceRef, sinceMS int64, running bool) {
+	note := func(atMS int64) {
+		if !running || atMS < sinceMS {
+			sinceMS = atMS
+		}
+		running = true
+	}
+	for id := range a.incidents {
+		list := a.incidents[id]
+		for i := range list {
+			if !list[i].alwaysOn {
+				continue
+			}
+			if len(list[i].keys) > 0 {
+				note(list[i].sinceMS)
+			}
+			refs := a.classify(list[i].sources)
+			for j := range refs {
+				src, known := a.sources[refs[j].Ref]
+				if refs[j].Class != hmenum.SecurityClassPanic || (known && (!src.relevant || a.withheld(src))) {
+					continue
+				}
+				note(refs[j].AtMS)
+				sources = append(sources, refs[j])
+			}
+		}
+	}
+	return sources, sinceMS, running
+}
+
+// panicChange settles the start time of the panic class after the running
+// incidents changed, and returns the event that announces the change, nil
+// when the class still shows what it showed before. The caller holds the
+// lock.
+func (a *aggregate) panicChange(before security.ClassState) *hmevent.SecurityClassChangedEvent {
+	a.settleSince(hmenum.SecurityClassPanic)
+	st := a.classState(hmenum.SecurityClassPanic)
+	if st.Active == before.Active && slices.Equal(st.Sources, before.Sources) {
+		return nil
+	}
+	return &hmevent.SecurityClassChangedEvent{
+		Base:  hmevent.NewBaseAt(time.Now()),
+		Class: st.Class, Active: st.Active, Sources: st.Sources, Centrals: st.Centrals, SinceMS: st.SinceMS,
+	}
 }
 
 // intrusionRunning reports whether an intrusion incident is still running

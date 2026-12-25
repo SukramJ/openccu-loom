@@ -429,7 +429,7 @@ entry delay: alarm/eg/panel triggered
 entry delay: alarm/eg/triggered_motion 0
 entry delay: security/alarm true
 entry delay: security/class/intrusion true intrusion
-entry delay: security/class/panic false
+entry delay: security/class/panic true panic
 entry delay: security/health false
 entry delay: security/last_alarm triggered panic 1
 entry delay: security/online true
@@ -463,6 +463,7 @@ security.state security.class_changed intrusion true
 security.state security.state_changed alarm
 alarm.panel alarm.journal_appended trigger triggered 1
 alarm.panel alarm.triggered 1
+security.state security.class_changed panic true
 security.state security.zone_changed panic triggered 1
 security.state security.state_changed alarm
 security.notifications security.notification triggered panic alarm 1
@@ -477,9 +478,10 @@ security.state security.state_changed alarm
 security.notifications security.notification triggered intrusion alarm 2
 alarm.panel alarm.readiness_changed
 security.state security.class_changed intrusion false
-security.state security.state_changed ok
+security.state security.state_changed alarm
 alarm.panel alarm.journal_appended disarm disarmed
 alarm.panel alarm.state_changed disarmed
+security.state security.class_changed panic false
 security.state security.zone_changed disarmed
 security.state security.state_changed ok
 security.notifications security.notification cleared intrusion ok

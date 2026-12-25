@@ -81,6 +81,13 @@ func (s *Service) RebuildIndex(ctx context.Context) error {
 	}
 	s.agg.sources = index
 	s.agg.settleClassSince()
+	// An incident that was running before the model was there has sources
+	// without a class so far.
+	for id := range s.agg.incidents {
+		z := s.agg.zones[id]
+		s.agg.projectIncidents(&z)
+		s.agg.zones[id] = z
+	}
 	// Sources whose ledger state disagrees with the model, decided under
 	// the same lock that just settled the activation set.
 	reconcileFaults := map[string]*indexedSource{}

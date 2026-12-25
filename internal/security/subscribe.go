@@ -19,7 +19,8 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
-// subscribeAlarm wires the alarm domain's events.
+// subscribeAlarm wires the alarm domain's events and takes over the
+// incidents that opened before.
 //
 // The subscription set is an explicit allow-list rather than a
 // catch-all. That is deliberate: a covert-trigger event must never
@@ -51,6 +52,9 @@ func (s *Service) subscribeAlarm() {
 	s.mu.Lock()
 	s.unsubs = append(s.unsubs, unsubs...)
 	s.mu.Unlock()
+	if s.openIncidents != nil {
+		s.openIncidents(s.restoreIncident)
+	}
 }
 
 // attachUnit subscribes one central's value stream. Handlers run
@@ -400,10 +404,13 @@ func (s *Service) onAlarmPanelChanged(e hmevent.AlarmPanelChangedEvent) {
 	if e.Removed {
 		s.mu.Lock()
 		_, had := s.agg.zones[e.ZoneID]
+		panicBefore := s.agg.classState(hmenum.SecurityClassPanic)
 		delete(s.agg.zones, e.ZoneID)
 		delete(s.agg.incidents, e.ZoneID)
+		panicChange := s.agg.panicChange(panicBefore)
 		snap := s.agg.snapshot()
 		s.mu.Unlock()
+		s.publishClass(panicChange)
 		if had {
 			s.publishState(snap)
 		}
@@ -474,6 +481,45 @@ func (a *aggregate) zoneFor(id, name string) security.ZoneState {
 	return z
 }
 
+// foldTrigger folds a trigger event into the running incidents and the
+// view of its zone. It returns the view, and the incident as it was
+// before. The caller holds the lock.
+func (a *aggregate) foldTrigger(e *hmevent.AlarmTriggeredEvent, atMS int64) (z security.ZoneState, incident, before zoneIncident) {
+	incident = zoneIncident{
+		id: e.IncidentID, alwaysOn: engine.AlwaysOnCause(e.Cause),
+		sources: e.Sources, keys: e.PanicKeys, sinceMS: atMS,
+	}
+	before = a.recordIncident(e.ZoneID, incident)
+	incident.sources = a.classify(e.Sources)
+	z = a.zoneFor(e.ZoneID, e.ZoneName)
+	z.State = hmenum.AlarmZoneStateTriggered
+	z.Mode = e.Mode
+	z.SinceMS = atMS
+	a.projectIncidents(&z)
+	a.zones[e.ZoneID] = z
+	if !incident.alwaysOn && a.classSince[hmenum.SecurityClassIntrusion] == 0 {
+		a.classSince[hmenum.SecurityClassIntrusion] = atMS
+	}
+	return z, incident, before
+}
+
+// restoreIncident takes over an incident that was open before this domain
+// listened, as after a restart. It was reported when it began, so nothing
+// is reported now.
+func (s *Service) restoreIncident(e hmevent.AlarmTriggeredEvent) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.agg.foldTrigger(&e, nowMS(e.Timestamp()))
+	s.agg.settleSince(hmenum.SecurityClassPanic)
+}
+
+// publishClass announces a class change, if there is one.
+func (s *Service) publishClass(e *hmevent.SecurityClassChangedEvent) {
+	if e != nil {
+		s.bus.Publish(*e)
+	}
+}
+
 // onAlarmTriggered folds an incident into the zone view and reports it.
 // The engine sends the event again when a further source or key joins.
 //
@@ -481,26 +527,18 @@ func (a *aggregate) zoneFor(id, name string) security.ZoneState {
 // is reported in the class of its sources, and only where the sources do
 // not report themselves; see [aggregate.alwaysOnReports].
 func (s *Service) onAlarmTriggered(e hmevent.AlarmTriggeredEvent) {
-	alwaysOn := engine.AlwaysOnCause(e.Cause)
 	s.mu.Lock()
-	sources := s.agg.classify(e.Sources)
-	incident := zoneIncident{id: e.IncidentID, alwaysOn: alwaysOn, sources: sources, keys: e.PanicKeys}
-	before := s.agg.recordIncident(e.ZoneID, incident)
-	z := s.agg.zoneFor(e.ZoneID, e.ZoneName)
-	z.State = hmenum.AlarmZoneStateTriggered
-	z.Mode = e.Mode
-	z.SinceMS = nowMS(time.Now())
-	s.agg.projectIncidents(&z)
-	s.agg.zones[e.ZoneID] = z
-	reports := []classReport{{class: hmenum.SecurityClassIntrusion, sources: sources}}
-	if alwaysOn {
+	panicBefore := s.agg.classState(hmenum.SecurityClassPanic)
+	z, incident, before := s.agg.foldTrigger(&e, nowMS(time.Now()))
+	panicChange := s.agg.panicChange(panicBefore)
+	reports := []classReport{{class: hmenum.SecurityClassIntrusion, sources: incident.sources}}
+	if incident.alwaysOn {
 		reports = s.agg.alwaysOnReports(incident, before, e.ZoneName)
-	} else if s.agg.classSince[hmenum.SecurityClassIntrusion] == 0 {
-		s.agg.classSince[hmenum.SecurityClassIntrusion] = z.SinceMS
 	}
 	snap := s.agg.snapshot()
 	s.mu.Unlock()
 
+	s.publishClass(panicChange)
 	s.publishZone(z)
 	s.publishState(snap)
 	for i := range reports {
@@ -535,6 +573,7 @@ func (s *Service) onAlarmStateChanged(e hmevent.AlarmStateChangedEvent) {
 	z := s.agg.zoneFor(e.ZoneID, e.ZoneName)
 	z.State = e.To
 	z.Mode = e.Mode
+	panicBefore := s.agg.classState(hmenum.SecurityClassPanic)
 	if e.To == hmenum.AlarmZoneStateTriggered {
 		s.agg.dropIncidents(e.ZoneID, e.Ended)
 	} else {
@@ -542,6 +581,7 @@ func (s *Service) onAlarmStateChanged(e hmevent.AlarmStateChangedEvent) {
 	}
 	s.agg.projectIncidents(&z)
 	s.agg.zones[e.ZoneID] = z
+	panicChange := s.agg.panicChange(panicBefore)
 	// classSince is keyed by class alone, globally across zones, while
 	// the state machine runs per zone. Releasing the entry on any
 	// transition out of triggered therefore wiped the start time of an
@@ -569,6 +609,7 @@ func (s *Service) onAlarmStateChanged(e hmevent.AlarmStateChangedEvent) {
 	snap := s.agg.snapshot()
 	s.mu.Unlock()
 
+	s.publishClass(panicChange)
 	s.publishZone(z)
 	s.publishState(snap)
 	for i := range reports {

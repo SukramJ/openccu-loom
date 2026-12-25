@@ -18,6 +18,7 @@ import (
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/internal/wiring"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
 
 // wireSecurityService constructs the Security & Safety domain.
@@ -54,10 +55,12 @@ func wireSecurityService(cfg *config.Config, reg *central.Registry, db *gosql.DB
 		return nil
 	}
 	var bus, covertBus *events.Bus
+	var openIncidents func(func(hmevent.AlarmTriggeredEvent))
 	// A switched-off engine opens no incident, so nothing would answer for a
 	// source this domain leaves to it. It counts as no engine at all.
 	if alarmSvc != nil && cfg.Alarm.AlarmEnabled() {
 		bus, covertBus = alarmSvc.Bus(), alarmSvc.CovertBus()
+		openIncidents = alarmSvc.Engine().ShownIncidents
 	}
 	svc, err := security.New(security.Deps{
 		Settings: security.Settings{
@@ -78,6 +81,7 @@ func wireSecurityService(cfg *config.Config, reg *central.Registry, db *gosql.DB
 		},
 		AlarmBus:       bus,
 		CovertAlarmBus: covertBus,
+		OpenIncidents:  openIncidents,
 		Logger:         logger,
 		Catalogs:       catalogs,
 	})

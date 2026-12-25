@@ -180,8 +180,9 @@ func TestAPanicKeyJoinsARunningAlarm(t *testing.T) {
 				t.Fatalf("panic: %v", err)
 			}
 		}
-		var got []string
-		for _, e := range h.sink.triggered() {
+		events := h.sink.triggered()
+		got := make([]string, 0, len(events))
+		for _, e := range events {
 			got = append(got, fmt.Sprintf("%d %s %s %d %q", e.IncidentID, e.Cause, e.SensorName, len(e.Sources), e.PanicKeys))
 		}
 		want := []string{`1 hazard smoke 1 []`, `1 hazard smoke 1 ["Fernbedienung"]`, `1 hazard smoke 1 ["Fernbedienung" ""]`}
@@ -190,7 +191,7 @@ func TestAPanicKeyJoinsARunningAlarm(t *testing.T) {
 		}
 
 		h.restart(time.Second)
-		var policies []engine.OutputPolicy
+		policies := make([]engine.OutputPolicy, 0, 2)
 		for _, fire := range h.outputs.fires {
 			policies = append(policies, fire.Opts.Policy)
 		}

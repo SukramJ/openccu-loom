@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -53,6 +54,7 @@ const (
 // through the composition root's own wiring functions.
 type panicStack struct {
 	t        *testing.T
+	db       *sql.DB
 	unit     *central.Unit
 	alarmSvc *alarm.Service
 	svc      *security.Service
@@ -84,12 +86,25 @@ type panicStackOptions struct {
 	smoke bool
 	// alarmOff switches the alarm engine off in the configuration.
 	alarmOff bool
+	// after is a stack the new one follows as after a restart of the
+	// daemon: it stops there and starts here, on the same database.
+	after *panicStack
+	// lateModel loads the devices after the domains have started, which is
+	// the order of a boot: the CCU answers later than the daemon is up.
+	lateModel bool
 }
 
 func newPanicStack(t *testing.T, opts panicStackOptions) *panicStack {
 	t.Helper()
 	ctx := context.Background()
-	db := openMigratedTestDB(t, "silent_panic.db")
+	var db *sql.DB
+	if opts.after == nil {
+		db = openMigratedTestDB(t, "silent_panic.db")
+	} else {
+		db = opts.after.db
+		_ = opts.after.svc.Stop(ctx)
+		_ = opts.after.alarmSvc.Stop(ctx)
+	}
 	now := time.Now().UnixMilli()
 
 	zoneCfg, err := json.Marshal(engine.ZoneConfig{
@@ -143,14 +158,19 @@ func newPanicStack(t *testing.T, opts panicStackOptions) *panicStack {
 	if err := reg.Register(unit); err != nil {
 		t.Fatalf("register central: %v", err)
 	}
-	if opts.button {
-		addButton(unit, panicDevice, panicChannel, opts.pressedAtBoot)
-		addContact(t, unit, doorDevice, doorChan, false)
-	} else {
-		addContact(t, unit, panicDevice, panicChannel, opts.pressedAtBoot)
+	loadModel := func() {
+		if opts.button {
+			addButton(unit, panicDevice, panicChannel, opts.pressedAtBoot)
+			addContact(t, unit, doorDevice, doorChan, false)
+		} else {
+			addContact(t, unit, panicDevice, panicChannel, opts.pressedAtBoot)
+		}
+		addContact(t, unit, motionDevice, motionChan, false)
+		unit.MarkSouthboundReady()
 	}
-	addContact(t, unit, motionDevice, motionChan, false)
-	unit.MarkSouthboundReady()
+	if !opts.lateModel {
+		loadModel()
+	}
 
 	cfg := config.Default()
 	cfg.Alarm.DuressVisibility = string(opts.visibility)
@@ -177,7 +197,7 @@ func newPanicStack(t *testing.T, opts panicStackOptions) *panicStack {
 	if err != nil {
 		t.Fatalf("i18n.NewCatalogs: %v", err)
 	}
-	s := &panicStack{t: t, unit: unit, hub: ws.NewHub(), client: client, sensors: sensors}
+	s := &panicStack{t: t, db: db, unit: unit, hub: ws.NewHub(), client: client, sensors: sensors}
 	s.alarmSvc = wireAlarmService(cfg, reg, db, nil, cats, discardTestLogger())
 	s.svc = wireSecurityService(cfg, reg, db, s.alarmSvc, nil, cats, discardTestLogger())
 	_, teardown := wireSystemStatusSubscribers(reg, s.hub, si.mqttWiring, si.mqttSup, s.alarmSvc, nil, s.svc, "en", "", discardTestLogger())
@@ -194,6 +214,10 @@ func newPanicStack(t *testing.T, opts panicStackOptions) *panicStack {
 		t.Fatalf("security start: %v", err)
 	}
 	t.Cleanup(func() { _ = s.svc.Stop(context.Background()) })
+	if opts.lateModel {
+		loadModel()
+		unit.EventBus.Publish(hmevent.CentralSouthboundReadyEvent{Base: hmevent.NewBase(), CentralName: panicCentral})
+	}
 
 	identity := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -592,6 +616,147 @@ func TestLoudAlarmNamesNoSilentPanicSource(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestAShownPanicLastsAsLongAsItsAlarm raises a panic by each way there is.
+// The class, the severity and the alarm status have to stand as long as the
+// alarm runs, also across a restart, and end with it: neither with the
+// press, which no button takes back, nor never.
+func TestAShownPanicLastsAsLongAsItsAlarm(t *testing.T) {
+	t.Parallel()
+	button := func(s *panicStack) { s.press() }
+	key := func(s *panicStack) {
+		if err := s.alarmSvc.Engine().PanicTrigger(s.t.Context(), panicZone, false, "Fernbedienung", engine.CodeSourceRemote); err != nil {
+			s.t.Fatalf("panic key: %v", err)
+		}
+	}
+	contact := func(s *panicStack) {
+		s.contact(panicChannel, true)
+		s.contact(panicChannel, false)
+	}
+	for _, tc := range []struct {
+		name  string
+		opts  panicStackOptions
+		raise func(*panicStack)
+		// sources is how many data points the class names.
+		sources int
+	}{
+		{"loud button", panicStackOptions{visibility: hmenum.DuressVisibilityHidden, button: true}, button, 1},
+		{"silent button under full", panicStackOptions{visibility: hmenum.DuressVisibilityFull, button: true, silent: true}, button, 1},
+		{"contact let go at once", panicStackOptions{visibility: hmenum.DuressVisibilityNotifyOnly}, contact, 1},
+		{"panic key", panicStackOptions{visibility: hmenum.DuressVisibilityNotifyOnly}, key, 0},
+		{"panic key during a smoke alarm", panicStackOptions{visibility: hmenum.DuressVisibilityNotifyOnly}, func(s *panicStack) {
+			s.contact(motionChan, true)
+			s.await("the smoke alarm", func() bool { return s.triggers.Load() == 1 })
+			key(s)
+		}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := newPanicStack(t, tc.opts)
+			want := func(when string, active bool) {
+				t.Helper()
+				s.await(when+" on the broker", func() bool {
+					return len(s.securityPublishes("class/panic")) > 0 && s.retained("class/panic").Val == active &&
+						s.retained("alarm").Val == active
+				})
+				var snap hmapi.SecuritySnapshot
+				s.get("/security", &snap)
+				c := s.panicClass(snap)
+				if c.Active != active || c.Since.IsZero() == active || (active && len(c.Sources) != tc.sources) {
+					t.Errorf("%s: panic class = %+v, want active %v with %d sources", when, c, active, tc.sources)
+				}
+				if loud := snap.Severity == string(hmenum.SeverityForClass(hmenum.SecurityClassPanic)); loud != active {
+					t.Errorf("%s: severity = %q", when, snap.Severity)
+				}
+			}
+			announced := func() (out []bool) {
+				for _, e := range s.securityBroadcasts() {
+					if raw, _ := json.Marshal(e.Payload); e.Type == "security.class_changed" && strings.Contains(string(raw), `"class":"panic"`) {
+						out = append(out, strings.Contains(string(raw), `"active":true`))
+					}
+				}
+				return out
+			}
+
+			tc.raise(s)
+			want("during the alarm", true)
+			if got := announced(); len(got) == 0 || slices.Contains(got, false) {
+				t.Errorf("class changes = %v, want the panic to begin and not to end", got)
+			}
+			opts := tc.opts
+			opts.after = s
+			s = newPanicStack(t, opts)
+			want("after the restart", true)
+			s.contact(motionChan, false)
+			if err := s.alarmSvc.Engine().Disarm(t.Context(), panicZone, "anna", engine.CodeSourceRESTOperator); err != nil {
+				t.Fatalf("disarm: %v", err)
+			}
+			want("after the alarm", false)
+			if got := announced(); !slices.Equal(got, []bool{false}) {
+				t.Errorf("class changes = %v, want the end of the panic", got)
+			}
+		})
+	}
+}
+
+// TestARunningAlarmIsKnownAfterARestart restarts during a smoke alarm that
+// a panic key joined, with the devices arriving last. The zone shows the
+// alarm with its source in the right class, and nobody is told again.
+func TestARunningAlarmIsKnownAfterARestart(t *testing.T) {
+	t.Parallel()
+	opts := panicStackOptions{visibility: hmenum.DuressVisibilityFull, smoke: true}
+	s := newPanicStack(t, opts)
+	s.contact(motionChan, true)
+	s.await("the smoke alarm", func() bool { return s.triggers.Load() == 1 })
+	if err := s.alarmSvc.Engine().PanicTrigger(t.Context(), panicZone, false, "Fernbedienung", engine.CodeSourceRemote); err != nil {
+		t.Fatalf("panic key: %v", err)
+	}
+	opts.after, opts.lateModel = s, true
+	s = newPanicStack(t, opts)
+	zone := func() hmapi.SecurityZoneState {
+		var snap hmapi.SecuritySnapshot
+		s.get("/security", &snap)
+		if !s.panicClass(snap).Active {
+			t.Error("the panic is over after the restart")
+		}
+		return snap.Zones[0]
+	}
+	s.await("the class of the smoke detector", func() bool { return len(zone().ByClass["smoke"]) == 1 })
+	if z := zone(); z.State != string(hmenum.AlarmZoneStateTriggered) || z.IncidentID != 1 || len(z.Sources) != 1 {
+		t.Errorf("zone = %+v, want it triggered by the smoke detector", z)
+	}
+	s.flushPlane()
+	if again := s.securityPublishes("event"); len(again) != 0 {
+		t.Errorf("reported again after the restart: %s", again[0].Payload)
+	}
+}
+
+// TestAHiddenPanicMovesNoClassAcrossARestart restarts during a hidden
+// panic. What the alarm engine hands over afterwards must not name it.
+func TestAHiddenPanicMovesNoClassAcrossARestart(t *testing.T) {
+	t.Parallel()
+	opts := panicStackOptions{visibility: hmenum.DuressVisibilityNotifyOnly, button: true, silent: true}
+	s := newPanicStack(t, opts)
+	s.press()
+	s.await("the alarm engine to take the press", func() bool { return s.triggers.Load() == 1 })
+	opts.after = s
+	s = newPanicStack(t, opts)
+	open, err := sqlitestore.NewAlarmIncidentStore(s.db).ListOpenByZone(t.Context(), panicZone)
+	if err != nil || len(open) != 1 || !open[0].Hidden {
+		t.Fatalf("open incidents after the restart = %+v (%v), want the hidden one", open, err)
+	}
+	s.flushPlane()
+	var snap hmapi.SecuritySnapshot
+	s.get("/security", &snap)
+	if c := s.panicClass(snap); c.Active || s.retained("class/panic").Val != false || s.retained("alarm").Val != false {
+		t.Errorf("the hidden panic shows after the restart: %+v", snap)
+	}
+	for _, z := range snap.Zones {
+		if z.State == string(hmenum.AlarmZoneStateTriggered) || z.IncidentID != 0 || len(z.Sources) != 0 {
+			t.Errorf("the hidden panic shows in the zone after the restart: %+v", z)
+		}
 	}
 }
 
