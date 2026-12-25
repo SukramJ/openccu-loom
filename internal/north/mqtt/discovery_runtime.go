@@ -148,8 +148,8 @@ func (l bridgeStatusLayout) Maintenance(item ...string) string {
 	return NewTopicBuilder(l.base).Maintenance(item...)
 }
 
-// lateSubscriber resolves the bridge's subscribe-capable client at call time
-// rather than at construction.
+// lateSubscriber is the subscribe side of the shared runtime. It resolves the
+// bridge's subscribe clients at call time rather than at construction.
 //
 // [hagomqtt.Split] wants the publisher and the subscriber up front, and this
 // bridge has only the first of them when [NewBridge] runs: production wires
@@ -159,13 +159,23 @@ func (l bridgeStatusLayout) Maintenance(item ...string) string {
 // happens to satisfy [Client], which is how the tests and the no-broker
 // wiring reach it — in the one place that already decides it.
 //
-// It resolves [Bridge.subscribeClient] and NOT [Bridge.cleanupSubscriber]:
-// the one subscription that goes through here is the Home Assistant birth
-// watch, which has to outlive every sweep window. The sweep connection is
-// torn down when a window closes and dropped outright when an UNSUBSCRIBE
-// fails, so a birth watch on it would end silently and Home Assistant
-// restarts would stop replaying discovery.
+// The runtime subscribes for two reasons and each has its own client. The Home
+// Assistant birth watch has to outlive every sweep window, so it stays on
+// [Bridge.subscribeClient]: the sweep connection is torn down when a window
+// closes and dropped outright when an UNSUBSCRIBE fails, so a birth watch on
+// it would end silently and Home Assistant restarts would stop replaying
+// discovery. Every other filter is the snapshot of a discovery sweep
+// ([hapublisher.Runtime.Sweep]) and goes to [Bridge.cleanupSubscriber], as
+// the bridge's own sweeps do.
 type lateSubscriber struct{ b *Bridge }
+
+// clientFor returns the client filter is subscribed on.
+func (s lateSubscriber) clientFor(filter string) (Subscriber, bool) {
+	if filter == s.b.BirthTopic() {
+		return s.b.subscribeClient()
+	}
+	return s.b.cleanupSubscriber()
+}
 
 // Subscribe implements [Subscriber].
 func (s lateSubscriber) Subscribe(
@@ -175,7 +185,7 @@ func (s lateSubscriber) Subscribe(
 	handler MessageHandler,
 	opts ...SubscribeOption,
 ) (SubscribeResult, error) {
-	sub, ok := s.b.subscribeClient()
+	sub, ok := s.clientFor(filter)
 	if !ok {
 		return SubscribeResult{}, errCleanupClientLacksSubscribe
 	}
@@ -184,7 +194,7 @@ func (s lateSubscriber) Subscribe(
 
 // Unsubscribe implements [Subscriber].
 func (s lateSubscriber) Unsubscribe(ctx context.Context, filter string) error {
-	sub, ok := s.b.subscribeClient()
+	sub, ok := s.clientFor(filter)
 	if !ok {
 		return errCleanupClientLacksSubscribe
 	}

@@ -54,12 +54,13 @@ import (
 // The client is opened on the first subscription and closed again when the
 // last one goes away, so the extra connection exists only while a sweep does.
 // It is also dropped whenever an UNSUBSCRIBE fails, which is the structural
-// half of the other defect here: go-mqtt returns early from `Unsubscribe` on
-// `ErrNotConnected` or an ack timeout WITHOUT removing the local
-// registration, and `replaySubscriptions` then re-installs that filter on
-// every reconnect for the rest of the process. Tearing the connection down
-// and building a fresh client for the next sweep is what makes a failed
-// teardown recoverable rather than permanent and silent.
+// half of the other defect here. go-mqtt drops the local registration when the
+// UNSUBSCRIBE got no answer (no connection, ack timeout), so the filter is not
+// subscribed again on a reconnect; the broker, however, may still hold it on
+// the live connection. When the broker refuses the UNSUBSCRIBE, go-mqtt keeps
+// the registration and re-subscribes the filter on every reconnect. Tearing
+// the connection down and building a fresh client for the next sweep ends the
+// subscription in every one of these cases.
 //
 // The bridge serialises its sweeps behind one slot, so the reference count
 // this keeps is 0 or 1 in practice; it is a count rather than a flag so a
@@ -139,10 +140,10 @@ func (s *SweepSubscriber) Unsubscribe(ctx context.Context, filter string) error 
 		s.active--
 	}
 	if err != nil {
-		// go-mqtt keeps the local registration on a failed UNSUBSCRIBE and
-		// replays it on every reconnect. Drop the whole client so the next
-		// sweep starts from an empty filter set instead of inheriting this
-		// one for the life of the process.
+		// The broker may still hold the filter, and when it refused the
+		// UNSUBSCRIBE go-mqtt also replays it on every reconnect. Drop the
+		// whole client so the next sweep starts from an empty filter set
+		// instead of inheriting this one for the life of the process.
 		s.logger.Warn("mqtt.sweep.unsubscribe_failed",
 			slog.String("filter", filter),
 			slog.String("effect", "dropping the sweep connection so the filter cannot be replayed"),

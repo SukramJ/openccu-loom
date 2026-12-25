@@ -90,6 +90,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Health: a component that reports for the first time shows its status at once.**
 - **MQTT: level sensors in percent carry a state class,** so Home Assistant keeps
   statistics for them.
+- **MQTT: the cleanup of old discovery entries uses its own broker connection** and
+  no longer the one for commands.
 
 ## [0.123.0] - 2026-12-24
 

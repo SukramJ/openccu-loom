@@ -572,10 +572,10 @@ func (b *Bridge) snapshotRetainedFilters(
 }
 
 // cleanupSubscriber returns the subscribe-capable client the cleanup
-// passes ride on: the explicitly wired [Bridge.WithSubscriber] client
-// (production — a [SweepSubscriber] on its OWN broker connection), or the
-// publish client itself when it happens to satisfy [Client] (tests and the
-// no-broker NoopClient wiring).
+// passes ride on: the explicitly wired [Bridge.WithSweepSubscriber] client
+// (production — a [SweepSubscriber] on its OWN broker connection), or what
+// [Bridge.subscribeClient] answers without one (tests and the no-broker
+// NoopClient wiring).
 //
 // The separate connection is not an implementation detail. Two overlapping
 // filters on one client make a broker send one copy per matching subscription,
@@ -1262,7 +1262,11 @@ const cuxdIDSegment = "cux"
 // data point — their call sites pass an empty family prefix, except the
 // calculated branch — so the match is exact rather than heuristic. The scoped
 // spelling puts the serial discriminator in the segment they occupy, so a
-// current payload never matches.
+// current payload never matches. The event-group family
+// ([routingkey.EventGroupUniqueID]) needs no shape of its own: the builders
+// took it up after CUxD ids were scoped, so an unscoped id of that family was
+// never published; an event entity's id before that opened with the address
+// and is the first shape.
 func carriesLegacyUnscopedCUxDID(uniqueID string) bool {
 	for _, marker := range [...]string{
 		loomNamespacePrefix + cuxdIDSegment,
