@@ -145,7 +145,7 @@
   }
   window.addEventListener("hashchange", () => void onHash());
 
-  // The configured start route (O03) is applied exactly once, and only
+  // The configured start route is applied exactly once, and only
   // when the user arrived without a deep link: an explicit #/... in the
   // URL - a bookmark, a shared link, a reload of the view being worked on
   // - always wins over the preference.

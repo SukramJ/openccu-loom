@@ -8,9 +8,10 @@ import type { DataPointSummary } from "$lib/api/types";
  * channel's current brightness and dropping it into that field spares
  * the operator from looking the reading up by hand.
  *
- * Mirrors the CCU WebUI's config/ic_md.cgi "use current brightness"
- * helper, which takes the sender's current BRIGHTNESS as
- * SHORT_COND_VALUE_LO/_HI and hides the button until a reading exists.
+ * The CCU WebUI has the same helper (config/ic_md.cgi): it writes the
+ * sender's current brightness to SHORT_COND_VALUE_LO and hides the button
+ * while no reading exists. Filling _HI and the LONG_ thresholds as well is
+ * an addition here.
  */
 
 // Sender data-point names that carry a brightness / illuminance

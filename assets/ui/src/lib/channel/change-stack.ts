@@ -4,7 +4,8 @@ import type { ParamValues } from "./validate";
  * One recorded edit. A single user action (typing a value, selecting
  * an ENUM, applying a profile preset) may touch multiple parameters
  * — we store the whole set as one entry so undo rolls them back
- * atomically, matching the UX in aiohomematic-config's ConfigSession.
+ * atomically. aiohomematic-config's ConfigSession has the same undo/redo
+ * stack with one parameter per entry.
  */
 export type ChangeEntry = {
   /** Parameter names touched by this edit, mapped to before/after. */

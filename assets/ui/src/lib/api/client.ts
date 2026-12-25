@@ -309,8 +309,8 @@ function editLockHeaders(editToken?: string): Record<string, string> {
 
 // alarmVerbInit builds the POST init for a code-carrying alarm verb
 // (disarm / silence). A supplied code rides in an AlarmVerbRequest body;
-// a code-free call sends no body at all, which the daemon tolerates
-// (absent body == code-free, S3/S6).
+// a code-free call sends no body at all, which the daemon reads as
+// "no code given".
 function alarmVerbInit(code?: string): RequestInit {
   if (!code) return { method: "POST" };
   const body: AlarmVerbRequest = { code };
@@ -427,7 +427,7 @@ export const api = {
       `/devices/${encodeURIComponent(address)}/links?${qs.toString()}`,
     );
   },
-  // Global direct-link overview (V01) across every central. Each link
+  // Global direct-link overview across every central. Each link
   // carries its owning central_name + interface_id.
   async listAllLinks(central?: string, locale = "en"): Promise<Link[]> {
     const qs = new URLSearchParams({ locale });
@@ -504,7 +504,7 @@ export const api = {
       },
     );
   },
-  // Test a direct link at the device (V03): trigger the receiver's LINK
+  // Test a direct link at the device: trigger the receiver's LINK
   // paramset for the sender (short/long keypress). Physically actuates the
   // receiver. The path device is the receiver's device.
   testLinkAtDevice(receiver: string, sender: string, longPress: boolean) {
@@ -653,7 +653,7 @@ export const api = {
       },
     );
   },
-  // setChannelFlags sets the operator per-channel overrides (G12): hidden
+  // setChannelFlags sets the operator per-channel overrides: hidden
   // (drop the channel from the operation surfaces) and/or locked (block
   // control writes). An omitted field keeps its current value.
   setChannelFlags(
@@ -798,7 +798,7 @@ export const api = {
   getSysvar(name: string) {
     return request<SysvarEntry>(`/sysvars/${encodeURIComponent(name)}`);
   },
-  // Programs that reference a sysvar (SV07) — consumed as a delete warning.
+  // Programs that reference a sysvar — consumed as a delete warning.
   getSysvarUsage(name: string, central?: string) {
     const qs = central ? `?central=${encodeURIComponent(central)}` : "";
     return request<SysvarUsage>(`/sysvars/${encodeURIComponent(name)}/usage${qs}`);
@@ -1420,7 +1420,7 @@ export const api = {
   getFeatureCatalog(): Promise<FeatureCatalog> {
     return request<FeatureCatalog>(`/system/feature-catalog`);
   },
-  // Read-only heating-group roster (GR01), grouped by central. Groups
+  // Read-only heating-group roster, grouped by central. Groups
   // themselves are read from the CCU's groups.gson; create/edit/delete
   // runs through the CCU jpages proxy, not this surface (ADR 0055).
   async getGroups(central?: string): Promise<GroupCentralEntry[]> {
@@ -1428,7 +1428,7 @@ export const api = {
     const r = await request<{ entries: GroupCentralEntry[] }>(`/groups${qs}`);
     return r.entries;
   },
-  // Heating-group administration (GR02) via the CCU jpages proxy. `central`
+  // Heating-group administration via the CCU jpages proxy. `central`
   // selects the target CCU (optional when only one is configured).
   groupTypes(central?: string) {
     const qs = central ? `?central=${encodeURIComponent(central)}` : "";
@@ -1577,7 +1577,7 @@ export const api = {
       { method: "POST" },
     );
   },
-  // --- Central links (Device.create_central_links) -------------
+  // --- Central links (key events reported to the CCU) ---------
   centralLinksStatus(address: string) {
     return request<CentralLinksStatus>(
       `/devices/${encodeURIComponent(address)}/central-links`,
@@ -2160,7 +2160,8 @@ export const api = {
   // scoping in the path); sensors/outputs reference (central,
   // channel_address) inside their bodies. Control verbs
   // (arm/disarm/silence/…) are the safety surface — the alarm store
-  // wraps them so a failure toasts but never blocks the UI (S3/S6).
+  // wraps them so a failure toasts but never blocks the UI: silencing and
+  // disarming must stay reachable (§2, S3 and S6).
   getAlarmState() {
     return request<{ zones: AlarmZoneStatus[] }>(`/alarm/state`);
   },
