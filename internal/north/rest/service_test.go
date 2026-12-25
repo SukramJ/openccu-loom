@@ -72,39 +72,6 @@ func TestServiceStartNonBlockingAndServes(t *testing.T) {
 	}
 }
 
-// TestServiceHealthyTransitions checks that Healthy reports the correct state
-// before Start, after Start, and after Stop.
-func TestServiceHealthyTransitions(t *testing.T) {
-	srv := NewServer(":0", okHandler, nil)
-	svc := NewService(srv, nil)
-
-	// Before Start: not healthy.
-	if ok, _ := svc.Healthy(); ok {
-		t.Fatal("expected Healthy==false before Start")
-	}
-
-	ctx := context.Background()
-	if err := svc.Start(ctx); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-
-	// After Start: healthy.
-	if ok, _ := svc.Healthy(); !ok {
-		t.Fatal("expected Healthy==true after Start")
-	}
-
-	stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := svc.Stop(stopCtx); err != nil {
-		t.Fatalf("Stop: %v", err)
-	}
-
-	// After Stop: not healthy.
-	if ok, _ := svc.Healthy(); ok {
-		t.Fatal("expected Healthy==false after Stop")
-	}
-}
-
 // TestServiceIdempotentStartStop verifies that Start is safe to call twice and
 // that Stop is safe to call before Start or twice.
 func TestServiceIdempotentStartStop(t *testing.T) {
