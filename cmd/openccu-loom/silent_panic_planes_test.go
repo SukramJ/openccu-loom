@@ -268,9 +268,6 @@ func brief(lines []string, facts ...string) []string {
 		head, _, _ := strings.Cut(l, " {")
 		head = strings.TrimSpace(head)
 		for _, f := range facts {
-			if f == "class" && strings.Contains(head, ": security/alarm") {
-				continue // it lists the sources of all classes in no fixed order
-			}
 			if _, rest, ok := strings.Cut(l, `"`+f+`":`); ok {
 				if strings.HasPrefix(rest, "{") {
 					continue // last_alarm holds the whole report as its value
@@ -427,7 +424,7 @@ security/event cleared panic 0
 entry delay: alarm/eg/online true
 entry delay: alarm/eg/panel triggered
 entry delay: alarm/eg/triggered_motion 0
-entry delay: security/alarm true
+entry delay: security/alarm true intrusion
 entry delay: security/class/intrusion true intrusion
 entry delay: security/class/panic true panic
 entry delay: security/health false
@@ -518,7 +515,7 @@ security/event cleared intrusion 0
 entry delay: alarm/eg/online true
 entry delay: alarm/eg/panel triggered
 entry delay: alarm/eg/triggered_motion 0
-entry delay: security/alarm true
+entry delay: security/alarm true smoke
 entry delay: security/class/intrusion true intrusion
 entry delay: security/class/panic false
 entry delay: security/class/smoke true smoke
@@ -531,7 +528,7 @@ entry delay: security/zone/eg 1 triggered smoke 1
 disarmed: alarm/eg/online true
 disarmed: alarm/eg/panel disarmed
 disarmed: alarm/eg/triggered_motion 0
-disarmed: security/alarm true
+disarmed: security/alarm true smoke
 disarmed: security/class/intrusion false
 disarmed: security/class/panic false
 disarmed: security/class/smoke true smoke

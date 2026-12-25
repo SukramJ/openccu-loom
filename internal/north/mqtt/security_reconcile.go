@@ -291,10 +291,15 @@ func hazardActive(snap security.Snapshot) bool {
 	return false
 }
 
+// hazardAttributes lists the active hazard sources, the most severe class
+// first. The order has to be fixed: a retained status whose sources only
+// changed places reads as a change, and the list is cut at its end when it
+// grows too long.
 func hazardAttributes(snap security.Snapshot) map[string]any {
 	var refs []hmevent.SecuritySourceRef
 	byClass := map[string]any{}
-	for c, st := range snap.Classes {
+	for _, c := range hmenum.SecurityClasses() {
+		st := snap.Classes[c]
 		if !c.Hazard() || !st.Active {
 			continue
 		}
