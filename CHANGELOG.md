@@ -130,6 +130,27 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   to be opened at the path cut off at that character. If you run with such a
   directory, move the database from there before the upgrade.
 
+- **"Reload from CCU" adds missing devices.** It asked for the device list and
+  threw the answer away. It now answers 502 if an interface did not respond.
+- **Updating an openccu-lite central without repeating `api_token_file` is no
+  longer refused.** The stored path stays unless another token is given, and
+  only administrators see it. A new token replaces a stored file or variable,
+  which would otherwise keep winning over it.
+- `POST /webhook/value` honours `central`. The write goes to that CCU, or is
+  refused with 400 if the CCU is unknown or does not hold the device.
+- `GET /snapshot?released_only=true` no longer lists the channels of devices
+  that are still being set up.
+- Rebooting or pairing on a system that cannot do it answers 422 instead of
+  502, an unknown program or system variable 404 instead of 400, and an
+  oversized body 413. The firmware download accepts an empty body.
+- `install_mode.search` accepts the interface id in the form other commands
+  publish.
+- A mistyped value in `OPENCCU_LOOM_REST_OPENAPI_VALIDATE` or
+  `OPENCCU_LOOM_UI_EMBEDDED` stops the start with an error. It was ignored.
+- Clearing a cache stays in the audit log across a restart.
+- If an MQTT reload that keeps the client id fails to connect, the previous
+  configuration comes back. MQTT stayed off.
+
 ### Security
 
 - **Before upgrading, make sure you know an admin password that is stored in
@@ -147,6 +168,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   out.
 - The live log and live connections end together with their session, also after
   the idle timeout.
+- The anonymised snapshot no longer contains rooms, functions, texts of system
+  variables, program summaries and host names.
 - If the API tokens of the config file cannot be stored in the database, the
   daemon still accepts them, but no longer shows and logs the token itself as
   the name of the caller.
