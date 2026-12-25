@@ -6,7 +6,7 @@ import { t } from "$lib/i18n";
  * needs to know which views exist and what they are called.
  *
  * It lives here rather than inside Sidebar.svelte because the start-route
- * preference (O03) has to offer exactly the views the operator can
+ * preference has to offer exactly the views the operator can
  * actually reach. A second, hand-maintained list would drift the moment a
  * view is added or a capability gate changes - and the operator would be
  * offered a landing page that renders nothing.

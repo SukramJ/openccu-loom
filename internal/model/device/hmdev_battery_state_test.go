@@ -13,16 +13,15 @@ import (
 // not a source for [AvailabilityInfo.BatteryLevel], whatever its magnitude.
 //
 // The parameter is declared as a cell voltage on every device type that
-// carries it — `<logical type="float" min="1.5" max="4.6" unit="V"/>` on
+// carries it — a float from 1.5 to 4.6 in volts, on
 // ../OpenCCU-Base/src/devicetypes/rftypes/rf_cc_rt_dn.xml:2350-2359,
 // rf_cc_rt_dn_bom.xml:2313-2319 and rf_tc_it_wm-w-eu.xml:5211-5220, which is
-// the complete set in the shipped descriptor corpus. A previous
-// `BATTERY_STATE > 10` test read the value as a percentage above that
-// threshold; the descriptor says the reading is volts regardless, so a large
-// value is a decoding fault, not a percentage.
+// the complete set in the shipped descriptor corpus. The reading
+// is volts whatever its size, so a large value is a decoding fault, not a
+// percentage.
 //
-// The 85 case is the one that bites: it is the value the removed threshold
-// accepted, and it is out of the declared range on every declaring model.
+// The 85 case is the one that bites: it looks like a percentage, and it is out
+// of the declared range on every declaring model.
 func TestHmDevBatteryStateIsNeverReadAsAPercentage(t *testing.T) {
 	for _, tc := range []struct {
 		name string

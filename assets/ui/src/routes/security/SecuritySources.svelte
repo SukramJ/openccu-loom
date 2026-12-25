@@ -23,7 +23,7 @@
   import LoadingState from "$lib/components/ui/LoadingState.svelte";
   import ErrorState from "$lib/components/ui/ErrorState.svelte";
 
-  // Classified data-point inventory (docs/security-safety-concept.md §7.8).
+  // Classified data-point inventory (notes/concepts/security-safety-concept.md §7.8).
   // The unfiltered list is deliberately available server-side — a source
   // the classifier got wrong is invisible in every aggregate, so listing
   // everything is the only way to find it. This view fetches the whole
@@ -238,8 +238,8 @@
     {t("security.sources.intro.when")}
   </p>
   <!--
-    Once, not per row: this text used to sit inside the override cell,
-    which repeated the same three lines for every source in the table.
+    Once, not per row: inside the override cell the same three lines
+    would repeat for every source in the table.
   -->
   <p class="mt-2 text-sm text-[var(--ha-secondary-text-color)]">
     {t("security.sources.override.help")}

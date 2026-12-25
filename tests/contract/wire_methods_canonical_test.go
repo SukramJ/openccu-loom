@@ -20,9 +20,7 @@ import (
 //  1. In the allowlist of methods verified against the CCU JSON-RPC or
 //     XML-RPC wire surface, OR
 //  2. The surrounding function carries a "wire:inline reason=" comment
-//     marker that documents why the direct call is acceptable (e.g.
-//     p1-rega-migration-pending for methods whose canonical form is a
-//     ReGa script path not yet implemented).
+//     marker that documents why the direct call is acceptable.
 //
 // This test makes accidental wire-method invention visible at review time
 // rather than at live-CCU runtime.

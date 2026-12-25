@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
 //
-// GroupEditor.svelte's dialog previously only wired Escape on its own root
-// div, so a keyboard user whose focus was still on the button that opened
-// the dialog (nothing inside the dialog ever received focus) could not
-// close it with Escape. Mirrors ConfirmDialog.svelte's focus-trap pattern:
-// a global <svelte:window onkeydown> handler plus focus-in-on-open /
-// focus-restore-on-close.
+// GroupEditor.svelte's dialog closes on Escape wherever the focus is: a
+// handler on the dialog's own root div alone would miss a keyboard user whose
+// focus is still on the button that opened it. Same pattern as
+// ConfirmDialog.svelte: a global <svelte:window onkeydown> handler, focus
+// moved into the dialog on open and restored on close.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, cleanup, screen, waitFor, fireEvent } from "@testing-library/svelte";
 

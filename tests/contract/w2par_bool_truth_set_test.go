@@ -29,12 +29,12 @@ var w2ParBoolFalseTokens = []string{"false", "no", "off", "0", "", "maybe", "2"}
 // grep for hmtypes.ToBool over all non-test .go files in the tree returns only
 // its own declaration, so nothing inside the daemon consults it, and an
 // external consumer reading pkg/hmtypes takes it for the contract. Widening or
-// narrowing one set alone used to leave the other behind with nothing failing.
+// narrowing one set alone leaves the other behind; this test fails then.
 //
 // The known, deliberate divergence is whitespace and it is asserted below
-// rather than glossed: the live path trims (the firmware's own `<boolean>`
-// reader parses the digit with strtol, which skips leading whitespace —
-// ../OpenCCU-Base/src/libXmlRpc/src/XmlRpcValue.cpp:429), hmtypes.ToBool does
+// rather than glossed: the live path trims (the firmware accepts leading
+// whitespace in a `<boolean>` —
+// ../OpenCCU-Base/src/libXmlRpc/src/XmlRpcValue.cpp:466), hmtypes.ToBool does
 // not. Whether the CCU ever emits a padded boolean is not established by
 // anything in the repo; the trim is the more lenient of the two, which is the
 // side a read path should be on.

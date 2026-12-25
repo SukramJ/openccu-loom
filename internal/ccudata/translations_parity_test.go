@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-// translations_parity_test.go covers the i18n / CCU-translation parity
-// Items drawn
-// functions). All tests use the in-process translationsFromRaw helper so
+// Tests of the lookup methods of Translations: channel types, device models,
+// parameters, values, icons and UI labels. All tests use the in-process translationsFromRaw helper so
 // they run without the OCCU archive on disk.
 
 package ccudata
@@ -83,10 +82,8 @@ func minimalTx() *Translations {
 // Locale fallback / normalisation
 // ─────────────────────────────────────────────────────────────────────────────
 
-// TestLocaleFallbackUnknownLocale mirrors
-// test_ccu_translations.py::TestGetLocale::test_unsupported_locale_falls_back_to_english
-// The Go API does NOT auto-normalise locales; callers are responsible.
-// What we verify: the fallback is to return the raw key, not panic.
+// TestParityLocaleUnknownReturnsKey verifies that a lookup in an unknown locale
+// returns the raw key. The locale is not normalised; callers are responsible.
 func TestParityLocaleUnknownReturnsKey(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
@@ -113,8 +110,8 @@ func TestParityLocaleDEAndENBothPresent(t *testing.T) {
 // ChannelType — case-insensitive lookup
 // ─────────────────────────────────────────────────────────────────────────────
 
-// TestParityChannelTypeCaseInsensitive mirrors
-// TestGetChannelTypeTranslation::test_case_insensitive
+// TestParityChannelTypeCaseInsensitive verifies that the channel
+// type is looked up without regard to case.
 func TestParityChannelTypeCaseInsensitive(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
@@ -147,8 +144,8 @@ func TestParityChannelTypeUnknownReturnsKey(t *testing.T) {
 // DeviceModelLabel — model + sub-model fallback
 // ─────────────────────────────────────────────────────────────────────────────
 
-// TestParityDeviceModelCaseInsensitive mirrors
-// TestGetDeviceModelDescription::test_case_insensitive
+// TestParityDeviceModelCaseInsensitive verifies that the model is
+// looked up without regard to case.
 func TestParityDeviceModelCaseInsensitive(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
@@ -168,8 +165,8 @@ func TestParityDeviceModelKnown(t *testing.T) {
 	}
 }
 
-// TestParityDeviceModelSubModelFallback mirrors
-// TestGetDeviceModelDescription::test_sub_model_fallback
+// TestParityDeviceModelSubModelFallback verifies that the sub-model
+// label is used when the model has none.
 func TestParityDeviceModelSubModelFallback(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
@@ -180,8 +177,8 @@ func TestParityDeviceModelSubModelFallback(t *testing.T) {
 	}
 }
 
-// TestParityDeviceModelSubModelNotUsedWhenModelFound mirrors
-// test_sub_model_not_used_when_model_found
+// TestParityDeviceModelSubModelNotUsedWhenModelFound verifies that the
+// model label wins over the sub-model label.
 func TestParityDeviceModelSubModelNotUsedWhenModelFound(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
@@ -205,8 +202,8 @@ func TestParityDeviceModelUnknownReturnsEmpty(t *testing.T) {
 // ParameterLabel — channel-type override + fallback chain
 // ─────────────────────────────────────────────────────────────────────────────
 
-// TestParityParameterLabelCaseInsensitive mirrors
-// TestGetParameterTranslation::test_case_insensitive
+// TestParityParameterLabelCaseInsensitive verifies that the
+// parameter is looked up without regard to case.
 func TestParityParameterLabelCaseInsensitive(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
@@ -217,8 +214,8 @@ func TestParityParameterLabelCaseInsensitive(t *testing.T) {
 	}
 }
 
-// TestParityParameterLabelChannelTypeOverridesGlobal mirrors
-// test_channel_specific_overrides_global — channel-scoped entry wins.
+// TestParityParameterLabelChannelTypeOverridesGlobal verifies that
+// the channel-scoped entry wins over the bare one.
 func TestParityParameterLabelChannelTypeOverridesGlobal(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
@@ -233,8 +230,8 @@ func TestParityParameterLabelChannelTypeOverridesGlobal(t *testing.T) {
 	}
 }
 
-// TestParityParameterLabelChannelTypeCaseInsensitive mirrors
-// test_channel_type_case_insensitive
+// TestParityParameterLabelChannelTypeCaseInsensitive verifies that
+// the channel type of a scoped entry is matched without regard to case.
 func TestParityParameterLabelChannelTypeCaseInsensitive(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
@@ -245,8 +242,8 @@ func TestParityParameterLabelChannelTypeCaseInsensitive(t *testing.T) {
 	}
 }
 
-// TestParityParameterLabelMaintenanceLowBatDE mirrors
-// test_maintenance_low_bat_custom_override
+// TestParityParameterLabelMaintenanceLowBatDE verifies the scoped label of
+// LOW_BAT on the maintenance channel.
 func TestParityParameterLabelMaintenanceLowBatDE(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
@@ -273,7 +270,7 @@ func TestParityParameterLabelUnknownReturnsEmpty(t *testing.T) {
 // LINK prefix stripping (SHORT_ / LONG_)
 // ─────────────────────────────────────────────────────────────────────────────
 
-// TestParityStripLinkPrefixShort mirrors _match_link_prefix::test_short_prefix
+// TestParityStripLinkPrefixShort verifies that SHORT_ is split off.
 func TestParityStripLinkPrefixShort(t *testing.T) {
 	t.Parallel()
 	base, ok := stripLinkPrefix("SHORT_ON_LEVEL")
@@ -306,7 +303,7 @@ func TestParityStripLinkPrefixUnknown(t *testing.T) {
 	}
 }
 
-// TestParityLinkPrefixSuffixDE mirrors the German suffix table.
+// TestParityLinkPrefixSuffixDE pins the German suffixes.
 func TestParityLinkPrefixSuffixDE(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -333,8 +330,8 @@ func TestParityLinkPrefixSuffixEN(t *testing.T) {
 	}
 }
 
-// TestParityParameterLabelShortFallbackDE mirrors
-// TestGetParameterTranslationLinkPrefix::test_short_suffix_fallback_de
+// TestParityParameterLabelShortFallbackDE verifies the base label with
+// the German suffix for a SHORT_ parameter.
 func TestParityParameterLabelShortFallbackDE(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
@@ -344,8 +341,8 @@ func TestParityParameterLabelShortFallbackDE(t *testing.T) {
 	}
 }
 
-// TestParityParameterLabelLongFallbackDE mirrors
-// test_long_suffix_fallback_de
+// TestParityParameterLabelLongFallbackDE verifies the base label with
+// the German suffix for a LONG_ parameter.
 func TestParityParameterLabelLongFallbackDE(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
@@ -355,8 +352,8 @@ func TestParityParameterLabelLongFallbackDE(t *testing.T) {
 	}
 }
 
-// TestParityParameterLabelShortFallbackEN mirrors
-// test_short_suffix_fallback_en
+// TestParityParameterLabelShortFallbackEN verifies the base label with
+// the English suffix for a SHORT_ parameter.
 func TestParityParameterLabelShortFallbackEN(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
@@ -370,8 +367,8 @@ func TestParityParameterLabelShortFallbackEN(t *testing.T) {
 	}
 }
 
-// TestParityParameterLabelShortAndLongDifferOnlySuffix mirrors
-// test_short_and_long_differ_only_by_suffix
+// TestParityParameterLabelShortAndLongDifferOnlySuffix verifies that the
+// two labels share the base label.
 func TestParityParameterLabelShortAndLongDifferOnlySuffix(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
@@ -562,8 +559,8 @@ func TestParityUILabelMissingReturnsKey(t *testing.T) {
 // ResolveChannelType — HmIP prefix resolver
 // ─────────────────────────────────────────────────────────────────────────────
 
-// TestParityResolveChannelTypeNonHmIP mirrors resolve_channel_type when
-// isHmIP=false — the type must pass through unchanged.
+// TestParityResolveChannelTypeNonHmIP verifies that with isHmIP=false
+// the type passes through unchanged.
 func TestParityResolveChannelTypeNonHmIP(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()

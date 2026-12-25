@@ -713,7 +713,7 @@ func TestToMinutesEdgeCases(t *testing.T) {
 
 // TestSimpleEntryConditionDefaultsToFixedTime verifies that an entry with an
 // empty Condition field is treated as ConditionFixedTime during Validate().
-// Mirrors schedule_models.py:396 `condition: Field(default="fixed_time")`.
+// The reference model has the same default (schedule_models.py).
 func TestSimpleEntryConditionDefaultsToFixedTime(t *testing.T) {
 	t.Parallel()
 

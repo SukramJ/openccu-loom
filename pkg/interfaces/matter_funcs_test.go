@@ -135,7 +135,7 @@ func TestMatterMeasurementClassClusterID(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// NoopObserver — Start / End (currently 0 %)
+// NoopObserver — Start / End
 // ---------------------------------------------------------------------------
 
 func TestNoopObserver(t *testing.T) {

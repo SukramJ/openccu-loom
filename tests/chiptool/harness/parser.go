@@ -14,9 +14,8 @@ import (
 // The file carries no `chiptool` build tag, unlike the rest of the package:
 // it parses text and starts no process, so its guards run in the ordinary
 // `go test ./...` rather than only when the label-gated commissioner suite
-// does. That matters here specifically — the defect these predicates had was
-// one a green CI could not see, because the job that would have exercised
-// them is the one that does not run by default.
+// does. That matters here specifically: a wrong predicate turns the suite
+// green, and the job that runs the suite does not run by default.
 
 // chip-tool's output is unstructured text with a handful of stable
 // marker lines. The regexps below match those markers exactly; we
@@ -59,11 +58,11 @@ var (
 // connectedhomeip tree rather than inferred from the wording
 // (examples/chip-tool/commands/pairing/PairingCommand.cpp):
 //
-//	:505  "Secure Pairing Success"
-//	:506  "CASE establishment successful"              — OnStatusUpdate
-//	:519  "Pairing Success"
-//	:520  "PASE establishment successful"              — OnPairingComplete
-//	:559  "Device commissioning completed with success" — OnCommissioningComplete
+//	"Secure Pairing Success"
+//	"CASE establishment successful"              — OnStatusUpdate
+//	"Pairing Success"
+//	"PASE establishment successful"              — OnPairingComplete
+//	"Device commissioning completed with success" — OnCommissioningComplete
 //
 // Each constant below is the *companion* line rather than the "… Success"
 // one, because "Pairing Success" is a substring of "Secure Pairing Success":
@@ -424,8 +423,8 @@ func HexUint(s string) (uint64, bool) {
 func FormatNodeID(n uint64) string { return fmt.Sprintf("0x%X", n) }
 
 // reWriteStatus matches the status code chip-tool prints for a Write
-// or Invoke response, e.g. "Status: 0x86" (CONSTRAINT_ERROR) or
-// "Status: 0x87" (UNSUPPORTED_WRITE). Anchored on the same "Status:
+// or Invoke response, e.g. "Status: 0x87" (CONSTRAINT_ERROR) or
+// "Status: 0x88" (UNSUPPORTED_WRITE). Anchored on the same "Status:
 // 0x<hex>" token [CommandSuccess] already matches for the success
 // (0x0) case.
 var reWriteStatus = regexp.MustCompile(`Status:\s+(0x[0-9A-Fa-f]+)`)
@@ -451,8 +450,8 @@ func FindAttrInt(out, name string) (int64, bool) {
 }
 
 // WriteStatus returns the last IM status code chip-tool printed for a
-// WriteResponse or InvokeResponse (e.g. "0x87" UNSUPPORTED_WRITE,
-// "0x88" UNSUPPORTED_ACCESS, "0x86" CONSTRAINT_ERROR) as the raw
+// WriteResponse or InvokeResponse (e.g. "0x88" UNSUPPORTED_WRITE,
+// "0x7e" UNSUPPORTED_ACCESS, "0x87" CONSTRAINT_ERROR) as the raw
 // "0xNN" hex literal. Returns the LAST match rather than the first —
 // a Subscribe priming report or an earlier command in the same
 // invocation can echo its own "Status: 0x0" before the actual

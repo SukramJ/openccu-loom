@@ -10,23 +10,20 @@ import (
 	"time"
 )
 
-// ─── model-hub-c010: one count accessor, no HA-template shapes ──────────
+// ─── one count accessor, no HA-template shapes ──────────────────────────
 
 // w2HubBannedAggregateMethods names the accessors that must not exist on the
 // message aggregates.
 //
-//   - Counter duplicated Count byte for byte (same RLock, same
-//     len(a.messages)) and carried a claim about what "HA's MQTT
-//     statistics-template expects". The published alarm-messages state topic
-//     is a JSON list and the discovery body derives the count with
-//     `{{ value_json | length }}`, so no template ever read a count from the
-//     model. Two names for one datum is the drift shape: a change to the live
-//     Count leaves the second copy behind with nothing to notice.
-//   - AdditionalInformationIndexed returned an "alarm_1"/"message_1" indexed
-//     dict for a json_attributes_template that does not exist — the published
-//     attributes template is `{"messages": {{ value_json | tojson }} }`, the
-//     raw list. Its doc also promised the dict "follows the same order as
-//     List", which a Go map cannot carry.
+//   - Counter would be a second name for Count. The published alarm-messages
+//     state topic is a JSON list and the discovery body derives the count with
+//     `{{ value_json | length }}`, so no template reads a count from the
+//     model, and a change to Count would leave the second copy behind with
+//     nothing to notice.
+//   - AdditionalInformationIndexed would be an "alarm_1"/"message_1" indexed
+//     dict. The published attributes template is
+//     `{"messages": {{ value_json | tojson }} }`, the raw list, and a Go map
+//     has no order to carry.
 var w2HubBannedAggregateMethods = []string{"Counter", "AdditionalInformationIndexed"}
 
 // TestW2HubMessageAggregatesExposeNoHATemplateShapes pins that neither message
@@ -55,7 +52,7 @@ func TestW2HubMessageAggregatesExposeNoHATemplateShapes(t *testing.T) {
 	}
 }
 
-// ─── model-hub-c016: the model does not clamp the pairing window ────────
+// ─── the model does not clamp the pairing window ────────────────────────
 
 // w2HubInstallModeWriterSpy records what the model hands the writer.
 type w2HubInstallModeWriterSpy struct {
@@ -75,7 +72,7 @@ func (w *w2HubInstallModeWriterSpy) SetInstallMode(_ context.Context, _ string, 
 // window this daemon opens is always a duration it put on the wire itself.
 // The firmware defaults differ per surface — rfd's XML-RPC setInstallMode
 // substitutes 60 s when the caller omits `seconds`
-// (../OpenCCU-Base/src/rfd/XmlRpcMethods.cpp:608-609) — so a Press() that
+// (../OpenCCU-Base/src/rfd/XmlRpcMethods.cpp:609-610) — so a Press() that
 // stopped passing a duration would silently inherit whichever default the
 // contacted surface happens to carry.
 func TestW2HubInstallModePressSendsAnExplicitDuration(t *testing.T) {
@@ -100,10 +97,9 @@ func TestW2HubInstallModePressSendsAnExplicitDuration(t *testing.T) {
 // TestW2HubInstallModeForwardsTheRequestedDurationUnclamped pins the half of
 // the InstallModeWriter contract that says the model does not clamp: the
 // duration reaches the writer exactly as the caller asked. The ceiling is the
-// CCU's and it is transport-dependent — rfd truncates to
-// INSTALL_MODE_MAX_TIME = 600 s (../OpenCCU-Base/src/rfd/RFManager.h:562,
-// applied at RFManager.cpp:582-583 and :601-602), the HmIP legacy path does
-// not bound at all — so a clamp introduced here would be wrong for at least
+// CCU's and it is transport-dependent — rfd limits the window to 600 s
+// (../OpenCCU-Base/src/rfd/RFManager.h:562, applied at RFManager.cpp:583-584
+// and :602-603), the HmIP interface does not bound it at all — so a clamp introduced here would be wrong for at least
 // one transport.
 func TestW2HubInstallModeForwardsTheRequestedDurationUnclamped(t *testing.T) {
 	for _, want := range []time.Duration{time.Second, 600 * time.Second, 3600 * time.Second} {
@@ -120,7 +116,7 @@ func TestW2HubInstallModeForwardsTheRequestedDurationUnclamped(t *testing.T) {
 	}
 }
 
-// ─── model-hub-c013: the model's metric name is a debug identifier ──────
+// ─── the model's metric name is a debug identifier ──────────────────────
 
 // TestW2HubMetricSensorNameFeedsOnlyTheDebugSignature pins the one consumer
 // MetricSensorName actually has. The operator-visible name of these three

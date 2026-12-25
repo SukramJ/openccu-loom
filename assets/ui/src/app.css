@@ -31,13 +31,12 @@
    *
    * Deliberate contrast-shifted mapping: the 500–900 rungs are sourced
    * one Tailwind step DARKER than their name (brand-600 := teal-700,
-   * … brand-900 := teal-950; brand-500 sits between teal-600 and
-   * teal-700 to clear 4.5:1 under white text). The dominant fill
+   * … brand-900 := teal-950); brand-500 sits between teal-600 and
+   * teal-700 to clear 4.5:1 under white text. The dominant fill
    * pattern in this SPA is `bg-brand-500` + `text-white` (buttons, pills,
    * active chips), so brand-500 is the value that carries white body text
    * — it must clear the WCAG 4.5:1 body-text ratio against white. Plain
-   * teal-500 is far too light under white; teal-600 is the darkest teal
-   * that still reads as "brand teal" rather than "slate". The 50–400 rungs
+   * teal-500 is far too light under white. The 50–400 rungs
    * stay the unshifted teal tints so subtle backgrounds/borders keep the
    * full light range. brand-950 extends the scale one rung below teal-950.
    *

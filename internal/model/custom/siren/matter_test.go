@@ -429,8 +429,6 @@ func TestSmokeSirenCOStateNotServedWithoutCOFeature(t *testing.T) {
 	}
 }
 
-// TestSmokeSirenInvokeRejectsUnknownCommand: a command the cluster does not
-// define is refused rather than silently accepted.
 // TestSmokeSirenInvokeRejectsUnknownCommand pins that the smoke detector
 // accepts no command: HM-SWSD exposes no self-test over the wire, so the
 // source implements no alarm.SelfTester, SelfTestRequest stays out of

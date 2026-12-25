@@ -18,7 +18,7 @@ import (
 )
 
 // The generic Switch declares its own OnOff cluster id, attribute ids, command
-// ids, LT FeatureMap bit and cluster revision (switch_matter.go:34-72). Those
+// ids, LT FeatureMap bit and cluster revision (switch_matter.go). Those
 // values are a hand-written copy of what the matter.js snapshot carries, and
 // the package's existing test compares each read against the very constant it
 // is testing — which stays green however far the constants drift from the

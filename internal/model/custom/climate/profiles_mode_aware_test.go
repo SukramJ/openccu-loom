@@ -9,12 +9,10 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
 )
 
-// TestClimateProfilesIsModeAware pins
-// `profiles` semantics (climate.py:530-535 / :776-781): week-program
-// slots are included only when the thermostat is in AUTO mode.
-// Drives `Climate.DiscoveryTriggers()` listing CONTROL_MODE /
-// HEATING_COOLING so the bridge re-renders + republishes the
-// discovery whenever the mode flips. Cf.
+// TestClimateProfilesIsModeAware pins that Profiles lists the week-program
+// slots only while the thermostat is in AUTO mode. That is why
+// `Climate.DiscoveryTriggers()` lists CONTROL_MODE / HEATING_COOLING: the
+// bridge renders and publishes the discovery again whenever the mode flips.
 func TestClimateProfilesIsModeAware(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "x", KindIP, &stubWriter{}, custom.ClimateCapabilities{

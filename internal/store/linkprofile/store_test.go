@@ -373,7 +373,7 @@ func TestMatchActiveProfile_NoMatchReturnsZero(t *testing.T) {
 	t.Parallel()
 	s := linkprofile.New()
 	// With empty current values all param checks are skipped (missing keys are
-	// ignored per the Python reference), so the most-specific profile wins.
+	// ignored), so the most-specific profile wins.
 	// We just verify the function does not panic and returns a non-negative id.
 	id := s.MatchActiveProfile("DIMMER", "KEY", map[string]any{})
 	if id < 0 {
@@ -443,7 +443,7 @@ func TestProfile_LocalisedDescription_Empty(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// profileMatches — list and range constraint coverage
+// profileMatches — list and range constraints
 // ---------------------------------------------------------------------------
 
 // TestMatchActiveProfile_ListConstraint exercises the "list" constraint
@@ -753,10 +753,9 @@ func TestRegister_AliasSpellingReachableUnderBothNames(t *testing.T) {
 	}
 }
 
-// TestNew_InvalidAliasJSONFallsBackGracefully exercises the error branch in
-// New() by verifying that the store still works when the embedded aliases
-// JSON cannot be decoded. We cannot inject bad JSON into the embedded file,
-// but we can verify that New() always returns a usable *Store.
+// TestNew_AlwaysReturnsUsableStore verifies that New() returns a store that
+// resolves an embedded receiver type. The embedded aliases JSON is valid, so
+// the fallback for an unreadable one is not tested here.
 func TestNew_AlwaysReturnsUsableStore(t *testing.T) {
 	t.Parallel()
 	s := linkprofile.New()

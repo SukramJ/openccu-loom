@@ -3,8 +3,7 @@
 
 // Pure helper for the Areas admin section's room-assignment picker
 // (RoomsFunctionsAdmin.svelte). No DOM, no Svelte imports — kept
-// unit-testable independent of the component, mirroring the style of
-// overview-grouping.ts / sensorCandidates.ts.
+// unit-testable independent of the component.
 
 import type { Area, AreaRoomRef, DeviceSummary } from "$lib/api/types";
 

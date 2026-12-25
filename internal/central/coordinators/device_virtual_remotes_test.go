@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-// device_virtual_remotes_test.go covers DeviceCoordinator public-API scenarios
-// not exercised by device_deep_test.go, device_pull_test.go, or
-// coordinators_test.go.
-//
-// Covered:
+// Tests for the virtual-remote, channel-lookup, deletion and new-device
+// methods of DeviceCoordinator:
 //   - GetVirtualRemotes: empty result, single-device match, multiple devices
 //   - IdentifyChannel: not-found, success, empty-text guard
 //   - DeleteDevice: removes device + channels, not-found is a no-op

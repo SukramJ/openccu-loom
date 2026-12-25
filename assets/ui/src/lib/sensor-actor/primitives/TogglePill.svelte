@@ -1,7 +1,7 @@
 <!--
   TogglePill — single-button toggle for a read+write bool DP.
   On tap, optimistically flips state and writes via api.setValue.
-  On failure, reverts and bubbles the error to the parent.
+  On failure, reverts and shows the error as a toast.
 -->
 <script lang="ts">
   import { api, friendlyError } from "$lib/api/client";
@@ -31,9 +31,9 @@
     optimistic = next;
     try {
       await api.setValue(address, channel, parameter, next);
-      // Wait for the WS echo to confirm; the parent listens and
-      // updates the underlying `value` prop, at which point we drop
-      // the optimistic override.
+      // The parent updates `value` from the WS echo. Hold the
+      // optimistic state long enough for the echo to arrive, then let
+      // the prop decide again.
       setTimeout(() => {
         if (optimistic === next) optimistic = null;
       }, 1500);

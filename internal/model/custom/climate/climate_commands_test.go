@@ -202,12 +202,9 @@ func TestSetProfileWeekProgramRFWritesThePointerIndex(t *testing.T) {
 // week-program profile while the thermostat is not in AUTO batches the AUTO
 // switch, the BOOST_MODE clear and ACTIVE_PROFILE into one put_paramset — a
 // week program only executes in AUTO, so writing the pointer alone from MANU
-// stores it without effect. Mirrors CustomDpIpThermostat.set_profile's
-// week-program branch (climate.py:858-863): CONTROL_MODE, BOOST_MODE and
-// ACTIVE_PROFILE are all VALUES parameters on the same channel, and
-// @bind_collector groups every send_value call it makes there into one
-// put_paramset instead of one round-trip each (CallParameterCollector.
-// add_data_point / _send_paramset, model/data_point.py:1648-1667,1724-1776).
+// stores it without effect. CONTROL_MODE, BOOST_MODE and ACTIVE_PROFILE are
+// all VALUES parameters on the same channel, so one put_paramset carries
+// them, as the reference model's CustomDpIpThermostat.set_profile sends them.
 func TestSetProfileWeekProgramIPSwitchesToAutoFirst(t *testing.T) {
 	t.Parallel()
 
@@ -366,7 +363,7 @@ func TestSetProfileNonWeekRejected(t *testing.T) {
 // TestSetProfileNoneClearsBoostOnIP verifies that SetProfile(ProfileNone) —
 // the profile [Climate.Profiles] itself lists first — clears BOOST_MODE on
 // an HmIP thermostat instead of returning "no pointer mapping". Mirrors
-// CustomDpIpThermostat.set_profile's NONE branch (climate.py:856-857),
+// CustomDpIpThermostat.set_profile's NONE branch (climate.py),
 // which sends BOOST_MODE=False.
 func TestSetProfileNoneClearsBoostOnIP(t *testing.T) {
 	t.Parallel()
@@ -388,7 +385,7 @@ func TestSetProfileNoneClearsBoostOnIP(t *testing.T) {
 // TestSetProfileNoneNoOpOnRF verifies that SetProfile(ProfileNone) on a
 // classic RF thermostat is a no-op that reports success rather than an
 // error — the reference's RF set_profile has no NONE branch at all
-// (climate.py:602-619), so selecting "none" there writes nothing.
+// (climate.py, CustomDpRfThermostat), so selecting "none" there writes nothing.
 func TestSetProfileNoneNoOpOnRF(t *testing.T) {
 	t.Parallel()
 

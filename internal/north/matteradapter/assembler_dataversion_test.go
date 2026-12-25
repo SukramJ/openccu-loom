@@ -44,7 +44,7 @@ func findBridgedByAddress(top *endpoint.Topology, addr string) *endpoint.Endpoin
 // invariant that a bridged endpoint's per-cluster DataVersion stays
 // STABLE across a reassembly triggered by an UNRELATED change (a sibling
 // endpoint added / removed). Mirrors matter.js
-// packages/node/src/behavior/state/managed/Datasource.ts:349 — the
+// packages/node/src/behavior/state/managed/Datasource.ts — the
 // version is sampled once per behavior lifetime, bound to the endpoint's
 // own lifecycle; adding or removing an unrelated sibling endpoint never
 // recreates another endpoint's Datasource. Without stability every

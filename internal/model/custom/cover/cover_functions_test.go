@@ -940,7 +940,7 @@ func TestCoverTypeFor(t *testing.T) {
 
 // TestCoverEndProductTypeFor pins the variant → EndProductType mapping.
 // EndProductType uses its own enum (matter.js
-// window-covering-cluster.element.ts:166-192) — it must never reuse
+// window-covering-cluster.element.ts) — it must never reuse
 // the TypeEnum code the same variant maps to in coverTypeFor.
 func TestCoverEndProductTypeFor(t *testing.T) {
 	cases := []struct {

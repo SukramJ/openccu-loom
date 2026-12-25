@@ -7,9 +7,7 @@
 //
 // ADR 0007 §Mitigations states: "Benchmark `tests/bench/payload_build_test.go`:
 // the per-type cached reflection path must stay below 500 ns/op for a 20-field
-// struct." Until this file existed the ADR asserted a bound that nothing
-// measured; the 2026-09-13 amendment recorded that, and this file is what
-// closes it.
+// struct." This file measures that bound.
 //
 // The operation under the bound is [payload.ForWith] — the tag-driven,
 // per-type-cached reflection harvest, whose field walk is memoised in a

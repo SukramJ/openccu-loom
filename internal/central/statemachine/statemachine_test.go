@@ -400,13 +400,13 @@ func TestCentralForceTransitionTo(t *testing.T) {
 
 func TestCentralForceTransitionToWithBus(t *testing.T) {
 	received := false
-	// Verify ForceTransitionTo does not panic with a nil bus.
+	// ForceTransitionTo must not panic with a nil bus.
 	m := NewCentral("main", nil)
 	err := m.ForceTransitionTo(hmenum.CentralStateFailed, hmenum.FailureReasonAuth)
 	if err != nil {
 		t.Fatalf("ForceTransitionTo failed: %v", err)
 	}
-	_ = received // suppress lint
+	_ = received // no event is awaited here: the bus is nil
 }
 
 // ---------------------------------------------------------------------------

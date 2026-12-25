@@ -183,9 +183,9 @@ func TestSirenConstructorsRegisteredInDefaultRegistry(t *testing.T) {
 }
 
 // TestSirenCapabilityPresets verifies that the named siren capability preset
-// Vars carry the correct flags — mirrors
-// BASIC_SIREN_CAPABILITIES / SMOKE_SENSOR_SIREN_CAPABILITIES /
-// SOUND_PLAYER_CAPABILITIES (capabilities/siren.py:44-61)./.
+// vars carry the flags of the reference's BASIC_SIREN_CAPABILITIES /
+// SMOKE_SENSOR_SIREN_CAPABILITIES / SOUND_PLAYER_CAPABILITIES
+// (capabilities/siren.py).
 func TestSirenCapabilityPresets(t *testing.T) {
 	t.Parallel()
 

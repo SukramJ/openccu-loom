@@ -1,8 +1,8 @@
 import { test, expect } from './helpers/fixtures';
 import { mockAllApis, mockAlarmTriggered, mockAlarmWizardDevices } from './helpers/mock-api';
 
-// Alarm section (#/alarm, notes/concepts/alarm-concept.md §12). mockAllApis now wires
-// sane defaults for every /api/v1/alarm/* route: two zones — "Erdgeschoss"
+// Alarm section (#/alarm, notes/concepts/alarm-concept.md §12). mockAllApis wires
+// defaults for every /api/v1/alarm/* route: two zones — "Erdgeschoss"
 // (armed, full protection, steady state) and "Dachgeschoss" (disarmed) —
 // three sensors, two outputs (one acoustic siren, one smoke-detector
 // sounder) and a five-entry journal.
@@ -267,12 +267,11 @@ test.describe('Alarm', () => {
   });
 });
 
-// Setup wizard (notes/concepts/alarm-concept.md §12.3). Steps ②/③ used to be bare
-// links out into the zone-less sensor/output picker tabs — a dead end,
-// since those tabs need an existing zone and the zone itself is only
-// created on Finish. Both steps now embed a simplified inline picker
-// instead; this suite pins the fix by asserting the candidates render and
-// are selectable directly on the wizard step, not just linked to.
+// Setup wizard (notes/concepts/alarm-concept.md §12.3). Steps ②/③ embed a
+// simplified inline picker: the sensor and output tabs need an existing zone,
+// and the zone itself is only created on Finish, so a link to them would be a
+// dead end. This suite asserts that the candidates render and are selectable
+// directly on the wizard step.
 test.describe('Alarm — setup wizard', () => {
   test.beforeEach(async ({ page }) => {
     await mockAllApis(page);

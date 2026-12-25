@@ -3,14 +3,12 @@
 
 // Package switchdev — OnOff cluster-server parity tests.
 //
-// Mirrors matter.js packages/node/test/behaviors/on-off/OnOffServerTest.ts
-// (cases ported at lines 12–46).
-//
-// Conversion pattern:
-//   - Each test cites the matter.js file + case name in its header.
-//   - Matter.js-specific framework constructs (MockServerNode, async
-//     observers, TypeScript type checks) are translated to equivalent
-//     Go semantics or skipped with a rationale comment.
+// Two cases follow matter.js
+// packages/node/test/behaviors/on-off/OnOffServerTest.ts, one takes its two
+// vectors from packages/types/test/tlv/TlvBooleanTest.ts; the header of each
+// names the case. The framework of matter.js (MockServerNode, async observers,
+// TypeScript type checks) is replaced by its Go equivalent. The others check
+// the attribute model against the matter.js schema.
 
 package switchdev
 
@@ -28,7 +26,7 @@ import (
 // the Switch's OnOff server accepts the three off-only commands. This is
 // the Go equivalent of the TypeScript type-check test.
 //
-// Mirrors matter.js packages/node/test/behaviors/on-off/OnOffServerTest.ts:12
+// Mirrors matter.js packages/node/test/behaviors/on-off/OnOffServerTest.ts
 // (case "accepts extensions of off-only commands").
 func TestParityMatterJS_OnOffServer_AcceptsExtensionsTypeCheck(t *testing.T) {
 	t.Parallel()
@@ -42,14 +40,13 @@ func TestParityMatterJS_OnOffServer_AcceptsExtensionsTypeCheck(t *testing.T) {
 }
 
 // TestParityMatterJS_OnOffServer_ObservedValuesSequence locks the
-// two-toggle value sequence [true, false] — the exact assertion in
-// matter.js's observer test (observedValues deep equals [true, false]).
+// two-toggle value sequence [true, false], which the observer test of
+// matter.js expects too.
 // Each toggle's southbound value is what the CCU then confirms, so the
 // next toggle starts from the confirmed state.
 //
-// Mirrors matter.js packages/node/test/behaviors/on-off/OnOffServerTest.ts:23
-// (case "properly supports async observers") and :44
-// (expect(observedValues).deep.equals([true, false])).
+// Mirrors matter.js packages/node/test/behaviors/on-off/OnOffServerTest.ts
+// (case "properly supports async observers").
 func TestParityMatterJS_OnOffServer_ObservedValuesSequence(t *testing.T) {
 	t.Parallel()
 	s, srv, w := matterSwitch(t)
@@ -142,9 +139,8 @@ func TestParityMatterJS_OnOffServer_OptionsAbsent(t *testing.T) {
 // no payload bytes. chip TLVReader::Get(bool&) accepts only those two
 // element types; anything else is WRONG_TLV_TYPE.
 //
-// Mirrors matter.js packages/types/test/tlv/TlvBooleanTest.ts:14-17
-// (encode "true" → 0x09; encode "false" → 0x08) and
-// packages/node/test/behaviors/on-off/OnOffServerTest.ts:23.
+// Mirrors matter.js packages/types/test/tlv/TlvBooleanTest.ts
+// (true is encoded as 0x09, false as 0x08).
 func TestParityMatterJS_OnOffServer_TlvBooleanWireEncoding(t *testing.T) {
 	t.Parallel()
 

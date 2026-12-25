@@ -15,14 +15,14 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// central-core-c005 — un-ignore candidates on VALUES
+// Un-ignore candidates on VALUES
 // ---------------------------------------------------------------------------
 
 // w2CtrSwitchInterfaceDevice builds an HM-SwI-3-FM channel 1 as the device
-// itself declares it, not as a convenient invention: the switch-interface
-// VALUES paramset at ../OpenCCU-Base/src/devicetypes/rftypes/rf_swi.xml:85-96
-// carries `PRESS` with `operations="write,event"` (OPERATIONS=6) and
-// `INSTALL_TEST` with `operations="event"` (OPERATIONS=4), and a recorded
+// itself declares it: in the switch-interface VALUES paramset
+// (../OpenCCU-Base/src/devicetypes/rftypes/rf_swi.xml:85-96) PRESS can be
+// written and sends events (OPERATIONS=6) and INSTALL_TEST only sends events
+// (OPERATIONS=4), and a recorded
 // paramset description for this model reports the same two numbers on
 // channels 1-3. Both are forced to Ignored, which is what our own suppression
 // table does to INSTALL_TEST (internal/store/visibility/rules.go) and
@@ -52,11 +52,9 @@ func w2CtrSwitchInterfaceDevice(addr string) *device.Device {
 // TestW2CtrUnIgnoreCandidatesAdmitEventOnlyValuesParameters pins the VALUES
 // arm of operationsMatchParamset against the firmware's own event gate.
 //
-// The CCU emits a VALUES event on OP_EVENT alone —
-// ../OpenCCU-Base/src/libhsscomm/HSSParameter.cpp:363
-// `if(!(operations & OP_EVENT))return;` is the only test in
-// HSSParameter::ReportEvent, and READ is never consulted; the bit values are
-// ../OpenCCU-Base/src/libhsscomm/HSSParameter.h:54-58. Requiring READ *and*
+// Whether the CCU reports a VALUES parameter depends on its event bit alone,
+// never on the read bit (../OpenCCU-Base/src/libhsscomm/HSSParameter.cpp:361-363;
+// the bit values are in HSSParameter.h:53-59). Requiring READ *and*
 // EVENT therefore strands every event-only parameter, which is not a corner
 // case: an XML parse of all 142 device descriptions under
 // ../OpenCCU-Base/src/devicetypes/{rftypes,hs485types} (read as latin-1,
@@ -105,13 +103,12 @@ func TestW2CtrUnIgnoreCandidatesStillRequireAnObservableOperation(t *testing.T) 
 }
 
 // ---------------------------------------------------------------------------
-// central-core-c007 — Registry.Released across colliding addresses
+// Registry.Released across colliding addresses
 // ---------------------------------------------------------------------------
 
 // w2CtrBidCosCentralDescs describes the BidCoS central device every rfd
 // announces. Its serial is a compile-time literal, so the address is
-// identical on every CCU: ../OpenCCU-Base/src/rfd/RFCentral.cpp:36-37
-// (`type="HM-RCV-50";` / `serial="BidCoS-RF";`).
+// identical on every CCU: ../OpenCCU-Base/src/rfd/RFCentral.cpp:36-37.
 func w2CtrBidCosCentralDescs() []hmproto.DeviceDescription {
 	return []hmproto.DeviceDescription{
 		{Address: "BidCoS-RF", Type: "HM-RCV-50"},
@@ -158,8 +155,8 @@ func w2CtrRegisterBidCosCentral(t *testing.T, r *Registry, name string, held boo
 //
 // "BidCoS-RF" is a compile-time literal in every rfd build
 // (../OpenCCU-Base/src/rfd/RFCentral.cpp:37), so two CCUs in one daemon both
-// hold a device at that address — the case interface_id.go:19-21 already names,
-// and internal/routingkey/uniqueid.go:40-44 already compensates for. An
+// hold a device at that address — the case internal/central/interface_id.go names
+// and internal/routingkey/uniqueid.go compensates for. An
 // address-only lookup that returns the first holder in Registry.List order
 // (sorted by central name) therefore answers from whichever central happens to
 // sort first, and renaming a central silently changes the verdict. A device

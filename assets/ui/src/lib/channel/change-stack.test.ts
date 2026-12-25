@@ -14,9 +14,9 @@ import {
 } from "./change-stack";
 import type { ParamValues } from "./validate";
 
-// The command-stack semantics mirror aiohomematic-config's ConfigSession
-// undo/redo model: a fresh stack has index -1 ("nothing to undo"); every
-// push moves the cursor forward one slot and truncates any redo branch.
+// The stack is one list with a cursor: a fresh stack has index -1 ("nothing
+// to undo"); every push moves the cursor forward one slot and truncates any
+// redo branch.
 
 describe("emptyStack", () => {
   it("starts with no entries and index -1", () => {
@@ -45,8 +45,7 @@ describe("pushEntry", () => {
       changes: { LEVEL: { before: 50, after: 50 } },
     });
     // A same-value edit (e.g. re-selecting the current ENUM option) must
-    // not create an undo-able entry, mirroring how the CCU WebUI ignores
-    // no-op form submits.
+    // not create an undo-able entry.
     expect(state).toBe(start);
     expect(state.entries).toHaveLength(0);
   });

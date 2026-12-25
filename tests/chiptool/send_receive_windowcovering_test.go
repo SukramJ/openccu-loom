@@ -16,13 +16,11 @@ import (
 // TestSendReceive_WindowCovering exercises the WindowCovering (0x0102)
 // SEND/RECEIVE matrix cells against HmIP-BROLL, the lift-only Cover
 // variant that is actually present in godevccu's fleet today. The
-// cluster has two sibling EndProductType variants — Blind (lift+tilt,
-// HmIP-FBL) and Garage (HmIP-MOD-HO) — covered by
-// [TestSendReceive_WindowCovering_Tilt] (its own HmIP-FBL bridge) and
-// [TestSendReceive_WindowCovering_Garage], which skips because
-// godevccu's DefaultDevices fleet does not embed that fixture (see
-// notes/contributor/chiptool-send-receive-matrix.md WindowCovering
-// godevccu_gap).
+// cluster has a second EndProductType variant, Blind (lift+tilt, HmIP-FBL):
+// see [TestSendReceive_WindowCovering_Tilt], which has its own HmIP-FBL
+// bridge. A garage drive (HmIP-MOD-HO) is a Closure (0x0230) with
+// ClosureControl (0x0104) and has no WindowCovering cluster, so
+// [TestSendReceive_WindowCovering_Garage] always skips.
 func TestSendReceive_WindowCovering(t *testing.T) {
 	b := requireBridge(t)
 	eps := discoverEndpointsWith(t, b, 0x0102, 1)
@@ -140,14 +138,13 @@ func TestSendReceive_WindowCovering(t *testing.T) {
 
 // windowcoveringClassify reads the WindowCovering Type (0x0000) and
 // EndProductType (0x000D) attributes off ep and reports which cover
-// variant materialized the endpoint. Blind (HmIP-FBL) and Garage
-// (HmIP-MOD-HO) project onto the *same* Matter cluster ID as the
-// plain Shutter [TestSendReceive_WindowCovering] already exercises,
-// so this attribute pair is the only way to pick the right endpoint
-// out of a mixed fleet: Blind reports Type=8 (TiltBlindLiftAndTilt) +
-// EndProductType=10 (InteriorBlind), Garage reports Type=0
-// (RollerShade — the enum has no garage code) + EndProductType=0
-// (RollerShade). A plain Shutter reports Type=6 + EndProductType=17
+// variant materialized the endpoint. Blind (HmIP-FBL) projects onto the
+// *same* Matter cluster ID as the plain Shutter of
+// [TestSendReceive_WindowCovering], so this attribute pair is the only way
+// to pick the right endpoint out of a mixed fleet: Blind reports Type=8
+// (TiltBlindLiftAndTilt) + EndProductType=10 (InteriorBlind). Type=0 +
+// EndProductType=0 (RollerShade) is read as "garage", which no endpoint of
+// this bridge reports for a garage drive. A plain Shutter reports Type=6 + EndProductType=17
 // and falls into the "cover" default. See coverTypeFor /
 // coverEndProductTypeFor and the Blind's server configuration in
 // internal/model/custom/cover/matter.go (values from go-fabric's
@@ -303,21 +300,12 @@ func TestSendReceive_WindowCovering_Tilt(t *testing.T) {
 	})
 }
 
-// TestSendReceive_WindowCovering_Garage exercises the Garage
-// (HmIP-MOD-HO) SEND/RECEIVE cells. Garage projects the WindowCovering
-// cluster onto a synthetic position derived from the discrete
-// DOOR_STATE enum (OPEN=1.0/pct 0, VENTILATION_POSITION=0.5/pct 5000,
-// CLOSED=0.0/pct 10000) rather than a continuous LEVEL, and — unlike
-// Blind's LEVEL_2 axis — DOOR_STATE genuinely has a dedicated Matter
-// change notifier (Garage.OnMatterValueChanged fans in both
-// doorStateDp and sectionDp; see internal/model/custom/cover/matter.go),
-// so a wall-button / CCU-program door change does reach a live
-// Subscribe.
-//
-// HmIP-MOD-HO is not yet part of godevccu's DefaultDevices fleet (see
-// notes/contributor/chiptool-send-receive-matrix.md WindowCovering
-// godevccu_gap), so this currently skips; it is written to run
-// unattended the moment the fixture lands.
+// TestSendReceive_WindowCovering_Garage drives a garage drive through a
+// WindowCovering cluster. The garage does not serve that cluster: it is a
+// Closure (0x0230) with ClosureControl (0x0104), see
+// internal/model/custom/cover/matter.go. No endpoint therefore matches and
+// the test skips whatever the fleet contains; the ClosureControl commands
+// and reports of a garage are not driven by chip-tool here.
 func TestSendReceive_WindowCovering_Garage(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)

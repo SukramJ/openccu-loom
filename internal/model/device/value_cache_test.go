@@ -171,7 +171,7 @@ func makeMasterFloatDP(channelAddr, paramName string) *generic.Float {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Cluster A — Cache primitives (no LoadValue)
+// Cache primitives (no LoadValue)
 // ─────────────────────────────────────────────────────────────────────────────
 
 func TestValueCacheHitMissBasic(t *testing.T) {
@@ -294,7 +294,7 @@ func TestValueCacheInvalidateRemovesEntry(t *testing.T) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Cluster B — LoadValue end-to-end (with fake ValueLoader)
+// LoadValue end-to-end (with fake ValueLoader)
 // ─────────────────────────────────────────────────────────────────────────────
 
 func TestLoadValueReturnsErrNoLoaderWhenNotConfigured(t *testing.T) {
@@ -676,7 +676,7 @@ func TestLoadValueMasterBatchSingleflightCoalescesAcrossParameters(t *testing.T)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Cluster C — DataPoint propagation
+// DataPoint propagation
 // ─────────────────────────────────────────────────────────────────────────────
 
 func TestLoadValueValuesPushesToDataPoint(t *testing.T) {
@@ -746,7 +746,7 @@ func TestLoadValueMasterPushesToMasterDataPoint(t *testing.T) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Cluster D — VALUES sibling-guard (bulk fill must not clobber observed DPs)
+// VALUES sibling-guard (bulk fill must not clobber observed DPs)
 // ─────────────────────────────────────────────────────────────────────────────
 
 // TestLoadValueValuesParamsetSiblingGuard verifies that runLoadValuesParamset
@@ -840,8 +840,8 @@ func TestLoadValueValuesParamsetSiblingGuard(t *testing.T) {
 	}
 }
 
-// TestLoadValueValuesParamsetSkippedForUnqueryableInterfaces pins the #3228 /
-// #3260 fix: the per-parameter VALUES fallback is skipped for VirtualDevices
+// TestLoadValueValuesParamsetSkippedForUnqueryableInterfaces pins
+// that the per-parameter VALUES fallback is skipped for VirtualDevices
 // and BidCos-RF, so the data point stays unobserved until a real value arrives
 // via event instead of being written with a spurious reading.
 //
@@ -930,9 +930,9 @@ func TestLoadValueValuesParamsetSkippedForUnqueryableInterfaces(t *testing.T) {
 // only ever set by scheduleSelfReload (internal/central/adapter/callback_handlers.go)
 // right after a live CCU push whose inline OnWireValue coercion failed — the CCU
 // has just sent a fresh value for this exact channel, so the skip's placeholder
-// concern does not apply. Before this fix the skip fired unconditionally and the
-// self-reload silently wrote the sentinel instead of resolving the coercion
-// failure, leaving the data point permanently unobserved on these interfaces.
+// concern does not apply. With the skip in force the self-reload would write the
+// sentinel instead of resolving the coercion failure, and the data point would
+// stay unobserved on these interfaces.
 func TestLoadValueDirectBypassesUnqueryableInterfaceSkip(t *testing.T) {
 	t.Parallel()
 

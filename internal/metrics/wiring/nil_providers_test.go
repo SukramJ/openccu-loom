@@ -24,7 +24,7 @@ func TestClientProviderNilSrc(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ClientProvider.LastFailureTime — the "ok=false" path (currently 80.0 %)
+// ClientProvider.LastFailureTime — no failure recorded
 // clientAdapter.LastFailureTime returns nil when no failure has been recorded.
 // ---------------------------------------------------------------------------
 
@@ -136,10 +136,9 @@ func TestHealthProviderNilSrc(t *testing.T) {
 
 func TestHandlerStatsCappedAtMaxInt32(t *testing.T) {
 	t.Parallel()
-	// We verify the cap by checking that HandlerStats never panics or
-	// overflows with the non-nil bus path (already exercised in the main
-	// wiring test), and that nil-bus path returns an empty map — both
-	// sides of the nil-guard are now covered.
+	// Only the nil bus is checked here: HandlerStats returns an empty map
+	// for it. No event count above the 32-bit limit is produced, so the cap
+	// itself is not tested.
 	p := NewEventBusProvider(nil)
 	got := p.HandlerStats()
 	if len(got) != 0 {
@@ -155,7 +154,6 @@ func TestHealthProviderWithNilRecovery(t *testing.T) {
 	t.Parallel()
 	// HealthProvider with a non-nil tracker but nil recovery view.
 	// The "if p.recovery != nil" branch evaluates to false → ReconnectAttempts stays 0.
-	// This exercises a branch currently at 90.0 %.
 	p := NewHealthProvider(nil, nil)
 	snap := p.HealthSummary()
 	if snap.ReconnectAttempts != 0 {

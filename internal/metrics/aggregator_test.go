@@ -344,7 +344,7 @@ func TestAggregatorNilProvidersNoPanic(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------
-// HandlerStats tests (P1-11.9)
+// HandlerStats tests
 // -----------------------------------------------------------------------
 
 // TestAggregatorEventsHandlerStatsPopulatesExecuted verifies that

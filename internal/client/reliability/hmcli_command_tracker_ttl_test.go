@@ -10,12 +10,12 @@ import (
 )
 
 // hmCliHmIPLegacyResponseBudget is the CCU's own ceiling on a synchronous
-// legacy call: Legacy.ResponseTimeout, 25 s when the key is unset — the
-// larger of that default and the 20 s the shipped configuration sets
-// (../OpenCCU-Base/etc/config_templates/crRFD.conf:16). It is the largest
-// firmware-stated synchronous budget the optimistic tracker has to outlive;
-// the BidCos per-frame waits are smaller (1500 / 4500 / 12500 ms,
-// OpenCCU-Base src/rfd/BidcosFrameWaitTime.h).
+// call to the HmIP server: 25 s where its configuration sets no
+// Legacy.ResponseTimeout, 20 s with the shipped configuration
+// (../OpenCCU-Base/etc/config_templates/crRFD.conf:16). The larger of the two
+// is the budget the optimistic tracker has to outlive; the BidCos per-frame
+// waits are smaller (1500 / 4500 / 12500 ms,
+// ../OpenCCU-Base/src/rfd/BidcosFrameWaitTime.h:20-22).
 const hmCliHmIPLegacyResponseBudget = 25 * time.Second
 
 // TestHmCliCommandTrackerTTLCoversSynchronousBudgets pins the one half of the

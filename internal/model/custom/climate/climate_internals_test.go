@@ -503,9 +503,8 @@ func TestClimateDisableAwayIP(t *testing.T) {
 	// The wire shape is the reference stack's (climate.py
 	// disable_away_mode): an AWAY window that is already over, both dates
 	// at the firmware's initial value. Not SET_POINT_MODE=0 with an end of
-	// "now" and an untouched start — no other authority ends a party that
-	// way, and a still-future start with an end of now is an inverted
-	// window.
+	// "now" and an untouched start: a still-future start with an end of now
+	// is an inverted window.
 	if len(w.puts) != 1 {
 		t.Fatalf("DisableAway IP issued %d putParamset calls, want 1", len(w.puts))
 	}
@@ -527,7 +526,7 @@ func TestClimateDisableAwayIP(t *testing.T) {
 
 // TestClimateDisableAwayRF pins that leaving away/party mode on a classic
 // RF thermostat submits a past-window party code — mirroring
-// disable_away_mode's RF override (climate.py:555-565), which cancels an
+// disable_away_mode of the reference's RF thermostat (climate.py), which cancels an
 // active party by submitting a code whose window already ended, not by
 // writing PARTY_MODE_SUBMIT="" (the DP's power-on default, which encodes
 // no window at all and leaves the firmware's active party running).
@@ -663,7 +662,7 @@ func TestClimateSetModeSimpleRFOff(t *testing.T) {
 	if err := r.climate.SetMode(context.Background(), ModeOff, hmenum.CommandPriorityHigh); !errors.Is(err, ErrModeNotSupported) {
 		t.Fatalf("SimpleRF SetMode OFF = %v, want ErrModeNotSupported", err)
 	}
-	// HM-CC-TC has no OFF; the old translation into SETPOINT=min is gone.
+	// HM-CC-TC has no OFF, and OFF must not turn into SETPOINT=min.
 	if n := callCount(w); n != 0 {
 		t.Errorf("SimpleRF OFF wrote %d values, want none", n)
 	}
@@ -1545,7 +1544,7 @@ func TestClimateThermostatUIServerMatterInvoke(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// payload.go — StatePayload + ConfigPayload extended coverage
+// payload.go — StatePayload + ConfigPayload
 // ---------------------------------------------------------------------------
 
 func TestClimateStatePayloadWithActivity(t *testing.T) {

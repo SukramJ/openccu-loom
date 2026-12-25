@@ -8,7 +8,8 @@
 // TestBrokerSnapshotDiff wires godevccu + the MQTT bridge against a
 // real broker (embedded pure-Go, no Docker), subscribes to every
 // homeassistant/+/+/+/config topic, and diffs the collected retained
-// payloads against the static reference snapshot.
+// payloads against the committed reference snapshot, which this test
+// writes from an earlier run of the same builder.
 //
 // This test catches classes of bugs that the in-process
 // [discoveryRecorder] cannot: anything that the TCP encode/retain/
@@ -16,13 +17,10 @@
 // a QoS/retained-message race, or a field whose absence is masked by
 // the recorder's in-memory pass-through).
 //
-// Motivating bug: HmIP-SMO230-A and similar devices had empty
-// `model_id` in their HA Discovery `device` block because the CCU's
-// SUBTYPE field was not propagated through
+// It also checks `model_id` in the HA Discovery `device` block: for
+// HmIP-SMO230-A and similar devices it is only filled when the CCU's
+// SUBTYPE field reaches the label lookup through
 // `dd.Subtype → Device.SubModel → Translations.DeviceModelLabel`.
-// The static snapshot test already captured this; the broker test
-// confirms the live broker path exhibits the same bug and will catch
-// regressions once the bug is fixed.
 //
 // Broker selection:
 // - Primary: pure-Go embedded broker (no Docker required).
@@ -62,10 +60,10 @@ import (
 // snapshot test. Override with OPENCCU_LOOM_BROKER_SNAPSHOT_DEVICES=A,B
 // (comma-separated model names) to scope further.
 var defaultBrokerSnapshotDevices = []string{
-	"HmIP-SMO230-A", // motivating bug: model_id was empty (SUBTYPE not propagated)
+	"HmIP-SMO230-A", // model_id needs the CCU's SUBTYPE
 	"HmIP-BWTH",     // climate aggregate
 	"HmIP-BROLL",    // cover aggregate
-	"HmIP-BSM",      // switch + power sensor; BSM had empty model_id (HMIP-PS / HmIP-BSM)
+	"HmIP-BSM",      // switch + power sensor
 	"HmIP-SWSD",     // smoke detector — STATE channel
 }
 
@@ -94,18 +92,18 @@ const brokerReferencePath = "testdata/broker_discovery_reference.json"
 // TestBrokerSnapshotDiff boots godevccu, drives the MQTT bridge against
 // an embedded pure-Go broker, collects every retained
 // homeassistant/.../config payload via a subscriber, and performs a
-// structural diff against the static reference snapshot
-// (discovery_snapshot_openccu-loom.json) plus an independent invariant
+// structural diff against the committed reference snapshot
+// ([brokerReferencePath]) plus an independent invariant
 // check on per-device model_id presence.
 //
 // Diff fields checked per entity:
 // - device.model_id — must be non-empty for every device that has a
-// translation; empty is a regression of the motivating bug.
+// translation.
 // - device_class — must match the reference snapshot.
 // - entity_category — must match the reference snapshot.
 // - enabled_by_default — must match the reference snapshot.
 //
-// name (warning only): computed differently by the two stacks.
+// name is compared too, but a difference only warns.
 //
 // Tolerated divergences (by design, not bugs):
 // - Multi-CCU topic prefix — the live broker path uses `ccu-01` as the
@@ -1091,9 +1089,9 @@ func writeBrokerReference(t *testing.T, path string, entities map[string]brokerE
 // It is the guard that did not exist. Home Assistant's discovery schema is
 // extra=REMOVE_EXTRA: a key a platform does not declare is dropped with no
 // error on the wire and no line in any log, so the failure mode is a feature
-// that quietly does nothing. The reference snapshot next to this test compares
-// openccu-loom against the Python integration and therefore cannot see a key
-// both stacks get wrong, nor one neither stack emits; only the schema can.
+// that quietly does nothing. The reference snapshot next to this test holds
+// openccu-loom's own earlier output and therefore cannot see a key that was
+// wrong from the start; only the schema can.
 //
 // Advisories — what Home Assistant accepts and then rewrites — are logged, not
 // failed. Failing them would put this test at the mercy of a spelling

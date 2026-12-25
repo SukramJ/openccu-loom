@@ -161,8 +161,8 @@ function setStoreActive(active: boolean) {
 const ONE_DEVICE = [{ address: "0009ABCD", model: "HmIP-STH", central: "" }];
 
 // A BidCos-RF device is the only inbox interface that offers the
-// "replace existing device" action (isReplaceable in Inbox.svelte) — HmIP
-// throws NotImplementedException on the CCU side.
+// "replace existing device" action (isReplaceable in Inbox.svelte) — the
+// HmIP interface refuses the call.
 const REPLACEABLE_DEVICE = [
   { address: "0009ABCD", model: "HM-Sec-SC", central: "", interface: "BidCos-RF" },
 ];
@@ -236,7 +236,7 @@ async function pickFromCombo(comboId: string, option: string) {
 // Dialog state → accept-config payload
 // ---------------------------------------------------------------------------
 // Inbox.svelte builds the accept body itself (confirmAccept) — this is the
-// one piece of new G10 logic that has no Go-side counterpart, so it is
+// one piece of the accept flow that has no Go-side counterpart, so it is
 // worth locking in at the component level.
 
 describe("Inbox — accept dialog config payload", () => {
@@ -760,7 +760,7 @@ describe("Inbox — accept dialog keyboard handling", () => {
 // left is publishing it to the ecosystems. Offering "accept" for it would ask
 // the operator to accept a device that is already accepted, and the two states
 // must not read the same — which is why the German label for the pending state
-// moved from "Wartet auf Freigabe" to "Wartet auf Übernahme" in this change.
+// is "Wartet auf Übernahme" and not "Wartet auf Freigabe".
 // ---------------------------------------------------------------------------
 
 describe("Inbox — awaiting release", () => {

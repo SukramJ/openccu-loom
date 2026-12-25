@@ -371,7 +371,7 @@ func TestListChannels_HappyPath(t *testing.T) {
 	}
 }
 
-// TestListChannels_CategoryField pins H-036: every ChannelSummary must carry
+// TestListChannels_CategoryField pins that every ChannelSummary must carry
 // a non-empty category field equal to the channel's OCCU Type string.
 func TestListChannels_CategoryField(t *testing.T) {
 	t.Parallel()
@@ -1648,7 +1648,7 @@ func TestListChannels_GroupAndRoomFields(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// FEATURE D2 — resolvedValueTranslations
+// resolvedValueTranslations
 // ---------------------------------------------------------------------------
 
 // fakeValueLabeler implements both ParameterLabeler and ChannelTypedValueLabeler.
@@ -1727,7 +1727,7 @@ func TestResolvedValueTranslations_NothingTranslates(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// FEATURE D3 — toChannelSummary.Functions
+// toChannelSummary.Functions
 // ---------------------------------------------------------------------------
 
 // TestToChannelSummary_FunctionsPopulated verifies that channel Functions are
@@ -1788,7 +1788,7 @@ func TestToDataPointSummary_UniqueID(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// K3 — toDeviceSummary UpdateStatus field
+// toDeviceSummary UpdateStatus field
 // ---------------------------------------------------------------------------
 
 // newTestDeviceWithFirmware builds a Device whose firmware tracker is seeded
@@ -1863,7 +1863,7 @@ func TestToDeviceSummary_UpdateStatus(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// K1 — toChannelSummary IsCustomDpPrimary field
+// toChannelSummary IsCustomDpPrimary field
 // ---------------------------------------------------------------------------
 
 // fakeCustomDP is a minimal AttachableDataPoint for use in the handlers

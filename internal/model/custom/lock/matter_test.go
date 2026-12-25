@@ -24,7 +24,7 @@ import (
 // controller: go-fabric's DoorLock server refuses a lock command whose
 // session has no fabric (a PASE session before AddNOC) with
 // UNSUPPORTED_ACCESS before the lock is asked, as matter.js does
-// (DoorLockServer.ts:1017-1022), so every invoke here names fabric 1.
+// (DoorLockServer.ts), so every invoke here names fabric 1.
 func requesterCtx() context.Context {
 	return contract.WithSubject(context.Background(), contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric: 1})
 }
@@ -152,7 +152,7 @@ func TestUnlockDoorCommand(t *testing.T) {
 // command is gated by [LockCapabilities.SupportsOpen]: the lock refuses
 // it with ErrNotSupported, which go-fabric's server answers as the IM
 // status FAILURE (the error carries no status of its own), as matter.js
-// answers a lock operation whose handler throws (DoorLockServer.ts:1033-1038).
+// answers a lock operation whose handler throws (DoorLockServer.ts).
 func TestUnboltDoorRequiresSupportsOpen(t *testing.T) {
 	w := &stubWriter{}
 	r := newRig(t, "HmIP-DLD:1", KindIP, w, custom.LockCapabilities{SupportsOpen: false})
@@ -187,8 +187,8 @@ func TestUnknownLockCommand(t *testing.T) {
 	}
 }
 
-// TestDoorLockFeatureMapAdvertisesUnbolt confirms the Unbolt bit (0x10)
-// is set in the FeatureMap after the Matter 1.4 promotion.
+// TestDoorLockFeatureMapAdvertisesUnbolt confirms that the FeatureMap carries
+// the Unbolting feature (bit 12).
 func TestDoorLockFeatureMapAdvertisesUnbolt(t *testing.T) {
 	r := newRig(t, "HmIP-DLD:1", KindIP, &stubWriter{}, custom.LockCapabilities{})
 	v, ok := srv(r.lock).MatterRead(context.Background(), 0xFFFC)
