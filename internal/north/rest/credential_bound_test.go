@@ -85,6 +85,24 @@ func endsWithin(resp *http.Response, d time.Duration) bool {
 	}
 }
 
+// dialWebSocket sends the upgrade request of the events route with the session
+// sid and leaves the answer to the caller.
+func dialWebSocket(t *testing.T, server *httptest.Server, sid string) net.Conn {
+	t.Helper()
+	addr := server.Listener.Addr().String()
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if _, err := io.WriteString(conn, "GET /api/v1/events HTTP/1.1\r\nHost: "+addr+
+		"\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nCookie: "+
+		auth.SessionCookieName+"="+sid+"\r\n\r\n"); err != nil {
+		t.Fatalf("write handshake: %v", err)
+	}
+	return conn
+}
+
 func issueLocal(t *testing.T, sessions *auth.SessionStore) *auth.Session {
 	t.Helper()
 	sess, err := sessions.Issue(auth.Identity{Subject: "markus", Scheme: auth.SchemeBasic, Role: auth.RoleAdmin})
@@ -148,16 +166,7 @@ func TestLongLivedResponseOvertakenByARevocation(t *testing.T) {
 
 	sess := issueLocal(t, sessions)
 	afterResolve.Store(&revoke)
-	conn, err := net.Dial("tcp", server.Listener.Addr().String())
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
-	defer conn.Close()
-	if _, err := io.WriteString(conn, "GET /api/v1/events HTTP/1.1\r\nHost: "+server.Listener.Addr().String()+
-		"\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nCookie: "+
-		auth.SessionCookieName+"="+sess.ID+"\r\n\r\n"); err != nil {
-		t.Fatalf("write handshake: %v", err)
-	}
+	conn := dialWebSocket(t, server, sess.ID)
 	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
 	if err != nil {
 		t.Fatalf("read handshake: %v", err)
@@ -192,16 +201,7 @@ func TestWebSocketOvertakenAfterTheSecondLook(t *testing.T) {
 		WSHandler:       ws.Handler(ws.NewHub(), nil, nil),
 	}))
 	t.Cleanup(server.Close)
-	conn, err := net.Dial("tcp", server.Listener.Addr().String())
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
-	defer conn.Close()
-	if _, err := io.WriteString(conn, "GET /api/v1/events HTTP/1.1\r\nHost: "+server.Listener.Addr().String()+
-		"\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nCookie: "+
-		auth.SessionCookieName+"="+issueLocal(t, sessions).ID+"\r\n\r\n"); err != nil {
-		t.Fatalf("write handshake: %v", err)
-	}
+	conn := dialWebSocket(t, server, issueLocal(t, sessions).ID)
 	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	if _, err := io.Copy(io.Discard, conn); errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Error("the connection stays open")
@@ -255,16 +255,7 @@ func TestIdleSessionEndsWhatItOpened(t *testing.T) {
 	}
 	open := func() opened {
 		sid := issueLocal(t, sessions).ID
-		conn, err := net.Dial("tcp", server.Listener.Addr().String())
-		if err != nil {
-			t.Fatalf("dial: %v", err)
-		}
-		t.Cleanup(func() { _ = conn.Close() })
-		if _, err := io.WriteString(conn, "GET /api/v1/events HTTP/1.1\r\nHost: "+server.Listener.Addr().String()+
-			"\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nCookie: "+
-			auth.SessionCookieName+"="+sid+"\r\n\r\n"); err != nil {
-			t.Fatalf("write handshake: %v", err)
-		}
+		conn := dialWebSocket(t, server, sid)
 		return opened{sid: sid, conn: conn, stream: getWithSession(t, server.URL+longLivedPaths[0], sid)} //nolint:bodyclose // getWithSession closes it with the test
 	}
 	idle, used := open(), open()
@@ -299,5 +290,37 @@ func TestIdleSessionEndsWhatItOpened(t *testing.T) {
 	}
 	if connEnds(used.conn, 300*time.Millisecond) {
 		t.Error("the used session's connection ended with the idle one")
+	}
+}
+
+// TestWebSocketOutlivesTheRequestDeadline opens a connection on a router whose
+// request deadline is short. The connection ends with the request context, so
+// a deadline on that context would close every healthy one.
+func TestWebSocketOutlivesTheRequestDeadline(t *testing.T) {
+	t.Parallel()
+	sessions := auth.NewSessionStore()
+	hub := ws.NewHub()
+	server := httptest.NewServer(NewRouter(Deps{
+		StartedAt:       time.Now(),
+		WriteTimeout:    50 * time.Millisecond,
+		Auth:            &handlers.AuthDeps{Sessions: sessions},
+		AuthResolve:     auth.SessionMiddleware(sessions),
+		CredentialWatch: hub,
+		WSHandler:       ws.Handler(hub, nil, nil),
+	}))
+	t.Cleanup(server.Close)
+	conn := dialWebSocket(t, server, issueLocal(t, sessions).ID)
+	br := bufio.NewReader(conn)
+	resp, err := http.ReadResponse(br, nil)
+	if err != nil {
+		t.Fatalf("read handshake: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusSwitchingProtocols {
+		t.Fatalf("WebSocket upgrade = %d, want 101", resp.StatusCode)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(400 * time.Millisecond))
+	if _, err := io.Copy(io.Discard, br); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Errorf("the connection ended (%v) on the request deadline", err)
 	}
 }

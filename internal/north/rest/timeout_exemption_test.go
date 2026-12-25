@@ -29,6 +29,7 @@ func TestExportDefinitionEscapesRequestDeadline(t *testing.T) {
 		{"log stream", "/api/v1/diagnostics/logs/stream", false},
 		{"eventbus tap", "/api/v1/diagnostics/eventbus/tap", false},
 		{"snapshot", "/api/v1/snapshot", false},
+		{"websocket", "/api/v1/events", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

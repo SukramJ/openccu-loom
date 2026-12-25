@@ -1528,11 +1528,15 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 // slow or throttled connection (mobile, HA Ingress). The exemption is
 // path-based like its siblings, so it also covers the plain (non-NDJSON)
 // JSON snapshot response on the same path — harmless, since a normal
-// response still completes on its own regardless of the deadline.
+// response still completes on its own regardless of the deadline. The
+// WebSocket route is the last of them: hijacking takes the connection off the
+// server's own timeouts, but the connection ends with the request context (see
+// [endWithCredential]) and so with a deadline on it.
 var streamingPaths = map[string]struct{}{
 	"/api/v1/diagnostics/logs/stream":  {},
 	"/api/v1/diagnostics/eventbus/tap": {},
 	"/api/v1/snapshot":                 {},
+	"/api/v1/events":                   {},
 }
 
 // unboundedSuffixes exempt whole route families whose path carries a
@@ -1569,8 +1573,7 @@ func isUnbounded(path string) bool {
 // cut a perfectly healthy live tail after d and left the browser's EventSource
 // reconnecting (and re-sending its original backfill cursor) on a loop. A
 // streaming response is bounded by the client hanging up, which still cancels
-// the request context; it is not a request that can be given a deadline. The
-// WebSocket route escapes the same deadline by hijacking the connection.
+// the request context; it is not a request that can be given a deadline.
 func timeoutExceptStreaming(d time.Duration) func(http.Handler) http.Handler {
 	timeout := middleware.Timeout(d)
 	return func(next http.Handler) http.Handler {
