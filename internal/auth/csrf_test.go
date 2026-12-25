@@ -127,6 +127,10 @@ func TestCSRFBasicCrossSiteBrowserRequestBlocked(t *testing.T) {
 			name:    "no fetch metadata, opaque Origin",
 			headers: map[string]string{"Origin": "://"},
 		},
+		{
+			name:    "no fetch metadata, null Origin of a sandboxed frame",
+			headers: map[string]string{"Origin": "null"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

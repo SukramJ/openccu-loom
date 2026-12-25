@@ -217,13 +217,14 @@ func csrfBrowserCrossSite(r *http.Request) bool {
 		return false
 	}
 	origin := r.Header.Get("Origin")
-	if origin == "" || strings.EqualFold(origin, "null") {
+	if origin == "" {
 		return false
 	}
 	u, err := url.Parse(origin)
 	if err != nil || u.Host == "" {
 		// An Origin the daemon cannot resolve to a host cannot be proven
-		// same-origin, so it counts as another site.
+		// same-origin, so it counts as another site. That includes the
+		// `null` a browser sends from a sandboxed frame.
 		return true
 	}
 	return !csrfSameOriginHost(u.Host, r)
