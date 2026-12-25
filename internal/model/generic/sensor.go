@@ -19,10 +19,9 @@ import (
 // negations of a single wire byte — which is why the boundaries sit at
 // |128| (the byte 0x80) rather than anywhere else:
 //
-//   - BidCoS negates an UNSIGNED byte, so it publishes [-255, 0]:
-//     ../OpenCCU-Base/src/rfd/RFDevice.cpp:502 `int rssi=-1*frame.GetByteData(13);`
-//     with `unsigned char StructuredFrame::GetByteData(int)` at
-//     ../OpenCCU-Base/src/libhsscomm/StructuredFrame.cpp:85; the same shape in
+//   - BidCoS negates an UNSIGNED byte, so it publishes [-255, 0]
+//     (../OpenCCU-Base/src/rfd/RFDevice.cpp:502, the byte read unsigned at
+//     ../OpenCCU-Base/src/libhsscomm/StructuredFrame.cpp:85); the same in
 //     ../OpenCCU-Base/src/rfd/RFCommMessage.cpp:174 and in multimacd's
 //     SerialFrame/HmLegacyFrameBidcos/HmLegacyFrameBidcosRxTelegram.cpp:38-40
 //     and SerialFrame/LowLevelMacFrame/LowLevelMacFrameRxTelegram.cpp:52-54.
@@ -44,12 +43,12 @@ import (
 //     marker for RSSI_DEVICE while leaving RSSI_PEER out is UNVERIFIED; the
 //     value is dropped here for both. That the
 //     BidCoS sign of the same byte (-128) is a marker rather than a -128 dBm
-//     reading is UNVERIFIED — BidCoS's own "never measured" marker is
-//     INVALID_RSSI_VALUE = -0xffff (../OpenCCU-Base/src/rfd/BidcosFrame.h:214),
-//     which the fall-through drops.
-//   - 0 is load-bearing. RFDevice.cpp:505 `if(receiver && rssi)` suppresses it
-//     for RSSI_DEVICE, but the two RSSI_PEER sites guard only against
-//     INVALID_RSSI_VALUE (../OpenCCU-Base/src/rfd/BidcosInterfaceConcentrator.cpp:382
+//     reading is UNVERIFIED — BidCoS has a "never measured" marker of its
+//     own, -65535 (../OpenCCU-Base/src/rfd/BidcosFrame.h:214), which the
+//     fall-through drops.
+//   - 0 is load-bearing. rfd does not publish a 0 as RSSI_DEVICE
+//     (RFDevice.cpp:505), but the two RSSI_PEER sites hold back only the
+//     never-measured marker (../OpenCCU-Base/src/rfd/BidcosInterfaceConcentrator.cpp:382
 //     and :854), so a frame byte of 0 does arrive as RSSI_PEER = 0.
 //
 // The fourth band is UNVERIFIED and NOT PERFORMABLE from the CCU sources:
@@ -60,8 +59,7 @@ import (
 // parameter description
 // for RSSI_DEVICE / RSSI_PEER; the shipped HomeMatic device XMLs cannot
 // (e.g. ../OpenCCU-Base/src/devicetypes/rftypes/rf_wds_v1_1.xml:79-88 declares
-// both as a bare `<logical type="integer"/>` with no min, max or
-// special_value), so a runtime MIN/MAX read carries nothing here.
+// both as an integer without bounds or special values), so a runtime MIN/MAX read carries nothing here.
 func FixRSSI(v int32) (int32, bool) {
 	switch {
 	case v > -128 && v < 0:

@@ -476,17 +476,16 @@ func (dp *ProfileDataPoint) SetCurrentProfile(key string) error {
 //   - ACTIVE_PROFILE (HmIP) is INTEGER with min 1, default 1 — 1-based, so 1
 //     is P1 (every HmIP paramset description in the descriptor corpus that
 //     declares it).
-//   - WEEK_PROGRAM_POINTER (RF) is an option type whose description carries
-//     MIN=0, MAX=len(options)-1 and VALUE_LIST[i]=options[i]
-//     (../OpenCCU-Base/src/libhsscomm/HSSLogicalTypeOption.cpp:96-112, with
-//     the three "WEEK PROGRAM n" options declared under `<ol start="0">` in
-//     ../OpenCCU-Base/src/devicetypes/rftypes/rf_tc_it_wm-w-eu.xml:381-401) —
-//     0-based, so 0 is P1.
+//   - WEEK_PROGRAM_POINTER (RF) is an enumeration, and rfd describes one by its
+//     list of labels and bounds that count from 0
+//     (../OpenCCU-Base/src/libhsscomm/HSSLogicalTypeOption.cpp:96-112). The
+//     three week programs are its labels, in order
+//     (../OpenCCU-Base/src/devicetypes/rftypes/rf_tc_it_wm-w-eu.xml:381-401),
+//     so 0 is P1.
 //
-// It is deliberately not the Go type of the value: the CCU hands out an
-// option-typed parameter as an INTEGER on the read path
-// (HSSParameter::GetValue runs PhysicalToLogical then EnforceConstraints,
-// whose option branch replaces any label with `(int)i` —
+// It is deliberately not the Go type of the value: on a read rfd turns
+// the label of an enumeration into its position in the list
+// (../OpenCCU-Base/src/libhsscomm/HSSParameter.cpp:220-250 and
 // HSSLogicalTypeOption.cpp:72-94), so an RF pointer arriving as an int is the
 // normal case rather than the IP case.
 //

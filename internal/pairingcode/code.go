@@ -14,13 +14,16 @@ import (
 	"fmt"
 )
 
-// Code is the six-digit code both sides compute: the first four bytes of
-// SHA-256(nonce ‖ clientNonce ‖ fingerprint), read big-endian, modulo one
-// million, zero-padded. fingerprint is the SHA-256 of the certificate DER
-// the server serves (and the client therefore saw), empty over plain
-// HTTP. The client commits to clientNonce (as its SHA-256) before it
-// learns nonce and reveals it with its first poll, so an interceptor
-// cannot search for a certificate whose code matches.
+// Code derives the six digits a person compares. It hashes both nonces and
+// the certificate fingerprint with SHA-256, in the order of the parameters,
+// and keeps the last six decimal digits of the leading 32 bits (big-endian),
+// with leading zeros.
+//
+// fingerprint is the SHA-256 of the DER certificate in use, empty over plain
+// HTTP; a man in the middle serves another certificate and so gets another
+// code. Trying certificates until the code fits does not work either: the
+// client has fixed clientNonce by sending its hash before nonce is known, and
+// discloses it only with the first poll.
 func Code(nonce, clientNonce, fingerprint []byte) string {
 	h := sha256.New()
 	h.Write(nonce)

@@ -77,8 +77,8 @@ func (s *Switch) TurnOff(ctx context.Context, priority hmenum.CommandPriority) e
 //
 // Seconds is the CCU's own unit on both stacks, and the CCU owns the
 // encoding, so the raw figure must not be pre-scaled here: BidCos declares
-// `<logical type="float" min="0.0" max="85825945.6" unit="s"/>` and applies
-// a ×10 scale followed by an 11+5-bit tinyfloat
+// a float from 0 to 85825945.6 s, scales it by ten and packs it into a
+// 16-bit float with an 11-bit mantissa and a 5-bit exponent
 // (../OpenCCU-Base/src/devicetypes/rftypes/rf_s_644.xml:274-279), and the
 // HmIP receivers declare `.Unit=s`
 // (../OpenCCU-Base/opt/HmIP/legacy-parameter-definition.config:271, :625,
@@ -139,13 +139,11 @@ func (s *Switch) turnOnWithTimer(ctx context.Context, explicit *time.Duration, p
 	// A nil or negative timer means "no timer requested" — collapse to a
 	// plain STATE=true write. An explicit zero is carried through, but not
 	// because it is an opcode: neither stack has a timer-cancel value. On
-	// BidCos the LEVEL_SET frame carries `omit_if="0"` on its ON_TIME field
-	// (../OpenCCU-Base/src/devicetypes/rftypes/rf_s_644.xml:230; FLAG_OMIT
-	// means "leave the parameter out of the frame when its value equals
-	// this one" — ../OpenCCU-Base/src/libhsscomm/FrameDescription.h:60), so
-	// an encoded 0 vanishes from the radio frame and the device sees a
-	// plain unbounded switch-on. `<reset_after_send param="ON_TIME"/>` at
-	// :270 then restores ON_TIME's default of 0.0 after every STATE write,
+	// BidCos the frame description leaves the ON_TIME field out when it encodes to 0
+	// (../OpenCCU-Base/src/devicetypes/rftypes/rf_s_644.xml:230, the flag at
+	// ../OpenCCU-Base/src/libhsscomm/FrameDescription.h:60), so the device
+	// sees a plain unbounded switch-on. The same file resets ON_TIME to its
+	// default of 0 after every STATE write (:270),
 	// so a stale timer cannot leak either. Carrying the zero is therefore a
 	// no-op on BidCos, not a necessity — it is kept so the caller's explicit
 	// intent is not silently reshaped into a different wire call.

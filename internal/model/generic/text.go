@@ -32,10 +32,9 @@ func NewText(cfg Spec) *Text {
 // Set sends v after validating writability.
 //
 // The descriptor's MAX is deliberately not consulted: on a STRING
-// parameter it is not a length. BidCos and wired publish it as the empty
-// string and check only that the value is a string at all
-// (libhsscomm HSSLogicalTypeString::GetDescription sets MIN and MAX to
-// "", and ::EnforceConstraints returns `val->getType()==TypeString`).
+// parameter it is not a length. BidCos and wired publish MIN and MAX as
+// empty strings and accept every value that is a string
+// (../OpenCCU-Base/src/libhsscomm/HSSLogicalTypeString.cpp:50-67).
 // HmIP publishes a character class instead — shapes like
 // "[0x20-0x7E]{16}" or a maximum lexical value ("2255_12_31 23:55") appear
 // verbatim as MAX in its paramset descriptions.

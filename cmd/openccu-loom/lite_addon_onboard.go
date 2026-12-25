@@ -27,9 +27,9 @@ import (
 )
 
 // Add-on auto-onboarding (ADR 0077). When the daemon runs as the add-on
-// on an openccu-lite box, the box mints an API token for it at every
-// occulited start (the manifest's runtime.api_scopes) and writes it to a
-// file only this add-on's user can read. A first boot with no centrals
+// on an openccu-lite box, it finds a fresh API token of the box in a file
+// after each start of occulited, provided its manifest asks for scopes
+// (runtime.api_scopes); no other add-on can read that file. A first boot with no centrals
 // configured therefore needs no wizard step: the local box is adopted by
 // itself, authenticated by that file.
 //
@@ -38,8 +38,8 @@ import (
 // no longer exists. That one central is moved to openccu-lite in place,
 // keeping its name, so everything keyed by the name stays with it.
 const (
-	// liteAddonTokenPath is where occulited writes the add-on's minted
-	// API token (0600, the add-on's user; the secret plus a newline).
+	// liteAddonTokenPath is the file with that token: one line, readable by
+	// the user the add-on runs as and nobody else.
 	liteAddonTokenPath = "/run/occulite/addon-tokens/openccu-loom.api"
 	// liteAddonBaseURL is the box's own web server as seen from the
 	// add-on: plain HTTP on the loopback.

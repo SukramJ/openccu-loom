@@ -27,12 +27,12 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/pairingcode"
 )
 
-// The box pairing protocol of openccu-lite (occulited): the program asks
-// without a credential, shows a six-digit code bound to the certificate it
-// saw, and long-polls until the box's administrator approves. An ask that
-// names only an add-on yields a token with the scope addon:<id>, which the
-// box's lighttpd gate accepts as a Bearer credential for that add-on's
-// ingress pages. See docs/adr/0091-remote-addon-box-pairing.md.
+// Pairing with an openccu-lite box. The proxy holds no credential yet, so
+// it opens a request, displays the six digits derived from the certificate
+// it was served, and polls until somebody approves on the box. Naming the
+// add-on and nothing else keeps the token small: its one scope is
+// addon:<id>, enough to reach that add-on's ingress pages through the box's
+// web server with an Authorization header. See docs/adr/0091-remote-addon-box-pairing.md.
 const (
 	boxPairingPath = "/api/auth/v1/pairing/request"
 	// boxPairingAddon is the add-on id of OpenCCU-Loom on the box; its

@@ -1097,8 +1097,8 @@ func maxTimedFactor(base int) int {
 // "the timer is not applied" happen to coincide physically, but only one of
 // them is what each surface says.
 //
-// Firmware: src/libhsscomm/HSSTypeConversionFloatConfigtime.cpp in
-// OpenCCU-Base, DEFAULT_FACTORS and value_size.
+// Firmware: the eight steps and the five bits of the factor are in
+// ../OpenCCU-Base/src/libhsscomm/HSSTypeConversionFloatConfigtime.cpp:22-33.
 //
 // This is a property of the current encoding, not a permanent one. What would
 // show it had moved: a device declaring DURATION_FACTOR MAX above 31, or a
@@ -1122,8 +1122,8 @@ const (
 // ascending granularity.
 //
 // This table is the firmware's own, not the port's. The CCU declares the same
-// eight steps twice: as DEFAULT_FACTORS {0.1, 1, 5, 10, 60, 300, 600, 3600} in
-// src/libhsscomm/HSSTypeConversionFloatConfigtime.cpp (OpenCCU-Base), and as
+// eight steps twice: in seconds as the default of its time conversion
+// (../OpenCCU-Base/src/libhsscomm/HSSTypeConversionFloatConfigtime.cpp:22), and as
 // DURATION_BASE's VALUE_LIST {BASE_100_MS, BASE_1_S, BASE_5_S, BASE_10_S,
 // BASE_1_M, BASE_5_M, BASE_10_M, BASE_1_H} on every device in the descriptor
 // corpus that carries the parameter. The two agree element for element, so an
