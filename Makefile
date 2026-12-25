@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
+#
 # openccu-loom — developer makefile
 #
 # Phase 0 skeleton: real behaviour is filled in as later phases land.
@@ -524,6 +527,11 @@ reachability: ## run dead-code reachability analysis → notes/parity/dead-code-
 qa-pillars: reachability wire-compare ## run all four structural-parity pillars locally (E2E needs 'make e2e' separately)
 	$(GO) test -timeout=$(GO_TEST_TIMEOUT) ./tests/contract/wiring_pins/...
 	@echo "All local pillars passed. Run 'make e2e' separately (requires build tag + binaries)."
+
+.PHONY: spectext-check
+spectext-check: ## compare the tracked text with the Matter specification (MATTER_SPEC_TEXT names its text files)
+	@test -n "$$MATTER_SPEC_TEXT" || { echo "MATTER_SPEC_TEXT names no directory" >&2; exit 1; }
+	$(GO) test -count=1 -timeout=$(GO_TEST_TIMEOUT) -run 'TestSpecificationText' ./script/headercheck
 
 .PHONY: vet
 vet: ## go vet
