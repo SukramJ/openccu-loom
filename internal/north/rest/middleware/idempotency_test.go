@@ -599,3 +599,25 @@ func TestIdempotency_CredentialResponseIsNotCached(t *testing.T) {
 		t.Fatalf("second response cookies = %v, want its own freshly minted session", got)
 	}
 }
+
+// TestIdempotency_NoStoreResponseIsNotCached pins that a response its handler
+// marked no-store is not kept, whatever else the header says, while other
+// cache directives do not cost a client its replay.
+func TestIdempotency_NoStoreResponseIsNotCached(t *testing.T) {
+	t.Parallel()
+	for value, kept := range map[string]bool{
+		"no-store": false, "private, No-Store": false, "no-cache": true, "": true,
+	} {
+		cache := newIdempotencyCache()
+		handler := idempotencyMiddleware(cache)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if value != "" {
+				w.Header().Set("Cache-Control", value)
+			}
+			w.WriteHeader(http.StatusAccepted)
+		}))
+		handler.ServeHTTP(httptest.NewRecorder(), idempotencyKeyRequest("key"))
+		if got := len(cache.items) == 1; got != kept {
+			t.Errorf("Cache-Control %q: kept = %v, want %v", value, got, kept)
+		}
+	}
+}

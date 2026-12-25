@@ -68,6 +68,8 @@ func (nopMinter) MintPairedToken(context.Context, string, auth.Role) (token, fin
 	return "", "", nil
 }
 
+func (nopMinter) RevokePairedToken(context.Context, string, string) error { return nil }
+
 type fakeSBOMSource struct{}
 
 func (fakeSBOMSource) SBOMArchive() ([]byte, bool) {
@@ -707,7 +709,7 @@ func fullyWiredRouterDeps() rest.Deps {
 		StartedAt:               time.Now(),
 		SBOM:                    fakeSBOMSource{},
 		Warnings:                warnings.New(nil, nil, nil, nil),
-		Pairing:                 &pairing.Manager{Minter: nopMinter{}},
+		Pairing:                 pairing.NewManager(pairing.Config{Tokens: nopMinter{}}),
 		Config:                  fakeConfigReader{},
 		SelfPassword:            fakeSelfPasswordService{},
 		Preferences:             fakePreferencesService{},

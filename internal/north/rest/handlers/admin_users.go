@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 	"unicode"
 
@@ -16,10 +17,11 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
+	"github.com/SukramJ/openccu-loom/internal/pairing"
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 )
 
-// UserAdminService is the DI surface for the /api/v1/admin/users
+// UserAdminService is the DI surface for the /api/v1/users
 // endpoints. The router wires a [*sqlite.UserStore] underneath.
 type UserAdminService interface {
 	// Put creates or updates a user with the given credentials and role.
@@ -70,14 +72,14 @@ func logTokenPurgeFailure(r *http.Request, subject string, err error) {
 		"error", err, "subject", subject, "method", r.Method, "path", r.URL.Path)
 }
 
-// createUserRequest is the body of POST /admin/users.
+// createUserRequest is the body of POST /users.
 type createUserRequest struct {
 	Username string    `json:"username"`
 	Password string    `json:"password"`
 	Role     auth.Role `json:"role"`
 }
 
-// updateUserRequest is the body of PATCH /admin/users/{subject}.
+// updateUserRequest is the body of PATCH /users/{subject}.
 type updateUserRequest struct {
 	Password string    `json:"password"`
 	Role     auth.Role `json:"role"`
@@ -90,7 +92,7 @@ type userSummaryResponse struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// userListEntry is one element of the GET /admin/users response.
+// userListEntry is one element of the GET /users response.
 type userListEntry struct {
 	Subject    string     `json:"subject"`
 	Role       auth.Role  `json:"role"`
@@ -111,17 +113,26 @@ func validRole(r auth.Role) bool {
 // of a free-form audit note or inject log lines. '=' and whitespace are
 // the note's field separators; control characters can smuggle newlines
 // into the log. Refusing such a username at creation keeps every
-// downstream `subject=<name> …` note unambiguous and unspoofable.
+// downstream `subject=<name> …` note unambiguous and unspoofable. The
+// subjects of paired tokens are taken as well, see [reservedUsername].
 func validUsername(name string) bool {
 	for _, r := range name {
 		if r == '=' || unicode.IsSpace(r) || unicode.IsControl(r) {
 			return false
 		}
 	}
-	return true
+	return !reservedUsername(name)
 }
 
-// CreateUser handles POST /admin/users. It creates a user with the
+// reservedUsername reports whether name, as the user store would write it,
+// falls among the subjects of paired tokens. Deleting such an account would
+// delete the programs' tokens with it, and both would share their
+// preferences. Only new accounts are held to it.
+func reservedUsername(name string) bool {
+	return strings.HasPrefix(auth.CanonicalSubject(name), pairing.SubjectPrefix)
+}
+
+// CreateUser handles POST /users. It creates a user with the
 // supplied credentials and returns 201 with a summary.
 //
 // Create-only: a subject that already exists is refused with 409 rather
@@ -129,7 +140,7 @@ func validUsername(name string) bool {
 // here would skip the session revocation PATCH performs, so a stolen
 // cookie carrying the old role would survive the very reset that was
 // meant to kill it. Every change to an existing account goes through
-// PATCH /admin/users/{subject}.
+// PATCH /users/{subject}.
 func CreateUser(svc UserAdminService, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body createUserRequest
@@ -146,7 +157,7 @@ func CreateUser(svc UserAdminService, rec audit.Recorder) http.HandlerFunc {
 		if !validUsername(body.Username) {
 			problem.Write(w, http.StatusBadRequest,
 				problem.New(problem.TypeValidation, r, "Invalid username",
-					"username must not contain '=', whitespace, or control characters"))
+					"username must not contain '=', whitespace, or control characters, nor start with '"+pairing.SubjectPrefix+"'"))
 			return
 		}
 		if body.Password == "" {
@@ -196,7 +207,7 @@ func CreateUser(svc UserAdminService, rec audit.Recorder) http.HandlerFunc {
 	}
 }
 
-// UpdateUser handles PATCH /admin/users/{subject}. Both body fields are
+// UpdateUser handles PATCH /users/{subject}. Both body fields are
 // optional and an omitted field leaves that half of the account
 // unchanged, as the published request schema states: a body carrying
 // only a role changes the role and keeps the stored password hash, a
@@ -315,7 +326,7 @@ func UpdateUser(svc UserAdminService, rec audit.Recorder, revoker SessionRevoker
 	}
 }
 
-// DeleteUser handles DELETE /admin/users/{subject}. Returns 404 when
+// DeleteUser handles DELETE /users/{subject}. Returns 404 when
 // the user does not exist and 409 when removing the subject would
 // leave no admins. On success the subject's sessions are revoked and its
 // bearer tokens purged so a deleted account retains no live credentials.
@@ -370,7 +381,7 @@ func DeleteUser(svc UserAdminService, rec audit.Recorder, revoker SessionRevoker
 	}
 }
 
-// ListUsersV2 handles GET /admin/users. Returns every user sorted by
+// ListUsersV2 handles GET /users. Returns every user sorted by
 // subject. Password hashes are never included in the response.
 func ListUsersV2(svc UserAdminService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

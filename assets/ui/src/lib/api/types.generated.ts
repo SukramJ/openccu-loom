@@ -69,6 +69,23 @@ export interface paths {
          *     an administrator types it in the tokens panel to approve.
          *     Local-network callers only; the request expires after five
          *     minutes. Nothing becomes a credential without the typed code.
+         *
+         *     An app has one pending request per address: a second ask is
+         *     refused until the first is decided, withdrawn or expired, and
+         *     costs nothing of the hourly budget. At most three requests of
+         *     one address and five in all are pending, and an address may
+         *     start ten an hour. For these two counts an IPv6 /64 is one
+         *     address; the mute after a rejection and the one request per app
+         *     go by the full address.
+         *
+         *     The client has to reveal its nonce within 30 s, or the request
+         *     ends as expired; the first poll right after this answer does it.
+         *     `expires_in` holds for a revealed request.
+         *
+         *     The asking side is a program: a request with an `Origin` header
+         *     is refused, whatever the CORS settings allow.
+         *
+         *     The answer is never replayed for an `Idempotency-Key`.
          */
         post: operations["startPairing"];
         delete?: never;
@@ -95,13 +112,24 @@ export interface paths {
          *     once — the request is gone afterwards, and a plain re-poll
          *     answers 404. Polling faster than the announced interval without
          *     waiting answers 429 `pairing_slow_down`.
+         *
+         *     One poll per request waits: a later poll makes an earlier one
+         *     answer `pending` at once. A decided request stays readable until
+         *     the expiry announced to the client, and for at least one minute.
+         *     A token not fetched by then is revoked. A request whose nonce is
+         *     not revealed within 30 s is `expired`.
+         *
+         *     The answer that carries the token is sent once. When the
+         *     connection dies under it, the token stays valid although nobody
+         *     has it: remove it in the tokens panel and ask again.
          */
         get: operations["pollPairing"];
         put?: never;
         post?: never;
         /**
          * Withdraw the pairing request
-         * @description The asking client gives up, authenticated by its poll secret.
+         * @description The asking client gives up, authenticated by its poll secret. A
+         *     token approved but not fetched yet is revoked.
          */
         delete: operations["withdrawPairing"];
         options?: never;
@@ -148,6 +176,11 @@ export interface paths {
          *     code rejects the request and mutes its (address, app) pair for
          *     ten minutes, because a mismatch means the administrator compared
          *     against a different request than the one asking.
+         *
+         *     When the token cannot be created, the answer is 500 and the
+         *     request is still pending, unless it expired meanwhile. When the
+         *     client withdrew meanwhile, the new token is revoked and the
+         *     answer is 404.
          */
         post: operations["approvePairing"];
         delete?: never;
@@ -6592,6 +6625,8 @@ export interface paths {
          *     exists (compared case-insensitively — usernames are stored
          *     lower-cased); change an existing account through
          *     PATCH /users/{subject}, which also revokes its live sessions.
+         *     A name that starts with `paired:` is refused with 400: it is
+         *     reserved for the tokens of paired clients.
          */
         post: operations["createUser"];
         delete?: never;
@@ -8192,20 +8227,26 @@ export interface components {
         PairingRequestsChangedPayload: {
             pending: number;
         };
+        /**
+         * @description Unknown fields are refused. `app_version`, `instance`, `name` and
+         *     `purpose` lose their non-printable characters, runs of white space
+         *     become one space, and what exceeds the stated length is cut.
+         */
         PairingAsk: {
             /** @description Short app id (letters, digits, `. _ -`, ≤48 chars). */
             app: string;
+            /** @description Cut after 32 characters. */
             app_version?: string;
-            /** @description Which installation of the app, e.g. a hostname. */
+            /** @description Which installation of the app, e.g. a hostname. Cut after 64 characters. */
             instance?: string;
-            /** @description Human-readable name the admin card shows; defaults to app (+ instance). */
+            /** @description Human-readable name the admin card shows; defaults to app (+ instance). Cut after 64 characters. */
             name?: string;
             /**
              * @description The role the token shall carry. `admin` is never pairable.
              * @enum {string}
              */
             role: "viewer" | "operator";
-            /** @description One sentence the administrator reads next to the request. */
+            /** @description One sentence the administrator reads next to the request. Cut after 200 characters. */
             purpose?: string;
             /** @description Hex SHA-256 of the client's random nonce (≥16 bytes), revealed with the first poll. */
             commit: string;
@@ -15220,7 +15261,7 @@ export interface operations {
                     "application/json": components["schemas"]["PairingAnswer"];
                 };
             };
-            /** @description Invalid ask (role, commit, field shapes). */
+            /** @description Invalid ask — malformed JSON, an unknown field, or an app, role or commit of the wrong shape. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -15229,7 +15270,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Caller is not on a local network (`pairing_not_local`). */
+            /** @description Caller is not on a local network (`pairing_not_local`), or the request carries an `Origin` header (`forbidden`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15238,9 +15279,34 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Protocol limits (`rate_limited`) — pending cap, per-hour cap, or a recent rejection's mute. */
+            /** @description The body exceeds 16 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not declared as `application/json`. A browser cannot send that type across sites without a preflight. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description `rate_limited`. Either a protocol limit — this app already has
+             *     a pending request, the pending caps, the hourly cap, or the
+             *     mute after a rejection — or, with a `Retry-After` header, the
+             *     per-address limiter shared with the login.
+             */
             429: {
                 headers: {
+                    /** @description Seconds to wait; set by the shared limiter only. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15262,6 +15328,7 @@ export interface operations {
         parameters: {
             query?: {
                 client_nonce?: string;
+                /** @description Seconds to wait for a change; more than 30 counts as 30. */
                 wait?: number;
             };
             header?: never;
@@ -15279,6 +15346,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PairingResult"];
+                };
+            };
+            /** @description `client_nonce` is no hex of at least 16 bytes or does not match the commitment, or `wait` is no count of seconds. The request stays pending. A poll without `wait` that is refused for its nonce still counts for the poll interval. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Not this request's poll secret. */
@@ -15301,6 +15377,15 @@ export interface operations {
             };
             /** @description `pairing_slow_down`: poll at the announced interval. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Pairing is switched off (`pairing_off`). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15339,6 +15424,15 @@ export interface operations {
             };
             /** @description Unknown request. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Pairing is switched off (`pairing_off`). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15390,6 +15484,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Malformed JSON or no code. The request stays pending. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Unknown or no-longer-pending request. */
             404: {
                 headers: {
@@ -15401,6 +15504,24 @@ export interface operations {
             };
             /** @description Wrong code (request now rejected), or the client has not revealed its half yet. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body exceeds the accepted size. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The token could not be created, or one nobody will fetch could not be revoked; the title says which. */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

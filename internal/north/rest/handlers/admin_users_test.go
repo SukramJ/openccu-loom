@@ -241,6 +241,8 @@ func TestCreateUser_SpoofableUsername_Returns400(t *testing.T) {
 		"eve=admin",       // bare '='
 		"eve\nrole=admin", // control character (newline / log injection)
 		"a\tb",            // tab
+		"paired:client",   // the subject of a paired token
+		"PAIRED:client",   // the store folds the case
 	} {
 		svc := &fakeUserAdminService{}
 		spy := &captureRecorder{}

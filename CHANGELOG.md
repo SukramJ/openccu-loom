@@ -6,6 +6,22 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Client pairing: tighter limits.** An address has at most three requests
+  pending at a time, besides the five in all. The hourly budget and the
+  pending limit count an IPv6 /64 as one address. A client has to reveal its
+  nonce within 30 seconds of the ask, otherwise its request expires; the first
+  poll right after the ask does it. A second ask of the same app from the same
+  address answers 429 while the first is pending.
+- **Client pairing: `POST /api/v1/pairing` takes `application/json` only** and
+  answers any other or a missing content type with 415. A request with an
+  `Origin` header is refused with 403: a web page cannot ask for a token.
+- **The subject of a paired token reads `paired:<app>@<instance>`**, or
+  `paired:<app>` without an instance. A new local user, in the setup wizard as
+  well, cannot take a name that starts with `paired:`; existing accounts keep
+  working. REST API 21.16.0.
+
 ### Fixed
 
 - **Turning a siren off over MQTT turns it off.** Home Assistant's MQTT siren
@@ -14,6 +30,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `state` other than on or off is refused. An HmIP-SWSD took neither on nor
   off from Home Assistant; its discovery payload now names a command template,
   and both reach the detector.
+- **The answer to a pairing ask is no longer replayed for a repeated
+  `Idempotency-Key`.** It holds the poll secret, and another client that sent
+  the same key within five minutes could receive it.
 
 ## [0.123.0] - 2026-12-24
 

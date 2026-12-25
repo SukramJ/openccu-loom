@@ -14,6 +14,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
+	"github.com/SukramJ/openccu-loom/internal/pairing"
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
@@ -249,6 +250,9 @@ func validateSetup(req *setupRequest) string {
 	req.Admin.Username = strings.TrimSpace(req.Admin.Username)
 	if req.Admin.Username == "" {
 		return "admin.username must not be empty"
+	}
+	if reservedUsername(req.Admin.Username) {
+		return "admin.username must not start with '" + pairing.SubjectPrefix + "'"
 	}
 	if len(req.Admin.Password) < minSetupPasswordLen {
 		return "admin.password must be at least 8 characters"

@@ -251,9 +251,10 @@ func (c *idempotencyCache) sweepLocked(now time.Time) {
 // is empty on the anonymous mutating routes — the login POST above all — so a stored
 // Set-Cookie would be replayed verbatim to whoever presents the same key
 // next — handing out a live session. Re-running the login is the correct
-// answer to that retry.
+// answer to that retry. The same goes for a credential in the body, which the
+// handler marks with Cache-Control: no-store — the pairing ask's poll secret.
 func (c *idempotencyCache) complete(id string, e idempotentEntry) {
-	if !isReplayableStatus(e.status) || len(e.body) > idempotencyBodyLimit || carriesCredential(e.header) {
+	if !isReplayableStatus(e.status) || len(e.body) > idempotencyBodyLimit || carriesCredential(e.header) || forbidsStorage(e.header) {
 		c.release(id)
 		return
 	}
@@ -281,6 +282,19 @@ func isReplayableStatus(status int) bool {
 // caller the first caller's credential.
 func carriesCredential(h http.Header) bool {
 	return len(h.Values("Set-Cookie")) > 0
+}
+
+// forbidsStorage reports whether the handler marked its response as not to be
+// kept by any cache. This table is one.
+func forbidsStorage(h http.Header) bool {
+	for _, v := range h.Values("Cache-Control") {
+		for directive := range strings.SplitSeq(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(directive), "no-store") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // release drops a pending reservation without recording a result —
