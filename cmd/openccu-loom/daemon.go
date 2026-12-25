@@ -595,7 +595,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// can re-apply the settings that are otherwise read only during
 	// wiring — see reloadDeps.bringUp.
 	deps.SetBringUpManager(sb.bringUpManager)
-	cacheResetSvc := buildCacheResetService(cfg, reg, valuesCacheStore, masterValuesStore, si.descriptorStores, sb.bringUpManager, auditBuf, logger)
+	cacheResetSvc := buildCacheResetService(cfg, reg, valuesCacheStore, masterValuesStore, si.descriptorStores, sb.bringUpManager, auditRec, logger)
 	// A restore replaces the CCU's whole configuration, so the caches
 	// derived from the old one have to go with it. Without this the
 	// persisted MASTER values — read cache-first — outlive the CCU's own
