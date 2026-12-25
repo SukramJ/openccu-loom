@@ -233,8 +233,7 @@ func (c *Climate) HADiscoveryEntity() hamodel.Entity {
 // otherwise crashes `tojson` with
 // `TypeError: Object of type LoggingUndefined is not JSON serializable`.
 // The `true` second arg also coerces empty-string / zero values to
-// `null` — consistent
-// where unset fields are absent rather than zero-valued.
+// `null`, so an unset field and an empty one read the same.
 //
 // `tojson` round-trips through Jinja's JSON serializer, which handles
 // nested dicts (schedule_data) and arrays (available_profiles)
@@ -487,7 +486,7 @@ func (c *Climate) State() payload.StatePayload {
 
 // buildScheduleData renders the week-profile's currently-active
 // ClimateProfile (selected by `currentProfileKey` — typically "P1")
-// As the per-day map
+// as the per-day map
 //
 //	{
 //	 "MONDAY": {"base_temperature": 19, "periods": [{...}]},
@@ -533,11 +532,10 @@ func buildScheduleData(wp *weekprofile.ProfileDataPoint, currentProfileKey strin
 	return out
 }
 
-// registerServices wires the Climate Set* methods onto the embedded
-// ServiceRegistry. Service-method names mirror
-// service_method_names for thermostat custom DPs: set_temperature,
-// set_mode, set_profile, set_temperature_offset, enable_boost,
-// disable_boost, set_away, set_away_for_duration and disable_away.
+// registerServices wires the Climate commands onto the embedded
+// ServiceRegistry: set_temperature, set_mode, set_profile,
+// set_temperature_offset, enable_boost, disable_boost, set_away,
+// set_away_for_duration and disable_away.
 func (c *Climate) registerServices() {
 	c.RegisterServiceWithArg("set_temperature", "temperature", func(ctx context.Context, params map[string]any, priority hmenum.CommandPriority) error {
 		v, err := payload.ParamFloat64(params, "temperature")

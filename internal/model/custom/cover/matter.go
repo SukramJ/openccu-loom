@@ -92,7 +92,7 @@ func (b *Blind) OnMatterValueChanged(cb func(context.Context)) func() {
 
 // OnMatterValueChanged implements [interfaces.MatterChangeNotifier] for
 // Garage. Unlike Cover/Blind it does not embed a *generic.Float; its
-// WindowCovering projection is driven by the door state (open/closed/venting)
+// Closure projection is driven by the door state (open/closed/venting)
 // and the optional section DP. Fan both in so a door operated at the wall
 // button or by a CCU program reaches Apple's Subscribe rather than only the
 // commands Apple itself sent.
@@ -110,7 +110,7 @@ func (g *Garage) OnMatterValueChanged(cb func(context.Context)) func() {
 // packages/node/src/devices/window-covering.ts). The WindowCovering
 // cluster's ids, revision, feature bits, enums, attribute and command
 // lists come from go-fabric's generated definition behind
-// [fabriccover.WindowCoveringServer].
+// [windowcoveringspec.Server].
 const (
 	matterDeviceTypeWindowCovering datatype.DeviceTypeID = 0x0202
 
@@ -158,8 +158,8 @@ func matterPct100thsToHMLevel(matterPct uint16) float64 {
 }
 
 // coverTypeFor maps a [CoverVariant] to the Matter WindowCovering
-// Type attribute (5.3.6.1). VariantBlind never reaches here because
-// blinds project via [Blind.MatterClusterServers] which sets Type
+// Type attribute (5.3.6.2). VariantBlind never reaches here because
+// blinds project via [Blind.MatterDevice] which sets Type
 // directly to TiltBlindLift.
 func coverTypeFor(v CoverVariant) windowcoveringspec.TypeEnum {
 	switch v {
@@ -184,7 +184,7 @@ func coverTypeFor(v CoverVariant) windowcoveringspec.TypeEnum {
 // neutral pick among the three curtain geometries (LateralLeft /
 // LateralRight / Central) — the HM channel does not report which one
 // the actuator drives. VariantBlind normally projects via
-// [Blind.MatterClusterServers]; the mapping here keeps a plain Cover
+// [Blind.MatterDevice]; the mapping here keeps a plain Cover
 // carrying that variant consistent.
 func coverEndProductTypeFor(v CoverVariant) windowcoveringspec.EndProductTypeEnum {
 	switch v {
@@ -247,7 +247,7 @@ func (m wcMover) GoTo(ctx context.Context, lift, tilt *uint16) error {
 	m.c.matterCommanded.Store(true)
 	if lift != nil && tilt != nil && *lift == *tilt && (*lift == 0 || *lift == matterCoverPctMax) {
 		// UpOrOpen / DownOrClose on a lift+tilt server
-		// (WindowCoveringServer.ts:521-535, :545-559 set both axes).
+		// (WindowCoveringServer.ts:518-536, :542-560 set both axes).
 		m.c.matterGoTo.cancelAll()
 		if *lift == 0 {
 			return m.ports.open(ctx, matterDispatchPriority)
@@ -586,7 +586,7 @@ func (c *Cover) syncMatterMotion(wasMoving, nowMoving bool) {
 // state and infers the target from it (by_design
 // BD-Matter-WindowCovering-InferredTarget). matter.js derives
 // OperationalStatus FROM target-vs-current (#handleLiftTargetPositionChanging
-// → #computeOperationalState, WindowCoveringServer.ts:215-222, :271-281)
+// → #computeOperationalState, WindowCoveringServer.ts:217-224, :273-283)
 // because on a native device every movement starts with a Matter command
 // that first sets the target. A bridged HM cover moves the other way
 // round: a wall button or CCU program starts motion that only surfaces as
@@ -601,7 +601,7 @@ func (c *Cover) syncMatterMotion(wasMoving, nowMoving bool) {
 //     (target < current); otherwise store the direction limit 0.
 //   - closing: mirror image — keep target > current, else 10000.
 //   - moving → stopped: snap every served axis's target to its position
-//     (the handleStopMovement semantics, :485-493, applied to a stop the
+//     (the handleStopMovement semantics, :487-504, applied to a stop the
 //     CCU reports on its own — end position reached, wall button,
 //     obstruction) and end the command in effect, so a commanded target
 //     does not outlive the motion it belonged to.

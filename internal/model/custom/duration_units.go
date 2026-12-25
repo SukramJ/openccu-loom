@@ -123,8 +123,8 @@ func (u DurationUnits) ordinal(s durationStep, decoding bool) (int32, bool) {
 // the CCU's own dialogs write for "permanently on" when the time limit is
 // unchecked (OpenCCU-Base
 // src/webui/www_source/webui/js/dialog/dimmerCombinedParamDialog.js:571-572;
-// the help text, www/webui/js/lang/en/translate.lang.help.js:117, reads "A
-// value of 31 hours means 'permanently on'"). Sent as the seconds count with
+// the help text at src/webui/www/webui/js/lang/en/translate.lang.help.js:117
+// gives 31 hours the same meaning). Sent as the seconds count with
 // the hour unit, 111600 h, it is past DURATION_VALUE's MAX of 16343 and kept
 // a signal light dark (notes/parity/by_design.md, A2-BD10).
 //

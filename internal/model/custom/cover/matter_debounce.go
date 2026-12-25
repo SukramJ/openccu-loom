@@ -25,8 +25,8 @@ import (
 // bridge-domain radio protection layered onto the same
 // accepted-before-written command contract matter.js already has:
 // goToLiftPercentage stores the target and returns while the movement
-// itself runs as a detached worker (WindowCoveringServer.ts:574-589;
-// :379-383 "this method returns before actual movement completes").
+// itself runs as a detached worker (WindowCoveringServer.ts:576-592,
+// :384-463).
 const (
 	// goToDebounceGestureStart delays the first command of a gesture. A
 	// quick swipe fires an unwanted intermediate step value first; the

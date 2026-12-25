@@ -8,9 +8,9 @@ import "github.com/SukramJ/openccu-loom/pkg/hmtypes"
 // AggregateDataPoint is the contract every multi-slot custom data point
 // implements.
 //
-// - IsRefreshed: at least one slot has been observed - StateUncertain: at
-// least one slot is currently held optimistic - SubDataPointKeys: every
-// slot's wire identity, for diagnostics
+//   - IsRefreshed: at least one slot has been observed
+//   - StateUncertain: at least one slot is currently held optimistic
+//   - SubDataPointKeys: every slot's wire identity, for diagnostics
 //
 // North-bound adapters (REST, MQTT, UI) read the aggregate status before
 // rendering "available / pending / unknown" badges so they don't have to know

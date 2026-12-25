@@ -360,8 +360,8 @@ func directionString(d CoverDirection) string {
 }
 
 // coverStateString derives the HA-canonical state string from the three
-// Boolean accessors. Priority matches
-// (platforms/cover.py:74-83): opening > closing > closed > open.
+// Boolean accessors. Priority as in Home Assistant's cover entity:
+// opening > closing > closed > open.
 // "stopped" is not emitted here — direction-based STOP is expressed via
 // directionString; the state field represents the cover's gross position.
 func coverStateString(isClosed, isOpening, isClosing bool) string {
@@ -437,8 +437,8 @@ func (e *coverEntity) BuildDiscovery(ctx hadiscovery.Context, comp *hadiscovery.
 		fields.SetPositionTemplate = "{{ (value | float / 100) }}"
 	}
 	if e.tilt {
-		// set_tilt is a distinct named action. tilt_opened_value /
-		// tilt_closed_value mirror the reference stack (platforms/cover.py).
+		// set_tilt is a distinct named action. The slats are open at 100
+		// and closed at 0, as the aggregate reports them.
 		fields.TiltStatusTopic = comp.StateTopic
 		fields.TiltStatusTemplate = "{{ value_json.val.current_tilt_position }}"
 		fields.TiltCommandTopic = e.MethodTopic(ctx, "set_tilt")

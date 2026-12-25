@@ -184,20 +184,17 @@ func (c *Climate) matterThermoFeatures() thermostatspec.Feature {
 // That path is not gated on north.matter.include_measurements (that flag
 // governs calculated data points), so the sensors appear either way.
 //
-// Schedules cluster (0x0024) is intentionally NOT declared: matter.js's
-// MatterDefinition (the de-facto reference implementation tracking
-// Matter Core 1.5.1) does not include a cluster at ID 0x0024 — the
-// Schedules cluster is either pre-publication / draft spec, or the
-// reference dropped it. Apple Home's HAP-service mapper rejects an
+// A Schedules cluster at 0x0024 is intentionally NOT declared: matter.js's
+// MatterDefinition (Matter 1.6.1) has no cluster with that ID; week
+// programs belong to the Thermostat cluster's own schedule feature
+// (matter_schedule.go). Apple Home's HAP-service mapper rejects an
 // endpoint that advertises an unknown cluster ID with
 // "Failed to rebuild HAP services" / HAPErrorDomain Code=24, killing
 // pair after Subscribe-Initial. Verified by decoding the
 // outbound 540-report Subscribe-Initial via @matter/types' TlvDataReport
 // schema: the four Thermostat endpoints all carried 0x24 with
 // Status_0x84 in `attr=5`, and Apple sent RemoveFabric immediately
-// after reading those reports. The Schedules infrastructure stays in
-// the wire package for revival once a canonical Matter Schedules cluster
-// ships in matter.js or the spec.
+// after reading those reports.
 func (c *Climate) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
 	// extras is what the device this call builds serves; Bind and Settle
 	// run within the same call, after New.
@@ -355,7 +352,7 @@ func (c *Climate) syncMatterMode() {
 // systemModeFromHmMode maps the Climate domain Mode onto Matter's
 // SystemModeEnum, clamped to the values the FeatureMap fm makes legal:
 // Auto(1) has conformance "AUTO" and Cool(3) "[COOL]" — matter.js
-// packages/model/src/standard/elements/thermostat-cluster.element.ts:556-566.
+// packages/model/src/standard/elements/thermostat-cluster.element.ts:563-574.
 // A report must never surface a value the FeatureMap forbids:
 // controllers (Apple Home, Google Home) echo the read SystemMode back on
 // state sync, and a non-conformant Auto answer turns that echo into the

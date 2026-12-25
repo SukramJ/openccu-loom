@@ -27,13 +27,8 @@ import (
 type Writer = custom.Writer
 
 // CoverVariant selects the HA device_class emitted in the MQTT
-// discovery payload. It mirrors the HA CoverDeviceClass enum
-// (homeassistant.components.cover.CoverDeviceClass) and the subset
-// Used.
-// (entity_helpers/descriptions/covers.py:CoverEntityDescription).
-//
-// Values are ordered roughly by prevalence in the Homematic
-// device catalogue.
+// discovery payload. The names are values of Home Assistant's
+// CoverDeviceClass; door and gate have no variant here.
 //
 //nolint:revive // stuttering intentional — unqualified Variant collides
 type CoverVariant int
@@ -43,9 +38,9 @@ type CoverVariant int
 const (
 	VariantShutter CoverVariant = iota // HA: "shutter" (default for RF/IP roller blinds)
 	VariantBlind                       // HA: "blind"   (tilting: HmIP-BBL, HmIP-FBL, …)
-	VariantAwning                      // HA: "awning"  (Markise — outward-rolling shade)
-	VariantCurtain                     // HA: "curtain" (Vorhang — fabric curtain track)
-	VariantDamper                      // HA: "damper"  (Klappe — ventilation damper)
+	VariantAwning                      // HA: "awning"  (outward-rolling shade)
+	VariantCurtain                     // HA: "curtain" (fabric curtain track)
+	VariantDamper                      // HA: "damper"  (ventilation damper)
 	VariantShade                       // HA: "shade"   (HmIP-HDM roller shade)
 	VariantWindow                      // HA: "window"  (HM-Sec-Win window actuator)
 	VariantGarage                      // HA: "garage"  (handled by *Garage, here for completeness)
@@ -75,8 +70,8 @@ func VariantString(v CoverVariant) string {
 }
 
 // CoverDirection describes the cover's current motion as reported by
-// The CCU's DIRECTION parameter. Values mirror
-// `_DIRECTION_*` integers in `model/custom/cover.py`.
+// the CCU's DIRECTION or ACTIVITY_STATE parameter. UP and DOWN are the
+// indices both parameters declare for them.
 // Stuttering accepted (see nolint): many callers import only this
 // package and the unqualified `Direction` would collide with the
 // far more common motion-direction usages in adapter/event code.
@@ -112,11 +107,12 @@ type Config struct {
 
 	// WindowDrive activates the HM-Sec-Win level remap.
 	//
-	// - The fully-closed wire level is `-0.005` (not `0.0`). - SetPosition(0.0)
-	// writes `-0.005` to LEVEL. - SetPosition(p) for 0 < p ≤ 0.01 writes `0.0`
-	// (the slightly- open wire-level used to keep the gasket free of strain). -
-	// CurrentPosition reads `-0.005` as 0 (closed) and `0.0` as 0.01 (slightly
-	// open).
+	//   - The fully-closed wire level is `-0.005` (not `0.0`).
+	//   - SetPosition(0.0) writes `-0.005` to LEVEL.
+	//   - SetPosition(p) for 0 < p ≤ 0.01 writes `0.0` (the slightly-open
+	//     wire level used to keep the gasket free of strain).
+	//   - Position reads `-0.005` as 0 (closed) and `0.0` as 0.01 (slightly
+	//     open).
 	//
 	// HM-Sec-Win is the only profile that flags WindowDrive=true. Default false
 	// matches every other cover.
@@ -348,9 +344,7 @@ func (c *Cover) writtenPosition() (custom.Position, bool) {
 // window-drive remap and the inverted-control quirk.
 func (c *Cover) levelToPosition(v float64) custom.Position {
 	if c.windowDrive {
-		// HM-Sec-Win level → domain remap. Mirrors
-		// `CustomDpWindowDrive._channel_position`
-		// (`model/custom/cover.py`).
+		// HM-Sec-Win level → domain remap.
 		//
 		// What the two wire values are, per the device's own descriptor:
 		// LEVEL is FLOAT MIN 0.0 / MAX 1.0 with SPECIAL {LOCKED: -0.005}. So
@@ -427,8 +421,7 @@ func (c *Cover) OnLevel(level float64) {
 // SetPosition commands the cover to a new domain-level position. The
 // wire value is inverted when the device's capability profile flags
 // InvertedControl. When the cover is a HM-Sec-Win window drive
-// ([Config.WindowDrive] == true), the level is remapped.
-// (`model/custom/cover.py:264-281`):
+// ([Config.WindowDrive] == true), the level is remapped:
 //
 //	target == 0          → wire -0.005   (the device's SPECIAL.LOCKED)
 //	0 < target ≤ 0.01    → wire 0.0      (the declared MIN, gasket-safe)
@@ -503,7 +496,7 @@ func (c *Cover) Close(ctx context.Context, priority hmenum.CommandPriority) erro
 // ([Cover.syncMatterMotion]): OperationalStatus, the inferred target
 // while moving, and on a moving→stopped transition the snap of the
 // stored targets to the current positions — the semantics of matter.js
-// handleStopMovement (WindowCoveringServer.ts:485-493) applied to a
+// handleStopMovement (WindowCoveringServer.ts:487-504) applied to a
 // stop the CCU reports on its own (wall button, end position reached,
 // obstruction) rather than a Matter StopMotion command. Without the
 // snap a commanded target from an earlier Matter invoke survives the
@@ -613,20 +606,17 @@ type StateChangeArgs struct {
 // observed value. Used by Cover service methods (open/close/set_position)
 // to short-circuit out-of-bounds writes.
 //
-// Mirrors the Python `is_state_change(**kwargs)` overrides on
-// `CustomDpCover` (cover.py CustomDpCover.is_state_change). The base
+// The base
 // Cover only consults the position-axis (Open / Close / Position);
 // Blind and Garage extend the override with their own axes (TiltOpen /
 // TiltClose / TiltPosition for Blind, Vent for Garage).
 func (c *Cover) IsStateChangeArgs(args StateChangeArgs) bool {
-	// While the cover moves, the last confirmed level is not where the
-	// cover actually is: classic actuators re-report the old level when
-	// they start working and only report the new one once the movement
-	// has finished. Comparing against it would drop a command that
-	// reverses the movement back to the position the cover came from —
-	// DIRECTION is the only signal left at that point, because the echo
-	// has already cleared the optimistic value. Checked ahead of every
-	// axis, as in the reference.
+	// A moving cover takes every command. Its stored level is stale:
+	// classic actuators echo the starting level at the beginning of a
+	// movement and send the reached one at its end, and that first echo
+	// also ends the optimistic value. A command back to the starting
+	// position would therefore look like no change; only DIRECTION tells
+	// that it is one. Checked ahead of every axis, as in the reference.
 	if c.IsOpening() || c.IsClosing() {
 		return true
 	}
@@ -638,13 +628,12 @@ func (c *Cover) IsStateChangeArgs(args StateChangeArgs) bool {
 	if !wantsPos {
 		return false
 	}
-	// Dropped only when the written channel ([Cover.writtenPosition]) and
-	// the reported position ([Cover.Position], the group channel when it is
-	// used) both show the target. The group channel reports the combined
-	// result of the virtual channels and can equal the target while the own
-	// channel holds another level; the group
-	// channel stays in the comparison for a move the own channel does not
-	// reflect. Without the group channel both are the own channel.
+	// Two positions have to show the target before a command is dropped:
+	// that of the channel it is written to ([Cover.writtenPosition]) and
+	// the reported one ([Cover.Position]). They differ while the group
+	// channel is followed. It combines the virtual channels, so it may
+	// already be at the target with this channel elsewhere; and a movement
+	// caused by another virtual channel shows on the group channel only.
 	written, observed := c.writtenPosition()
 	if !observed {
 		return true
@@ -665,17 +654,15 @@ func (c *Cover) IsStateChangeArgs(args StateChangeArgs) bool {
 	return false
 }
 
-// NamePostfix returns the suffix appended to a cover's data-point name
-// In The base Cover has no postfix
-// subtypes (Blind, Garage) override.
+// NamePostfix returns the suffix appended to a cover's data-point name.
+// It is empty for the base Cover; subtypes may override it.
 func (c *Cover) NamePostfix() string { return "" }
 
-// Subscribe wires the schema-resolved motion parameter (and LEVEL_2
-// when present for slat-style covers) into the Cover so push-driven
-// CCU updates feed [OnDirection] / [OnLevel] without the ingest
+// Subscribe wires the schema-resolved motion parameter into the Cover so
+// push-driven CCU updates feed [OnDirection] without the ingest
 // pipeline having to hand-route them. LEVEL itself is the cover's
 // embedded *generic.Float (shared with the channel), so it does not
-// need a separate subscription. Each subscription also replays the
+// need a separate subscription. The subscription also replays the
 // wire DP's currently observed value through the same handler so
 // the Cover's hot-path-cached fields (c.direction / c.hasDir) land
 // in sync with the CCU state at boot, not only on the next push.
@@ -712,7 +699,7 @@ func (c *Cover) Subscribe(ch *device.Channel) func() {
 	// position cache would silently corrupt the position whenever the
 	// CCU pushes a tilt update. Blind tracks LEVEL_2 directly through
 	// its level2 *generic.Float field instead, so the base Cover
-	// subscribes to LEVEL + DIRECTION only.
+	// subscribes to the motion parameter only.
 	_ = applyLevel
 	return func() {
 		// Detach also stops any pending debounced Matter position

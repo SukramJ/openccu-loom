@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SukramJ.
 
 // init.go registers Constructor functions for every climate
-// DeviceProfile in the process-wide custom registry ( D.12).
+// DeviceProfile in the process-wide custom registry.
 //
 // Five profiles are covered:
 //
@@ -10,15 +10,11 @@
 // - RfThermostat / RfThermostatGroup → KindRF
 // - SimpleRfThermostat → KindSimpleRF
 //
-// Each constructor reads the SETPOINT field from the rebased
-// ChannelGroupConfig (so the kind-specific setpoint parameter is
-// resolved at registration time from the generated ProfileConfig),
-// then calls [New] with the resulting [Config].
+// Each constructor hands the rebased ChannelGroupConfig to [New], which
+// resolves the setpoint, temperature and humidity slots through it.
 //
-// The IP capabilities (SupportsAuto, SupportsHeat, SupportsOff,
-// SupportsBoost, SupportsProfile, SupportsAway, temperature bounds)
-// RF capabilities
-// mirror RF_THERMOSTAT_CAPABILITIES. SimpleRF uses BASIC_CLIMATE_CAPABILITIES.
+// The capability sets are ipCapabilities, rfCapabilities and
+// simpleRfCapabilities below, one per Kind.
 
 package climate
 
@@ -46,12 +42,11 @@ func init() {
 	payload.RegisterGlobalScalarArgKey("set_temperature_offset", "offset")
 }
 
-// Predefined capability presets mirror
-// capabilities/climate.py — exported so north-bound adapters and tests can
-// reference them by name rather than reconstructing the struct literal.
+// Predefined capability presets, exported so north-bound adapters and tests
+// can reference them by name rather than reconstructing the struct literal.
 
 // BasicClimateCapabilities describes a minimal thermostat with heat/off
-// only, no profiles, no boost, no away. Mirrors capabilities/climate.py:38.
+// only, no profiles, no boost, no away.
 var BasicClimateCapabilities = custom.ClimateCapabilities{
 	SupportsHeat:    true,
 	SupportsOff:     true,
@@ -62,7 +57,7 @@ var BasicClimateCapabilities = custom.ClimateCapabilities{
 }
 
 // IPThermostatCapabilities describes the full mode set: profile support,
-// away and boost, 5–30 °C range, 0.5 °C step. Mirrors capabilities/climate.py:39.
+// away and boost, 5–30 °C range, 0.5 °C step.
 var IPThermostatCapabilities = custom.ClimateCapabilities{
 	SupportsAuto:    true,
 	SupportsHeat:    true,
@@ -95,8 +90,8 @@ var RFThermostatCapabilities = custom.ClimateCapabilities{
 	TemperatureUnit: "°C",
 }
 
-// Python-exact sentinel names — exported aliases matching
-// module-level constant names for parity and north-bound adapter use.
+// The same presets under the constant names of the Python reference, which
+// itself records only whether a thermostat supports profiles.
 
 // BASIC_CLIMATE_CAPABILITIES is the Python-parity alias for [BasicClimateCapabilities].
 var BASIC_CLIMATE_CAPABILITIES = BasicClimateCapabilities //nolint:revive // Python-exact name required for parity
@@ -122,9 +117,7 @@ var ipCapabilities = custom.ClimateCapabilities{
 
 // rfCapabilities describes heat and away, profile support, boost,
 // 4.5–30.5 °C. RF thermostats also expose the COMFORT and ECO preset
-// profiles which are not available on IP thermostats. Mirrors the
-// profile-support flag (climate.py:514) and the `_PROFILES` set on
-// `CustomDpRfThermostat` (climate.py:531-538).
+// profiles which are not available on IP thermostats.
 var rfCapabilities = custom.ClimateCapabilities{
 	SupportsAuto:    true,
 	SupportsHeat:    true,
@@ -142,11 +135,9 @@ var rfCapabilities = custom.ClimateCapabilities{
 }
 
 // simpleRfCapabilities describes simple RF thermostats (HM-CC-TC,
-// ZEL_STG_RM_FWT) which do not expose an explicit OFF mode — only AUTO
-// and MANU. Temperature bounds 6.0..30.0 mirror the MASTER-paramset
-// TEMPERATUR_COMFORT_VALUE weekly-schedule descriptor range; the
-// SimpleRF wire family has no SET_TEMPERATURE DP whose descriptor
-// would otherwise drive these.
+// ZEL STG RM FWT), which carry no mode parameter: HEAT is the only mode.
+// The bounds 6.0..30.0 are those the HM-CC-TC declares for SETPOINT and
+// serve as the fallback when that descriptor is missing.
 var simpleRfCapabilities = custom.ClimateCapabilities{
 	SupportsAuto:    false,
 	SupportsHeat:    true,
