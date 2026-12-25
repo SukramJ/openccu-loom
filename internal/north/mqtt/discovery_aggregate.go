@@ -661,7 +661,7 @@ func (d *DefaultDiscoveryBuilder) aggregateChannel(ev Event) (component, nodeID,
 	if pf, is := ev.Source.(interface{ NamePostfix() string }); is {
 		postfix = pf.NamePostfix()
 	}
-	applyEntityDescriptionStrict(desc, component, "", ev.Model, ev.descUnit(), postfix)
+	applyEntityDescriptionStrict(desc, component, "", ev.Model, ev.canonicalUnit(), postfix)
 	name := d.aggregateEntityName(ev, desc)
 	desc.Name = hamodel.L(name)
 	// CDP_SECONDARY entities (mirror channels declared via the profile's

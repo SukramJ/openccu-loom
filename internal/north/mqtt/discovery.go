@@ -651,7 +651,7 @@ func (d *DefaultDiscoveryBuilder) decide(ev Event) DiscoveryVerdict { //nolint:g
 	// (deviceModel, parameter, unit) → Quantity → HA device_class chain.
 	// Falls back to the parameter-name table ([deviceClassFor]) when no
 	// Quantity classification applies.
-	if dc := componentDeviceClass(comp, ev.Model, ev.Parameter, ev.descUnit()); dc != "" {
+	if dc := componentDeviceClass(comp, ev.Model, ev.Parameter, ev.canonicalUnit()); dc != "" {
 		entity.DeviceClass = dc
 	} else if dc, ok := deviceClassFor(ev.Parameter); ok {
 		entity.DeviceClass = dc
@@ -673,7 +673,7 @@ func (d *DefaultDiscoveryBuilder) decide(ev Event) DiscoveryVerdict { //nolint:g
 	// it into Home Assistant's vocabulary. A parameter the domain cannot
 	// classify gets no state_class rather than a guess from its name.
 	if comp == HAComponentSensor {
-		if cls := resolveSensorStateClass(ev.Model, ev.Parameter, ev.descUnit()); cls != "" {
+		if cls := resolveSensorStateClass(ev.Model, ev.Parameter, ev.canonicalUnit()); cls != "" {
 			entity.StateClass = hacatalog.StateClass(cls)
 		}
 	}
@@ -718,7 +718,7 @@ func (d *DefaultDiscoveryBuilder) decide(ev Event) DiscoveryVerdict { //nolint:g
 	if hmipCat == "" {
 		hmipCat = string(comp)
 	}
-	haDesc := applyEntityDescription(&entity, hmipCat, ev.Parameter, ev.Model, ev.descUnit(), "")
+	haDesc := applyEntityDescription(&entity, hmipCat, ev.Parameter, ev.Model, ev.canonicalUnit(), "")
 	// The lookup above is keyed on the model's category and `comp` may have
 	// been downgraded since (a read-only switch renders as a binary_sensor),
 	// so the description can carry a device class the rendered platform does
@@ -792,7 +792,7 @@ func (d *DefaultDiscoveryBuilder) decide(ev Event) DiscoveryVerdict { //nolint:g
 			}
 		}
 		// The wire unit, cleaned of the CCU's firmware quirks ("100%" → "%",
-		// "Lux" → "lx", "degree" → "°C", …) — but only where the
+		// "Lux" → "lx", "degree" → "°", …) — but only where the
 		// authoritative passes above left the field empty. Without that
 		// guard the raw CleanupUnit result would overwrite a rule's own
 		// override (GAS_FLOW's "m³/h" by the descriptor's "m³"), which HA
@@ -842,7 +842,7 @@ func unitOrWireFallback(ev Event, current string) string {
 	if current != "" {
 		return current
 	}
-	return generic.CleanupUnit(hmenum.Parameter(ev.Parameter), ev.descUnit())
+	return ev.canonicalUnit()
 }
 
 // jsonValueTemplate returns the Jinja template HA needs to extract

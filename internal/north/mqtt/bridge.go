@@ -17,6 +17,7 @@ import (
 	hapublisher "sukramj.dev/go-hamqtt/publisher"
 
 	"github.com/SukramJ/openccu-loom/internal/metrics"
+	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/internal/model/naming"
 	pload "github.com/SukramJ/openccu-loom/internal/payload"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -346,6 +347,13 @@ func (e Event) descUnit() string {
 		return d.Unit
 	}
 	return ""
+}
+
+// canonicalUnit returns the descriptor unit in the spelling the attribute
+// rules are keyed by and Home Assistant accepts: the CCU reports a percentage
+// as "100%" and quotes some units ([generic.CleanupUnit]).
+func (e Event) canonicalUnit() string {
+	return generic.CleanupUnit(hmenum.Parameter(e.Parameter), e.descUnit())
 }
 
 // descType returns the descriptor wire type.

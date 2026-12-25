@@ -102,22 +102,8 @@ var numberRulesByParam = map[string]HARegistryDescription{
 // Switch
 // ---------------------------------------------------------------------------
 
-// switchRulesByDeviceAndParam holds the per-device Switch override:
-//
-//   - HmIP-PS → outlet device-class (OUTLET key)
-var switchRulesByDeviceAndParam = map[devParam]HARegistryDescription{
-	// HmIP-PS: the switched socket is classified as an outlet.
-	// The rule names no parameter, so its parameter slot is empty.
-	// [LookupSwitchRule] compares the parameter exactly and therefore
-	// finds this entry only when it is asked without one; for a data
-	// point the class comes from [HARegistryDescriptionLookup].
-	{"HmIP-PS", ""}: {
-		Key:         "OUTLET",
-		DeviceClass: "outlet",
-	},
-}
-
-// switchRulesByParam holds the Switch overrides that name no device:
+// switchRulesByParam holds the Switch overrides. They name no device; the
+// outlet class of an HmIP-PS comes from [HARegistryDescriptionLookup]:
 //
 //   - SCHEDULE_SWITCH           → CONFIG, disabled
 //   - INHIBIT                   → disabled

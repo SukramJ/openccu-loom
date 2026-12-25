@@ -388,6 +388,52 @@ func TestDiscoveryFallbackWithoutDeviceObject(t *testing.T) {
 	}
 }
 
+// TestDiscoverySensorWithTheCCUPercentUnitIsAMeasurement verifies that the
+// attribute rules see the unit the payload publishes. The CCU spells a
+// percentage "100%"; a parameter without a rule of its own (LEVEL_REAL) takes
+// its state class from the rule for the unit "%".
+func TestDiscoverySensorWithTheCCUPercentUnitIsAMeasurement(t *testing.T) {
+	db := NewDefaultDiscoveryBuilder(NewTopicBuilder("gh"), "ccu")
+	_, _, _, buf, ok := db.Build(Event{
+		Interface: "BidCos-RF", DeviceAddress: "000A", ChannelNo: 1, Parameter: "LEVEL_REAL",
+		Category: hmenum.DataPointCategorySensor, Model: "HM-LC-Dim1T-FM",
+		Descriptor: &pload.GenericConfig{Unit: "100%", Type: hmenum.ParameterTypeFloat},
+	})
+	if !ok {
+		t.Fatal("build")
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(buf, &payload); err != nil {
+		t.Fatalf("payload: %v", err)
+	}
+	if payload["unit_of_measurement"] != "%" || payload["state_class"] != "measurement" {
+		t.Fatalf("unit_of_measurement=%v state_class=%v, want %% and measurement", payload["unit_of_measurement"], payload["state_class"])
+	}
+}
+
+// TestDiscoverySwitchedSocketIsAnOutlet verifies the device class a plug's
+// switch is published with, against the class of any other switch.
+func TestDiscoverySwitchedSocketIsAnOutlet(t *testing.T) {
+	db := NewDefaultDiscoveryBuilder(NewTopicBuilder("gh"), "ccu")
+	for model, want := range map[string]string{"HmIP-PS": "outlet", "HmIP-BSM": "switch"} {
+		_, _, _, buf, ok := db.Build(Event{
+			Interface: "HmIP-RF", DeviceAddress: "000A", ChannelNo: 3,
+			Parameter: "STATE", Category: hmenum.DataPointCategorySwitch, Model: model,
+			Writable: true,
+		})
+		if !ok {
+			t.Fatalf("%s: build", model)
+		}
+		var payload map[string]any
+		if err := json.Unmarshal(buf, &payload); err != nil {
+			t.Fatalf("%s: payload: %v", model, err)
+		}
+		if payload["device_class"] != want {
+			t.Errorf("%s: device_class=%v, want %s", model, payload["device_class"], want)
+		}
+	}
+}
+
 // ── L1 — ConfigPayload passthrough for min_temp ────────────────────────────
 //
 // After ADR 0008 step B, the _OFF_TEMPERATURE floor logic (4.5 → 5.0) moved

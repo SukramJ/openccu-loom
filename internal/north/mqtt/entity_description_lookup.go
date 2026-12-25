@@ -115,7 +115,7 @@ func LookupNumberRule(deviceModel, parameter string) (HARegistryDescription, boo
 // LookupSwitchRule — see [LookupSensorRule].
 func LookupSwitchRule(deviceModel, parameter string) (HARegistryDescription, bool) {
 	return lookupRulesByDeviceAndParam(
-		switchRulesByDeviceAndParam,
+		nil,
 		switchRulesByParam,
 		deviceModel, parameter,
 	)
