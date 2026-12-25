@@ -554,7 +554,7 @@ func mountRESTServer(ctx context.Context, cfg *config.Config, logger *slog.Logge
 		// bring the daemon back up. On bare-metal dev runs the
 		// endpoint stays unmounted (404), so the SPA's button
 		// — which we also disable client-side via the
-		// SupervisedRestart capability — fails closed.
+		// `system.restart.supervised.v1` capability — fails closed.
 		EnableRestartEndpoint: detectSupervisedRestart(),
 		ValuesCache:           newValuesCacheHandlerAdapter(d.valuesCacheStore),
 		RecordingOverrides:    newRecordingOverrideAdapter(d.recordingOverrides, cfg.North.Measurements.IsEnabled()),
@@ -593,16 +593,12 @@ func mountRESTServer(ctx context.Context, cfg *config.Config, logger *slog.Logge
 	}
 	// The REST/HTTP surface is a PhaseLate bridge.Service: it starts last
 	// (after the router — incl. the MCP mount — is assembled) and, being
-	// registered after the webhook, stops first in the reverse-order StopAll,
-	// preserving the graceful-REST-shutdown-before-teardown behaviour the old
-	// serverGroup gave. See ADR 0047.
+	// registered after the webhook, stops first in the reverse-order StopAll.
+	// See ADR 0047.
 	northBridges.Register(rest.NewService(restServer, logger))
 
-	// A failed advertiser used to leave one Warn line at boot as its only
-	// trace, and the symptom it produces is remote from the cause: Matter
-	// commissioners find the bridge over mDNS, so pairing by QR code stops
-	// working while every surface the operator can see stays healthy.
-	// Diagnosing that from the outside means probing DNS-SD by hand.
+	// A failed advertiser is recorded on /health: its only other symptom is
+	// that clients no longer discover this daemon.
 	if cfg.North.Discovery.MDNS.IsEnabled() {
 		recordMDNS := func(healthy bool, note string) {
 			if d.healthTracker != nil {
@@ -874,14 +870,9 @@ func mountMCP(cfg *config.Config, d restMountDeps, router http.Handler, loginLim
 		DiagnosticReports: mcpDiagnosticReportsFrom(d.reports),
 		Backups:           d.backupAdapter,
 		AddonUpdate:       addonUpdateServiceFrom(d.addonUpdater),
-		// The eight fleet read seams, built from the same daemon values the
-		// REST router receives. Each was a declared MCP/REST parity gap:
-		// the domain existed on REST and an assistant had no way to read
-		// it. The three constructed here are stateless wrappers over the
-		// store or domain the router also wraps, so a second instance
-		// projects identical data. Reconnect, un-ignore writes and
-		// schedule writes stay out — only the read half of each facade is
-		// handed over.
+		// The fleet read seams, built from the same daemon values the REST
+		// router receives. Only the read half of each facade is handed over:
+		// reconnect, un-ignore writes and schedule writes stay out.
 		Groups:     newGroupsAdapter(d.groupsDomain),
 		Areas:      d.areaSvc,
 		Interfaces: d.ifaceAdapter,

@@ -16,12 +16,6 @@ import (
 // Fields are the config leaves the SPA schema annotates with the
 // restart-required badge. A rule whose Fields list is empty annotates Path
 // itself.
-//
-// The two halves used to live in separate hand-maintained lists — the diff
-// here and a static map in the REST config handler. They disagreed: the alarm
-// block and the Basic/Bearer auth gates carried the badge but were never
-// diffed, so a save answered restart_required:false and /restart-pending
-// stayed silent while the change sat inert until the next boot.
 type RestartRule struct {
 	// Path is the identifier reported by [RestartRequiredDiff]. For a
 	// block-scoped rule it names the block (e.g. "north.rest.auth.ccu").
@@ -479,10 +473,8 @@ func restSurfaceRestartRules() []RestartRule {
 	}
 }
 
-// restSecurityRestartRules covers the two REST-side security controls that are
-// decided at router assembly. Both used to report "saved" for a change that
-// never happened, which is worse than an inert tuning knob: the operator
-// believes a control is protecting the surface while it is not.
+// restSecurityRestartRules covers the two REST-side security controls that
+// are decided at router assembly.
 func restSecurityRestartRules() []RestartRule {
 	return []RestartRule{
 		// The rate limiter is built from the whole block while the router is

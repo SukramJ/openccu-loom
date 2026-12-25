@@ -223,9 +223,7 @@ func warnOnIgnoredConfigTokens(ctx context.Context, tokens *sqlitestore.TokenSto
 // status metrics into the health tracker, and assembles the REST auth
 // deps + admin services.
 //
-// It is a behavior-preserving extraction: same operations, order and
-// nil-handling as the inline phase. There are no inline defers in the
-// phase, so it returns no teardown.
+// There are no inline defers in the phase, so it returns no teardown.
 //
 //nolint:funlen,gocognit // composition/wiring: REST handler + router assembly
 func wireREST(ctx context.Context, d restWiringDeps) restWiring {
@@ -468,9 +466,7 @@ func keySerialForSeed(reg *central.Registry, cc *config.CentralConfig) string {
 // cookiesSecure reports whether the daemon's cookies carry the Secure flag:
 // the deployment terminates TLS itself (TLSEnabled), or the operator declared
 // a terminating proxy via csrf_secure, or public_url is https. One rule for
-// the session cookie and the CSRF double-submit cookie — the CSRF cookie used
-// to follow csrf_secure alone, so a TLS-terminating daemon with the knob
-// unset sent it without Secure while the session cookie next to it had it.
+// the session cookie and the CSRF double-submit cookie.
 func cookiesSecure(cfg *config.Config) bool {
 	return cfg.North.REST.TLSEnabled() ||
 		cfg.North.REST.CSRFSecure ||

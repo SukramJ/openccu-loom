@@ -352,7 +352,7 @@ func wrapDomainError(op string, err error) *CommandError {
 	return NewCommandError(classifyDomainErrorCode(err), op+": "+err.Error())
 }
 
-// Router routes inbound `call` frames to a registered handler by command name.
+// Router routes inbound `call` frames to a registered handler by command name
 // and returns a JSON-serialisable result.
 //
 // The router applies the same cross-cutting boundary as the REST router:

@@ -69,9 +69,8 @@ const defaultReplayCapacity = 1024
 //	← {"op":"result", "id":"req-1", "data":{...}}
 //	← {"op":"result", "id":"req-1", "error":{"code":"...","message":"..."}}
 //
-// Mirrors Home Assistant's `async_register_command` pattern that
-// Consumes — each command is registered once at
-// daemon boot and dispatched per inbound frame.
+// Each command is registered once at daemon boot and dispatched per inbound
+// frame.
 //
 // Sequence + replay (ADR 0022): the hub assigns a monotonic Seq to
 // every published Event and retains the most recent
@@ -115,7 +114,7 @@ type Hub struct {
 	tokensMu sync.RWMutex
 	tokens   auth.TokenStore
 
-	// releaseChecker answers "has this device finished onboarding" for the
+	// releaseCheck answers "has this device finished onboarding" for the
 	// per-connection released-only filter. Nil means every device counts
 	// as released, which is the correct fallback: withholding on a
 	// missing checker would silently blank a subscriber's whole stream.
@@ -136,11 +135,9 @@ type Hub struct {
 //
 // It carries the same `replay_lost` frame a too-old `since` cursor gets:
 // both mean "the stream cannot get you to the current state, take a
-// snapshot". The boot snapshot uses it in place of the per-data-point
-// broadcast it used to emit — on a 1000-device installation that walk
-// produced tens of thousands of frames, every one of them delivered to
-// every "*" subscriber, which is how a daemon restart used to overrun
-// each connected session's queue.
+// snapshot". The boot snapshot uses it instead of one broadcast per data
+// point, which would overrun the queue of every "*" subscriber on a large
+// installation.
 func (h *Hub) SignalResync() int {
 	h.resyncSignals.Add(1)
 	h.mu.RLock()

@@ -37,9 +37,8 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
 
-// The REST/HTTP server lifecycle is owned by the north-bound bridge.Registry
-// as a PhaseLate rest.Service (ADR 0047); the former serverGroup helper was
-// retired when REST moved onto the registry.
+// The REST/HTTP server is a PhaseLate rest.Service on the north-bound
+// bridge.Registry (ADR 0047).
 
 // authStores bundles the in-memory auth state the composition root builds
 // before the REST phase. Without a database they are the only stores. With one,
@@ -54,19 +53,6 @@ type authStores struct {
 	restResolve    func(http.Handler) http.Handler
 }
 
-// buildAuthStores constructs the in-memory user/token/session stores from
-// cfg.Users, registers the token store on the WS hub, and chains the token +
-// session resolvers. The SPA authenticates via the session cookie the HTMX
-// login page sets; since the browser sends cookies across ports to the same
-// hostname, both tokens (Bearer, Basic) AND sessions must resolve on the REST
-// listener, so the two resolvers are chained.
-//
-// When sessionPersist is non-nil the session store is durable
-// (SQLite-backed, save-through): it hydrates active sessions on boot and
-// mirrors Issue/Revoke so a daemon restart no longer logs every browser
-// out. A nil persistence (no DB — tests, dev-loopback) keeps the
-// historical in-memory-only behaviour, and a hydration failure falls
-// back to in-memory rather than crashing boot.
 // gatedAuthMiddleware builds the header-auth middleware from the two stores,
 // honouring the tri-state scheme gates: the middleware only receives the store
 // whose scheme is enabled, and a nil store disables that scheme (see
@@ -90,6 +76,16 @@ func gatedAuthMiddleware(cfg *config.Config, users auth.UserStore, tokens auth.T
 	return auth.NewMiddleware(mwUsers, mwTokens)
 }
 
+// buildAuthStores constructs the in-memory user/token/session stores from
+// cfg.North.REST.Auth, registers the token store on the WS hub, and chains
+// the token + session resolvers. The SPA authenticates via the session cookie
+// POST /auth/login sets, API clients via Bearer or Basic, so both resolvers
+// run on the REST listener.
+//
+// When sessionPersist is non-nil the session store is durable (SQLite-backed,
+// save-through): it hydrates active sessions on boot and mirrors
+// Issue/Revoke. Without it, or when hydration fails, sessions live in memory
+// only.
 func buildAuthStores(cfg *config.Config, wsHub *ws.Hub, sessionPersist auth.SessionPersistence, logger *slog.Logger) authStores {
 	users := auth.NewMemoryUserStore()
 	for name, pass := range cfg.North.REST.Auth.Users {
@@ -437,8 +433,8 @@ func awaitShutdown(ctx context.Context, logger *slog.Logger, northBridges *north
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	// Reverse-order StopAll: the REST/HTTP surface (registered last) stops
-	// first — a graceful drain before the rest of the daemon tears down,
-	// matching the old serverGroup.stopAll placement — then the webhook.
+	// first — a graceful drain before the rest of the daemon tears down —
+	// then the webhook.
 	northBridges.StopAll(shutdownCtx) //nolint:contextcheck // shutdown path: shutdownCtx intentionally not derived from daemon ctx
 }
 
@@ -653,8 +649,7 @@ func sweepClientID(configured string) string {
 // [mqtt.WeekProfileSink] contract. The schedules domain resolves the
 // device through the central registry passed at construction time, so
 // the central + iface arguments from the MQTT topic are intentionally
-// dropped here. Priority is also dropped: SchedulesDomain enforces the
-// canonical per-DP priority via PutParamset.
+// dropped here. Priority is also dropped: SchedulesDomain sets its own.
 type scheduleWeekProfileSink struct {
 	sd *adapter.SchedulesDomain
 }
@@ -722,7 +717,7 @@ func (s *alarmMQTTSink) Panic(ctx context.Context, zoneID string) error {
 	return s.svc.Engine().PanicTrigger(ctx, zoneID, false, "", alarmSourceMQTT)
 }
 
-// MasterArm arms every zone best-effort. An zone that does not configure
+// MasterArm arms every zone best-effort. A zone that does not configure
 // the requested mode is skipped silently (not a failure); any other arm
 // error is collected and surfaces a FAILED_TO_ARM event with the blocking
 // sensors.

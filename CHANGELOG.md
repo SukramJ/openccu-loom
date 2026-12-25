@@ -123,6 +123,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   that rules out gzip gets the plain document, the two forms no longer share
   a validator, and a page reloaded after an update shows the new release. A
   damaged archive is reported as an error.
+- Deleting or demoting a user no longer fails now and then with a server error
+  while another request writes to the database.
+
 ### Security
 
 - **Before upgrading, make sure you know an admin password that is stored in
@@ -143,11 +146,6 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - If the API tokens of the config file cannot be stored in the database, the
   daemon still accepts them, but no longer shows and logs the token itself as
   the name of the caller.
-
-### Fixed
-
-- Deleting or demoting a user no longer fails now and then with a server error
-  while another request writes to the database.
 
 ## [0.123.0] - 2026-12-24
 
