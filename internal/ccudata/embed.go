@@ -28,9 +28,9 @@ import (
 //
 // The module records its upstream snapshot as SnapshotVersion; go.sum
 // pins the exact data. The module's code is MIT; the extracted data and
-// the images stay under eQ-3's Homematic Software License, which allows
-// private, non-commercial use. The module's own notice says which file is
-// under which.
+// the images stay under eQ-3's Homematic Software License 2.0
+// (licenses/HMSL-2.0.txt). The module's own notice says which file is under
+// which.
 
 // SnapshotVersion reports the upstream data release the embedded
 // artifacts were generated from (diagnostics surface).

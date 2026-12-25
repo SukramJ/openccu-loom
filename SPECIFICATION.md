@@ -259,8 +259,8 @@ them needs an ADR.
   (crypto, native SQLite, Matter SDK), open an ADR first.
 - **License of dependencies**: MIT / Apache-2.0 / BSD only. GPL /
   LGPL / MPL / AGPL pull copyleft obligations — discuss before
-  adding. The embedded openccu-data archives are non-commercial
-  eQ-3 content and are handled by a separate aggregation path
+  adding. The embedded openccu-data archives are eQ-3 content under
+  the HMSL 2.0 and are handled by a separate aggregation path
   (ADR 0003).
 - **License of source**: Apache-2.0 (ADR 0085). Every source file
   starts with the SPDX-License-Identifier header (`script/headercheck`

@@ -178,7 +178,7 @@ are listed [below](#works-with-portions-in-this-tree).
   `LICENSE.md` names no holder.
 - License: Apache License 2.0 — see [`licenses/Apache-2.0.txt`](./licenses/Apache-2.0.txt).
 
-### eQ-3 OCCU — HomeMatic Software License (non-commercial)
+### eQ-3 OCCU — HomeMatic Software License
 
 Used as a factual API-inventory source for CCU `CONTROL` attribute names. No
 software of this repository (ReGa code, `.fn` files, images) is reproduced; what
@@ -192,8 +192,8 @@ names the files, and [ADR 0003](./docs/adr/0003-embed-occu-extracts.md) has the
 decision.
 
 - Source: <https://github.com/eq-3/occu>
-- License: eQ-3 HomeMatic Software License — free for private, non-commercial
-  use; commercial redistribution requires written permission from eQ-3 AG.
+- License: eQ-3 HomeMatic Software License, the `LicenseDE.txt` of that
+  repository.
 
 "Homematic" and "HomematicIP" are trademarks of eQ-3 AG. OpenCCU-Loom is not
 affiliated with or endorsed by eQ-3.

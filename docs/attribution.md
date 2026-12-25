@@ -114,7 +114,7 @@ Compliance: Apache-2.0, as OpenCCU-Loom; copyright The Home Assistant Authors,
 as its `pyproject.toml` names them. The files with portions of it have its
 notice in their head.
 
-## EQ-3 OCCU — HMSL (non-commercial)
+## EQ-3 OCCU — HMSL
 
 - Source: <https://github.com/eq-3/occu> (local mirror `../occu/`)
 - Used as: factual API-inventory source for the CCU `CONTROL` attribute.
@@ -126,7 +126,7 @@ notice in their head.
   filenames as a hint of which families have a per-family rendering
   template upstream.
 
-Compliance: HMSL is non-commercial. We do not reproduce any
+Compliance: we do not reproduce any
 software of this repository (no ReGa code, no `.fn` files, no images) in
 OpenCCU-Loom; what files here have of the WebUI is from OpenCCU-Base, below.
 The CCU data archives that DO ship in the

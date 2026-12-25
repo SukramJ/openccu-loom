@@ -2,7 +2,7 @@
 
 Every CCU paramset descriptor carries a `CONTROL` attribute of the form
 `<WIDGET_FAMILY>.<SLOT>`. The family names below were extracted from
-`../occu/` (eQ-3 HMSL — non-commercial; we use only the identifier
+`../occu/` (eQ-3 HMSL; we use only the identifier
 strings, which are factual interface metadata, not creative content).
 
 The list is the union over RF firmware (`occu/firmware/rftypes/*.xml`),

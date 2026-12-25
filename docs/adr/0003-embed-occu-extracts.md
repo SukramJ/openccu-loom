@@ -79,18 +79,22 @@ OpenCCU source material. They inherit the upstream
 [`licenses/HMSL-2.0.txt`](https://github.com/SukramJ/openccu-loom/blob/main/licenses/HMSL-2.0.txt).
 Headline:
 
-- Free for **private, non-commercial** use.
+- Use is permitted on eQ-3 hardware and on other hardware (section 3.1).
+- A modified version is permitted if its changes are published as source
+  code, free of charge, and under the same license (section 3.2).
 - Redistribution is permitted as long as the recipient is bound to the
   license too and its text travels along (section 3.3). Every package
   holds the text, and `NOTICE` binds the recipient.
-- **Commercial redistribution requires written eQ-3 permission.**
+- The software and its derivatives are not extended to install, configure
+  or run hardware of eQ-3's competitors, in particular against a
+  commercial background (section 3.7).
 
 ### Aggregation model
 
 The OpenCCU-Loom binary aggregates two separately-licensed works:
 
 - Source + compiled code → MIT (liberal, no copyleft).
-- Embedded CCU data → eQ-3 non-commercial.
+- Embedded CCU data → eQ-3 HMSL 2.0.
 
 Each license stands on its own. The project license file (`LICENSE`)
 covers only the code; the embedded archives ship with their own
@@ -102,12 +106,12 @@ permissible because:
 - The eQ-3 license is preserved verbatim in `licenses/HMSL-2.0.txt`,
   which every package holds, and `NOTICE` refers to it.
 - The UI's About page and its Licenses page (backed by the embedded
-  SBOM at `GET /api/v1/sbom`) surface both notices so commercial users
-  cannot miss them. (This sentence originally promised the notices on
+  SBOM at `GET /api/v1/sbom`) surface both notices so that nobody
+  misses them. (This sentence originally promised the notices on
   `/api/v1/info` as well; that endpoint never carried them, and the
   Licenses page is where they landed.)
 
-Operators with commercial use-cases can override the embedded
+Operators who do not want these terms can override the embedded
 archives via `cfg.CCUData.{translations_path,easymode_path}` and
 supply their own eQ-3-licensed data.
 
@@ -137,7 +141,7 @@ simpler.
 - Binary grows by ≈ 900 kB. Accepted.
 - Archive refresh is a single `make update-ccu-data` against a local
   openccu-data checkout.
-- Commercial redistribution story is explicit: operators must
-  override the embedded archives with their own licensed data.
+- The terms for passing a binary on are explicit: they are in `NOTICE`
+  and in the license text beside it.
 - The originally planned "native Go extractor" (Phase 2 in the old
   roadmap) is dropped; see `notes/plans/roadmap.md`.
