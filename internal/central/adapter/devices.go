@@ -89,16 +89,16 @@ func (a *DevicesAdapter) Resolve(ctx context.Context, address string) (dev *devi
 	return d, name, true
 }
 
-// RefreshDevices triggers a fresh ListDevices on every wired backend
-// so the registry picks up CCU-side pairing/room changes without
-// waiting for the next periodic sweep.
+// RefreshDevices calls ListDevices on every wired backend that owns a
+// modelled device. The answers are not used and a failing backend is skipped:
+// neither the registry nor the model changes here.
 func (a *DevicesAdapter) RefreshDevices(ctx context.Context) error {
 	if a.registry == nil {
 		return errors.New("adapter: no registry wired")
 	}
 	if a.writer == nil {
-		// Without the value writer we have no backend handle. Still
-		// return success — the periodic pipeline will catch up.
+		// Without the value writer we have no backend handle, so there is
+		// nothing to ask.
 		return nil
 	}
 	for _, u := range a.registry.List() {
@@ -316,10 +316,9 @@ func resolveUniqueDevice(ctx context.Context, reg *central.Registry, deviceAddre
 }
 
 // The domain rule is [hmtypes.DeviceAddress], which cuts at the FIRST colon.
-// This copy cuts at the last one. The two agree on every address a CCU
-// produces — a scan of the 5818 ADDRESS values in the reference device
-// descriptors finds none with more than one colon — and nothing in the
-// firmware or the descriptors says which half a two-colon address would name,
+// This copy cuts at the last one. The two agree on every address with at most
+// one colon, and none of the device descriptions godevccu embeds holds one
+// with more. Nothing in them says which half a two-colon address would name,
 // so the copies are left as they are rather than folded onto a convention
 // no source carries.
 func deviceAddressOf(channel string) string {

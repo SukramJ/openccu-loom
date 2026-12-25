@@ -58,20 +58,6 @@ type HubData struct {
 	Functions AssignmentMap
 }
 
-// WireHub builds a JSON-RPC client against the CCU, logs in, pulls
-// the program and system-variable catalogue, and seeds
-// unit.HubModel. It returns the shared Rega runner so downstream
-// southbound wiring (e.g. device-value seeding via
-// `fetch_all_device_data`) reuses the same authenticated session,
-// and a [HubData] bundle (names + room / function assignments) so
-// the pipeline can stamp device + channel metadata during ingest.
-// The returned closer tears the session down on daemon shutdown.
-//
-// Failures during program / sysvar / room / function load are logged but do
-// not abort wiring — an empty hub view is preferable to a dead daemon when
-// only the hub endpoint misbehaves. The device-name load is the exception: it
-// names every device and channel the pipeline then builds, and nothing renames
-// them afterwards, so it aborts the wiring and lets the gate retry.
 // serialResolveAttempts bounds how many times [resolveCCUSerial] retries the
 // CCU serial fetch before giving up and letting the bring-up gate re-wait. The
 // CCU has already passed the readiness probe, so a non-empty serial is expected
@@ -118,8 +104,13 @@ func resolveCCUSerial(ctx context.Context, runner *rega.Runner, logger *slog.Log
 // [resolveCCUSerial]), initialises the hub model and its remote operations, and
 // loads the initial sysvar / program / name / room / function data. It returns
 // the live ReGa runner, the loaded hub data, a closer that tears the session
-// down, and an error when any prerequisite (including serial resolution) fails —
-// in which case the bring-up gate re-waits.
+// down, and an error when any prerequisite fails, in which case the bring-up
+// gate re-waits.
+//
+// Prerequisites are the serial, the device names, the rooms and the functions:
+// the pipeline stamps them onto every device and channel it then builds. A
+// failed program or sysvar load is only logged, because an empty hub view is
+// preferable to a dead daemon when only the hub endpoint misbehaves.
 func WireHub( //nolint:funlen // composition/wiring: long sequential setup
 	ctx context.Context,
 	cc config.CentralConfig,
@@ -203,17 +194,14 @@ func wireHubSession(
 	// delegates to the same session used for every other hub operation.
 	if unit.Hub != nil {
 		unit.Hub.SetProgramExecutor(writer)
-		// The same writer carries sysvar values. Wiring it here was
-		// missing, and the omission was invisible: HubCoordinator's
-		// setter returned success without a writer, so the alarm
-		// sysvar mirror wrote nothing and logged nothing. The value
-		// path now shares the session the rest of the hub already uses.
+		// The same writer carries sysvar values, among them the alarm
+		// sysvar mirror's, over the session the rest of the hub uses.
 		unit.Hub.SetSysvarValueWriter(writer)
 	}
 
 	// Wire the per-interface connectivity aggregate so the Reconciler's
-	// reconcileConnectivity pass (and the daemon-level Reconciler.Connectivity
-	// slot) have a target to write. Without this the Reconciler short-circuits
+	// reconcileConnectivity pass, which resolves it from the hub model on every
+	// tick, has a target to write. Without this the Reconciler short-circuits
 	// and no ConnectivityChangedEvents are emitted for the slow-cadence sweep.
 	connectivity := hub.NewConnectivity()
 	unit.HubModel.SetConnectivity(connectivity)
@@ -325,12 +313,10 @@ func wireHubSession(
 	// hard prerequisite of the bring-up, like the serial above: the pipeline
 	// reads them exactly once per device, so a central brought up without them
 	// serves address-only names — across the SPA, REST, MQTT discovery and
-	// Matter — with no room or function, for the rest of the daemon run.
-	// [restampDeviceDetails] keeps the running model current after this
-	// initial stamp — see the periodic refresh job below. Failing here
-	// returns to the readiness gate, which re-probes within seconds; a
-	// fleet that lost its names cannot recover at all. An empty answer is
-	// not a failure — a CCU without devices is legal.
+	// Matter — with no room or function, until the periodic refresh job below
+	// succeeds and [restampDeviceDetails] corrects the running model. Failing
+	// here returns to the readiness gate, which re-probes within seconds. An
+	// empty answer is not a failure — a CCU without devices is legal.
 	names, iseToAddress, err := loadDeviceNames(ctx, jc)
 	if err != nil {
 		//nolint:contextcheck // error path cleanup: detached logout closes the session regardless of ctx state
@@ -342,12 +328,12 @@ func wireHubSession(
 		slog.Int("count", len(names)))
 
 	// Rooms and functions are read at the same point as the names above and
-	// are stamped onto each channel exactly once by the same pipeline pass,
+	// are stamped onto each channel by the same pipeline pass,
 	// so the same reasoning applies: substituting an empty map for a failed
 	// read leaves every channel of the fleet without a room and without a
 	// function — on the SPA, REST, MQTT `suggested_area` and the alarm room
-	// grouping alike — for the rest of the daemon run, because nothing
-	// re-stamps a built model. Returning to the readiness gate costs one
+	// grouping alike — until the periodic refresh re-stamps the
+	// model. Returning to the readiness gate costs one
 	// re-probe; an empty answer is still not a failure, so a CCU that
 	// genuinely defines no rooms comes up unaffected.
 	rooms, roomEntries, err := loadRoomAssignments(ctx, jc, iseToAddress)
@@ -375,7 +361,6 @@ func wireHubSession(
 	// rooms, functions) — no extra round-trips. A periodic scheduler job
 	// (see below) keeps the cache fresh for running-daemon renames and
 	// room changes.
-	// (store/dynamic/details.py:123-141).
 	populateDeviceDetailsCache(unit.DeviceDetails, names, iseToAddress, rooms, functions,
 		devicedetails.CCUFlatEnums(roomEntries, functionEntries))
 	logger.Info("hub.device_details.ok",
@@ -552,8 +537,8 @@ func sysvarPushProbe(unit *central.Unit) func(bool) {
 // the hub's connection-latency metric. That metric names the round-trip to the
 // CCU and back; one JSON-RPC `Interface.listInterfaces` call measures a single
 // one-way surface on the reconciler's slow cadence, and reporting it under
-// that name made a partial reading look like the whole path. The producer is
-// now the matched PING→PONG pair in observePingPongRTT (pingpong_wiring.go),
+// that name would make a partial reading look like the whole path. The producer
+// is the matched PING→PONG pair in observePingPongRTT (pingpong_wiring.go),
 // which covers both transports and the callback leg.
 func stampWireInterfaceIDs(probe coordinators.ConnectivityProbe, centralName string) coordinators.ProbeFunc {
 	return func(ctx context.Context) ([]coordinators.InterfaceReachability, error) {
@@ -580,7 +565,7 @@ func stampWireInterfaceIDs(probe coordinators.ConnectivityProbe, centralName str
 // loadDeviceNames does not read the "interface" field. The
 // devicedetails.Loader (used by the periodic scheduler job) does
 // fetch the interface field via Device.listAllDetail; until the first
-// refresh fires, GetInterface falls back to BidCos-RF (cache.go:174).
+// refresh fires, GetInterface answers its BidCos-RF placeholder with ok=false.
 func populateDeviceDetailsCache(
 	cache *devicedetails.Cache,
 	names NameMap,
@@ -594,7 +579,7 @@ func populateDeviceDetailsCache(
 	}
 	cache.Clear()
 
-	// : names and ISE-IDs from loadDeviceNames output.
+	// Names and ISE-IDs from loadDeviceNames output.
 	// iseToAddress has ISE-ID (string) → address; invert to get
 	// address → ISE-ID for AddAddressISEID.
 	for iseID, addr := range iseToAddress {
@@ -616,14 +601,14 @@ func populateDeviceDetailsCache(
 		cache.AddName(addr, name)
 	}
 
-	// : room assignments.
+	// Room assignments.
 	for addr, roomList := range rooms {
 		for _, r := range roomList {
 			cache.AddChannelRoom(addr, r)
 		}
 	}
 
-	// : function assignments.
+	// Function assignments.
 	for addr, fnList := range functions {
 		for _, f := range fnList {
 			cache.AddFunction(addr, f)
@@ -744,7 +729,7 @@ type IseAddressMap map[string]string
 type AssignmentMap map[string][]string
 
 // loadDeviceNames pulls Device.listAllDetail and flattens it into a lookup
-// table mapping every device + channel address to its CCU- assigned name AND
+// table mapping every device + channel address to its CCU-assigned name AND
 // a parallel ISE-ID → address map.
 //
 // The two maps are produced from a single round-trip because both are derived
@@ -778,9 +763,8 @@ func loadDeviceNames(ctx context.Context, jc *jsonrpc.Client) (NameMap, IseAddre
 
 // roomEntry / subsectionEntry mirror the JSON shape returned by
 // Room.getAll and Subsection.getAll on the CCU. Both endpoints share
-// The same `{id, name, channelIds}` envelope
-// different methods because the CCU treats rooms and functions as
-// separate but parallel taxonomies (rooms = locations, subsections =
+// the same `{id, name, channelIds}` envelope; they are different methods
+// because the CCU treats rooms and functions as separate but parallel taxonomies (rooms = locations, subsections =
 // "Gewerke" / trade groups).
 type roomEntry struct {
 	ID         string   `json:"id"`
@@ -813,12 +797,10 @@ func loadRoomAssignments(ctx context.Context, jc *jsonrpc.Client, iseToAddress I
 }
 
 // loadFunctionAssignments calls Subsection.getAll and aggregates the
-// Result the same way as [loadRoomAssignments].
-// `get_all_functions` (client/backends/ccu.py:232-241).
+// result the same way as [loadRoomAssignments].
 //
-// "Subsection" is the CCU's internal name for what the UI labels
-// "Gewerk"
-// that vocabulary for consistency with the Python API.
+// "Subsection" is the JSON-RPC API's name for what the WebUI labels "Gewerk"
+// and this code calls a function, as the Python reference does.
 func loadFunctionAssignments(ctx context.Context, jc *jsonrpc.Client, iseToAddress IseAddressMap) (AssignmentMap, []devicedetails.FlatEntry, error) {
 	var fns []subsectionEntry
 	if err := jc.Call(ctx, "Subsection.getAll", nil, &fns); err != nil {
@@ -838,7 +820,7 @@ func loadFunctionAssignments(ctx context.Context, jc *jsonrpc.Client, iseToAddre
 // loadRoomAssignments + loadFunctionAssignments.
 //
 // The resolver also stamps the **device** address with every name that
-// Applies to *any* of its channels
+// applies to *any* of its channels:
 // HA's MQTT-Discovery groups entities by device, so a "Wohnzimmer Licht"
 // channel implies the device belongs to "Wohnzimmer" too.
 func buildAssignments[T any](entries []T, iseToAddress IseAddressMap, decode func(T) (string, []string)) AssignmentMap {
@@ -921,7 +903,7 @@ func jsonrpcHTTPClient(cc config.CentralConfig) *http.Client {
 		Timeout: 30 * time.Second,
 		Transport: &http.Transport{
 			TLSClientConfig: &tls.Config{
-				InsecureSkipVerify: true, //nolint:gosec // explicit opt-in via config; see #20
+				InsecureSkipVerify: true, //nolint:gosec // explicit opt-in via config
 			},
 		},
 	}
@@ -970,11 +952,10 @@ func hubScanOptionsFromConfig(cc config.CentralConfig) hubScanOptions {
 // note at the comparison). An empty marker list matches everything.
 //
 // It feeds [hubEnabledDefault] only. Markers decide whether a sysvar or
-// program arrives ENABLED, never whether it is imported - the reference
-// stack imports everything and leaves unmarked entries disabled for the
-// operator to switch on. Using this as an import filter once hid most of
-// a CCU's catalogue and, worse, made it unreachable: an entity that is
-// never created cannot be enabled afterwards.
+// program arrives ENABLED, never whether it is imported: an entity that is
+// never created cannot be enabled by the operator afterwards. This differs
+// from the Python reference, which skips unmarked entries once markers are
+// configured; without markers both import everything disabled.
 func markerMatch(desc string, markers []hmenum.DescriptionMarker) bool {
 	if len(markers) == 0 {
 		return true
@@ -984,7 +965,7 @@ func markerMatch(desc string, markers []hmenum.DescriptionMarker) bool {
 		// Substring, not prefix. [parseSysvarDescription] answers the same
 		// question — does this description carry marker M — with
 		// strings.Contains, on the same rawDesc in the same function body
-		// (upsertSysvar). A prefix test here made one sysvar arrive in its
+		// (upsertSysvar). With a prefix test here one sysvar could arrive in its
 		// extended, writable shape and simultaneously disabled by default.
 		//
 		// The reference stack matches a marker anywhere in the description
@@ -997,26 +978,24 @@ func markerMatch(desc string, markers []hmenum.DescriptionMarker) bool {
 	return false
 }
 
-// hubEnabledDefault resolves the enabled-by-default flag for a sysvar or
-// program that has passed the inclusion filter. It mirrors the reference
-// stack: an entry is enabled by default only when a marker is configured
-// and it matched (internal entries require the INTERNAL marker). With no
-// markers configured every included entry is disabled by default, so the
-// operator opts in per entity.
 // hasInternalMarker reports whether the INTERNAL token is among the
 // configured markers.
 //
-// The reference contract gives INTERNAL a meaning the other markers do
-// not have: it "includes CCU-internal variables/programs". So configuring
-// it is itself the request to surface internal entries, independent of
-// the include_internal_* booleans - which exist for operators who
-// configure no markers at all. Keying inclusion on the boolean alone made
-// loom hide 38 of 40 programs on an install whose marker list contained
-// INTERNAL, because the CCU classifies most user programs as internal.
+// INTERNAL has a meaning the other markers do not have, here and in the
+// reference stack: it asks for the CCU's internal variables and programs.
+// So configuring it is itself the request to surface internal entries,
+// independent of the include_internal_* booleans, which exist for operators
+// who configure no markers at all.
 func hasInternalMarker(markers []hmenum.DescriptionMarker) bool {
 	return slices.Contains(markers, hmenum.DescriptionMarkerInternal)
 }
 
+// hubEnabledDefault resolves the enabled-by-default flag for a sysvar or
+// program that has passed the inclusion filter. As in the
+// reference stack, an entry is enabled by default only when a marker is configured
+// and it matched (internal entries require the INTERNAL marker). With no
+// markers configured every included entry is disabled by default, so the
+// operator opts in per entity.
 func hubEnabledDefault(isInternal bool, desc string, markers []hmenum.DescriptionMarker) bool {
 	if len(markers) == 0 {
 		return false
@@ -1100,7 +1079,7 @@ func loadPrograms(ctx context.Context, jc *jsonrpc.Client, runner *rega.Runner, 
 	// are always loaded into the hub so the daemon knows them. The
 	// include_internal_programs config only steers the *delivery* default,
 	// recorded here so northbound list responses that omit an explicit
-	// override reproduce the historical (hide-by-default) behaviour.
+	// override follow it.
 	//
 	// A configured INTERNAL marker also opens delivery: the marker means
 	// "include CCU-internal entries", and the CCU classifies most ordinary
@@ -1132,10 +1111,8 @@ func loadPrograms(ctx context.Context, jc *jsonrpc.Client, runner *rega.Runner, 
 		}
 		// Markers do NOT gate import. Every program enters the model; the
 		// markers only decide whether it arrives enabled - see
-		// hubEnabledDefault below and the reference stack's documented
-		// contract ("all variables are imported as disabled entities. With
-		// markers configured ..., only marked variables are imported as
-		// enabled entities"). Dropping unmarked entries here made them
+		// hubEnabledDefault, and [markerMatch] for the difference from the
+		// reference stack. Dropping unmarked entries here would make them
 		// unreachable: an entity that is never created cannot be enabled
 		// by the operator afterwards.
 		//
@@ -1680,10 +1657,6 @@ func regaUnixTime(sec int64) time.Time {
 	return time.Unix(sec, 0).UTC()
 }
 
-// messageDisplayName extracts the message code from rawName (the segment after
-// the last dot) and returns the translated string from catalogs using the
-// given locale. Falls back to the raw code when catalogs is nil or the key is
-// absent, and to rawName itself when no dot is present.
 // messageDisplayName renders a CCU alarm name for an operator. The code is
 // the segment after the last dot of rawName, less the value the CCU appends
 // to an enum alarm (see [splitMessageCode]). valueText is the value-list
@@ -1851,7 +1824,7 @@ const initialSystemUpdateTimeout = 2 * time.Minute
 
 // systemUpdateProgressCheckInterval + systemUpdateProgressMaxPolls mirror
 // schedule_timer_config.system_update_progress_check_interval and
-// _timeout (const.py:224,227 = 30 s / 1800 s): after a triggered CCU system
+// _timeout (const.py, 30 s / 1800 s): after a triggered CCU system
 // update, poll the firmware version every 30 s for up to 30 min, then give up.
 const (
 	systemUpdateProgressCheckInterval = 30 * time.Second
@@ -1889,7 +1862,7 @@ func runInitialSystemUpdateLoad(h systemUpdateRefresher, centralName string, log
 // purpose — it must outlive WireHub — and self-bounded by the 30 min deadline.
 // As a root function (no inherited context) it owns the context lifecycle.
 // Mirrors install() spawning _monitor_update_progress
-// (model/hub/update.py:127,175; const.py:224,227 = 30 s / 30 min).
+// (model/hub/update.py; const.py, 30 s / 30 min).
 func launchSystemUpdateProgressMonitor(upd *hub.Update, r *rega.Runner) {
 	ctx, cancel := context.WithTimeout(context.Background(),
 		systemUpdateProgressCheckInterval*time.Duration(systemUpdateProgressMaxPolls)+time.Minute)
@@ -2070,19 +2043,22 @@ func stringField(m map[string]any, key string) string {
 // inferSysvarType resolves the effective HubValueType for a sysvar. A declared
 // NUMBER is always FLOAT; every other declared type is used as-is.
 //
-// The CCU has no integer NUMBER variable. www/api/methods/sysvar/getall.tcl:43-48
-// derives the emitted TYPE from ValueSubType() alone — istGeneric → "NUMBER" —
+// The CCU has no integer NUMBER variable. The WebUI's
+// www/api/methods/sysvar/getall.tcl:43-48 (paths under
+// ../OpenCCU-Base/src/webui/) derives the emitted TYPE from ValueSubType() alone — istGeneric → "NUMBER" —
 // and never emits ValueType(), so the payload we parse carries no int/float
-// distinction to recover. Every creation path pairs istGeneric with ivtFloat
-// (www/rega/esp/system.fn:830-836, www/api/methods/sysvar/createfloat.tcl:21);
-// the one ivtInteger pairing is with istEnum, which is LIST, not NUMBER
-// (system.fn:838-842). The WebUI's own classifier agrees: a variable is NUMBER
-// only for `(iVT==ivtFloat) && (iST==istGeneric)` (system.fn:464).
+// distinction to recover. The WebUI's editor pairs istGeneric with ivtFloat
+// (rega/www/esp/system.fn:859-862) and ivtInteger with istEnum, which is LIST,
+// not NUMBER (system.fn:949-950); createFloat sets ivtFloat
+// (www/api/methods/sysvar/createfloat.tcl:37). The WebUI's own classifier
+// agrees: it shows a number only for ivtFloat with istGeneric
+// (system.fn:471-472). The INTEGER of [hubJSONRPCWriter.CreateSysvar] is
+// ivtInteger with istGeneric, so it too comes back as NUMBER.
 //
 // The raw value string is therefore not consulted. Deriving the kind from a
-// decimal point in the current value both mislabelled every integral-looking
-// float and made the declared kind flip between refreshes as the live value
-// crossed an integral boundary.
+// decimal point in the current value, as the Python reference does, would
+// mislabel every integral-looking float and make the declared kind flip between
+// refreshes as the live value crosses an integral boundary.
 func inferSysvarType(declaredType string, _ json.RawMessage) hmenum.HubValueType {
 	vt := hmenum.HubValueType(strings.ToUpper(declaredType))
 	if vt == hmenum.HubValueTypeNumber {
@@ -2164,8 +2140,7 @@ func parseSysvarValue(vt hmenum.HubValueType, raw json.RawMessage) (hmtypes.Para
 		return hmtypes.ParamValue{}, false
 	case hmenum.HubValueTypeInteger, hmenum.HubValueTypeList:
 		// LIST carries the zero-based index into the value list.
-		// bitSize 32 bounds the parse so the int conversion stays safe
-		// on 32-bit builds (armv7).
+		// bitSize 32 bounds the parse, so a number outside int32 is refused.
 		if n, err := strconv.ParseInt(s, 10, 32); err == nil {
 			return hmtypes.IntValue(int(n)), true
 		}
@@ -2229,8 +2204,8 @@ func (a hubMessageAck) AcknowledgeAllAlarmMessages(ctx context.Context) (int, er
 }
 
 // hubJSONRPCWriter implements [hub.ProgramWriter] + [hub.SysvarWriter]
-// against the CCU JSON-RPC endpoint. Program.execute and Rega-backed
-// Sysvar writes mirror
+// against the CCU JSON-RPC endpoint. Programs run
+// through Program.execute; see SetSysvar for how a value is written.
 type hubJSONRPCWriter struct {
 	json *jsonrpc.Client
 	rega *rega.Runner
@@ -2253,8 +2228,7 @@ func (w *hubJSONRPCWriter) ExecuteProgramConditional(ctx context.Context, id str
 }
 
 // SetProgramEnabled toggles the active flag via a ReGa script. The
-// CCU's JSON-RPC API does not expose Program.setActive cleanly, so the
-// Rega route is the portable choice.
+// CCU's JSON-RPC API has no method for it.
 func (w *hubJSONRPCWriter) SetProgramEnabled(ctx context.Context, id string, enabled bool) error {
 	state := "0"
 	if enabled {
@@ -2417,9 +2391,7 @@ func (w *hubJSONRPCWriter) CreateSysvar(ctx context.Context, spec hub.SysvarCrea
 // resolve the address: the JSON-RPC API exposes no address→ise-id lookup
 // for channels at all. Device.getReGaIDByAddress answers only for a device
 // address ("noDeviceFound" for a channel), and Interface.getIseIDByAddress
-// — which this used to call — is absent from the CCU's method directory,
-// so every address answered "method not found" and every assignment was
-// rejected as an invalid address.
+// is absent from the CCU's method directory.
 //
 // An address the CCU does not list is reported as
 // [hub.ErrSysvarChannelUnknown] so the REST handler answers 422 (bad
@@ -2444,9 +2416,8 @@ func (w *hubJSONRPCWriter) resolveChannelISEID(ctx context.Context, address stri
 }
 
 // DeleteSysvar removes a sysvar via the CCU's native JSON-RPC method
-// `SysVar.deleteSysVarByName`. The Rega `delete_system_variable.fn`
-// fallback was removed because it offered no behavior the JSON-RPC
-// call doesn't already cover and added one extra encoding hop.
+// `SysVar.deleteSysVarByName`. A ReGa script would add an encoding hop and
+// no behaviour the JSON-RPC call does not already cover.
 func (w *hubJSONRPCWriter) DeleteSysvar(ctx context.Context, name string) error {
 	return w.json.Call(ctx, "SysVar.deleteSysVarByName", map[string]any{
 		"name": name,
@@ -2673,8 +2644,8 @@ func parseMutateResult(out string, notFoundErr error) error {
 // /usr/local/tmp/last_backup.sbk, where `create_backup_status` reads its
 // name and size on the first poll that sees it finished and then removes
 // it — the archive has no reader (the daemon downloads its own copy through
-// cp_security.cgi) and used to occupy CCU disk until the next backup
-// overwrote it. Later status polls answer from the markers that poll wrote.
+// cp_security.cgi) and would occupy CCU disk until the next backup
+// overwrites it. Later status polls answer from the markers that poll wrote.
 func (w *hubJSONRPCWriter) TriggerBackup(ctx context.Context) error {
 	_, err := w.rega.Run(ctx, hmenum.RegaScriptCreateBackupStart, map[string]string{})
 	return err
@@ -2726,10 +2697,9 @@ func (w *hubJSONRPCWriter) AcceptDeviceInInbox(
 // rather than through the transport itself: a CCU without
 // checkFirmwareUpdate.sh (i.e. not running OpenCCU) still answers the
 // ReGa.runScript call successfully, it just never starts an update. Reading
-// only the transport error — as the previous implementation did via
-// [rega.Runner.Run] — always returned nil on such a CCU, and
-// [hub.Update.Install] took that nil as license to flip in-progress and
-// declare success for an update that never started. RunJSON plus an
+// only the transport error, as with [rega.Runner.Run], would yield nil on such a
+// CCU, and [hub.Update.Install] would take that nil as license to flip
+// in-progress and declare success for an update that never started. RunJSON plus an
 // explicit success check turns that CCU-level decline into a real error, the
 // same way [backends.CcuBackend.TriggerFirmwareUpdate] already does.
 func (w *hubJSONRPCWriter) TriggerFirmwareUpdate(ctx context.Context) error {
@@ -2890,7 +2860,7 @@ func (c *clientSysvarCreator) CreateSysvarFloat(ctx context.Context, name string
 // unit that delegates CreateSysvar* calls to the primary
 // InterfaceClient's backend via the IC orchestration layer.
 //
-// Call this after [WireCentrals] has registered all interface clients
+// Call this after the bring-up has registered all interface clients
 // so the primary client is available when the first CreateSysvar* call
 // arrives. Nil arguments are safe — SetSysvarCreator is skipped when
 // unit or unit.Hub is nil.
@@ -2906,15 +2876,15 @@ func WireSysvarCreator(unit *central.Unit, writer *clientpkg.ValueWriter) {
 
 // WireBackupAndDownload installs the create-and-download backup handler on
 // unit. It resolves the primary InterfaceClient + backend at call time and
-// runs the full reference flow (start → poll status → download the archive),
-// returning the .sbk bytes. The REST BackupAdapter persists those bytes to
-// local storage so the backup appears in the list and is downloadable —
-// unlike the trigger-only path, which left the archive stranded on the CCU.
+// returns the .sbk bytes. On a CCU the archive is created and streamed by one
+// request to cp_security.cgi; there is no start call and no polling. The REST
+// BackupAdapter persists those bytes to local storage so the backup appears in
+// the list and is downloadable, unlike with the trigger-only path.
 //
-// Call this after [WireCentrals] has registered all interface clients, for
+// Call this after the bring-up has registered all interface clients, for
 // the same late-binding reason as [WireSysvarCreator].
 //
-// Both poll parameters are passed as 0 deliberately, and 0 selects no backend
+// Both wait parameters are passed as 0 deliberately, and 0 selects no backend
 // default: the backend applies a deadline only for a positive maxWaitTime and
 // otherwise leaves the bound to the caller's context, which is what its own
 // doc asks for. The effective bound is therefore the caller's — for the REST
@@ -3040,7 +3010,7 @@ func (c *clientServiceMessageSuppressor) GetSuppressedServiceMessages(ctx contex
 // [hub.ServiceMessages.Unsuppress] path, so REST / WS calls actually reach
 // the CCU's Interface.suppressServiceMessages instead of being no-ops.
 //
-// Call this after [WireCentrals] has registered all interface clients so
+// Call this after the bring-up has registered all interface clients so
 // the target interface's client is available when the first suppress call
 // arrives — the same late-binding reason as [WireSysvarCreator]. Nil
 // arguments are safe.

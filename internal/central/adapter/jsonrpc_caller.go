@@ -15,9 +15,9 @@ import (
 
 // jsonrpcCaller bridges a [jsonrpc.Client] to the [backends.Caller]
 // interface. The JSON-RPC wire takes a single map[string]any for named
-// parameters; the variadic args are collapsed into that map (first arg
-// wins). When args is empty the call is made with no params. When the
-// first arg is already a map[string]any it is passed through as-is.
+// parameters, so a call carries either no argument (no params) or exactly one
+// map[string]any, which is passed through as-is. Any other argument list is an
+// error.
 type jsonrpcCaller struct{ client *jsonrpc.Client }
 
 func (c *jsonrpcCaller) Call(ctx context.Context, method string, args ...any) (any, error) {

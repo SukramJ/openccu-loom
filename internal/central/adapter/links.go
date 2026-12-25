@@ -29,9 +29,9 @@ type LinksDomain struct {
 	audit        audit.Recorder
 }
 
-// NewLinksDomain wires the adapter. Any of the dependencies may be
-// nil — the adapter then degrades gracefully (empty link list, 501
-// on writes).
+// NewLinksDomain wires the adapter. Without a registry every device lookup
+// answers [ErrNoLinkBackend]; without translations the channel-type labels
+// fall back. The writer is required: only ListAllLinks checks it for nil.
 func NewLinksDomain(
 	r *central.Registry,
 	w *client.ValueWriter,
@@ -76,7 +76,7 @@ func (d *LinksDomain) ListLinks(ctx context.Context, deviceAddress, locale strin
 	for _, ch := range dev.Channels() {
 		raw, err := backend.GetLinks(ctx, ch.Address)
 		if err != nil {
-			// One failing channel does not abort the enumeration
+			// One failing channel does not abort the enumeration:
 			// some channels simply do not expose a LINK paramset.
 			continue
 		}
@@ -94,7 +94,7 @@ func (d *LinksDomain) ListLinks(ctx context.Context, deviceAddress, locale strin
 
 // enrichLink fills in the presentation-layer fields (names, labels,
 // direction) using the local registry. The peer device is looked up on
-// the centrals the request may consult (see [requestUnits]): a request
+// the centrals the request may consult ([central.Registry.Scoped]): a request
 // bound to one central resolves the peer there, an unbound one walks the
 // whole registry.
 func (d *LinksDomain) enrichLink(ctx context.Context, dev *device.Device, link hmproto.LinkDescription, locale string) hmapi.Link {
@@ -152,7 +152,8 @@ func (d *LinksDomain) enrichLink(ctx context.Context, dev *device.Device, link h
 // ListAllLinks aggregates every direct link across all registered
 // centrals (or a single central when centralName is non-empty). It
 // issues one empty-address getLinks per (central, interface) — the
-// interface-wide roster the CCU WebUI's own links.cgi uses — instead of
+// interface-wide roster the CCU WebUI's links.cgi reads
+// (../OpenCCU-Base/src/webui/www/api/backup/links.cgi:28) — instead of
 // the per-channel loop of [ListLinks], deduplicates per central by the
 // (sender, receiver) pair, and enriches each entry symmetrically (no
 // "queried device", so no relative direction). Every returned link
@@ -300,7 +301,7 @@ func (d *LinksDomain) AddLink(ctx context.Context, senderAddress, receiverAddres
 // SetLinkInfo updates the human-readable name and description of an
 // existing direct link between two channels. The sender's device
 // resolves the owning central and interface (mirrors [ListLinks] /
-// [AddLink]); the interface id is forwarded to the JSON-RPC
+// [AddLink]); on a CCU the interface id is forwarded to the JSON-RPC
 // Interface.setLinkInfo call. name and description are written verbatim
 // so an operator can also clear either field by passing an empty string.
 func (d *LinksDomain) SetLinkInfo(ctx context.Context, senderAddress, receiverAddress, name, description string) error {
@@ -388,16 +389,13 @@ func (d *LinksDomain) ActivateLink(ctx context.Context, receiverChannelAddress, 
 // LinkableChannels walks every device in the central registry and
 // returns the channels that are valid peers for the source channel.
 //
-// The heuristic:
+// The rules:
 //
-// - Skip the source channel itself.
-// - Only consider channels that belong to an interface capable of
-// direct links (for the MVP: every non-CUxD CCU interface).
-// - For "sender" role, return channels that can **receive** a
-// link (typically any channel carrying a LINK paramset whose
-// type is a receiver pattern like `*_VIRTUAL_RECEIVER`).
-// - For "receiver" role, return channels that can **emit** a link
-// (sender-type channels).
+//   - Skip the source channel itself.
+//   - Only consider channels of devices on interfaceID. Whether that interface
+//     supports direct links is not checked.
+//   - For the "sender" role, return channels that can **receive** a link.
+//   - For the "receiver" role, return channels that can **emit** a link.
 //
 // Role classification is a token intersection over the channel's raw CCU
 // LINK_SOURCE_ROLES / LINK_TARGET_ROLES — see [channelMatchesRole], which
@@ -454,7 +452,7 @@ func (d *LinksDomain) LinkableChannels(
 // channelMatchesRole reports whether a candidate channel can be linked
 // to the source channel in the requested direction. It intersects the
 // raw CCU LINK_*_ROLES tokens exactly like the CCU WebUI's
-// check_role_match (occu WebUI/www/tools/devconfig.cgi:970): a "sender"
+// check_role_match (../OpenCCU-Base/src/webui/www/tools/devconfig.cgi:1071): a "sender"
 // source is paired with a candidate that can RECEIVE (its
 // LinkTargetRoles), a "receiver" source with a candidate that can SEND
 // (its LinkSourceRoles).

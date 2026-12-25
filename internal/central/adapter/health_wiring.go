@@ -18,16 +18,25 @@ import (
 //
 // Mapping (component name = interface ID):
 //
-// ClientStateChangedEvent → healthy / degraded / unhealthy by To-state
-// ConnectionLostEvent → unhealthy CircuitBreakerStateChangedEvent → CLOSED
-// healthy / HALF_OPEN degraded / OPEN unhealthy RecoveryStartedEvent →
-// degraded (recovery in progress) RecoveryCompletedEvent → healthy on
-// success, unhealthy on failure result RecoveryFailedEvent → unhealthy
-// PingPongMismatchEvent → degraded on a SEPARATE `ping_pong/<interfaceID>`
-// component (kept off the interface's liveness entry so correlation noise
-// cannot drive the service-availability verdict to 503)
+//   - ClientStateChangedEvent: connected → healthy sample; reconnecting,
+//     connecting, disconnected → failed sample; failed, stopped → unhealthy
+//   - ConnectionLostEvent: failed sample
+//   - CircuitBreakerStateChangedEvent: CLOSED → healthy sample, HALF_OPEN →
+//     failed sample, OPEN → unhealthy
+//   - RecoveryStartedEvent: failed sample
+//   - RecoveryCompletedEvent: healthy sample on success, failed sample
+//     otherwise
+//   - RecoveryFailedEvent: unhealthy
+//   - PingPongMismatchEvent: degraded at most, on a SEPARATE
+//     `ping_pong/<interfaceID>` component (kept off the interface's liveness
+//     entry so correlation noise cannot drive the service-availability verdict
+//     to 503)
 //
-// After every Record call a [hmevent.ConnectionHealthChangedEvent] is
+// A failed sample goes through the tracker's flap damping: the component is
+// degraded first and turns unhealthy when the failures continue. "Unhealthy"
+// is set at once.
+//
+// With every sample on an interface component a [hmevent.ConnectionHealthChangedEvent] is
 // published on the bus as recovery telemetry. It has no consumer today, and
 // that is deliberate: every north-bound health surface reads the tracker this
 // function feeds, which is the authoritative verdict — the event only repeats
@@ -82,7 +91,7 @@ func WireHealth(unit *central.Unit) func() { //nolint:funlen // composition/wiri
 
 	// Initial sync: seed the tracker with each client's current state so the
 	// health view is accurate immediately after wiring, without waiting for the
-	// first event. this one-shot pass closes the startup gap where all
+	// first event. This one-shot pass closes the startup gap where all
 	// components would appear StatusUnknown until the first callback arrives.
 	if unit.Clients != nil {
 		for _, entry := range unit.Clients.List() {

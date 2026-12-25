@@ -57,9 +57,10 @@ func (a *DeviceAdminDomain) ReplaceCandidates(ctx context.Context, centralName, 
 			}
 			dev, known := unit.ModelRegistry.Get(d.Address)
 			if !known {
-				// Only surface devices the daemon already models
-				// (accepted), matching the CCU WebUI's accepted-only
-				// filter.
+				// Only surface devices the daemon already models. The CCU
+				// WebUI filters by its own ready-config mark at this point
+				// (OpenCCU-Base/src/webui, ic_seldevice.cgi:631-632); being in
+				// the model stands in for it here.
 				continue
 			}
 			out = append(out, hmapi.ReplaceCandidate{
@@ -76,9 +77,9 @@ func (a *DeviceAdminDomain) ReplaceCandidates(ctx context.Context, centralName, 
 }
 
 // ReplaceDevice swaps the paired oldAddress for the new device at
-// newAddress. The interface daemon migrates direct links, teams and
-// link paramsets; ReGa re-binds the existing object in place (same
-// ise-ID, so programs / names / rooms survive). The old device's model
+// newAddress. Carrying links, teams, names and programs over to the new
+// device is the CCU's part; this method does not check it, and that ReGa
+// keeps the object's ise-ID is unverified. The old device's model
 // caches are then evicted and the replacement re-ingested eagerly so
 // the SPA updates without waiting for the CCU's replaceDevice callback
 // (which dedups when it arrives).

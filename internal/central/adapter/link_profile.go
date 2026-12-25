@@ -13,8 +13,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/store/linkprofile"
 )
 
-// ProfileDoc is the outer shape of an
-// archive: a map from sender channel type to the profile set that
+// profileDoc is the outer shape of a link-profile archive: a map from sender channel type to the profile set that
 // applies when that sender is linked to the receiver. Only the keys
 // used by the matcher and the filter are unmarshalled — everything
 // else stays as json.RawMessage so the SPA receives the full payload
@@ -32,7 +31,7 @@ type profileDef struct {
 	Params map[string]profileParamConstraint `json:"params,omitempty"`
 }
 
-// ProfileParamConstraint mirrors the
+// profileParamConstraint is one parameter's constraint as the archive states it.
 // `Value` / `Default` / `MinValue` / `MaxValue` are json.RawMessage
 // because the archives sometimes ship integers, sometimes floats, and
 // the matcher normalises them to float64 itself.
@@ -45,16 +44,14 @@ type profileParamConstraint struct {
 	MaxValue       json.RawMessage   `json:"max_value,omitempty"`
 }
 
-// senderTypeAliases maps CCU-reported sender channel types that do
-// Not appear verbatim in the
-// Semantic equivalent that does. itself has no
-// dedicated alias table here — the archives were extracted from the
-// pre-HmIP TCL definitions, while modern HmIP devices expose
-// "*_VIRTUAL_TRANSCEIVER" channel types plus a few renamed families
-// (MOTIONDETECTOR ↔ PRESENCEDETECTOR). Without this mapping the link
-// editor shows all sender variants (no filter) and the active-
-// profile detector returns 0 for every link originating from a
-// HmIP-RF device.
+// senderTypeAliases maps CCU-reported sender channel types that do not appear
+// as a key in the profile archives to the key that carries the same profiles.
+// The archives come from the CCU WebUI's easymode files and use a subset of the
+// channel types devices report: there is a PRESENCEDETECTOR_TRANSCEIVER key but
+// none for the motion detectors, and a SHUTTER_CONTACT key but none for its
+// transceiver form. The Python reference has no such table. Without this
+// mapping the link editor shows all sender variants (no filter) and the
+// active-profile detector returns 0 for links from those senders.
 //
 // The lookup chain resolveSenderType() walks: exact → alias →
 // strip `_VIRTUAL_` token → alias of stripped form.
@@ -77,8 +74,8 @@ func resolveSenderType(doc profileDoc, raw string) string {
 		candidates = append(candidates, alias)
 	}
 	// Generic _VIRTUAL_ → "" normalisation (KEY_VIRTUAL_TRANSCEIVER
-	// → KEY_TRANSCEIVER). HmIP exposes virtual-channel forms that
-	// the archives never picked up.
+	// → KEY_TRANSCEIVER): HmIP exposes virtual-channel forms that
+	// have no key of their own in the archives.
 	if stripped := strings.ReplaceAll(raw, "_VIRTUAL_", "_"); stripped != raw {
 		candidates = append(candidates, stripped)
 		if alias, ok := senderTypeAliases[stripped]; ok {
@@ -122,12 +119,15 @@ func filterProfileDocBySender(raw json.RawMessage, senderType string) (narrowed 
 // matchActiveProfile returns the id of the most specific profile whose
 // constraints are satisfied by `current`.
 //
-// - Profiles with id == 0 or no params are skipped (they are the "Expert"
-// fallback). - A profile matches when every parameter present in `current`
-// that also appears in the profile satisfies its constraint (fixed / list /
-// range). Missing keys in `current` are ignored. - Specificity score =
-// fixed_count - loose_count*100; the highest- scoring match wins. Returns 0
-// when nothing matches.
+//   - Profiles with id == 0 or no params are skipped (they are the "Expert"
+//     fallback).
+//   - A profile matches when every parameter present in `current` that also
+//     appears in the profile satisfies its constraint (fixed / list / range).
+//     Missing keys in `current` are ignored.
+//   - The match with the highest [linkprofile.ProfileSpecificity] wins; the
+//     first one keeps a tie.
+//
+// Returns 0 when nothing matches.
 func matchActiveProfile(profiles []profileDef, current map[string]any) int {
 	bestID := 0
 	bestScore := math.Inf(-1)
@@ -152,17 +152,12 @@ func matchActiveProfile(profiles []profileDef, current map[string]any) int {
 //
 // The rule itself lives in [linkprofile.ProfileMatches]; this converts the raw
 // JSON constraints the schema carries into the decoded ones the store uses and
-// asks it. It used to be a second implementation, and the two had drifted in
-// both directions: this side compared floats with `!=` where the store uses a
-// relative epsilon, so a value that survived a wire round-trip matched there
-// and not here; and this side parsed numeric strings where the store refuses
-// them, so `"1"` matched here and not there. Same channel, same profile,
-// different answers on the SPA and in the store.
+// asks it, so both apply one rule.
 //
 // What is shared is the rule; what stays here is the input preparation, and
 // the difference is deliberate. This plane reads values straight off the wire,
-// where a numeric string is a shape the CCU does produce, so it parses one
-// before asking. The store reads values it decoded itself and refuses strings
+// where a number may arrive as a string (unverified for LINK paramsets), so it
+// parses one before asking. The store reads values it decoded itself and refuses strings
 // on purpose (see its toFloat64): whether a LINK paramset can carry one there
 // is not decidable from the CCU sources, and reading a string as a number in
 // the wrong place risks a silent mismatch. Same rule, different inputs, both
@@ -225,10 +220,8 @@ func decodeFloatSlice(raws []json.RawMessage) []float64 {
 }
 
 // profileSpecificity scores a profile through the one implementation, in
-// [linkprofile.ProfileSpecificity]. It used to be a second copy of the same
-// arithmetic over this plane's own constraint shape; both planes resolve the
-// active profile, so two scorers could name different profiles for one
-// channel.
+// [linkprofile.ProfileSpecificity]: both planes resolve the active profile, so
+// two scorers could name different profiles for one channel.
 func profileSpecificity(params map[string]profileParamConstraint) float64 {
 	types := make([]string, 0, len(params))
 	for name := range params {
@@ -239,7 +232,7 @@ func profileSpecificity(params map[string]profileParamConstraint) float64 {
 
 // toFloat narrows whatever the CCU returned (int / float / string)
 // to a float64 for numeric comparison. Returns ok=false when the
-// value is not numeric.
+// value is not numeric. Only tests call it.
 func toFloat(v any) (float64, bool) {
 	switch t := v.(type) {
 	case float64:
@@ -286,11 +279,9 @@ func decodeFloat(raw json.RawMessage) (float64, bool) {
 // peer address. Walks the registry so cross-device peers resolve
 // too. Returns "" when the peer is unknown.
 //
-// Unlike the receiver, the sender type is used verbatim as a map
-// Key inside the profile archive ( only aliases
-// the receiver via _receiver_type_aliases.json, never the sender).
-// Applying aliases here would break the filter because the keys
-// inside the JSON stay at their raw CCU names.
+// The type is returned as the CCU reports it. [resolveSenderType] maps it to a
+// key of the profile archive; the receiver side is aliased separately, through
+// _receiver_type_aliases.json.
 func (a *UISchemaAdapter) peerChannelType(ctx context.Context, peerAddress string) string {
 	if a.registry == nil || peerAddress == "" {
 		return ""

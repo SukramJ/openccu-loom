@@ -12,7 +12,8 @@ import (
 )
 
 // WireInterfaceID returns the canonical, host-independent interface
-// identifier used EVERYWHERE inside the daemon. It is an alias of
+// identifier used inside the daemon; only the CCU boundary uses the id of
+// [InitInterfaceID]. It is an alias of
 // [central.WireInterfaceID], which owns the rule; see there for the
 // format and why the id carries the central name but not the host.
 func WireInterfaceID(centralName string, iface hmenum.Interface) string {
@@ -20,10 +21,9 @@ func WireInterfaceID(centralName string, iface hmenum.Interface) string {
 }
 
 // IDPrefix marks every interface_id the daemon registers with a CCU as ours.
-// The CCU shows the raw interface_id in its own logs and diagnostics — an id
-// built only from host and central names is indistinguishable from any other
-// XML-RPC client, so an operator reading `rfd` output cannot tell which
-// process a registration belongs to.
+// The CCU stores the id as it was sent and repeats it in every callback; an id
+// built only from host and central names would not tell an operator who sees it
+// there which program the registration belongs to.
 const IDPrefix = "loom"
 
 // InitInterfaceID returns the wire-boundary interface identifier the daemon
@@ -69,11 +69,11 @@ func InitInterfaceID(instanceName, centralName string, iface hmenum.Interface) s
 // doubled `RM-Test-VM-96-RM-Test-VM-96-CUxD` shape an operator sees in a CCU
 // handler list.
 //
-// It exists for BIN-RPC callback routing, not for registration. CUxD keys its
-// callback registrations in a way a URL-only deinit does not clear, so a
-// registration written by a pre-prefix release outlives the upgrade and CUxD
-// keeps delivering every event twice: once to the current id and once to the
-// orphan. Accepting the legacy id turns the orphan's copy from a rejected
+// It exists for BIN-RPC callback routing, not for registration. The case it
+// covers: a registration written by a pre-prefix release stays in CUxD across
+// the upgrade, so CUxD delivers every event twice, once to the current id and
+// once to the orphan. That a deinit carrying only the URL does not clear such
+// a registration is unverified; CUxD's source is not available. Accepting the legacy id turns the orphan's copy from a rejected
 // callback — logged once per event, forever — into a duplicate the pipeline
 // already deduplicates.
 func LegacyInitInterfaceID(instanceName, centralName string, iface hmenum.Interface) string {

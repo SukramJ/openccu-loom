@@ -19,27 +19,24 @@ import (
 //
 // Type conversions:
 //
-// - LinksDomain.ListLinks returns `[]hmapi.Link` (locale-aware,
-// translated; `handlers.Link` is an alias of it).
-// LinkCoordinator.GetLinks returns `[]coordinators.DeviceLink`
-// (locale-agnostic). The adapter converts the relevant subset of
-// fields per row.
-// - LinksDomain.LinkableChannels returns
-// `[]handlers.LinkableChannel`; LinkCoordinator's signature uses
-// `[]coordinators.LinkableChannel`. Same shape, different
-// namespace.
+//   - LinksDomain.ListLinks returns `[]hmapi.Link` (locale-aware,
+//     translated; `handlers.Link` is an alias of it).
+//     LinkCoordinator.GetLinks returns `[]coordinators.DeviceLink`
+//     (locale-agnostic). The adapter converts the relevant subset of
+//     fields per row.
+//   - LinksDomain.LinkableChannels needs arguments the coordinator's
+//     signature does not carry, so GetLinkableChannels answers a sentinel.
 //
-// SetLinkInfo / GetLinkInfo do not have a [LinksDomain] counterpart;
-// the adapter returns [errLinkInfoUnsupported] for them. The wiring
-// closure is the LinkCoordinator entry point being functional for the
-// AddLink / RemoveLink / GetLinks / LinkableChannels paths — those are
-// what the north-bound consumers actually use.
+// SetLinkInfo and GetLinkInfo return [errLinkInfoUnsupported]:
+// [LinksDomain.SetLinkInfo] exists but is not connected here, and LinksDomain
+// has no GetLinkInfo. The REST and WS handlers call [LinksDomain] directly; no
+// north-bound code reads links through the coordinator.
 type linkClientAdapter struct {
 	domain *LinksDomain
 }
 
-// errLinkInfoUnsupported is the placeholder for the two methods that
-// do not yet have a Domain counterpart. Callers detect via
+// errLinkInfoUnsupported is returned by the two methods this adapter does
+// not connect. Callers detect via
 // [errors.Is] / [errors.As].
 var errLinkInfoUnsupported = errors.New("link: SetLinkInfo / GetLinkInfo not yet wired through LinksDomain")
 
@@ -109,7 +106,8 @@ func (a *linkClientAdapter) GetLinkableChannels(_ context.Context, _ string) ([]
 // via the LinkCoordinator's narrow contract.
 var errLinkableChannelsRouteThroughDomain = errors.New("link: GetLinkableChannels — call LinksDomain.LinkableChannels directly (needs interfaceID + role)")
 
-// SetLinkInfo is not yet wired; returns a sentinel error so callers
+// SetLinkInfo is not connected to [LinksDomain.SetLinkInfo]; it returns a
+// sentinel error so callers
 // can distinguish "function not implemented" from a transport error.
 func (a *linkClientAdapter) SetLinkInfo(ctx context.Context, sender, receiver, name, description string) error {
 	_ = ctx
@@ -120,7 +118,7 @@ func (a *linkClientAdapter) SetLinkInfo(ctx context.Context, sender, receiver, n
 	return errLinkInfoUnsupported
 }
 
-// GetLinkInfo is not yet wired; see [linkClientAdapter.SetLinkInfo].
+// GetLinkInfo is not connected either; see [linkClientAdapter.SetLinkInfo].
 func (a *linkClientAdapter) GetLinkInfo(ctx context.Context, sender, receiver string) (coordinators.DeviceLink, error) {
 	_ = ctx
 	_ = sender
