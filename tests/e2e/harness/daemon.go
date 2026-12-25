@@ -617,7 +617,7 @@ func waitForHealth(t *testing.T, restAddr string, deadline time.Duration, exited
 	defer expire.Stop()
 
 	hc := &http.Client{Timeout: 1 * time.Second}
-	last := "no answer"
+	var last string
 	for {
 		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, url, http.NoBody)
 		// Health is mounted unauthenticated; no auth header needed.
