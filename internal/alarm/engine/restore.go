@@ -86,15 +86,14 @@ func (e *Engine) Start(ctx context.Context) error {
 	return nil
 }
 
-// teardownLocked cancels the arm-state timers and the visible incident's
-// timer and drops the runtime zones after a failed Start. A hidden
-// incident's timer and a pending auto-rearm are not cancelled here; their
-// callbacks return without effect while the engine is not started. The
-// caller holds the lock.
+// teardownLocked cancels the timers a failed Start has scheduled and drops
+// the runtime zones. The caller holds the lock.
 func (e *Engine) teardownLocked() {
 	for _, a := range e.zones {
 		a.cancelTimers()
+		a.cancelAutoRearm()
 		a.visible.cancelTimer()
+		a.hidden.cancelTimer()
 	}
 	e.zones = map[string]*zone{}
 	e.sensorIndex = map[string]string{}
