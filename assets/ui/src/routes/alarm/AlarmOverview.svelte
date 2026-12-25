@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Alarm Overview — the panel (docs/alarm-concept.md §12.1). One Card per
+  // Alarm Overview — the panel (notes/concepts/alarm-concept.md §12.1). One Card per
   // zone from the shared alarmPanelStore: a state badge + per-mode arm
   // buttons (each with an inline readiness dot and a title tooltip listing
   // its blockers), an exit/entry countdown ring on the mode row, and — when
@@ -27,7 +27,7 @@
 
   const store = alarmPanelStore;
 
-  // Canonical arm-mode order (docs/alarm-concept.md §4). Matches
+  // Canonical arm-mode order (notes/concepts/alarm-concept.md §4). Matches
   // AlarmArmRequest["mode"] exactly, so `{ mode }` requests type-check.
   const MODE_ORDER = ["perimeter", "full", "night", "vacation", "custom"] as const;
   type ArmMode = (typeof MODE_ORDER)[number];
@@ -55,8 +55,8 @@
   const anyTriggered = $derived(store.zones.some((a) => a.state === "triggered"));
 
   // codeRequired reads the zone's engine-owned code policy from the config
-  // document (docs/alarm-concept.md §11). The live status snapshot carries
-  // no policy, so this falls back to the zone config as the task specifies.
+  // document (notes/concepts/alarm-concept.md §11). The live status snapshot carries
+  // no policy, so the zone config is read instead.
   // The SPA prompts only when the operator has EXPLICITLY opted a verb in
   // (require_arm / require_disarm === true): the null-default "require a
   // disarm code only when codes exist" cannot be resolved client-side
@@ -242,7 +242,7 @@
     if (accepted) armToast(zone, mode, accepted.state);
   }
 
-  // Safety invariant S3/S6 (docs/alarm-concept.md §2): silence and disarm act
+  // Safety invariant S3/S6 (notes/concepts/alarm-concept.md §2): silence and disarm act
   // on the FIRST tap with NO confirm dialog. This is the one deliberate
   // exception to the SPA rule that destructive actions route through
   // confirmStore — a screaming siren must be a single tap away, and disarm
@@ -361,10 +361,10 @@
           })}
         </Button>
       {/if}
-      <!-- Cross-link into the Security & Safety domain (docs/security-safety-
-           concept.md §7.8): smoke/water/gas/tamper/battery/technical hazard
-           classes and the standing-fault ledger live there, independent of
-           this zone panel. -->
+      <!-- Cross-link into the Security & Safety domain
+           (notes/concepts/security-safety-concept.md §7.8):
+           smoke/water/gas/tamper/battery/technical hazard classes and the
+           standing-fault ledger live there, independent of this zone panel. -->
       <a href="#/security">
         <Button variant="outline" size="sm">
           <Icon name="mdi:shield-alert" size={16} aria-label="" />

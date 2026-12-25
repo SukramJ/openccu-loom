@@ -34,9 +34,11 @@
   let loadError = $state<string | null>(null);
   let centralFilter = $state(loadLS("programs:central"));
   $effect(() => saveLS("programs:central", centralFilter));
-  // showInternal reveals CCU-internal (Tmp_*, prgEnergyCounter_*) programs,
-  // mirroring the CCU WebUI's "show system programs" footer toggle. Off by
-  // default; the choice is persisted locally like the central filter.
+  // showInternal reveals the programs the CCU marks as internal (Tmp_*,
+  // prgEnergyCounter_*). The CCU WebUI offers the same choice in the footer
+  // of its program list and keeps it for the session
+  // (OpenCCU-Base/src/webui/rega/www/pages/tabs/admin/views/programlist.htm:115-120);
+  // here it is off by default and persisted locally like the central filter.
   let showInternal = $state(loadLS("programs:show_internal") === "1");
   $effect(() => saveLS("programs:show_internal", showInternal ? "1" : "0"));
   let runningId = $state<string | null>(null);

@@ -139,8 +139,9 @@
   }
 
   // Renders a declared numeric bound for the edit form. An absent bound
-  // stays an empty field, which is also what the CCU reads as "leave the
-  // stored bound alone" on save.
+  // stays an empty field; the daemon's update script
+  // (update_system_variable.fn) leaves a stored bound alone when it gets an
+  // empty one.
   function boundText(bound: number | undefined): string {
     return bound === undefined ? "" : String(bound);
   }
@@ -165,13 +166,13 @@
 
   async function saveEdit() {
     if (!editing) return;
-    // A numeric system variable on the CCU always carries both bounds:
-    // the CCU's own WebUI writes ValueMin and ValueMax on every save, and
-    // ReGa coerces a blank one to 0 rather than dropping the constraint,
-    // so "no bound" is not a state the CCU can be put into. An emptied
-    // field is therefore an edit that cannot be performed — and it used
-    // to be dropped in silence, leaving the operator with a success toast
-    // and the old bound still in place.
+    // The CCU WebUI writes ValueMin and ValueMax on every save of a
+    // numeric variable (OpenCCU-Base/src/webui/rega/www/esp/system.fn:863-864),
+    // and the daemon's update script has no way to remove a bound: an empty
+    // one is left as stored. That ReGa itself turns a blank bound into 0 is
+    // unverified. An emptied field is therefore an edit that cannot be
+    // performed; sending it would answer with a success toast while the old
+    // bound stays in place.
     if (
       isNumberSysvar(editing.value_type) &&
       ((boundText(editing.min) !== "" && editForm.min.trim() === "") ||
@@ -189,7 +190,7 @@
       // Bounds are pre-filled from the CCU, so only a genuinely changed
       // value is sent — an untouched field must not rewrite the declared
       // bound. An emptied field never reaches here; the guard above
-      // refuses it, because the CCU cannot drop a bound.
+      // refuses it, because a bound cannot be removed.
       if (editForm.min && editForm.min !== boundText(editing.min))
         body.min = editForm.min;
       if (editForm.max && editForm.max !== boundText(editing.max))
@@ -356,8 +357,8 @@
   }
 
   async function deleteSv(sv: SysvarEntry) {
-    // Best-effort: warn the operator when programs reference this variable
-    // (the CCU auto-removes it from them on delete). A usage-lookup failure
+    // Best-effort: warn the operator when programs reference this variable.
+    // What the CCU does to such a program on delete is unverified. A lookup failure
     // must never block the delete — fall through to a plain confirm.
     let body: string | undefined;
     try {
@@ -439,7 +440,8 @@
     centralFilter ? sysvars.filter((s) => s.central === centralFilter) : sysvars,
   );
 
-  // The value types the CCU reports, in the order the API schema lists them.
+  // The value types the daemon reports, in the order the API schema lists
+  // them for a new variable.
   const SYSVAR_TYPES = ["BOOL", "INTEGER", "FLOAT", "STRING", "ENUM", "ALARM"];
 
   // Relative "changed … ago" cells, computed against the shared clock.
@@ -453,7 +455,7 @@
       label: t("sysvars.col.type"),
       sortable: true,
       get: (s) => s.value_type,
-      // A closed vocabulary from the CCU — a choice, not a text box.
+      // A closed vocabulary — a choice, not a text box.
       filter: "select",
       filterOptions: SYSVAR_TYPES.map((v) => ({ value: v, label: v })),
     },

@@ -1,16 +1,15 @@
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-// @tailwindcss/node (4.3.0, the current latest) registers its ESM loader
-// hook via the deprecated `module.register()`, which makes Node emit a
-// DEP0205 warning every time Vite loads this config. The warning is
-// suppressed with `--disable-warning=DEP0205` in the package.json vite
-// scripts; remove that flag once Tailwind upstream switches to
-// `module.registerHooks()`.
+// @tailwindcss/node registers an ESM loader hook when this config is loaded.
+// 4.3.5 uses `module.registerHooks()` where Node has it and falls back to
+// `module.register()`, whose deprecation warning is DEP0205. The vite scripts
+// in package.json suppress that warning with `--disable-warning=DEP0205`,
+// which matters only for the fallback.
 import tailwindcss from '@tailwindcss/vite';
 
-// The SPA is mounted under /app/ so the existing HTMX UI on / stays
-// functional while the migration is in flight. The Go handler strips
-// /app before hitting the embedded FS.
+// The SPA is mounted under /app/, and / redirects there. The daemon's
+// router strips the /app/ prefix before the request reaches the embedded FS
+// (internal/north/rest/router.go).
 //
 // Build (`vite build`) uses a RELATIVE base so emitted asset URLs resolve
 // against the document location — which already carries any Home Assistant
@@ -27,8 +26,8 @@ export default defineConfig(({ command }) => ({
     outDir: '../../internal/north/ui/spa_dist',
     emptyOutDir: true,
     sourcemap: true,
-    // Every chunk stays below 500 kB — the daemon embeds the whole
-    // bundle, so silent 5 MB regressions would be invisible.
+    // Vite warns about a chunk above 500 kB; it does not fail the build.
+    // The daemon embeds the whole bundle, so growth should be seen here.
     chunkSizeWarningLimit: 500,
     rollupOptions: {
       output: {

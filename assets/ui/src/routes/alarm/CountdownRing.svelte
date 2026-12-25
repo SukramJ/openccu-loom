@@ -1,6 +1,6 @@
 <script lang="ts">
   // A small SVG progress ring for the exit/entry-delay countdown on the
-  // alarm Overview (docs/alarm-concept.md §12.1). Purely presentational:
+  // alarm Overview (notes/concepts/alarm-concept.md §12.1). Purely presentational:
   // the parent feeds `remaining`/`total` seconds from the alarm store's
   // client-decayed countdown; this component draws the arc + the seconds
   // label. Colours come from the theme tokens so it inverts correctly in

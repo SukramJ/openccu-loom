@@ -17,7 +17,7 @@
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import ErrorState from "$lib/components/ui/ErrorState.svelte";
 
-  // Journal & health, table half (docs/alarm-concept.md §12.5). The base
+  // Journal & health, table half (notes/concepts/alarm-concept.md §12.5). The base
   // table is an authoritative server-side query — zone/class/time-range
   // filters all apply there, so results are correct beyond whatever the
   // shared live buffer happens to hold. New entries then live-prepend from

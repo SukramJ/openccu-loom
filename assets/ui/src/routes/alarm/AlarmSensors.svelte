@@ -33,7 +33,7 @@
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import ErrorState from "$lib/components/ui/ErrorState.svelte";
 
-  // Sensor picker (docs/alarm-concept.md §12.2). Manages the ENROLLED
+  // Sensor picker (notes/concepts/alarm-concept.md §12.2). Manages the ENROLLED
   // sensor set of one alarm zone: a zone selector, a left filter rail,
   // a card grid (or dense matrix table) with per-card mode-matrix chips,
   // a detail slide-over for the full flag set, an add-sensor flow with
@@ -317,7 +317,7 @@
     markDirty();
   }
   function bulkRemove() {
-    // Local edit only — reversible via the Discard action until Save, so
+    // Local edit only — reversible via the Reset action until Save, so
     // no confirm dialog is warranted here (unlike a live zone delete).
     sensors = sensors.filter((s) => !selected.has(s.id));
     selected = new Set();
@@ -397,7 +397,8 @@
     const parameter = addParameter.trim();
     const sensor: AlarmSensor = {
       // Deterministic id from the wire coordinates keeps re-adds idempotent
-      // across a PUT round-trip; the engine may re-key on persist.
+      // across a PUT round-trip; the daemon assigns a fresh id when another
+      // zone already holds this one.
       id: `${addDevice.central ?? ""}|${channel}|${parameter}`,
       central: addDevice.central ?? "",
       interface_id: addDevice.interface_id,
@@ -432,8 +433,8 @@
   );
 
   $effect(() => {
-    // Default to (and re-pin on) the first zone; reloads its sensor set
-    // whenever the selected zone changes.
+    // Default to the first zone, and fall back to it when the selected
+    // zone no longer exists.
     if (zones.length > 0 && !zones.some((a) => a.id === zoneId)) {
       zoneId = zones[0].id;
     }
