@@ -89,16 +89,7 @@ func (e *Engine) Reload(ctx context.Context) error {
 	for id, d := range desired {
 		a, exists := e.zones[id]
 		if !exists {
-			a = &zone{
-				id:        id,
-				name:      d.name,
-				cfg:       d.cfg,
-				sensors:   map[string]*sensorState{},
-				state:     hmenum.AlarmZoneStateDisarmed,
-				mode:      hmenum.AlarmModeDisarmed,
-				bypassed:  map[string]bool{},
-				openAtArm: map[string]bool{},
-			}
+			a = newZone(id, d.name, d.cfg)
 			e.zones[id] = a
 			e.persist(ctx, a)
 			continue
@@ -204,7 +195,7 @@ func (e *Engine) disarmLocked(ctx context.Context, a *zone, by, source string) {
 	a.cancelAutoRearm()
 	if a.incident != nil {
 		e.silenceIncident(ctx, a, by, source)
-		e.closeIncident(ctx, a, closeReasonDisarm)
+		e.closeIncident(ctx, a, &a.track, closeReasonDisarm)
 	}
 	a.resetToDisarmed()
 	e.persist(ctx, a)

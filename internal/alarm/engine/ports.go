@@ -116,8 +116,11 @@ type ChirpRequest struct {
 // incident *before* calling FireCycle (over-counting on crash is safe,
 // under-counting is not); the drivers clamp every acoustic duration,
 // write the incident's acoustic ledger, and verify stops. StopAll
-// silences every sounding output of the incident and never touches
-// notification outputs.
+// silences every sounding output of the zone, whichever incident turned
+// it on; it is what a person asks for with a silence or a disarm.
+// StopIncident is for an incident that ends on its own: it stops what no
+// other incident of the zone still needs. Neither touches notification
+// outputs.
 //
 // All methods run with the engine lock held: an implementation must
 // never call back into an engine verb synchronously (self-deadlock on
@@ -127,6 +130,7 @@ type ChirpRequest struct {
 type OutputPort interface {
 	FireCycle(ctx context.Context, zoneID string, incident sqlitestore.AlarmIncident, opts FireOptions) error
 	StopAll(ctx context.Context, zoneID string, incidentID int64) error
+	StopIncident(ctx context.Context, zoneID string, incidentID int64) error
 	Chirp(ctx context.Context, zoneID string, req ChirpRequest) error
 }
 

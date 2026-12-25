@@ -13,7 +13,7 @@ import (
 )
 
 // recordSource adds one contributing data point to the running
-// incident: to the zone's in-memory list and to the durable ledger.
+// incident t: to its in-memory list and to the durable ledger.
 //
 // It reports whether the source was new. A repeat activation of the
 // same data point within one incident returns false, so callers do not
@@ -30,7 +30,7 @@ import (
 // the counters it explains.
 //
 // The caller holds the lock.
-func (e *Engine) recordSource(ctx context.Context, a *zone, incidentID int64, cause incidentCause) bool {
+func (e *Engine) recordSource(ctx context.Context, a *zone, t *track, cause incidentCause) bool {
 	ref := cause.sourceRef(unixMS(time.Now()))
 	if ref.Empty() {
 		// Causes without a data point (central loss, an adopted siren)
@@ -38,15 +38,16 @@ func (e *Engine) recordSource(ctx context.Context, a *zone, incidentID int64, ca
 		// already records them.
 		return false
 	}
-	if a.sourceSeen == nil {
-		a.sourceSeen = map[string]bool{}
+	if t.sourceSeen == nil {
+		t.sourceSeen = map[string]bool{}
 	}
-	if a.sourceSeen[ref.Ref] {
+	if t.sourceSeen[ref.Ref] {
 		return false
 	}
-	a.sourceSeen[ref.Ref] = true
-	a.sources = append(a.sources, ref)
+	t.sourceSeen[ref.Ref] = true
+	t.sources = append(t.sources, ref)
 
+	incidentID := t.incidentID()
 	if e.ledger == nil || incidentID == 0 {
 		// An unpersisted incident (a failed Create) still accumulates
 		// in memory so the live event stays complete; only the durable
@@ -77,9 +78,9 @@ func (e *Engine) recordSource(ctx context.Context, a *zone, incidentID int64, ca
 }
 
 // sourceContributed reports whether the sensor is already recorded as a
-// source of the zone's open incident.
-func (a *zone) sourceContributed(s *sensorState) bool {
-	return a.incident != nil && a.sourceSeen[causeFromSensor("", s.row).sourceRef(0).Ref]
+// source of the open incident.
+func (t *track) sourceContributed(s *sensorState) bool {
+	return t.incident != nil && t.sourceSeen[causeFromSensor("", s.row).sourceRef(0).Ref]
 }
 
 // restoreSources rehydrates the in-memory source accumulator of a
@@ -97,29 +98,29 @@ func (a *zone) sourceContributed(s *sensorState) bool {
 // must never keep a triggered zone from coming back up.
 //
 // The caller holds the lock.
-func (e *Engine) restoreSources(ctx context.Context, a *zone) {
-	a.resetSources()
-	if e.ledger == nil || a.incident == nil || a.incident.ID == 0 {
+func (e *Engine) restoreSources(ctx context.Context, a *zone, t *track) {
+	t.resetSources()
+	if e.ledger == nil || t.incidentID() == 0 {
 		return
 	}
-	rows, err := e.ledger.ListByIncident(ctx, a.incident.ID)
+	rows, err := e.ledger.ListByIncident(ctx, t.incident.ID)
 	if err != nil {
 		e.log.Error("alarm incident source restore failed",
-			"zone", a.id, "incident", a.incident.ID, "error", err)
+			"zone", a.id, "incident", t.incident.ID, "error", err)
 		return
 	}
 	if len(rows) == 0 {
 		return
 	}
-	a.sourceSeen = make(map[string]bool, len(rows))
-	a.sources = make([]hmevent.SecuritySourceRef, 0, len(rows))
+	t.sourceSeen = make(map[string]bool, len(rows))
+	t.sources = make([]hmevent.SecuritySourceRef, 0, len(rows))
 	for i := range rows {
 		row := &rows[i]
-		if a.sourceSeen[row.Ref] {
+		if t.sourceSeen[row.Ref] {
 			continue
 		}
-		a.sourceSeen[row.Ref] = true
-		a.sources = append(a.sources, hmevent.SecuritySourceRef{
+		t.sourceSeen[row.Ref] = true
+		t.sources = append(t.sources, hmevent.SecuritySourceRef{
 			Ref:            row.Ref,
 			Central:        row.CentralName,
 			InterfaceID:    row.InterfaceID,
@@ -135,20 +136,20 @@ func (e *Engine) restoreSources(ctx context.Context, a *zone) {
 	}
 }
 
-// fireCycle hands one output cycle to the driver layer. It stamps the
-// zone snapshot every cycle carries — the display name and the sources
-// accumulated so far — and journals a driver failure.
+// fireCycle hands one output cycle of the open incident t to the driver
+// layer. It stamps the zone snapshot every cycle carries — the display
+// name and the sources accumulated so far — and journals a driver failure.
 //
 // Every fire goes through here so the snapshot cannot be forgotten at
 // one call site: the driver's notification sink runs under the engine
 // lock and has no other way to learn either value ([FireOptions]).
 //
 // The caller holds the lock.
-func (e *Engine) fireCycle(ctx context.Context, a *zone, inc sqlitestore.AlarmIncident, opts FireOptions) {
+func (e *Engine) fireCycle(ctx context.Context, a *zone, t *track, opts FireOptions) {
 	opts.ZoneName = a.name
-	opts.Sources = a.sourcesCopy()
-	if err := e.outputs.FireCycle(ctx, a.id, inc, opts); err != nil {
-		e.journalFault(ctx, a, "output_fire_failed", err, inc.ID)
+	opts.Sources = t.sourcesCopy()
+	if err := e.outputs.FireCycle(ctx, a.id, *t.incident, opts); err != nil {
+		e.journalFault(ctx, a, "output_fire_failed", err, t.incident.ID)
 	}
 }
 
@@ -159,8 +160,8 @@ func (e *Engine) fireCycle(ctx context.Context, a *zone, inc sqlitestore.AlarmIn
 //
 // The headline sensor stays the one that opened the incident; the
 // growth is in Sources. The caller holds the lock.
-func (e *Engine) publishSourcesChanged(a *zone, incidentID int64) {
-	sources := a.sourcesCopy()
+func (e *Engine) publishSourcesChanged(a *zone, t *track, causeKind string) {
+	sources := t.sourcesCopy()
 	if len(sources) == 0 {
 		return
 	}
@@ -169,10 +170,10 @@ func (e *Engine) publishSourcesChanged(a *zone, incidentID int64) {
 		Base:       hmevent.NewBaseAt(time.Now()),
 		ZoneID:     a.id,
 		ZoneName:   a.name,
-		IncidentID: incidentID,
+		IncidentID: t.incidentID(),
 		SensorID:   first.SensorID,
 		SensorName: first.Name,
-		Cause:      causeKindSensor,
+		Cause:      causeKind,
 		Mode:       a.mode,
 		Sources:    sources,
 	})

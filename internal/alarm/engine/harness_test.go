@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -95,10 +96,12 @@ type fireCall struct {
 	Opts     engine.FireOptions
 }
 
-// stopCall records one OutputPort.StopAll invocation.
+// stopCall records one OutputPort.StopAll or StopIncident invocation.
 type stopCall struct {
 	ZoneID     string
 	IncidentID int64
+	// All tells a zone-wide stop from the stop of one incident.
+	All bool
 }
 
 // chirpCall records one OutputPort.Chirp invocation.
@@ -109,9 +112,12 @@ type chirpCall struct {
 
 // fakeOutputs records output-port calls and optionally fails them.
 type fakeOutputs struct {
-	mu      sync.Mutex
-	fires   []fireCall
-	stops   []stopCall
+	mu    sync.Mutex
+	fires []fireCall
+	stops []stopCall
+	// calls lists fires and stops in the order they arrived, as
+	// "fire 3", "stop 3" and "stop all".
+	calls   []string
 	chirps  []chirpCall
 	fireErr error
 	stopErr error
@@ -121,13 +127,23 @@ func (f *fakeOutputs) FireCycle(_ context.Context, zoneID string, inc sqlitestor
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.fires = append(f.fires, fireCall{ZoneID: zoneID, Incident: inc, Opts: opts})
+	f.calls = append(f.calls, fmt.Sprintf("fire %d", inc.ID))
 	return f.fireErr
 }
 
 func (f *fakeOutputs) StopAll(_ context.Context, zoneID string, incidentID int64) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.stops = append(f.stops, stopCall{ZoneID: zoneID, IncidentID: incidentID, All: true})
+	f.calls = append(f.calls, "stop all")
+	return f.stopErr
+}
+
+func (f *fakeOutputs) StopIncident(_ context.Context, zoneID string, incidentID int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.stops = append(f.stops, stopCall{ZoneID: zoneID, IncidentID: incidentID})
+	f.calls = append(f.calls, fmt.Sprintf("stop %d", incidentID))
 	return f.stopErr
 }
 
@@ -148,6 +164,13 @@ func (f *fakeOutputs) stopCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return len(f.stops)
+}
+
+// callLog returns the fires and stops recorded so far, in order.
+func (f *fakeOutputs) callLog() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.calls...)
 }
 
 func (f *fakeOutputs) lastFire(t *testing.T) fireCall {
@@ -317,6 +340,7 @@ type harness struct {
 	states    *sqlitestore.AlarmStateStore
 	incidents *sqlitestore.AlarmIncidentStore
 	runtime   *sqlitestore.AlarmRuntimeStore
+	ledger    *sqlitestore.AlarmIncidentSourceStore
 
 	eng *engine.Engine
 }
@@ -412,6 +436,7 @@ func newHarnessOn(t *testing.T, path string) *harness {
 		states:    sqlitestore.NewAlarmStateStore(db),
 		incidents: sqlitestore.NewAlarmIncidentStore(db),
 		runtime:   sqlitestore.NewAlarmRuntimeStore(db),
+		ledger:    sqlitestore.NewAlarmIncidentSourceStore(db),
 	}
 	h.freshPorts()
 	return h
@@ -443,6 +468,7 @@ func (h *harness) build() {
 		Outputs:      h.outputs,
 		Sink:         h.sink,
 		Journal:      h.journal,
+		SourceLedger: h.ledger,
 		SensorReader: h.reader,
 		MotionReset:  h.motionReset,
 	})

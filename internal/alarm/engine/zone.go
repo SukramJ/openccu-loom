@@ -74,6 +74,26 @@ func (s *sensorState) cancelHold() {
 	s.holdSeq++
 }
 
+// track is one incident a zone is running, together with what belongs to
+// that incident alone.
+type track struct {
+	incident *sqlitestore.AlarmIncident
+
+	// sources accumulates every data point that has contributed to the
+	// running incident, oldest first. It mirrors the persisted ledger
+	// so the trigger path can publish the full list without reading the
+	// database back. Reset when the incident closes.
+	sources []hmevent.SecuritySourceRef
+	// sourceSeen deduplicates sources within the running incident: a
+	// detector that re-activates must not appear twice.
+	sourceSeen map[string]bool
+	// silencedIncidentID mirrors the silenced flag of the open
+	// incident into the state row (context_json): a second,
+	// independent persistence path so a failed incident write cannot
+	// cost the silence across a restart (S3 durability).
+	silencedIncidentID int64
+}
+
 // zone is the in-memory runtime state of one alarm zone: its parsed
 // configuration, its member sensors, and the state-machine position
 // including the single active state timer.
@@ -86,16 +106,8 @@ type zone struct {
 	state    hmenum.AlarmZoneState
 	mode     hmenum.AlarmMode
 	bypassed map[string]bool
-	incident *sqlitestore.AlarmIncident
-
-	// sources accumulates every data point that has contributed to the
-	// running incident, oldest first. It mirrors the persisted ledger
-	// so the trigger path can publish the full list without reading the
-	// database back. Reset when the incident closes.
-	sources []hmevent.SecuritySourceRef
-	// sourceSeen deduplicates sources within the running incident: a
-	// detector that re-activates must not appear twice.
-	sourceSeen map[string]bool
+	// The embedded track is the incident of the arm-state machine.
+	track
 
 	// openAtArm records the member sensors that were active when the
 	// arm completed. A restore uses it to tell "was already open when
@@ -104,11 +116,6 @@ type zone struct {
 	openAtArm map[string]bool
 	// pendingCause is the sensor that routed the zone into pending.
 	pendingCause string
-	// silencedIncidentID mirrors the silenced flag of the open
-	// incident into the state row (context_json): a second,
-	// independent persistence path so a failed incident write cannot
-	// cost the silence across a restart (S3 durability).
-	silencedIncidentID int64
 
 	// The single active state timer (exit delay, entry delay, or
 	// trigger time). seq guards against stale fires after cancel.
@@ -162,23 +169,47 @@ type zone struct {
 	walk *walkSession
 }
 
+// newZone builds the runtime view of a configured zone: disarmed, without
+// sensors and without an incident.
+func newZone(id, name string, cfg ZoneConfig) *zone {
+	return &zone{
+		id:        id,
+		name:      name,
+		cfg:       cfg,
+		sensors:   map[string]*sensorState{},
+		state:     hmenum.AlarmZoneStateDisarmed,
+		mode:      hmenum.AlarmModeDisarmed,
+		bypassed:  map[string]bool{},
+		openAtArm: map[string]bool{},
+	}
+}
+
 // sourcesCopy returns a defensive copy of the incident's source list.
 // Callers publish it onto the event bus, where a shared backing array
 // would let a later append mutate an already-delivered event.
-func (a *zone) sourcesCopy() []hmevent.SecuritySourceRef {
-	if len(a.sources) == 0 {
+func (t *track) sourcesCopy() []hmevent.SecuritySourceRef {
+	if len(t.sources) == 0 {
 		return nil
 	}
-	out := make([]hmevent.SecuritySourceRef, len(a.sources))
-	copy(out, a.sources)
+	out := make([]hmevent.SecuritySourceRef, len(t.sources))
+	copy(out, t.sources)
 	return out
 }
 
 // resetSources clears the accumulator when an incident closes, so the
 // next incident starts from an empty list.
-func (a *zone) resetSources() {
-	a.sources = nil
-	a.sourceSeen = nil
+func (t *track) resetSources() {
+	t.sources = nil
+	t.sourceSeen = nil
+}
+
+// incidentID returns the id of the open incident, 0 when there is none
+// or when it could not be persisted.
+func (t *track) incidentID() int64 {
+	if t.incident == nil {
+		return 0
+	}
+	return t.incident.ID
 }
 
 // zoneContext is the persisted runtime-context document stored in

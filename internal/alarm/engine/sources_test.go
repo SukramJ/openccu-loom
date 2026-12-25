@@ -70,10 +70,8 @@ func (l *fakeSourceLedger) count() int {
 }
 
 // startWithLedger builds and starts an engine on the harness's existing
-// stores and fakes, additionally wiring ledger as the source ledger.
-// harness.build (harness_test.go) never sets Deps.SourceLedger, so every
-// other engine test already exercises the nil-ledger path; this helper
-// is the one addition needed to exercise the durable-write half.
+// stores and fakes with ledger in place of the real ledger table that
+// harness.build wires, so a test can observe or fail the durable half.
 func (h *harness) startWithLedger(ledger engine.IncidentSourceLedger) {
 	h.t.Helper()
 	eng, err := engine.New(engine.Deps{
@@ -402,7 +400,7 @@ func TestSources_NilSourceLedgerStillAccumulatesAndPublishes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
 		h.seedStandardZone()
-		h.start() // harness.build wires no SourceLedger: ledger is nil.
+		h.startWithLedger(nil)
 		h.armFull()
 
 		h.eng.HandleSensorEvent(h.ctx, "window", true)

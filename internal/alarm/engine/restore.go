@@ -124,16 +124,7 @@ func (e *Engine) loadConfig(ctx context.Context) error {
 			}
 			continue
 		}
-		e.zones[row.ID] = &zone{
-			id:        row.ID,
-			name:      row.Name,
-			cfg:       cfg,
-			sensors:   map[string]*sensorState{},
-			state:     hmenum.AlarmZoneStateDisarmed,
-			mode:      hmenum.AlarmModeDisarmed,
-			bypassed:  map[string]bool{},
-			openAtArm: map[string]bool{},
-		}
+		e.zones[row.ID] = newZone(row.ID, row.Name, cfg)
 	}
 	for i := range sensorRows {
 		row := &sensorRows[i]
@@ -209,7 +200,7 @@ func (e *Engine) restoreZone(ctx context.Context, a *zone, row sqlitestore.Alarm
 	}
 	// The accumulator is per-process; the ledger is what carries the
 	// incident's sources across the restart.
-	e.restoreSources(ctx, a)
+	e.restoreSources(ctx, a, &a.track)
 	timers := decodeTimers(row.TimersJSON)
 
 	switch row.State {
@@ -522,7 +513,7 @@ func (e *Engine) restoreTriggered(ctx context.Context, a *zone, timers []persist
 	if degraded {
 		e.journalFault(ctx, a, "restart_loop_breaker_degraded", nil, inc.ID)
 	}
-	e.fireCycle(ctx, a, *inc, FireOptions{
+	e.fireCycle(ctx, a, &a.track, FireOptions{
 		Cycle: inc.RetriggerCycles, Degraded: degraded, Restored: true,
 		Policy: policy,
 	})
@@ -544,7 +535,7 @@ func (e *Engine) finishTriggeredOnRestore(ctx context.Context, a *zone, closeRea
 	if err := e.outputs.StopAll(ctx, a.id, incID); err != nil {
 		e.journalFault(ctx, a, "output_stop_failed", err, incID)
 	}
-	e.closeIncident(ctx, a, closeReason)
+	e.closeIncident(ctx, a, &a.track, closeReason)
 	// The incident that recorded the always-on interruption is closed,
 	// so its pre-trigger tuple is spent. It has to go on both branches
 	// below: a persisted Triggered zone whose incident row is

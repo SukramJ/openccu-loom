@@ -1136,8 +1136,8 @@ func (e *Engine) dispatchSensorActivation(ctx context.Context, a *zone, s *senso
 		// The zone stays triggered and the state machine starts no new
 		// output cycle, but the contribution is recorded: "the kitchen
 		// detector also went off" is exactly what attribution needs.
-		if e.recordSource(ctx, a, incID, causeFromSensor(causeKindSensor, s.row)) {
-			e.publishSourcesChanged(a, incID)
+		if e.recordSource(ctx, a, &a.track, causeFromSensor(causeKindSensor, s.row)) {
+			e.publishSourcesChanged(a, &a.track, causeKindSensor)
 		}
 	case hmenum.AlarmZoneStateDisarmed:
 	}
@@ -1286,7 +1286,7 @@ func (e *Engine) trigger(ctx context.Context, a *zone, cause incidentCause, opts
 
 	newIncident := a.incident == nil
 	if newIncident {
-		e.openIncident(ctx, a, cause, now, dur)
+		e.openIncident(ctx, a, &a.track, cause, now, dur)
 	}
 
 	// Two-phase pre-alarm (notes/concepts/alarm-concept.md §15 row 21): a fresh,
@@ -1308,9 +1308,9 @@ func (e *Engine) trigger(ctx context.Context, a *zone, cause incidentCause, opts
 		e.scheduleStateTimer(a, TimerKindTrigger, dur)
 	}
 	e.persist(ctx, a)
-	e.recordSource(ctx, a, a.incident.ID, cause)
+	e.recordSource(ctx, a, &a.track, cause)
 
-	e.fireCycle(ctx, a, *a.incident, opts)
+	e.fireCycle(ctx, a, &a.track, opts)
 	event := "triggered"
 	if preAlarm {
 		event = "pre_alarm_started"
@@ -1359,7 +1359,7 @@ func (e *Engine) onPreAlarmElapsed(ctx context.Context, a *zone) {
 	e.scheduleStateTimer(a, TimerKindTrigger, dur)
 	e.persist(ctx, a)
 	if inc != nil {
-		e.fireCycle(ctx, a, *inc, FireOptions{Policy: mcfg.Outputs})
+		e.fireCycle(ctx, a, &a.track, FireOptions{Policy: mcfg.Outputs})
 	}
 	incID := int64(0)
 	if inc != nil {
@@ -1403,7 +1403,7 @@ func (e *Engine) onTriggerElapsed(ctx context.Context, a *zone) {
 			}
 			e.scheduleStateTimer(a, TimerKindTrigger, dur)
 			e.persist(ctx, a)
-			e.fireCycle(ctx, a, *inc, FireOptions{Cycle: inc.RetriggerCycles, Policy: mcfg.Outputs})
+			e.fireCycle(ctx, a, &a.track, FireOptions{Cycle: inc.RetriggerCycles, Policy: mcfg.Outputs})
 			e.journalEntry(ctx, a, JournalEntry{
 				Class: hmenum.AlarmJournalClassTrigger, Event: "retrigger_cycle",
 				IncidentID: inc.ID, Details: map[string]any{"cycle": inc.RetriggerCycles},
@@ -1423,10 +1423,10 @@ func (e *Engine) finishTriggered(ctx context.Context, a *zone, journalEvent stri
 	if a.incident != nil {
 		incID = a.incident.ID
 	}
-	if err := e.outputs.StopAll(ctx, a.id, incID); err != nil {
+	if err := e.outputs.StopIncident(ctx, a.id, incID); err != nil {
 		e.journalFault(ctx, a, "output_stop_failed", err, incID)
 	}
-	e.closeIncident(ctx, a, closeReasonPostTrigger)
+	e.closeIncident(ctx, a, &a.track, closeReasonPostTrigger)
 	e.journalEntry(ctx, a, JournalEntry{
 		Class: hmenum.AlarmJournalClassTrigger, Event: journalEvent, IncidentID: incID,
 	})
@@ -1463,7 +1463,7 @@ func (e *Engine) disarmAfterTrigger(ctx context.Context, a *zone, from hmenum.Al
 	e.publishState(a, from, by, "engine")
 }
 
-// openIncident opens the zone's incident and attaches it: the cause is
+// openIncident opens an incident of the zone and attaches it to t: the cause is
 // marshalled into the persisted document and the trigger deadline is
 // derived as now + the bounded trigger duration the caller resolved from
 // the mode. Every entry path (intrusion trigger, adopted sounding siren,
@@ -1474,7 +1474,7 @@ func (e *Engine) disarmAfterTrigger(ctx context.Context, a *zone, from hmenum.Al
 // A failed Create is journalled and the incident is still attached with
 // ID 0: the episode runs, but nothing persists it. The caller holds the
 // lock.
-func (e *Engine) openIncident(ctx context.Context, a *zone, cause incidentCause, now time.Time, dur time.Duration) {
+func (e *Engine) openIncident(ctx context.Context, a *zone, t *track, cause incidentCause, now time.Time, dur time.Duration) {
 	causeJSON, err := json.Marshal(cause)
 	if err != nil {
 		causeJSON = []byte("{}")
@@ -1492,14 +1492,14 @@ func (e *Engine) openIncident(ctx context.Context, a *zone, cause incidentCause,
 	} else {
 		inc.ID = id
 	}
-	a.incident = &inc
+	t.incident = &inc
 }
 
-// closeIncident closes the open incident (idempotent) and detaches it
-// from the zone, including the redundant silence marker. The caller
+// closeIncident closes the open incident of t (idempotent) and detaches
+// it, including the redundant silence marker. The caller
 // holds the lock.
-func (e *Engine) closeIncident(ctx context.Context, a *zone, reason string) {
-	inc := a.incident
+func (e *Engine) closeIncident(ctx context.Context, a *zone, t *track, reason string) {
+	inc := t.incident
 	if inc == nil {
 		return
 	}
@@ -1508,9 +1508,9 @@ func (e *Engine) closeIncident(ctx context.Context, a *zone, reason string) {
 			e.journalFault(ctx, a, "incident_persist_failed", err, inc.ID)
 		}
 	}
-	a.incident = nil
-	a.silencedIncidentID = 0
-	a.resetSources()
+	t.incident = nil
+	t.silencedIncidentID = 0
+	t.resetSources()
 }
 
 // scheduleStateTimer replaces the zone's state timer. The caller
@@ -1676,7 +1676,7 @@ func (e *Engine) AdoptSounding(ctx context.Context, zoneID string, outputIDs []s
 	now := time.Now()
 	dur := mcfg.triggerDuration()
 	if a.incident == nil {
-		e.openIncident(ctx, a, incidentCause{Kind: causeKindAdopted}, now, dur)
+		e.openIncident(ctx, a, &a.track, incidentCause{Kind: causeKindAdopted}, now, dur)
 	}
 	a.state = hmenum.AlarmZoneStateTriggered
 	e.scheduleStateTimer(a, TimerKindTrigger, dur)
@@ -1770,7 +1770,7 @@ func (e *Engine) alwaysOnFire(ctx context.Context, a *zone, causeKind string, po
 		// An incident is already running: add the class outputs (unless
 		// silenced) and journal, but do not disturb the running incident.
 		if a.incident != nil && !a.incident.Silenced {
-			e.fireCycle(ctx, a, *a.incident, FireOptions{Policy: policy})
+			e.fireCycle(ctx, a, &a.track, FireOptions{Policy: policy})
 		}
 		incID := int64(0)
 		if a.incident != nil {
@@ -1784,8 +1784,8 @@ func (e *Engine) alwaysOnFire(ctx context.Context, a *zone, causeKind string, po
 		// A hazard detector joining a running intrusion incident is the
 		// sharpest case for the ledger: the escalation class changes
 		// even though the zone state does not.
-		if e.recordSource(ctx, a, incID, cause) {
-			e.publishSourcesChanged(a, incID)
+		if e.recordSource(ctx, a, &a.track, cause) {
+			e.publishSourcesChanged(a, &a.track, causeKindSensor)
 		}
 		return
 	}
@@ -1796,14 +1796,14 @@ func (e *Engine) alwaysOnFire(ctx context.Context, a *zone, causeKind string, po
 	dur := a.cfg.Modes[a.mode].triggerDuration()
 
 	if a.incident == nil {
-		e.openIncident(ctx, a, cause, now, dur)
+		e.openIncident(ctx, a, &a.track, cause, now, dur)
 	}
 
 	a.state = hmenum.AlarmZoneStateTriggered
 	e.scheduleStateTimer(a, TimerKindTrigger, dur)
 	e.persist(ctx, a)
-	e.recordSource(ctx, a, a.incident.ID, cause)
-	e.fireCycle(ctx, a, *a.incident, FireOptions{Policy: policy})
+	e.recordSource(ctx, a, &a.track, cause)
+	e.fireCycle(ctx, a, &a.track, FireOptions{Policy: policy})
 	e.journalEntry(ctx, a, JournalEntry{
 		Class: hmenum.AlarmJournalClassTrigger, Event: "triggered",
 		Actor: by, Source: source, IncidentID: a.incident.ID,
@@ -1834,7 +1834,7 @@ func (e *Engine) finishAlwaysOn(ctx context.Context, a *zone, journalEvent, acto
 	if err := e.outputs.StopAll(ctx, a.id, incID); err != nil {
 		e.journalFault(ctx, a, "output_stop_failed", err, incID)
 	}
-	e.closeIncident(ctx, a, closeReasonPostTrigger)
+	e.closeIncident(ctx, a, &a.track, closeReasonPostTrigger)
 	a.cancelTimers()
 	a.preTriggerState = ""
 	a.preTriggerMode = ""
@@ -2110,6 +2110,8 @@ func (noopOutputs) FireCycle(context.Context, string, sqlitestore.AlarmIncident,
 	return nil
 }
 func (noopOutputs) StopAll(context.Context, string, int64) error { return nil }
+
+func (noopOutputs) StopIncident(context.Context, string, int64) error { return nil }
 
 func (noopOutputs) Chirp(context.Context, string, ChirpRequest) error { return nil }
 
