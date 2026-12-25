@@ -1438,7 +1438,8 @@ export interface paths {
          *     program registry (localized name, canonical unique id, internal
          *     flag, observed active state) when known. Consumed as a warning in
          *     the SPA's delete-confirmation. 503 when no CCU-side reader is
-         *     wired; 400 when the sysvar name is ambiguous across CCUs.
+         *     wired; 400 when the name is ambiguous across CCUs or
+         *     `central` is unknown.
          */
         get: operations["getSysvarUsage"];
         put?: never;
@@ -2415,7 +2416,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Force CCU re-pull on every backend */
+        /**
+         * Re-read the device list of every CCU
+         * @description Reads the device list and the names of every interface again and
+         *     adds the devices the daemon does not hold yet. A device waiting for
+         *     acceptance stays held back; a device the CCU no longer lists stays.
+         *     502 when an interface did not answer; the others are refreshed all
+         *     the same.
+         */
         post: operations["refreshDevices"];
         delete?: never;
         options?: never;
@@ -9786,9 +9794,10 @@ export interface components {
         /** @description Body of POST /webhook/value (inbound webhook value write). */
         WebhookValueRequest: {
             /**
-             * @description Optional CCU name. Device addresses are globally unique, so the
-             *     writer resolves the owning CCU from `address`; `central` is
-             *     informational.
+             * @description Optional CCU name. Without it the write goes to the first CCU
+             *     that holds `address`. With it the write goes to that CCU, and
+             *     400 is answered when the CCU is unknown or does not hold the
+             *     device.
              */
             central?: string;
             /** @description Channel address, e.g. "0001D3C99C1234:1". */
@@ -15228,6 +15237,13 @@ export interface operations {
                     };
                 };
             };
+            /** @description The copy named by If-None-Match is current. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description This build was produced without an SBOM. */
             404: {
                 headers: {
@@ -15237,6 +15253,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            500: components["responses"]["InternalError"];
         };
     };
     startPairing: {
@@ -15614,6 +15631,15 @@ export interface operations {
             };
             /** @description No active warning with this id. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body exceeds 1 MiB. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17224,7 +17250,9 @@ export interface operations {
                     "application/json": components["schemas"]["SysvarSummary"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     putSysvar: {
@@ -17603,6 +17631,15 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+            /** @description The body exceeds 1 MiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /**
              * @description The central does not offer the install (`feature_unavailable`):
              *     only OpenCCU ships the update script, and on the Home Assistant
@@ -17801,7 +17838,17 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+            /** @description The system cannot be rebooted by the daemon. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -18018,10 +18065,14 @@ export interface operations {
                  */
                 released_only?: boolean;
                 /**
-                 * @description Tokenise operator-assigned names (device / channel /
-                 *     sub-device / sysvar / room / function labels and program
-                 *     descriptions) with stable non-identifying hashes. Addresses
-                 *     and values stay intact. `anonymise` is accepted as an alias.
+                 * @description Tokenise what an operator typed — the names of devices,
+                 *     channels, sub-devices, programs, sysvars, rooms and
+                 *     functions, taxonomy nodes, composed data-point names, sysvar
+                 *     state labels, text values — and the host of an interface
+                 *     with stable non-identifying hashes. Program and sysvar
+                 *     descriptions and the program rule summaries are blanked.
+                 *     Addresses, central names, numeric and enum values stay
+                 *     intact. `anonymise` is accepted as an alias.
                  */
                 anonymize?: boolean;
                 /**
@@ -18693,7 +18744,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Refresh dispatched */
+            /** @description Refresh done */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -19554,6 +19605,15 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+            /** @description The device's interface has no install mode. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -19856,6 +19916,15 @@ export interface operations {
                 content?: never;
             };
             400: components["responses"]["BadRequest"];
+            /** @description The body exceeds 1 MiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             423: components["responses"]["Locked"];
             /** @description Apply failed (CCU write error) */
             500: {
@@ -23201,6 +23270,15 @@ export interface operations {
                 content?: never;
             };
             400: components["responses"]["BadRequest"];
+            /** @description The form is larger than two parts of 1 MiB need. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             503: components["responses"]["ServiceUnavailable"];
         };
     };

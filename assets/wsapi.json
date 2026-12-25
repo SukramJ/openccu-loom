@@ -130,7 +130,7 @@
     "kind": "string?"
    },
    "category": "ccu",
-   "description": "Clear CCU-derivable caches scoped by kind (global/central/interface/device) and trigger a re-pull. Omitting kind defaults to global. Mirrors Python ws_clear_cache (websocket_api.py:1885).",
+   "description": "Clear CCU-derivable caches scoped by kind (global/central/interface/device) and trigger a re-pull. Omitting kind defaults to global.",
    "name": "ccu.cache_clear",
    "result": {
     "centrals_reinit": "array",
@@ -143,12 +143,12 @@
   },
   {
    "category": "ccu",
-   "description": "Return per-interface device statistics: total, unreachable, and firmware-updatable counts plus grand totals. Mirrors Python ws_get_device_statistics (V8-N11).",
+   "description": "Return per-interface device statistics: total, unreachable, and firmware-updatable counts plus grand totals.",
    "name": "ccu.device_statistics"
   },
   {
    "category": "ccu",
-   "description": "Return service-message count and alarm-message count from hub data points. Mirrors Python ws_get_hub_data (websocket_api.py:2052).",
+   "description": "Return service-message count and alarm-message count from hub data points.",
    "name": "ccu.get_hub_data"
   },
   {
@@ -158,12 +158,12 @@
   },
   {
    "category": "ccu",
-   "description": "Return RSSI, reachability, and low-battery state for every known device. Mirrors Python ws_get_signal_quality (websocket_api.py:2158).",
+   "description": "Return the signal strength, reachability and low-battery state of every known device: `{devices: [{address, name, model, interface_id, is_reachable, signal_strength, low_battery}]}`. `signal_strength` is RSSI_DEVICE in dBm; it and `low_battery` are null for a device that does not report them.",
    "name": "ccu.get_signal_quality"
   },
   {
    "category": "ccu",
-   "description": "Trigger a CCU-side channel-config reload for the addressed channel: re-pull paramset descriptions (VALUES/MASTER/LINK) + MASTER values and refresh the channel's data points. Mirrors Channel.reload_channel_config (model/device.py:1448).",
+   "description": "Trigger a CCU-side channel-config reload for the addressed channel: re-pull paramset descriptions (VALUES/MASTER/LINK) + MASTER values and refresh the channel's data points.",
    "name": "ccu.reload_channel_config",
    "args": {
     "channel_address": "string"
@@ -171,7 +171,7 @@
   },
   {
    "category": "ccu",
-   "description": "Trigger a CCU-side device-config reload for the addressed device. Mirrors Python ws_panel_reload_device_config (websocket_api.py:2285). Closes parity_audit gap L-7002.",
+   "description": "Trigger a CCU-side device-config reload for the addressed device.",
    "name": "ccu.reload_device_config",
    "args": {
     "device_address": "string"
@@ -179,7 +179,7 @@
   },
   {
    "category": "ccu",
-   "description": "Return per-interface command-throttle diagnostics (in_flight, waiting, burst_downgrades, waited_for_burst_slot). Mirrors Python ws_get_command_throttle_stats (V8-N9).",
+   "description": "Return per-interface command-throttle diagnostics (in_flight, waiting, burst_downgrades, waited_for_burst_slot).",
    "name": "ccu.throttle_stats"
   },
   {
@@ -194,7 +194,7 @@
     "device_address": "string?"
    },
    "category": "central",
-   "description": "Enable CCU click-event forwarding. Without channel every press-event channel of the device is switched on; with channel (a channel address) only that single channel is touched. Mirrors Python create_central_links.",
+   "description": "Enable CCU click-event forwarding. Without channel every press-event channel of the device is switched on; with channel (a channel address) only that single channel is touched.",
    "name": "central.create_links",
    "result": {
     "failed": "integer",
@@ -234,7 +234,7 @@
     "device_address": "string?"
    },
    "category": "central",
-   "description": "Tear down CCU click-event forwarding. Without channel the whole device is switched off; with channel (a channel address) only that single channel is touched. Mirrors Python remove_central_links.",
+   "description": "Tear down CCU click-event forwarding. Without channel the whole device is switched off; with channel (a channel address) only that single channel is touched.",
    "name": "central.remove_links",
    "result": {
     "failed": "integer",
@@ -273,7 +273,7 @@
   },
   {
    "category": "change_history",
-   "description": "Clear (truncate) the persisted paramset-write history log. Mirrors Python ws_clear_change_history (V8-N16).",
+   "description": "Clear (truncate) the persisted paramset-write history log.",
    "name": "change_history.clear"
   },
   {
@@ -287,7 +287,7 @@
   },
   {
    "category": "config",
-   "description": "Trigger a CCU-side channel-config reload for the addressed channel: re-pull paramset descriptions (VALUES/MASTER/LINK) + MASTER values and refresh the channel's data points. Mirrors Channel.reload_channel_config (model/device.py:1448).",
+   "description": "Trigger a CCU-side channel-config reload for the addressed channel: re-pull paramset descriptions (VALUES/MASTER/LINK) + MASTER values and refresh the channel's data points.",
    "name": "config.reload_channel_config",
    "args": {
     "channel_address": "string"
@@ -295,7 +295,7 @@
   },
   {
    "category": "config",
-   "description": "Trigger a CCU-side device-config reload for the addressed device. Mirrors Python ws_reload_device_config (websocket_api.py:1735). Closes parity_audit gap L-7002.",
+   "description": "Trigger a CCU-side device-config reload for the addressed device.",
    "name": "config.reload_device_config",
    "args": {
     "device_address": "string"
@@ -641,7 +641,7 @@
   },
   {
    "category": "firmware",
-   "description": "Force-refresh the firmware cache from the CCU (re-fetch available firmware metadata). Mirrors Python ws_refresh_firmware_data (V8-N13).",
+   "description": "Force-refresh the firmware cache from the CCU (re-fetch available firmware metadata).",
    "name": "firmware.refresh"
   },
   {
@@ -934,7 +934,7 @@
   },
   {
    "category": "links",
-   "description": "Return the form schema (descriptions + current values) for a link paramset between sender and receiver. Mirrors Python ws_get_link_form_schema (websocket_api.py:1057).",
+   "description": "Return the form schema (descriptions + current values) for a link paramset between sender and receiver.",
    "name": "links.get_form_schema",
    "args": {
     "interface_id": "string",
@@ -944,7 +944,7 @@
   },
   {
    "category": "links",
-   "description": "Return available easymode profiles for a link between sender and receiver channel types. Mirrors Python ws_get_link_profiles (websocket_api.py:1123). Stub until Phase-11.",
+   "description": "Return available easymode profiles for a link between sender and receiver channel types.",
    "name": "links.get_profiles",
    "args": {
     "interface_id": "string?",
@@ -963,7 +963,7 @@
   },
   {
    "category": "links",
-   "description": "Read the LINK paramset on the given channel keyed by the peer channel address. Mirrors Python ws_get_link_paramset (websocket_api.py:1313). Closes parity_audit gap G-03.",
+   "description": "Read the LINK paramset on the given channel keyed by the peer channel address.",
    "name": "links.get_paramset",
    "args": {
     "address": "string",
@@ -1042,7 +1042,7 @@
   },
   {
    "category": "paramsets",
-   "description": "Copy a paramset (VALUES or MASTER) from a source channel to a target channel by reading + writing the values. Distinct from links.copy (peer-to-peer link-entry copy). Mirrors Python ws_copy_paramset (websocket_api.py:916). Closes parity_audit gap L-7015.",
+   "description": "Copy a paramset (VALUES or MASTER) from a source channel to a target channel by reading + writing the values. Distinct from links.copy (peer-to-peer link-entry copy).",
    "name": "paramset.copy",
    "args": {
     "source_channel_address": "string",
@@ -1062,7 +1062,7 @@
   },
   {
    "category": "paramsets",
-   "description": "Auto-detect a parameter value from the device via determine_parameter. Mirrors Python ws_determine_parameter (websocket_api.py:2556). Stub until Phase-11.",
+   "description": "Auto-detect a parameter value from the device via determine_parameter.",
    "name": "paramset.determine",
    "args": {
     "interface_id": "string",
@@ -1072,7 +1072,7 @@
   },
   {
    "category": "paramsets",
-   "description": "Return the form schema (descriptions + grouping) for a channel paramset. Mirrors Python ws_get_form_schema (websocket_api.py:252). Closes parity_audit gap G-27.",
+   "description": "Return the form schema (descriptions + grouping) for a channel paramset.",
    "name": "paramset.form_schema",
    "args": {
     "address": "string",
@@ -1146,7 +1146,7 @@
   },
   {
    "category": "recording",
-   "description": "Start the diagnostic RPC session recorder across all centrals (clears prior data). Mirrors Python record_session (start).",
+   "description": "Start the diagnostic RPC session recorder across all centrals (clears prior data).",
    "name": "recording.start",
    "result": {
     "recording": "boolean"
@@ -1162,7 +1162,7 @@
   },
   {
    "category": "recording",
-   "description": "Stop the diagnostic RPC session recorder across all centrals. Mirrors Python record_session (stop).",
+   "description": "Stop the diagnostic RPC session recorder across all centrals.",
    "name": "recording.stop",
    "result": {
     "recording": "boolean"
@@ -1179,7 +1179,7 @@
   },
   {
    "category": "schedules",
-   "description": "Copy a single climate profile from a source channel/profile to a target channel/profile. Mirrors Python copy_schedule_profile.",
+   "description": "Copy a single climate profile from a source channel/profile to a target channel/profile.",
    "name": "schedules.climate.copy_profile",
    "args": {
     "source_channel_address": "string",
@@ -1207,7 +1207,7 @@
   },
   {
    "category": "schedules",
-   "description": "Copy the whole week schedule from a source device to a target device (channels auto-resolved). Mirrors Python copy_schedule.",
+   "description": "Copy the whole week schedule from a source device to a target device (channels auto-resolved).",
    "name": "schedules.copy",
    "args": {
     "source_device_address": "string",
@@ -1242,12 +1242,12 @@
   },
   {
    "category": "schedules",
-   "description": "List all devices that expose a weekly schedule (week-profile data point). Mirrors Python ws_list_schedule_devices (websocket_api.py:1491).",
+   "description": "List all devices that expose a weekly schedule (week-profile data point).",
    "name": "schedules.list_devices"
   },
   {
    "category": "schedules",
-   "description": "Enable or disable the weekly program on a device. Mirrors Python ws_set_schedule_enabled (websocket_api.py:1698). Stub until Phase-11.",
+   "description": "Enable or disable the weekly program on a device.",
    "name": "schedules.set_enabled",
    "args": {
     "device_address": "string",
@@ -1346,7 +1346,7 @@
   },
   {
    "category": "system",
-   "description": "Return the effective role and permissions for the authenticated user. Mirrors Python ws_get_user_permissions (websocket_api.py:2727).",
+   "description": "Return the effective role and permissions for the authenticated user.",
    "name": "system.user_permissions"
   },
   {
@@ -1385,7 +1385,7 @@
   },
   {
    "category": "sysvars",
-   "description": "Force re-pull the CCU system-variable catalogue into the hub model. Optional central_name scopes the refresh to one CCU. Mirrors Python fetch_system_variables.",
+   "description": "Force re-pull the CCU system-variable catalogue into the hub model. Optional central_name scopes the refresh to one CCU.",
    "name": "sysvars.fetch",
    "args": {
     "central_name": "string"

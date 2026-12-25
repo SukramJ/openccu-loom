@@ -185,7 +185,7 @@ Live config section read / write / delete + schema introspection
 |---|---|---|---|
 | GET | `/devices` | Paginated device list | viewer |
 | POST | `/devices/firmware/refresh` | Re-read device firmware data from every CCU | operator |
-| POST | `/devices/refresh` | Force CCU re-pull on every backend | operator |
+| POST | `/devices/refresh` | Re-read the device list of every CCU | operator |
 | POST | `/devices/values:batch` | Batch-read data-point values in one round trip | viewer |
 | GET | `/devices/{addr}` | Single device detail | viewer |
 | PATCH | `/devices/{addr}` | Update mutable device metadata (name, room assignment) | operator |
