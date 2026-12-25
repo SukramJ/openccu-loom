@@ -110,6 +110,15 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   previous one.**
 - **Settings: the help for the retention of the alarm journal says that 0 means 90
   days** and that a negative number keeps the entries forever.
+- **An event the webhook endpoint refuses is reported.** An answer other
+  than success, for example 401 or 404, ended the delivery without a trace.
+  It now counts as failed and the log names the event and the status. Only a
+  network error or a 5xx answer is tried again, as before.
+- **Starting or stopping an RPC recording or a diagnostics capture honours a
+  body sent without a length.** Such a body was ignored, so a recording meant
+  for one CCU covered all of them.
+- **The version page names the Apache-2.0 licence** of the source; it still
+  said MIT.
 
 ## [0.123.0] - 2026-12-24
 

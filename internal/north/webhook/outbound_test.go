@@ -4,13 +4,16 @@
 package webhook
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -472,6 +475,45 @@ func TestOutboundExhaustedRetriesIncrementFailed(t *testing.T) {
 			t.Errorf("Failed() = %d, want 1", o.Failed())
 		}
 	})
+}
+
+// TestOutboundRefusalCountsAsFailed pins that an endpoint refusing the event,
+// a wrong path or an expired token, is not taken for a delivery.
+func TestOutboundRefusalCountsAsFailed(t *testing.T) {
+	t.Parallel()
+	for _, status := range []int{304, 401, 404} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				u := makeCentral(t, "ccuA")
+				ft := &fakeTransport{responses: []int{status}}
+				var logged bytes.Buffer
+				o := NewOutbound(
+					makeRegistry(t, u), config.NorthWebhook{Enabled: true, URL: "http://hook.test"},
+					slog.New(slog.NewTextHandler(&logged, nil)),
+					WithHTTPClient(&http.Client{Transport: ft}), WithBackoff(instantBackoff()),
+				)
+				if err := o.Start(context.Background()); err != nil {
+					t.Fatalf("Start: %v", err)
+				}
+				u.EventBus.Publish(datapointEvent("HmIP-RF", "ABC:1", "STATE",
+					hmtypes.BoolValue(true), hmtypes.NoneValue()))
+				synctest.Sleep(retryWindow)
+				if err := o.Stop(context.Background()); err != nil {
+					t.Fatalf("Stop: %v", err)
+				}
+				if ft.count() != 1 {
+					t.Errorf("transport calls = %d, want 1: the same request is refused again", ft.count())
+				}
+				if o.Failed() != 1 {
+					t.Errorf("Failed() = %d, want 1", o.Failed())
+				}
+				if want := strconv.Itoa(status); !strings.Contains(logged.String(), want) {
+					t.Errorf("log does not name the status %s: %q", want, logged.String())
+				}
+			})
+		})
+	}
 }
 
 func TestOutboundStopUnsubscribesAndBlocksNewDeliveries(t *testing.T) {
