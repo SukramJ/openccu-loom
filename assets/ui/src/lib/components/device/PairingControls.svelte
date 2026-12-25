@@ -107,7 +107,7 @@
   });
 
   // Targeted teach-in by serial / device address. Opens a pairing
-  // window for exactly one device (CCU WebUI "Gerät per Seriennummer
+  // window for exactly one device (CCU WebUI "Gerät mit Seriennummer
   // anlernen"). The pairing tick surfaces the device once it reports in.
   let serial = $state("");
   let pairBusy = $state(false);

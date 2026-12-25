@@ -78,9 +78,10 @@
   }
 
   // DST first: `DST_START_*` / `DST_END_*` are pulled out of the flat
-  // list and rendered as two titled sub-sections. This matches the
-  // CCU WebUI layout and keeps "Sonstige Einstellungen" from being
-  // polluted with a dozen DST fields.
+  // list and rendered as two titled sub-sections. The CCU
+  // WebUI puts them under a start and an end heading too
+  // (config/easymodes/etc/hmipDSTPanel.tcl), and the remaining
+  // settings stay free of a dozen DST fields.
   const dst = $derived(detectDstGroups(parameters));
 
   // Pair detection on what's left after DST — Unit+Value couples

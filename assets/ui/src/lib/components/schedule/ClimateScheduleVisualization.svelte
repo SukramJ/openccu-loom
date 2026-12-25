@@ -4,8 +4,8 @@
   import { rebaseClimateWeekday } from "./climateRebase";
 
   // Vertical 24h temperature grid — one column per weekday with the
-  // periods stacked top-to-bottom and coloured by HA's climate state
-  // colour scale. Mirrors homematicip-local-frontend's
+  // periods stacked top-to-bottom and coloured by temperature.
+  // Mirrors homematicip-local-frontend's
   // hmip-schedule-grid (climate-schedule-card) so HmIP-BWTH /
   // HmIP-eTRV-2 schedules look familiar.
 
@@ -37,7 +37,8 @@
     return t(`weekday.short.${d}`);
   }
 
-  // HA climate state color scale, ported 1:1 from
+  // Blue-to-red temperature scale, ported 1:1 from getTemperatureColor()
+  // in homematicip-local-frontend,
   // packages/schedule-core/src/utils/colors.ts.
   function tempColor(temp: number): string {
     if (temp < 10) return "#2b9af9";

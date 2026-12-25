@@ -268,9 +268,9 @@
   // Motion-detector brightness helper (LINK only). When the peer (the
   // link's sender channel) exposes a brightness / illuminance reading,
   // we surface it so the receiver's SHORT_/LONG_ COND_VALUE_LO/_HI
-  // threshold fields can be filled with one click. Mirrors the CCU
-  // WebUI's config/ic_md.cgi, which drops the sender's current
-  // BRIGHTNESS into SHORT_COND_VALUE_LO/_HI. We read the peer channel's
+  // threshold fields can be filled with one click. The CCU WebUI's
+  // config/ic_md.cgi does so for a motion detector's
+  // SHORT_COND_VALUE_LO. We read the peer channel's
   // data points once, then follow its live pushes so the value stays
   // current. Null hides the helper (no reading yet, or not a LINK).
   let senderBrightness = $state<{
@@ -1030,7 +1030,7 @@
     banner = t("channel.profile_staged");
   }
 
-  // Test the direct link at the device (V03): trigger the receiver
+  // Test the direct link at the device: trigger the receiver
   // (channelAddress) as if the sender (peer) fired. It physically actuates
   // the device, so it is confirmed first.
   let testingLink = $state(false);
@@ -1072,8 +1072,7 @@
       class="rounded border border-amber-400 px-2 py-0.5 text-xs hover:bg-amber-100 dark:border-amber-600 dark:hover:bg-[color-mix(in_srgb,var(--color-amber-900)_40%,transparent)]"
       onclick={async () => {
         // Recovery flow: force the foreign lock to release, then
-        // acquire it ourselves. Mirrors aiohomematic-config's
-        // "Bearbeitung übernehmen" button.
+        // acquire it ourselves.
         try {
           await api.takeOverEditSession(lockKey);
           const sess = await api.openEditSession(lockKey);
