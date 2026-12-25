@@ -6,6 +6,63 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **A silent panic only notifies, and by default the panel does not show it**
+  (ADR 0099). It switches on no siren, no flash and no alarm light, also
+  after a restart. Unless `alarm.duress_visibility` is `full`, the zone state,
+  the journal, the incident list and the retained MQTT topics do not change.
+  **Home Assistant automations that wait for `triggered` no longer run for a
+  silent panic.** Use the Security event entity (`event_type: triggered`,
+  `class: panic`) or the webhook (`alarm_panel.triggered`); at `hidden` only
+  the webhook reports. The raw MQTT topic of the panic button still shows the
+  press.
+- **A hidden silent panic is ended by a logged-in operator or by an enrolled
+  keypad slot or remote key only.** A PIN sent over MQTT disarms the zone but
+  does not end the panic; it then runs until the alarm duration is over. A
+  duress code never ends it.
+- **An intrusion and a hazard or panic alarm are separate alarms.** Each has
+  its own incident, trigger event and notification. The zone stays armed
+  during a smoke alarm, so opening a window then is an intrusion: disarm
+  first. The incident id of a zone can change while it is `triggered`, and no
+  countdown is broadcast while an alarm is shown.
+- **The Security class `panic`, `security/severity` and `security/alarm`
+  follow the panic alarm** instead of the button: they are active as long as
+  the alarm runs. A panic key without a sensor activates the class too.
+- **Security reports one alarm once.** A panic or smoke alarm no longer
+  arrives as an intrusion as well.
+- **A duress mark on a keypad slot or remote key is refused** (422). A stored
+  one now disarms and reports a duress each time; save the binding again
+  without the mark if you do not want that.
+- **A hold time for a button sensor is refused**, and a stored one is ignored
+  with a warning in the log.
+- A silent panic sensor is saved as *Always on*.
+- **Going back to an earlier version** while a hazard or panic alarm runs
+  closes that alarm, and its incident list shows silent panics that were
+  hidden.
+- REST API 21.16.0: the descriptions name the behaviour above, no schema
+  changes.
+
+### Fixed
+
+- **An intrusion during a smoke, water or panic alarm raises an alarm.** The
+  alarm replaced a running exit or entry delay, and the intrusion was only
+  written to the journal.
+- **A button works as a panic sensor more than once.** After the first press
+  it did not trigger again and blocked arming until the daemon was restarted.
+- When one of two alarms ends, the outputs the other one needs stay on.
+- A restart during an alarm restores both alarms and keeps the zone armed. A
+  silent panic no longer becomes loud after a restart.
+- A panic key pressed during a running alarm sends an event and a
+  notification.
+- Losing the CCU during a hazard alarm raises the alarm configured for it,
+  and the automatic re-arm waits for the end of a hazard alarm instead of
+  being dropped.
+- With the alarm engine switched off, every press of a panic button is
+  reported, and a silent panic at `hidden` reaches the webhook.
+- The sources of `security/alarm` and the active classes come in a fixed
+  order, the most severe class first.
+
 ## [0.123.0] - 2026-12-24
 
 ### Changed
