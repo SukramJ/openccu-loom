@@ -5,14 +5,17 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/config"
+	"github.com/SukramJ/openccu-loom/internal/north/mqtt"
 	"github.com/SukramJ/openccu-loom/internal/north/webhook"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
@@ -50,7 +53,6 @@ func TestHiddenIncidentsReachWebhookAndPhoneReportOnly(t *testing.T) {
 		}
 	}))
 
-	published, broadcast := len(s.client.Published()), len(s.hub.Replay(0, func(string) bool { return true }).Events)
 	s.alarmSvc.CovertBus().Publish(hmevent.AlarmTriggeredEvent{
 		Base: hmevent.NewBase(), ZoneID: panicZone, ZoneName: "Erdgeschoss", IncidentID: -1, Covert: true,
 	})
@@ -59,14 +61,29 @@ func TestHiddenIncidentsReachWebhookAndPhoneReportOnly(t *testing.T) {
 	if got := reports.Load(); got != 1 {
 		t.Errorf("phone reports = %d, want 1", got)
 	}
-	for _, e := range s.hub.Replay(0, func(string) bool { return true }).Events[broadcast:] {
-		t.Errorf("the hidden incident was broadcast on %s", e.Topic)
-	}
 	s.flushPlane()
-	for _, p := range s.client.Published()[published:] {
-		// The flush itself moves the availability of the alarm panel.
-		if strings.Contains(p.Topic, "/alarm/") && !strings.HasSuffix(p.Topic, "/online") {
+	s.await("the alarm plane to settle", func() bool {
+		return slices.ContainsFunc(s.client.Published(), func(p mqtt.Publication) bool {
+			return strings.HasSuffix(p.Topic, "/alarm/"+panicZone+"/online") && strings.Contains(string(p.Payload), `"val":false`)
+		})
+	})
+	// The planes still publish their boot state while this runs, so the
+	// check asks what a message says, not whether one was sent.
+	tells := func(payload []byte) bool {
+		return strings.Contains(string(payload), `:"triggered"`) || strings.Contains(string(payload), `:-1`)
+	}
+	for _, p := range s.client.Published() {
+		if strings.Contains(p.Topic, "/alarm/") && tells(p.Payload) {
 			t.Errorf("the hidden incident was published on %s: %s", p.Topic, p.Payload)
+		}
+	}
+	for _, e := range s.hub.Replay(0, func(topic string) bool { return strings.HasPrefix(topic, "alarm.") }).Events {
+		raw, err := json.Marshal(e)
+		if err != nil {
+			t.Fatalf("encode the broadcast on %s: %v", e.Topic, err)
+		}
+		if tells(raw) {
+			t.Errorf("the hidden incident was broadcast on %s: %s", e.Topic, raw)
 		}
 	}
 	s.expectNothingShown()
