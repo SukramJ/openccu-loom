@@ -73,7 +73,10 @@ func TestHiddenIncidentsReachWebhookAndPhoneReportOnly(t *testing.T) {
 		return strings.Contains(string(payload), `:"triggered"`) || strings.Contains(string(payload), `:-1`)
 	}
 	for _, p := range s.client.Published() {
-		if strings.Contains(p.Topic, "/alarm/") && tells(p.Payload) {
+		// The state topic follows the engine, which knows nothing of the
+		// event published here. What a listener on the wrong bus would put
+		// out is the trigger message of the event topic.
+		if strings.Contains(p.Topic, "/alarm/") && (tells(p.Payload) || strings.Contains(string(p.Payload), `"val":"TRIGGER"`)) {
 			t.Errorf("the hidden incident was published on %s: %s", p.Topic, p.Payload)
 		}
 	}
