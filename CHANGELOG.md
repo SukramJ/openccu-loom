@@ -21,6 +21,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `paired:<app>` without an instance. A new local user, in the setup wizard as
   well, cannot take a name that starts with `paired:`; existing accounts keep
   working. REST API 21.16.0.
+- **The apparent temperature follows the published formulas of the US National
+  Weather Service.** The wind chill and the heat index are the ones of its
+  charts. Between 26.7 and 28 °C the value can differ from before by up to
+  0.3 K; elsewhere it stays within rounding.
 
 ### Fixed
 

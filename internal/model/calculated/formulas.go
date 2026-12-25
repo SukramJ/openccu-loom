@@ -9,27 +9,11 @@ import "math"
 // when the caller has no barometric measurement.
 const DefaultPressureHPa = 1013.25
 
-// ApparentTemperature returns the "feels like" temperature in °C.
-// Uses the Wind Chill model below 10 °C with wind > 4.8 km/h, the
-// NOAA Heat Index model at ≥ 26.7 °C, and a pass-through in between.
-// Returns (0, false) when the inputs cannot produce a finite result.
-func ApparentTemperature(temperature, humidity, windSpeed float64) (float64, bool) {
-	switch {
-	case temperature <= 10 && windSpeed > 4.8:
-		f, ok := windChill(temperature, windSpeed)
-		if !ok {
-			return 0, false
-		}
-		return round1(f), true
-	case temperature >= 26.7:
-		return round1(heatIndex(temperature, humidity)), true
-	default:
-		return round1(temperature), true
-	}
-}
-
-// DewPoint returns the dew-point temperature in °C. Implementation
-// mirrors the NOAA closed-form approximation.
+// DewPoint returns the dew-point temperature in °C. The steps are those of
+// thermal_comfort (custom_components/thermal_comfort/sensor.py, dew_point), which
+// names http://wahiduddin.net/calc/density_algorithms.htm as the origin of the
+// formula: the saturation vapour pressure at the air temperature, times the
+// relative humidity, turned back into the temperature it saturates at.
 func DewPoint(temperature, humidity float64) (float64, bool) {
 	if humidity <= 0 {
 		// log(0 / 0.61078) is undefined; formula has no meaningful
@@ -91,7 +75,8 @@ func Enthalpy(temperature, humidity, pressureHPa float64) (float64, bool) {
 	return round2(h), true
 }
 
-// FrostPoint returns the frost-point temperature in °C.
+// FrostPoint returns the frost-point temperature in °C, by the formula
+// thermal_comfort has (custom_components/thermal_comfort/sensor.py, frost_point).
 func FrostPoint(temperature, humidity float64) (float64, bool) {
 	dew, ok := DewPoint(temperature, humidity)
 	if !ok {
@@ -114,7 +99,9 @@ func FrostPoint(temperature, humidity float64) (float64, bool) {
 }
 
 // VaporConcentration returns the absolute water-vapor concentration in
-// g/m³.
+// g/m³. The formula is thermal_comfort's absolute_humidity
+// (custom_components/thermal_comfort/sensor.py), published at
+// https://carnotcycle.wordpress.com/2012/08/04/how-to-convert-relative-humidity-to-absolute-humidity/.
 func VaporConcentration(temperature, humidity float64) (float64, bool) {
 	absT := temperature + 273.15
 	if absT == 0 {
@@ -133,16 +120,13 @@ func VaporConcentration(temperature, humidity float64) (float64, bool) {
 // derived from the current operating voltage and the two reference
 // points lowBatLimit and voltageMax.
 //
-// The rounding and clamping order mirrors the Python reference:
-// round first, then clamp — so that a value like 100.05 rounds to
-// 100.1 before the upper clamp brings it back to 100.0 rather than
-// being clamped to 100.0 first and rounding to 100.0 regardless.
+// The result is rounded to one decimal and clamped to 0..100. A reference
+// pair whose maximum does not exceed the limit yields (0, false).
 func OperatingVoltageLevel(operatingVoltage, lowBatLimit, voltageMax float64) (float64, bool) {
 	if voltageMax <= lowBatLimit {
 		return 0, false
 	}
 	pct := (operatingVoltage - lowBatLimit) / (voltageMax - lowBatLimit) * 100
-	// Round first (mirrors Python: round(..., 1) inside max/min).
 	pct = round1(pct)
 	if pct < 0 {
 		pct = 0
@@ -155,61 +139,10 @@ func OperatingVoltageLevel(operatingVoltage, lowBatLimit, voltageMax float64) (f
 
 // ---- private helpers ----
 
-// heatIndex implements the NOAA closed-form heat-index in °C. The
-// low-humidity / low-temperature branch uses the simple Rothfusz
-// approximation; the full polynomial kicks in above ~27 °C and
-// ~40 % RH.
-func heatIndex(temperature, humidity float64) float64 {
-	tempF := temperature*9/5 + 32
-	hiF := 0.5 * (tempF + 61.0 + (tempF-68)*1.2 + humidity*0.094)
-	if (hiF+tempF)/2 >= 80 {
-		const (
-			c1 = -8.78469475556
-			c2 = 1.61139411
-			c3 = 2.33854883889
-			c4 = -0.14611605
-			c5 = -0.012308094
-			c6 = -0.0164248277778
-			c7 = 0.002211732
-			c8 = 0.00072546
-			c9 = -0.000003582
-		)
-		return c1 +
-			c2*temperature +
-			c3*humidity +
-			c4*temperature*humidity +
-			c5*temperature*temperature +
-			c6*humidity*humidity +
-			c7*temperature*temperature*humidity +
-			c8*temperature*humidity*humidity +
-			c9*temperature*temperature*humidity*humidity
-	}
-	return (hiF - 32) * 5 / 9
-}
-
-// windChill returns the NOAA wind-chill temperature in °C, or ok=false
-// when outside the formula's applicable range (≤ 10 °C and wind-speed
-// > 4.8 km/h).
-func windChill(temperature, windSpeed float64) (float64, bool) {
-	if temperature > 10 || windSpeed <= 4.8 {
-		return 0, false
-	}
-	wc := 13.12 +
-		0.6215*temperature -
-		11.37*math.Pow(windSpeed, 0.16) +
-		0.3965*temperature*math.Pow(windSpeed, 0.16)
-	if math.IsNaN(wc) || math.IsInf(wc, 0) {
-		return 0, false
-	}
-	return wc, true
-}
-
-// round1 rounds v to one decimal place using round-half-to-even (banker's
-// rounding), matching Python's built-in round(v, 1) behaviour.
+// round1 rounds v to one decimal place; see [roundHalfEven].
 func round1(v float64) float64 { return roundHalfEven(v, 10) }
 
-// round2 rounds v to two decimal places using round-half-to-even (banker's
-// rounding), matching Python's built-in round(v, 2) behaviour.
+// round2 rounds v to two decimal places; see [roundHalfEven].
 func round2(v float64) float64 { return roundHalfEven(v, 100) }
 
 // roundHalfEven rounds v to 1/scale resolution using the round-half-to-even
@@ -218,9 +151,10 @@ func round2(v float64) float64 { return roundHalfEven(v, 100) }
 // even integer multiple of 1/scale. All other cases round to the nearest
 // representable value, identical to math.Round.
 //
-// Python's built-in round() uses the same IEEE 754 round-half-to-even rule,
-// so this function produces matching output for the sensor formulas in this
-// package.
+// The half-way test runs on the scaled value, so the multiplication can turn a
+// number just beside a tie into one: 2.675 becomes 267.5 and rounds to 2.68,
+// where Python's round(2.675, 2) decides on the unscaled binary value and
+// returns 2.67.
 func roundHalfEven(v, scale float64) float64 {
 	scaled := v * scale
 	floor := math.Floor(scaled)
