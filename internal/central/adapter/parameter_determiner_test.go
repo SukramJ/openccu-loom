@@ -18,12 +18,12 @@ import (
 // override DetermineParameter without modifying the shared stub type.
 type paramFakeOpsExtended struct {
 	paramsetFakeOps
-	determineFn func(ctx context.Context, channelAddress, parameter string) (any, error)
+	determineFn func(ctx context.Context, channelAddress string, key hmenum.ParamsetKey, parameter string) (any, error)
 }
 
-func (f *paramFakeOpsExtended) DetermineParameter(ctx context.Context, channelAddress, parameter string) (any, error) {
+func (f *paramFakeOpsExtended) DetermineParameter(ctx context.Context, channelAddress string, key hmenum.ParamsetKey, parameter string) (any, error) {
 	if f.determineFn != nil {
-		return f.determineFn(ctx, channelAddress, parameter)
+		return f.determineFn(ctx, channelAddress, key, parameter)
 	}
 	return nil, nil
 }
@@ -61,8 +61,8 @@ func TestParameterDeterminerAdapter_DeviceNotFound(t *testing.T) {
 }
 
 // TestParameterDeterminerAdapter_DelegatesToBackend verifies the adapter
-// calls backend.DetermineParameter with the correct channel address and
-// parameter ID, and forwards the returned value.
+// calls backend.DetermineParameter with the channel address, the MASTER
+// paramset and the parameter ID, and forwards the returned value.
 func TestParameterDeterminerAdapter_DelegatesToBackend(t *testing.T) {
 	t.Parallel()
 	const (
@@ -76,10 +76,13 @@ func TestParameterDeterminerAdapter_DelegatesToBackend(t *testing.T) {
 
 	called := false
 	fakeOps := &paramFakeOpsExtended{
-		determineFn: func(_ context.Context, addr, param string) (any, error) {
+		determineFn: func(_ context.Context, addr string, key hmenum.ParamsetKey, param string) (any, error) {
 			called = true
 			if addr != channelAddress {
 				return nil, errors.New("unexpected channelAddress: " + addr)
+			}
+			if key != hmenum.ParamsetKeyMaster {
+				return nil, errors.New("unexpected paramset key: " + string(key))
 			}
 			if param != parameterID {
 				return nil, errors.New("unexpected parameter: " + param)

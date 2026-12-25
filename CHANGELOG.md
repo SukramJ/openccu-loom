@@ -68,6 +68,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   sent the opposite.** Its lock button unlocked a radio lock and opened the door
   on a door opener. A lock now shows and sends the right state, and a door opener
   has the open button alone. The tile of a recognised lock was not affected.
+- **BidCos devices: letting the device determine a parameter value** (for example
+  the load error calibration of a dimmer) sends the call in the form the CCU
+  requires. Before, the CCU rejected it. Not tested on a real device.
 
 ## [0.123.0] - 2026-12-24
 

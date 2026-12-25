@@ -120,7 +120,7 @@ func (t *testBackendOps) CreateSystemVariableFloat(_ context.Context, _ string, 
 	return nil, nil
 }
 
-func (t *testBackendOps) DetermineParameter(_ context.Context, _, _ string) (any, error) {
+func (t *testBackendOps) DetermineParameter(_ context.Context, _ string, _ hmenum.ParamsetKey, _ string) (any, error) {
 	return nil, nil
 }
 

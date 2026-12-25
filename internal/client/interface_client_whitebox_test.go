@@ -375,7 +375,7 @@ func (b *orchBackendStub) CreateSystemVariableFloat(context.Context, string, flo
 	return nil, nil
 }
 
-func (b *orchBackendStub) DetermineParameter(context.Context, string, string) (any, error) {
+func (b *orchBackendStub) DetermineParameter(context.Context, string, hmenum.ParamsetKey, string) (any, error) {
 	return nil, nil
 }
 func (b *orchBackendStub) GetInstallMode(context.Context) (int, error) { return 0, nil }

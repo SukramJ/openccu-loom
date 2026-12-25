@@ -6,6 +6,7 @@ package backends
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -473,7 +474,7 @@ func TestHomegearDetermineParameter(t *testing.T) {
 	x := &recordingCaller{reply: 42.0}
 	b := NewHomegearBackend(x)
 
-	v, err := b.DetermineParameter(context.Background(), "ABCD1234:1", "LEVEL")
+	v, err := b.DetermineParameter(context.Background(), "ABCD1234:1", hmenum.ParamsetKeyMaster, "LEVEL")
 	if err != nil {
 		t.Fatalf("DetermineParameter: %v", err)
 	}
@@ -484,7 +485,7 @@ func TestHomegearDetermineParameter(t *testing.T) {
 	if last.Method != "determineParameter" {
 		t.Fatalf("method=%s, want determineParameter", last.Method)
 	}
-	if len(last.Args) != 2 || last.Args[0] != "ABCD1234:1" || last.Args[1] != "LEVEL" {
+	if !slices.Equal(last.Args, []any{"ABCD1234:1", "MASTER", "LEVEL"}) {
 		t.Fatalf("args=%v", last.Args)
 	}
 }
@@ -494,7 +495,7 @@ func TestHomegearDetermineParameter(t *testing.T) {
 func TestHomegearDetermineParameterNotWired(t *testing.T) {
 	t.Parallel()
 	b := NewHomegearBackend(nil)
-	if _, err := b.DetermineParameter(context.Background(), "ABCD1234:1", "LEVEL"); !errors.Is(err, ErrNotWired) {
+	if _, err := b.DetermineParameter(context.Background(), "ABCD1234:1", hmenum.ParamsetKeyMaster, "LEVEL"); !errors.Is(err, ErrNotWired) {
 		t.Fatalf("expected ErrNotWired, got %v", err)
 	}
 }

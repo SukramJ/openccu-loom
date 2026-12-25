@@ -658,15 +658,15 @@ func (b *CcuBackend) CreateSystemVariableFloat(ctx context.Context, name string,
 }
 
 // DetermineParameter implements Operations. Sends the XML-RPC call
-// `determineParameter(address, parameter)` and returns the raw answer. The
-// BidCos-RF daemon declares a third argument, the paramset key, and returns
-// no value; see [ParamsetOps.DetermineParameter]. Returns ErrNotWired when
-// the XML caller is not configured.
-func (b *CcuBackend) DetermineParameter(ctx context.Context, channelAddress, parameter string) (any, error) {
+// `determineParameter(address, key, parameter)` and returns the raw answer,
+// which carries no value from the BidCos-RF daemon; see
+// [ParamsetOps.DetermineParameter]. Returns ErrNotWired when the XML caller
+// is not configured.
+func (b *CcuBackend) DetermineParameter(ctx context.Context, channelAddress string, key hmenum.ParamsetKey, parameter string) (any, error) {
 	if b.xml == nil {
 		return nil, ErrNotWired
 	}
-	return b.xml.Call(ctx, "determineParameter", channelAddress, parameter)
+	return b.xml.Call(ctx, "determineParameter", channelAddress, string(key), parameter)
 }
 
 // --- message acknowledgement (ReGa script) ---------------------------------

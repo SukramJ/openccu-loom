@@ -112,7 +112,7 @@ func (b *orchBackend) CreateSystemVariableFloat(context.Context, string, float64
 	return nil, nil
 }
 
-func (b *orchBackend) DetermineParameter(context.Context, string, string) (any, error) {
+func (b *orchBackend) DetermineParameter(context.Context, string, hmenum.ParamsetKey, string) (any, error) {
 	return nil, nil
 }
 

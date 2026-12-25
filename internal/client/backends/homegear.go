@@ -395,11 +395,11 @@ func (*HomegearBackend) CreateSystemVariableFloat(context.Context, string, float
 // `determineParameter`. Homegear registers no method of that name, so a
 // Homegear instance answers the call with a fault. Returns ErrNotWired when
 // the XML caller is not configured.
-func (b *HomegearBackend) DetermineParameter(ctx context.Context, channelAddress, parameter string) (any, error) {
+func (b *HomegearBackend) DetermineParameter(ctx context.Context, channelAddress string, key hmenum.ParamsetKey, parameter string) (any, error) {
 	if b.xml == nil {
 		return nil, ErrNotWired
 	}
-	return b.xml.Call(ctx, "determineParameter", channelAddress, parameter)
+	return b.xml.Call(ctx, "determineParameter", channelAddress, string(key), parameter)
 }
 
 // --- Extended Operations: Operations interface conformance ----------------

@@ -245,7 +245,7 @@ func (*CuxdBackend) CreateSystemVariableFloat(context.Context, string, float64, 
 
 // DetermineParameter implements Operations. CUxD has no determineParameter
 // XML-RPC method; returns ErrUnsupported.
-func (*CuxdBackend) DetermineParameter(context.Context, string, string) (any, error) {
+func (*CuxdBackend) DetermineParameter(context.Context, string, hmenum.ParamsetKey, string) (any, error) {
 	return nil, ErrUnsupported
 }
 

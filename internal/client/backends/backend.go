@@ -243,14 +243,14 @@ type ParamsetOps interface {
 		priority hmenum.CommandPriority, rxMode hmenum.CommandRxMode,
 	) error
 
-	// DetermineParameter sends `determineParameter(channelAddress, parameter)`
-	// and returns the raw answer. The BidCos-RF daemon declares the method with
-	// three arguments, the paramset key between the two, starts a device
-	// query and returns no value (OpenCCU-Base
-	// src/rfd/XmlRpcMethods.cpp:257-283); what a CCU answers to the
-	// two-argument form is unverified. Backends without the method (e.g.
-	// CUxD) return no value.
-	DetermineParameter(ctx context.Context, channelAddress, parameter string) (any, error)
+	// DetermineParameter sends
+	// `determineParameter(channelAddress, key, parameter)` and returns the raw
+	// answer. The BidCos-RF daemon rejects any other argument count, starts the
+	// parameter's determine action on the device and returns no value
+	// (OpenCCU-Base src/rfd/XmlRpcMethods.cpp:257-283): the caller reads the
+	// paramset again for the result. Backends without the method (CUxD) return
+	// [ErrUnsupported].
+	DetermineParameter(ctx context.Context, channelAddress string, key hmenum.ParamsetKey, parameter string) (any, error)
 }
 
 // ValueOps covers single-parameter read and write operations on the VALUES

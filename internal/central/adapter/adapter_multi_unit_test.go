@@ -10716,7 +10716,7 @@ func TestParameterDeterminerAdapter_BackendError(t *testing.T) {
 
 	// Backend whose DetermineParameter always errors.
 	b := &paramFakeOpsExtended{
-		determineFn: func(_ context.Context, _, _ string) (any, error) {
+		determineFn: func(context.Context, string, hmenum.ParamsetKey, string) (any, error) {
 			return nil, errors.New("b40: DetermineParameter error")
 		},
 	}
@@ -13101,7 +13101,7 @@ func (f *configFakeOperations) CreateSystemVariableFloat(_ context.Context, _ st
 	return nil, nil
 }
 
-func (f *configFakeOperations) DetermineParameter(_ context.Context, _, _ string) (any, error) {
+func (f *configFakeOperations) DetermineParameter(_ context.Context, _ string, _ hmenum.ParamsetKey, _ string) (any, error) {
 	return nil, nil
 }
 func (*configFakeOperations) GetInstallMode(context.Context) (int, error) { return 0, nil }

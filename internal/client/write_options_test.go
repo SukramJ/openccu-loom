@@ -148,7 +148,7 @@ func (s *stubBackend) CreateSystemVariableFloat(context.Context, string, float64
 	return nil, nil
 }
 
-func (s *stubBackend) DetermineParameter(context.Context, string, string) (any, error) {
+func (s *stubBackend) DetermineParameter(context.Context, string, hmenum.ParamsetKey, string) (any, error) {
 	return nil, nil
 }
 
