@@ -122,6 +122,17 @@ func (rt *matterRuntime) Retire(ctx context.Context, centralName string) error {
 	return rt.gen.reconciler.Retire(ctx, centralName)
 }
 
+// Withdraw takes a disabled central's devices off the node and keeps their
+// endpoint numbers (matteradapter.Reconciler.Withdraw).
+func (rt *matterRuntime) Withdraw(ctx context.Context, centralName string) error {
+	rt.mu.RLock()
+	defer rt.mu.RUnlock()
+	if rt.erasing {
+		return nil
+	}
+	return rt.gen.reconciler.Withdraw(ctx, centralName)
+}
+
 // QueueForget queues a device the CCU deleted, so the next sync frees its
 // numbers (matteradapter.Reconciler.QueueForget).
 func (rt *matterRuntime) QueueForget(centralName, address string) {

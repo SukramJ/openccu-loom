@@ -155,6 +155,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Removing a CCU also deletes its stored system variable values, devices
   waiting for acceptance, diagnostic reports, incidents, session recordings
   and device descriptions. They came back with the next CCU of the same name.
+- Disabling a CCU no longer deletes its hidden and locked channels, un-ignore
+  patterns, recording exceptions, cached values, Matter exposures and Matter
+  endpoint numbers. They apply again when it is enabled. Deleting the CCU
+  still removes them, also while it is disabled.
 - A ramp on HBW-LC4-IN4-DR and HBW-LC-RGBWW-IN6-DR no longer starts a timer
   that switches the light off after 31 hours.
 - If an MQTT reload that keeps the client id fails to connect, the previous

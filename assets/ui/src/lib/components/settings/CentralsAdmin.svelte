@@ -770,7 +770,7 @@
           <span class="font-mono text-xs text-[var(--ha-secondary-text-color)]">{c.host}</span>
         {:else if col.key === "status"}
           <Badge variant={c.enabled ? "success" : "muted"}>
-            {c.enabled ? t("settings.enabled") : t("common.disable")}
+            {c.enabled ? t("settings.enabled") : t("settings.disabled")}
           </Badge>
         {:else if col.key === "actions"}
           <div class="flex justify-end gap-1">

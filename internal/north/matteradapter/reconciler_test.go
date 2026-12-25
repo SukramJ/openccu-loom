@@ -226,6 +226,34 @@ func TestReconcilerForgetsAStoredKeyItDoesNotHold(t *testing.T) {
 	}
 }
 
+// TestReconcilerWithdrawsACentral pins Withdraw: the central's devices leave
+// the topology, another central's stay, and a device described again comes
+// back under its old number.
+func TestReconcilerWithdrawsACentral(t *testing.T) {
+	t.Parallel()
+	s := newReconcilerSite(t)
+	stays := matteradapter.DeviceSnapshot{CentralName: "stays", Devices: []*device.Device{switchDevice("SW0000031", "Stays")}}
+	off := matteradapter.DeviceSnapshot{CentralName: "off", Devices: []*device.Device{switchDevice("SW0000041", "Off")}}
+	s.sync(t, stays, off)
+	number, _, ok := s.served("SW0000041")
+	if !ok {
+		t.Fatal("the central to withdraw is not served")
+	}
+	if err := s.rec.Withdraw(s.ctx, "off"); err != nil {
+		t.Fatalf("Withdraw: %v", err)
+	}
+	if _, _, ok := s.served("SW0000041"); ok {
+		t.Fatal("the withdrawn central's device is still served")
+	}
+	if _, _, ok := s.served("SW0000031"); !ok {
+		t.Fatal("withdrawing one central dropped another central's device")
+	}
+	s.sync(t, stays, off)
+	if n, _, ok := s.served("SW0000041"); !ok || n != number {
+		t.Fatalf("after the switch-on the device is endpoint %d (served=%v), want its old number %d", n, ok, number)
+	}
+}
+
 // TestReconcilerRetiresACentral pins Retire: the central's devices leave
 // the topology, and a device of the same key added under the scope
 // afterwards is numbered afresh — the retired scope's numbers were

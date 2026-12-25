@@ -6897,10 +6897,16 @@ export interface paths {
          * @description Open to any authenticated identity, and narrowed below the admin role exactly as `GET /centrals` is — see that operation for which fields a non-admin caller does and does not receive.
          */
         get: operations["getCentral"];
-        /** Replace a central (admin) */
+        /**
+         * Replace a central (admin)
+         * @description With `enabled: false` a running central is taken down and its devices leave MQTT and Matter. Everything stored under its name stays and applies again once it is enabled.
+         */
         put: operations["putCentral"];
         post?: never;
-        /** Delete a central (admin) */
+        /**
+         * Delete a central (admin)
+         * @description Also deletes what is stored under its name, such as hidden and locked channels, cached values and Matter exposures, whether or not the central is enabled.
+         */
         delete: operations["deleteCentral"];
         options?: never;
         head?: never;

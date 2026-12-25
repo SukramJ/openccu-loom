@@ -8159,6 +8159,10 @@ paths:
     put:
       operationId: putCentral
       summary: Replace a central (admin)
+      description: >-
+        With `enabled: false` a running central is taken down and its
+        devices leave MQTT and Matter. Everything stored under its name
+        stays and applies again once it is enabled.
       tags: [central-admin]
       security:
         - basicAuth: []
@@ -8182,6 +8186,10 @@ paths:
     delete:
       operationId: deleteCentral
       summary: Delete a central (admin)
+      description: >-
+        Also deletes what is stored under its name, such as hidden and
+        locked channels, cached values and Matter exposures, whether or not
+        the central is enabled.
       tags: [central-admin]
       security:
         - basicAuth: []

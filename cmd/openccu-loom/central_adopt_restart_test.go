@@ -46,6 +46,7 @@ type restartFixture struct {
 	master     *sqlitestore.MasterValuesStore
 	exposure   loomendpoint.SourceKey
 	retired    []string
+	withdrawn  []string
 
 	// forgotten records every device the Matter hook handed to forget, as
 	// "<central>/<address>". The hook's handlers run on the event bus.
@@ -107,6 +108,10 @@ func newRestartFixture(ctx context.Context, t *testing.T, dbName string) *restar
 	f.orch.setMatterExposureStore(f.exposures)
 	f.orch.setMatterPartitionRetirer(func(_ context.Context, name string) error {
 		f.retired = append(f.retired, name)
+		return nil
+	})
+	f.orch.setMatterCentralWithdrawer(func(_ context.Context, name string) error {
+		f.withdrawn = append(f.withdrawn, name)
 		return nil
 	})
 	admin, ok := newLiveCentralAdmin(newFakeCentralAdmin(), f.orch, discardTestLogger()).(*liveCentralAdmin)
@@ -350,15 +355,16 @@ func TestLiveCentralAdminPutRestartRemovesTheDevicesOfADroppedInterface(t *testi
 	}
 }
 
-// TestLiveCentralAdminPutDisableStillPurgesTheCentralsStoredState pins the
-// other half: a disabled save of a running central is a removal, and a
-// removal deletes everything stored under the central's name.
-func TestLiveCentralAdminPutDisableStillPurgesTheCentralsStoredState(t *testing.T) {
+// TestLiveCentralAdminPutDisableKeepsTheCentralsStoredState pins the
+// switch-off of a running central: it leaves every surface, and everything
+// stored under its name is still there when it is enabled again. Deleting
+// the central afterwards deletes all of it, although it is live nowhere.
+func TestLiveCentralAdminPutDisableKeepsTheCentralsStoredState(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	f := newRestartFixture(ctx, t, "central_disable_purges_state.db")
+	f := newRestartFixture(ctx, t, "central_disable_keeps_state.db")
 
-	const name = "disable-purges"
+	const name = "disable-keeps"
 	row := sqlitestore.CentralRow{
 		Name: name, Host: "127.0.0.1", Enabled: true,
 		Interfaces: []config.InterfaceSpec{{Name: "HmIP-RF", Port: 1}},
@@ -372,27 +378,79 @@ func TestLiveCentralAdminPutDisableStillPurgesTheCentralsStoredState(t *testing.
 	if _, ok := f.reg.Get(name); ok {
 		t.Fatal("central still live after a disabled save")
 	}
+	if want := []string{name}; !slices.Equal(f.withdrawn, want) {
+		t.Errorf("centrals taken off the Matter node = %v, want %v", f.withdrawn, want)
+	}
+	if len(f.retired) != 0 || len(f.forgottenDevices()) != 0 {
+		t.Errorf("Matter numbers freed by the switch-off: retired %v, forgotten %v", f.retired, f.forgottenDevices())
+	}
+	f.checkStored(ctx, t, name, "the switch-off", true)
 
-	if rows, err := f.flags.List(ctx); err != nil || len(rows) != 0 {
-		t.Errorf("channel flag rows after the removal = %d (err %v), want 0", len(rows), err)
+	if err := f.admin.Delete(ctx, name); err != nil {
+		t.Fatalf("Delete of the disabled central: %v", err)
 	}
-	if f.overlay.Get(name, restartChannel).Set() {
-		t.Error("the channel-flags overlay kept the removed central's entry")
+	f.checkStored(ctx, t, name, "the removal", false)
+	if want := []string{name}; !slices.Equal(f.retired, want) {
+		t.Errorf("retired partitions = %v, want %v", f.retired, want)
 	}
-	if patterns, err := f.visibility.Patterns(ctx, name); err != nil || len(patterns) != 0 {
-		t.Errorf("un-ignore patterns after the removal = %v (err %v), want none", patterns, err)
+}
+
+// TestLiveCentralAdminDeletePurgesARunningCentral pins the removal of a
+// central that is live.
+func TestLiveCentralAdminDeletePurgesARunningCentral(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	f := newRestartFixture(ctx, t, "central_delete_purges_state.db")
+
+	const name = "delete-purges"
+	f.adoptAndSeed(ctx, t, sqlitestore.CentralRow{
+		Name: name, Host: "127.0.0.1", Enabled: true,
+		Interfaces: []config.InterfaceSpec{{Name: "HmIP-RF", Port: 1}},
+	})
+	if err := f.admin.Delete(ctx, name); err != nil {
+		t.Fatalf("Delete: %v", err)
 	}
-	if overrides, err := f.recStore.List(ctx); err != nil || len(overrides) != 0 {
-		t.Errorf("recording override rows after the removal = %+v (err %v), want none", overrides, err)
+	if _, ok := f.reg.Get(name); ok {
+		t.Fatal("central still live after its removal")
 	}
-	if _, err := f.exposures.GetExposure(ctx, f.exposure); !errors.Is(err, loomendpoint.ErrExposureNotFound) {
-		t.Errorf("Matter exposure after the removal: err=%v, want ErrExposureNotFound", err)
+	f.checkStored(ctx, t, name, "the removal", false)
+	if want := []string{name}; !slices.Equal(f.retired, want) {
+		t.Errorf("retired partitions = %v, want %v", f.retired, want)
 	}
-	if len(f.retired) != 1 || f.retired[0] != name {
-		t.Errorf("retired partitions = %v, want [%s]", f.retired, name)
+}
+
+// checkStored checks that everything adoptAndSeed stored for name is still
+// there after step, or that all of it is gone.
+func (f *restartFixture) checkStored(ctx context.Context, t *testing.T, name, step string, want bool) {
+	t.Helper()
+	flags, err := f.flags.List(ctx)
+	if err != nil {
+		t.Fatalf("channel flags: %v", err)
 	}
-	if n := f.valuesRows(ctx, t, name, "HmIP-RF"); n != 0 {
-		t.Errorf("values cache rows after the removal = %d, want 0", n)
+	patterns, err := f.visibility.Patterns(ctx, name)
+	if err != nil {
+		t.Fatalf("un-ignore patterns: %v", err)
+	}
+	overrides, err := f.recStore.List(ctx)
+	if err != nil {
+		t.Fatalf("recording overrides: %v", err)
+	}
+	_, err = f.exposures.GetExposure(ctx, f.exposure)
+	if err != nil && !errors.Is(err, loomendpoint.ErrExposureNotFound) {
+		t.Fatalf("Matter exposure: %v", err)
+	}
+	for what, got := range map[string]bool{
+		"channel flag row":       len(flags) > 0,
+		"channel flag overlay":   f.overlay.Get(name, restartChannel).Set(),
+		"un-ignore pattern":      len(patterns) > 0,
+		"recording override row": len(overrides) > 0,
+		"Matter exposure":        err == nil,
+		"VALUES cache row":       f.valuesRows(ctx, t, name, "HmIP-RF") > 0,
+		"MASTER cache row":       f.masterFound(ctx, t, name, name+"-HmIP-RF", restartChannel),
+	} {
+		if got != want {
+			t.Errorf("%s stored after %s = %v, want %v", what, step, got, want)
+		}
 	}
 }
 

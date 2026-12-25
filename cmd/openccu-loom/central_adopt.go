@@ -72,6 +72,11 @@ const (
 	// same name in the same lifecycle-locked flow, so a domain releases only
 	// what the next adopt rebuilds and keeps what is stored under the name.
 	teardownRestart
+	// teardownDisable is a switch-off: the central leaves every surface as
+	// in a removal, but what is stored under its name stays for the day it
+	// is enabled again. The per-central domains are given teardownRemove,
+	// see [centralOrchestrator.disableCentral].
+	teardownDisable
 )
 
 // centralOrchestrator is the live-CCU-adopt composition seam: it drives one
@@ -135,6 +140,11 @@ type centralOrchestrator struct {
 	// disabled. Only removeCentral calls it: a daemon shutdown stops every
 	// central too, and their numbers must survive it.
 	matterRetire func(ctx context.Context, centralName string) error
+	// matterWithdraw takes a disabled central's devices off the Matter node
+	// and keeps their endpoint numbers. Set via
+	// [centralOrchestrator.setMatterCentralWithdrawer]; nil while the
+	// bridge is disabled.
+	matterWithdraw func(ctx context.Context, centralName string) error
 	// matterForget queues a device whose Matter endpoint numbers the next
 	// sync frees. Set via [centralOrchestrator.setMatterDeviceForgetter]
 	// after the Matter runtime is stood up; nil while the bridge is
@@ -421,6 +431,18 @@ func (o *centralOrchestrator) setMatterPartitionRetirer(retire func(ctx context.
 	o.mu.Unlock()
 }
 
+// setMatterCentralWithdrawer installs the withdrawal of a disabled central's
+// devices from the Matter node. Nil-safe / idempotent, mirroring
+// [centralOrchestrator.setMatterPartitionRetirer].
+func (o *centralOrchestrator) setMatterCentralWithdrawer(withdraw func(ctx context.Context, centralName string) error) {
+	if o == nil {
+		return
+	}
+	o.mu.Lock()
+	o.matterWithdraw = withdraw
+	o.mu.Unlock()
+}
+
 // setMatterDeviceForgetter installs the Matter reconciler's forget of a
 // device. Nil-safe / idempotent, mirroring
 // [centralOrchestrator.setMatterPartitionRetirer].
@@ -682,14 +704,15 @@ func (o *centralOrchestrator) adoptCentralLocked(ctx context.Context, cc config.
 // It tears a boot-time central down too: liveness is decided by the shared
 // registry, not by whether this orchestrator happened to adopt the central.
 // Returns [errCentralNotLive] only when the name is live nowhere — the caller
-// decides whether that is fatal.
+// decides whether that is fatal. The stored state is deleted then as well: a
+// disabled central is not live and still has all of it.
 func (o *centralOrchestrator) removeCentral(ctx context.Context, name string) error {
 	lock := o.lifecycleLock(name)
 	lock.Lock()
 	defer lock.Unlock()
 
 	_, err := o.teardownCentralLocked(name, teardownRemove, nil) //nolint:contextcheck // the teardown runs to completion regardless of the caller's ctx; its hub retract publishes on the fan-out worker's own context
-	if err != nil {
+	if err != nil && !errors.Is(err, errCentralNotLive) {
 		return err
 	}
 
@@ -709,7 +732,42 @@ func (o *centralOrchestrator) removeCentral(ctx context.Context, name string) er
 				slog.String("central", name), slog.String("err", err.Error()))
 		}
 	}
+	if err != nil {
+		return err
+	}
 	o.logger.Info("central.remove.live", slog.String("central", name))
+	return nil
+}
+
+// disableCentral takes a live central down and keeps what is stored under
+// its name, so that enabling it brings everything back: channel flags,
+// un-ignore patterns, recording overrides, cached values, Matter exposures
+// and endpoint numbers. It differs from restartCentral in what the outside
+// sees: nothing comes back by itself, so MQTT and Matter drop the central's
+// devices at once instead of holding them.
+//
+// The security domain closes the central's open faults as for a removal. A
+// CCU that is switched off reports nothing, so nothing could end them; the
+// ones that still stand are raised again once it is enabled.
+//
+// Returns [errCentralNotLive] when the name is live nowhere.
+func (o *centralOrchestrator) disableCentral(ctx context.Context, name string) error {
+	lock := o.lifecycleLock(name)
+	lock.Lock()
+	defer lock.Unlock()
+
+	if _, err := o.teardownCentralLocked(name, teardownDisable, nil); err != nil { //nolint:contextcheck // as in removeCentral
+		return err
+	}
+	o.mu.Lock()
+	withdraw := o.matterWithdraw
+	o.mu.Unlock()
+	if withdraw != nil {
+		if err := withdraw(ctx, name); err != nil {
+			o.logger.Warn("central.disable.withdraw_matter",
+				slog.String("central", name), slog.String("err", err.Error()))
+		}
+	}
 	return nil
 }
 
@@ -834,8 +892,8 @@ func (o *centralOrchestrator) purgeDroppedInterfaceState(ctx context.Context, pr
 	}
 }
 
-// teardownCentralLocked is the teardown removeCentral and restartCentral
-// share, run with the central's lifecycle lock held: it drops the handle,
+// teardownCentralLocked is the teardown removeCentral, disableCentral and
+// restartCentral share, run with the central's lifecycle lock held: it drops the handle,
 // drains southbound, runs the per-central unwires in mode, retracts the hub
 // plane (holds it, for a restart), evicts the model, stops the unit and detaches the event bridge — in
 // the order removeCentral documents. It returns the handle, whose
@@ -846,7 +904,8 @@ func (o *centralOrchestrator) purgeDroppedInterfaceState(ctx context.Context, pr
 // through [evictModel] for a removal and [evictModelForRestart] for a
 // restart, and a restart opens a new model generation first and holds the
 // hub plane, so the MQTT planes defer their retractions until the restarted
-// model is complete. The unwires run in mode, and of what they release only the
+// model is complete. A switch-off is a removal whose eviction leaves the
+// stored rows alone. The unwires run in mode, and of what they release only the
 // security domain's removal detach deletes anything stored: it closes the
 // central's open faults, which its restart detach keeps. Every other stored
 // row is purged by the caller.
@@ -882,9 +941,14 @@ func (o *centralOrchestrator) teardownCentralLocked(name string, mode teardownMo
 		}
 	}
 
-	evict := evictModel
-	if mode == teardownRestart {
+	evict, unwireMode := evictModel, mode
+	switch mode {
+	case teardownRestart:
 		evict = func(u *central.Unit) { h.droppedDevices = evictModelForRestart(u, droppedInterfaces(h.cc, next)) }
+	case teardownDisable:
+		evict = func(u *central.Unit) { evictModelForRestart(u, nil) }
+		unwireMode = teardownRemove
+	case teardownRemove:
 	}
 
 	// Snapshot the interface list for the connectivity retract BEFORE
@@ -915,7 +979,7 @@ func (o *centralOrchestrator) teardownCentralLocked(name string, mode teardownMo
 	// must be processed for a central whose teardown has begun — and all of
 	// them run before the model teardown below.
 	for _, unwire := range h.unwires {
-		unwire(mode)
+		unwire(unwireMode)
 	}
 	// Climate before availability, mirroring wireSouthbound's teardown order
 	// (its LIFO defer runs climate closers before availability closers).
@@ -1059,8 +1123,8 @@ func evictModel(u *central.Unit) {
 	evictDevices(u, func(d *device.Device) bool { return u.RemoveDevice(d.Address) })
 }
 
-// evictModelForRestart is [evictModel] for a central that comes straight back
-// under the same name: each removal carries ModelTeardown, so the north-bound
+// evictModelForRestart is [evictModel] for a central that comes back under
+// the same name, at once or when it is enabled again: each removal carries ModelTeardown, so the north-bound
 // planes still react to it while the per-device evictors of stored
 // state stand down — the restarted central re-pulls the same devices and the
 // operator's settings for them must still apply.
@@ -1188,9 +1252,8 @@ func (l *liveCentralAdmin) List(ctx context.Context) ([]sqlite.CentralRow, error
 
 // Put persists row (create or full-replace update) then reconciles the live
 // state: a newly-enabled row that is not yet registered gets adopted; a
-// disabled row that IS currently registered gets torn down (mirroring
-// Delete's live-then-persisted order, just with the persist happening
-// first here since the row itself is not removed); an edit to a row that
+// disabled row that IS currently registered gets torn down, keeping
+// everything stored under its name for when it is enabled again; an edit to a row that
 // stays enabled AND already registered restarts the central on the new
 // configuration when it changes how the central is reached
 // ([centralConfigNeedsRestart]), keeping everything stored under its name,
@@ -1214,7 +1277,7 @@ func (l *liveCentralAdmin) Put(ctx context.Context, row sqlite.CentralRow) error
 		if !live {
 			return nil
 		}
-		if err := l.orch.removeCentral(ctx, row.Name); err != nil && !errors.Is(err, errCentralNotLive) {
+		if err := l.orch.disableCentral(ctx, row.Name); err != nil && !errors.Is(err, errCentralNotLive) {
 			l.logger.Error("central.disable.failed", slog.String("central", row.Name), slog.String("err", err.Error()))
 			return err
 		}
@@ -1272,8 +1335,8 @@ func centralConfigNeedsRestart(prev, next sqlite.CentralRow) bool {
 // Delete tears the central down live BEFORE removing the persisted row, so a
 // failed live teardown leaves the row in place for a retry rather than
 // forgetting about a central whose southbound may still be wired. A name
-// that was never live-adopted ([errCentralNotLive]) is tolerated — the row
-// still needs deleting.
+// that is not live ([errCentralNotLive]), such as a disabled central, is
+// tolerated: its stored state is deleted all the same, and so is the row.
 func (l *liveCentralAdmin) Delete(ctx context.Context, name string) error {
 	if err := l.orch.removeCentral(ctx, name); err != nil && !errors.Is(err, errCentralNotLive) {
 		l.logger.Error("central.remove.failed", slog.String("central", name), slog.String("err", err.Error()))

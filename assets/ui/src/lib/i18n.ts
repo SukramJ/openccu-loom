@@ -1951,6 +1951,7 @@ const EN: Catalog = {
   "settings.show_raw": "Show raw JSON",
   "settings.system": "System",
   "settings.enabled": "Enabled",
+  "settings.disabled": "Disabled",
   "settings.startup_capture": "Bootstrap capture",
   "settings.startup_capture_help":
     "Open a diagnostics capture as the very first boot step so the wire / paramset / callback init lands in the archive. Effective on the next daemon restart.",
@@ -6348,6 +6349,7 @@ const DE: Catalog = {
   "settings.show_raw": "Roh-JSON anzeigen",
   "settings.system": "System",
   "settings.enabled": "Aktiv",
+  "settings.disabled": "Deaktiviert",
   "settings.startup_capture": "Aufzeichnung beim Start",
   "settings.startup_capture_help":
     "Öffnet eine Diagnose-Aufzeichnung als erstem Boot-Schritt, damit Wire-/Paramset-/Callback-Init im Archiv landen. Wirkt beim nächsten Neustart.",

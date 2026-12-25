@@ -779,6 +779,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	deps.SetMatterNodeLabeler(matter.nodeLabel)
 	centralOrch.setMatterExposureStore(matter.exposureStore)
 	centralOrch.setMatterPartitionRetirer(matter.retire)
+	centralOrch.setMatterCentralWithdrawer(matter.withdraw)
 	centralOrch.setMatterDeviceForgetter(matter.forget)
 	centralOrch.setAlarmCentralHook(alarmCentralHook(alarmSvc))
 	centralOrch.setSecurityCentralHook(securityCentralHook(securitySvc))

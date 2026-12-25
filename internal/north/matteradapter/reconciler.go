@@ -663,6 +663,14 @@ func (r *Reconciler) resettle(scope string, err error, before map[string]*heldEn
 	})
 }
 
+// Withdraw drops every endpoint of the central scope and keeps the stored
+// numbers: the central is switched off, and its devices come back under the
+// same numbers once it is on again. No walk names the scope in between, so
+// nothing else would take them off the node.
+func (r *Reconciler) Withdraw(ctx context.Context, scope string) error {
+	return r.Sync(ctx, []DeviceSnapshot{{CentralName: scope}})
+}
+
 // Retire drops every endpoint of the central scope and retires its
 // partition: the central left the configuration, so its stored endpoint
 // numbers are collected once and the scope is forgotten. It is not for a
