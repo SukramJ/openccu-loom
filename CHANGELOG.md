@@ -76,6 +76,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **openccu-lite: creating, changing or deleting a system variable while the Logic
   add-on runs** is answered with "not available" (HTTP 422). Before, it reported
   success and did nothing.
+- **A number system variable can be created without a minimum or maximum.** Before,
+  the CCU rejected it.
 
 ## [0.123.0] - 2026-12-24
 

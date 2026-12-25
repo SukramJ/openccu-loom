@@ -2288,10 +2288,12 @@ func (w *hubJSONRPCWriter) SetSysvar(ctx context.Context, name string, value any
 // BOOL/FLOAT/ENUM without a custom unit, description or value labels go
 // through the CCU's native JSON-RPC methods (`SysVar.createBool` /
 // `createFloat` / `createEnum`), which own the exact CCU surface
-// (UTF-8/BOM, escape rules). INTEGER, STRING, ALARM and any sysvar that
-// needs a `ValueUnit`, a description or custom binary value labels fall
-// back to the `create_system_variable` Rega script because the CCU's
-// JSON-RPC has no equivalent for those (createBool / createFloat /
+// (UTF-8/BOM, escape rules). A FLOAT without both bounds, INTEGER, STRING,
+// ALARM and any sysvar that needs a `ValueUnit`, a description or custom
+// binary value labels fall back to the `create_system_variable` Rega script:
+// createFloat requires both bounds (OpenCCU-Base
+// www/api/methods.conf:926-931) and the CCU's JSON-RPC has no equivalent for
+// the rest (createBool / createFloat /
 // createEnum carry no description or value-name parameters, and there is
 // no native createAlarm — the script backs an ALARM line with an
 // OT_ALARMDP object so it stays acknowledgeable).
@@ -2320,18 +2322,18 @@ func (w *hubJSONRPCWriter) CreateSysvar(ctx context.Context, spec hub.SysvarCrea
 				"chnID":    chnID,
 			}, nil)
 		case "FLOAT":
-			params := map[string]any{
+			// createFloat refuses a call without both bounds; the script
+			// leaves an unset one at the CCU's default.
+			if spec.Min == "" || spec.Max == "" {
+				break
+			}
+			return w.json.Call(ctx, "SysVar.createFloat", map[string]any{
 				"name":     spec.Name,
+				"minValue": spec.Min,
+				"maxValue": spec.Max,
 				"internal": 0,
 				"chnID":    chnID,
-			}
-			if spec.Min != "" {
-				params["minValue"] = spec.Min
-			}
-			if spec.Max != "" {
-				params["maxValue"] = spec.Max
-			}
-			return w.json.Call(ctx, "SysVar.createFloat", params, nil)
+			}, nil)
 		case "ENUM":
 			return w.json.Call(ctx, "SysVar.createEnum", map[string]any{
 				"name":     spec.Name,
