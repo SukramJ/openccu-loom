@@ -288,6 +288,9 @@ type fakeActuator struct {
 	boundedErr   error
 	steadyErr    error
 	turnOffErr   error
+	// onTurnOff runs while a switch-off is on its way to the device. Set
+	// it before the actuator is used.
+	onTurnOff func()
 
 	on, observed bool
 }
@@ -311,6 +314,9 @@ func (a *fakeActuator) TurnOnSteady(_ context.Context, level *float64, priority 
 }
 
 func (a *fakeActuator) TurnOff(_ context.Context, priority hmenum.CommandPriority) error {
+	if a.onTurnOff != nil {
+		a.onTurnOff()
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.turnOffCalls = append(a.turnOffCalls, priorityCall{Priority: priority, Seq: a.seq.next()})

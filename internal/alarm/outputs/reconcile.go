@@ -110,7 +110,11 @@ func (m *Manager) StopUnowned(ctx context.Context, zoneID string) {
 		if inst.cfg.SharedWithCCU || !m.isSounding(inst) {
 			continue
 		}
-		if err := m.stopAndVerify(ctx, inst, 0); err != nil {
+		s, ok := m.stopperFor(inst)
+		if !ok {
+			continue
+		}
+		if err := m.stopAndVerify(ctx, inst, s, 0); err != nil {
 			m.outputFailed(ctx, zoneID, "output_stop_failed", inst.row.ID, 0, err)
 			continue
 		}

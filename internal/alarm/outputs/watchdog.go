@@ -206,28 +206,11 @@ func (m *Manager) cancelWatchdogLocked(outputID string) {
 //nolint:contextcheck // watchdog stops deliberately detach from the scheduling caller's ctx
 func (m *Manager) runStop(inst *instance, act *activation, s stopper, verifyUntil time.Time) {
 	ctx := hmreqctx.Daemon()
-	m.mu.Lock()
-	if m.active[act.outputID] != act {
-		// Replaced while this callback was on its way: a newer fire owns
-		// the output now and has armed a stop of its own.
-		m.mu.Unlock()
+	written, err := m.writeWatchdogStop(ctx, inst, act, s)
+	if !written {
 		return
 	}
-	// The stop is armed for the end of the longest claim, so none of them
-	// holds any longer.
-	delete(m.claims, act.outputID)
-	m.mu.Unlock()
-	// Shared-channel arbitration: another zone, or another row of this
-	// one, still needs this channel — leave the device on for it and
-	// drop this activation (the verify chain would read the
-	// intentionally-active device as a stop failure and escalate). See
-	// arbitration.go and claims.go.
-	if m.releaseDemandForeignRemains(inst) || m.heldBySibling(inst) {
-		m.logSharedStopDeferred(inst)
-		m.clearActivation(act)
-		return
-	}
-	if err := s.stop(ctx); err != nil {
+	if err != nil {
 		m.outputFailed(ctx, act.zoneID, "output_stop_failed", act.outputID, act.incidentID, err)
 	}
 	m.mu.Lock()
@@ -242,6 +225,34 @@ func (m *Manager) runStop(inst *instance, act *activation, s stopper, verifyUnti
 	m.mu.Unlock()
 }
 
+// writeWatchdogStop writes the stop of an activation, unless the output or
+// its channel has to stay on. It reports whether it wrote one.
+func (m *Manager) writeWatchdogStop(ctx context.Context, inst *instance, act *activation, s stopper) (written bool, err error) {
+	defer m.holdChannel(inst)()
+	m.mu.Lock()
+	if m.active[act.outputID] != act {
+		// Replaced while this callback was on its way: a newer fire owns
+		// the output now and answers for its stop.
+		m.mu.Unlock()
+		return false, nil
+	}
+	// The stop is armed for the end of the longest claim, so none of them
+	// holds any longer.
+	delete(m.claims, act.outputID)
+	m.mu.Unlock()
+	// Shared-channel arbitration: another zone, or another row of this
+	// one, still needs this channel — leave the device on for it and
+	// drop this activation (the verify chain would read the
+	// intentionally-active device as a stop failure and escalate). See
+	// arbitration.go and claims.go.
+	if m.releaseDemandForeignRemains(inst) || m.heldBySibling(inst) {
+		m.logSharedStopDeferred(inst)
+		m.clearActivation(act)
+		return false, nil
+	}
+	return true, s.stop(ctx)
+}
+
 // verifyStop reads the device back; still-active outputs retry the
 // stop until the window closes, then the failure escalates (S2: a
 // siren smashed off the wall must not burn radio budget forever).
@@ -249,6 +260,14 @@ func (m *Manager) runStop(inst *instance, act *activation, s stopper, verifyUnti
 //nolint:contextcheck // watchdog verification deliberately detaches from the scheduling caller's ctx
 func (m *Manager) verifyStop(inst *instance, act *activation, s stopper, verifyUntil time.Time) {
 	ctx := hmreqctx.Daemon()
+	m.mu.Lock()
+	current := m.active[act.outputID] == act
+	m.mu.Unlock()
+	if !current {
+		// A newer fire owns the output; what the device reports now says
+		// nothing about this stop.
+		return
+	}
 	if s.verify() {
 		m.clearActivation(act)
 		// A verified stop resolves this output's own outstanding failure
@@ -279,12 +298,12 @@ func (m *Manager) clearActivation(act *activation) {
 
 // stopAndVerify performs an immediate stop with verification for
 // StopAll and StopIncident: any pending fire-watchdog is replaced by the immediate
-// stop pass.
+// stop pass. An output an incident still claims stays on.
 //
 //nolint:contextcheck // the deferred verify chain detaches from the stop caller's ctx by design
-func (m *Manager) stopAndVerify(ctx context.Context, inst *instance, incidentID int64) error {
-	s, ok := m.stopperFor(inst)
-	if !ok {
+func (m *Manager) stopAndVerify(ctx context.Context, inst *instance, s stopper, incidentID int64) error {
+	defer m.holdChannel(inst)()
+	if m.stillClaimed(inst, s) {
 		return nil
 	}
 	// Shared-channel arbitration: another zone, or another row of this

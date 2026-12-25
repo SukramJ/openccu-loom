@@ -49,10 +49,13 @@ func (m *Manager) claimFor(inst *instance, incidentID int64, d time.Duration, s 
 	return earlier
 }
 
-// claimSteady records that the incident keeps the row on until it ends.
+// claimSteady records that the incident keeps the row on until it ends. An
+// earlier incident's stop may still be waiting for its read-back; that is
+// dropped, or it would find the output on and switch it off again.
 func (m *Manager) claimSteady(inst *instance, incidentID int64) {
 	m.mu.Lock()
 	m.setClaimLocked(inst.row.ID, incidentID, steadyClaim)
+	m.cancelWatchdogLocked(inst.row.ID)
 	m.mu.Unlock()
 }
 

@@ -3,7 +3,10 @@
 
 package outputs
 
-import "log/slog"
+import (
+	"log/slog"
+	"sync"
+)
 
 // Shared-channel arbitration: the same device channel may be enrolled
 // as an output in more than one zone. Every successful sustained fire
@@ -28,6 +31,24 @@ type demandRec struct {
 // channel address on two centrals is two different devices.
 func demandChannelKey(centralName, channelAddress string) string {
 	return centralName + "|" + channelAddress
+}
+
+// holdChannel makes a write to a channel and the bookkeeping that goes with
+// it one step, and returns the function that ends it. The watchdog stops on
+// its own goroutine: without this, a stop decided just before an incident
+// fires can reach the device just after the fire and leave a running alarm
+// dark and silent. The caller must not hold m.mu.
+func (m *Manager) holdChannel(inst *instance) (release func()) {
+	key := demandChannelKey(inst.row.CentralName, inst.row.ChannelAddress)
+	m.mu.Lock()
+	l, ok := m.writes[key]
+	if !ok {
+		l = &sync.Mutex{}
+		m.writes[key] = l
+	}
+	m.mu.Unlock()
+	l.Lock()
+	return l.Unlock
 }
 
 // noteDemand records that the instance's row holds its channel. Called

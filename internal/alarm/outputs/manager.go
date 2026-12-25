@@ -104,6 +104,8 @@ type Manager struct {
 	// claims holds, per output ID, the end of the time each running
 	// incident keeps the output on; see claims.go.
 	claims map[string]map[int64]time.Time
+	// writes holds one lock per physical channel; see holdChannel.
+	writes map[string]*sync.Mutex
 	// failed maps each output ID with an outstanding, unresolved failure
 	// (a failed fire, a failed stop write, an unverified stop) to the
 	// zone it belongs to. Alarm health is the worst outstanding
@@ -156,6 +158,7 @@ func NewManager(cfg Config) (*Manager, error) {
 		demands:          map[string]demandRec{},
 		lastChirp:        map[string]time.Time{},
 		claims:           map[string]map[int64]time.Time{},
+		writes:           map[string]*sync.Mutex{},
 		failed:           map[string]string{},
 	}
 	if m.defaultSiren <= 0 {
@@ -371,10 +374,10 @@ func (m *Manager) stopUnclaimed(ctx context.Context, zoneID string, incidentID i
 	var errs []error
 	for _, inst := range instances {
 		s, ok := m.stopperFor(inst)
-		if !ok || m.stillClaimed(inst, s) {
+		if !ok {
 			continue
 		}
-		if err := m.stopAndVerify(ctx, inst, incidentID); err != nil {
+		if err := m.stopAndVerify(ctx, inst, s, incidentID); err != nil {
 			m.outputFailed(ctx, zoneID, "output_stop_failed", inst.row.ID, incidentID, err)
 			errs = append(errs, fmt.Errorf("output %s: %w", inst.row.ID, err))
 		}
@@ -427,6 +430,7 @@ func (m *Manager) fireSirenChannel(ctx context.Context, ch *sirenChannel, incide
 	if err != nil {
 		return err
 	}
+	defer m.holdChannel(lead)()
 	w, fires, err := m.sirenWrite(ctx, dev, ch, incidentID, remaining)
 	if err != nil || !fires {
 		return err
@@ -564,6 +568,7 @@ func (m *Manager) fireSwitchedSiren(ctx context.Context, inst *instance, inciden
 		m.journalFault(ctx, inst.row.ZoneID, "acoustic_budget_exhausted", inst.row.ID, incidentID, nil)
 		return nil
 	}
+	defer m.holdChannel(inst)()
 	// The switch-on replaces the device's running auto-off, so it has to
 	// last as long as another incident still claims the siren. That time
 	// is already on the other incident's ledger.
@@ -593,6 +598,7 @@ func (m *Manager) fireSmokeSounder(ctx context.Context, inst *instance, incident
 		m.journalFault(ctx, inst.row.ZoneID, "acoustic_budget_exhausted", inst.row.ID, incidentID, nil)
 		return nil
 	}
+	defer m.holdChannel(inst)()
 	// Watchdog first: if the activation write succeeds but the
 	// process dies before scheduling, nothing bounds this device.
 	m.noteDemand(inst)
@@ -613,6 +619,7 @@ func (m *Manager) fireAlarmLight(ctx context.Context, inst *instance, incidentID
 	if err != nil {
 		return err
 	}
+	defer m.holdChannel(inst)()
 	if err := dev.TurnOnSteady(ctx, inst.cfg.Level, hmenum.CommandPriorityHigh); err != nil {
 		return err
 	}
