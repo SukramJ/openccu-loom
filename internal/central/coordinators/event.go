@@ -32,12 +32,9 @@ type EventCoordinator struct {
 
 	mu             sync.RWMutex
 	lastEventStamp map[string]time.Time
-	// lastEventWall tracks wall-clock time of the last event per interface.
-	// Distinct from lastEventStamp only conceptually; in Go time.Time carries
-	// both monotonic and wall readings so either field could serve both
-	// Purposes. We keep both for API symmetry
-	// `_last_event_seen_for_interface` (wall) and
-	// `_last_event_monotonic_for_interface` (monotonic).
+	// lastEventWall tracks the time of the last event per interface as
+	// well. A time.Time carries both the monotonic and the wall reading, so
+	// both maps hold the same stamp; each backs a getter of its own.
 	lastEventWall map[string]time.Time
 
 	// dpUnsubs tracks unsubscribe closures added by AddDataPointSubscription so
@@ -74,10 +71,9 @@ func (c *EventCoordinator) SetCentralName(name string) {
 }
 
 // SetOnConfigSettled installs the callback fired when a device's
-// CONFIG_PENDING transitions from true to false. The callback is expected to
-// schedule a MASTER paramset re-fetch (typically through
-// `backends.MasterPoller.SchedulePoll` for every relevant (channelAddress,
-// ParamsetKeyMaster) of the device). Pass nil to detach.
+// CONFIG_PENDING transitions from true to false. The daemon installs the
+// one of internal/central/adapter/auto_refresh.go, which re-reads the
+// device's MASTER values and its week profile.
 func (c *EventCoordinator) SetOnConfigSettled(fn func(interfaceID, deviceAddress string)) {
 	c.mu.Lock()
 	c.onConfigSettled = fn
@@ -127,10 +123,10 @@ const maxInterfaceIDLen = 128
 // retained for the lifetime of the process.
 const maxTrackedInterfaces = 64
 
-// MarkEvent stamps the per-interface event clock to `at`. Public so
-// transport-side callbacks (init, ping-pong, error) can refresh the
-// "interface alive" signal without going through the
-// HandleRawEvent code path. Pass [time.Time]{} to use time.Now().
+// MarkEvent stamps the per-interface event clock to `at`. Only
+// HandleRawEventAt, PublishDeviceTriggerEvent and PublishSystemEvent of this
+// coordinator call it.
+// Pass [time.Time]{} to use time.Now().
 //
 // Ids that cannot name one of this central's interfaces are ignored: an
 // oversized one, and any new id once the clocks already track more interfaces
@@ -160,7 +156,8 @@ func (c *EventCoordinator) MarkEvent(interfaceID string, at time.Time) {
 }
 
 // HandleRawEvent is [HandleRawEventAt] stamped with the current wall-clock
-// time, for a caller that has no receive time of its own.
+// time, for a caller that has no receive time of its own. The daemon has
+// none.
 func (c *EventCoordinator) HandleRawEvent(
 	ctx context.Context,
 	interfaceID, channelAddress, parameter string,
@@ -471,12 +468,12 @@ func (c *EventCoordinator) EmitDevicesDelayedEvent(interfaceID string, deviceAdd
 //
 // `<X>_STATUS` parameters are deliberately NOT mapped to their base name:
 // they carry the MEASUREMENT STATUS of `<X>` (NORMAL / UNKNOWN / OVERFLOW,
-// wire value 0/1/2), not a value echo. The former suffix-stripping published
+// wire value 0/1/2), not a value echo. Stripping the suffix would publish
 // the status index (usually 0) as a `value_changed` for the base parameter,
-// corrupting the dynamic cache and oscillating north-bound consumers (WS,
-// MQTT, external clients) between the real measurement and 0 — the model
-// layer was correct the whole time. The status itself lands on the base
-// data point via UpdateStatusFromWire in the callback handler.
+// corrupting the dynamic cache and making north-bound consumers (WS, MQTT,
+// external clients) oscillate between the real measurement and 0. The
+// status lands on the base data point via UpdateStatusFromWire in the
+// callback handler.
 func (c *EventCoordinator) HandleRawEventNormalized(
 	ctx context.Context,
 	at time.Time,
@@ -487,9 +484,8 @@ func (c *EventCoordinator) HandleRawEventNormalized(
 }
 
 // EmitDeviceRemovedEvent publishes a [hmevent.DeviceRemovedEvent] for the
-// given address. Use this when a device-removed signal is received out-of-band
-// (e.g. via a scheduled deletion job) rather than through the deleteDevices
-// callback.
+// given address, for a removal that did not arrive through the
+// deleteDevices callback. Nothing in the daemon calls it.
 func (c *EventCoordinator) EmitDeviceRemovedEvent(interfaceID, address string) {
 	if address == "" {
 		return

@@ -10,8 +10,9 @@
 //
 // It never touches operator-authored or system state (visibility rules,
 // config, auth, Matter pairing, audit/incident history). The clear is recorded
-// into the audit log; the surfaces (REST/WS/hmcli) are thin callers of
-// [Service.Clear].
+// into the audit log. The REST and WebSocket surfaces are thin callers of
+// [Service.Clear]; hmcli goes through REST, and only its offline mode deletes
+// the rows straight from the database of a stopped daemon.
 package cachereset
 
 import (
@@ -128,11 +129,10 @@ type Topology interface {
 // The four stores this package clears (device descriptions, paramset
 // descriptions, VALUES cache, MASTER values) all record the interface id the
 // device pipeline stamps onto its devices, which carries the central-name
-// prefix (ADR-0024 option B) so addresses repeating across CCUs stay distinct.
-// The configured topology, in contrast, names interfaces bare — clearing with
-// that name produced exact-match DELETEs that matched no row at all, so an
-// operator's "clear caches and re-pull" reported zeros and the re-init
-// re-hydrated from exactly the rows they asked to discard.
+// prefix (ADR 0024) so addresses repeating across CCUs stay distinct.
+// The configured topology, in contrast, names interfaces bare. Clearing with
+// that name matches no row at all: the clear reports zeros and the re-init
+// re-hydrates from exactly the rows the operator asked to discard.
 //
 // Normalization is idempotent: an id that already carries the prefix (a
 // client or the CLI passing the canonical form for an interface- or

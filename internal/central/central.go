@@ -69,8 +69,9 @@ type Config struct {
 	// serial stands in until [Unit.PinKeySerial] fixes it.
 	KeySerial string
 
-	// DB is the shared SQLite handle. May be nil for tests that run
-	// without persistence.
+	// DB is the shared SQLite handle, returned by [Unit.DB]. The
+	// composition root leaves it nil and hands the database to the
+	// stores directly; nothing in the daemon reads it from here.
 	DB *sql.DB
 
 	// Logger for structured events. Defaults to slog.Default().
@@ -81,9 +82,9 @@ type Config struct {
 	Reports diagnosis.ReportSink
 }
 
-// Unit is the per-CCU domain orchestrator. The name mirrors
-// SPECIFICATION §11.1 — renaming it to remove the stutter would
-// diverge from spec and from recorded session names.
+// Unit is the per-CCU domain orchestrator (SPECIFICATION §4.2). The name
+// carries no package prefix although callers read central.Unit; it stays,
+// because specification, notes and comments refer to the type by it.
 //
 //nolint:revive // deliberate: spec-aligned name
 type Unit struct {
@@ -125,17 +126,18 @@ type Unit struct {
 	// Wired at daemon boot via RegisterStandardJobs; nil until then.
 	Reconciler *coordinators.Reconciler
 
-	// DeviceDetails holds the runtime metadata cache populated during hub
-	// bootstrap (operator-assigned names, ISE-IDs, interface tags, room and
-	// function assignments). The cache coordinator's Load() call fills it once
-	// after login and refreshes it every 5 minutes via the scheduler. Consumers
-	// (MQTT-Discovery, REST list view, NameData builder) read it on every
-	// render.
+	// DeviceDetails holds the runtime metadata cache (operator-assigned
+	// names, ISE-IDs, interface tags, room and function assignments). The
+	// hub bring-up fills it once after login, on a CCU through the
+	// devicedetails loader and on openccu-lite from the metadata mirror,
+	// and it is re-read before a hot-plug ingest; no periodic job
+	// refreshes it. The device pipeline reads it to name devices and
+	// channels, and the taxonomy adapter for rooms and functions.
 	DeviceDetails *devicedetails.Cache
 
 	// Recorder captures CCU command/response sessions for diagnostics +
 	// golden-file replay. Default config keeps the recorder inactive
-	// (StartSession-gated) so the daemon pays no overhead in normal operation.
+	// (StartSession-gated), so the daemon pays no overhead in normal operation.
 	// Disk-persistence is wired via [Unit.WireSessionRecorderPersistence]
 	// when a SQLite store is available.
 	Recorder *session.Recorder
@@ -262,9 +264,9 @@ func (u *Unit) SetObservabilityRecorder(rec observability.Recorder) {
 		rec = observability.NoopRecorder{}
 	}
 	u.Hub.SetRecorder(rec)
-	// Link was omitted here while AddLink and RemoveLink acquired
-	// production callers, so every direct-link operation recorded into
-	// the no-op default the constructor installs.
+	// Link needs it too: AddLink and RemoveLink record every direct-link
+	// operation, and without this line into the constructor's no-op
+	// default.
 	u.Link.SetRecorder(rec)
 }
 
@@ -275,7 +277,7 @@ func (u *Unit) SetObservabilityRecorder(rec observability.Recorder) {
 // are For and ForWith, and both are called on a device, never here. The
 // northbound projections are hand-written — [Unit.Info] builds
 // payload.CentralInfo field by field, and the MQTT-Discovery hub block is
-// assembled from the five named fields of mqtt.HubInfo. A field reaches a
+// assembled from the named fields of mqtt.HubInfo. A field reaches a
 // consumer only by being added to that consumer.
 type SystemInfo struct {
 	Model    string
@@ -299,7 +301,7 @@ type SystemInfo struct {
 	// firmware does not implement the query.
 	//
 	// Neither reaches the MQTT-Discovery hub block: that block is built
-	// from mqtt.HubInfo's five fields, filled by hubInfoFromUnit. They are
+	// from mqtt.HubInfo's fields, filled by hubInfoFromUnit. They are
 	// a status-page concern, and adding them to the discovery payload
 	// would change a published wire contract.
 	AuthEnabled          bool
@@ -361,9 +363,9 @@ func New(cfg Config) (*Unit, error) {
 	descReg := registry.NewDeviceDescriptionRegistry()
 	modelReg := registry.NewModelRegistry()
 	// Wire the built-in paramset patches (e.g. HM-CC-VG-1 SET_TEMPERATURE
-	// MIN/MAX correction). Without this wiring the patches were defined in
-	// `internal/store/patches/patches.go` but never applied (HM-CC-VG-1
-	// SET_TEMPERATURE MIN/MAX wire-vs-patched drift).
+	// MIN/MAX correction) into the registry: the table in
+	// internal/store/patches is applied by the registry alone, so a
+	// registry built without it serves the unpatched wire values.
 	psReg := registry.NewParamsetRegistryWithPatches(patches.NewRegistry())
 
 	c := &Unit{
@@ -398,12 +400,10 @@ func New(cfg Config) (*Unit, error) {
 		// daemon pays no overhead in normal operation. Disk-persistence
 		// is wired separately via WireSessionRecorderPersistence.
 		//
-		// TTL = 600 s mirrors the reference SessionRecorder constructor
-		// (cache.py:180 ttl_seconds=600). The recorder is a rolling-window
-		// trace buffer: when an operator activates it and forgets to stop,
-		// 10 minutes of replay capture cap the memory footprint instead of
-		// growing unbounded. Entries are evicted lazily on read /
-		// purge_expired pass.
+		// The recorder is a rolling-window trace buffer: when an operator
+		// activates it and forgets to stop, a TTL of 10 minutes caps the
+		// memory footprint instead of letting it grow unbounded. Expired
+		// entries are evicted lazily, on a read or a purge pass.
 		Recorder: session.New(session.Config{Active: false, TTL: 600 * time.Second}),
 	}
 	// The device coordinator mirrors the domain model in its registries, so
@@ -426,11 +426,10 @@ func New(cfg Config) (*Unit, error) {
 	// confirmed.
 	c.Hub.SetHubModel(c.HubModel)
 
-	// Wire the description registries as cache-size providers. Nothing else
-	// calls SetSizeProviders, so without this the metrics/diagnostics surface
-	// reported a flat 0 for the two largest caches on every central and
-	// understated CacheMetricsSnapshot.TotalEntries by the same amount —
-	// an operator sizing cache pressure read it as "nothing is cached".
+	// Wire the description registries as cache-size providers. This is the
+	// only caller of SetSizeProviders: without it the metrics/diagnostics
+	// surface reports a flat 0 for the two largest caches of the central
+	// and understates CacheMetricsSnapshot.TotalEntries by the same amount.
 	// The visibility slot stays nil here: that registry is daemon-global and
 	// is built long after any central.
 	cache.SetSizeProviders(descReg, psReg, nil)
@@ -451,11 +450,10 @@ func New(cfg Config) (*Unit, error) {
 	cache.SubscribeToBus(bus)
 
 	// The event coordinator stamps the same scope onto everything it
-	// publishes from a raw callback. Nothing called this, so every
-	// device-trigger and every raw-parameter event left the bus with an empty
-	// central: the health wiring's per-central filter dropped them, and the
-	// WebSocket device-trigger plane resolved the CCU serial from "" and
-	// emitted unique ids that collide across CCUs.
+	// publishes from a raw callback. With an empty central the health
+	// wiring's per-central filter drops those events, and the WebSocket
+	// device-trigger plane resolves the CCU serial from "" and emits unique
+	// ids that collide across CCUs.
 	c.Events.SetCentralName(cfg.Name)
 
 	return c, nil
@@ -468,12 +466,8 @@ func New(cfg Config) (*Unit, error) {
 // calls replace the previous wiring.
 //
 // `slug` scopes the persisted entries (per-central + per-session
-// identifier). `interval` <= 0 disables auto-persist (only manual
-// `Recorder.Persist` calls reach the store). Default interval is 30s.
-//
-// closes the production-replay path that was deferred
-// in the audit. Without this wiring the recorder works as before
-// (in-memory only), so existing callers are not affected.
+// identifier). `interval` <= 0 selects the default of 30 s; the ticker
+// always runs. Without this wiring the recorder is in-memory only.
 func (u *Unit) WireSessionRecorderPersistence(ctx context.Context, store session.PersistStore, slug string, interval time.Duration) func() {
 	if u == nil || u.Recorder == nil || store == nil {
 		return func() {}
@@ -705,16 +699,14 @@ func (u *Unit) GetChannel(channelAddress string) *device.Channel {
 }
 
 // Start moves the central through STARTING → INITIALIZING → RUNNING
-// and starts the scheduler. Implementation matches SPECIFICATION §11.2
-// "bootstrap" at the orchestrator level; actual southbound client
-// startup is performed separately by the client coordinator because
-// each client has its own configuration.
+// and starts the scheduler. The south-bound connections are not part of
+// it: the bring-up in internal/central/adapter starts them per central,
+// because each waits for its own CCU.
 //
-// After the scheduler is running, Start wires the health tracker's
-// SyncCentralState hook so every subsequent client-health change
-// automatically re-evaluates the overall central state, and performs
-// an initial EvaluateCentralState with fromStart=true to emit the
-// first SystemStatusChangedEvent before any client reports in.
+// After the scheduler is running, Start hooks the central-state evaluation
+// into the health tracker, which calls it after every recorded sample, and
+// performs an initial EvaluateCentralState with fromStart=true before any
+// client reports in.
 func (u *Unit) Start(ctx context.Context) error {
 	if err := u.StateMachine.TransitionTo(hmenum.CentralStateInitializing, hmenum.FailureReasonNone); err != nil {
 		return err
@@ -737,8 +729,8 @@ func (u *Unit) Start(ctx context.Context) error {
 		return err
 	}
 
-	// Wire the health tracker so client-state changes automatically
-	// re-evaluate the central state.
+	// Wire the health tracker so every recorded sample re-evaluates the
+	// central state.
 	if u.Health != nil {
 		u.Health.OnClientStateChange(func(_ health.Status) {
 			u.EvaluateCentralState("client_state_changed", false)
@@ -750,7 +742,8 @@ func (u *Unit) Start(ctx context.Context) error {
 			u.EvaluateCentralState("start", true)
 		})
 	} else {
-		// No health tracker — still emit the initial system-status event.
+		// Without a health tracker the evaluation returns at once and
+		// publishes nothing.
 		u.EvaluateCentralState("start", true)
 	}
 	return nil
@@ -760,25 +753,24 @@ func (u *Unit) Start(ctx context.Context) error {
 // to STOPPED. Safe to call multiple times — a second call returns
 // immediately when the state machine is already stopped.
 //
-// Teardown order (mirrors central_unit.py stop()). External hooks fire in
-// three ordered tiers interleaved with the internal steps — see [StopTier]:
-//   - [StopTierNorthbound] fires first (before step 1), everything still live.
-//     1. Save files (best-effort)
-//     2. Scheduler
-//     3. ConnectionRecovery coordinator
-//     4. Client coordinator (stops all InterfaceClients)
-//     5. Device coordinator (waits for in-flight consistency-check goroutines)
-//     6. Hub JSON-RPC logout (optional hook)
-//     7. Hub coordinator clear
-//   - [StopTierCoordinator] fires here (clients down, EventBus still live).
-//     8. Cache coordinator unsubscribe + ClearOnStop
-//     9. Event coordinator clear
-//     10. Event-bus external-subscription clear
+// Teardown order. External hooks fire in three ordered tiers interleaved
+// with the internal steps — see [StopTier]:
 //
-// 11. Event-bus full subscription clear
-// 12. Recorder-persistence teardown
-// 13. Transition to STOPPED
-//   - [StopTierExternal] fires last (post-STOPPED, no coordinator dependency).
+//  1. The diagnosis recorder closes, clearing the central's diagnoses.
+//  2. [StopTierNorthbound] fires, every coordinator still live.
+//  3. The scheduler drains, for at most five seconds.
+//  4. The client coordinator runs the StopFunc of every client entry.
+//     The daemon registers its clients without one: their connections are
+//     closed by the bring-up that opened them.
+//  5. The device coordinator waits for in-flight consistency checks.
+//  6. The hub coordinator is cleared.
+//  7. [StopTierCoordinator] fires: the event bus is still live.
+//  8. The cache coordinator unsubscribes and clears (ClearOnStop).
+//  9. The event coordinator is cleared.
+//  10. The event bus drops its external subscriptions, then all others.
+//  11. The recorder's auto-persist stops.
+//  12. The state machine moves to STOPPED.
+//  13. [StopTierExternal] fires, with no coordinator left to depend on.
 func (u *Unit) Stop() {
 	if u.StateMachine.State() == hmenum.CentralStateStopped {
 		return
@@ -786,39 +778,39 @@ func (u *Unit) Stop() {
 
 	ctx := context.Background()
 
-	// The central's diagnoses end with it; clearing them first lets every
+	// 1. The central's diagnoses end with it; clearing them first lets every
 	// north-bound consumer still attached see each one cleared.
 	u.Diagnoses.Close()
 
-	// StopTierNorthbound: external north-bound adapters detach while every
+	// 2. StopTierNorthbound: external north-bound adapters detach while every
 	// coordinator is still live (final availability=offline, command flush).
 	u.fireStopTier(StopTierNorthbound)
 
-	// 1. Scheduler — bounded drain so a stuck job cannot block daemon
+	// 3. Scheduler — bounded drain so a stuck job cannot block daemon
 	// shutdown indefinitely.
 	if u.Scheduler != nil {
 		u.Scheduler.StopWithTimeout(5 * time.Second)
 	}
 
-	// 3. Client coordinator — stops all InterfaceClients.
+	// 4. Client coordinator — runs the StopFunc hooks.
 	if u.Clients != nil {
 		if err := u.Clients.StopClients(ctx); err != nil && u.logger != nil {
 			u.logger.Warn("stop: stop_clients failed", "error", err)
 		}
 	}
 
-	// 4. Device coordinator — drains any in-flight goroutine spawned by
+	// 5. Device coordinator — drains any in-flight goroutine spawned by
 	// ScheduleParamsetConsistencyCheck so it cannot outlive the coordinator.
 	if u.Devices != nil {
 		u.Devices.Stop()
 	}
 
-	// 7. Hub coordinator clear.
+	// 6. Hub coordinator clear.
 	if u.Hub != nil {
 		u.Hub.Clear()
 	}
 
-	// StopTierCoordinator: south-bound clients are down but the EventBus is
+	// 7. StopTierCoordinator: the client hooks have run and the EventBus is
 	// still addressable — for bus-bridging adapters' teardown.
 	u.fireStopTier(StopTierCoordinator)
 
@@ -833,13 +825,13 @@ func (u *Unit) Stop() {
 		u.Events.Clear()
 	}
 
-	// 10 + 11. EventBus: clear external subscriptions then all subscriptions.
+	// 10. EventBus: clear external subscriptions then all subscriptions.
 	if u.EventBus != nil {
 		u.EventBus.ClearExternalSubscriptions()
 		u.EventBus.ClearAllSubscriptions()
 	}
 
-	// 12. Recorder-persistence teardown.
+	// 11. Recorder-persistence teardown.
 	u.recorderPersistMu.Lock()
 	if u.recorderPersistUnsub != nil {
 		u.recorderPersistUnsub()
@@ -847,15 +839,15 @@ func (u *Unit) Stop() {
 	}
 	u.recorderPersistMu.Unlock()
 
-	// 13. Transition.
+	// 12. Transition.
 	_ = u.StateMachine.TransitionTo(hmenum.CentralStateStopped, hmenum.FailureReasonNone)
 
-	// StopTierExternal: pure external cleanup after STOPPED (registry
+	// 13. StopTierExternal: pure external cleanup after STOPPED (registry
 	// unregister, tracker cleanup). Back-compat AddOnStopHook lands here.
 	u.fireStopTier(StopTierExternal)
 }
 
-// SystemInformation returns the cached CCU-side metadata. The hub- wiring
+// SystemInformation returns the cached CCU-side metadata. The hub-wiring
 // adapter populates the cache after Login + `get_backend_info`; before then
 // the zero value is returned.
 func (u *Unit) SystemInformation() SystemInfo {
@@ -948,7 +940,9 @@ func (u *Unit) CCUVersion() string {
 // state machine transitions to the given `to` state. Pass the zero value ("")
 // for `to` to receive all transitions regardless of the destination state.
 //
-// Returns an unsubscribe function; calling it is idempotent.
+// Returns an unsubscribe function; calling it is idempotent. Nothing in the
+// daemon calls it: its consumers subscribe to
+// [hmevent.CentralStateChangedEvent] themselves.
 func (u *Unit) OnStateTransition(to, from hmenum.CentralState, handler func(to, from hmenum.CentralState)) func() {
 	if u.EventBus == nil {
 		return func() {}
@@ -1005,9 +999,7 @@ func (u *Unit) HasDevice(address string) bool {
 //
 // The channel teardown is performed first via [device.Device.RemoveChannel]
 // so that event-group closers and calculated-DP unsubscribers run before the
-// EventBus subscription sweep — matching the order Python's device.remove()
-// calls channel.remove() for each channel before clearing the device registry
-// entry.
+// EventBus subscription sweep.
 //
 // Idempotent: returns false when no device matches the address.
 func (u *Unit) RemoveDevice(address string) bool {
@@ -1203,10 +1195,10 @@ type DeviceRename struct {
 // [Unit.RenameDeviceWithChannels] falls back to the per-address
 // [Unit.SetRenameDeviceFn] hook.
 //
-// The batch hook exists for one reason: the CCU has no address→ise-id
-// method, so each address is resolved by fetching the whole inventory
-// (Device.listAllDetail). Resolving the set in one call turns a rename of
-// a 13-channel device from 14 full listings into one.
+// The batch hook exists for one reason: the backend resolves an address to
+// its ise-id by fetching the whole inventory (Device.listAllDetail).
+// Resolving the set in one call turns a rename of a 13-channel device from
+// 14 full listings into one.
 func (u *Unit) SetRenameDeviceBatchFn(fn func(ctx context.Context, rename DeviceRename) error) {
 	u.services.mu.Lock()
 	u.services.renameDeviceBatchFn = fn
@@ -1214,9 +1206,10 @@ func (u *Unit) SetRenameDeviceBatchFn(fn func(ctx context.Context, rename Device
 }
 
 // RenameDeviceWithChannels renames a device and, when includeChannels
-// is true, renames every channel using the pattern "{name}:{no}" (the
-// colon-separated channel-number suffix the CCU WebUI applies). The
-// renames are persisted through the batch hook when one is wired, and
+// is true, renames every channel using the pattern "{name}:{no}", the form
+// the CCU WebUI takes for a channel that carries no name of its own
+// (OpenCCU-Base/src/webui/www_source/webui/js/dialog/deviceconfigdialog.js:153).
+// The renames are persisted through the batch hook when one is wired, and
 // otherwise one address at a time through the same `RenameDeviceFn` hook
 // the single-device rename uses, so the store stays consistent either
 // way.
@@ -1316,9 +1309,10 @@ func (u *Unit) RenameChannel(ctx context.Context, channelAddress, name string) e
 	return fn(ctx, channelAddress, name)
 }
 
-// LoadAndRefreshDataPointData triggers a fetch of every readable VALUES data
-// point, seeds the data-cache and re-publishes value-changed events for any
-// cache miss.
+// LoadAndRefreshDataPointData re-reads the central's data points through the
+// wired handler. The one the bring-up installs first fetches paramset
+// descriptions that are missing, then reseeds the values of every interface
+// from the bulk sources.
 func (u *Unit) LoadAndRefreshDataPointData(ctx context.Context) error {
 	u.services.mu.RLock()
 	fn := u.services.loadAndRefreshFn
@@ -1354,9 +1348,7 @@ func (u *Unit) SetLoadAndRefreshFn(fn func(ctx context.Context) error) {
 // the [payload.ServiceRegistry] registration in [registerCentralServices],
 // which no production caller invokes — the live accept path is
 // DeviceAdminDomain.AcceptInboxDevice. Listing it would make
-// [Unit.ServiceWiringComplete] permanently false, which is what it was
-// until the never-wired persistence and config-validation hooks were
-// removed.
+// [Unit.ServiceWiringComplete] permanently false.
 func (u *Unit) ServiceWiringStatus() map[string]bool {
 	u.services.mu.RLock()
 	defer u.services.mu.RUnlock()
@@ -1395,9 +1387,8 @@ func (u *Unit) ServiceWiringComplete() bool {
 //   - A central without a single registered InterfaceClient holds its
 //     current state: connectivity is not observable yet, and reading that
 //     as FAILED would announce an outage on every boot.
-//   - DEGRADED and FAILED are only allowed from operational states
-//     (RUNNING, DEGRADED, RECOVERING, INITIALIZING). The state machine's
-//     transition table enforces the exact set; a rejected transition is
+//   - STARTING and STOPPED reach neither DEGRADED nor FAILED. The state
+//     machine's transition table holds the exact set; a rejected transition is
 //     logged rather than dropped, because the machine then keeps a state
 //     the connectivity picture contradicts.
 func (u *Unit) EvaluateCentralState(trigger string, fromStart bool) {
@@ -1440,12 +1431,11 @@ func (u *Unit) EvaluateCentralState(trigger string, fromStart bool) {
 		newState = hmenum.CentralStateFailed
 	}
 
-	// Guard: while any interface is in active recovery the central must
-	// remain in RECOVERING state. When all clients still report Connected,
-	// the computed newState would be RUNNING — but emitting an "all-healthy"
-	// event while recovery is in flight misleads north-bound consumers.
-	// Demote to DEGRADED so the event carries the correct operator-visible
-	// state and Healthy=false is surfaced.
+	// Guard: while any interface is in active recovery the central must not
+	// read as RUNNING. All clients can still report Connected then, and
+	// emitting an "all-healthy" event while recovery is in flight misleads
+	// north-bound consumers. Demote to DEGRADED so the event carries the
+	// correct operator-visible state and Healthy=false is surfaced.
 	inRecovery := u.Recovery != nil && u.Recovery.InRecovery()
 	if newState == hmenum.CentralStateRunning && inRecovery {
 		newState = hmenum.CentralStateDegraded
@@ -1522,7 +1512,8 @@ func (u *Unit) EvaluateCentralState(trigger string, fromStart bool) {
 	// Healthy reflects the operator-visible connection quality:
 	//   - false when no client is active (all disconnected)
 	//   - false when recovery is in progress (connection is being restored)
-	//   - true when all clients are connected and no recovery is running
+	//   - true when at least one client is connected and no recovery is
+	//     running; DegradedInterfaces names the others
 	healthy := (allConnected || anyConnected) && !inRecovery
 
 	// Publish a system-status event so north-bound adapters observe the flip.
@@ -1542,7 +1533,7 @@ func (u *Unit) EvaluateCentralState(trigger string, fromStart bool) {
 // every registered device that advertises READ in its operations bitmask.
 //
 // Order: alphabetical by device address, then by channel address, then by
-// parameter name.
+// parameter name. Nothing in the daemon calls it.
 func (u *Unit) ReadableGenericDataPoints() []device.ParameterDataPoint {
 	if u.ModelRegistry == nil {
 		return nil

@@ -18,7 +18,7 @@ import (
 // into a [*Registry] of wired [*Unit]s.
 //
 // It is intentionally thin: it does not touch transports or the REST
-// layer. Those are composed in cmd/openccu-loom/main.go so unit tests
+// layer. Those are composed in cmd/openccu-loom so unit tests
 // can exercise Bootstrap without starting servers.
 type Bootstrap struct {
 	Logger *slog.Logger

@@ -48,50 +48,31 @@ type CachePersister interface {
 	SaveDataCache(ctx context.Context, entries map[hmtypes.DataPointKey]DataCacheEntry) error
 }
 
-// CacheCoordinator owns the in-memory data cache (the source of truth
-// for current data-point values). It keeps the entry map and the
-// bookkeeping timestamps the EventCoordinator uses to decide whether a
-// value change should be surfaced.
+// CacheCoordinator owns the in-memory data cache: the last value the
+// callback path received per data point, with its timestamp. The
+// [EventCoordinator] is its reader and compares against it to decide
+// whether a value changed; the values the north-bound surfaces serve live
+// on the data points of the model.
 //
-// In addition to the value cache the coordinator records hit / miss
-// eviction counters so the metrics aggregator can publish the
-// `cache.data_cache.*` gauges Counters are
-// updated transparently from [Get] and [Delete]; callers do not need
-// to know they exist.
+// The coordinator counts hits, misses and evictions, and reports them with
+// the entry count through the MetricsDataCache* methods. The metrics
+// aggregator renders them as the `data_cache` block of its cache snapshot.
 //
-// # Session-recorder and IncidentRecorder (closed)
+// Two optional fields are wired at boot, and nil disables either:
 //
-// `_incident_store` (central/coordinators/cache.py) and uses them to
-// log cache-miss anomalies and to track diagnostic incidents per
-// session.
-//
-// openccu-loom replicates both as optional fields wired at boot:
-//
-// - [*session.Recorder] is the Go port.
-// SessionRecorder (store/persistent/session.py). Wire via
-// [SetSessionRecorder]; passthrough is available via
-// [RecordSession]. Nil = recording disabled (no-op).
-//
-// - [reliability.IncidentRecorder] is the Go port.
-// IncidentStore (store/persistent/incident.py). Wire via
-// [SetIncidentRecorder]; read back via [GetIncidentRecorder].
-// Nil = incident recording disabled (no-op). The concrete
-// implementation is [*sqlite.IncidentStore].
-//
-// In addition, [internal/metrics.Aggregator] publishes
-// `cache.data_cache.*` counters (hits / misses / evictions / sizes)
-// via Prometheus gauges, pulling data from MetricsDataCache* methods.
-// This completes the parity item.
+//   - [*session.Recorder], the RPC session trace, set with
+//     [CacheCoordinator.SetSessionRecorder] and fed through
+//     [CacheCoordinator.RecordSession].
+//   - [reliability.IncidentRecorder], set with
+//     [CacheCoordinator.SetIncidentRecorder] and read back with
+//     [CacheCoordinator.GetIncidentRecorder], which nothing in the daemon
+//     calls.
 type CacheCoordinator struct {
 	mu      sync.RWMutex
 	entries map[hmtypes.DataPointKey]DataCacheEntry
 
-	// Counters — atomic so [Get] / [Delete] can stay on the read-lock
-	// fast path (audit R7). Previously these were plain ints under
-	// [mu.Lock], which forced every read through the writer queue;
-	// at ~80 k cached DPs and high REST read rate the contention
-	// dominated the cache hot path. Atomic counters let [Get] take
-	// only [mu.RLock].
+	// Counters — atomic so [Get] takes only the read lock and concurrent
+	// readers do not queue behind each other.
 	hits      atomic.Int64
 	misses    atomic.Int64
 	evictions atomic.Int64
@@ -103,8 +84,10 @@ type CacheCoordinator struct {
 	paramsetDescriptions CacheSizeProvider
 	visibilityCache      CacheSizeProvider
 
-	// persister is the optional storage back-end. Nil = in-memory only.
-	// Wired via SetPersister.
+	// persister is the optional storage back-end. Nil = in-memory only,
+	// which is how the daemon runs: nothing there calls SetPersister, and
+	// the persistent values cache is a store of its own
+	// (internal/store/sqlite/values_cache.go).
 	persister CachePersister
 
 	// dirty is true when entries have changed since the last SaveAll.
@@ -112,8 +95,9 @@ type CacheCoordinator struct {
 
 	// initializationComplete is set by SetDataCacheInitializationComplete
 	// to signal that the cold-start device creation pass has finished.
-	// In Go the cache has no TTL expiry, so this flag is a semantic
-	// marker for callers that gate post-startup operations on it.
+	// The cache has no expiry, so the flag changes nothing in here; only
+	// [ClearOnStop] and [IsDataCacheInitializationComplete] read it, and
+	// nothing in the daemon sets it.
 	initializationComplete bool
 
 	// bus is the event bus used for event subscriptions and emissions.
@@ -173,10 +157,9 @@ func (c *CacheCoordinator) SetAt(key hmtypes.DataPointKey, v hmtypes.ParamValue,
 
 // Get returns the entry for key. Bumps the hit / miss counter.
 //
-// Hot path: takes the read lock only, with counter increments going
-// through [atomic.Int64]. Concurrent readers no longer queue behind
-// each other (audit R7). Map mutation (Set/Delete/Bulk*) still needs
-// the write lock.
+// Takes the read lock only, with counter increments going through
+// [atomic.Int64]. Map mutation (Set / Delete / eviction) needs the write
+// lock.
 func (c *CacheCoordinator) Get(key hmtypes.DataPointKey) (DataCacheEntry, bool) {
 	c.mu.RLock()
 	e, ok := c.entries[key]
@@ -212,8 +195,7 @@ func (c *CacheCoordinator) Len() int {
 	return len(c.entries)
 }
 
-// --- Metrics provider surface (mirrors
-// `CacheProviderForMetricsProtocol`) -----------------------------------
+// --- Metrics provider surface ------------------------------------------
 
 // MetricsDataCacheSize reports the current value-cache entry count.
 func (c *CacheCoordinator) MetricsDataCacheSize() int { return c.Len() }
@@ -260,8 +242,9 @@ func (c *CacheCoordinator) MetricsParamsetDescriptionsSize() int {
 // MetricsVisibilityCacheSize reports the size of the visibility-rule
 // memoization cache. Returns 0 when no provider is wired.
 //
-// Wire via [SetSizeProviders] using a [*visibility.ParameterDecider] or
-// [*visibility.Registry] — both satisfy [CacheSizeProvider] directly.
+// A [*visibility.ParameterDecider] or [*visibility.Registry] satisfies
+// [CacheSizeProvider]. The central wires neither, because the visibility
+// registry is daemon-global, so the value is 0 in the daemon.
 func (c *CacheCoordinator) MetricsVisibilityCacheSize() int {
 	c.mu.RLock()
 	p := c.visibilityCache
@@ -273,6 +256,9 @@ func (c *CacheCoordinator) MetricsVisibilityCacheSize() int {
 }
 
 // --- Persistence methods ------------------------------------
+//
+// The daemon calls none of SetPersister, LoadAll, SaveAll, SaveIfChanged and
+// their described variants; see the persister field.
 
 // SetPersister wires the storage back-end. Nil disables persistence.
 // Returns the receiver for chaining.
@@ -306,28 +292,23 @@ func (c *CacheCoordinator) LoadAll(ctx context.Context) error {
 	return nil
 }
 
-// SaveAllWithDescription persists all data-point values via the wired
-// persister, recording description as a diagnostic label for the save
-// operation (useful in log messages and debug traces when multiple
-// call sites save the cache for different reasons). Pass an empty string
-// when no description is needed; the behaviour is identical to
-// [SaveAll].
+// SaveAllWithDescription is [SaveAll] with a label naming the reason of the
+// save. The label is not used: it is neither logged nor stored.
 func (c *CacheCoordinator) SaveAllWithDescription(ctx context.Context, description string) error {
 	_ = description // consumed only at the logging level — no schema change needed.
 	return c.SaveAll(ctx)
 }
 
-// SaveIfChangedWithDescription is the described variant of [SaveIfChanged].
-// It persists the cache only when the dirty bit is set, forwarding description
-// as a diagnostic label. Pass an empty string for the default behaviour.
+// SaveIfChangedWithDescription is [SaveIfChanged] with a label naming the
+// reason of the save. The label is not used.
 func (c *CacheCoordinator) SaveIfChangedWithDescription(ctx context.Context, description string) error {
 	_ = description
 	return c.SaveIfChanged(ctx)
 }
 
 // ClearOnStop clears the cache with reason [hmenum.CacheInvalidationReasonShutdown]
-// and reports whether initialization had been completed. Call during daemon
-// shutdown to ensure a clean cache state on the next start.
+// and reports whether initialization had been completed. [Unit.Stop] calls
+// it, so late readers find no values of a central that is gone.
 func (c *CacheCoordinator) ClearOnStop() bool {
 	c.mu.RLock()
 	complete := c.initializationComplete
@@ -371,8 +352,8 @@ func (c *CacheCoordinator) SaveIfChanged(ctx context.Context) error {
 }
 
 // ClearAll drops every in-memory value-cache entry and resets the
-// counters. The dirty bit is cleared because an empty cache is
-// consistent with persistent storage (or will be after the next load).
+// counters. The dirty bit is cleared with them, so an emptied cache is
+// never saved over the stored one.
 // Emits a [hmevent.CacheInvalidatedEvent] with reason
 // [hmenum.CacheInvalidationReasonManual] when an event bus is wired.
 func (c *CacheCoordinator) ClearAll() {
@@ -416,15 +397,10 @@ func (c *CacheCoordinator) SetCentralName(name string) {
 }
 
 // SetDataCacheInitializationComplete marks data-cache initialization as
-// complete, enabling normal cache expiration behaviour. In the Python
-// reference implementation this suppresses premature getValue calls during
-// the startup phase when device creation takes longer than MAX_CACHE_AGE. In
-// Go the cache has no TTL/expiry logic, so this is a semantic marker that
-// the caller may observe to gate post-startup operations. The method
-// is safe to call multiple times; subsequent calls are no-ops.
-//
-// Mirrors `CacheCoordinator.set_data_cache_initialization_complete`
-// (`central/coordinators/cache.py:403`).
+// complete. The cache has no expiry, so this is a marker a caller may
+// observe with [IsDataCacheInitializationComplete]; the cache itself
+// behaves the same before and after. Safe to call multiple times. Nothing in
+// the daemon calls it.
 func (c *CacheCoordinator) SetDataCacheInitializationComplete() {
 	c.mu.Lock()
 	if !c.initializationComplete {
@@ -445,10 +421,11 @@ func (c *CacheCoordinator) IsDataCacheInitializationComplete() bool {
 
 // SubscribeToBus wires the coordinator to an event bus so it can
 // maintain its caches in response to domain events. Specifically:
-// - [hmevent.DeviceRemovedEvent]: evicts all data-point cache entries
-// for the removed device (prefix match on ChannelAddress).
-// - [hmevent.DataFetchCompletedEvent]: marks the dirty bit so
-// SaveIfChanged will flush the post-fetch state to storage.
+//
+//   - [hmevent.DeviceRemovedEvent]: evicts all data-point cache entries
+//     for the removed device (match on the device part of ChannelAddress).
+//   - [hmevent.DataFetchCompletedEvent]: sets the dirty bit, so a wired
+//     persister saves the state after the fetch on the next SaveIfChanged.
 //
 // Calling SubscribeToBus a second time first unsubscribes the previous
 // subscriptions. Safe to call before or after operations on the cache.
@@ -536,8 +513,7 @@ func (c *CacheCoordinator) SetIncidentRecorder(rec reliability.IncidentRecorder)
 }
 
 // GetIncidentRecorder returns the wired incident recorder, or nil when none
-// has been set. Callers that want to log a cache-miss incident read the
-// recorder here and call RecordIncident themselves.
+// has been set. Nothing in the daemon calls it.
 func (c *CacheCoordinator) GetIncidentRecorder() reliability.IncidentRecorder {
 	c.mu.RLock()
 	defer c.mu.RUnlock()

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-// Package coordinators hosts the per-central coordinators from
-// SPECIFICATION §11.3. Each coordinator is a small, focused actor that
-// consumes events from the internal bus and acts on a specific domain
-// (cache, clients, configuration, events, devices, hub, links).
+// Package coordinators hosts the per-central coordinators. Each one owns
+// one domain of its central: value cache, clients, configuration
+// descriptions, events, devices, hub, links, and the reconciler that
+// re-checks connectivity on a slow cadence. The cache coordinator consumes
+// events from the internal bus; the others are called by the adapters and
+// the scheduler, and publish to it.
 //
 // Coordinators are owned by [*central.Unit] — they have a 1:1
 // relationship with their central. Instances are safe for concurrent

@@ -34,13 +34,14 @@ type ClientEntry struct {
 	Host        string
 	Client      *client.InterfaceClient
 
-	// StartFunc is an optional hook called by StartClients to perform
-	// any southbound connection setup (e.g. Init RPC + callback registration).
-	// Nil = no-op for this entry.
+	// StartFunc is an optional hook called by StartClients to set up the
+	// south-bound connection. Nil = no-op for this entry. The daemon
+	// registers its clients without it: internal/central/adapter opens the
+	// connections and registers the entries afterwards.
 	StartFunc func(ctx context.Context) error
 
-	// StopFunc is an optional hook called by StopClients to perform
-	// teardown (e.g. DeInit RPC, close transport). Nil = no-op.
+	// StopFunc is the counterpart called by StopClients. Nil = no-op, and
+	// nil in the daemon for the same reason.
 	StopFunc func(ctx context.Context) error
 }
 
@@ -194,8 +195,8 @@ func (c *ClientCoordinator) AnyClientActive() bool {
 // connection. Returns true when no clients are registered (vacuously true).
 // A single stale callback is enough to return false.
 //
-// Mirrors the is_alive property in client.py which checks
-// all(client.is_callback_alive() for client in self._clients.values()).
+// The central-state evaluation reads it: a stale callback on a connected
+// interface makes the central DEGRADED.
 func (c *ClientCoordinator) IsAlive() bool {
 	for _, e := range c.List() {
 		if !e.Client.IsCallbackAlive() {
@@ -210,7 +211,8 @@ func (c *ClientCoordinator) IsAlive() bool {
 //
 // Each entry may optionally carry a StartFunc; without it this method is a
 // no-op for that entry. Errors from individual clients are collected and
-// returned as a combined error string.
+// returned joined. Nothing in the daemon calls it; see
+// [ClientEntry.StartFunc].
 func (c *ClientCoordinator) StartClients(ctx context.Context) error {
 	return c.forEachLifecycle(ctx, func(e *ClientEntry) error {
 		if e.StartFunc == nil {
@@ -249,12 +251,13 @@ func (c *ClientCoordinator) forEachLifecycle(ctx context.Context, fn func(*Clien
 	return errors.Join(errs...)
 }
 
-// CreateClientConfig carries the parameters needed by [ClientCoordinator.CreateClient].
+// CreateClientConfig carries the parameters needed by [ClientCoordinator.CreateClient],
+// which nothing in the daemon calls.
 type CreateClientConfig struct {
 	// Host is the CCU hostname or IP address used for the TCP pre-flight probe.
 	Host string
 	// Port is the TCP port to probe before calling Factory. Zero skips the
-	// probe (e.g. JSON-RPC-only interfaces that have no dedicated TCP port).
+	// probe.
 	Port int
 	// InterfaceID is the wire-level identifier used for log messages and
 	// duplicate-registration checks.

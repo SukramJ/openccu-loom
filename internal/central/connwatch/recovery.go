@@ -57,11 +57,11 @@ type RecoveryState struct {
 // ifaceRecovery is the mutable bookkeeping behind [RecoveryState].
 //
 // Whether an interface is in recovery is read from its state, never from
-// the recovery events alone: an openccu-lite interface runs the same
-// stages for its first read-back at boot and for a read-back while it is
-// connected, and neither is a recovery (the lite connection reports
-// stages and failed attempts there, but no RecoveryStarted and no
-// RecoveryCompleted).
+// the recovery events alone: an openccu-lite interface also runs an
+// inventory read-back at boot and while it is connected, and neither is a
+// recovery. The lite connection reports the stages of the one at boot and
+// the failed attempts of the other, without a RecoveryStarted or a
+// RecoveryCompleted; a read-back at boot that fails does start a recovery.
 type ifaceRecovery struct {
 	state RecoveryState
 
@@ -187,12 +187,11 @@ func (w *Watcher) recoveryStarted(e ccu.RecoveryStarted) {
 //
 // The first stage of every attempt is reported as a transition from idle
 // with no time spent there, preceded by a [hmevent.RecoveryStartedEvent]:
-// each attempt is a recovery run of its own, as it was before the
-// connection moved to go-hmrpc, and the health tracker sets its recovery
-// flag on that event while every failed run clears it.
+// each attempt is a recovery run of its own, because the health tracker sets
+// its recovery flag on that event while every failed run clears it.
 //
-// Stages outside a recovery (an openccu-lite read-back at boot or while
-// connected) are not published.
+// Stages outside a recovery (an openccu-lite read-back at boot) are not
+// published.
 func (w *Watcher) recoveryStageChanged(e ccu.RecoveryStageChanged) {
 	id := w.interfaceID(e.Interface)
 	to := RecoveryStage(e.Stage)
@@ -245,11 +244,11 @@ func (w *Watcher) recoveryStageChanged(e ccu.RecoveryStageChanged) {
 // recoveryAttempted records a failed attempt.
 //
 // In recovery it is published twice: as the attempt's diagnostics and as a
-// failed recovery run, which is what every attempt was before the
-// connection moved to go-hmrpc. Outside a recovery (an openccu-lite
-// read-back at boot or while connected) only the diagnostics are
-// published: the interface was not lost, and a failed run would mark it
-// unhealthy with nothing to clear that again.
+// failed recovery run, matching the RecoveryStartedEvent of the attempt.
+// Outside a recovery (an openccu-lite read-back while the interface is
+// connected) only the diagnostics are published: the interface was not
+// lost, and a failed run would mark it unhealthy with no completed run to
+// follow.
 func (w *Watcher) recoveryAttempted(e ccu.RecoveryAttempted) {
 	id := w.interfaceID(e.Interface)
 	stage := RecoveryStage(e.Stage)

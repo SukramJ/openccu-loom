@@ -13,15 +13,16 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
-// ConfigurationCoordinator centralises the read paths north-bound adapters
-// need to render configuration UIs (form schema generators, channel-config
-// dashboards, paramset diagnostics).
+// ConfigurationCoordinator offers read access to the parameter and paramset
+// descriptions a configuration UI needs.
 //
-// The coordinator owns no state; it is a thin facade over the existing
-// description / paramset registries. That keeps the wire pipeline as the
-// single producer (registry writes happen during device ingest) while every
-// consumer (REST schema endpoint, WebSocket session backend, future
-// FormSchemaGenerator) reads through the coordinator's stable surface.
+// Every central builds one, but nothing in the daemon reads through it: the
+// REST and WebSocket paramset surfaces go through ParamsetsDomain in
+// internal/central/adapter.
+//
+// Apart from its patches the coordinator owns no state; it is a thin facade
+// over the existing description / paramset registries, which device ingest
+// fills.
 //
 // Thread-safety: every method is safe for concurrent use because the
 // underlying registries are.
@@ -30,8 +31,9 @@ type ConfigurationCoordinator struct {
 	paramsets    *registry.ParamsetRegistry
 	devices      *registry.DeviceRegistry
 
-	// Optional override hook — when populated, [GetParameterData] looks up
-	// patches before falling back to the registry. Empty by default.
+	// patches holds descriptors that [GetParameterData] prefers over the
+	// registry. Empty unless [PatchParameter] is called, which nothing in the
+	// daemon does.
 	mu      sync.RWMutex
 	patches map[paramKey]hmproto.ParameterData
 }
@@ -62,7 +64,7 @@ func NewConfigurationCoordinator(
 // specific channel + paramset, applying any registered patch first.
 //
 // The boolean reports whether the lookup hit. Callers should not
-// depend on a zero-valued [hmproto.ParameterData] when it is false
+// depend on a zero-valued [hmproto.ParameterData] when it is false:
 // downstream code may interpret an empty ValueList as "no constraint"
 // even though no descriptor was found.
 func (c *ConfigurationCoordinator) GetParameterData(
@@ -133,9 +135,9 @@ func (c *ConfigurationCoordinator) HasParameter(
 }
 
 // PatchParameter overrides the descriptor returned by
-// [GetParameterData]/[GetChannelParamset] for a specific parameter. firmware
-// reports MIN=0 but the device actually rejects below 1) get fixed up on read
-// without rewriting the persisted registry.
+// [GetParameterData]/[GetChannelParamset] for a specific parameter. It lets
+// a wrong description (say, MIN=0 on a device that rejects values below 1)
+// be corrected on read without rewriting the registry.
 func (c *ConfigurationCoordinator) PatchParameter(
 	channelAddress string,
 	paramsetKey hmenum.ParamsetKey,
