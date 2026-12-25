@@ -179,7 +179,7 @@ func hotReloadHandler(logger *slog.Logger, deps *reloadDeps) config.ReloadHandle
 				if err != nil {
 					logger.Warn("daemon.reload.mqtt_swap_failed",
 						slog.String("err", err.Error()),
-						slog.String("hint", "previous MQTT stack remains active"))
+						slog.String("hint", "the previous MQTT configuration stays in effect"))
 					return fmt.Errorf("mqtt swap: %w", err)
 				}
 				// A refused broker URL keeps the bridge off; the supervisor

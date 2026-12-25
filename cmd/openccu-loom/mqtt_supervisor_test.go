@@ -557,7 +557,7 @@ func waitForCond(t *testing.T, d time.Duration, cond func() bool) {
 }
 
 // TestSupervisorRecoveredLifecycleSurvivesTheRetryGoroutineReturn pins the fix
-// for the boot-recovery context bug: retryInitialConnect used to rebuild the
+// for the boot-recovery context bug: retryConnect used to rebuild the
 // stack on retryCtx, whose deferred cancel() fires the instant the one-shot
 // retry goroutine returns — cancelling the context the recovered lifecycle's
 // whole reconnect loop runs on. The first broker drop after a late boot connect
@@ -566,7 +566,7 @@ func waitForCond(t *testing.T, d time.Duration, cond func() bool) {
 // The recovered lifecycle must run on the daemon-lifetime context instead, so
 // it is still live after the retry goroutine returns AND still reconnects on a
 // later drop. The swapFn seam lets the recovered lifecycle be observed without a
-// real broker; production wires it to Swap.
+// real broker; production wires it to swapLocked.
 func TestSupervisorRecoveredLifecycleSurvivesTheRetryGoroutineReturn(t *testing.T) {
 	t.Parallel()
 	daemonCtx, cancelDaemon := context.WithCancel(context.Background())
@@ -600,7 +600,7 @@ func TestSupervisorRecoveredLifecycleSurvivesTheRetryGoroutineReturn(t *testing.
 		}
 	})
 
-	s.retryInitialConnect(daemonCtx, mqttCfg(true))
+	s.retryConnect(daemonCtx, mqttCfg(true))
 
 	var recoveredCtx context.Context
 	select {
@@ -610,11 +610,11 @@ func TestSupervisorRecoveredLifecycleSurvivesTheRetryGoroutineReturn(t *testing.
 	}
 
 	// Wait until the retry goroutine has returned: its defer cancels retryCtx and
-	// clears retryCancel. A lifecycle bound to retryCtx dies exactly here.
+	// clears s.retry. A lifecycle bound to retryCtx dies exactly here.
 	waitForCond(t, 5*time.Second, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return s.retryCancel == nil
+		return s.retry == nil
 	})
 
 	if err := recoveredCtx.Err(); err != nil {
