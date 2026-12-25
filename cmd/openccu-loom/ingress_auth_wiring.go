@@ -24,7 +24,8 @@ const defaultSupervisorCIDR = "172.30.32.0/23"
 //
 // It emits a one-shot startup log so the security posture is visible: the
 // passthrough is only safe while the add-on keeps `panel_admin: true` (the
-// daemon cannot verify that at runtime — HA passes no user/role through).
+// daemon does not check the user itself: it reads none of the X-Remote-User-*
+// headers the Supervisor forwards).
 func buildIngressTrust(cfg *config.Config, logger *slog.Logger) auth.IngressTrust {
 	if logger == nil {
 		logger = slog.Default()

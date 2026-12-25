@@ -53,8 +53,7 @@ type SessionPersistence interface {
 }
 
 // SessionStore keeps sessions in memory, optionally mirroring them to a
-// [SessionPersistence] so they survive a daemon restart. Persisted
-// sessions pair with OIDC refresh tokens.
+// [SessionPersistence] so they survive a daemon restart.
 type SessionStore struct {
 	TTL time.Duration
 	// IdleTTL, when > 0, evicts a session that has not been looked up
@@ -264,7 +263,7 @@ func (s *SessionStore) PurgeExpired(ctx context.Context) (int, error) {
 }
 
 // SessionMiddleware resolves the session cookie and attaches the
-// identity if a valid session is found. Unlike [Middleware.Resolve]
+// identity if a valid session is found. Like [Middleware.Resolve]
 // it never emits a 401 — the downstream `Require` handles gating.
 func SessionMiddleware(store *SessionStore) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {

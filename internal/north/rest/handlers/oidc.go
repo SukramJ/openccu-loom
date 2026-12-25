@@ -18,9 +18,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/auth/oidc"
 )
 
-// OIDCDeps bundles what the OIDC REST endpoints need. Mirrors
-// `internal/north/ui.OIDCDeps` but lives in the REST package so the
-// REST router can mount it without depending on the UI package.
+// OIDCDeps bundles what the OIDC REST endpoints need.
 //
 // When nil, the routes 503. The SPA's login page should hide the
 // "Login with OIDC"-button in that case.

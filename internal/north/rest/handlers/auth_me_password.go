@@ -37,9 +37,9 @@ type changeOwnPasswordRequest struct {
 // this requires no admin role but does require the caller to prove
 // knowledge of the current password, and it never changes the role.
 //
-// Accounts without a local password receive 409: a federated identity is
-// refused up front (the provider owns its credentials), and a bearer-token
-// identity has no row to verify against.
+// A federated identity is refused up front with 409, because the provider
+// owns its credentials. An identity without a local account, such as that of
+// a bearer token, gets the 403 of a wrong current password.
 //
 // On a successful change every *other* session for the caller is revoked
 // (the caller's own session is preserved) so a change made in response to

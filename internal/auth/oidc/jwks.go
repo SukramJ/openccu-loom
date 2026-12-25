@@ -21,8 +21,7 @@ import (
 )
 
 // JWKS is the JSON Web Key Set the IdP publishes. Only the fields
-// we actually consume are modelled; unknown fields survive round-
-// trip thanks to the encoding/json default behaviour.
+// we actually consume are modelled; encoding/json drops the others.
 type JWKS struct {
 	Keys []JSONWebKey `json:"keys"`
 }
@@ -56,7 +55,7 @@ type JWKSCache struct {
 // verifier — callers use this when the OIDC provider's JWKS is not
 // reachable (e.g. tests against unsigned fixtures).
 //
-// loom:reachable:reason="used by OIDC auth middleware to verify JWT signatures against the provider's keyset"
+// loom:reachable:reason="used by Client.resolve to verify JWT signatures against the provider's keyset"
 func NewJWKSCache(url string, client *http.Client) *JWKSCache {
 	if client == nil {
 		client = defaultHTTPClient()

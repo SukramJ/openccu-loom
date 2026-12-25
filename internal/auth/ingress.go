@@ -46,12 +46,13 @@ func (t IngressTrust) Active() bool { return t.active() }
 // It injects [SchemeIngress] admin (or t.Role) ONLY when every condition holds:
 //   - the policy is active (enabled + supervised + a trusted CIDR), and
 //   - no identity is already on the context (real credentials win), and
-//   - the request carries the Supervisor's X-Ingress-Path header, and
+//   - the request carries the X-Ingress-Path header Home Assistant sets, and
 //   - the request's real TCP peer (RemoteAddr — never X-Forwarded-For) is
 //     inside TrustedCIDR.
 //
 // The safety contract is that the add-on keeps `panel_admin: true`, so only HA
-// admins reach Ingress (HA passes no user/role to the add-on). When the policy
+// admins reach Ingress. The X-Remote-User-* headers the Supervisor forwards name
+// a user but are not read here. When the policy
 // is active the caller should log that dependency once at startup.
 func IngressPassthrough(t IngressTrust, logger *slog.Logger) func(http.Handler) http.Handler {
 	if logger == nil {
@@ -89,7 +90,7 @@ func ingressTrusted(t IngressTrust, r *http.Request) bool {
 }
 
 // SupervisorProxied reports whether r came through Home Assistant's
-// Ingress proxy: it carries the Supervisor's X-Ingress-Path header and its
+// Ingress proxy: it carries the X-Ingress-Path header and its
 // real TCP peer (RemoteAddr, never X-Forwarded-For) lies inside cidr, the
 // Supervisor's network. It says where the request came from, not who sent
 // it — the passthrough above adds the identity on top. A nil cidr admits

@@ -10,7 +10,7 @@ import (
 
 // ChainedUserStore tries primary first; on ErrUnauthenticated it
 // falls back to secondary. Used by the daemon to layer the
-// SQLite-backed user store (Wave B) on top of the legacy
+// SQLite-backed user store on top of the legacy
 // YAML-seeded MemoryUserStore so wizard-created admins and
 // YAML-pinned users both authenticate.
 type ChainedUserStore struct {

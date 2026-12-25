@@ -879,7 +879,7 @@ func tokenFromEnv(r sqlite.CentralRow, envLookup func(string) string) bool {
 // adding it here.
 //
 // Per-central passwords: looked up via the password_env column;
-// the SectionLoader path already populates `Password` with the
+// [RowToCentralConfig] already populates `Password` with the
 // plaintext fallback, env value (when set) takes precedence.
 func (s *Store) resolveEnvSecrets(cfg *config.Config, srcs map[string]FieldSource) {
 	// MQTT password env-resolver — convention: env var name

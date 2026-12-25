@@ -9,15 +9,12 @@
 //
 // Responsibilities:
 //
-//   - Section JSON load/save with typed validation (one method per
-//     section, e.g. [Store.MQTT], [Store.Matter]).
+//   - Section JSON load/save with typed validation
+//     ([ApplySectionToConfig], [MarshalSection]).
 //   - Effective-config assembly: bootstrap defaults + DB-overrides +
 //     env-resolution for secrets, producing one [config.Config]
 //     struct compatible with the existing daemon wiring.
-//   - Source-attribution map for the Wave-C schema endpoint:
+//   - Source-attribution map for the config schema endpoint:
 //     reports each field's effective source (bootstrap / db / env /
 //     default) so the SPA can render the source pill.
-//   - Read-only / read-write detection: probes whether the
-//     bootstrap YAML and the data-dir are writable; the SPA surfaces
-//     this as the LiveEdit capability.
 package configstore
