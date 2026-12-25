@@ -247,3 +247,30 @@ describe("daemon enum vocabularies have labels in both locales", () => {
     expectAllResolve("diagnostics.incident_severity.", INCIDENT_SEVERITIES);
   });
 });
+
+// The four door-lock actions of a schedule differ only in what they do with
+// the lock and with auto-relock, so a caption has to name auto-relock.
+describe("door-lock schedule actions", () => {
+  afterEach(() => {
+    prefs.locale = "en";
+  });
+
+  it.each(["en", "de"] as const)("name auto-relock in %s", (locale) => {
+    prefs.locale = locale;
+    for (const action of [
+      "lock_autorelock_start",
+      "lock_autorelock_end",
+      "unlock_autorelock_end",
+      "autorelock_end",
+    ]) {
+      expect(t(`schedule.lock.action.${action}`), action).toMatch(/auto-relock/i);
+    }
+  });
+});
+
+describe("sidebar cluster captions", () => {
+  it("are English in the English interface", () => {
+    prefs.locale = "en";
+    expect(t("sidebar.cluster.diagnose")).toBe("Status & diagnostics");
+  });
+});

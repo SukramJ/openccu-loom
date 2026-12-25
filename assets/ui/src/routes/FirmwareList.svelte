@@ -13,6 +13,7 @@
   import ErrorState from "$lib/components/ui/ErrorState.svelte";
   import Select from "$lib/components/ui/Select.svelte";
   import PageShell from "$lib/components/ui/PageShell.svelte";
+  import { withStoredChoice } from "$lib/stored-filter";
   import { t } from "$lib/i18n";
   import { loadLS, saveLS } from "$lib/utils";
   import { confirmStore } from "$lib/stores/confirm.svelte";
@@ -53,7 +54,7 @@
   const allDevices = $derived(deviceStore.items);
 
   const centrals = $derived([
-    ...new Set(allDevices.map((d) => d.central).filter(Boolean)),
+    ...new Set(allDevices.map((d) => d.central).filter((c): c is string => !!c)),
   ].sort());
 
   // The CCU reports the all-zero placeholder "0.0.0" as the available
@@ -328,13 +329,13 @@
       </Button>
     </div>
 
-    {#if centrals.length > 1}
+    {#if centrals.length > 1 || centralFilter}
       <Select
         class="h-8 w-auto"
         bind:value={centralFilter}
         options={[
           { value: "", label: t("common.all_ccus") },
-          ...centrals.map((c) => ({ value: c ?? "", label: c ?? "" })),
+          ...withStoredChoice(centrals, centralFilter).map((c) => ({ value: c, label: c })),
         ]}
       />
     {/if}

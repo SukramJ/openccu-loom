@@ -6,14 +6,17 @@
   // each with 3 sub-functions (X_Y notation, X=1..8, Y=1..3). Real
   // CCU devices typically only expose a subset; we render all 24 and
   // let the user pick. An empty selection is written as an empty bitmask,
-  // except on a lock, where the daemon fills in a channel.
+  // which addresses no channel and leaves the switching time without
+  // effect, except on a lock, where the daemon fills in the channel.
 
   type Props = {
     selected: string[];
+    /** The daemon picks the channel for an empty selection (lock slots). */
+    automaticWhenEmpty?: boolean;
     onChange: (next: string[]) => void;
   };
 
-  let { selected, onChange }: Props = $props();
+  let { selected, automaticWhenEmpty = false, onChange }: Props = $props();
 
   const channels: string[][] = (() => {
     const out: string[][] = [];
@@ -51,7 +54,7 @@
   <div class="flex items-center justify-between text-xs">
     <span class="text-[var(--ha-secondary-text-color)]">
       {selected.length === 0
-        ? t("schedule.targets.all_default")
+        ? t(automaticWhenEmpty ? "schedule.targets.automatic" : "schedule.targets.none_selected")
         : t("schedule.targets.selected", { count: selected.length })}
     </span>
     <div class="flex gap-2">

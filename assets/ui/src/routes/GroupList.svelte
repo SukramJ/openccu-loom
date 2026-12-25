@@ -23,6 +23,7 @@
   import GroupEditor from "$lib/components/groups/GroupEditor.svelte";
   import { confirmStore } from "$lib/stores/confirm.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
+  import { withStoredChoice } from "$lib/stored-filter";
   import { t } from "$lib/i18n";
   import { loadLS, saveLS } from "$lib/utils";
 
@@ -130,14 +131,14 @@
     subtitle={loading ? t("common.loading") : t("groups.count", { count: totalGroups })}
   >
     {#snippet actions()}
-      {#if centrals.length > 1}
+      {#if centrals.length > 1 || centralFilter}
         <Select
           class="w-auto"
           bind:value={centralFilter}
           ariaLabel={t("filter.central_aria")}
           options={[
             { value: "", label: t("common.all_ccus") },
-            ...centrals.map((c) => ({ value: c, label: c })),
+            ...withStoredChoice(centrals, centralFilter).map((c) => ({ value: c, label: c })),
           ]}
         />
       {/if}

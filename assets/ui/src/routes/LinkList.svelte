@@ -27,6 +27,7 @@
   import LinkTable from "$lib/components/links/LinkTable.svelte";
   import { deleteLink } from "$lib/links/link-actions";
   import { newLinkHref } from "$lib/links/link-routes";
+  import { withStoredChoice } from "$lib/stored-filter";
   import { t } from "$lib/i18n";
   import { loadLS, saveLS } from "$lib/utils";
 
@@ -108,14 +109,14 @@
     subtitle={loading ? t("common.loading") : t("links.count", { count: filtered.length })}
   >
     {#snippet actions()}
-      {#if centrals.length > 1}
+      {#if centrals.length > 1 || centralFilter}
         <Select
           class="w-auto"
           bind:value={centralFilter}
           ariaLabel={t("filter.central_aria")}
           options={[
             { value: "", label: t("common.all_ccus") },
-            ...centrals.map((c) => ({ value: c, label: c })),
+            ...withStoredChoice(centrals, centralFilter).map((c) => ({ value: c, label: c })),
           ]}
         />
       {/if}

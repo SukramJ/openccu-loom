@@ -709,6 +709,7 @@
                 </p>
                 <TargetChannelsPicker
                   selected={entry.target_channels ?? []}
+                  automaticWhenEmpty={domain === "lock" && !!entry.lock_mode}
                   onChange={(v) => patch(idx, { target_channels: v })}
                 />
               </div>

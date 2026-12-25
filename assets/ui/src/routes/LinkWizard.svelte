@@ -124,18 +124,24 @@
     if (!addr) return;
     const role: Role = anchorSender ? "sender" : "receiver";
     anchorLoading = true;
+    let cancelled = false;
     void (async () => {
       try {
         const d = await detailOf(deviceOf(addr));
+        if (cancelled) return;
         const ch = d.channels.find((c) => c.address === addr);
         if (!ch) throw new Error(addr);
         choose(partnerOf(d, ch, role));
       } catch (err) {
-        error = friendlyError(err, t);
+        if (!cancelled) error = friendlyError(err, t);
       } finally {
-        anchorLoading = false;
+        if (!cancelled) anchorLoading = false;
       }
     })();
+    return () => {
+      cancelled = true;
+      anchorLoading = false;
+    };
   });
 
   function choose(p: Partner) {
@@ -202,14 +208,19 @@
     const r = receiver;
     if (step !== 3 || !s || !r) return;
     exists = false;
+    let cancelled = false;
     void api
       .listLinks(s.device, locale)
       .then((links) => {
+        if (cancelled) return;
         exists = links.some((l) => l.sender_address === s.address && l.receiver_address === r.address);
       })
       .catch(() => {
         // The warning is a courtesy; creating still works without it.
       });
+    return () => {
+      cancelled = true;
+    };
   });
 
   async function create(edit: boolean) {

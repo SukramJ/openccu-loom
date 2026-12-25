@@ -93,11 +93,6 @@ vi.mock("$lib/stores/confirm.svelte", () => ({
   confirmStore: { ask: vi.fn().mockResolvedValue(false) },
 }));
 
-// DeviceCard internally uses maintenanceStore and Icon; stub them out.
-vi.mock("$lib/stores/maintenance.svelte", () => ({
-  maintenanceStore: { bind: vi.fn(), all: () => ({}) },
-}));
-
 vi.mock("$lib/components/ui/Icon.svelte", () => ({
   default: vi.fn(),
 }));

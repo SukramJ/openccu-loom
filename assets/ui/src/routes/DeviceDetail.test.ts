@@ -909,6 +909,17 @@ describe("DeviceDetail — remove device options dialog", () => {
     });
   }
 
+  // Removing a device is admin-only on the daemon (DELETE /devices/{addr}).
+  it("does not offer the removal to a non-admin", async () => {
+    authState.role = "operator";
+    mockGetDevice.mockResolvedValue(baseDevice());
+    render(DeviceDetail, { props: { address: "0001ABCD", locale: "en" } });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "device.export_definition" })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("button", { name: "device.remove" })).not.toBeInTheDocument();
+  });
+
   it("opens an options dialog and probes links + programs", async () => {
     await openDeleteDialog();
     expect(mockListLinks).toHaveBeenCalledWith("0001ABCD", "en");

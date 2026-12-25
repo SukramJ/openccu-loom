@@ -16,6 +16,10 @@ const { mockListInbox, mockListReplaceCandidates } = vi.hoisted(() => ({
 
 // A fleet that offers every feature: these cases are not about feature
 // gating, and the real store would pull in the auth store.
+vi.mock("$lib/stores/auth.svelte", () => ({
+  authStore: { identity: { role: "admin" } },
+}));
+
 vi.mock("$lib/stores/centrals.svelte", () => ({
   centralStore: {
     items: [],

@@ -28,8 +28,10 @@
   } from "$lib/components/device/onboarding";
   import { createRoomFunctionCatalog } from "$lib/components/device/roomFunctionCatalog.svelte";
   import { installModeStore } from "$lib/stores/installMode.svelte";
+  import { authStore } from "$lib/stores/auth.svelte";
   import { centralStore } from "$lib/stores/centrals.svelte";
   import { confirmStore } from "$lib/stores/confirm.svelte";
+  import { withStoredChoice } from "$lib/stored-filter";
   import { t } from "$lib/i18n";
   import { loadLS, saveLS } from "$lib/utils";
   import { prefs } from "$lib/stores/preferences.svelte";
@@ -181,6 +183,8 @@
   }
 
   function isReplaceable(d: InboxDevice): boolean {
+    // The daemon takes a replacement from administrators only.
+    if (authStore.identity?.role !== "admin") return false;
     // Replace swaps a device that is WAITING to be taken into service for
     // an existing one. An entry awaiting release has already been taken
     // into service — it is materialised and configured — so the action
@@ -535,13 +539,13 @@
 <PageShell>
   <PageHeader title={t("inbox.title")} subtitle={t("inbox.subtitle")}>
     {#snippet actions()}
-      {#if centrals.length > 1}
+      {#if centrals.length > 1 || centralFilter}
         <Select
           class="w-auto"
           bind:value={centralFilter}
           options={[
             { value: "", label: t("common.all_ccus") },
-            ...centrals.map((c) => ({ value: c, label: c })),
+            ...withStoredChoice(centrals, centralFilter).map((c) => ({ value: c, label: c })),
           ]}
         />
       {/if}

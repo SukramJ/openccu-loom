@@ -14,6 +14,7 @@
   import Button from "$lib/components/ui/Button.svelte";
   import { api } from "$lib/api/client";
   import { confirmStore } from "$lib/stores/confirm.svelte";
+  import { withStoredChoice } from "$lib/stored-filter";
   import { t } from "$lib/i18n";
   import { makeTextMatcher } from "$lib/utils";
   import { prefs } from "$lib/stores/preferences.svelte";
@@ -59,12 +60,10 @@
   });
 
   // The persisted central filter outlives the CCU it names: renaming or
-  // removing that CCU leaves a filter that matches nothing, and the select
-  // that could clear it is only rendered while more than one CCU has
-  // devices — so the list stays empty with no visible cause and no in-app
-  // way out. Reconcile against the configured fleet (not the loaded
-  // devices) so a CCU that is merely still inside its readiness-gated
-  // bring-up keeps the operator's filter.
+  // removing that CCU leaves a filter that matches nothing. Reconcile
+  // against the configured fleet (not the loaded devices) so a CCU that is
+  // merely still inside its readiness-gated bring-up keeps the operator's
+  // filter.
   $effect(() => {
     const configured = centralStore.items;
     if (!centralFilter || configured.length === 0) return;
@@ -489,14 +488,14 @@
             ]}
           />
         {/if}
-        {#if centrals.length > 1}
+        {#if centrals.length > 1 || centralFilter}
           <Select
             class="w-auto"
             bind:value={centralFilter}
             ariaLabel={t("filter.central_aria")}
             options={[
               { value: "", label: t("common.all_ccus") },
-              ...centrals.map((c) => ({ value: c, label: c })),
+              ...withStoredChoice(centrals, centralFilter).map((c) => ({ value: c, label: c })),
             ]}
           />
         {/if}

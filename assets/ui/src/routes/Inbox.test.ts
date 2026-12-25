@@ -29,6 +29,9 @@ const mockCreateFunction = vi.fn();
 
 // A fleet that offers every feature: these cases are not about feature
 // gating, and the real store would pull in the auth store.
+const auth = vi.hoisted(() => ({ identity: { role: "admin" } }));
+vi.mock("$lib/stores/auth.svelte", () => ({ authStore: auth }));
+
 vi.mock("$lib/stores/centrals.svelte", () => ({
   centralStore: {
     items: [],
@@ -166,6 +169,7 @@ const REPLACEABLE_DEVICE = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  auth.identity.role = "admin";
   mockListInbox.mockResolvedValue(ONE_DEVICE);
   mockListRooms.mockResolvedValue([{ name: "Kitchen" }, { name: "Living Room" }]);
   mockListFunctions.mockResolvedValue([{ name: "Lights" }, { name: "Heating" }]);
@@ -394,6 +398,16 @@ describe("Inbox — replace workflow", () => {
     mockListInbox.mockResolvedValue([
       { address: "0009ABCD", model: "HmIP-STH", central: "", interface: "HmIP-RF" },
     ]);
+    render(Inbox);
+    await waitFor(() => {
+      expect(screen.getByText("inbox.accept")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("inbox.replace.button")).toBeNull();
+  });
+
+  it("hides the replace action from an operator, whom the daemon refuses it", async () => {
+    auth.identity.role = "operator";
+    mockListInbox.mockResolvedValue(REPLACEABLE_DEVICE);
     render(Inbox);
     await waitFor(() => {
       expect(screen.getByText("inbox.accept")).toBeInTheDocument();

@@ -43,34 +43,41 @@
     })),
   );
 
-  async function loadSchedules() {
+  async function fetchSchedules(): Promise<ScheduleDeviceSummary[]> {
     try {
       const res = await api.listSchedules(address);
-      schedules = res.items ?? [];
+      return res.items ?? [];
     } catch {
       // The device-level endpoint still resolves one schedule.
-      schedules = [];
+      return [];
     }
-    selectedChannel = schedules.length > 1 ? schedules[0].channel.number : undefined;
   }
 
+  // Switching the strip starts a load while the previous one may still be
+  // running; only the latest writes the page, or the editor would show one
+  // channel's schedule and save it to another.
+  let loadGeneration = 0;
+
   async function load() {
+    const generation = ++loadGeneration;
     loading = true;
     loadError = null;
     notSupported = false;
     try {
-      schedule =
+      const loaded =
         selectedChannel === undefined
           ? await api.getDeviceSchedule(address)
           : await api.getSchedule(address, selectedChannel);
+      if (generation === loadGeneration) schedule = loaded;
     } catch (err) {
+      if (generation !== loadGeneration) return;
       if (err instanceof ApiError && err.status === 404) {
         notSupported = true;
       } else {
         loadError = err instanceof Error ? err.message : String(err);
       }
     } finally {
-      loading = false;
+      if (generation === loadGeneration) loading = false;
     }
   }
 
@@ -83,10 +90,17 @@
 
   $effect(() => {
     void address;
+    let cancelled = false;
     void (async () => {
-      await loadSchedules();
+      const list = await fetchSchedules();
+      if (cancelled) return;
+      schedules = list;
+      selectedChannel = list.length > 1 ? list[0].channel.number : undefined;
       await load();
     })();
+    return () => {
+      cancelled = true;
+    };
   });
 </script>
 

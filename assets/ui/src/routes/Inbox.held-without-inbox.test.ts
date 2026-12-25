@@ -22,6 +22,10 @@ const LITE = vi.hoisted(() => ({
   features: { "hub.inbox": { available: false, reason: "unsupported" } },
 }));
 
+vi.mock("$lib/stores/auth.svelte", () => ({
+  authStore: { identity: { role: "admin" } },
+}));
+
 vi.mock("$lib/stores/centrals.svelte", () => ({
   centralStore: {
     items: [LITE],

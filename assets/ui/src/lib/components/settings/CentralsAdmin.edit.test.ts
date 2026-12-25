@@ -355,3 +355,64 @@ describe("CentralsAdmin — new-device hold", () => {
     }
   });
 });
+
+// The PUT replaces the interface list as a whole, so everything the form
+// does not show has to come back from the stored entry.
+describe("CentralsAdmin — saved interface list", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUpdateCentral.mockResolvedValue(undefined);
+  });
+
+  async function saveUntouched(row: Record<string, unknown>) {
+    mockListCentrals.mockResolvedValue([{ ...baseRow, ...row }]);
+    const { container } = render(CentralsAdmin);
+    await openEditModal(container);
+    await clickSave(container);
+    await waitFor(() => expect(mockUpdateCentral).toHaveBeenCalledOnce());
+    return (mockUpdateCentral.mock.calls[0][1] as { interfaces: unknown }).interfaces;
+  }
+
+  it("keeps the remote path and the RPC type of an interface", async () => {
+    const interfaces = [{ name: "HmIP-RF", remote_path: "/hmip", rpc_type: "xmlrpc" }];
+    expect(await saveUntouched({ interfaces })).toEqual(interfaces);
+  });
+
+  it("keeps an interface the form has no row for", async () => {
+    const interfaces = [{ name: "HmIP-RF" }, { name: "Custom", port: 3000 }];
+    expect(await saveUntouched({ interfaces })).toEqual(interfaces);
+  });
+
+  it("keeps the Logic interface of an openccu-lite box", async () => {
+    const interfaces = [{ name: "HmIP-RF" }, { name: "Logic" }];
+    expect(
+      await saveUntouched({ system_type: "openccu-lite", api_token_plain: "***", interfaces }),
+    ).toEqual(interfaces);
+  });
+
+  it("keeps a plain port pinned on a central that speaks TLS", async () => {
+    // Without the pin the daemon would use 42010.
+    const interfaces = [{ name: "HmIP-RF", port: 2010 }];
+    expect(await saveUntouched({ tls: true, interfaces })).toEqual(interfaces);
+  });
+
+  it("shows the TLS port as the default of a central that speaks TLS", async () => {
+    mockListCentrals.mockResolvedValue([
+      { ...baseRow, tls: true, interfaces: [{ name: "HmIP-RF" }] },
+    ]);
+    const { container } = render(CentralsAdmin);
+    await openEditModal(container);
+    expect(container.querySelector("input[placeholder='42010']")).toBeTruthy();
+  });
+
+  it("refuses a port outside the valid range instead of dropping it", async () => {
+    mockListCentrals.mockResolvedValue([{ ...baseRow }]);
+    const { container } = render(CentralsAdmin);
+    await openEditModal(container);
+    const port = container.querySelector<HTMLInputElement>("input[placeholder='2010']")!;
+    await fireEvent.input(port, { target: { value: "70000" } });
+    await clickSave(container);
+    expect(container.textContent).toContain("centrals.error.invalid_port");
+    expect(mockUpdateCentral).not.toHaveBeenCalled();
+  });
+});

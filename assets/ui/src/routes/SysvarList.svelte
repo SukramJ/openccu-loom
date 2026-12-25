@@ -19,6 +19,7 @@
   import PageHeader from "$lib/components/ui/PageHeader.svelte";
   import PageShell from "$lib/components/ui/PageShell.svelte";
   import SysvarChannelPicker from "$lib/components/SysvarChannelPicker.svelte";
+  import { withStoredChoice } from "$lib/stored-filter";
   import { t } from "$lib/i18n";
   import { useClock } from "$lib/clock.svelte";
   import { prefs } from "$lib/stores/preferences.svelte";
@@ -494,14 +495,14 @@
     subtitle={loading ? t("common.loading") : t("sysvars.count", { count: sysvars.length })}
   >
     {#snippet actions()}
-      {#if centrals.length > 1}
+      {#if centrals.length > 1 || centralFilter}
         <Select
           class="w-auto"
           bind:value={centralFilter}
           ariaLabel={t("filter.central_aria")}
           options={[
             { value: "", label: t("common.all_ccus") },
-            ...centrals.map((c) => ({ value: c, label: c })),
+            ...withStoredChoice(centrals, centralFilter).map((c) => ({ value: c, label: c })),
           ]}
         />
       {/if}

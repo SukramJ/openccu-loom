@@ -1835,7 +1835,7 @@ const EN: Catalog = {
   "config.help.alarm.stop_verify_seconds":
     "How long, in seconds, an unverified siren-stop command is retried before it is escalated to a health incident.",
   "config.help.alarm.journal_retention_days":
-    "How many days alarm-journal entries are kept before being pruned. Zero disables retention (entries are kept forever).",
+    "How many days alarm-journal entries are kept before being pruned. Zero means the default of 90 days; a negative number turns the pruning off, so entries are kept forever.",
   "config.help.alarm.restart_loop_breaker":
     "Caps how many times a restore-driven output may re-fire within one incident before the engine degrades to optical signalling and notifications only.",
   "config.help.alarm.duress_visibility":
@@ -2611,6 +2611,7 @@ const EN: Catalog = {
   "centrals.field.tls_insecure_warn":
     "Disables certificate chain + hostname checks. Use only against CCUs with self-signed certificates on a trusted network.",
   "centrals.error.no_interface": "Pick at least one interface.",
+  "centrals.error.invalid_port": "A port must be a number from 1 to 65535.",
   "centrals.error.invalid_name": "The name may only contain letters, digits, - and _.",
   "sysvars.title": "System variables",
   "sysvars.empty": "No variables.",
@@ -2933,7 +2934,8 @@ const EN: Catalog = {
   "schedule.cond.latest_of_fixed_and_astro": "Latest of fixed and astro",
   "schedule.viz.aria": "Weekly schedule preview",
   "schedule.entry.level": "Level",
-  "schedule.targets.all_default": "All (CCU default)",
+  "schedule.targets.automatic": "Selected automatically",
+  "schedule.targets.none_selected": "No channel selected: this time switches nothing",
   "schedule.targets.selected": "{count} selected",
   "schedule.targets.all": "All",
   "schedule.targets.none": "None",
@@ -3231,7 +3233,7 @@ const EN: Catalog = {
   "app.theme.toggle": "Toggle theme",
   "sidebar.cluster.overview": "Overview",
   "sidebar.cluster.automation": "Automation",
-  "sidebar.cluster.diagnose": "Status & Diagnose",
+  "sidebar.cluster.diagnose": "Status & diagnostics",
   "sidebar.cluster.system": "System",
   "sidebar.install_mode_active": "Pairing mode active",
   "sidebar.pending_messages": "{count} pending message(s)",
@@ -3759,6 +3761,7 @@ const EN: Catalog = {
   "common.select_placeholder": "— select —",
   "control.active": "Active",
   "control.alarm_active": "Alarm active",
+  "control.authorized": "Authorized",
   "control.brightness": "Brightness",
   "control.color": "Color",
   "control.color_temp": "Color temperature",
@@ -3769,6 +3772,7 @@ const EN: Catalog = {
   "control.hue": "Hue",
   "control.idle": "Idle",
   "control.locked": "Locked",
+  "control.not_authorized": "Not authorized",
   "control.number.decrement": "Decrease",
   "control.number.increment": "Increase",
   "control.power": "Power",
@@ -6232,7 +6236,7 @@ const DE: Catalog = {
   "config.help.alarm.stop_verify_seconds":
     "Wie lange, in Sekunden, ein unbestätigter Sirenenstopp-Befehl wiederholt wird, bevor er zu einem Health-Incident eskaliert.",
   "config.help.alarm.journal_retention_days":
-    "Wie viele Tage Alarm-Journal-Einträge aufbewahrt werden, bevor sie bereinigt werden. Null deaktiviert die Aufbewahrungsbegrenzung (Einträge bleiben dauerhaft erhalten).",
+    "Wie viele Tage Alarm-Journal-Einträge aufbewahrt werden, bevor sie bereinigt werden. Null bedeutet den Standard von 90 Tagen; eine negative Zahl schaltet die Bereinigung ab, die Einträge bleiben dann dauerhaft erhalten.",
   "config.help.alarm.restart_loop_breaker":
     "Begrenzt, wie oft ein wiederherstellungsgetriebener Ausgang innerhalb eines Vorfalls erneut auslösen darf, bevor die Anlage auf reine optische Signalisierung und Benachrichtigungen zurückstuft.",
   "config.help.alarm.duress_visibility":
@@ -7016,6 +7020,7 @@ const DE: Catalog = {
   "centrals.field.tls_insecure_warn":
     "Deaktiviert Zertifikatsketten- und Hostnamen-Prüfung. Nur bei CCUs mit selbst-signierten Zertifikaten in vertrauenswürdigen Netzen einsetzen.",
   "centrals.error.no_interface": "Mindestens eine Schnittstelle auswählen.",
+  "centrals.error.invalid_port": "Ein Port muss eine Zahl von 1 bis 65535 sein.",
   "centrals.error.invalid_name": "Der Name darf nur Buchstaben, Ziffern, - und _ enthalten.",
   "sysvars.title": "Systemvariablen",
   "sysvars.empty": "Keine Variablen.",
@@ -7315,9 +7320,9 @@ const DE: Catalog = {
   "schedule.lock.permission": "Berechtigung",
   "schedule.lock.door_lock": "Türschloss",
   "schedule.lock.user_permission": "Berechtigung",
-  "schedule.lock.action.lock_autorelock_end": "Abschließen + Ende",
-  "schedule.lock.action.lock_autorelock_start": "Abschließen + Start",
-  "schedule.lock.action.unlock_autorelock_end": "Aufschließen + Ende",
+  "schedule.lock.action.lock_autorelock_end": "Verriegeln + Auto-Relock-Ende",
+  "schedule.lock.action.lock_autorelock_start": "Verriegeln + Auto-Relock-Beginn",
+  "schedule.lock.action.unlock_autorelock_end": "Entriegeln + Auto-Relock-Ende",
   "schedule.lock.action.autorelock_end": "Auto-Relock-Ende",
   "schedule.lock.granted": "Erlaubt",
   "schedule.lock.not_granted": "Verweigert",
@@ -7335,7 +7340,8 @@ const DE: Catalog = {
   "schedule.cond.latest_of_fixed_and_astro": "Spätester Termin",
   "schedule.viz.aria": "Wochenplan-Visualisierung",
   "schedule.entry.level": "Stufe",
-  "schedule.targets.all_default": "Alle (CCU-Standard)",
+  "schedule.targets.automatic": "Wird automatisch gewählt",
+  "schedule.targets.none_selected": "Kein Kanal gewählt: Diese Schaltzeit schaltet nichts",
   "schedule.targets.selected": "{count} ausgewählt",
   "schedule.targets.all": "Alle",
   "schedule.targets.none": "Keine",
@@ -8136,6 +8142,7 @@ const DE: Catalog = {
   "common.select_placeholder": "— wählen —",
   "control.active": "Aktiv",
   "control.alarm_active": "Alarm aktiv",
+  "control.authorized": "Berechtigt",
   "control.brightness": "Helligkeit",
   "control.color": "Farbe",
   "control.color_temp": "Farbtemperatur",
@@ -8146,6 +8153,7 @@ const DE: Catalog = {
   "control.hue": "Farbton",
   "control.idle": "Ruhe",
   "control.locked": "Verriegelt",
+  "control.not_authorized": "Nicht berechtigt",
   "control.number.decrement": "Verringern",
   "control.number.increment": "Erhöhen",
   "control.power": "Leistung",

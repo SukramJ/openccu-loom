@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { api, friendlyError } from "$lib/api/client";
   import { toastStore } from "$lib/stores/toast.svelte";
+  import { withStoredChoice } from "$lib/stored-filter";
   import { t } from "$lib/i18n";
   import { loadLS, saveLS } from "$lib/utils";
   import { SECURITY_CLASSES } from "$lib/security/classes";
@@ -268,7 +269,7 @@
     />
   </div>
 
-  {#if centrals.length > 1}
+  {#if centrals.length > 1 || centralFilter}
     <div class="flex flex-col gap-1.5">
       <span class="text-xs font-medium text-[var(--ha-secondary-text-color)]">
         {t("security.sources.filter.central")}
@@ -278,13 +279,13 @@
         bind:value={centralFilter}
         options={[
           { value: "", label: t("security.sources.filter.all") },
-          ...centrals.map((c) => ({ value: c, label: c })),
+          ...withStoredChoice(centrals, centralFilter).map((c) => ({ value: c, label: c })),
         ]}
       />
     </div>
   {/if}
 
-  {#if zones.length > 0}
+  {#if zones.length > 0 || zoneFilter}
     <div class="flex flex-col gap-1.5">
       <span class="text-xs font-medium text-[var(--ha-secondary-text-color)]">
         {t("security.sources.filter.zone")}
@@ -294,7 +295,10 @@
         bind:value={zoneFilter}
         options={[
           { value: "", label: t("security.sources.filter.all") },
-          ...zones.map((z) => ({ value: z.id, label: z.name })),
+          ...withStoredChoice(zones.map((z) => z.id), zoneFilter).map((id) => ({
+            value: id,
+            label: zoneName(id),
+          })),
         ]}
       />
     </div>

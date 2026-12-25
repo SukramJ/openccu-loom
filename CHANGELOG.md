@@ -97,6 +97,19 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   an HmIP thermostat marks the mode the device reports, not always "Auto". Colour
   temperature sliders cover the range of the lamp, HM-LC-DW-WM has a slider for
   its white tone, and the RGBW tile has a button for white.
+- **Editing a CCU keeps interface settings the form does not show** and rejects
+  invalid ports instead of dropping them.
+- **The schedule editor says that a time without a channel switches nothing;** it
+  used to say "All (CCU default)". The German names of the door lock actions
+  mention Auto-Relock again.
+- **"Remove device" and "Replace" are shown to administrators only,** as the daemon
+  accepts them from nobody else.
+- **A stored CCU filter can always be cleared,** also when only one CCU is left in
+  the list.
+- **Switching quickly between links or schedules no longer shows the data of the
+  previous one.**
+- **Settings: the help for the retention of the alarm journal says that 0 means 90
+  days** and that a negative number keeps the entries forever.
 
 ## [0.123.0] - 2026-12-24
 

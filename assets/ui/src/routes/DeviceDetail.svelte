@@ -1180,16 +1180,18 @@
               <Icon name="mdi:download" size={14} />
               {exportingDef ? "…" : t("device.export_definition")}
             </Button>
-            <Button
-              type="button"
-              variant="outline-destructive"
-              size="sm"
-              onclick={onDelete}
-              disabled={deleting}
-            >
-              <Icon name="mdi:trash-can" size={14} />
-              {t("device.remove")}
-            </Button>
+            {#if isAdmin}
+              <Button
+                type="button"
+                variant="outline-destructive"
+                size="sm"
+                onclick={onDelete}
+                disabled={deleting}
+              >
+                <Icon name="mdi:trash-can" size={14} />
+                {t("device.remove")}
+              </Button>
+            {/if}
           {/if}
         {/if}
       {/snippet}

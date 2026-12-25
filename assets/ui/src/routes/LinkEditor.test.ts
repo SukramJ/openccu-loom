@@ -237,3 +237,33 @@ describe("LinkEditor — delete", () => {
     expect(mockRemoveLink).not.toHaveBeenCalled();
   });
 });
+
+// The component stays mounted when the route moves on to another link.
+describe("LinkEditor — moving on to another link", () => {
+  const OTHER: Link = { ...LINK, sender_address: "OTHER:1", name: "Der andere Link" };
+
+  it("drops the answer for the link that was left", async () => {
+    let answerFirst: (links: Link[]) => void = () => {};
+    mockListLinks.mockImplementation((device: string) =>
+      device === "SEND"
+        ? new Promise<Link[]>((resolve) => (answerFirst = resolve))
+        : Promise.resolve([OTHER]),
+    );
+    const { rerender } = render(LinkEditor, {
+      props: { sender: "SEND:1", receiver: "RECV:4", locale: "en" },
+    });
+    await rerender({ sender: "OTHER:1", receiver: "RECV:4", locale: "en" });
+    await waitFor(() => expect(screen.getByText("Der andere Link")).toBeTruthy());
+
+    await act(() => answerFirst([LINK]));
+    expect(screen.queryByText("Taster Flur mit Licht Flur")).toBeNull();
+    expect(screen.getByText("Der andere Link")).toBeTruthy();
+  });
+
+  it("keeps the previous link off the page until the new one arrived", async () => {
+    const { rerender } = await mount();
+    mockListLinks.mockImplementation(() => new Promise(() => {}));
+    await rerender({ sender: "OTHER:1", receiver: "RECV:4", locale: "en" });
+    expect(screen.queryByText("Taster Flur mit Licht Flur")).toBeNull();
+  });
+});
