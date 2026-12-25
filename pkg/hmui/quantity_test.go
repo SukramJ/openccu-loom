@@ -3,7 +3,10 @@
 
 package hmui
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // TestHintFor_ResolutionOrder pins the four-stage resolution chain.
 // Each case names the rule that should fire and the expected
@@ -176,9 +179,13 @@ func TestUnitHintFor(t *testing.T) {
 		{"celsius", "°C", "temperature"},
 		{"percent", "%", "level"},
 		{"watt", "W", "power"},
-		// Trim + lowercase fallback ( " % rF " → "% rf" → no direct
-		// hit on "% rf"; we exercise the path by ensuring at least
-		// a non-trim alternate spelling falls through).
+		// A stray blank or another spelling of the case still matches; the
+		// shipped device files hold " V" next to "V".
+		{"humidity", "% rF", "humidity"},
+		{"humidity_upper_case", "% RF", "humidity"},
+		{"humidity_with_blanks", " % rF ", "humidity"},
+		{"volt_with_blank", " V", "voltage"},
+		{"blank_only", " ", ""},
 		{"empty", "", ""},
 		{"unknown_unit", "furlongs-per-fortnight", ""},
 	}
@@ -282,5 +289,35 @@ func TestGasEnergyCounterIsNotClassifiedAsEnergy(t *testing.T) {
 	electric := HintFor("ENERGY_COUNTER", "Wh", "FLOAT", nil)
 	if electric.Semantic != "energy" || electric.Icon != "mdi:counter" {
 		t.Errorf("HintFor(ENERGY_COUNTER) = %+v, want semantic energy / icon mdi:counter", electric)
+	}
+}
+
+// TestParameterSubstringRowsAreReachable pins the order of the substring
+// table: a row whose token contains the token of an earlier row never matches.
+func TestParameterSubstringRowsAreReachable(t *testing.T) {
+	t.Parallel()
+	for i, row := range parameterSubstrings {
+		for _, earlier := range parameterSubstrings[:i] {
+			if strings.Contains(row.match, earlier.match) {
+				t.Errorf("row %q stands behind %q and never matches", row.match, earlier.match)
+			}
+		}
+	}
+	if got := HintFor("FILLING_LEVEL", "%", "INTEGER", nil); got.Semantic != "fill_level" {
+		t.Errorf("FILLING_LEVEL classified as %q, want fill_level", got.Semantic)
+	}
+}
+
+// TestUnitHintsDifferByMoreThanCase pins what the case-insensitive lookup rests
+// on: no two units in the table are the same word in another case.
+func TestUnitHintsDifferByMoreThanCase(t *testing.T) {
+	t.Parallel()
+	seen := map[string]string{}
+	for unit := range unitHints {
+		key := strings.ToLower(unit)
+		if other, dup := seen[key]; dup {
+			t.Errorf("units %q and %q differ only in case", unit, other)
+		}
+		seen[key] = unit
 	}
 }
