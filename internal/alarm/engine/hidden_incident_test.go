@@ -231,7 +231,9 @@ func TestZoneWithAHiddenPanicLooksQuiet(t *testing.T) {
 			result("silence", h.eng.Silence(h.ctx, "eg", "x", "mqtt"))
 			h.restart(5 * time.Second)
 			running(true)
-			result("disarm", h.eng.DisarmWithCode(h.ctx, "eg", "", "mqtt", "1234"))
+			result("disarm with a right code", h.eng.DisarmWithCode(h.ctx, "eg", "", "mqtt", "1234"))
+			running(true)
+			result("disarm", h.eng.Disarm(h.ctx, "eg", "anna", engine.CodeSourceRESTOperator))
 			running(false)
 
 			raise("panic")
@@ -256,10 +258,9 @@ func TestZoneWithAHiddenPanicLooksQuiet(t *testing.T) {
 
 // TestWhoMayEndAHiddenPanic disarms a zone with a hidden panic in every
 // state it can show, from every kind of source and with every kind of
-// code. Only a person who is free to do so ends the panic: logged in, with
-// an enrolled key, or by a code of their own that was checked. A zone that
-// shows disarmed checks none, so a code ends nothing there. When the panic
-// goes on, the caller, the journal and the events must be the ones of a
+// code. Only a person who logged in or uses an enrolled key ends the
+// panic. A code ends nothing, not even a right one: it is what somebody at
+// the panel can be forced to give away. When the panic goes on, the caller, the journal and the events must be the ones of a
 // zone without it, also across a restart, and the panic still ends at its
 // bound.
 func TestWhoMayEndAHiddenPanic(t *testing.T) {
@@ -276,7 +277,7 @@ func TestWhoMayEndAHiddenPanic(t *testing.T) {
 	// Here a wrong code is refused, except from an operator, whose session
 	// is what identifies them.
 	busy := map[string]string{
-		"mqtt": "valid", "": "valid",
+		"mqtt": "", "": "",
 		engine.CodeSourceRESTOperator: "none valid wrong",
 		engine.CodeSourceWSOperator:   "none valid wrong",
 		engine.CodeSourceHmcli:        "none valid wrong",

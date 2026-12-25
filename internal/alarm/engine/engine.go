@@ -851,21 +851,20 @@ func (e *Engine) disarmIdle(ctx context.Context, zoneID, by, source, identity st
 		}
 		e.fireDuress(ctx, a, CodeVerbDisarm, by, source)
 	}
-	e.endHiddenByDisarm(ctx, a, by, source, identity, duress)
+	e.endHiddenByDisarm(ctx, a, by, source, duress)
 	e.cancelPendingAutoRearmLocked(ctx, a, by, source)
 	return true, nil
 }
 
-// endHiddenByDisarm ends a hidden panic when a disarm has a person behind
-// it who is free to give the all-clear: one who logged in, holds an
-// enrolled key, or entered a code of their own (identity). A duress code
-// says the opposite, whoever enters it, and a disarm nobody had to
-// identify for may come from the person the panic was raised against.
-// Then the panic runs to its bound, and the caller gets the answer a
+// endHiddenByDisarm ends a hidden panic when the disarm comes from an
+// operator who logged in or from an enrolled key, and no duress code went
+// with it. A right code is not enough: the person the panic was raised
+// against can force somebody at the panel to enter it. Otherwise the panic
+// runs to its bound, and the caller gets the answer a
 // quiet zone gives. This is the only place that decides it, so every
 // disarm on request has to come through here. The caller holds e.mu.
-func (e *Engine) endHiddenByDisarm(ctx context.Context, a *zone, by, source, identity string, duress bool) {
-	if duress || (identity == "" && !isPreAuthenticatedSource(source)) {
+func (e *Engine) endHiddenByDisarm(ctx context.Context, a *zone, by, source string, duress bool) {
+	if duress || !isPreAuthenticatedSource(source) {
 		return
 	}
 	e.endHidden(ctx, a, closeReasonDisarm, "disarmed", by, source)
@@ -904,13 +903,13 @@ func (e *Engine) disarmResolved(ctx context.Context, zoneID, by, source, identit
 		e.fireDuress(ctx, a, CodeVerbDisarm, by, source)
 	}
 	if a.view().state == hmenum.AlarmZoneStateDisarmed {
-		e.endHiddenByDisarm(ctx, a, by, source, identity, duress)
+		e.endHiddenByDisarm(ctx, a, by, source, duress)
 		e.cancelPendingAutoRearmLocked(ctx, a, by, source)
 		return nil
 	}
 	prevPolicy := a.cfg.Modes[a.mode].Outputs
 	e.disarmLocked(ctx, a, by, source)
-	e.endHiddenByDisarm(ctx, a, by, source, identity, duress)
+	e.endHiddenByDisarm(ctx, a, by, source, duress)
 	e.refreshReadiness(a)
 	if prevPolicy.ArmDisarmChirps {
 		e.chirp(ctx, a, ChirpRequest{Kind: ChirpDisarmSquawk})
