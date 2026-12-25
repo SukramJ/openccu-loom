@@ -14,17 +14,16 @@ import (
 // DefaultWALCheckpointInterval is the default cadence for the periodic
 // PASSIVE WAL checkpoint. Four hours keeps the WAL file bounded on
 // embedded/busy targets without adding measurable write pressure.
-// Operators can override via the store option passed to
-// StartWALCheckpointLoop.
+// The daemon passes 0 to StartWALCheckpointLoop, which selects it.
 const DefaultWALCheckpointInterval = 4 * time.Hour
 
 // WALCheckpointResult carries the counts returned by SQLite's
 // wal_checkpoint pragma: the total number of WAL frames and the number
 // of frames successfully transferred to the database file.
 type WALCheckpointResult struct {
-	// Busy is true when one or more frames could not be checkpointed
-	// because a concurrent reader held a read lock on them. This is
-	// normal in a PASSIVE checkpoint and not an error.
+	// Busy is the pragma's first column. A PASSIVE checkpoint that a
+	// concurrent reader kept from finishing does not set it; that shows
+	// as CheckpointedFrames < TotalFrames.
 	Busy bool
 	// TotalFrames is the total number of frames in the WAL at checkpoint
 	// time.
@@ -44,7 +43,7 @@ func CheckpointWAL(ctx context.Context, db *sql.DB) (WALCheckpointResult, error)
 		return WALCheckpointResult{}, nil
 	}
 	// PRAGMA wal_checkpoint(PASSIVE) returns three integer columns:
-	//   busy         – 1 if not all frames could be checkpointed, 0 otherwise
+	//   busy         – 1 if the checkpoint was blocked, 0 otherwise
 	//   log          – total WAL frame count
 	//   checkpointed – frames moved to the DB file
 	var busy, log, checkpointed int
@@ -65,9 +64,8 @@ func CheckpointWAL(ctx context.Context, db *sql.DB) (WALCheckpointResult, error)
 // returned stop function, which also performs one final checkpoint on
 // shutdown so the WAL is as small as possible after a graceful stop.
 //
-// Errors from individual checkpoint calls are logged at debug level (a
-// busy checkpoint is expected during normal read activity) and do not
-// stop the loop. The loop is a no-op for in-memory databases.
+// Errors from individual checkpoint calls are logged at warn level and do
+// not stop the loop. The loop is a no-op for in-memory databases.
 //
 // Usage:
 //

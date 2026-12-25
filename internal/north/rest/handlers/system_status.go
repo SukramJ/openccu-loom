@@ -102,11 +102,8 @@ func (b *SystemStatusBuffer) Subscribe(reg *central.Registry) (stop func()) {
 
 // SubscribeCentral attaches the buffer to a single central's event bus and
 // returns the unsubscribe (nil when there was nothing to attach). It is the
-// observer the registry runs per central.
-//
-// Subscribe used to walk the registry as it stood at boot, so the interface
-// up/down transitions of a central adopted at runtime never appeared in
-// `GET /api/v1/system-status` until the daemon was restarted.
+// observer the registry runs per central, a central adopted at runtime
+// included.
 func (b *SystemStatusBuffer) SubscribeCentral(u *central.Unit) func() {
 	if b == nil || u == nil {
 		return nil

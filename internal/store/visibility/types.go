@@ -15,8 +15,6 @@ import "github.com/SukramJ/openccu-loom/pkg/hmenum"
 // central carries the querying central's name so a verdict computed for one
 // CCU's un-ignore rules is never served back to a different CCU sharing the
 // same decider instance (multi-CCU is first class, ADR 0002).
-//
-// Mirrors the Python reference implementation's IgnoreCacheKey.
 type ignoreCacheKey struct {
 	central     string
 	model       string
@@ -26,9 +24,8 @@ type ignoreCacheKey struct {
 	parameter   hmenum.Parameter
 }
 
-// IgnoreCacheKey is the exported variant of [ignoreCacheKey] for consumers
-// that need to inspect or replicate memoisation key contents (e.g. diagnostic
-// endpoints).
+// IgnoreCacheKey is the exported variant of [ignoreCacheKey]. Nothing uses
+// it.
 type IgnoreCacheKey struct {
 	Central     string
 	Model       string
@@ -38,13 +35,9 @@ type IgnoreCacheKey struct {
 	Parameter   hmenum.Parameter
 }
 
-// UnIgnoreCacheKey is the composite key an un-ignore lookup memoises on, for
-// consumers that need to inspect or replicate the memoisation (e.g. a
-// diagnostics endpoint).
+// UnIgnoreCacheKey is a composite key for an un-ignore lookup. Nothing uses
+// it: un-ignore lookups are not memoised on their own.
 //
-// Central is part of the key because an un-ignore rule is scoped to one CCU: a
-// key without it answers a question about the fleet that was only ever asked
-// about one central, and hands one CCU's re-enable decision to every other.
 // CustomOnly distinguishes a lookup that considers only operator-provided
 // rules from one that includes the built-in device rules.
 type UnIgnoreCacheKey struct {

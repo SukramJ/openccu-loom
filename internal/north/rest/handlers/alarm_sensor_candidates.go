@@ -13,12 +13,9 @@ import (
 // ListAlarmSensorCandidates enumerates the data points a zone can
 // enrol as alarm sensors.
 //
-// Sensor enrollment was the one alarm surface without a candidate list:
-// outputs and remote keys had one, sensors were unvalidated free text
-// over (central, interface, channel address, parameter). A typo
-// produced a sensor that silently never fired, and the raw
-// smoke-detector status was as easy to pick as the derived boolean that
-// actually belongs there.
+// Enrollment itself takes free text over (central, interface, channel
+// address, parameter), and a mistyped sensor never fires; picking from
+// this list avoids that.
 //
 // ?enrolled=false hides data points already taken by a zone.
 func ListAlarmSensorCandidates(p AlarmPanel, labels ParameterLabeler) http.HandlerFunc {

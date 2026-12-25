@@ -27,8 +27,7 @@ type Rules struct {
 }
 
 // NewRules returns a [Rules] pre-populated with the built-in hides.
-// The set merges the legacy builtInGlobalHides list with the full
-// list takes precedence on any conflict.
+// The set is the union of builtInGlobalHides and hiddenParameters.
 func NewRules() *Rules {
 	r := &Rules{
 		hiddenGlobal:  make(map[hmenum.Parameter]struct{}),
@@ -37,7 +36,7 @@ func NewRules() *Rules {
 	for _, p := range builtInGlobalHides() {
 		r.hiddenGlobal[p] = struct{}{}
 	}
-	// Merge the full HIDDEN_PARAMETERS set from rules.go.
+	// Merge hiddenParameters from rules.go.
 	for p := range hiddenParameters {
 		r.hiddenGlobal[p] = struct{}{}
 	}
@@ -84,9 +83,8 @@ func (r *Rules) IsAllowed(model string, p hmenum.Parameter) bool {
 	return r.Evaluate(model, p) == DecisionAllow
 }
 
-// BuiltInGlobalHides mirrors the common
-// list. These parameters are uninteresting to downstream consumers:
-// raw AES keys, direct-link flags, party-mode scratch registers.
+// builtInGlobalHides lists parameters that are uninteresting to downstream
+// consumers: the party-mode registers and ON_TIME_LIST_1.
 func builtInGlobalHides() []hmenum.Parameter {
 	return []hmenum.Parameter{
 		hmenum.ParameterPartyModeSubmit,

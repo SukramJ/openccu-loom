@@ -11,7 +11,7 @@ import (
 )
 
 // FeatureCatalog serves `GET /api/v1/system/feature-catalog`: the curated
-// feature catalog the daemon ships (the data-artifact module), so a client can set a
+// feature catalog the daemon ships, so a client can set a
 // central's own features (`GET /system/ccu`, keyed by the same feature
 // keys) beside what the other system variants offer. The document is the
 // catalog verbatim; it carries no installation data.

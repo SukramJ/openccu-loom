@@ -19,9 +19,9 @@ const upgradeStepRecordingOverrides = "recording_overrides_from_history_db"
 // TakeOverRecordingOverrides copies the per-data-point recording overrides
 // from the history database at historyPath into db, once.
 //
-// The overrides used to live beside the measurements they steered. The
-// daemon no longer opens that database, so the operator's decisions are
-// carried over on the first start that finds it. The step is recorded in
+// Older daemons kept the overrides beside the measurements they steered.
+// This daemon opens that database only here, on the first start, whether or
+// not the file exists. The step is recorded in
 // the same transaction as the copy: a later start must not repeat it, or an
 // override the operator has cleared since would come back.
 //

@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// ChannelFlag is one operator-set per-channel override (G12). 'Hidden'
+// ChannelFlag is one operator-set per-channel override. 'Hidden'
 // removes the channel from operation lists / MQTT discovery / Matter
 // exposure (guest views) without touching the CCU; 'Locked' blocks control
 // writes (the VALUES paramset) to the channel while leaving reads intact.

@@ -176,8 +176,8 @@ func onboardingReady(w http.ResponseWriter, r *http.Request, o CentralOnboarding
 }
 
 // writeOnboardingError maps an onboarding failure: bad input is 422, an
-// unknown pairing 404, a pairing not yet approved 409, a system that
-// cannot be reached 502.
+// unknown pairing 404, a refused permission 403, a pairing not yet
+// approved 409, everything else (a system that cannot be reached) 502.
 func writeOnboardingError(w http.ResponseWriter, r *http.Request, title string, err error) {
 	switch {
 	case errors.Is(err, hmerr.ErrValidation):

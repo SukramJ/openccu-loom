@@ -25,12 +25,8 @@ const defaultIncidentLimit = 50
 // table in one response.
 const maxIncidentLimit = 500
 
-// ListAlarmIncidents serves the incident history of one zone.
-//
-// The store has carried ListByZone since the incident ledger existed,
-// but nothing ever called it — an alarm's history was reachable only
-// through the journal, which records events rather than episodes and
-// holds no source identity.
+// ListAlarmIncidents serves the incident history of one zone: episodes
+// with their sources, where the journal records single events.
 func ListAlarmIncidents(p AlarmPanel) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		zoneID := r.URL.Query().Get("zone_id")

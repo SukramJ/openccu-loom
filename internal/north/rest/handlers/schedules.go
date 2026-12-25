@@ -164,9 +164,9 @@ func PutSchedule(svc ScheduleService) http.HandlerFunc {
 			writeScheduleError(w, r, err)
 			return
 		}
-		// 202 now carries a body. It is empty in the ordinary case; when it is
-		// not, the stored schedule differs from the submitted one and the
-		// client has to show that rather than assume its own copy is current.
+		// The correction list is empty in the ordinary case; when it is not,
+		// the stored schedule differs from the submitted one and the client
+		// has to show that rather than assume its own copy is current.
 		JSON(w, http.StatusAccepted, hmapi.ClimateScheduleWriteResult{Corrections: corrections})
 	}
 }
@@ -344,9 +344,9 @@ func PostCopyProfile(svc ScheduleService) http.HandlerFunc {
 // response.
 //
 // The schedule sentinels live in pkg/hmerr, which both layers import:
-// the domain package that raises them depends on this one (through the
-// WebSocket command surface), so a direct import here is impossible and
-// the classification would otherwise have to match error messages.
+// the domain package that raises them (internal/central/adapter) imports
+// this one, so a direct import here is impossible and the classification
+// would otherwise have to match error messages.
 func writeScheduleError(w http.ResponseWriter, r *http.Request, err error) {
 	// Device-not-found at the adapter layer maps to 404 — see
 	// SchedulesDomain.resolve / FindScheduleChannel.
@@ -376,9 +376,8 @@ func writeScheduleError(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	// A schedule write reaches the CCU through the backend; any remaining
-	// failure is an upstream/gateway problem, not an internal one. Mirror
-	// the value-write handler (devices.go) and return 502 — never 500
-	// (TestRESTMutationWalker treats a mutation 500 as a bug).
+	// failure is an upstream/gateway problem, not an internal one: 502,
+	// never 500 (TestRESTMutationWalker treats a mutation 500 as a bug).
 	if problem.IsUpstreamUnavailable(err) {
 		writeServerError(w, r, http.StatusBadGateway, problem.TypeUpstreamUnavailable, "Upstream temporarily unavailable", err)
 		return

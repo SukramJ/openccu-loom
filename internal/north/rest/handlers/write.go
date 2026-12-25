@@ -21,8 +21,8 @@ import (
 // maxRequestBodyBytes is the ceiling applied to every JSON request
 // body by [DecodeJSON]. 1 MiB covers all legitimate operator
 // payloads; exceeding it causes [DecodeJSON] to return a
-// *http.MaxBytesError that callers should surface as a 400 or 413
-// problem rather than allocating unbounded heap.
+// *http.MaxBytesError that callers surface as a 413 problem
+// ([DecodeJSONStatus]) rather than allocating unbounded heap.
 const maxRequestBodyBytes = 1 << 20 // 1 MiB
 
 // IsBodyTooLargeError reports whether err was produced by

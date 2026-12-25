@@ -47,7 +47,7 @@ type VisibilityCandidateProvider interface {
 //
 // Handlers probe for it by type-assertion on the candidate provider, so
 // a provider that only implements the flat surface still serves the
-// legacy `candidates` field.
+// flat `candidates` field.
 type VisibilityCandidateGroupProvider interface {
 	UnIgnoreCandidateGroups(centralName string, paramsets []hmenum.ParamsetKey) []visibility.CandidateGroup
 }
@@ -261,7 +261,7 @@ func UpdateVisibilityUnIgnore( //nolint:funlen // single-purpose visibility upda
 		}
 		parseErrors = append(parseErrors, loaderErrs...)
 
-		// Audit log — per notes/concepts/ui/unignore-concept.md (resolved Q3).
+		// Audit log — per notes/concepts/ui/unignore-concept.md.
 		// Only emit when at least one of (added, removed) is non-empty
 		// so a no-op save does not pollute the log.
 		if auditRec != nil && (len(added) > 0 || len(removed) > 0) {
@@ -351,10 +351,9 @@ func ListVisibilityUnIgnoreCandidates(
 // the grouped surface, which keeps the flat `candidates` field working
 // on its own.
 //
-// Both paramsets are always collected: after grouping, MASTER adds ~10
-// entries rather than the ~940 pattern strings of the flat form, so
-// gating it behind `include_master` would buy nothing and cost the UI a
-// second round-trip to offer a paramset filter.
+// Both paramsets are always collected: grouped, MASTER adds few entries,
+// and gating it behind `include_master` would cost the UI a second
+// round-trip to offer a paramset filter.
 func candidateGroups(
 	centrals VisibilityCentralLister,
 	provider VisibilityCandidateProvider,

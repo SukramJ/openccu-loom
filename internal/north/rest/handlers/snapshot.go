@@ -105,22 +105,21 @@ type snapshotInclude struct {
 // Accept header:
 //
 //   - default (`application/json` or no Accept) — one envelope object
-//     in a single JSON response (legacy behaviour, friendly for small
-//     installations and quick `curl | jq`).
+//     in a single JSON response (friendly for small installations and
+//     quick `curl | jq`).
 //   - `application/x-ndjson` — line-delimited stream: one entity per
-//     line, each `{"kind": ..., "data": ...}`. Avoids holding the full
-//     payload in memory on either side; the right shape for the 80k-DP
-//     initial-sync use case external clients hit.
+//     line, each `{"kind": ..., "data": ...}`. The client need not hold
+//     the full payload in memory; the daemon still assembles the
+//     envelope before it writes the first line.
 //
-// Returns 200 + body; never 5xx — sources that aren't wired just
-// contribute empty lists / no lines.
+// Always answers 200 — sources that aren't wired just contribute empty
+// lists / no lines.
 //
 // Privacy: callers may pass `?anonymize=1` (or `true`) to receive an
-// anonymised copy where device/channel names, sysvar names, free-text
-// descriptions, room/function names, and operator-assigned labels are
-// replaced with stable but non-identifying tokens. CCU addresses, numeric
-// values, and structural relationships stay intact so the snapshot remains
-// useful for diagnostics. Applies to both response shapes.
+// anonymised copy; [anonymiseSnapshot] names what is replaced. CCU
+// addresses, numeric values, and structural relationships stay intact so
+// the snapshot remains useful for diagnostics. Applies to both response
+// shapes.
 func Snapshot(deps SnapshotDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		env := buildSnapshotEnvelope(r.Context(), deps, snapshotIncludes(r), strings.TrimSpace(r.URL.Query().Get("central")),
@@ -341,8 +340,11 @@ func wantsAnonymise(r *http.Request) bool {
 
 // anonymiseSnapshot replaces sensitive labels in env in place.
 // Identifiers used as join keys (addresses, IDs) stay intact so the
-// envelope is still self-consistent; only operator-assigned strings
-// (names, descriptions, room/function labels) are tokenised.
+// envelope is still self-consistent. Tokenised are the names of devices,
+// channels, sub-devices, programs, sysvars, rooms and functions, and the
+// rooms and functions of a device; a program description is blanked. The
+// rooms and functions of a nested channel and a sysvar's description are
+// left as they are.
 //
 // Tokens are stable hashes (12 hex chars from SHA-256) so the same
 // input always yields the same anonymised output — diagnostics that
@@ -360,7 +362,7 @@ func anonymiseSnapshot(env *SnapshotEnvelope) {
 	}
 	// Nested channels carry operator-assigned channel + sub-device names;
 	// tokenise them like the flat device names above. Data-point fields
-	// are CCU-derived (parameter names, descriptor labels) and stay intact.
+	// come from the CCU (parameter names, descriptor labels) and stay intact.
 	for i := range env.DeviceChannels {
 		for j := range env.DeviceChannels[i].Channels {
 			ch := &env.DeviceChannels[i].Channels[j]

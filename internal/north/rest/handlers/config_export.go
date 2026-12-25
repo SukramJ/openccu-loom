@@ -35,7 +35,7 @@ type ConfigExportService interface {
 
 // ChannelInfoReader resolves the device/channel metadata needed to
 // populate the non-paramset fields of an [configui.ExportedConfiguration].
-// Implemented by the central adapter's DeviceIndex.
+// *adapter.DevicesAdapter satisfies it.
 type ChannelInfoReader interface {
 	// ChannelMeta returns (deviceAddress, model, channelType, centralName)
 	// for the given channelAddress, and false when the channel is unknown.

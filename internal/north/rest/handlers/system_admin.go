@@ -28,7 +28,7 @@ const (
 
 // StartupCaptureService is the narrow facade the
 // `/system/startup-capture` endpoints depend on. The composition root
-// satisfies it with a closure over the data directory.
+// wires [NewStartupCaptureFileService].
 type StartupCaptureService interface {
 	Load() (diagnostics.StartupCaptureConfig, error)
 	Save(diagnostics.StartupCaptureConfig) error
@@ -208,8 +208,7 @@ func RequestRestart(ctx context.Context, rec audit.Recorder, user string) bool {
 // Restart sends a SIGTERM to the daemon's own process and returns
 // immediately. The response body acknowledges the request; the
 // daemon's signal handler drives the graceful shutdown. Re-launch is
-// the supervisor's job (systemd, Docker restart-policy, the wrapper
-// shell script in dev).
+// the supervisor's job (systemd, Docker restart policy, monit).
 //
 // The `status` field distinguishes the two outcomes: `shutdown_signalled`
 // means this request sent the signal, `shutdown_in_progress` means a

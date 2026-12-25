@@ -15,14 +15,10 @@ import (
 //
 // Two responsibilities:
 //
-// - `IsModelIgnored(model)` — entire models can be filtered (e.g. virtual
-// devices the user does not want surfaced). - `IsRelevantParamset(model,
-// key)` / `IsRelevantParamsetForChannel` — MASTER paramsets are only exposed
-// when the channel is in the RELEVANT_MASTER_PARAMSETS_BY_CHANNEL set OR the
-// model+channel pair matches the per-device whitelist.
-//
-// The channel-level check mirrors Python `is_relevant_paramset`
-// (model_validator.py:61-94).
+//   - [ModelValidator.IsModelIgnored]: entire models can be filtered.
+//   - [ModelValidator.IsRelevantParamset] and
+//     [ModelValidator.IsRelevantParamsetForChannel]: whether a MASTER
+//     paramset is exposed. Without an allow-list every one is.
 type ModelValidator struct {
 	mu             sync.RWMutex
 	ignoredModels  map[string]struct{}
@@ -85,12 +81,10 @@ func (v *ModelValidator) SetRelevantMasterChannels(m map[string]map[int]struct{}
 	v.mu.Unlock()
 }
 
-// InvalidatePrefixCache is a no-op in Go: Go uses a flat ignored-model set
-// rather than a prefix cache. The method exists for API parity with
-// Invalidate_prefix_cache
-// (model_validator.py).
+// InvalidatePrefixCache is a no-op: the validator has no prefix cache.
+// Nothing calls it.
 func (v *ModelValidator) InvalidatePrefixCache() {
-	// No-op: no separate prefix cache in Go.
+	// No-op: no prefix cache.
 }
 
 // IsRelevantParamset reports whether the (model, paramsetKey) tuple
@@ -105,21 +99,19 @@ func (v *ModelValidator) IsRelevantParamset(model string, key hmenum.ParamsetKey
 // IsRelevantParamsetForChannel is like [IsRelevantParamset] but also
 // considers the concrete channel number.
 //
-// Decision order mirrors py:61-94
-// 1. VALUES → always relevant.
-// 2. MASTER: if channel.no is in RELEVANT_MASTER_PARAMSETS_BY_CHANNEL
-// → relevant.
-// 3. MASTER: resolve model prefix against relevantMasterChannels; if
-// found, check channel.no ∈ entry's channel set → relevant.
-// 4. MASTER with no relevantMaster prefix list → relevant (default-open).
-// 5. MASTER with prefix list but no match → not relevant.
+// Decision order:
+//  1. VALUES: always relevant.
+//  2. MASTER on a channel of relevantMasterParamsetsByChannel: relevant.
+//  3. MASTER of a model with an entry in relevantMasterChannels: relevant
+//     when the entry's channel set holds the channel or is empty.
+//  4. MASTER with no relevantMaster prefix list: relevant.
+//  5. MASTER with a prefix list: relevant when a prefix matches.
 func (v *ModelValidator) IsRelevantParamsetForChannel(model string, channelNo int, key hmenum.ParamsetKey) bool {
 	if key != hmenum.ParamsetKeyMaster {
 		return true
 	}
 
 	// Step 2: channel-level whitelist from relevantMasterParamsetsByChannel.
-	// Mirrors Python: if channel.no in RELEVANT_MASTER_PARAMSETS_BY_CHANNEL: return True
 	if channelNo >= 0 {
 		for ptr := range relevantMasterParamsetsByChannel {
 			if ptr != nil && *ptr == channelNo {
@@ -152,7 +144,7 @@ func (v *ModelValidator) IsRelevantParamsetForChannel(model string, channelNo in
 		}
 	}
 
-	// Steps 4-5: legacy prefix-list check.
+	// Steps 4-5: prefix-list check.
 	if len(v.relevantMaster) == 0 {
 		return true
 	}

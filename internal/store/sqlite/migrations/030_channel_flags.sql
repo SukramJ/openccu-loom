@@ -1,7 +1,7 @@
 -- +goose Up
 -- +goose StatementBegin
 
--- channel_flags: Loom-native, operator-set per-channel overrides (G12).
+-- channel_flags: Loom-native, operator-set per-channel overrides.
 -- 'hidden' removes a channel from operation lists / MQTT discovery / Matter
 -- exposure (guest views) without touching the CCU; 'locked' blocks control
 -- writes (the VALUES paramset) to the channel while leaving reads intact.

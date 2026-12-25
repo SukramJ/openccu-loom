@@ -3,9 +3,9 @@
 
 //go:build ignore
 
-// crosscheck: Liest das vom Reachability-Tool produzierte Inventory und prüft
-// per text-grep, ob ein als unreachable gemeldeter Identifier doch einen
-// Production-Caller hat (RTA-False-Positive-Filter).
+// crosscheck reads the inventory the reachability tool wrote and checks with
+// a text grep whether a function reported as unreachable has a production
+// caller after all (an RTA false positive).
 //
 // Run: go run ./script/reachability/crosscheck.go
 package main
@@ -58,7 +58,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Nur funcs prüfen (types sind oft False-Positive durch Interface-Dispatch)
+	// Check funcs only.
 	var candidates []Entry
 	for _, e := range inv.Unreachable {
 		if e.Kind == "func" {
@@ -100,9 +100,9 @@ func main() {
 	fmt.Printf("Output: %s\n", outPath)
 }
 
-// hasProductionCaller läuft grep auf cmd/ + internal/ + pkg/ (ohne _test.go)
-// für den Identifier. Wenn irgendein Hit außerhalb des deklarierenden Files
-// gefunden wird, ist es ein RTA-False-Positive.
+// hasProductionCaller greps cmd/, internal/ and pkg/ (without _test.go) for
+// the identifier. A hit outside the declaring file marks an RTA false
+// positive.
 func hasProductionCaller(repoRoot string, e Entry) bool {
 	cmd := exec.Command(
 		"grep",
@@ -121,7 +121,7 @@ func hasProductionCaller(repoRoot string, e Entry) bool {
 			continue
 		}
 		if filepath.Clean(line) == declFile {
-			// Nur das Deklarations-File → kein Caller
+			// Only the declaring file: no caller.
 			continue
 		}
 		return true

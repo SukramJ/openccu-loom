@@ -12,8 +12,8 @@
 ALTER TABLE alarm_zones ADD COLUMN slug TEXT NOT NULL DEFAULT '';
 
 -- Backfill from the name, lower-cased with non-alphanumerics collapsed
--- to underscores. Collisions are resolved by the store on write; the
--- backfill accepts them because a duplicate slug is still better than an
+-- to underscores. Zones created later get a slug unique among the stored
+-- ones; the backfill accepts them because a duplicate slug is still better than an
 -- empty one, and the uniqueness index below is deliberately absent for
 -- exactly that reason.
 UPDATE alarm_zones

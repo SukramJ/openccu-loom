@@ -42,7 +42,7 @@ const ListingKeyLastSeen = "last_seen"
 
 // dataPointListing is the rule of GET …/channels/{no}/data-points for one
 // parameter of ch: the reason the default list leaves it out, or "". An
-// operator-hidden channel (G12) lists nothing; otherwise the visibility
+// operator-hidden channel lists nothing; otherwise the visibility
 // set decides, asked with the channel number so MASTER's per-channel
 // whitelist applies. A nil set lists everything. `?include=all` bypasses
 // the rule and is not described by it.

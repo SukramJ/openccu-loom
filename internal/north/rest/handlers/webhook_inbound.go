@@ -14,8 +14,8 @@ import (
 )
 
 // WebhookValueRequest is the body of POST /api/v1/webhook/value. Central is
-// optional — device addresses are globally unique, so the writer resolves the
-// owning CCU from Address. Priority is optional (defaults like a normal write).
+// accepted but not evaluated: the writer resolves the owning CCU from
+// Address. Priority is optional (defaults like a normal write).
 type WebhookValueRequest struct {
 	Central   string `json:"central,omitempty"`
 	Address   string `json:"address"`

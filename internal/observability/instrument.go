@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-// Package observability bundles cross-cutting wrappers that mirror the
-// Effect of
-// `@measure_execution_time`, `@service_call`). The public API is stable
-// so that follow-up patches only need to add individual call sites.
+// Package observability holds the wrappers that record latency and
+// outcome of an operation, and the span exporter.
 package observability
 
 import (
@@ -14,8 +12,8 @@ import (
 	"time"
 )
 
-// Scope classifies an operation broadly — analogous
-// `ServiceScope`. Reflected in logs and metric labels.
+// Scope classifies an operation broadly. [LogRecorder] writes it as an
+// attribute.
 type Scope string
 
 // Scope values. Pure categories — new scopes can be added additively
@@ -29,8 +27,8 @@ const (
 	ScopeNorthbound  Scope = "northbound" // REST/WS/MQTT entry point
 )
 
-// Recorder is the observability sink. Production wires this to the
-// metrics registry; tests can pass a no-op or a recording fake.
+// Recorder is the observability sink. Production wires a [LogRecorder];
+// tests can pass a no-op or a recording fake.
 type Recorder interface {
 	// ObserveLatency records the duration a call took.
 	ObserveLatency(name string, scope Scope, d time.Duration, err error)
@@ -39,8 +37,8 @@ type Recorder interface {
 	IncCounter(name string, scope Scope, delta uint64)
 }
 
-// NoopRecorder discards all observations. Default for tests where the
-// caller expects no telemetry.
+// NoopRecorder discards all observations. The default where no recorder
+// was set.
 type NoopRecorder struct{}
 
 // ObserveLatency implements [Recorder].
@@ -49,8 +47,7 @@ func (NoopRecorder) ObserveLatency(string, Scope, time.Duration, error) {}
 // IncCounter implements [Recorder].
 func (NoopRecorder) IncCounter(string, Scope, uint64) {}
 
-// LogRecorder writes observations to a [slog.Logger]. Useful as a bridge
-// before the metrics registry is wired.
+// LogRecorder writes observations to a [slog.Logger].
 type LogRecorder struct{ Logger *slog.Logger }
 
 // ObserveLatency implements [Recorder].
@@ -90,10 +87,7 @@ func (r LogRecorder) IncCounter(name string, scope Scope, delta uint64) {
 //
 // Panics propagate after recording the latency tagged as failure.
 //
-// Call sites are responsible for choosing a meaningful name and scope so that
-// the emitted metrics are grouped correctly in dashboards. Convention:
-// name follows "subsystem.operation" (e.g. "client.set_value"); scope
-// selects the observability bucket (ScopeBackend, ScopeService, etc.).
+// A name follows "subsystem.operation" (e.g. "reconciler.reconcile").
 func Instrument(ctx context.Context, rec Recorder, name string, scope Scope, fn func(ctx context.Context) error) (err error) {
 	if rec == nil {
 		rec = NoopRecorder{}

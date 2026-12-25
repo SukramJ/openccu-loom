@@ -39,7 +39,9 @@ type ClearCacheRequest struct {
 //   - 502 with the partial [cachereset.Report] still in the body when the
 //     clear ran but one or more stores reported an error. The operator
 //     sees what was cleared alongside the failure.
-//   - 503 when the service is not wired (south-bound never came up).
+//
+// The router mounts the route only when the service is wired; the nil
+// check answers 503 for a caller that mounts it without one.
 func ClearCache(svc CacheResetService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {

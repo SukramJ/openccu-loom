@@ -39,8 +39,8 @@ type determineResponse struct {
 //	{ "parameter": "TEMPERATURE" }
 //
 // The {key} path segment scopes the request to the paramset the editor is
-// working on; the CCU auto-selects the paramset on the wire, so the key is
-// validated for a clean 400 but not forwarded.
+// working on; it is validated for a clean 400 but not forwarded: the
+// adapter always determines on MASTER.
 func DetermineParameter(svc ParameterDeterminer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {

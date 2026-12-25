@@ -47,8 +47,8 @@ var globalScalarArgs = make(map[string]string)
 // resolved.
 //
 // Returns the registered key, or "value" as a universal fallback for
-// methods that were registered without an explicit scalar arg key (legacy
-// [ServiceRegistry.RegisterService]) or that are unknown.
+// methods that were registered without an explicit scalar arg key
+// ([ServiceRegistry.RegisterService]) or that are unknown.
 func GlobalScalarArgKey(method string) string {
 	globalScalarArgsMu.RLock()
 	k := globalScalarArgs[method]
@@ -111,10 +111,8 @@ type ServiceHandler func(ctx context.Context, params map[string]any,
 // gives that struct correct ServiceMethodNames (nil) and Invoke
 // (always returns [ErrUnknownServiceMethod]) implementations for free.
 //
-// ServiceMethodNames is O(1) after the first call per registry lifetime.
-// The cached slice is rebuilt only when [RegisterService] is called.
-// Mirrors the Python reference implementation's WeakKeyDictionary-based
-// O(1) cache (decorators.py:321).
+// The name snapshot ServiceMethodNames copies is rebuilt only when a
+// method is registered.
 type ServiceRegistry struct {
 	mu         sync.RWMutex
 	names      []string
@@ -133,7 +131,7 @@ type ServiceRegistry struct {
 // panic is the right signal.
 //
 // Methods registered via RegisterService get "value" as their scalar-arg
-// key (legacy API). Use [RegisterServiceWithArg] when the method expects a
+// key. Use [RegisterServiceWithArg] when the method expects a
 // named scalar argument so the MQTT bridge can wrap bare payloads correctly.
 func (r *ServiceRegistry) RegisterService(name string, h ServiceHandler) {
 	r.registerServiceWithArg(name, "", h)
@@ -195,7 +193,7 @@ func (r *ServiceRegistry) registerServiceWithArg(name, scalarArgKey string, h Se
 	r.funcs[name] = h
 	r.scalarArgs[name] = scalarArgKey
 	r.names = append(r.names, name)
-	// Rebuild the cached snapshot so ServiceMethodNames stays O(1).
+	// Rebuild the cached snapshot ServiceMethodNames copies from.
 	snap := make([]string, len(r.names))
 	copy(snap, r.names)
 	r.cached = snap
@@ -225,11 +223,8 @@ func (r *ServiceRegistry) ScalarArgKey(method string) string {
 }
 
 // ServiceMethodNames returns the registered method names in
-// registration order. The snapshot is pre-built at [RegisterService]
-// time and returned as a fresh copy — O(n) copy but O(1) preparation,
-// avoiding a rebuild on every read call. Mirrors the cached approach in
-// Py:321 (WeakKeyDictionary cache).
-// Returns nil when no methods have been registered.
+// registration order, as a fresh copy. Returns nil when no methods have
+// been registered.
 func (r *ServiceRegistry) ServiceMethodNames() []string {
 	r.mu.RLock()
 	snap := r.cached

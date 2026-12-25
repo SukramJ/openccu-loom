@@ -5,10 +5,8 @@
 # Build the Home Assistant add-on image locally for testing.
 #
 # This builds the HOST architecture only, as a quick smoke build. The
-# multi-arch publish (amd64 + aarch64) is done in CI by the official
-# `home-assistant/builder` action, which reads packaging/ha-addon/openccu-loom/
-# {config.yaml,build.yaml} and pushes one tag per arch
-# (ghcr.io/sukramj/openccu-loom-ha-<arch>:<version>). See .github/workflows/release.yml.
+# published image (ghcr.io/sukramj/openccu-loom-ha-amd64:<version>) is built
+# with plain buildx in .github/workflows/release.yml.
 #
 # The add-on image is thin: it COPYs the daemon binary + OpenAPI spec out of the
 # already-published release image (ghcr.io/sukramj/openccu-loom:<tag>) on top of

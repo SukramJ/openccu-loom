@@ -16,13 +16,8 @@ import (
 )
 
 // DefaultMaxLoadEntriesSR is the default cap for SessionRecorderStore.Load.
-// Mirrors a practical upper bound: 1 000 entries keep memory pressure low
-// while still covering a full production session.
-//
-// Distinct from session.DefaultMaxLoadEntries to avoid a naming collision
-// inside the sqlite package itself (the sqlite package defines its own
-// constant here for documentation purposes; callers should prefer passing
-// session.DefaultMaxLoadEntries via the Recorder.Load method).
+// It equals [session.DefaultMaxLoadEntries], which callers of Recorder.Load
+// pass.
 const DefaultMaxLoadEntriesSR = session.DefaultMaxLoadEntries
 
 // SessionRecorderStore persists SessionRecorder entries and satisfies the

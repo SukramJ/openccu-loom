@@ -9,12 +9,6 @@ package payload
 //
 // The model layer fills this struct so north-bound adapters never
 // hand-roll topic strings. See [MQTTAddressable].
-//
-// It carries four kinds and not five: a `Config` field was declared here
-// for a "descriptor-companion" topic that no implementation ever filled and
-// no caller ever read. A declared-but-unwritten topic is worse than a
-// missing one, because the next builder to see it fills it and the next
-// reader never does.
 type MQTTTopicSet struct {
 	// State is the retained state topic. Empty for objects that have
 	// no state to publish.
@@ -48,9 +42,7 @@ type MQTTTopicSet struct {
 //
 // The model exposes truth and the bridge decides how many copies it
 // ships, so a mirrored topology would be an operations-level concern
-// and not part of this interface. None exists: the legacy-alias
-// opt-in that was the standing example was never reachable and has
-// been removed (see ADR 0006's amendment).
+// and not part of this interface. None exists.
 //
 // # Why this is not a [hatopic.Layout]
 //

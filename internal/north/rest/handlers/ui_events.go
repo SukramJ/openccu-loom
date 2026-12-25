@@ -16,8 +16,7 @@ import (
 // names the action, `properties` carry whatever fields the SPA wants
 // to attach. The daemon writes a structured slog line; downstream
 // log aggregation does the counting and slicing (no Prometheus
-// counter, no in-process metric channel — see ADR 0016 follow-ups
-// where the trade-off is documented).
+// counter, no in-process metric channel).
 type UIEventRequest struct {
 	Event      string         `json:"event"`
 	Properties map[string]any `json:"properties,omitempty"`
@@ -30,10 +29,8 @@ type UIEventRequest struct {
 // the structured log line only.
 //
 // The telemetry is per-installation rather than per-user, but the
-// route is mounted inside the router's authenticated group and the
-// daemon refuses to start without an auth gate, so a caller still has
-// to be authenticated. The daemon's audit log handles the user-scoped
-// activity stream separately.
+// route is mounted inside the router's authenticated group. The daemon's
+// audit log handles the user-scoped activity stream separately.
 func PostUIEvent() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req UIEventRequest

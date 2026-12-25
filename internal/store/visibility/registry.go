@@ -12,9 +12,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// Registry is the public façade
-// `ParameterVisibilityRegistry`
-// (`store/visibility/registry.py:52`). It bundles the static rules,
+// Registry is the public façade of this package. It bundles the static rules,
 // the un_ignore overrides, the model-level validator and the
 // memoising decider behind one type so consumers only depend on this
 // surface.
@@ -57,10 +55,8 @@ func (r *Registry) LoadUnIgnore(reader io.Reader) error {
 }
 
 // Len returns the number of entries in the parameter-decider's
-// memoisation cache. It satisfies the [coordinators.CacheSizeProvider]
-// interface so callers that hold a [*Registry] (rather than the
-// underlying [*ParameterDecider]) can wire it directly into
-// [CacheCoordinator.SetSizeProviders].
+// memoisation cache. It has the shape of [coordinators.CacheSizeProvider],
+// but no central wires it.
 func (r *Registry) Len() int { return r.parameter.Len() }
 
 // SetRequiredParameters forwards the required-parameter whitelist to
@@ -74,10 +70,9 @@ func (r *Registry) SetRequiredParameters(params []hmenum.Parameter) {
 	r.parameter.SetRequiredParameters(params)
 }
 
-// IsAllowed is the high-level question almost every caller asks:
-// "Should this (model, channelType, paramset, parameter) tuple be
-// exposed to the user?" Combines model-level + paramset-level +
-// parameter-level checks.
+// IsAllowed answers "should this (model, channelType, paramset, parameter)
+// tuple be exposed to the user?" from the model-level, paramset-level and
+// parameter-level checks. No production code calls it.
 //
 // The channel number is unknown at this call site; the MASTER
 // channel-whitelist gating uses [channelNoUnknown] which skips the
@@ -103,8 +98,8 @@ func (r *Registry) ClearMemoizationCaches() {
 
 // CheckIgnoreParametersIsClean reports whether the current visibility rules
 // contain any contradictions — specifically, whether any parameter that is
-// in the required-parameters whitelist also appears in IGNORED_PARAMETERS or
-// the device-level suppress lists. Returns true when there are no conflicts.
+// in the required-parameters whitelist also appears in ignoredParameters or
+// matches a wildcard rule. Returns true when there are no conflicts.
 func (r *Registry) CheckIgnoreParametersIsClean() bool {
 	// Retrieve the current required parameters from the decider.
 	r.parameter.mu.RLock()
@@ -147,7 +142,7 @@ func (r *Registry) ParameterIsHidden(p hmenum.Parameter) bool {
 }
 
 // ShouldSkipParameter is the high-level "should this parameter be excluded?"
-// question asked by the model layer. It delegates to
+// question. No production code calls it. It delegates to
 // [ParameterDecider.ShouldSkipParameter] while additionally gating on
 // model-validity.
 func (r *Registry) ShouldSkipParameter(model, channelType string, channelNo int, paramset hmenum.ParamsetKey, p hmenum.Parameter) bool {
@@ -227,16 +222,14 @@ func AcceptParameterOnlyOnChannelMap() map[string]int {
 // for (model, parameter) should be suppressed according to the
 // IGNORE_DEVICES_FOR_DATA_POINT_EVENTS rule set.
 //
-// The model match is a case-insensitive prefix match (`_get_search_key`
-// does `search_key.startswith(element)` in the reference stack): the sole
-// entry "HmIP-PS" must also cover HmIP-PSM and the all-caps HMIP-PS
-// spelling some firmware reports.
+// The model match is a case-insensitive prefix match: the sole entry
+// "HmIP-PS" must also cover HmIP-PSM and the all-caps HMIP-PS spelling some
+// firmware reports.
 //
 // Every matching key is consulted, not just the first one the map iteration
 // yields: with two keys that are both prefixes of the model, returning the
 // first key's verdict would make the answer depend on Go's randomised map
-// order. The map holds one key today, so this is a boundary, not a repair of
-// an observed failure.
+// order.
 func IsParameterIgnoredForDataPointEvent(model string, p hmenum.Parameter) bool {
 	modelL := strings.ToLower(model)
 	for key, params := range ignoreDevicesForDataPointEvents {
@@ -262,12 +255,8 @@ func IsAcceptedOnlyOnChannel(parameter string, channelNo int) bool {
 	return channelNo != ch
 }
 
-// InvalidatePrefixCache is a no-op in Go: the Go visibility
-// implementation uses a flat memoisation map rather than a dedicated
-// Prefix cache. The method exists for API parity
-// ModelVisibilityValidator.invalidate_prefix_cache and
-// ParameterVisibilityDecider.invalidate_prefix_cache (model_validator.py
-// parameter_decider.py). Calling it is safe and has no side effects.
+// InvalidatePrefixCache is a no-op: this package has a memoisation map and
+// no prefix cache. Nothing calls it.
 func (r *Registry) InvalidatePrefixCache() {
-	// No-op: no separate prefix cache in Go.
+	// No-op: no prefix cache.
 }

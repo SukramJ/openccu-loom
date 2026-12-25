@@ -16,8 +16,7 @@ import (
 // `GET /api/v1/devices/{addr}/channels/{no}/event-groups`. It is the
 // per-[modevent.Kind] aggregation of a channel's keypress / impulse /
 // device-error event sources — the bootstrap shape an `event` platform
-// builds its entities from. Mirrors the reference stack's
-// ChannelEventGroup.
+// builds its entities from.
 type EventGroupSummary struct {
 	ChannelAddress string `json:"channel_address"`
 	// UniqueID is the canonical loom-namespaced routing key for this event
@@ -38,7 +37,7 @@ type EventGroupSummary struct {
 	Parameters []string `json:"parameters"`
 	// Available reflects the parent device's reachability.
 	Available bool `json:"available"`
-	// LastTriggeredEvent is the most recent member fire, or null when none has
+	// LastTriggeredEvent is the most recent member fire; omitted when none has
 	// been observed yet.
 	LastTriggeredEvent *TriggeredEventSummary `json:"last_triggered_event,omitempty"`
 }

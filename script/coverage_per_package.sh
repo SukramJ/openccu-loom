@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # coverage_per_package.sh — verify per-package Go test coverage
-# against package-specific minima. Reads coverage.out (or $2) and
+# against package-specific minima. Reads coverage.out (or $1) and
 # uses `go tool cover -func` to compute each package's percentage.
 #
-# Tier policy (mirrors CLAUDE.md):
-#   - core packages (client, central, model, store): ≥ 80 %
-#   - north-bound adapters (north/{rest,mqtt,ui}): ≥ 60 %
-#   - everything else: ≥ 50 % (sanity floor)
+# The minima are the per-package entries of TIER_CORE and TIER_NORTH below;
+# a package without an entry has no minimum.
 #
 # Exit 1 with a per-package report on any miss. Designed for CI
 # gating; safe to run locally after `make coverage`.
@@ -29,8 +27,8 @@ fi
 # (go test -tags=integration -coverpkg=./...); the per-package gate
 # runs in the integration workflow against that profile. The script
 # acts as a regression tripwire — drops below the floor fail CI.
-# Comments note the CURRENT coverage so the headroom is visible at a
-# glance; entries tagged "(coverpkg)" were recalibrated against the
+# Comments note the coverage when the floor was set; entries tagged
+# "(coverpkg)" were calibrated against the
 # -coverpkg profile.
 declare -A TIER_CORE=(
     [internal/client]=93               # current 96.5
@@ -48,7 +46,7 @@ declare -A TIER_CORE=(
     [internal/model/hub]=86            # current 89.8 (coverpkg)
     [internal/model/custom]=91         # current 94.9
     [internal/model/calculated]=85     # current 88.5 (coverpkg)
-    [internal/model/optimistic]=96     # current 99.4 (push-coverage)
+    [internal/model/optimistic]=96     # current 99.4
     [internal/model/combined]=90       # current 93.2 (coverpkg)
     [internal/model/event]=86          # current 89.1 (coverpkg)
     [internal/model/weekprofile]=78    # current 81.4 (coverpkg)

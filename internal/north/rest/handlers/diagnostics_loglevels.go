@@ -52,9 +52,8 @@ type LogLevelPutRequest struct {
 const maxLogLevelTTL = 24 * time.Hour
 
 // ListLogLevels returns a handler that emits the current default
-// level plus every configured override. Safe to call without auth in
-// development; production deployments should gate it behind the same
-// admin role that controls /backup.
+// level plus every configured override. Any authenticated role may read
+// it; the router gates the writes to admins.
 func ListLogLevels(svc LogLevelsService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {

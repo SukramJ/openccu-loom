@@ -56,10 +56,8 @@ func (e *CrossValidationError) Error() string {
 // violations before returning so the caller sees the full picture in one
 // shot rather than discovering failures one at a time.
 //
-// This is the standalone form of the paramset write validation used by
-// the session-based MASTER editor and by REST PUT /paramsets. It is
-// factored out so callers outside a session (e.g. test helpers,
-// direct coordinator calls) can re-use the same rule set.
+// No production code calls it; the paramset write path validates each
+// value itself.
 //
 // Returns nil when all entries pass. Returns [*CrossValidationError]
 // when one or more entries fail; the caller can type-assert to get

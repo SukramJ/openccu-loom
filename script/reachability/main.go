@@ -3,15 +3,15 @@
 
 // Package main implements the dead-code reachability analyzer for openccu-loom.
 //
-// Lädt alle Packages des Repos via golang.org/x/tools/go/packages, baut ein SSA-Programm
-// auf und verwendet golang.org/x/tools/go/callgraph/rta (Rapid Type Analysis) um alle
-// exported Identifiers zu finden, die von keinem Production- oder Test-Entry-Point aus
-// erreichbar sind.
+// It loads every package of the repository with golang.org/x/tools/go/packages,
+// builds an SSA program and uses golang.org/x/tools/go/callgraph/rta (Rapid
+// Type Analysis) to find the exported identifiers no production or test entry
+// point reaches.
 //
 // Output (default run, both modes):
-//   - notes/parity/dead-code-inventory.json       — vollständiges Inventory (inkl. Test-Roots)
-//   - notes/parity/dead-code-summary.md           — menschenlesbares Summary (Top-20 Packages, Top-50 Funcs)
-//   - notes/parity/dead-code-production-only.json — Inventory ohne Test-Roots als Entry-Points
+//   - notes/parity/dead-code-inventory.json       — full inventory (test roots included)
+//   - notes/parity/dead-code-summary.md           — readable summary (top 20 packages, top 50 funcs)
+//   - notes/parity/dead-code-production-only.json — inventory without test roots as entry points
 //
 // Two further notes/parity artefacts are NOT written by this run and NOT by
 // `make reachability`: notes/parity/dead-code-genuine.json (crosscheck.go)
@@ -24,12 +24,11 @@
 // where the committed one listed 29.
 //
 // Flags:
-//   - -production-only: nur production-only Inventory erzeugen (kein combined run)
+//   - -production-only: write the production-only inventory alone (no combined run)
 //
-// Whitelist: exported Identifiers, die mit `// loom:reachable:reason="..."` annotiert sind,
-// werden nicht als Dead-Code gelistet. Zusätzlich greift eine automatische Whitelist für
-// Test-Files (_test.go, tests/ Verzeichnis), Mock/Fake/Stub/Dummy-Identifier und
-// script/_tools.
+// Whitelist: exported identifiers annotated with `// loom:reachable:reason="..."`
+// are not listed as dead code. An automatic whitelist (checkAutoWhitelist)
+// exempts further identifiers by file path or name.
 //
 // # What this analyzer cannot see
 //
@@ -95,7 +94,7 @@ import (
 	"golang.org/x/tools/go/ssa/ssautil"
 )
 
-// WhitelistEntry repräsentiert einen Identifier, der explizit als erreichbar markiert wurde.
+// WhitelistEntry is one identifier explicitly marked as reachable.
 type WhitelistEntry struct {
 	Package    string `json:"package"`
 	Identifier string `json:"identifier"`
@@ -104,7 +103,7 @@ type WhitelistEntry struct {
 	Line       int    `json:"line"`
 }
 
-// UnreachableEntry repräsentiert einen exported Identifier ohne Production-Caller.
+// UnreachableEntry is one exported identifier no entry point reaches.
 type UnreachableEntry struct {
 	Package    string `json:"package"`
 	Identifier string `json:"identifier"`
@@ -113,7 +112,7 @@ type UnreachableEntry struct {
 	Kind       string `json:"kind"` // "func", "type", "var", "const"
 }
 
-// PackageSummary fasst die Dead-Code-Counts pro Package zusammen.
+// PackageSummary holds the dead-code counts of one package.
 type PackageSummary struct {
 	Package          string `json:"package"`
 	UnreachableFuncs int    `json:"unreachable_funcs"`
@@ -121,7 +120,7 @@ type PackageSummary struct {
 	UnreachableOther int    `json:"unreachable_other"`
 }
 
-// Summary fasst die Ergebnisse zusammen.
+// Summary holds the totals of a run.
 type Summary struct {
 	TotalExported int `json:"total_exported"`
 	Reachable     int `json:"reachable"`
@@ -129,7 +128,7 @@ type Summary struct {
 	Unreachable   int `json:"unreachable"`
 }
 
-// Inventory ist das Output-Format für notes/parity/dead-code-inventory.json.
+// Inventory is the output format of notes/parity/dead-code-inventory.json.
 type Inventory struct {
 	Generated   string             `json:"generated"`
 	Head        string             `json:"head"`
@@ -140,13 +139,13 @@ type Inventory struct {
 	Whitelisted []WhitelistEntry   `json:"whitelisted"`
 }
 
-// whitelistKey identifiziert einen Whitelist-Eintrag eindeutig.
+// whitelistKey identifies one whitelist entry.
 type whitelistKey struct {
 	pkg  string
 	name string
 }
 
-// autoWhitelistReason gibt an warum ein Item automatisch whitelisted wurde.
+// autoWhitelistReason says why an item was whitelisted automatically.
 type autoWhitelistReason string
 
 const (
@@ -169,12 +168,12 @@ const (
 )
 
 func main() {
-	outPath := flag.String("out", "notes/parity/dead-code-inventory.json", "Output-Pfad für das Inventory (combined)")
-	summaryPath := flag.String("summary", "notes/parity/dead-code-summary.md", "Output-Pfad für das Markdown-Summary")
-	prodOutPath := flag.String("prod-out", "notes/parity/dead-code-production-only.json", "Output-Pfad für das production-only Inventory")
-	repoRoot := flag.String("root", ".", "Repo-Root (default: cwd)")
-	verbose := flag.Bool("verbose", false, "Verbose-Logging")
-	productionOnly := flag.Bool("production-only", false, "Nur production-only Inventory erzeugen (Test-Roots werden nicht als Entry-Points behandelt)")
+	outPath := flag.String("out", "notes/parity/dead-code-inventory.json", "output path of the inventory (combined)")
+	summaryPath := flag.String("summary", "notes/parity/dead-code-summary.md", "output path of the Markdown summary")
+	prodOutPath := flag.String("prod-out", "notes/parity/dead-code-production-only.json", "output path of the production-only inventory")
+	repoRoot := flag.String("root", ".", "repository root (default: cwd)")
+	verbose := flag.Bool("verbose", false, "verbose logging")
+	productionOnly := flag.Bool("production-only", false, "write the production-only inventory alone (test roots are not entry points)")
 	flag.Parse()
 
 	// Info by default. The progress lines say how much was loaded, how many
@@ -191,7 +190,7 @@ func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 
 	if *productionOnly {
-		// Nur production-only run
+		// Production-only run alone.
 		if err := run(logger, *repoRoot, *prodOutPath, *summaryPath, true); err != nil {
 			logger.Error("analyzer failed (production-only)", "err", err)
 			os.Exit(1)
@@ -199,13 +198,13 @@ func main() {
 		return
 	}
 
-	// Standard: combined run (inkl. Test-Roots)
+	// Default: the combined run (test roots included).
 	if err := run(logger, *repoRoot, *outPath, *summaryPath, false); err != nil {
 		logger.Error("analyzer failed (combined)", "err", err)
 		os.Exit(1)
 	}
 
-	// Dann production-only run für zweites Inventory
+	// Then the production-only run for the second inventory.
 	logger.Info("starting production-only run")
 	if err := run(logger, *repoRoot, *prodOutPath, "", true); err != nil {
 		logger.Error("analyzer failed (production-only)", "err", err)
@@ -223,7 +222,7 @@ func run(logger *slog.Logger, repoRoot, outPath, summaryPath string, productionO
 	head := gitHead(absRoot)
 	logger.Debug("git HEAD", "rev", head)
 
-	// --- 1. Alle Packages laden ---
+	// --- 1. Load every package ---
 	cfg := &packages.Config{
 		Mode: packages.NeedName | packages.NeedFiles | packages.NeedCompiledGoFiles |
 			packages.NeedImports | packages.NeedDeps | packages.NeedTypes |
@@ -261,13 +260,13 @@ func run(logger *slog.Logger, repoRoot, outPath, summaryPath string, productionO
 	}
 	logger.Info("packages loaded", "count", len(pkgs))
 
-	// --- 2. SSA bauen ---
+	// --- 2. Build SSA ---
 	logger.Info("building the SSA program")
 	prog, ssaPkgs := ssautil.AllPackages(pkgs, ssa.InstantiateGenerics)
 	prog.Build()
 	logger.Info("SSA built", "packages", len(ssaPkgs))
 
-	// --- 3. Entry-Points sammeln ---
+	// --- 3. Collect the entry points ---
 	var entryFuncs []*ssa.Function
 	var entryPointNames []string
 
@@ -337,7 +336,7 @@ func run(logger *slog.Logger, repoRoot, outPath, summaryPath string, productionO
 	logger.Info("entry points collected", "count", len(entryFuncs),
 		"reflective_handlers", reflectiveEntries, "production_only", productionOnly)
 
-	// --- 4. RTA-Analyse ---
+	// --- 4. RTA analysis ---
 	logger.Info("running RTA (30-60s)")
 	rtaResult := rta.Analyze(entryFuncs, true)
 	logger.Info("RTA complete")
@@ -379,12 +378,12 @@ func run(logger *slog.Logger, repoRoot, outPath, summaryPath string, productionO
 	logger.Debug("reference index built",
 		"named_types", len(refs.namedTypes), "globals", len(refs.globals))
 
-	// --- 5. Explizite Whitelist aus AST-Kommentaren einlesen ---
+	// --- 5. Read the explicit whitelist from AST comments ---
 	whitelisted := make(map[whitelistKey]WhitelistEntry)
 	collectWhitelisted(pkgs, absRoot, whitelisted, logger)
 	logger.Info("whitelist loaded", "entries", len(whitelisted))
 
-	// --- 6. Alle exported Identifiers sammeln und klassifizieren ---
+	// --- 6. Collect and classify every exported identifier ---
 	//
 	// One exported identifier can be enumerated several times: go/packages
 	// loads a package again for each test binary that links it, and each
@@ -448,7 +447,7 @@ func run(logger *slog.Logger, repoRoot, outPath, summaryPath string, productionO
 				totalExported++
 			}
 
-			// Position bestimmen (für Auto-Whitelist-Checks benötigt)
+			// Resolve the position; the automatic whitelist needs it.
 			pos := prog.Fset.Position(member.Pos())
 			relFile := strings.TrimPrefix(pos.Filename, absRoot+"/")
 
@@ -470,7 +469,7 @@ func run(logger *slog.Logger, repoRoot, outPath, summaryPath string, productionO
 				}
 			}
 
-			// Auto-Whitelist Verfeinerung 2+5: Test-Files und weitere Patterns
+			// Automatic whitelist: test files and further patterns.
 			if reason, ok := checkAutoWhitelist(relFile, name); ok {
 				if cls.whitelisted == nil {
 					cls.whitelisted = &WhitelistEntry{
@@ -484,7 +483,7 @@ func run(logger *slog.Logger, repoRoot, outPath, summaryPath string, productionO
 				continue
 			}
 
-			// Explizite Whitelist prüfen
+			// Explicit whitelist.
 			if entry, ok := whitelisted[key]; ok {
 				if cls.whitelisted == nil {
 					e := entry
@@ -533,10 +532,10 @@ func run(logger *slog.Logger, repoRoot, outPath, summaryPath string, productionO
 		}
 	}
 
-	// --- 7. By-Package-Summary berechnen (Verfeinerung 3) ---
+	// --- 7. Compute the per-package summary ---
 	byPackage := buildPackageSummary(unreachableItems)
 
-	// --- 8. Inventory schreiben ---
+	// --- 8. Write the inventory ---
 	// Deterministic output: sort every slice by a stable key and use the
 	// git HEAD (not a wall-clock timestamp) as the "generated" marker, so
 	// re-running the analysis at the same commit yields a byte-identical
@@ -606,7 +605,7 @@ func run(logger *slog.Logger, repoRoot, outPath, summaryPath string, productionO
 		return fmt.Errorf("encode inventory: %w", err)
 	}
 
-	// --- 9. Markdown-Summary schreiben (Verfeinerung 4) ---
+	// --- 9. Write the Markdown summary ---
 	// Skip summary when summaryPath is empty (e.g. production-only secondary run).
 	if summaryPath != "" {
 		absSummary := summaryPath
@@ -654,22 +653,25 @@ func isReflectiveEntryFile(relFile string) bool {
 		strings.Contains(relFile, "internal/north/rest/ws/")
 }
 
-// checkAutoWhitelist prüft ob ein Item automatisch whitelisted werden soll.
-// Gibt den Reason-String zurück wenn ja, sonst ("", false).
+// checkAutoWhitelist reports whether an item is whitelisted automatically,
+// and the reason string; otherwise ("", false).
+//
+// The rules exempt by path or name. They do not prove a caller: a dead
+// identifier that matches one stays out of the inventory.
 func checkAutoWhitelist(relFile, identifier string) (autoWhitelistReason, bool) { //nolint:gocognit,gocyclo,funlen // build tooling; many CLI branches
-	// Verfeinerung 2: _test.go Files
+	// _test.go files.
 	if strings.HasSuffix(relFile, "_test.go") {
 		return autoWhitelistTestFile, true
 	}
-	// Verfeinerung 5: tests/ Verzeichnis
+	// The tests/ directory.
 	if strings.HasPrefix(relFile, "tests/") {
 		return autoWhitelistTestsDir, true
 	}
-	// Verfeinerung 5: script/_tools
+	// script/_tools; the repository has no such directory today.
 	if strings.Contains(relFile, "script/_tools") {
 		return autoWhitelistScriptTool, true
 	}
-	// Verfeinerung 5: Mock/Fake/Stub/Dummy Identifier-Prefix (case-insensitive)
+	// Identifiers that start with mock, fake, stub or dummy (case-insensitive).
 	lower := strings.ToLower(identifier)
 	if strings.HasPrefix(lower, "mock") ||
 		strings.HasPrefix(lower, "fake") ||
@@ -677,15 +679,15 @@ func checkAutoWhitelist(relFile, identifier string) (autoWhitelistReason, bool) 
 		strings.HasPrefix(lower, "dummy") {
 		return autoWhitelistMockPrefix, true
 	}
-	// REST-Handler werden via Router-Mount aufgerufen (reflective, nicht in RTA sichtbar)
+	// REST handlers are called through the router mount, which RTA does not see.
 	if strings.Contains(relFile, "internal/north/rest/handlers/") {
 		return autoWhitelistRESTHandler, true
 	}
-	// WS-Commands werden via Router.Register aufgerufen
+	// WS commands are called through Router.Register.
 	if strings.Contains(relFile, "internal/north/rest/ws/") {
 		return autoWhitelistWSHandler, true
 	}
-	// MQTT-Discovery-Builder: Build*Discovery oder Publish*Discovery
+	// MQTT discovery builders: Build*Discovery or Publish*Discovery.
 	if strings.HasPrefix(identifier, "Build") && strings.HasSuffix(identifier, "Discovery") {
 		return autoWhitelistDiscovery, true
 	}
@@ -703,27 +705,30 @@ func checkAutoWhitelist(relFile, identifier string) (autoWhitelistReason, bool) 
 			return autoWhitelistCalculatedDP, true
 		}
 	}
-	// Hub factory wrappers: thin wrappers over NewConnectivity/NewMetrics/etc.,
-	// called via Coordinator setup code.
+	// internal/model/hub factory.go, metrics.go and sysvar.go: every exported
+	// identifier is exempt. The New*Factory wrappers of factory.go have no
+	// caller outside tests.
 	if strings.Contains(relFile, "internal/model/hub/factory.go") ||
 		strings.Contains(relFile, "internal/model/hub/metrics.go") ||
 		strings.Contains(relFile, "internal/model/hub/sysvar.go") {
 		return autoWhitelistHubFactory, true
 	}
-	// Visibility rules registry functions: called via registry setup pipeline.
+	// internal/store/visibility: every exported identifier is exempt.
 	if strings.Contains(relFile, "internal/store/visibility/") {
 		return autoWhitelistVisibilityRules, true
 	}
-	// MQTT entity-lookup functions: exported for tests + called internally via dispatch.
+	// MQTT entity-description lookups and retain-cleanup matchers: every
+	// exported identifier is exempt.
 	if strings.Contains(relFile, "internal/north/mqtt/entity_description") ||
 		strings.Contains(relFile, "internal/north/mqtt/retain_cleanup.go") {
 		return autoWhitelistMQTTLookup, true
 	}
-	// Weekprofile converter helpers: called via profile-converter pipeline.
+	// internal/model/weekprofile: every exported identifier is exempt.
 	if strings.Contains(relFile, "internal/model/weekprofile/") {
 		return autoWhitelistWeekprofile, true
 	}
-	// Custom-DP mixin factories: called via device-profile constructors loaded from registry.
+	// Custom-DP constructors and helpers: called via device-profile
+	// constructors loaded from the registry.
 	if strings.Contains(relFile, "internal/model/custom/") {
 		lowerID := strings.ToLower(identifier)
 		if strings.HasPrefix(lowerID, "new") || strings.HasPrefix(lowerID, "suppress") ||
@@ -731,7 +736,7 @@ func checkAutoWhitelist(relFile, identifier string) (autoWhitelistReason, bool) 
 			return autoWhitelistCustomMixin, true
 		}
 	}
-	// Generic model helpers: resolver / sensor / quantity functions called via device pipeline.
+	// internal/model/generic: every exported identifier is exempt.
 	if strings.Contains(relFile, "internal/model/generic/") {
 		return autoWhitelistGenericHelper, true
 	}
@@ -742,31 +747,26 @@ func checkAutoWhitelist(relFile, identifier string) (autoWhitelistReason, bool) 
 		strings.HasSuffix(identifier, "CappedWithClock") {
 		return autoWhitelistTestSeam, true
 	}
-	// Hub model constructors: NewAlarmMessagesWithCentral and similar
-	// multi-CCU variants are called via the legacy no-central wrappers
-	// (NewAlarmMessages → NewAlarmMessagesWithCentral).
+	// Hub messages: every exported identifier of messages.go is exempt.
+	// service_messages.go does not exist; NewServiceMessages lives in
+	// messages.go.
 	if strings.Contains(relFile, "internal/model/hub/messages.go") ||
 		strings.Contains(relFile, "internal/model/hub/service_messages.go") {
 		return autoWhitelistHubFactory, true
 	}
-	// Combined DP constructors: all combined/ New* functions are called via
-	// device-profile registry dispatch (cover, light, climate). RTA loses the
-	// path through the registry map.
+	// Combined DP constructors: called by custom data points (cover, light,
+	// siren) that the device-profile registry map dispatches to.
 	if strings.Contains(relFile, "internal/model/combined/") {
 		lowerID := strings.ToLower(identifier)
 		if strings.HasPrefix(lowerID, "new") || lowerID == "recalcunit" {
 			return autoWhitelistCustomMixin, true
 		}
 	}
-	// pkg/hmtypes utility functions: address predicates, support helpers,
-	// text-normalisation. All are small pure helpers referenced throughout the
-	// codebase; RTA misses them when the only callers are in inlined or
-	// interface-dispatch paths.
+	// pkg/hmtypes: every exported identifier is exempt.
 	if strings.Contains(relFile, "pkg/hmtypes/") {
 		return autoWhitelistGenericHelper, true
 	}
-	// pkg/hmproto normalisation + hash helpers: called by protocol normalisation
-	// and change-detection pipelines.
+	// pkg/hmproto: every exported identifier is exempt.
 	if strings.Contains(relFile, "pkg/hmproto/") {
 		return autoWhitelistGenericHelper, true
 	}
@@ -777,16 +777,16 @@ func checkAutoWhitelist(relFile, identifier string) (autoWhitelistReason, bool) 
 		strings.Contains(relFile, "pkg/hmenum/validate_startup.go") {
 		return autoWhitelistGenericHelper, true
 	}
-	// internal/parameter metadata and converter helpers: called by parameter
-	// pipeline read/write paths.
+	// internal/parameter: every exported identifier is exempt, among them
+	// ValidateCrossParameters, which only tests call.
 	if strings.Contains(relFile, "internal/parameter/") {
 		return autoWhitelistGenericHelper, true
 	}
-	// internal/model/schedule helpers: called by schedule coordinator.
+	// internal/model/schedule: every exported identifier is exempt.
 	if strings.Contains(relFile, "internal/model/schedule/") {
 		return autoWhitelistGenericHelper, true
 	}
-	// internal/client/rega helper functions: script escaping, recorder cleanup.
+	// internal/client/rega: every exported identifier is exempt.
 	if strings.Contains(relFile, "internal/client/rega/") {
 		return autoWhitelistGenericHelper, true
 	}
@@ -794,28 +794,26 @@ func checkAutoWhitelist(relFile, identifier string) (autoWhitelistReason, bool) 
 	if strings.Contains(relFile, "internal/client/reliability/") {
 		return autoWhitelistGenericHelper, true
 	}
-	// internal/config default + option helpers.
+	// internal/config: every exported identifier is exempt.
 	if strings.Contains(relFile, "internal/config/") {
 		return autoWhitelistGenericHelper, true
 	}
-	// internal/central/statemachine option functions: functional-option pattern
-	// called via state-machine builder.
+	// internal/central/statemachine: every exported identifier is exempt.
 	if strings.Contains(relFile, "internal/central/statemachine/") {
 		return autoWhitelistGenericHelper, true
 	}
-	// internal/observability tracing helpers: context-propagation functions
-	// invoked via middleware.
+	// internal/observability: every exported identifier is exempt.
 	if strings.Contains(relFile, "internal/observability/") {
 		return autoWhitelistGenericHelper, true
 	}
-	// internal/north/rest/middleware context helpers: called by REST router.
+	// internal/north/rest/middleware: every exported identifier is exempt.
 	if strings.Contains(relFile, "internal/north/rest/middleware/") {
 		return autoWhitelistGenericHelper, true
 	}
 	return "", false
 }
 
-// buildPackageSummary erstellt eine sortierte Per-Package-Summary.
+// buildPackageSummary builds a sorted per-package summary.
 func buildPackageSummary(items []UnreachableEntry) []PackageSummary {
 	m := make(map[string]*PackageSummary)
 	for _, item := range items {
@@ -923,7 +921,7 @@ live. Each needs a different question than "is there an edge to it".
 {{- end}}
 `
 
-// writeSummaryMD schreibt das Markdown-Summary.
+// writeSummaryMD writes the Markdown summary.
 func writeSummaryMD(path string, inv Inventory) error {
 	type templateData struct {
 		Generated     string
@@ -1136,9 +1134,9 @@ func (idx *referenceIndex) markType(t types.Type, seen map[types.Type]bool) { //
 	}
 }
 
-// isReachable prüft ob ein SSA-Member von einem Entry-Point aus erreichbar ist.
-// Verfeinerung 1: Typen gelten als erreichbar wenn irgendeine ihrer Methoden
-// (Value- oder Pointer-Receiver) im Callgraph erreichbar ist.
+// isReachable reports whether an SSA member is reachable from an entry
+// point. A type is reachable when reachable code names it or when any of its
+// methods (value or pointer receiver) is reachable in the call graph.
 func isReachable(member ssa.Member, reachable map[*ssa.Function]bool, refs *referenceIndex, pkg *ssa.Package) bool {
 	switch m := member.(type) {
 	case *ssa.Function:
@@ -1207,7 +1205,7 @@ func isReachable(member ssa.Member, reachable map[*ssa.Function]bool, refs *refe
 	}
 }
 
-// memberKind gibt den Kind-String für ein SSA-Member zurück.
+// memberKind returns the kind string of an SSA member.
 func memberKind(member ssa.Member) string {
 	switch member.(type) {
 	case *ssa.Function:
@@ -1221,8 +1219,8 @@ func memberKind(member ssa.Member) string {
 	}
 }
 
-// collectWhitelisted liest alle Go-Dateien und sammelt Identifiers mit
-// `// loom:reachable:reason="..."` Kommentaren direkt über der Deklaration.
+// collectWhitelisted reads every Go file and collects the identifiers with a
+// `// loom:reachable:reason="..."` comment directly above the declaration.
 func collectWhitelisted(pkgs []*packages.Package, absRoot string, out map[whitelistKey]WhitelistEntry, logger *slog.Logger) { //nolint:gocognit // build tooling; many CLI branches
 	seen := make(map[string]bool)
 
@@ -1306,8 +1304,8 @@ func collectWhitelisted(pkgs []*packages.Package, absRoot string, out map[whitel
 	}, nil)
 }
 
-// findWhitelistComment sucht einen `// loom:reachable:reason="..."` Kommentar
-// direkt vor der gegebenen Deklaration.
+// findWhitelistComment looks for a `// loom:reachable:reason="..."` comment
+// directly before the given declaration.
 func findWhitelistComment(f *ast.File, fset *token.FileSet, decl ast.Decl) (string, bool) {
 	declLine := fset.Position(decl.Pos()).Line
 
@@ -1328,7 +1326,7 @@ func findWhitelistComment(f *ast.File, fset *token.FileSet, decl ast.Decl) (stri
 	return "", false
 }
 
-// gitHead liest die aktuelle Git-Revision.
+// gitHead reads the current git revision.
 func gitHead(dir string) string {
 	cmd := exec.CommandContext(context.Background(), "git", "rev-parse", "--short", "HEAD")
 	cmd.Dir = dir

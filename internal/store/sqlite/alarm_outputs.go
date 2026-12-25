@@ -155,7 +155,7 @@ func scanAlarmOutputRow(sc scannable) (AlarmOutputRow, error) {
 	return row, nil
 }
 
-// ReplaceByZone atomically replaces the output set of an zone — one
+// ReplaceByZone atomically replaces the output set of a zone — one
 // transaction, no partial sets on failure (mirrors the sensor store).
 func (s *AlarmOutputStore) ReplaceByZone(ctx context.Context, zoneID string, rows []AlarmOutputRow) error {
 	tx, err := s.db.BeginTx(ctx, nil)

@@ -9,9 +9,7 @@ import (
 	hapayload "sukramj.dev/go-hamqtt/payload"
 )
 
-// Kind enumerates the payload categories. It mirrors the Python
-// reference implementation's `Kind` enum; the wire-level names match
-// the sibling projects.
+// Kind enumerates the payload categories.
 type Kind string
 
 // Kind values.
@@ -28,8 +26,7 @@ type Options struct {
 	UseAltNames bool
 
 	// IncludeZero retains zero-valued fields. Default (false) omits
-	// them, matching the Python reference implementation's default
-	// omit-zero behavior.
+	// them.
 	IncludeZero bool
 }
 
@@ -41,9 +38,8 @@ type Options struct {
 // such a field behind a mutex and an accessor makes it correct and, in the
 // same stroke, invisible to [ForWith], which walks exported fields only.
 // Losing a property that way is silent: the harvest simply returns one key
-// fewer, the consumer falls back, and nothing fails. `Device.name` went
-// through exactly that and dropped the device name out of every
-// HA-Discovery device block.
+// fewer, the consumer falls back, and nothing fails. The device name is
+// such a property.
 //
 // Implementations return the properties for kind k, using the same alt
 // naming [Options.UseAltNames] selects, and honour opts.IncludeZero.
@@ -65,8 +61,7 @@ type ExtraProperties interface {
 //     so the shared package is asked for [hapayload.NamingLower].
 //   - [ExtraProperties]. Its method name and signature are loom's; rather than
 //     make every implementer satisfy two near-identical interfaces, the
-//     contribution is merged here, after the shared harvest and with the same
-//     precedence it always had.
+//     contribution is merged here, after the shared harvest, and wins.
 //
 // Read-only contract: values in the returned map are the field's live
 // `any`-boxed value, not a deep copy. A field holding a map, slice, or

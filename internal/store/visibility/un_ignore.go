@@ -12,8 +12,7 @@ import "github.com/SukramJ/openccu-loom/pkg/hmenum"
 // It is the sentinel for both "all models" and "all channels" in the
 // complex un-ignore grammar: it may appear as the model field value and
 // as the channel_no field value, and an entry using it for both is a
-// fully-open wildcard. The concrete value ("all") matches
-// UN_IGNORE_WILDCARD in the reference implementation.
+// fully-open wildcard.
 const UnIgnoreWildcard = "all"
 
 // ignoreForUnIgnoreParameters lists parameters that must never be

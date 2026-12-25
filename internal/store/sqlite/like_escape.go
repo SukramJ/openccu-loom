@@ -30,8 +30,7 @@ func escapeLikePrefix(s string) string {
 // The trailing colon is trimmed first because a caller-supplied address is
 // unvalidated (internal/central/cachereset Scope.Validate checks only that
 // the field is non-empty): without the trim, "ABC123:" would build the
-// prefix "ABC123::", which matches nothing at all. Three of the call sites
-// trimmed and six did not before this was single-sourced.
+// prefix "ABC123::", which matches nothing at all.
 func channelLikePrefix(deviceAddress string) string {
 	return escapeLikePrefix(strings.TrimRight(deviceAddress, ":")) + ":"
 }

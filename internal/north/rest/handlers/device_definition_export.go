@@ -32,9 +32,7 @@ type DeviceDefinitionExportService interface {
 // It fetches the device + channel descriptions and their non-LINK paramset
 // descriptions straight off the CCU (preserving wire member order), anonymises
 // the addresses behind a single random "VCU" id, and streams a zip whose two
-// JSON members are byte-for-byte identical to the Python reference's
-// export_device_definition — so the archive drops straight into godevccu
-// godevccu as a device fixture.
+// JSON members godevccu loads as a device fixture.
 func ExportDeviceDefinition(svc DeviceDefinitionExportService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
