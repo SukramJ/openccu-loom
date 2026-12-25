@@ -8,14 +8,13 @@ import (
 )
 
 // Compile-time guarantee that *Channel satisfies the universal Source
-// contract. Step 2 of the ADR 0007 migration: read trio + the embedded
-// ServiceRegistry that lives on the Channel struct give Channel the
-// full Source surface.
+// contract (ADR 0007): the read trio below plus the embedded ServiceRegistry
+// of the Channel struct.
 var _ payload.Source = (*Channel)(nil)
 
 // Info returns the channel's identity-level fields:
 //
-//   - address         — full CCU address ("HmIP-RF:000123ABCD:1")
+//   - address         — full CCU address ("000123ABCD:1")
 //   - channel_no      — channel index on the parent device
 //   - type            — CCU CHANNEL_TYPE marker
 //   - name            — operator-assigned name (omitted when empty)
@@ -26,6 +25,9 @@ var _ payload.Source = (*Channel)(nil)
 //   - group_no        — channel-group number (omitted when 0)
 //   - is_group_master — true when this channel is the group master
 //     (only present when group_no != 0)
+//   - is_in_multi_group, sub_device_name — only present when the
+//     channel's group has more than one member
+//   - taxonomy        — the channel's taxonomy assignment
 //
 // Returns nil for a nil receiver to keep callers (HA-Discovery aggregators)
 // safe in degenerate fixtures.

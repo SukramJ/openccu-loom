@@ -17,7 +17,7 @@ import (
 
 // Compile-time guarantees that the valve-domain custom data points
 // satisfy the universal Source contract and the HA-Discovery payload
-// builder contract (ADR 0010). ADR-0007 step 5.
+// builder contract (ADR 0007, ADR 0010).
 //
 // Irrigation inherits the ServiceRegistry write-half from its embedded
 // *generic.Switch (which promotes turn_on, turn_off, set). Modulating

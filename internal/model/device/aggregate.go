@@ -17,8 +17,8 @@ import (
 // to be attached to a [Channel]. Any `*generic.DataPoint[T]` already
 // implements it through its `DataPointKey()` method.
 //
-// Mirrors the Python `CalculatedDataPointProtocol`
-// `CustomDataPointProtocol` slice the Channel/Device aggregators in
+// It is the slice of the calculated and custom data points that the channel
+// and device aggregators in this file work on.
 type AttachableDataPoint interface {
 	DataPointKey() hmtypes.DataPointKey
 }
@@ -368,9 +368,8 @@ func (d *Device) AddChannelToGroup(groupNo, channelNo int) {
 	if _, exists := d.channelToGroup[channelNo]; !exists {
 		d.channelToGroup[channelNo] = groupNo
 	}
-	// The group number itself also maps to its own group — the reference
-	// stack seeds group_no → group_no so a group's base channel resolves even
-	// when it is not enumerated as a member.
+	// The group number itself also maps to its own group, so a group's base
+	// channel resolves even when it is not enumerated as a member.
 	if _, exists := d.channelToGroup[groupNo]; !exists {
 		d.channelToGroup[groupNo] = groupNo
 	}
@@ -449,8 +448,6 @@ func (d *Device) IsInMultiChannelGroup(channelNo int) bool {
 // DefaultScheduleChannel returns the first channel that has a week-profile
 // attached, or nil when no such channel exists.
 //
-// return next((c for c in self._channels if c.is_schedule_channel), None)
-//
 // Channels are sorted by address before scanning so the result is stable.
 func (d *Device) DefaultScheduleChannel() *Channel {
 	for _, ch := range d.Channels() {
@@ -469,11 +466,8 @@ func (d *Device) DefaultScheduleChannel() *Channel {
 // AllowUndefinedGenericDataPoints reports whether the device's custom-profile
 // data point(s) allow un-mapped generic parameters to remain visible.
 //
-// return any(cdp.allow_undefined_generic_data_points for cdp in
-// self.custom_data_points)
-//
-// The Go equivalent checks whether any bound custom DP satisfies the
-// [UndefinedGenericDataPointAllower] interface.
+// It returns true as soon as one bound custom data point implements
+// [UndefinedGenericDataPointAllower] and answers true.
 func (d *Device) AllowUndefinedGenericDataPoints() bool {
 	for _, ch := range d.Channels() {
 		cdp := ch.CustomDataPoint()
@@ -588,7 +582,7 @@ type registeredDP interface {
 }
 
 // noCreateDP is the minimal interface required to apply the excludeNoCreate
-// filter inside GetDataPoints without importing the hmenum package directly.
+// filter inside GetDataPoints.
 type noCreateDP interface {
 	Usage() hmenum.DataPointUsage
 }
@@ -647,8 +641,6 @@ func matchesGetDataPointsFilter(dp AttachableDataPoint, category hmenum.DataPoin
 // ─── GetEvents ───────────────────────────────────────────────────────
 
 // GetEvents returns all generic event sources across the device's channels.
-//
-// return tuple(ev for ch in self.channels for ev in ch.generic_events)
 func (d *Device) GetEvents() []AttachableEvent {
 	return d.GenericEvents()
 }
@@ -684,10 +676,6 @@ func (d *Device) LinkPeerChannels() map[string][]string {
 // checked.
 //
 // Returns nil when no matching DP is found.
-//
-// Mirrors Channel.get_generic_data_point / Device.get_generic_data_point
-// (model/device.py) which also performs state-path-first lookup followed by a
-// paramset-key-aware parameter lookup.
 func (d *Device) GetGenericDataPoint(channelAddress string, p hmenum.Parameter, statePath string) ParameterDataPoint {
 	if statePath != "" {
 		for _, ch := range d.Channels() {
@@ -743,10 +731,9 @@ func (d *Device) GetGenericEvent(channelAddress string, p hmenum.Parameter) Atta
 // operations bitmask, optionally restricted to a single paramset.
 //
 // When paramsetKey is the zero value (empty string) the search spans VALUES
-// and MASTER across all channels — the original broad behaviour. When a
-// specific key is supplied (e.g. [hmenum.ParamsetKeyMaster]) only DPs from
-// that paramset are returned; this matches the Python signature
-// get_readable_data_points(*, paramset_key: ParamsetKey) (model/device.py).
+// and MASTER across all channels. When a specific key is supplied (e.g.
+// [hmenum.ParamsetKeyMaster]) only data points from that paramset are
+// returned.
 func (d *Device) GetReadableDataPoints(paramsetKey hmenum.ParamsetKey) []ParameterDataPoint {
 	channels := d.Channels()
 	out := make([]ParameterDataPoint, 0, len(channels)*4)
@@ -776,9 +763,9 @@ func (d *Device) GetReadableDataPoints(paramsetKey hmenum.ParamsetKey) []Paramet
 // ─── CombinedDataPoints ──────────────────────────────────────────────
 
 // CombinedDataPoint is the opt-in marker interface implemented by combined-
-// package data points (HSColor, Timer, LevelCombined, WeekProfile, …). Any
+// package data points (HSColor, Timer, LevelCombined, EnumSelect). Any
 // [AttachableDataPoint] stored in calculatedDPs that also satisfies this
-// interface is surfaced by [Channel.CombinedDataPoints]
+// interface is surfaced by [Channel.CombinedDataPoints] and
 // [Device.CombinedDataPoints].
 type CombinedDataPoint interface {
 	AttachableDataPoint
@@ -830,8 +817,6 @@ type DataPointProvider interface {
 
 // DataPointPaths returns every non-empty StatePath from all data points
 // attached to the channel (calculated, custom, generic).
-//
-// return tuple(self._state_path_to_dpk.keys())
 func (c *Channel) DataPointPaths() []string {
 	var out []string
 	c.mu.RLock()
@@ -877,9 +862,6 @@ func (d *Device) DataPointPaths() []string {
 // GenericDataPoints returns every VALUES-paramset data point across all
 // channels as a flat slice.
 //
-// return tuple(dp for ch in self._channels.values() for dp in
-// ch.generic_data_points)
-//
 // This is a convenience alias for [Device.AllDataPoints].
 func (d *Device) GenericDataPoints() []ParameterDataPoint {
 	return d.AllDataPoints()
@@ -887,13 +869,9 @@ func (d *Device) GenericDataPoints() []ParameterDataPoint {
 
 // ─── Identifier ───────────────────────────────────────────────────────
 
-// Identifier returns the stable device identifier in the form
-// "<device_address>::<interface_id>".
-//
-// return f"{self._address}{IDENTIFIER_SEPARATOR}{self._interface_id}"
-//
-// Used by north-bound adapters (MQTT Discovery, REST) as the canonical device
-// identity token that survives address changes.
+// Identifier returns the device identifier in the form
+// "<device_address>::<interface_id>". It changes when the address does, as on
+// a device replacement. No production code calls it.
 func (d *Device) Identifier() string {
 	return d.Address + "::" + d.InterfaceID
 }
@@ -902,9 +880,6 @@ func (d *Device) Identifier() string {
 
 // GetCalculatedDataPoint returns a calculated data point on the channel at
 // channelAddress identified by its parameter name, or nil when not found.
-//
-// if channel := self.get_channel(channel_address=channel_address): return
-// channel.get_calculated_data_point(parameter=parameter) return None
 func (d *Device) GetCalculatedDataPoint(channelAddress, parameter string) AttachableDataPoint {
 	ch := d.Channel(channelAddress)
 	if ch == nil {
@@ -922,9 +897,6 @@ func (d *Device) GetCalculatedDataPoint(channelAddress, parameter string) Attach
 
 // GetCustomDataPoint returns the custom-profile data point bound to the
 // channel with the given channel number, or nil when the channel has none.
-//
-// if channel := self.get_channel(channel_address=...): return
-// channel.custom_data_point return None
 func (d *Device) GetCustomDataPoint(channelNo int) AttachableDataPoint {
 	d.mu.RLock()
 	var ch *Channel
@@ -946,8 +918,6 @@ func (d *Device) GetCustomDataPoint(channelNo int) AttachableDataPoint {
 // SubscribeToFirmwareUpdated registers a handler called whenever the device's
 // firmware information changes (version, update state). Returns an idempotent
 // unsubscribe closure.
-//
-// return self._firmware.subscribe_to_updated(handler=handler)
 func (d *Device) SubscribeToFirmwareUpdated(fn func(FirmwareInfo)) func() {
 	return d.firmware.OnChange(fn)
 }

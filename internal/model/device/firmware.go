@@ -24,9 +24,8 @@ type FirmwareInfo struct {
 // it is actually installable: for HmIP-RF the image must have been delivered
 // to the device (READY_FOR_UPDATE family); BidCos reports availability
 // directly. Every other interface (or an empty available version) yields the
-// current version, i.e. "no update". Mirrors the reference stack's
-// update.latest_firmware gating — a newer firmware merely existing on the CCU
-// (NEW_FIRMWARE_AVAILABLE) is NOT yet an installable update.
+// current version, i.e. "no update". A newer firmware merely existing on the
+// CCU (NEW_FIRMWARE_AVAILABLE) is not yet an installable update.
 func GatedLatestFirmware(iface hmenum.Interface, info FirmwareInfo) string {
 	if info.Available == "" || isZeroVersion(info.Available) {
 		return info.Current
@@ -50,10 +49,9 @@ func GatedLatestFirmware(iface hmenum.Interface, info FirmwareInfo) string {
 }
 
 // isZeroVersion reports whether v consists only of zero segments
-// ("0.0.0", "0.0", "0"). The CCU reports this all-zero placeholder as
-// the available firmware of devices it has no OTA image for — e.g. the
-// gateway RF module, which is updated through the CCU firmware itself —
-// so it must never count as an installable version.
+// ("0.0.0", "0.0", "0"). The placeholder was seen as the available firmware of
+// an RPI-RF-MOD gateway module, which is updated through the CCU firmware
+// itself; it must never count as an installable version.
 func isZeroVersion(v string) bool {
 	sawZero := false
 	for _, r := range v {

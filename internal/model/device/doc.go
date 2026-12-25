@@ -3,10 +3,9 @@
 
 // Package device is the Device/Channel runtime model. A [Device]
 // aggregates channels, tracks firmware state, and derives an
-// [AvailabilityInfo] snapshot from UN_REACH/LOW_BAT/RSSI_DEVICE/
-// OPERATING_VOLTAGE_LEVEL observations.
+// [AvailabilityInfo] snapshot from the UNREACH, LOW_BAT / LOWBAT,
+// RSSI_DEVICE, RSSI_PEER and OPERATING_VOLTAGE_LEVEL observations.
 //
-// Unlike the Python reference this package does not carry the
-// provider-DI zoo. The Go daemon injects wire backends through the
-// domain layer; the device model stays small and observable.
+// Wire access is injected: writers, refreshers and value loaders are
+// interfaces declared here and installed by the device pipeline.
 package device

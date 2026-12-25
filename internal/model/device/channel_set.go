@@ -38,7 +38,7 @@ var ErrUnknownParameter = errors.New("channel: parameter not in paramset")
 var ErrParameterNotWritable = errors.New("channel: parameter not writable")
 
 // ErrChannelOperationLocked is returned when an operator has locked the
-// channel against control writes (G12). It rejects VALUES-paramset writes
+// channel against control writes. It rejects VALUES-paramset writes
 // only; MASTER/config writes and all reads are unaffected.
 var ErrChannelOperationLocked = errors.New("channel: operation locked")
 
@@ -121,10 +121,10 @@ type ChannelRefresher interface {
 // --- SetOptions --------------------------------------------------------
 
 // SetOptions configures a single [Channel.Set] or [Channel.SetMany]
-// call. The zero value gives sensible defaults: no validation,
-// optimistic updates enabled, normal command priority, no echo wait.
-// North-bound adapters should set Validate=true; trusted internal
-// callers (coordinators, custom DPs) can leave it false for speed.
+// call. The zero value means no validation, no optimistic update,
+// [hmenum.CommandPriorityCritical] and no echo wait. North-bound adapters
+// should set Validate and Priority; trusted internal callers (coordinators,
+// custom DPs) can leave Validate false for speed.
 type SetOptions struct {
 	// Validate enables pre-backend range/type/writability validation
 	// via [parameter.Validate]. Default false.
@@ -142,15 +142,15 @@ type SetOptions struct {
 	// the transport layer.
 	RxMode hmenum.CommandRxMode
 
-	// Priority controls the throttle queue position. Default
-	// CommandPriorityHigh (zero value of CommandPriority). CRITICAL
-	// bypasses the burst window.
+	// Priority controls the throttle queue position. The zero value is
+	// CommandPriorityCritical, which bypasses the burst window, so a
+	// caller that wants ordinary queueing has to set it.
 	Priority hmenum.CommandPriority
 
 	// WaitForEcho blocks until the CCU echoes the new value back via
-	// the callback channel (or ctx times out). Default false.
-	// Requires the data point to satisfy the WaitForConfirmation
-	// interface; ignored otherwise.
+	// the callback channel (or ctx times out). Default false; no
+	// production caller sets it. Requires the data point to satisfy the
+	// WaitForConfirmation interface; ignored otherwise.
 	WaitForEcho bool
 
 	// Source is a free-form attribution tag for audit / observability
@@ -332,7 +332,7 @@ func (c *Channel) SetMasterRefreshHook(fn func(addr string, key hmenum.ParamsetK
 // optimistic tracker is staged before the wire call; the tracker is
 // rolled back automatically on wire failure.
 func (c *Channel) Set(ctx context.Context, key hmenum.ParamsetKey, p hmenum.Parameter, v hmtypes.ParamValue, opts SetOptions) error {
-	// Operator lock (G12): reject control writes to a locked channel before
+	// Operator lock: reject control writes to a locked channel before
 	// touching the CCU. Scoped to the VALUES paramset so MASTER/config edits
 	// still work.
 	if key == hmenum.ParamsetKeyValues && c.IsLocked() {
@@ -344,11 +344,11 @@ func (c *Channel) Set(ctx context.Context, key hmenum.ParamsetKey, p hmenum.Para
 	}
 	// Reject the write up-front when the DP itself reports
 	// non-writable. The descriptor's WRITE bit is necessary but not
-	// sufficient: the `_SWITCH_DP_TO_SENSOR` overlay (PR-8 / PR-10)
-	// marks HmIP-eTRV.LEVEL / HmIP-HEATING.LEVEL as forced sensors,
-	// at which point `dp.IsWritable()` flips to false even though
-	// the descriptor still advertises WRITE. Without this gate the
-	// write would travel to the CCU only to be rejected with -5.
+	// sufficient: the forced-sensor table marks HmIP-eTRV.LEVEL /
+	// HmIP-HEATING.LEVEL as read-only, at which point
+	// `dp.IsWritable()` is false even though the descriptor still
+	// advertises WRITE. Without this gate the write would travel to
+	// the CCU.
 	if w, ok := dp.(writableReporter); ok && !w.IsWritable() {
 		return ErrParameterNotWritable
 	}
@@ -425,7 +425,7 @@ func (c *Channel) SetMany(ctx context.Context, key hmenum.ParamsetKey, values ma
 	if len(values) == 0 {
 		return nil
 	}
-	// Operator lock (G12): reject control writes to a locked channel. Scoped
+	// Operator lock: reject control writes to a locked channel. Scoped
 	// to the VALUES paramset so MASTER/config edits still work.
 	if key == hmenum.ParamsetKeyValues && c.IsLocked() {
 		return ErrChannelOperationLocked
@@ -444,12 +444,10 @@ func (c *Channel) SetMany(ctx context.Context, key hmenum.ParamsetKey, values ma
 		if dp == nil {
 			return ErrUnknownParameter
 		}
-		// Mirror SetValue's writable-gate: the descriptor's WRITE bit
-		// is necessary but not sufficient — `_SWITCH_DP_TO_SENSOR`
-		// overlays (HmIP-eTRV.LEVEL etc.) flip dp.IsWritable() to
-		// false while leaving the descriptor unchanged. Without this
-		// gate a SetMany batch would partially apply: optimistic
-		// updates fire and the wire call returns -5 from the CCU.
+		// Same writable gate as in [Channel.Set]: the descriptor's WRITE
+		// bit is necessary but not sufficient, because a forced sensor
+		// (HmIP-eTRV.LEVEL etc.) reports IsWritable() false while its
+		// descriptor is unchanged.
 		if w, ok := dp.(writableReporter); ok && !w.IsWritable() {
 			return ErrParameterNotWritable
 		}
@@ -581,12 +579,6 @@ func (c *Channel) Refresh(ctx context.Context, key hmenum.ParamsetKey) error {
 
 // --- internal helpers --------------------------------------------------
 
-// paramsetParameterFast looks up a DP without going through the
-// full public path (which takes an RLock). Since we're already going to
-// take our own lock, we avoid nesting by calling the existing public
-// methods which each take their own RLock — this is fine because
-// sync.RWMutex is not reentrant but the public methods use separate
-// RLock/RUnlock pairs.
 // dispatchSet writes one parameter through the transport call that matches
 // the paramset key. [ChannelWriter.SetValue] carries no paramset key and
 // reaches the wire as xml-rpc setValue, which always targets VALUES — so a
@@ -608,6 +600,9 @@ func (c *Channel) dispatchSet(
 	return w.PutParamset(ctx, c.Address, key, map[string]any{string(p): wireVal}, priority)
 }
 
+// paramsetParameterFast looks up a data point by paramset key. Each accessor
+// it calls takes and releases the channel's read lock itself, so callers must
+// not hold the lock.
 func (c *Channel) paramsetParameterFast(key hmenum.ParamsetKey, p hmenum.Parameter) ParameterDataPoint {
 	switch key { //nolint:exhaustive // only VALUES + MASTER are stored on channels
 	case hmenum.ParamsetKeyValues:
@@ -633,9 +628,9 @@ func waitForEcho(ctx context.Context, dp ParameterDataPoint) {
 
 // fireMasterHookIfMaster invokes the masterRefreshHook when key is MASTER.
 // The hook is called non-blocking: the current goroutine continues without
-// waiting for the poll to complete. Callers that supply a nil hook (HmIP
-// devices, read-only channels) are no-ops. Only MASTER writes trigger the
-// hook; VALUES writes are handled via the CONFIG_PENDING event path.
+// waiting for the poll to complete. A nil hook (HmIP interfaces, read-only
+// channels) is a no-op. Only MASTER writes trigger the hook: a VALUES write
+// comes back as a value event, a MASTER write on BidCos does not.
 func (c *Channel) fireMasterHookIfMaster(key hmenum.ParamsetKey) {
 	if key != hmenum.ParamsetKeyMaster {
 		return

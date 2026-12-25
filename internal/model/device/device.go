@@ -70,9 +70,8 @@ type Config struct {
 }
 
 // Device is the runtime aggregate of a physical Homematic device:
-// identity, channels, firmware, and derived availability. It is
-// deliberately thinner than the Python reference — the wire layer
-// and value-cache concerns live elsewhere (client, store).
+// identity, channels, firmware, and derived availability. Wire access
+// and persistence live elsewhere (client, store).
 type Device struct {
 	InterfaceID  string                 `payload:"info"`
 	Interface    hmenum.Interface       `payload:"info"`
@@ -203,8 +202,8 @@ type Device struct {
 
 // singleOrEmpty collapses a multi-value assignment slice into a
 // single canonical string when exactly one entry is present, and to
-// the empty string otherwise. Used to derive [Device.Room]
-// [Device.Function] from the broader [Device.Rooms] / [Device.Functions]
+// the empty string otherwise. Used to derive [Device.Room] and
+// [Device.Function] from the broader [Device.Rooms] / [Device.Functions].
 // HA Discovery's `suggested_area` only accepts a single string, and
 // surfacing the multi-room ambiguity there would mis-attribute
 // devices that span rooms (e.g. a multi-channel actor wired into a
@@ -359,8 +358,7 @@ func (d *Device) SwVersion() string {
 // this device — i.e. the gated latest version (image delivered for HmIP-RF,
 // available for BidCos) differs from the installed one. A newer firmware that
 // the CCU knows about but has not yet pushed to the device is NOT counted, so
-// the UI does not flag "update available" prematurely. Mirrors how the
-// reference stack surfaces update.latest_firmware != firmware.
+// the UI does not flag "update available" prematurely.
 func (d *Device) UpdateAvailable() bool {
 	if d.firmware == nil {
 		return false
@@ -459,10 +457,6 @@ type triggerableDP interface {
 // every generic data point on the device is asked to re-fire its update
 // callbacks so north-bound subscribers (MQTT, REST, Matter) reflect the new
 // availability context without waiting for the next CCU push.
-//
-// Mirrors the Python behaviour where set_forced_availability iterates
-// self.generic_data_points and calls publish_data_point_updated_event() on
-// each one after the availability mode is updated.
 func (d *Device) SetForcedAvailability(v hmenum.ForcedDeviceAvailability) bool {
 	// One call, not a Forced()-compare followed by SetForced(): two
 	// event-bus writers (per-interface reconnect and system status)
@@ -473,8 +467,7 @@ func (d *Device) SetForcedAvailability(v hmenum.ForcedDeviceAvailability) bool {
 		return false
 	}
 	// Re-fire update callbacks on every generic DP so subscribers observe the
-	// changed availability context. This matches the Python path that calls
-	// publish_data_point_updated_event() for each dp in generic_data_points.
+	// changed availability context.
 	for _, dp := range d.AllDataPoints() {
 		if t, ok := dp.(triggerableDP); ok {
 			t.TriggerUpdate()
@@ -491,6 +484,10 @@ func (d *Device) Update() *Update { return d.update }
 // device-level Update entity. Must be called before [Update.Start]
 // can dispatch. When the device was constructed with
 // `Updatable=false`, the update entity is lazily created here.
+//
+// No production code calls it, so [Update.Start] has no updater in a
+// running daemon; the operator's install goes through the REST device
+// admin handler instead.
 func (d *Device) AttachUpdate(updater FirmwareUpdater, refresher FirmwareRefresher) *Update {
 	if d.update == nil {
 		d.update = NewUpdate(d, updater, refresher)
@@ -600,10 +597,6 @@ func (d *Device) EnsureRootChannel() *Channel {
 // Returns true when the channel existed and was removed; false when the address
 // was unknown. [Channel.Remove] is called before the channel is dropped from
 // the map so all its subscriber hooks run cleanly.
-//
-// Mirrors the per-channel teardown performed by Python's Device.remove()
-// (model/device.py) which calls channel.remove() for each channel before
-// clearing the channel collection.
 func (d *Device) RemoveChannel(address string) bool {
 	d.mu.Lock()
 	ch, ok := d.channels[address]
@@ -669,12 +662,10 @@ func (d *Device) GetDataPointValue(channelAddress, parameter string) (any, bool)
 // [weekprofile.ProfileDataPoint] attached via the pipeline's
 // schedule-detection pass.
 //
-// The previous heuristic walked the MASTER-paramset DPs looking for
-// `ENDTIME_*` / `TEMPERATURE_<DAY>_*` names — that path is no longer reliable
-// because the per-slot parameters (P1_*..P6_*) are filtered out of the
-// hydrated DPs by design (they would surface as ~84 ghost MQTT topics per
-// thermostat). Schedule presence is now tracked authoritatively on the
-// channel via [Channel.AttachWeekProfile].
+// The MASTER data points cannot answer this: the per-slot parameters
+// (P1_*..P6_*) are kept out of the hydrated data points, where they would
+// surface as ~84 MQTT topics per thermostat. [Channel.AttachWeekProfile]
+// records the schedule on the channel instead.
 func (d *Device) HasWeekProfile() bool {
 	d.mu.RLock()
 	for _, ch := range d.channels {
@@ -768,12 +759,9 @@ func (d *Device) HasReadableDataPoint() bool {
 //
 // Returns nil when no channel matches.
 //
-// Mirrors the Python reference's `model/device.py:742-752`
-// (Device.identify_channel). Two deliberate refinements keep the Go port
-// deterministic: channels are scanned in sorted-address order (Go map
-// iteration is unordered), and channel-specific matches (address suffix,
-// channel ise_id) take precedence over the device-wide ise_id fallback
-// rather than depending on channel insertion order.
+// The result is deterministic: channels are scanned in sorted-address order
+// (Go map iteration is unordered), and a channel-specific match (address
+// suffix, channel ise_id) takes precedence over the device-wide ise_id.
 func (d *Device) IdentifyChannel(text string) *Channel {
 	if text == "" {
 		return nil
@@ -809,9 +797,8 @@ func (d *Device) IdentifyChannel(text string) *Channel {
 // stops an ise_id like "123" from matching inside a larger number such as
 // "41234". A word character is a letter, a digit, or an underscore.
 //
-// Mirrors the Python reference's `model/device.py:169` (_contains_word); the
-// rune-aware boundary check keeps non-ASCII variable names (e.g. German
-// umlauts) intact where Python relies on str.isalnum().
+// The boundary check works on runes, so non-ASCII variable names (e.g. German
+// umlauts) stay intact.
 func containsWord(text, word string) bool {
 	if word == "" {
 		return false
@@ -839,9 +826,7 @@ func containsWord(text, word string) bool {
 	}
 }
 
-// isWordChar reports whether r is alphanumeric or an underscore. Mirrors the
-// Python reference's `model/device.py` (_is_word_char): char.isalnum()
-// or char == "_".
+// isWordChar reports whether r is a letter, a digit or an underscore.
 func isWordChar(r rune) bool {
 	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
 }
@@ -906,8 +891,8 @@ func (d *Device) OnRemoved(fn func()) func() {
 	}
 }
 
-// NotifyRemoved fires every registered removal hook. Called by the
-// device coordinator when the device disappears from the CCU.
+// NotifyRemoved fires every registered removal hook. The model registry
+// calls it when the device is removed.
 func (d *Device) NotifyRemoved() {
 	d.removedMu.Lock()
 	handlers := make([]func(), len(d.removedHandlers))
@@ -925,9 +910,6 @@ func (d *Device) NotifyRemoved() {
 
 // SetScheduleChannelSwitches stores the per-channel schedule-enable switch
 // data points created by the weekprofile wiring layer.
-//
-// def set_schedule_channel_switches(self, *, switches):
-// self._schedule_channel_switches = switches
 func (d *Device) SetScheduleChannelSwitches(switches []*weekprofile.ChannelSwitch) {
 	d.scheduleSwitchesMu.Lock()
 	d.scheduleChannelSwitches = append([]*weekprofile.ChannelSwitch(nil), switches...)
@@ -951,14 +933,13 @@ func (d *Device) ScheduleChannelSwitches() []*weekprofile.ChannelSwitch {
 // ─── ReloadDeviceConfig ──────────────────────────────────────────────
 
 // ReloadDeviceConfig runs the full config-change cascade for every channel
-// of this device. It is the Go equivalent of Python's
-// `Device.reload_device_config` (device.py:847) which calls
-// `on_config_changed()` on every channel and then publishes a device-updated
-// event.
+// of this device: [Channel.OnConfigChanged] re-reads the MASTER paramset
+// values, fires the link-peer handlers and notifies every derived data point
+// (generic, event, calculated, custom).
 //
-// Per channel, [Channel.OnConfigChanged] reloads the MASTER paramset
-// description, re-triggers link-peer refresh, and notifies every derived
-// data point (generic, event, calculated, custom) of the config change.
+// No production code calls it. The REST and WebSocket reload goes through the
+// device coordinator, which re-fetches the descriptions
+// (adapter.DeviceReloaderAdapter).
 //
 // Channels whose refresher is not yet wired (ErrNoChannelRefresher) are
 // silently skipped — they are not yet connected to a backend.  All other
