@@ -35,11 +35,14 @@ func TestAdminCommissioning_WindowStatus_Closed(t *testing.T) {
 	}
 }
 
-// TestAdminCommissioning_RESTOpenWindow opens a commissioning
-// window with `POST /api/v1/node/pairing/window`, as the SPA does, and
-// reads WindowStatus back, which must no longer be 0. The window is closed
-// again afterwards so that later tests see WindowStatus=0.
-func TestAdminCommissioning_RESTOpenWindow(t *testing.T) {
+// TestAdminCommissioning_RESTWindowIsNotAControllersWindow opens a
+// commissioning window with `POST /api/v1/node/pairing/window`, as the SPA
+// does. The REST status must show it open, and WindowStatus must still read
+// WindowNotOpen: the attribute reports a window an administrator opened with a
+// command of the cluster, not one the node opened itself (go-fabric
+// cluster/core/administrator_commissioning.go, AnyWindowReporter). The window
+// is closed again afterwards.
+func TestAdminCommissioning_RESTWindowIsNotAControllersWindow(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -56,13 +59,16 @@ func TestAdminCommissioning_RESTOpenWindow(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = b.RESTPost(t, "/api/v1/node/pairing/window/close", nil) })
 
-	// chip-tool sees the window open.
+	if st := b.MatterStatus(t); !st.WindowOpen {
+		t.Errorf("the REST status shows no open window after the open call: %+v", st)
+	}
+
 	out, err := b.SharedCtl.ReadAttr(ctx, t, "administratorcommissioning", "window-status", 0)
 	if err != nil {
 		t.Fatalf("read window-status: %v", err)
 	}
-	if v, ok := harness.FindAttrUint(out, "WindowStatus"); !ok || v == 0 {
-		t.Errorf("WindowStatus = %d (parsed %t) after open, want an open window:\n%s", v, ok, out)
+	if v, ok := harness.FindAttrUint(out, "WindowStatus"); !ok || v != 0 {
+		t.Errorf("WindowStatus = %d (parsed %t) for a window the node opened, want 0:\n%s", v, ok, out)
 	}
 }
 

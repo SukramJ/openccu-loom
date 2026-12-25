@@ -596,6 +596,10 @@ func (c *Controller) subscribeAndAwait(
 // src/app/tests/suites/commands/interaction_model/InteractionModel.cpp,
 // "Sending SubscribeEvent to:"), so a want() that looks for the IDs alone
 // matches before any event arrived; [EventReceived] tells the two apart.
+//
+// The path is subscribed as urgent. Any other event waits for the next report,
+// at the latest until maxIntervalSec has passed (matter.js
+// packages/node/src/node/server/ServerSubscription.ts, #sendEventUrgently).
 func (c *Controller) SubscribeEventInteractiveAndAwait(
 	ctx context.Context, t *testing.T,
 	cluster, evt string, endpointID uint16,
@@ -635,7 +639,7 @@ func (c *Controller) SubscribeEventInteractiveAndAwait(
 		_ = cmd.Wait()
 		return "", fmt.Errorf("write priming read command: %w", err)
 	}
-	if _, err := fmt.Fprintf(stdin, "%s subscribe-event %s %d %d 0x%X %d\n",
+	if _, err := fmt.Fprintf(stdin, "%s subscribe-event %s %d %d 0x%X %d --is-urgent true\n",
 		cluster, evt, minIntervalSec, maxIntervalSec, c.NodeID, endpointID); err != nil {
 		cancel()
 		_ = cmd.Wait()

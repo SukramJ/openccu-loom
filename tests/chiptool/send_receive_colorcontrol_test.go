@@ -59,7 +59,6 @@ func TestSendReceive_ColorControl(t *testing.T) {
 	if !harness.PairingSuccess(out) {
 		t.Fatalf("pairing did not report success:\n%s", out)
 	}
-	// [Bridge.ResolveCCUAddress] reads through b.SharedCtl.
 	b.SharedCtl = ctl
 
 	slOut, err := ctl.ReadAttr(ctx, t, "descriptor", "server-list", 0xFFFF)

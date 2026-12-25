@@ -76,9 +76,6 @@ func TestExposeSecondaryChannels_ValveFanOut(t *testing.T) {
 		if !harness.PairingSuccess(out) {
 			t.Fatalf("pairing did not report success:\n%s", out)
 		}
-		// [Bridge.ResolveCCUAddress] reads through b.SharedCtl; wire the
-		// controller we just commissioned with.
-		b.SharedCtl = ctl
 
 		// Enumerate every bridged endpoint's ServerList in one wildcard read
 		// (per-EP reads accumulate CASE sessions and time out on large fleets),
