@@ -496,28 +496,6 @@ func (d *ParameterDecider) invalidateCacheLocked() {
 	d.ruleGen++
 }
 
-// InvalidatePrefixCache is a no-op in Go: the Go implementation uses a flat
-// memoisation map (ignoreCacheKey) rather than a dedicated prefix cache.
-// It keeps the name of the reference's
-// ParameterVisibilityDecider.invalidate_prefix_cache (parameter_decider.py).
-func (d *ParameterDecider) InvalidatePrefixCache() {
-	// No-op: no separate prefix cache in Go.
-}
-
-// ShouldSkipParameter is the compound skip decision for one parameter.
-// Returns true when the parameter should be excluded from the user-visible
-// surface. It is the ignore decision alone; [Registry.ShouldSkipParameter] adds
-// the check for ignored models.
-func (d *ParameterDecider) ShouldSkipParameter(model, channelType string, channelNo int, paramset hmenum.ParamsetKey, p hmenum.Parameter) bool {
-	return d.IsParameterIgnored(model, channelType, channelNo, paramset, p)
-}
-
-// ShouldSkipParameterForCentral is [ParameterDecider.ShouldSkipParameter]
-// scoped to one central; see [ParameterDecider.IsParameterIgnoredForCentral].
-func (d *ParameterDecider) ShouldSkipParameterForCentral(central, model, channelType string, channelNo int, paramset hmenum.ParamsetKey, p hmenum.Parameter) bool {
-	return d.IsParameterIgnoredForCentral(central, model, channelType, channelNo, paramset, p)
-}
-
 // Len returns the number of entries currently held in the memoisation
 // cache. It is safe to call concurrently and satisfies the
 // [coordinators.CacheSizeProvider] interface, but no central wires it: the

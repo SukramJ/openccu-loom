@@ -40,38 +40,6 @@ func TestWiringSwapBridge_Atomic(t *testing.T) {
 	}
 }
 
-// TestWiringSwapBridge_ResetsDiscoveryCache verifies that SwapBridge
-// clears the lastDiscovered cache so the next MarkDiscovered call returns
-// true and DiscoveryCount resets to zero.
-func TestWiringSwapBridge_ResetsDiscoveryCache(t *testing.T) {
-	t.Parallel()
-	w, _ := newWiringWithBridge(t)
-
-	if !w.MarkDiscovered("obj1", "hashA") {
-		t.Fatal("first MarkDiscovered must return true")
-	}
-	if w.MarkDiscovered("obj1", "hashA") {
-		t.Fatal("second MarkDiscovered with same args must return false (cached)")
-	}
-	if w.DiscoveryCount() != 1 {
-		t.Fatalf("DiscoveryCount before swap: got %d want 1", w.DiscoveryCount())
-	}
-
-	client := NewNoopClient()
-	newBridge := NewBridge(BridgeConfig{Base: "test2", CentralName: "ccu1"}, client)
-	w.SwapBridge(newBridge)
-
-	if w.DiscoveryCount() != 0 {
-		t.Fatalf("DiscoveryCount after swap: got %d want 0", w.DiscoveryCount())
-	}
-	if !w.MarkDiscovered("obj1", "hashA") {
-		t.Fatal("MarkDiscovered after swap must return true (cache was reset)")
-	}
-	if w.DiscoveryCount() != 1 {
-		t.Fatalf("DiscoveryCount after first post-swap MarkDiscovered: got %d want 1", w.DiscoveryCount())
-	}
-}
-
 // TestWiringSwapBridge_NilBridgePublishIsNoop verifies that publishing
 // through a Wiring whose bridge has been swapped to nil does not panic.
 func TestWiringSwapBridge_NilBridgePublishIsNoop(t *testing.T) {

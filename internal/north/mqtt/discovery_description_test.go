@@ -16,10 +16,6 @@ import (
 // hideParameter is a visibility set that hides one parameter.
 type hideParameter struct{ param hmenum.Parameter }
 
-func (h hideParameter) Visible(_, _ string, _ hmenum.ParamsetKey, p hmenum.Parameter) bool {
-	return p != h.param
-}
-
 func (h hideParameter) VisibleForChannel(_, _ string, _ int, _ hmenum.ParamsetKey, p hmenum.Parameter) bool {
 	return p != h.param
 }

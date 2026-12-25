@@ -70,20 +70,6 @@ func (r *Registry) SetRequiredParameters(params []hmenum.Parameter) {
 	r.parameter.SetRequiredParameters(params)
 }
 
-// IsAllowed answers "should this (model, channelType, paramset, parameter)
-// tuple be exposed to the user?" from the model-level, paramset-level and
-// parameter-level checks. No production code calls it.
-//
-// The channel number is unknown at this call site; the MASTER
-// channel-whitelist gating uses [channelNoUnknown] which skips the
-// channel-number check and only applies the nil-key wildcard from
-// relevantMasterParamsetsByChannel. Callers that know the channel
-// number should use [Registry.IsAllowedForChannel] for more precise
-// MASTER filtering.
-func (r *Registry) IsAllowed(model, channelType string, paramset hmenum.ParamsetKey, p hmenum.Parameter) bool {
-	return r.IsAllowedForChannel(model, channelType, channelNoUnknown, paramset, p)
-}
-
 // InvalidateAllCaches flushes the memoisation caches on the parameter
 // decider.
 func (r *Registry) InvalidateAllCaches() {
@@ -120,9 +106,11 @@ func (r *Registry) CheckIgnoreParametersIsClean() bool {
 	return true
 }
 
-// IsAllowedForChannel is like [Registry.IsAllowed] but accepts the
-// concrete channel number so the MASTER channel-whitelist gating can
-// make a precise decision.
+// IsAllowedForChannel answers "should this (model, channelType, channelNo,
+// paramset, parameter) tuple be exposed to the user?" from the model-level,
+// paramset-level and parameter-level checks. The channel number decides the
+// MASTER channel whitelist; -1 stands for an unknown channel and skips the
+// channel-number check.
 func (r *Registry) IsAllowedForChannel(model, channelType string, channelNo int, paramset hmenum.ParamsetKey, p hmenum.Parameter) bool {
 	if r.model.IsModelIgnored(model) {
 		return false
@@ -139,17 +127,6 @@ func (r *Registry) IsAllowedForChannel(model, channelType string, channelNo int,
 func (r *Registry) ParameterIsHidden(p hmenum.Parameter) bool {
 	_, ok := hiddenParameters[p]
 	return ok
-}
-
-// ShouldSkipParameter is the high-level "should this parameter be excluded?"
-// question. No production code calls it. It delegates to
-// [ParameterDecider.ShouldSkipParameter] while additionally gating on
-// model-validity.
-func (r *Registry) ShouldSkipParameter(model, channelType string, channelNo int, paramset hmenum.ParamsetKey, p hmenum.Parameter) bool {
-	if r.model.IsModelIgnored(model) {
-		return true
-	}
-	return r.parameter.ShouldSkipParameter(model, channelType, channelNo, paramset, p)
 }
 
 // HiddenParameters returns a read-only copy of the HIDDEN_PARAMETERS set.
@@ -253,10 +230,4 @@ func IsAcceptedOnlyOnChannel(parameter string, channelNo int) bool {
 		return false // no restriction
 	}
 	return channelNo != ch
-}
-
-// InvalidatePrefixCache is a no-op: this package has a memoisation map and
-// no prefix cache. Nothing calls it.
-func (r *Registry) InvalidatePrefixCache() {
-	// No-op: no prefix cache.
 }

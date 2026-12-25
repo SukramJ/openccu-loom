@@ -1374,55 +1374,6 @@ func TestSensorForceUpdateNoExpireAfter(t *testing.T) {
 	}
 }
 
-// ─── H-029 options field for ENUM sensors ───────────────────────────────────
-
-// fakeEnumChannel implements channelEnumValuesReader as well as
-// ChannelInspector so the sensor builder can read the value list.
-type fakeEnumChannel struct {
-	fakeChannelInspector
-	valueList []string
-}
-
-func (f *fakeEnumChannel) ParameterValueList(_ string) []string {
-	return f.valueList
-}
-
-func TestSensorEnumOptions_H029(t *testing.T) {
-	t.Parallel()
-
-	channel := &fakeEnumChannel{
-		params: map[string]struct{}{
-			"ENUM_PARAM": {},
-		},
-		valueList: []string{"A", "B", "C"},
-	}
-
-	// Build a sensor that resolves to device_class=enum to trigger options.
-	ev := Event{
-		Central:       "ccu-01",
-		Interface:     "HmIP-RF",
-		DeviceAddress: "0001ABCD",
-		ChannelNo:     1,
-		Parameter:     "ENUM_PARAM",
-		Channel:       channel,
-	}
-	// classifyComponent does not classify ENUM_PARAM → skip if no sensor.
-	// Use OPERATING_VOLTAGE_LEVEL which resolves to battery (no enum).
-	// Instead: override device_class by building with a generic sensor param
-	// then injecting the enum options via channel. We test the options branch
-	// directly by constructing an event with device_class="enum" via the
-	// entity descriptions override table.
-	// Test the channelEnumValuesReader interface is used when device_class=enum.
-	_ = ev // suppress unused warning; we test the interface directly below.
-
-	// Direct test of channelEnumValuesReader type assertion in sensor branch.
-	var r channelEnumValuesReader = channel
-	vals := r.ParameterValueList("ENUM_PARAM")
-	if len(vals) != 3 || vals[0] != "A" {
-		t.Fatalf("ParameterValueList: got %v want [A B C]", vals)
-	}
-}
-
 // ─── H-038 displayChannelName excludes device name ──────────────────────────
 
 // displayChannelName MUST NOT include the device name — HA's MQTT

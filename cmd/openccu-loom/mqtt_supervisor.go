@@ -330,28 +330,6 @@ func (s *mqttSupervisor) ensureWiring(b *mqtt.Bridge) *mqtt.Wiring {
 	return s.wiring
 }
 
-// CurrentClient returns the active mqtt.Client, or nil when no stack is
-// built. Only tests call it.
-func (s *mqttSupervisor) CurrentClient() mqtt.Client {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.current == nil {
-		return nil
-	}
-	return s.current.client
-}
-
-// CurrentBridge returns the active [*mqtt.Bridge], or nil when no stack is
-// built. Only tests call it.
-func (s *mqttSupervisor) CurrentBridge() *mqtt.Bridge {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.current == nil {
-		return nil
-	}
-	return s.current.bridge
-}
-
 // Start materialises the initial MQTT stack from cfg and wires the
 // subscribers. A nil-or-disabled cfg leaves the supervisor in a
 // no-stack state — but with the stable Wiring allocated — and returns nil.

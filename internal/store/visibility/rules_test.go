@@ -405,11 +405,11 @@ func TestClimateMasterParameters(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// TestVisibilityRulesAlignedWithAiohomematic — structural cross-check
+// Static rule maps — minimum sizes and spot checks
 // ---------------------------------------------------------------------------
 
 // TestVisibilityRulesAlignedWithAiohomematic asserts that all static rule
-// maps have at least the minimum sizes documented in the Python reference
+// maps have at least the minimum sizes stated here
 // and spot-checks key values that are unlikely to change.
 func TestVisibilityRulesAlignedWithAiohomematic(t *testing.T) {
 	t.Parallel()

@@ -146,7 +146,7 @@ chose against importing it: OpenCCU-Loom's `Tracker` is broader (any
 component, not only CCU clients with circuit-breakers), and the
 existing mix already lines up with the Prometheus surface
 (`MetricsHealthSummary`). The new `IsAvailable` / `IsDegraded` /
-`IsFailed` / `CanReceiveEvents` properties mirror the aiohomematic
+`IsFailed` properties mirror the aiohomematic
 public surface for callers that want the boolean variant.
 
 ## Consequences
@@ -207,7 +207,7 @@ public surface for callers that want the boolean variant.
 - `internal/reqctx/{reqctx,trace,handler}.go`
 - `internal/diagnostics/capture.go`
 - `internal/north/rest/handlers/diagnostics{,_loglevels,_capture}.go`
-- `internal/health/tracker.go` (`IsAvailable`/`IsDegraded`/`IsFailed`/`CanReceiveEvents`)
+- `internal/health/tracker.go` (`IsAvailable`/`IsDegraded`/`IsFailed`)
 - `assets/ui/src/routes/Diagnostics.svelte` (Health-score, logging
   tab, capture tab, dump button)
 - W3C Trace Context level 1: https://www.w3.org/TR/trace-context/

@@ -29,15 +29,6 @@ type Service interface {
 	Stop(ctx context.Context) error
 }
 
-// HealthReporter is an optional capability a Service may implement to report
-// its liveness to [Registry.Health], which nothing in the daemon calls (see
-// there). A Service that does not implement it counts as healthy.
-type HealthReporter interface {
-	// Healthy reports whether the Service is currently operating. detail is
-	// a short human-readable reason, surfaced when ok is false.
-	Healthy() (ok bool, detail string)
-}
-
 // Phase groups Services by when in the daemon boot sequence they must start.
 // The north-bound surfaces do not all start at one point: the MQTT bridge
 // must be live BEFORE southbound hydration (so the boot-time initial snapshot

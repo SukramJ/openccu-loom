@@ -15,7 +15,7 @@ import (
 // a double that models only one of them pins the wrong number:
 //
 //   - The BROKER sends one copy of the message per matching subscription.
-//     MQTT 3.1.1 §4.7.3 / 5.0 §3.3.4 permit it and Mosquitto and EMQX both
+//     MQTT 3.1.1 §3.3.5 / 5.0 §3.3.4 permit it and Mosquitto and EMQX both
 //     do it; it was measured against Mosquitto 2.1.2 on v3.1.1 and v5 alike.
 //   - The CLIENT then re-matches every arriving copy against its whole local
 //     filter list and calls EVERY matching handler, without correlating a

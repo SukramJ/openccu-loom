@@ -8,9 +8,8 @@
 // overall status. REST, metrics, and the UI read through [Tracker.
 // Snapshot] to render the "system is healthy" indicators.
 //
-// The tracker keeps a per-component sample history, from which
-// [Tracker.WindowedScore] computes "healthy fraction over the last N
-// seconds". Samples older than the staleness window
+// The tracker keeps a per-component sample history ([Tracker.History]).
+// Samples older than the staleness window
 // set by [WithStaleAfter] (default [DefaultStaleAfter]) downgrade the
 // component to [StatusUnknown] — an interface that has gone silent
 // should not look healthy just because its last reading was OK.
@@ -72,15 +71,9 @@ type Component struct {
 	LastSample Sample
 }
 
-// DefaultHistorySize caps the per-component sample ring buffer. 200
-// samples leave headroom for windowed-score queries that look back further
-// than the latest few. [WithHistorySize] sets another cap.
+// DefaultHistorySize caps the per-component sample ring buffer.
+// [WithHistorySize] sets another cap.
 const DefaultHistorySize = 200
-
-// DefaultEventFreshness is the cut-off used by [Tracker.CanReceiveEvents]
-// when the caller does not specify one. Five minutes, so a single CCU
-// hiccup does not flip the verdict.
-const DefaultEventFreshness = 5 * time.Minute
 
 // DefaultStaleAfter is the cut-off after which the latest sample is
 // considered stale and the component decays to [StatusUnknown]. Picks a value
@@ -690,37 +683,6 @@ func (t *Tracker) IsFailed() bool {
 	return t.Overall() == StatusUnhealthy
 }
 
-// CanReceiveEvents reports whether the named component has produced a
-// `event-received` sample within freshness. A freshness <= 0 falls
-// back to [DefaultEventFreshness]. Unknown components return false —
-// "we don't know" is treated as "no" so the diagnostics surface does
-// not mislead with optimistic defaults.
-//
-// Use this to gate UI affordances that only make sense while the CCU
-// is actually pushing events (e.g. live-status overlays, optimistic
-// state hints).
-func (t *Tracker) CanReceiveEvents(name string, freshness time.Duration) bool {
-	if freshness <= 0 {
-		freshness = DefaultEventFreshness
-	}
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	src := t.history[name]
-	if len(src) == 0 {
-		return false
-	}
-	cutoff := time.Now().Add(-freshness)
-	for _, s := range slices.Backward(src) {
-		if s.Timestamp.Before(cutoff) {
-			return false
-		}
-		if s.Note == "event-received" && s.Healthy {
-			return true
-		}
-	}
-	return false
-}
-
 // DegradedComponents returns the names of components whose latest status is
 // DEGRADED, sorted alphabetically.
 func (t *Tracker) DegradedComponents() []string {
@@ -763,40 +725,6 @@ func (t *Tracker) History(name string, limit int) []Sample {
 	out := make([]Sample, limit)
 	copy(out, src[len(src)-limit:])
 	return out
-}
-
-// WindowedScore returns the healthy fraction (0..1) of samples whose
-// timestamp falls within window from now for the named component.
-// Returns 0 when no sample is in window — callers that need to
-// distinguish "no data" from "all unhealthy" should check
-// [Tracker.History] separately.
-//
-// The window is a sliding view computed against the current time.
-func (t *Tracker) WindowedScore(name string, window time.Duration) float64 {
-	if window <= 0 {
-		return 0
-	}
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	src := t.history[name]
-	if len(src) == 0 {
-		return 0
-	}
-	cutoff := time.Now().Add(-window)
-	healthy, total := 0, 0
-	for _, s := range src {
-		if s.Timestamp.Before(cutoff) {
-			continue
-		}
-		total++
-		if s.Healthy {
-			healthy++
-		}
-	}
-	if total == 0 {
-		return 0
-	}
-	return float64(healthy) / float64(total)
 }
 
 // MetricsHealthSummaryView is the immutable view the metrics provider
@@ -1105,45 +1033,6 @@ func (t *Tracker) Unregister(name string) {
 	if known {
 		t.statusChanged()
 	}
-}
-
-// OverallWindowedScore averages [WindowedScore] over every component.
-func (t *Tracker) OverallWindowedScore(window time.Duration) float64 {
-	if window <= 0 {
-		return 0
-	}
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	if len(t.history) == 0 {
-		return 0
-	}
-	cutoff := time.Now().Add(-window)
-	totalScore := 0.0
-	contributing := 0
-	for _, src := range t.history {
-		if len(src) == 0 {
-			continue
-		}
-		healthy, total := 0, 0
-		for _, s := range src {
-			if s.Timestamp.Before(cutoff) {
-				continue
-			}
-			total++
-			if s.Healthy {
-				healthy++
-			}
-		}
-		if total == 0 {
-			continue
-		}
-		totalScore += float64(healthy) / float64(total)
-		contributing++
-	}
-	if contributing == 0 {
-		return 0
-	}
-	return totalScore / float64(contributing)
 }
 
 // RegisterGauge installs a pull-based numeric gauge under the given

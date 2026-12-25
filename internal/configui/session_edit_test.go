@@ -105,26 +105,6 @@ func TestSessionDiscardRevertsAll(t *testing.T) {
 	}
 }
 
-func TestSessionResetToDefaultsUsesDescriptors(t *testing.T) {
-	s := NewSession(sampleDescriptions(), map[string]any{"TEMPERATURE_OFFSET": 1.5, "DECAL": true})
-	s.ResetToDefaults()
-	// JSON unmarshals "0" as float64; "false" as bool. We accept any
-	// numeric float so tests stay portable.
-	if got := s.CurrentValue("TEMPERATURE_OFFSET"); got != float64(0) {
-		t.Fatalf("TEMPERATURE_OFFSET=%v want 0", got)
-	}
-	if got := s.CurrentValue("DECAL"); got != false {
-		t.Fatalf("DECAL=%v want false", got)
-	}
-	// Each reset is recorded — undo brings the originals back.
-	for s.CanUndo() {
-		s.Undo()
-	}
-	if got := s.CurrentValue("TEMPERATURE_OFFSET"); got != 1.5 {
-		t.Fatalf("after Undo TEMPERATURE_OFFSET=%v want 1.5 (original)", got)
-	}
-}
-
 func TestSessionChangesOnlyShowsDelta(t *testing.T) {
 	s := NewSession(sampleDescriptions(), map[string]any{"TEMPERATURE_OFFSET": 0.5, "DECAL": false})
 	s.Set("DECAL", true)
@@ -168,9 +148,6 @@ func TestSessionToleratesUncomparableValues(t *testing.T) {
 	if got := s.Changes(); len(got) != 1 {
 		t.Fatalf("Changes=%v want one entry", got)
 	}
-	if got := s.ValidateChanges(nil); len(got) != 1 {
-		t.Fatalf("ValidateChanges=%+v want one issue", got)
-	}
 	// The repeated Set carries an identical value, so it must not push a
 	// second undo entry — one Undo restores the initial scalar.
 	if !s.Undo() {
@@ -198,8 +175,5 @@ func TestSessionToleratesUncomparableInitialValues(t *testing.T) {
 	}
 	if got := s.ChangedParameters(); len(got) != 0 {
 		t.Fatalf("ChangedParameters=%+v want empty", got)
-	}
-	if got := s.ValidateChanges(nil); len(got) != 0 {
-		t.Fatalf("ValidateChanges=%+v want none", got)
 	}
 }

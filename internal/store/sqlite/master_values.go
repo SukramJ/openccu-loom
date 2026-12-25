@@ -153,24 +153,6 @@ func (s *MasterValuesStore) SaveParameter(
 	return nil
 }
 
-// DeleteChannel removes all cached MASTER values for the channel. Used
-// when a channel disappears from the device profile (rare).
-func (s *MasterValuesStore) DeleteChannel(
-	ctx context.Context, centralName, interfaceID, channelAddress string,
-) error {
-	if s == nil || s.db == nil {
-		return nil
-	}
-	_, err := s.db.ExecContext(ctx, `
-        DELETE FROM master_values
-         WHERE central_name = ? AND interface_id = ? AND channel_address = ?
-    `, centralName, interfaceID, channelAddress)
-	if err != nil {
-		return fmt.Errorf("master_values.DeleteChannel: %w", err)
-	}
-	return nil
-}
-
 // DeleteDevice removes all cached MASTER values for every channel of
 // the given device. Used on device removal / unpair. The device
 // address is the prefix shared by every channel address

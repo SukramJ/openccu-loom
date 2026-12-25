@@ -81,12 +81,6 @@ func (v *ModelValidator) SetRelevantMasterChannels(m map[string]map[int]struct{}
 	v.mu.Unlock()
 }
 
-// InvalidatePrefixCache is a no-op: the validator has no prefix cache.
-// Nothing calls it.
-func (v *ModelValidator) InvalidatePrefixCache() {
-	// No-op: no prefix cache.
-}
-
 // IsRelevantParamset reports whether the (model, paramsetKey) tuple
 // is exposed to consumers. VALUES paramsets are always relevant;
 // MASTER paramsets honour the prefix allow-list. The channel number

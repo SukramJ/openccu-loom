@@ -467,7 +467,7 @@ func TestBridgePublishChannelEventDiscoveryDisabled(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// TopicBuilder: uncovered methods
+// TopicBuilder: config, topic and name helpers
 // ---------------------------------------------------------------------------
 
 func TestTopicBuilderDataPointConfig(t *testing.T) {
@@ -1810,12 +1810,11 @@ func TestBridgePublishChannelEventStateRawEnabled(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// The dedup gate, which is the shared runtime's now.
+// The dedup gate of the shared runtime.
 // ---------------------------------------------------------------------------
 
-// TestIdenticalDiscoveryPayloadIsNotRepublished replaces the unit test of
-// this package's own byte comparison, which the shared runtime took over
-// along with the map it compared against.
+// TestIdenticalDiscoveryPayloadIsNotRepublished pins that an unchanged
+// discovery payload is written once. The shared runtime makes the comparison.
 //
 // The gate is what a boot snapshot is worth: every payload of a
 // steady-state restart is byte-identical to the retained one already on the
@@ -2456,7 +2455,7 @@ func TestCustomDPSlotForEventFillsAddressFromEvent(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Event.descDefault — 0 % covered.
+// Event.descDefault
 // The method returns d.Default when Descriptor is a *pload.GenericConfig,
 // nil when the Descriptor is nil or a different ConfigPayload type.
 // ---------------------------------------------------------------------------
@@ -2492,7 +2491,7 @@ func TestEventDescDefaultWrongType(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// jsonValueTemplate — 0 % covered.
+// jsonValueTemplate
 // Returns value_json.value|lower for Switch/BinarySensor/Lock,
 // plain value_json.value for everything else.
 // ---------------------------------------------------------------------------
@@ -2533,7 +2532,7 @@ func TestJSONValueTemplate(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// isMotionDeviceClass — 66 % covered; missing the false branch.
+// isMotionDeviceClass
 // ---------------------------------------------------------------------------
 
 func TestIsMotionDeviceClass(t *testing.T) {
@@ -2556,7 +2555,7 @@ func TestIsMotionDeviceClass(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // resolveSensorDeviceClass / resolveSensorStateClass / resolveSwitchDeviceClass
-// — each at 75 %; missing the QuantityNone / ValueBehaviorNone branch.
+// for a parameter without a quantity or value behaviour.
 // ---------------------------------------------------------------------------
 
 func TestResolveSensorDeviceClassUnknownParam(t *testing.T) {
@@ -2685,7 +2684,7 @@ func TestBuildUpdateDiscoveryDeviceNameFallback(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// componentDeviceClass — dispatch coverage.
+// componentDeviceClass — dispatch.
 // The function routes to resolveSensorDeviceClass / resolveBinarySensorDeviceClass
 // / resolveSwitchDeviceClass / "" (default) based on comp.
 // ---------------------------------------------------------------------------
@@ -2719,7 +2718,7 @@ func TestComponentDeviceClassAllBranches(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// lookupDeviceOnlyRules — 70 % covered; the nil-map and prefix-match path.
+// lookupDeviceOnlyRules — a nil map, and an entry that names a parameter.
 // ---------------------------------------------------------------------------
 
 func TestLookupDeviceOnlyRulesNilMap(t *testing.T) {
@@ -2743,21 +2742,16 @@ func TestLookupDeviceOnlyRulesNonEmptyParameterSkipped(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Wiring.Publish: the error branch exercises the 50 % gap in wiring.go.
-// This is already partially tested in coverage_gaps2_test.go via
-// TestWiringPublishLogsError, but the specific bridge.PublishState → error
-// path that returns from Publish (not panics) must not regress.
-// Verify via a nil-central event that goes through RawEnabled=true.
+// Wiring.Publish with a minimal event, the raw plane on and no logger. The
+// error path is in TestWiringPublishLogsError.
 // ---------------------------------------------------------------------------
 
 func TestWiringPublishNilInterface(t *testing.T) {
 	t.Parallel()
-	// Using a valid but minimal event is sufficient to exercise the
-	// non-error path through Wiring.Publish.
 	mp := &mockPublisher{}
 	b := NewBridge(BridgeConfig{Base: "gh", RawEnabled: true, CentralName: "ccu"}, mp)
 	w := NewWiring(b, nil)
-	// Must not panic even for a minimal empty event.
+	// Must not panic for a minimal event.
 	w.Publish(nil, Event{ //nolint:staticcheck // nil context is intentional for coverage
 		Central:       "ccu",
 		DeviceAddress: "0001ABCD",
@@ -2783,16 +2777,12 @@ func TestEventDescDefaultString(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// PublishDiscoveryOnly: Visibility gate covers the remaining 41 % gap.
+// PublishDiscoveryOnly: the visibility gate.
 // When Visibility rejects the event the function returns nil without building.
 // ---------------------------------------------------------------------------
 
 // rejectAllVisibility implements the VisibilitySet interface by rejecting every channel.
 type rejectAllVisibility struct{}
-
-func (r *rejectAllVisibility) Visible(_, _ string, _ hmenum.ParamsetKey, _ hmenum.Parameter) bool {
-	return false
-}
 
 func (r *rejectAllVisibility) VisibleForChannel(_, _ string, _ int, _ hmenum.ParamsetKey, _ hmenum.Parameter) bool {
 	return false
@@ -2901,9 +2891,9 @@ func TestRetractDiscoveryForDeviceDiscoveryDisabledIsNoop(t *testing.T) {
 	}
 }
 
-// TestRetractRawStateForDeviceClearsPublishedTopics reproduces the B4 bug:
-// a device's raw-plane per-DP state survives forever because nothing ever
-// retracts it on removal. It publishes a real per-DP state (populating
+// TestRetractRawStateForDeviceClearsPublishedTopics pins that removing
+// a device clears its raw-plane state; a retained per-DP state would otherwise
+// outlive the device. It publishes a real per-DP state (populating
 // Bridge.rawTopics the way normal traffic would), then asserts
 // RetractRawStateForDevice clears that exact topic plus the device-scoped
 // availability/info/diagnostics topics with an empty retained payload,

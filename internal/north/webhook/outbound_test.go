@@ -676,27 +676,6 @@ func TestOutboundEnqueueRacingStopDropsInsteadOfPanicking(t *testing.T) {
 	}
 }
 
-// TestOutboundHealthyReportsCounters checks that the delivery counters the doc
-// promises actually reach the health detail once something went wrong; a clean
-// bridge stays silent.
-func TestOutboundHealthyReportsCounters(t *testing.T) {
-	t.Parallel()
-	o := NewOutbound(makeRegistry(t), config.NorthWebhook{Enabled: true, URL: "http://hook.test"}, nil)
-
-	if ok, detail := o.Healthy(); !ok || detail != "" {
-		t.Fatalf("fresh bridge: Healthy() = (%v, %q), want (true, \"\")", ok, detail)
-	}
-	o.dropped.Add(2)
-	o.failed.Add(3)
-	ok, detail := o.Healthy()
-	if !ok {
-		t.Error("delivery trouble must not report the bridge as unhealthy")
-	}
-	if !strings.Contains(detail, "dropped=2") || !strings.Contains(detail, "failed=3") {
-		t.Errorf("Healthy() detail = %q, want it to name dropped=2 and failed=3", detail)
-	}
-}
-
 // TestOutboundIncidentPayloadCarriesTheDiagnosis pins the payload of
 // incident.recorded: a timeline row names its diagnosis code and the report
 // that proves it (ADR 0098), next to the fields it always carried.

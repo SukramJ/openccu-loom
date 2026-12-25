@@ -243,12 +243,6 @@ func (c *Catalogs) PreloadLocale(locale string) {
 	c.mu.Unlock()
 }
 
-// SchedulePreloadLocale launches a background goroutine that calls
-// [Catalogs.PreloadLocale] for locale. It returns immediately.
-func (c *Catalogs) SchedulePreloadLocale(locale string) {
-	go c.PreloadLocale(locale)
-}
-
 // ResetForTesting discards all loaded catalogs and resets DefaultLocale
 // to "en". Intended exclusively for test helpers — do not call from
 // production code paths.

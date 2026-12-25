@@ -112,9 +112,9 @@ func cmdParamsetSet(args []string, stdout, stderr io.Writer) error {
 	body := map[string]any{param: coerceValue(rawVal)}
 	headers := map[string]string(nil)
 	// A MASTER write is a configuration change the daemon gates behind the
-	// strict edit lock (LINK was refused above). Open a session, present its token on
-	// the write, then release it. VALUES writes are ungated.
-	if key == "MASTER" || key == "LINK" {
+	// strict edit lock. Open a session, present its token on the write, then
+	// release it. VALUES writes are ungated.
+	if key == "MASTER" {
 		lockKey := "channel:" + addr + ":" + key
 		token, err := client.openEditSession(ctx, lockKey)
 		if err != nil {

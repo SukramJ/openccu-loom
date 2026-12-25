@@ -777,8 +777,7 @@ func checkAutoWhitelist(relFile, identifier string) (autoWhitelistReason, bool) 
 		strings.Contains(relFile, "pkg/hmenum/validate_startup.go") {
 		return autoWhitelistGenericHelper, true
 	}
-	// internal/parameter: every exported identifier is exempt, among them
-	// ValidateCrossParameters, which only tests call.
+	// internal/parameter: every exported identifier is exempt.
 	if strings.Contains(relFile, "internal/parameter/") {
 		return autoWhitelistGenericHelper, true
 	}

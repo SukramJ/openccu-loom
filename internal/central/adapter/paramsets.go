@@ -35,16 +35,8 @@ import (
 // layer does not have to import the full visibility package at every
 // call site; callers can pass a *visibility.Registry directly.
 type VisibilityGate interface {
-	// IsAllowed is the wildcard-channel variant (channel number unknown).
-	// Callers that know the concrete channel number should use
-	// [VisibilityGate.IsAllowedForChannel] for more precise MASTER
-	// channel-whitelist filtering.
-	IsAllowed(model, channelType string, paramset hmenum.ParamsetKey, p hmenum.Parameter) bool
-
-	// IsAllowedForChannel is like [IsAllowed] but accepts the concrete
-	// channel number so the MASTER channel-whitelist gating can make a
-	// precise decision. Callers that have the channel number available
-	// MUST use this method instead of [IsAllowed].
+	// IsAllowedForChannel reports whether the parameter is exposed on the
+	// given channel. The channel number decides the MASTER channel whitelist.
 	IsAllowedForChannel(model, channelType string, channelNo int, paramset hmenum.ParamsetKey, p hmenum.Parameter) bool
 }
 

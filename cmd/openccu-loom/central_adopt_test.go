@@ -215,7 +215,7 @@ func TestPurgeCentralStateDropsRecordingOverridesOverlay(t *testing.T) {
 
 	// Precondition: both centrals force STATE off, overriding whatever the
 	// glob policy would otherwise decide.
-	if overlay.Decide(removedCentral, "HmIP-RF", "AAAA0001:1", "STATE", true) {
+	if recordingDecision(overlay, removedCentral, "HmIP-RF", "AAAA0001:1", "STATE", true) {
 		t.Fatal("precondition: removed central's override must force STATE off")
 	}
 
@@ -224,11 +224,11 @@ func TestPurgeCentralStateDropsRecordingOverridesOverlay(t *testing.T) {
 	// The removed central's override must no longer shadow the policy
 	// decision — this is the in-memory overlay Decide reads, so it proves
 	// the fix rather than only the durable row being gone.
-	if !overlay.Decide(removedCentral, "HmIP-RF", "AAAA0001:1", "STATE", true) {
+	if !recordingDecision(overlay, removedCentral, "HmIP-RF", "AAAA0001:1", "STATE", true) {
 		t.Error("removed central's recording override survived purgeCentralState in the live overlay")
 	}
 	// The survivor's override must be untouched.
-	if overlay.Decide(survivorCentral, "HmIP-RF", "BBBB0001:1", "STATE", true) {
+	if recordingDecision(overlay, survivorCentral, "HmIP-RF", "BBBB0001:1", "STATE", true) {
 		t.Error("purgeCentralState removed an unrelated central's recording override")
 	}
 

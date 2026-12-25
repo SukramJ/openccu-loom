@@ -11,6 +11,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/config"
+	"github.com/SukramJ/openccu-loom/internal/north/measurements"
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
@@ -62,7 +63,7 @@ func TestRemovedDevicePurgesItsRecordingOverrides(t *testing.T) {
 	if err := overlay.Set(ctx, centralName, ifaceID, channel, "POWER", false, "evict-test"); err != nil {
 		t.Fatalf("overlay.Set: %v", err)
 	}
-	if overlay.Decide(centralName, ifaceID, channel, "POWER", true) {
+	if recordingDecision(overlay, centralName, ifaceID, channel, "POWER", true) {
 		t.Fatal("precondition: the override must force POWER off")
 	}
 
@@ -78,7 +79,7 @@ func TestRemovedDevicePurgesItsRecordingOverrides(t *testing.T) {
 		if err != nil {
 			t.Fatalf("store.List: %v", err)
 		}
-		inOverlay := !overlay.Decide(centralName, ifaceID, channel, "POWER", true)
+		inOverlay := !recordingDecision(overlay, centralName, ifaceID, channel, "POWER", true)
 		if len(remaining) == 0 && !inOverlay {
 			return
 		}
@@ -88,4 +89,15 @@ func TestRemovedDevicePurgesItsRecordingOverrides(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// recordingDecision returns the recording verdict for one data point: its
+// override when one exists, the given policy verdict otherwise.
+func recordingDecision(
+	o *measurements.RecordingOverrides, centralName, iface, channel, parameter string, policyAllow bool,
+) bool {
+	if record, source := o.Effective(centralName, iface, channel, parameter); source == "override" {
+		return record
+	}
+	return policyAllow
 }

@@ -64,7 +64,7 @@ HTTP 403 (REST) / `"forbidden"` error code (WS). The contract test
 ### 5. `internal/north/filter` package
 
 `filter.VisibilitySet` is the interface adapters inject. `filter.Adapter`
-wraps `*visibility.Registry` and delegates to `Registry.IsAllowed`.
+wraps `*visibility.Registry` and delegates to `Registry.IsAllowedForChannel`.
 Nil-safe: a nil `*Adapter` or nil registry returns `true` (everything
 visible) — preserves backward compatibility for tests and bare wiring
 paths.
@@ -92,7 +92,7 @@ adapter is injected into:
 - UnIgnore entries (loaded from the aiohomematic-compatible un-ignore
   file) visibly affect the MQTT topic plane, the REST listing, and the
   write gate uniformly.
-- Single source of truth: `visibility.Registry.IsAllowed` answers the
+- Single source of truth: `visibility.Registry.IsAllowedForChannel` answers the
   visibility question for all three paths (write gate, MQTT, REST).
 
 **Negative**

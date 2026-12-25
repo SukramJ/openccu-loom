@@ -67,17 +67,6 @@ func (o *RecordingOverrides) Load(ctx context.Context) error {
 	return nil
 }
 
-// Decide returns whether a sample should be recorded: a present override
-// wins, otherwise the caller's glob-policy decision stands: a single RLock
-// and a map lookup, no I/O. The forwarder does not call it; its policy step
-// reads the override itself, because it also names the reason.
-func (o *RecordingOverrides) Decide(central, iface, channel, parameter string, policyAllow bool) bool {
-	if v, ok := o.lookup(central, iface, channel, parameter); ok {
-		return v
-	}
-	return policyAllow
-}
-
 // lookup returns the override for one data point and whether one exists.
 // Safe on a nil overlay, which holds none.
 func (o *RecordingOverrides) lookup(central, iface, channel, parameter string) (record, ok bool) {

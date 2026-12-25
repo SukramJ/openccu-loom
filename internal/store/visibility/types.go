@@ -23,39 +23,3 @@ type ignoreCacheKey struct {
 	paramsetKey hmenum.ParamsetKey
 	parameter   hmenum.Parameter
 }
-
-// IgnoreCacheKey is the exported variant of [ignoreCacheKey]. Nothing uses
-// it.
-type IgnoreCacheKey struct {
-	Central     string
-	Model       string
-	ChannelType string
-	ChannelNo   int
-	ParamsetKey hmenum.ParamsetKey
-	Parameter   hmenum.Parameter
-}
-
-// UnIgnoreCacheKey is a composite key for an un-ignore lookup. Nothing uses
-// it: un-ignore lookups are not memoised on their own.
-//
-// CustomOnly distinguishes a lookup that considers only operator-provided
-// rules from one that includes the built-in device rules.
-type UnIgnoreCacheKey struct {
-	Central     string
-	Model       string
-	ChannelType string
-	ParamsetKey hmenum.ParamsetKey
-	Parameter   hmenum.Parameter
-	CustomOnly  bool
-}
-
-// ParsedUnIgnoreRules is the container returned by [ParseUnIgnore]. It wraps
-// the parsed entries and carries a count of lines that were skipped due to
-// parse errors.
-type ParsedUnIgnoreRules struct {
-	// Entries holds the successfully parsed un-ignore rules.
-	Entries []UnIgnoreEntry
-	// SkippedLines is the number of non-empty, non-comment lines that
-	// could not be parsed.
-	SkippedLines int
-}

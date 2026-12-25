@@ -116,10 +116,6 @@ func newStubVis(hidden ...hmenum.Parameter) *stubVisSet {
 	return &stubVisSet{hidden: m}
 }
 
-func (s *stubVisSet) Visible(_, _ string, _ hmenum.ParamsetKey, p hmenum.Parameter) bool {
-	return !s.hidden[p]
-}
-
 func (s *stubVisSet) VisibleForChannel(_, _ string, _ int, _ hmenum.ParamsetKey, p hmenum.Parameter) bool {
 	return !s.hidden[p]
 }

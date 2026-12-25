@@ -163,8 +163,8 @@ func TestBridgeCombinedDataPointBadValueWithLogger(t *testing.T) {
 //
 // The ProductGroup classification logic lives in
 // [hmenum.ProductGroupForModel]; see TestProductGroupForModelPrefix
-// in device_pipeline_test.go for the full prefix + interface-fallback
-// coverage.
+// in device_pipeline_test.go for the prefixes and the fallback to the
+// interface.
 
 func TestChannelNumberWithColonSuffix(t *testing.T) {
 	t.Parallel()
@@ -191,9 +191,8 @@ func TestChannelNumberNonNumericSuffix(t *testing.T) {
 // schedules.go: isValidWeekdayName
 // ============================================================
 //
-// Time-string parsing for the `<NN>_WP_<FIELD>` wire format moved to
-// weekprofile.splitHHMM, which carries its own coverage in that
-// package. serializeSimpleSchedule's rejection of a malformed Time
+// Time-string parsing for the `<NN>_WP_<FIELD>` wire format is in
+// weekprofile.splitHHMM and tested in that package. serializeSimpleSchedule's rejection of a malformed Time
 // (TestSerializeSimpleScheduleInvalidTime, schedules_test.go) still
 // pins the behaviour through this package's public path.
 
@@ -239,7 +238,6 @@ func TestHealthAdapterNilFallbackOverall(t *testing.T) {
 	// Direct construction — fallback is nil, pick() returns nil.
 	a := &HealthAdapter{registry: nil, fallback: nil}
 	// pick() returns nil (the fallback is nil) → Overall must return StatusUnknown (0).
-	// This covers the `return health.StatusUnknown` branch.
 	got := a.Overall()
 	_ = got // just must not panic
 }
@@ -1553,7 +1551,7 @@ type fakeSysvarWriter struct{ err error }
 func (f *fakeSysvarWriter) SetSysvar(_ context.Context, _ string, _ any) error { return f.err }
 
 // ---------------------------------------------------------------------------
-// boost13Fixture — uses WireInterfaceID so seedRelevantInitParameters
+// buildBoost13Fixture — uses WireInterfaceID so seedRelevantInitParameters
 // can reach the inner device loop
 // ---------------------------------------------------------------------------
 
@@ -1615,7 +1613,7 @@ func TestSeedRelevantInitParameters_MatchedWireID_NoPanic(t *testing.T) {
 	f := buildBoost13Fixture(t)
 	// The device has channel :0 but no UNREACH/CONFIG_PENDING data points
 	// (those require AddDataPoint in device), so the inner loop exits early
-	// via the "dp == nil" guard — still covers the outer device-match path.
+	// via the "dp == nil" guard after the device has matched.
 	seedRelevantInitParameters(context.Background(), f.unit, hmenum.InterfaceHmIPRF, nil)
 }
 
@@ -1627,7 +1625,7 @@ func TestSeedReadableEvents_MatchedWireID_NoPanic(t *testing.T) {
 	t.Parallel()
 	f := buildBoost13Fixture(t)
 	// Device channels have no event-category data points, so the inner dp loop
-	// is trivially empty — still covers the outer device-match path.
+	// is empty once the device has matched.
 	seedReadableEvents(context.Background(), f.unit, hmenum.InterfaceHmIPRF, nil)
 }
 
@@ -1798,7 +1796,7 @@ func TestWireConfigPendingHook_Callback_HmIPDeviceNotFound(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// newMasterPollerForInterface callback — OnRefresh / OnError path coverage
+// newMasterPollerForInterface callback — OnRefresh / OnError
 // ---------------------------------------------------------------------------
 
 func TestNewMasterPollerForInterface_OnRefreshCallback_NoPanic(t *testing.T) {
@@ -1954,7 +1952,7 @@ func TestResolveChannelInfo_UnknownDevice(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// dispatchColorLight missing branches
+// dispatchColorLight — missing and invalid parameters
 // ---------------------------------------------------------------------------
 
 // "set_color_temperature" on a ColorLight should return ErrUnknownOperation.
@@ -2014,7 +2012,7 @@ func TestDispatchColorLight_SetColor_MissingSaturation(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// dispatchColorTempLight missing branches
+// dispatchColorTempLight — missing and invalid parameters
 // ---------------------------------------------------------------------------
 
 // Missing kelvin → ErrBadParam.
@@ -2046,7 +2044,7 @@ func TestDispatchColorTempLight_DefaultDispatchLight(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// dispatchFixedColorLight missing branches
+// dispatchFixedColorLight — missing and invalid parameters
 // ---------------------------------------------------------------------------
 
 // Slot parse error — toInt32 fails on a non-numeric slot.
@@ -2120,7 +2118,7 @@ func TestDispatchFixedColorLight_DefaultDispatchLight(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// dispatchModulatingValve missing branches
+// dispatchModulatingValve — missing and invalid parameters
 // ---------------------------------------------------------------------------
 
 // Missing level → ErrBadParam.
@@ -2740,13 +2738,13 @@ func TestWireHealth_NilUnit(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// resolveCustomDP — channel without custom DP (the dp==nil skip path, line 126)
+// resolveCustomDP — channel without custom DP (the dp==nil skip path)
 // ---------------------------------------------------------------------------
 
 func TestResolveCustomDP_ChannelWithoutCustomDP_SkipsToNext(t *testing.T) {
 	t.Parallel()
 	// Build a device with two channels:
-	//   ch0 ("RCDP_B17:0"): no custom DP set → dp==nil → the iterator skips it (line 126)
+	//   ch0 ("RCDP_B17:0"): no custom DP set → dp==nil → the iterator skips it
 	//   ch1 ("RCDP_B17:1"): has a custom DP named "LEVEL"
 	w := &dispatchWriter{}
 	l := buildLightDP(t, "RCDP_B17", w) // creates device "RCDP_B17", ch ":1", custom DP "LEVEL"
@@ -2794,7 +2792,7 @@ func TestDispatchLight_SetLevel_BadValue(t *testing.T) {
 	l := buildLightDP(t, "LGT_B17_01", w)
 	disp, _ := buildDispatcher(t, "LGT_B17_01", "LEVEL", l)
 
-	// "not_a_number" cannot be parsed by toFloat64 → paramFloat error branch (line 275-277).
+	// "not_a_number" cannot be parsed by toFloat64 → paramFloat error branch.
 	err := disp.InvokeCustomDP(context.Background(), "LGT_B17_01", "LEVEL",
 		"set_level", map[string]any{"level": "not_a_number"}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -2803,7 +2801,7 @@ func TestDispatchLight_SetLevel_BadValue(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// dispatchEffectLight — uncovered error branches
+// dispatchEffectLight — error branches
 // (buildEffectLightDP is defined in custom_dp_dispatcher_extra_test.go)
 // ---------------------------------------------------------------------------
 
@@ -2813,7 +2811,7 @@ func TestDispatchEffectLight_SetEffect_MissingIndex(t *testing.T) {
 	el := buildEffectLightDP(t, "EFF_B17_01", w, []string{"Off", "Campfire"})
 	disp, _ := buildDispatcher(t, "EFF_B17_01", "LEVEL", el)
 
-	// No "label" and no "index" → paramInt32 error (line 371-373).
+	// No "label" and no "index" → paramInt32 error.
 	err := disp.InvokeCustomDP(context.Background(), "EFF_B17_01", "LEVEL",
 		"set_effect", map[string]any{}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -2827,7 +2825,7 @@ func TestDispatchEffectLight_SetColor_MissingHue(t *testing.T) {
 	el := buildEffectLightDP(t, "EFF_B17_02", w, nil)
 	disp, _ := buildDispatcher(t, "EFF_B17_02", "LEVEL", el)
 
-	// No "hue" → paramInt32 error (line 377-379).
+	// No "hue" → paramInt32 error.
 	err := disp.InvokeCustomDP(context.Background(), "EFF_B17_02", "LEVEL",
 		"set_color", map[string]any{"saturation": 1.0}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -2841,7 +2839,7 @@ func TestDispatchEffectLight_SetColor_BadSaturation(t *testing.T) {
 	el := buildEffectLightDP(t, "EFF_B17_03", w, nil)
 	disp, _ := buildDispatcher(t, "EFF_B17_03", "LEVEL", el)
 
-	// "saturation" is a non-numeric string → toFloat64 fails → paramFloat error (line 381-383).
+	// "saturation" is a non-numeric string → toFloat64 fails → paramFloat error.
 	err := disp.InvokeCustomDP(context.Background(), "EFF_B17_03", "LEVEL",
 		"set_color", map[string]any{"hue": int32(120), "saturation": "bad"}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -2864,7 +2862,7 @@ func TestDispatchEffectLight_DefaultDispatchLight(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// dispatchRGBWLight — uncovered error branches
+// dispatchRGBWLight — error branches
 // (buildRGBWLightDP is defined in custom_dp_dispatcher_extra_test.go)
 // ---------------------------------------------------------------------------
 
@@ -2874,7 +2872,7 @@ func TestDispatchRGBWLight_SetColor_MissingHue(t *testing.T) {
 	rl := buildRGBWLightDP(t, "RGBW_B17_01", w)
 	disp, _ := buildDispatcher(t, "RGBW_B17_01", "LEVEL", rl)
 
-	// No "hue" → paramInt32 error (line 398-400).
+	// No "hue" → paramInt32 error.
 	err := disp.InvokeCustomDP(context.Background(), "RGBW_B17_01", "LEVEL",
 		"set_color", map[string]any{}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -2888,7 +2886,7 @@ func TestDispatchRGBWLight_SetColor_BadSaturation(t *testing.T) {
 	rl := buildRGBWLightDP(t, "RGBW_B17_02", w)
 	disp, _ := buildDispatcher(t, "RGBW_B17_02", "LEVEL", rl)
 
-	// "saturation" is non-numeric → toFloat64 fails → paramFloat error (line 402-404).
+	// "saturation" is non-numeric → toFloat64 fails → paramFloat error.
 	err := disp.InvokeCustomDP(context.Background(), "RGBW_B17_02", "LEVEL",
 		"set_color", map[string]any{"hue": int32(180), "saturation": "bad"}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -2902,7 +2900,7 @@ func TestDispatchRGBWLight_SetColorTemperature_MissingKelvin(t *testing.T) {
 	rl := buildRGBWLightDP(t, "RGBW_B17_03", w)
 	disp, _ := buildDispatcher(t, "RGBW_B17_03", "LEVEL", rl)
 
-	// No "kelvin" → paramInt32 error (line 408-410).
+	// No "kelvin" → paramInt32 error.
 	err := disp.InvokeCustomDP(context.Background(), "RGBW_B17_03", "LEVEL",
 		"set_color_temperature", map[string]any{}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -2916,7 +2914,7 @@ func TestDispatchRGBWLight_SetEffect_MissingIndex(t *testing.T) {
 	rl := buildRGBWLightDP(t, "RGBW_B17_04", w)
 	disp, _ := buildDispatcher(t, "RGBW_B17_04", "LEVEL", rl)
 
-	// No "label" and no "index" → paramInt32 error (line 426-428).
+	// No "label" and no "index" → paramInt32 error.
 	err := disp.InvokeCustomDP(context.Background(), "RGBW_B17_04", "LEVEL",
 		"set_effect", map[string]any{}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -2947,7 +2945,7 @@ func TestDispatchClimate_SetTemperature_BadValue(t *testing.T) {
 	_, carrier := buildClimateDP(t, "CLM_B17_01", w)
 	disp, _ := buildDispatcher(t, "CLM_B17_01", "SET_POINT_TEMPERATURE", carrier)
 
-	// "temperature" is a non-numeric string → paramFloat toFloat64 error (line 443-445).
+	// "temperature" is a non-numeric string → paramFloat toFloat64 error.
 	err := disp.InvokeCustomDP(context.Background(), "CLM_B17_01", "SET_POINT_TEMPERATURE",
 		"set_temperature", map[string]any{"temperature": "bad"}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -2961,7 +2959,7 @@ func TestDispatchClimate_SetMode_MissingMode(t *testing.T) {
 	_, carrier := buildClimateDP(t, "CLM_B17_02", w)
 	disp, _ := buildDispatcher(t, "CLM_B17_02", "SET_POINT_TEMPERATURE", carrier)
 
-	// No "mode" key → paramString error (line 453-455).
+	// No "mode" key → paramString error.
 	err := disp.InvokeCustomDP(context.Background(), "CLM_B17_02", "SET_POINT_TEMPERATURE",
 		"set_mode", map[string]any{}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -2975,7 +2973,7 @@ func TestDispatchClimate_SetProfile_MissingProfile(t *testing.T) {
 	_, carrier := buildClimateDP(t, "CLM_B17_03", w)
 	disp, _ := buildDispatcher(t, "CLM_B17_03", "SET_POINT_TEMPERATURE", carrier)
 
-	// No "profile" key → paramString error (line 459-461).
+	// No "profile" key → paramString error.
 	err := disp.InvokeCustomDP(context.Background(), "CLM_B17_03", "SET_POINT_TEMPERATURE",
 		"set_profile", map[string]any{}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -2989,7 +2987,7 @@ func TestDispatchClimate_EnableAway_MissingUntil(t *testing.T) {
 	_, carrier := buildClimateDP(t, "CLM_B17_04", w)
 	disp, _ := buildDispatcher(t, "CLM_B17_04", "SET_POINT_TEMPERATURE", carrier)
 
-	// No "until" key → paramTime error (line 466-468).
+	// No "until" key → paramTime error.
 	err := disp.InvokeCustomDP(context.Background(), "CLM_B17_04", "SET_POINT_TEMPERATURE",
 		"enable_away", map[string]any{}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -3003,7 +3001,7 @@ func TestDispatchClimate_EnableAway_BadTemperature(t *testing.T) {
 	_, carrier := buildClimateDP(t, "CLM_B17_05", w)
 	disp, _ := buildDispatcher(t, "CLM_B17_05", "SET_POINT_TEMPERATURE", carrier)
 
-	// Valid "until" but "temperature" is non-numeric → paramFloat error (line 471-473).
+	// Valid "until" but "temperature" is non-numeric → paramFloat error.
 	err := disp.InvokeCustomDP(context.Background(), "CLM_B17_05", "SET_POINT_TEMPERATURE",
 		"enable_away", map[string]any{
 			"until":       "2026-12-01T12:00:00Z",
@@ -3024,7 +3022,7 @@ func TestDispatchCover_SetPosition_BadValue(t *testing.T) {
 	c := buildCoverDP(t, "CVR_B17_01", w)
 	disp, _ := buildDispatcher(t, "CVR_B17_01", "LEVEL", c)
 
-	// "position" is a non-numeric string → paramFloat toFloat64 error (line 495-497).
+	// "position" is a non-numeric string → paramFloat toFloat64 error.
 	err := disp.InvokeCustomDP(context.Background(), "CVR_B17_01", "LEVEL",
 		"set_position", map[string]any{"position": "bad"}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -3038,7 +3036,7 @@ func TestDispatchCover_DefaultUnknownOp(t *testing.T) {
 	c := buildCoverDP(t, "CVR_B17_02", w)
 	disp, _ := buildDispatcher(t, "CVR_B17_02", "LEVEL", c)
 
-	// A truly unknown op → default case (line 503-504).
+	// A truly unknown op → default case.
 	err := disp.InvokeCustomDP(context.Background(), "CVR_B17_02", "LEVEL",
 		"fly_the_cover_b17", nil, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrUnknownOperation) {
@@ -3056,7 +3054,7 @@ func TestDispatchBlind_SetTilt_BadValue(t *testing.T) {
 	b := buildBlindDP(t, "BLD_B17_01", w)
 	disp, _ := buildDispatcher(t, "BLD_B17_01", "LEVEL", b)
 
-	// "tilt" is a non-numeric string → paramFloat toFloat64 error (line 514-516).
+	// "tilt" is a non-numeric string → paramFloat toFloat64 error.
 	err := disp.InvokeCustomDP(context.Background(), "BLD_B17_01", "LEVEL",
 		"set_tilt", map[string]any{"tilt": "bad"}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -3074,7 +3072,7 @@ func TestDispatchIrrigation_Open_BadDuration(t *testing.T) {
 	v := buildIrrigationDP("IRR_B17_01", w)
 	disp, _ := buildDispatcher(t, "IRR_B17_01", "STATE", v)
 
-	// duration is a struct (not string/number) → anyToDuration toFloat64 error (line 618-620).
+	// duration is a struct (not string/number) → anyToDuration toFloat64 error.
 	err := disp.InvokeCustomDP(context.Background(), "IRR_B17_01", "STATE",
 		"open", map[string]any{"duration": struct{}{}}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -3088,7 +3086,7 @@ func TestDispatchIrrigation_UnknownOp(t *testing.T) {
 	v := buildIrrigationDP("IRR_B17_02", w)
 	disp, _ := buildDispatcher(t, "IRR_B17_02", "STATE", v)
 
-	// default case (line 628-629).
+	// default case.
 	err := disp.InvokeCustomDP(context.Background(), "IRR_B17_02", "STATE",
 		"completely_unknown_op_b17", nil, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrUnknownOperation) {
@@ -3097,7 +3095,7 @@ func TestDispatchIrrigation_UnknownOp(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// paramFloat — toFloat64 error path (line 746-748) via set_brightness
+// paramFloat — toFloat64 error path via set_brightness
 // ---------------------------------------------------------------------------
 
 func TestDispatchLight_SetBrightness_BadValue(t *testing.T) {
@@ -3106,7 +3104,7 @@ func TestDispatchLight_SetBrightness_BadValue(t *testing.T) {
 	l := buildLightDP(t, "LGT_B17_02", w)
 	disp, _ := buildDispatcher(t, "LGT_B17_02", "LEVEL", l)
 
-	// "brightness" is a map — toFloat64 fails (paramFloat error line 746-748).
+	// "brightness" is a map — toFloat64 fails (paramFloat error).
 	err := disp.InvokeCustomDP(context.Background(), "LGT_B17_02", "LEVEL",
 		"set_brightness", map[string]any{"brightness": map[string]any{"nested": true}}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -3115,7 +3113,7 @@ func TestDispatchLight_SetBrightness_BadValue(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// paramDuration — anyToDuration error path (line 808-810) via siren turn_on
+// paramDuration — anyToDuration error path via siren turn_on
 // ---------------------------------------------------------------------------
 
 func TestDispatchSiren_TurnOn_BadDuration(t *testing.T) {
@@ -3124,7 +3122,7 @@ func TestDispatchSiren_TurnOn_BadDuration(t *testing.T) {
 	_, carrier := buildSirenDP("SRN_B17_01", w)
 	disp, _ := buildDispatcher(t, "SRN_B17_01", "STATE", carrier)
 
-	// duration is a struct — anyToDuration fails → paramDuration error (line 808-810).
+	// duration is a struct — anyToDuration fails → paramDuration error.
 	err := disp.InvokeCustomDP(context.Background(), "SRN_B17_01", "STATE",
 		"turn_on", map[string]any{"duration": struct{}{}}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -3133,7 +3131,7 @@ func TestDispatchSiren_TurnOn_BadDuration(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// paramDuration — anyToDuration error path (line 808-810) via switch turn_on_for
+// paramDuration — anyToDuration error path via switch turn_on_for
 // A key exists but the value cannot be converted to duration.
 // ---------------------------------------------------------------------------
 
@@ -3143,7 +3141,7 @@ func TestDispatchSwitch_TurnOnFor_BadDuration(t *testing.T) {
 	s := buildSwitchDP("SW_B17_01", w)
 	disp, _ := buildDispatcher(t, "SW_B17_01", "STATE", s)
 
-	// duration is a struct — anyToDuration toFloat64 error → paramDuration error (line 808-810).
+	// duration is a struct — anyToDuration toFloat64 error → paramDuration error.
 	err := disp.InvokeCustomDP(context.Background(), "SW_B17_01", "STATE",
 		"turn_on_for", map[string]any{"duration": struct{}{}}, hmenum.CommandPriorityHigh, "test")
 	if !errors.Is(err, hmapi.ErrBadParam) {
@@ -3152,7 +3150,7 @@ func TestDispatchSwitch_TurnOnFor_BadDuration(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// anyToDuration — toFloat64 error path (line 851-853) via siren acoustic
+// anyToDuration — toFloat64 error path via siren acoustic
 // ---------------------------------------------------------------------------
 
 func TestDispatchSiren_TurnOn_BadAcoustic(t *testing.T) {
@@ -3170,7 +3168,7 @@ func TestDispatchSiren_TurnOn_BadAcoustic(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// DevicePipeline.Ingest — nil central returns error (line 176-178)
+// DevicePipeline.Ingest — nil central returns error
 // ---------------------------------------------------------------------------
 
 func TestDevicePipelineIngest_NilCentral(t *testing.T) {
@@ -3184,7 +3182,7 @@ func TestDevicePipelineIngest_NilCentral(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // DevicePipeline.Ingest — device-root address with colon+number but no parent
-// (line 187-188: splitChannel returns isChannel=true → skip)
+// (splitChannel returns isChannel=true → skip)
 // ---------------------------------------------------------------------------
 
 func TestDevicePipelineIngest_ChannelAddressWithoutParent_Skipped(t *testing.T) {
@@ -3208,7 +3206,7 @@ func TestDevicePipelineIngest_ChannelAddressWithoutParent_Skipped(t *testing.T) 
 
 // ---------------------------------------------------------------------------
 // DevicePipeline.Ingest — channel whose parent is not in the first-pass map
-// (line 207-208: parent not found in byAddress → skip)
+// (parent not found in byAddress → skip)
 // ---------------------------------------------------------------------------
 
 func TestDevicePipelineIngest_ChannelWithOrphanParent_Skipped(t *testing.T) {
@@ -3217,7 +3215,7 @@ func TestDevicePipelineIngest_ChannelWithOrphanParent_Skipped(t *testing.T) {
 	p := NewDevicePipeline(c)
 
 	// Channel "ORPHAN:1" claims parent "ORPHAN" but "ORPHAN" is not in descs →
-	// byAddress["ORPHAN"] is absent → the channel is skipped (line 207-208).
+	// byAddress["ORPHAN"] is absent → the channel is skipped.
 	err := p.Ingest(context.Background(), "HmIP-RF", hmenum.InterfaceHmIPRF, []hmproto.DeviceDescription{
 		{Address: "ORPHAN:1", Parent: "ORPHAN", Type: "LEVEL"},
 	})
@@ -3232,7 +3230,6 @@ func TestDevicePipelineIngest_ChannelWithOrphanParent_Skipped(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // DevicePipeline.Ingest + ensureDevice — WithNames/WithRooms/WithFunctions
-// (lines 212-220 in Ingest, 230-238 in ensureDevice)
 // ---------------------------------------------------------------------------
 
 func TestDevicePipelineIngest_WithNamesRoomsFunctions(t *testing.T) {
@@ -3276,7 +3273,7 @@ func TestDevicePipelineIngest_WithNamesRoomsFunctions(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// IngestFromBackend — ListDevices error (line 303-305)
+// IngestFromBackend — ListDevices error
 // ---------------------------------------------------------------------------
 
 func TestIngestFromBackend_ListDevicesError(t *testing.T) {
@@ -3303,7 +3300,7 @@ func TestIngestFromBackend_ListDevicesError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// IngestFromBackend — ctx cancel causes Ingest to return ctx.Err (line 306-308)
+// IngestFromBackend — ctx cancel causes Ingest to return ctx.Err
 // ---------------------------------------------------------------------------
 
 func TestIngestFromBackend_IngestCancelledContext(t *testing.T) {
@@ -3332,7 +3329,7 @@ func TestIngestFromBackend_IngestCancelledContext(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// applyInternalParameterMarks — nil central guard (line 424-426)
+// applyInternalParameterMarks — nil central guard
 // ---------------------------------------------------------------------------
 
 func TestApplyInternalParameterMarks_NilCentral(t *testing.T) {
@@ -3344,7 +3341,6 @@ func TestApplyInternalParameterMarks_NilCentral(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // applyInternalParameterMarks — device with different interfaceID is skipped
-// (line 432-433)
 // ---------------------------------------------------------------------------
 
 func TestApplyInternalParameterMarks_DifferentInterfaceSkipped(t *testing.T) {
@@ -3366,7 +3362,7 @@ func TestApplyInternalParameterMarks_DifferentInterfaceSkipped(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // applyUnIgnoredMarks — device with different interfaceID is skipped
-// (line 449-450) — requires a visibility gate to be non-nil
+// — requires a visibility gate to be non-nil
 // ---------------------------------------------------------------------------
 
 func TestApplyUnIgnoredMarks_DifferentInterfaceSkipped(t *testing.T) {
@@ -3386,7 +3382,7 @@ func TestApplyUnIgnoredMarks_DifferentInterfaceSkipped(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// seedMasterValues — GetParamset error is debug-logged and skipped (line 1016-1022)
+// seedMasterValues — GetParamset error is debug-logged and skipped
 // ---------------------------------------------------------------------------
 
 func TestSeedMasterValues_GetParamsetError(t *testing.T) {
@@ -3421,7 +3417,6 @@ func TestSeedMasterValues_GetParamsetError(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // seedMasterValues — success path: known parameter gets its value applied
-// (line 1025-1039)
 // ---------------------------------------------------------------------------
 
 func TestSeedMasterValues_Success(t *testing.T) {
@@ -3460,7 +3455,7 @@ func TestSeedMasterValues_Success(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// seedMasterValues — nil parameter in channel (line 1027-1029: dp==nil skip)
+// seedMasterValues — nil parameter in channel (dp==nil skip)
 // ---------------------------------------------------------------------------
 
 func TestSeedMasterValues_UnknownParameterSkipped(t *testing.T) {
@@ -3516,7 +3511,7 @@ func registerPlainDevice(cu *central.Unit, addr string) *device.Device {
 }
 
 // ---------------------------------------------------------------------------
-// dispatchCombined — dev == nil path (line 167-168)
+// dispatchCombined — dev == nil path
 // Device address is unknown to the registry so ModelRegistry.Get returns nil.
 // ---------------------------------------------------------------------------
 
@@ -3529,7 +3524,7 @@ func TestDispatchCombined_DevNil(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// dispatchCombined — dev found but ch == nil path (line 171-173)
+// dispatchCombined — dev found but ch == nil path
 // Device is registered but has no channel :1.
 // ---------------------------------------------------------------------------
 
@@ -3543,7 +3538,7 @@ func TestDispatchCombined_DevFoundChNil(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// dispatchCombined — parsed sub-params but channel has no DPs (line 174-177)
+// dispatchCombined — parsed sub-params but channel has no DPs
 // Device and channel exist but the channel has no data points → dp==nil → skip.
 // ---------------------------------------------------------------------------
 
@@ -3558,7 +3553,7 @@ func TestDispatchCombined_SubParamDpNil(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// dispatchCombined — dp found, OnWireValue called (line 179-188)
+// dispatchCombined — dp found, OnWireValue called
 // Use IngestFromBackend to build a real LEVEL DP on the channel so the
 // OnWireValue branch fires.
 // ---------------------------------------------------------------------------
@@ -3648,7 +3643,7 @@ func TestRecordParamsetWrite_NilAudit(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// PutParamset — anyMapToParamValues error via PutParamset call (line 153-154)
+// PutParamset — anyMapToParamValues error via PutParamset call
 // The channel is found in the registry so the conversion path is taken.
 // ---------------------------------------------------------------------------
 
@@ -3689,7 +3684,7 @@ func TestPutParamset_ConvertValuesError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// refreshAfterPutOn — OnWireValue called on a real DP (paramsets.go:248-250)
+// refreshAfterPutOn — OnWireValue called on a real DP
 // Use IngestFromBackend to create a real DP, then call refreshAfterPutOn.
 // ---------------------------------------------------------------------------
 
@@ -3723,7 +3718,7 @@ func TestRefreshAfterPut_OnWireValueCalled(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // applyIgnoredParameterMarks — device with different interfaceID is skipped
-// (device_pipeline.go:486-487) — requires visibility != nil
+// — requires visibility != nil
 // ---------------------------------------------------------------------------
 
 func TestApplyIgnoredParameterMarks_DifferentInterfaceSkipped(t *testing.T) {
@@ -3745,7 +3740,6 @@ func TestApplyIgnoredParameterMarks_DifferentInterfaceSkipped(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // applyHiddenParameterMarks — device with different interfaceID is skipped
-// (device_pipeline.go:507-508)
 // ---------------------------------------------------------------------------
 
 func TestApplyHiddenParameterMarks_DifferentInterfaceSkipped(t *testing.T) {
@@ -3765,7 +3759,7 @@ func TestApplyHiddenParameterMarks_DifferentInterfaceSkipped(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// channelNumberOf — non-numeric suffix returns 0 (paramsets.go:205-207)
+// channelNumberOf — non-numeric suffix returns 0
 // ---------------------------------------------------------------------------
 
 func TestChannelNumberOf_NonNumericSuffix(t *testing.T) {
@@ -3799,16 +3793,12 @@ func TestChannelNumberOf_NoColon(t *testing.T) {
 
 type rejectAllGate struct{}
 
-func (rejectAllGate) IsAllowed(_, _ string, _ hmenum.ParamsetKey, _ hmenum.Parameter) bool {
-	return false
-}
-
 func (rejectAllGate) IsAllowedForChannel(_, _ string, _ int, _ hmenum.ParamsetKey, _ hmenum.Parameter) bool {
 	return false
 }
 
 // ---------------------------------------------------------------------------
-// DevicePipeline.WithTranslations — translations != nil path (line 272-275)
+// DevicePipeline.WithTranslations — translations != nil path
 // ---------------------------------------------------------------------------
 
 func TestIngest_WithTranslations_LabelPopulated(t *testing.T) {
@@ -3842,7 +3832,6 @@ func TestIngest_WithTranslations_LabelPopulated(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // PutParamset — SetMany error (channel found but param not on channel)
-// (paramsets.go:162-164)
 // ---------------------------------------------------------------------------
 
 func TestPutParamset_SetManyError(t *testing.T) {
@@ -3882,7 +3871,6 @@ func TestPutParamset_SetManyError(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // PutParamset — legacy direct backend error (channel NOT in registry)
-// (paramsets.go:167-169)
 // ---------------------------------------------------------------------------
 
 func TestPutParamset_LegacyBackendError(t *testing.T) {
@@ -3927,7 +3915,6 @@ func TestPutParamset_LegacyBackendError(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // resolveChannelInfo — device not found (returns "", "")
-// (paramsets.go:389-390, 399)
 // ---------------------------------------------------------------------------
 
 func TestResolveChannelInfo_DeviceNotFound(t *testing.T) {
@@ -3948,7 +3935,6 @@ func TestResolveChannelInfo_DeviceNotFound(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // GetLinkFormSchema — backend GetLinkParamsetDescription error
-// (paramsets.go:286-288)
 // ---------------------------------------------------------------------------
 
 func TestGetLinkFormSchema_DescriptionError(t *testing.T) {
@@ -4001,7 +3987,7 @@ func (f *fullFakeLinkOps) GetLinkParamsetDescription(_ context.Context, _, _ str
 }
 
 // ---------------------------------------------------------------------------
-// PutLinkParamset — checkVisibility error path (paramsets.go:313-315)
+// PutLinkParamset — checkVisibility error path
 // Requires a VisibilityGate that rejects the parameter.
 // ---------------------------------------------------------------------------
 
@@ -4036,7 +4022,7 @@ func TestPutLinkParamset_VisibilityGateRejects(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// PutLinkParamset — backend PutLinkParamset error (paramsets.go:321-323)
+// PutLinkParamset — backend PutLinkParamset error
 // ---------------------------------------------------------------------------
 
 func TestPutLinkParamset_BackendError(t *testing.T) {
@@ -4147,7 +4133,7 @@ func buildCentralWithFloatDP(t *testing.T, centralName, devAddr, paramName strin
 }
 
 // ---------------------------------------------------------------------------
-// Event — OnWireValue coerce-fail path (callback_handlers.go:117-130)
+// Event — OnWireValue coerce-fail path
 // Pass a string value to a float DP → OnWireValue returns false → log branch.
 // ---------------------------------------------------------------------------
 
@@ -4168,7 +4154,6 @@ func TestEvent_OnWireValue_CoerceFail(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // dispatchCombined — dp found, OnWireValue returns false (coerce-fail)
-// (callback_handlers.go:183-188)
 // Use COMBINED_PARAMETER with a float DP named "LEVEL"; the combined parser
 // maps shorthand "L" → "LEVEL" with numeric value 50/100=0.5 (float).
 // That succeeds. To force a coerce-fail we need the DP type to mismatch
@@ -4226,7 +4211,7 @@ func TestDispatchCombined_OnWireValue_CoerceFail(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// dispatchCombined — dp without OnWireValue → !ok { continue } (line 180-181)
+// dispatchCombined — dp without OnWireValue → !ok { continue }
 // Register a channel with a noOnWireValueDP, then dispatch LEVEL_COMBINED.
 // ---------------------------------------------------------------------------
 
@@ -4322,7 +4307,7 @@ func newUISFixture(t *testing.T, name string) *uisFixture {
 }
 
 // ---------------------------------------------------------------------------
-// buildParameters — ValueList path (uischema_adapter.go:446-448)
+// buildParameters — ValueList path
 // ---------------------------------------------------------------------------
 
 func TestBuildParameters_ValueList(t *testing.T) {
@@ -4355,7 +4340,7 @@ func TestBuildParameters_ValueList(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// buildParameters — observed value + ModifiedAt paths (lines 449-455)
+// buildParameters — observed value + ModifiedAt paths
 // Seed the DP with a value, then call UISchema.
 // ---------------------------------------------------------------------------
 
@@ -4393,7 +4378,6 @@ func TestBuildParameters_ObservedValueAndModifiedAt(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // buildParameters — requireTranslation skip (MASTER with no label)
-// (uischema_adapter.go:422-427)
 // Use a MASTER paramset with expert=false so requireTranslation=true,
 // and use a parameter name that has no translation.
 // ---------------------------------------------------------------------------
@@ -4455,8 +4439,8 @@ func TestBuildParameters_RequireTranslation_Skipped(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// UISchema — easymode != nil with ChannelMetadata (lines 89-95)
-// Also covers ConditionalVisibility (117-124) and CrossValidations (128-138).
+// UISchema — easymode != nil with ChannelMetadata
+// Also ConditionalVisibility and CrossValidations.
 // ---------------------------------------------------------------------------
 
 func TestUISchema_WithEasymode(t *testing.T) {
@@ -4546,7 +4530,7 @@ func TestUISchema_WithEasymode(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// buildParameters — meta != nil with OptionPresets (line 456-463)
+// buildParameters — meta != nil with OptionPresets
 // Use UISchemaAdapter internal buildParameters with a meta that has a preset.
 // ---------------------------------------------------------------------------
 
@@ -4594,7 +4578,6 @@ func TestBuildParameters_WithMetaPresets(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // hydrateParamset — GetParamsetDescription error path
-// (device_pipeline.go:880-887)
 // ---------------------------------------------------------------------------
 
 func TestHydrateParamset_GetParamsetDescriptionError(t *testing.T) {
@@ -4629,7 +4612,7 @@ func TestHydrateParamset_GetParamsetDescriptionError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// hydrateParamset — MASTER OPERATIONS=0 fix (device_pipeline.go:913-915)
+// hydrateParamset — MASTER OPERATIONS=0
 // When a MASTER param has Operations==OperationsNone, it is patched to
 // OperationsRead|OperationsWrite before the DP is built.
 // ---------------------------------------------------------------------------
@@ -4683,7 +4666,7 @@ func TestHydrateParamset_MasterOperationsZeroPatch(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// seedMasterValues — GetParamset error path (device_pipeline.go:1016-1022)
+// seedMasterValues — GetParamset error path
 // ---------------------------------------------------------------------------
 
 type errGetParamsetOps struct {
@@ -4739,7 +4722,6 @@ func TestSeedMasterValuesB23_GetParamsetError(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // bridgeCalculatedSensorToBus — nil bus / nil sensor early-return
-// (device_pipeline.go:705-706)
 // ---------------------------------------------------------------------------
 
 func TestBridgeCalculatedSensorToBus_NilGuards(t *testing.T) {
@@ -4755,7 +4737,6 @@ func TestBridgeCalculatedSensorToBus_NilGuards(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // bridgeCalculatedSensorToBus — unsupported sensor type → default branch
-// (device_pipeline.go:742-749)
 //
 // Neither float64 nor bool OnUpdate → falls through to default, logs Debug.
 // We use a minimal Sensor stub whose underlying sink does not expose OnUpdate.
@@ -4784,7 +4765,6 @@ func TestBridgeCalculatedSensorToBus_UnsupportedSensor(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // seedRelevantInitParameters — observed DP → skip path
-// (relevant_init.go:59-62)
 // and already-observed skip (RawValue returns true).
 // ---------------------------------------------------------------------------
 
@@ -4825,7 +4805,6 @@ func TestSeedRelevantInitParameters_ObservedDP_Skipped(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // seedRelevantInitParameters — dp not observed + LoadValue fails
-// (relevant_init.go:64-80)
 // ---------------------------------------------------------------------------
 
 type b23ValueLoader struct {
@@ -4877,7 +4856,7 @@ func TestSeedRelevantInitParameters_LoadValueFails(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// materialiseCustomDataPoints — logger nil guard (device_pipeline.go:632-636)
+// materialiseCustomDataPoints — logger nil guard
 // Passing a nil logger to materialiseCalculatedDataPoints must not panic
 // on the logger.Warn call path. Use a model type that has no custom profiles
 // so the code just iterates and returns — verifying nil logger is safe.
@@ -4906,7 +4885,6 @@ func TestMaterialiseCustomDataPoints_NilLogger(t *testing.T) {
 // ---------------------------------------------------------------------------
 // IngestFromBackend — nil logger path for hydrateParamset debug log
 // hydrateParamset: logger == nil → no log.Debug call (nil-guard branch)
-// (device_pipeline.go:881-885)
 // ---------------------------------------------------------------------------
 
 func TestHydrateParamset_NilLogger_NoDescError(t *testing.T) {
@@ -4938,7 +4916,7 @@ func TestHydrateParamset_NilLogger_NoDescError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// seedMasterValues — nil logger path (device_pipeline.go:1017-1021)
+// seedMasterValues — nil logger path
 // ---------------------------------------------------------------------------
 
 func TestSeedMasterValues_NilLogger_GetParamsetError(t *testing.T) {
@@ -5018,10 +4996,7 @@ func buildLinkSchemaAdapterFixture(t *testing.T) (*UISchemaAdapter, *central.Uni
 func TestBuildLinkSchema_EmptyPeer(t *testing.T) {
 	t.Parallel()
 	a, _, _ := buildLinkSchemaAdapterFixture(t)
-	// Use UISchema public entry point with LINK paramset and empty peer.
-	// lookupChannel won't find the device because it's registered under
-	// "LINK01B24", but with channelNo=1 it finds nothing (address mismatch).
-	// Let's call buildLinkSchema directly instead.
+	// The public entry point with a LINK paramset and an empty peer.
 	req := hmapi.UISchemaRequest{Address: "LINK01B24", Channel: 1, Paramset: "LINK", Peer: ""}
 	_, err := a.UISchema(context.Background(), req)
 	if err == nil {
@@ -5084,14 +5059,13 @@ func TestBuildLinkSchema_CentralNotFound(t *testing.T) {
 		Model:       "HmIP-STH",
 		Name:        "LCNF01B24",
 	})
-	// Put to a second non-registered central (simulate not found).
+	// Put it into a second central that is not in the registry.
 	c2, _ := central.New(central.Config{Name: "orphan"})
 	c2.ModelRegistry.Put(d)
 	d.AddChannel("LCNF01B24:1", 1, "THERMOSTAT", hmenum.ParamsetKeyValues)
 
-	// lookupChannel will find device in c2 (not in reg), so lookupChannel returns nil,nil → ErrUISchemaNotFound.
-	// Actually lookupChannel only looks in reg, so the device won't be found at all.
-	// Put device in c (in reg) to get past lookupChannel but not have backend.
+	// lookupChannel only looks in reg, so that device is not found. A second one
+	// goes into c, which is in reg: it gets past lookupChannel but has no backend.
 	d2 := device.New(device.Config{
 		InterfaceID: "HmIP-RF",
 		Interface:   hmenum.InterfaceHmIPRF,
@@ -5150,9 +5124,7 @@ func TestBuildLinkSchema_DescriptionError(t *testing.T) {
 	}
 }
 
-// re-use sentinel from coverage_boost20_test.go fullFakeLinkOps.
-// That type already defines GetLinkParamsetDescription.
-// We need a separate error value to avoid collision.
+// errB24Link is the error the backend returns for GetLinkParamsetDescription.
 var errB24Link = &b24linkError{}
 
 type b24linkError struct{}
@@ -5161,7 +5133,7 @@ func (e *b24linkError) Error() string { return "b24 link error" }
 
 // ---------------------------------------------------------------------------
 // buildLinkSchema — happy path: returns schema with parameters
-// (covers the main loop building UISchemaParameter entries)
+// (the main loop building UISchemaParameter entries)
 // ---------------------------------------------------------------------------
 
 type happyLinkOps struct {
@@ -5240,7 +5212,6 @@ func TestBuildLinkSchema_HappyPath(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // buildLinkSchema — GetLinkParamset error → values fallback to empty map
-// (line 49-54 in uischema_link.go)
 // ---------------------------------------------------------------------------
 
 type linkDescOnlyOps struct {
@@ -5565,7 +5536,7 @@ func buildScheduleEnv(t *testing.T, centralName, devAddr string, masterValues ma
 }
 
 // ---------------------------------------------------------------------------
-// FindScheduleChannel — no backend for climate channel (line 149-150)
+// FindScheduleChannel — no backend for climate channel
 // ---------------------------------------------------------------------------
 
 func TestFindScheduleChannel_NoBackendForClimateChannel(t *testing.T) {
@@ -5601,7 +5572,6 @@ func TestFindScheduleChannel_NoBackendForClimateChannel(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // FindScheduleChannel — climate channel, backend present, no schedule params
-// (line 164)
 // ---------------------------------------------------------------------------
 
 func TestFindScheduleChannel_ClimateChannelNoScheduleParams(t *testing.T) {
@@ -5643,7 +5613,7 @@ func TestFindScheduleChannel_ClimateChannelNoScheduleParams(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // GetClimateScheduleAuto / PutClimateScheduleAuto / SetActiveProfileAuto
-// success path (lines 211, 222, 234)
+// success path
 // requires FindScheduleChannel to succeed → WEEK_PROFILE channel +
 // GetParamset returns simple schedule params.
 // ---------------------------------------------------------------------------
@@ -5695,7 +5665,7 @@ func TestSetActiveProfileAuto_FindChannelFails(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// GetClimateSchedule — simple schedule path (lines 269-278)
+// GetClimateSchedule — simple schedule path
 // Use WEEK_PROFILE channel + simple schedule params.
 // ---------------------------------------------------------------------------
 
@@ -5713,7 +5683,7 @@ func TestGetClimateSchedule_SimpleSchedule(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// GetClimateSchedule — GetParamset error (line 248-249)
+// GetClimateSchedule — GetParamset error
 // ---------------------------------------------------------------------------
 
 func TestGetClimateSchedule_GetParamsetError(t *testing.T) {
@@ -5786,7 +5756,7 @@ func TestParseTimeBaseFactor_InvalidNumber(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// PutClimateScheduleAuto — success path (line 222)
+// PutClimateScheduleAuto — success path
 // ---------------------------------------------------------------------------
 
 func TestPutClimateScheduleAuto_Success(t *testing.T) {
@@ -5830,13 +5800,12 @@ func TestPutClimateScheduleAuto_Success(t *testing.T) {
 		SimpleEntries: []hmapi.SimpleScheduleEntry{},
 	}
 	_, err = s.PutClimateScheduleAuto(context.Background(), "PCA1DEV01B25", sched)
-	// Any error (e.g. "no schedule params") is still OK for coverage — the key
-	// is that the Auto path itself ran (line 222 was hit).
+	// The result is not checked: the test only runs the Auto path.
 	_ = err
 }
 
 // ---------------------------------------------------------------------------
-// SetActiveProfileAuto — success path (line 234)
+// SetActiveProfileAuto — success path
 // ---------------------------------------------------------------------------
 
 func TestSetActiveProfileAuto_Success(t *testing.T) {
@@ -5869,9 +5838,9 @@ func TestSetActiveProfileAuto_Success(t *testing.T) {
 
 	s := NewSchedulesDomain(reg, w)
 	// SetActiveProfile will try to find the ACTIVE_PROFILE DP on the channel.
-	// The channel has no DPs so it returns error — but line 234 is hit.
+	// The channel has no DPs, so it returns an error.
 	err = s.SetActiveProfileAuto(context.Background(), "SAP1DEV01B25", "P1")
-	// Error expected (no ACTIVE_PROFILE DP) but line 234 was reached.
+	// The result is not checked: the test only runs the Auto path.
 	_ = err
 }
 
@@ -5994,7 +5963,7 @@ func buildLinksFixtureWithBackend(t *testing.T, centralName, devAddr string, b *
 }
 
 // ---------------------------------------------------------------------------
-// ListLinks — backend not found (line 69-70)
+// ListLinks — backend not found
 // ---------------------------------------------------------------------------
 
 func TestListLinks_NoBackend(t *testing.T) {
@@ -6007,7 +5976,7 @@ func TestListLinks_NoBackend(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ListLinks — GetLinks error → continue (line 77-80)
+// ListLinks — GetLinks error → continue
 // A GetLinks error on one channel does not abort the whole enumeration.
 // ---------------------------------------------------------------------------
 
@@ -6026,7 +5995,7 @@ func TestListLinks_GetLinksError_Continues(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// AddLink — backend not found (line 158-159)
+// AddLink — backend not found
 // ---------------------------------------------------------------------------
 
 func TestAddLink_NoBackend(t *testing.T) {
@@ -6039,7 +6008,7 @@ func TestAddLink_NoBackend(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// AddLink — backend.AddLink error (line 169-171)
+// AddLink — backend.AddLink error
 // ---------------------------------------------------------------------------
 
 func TestAddLink_BackendError(t *testing.T) {
@@ -6054,7 +6023,7 @@ func TestAddLink_BackendError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// RemoveLink — backend not found (line 190-191)
+// RemoveLink — backend not found
 // ---------------------------------------------------------------------------
 
 func TestRemoveLink_NoBackend(t *testing.T) {
@@ -6067,7 +6036,7 @@ func TestRemoveLink_NoBackend(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// RemoveLink — backend.RemoveLink error (line 193-195)
+// RemoveLink — backend.RemoveLink error
 // ---------------------------------------------------------------------------
 
 func TestRemoveLink_BackendError(t *testing.T) {
@@ -6203,7 +6172,7 @@ func TestLinkableChannels_RolelessCandidateExcluded(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// channelTypeLabel — ch with non-empty Type (line 349)
+// channelTypeLabel — ch with non-empty Type
 // ---------------------------------------------------------------------------
 
 func TestChannelTypeLabel_NonEmptyType(t *testing.T) {
@@ -6422,23 +6391,13 @@ func buildScheduleEnvFull(
 	return c, reg, w
 }
 
-// TestCopyScheduleTo_SourceEmpty exercises the path where the source
-// schedule has no profiles → "source schedule is empty" error.
+// TestCopyScheduleTo_SourceEmpty exercises a source without schedule data:
+// CopyScheduleTo returns the source read error.
 func TestCopyScheduleTo_SourceEmpty(t *testing.T) {
 	t.Parallel()
-	// Return an empty schedule (no P<n>_ keys but also none of the simple
-	// keys) — this makes GetSchedule return ErrNoSchedule. We need a
-	// different path: backend returns schedule data but empty profiles.
-	// Use a cache-seeding approach: seed the cache with an empty schedule.
 	_, reg, w := buildScheduleEnvFull(t, "ccu-b27-cst1", "CST1DEV01B27", func(_ context.Context, _ string, _ hmenum.ParamsetKey) (map[string]any, error) {
-		// Return proper schedule keys so GetSchedule succeeds but with empty profiles.
-		// P1_ENDTIME_MONDAY_1 = 1440 and TEMPERATURE = 21.0 gives one profile.
-		// Actually to get "empty" we return an empty map which triggers ErrNoSchedule.
-		// To reach the "source schedule is empty" branch we need GetSchedule to
-		// succeed with an empty schedule. We can't do that via GetParamset alone
-		// because ParseClimate will fail on empty maps.
-		// Use nil-profile trick: return empty map → GetSchedule returns ErrNoSchedule,
-		// then CopyScheduleTo wraps it as source read error.
+		// Neither P<n>_ keys nor simple-schedule keys: GetSchedule returns
+		// ErrNoSchedule, and CopyScheduleTo wraps it as source read error.
 		return map[string]any{}, nil
 	})
 	s := NewSchedulesDomain(reg, w)
@@ -6549,21 +6508,11 @@ func TestSetScheduleEnabled_SetValueError(t *testing.T) {
 	}
 }
 
-// TestSetScheduleEnabled_ResolveOpsError exercises SetScheduleEnabled when
+// TestSetScheduleEnabled_ResolveOpsError exercises resolveOps when
 // the device IS in the registry but no backend for its interface →
-// resolveOps returns ErrNoScheduleBackend (line 96-98 of schedule_enabled.go).
+// resolveOps returns ErrNoScheduleBackend.
 func TestSetScheduleEnabled_ResolveOpsError(t *testing.T) {
 	t.Parallel()
-	// Build a domain where FindScheduleChannel succeeds (uses path 1 -
-	// SWITCH_WEEK_PROFILE channel with backend) but resolveOps fails
-	// (no backend for the same interface when called on the domain).
-	// Actually resolveOps and FindScheduleChannel both use s.writer.Backend.
-	// So if there IS a backend for FindScheduleChannel, resolveOps would
-	// also find it. They use the same registry + writer.
-	//
-	// The only way to make FindScheduleChannel succeed but resolveOps fail
-	// is not possible with the same state. Instead, test resolveOps directly
-	// by calling SetScheduleEnabled on a device NOT in any central.
 	c, err := central.New(central.Config{Name: "ccu-b27-sse5"})
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
@@ -6583,9 +6532,7 @@ func TestSetScheduleEnabled_ResolveOpsError(t *testing.T) {
 	c.ModelRegistry.Put(d)
 	d.AddChannel("SSE5DEV01B27:1", 1, "SWITCH_WEEK_PROFILE", hmenum.ParamsetKeyValues)
 
-	// Register a backend for FindScheduleChannel (paramset path) but NOT
-	// for resolveOps. They both use the same writer, so this is symmetrical.
-	// We can test resolveOps directly:
+	// The writer has no backend at all; resolveOps is called directly.
 	s := &SchedulesDomain{registry: reg, writer: client.NewValueWriter()}
 	_, _, resolveErr := s.resolveOps(context.Background(), "SSE5DEV01B27", 1)
 	if !errors.Is(resolveErr, ErrNoScheduleBackend) {
@@ -6715,7 +6662,7 @@ func TestRunReport_NoBackend(t *testing.T) {
 
 // TestRunReport_ReportValueUsageError exercises the path where
 // ReportValueUsage fails on a channel that has PRESS_SHORT events.
-// This covers lines 117-128 (error tracking + Failed counter).
+// The report counts it as Failed and keeps the error.
 func TestRunReport_ReportValueUsageError(t *testing.T) {
 	t.Parallel()
 	reportErr := errors.New("report value usage fail")
@@ -6861,7 +6808,7 @@ func TestClimateChannelSaver_PutParamsetError(t *testing.T) {
 var _ = weekprofile.NewClimate
 
 // ---------------------------------------------------------------------------
-// relevant_init.go — seedRelevantInitParameters loaded++ (line 80)
+// relevant_init.go — seedRelevantInitParameters loaded++
 // ---------------------------------------------------------------------------
 
 // b28SuccessLoader always returns (true, nil) from GetValue.
@@ -6875,8 +6822,8 @@ func (l *b28SuccessLoader) GetParamset(_ context.Context, _ string, _ hmenum.Par
 	return map[string]any{}, nil
 }
 
-// TestSeedRelevantInitParameters_LoadValueSucceeds covers the loaded++
-// branch at relevant_init.go:80 — the DP is not observed and LoadValue
+// TestSeedRelevantInitParameters_LoadValueSucceeds exercises the loaded++
+// branch — the DP is not observed and LoadValue
 // returns nil error.
 func TestSeedRelevantInitParameters_LoadValueSucceeds(t *testing.T) {
 	t.Parallel()
@@ -6912,7 +6859,7 @@ func TestSeedRelevantInitParameters_LoadValueSucceeds(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// relevant_init.go — seedReadableEvents (lines 109-152)
+// relevant_init.go — seedReadableEvents
 // ---------------------------------------------------------------------------
 
 // buildReadableEventEnv sets up a central with a device that has a channel
@@ -6953,8 +6900,8 @@ func buildReadableEventEnv(
 	return c, d, ch
 }
 
-// TestSeedReadableEvents_LoadValueError covers the errored++ path at
-// relevant_init.go:133-141 — the DP is not observed and LoadValue fails.
+// TestSeedReadableEvents_LoadValueError exercises the errored++ path —
+// the DP is not observed and LoadValue fails.
 func TestSeedReadableEvents_LoadValueError(t *testing.T) {
 	t.Parallel()
 	c, d, _ := buildReadableEventEnv(t, "ccu-b28-re1", "RE1DEV01B28")
@@ -6964,8 +6911,8 @@ func TestSeedReadableEvents_LoadValueError(t *testing.T) {
 	// Must not panic.
 }
 
-// TestSeedReadableEvents_LoadValueSuccess covers the loaded++ and
-// logger.Info paths at relevant_init.go:141 and 147-152.
+// TestSeedReadableEvents_LoadValueSuccess exercises the loaded++ and
+// logger.Info paths.
 func TestSeedReadableEvents_LoadValueSuccess(t *testing.T) {
 	t.Parallel()
 	c, d, _ := buildReadableEventEnv(t, "ccu-b28-re2", "RE2DEV01B28")
@@ -6974,8 +6921,8 @@ func TestSeedReadableEvents_LoadValueSuccess(t *testing.T) {
 	// Must not panic.
 }
 
-// TestIsReadableEventDP_ReadableEvent covers the full true-return path at
-// isReadableEventDP, including the IsReadable() → true branch (line 170-172).
+// TestIsReadableEventDP_ReadableEvent exercises the full true-return path of
+// isReadableEventDP, including the IsReadable() → true branch.
 // We need Kind: KindButton so Category() returns DataPointCategoryButton,
 // and Operations with OperationsRead so IsReadable() returns true.
 func TestIsReadableEventDP_ReadableEvent(t *testing.T) {
@@ -7013,7 +6960,7 @@ func TestSetSchedule_CtxCancelled(t *testing.T) {
 }
 
 // TestReloadAndCacheSchedule_CtxCancelled exercises the ReloadAndCacheSchedule
-// ctx.Err path (line 315.34).
+// ctx.Err path.
 func TestReloadAndCacheSchedule_CtxCancelled(t *testing.T) {
 	t.Parallel()
 	_, reg, w := buildScheduleEnvFull(t, "ccu-b28-raccc1", "RACCC1DEV01B28", func(_ context.Context, _ string, _ hmenum.ParamsetKey) (map[string]any, error) {
@@ -7078,7 +7025,7 @@ func TestCopyProfileTo_SameChannelSameProfile(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // TestChannelKeyBitmask_UnknownKey exercises the "unknown channel key" error
-// path in channelKeyBitmask (line 143).
+// path in channelKeyBitmask.
 func TestChannelKeyBitmask_UnknownKey(t *testing.T) {
 	t.Parallel()
 	s := buildSchedulesDomainNoBackend(t, "ccu-b28-ckb1", "CKB1DEV01B28")
@@ -7131,7 +7078,7 @@ func TestApplyScheduleEnabledToModel_WithWeekProfile(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// schedule_enabled.go — resolveOps device not in any central (line 230)
+// schedule_enabled.go — resolveOps device not in any central
 // ---------------------------------------------------------------------------
 
 // TestResolveOps_DeviceNotFound exercises the final fallthrough path in
@@ -7162,8 +7109,7 @@ var _ = weekprofile.NewClimate
 // ---------------------------------------------------------------------------
 
 // TestScheduleQueryAdapter_GetClimateScheduleSuccess exercises the path
-// where domain.GetClimateSchedule succeeds and scheduleToMap is called
-// (lines 37-41 of schedule_query_adapter.go).
+// where domain.GetClimateSchedule succeeds and scheduleToMap is called.
 func TestScheduleQueryAdapter_GetClimateScheduleSuccess(t *testing.T) {
 	t.Parallel()
 	reg, w := buildScheduleEnv(t, "ccu-b29-sqagcs1", "SQAGCS1DEV01B29", simpleScheduleValues())
@@ -7179,8 +7125,7 @@ func TestScheduleQueryAdapter_GetClimateScheduleSuccess(t *testing.T) {
 }
 
 // TestScheduleQueryAdapter_GetDeviceScheduleSuccess exercises the path
-// where domain.GetClimateScheduleAuto succeeds and scheduleToMap is called
-// (lines 74-78 of schedule_query_adapter.go).
+// where domain.GetClimateScheduleAuto succeeds and scheduleToMap is called.
 func TestScheduleQueryAdapter_GetDeviceScheduleSuccess(t *testing.T) {
 	t.Parallel()
 	reg, w := buildScheduleEnv(t, "ccu-b29-sqagds1", "SQAGDS1DEV01B29", simpleScheduleValues())
@@ -7208,7 +7153,7 @@ func TestScheduleQueryAdapter_SetClimateScheduleSuccess(t *testing.T) {
 	a := NewScheduleQueryAdapter(s)
 	// An empty profile map should produce a valid (empty) ClimateSchedule DTO
 	// that PutClimateSchedule may accept or reject — either is fine, we just
-	// want to hit the mapToSchedule call (line 51) and return path.
+	// want to hit the mapToSchedule call and return path.
 	_, err := a.SetClimateSchedule(context.Background(), "SQASCS1DEV01B29:1", map[string]any{})
 	// May succeed or fail depending on domain validation; we only care
 	// that the code path is exercised without panic.
@@ -7462,11 +7407,10 @@ func TestInterfaceURL_CentralPortFallback(t *testing.T) {
 	}
 }
 
-// TestInterfaceURL_InterfaceSpecPortOverride pins the fix for the
-// Config-UI bug: a per-interface port override entered in the CCUs tab is
+// TestInterfaceURL_InterfaceSpecPortOverride pins that a
+// per-interface port override entered in the CCUs tab is
 // stored in Interfaces[].Port (not the legacy Ports map), so the wiring must
-// honour it. Before the fix the override was silently ignored and the daemon
-// kept connecting on the detection-default port.
+// honour it instead of the detection-default port.
 func TestInterfaceURL_InterfaceSpecPortOverride(t *testing.T) {
 	t.Parallel()
 	cc := config.CentralConfig{
@@ -7483,11 +7427,9 @@ func TestInterfaceURL_InterfaceSpecPortOverride(t *testing.T) {
 }
 
 // TestInterfaceURL_InterfaceSpecRemotePathOverride pins that the documented
-// per-interface remote_path override actually composes the endpoint. It was
-// parsed, validated, persisted and rendered in the SPA while the composer
-// hard-coded "/RPC2", so an operator whose CCU sits behind a reverse proxy on
-// another path saw every XML-RPC call 404 with no hint that the configured
-// value had been discarded.
+// per-interface remote_path override actually composes the endpoint.
+// With "/RPC2" fixed instead, every XML-RPC call to a CCU behind a reverse
+// proxy on another path would answer 404.
 func TestInterfaceURL_InterfaceSpecRemotePathOverride(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -7734,7 +7676,7 @@ func TestSchedulesDomain_SetActiveProfile_InvalidProfileID_ReturnsErr(t *testing
 }
 
 // ---------------------------------------------------------------------------
-// EventBridge nil-mqtt paths — nil guard coverage for eventbridge.go functions
+// EventBridge nil-mqtt paths — nil guards in eventbridge.go
 // ---------------------------------------------------------------------------
 
 func TestEventBridge_PublishCustomDPState_NilMqtt_NoPanic(t *testing.T) {
@@ -7826,7 +7768,7 @@ func TestResolveValueLabel_KnownValue_ReturnsTranslation(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// CopyProfileTo — GetSchedule error (line 404.16)
+// CopyProfileTo — GetSchedule error
 // ---------------------------------------------------------------------------
 
 // TestCopyProfileTo_GetScheduleError exercises the path where GetSchedule
@@ -7842,7 +7784,7 @@ func TestCopyProfileTo_GetScheduleError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// CopyProfileTo — srcProf missing (line 413.16)
+// CopyProfileTo — srcProf missing
 // ---------------------------------------------------------------------------
 
 // TestCopyProfileTo_SrcProfMissing exercises the path where GetSchedule
@@ -7888,7 +7830,7 @@ func TestCopyProfileTo_SrcProfMissing(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// CopyProfileTo — PutParamset error (line 468.123)
+// CopyProfileTo — PutParamset error
 // ---------------------------------------------------------------------------
 
 // TestCopyProfileTo_PutParamsetError exercises the path where GetSchedule
@@ -7935,37 +7877,13 @@ func TestCopyProfileTo_PutParamsetError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// schedule_enabled.go — SetScheduleEnabled resolveOps failure (line 96.16)
+// schedule_enabled.go — SetScheduleEnabled resolveOps failure
 // ---------------------------------------------------------------------------
 
 // TestSetScheduleEnabled_ResolveOpsNoBackend exercises the path where
-// FindScheduleChannel succeeds but resolveOps fails because no backend
-// is registered for the device's interface.
-//
-// Both FindScheduleChannel and resolveOps use the same writer — we register
-// the backend only for the FindScheduleChannel call (via paramset GetParamset)
-// but then switch to a writer with no backend for resolveOps. Since both use
-// s.writer, we can't have one succeed and the other fail.
-//
-// Instead we test resolveOps directly when the device has a backend for
-// FindScheduleChannel path 2 (climate channel type) but no backend.
-// Actually the simplest approach: use a domain where writer has NO backend at all
-// so FindScheduleChannel fails first. We need a device with SWITCH_WEEK_PROFILE
-// channel (path 1, no backend needed for that check) but resolveOps needs
-// the writer to succeed on Backend() — so register the backend.
-//
-// The only way to get SetScheduleEnabled to reach resolveOps (line 95) while
-// failing there is: FindScheduleChannel must succeed, resolveOps must fail.
-// Since both use the same writer, this requires the device to have the channel
-// type that FindScheduleChannel accepts (SWITCH_WEEK_PROFILE) without hitting
-// the backend... Let me re-read FindScheduleChannel path 1:
-//
-// Path 1: SWITCH_WEEK_PROFILE → returns the channel number directly (no backend call).
-// resolveOps: needs writer.Backend() to succeed.
-//
-// So if we use SWITCH_WEEK_PROFILE (path 1, no backend needed) but DON'T
-// register any backend in writer, FindScheduleChannel returns the channel
-// but resolveOps will fail with ErrNoScheduleBackend.
+// FindScheduleChannel succeeds but resolveOps fails: a SWITCH_WEEK_PROFILE
+// channel is found by its type alone, without a backend call, while
+// resolveOps needs writer.Backend() and none is registered.
 func TestSetScheduleEnabled_ResolveOpsNoBackend(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b30-ssero1"})
@@ -7997,7 +7915,7 @@ func TestSetScheduleEnabled_ResolveOpsNoBackend(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // channelKeyBitmask — channel has WeekProfile with ScheduleEnabled entries
-// (covers lines 163.25 / bitmask|=b and 175.4 / return bitmask)
+// (bitmask |= b, return bitmask)
 // ---------------------------------------------------------------------------
 
 // TestChannelKeyBitmask_WeekProfileWithEntries exercises the path where
@@ -8046,7 +7964,7 @@ func TestChannelKeyBitmask_WeekProfileWithEntries(t *testing.T) {
 }
 
 // TestChannelKeyBitmask_WeekProfileEmptyScheduleEnabled exercises the path
-// where ScheduleEnabled() returns an empty map → break (line 155.10).
+// where ScheduleEnabled() returns an empty map → break.
 func TestChannelKeyBitmask_WeekProfileEmptyScheduleEnabled(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b30-ckbwpempty1"})
@@ -8087,11 +8005,11 @@ func TestChannelKeyBitmask_WeekProfileEmptyScheduleEnabled(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// relevant_init.go — seedReadableEvents: DP IS observed → skip (line 124.47)
+// relevant_init.go — seedReadableEvents: DP IS observed → skip
 // ---------------------------------------------------------------------------
 
 // TestSeedReadableEvents_ObservedDP verifies that seedReadableEvents skips
-// DPs that are already observed (have a raw value). Covers line 124.47.
+// DPs that are already observed (have a raw value).
 func TestSeedReadableEvents_ObservedDP(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b30-reobs1"})
@@ -8135,8 +8053,8 @@ var _ = weekprofile.NewClimate
 // parseSimpleSchedule — LEVEL_2 slot path
 // ---------------------------------------------------------------------------
 
-// TestParseSimpleSchedule_Level2 exercises the LEVEL_2 case (lines 626-630)
-// and the level2Seen output path (lines 690-693).
+// TestParseSimpleSchedule_Level2 exercises the LEVEL_2 case
+// and the level2Seen output path.
 func TestParseSimpleSchedule_Level2(t *testing.T) {
 	t.Parallel()
 	raw := map[string]any{
@@ -8162,8 +8080,8 @@ func TestParseSimpleSchedule_Level2(t *testing.T) {
 // parseSimpleSchedule — astroType condition path
 // ---------------------------------------------------------------------------
 
-// TestParseSimpleSchedule_AstroCondition exercises the astro condition branch
-// (lines 679-686): condition != "fixed_time" and astroTypeSeen.
+// TestParseSimpleSchedule_AstroCondition exercises the astro condition branch:
+// condition != "fixed_time" and astroTypeSeen.
 func TestParseSimpleSchedule_AstroCondition(t *testing.T) {
 	t.Parallel()
 	raw := map[string]any{
@@ -8193,8 +8111,8 @@ func TestParseSimpleSchedule_AstroCondition(t *testing.T) {
 // parseSimpleSchedule — DURATION_BASE + DURATION_FACTOR path
 // ---------------------------------------------------------------------------
 
-// TestParseSimpleSchedule_Duration exercises the Duration output path
-// (lines 694-696): durationBaseSeen && durationFactorOK && durationFactor > 0.
+// TestParseSimpleSchedule_Duration exercises the Duration output path:
+// durationBaseSeen && durationFactorOK && durationFactor > 0.
 func TestParseSimpleSchedule_Duration(t *testing.T) {
 	t.Parallel()
 	raw := map[string]any{
@@ -8305,8 +8223,8 @@ func TestParseTimeBaseFactor_Factor31BelowHour(t *testing.T) {
 // expandWeekday — error paths
 // ---------------------------------------------------------------------------
 
-// TestExpandWeekday_InvalidTime exercises the "invalid HH:MM" error at
-// line 1367 — period with a start time that minutesFromTime returns -1 for.
+// TestExpandWeekday_InvalidTime exercises the "invalid HH:MM" error: a
+// period with a start time that minutesFromTime returns -1 for.
 func TestExpandWeekday_InvalidTime(t *testing.T) {
 	t.Parallel()
 	wd := hmapi.ClimateWeekday{
@@ -8322,7 +8240,7 @@ func TestExpandWeekday_InvalidTime(t *testing.T) {
 }
 
 // TestExpandWeekday_EndNotAfterStart exercises the "endtime must be after
-// starttime" error at line 1370.
+// starttime" error.
 func TestExpandWeekday_EndNotAfterStart(t *testing.T) {
 	t.Parallel()
 	wd := hmapi.ClimateWeekday{
@@ -8338,7 +8256,7 @@ func TestExpandWeekday_EndNotAfterStart(t *testing.T) {
 }
 
 // TestExpandWeekday_OverlappingPeriods exercises the "overlaps previous"
-// error at line 1373.
+// error.
 func TestExpandWeekday_OverlappingPeriods(t *testing.T) {
 	t.Parallel()
 	wd := hmapi.ClimateWeekday{
@@ -8384,7 +8302,7 @@ func TestExpandWeekday_TooManyPeriods(t *testing.T) {
 // PutClimateSchedule — error paths for serialize, empty payload, unknown kind
 // ---------------------------------------------------------------------------
 
-// TestPutClimateSchedule_SerializeError exercises line 1029: the
+// TestPutClimateSchedule_SerializeError: the
 // serializeClimateSchedule call fails (invalid profile ID in DTO).
 func TestPutClimateSchedule_SerializeError(t *testing.T) {
 	t.Parallel()
@@ -8392,7 +8310,7 @@ func TestPutClimateSchedule_SerializeError(t *testing.T) {
 	s := NewSchedulesDomain(reg, w)
 	// A ClimateSchedule with an invalid period in a profile triggers
 	// serializeClimateSchedule → expandWeekday error → PutClimateSchedule
-	// returns err (line 1029).
+	// returns err.
 	dto := &hmapi.ClimateSchedule{
 		Kind: "climate",
 		Profiles: map[string]hmapi.ClimateProfile{
@@ -8415,7 +8333,7 @@ func TestPutClimateSchedule_SerializeError(t *testing.T) {
 }
 
 // TestPutClimateSchedule_UnknownKind exercises the "unknown kind" path
-// at line 1027 in PutClimateSchedule.
+// in PutClimateSchedule.
 func TestPutClimateSchedule_UnknownKind(t *testing.T) {
 	t.Parallel()
 	reg, w := buildScheduleEnv(t, "ccu-b31-pcs-unkind", "PCSUnkind1DEV31", climateScheduleValues())
@@ -8429,8 +8347,8 @@ func TestPutClimateSchedule_UnknownKind(t *testing.T) {
 	}
 }
 
-// TestPutClimateSchedule_EmptyPayload exercises the "empty payload" path
-// at line 1032-1033. A climate schedule with no profiles produces empty raw.
+// TestPutClimateSchedule_EmptyPayload exercises the "empty payload" path.
+// A climate schedule with no profiles produces empty raw.
 func TestPutClimateSchedule_EmptyPayload(t *testing.T) {
 	t.Parallel()
 	reg, w := buildScheduleEnv(t, "ccu-b31-pcs-empty", "PCSEmpty1DEV31", climateScheduleValues())
@@ -8452,7 +8370,7 @@ func TestPutClimateSchedule_EmptyPayload(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // TestGetClimateSchedule_SimpleScheduleViaChannel exercises the
-// hasSimpleScheduleParams path (line 269) in GetClimateSchedule when
+// hasSimpleScheduleParams path in GetClimateSchedule when
 // the backend returns WP-prefixed keys instead of P<n>_ENDTIME keys.
 // This also exercises detectScheduleDomain with a SWITCH_WEEK_PROFILE channel.
 func TestGetClimateSchedule_SimpleScheduleViaChannel(t *testing.T) {
@@ -8504,7 +8422,7 @@ func TestGetClimateSchedule_SimpleScheduleViaChannel(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // TestGetClimateSchedule_WithActiveProfile exercises the readActiveProfile
-// success path (line 264-266): VALUES paramset returns ACTIVE_PROFILE=2
+// success path: VALUES paramset returns ACTIVE_PROFILE=2
 // so dto.ActiveProfile is set to "P2".
 func TestGetClimateSchedule_WithActiveProfile(t *testing.T) {
 	t.Parallel()
@@ -8558,12 +8476,12 @@ func TestGetClimateSchedule_WithActiveProfile(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// detectScheduleDomain — device not found path (line 292)
+// detectScheduleDomain — device not found path
 // ---------------------------------------------------------------------------
 
 // TestDetectScheduleDomain_DeviceNotFound exercises the "!ok → continue"
-// path at line 292 when the device is not found in any central, causing
-// the final return "" at line 313.
+// path when the device is not found in any central, causing
+// the final return "".
 func TestDetectScheduleDomain_DeviceNotFound(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
@@ -8577,10 +8495,7 @@ func TestDetectScheduleDomain_DeviceNotFound(t *testing.T) {
 	}
 	w := client.NewValueWriter()
 	s := NewSchedulesDomain(reg, w)
-	// detectScheduleDomain is an internal method, but we can trigger it
-	// indirectly through GetClimateSchedule with a device that has
-	// simpleScheduleParams. We use buildSchedulesDomainNoBackend which has no backend.
-	// Instead: call the internal method via the domain (it's package-private).
+	// The unexported method is called directly.
 	domain := s.detectScheduleDomain(context.Background(), "NON_EXISTENT_DEVICE", 1)
 	if domain != "" {
 		t.Errorf("expected empty domain for unknown device, got %q", domain)
@@ -8588,11 +8503,11 @@ func TestDetectScheduleDomain_DeviceNotFound(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// scheduleToMap — nil dto path (line 127)
+// scheduleToMap — nil dto path
 // ---------------------------------------------------------------------------
 
-// TestScheduleToMap_NilDTOB31 exercises the nil dto guard in scheduleToMap
-// (line 126-128): returns an empty non-nil map.
+// TestScheduleToMap_NilDTOB31 exercises the nil dto guard in scheduleToMap:
+// returns an empty non-nil map.
 func TestScheduleToMap_NilDTOB31(t *testing.T) {
 	t.Parallel()
 	result, err := scheduleToMap(nil)
@@ -8613,8 +8528,8 @@ func TestScheduleToMap_NilDTOB31(t *testing.T) {
 
 // TestScheduleQueryAdapter_SetDeviceScheduleSuccess exercises the
 // SetDeviceSchedule path where mapToSchedule succeeds and the domain is
-// called (line 91). The domain will error (no backend) but that's fine —
-// we want to cover the mapToSchedule → domain call path.
+// called. The domain will error (no backend) but that's fine —
+// the test only runs the mapToSchedule → domain call path.
 func TestScheduleQueryAdapter_SetDeviceScheduleSuccess(t *testing.T) {
 	t.Parallel()
 	s := buildSchedulesDomainNoBackend(t, "ccu-b31-sdss1", "SDSS1DEV01B31")
@@ -8631,9 +8546,8 @@ func TestScheduleQueryAdapter_SetDeviceScheduleSuccess(t *testing.T) {
 // UnobservedSweep — nil unit in registry list
 // ---------------------------------------------------------------------------
 
-// TestSweepUnobserved_NilUnit exercises the "unit == nil" guard at
-// line 48-50 in SweepUnobserved. We cannot inject a nil into the
-// registry directly, but we can exercise the nil receiver path.
+// TestSweepUnobserved_NilRegistry exercises SweepUnobserved on a nil
+// receiver: it returns (0, 0). A nil unit cannot be put into the registry.
 func TestSweepUnobserved_NilRegistry(t *testing.T) {
 	t.Parallel()
 	// nil receiver → early return
@@ -8645,7 +8559,7 @@ func TestSweepUnobserved_NilRegistry(t *testing.T) {
 }
 
 // TestSweepUnobserved_NilDevice exercises the "d == nil" guard in
-// sweepDevice (line 93-95).
+// sweepDevice.
 func TestSweepUnobserved_NilDevice(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
@@ -8664,8 +8578,8 @@ func TestSweepUnobserved_NilDevice(t *testing.T) {
 	}
 }
 
-// TestTryLoad_LoggerPath exercises the tryLoad error + logger != nil path
-// (lines 195-200). The device has no value loader registered so LoadValue
+// TestTryLoad_LoggerPath exercises the tryLoad error + logger != nil path.
+// The device has no value loader registered so LoadValue
 // errors; with logger=non-nil the debug log should be called.
 func TestTryLoad_LoggerPath(t *testing.T) {
 	t.Parallel()
@@ -8688,7 +8602,7 @@ func TestTryLoad_LoggerPath(t *testing.T) {
 	// Channel 0 with a UNREACH parameter — no loader registered → LoadValue errors.
 	d.AddChannel("TLLogDEV01B31:0", 0, "MAINTENANCE", hmenum.ParamsetKeyValues)
 
-	// With a real logger so the logger != nil path (line 195) is exercised.
+	// With a real logger so the logger != nil path is exercised.
 	s := NewUnobservedSweep(reg, slog.Default())
 	loaded, errored := s.SweepUnobserved(context.Background())
 	// No loader → LoadValue fails → errored > 0 or both == 0 (no matching DPs).
@@ -8702,7 +8616,7 @@ func TestTryLoad_LoggerPath(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // TestSetActiveProfile_PutParamsetError exercises the PutParamset error path
-// at line 1074-1076 in SetActiveProfile.
+// in SetActiveProfile.
 func TestSetActiveProfile_PutParamsetError(t *testing.T) {
 	t.Parallel()
 	putErr := errors.New("put failed")
@@ -8740,7 +8654,7 @@ func TestSetActiveProfile_PutParamsetError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// readActiveProfile — GetParamset error path (line 1092-1094)
+// readActiveProfile — GetParamset error path
 // ---------------------------------------------------------------------------
 
 // TestReadActiveProfile_GetParamsetError exercises the GetParamset failure
@@ -8792,7 +8706,7 @@ func TestReadActiveProfile_GetParamsetError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// readActiveProfile — coerceInt fail (line 1100-1102)
+// readActiveProfile — coerceInt fail
 // ---------------------------------------------------------------------------
 
 // TestReadActiveProfile_CoerceIntFail exercises the coerceInt failure path
@@ -8841,11 +8755,11 @@ func TestReadActiveProfile_CoerceIntFail(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// simplifyWeekday — slot with !hasEnd (line 1252-1253)
+// simplifyWeekday — slot with !hasEnd
 // ---------------------------------------------------------------------------
 
 // TestSimplifyWeekday_SkipIncompleteSlot exercises the !sv.hasEnd skip path
-// at line 1252-1253 in simplifyWeekday. Called directly since it is package-
+// in simplifyWeekday. Called directly since it is package-
 // private.
 func TestSimplifyWeekday_SkipIncompleteSlot(t *testing.T) {
 	t.Parallel()
@@ -8866,11 +8780,11 @@ func TestSimplifyWeekday_SkipIncompleteSlot(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// simplifyWeekday — contiguous same-temp period merge (line 1299-1302)
+// simplifyWeekday — contiguous same-temp period merge
 // ---------------------------------------------------------------------------
 
-// TestSimplifyWeekday_ContiguousMerge exercises the inner merge loop at
-// line 1299-1302 in simplifyWeekday. Two adjacent slots with the same
+// TestSimplifyWeekday_ContiguousMerge exercises the inner merge loop of
+// simplifyWeekday. Two adjacent slots with the same
 // non-base temperature should be merged into one period.
 func TestSimplifyWeekday_ContiguousMerge(t *testing.T) {
 	t.Parallel()
@@ -8928,7 +8842,7 @@ func TestRecoveryReconnector_NilRecovery(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ParameterDeterminerAdapter — no backend (line 68-70)
+// ParameterDeterminerAdapter — no backend
 // ---------------------------------------------------------------------------
 
 // TestParameterDeterminerAdapter_NoBackend exercises the "no backend for
@@ -8961,12 +8875,12 @@ func TestParameterDeterminerAdapter_NoBackend(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ParameterDeterminerAdapter — DetermineParameter error (line 72-74)
+// ParameterDeterminerAdapter — DetermineParameter error
 // ---------------------------------------------------------------------------
 
-// TestParameterDeterminerAdapter_DetermineError exercises the
-// DetermineParameter error path (line 72-74) when the backend returns an
-// error.
+// TestParameterDeterminerAdapter_DetermineError calls
+// DetermineParameter with a backend that returns no error; the result is not
+// checked. The error path is in TestParameterDeterminerAdapter_BackendError.
 func TestParameterDeterminerAdapter_DetermineError(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
@@ -8986,26 +8900,22 @@ func TestParameterDeterminerAdapter_DetermineError(t *testing.T) {
 	})
 	c.ModelRegistry.Put(d)
 	b := &paramsetFakeOps{}
-	// paramsetFakeOps.DetermineParameter returns nil error; override via a wrapper.
-	// But actually we need the error path... let's check if paramsetFakeOps
-	// has a configurable DetermineParameter.
 	w := client.NewValueWriter()
 	w.Register("ccu-b32-pda-deterr", "HmIP-RF", b)
 
 	a := NewParameterDeterminerAdapter(reg, w)
-	// paramsetFakeOps.DetermineParameter returns nil,nil by default.
-	// This test verifies the happy path (no error) doesn't panic.
+	// paramsetFakeOps.DetermineParameter returns no error.
 	_, err = a.DetermineParameter(context.Background(), "HmIP-RF", "PDADetErr1DEV32:1", "STATE")
 	// No error expected (default implementation returns nil).
 	_ = err
 }
 
 // ---------------------------------------------------------------------------
-// InterfacesAdapter — Reconnect with unknown interface (line 74-76)
+// InterfacesAdapter — Reconnect with unknown interface
 // ---------------------------------------------------------------------------
 
 // TestInterfacesAdapter_Reconnect_UnknownInterfaceB32 exercises the
-// "unknown interface" error at line 74-76.
+// "unknown interface" error.
 func TestInterfacesAdapter_Reconnect_UnknownInterfaceB32(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
@@ -9019,7 +8929,7 @@ func TestInterfacesAdapter_Reconnect_UnknownInterfaceB32(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// BridgeCombinedDataPoint — logger path on NewParamValue error (line 59-64)
+// BridgeCombinedDataPoint — logger path on NewParamValue error
 // ---------------------------------------------------------------------------
 
 // fakeAnyUpdateDP is a CombinedDataPoint whose OnAnyUpdate immediately calls
@@ -9033,12 +8943,12 @@ func (f *fakeAnyUpdateDP) OnAnyUpdate(fn func(old, next any)) func() {
 }
 
 // TestBridgeCombinedDataPoint_LoggerPath exercises the logger != nil error
-// branch at lines 59-64 when NewParamValue fails for an unsupported type.
+// branch when NewParamValue fails for an unsupported type.
 func TestBridgeCombinedDataPoint_LoggerPath(t *testing.T) {
 	t.Parallel()
 	bus := events.NewBus()
 	dp := &fakeAnyUpdateDP{}
-	// Call with logger != nil so the logger.Debug path (line 60-64) is hit.
+	// Call with logger != nil so the logger.Debug path is hit.
 	unsub := BridgeCombinedDataPoint(bus, dp, "HmIP-RF", "DEV:1", "WEEK_PROFILE", slog.Default())
 	if unsub != nil {
 		unsub()
@@ -9061,13 +8971,13 @@ func TestBridgeCombinedDataPoint_LoggerNilPath(t *testing.T) {
 // wireConfigPendingHook — trigger closure via HandleRawEvent
 // ---------------------------------------------------------------------------
 
-// TestWireConfigPendingHook_ClosureHmIPDeviceFound exercises lines 43-87
-// of wireConfigPendingHook. We call HandleRawEvent twice:
+// TestWireConfigPendingHook_ClosureHmIPDeviceFound exercises
+// wireConfigPendingHook. We call HandleRawEvent twice:
 //  1. CONFIG_PENDING = true (sets the "old" value)
 //  2. CONFIG_PENDING = false (triggers the onConfigSettled hook → closure runs)
 //
-// The device HAS a channel with no refresher so ch.Refresh returns an error,
-// exercising the logger != nil debug-log branch (line 62-65).
+// The device HAS a channel with no refresher so ch.Refresh returns an
+// error, exercising the logger != nil debug-log branch.
 func TestWireConfigPendingHook_ClosureHmIPDeviceFound(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b33-wcp-found"})
@@ -9100,8 +9010,8 @@ func TestWireConfigPendingHook_ClosureHmIPDeviceFound(t *testing.T) {
 	time.Sleep(30 * time.Millisecond)
 }
 
-// TestWireConfigPendingHook_ClosureHmIPDeviceNotFound exercises line 52-54
-// of the wireConfigPendingHook closure: device not in ModelRegistry → return.
+// TestWireConfigPendingHook_ClosureHmIPDeviceNotFound exercises the
+// wireConfigPendingHook closure: device not in ModelRegistry → return.
 func TestWireConfigPendingHook_ClosureHmIPDeviceNotFound(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b33-wcp-notfound"})
@@ -9122,8 +9032,8 @@ func TestWireConfigPendingHook_ClosureHmIPDeviceNotFound(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 }
 
-// TestWireConfigPendingHook_ClosureBidCosIgnored exercises line 45-50:
-// non-HmIP interface → return early without Refresh.
+// TestWireConfigPendingHook_ClosureBidCosIgnored: non-HmIP interface →
+// return early without Refresh.
 func TestWireConfigPendingHook_ClosureBidCosIgnored(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b33-wcp-bidcos"})
@@ -9164,8 +9074,8 @@ func (b *b33ListDevicesErr) ListDevices(_ context.Context) ([]hmproto.DeviceDesc
 	return nil, errors.New("list devices failed")
 }
 
-// TestRefreshDevices_DupInterfaceSkip exercises line 84 (dup interface →
-// continue) by registering two devices on the same interface in one central.
+// TestRefreshDevices_DupInterfaceSkip registers two devices on the same
+// interface in one central: the second one is skipped as a duplicate interface.
 func TestRefreshDevices_DupInterfaceSkip(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
@@ -9192,8 +9102,8 @@ func TestRefreshDevices_DupInterfaceSkip(t *testing.T) {
 	}
 }
 
-// TestRefreshDevices_NoBackend exercises line 89 (no backend → continue)
-// by not registering a backend for the interface.
+// TestRefreshDevices_NoBackend registers no backend for the interface:
+// the device is skipped.
 func TestRefreshDevices_NoBackend(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
@@ -9244,7 +9154,7 @@ func TestRefreshDevices_ListDevicesError(t *testing.T) {
 // datapoint_resolver.go — resolveWritable returns nil for unknown type
 // ---------------------------------------------------------------------------
 
-// TestResolveWritable_NilForUnknownType exercises line 161 of resolveWritable:
+// TestResolveWritable_NilForUnknownType exercises resolveWritable:
 // a read+write parameter with type DUMMY falls through all switch cases → nil.
 func TestResolveWritable_NilForUnknownType(t *testing.T) {
 	t.Parallel()
@@ -9267,7 +9177,7 @@ func TestResolveWritable_NilForUnknownType(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// wireConfigPendingHook — logger branch on ch.Refresh error (lines 62-66)
+// wireConfigPendingHook — logger branch on ch.Refresh error
 // ---------------------------------------------------------------------------
 
 // b34ErrRefresher is a ChannelRefresher that always returns an error.
@@ -9277,9 +9187,9 @@ func (r *b34ErrRefresher) GetParamset(_ context.Context, _ string, _ hmenum.Para
 	return nil, errors.New("b34: refresh error")
 }
 
-// TestWireConfigPendingHook_ClosureHmIPDeviceFoundLoggerPath exercises lines
-// 62-66 of wireConfigPendingHook: ch.Refresh returns an error AND logger is
-// non-nil so the logger.Debug branch runs.
+// TestWireConfigPendingHook_ClosureHmIPDeviceFoundLoggerPath exercises
+// wireConfigPendingHook: ch.Refresh returns an error AND logger is non-nil
+// so the logger.Debug branch runs.
 func TestWireConfigPendingHook_ClosureHmIPDeviceFoundLoggerPath(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b34-wcp-logger"})
@@ -9314,13 +9224,13 @@ func TestWireConfigPendingHook_ClosureHmIPDeviceFoundLoggerPath(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// wireConfigPendingHook — WeekProfile.Load error + logger branch (lines 73-79)
+// wireConfigPendingHook — WeekProfile.Load error + logger branch
 // ---------------------------------------------------------------------------
 
-// TestWireConfigPendingHook_ClosureWeekProfileLoadError exercises lines 73-79
-// of wireConfigPendingHook: channel has a WeekProfile with a ClimateProfile
-// that has a nil loader → cp.Load returns an error, logger != nil triggers the
-// debug-log branch.
+// TestWireConfigPendingHook_ClosureWeekProfileLoadError exercises
+// wireConfigPendingHook: channel has a WeekProfile with a ClimateProfile
+// that has a nil loader → cp.Load returns an error, logger != nil triggers
+// the debug-log branch.
 func TestWireConfigPendingHook_ClosureWeekProfileLoadError(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b34-wcp-wpload"})
@@ -9369,11 +9279,11 @@ func TestWireConfigPendingHook_ClosureWeekProfileLoadError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// newMasterPollerForInterface — OnError logger != nil path (lines 135-141)
+// newMasterPollerForInterface — OnError logger != nil path
 // ---------------------------------------------------------------------------
 
-// TestNewMasterPollerForInterface_OnErrorLoggerPath exercises lines 135-141
-// of newMasterPollerForInterface: the OnError callback fires with a non-nil
+// TestNewMasterPollerForInterface_OnErrorLoggerPath exercises
+// newMasterPollerForInterface: the OnError callback fires with a non-nil
 // logger so logger.Debug is called.
 func TestNewMasterPollerForInterface_OnErrorLoggerPath(t *testing.T) {
 	t.Parallel()
@@ -9392,7 +9302,7 @@ func TestNewMasterPollerForInterface_OnErrorLoggerPath(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// bridgeCalculatedSensorToBus — float64 OnUpdate case (lines 721-731, 736-737)
+// bridgeCalculatedSensorToBus — float64 OnUpdate case
 // ---------------------------------------------------------------------------
 
 // b34FloatSensor is a calculated.Sensor whose OnUpdate callback accepts float64.
@@ -9417,7 +9327,7 @@ func (s *b34FloatSensor) OnUpdate(fn func(old, next float64)) func() {
 }
 
 // TestBridgeCalculatedSensorToBus_Float64OnUpdate exercises the
-// float64-OnUpdate case (lines 736-737) and the Bus.Publish path (721-731).
+// float64-OnUpdate case and the Bus.Publish path.
 func TestBridgeCalculatedSensorToBus_Float64OnUpdate(t *testing.T) {
 	t.Parallel()
 	bus := events.NewBus()
@@ -9428,10 +9338,10 @@ func TestBridgeCalculatedSensorToBus_Float64OnUpdate(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// mapToSchedule — json.Marshal error path (line 144)
+// mapToSchedule — json.Marshal error path
 // ---------------------------------------------------------------------------
 
-// TestMapToSchedule_MarshalError exercises line 143-144 of mapToSchedule by
+// TestMapToSchedule_MarshalError exercises mapToSchedule by
 // passing a map that contains a value that json.Marshal cannot encode.
 func TestMapToSchedule_MarshalError(t *testing.T) {
 	t.Parallel()
@@ -9459,7 +9369,7 @@ var _ = (*schedule.Climate)(nil)
 // SetClimateSchedule — mapToSchedule marshal error path
 // ---------------------------------------------------------------------------
 
-// TestSetClimateSchedule_MarshalError exercises line 52-54 of SetClimateSchedule:
+// TestSetClimateSchedule_MarshalError exercises SetClimateSchedule:
 // mapToSchedule is called with an unmarshalable map → error is returned.
 func TestSetClimateSchedule_MarshalError(t *testing.T) {
 	t.Parallel()
@@ -9477,7 +9387,7 @@ func TestSetClimateSchedule_MarshalError(t *testing.T) {
 	}
 }
 
-// TestSetDeviceSchedule_MarshalError exercises line 87-89 of SetDeviceSchedule:
+// TestSetDeviceSchedule_MarshalError exercises SetDeviceSchedule:
 // mapToSchedule is called with an unmarshalable map → error is returned.
 func TestSetDeviceSchedule_MarshalError(t *testing.T) {
 	t.Parallel()
@@ -9496,10 +9406,10 @@ func TestSetDeviceSchedule_MarshalError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// expandPresets — json.Marshal error on opt.Value → continue (line 624-626)
+// expandPresets — json.Marshal error on opt.Value → continue
 // ---------------------------------------------------------------------------
 
-// TestExpandPresets_MarshalError exercises line 624-626 of expandPresets:
+// TestExpandPresets_MarshalError exercises expandPresets:
 // when opt.Value is not JSON-serialisable, json.Marshal errors and the
 // option is skipped via continue. The function returns nil since no
 // options remain.
@@ -9529,12 +9439,12 @@ func TestExpandPresets_MarshalError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// synthesiseMasterProfile — empty LabelKey fallback branches (lines 342-347)
+// synthesiseMasterProfile — empty LabelKey fallback branches
 // ---------------------------------------------------------------------------
 
-// TestSynthesiseMasterProfile_EmptyLabelKeyFallback exercises lines 342-347:
-// def.LabelKey is empty so errorLabel returns "", labelEn falls back to def.ID,
-// and labelDe falls back to labelEn.
+// TestSynthesiseMasterProfile_EmptyLabelKeyFallback: def.LabelKey is empty
+// so errorLabel returns "", labelEn falls back to def.ID, and labelDe falls
+// back to labelEn.
 func TestSynthesiseMasterProfile_EmptyLabelKeyFallback(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b35-smp-label"})
@@ -9581,7 +9491,7 @@ func TestSynthesiseMasterProfile_EmptyLabelKeyFallback(t *testing.T) {
 // valueList — translations != nil → ValueListLabel called
 // ---------------------------------------------------------------------------
 
-// TestValueList_WithTranslations exercises lines 653-655 of valueList:
+// TestValueList_WithTranslations exercises valueList:
 // a.translations is non-nil so ValueListLabel is called.
 // The translations struct is empty so ValueListLabel resolves the label and
 // humanizeRaw is used as fallback.
@@ -9601,11 +9511,11 @@ func TestValueList_WithTranslations(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// newMasterPollerForInterface: OnRefresh ch == nil (line 116-118)
+// newMasterPollerForInterface: OnRefresh ch == nil
 // ---------------------------------------------------------------------------
 
-// TestNewMasterPollerForInterface_OnRefreshChannelNil exercises line 116-118
-// of the OnRefresh callback: device is found in the registry but has no channel
+// TestNewMasterPollerForInterface_OnRefreshChannelNil exercises the
+// OnRefresh callback: device is found in the registry but has no channel
 // matching the address → ch == nil → return.
 func TestNewMasterPollerForInterface_OnRefreshChannelNil(t *testing.T) {
 	t.Parallel()
@@ -9631,24 +9541,24 @@ func TestNewMasterPollerForInterface_OnRefreshChannelNil(t *testing.T) {
 		t.Fatal("expected non-nil poller for BidCos-RF")
 	}
 	// OnRefresh for "MPOLLERDEV36:1" — device exists but channel ":1" does not
-	// → ch == nil path at line 116.
+	// → ch == nil path.
 	poller.OnRefresh("MPOLLERDEV36:1", hmenum.ParamsetKeyMaster, map[string]any{"SET_TEMPERATURE": 21.0})
 }
 
 // ---------------------------------------------------------------------------
-// isReadableEventDP: Category OK but no IsReadable → false (lines 170-172)
+// isReadableEventDP: Category OK but no IsReadable → false
 // ---------------------------------------------------------------------------
 
 // b36CategoryOnly implements Category() but not IsReadable().
 type b36CategoryOnly struct{}
 
 func (b36CategoryOnly) Category() hmenum.DataPointCategory {
-	return hmenum.DataPointCategoryEvent // a readableEventCategory so we pass line 166.
+	return hmenum.DataPointCategoryEvent // a readableEventCategory so the category check passes.
 }
 
-// TestIsReadableEventDP_CategoryOnlyNoIsReadable exercises line 170-172:
-// the DP implements Category() with a readable event category but does NOT
-// implement IsReadable() → the second type-assertion fails → return false.
+// TestIsReadableEventDP_CategoryOnlyNoIsReadable: the DP implements
+// Category() with a readable event category but does NOT implement
+// IsReadable() → the second type-assertion fails → return false.
 func TestIsReadableEventDP_CategoryOnlyNoIsReadable(t *testing.T) {
 	t.Parallel()
 	dp := b36CategoryOnly{}
@@ -9658,12 +9568,12 @@ func TestIsReadableEventDP_CategoryOnlyNoIsReadable(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// channelKeyBitmask: device not found in first central (line 155-156)
+// channelKeyBitmask: device not found in first central
 // ---------------------------------------------------------------------------
 
-// TestChannelKeyBitmask_DeviceNotInFirstCentral exercises line 155-156 of
-// channelKeyBitmask: the registry has two centrals, the device is only in the
-// second one so the first iteration continues.
+// TestChannelKeyBitmask_DeviceNotInFirstCentral exercises
+// channelKeyBitmask: the registry has two centrals, the device is only in
+// the second one so the first iteration continues.
 func TestChannelKeyBitmask_DeviceNotInFirstCentral(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
@@ -9712,10 +9622,10 @@ func TestChannelKeyBitmask_DeviceNotInFirstCentral(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// channelKeyBitmask: bitmask stays 0 → break (line 175)
+// channelKeyBitmask: bitmask stays 0 → break
 // ---------------------------------------------------------------------------
 
-// TestChannelKeyBitmask_BitmaskZeroBreak exercises line 175 of channelKeyBitmask:
+// TestChannelKeyBitmask_BitmaskZeroBreak exercises channelKeyBitmask:
 // the channel's WeekProfile has schedule-enabled keys that do NOT appear in
 // the model bit table → bitmask stays 0 → break executed.
 func TestChannelKeyBitmask_BitmaskZeroBreak(t *testing.T) {
@@ -9758,11 +9668,11 @@ func TestChannelKeyBitmask_BitmaskZeroBreak(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// applyScheduleEnabledToModel: device not found → continue (line 194-195)
+// applyScheduleEnabledToModel: device not found → continue
 // ---------------------------------------------------------------------------
 
-// TestApplyScheduleEnabledToModel_DeviceNotInFirstCentral exercises line 194-195
-// of applyScheduleEnabledToModel: two centrals in registry, device only in
+// TestApplyScheduleEnabledToModel_DeviceNotInFirstCentral exercises
+// applyScheduleEnabledToModel: two centrals in registry, device only in
 // second → first central's iteration returns !ok → continue.
 func TestApplyScheduleEnabledToModel_DeviceNotInFirstCentral(t *testing.T) {
 	t.Parallel()
@@ -9807,8 +9717,8 @@ func TestApplyScheduleEnabledToModel_DeviceNotInFirstCentral(t *testing.T) {
 // backup_storage.go: MkdirAll error and ReadDir error
 // ---------------------------------------------------------------------------
 
-// TestNewFilesystemBackupStorage_MkdirAllError exercises line 61-63:
-// a file exists at the path where we try to create a directory.
+// TestNewFilesystemBackupStorage_MkdirAllError: a file exists at the path
+// where we try to create a directory.
 func TestNewFilesystemBackupStorage_MkdirAllError(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()
@@ -9825,8 +9735,8 @@ func TestNewFilesystemBackupStorage_MkdirAllError(t *testing.T) {
 	}
 }
 
-// TestFilesystemBackupStorage_List_ReadDirError exercises line 70-72:
-// the storage Dir is removed after construction so os.ReadDir fails.
+// TestFilesystemBackupStorage_List_ReadDirError: the storage Dir is removed
+// after construction so os.ReadDir fails.
 func TestFilesystemBackupStorage_List_ReadDirError(t *testing.T) {
 	t.Parallel()
 	tmp := t.TempDir()
@@ -9861,7 +9771,7 @@ func buildFakeWriter(t *testing.T, centralName, iface string) *client.ValueWrite
 }
 
 // ---------------------------------------------------------------------------
-// WireDeviceAvailability: nil unit guard (line 29-30)
+// WireDeviceAvailability: nil unit guard
 // ---------------------------------------------------------------------------
 
 // TestWireDeviceAvailability_NilUnit exercises the early return when unit is nil.
@@ -9894,10 +9804,10 @@ func TestWireDeviceAvailability_NilEventBus(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// humanizeRaw: empty segment in split (line 694-695)
+// humanizeRaw: empty segment in split
 // ---------------------------------------------------------------------------
 
-// TestHumanizeRaw_EmptySegment exercises line 694-695 of humanizeRaw:
+// TestHumanizeRaw_EmptySegment exercises humanizeRaw:
 // a double-underscore produces an empty segment which is skipped via continue.
 func TestHumanizeRaw_EmptySegment(t *testing.T) {
 	t.Parallel()
@@ -9916,7 +9826,7 @@ func TestHumanizeRaw_EmptySegment(t *testing.T) {
 // applyOrder: case okj (only rj in rank) → return false; default → name compare
 // ---------------------------------------------------------------------------
 
-// TestApplyOrder_CaseOkjAndDefault exercises lines 528-531 of applyOrder:
+// TestApplyOrder_CaseOkjAndDefault exercises applyOrder:
 //   - case okj (params[j].Name is in rank but params[i].Name is not) → return false.
 //   - default (neither in rank) → alphabetic compare.
 func TestApplyOrder_CaseOkjAndDefault(t *testing.T) {
@@ -9948,12 +9858,12 @@ func TestApplyOrder_CaseOkjAndDefault(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// CopyScheduleTo: src.Profiles empty → "source schedule is empty" (line 369-371)
+// CopyScheduleTo: src.Profiles empty → "source schedule is empty"
 // ---------------------------------------------------------------------------
 
-// TestCopyScheduleTo_EmptySourceProfilesError exercises line 369-371 of
-// CopyScheduleTo: the source schedule is found in cache but has no Profiles →
-// "source schedule is empty" error is returned.
+// TestCopyScheduleTo_EmptySourceProfilesError exercises CopyScheduleTo: the
+// source schedule is found in cache but has no Profiles → "source schedule
+// is empty" error is returned.
 func TestCopyScheduleTo_EmptySourceProfilesError(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b38-cst-empty"})
@@ -9973,8 +9883,7 @@ func TestCopyScheduleTo_EmptySourceProfilesError(t *testing.T) {
 	emptyClimate := schedule.NewClimate() // Profiles map is empty.
 	s.climateCache().put("CSTEMPTY1DEV38:1", emptyClimate)
 
-	// CopyScheduleTo reads from cache → gets emptyClimate with len(Profiles)==0
-	// → line 369-371 triggers.
+	// CopyScheduleTo reads from cache → gets emptyClimate with len(Profiles)==0.
 	err = s.CopyScheduleTo(context.Background(), "CSTEMPTY1DEV38", 1, "CSTEMPTY1DEV38", 2)
 	if err == nil {
 		t.Fatal("expected 'source schedule is empty' error")
@@ -9982,12 +9891,12 @@ func TestCopyScheduleTo_EmptySourceProfilesError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// SetWeekday: cache returns nil → sched = schedule.NewClimate() (line 228-230)
+// SetWeekday: cache returns nil → sched = schedule.NewClimate()
 // ---------------------------------------------------------------------------
 
-// TestSetWeekday_CacheNilCreateNew exercises line 228-230 of SetWeekday:
+// TestSetWeekday_CacheNilCreateNew exercises SetWeekday:
 // the cache holds a nil entry (explicit invalidate seeded nil) so GetSchedule
-// returns (nil, nil) → line 228-230 creates a new empty Climate.
+// returns (nil, nil) → creates a new empty Climate.
 // We exercise this via the cache holding nil value (scheduleCache.put(addr, nil)).
 func TestSetWeekday_CacheNilCreateNew(t *testing.T) {
 	t.Parallel()
@@ -10020,15 +9929,15 @@ func TestSetWeekday_CacheNilCreateNew(t *testing.T) {
 	}
 	// SetWeekday: GetSchedule hits cache → nil → creates new Climate → then SetSchedule.
 	// SetSchedule requires a backend for resolve — since we have no device in registry,
-	// resolve will fail. That's fine; we just need to exercise line 228-230.
+	// resolve fails; the result is not checked.
 	_ = s.SetWeekday(context.Background(), "SWNILDEV38", 1, "P1", schedule.WeekdayMonday, wd)
 }
 
 // ---------------------------------------------------------------------------
-// SetWeekday: prof.Put returns error (line 238-240)
+// SetWeekday: prof.Put returns error
 // ---------------------------------------------------------------------------
 
-// TestSetWeekday_ProfPutError exercises line 238-240 of SetWeekday:
+// TestSetWeekday_ProfPutError exercises SetWeekday:
 // prof.Put is called with an invalid day/weekday that fails validation inside Put.
 // schedule.ClimateProfile.Put validates the weekday — an invalid one triggers the error.
 func TestSetWeekday_ProfPutError(t *testing.T) {
@@ -10091,10 +10000,10 @@ func TestBackupAdapter_TriggerBackup_NilHubModel(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// stubs.go: Stream — storage.Open returns error (line 112-114)
+// stubs.go: Stream — storage.Open returns error
 // ---------------------------------------------------------------------------
 
-// TestBackupAdapter_Stream_OpenError exercises line 112-114 of stubs.go:
+// TestBackupAdapter_Stream_OpenError exercises stubs.go:
 // storage.Open returns an error → err is returned immediately.
 func TestBackupAdapter_Stream_OpenError(t *testing.T) {
 	t.Parallel()
@@ -10120,13 +10029,11 @@ var _ = fmt.Sprintf
 
 // ---------------------------------------------------------------------------
 // FindScheduleChannel: non-climate non-week-profile channel type → continue
-// (line 153-154)
 // ---------------------------------------------------------------------------
 
-// TestFindScheduleChannel_NonClimateChannelContinue exercises lines 153-154:
-// the device has only a generic (non-climate, non-week-profile) channel →
-// the inner loop skips all channels via continue → falls through to
-// ErrNoSchedule (line 164).
+// TestFindScheduleChannel_NonClimateChannelContinue: the device has only a
+// generic (non-climate, non-week-profile) channel → the inner loop skips
+// all channels via continue → falls through to ErrNoSchedule.
 func TestFindScheduleChannel_NonClimateChannelContinue(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b39-fsc-nonclimatic"})
@@ -10156,7 +10063,7 @@ func TestFindScheduleChannel_NonClimateChannelContinue(t *testing.T) {
 
 	s := NewSchedulesDomain(reg, w)
 	_, err = s.FindScheduleChannel(context.Background(), "FSC39NONCL1DEV")
-	// After skipping all non-climate channels → falls to line 164 ErrNoSchedule.
+	// After skipping all non-climate channels → falls to ErrNoSchedule.
 	if err == nil {
 		t.Fatal("expected error from FindScheduleChannel with non-climate channels")
 	}
@@ -10164,12 +10071,11 @@ func TestFindScheduleChannel_NonClimateChannelContinue(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // FindScheduleChannel: GetParamset error on climate channel → continue
-// (line 157-158)
 // ---------------------------------------------------------------------------
 
-// TestFindScheduleChannel_GetParamsetErrorContinue exercises lines 157-158:
-// the device has a climate channel type that IS in climateScheduleChannelTypes
-// but the backend's GetParamset returns an error → continue → all channels
+// TestFindScheduleChannel_GetParamsetErrorContinue: the device has a
+// climate channel type that IS in climateScheduleChannelTypes but the
+// backend's GetParamset returns an error → continue → all channels
 // exhausted → ErrNoSchedule.
 func TestFindScheduleChannel_GetParamsetErrorContinue(t *testing.T) {
 	t.Parallel()
@@ -10193,7 +10099,7 @@ func TestFindScheduleChannel_GetParamsetErrorContinue(t *testing.T) {
 	// enters the inner loop body → GetParamset is called.
 	d.AddChannel("FSC39GPERR1DEV:1", 1, "CLIMATECONTROL_RT_TRANSCEIVER", hmenum.ParamsetKeyMaster)
 
-	// Register a backend whose GetParamset always fails → line 157-158: continue.
+	// Register a backend whose GetParamset always fails → continue.
 	b := &paramsetFakeOps{
 		getParamsetFn: func(_ context.Context, _ string, _ hmenum.ParamsetKey) (map[string]any, error) {
 			return nil, errors.New("b39: simulated GetParamset error")
@@ -10212,13 +10118,13 @@ func TestFindScheduleChannel_GetParamsetErrorContinue(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // parseSimpleSchedule: condition != "fixed_time" + astroTypeSeen → astro type
-// branch (lines 679-685)
+// branch
 // ---------------------------------------------------------------------------
 
-// TestParseSimpleSchedule_AstroTypeBranch exercises lines 679-685:
-// a slot with CONDITION=1 ("astro") and ASTRO_TYPE=0 ("sunrise") produces
-// entry.AstroType == "sunrise".  CONDITION=1 is "astro" which is != "fixed_time";
-// ASTRO_TYPE is set → the switch fires and sets AstroType.
+// TestParseSimpleSchedule_AstroTypeBranch: a slot with CONDITION=1
+// ("astro") and ASTRO_TYPE=0 ("sunrise") produces entry.AstroType ==
+// "sunrise".  CONDITION=1 is "astro" which is != "fixed_time"; ASTRO_TYPE
+// is set → the switch fires and sets AstroType.
 func TestParseSimpleSchedule_AstroTypeBranch(t *testing.T) {
 	t.Parallel()
 	// Build a raw paramset that has one slot with:
@@ -10240,7 +10146,7 @@ func TestParseSimpleSchedule_AstroTypeBranch(t *testing.T) {
 	}
 }
 
-// TestParseSimpleSchedule_AstroTypeSunset exercises lines 679-685 with
+// TestParseSimpleSchedule_AstroTypeSunset exercises the branch with
 // ASTRO_TYPE=1 → "sunset".
 func TestParseSimpleSchedule_AstroTypeSunset(t *testing.T) {
 	t.Parallel()
@@ -10260,20 +10166,20 @@ func TestParseSimpleSchedule_AstroTypeSunset(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // goToXMLRPCValue: map[string]any with unsupported nested value → error
-// (xmlrpc_caller.go lines 80-82)
+// (xmlrpc_caller.go)
 // ---------------------------------------------------------------------------
 
 // b39UnsupportedType is a type that goToXMLRPCValue has no case for.
 type b39UnsupportedType struct{}
 
-// TestGoToXMLRPCValue_MapNestedUnsupported exercises lines 80-82 of
-// xmlrpc_caller.go: a map[string]any whose value is an unsupported type
-// causes the recursive goToXMLRPCValue call to fail → error is propagated.
+// TestGoToXMLRPCValue_MapNestedUnsupported exercises xmlrpc_caller.go: a
+// map[string]any whose value is an unsupported type causes the recursive
+// goToXMLRPCValue call to fail → error is propagated.
 func TestGoToXMLRPCValue_MapNestedUnsupported(t *testing.T) {
 	t.Parallel()
-	// The outer map triggers the map[string]any case (line 76).
+	// The outer map triggers the map[string]any case.
 	// The nested value b39UnsupportedType{} has no case → "unsupported arg" error
-	// → lines 80-82: return nil, err.
+	// → return nil, err.
 	_, err := goToXMLRPCValue(map[string]any{
 		"nested": b39UnsupportedType{},
 	})
@@ -10571,18 +10477,18 @@ func buildDeviceWithNoBackend(t *testing.T, centralName, devAddr string) (*centr
 }
 
 // ---------------------------------------------------------------------------
-// device_admin.go: resolve — device found, no backend (line 47-49)
+// device_admin.go: resolve — device found, no backend
 // ---------------------------------------------------------------------------
 
-// TestDeviceAdminResolve_DeviceFoundNoBackend exercises lines 47-49 of
-// device_admin.go: the device is found in ModelRegistry, the writer is
-// non-nil, but writer.Backend returns false → ErrNoDeviceBackend.
+// TestDeviceAdminResolve_DeviceFoundNoBackend exercises device_admin.go:
+// the device is found in ModelRegistry, the writer is non-nil, but
+// writer.Backend returns false → ErrNoDeviceBackend.
 func TestDeviceAdminResolve_DeviceFoundNoBackend(t *testing.T) {
 	t.Parallel()
 	reg, w := buildDeviceWithNoBackend(t, "ccu-b40-resolve-nobackend", "B40RESOLVEDEV")
 	a := NewDeviceAdminDomain(reg, w)
 	// UpdateFirmware calls a.resolve → device found → writer != nil →
-	// Backend("ccu-b40-resolve-nobackend", "HmIP-RF") → !ok → lines 47-49 fire.
+	// Backend("ccu-b40-resolve-nobackend", "HmIP-RF") → !ok.
 	err := a.UpdateFirmware(context.Background(), "B40RESOLVEDEV")
 	if err == nil {
 		t.Fatal("expected ErrNoDeviceBackend from resolve when no backend for interface")
@@ -10590,10 +10496,10 @@ func TestDeviceAdminResolve_DeviceFoundNoBackend(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// device_admin.go: UnpairDevice — device found, no backend (line 75-77)
+// device_admin.go: UnpairDevice — device found, no backend
 // ---------------------------------------------------------------------------
 
-// TestDeviceAdminUnpairDevice_DeviceFoundNoBackend exercises lines 75-77 of
+// TestDeviceAdminUnpairDevice_DeviceFoundNoBackend exercises
 // device_admin.go: device found in ModelRegistry, writer is non-nil, but
 // writer.Backend for the device's interface is not registered.
 func TestDeviceAdminUnpairDevice_DeviceFoundNoBackend(t *testing.T) {
@@ -10607,12 +10513,13 @@ func TestDeviceAdminUnpairDevice_DeviceFoundNoBackend(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// device_admin.go: AcceptInboxDevice — HubModel nil → continue (line 122-123)
+// device_admin.go: AcceptInboxDevice — HubModel nil → continue
 // ---------------------------------------------------------------------------
 
-// TestDeviceAdminAcceptInboxDevice_HubModelNilContinue exercises lines 122-123
-// of AcceptInboxDevice: c.HubModel is nil → continue (the central is skipped).
-// After all centrals are exhausted (all skipped via continue) → ErrNoDeviceBackend.
+// TestDeviceAdminAcceptInboxDevice_HubModelNilContinue exercises
+// AcceptInboxDevice: c.HubModel is nil → continue (the central is skipped).
+// After all centrals are exhausted (all skipped via continue) →
+// ErrNoDeviceBackend.
 func TestDeviceAdminAcceptInboxDevice_HubModelNilContinue(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b40-acceptinbox-nil"})
@@ -10635,12 +10542,12 @@ func TestDeviceAdminAcceptInboxDevice_HubModelNilContinue(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// health_wiring.go: component("") → "unknown" (line 44-46)
+// health_wiring.go: component("") → "unknown"
 // ---------------------------------------------------------------------------
 
-// TestWireHealth_EmptyInterfaceIDComponent exercises lines 44-46 of
-// health_wiring.go: a ClientStateChangedEvent with InterfaceID=="" triggers
-// record("", ...) → component("") → returns "unknown".
+// TestWireHealth_EmptyInterfaceIDComponent exercises health_wiring.go: a
+// ClientStateChangedEvent with InterfaceID=="" triggers record("", ...) →
+// component("") → returns "unknown".
 func TestWireHealth_EmptyInterfaceIDComponent(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b40-empty-iface"})
@@ -10658,15 +10565,14 @@ func TestWireHealth_EmptyInterfaceIDComponent(t *testing.T) {
 		To:          hmenum.ClientStateConnected,
 	})
 	// Just verify the function runs without panic; health component "unknown"
-	// may or may not be visible depending on timing — we only need the line covered.
+	// may or may not be visible depending on timing and is not checked.
 }
 
 // ---------------------------------------------------------------------------
 // health_wiring.go: RecoveryStartedEvent with mismatched CentralName → return
-// (line 152-154)
 // ---------------------------------------------------------------------------
 
-// TestWireHealth_RecoveryStartedDifferentCentral exercises lines 152-154 of
+// TestWireHealth_RecoveryStartedDifferentCentral exercises
 // health_wiring.go: a RecoveryStartedEvent whose CentralName != centralName
 // triggers the early return guard, skipping tr.RecordReconnectAttempt.
 func TestWireHealth_RecoveryStartedDifferentCentral(t *testing.T) {
@@ -10679,7 +10585,7 @@ func TestWireHealth_RecoveryStartedDifferentCentral(t *testing.T) {
 	defer closer()
 
 	// Fire a RecoveryStartedEvent with a DIFFERENT CentralName → the subscriber
-	// at line 151-156 returns early without recording a reconnect attempt.
+	// returns early without recording a reconnect attempt.
 	c.EventBus.Publish(hmevent.RecoveryStartedEvent{
 		Base:        hmevent.NewBase(),
 		CentralName: "DIFFERENT-CCU", // != "ccu-b40-recovery-match"
@@ -10689,10 +10595,10 @@ func TestWireHealth_RecoveryStartedDifferentCentral(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// parameter_determiner.go: backend.DetermineParameter error (line 72-74)
+// parameter_determiner.go: backend.DetermineParameter error
 // ---------------------------------------------------------------------------
 
-// TestParameterDeterminerAdapter_BackendError exercises lines 72-74 of
+// TestParameterDeterminerAdapter_BackendError exercises
 // parameter_determiner.go: backend.DetermineParameter returns an error →
 // the error is wrapped and returned.
 func TestParameterDeterminerAdapter_BackendError(t *testing.T) {
@@ -10731,11 +10637,11 @@ func TestParameterDeterminerAdapter_BackendError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// StartUnobservedSweepLoop: interval < 0 → return noop (line 55-57)
+// StartUnobservedSweepLoop: interval < 0 → return noop
 // ---------------------------------------------------------------------------
 
-// TestStartUnobservedSweepLoop_NegativeIntervalReturnsNoop exercises line 55-57:
-// interval < 0 → immediately returns the noop stop function.
+// TestStartUnobservedSweepLoop_NegativeIntervalReturnsNoop: interval < 0 →
+// immediately returns the noop stop function.
 func TestStartUnobservedSweepLoop_NegativeIntervalReturnsNoop(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
@@ -10749,11 +10655,11 @@ func TestStartUnobservedSweepLoop_NegativeIntervalReturnsNoop(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// subscribeProfilePointer: d == nil || wp == nil → return (line 207-209)
+// subscribeProfilePointer: d == nil || wp == nil → return
 // ---------------------------------------------------------------------------
 
-// TestSubscribeProfilePointer_NilDevice exercises line 207-209 of
-// week_profile_filter.go: d == nil → return immediately without panicking.
+// TestSubscribeProfilePointer_NilDevice exercises week_profile_filter.go: d
+// == nil → return immediately without panicking.
 func TestSubscribeProfilePointer_NilDevice(t *testing.T) {
 	t.Parallel()
 	// Must not panic; returns immediately.
@@ -10761,7 +10667,7 @@ func TestSubscribeProfilePointer_NilDevice(t *testing.T) {
 }
 
 // TestSubscribeProfilePointer_NilWeekProfile exercises the `wp == nil`
-// branch of line 207-209.
+// branch of subscribeProfilePointer.
 func TestSubscribeProfilePointer_NilWeekProfile(t *testing.T) {
 	t.Parallel()
 	d := device.New(device.Config{
@@ -10775,10 +10681,10 @@ func TestSubscribeProfilePointer_NilWeekProfile(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // links.go: LinkableChannels dev.InterfaceID matches + translations non-nil
-// → channelTypeLabel uses translations (line 349)
+// → channelTypeLabel uses translations
 // ---------------------------------------------------------------------------
 
-// TestLinkableChannels_TranslationsNonNil exercises line 349 of links.go:
+// TestLinkableChannels_TranslationsNonNil exercises links.go:
 // d.translations is non-nil → channelTypeLabel calls d.translations.ChannelType.
 // Use an empty Translations (non-nil pointer) so ChannelType returns "".
 func TestLinkableChannels_TranslationsNonNil(t *testing.T) {
@@ -10808,7 +10714,7 @@ func TestLinkableChannels_TranslationsNonNil(t *testing.T) {
 	w := client.NewValueWriter()
 	w.Register("ccu-b41-lc-trans", "HmIP-RF", b)
 
-	// Non-nil Translations → channelTypeLabel calls translations.ChannelType (line 349).
+	// Non-nil Translations → channelTypeLabel calls translations.ChannelType.
 	trans := &ccudata.Translations{}
 	domain := NewLinksDomain(reg, w, trans)
 	// Request HmIP-RF channels; source is B41TRANSDEV01:1 (not a real channel).
@@ -10823,13 +10729,12 @@ func TestLinkableChannels_TranslationsNonNil(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // LinksDomain.LinkableChannels: dev.InterfaceID != interfaceID → continue
-// (line 273-274)
 // ---------------------------------------------------------------------------
 
-// TestLinkableChannels_InterfaceMismatchContinue exercises lines 273-274 of
-// links.go: a device in the registry has a different InterfaceID than the
-// requested interfaceID → the device is skipped via continue. The result is
-// an empty list (no matching devices).
+// TestLinkableChannels_InterfaceMismatchContinue exercises links.go: a
+// device in the registry has a different InterfaceID than the requested
+// interfaceID → the device is skipped via continue. The result is an empty
+// list (no matching devices).
 func TestLinkableChannels_InterfaceMismatchContinue(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b41-lc-ifmismatch"})
@@ -10852,7 +10757,7 @@ func TestLinkableChannels_InterfaceMismatchContinue(t *testing.T) {
 	d.AddChannel("B41LCDEV01:1", 1, "GENERIC", hmenum.ParamsetKeyValues)
 
 	domain := NewLinksDomain(reg, nil, nil)
-	// Request "HmIP-RF" channels — device is on BidCos-RF → continue at line 273.
+	// Request "HmIP-RF" channels — device is on BidCos-RF → continue.
 	out, err := domain.LinkableChannels(context.Background(), "HmIP-RF", "B41LCDEV01:1", "peer", "en")
 	if err != nil {
 		t.Fatalf("LinkableChannels: unexpected error: %v", err)
@@ -10868,12 +10773,11 @@ var _ []hmapi.LinkableChannel
 
 // ---------------------------------------------------------------------------
 // week_profile_filter.go: logger != nil && refined > 0 → logger.Debug
-// (line 133-137)
 // ---------------------------------------------------------------------------
 
-// TestRefineAttachedWeekProfilesLoggerBranch exercises lines 133-137 of
-// refineAttachedWeekProfiles: logger is non-nil AND refined > 0 → logger.Debug
-// is called.
+// TestRefineAttachedWeekProfilesLoggerBranch exercises
+// refineAttachedWeekProfiles: logger is non-nil AND refined > 0 →
+// logger.Debug is called.
 func TestRefineAttachedWeekProfilesLoggerBranch(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b42-refine-logger"})
@@ -10899,16 +10803,16 @@ func TestRefineAttachedWeekProfilesLoggerBranch(t *testing.T) {
 
 	p := NewDevicePipeline(c)
 	// Pass slog.Default() so logger != nil; device has week profile so
-	// refined > 0 → lines 133-137 fire.
+	// refined > 0.
 	p.refineAttachedWeekProfiles("HmIP-RF", slog.Default())
 }
 
 // ---------------------------------------------------------------------------
-// WireLinkCoordinator: c.Link == nil → error (line 146-148)
+// WireLinkCoordinator: c.Link == nil → error
 // ---------------------------------------------------------------------------
 
-// TestWireLinkCoordinator_CentralLinkNil exercises lines 146-148 of
-// link_resolver.go: c.Link is nil → WireLinkCoordinator returns an error.
+// TestWireLinkCoordinator_CentralLinkNil exercises link_resolver.go: c.Link
+// is nil → WireLinkCoordinator returns an error.
 func TestWireLinkCoordinator_CentralLinkNil(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b42-link-nil"})
@@ -10926,12 +10830,12 @@ func TestWireLinkCoordinator_CentralLinkNil(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// WireLinkCoordinator closure: deviceAddress == "" → (nil, false) (line 151-153)
+// WireLinkCoordinator closure: deviceAddress == "" → (nil, false)
 // ---------------------------------------------------------------------------
 
-// TestWireLinkCoordinator_EmptyDeviceAddressInClosure exercises lines 151-153
-// of link_resolver.go: after wiring, calling c.Link.GetLinks with empty address
-// causes the installed resolver closure to return (nil, false) at line 151-153.
+// TestWireLinkCoordinator_EmptyDeviceAddressInClosure exercises
+// link_resolver.go: after wiring, calling c.Link.GetLinks with empty
+// address causes the installed resolver closure to return (nil, false).
 func TestWireLinkCoordinator_EmptyDeviceAddressInClosure(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b42-link-empty-addr"})
@@ -10943,7 +10847,7 @@ func TestWireLinkCoordinator_EmptyDeviceAddressInClosure(t *testing.T) {
 		t.Fatalf("WireLinkCoordinator: %v", err)
 	}
 	// Pass empty address → deviceAddressOf("") == "" → resolver called with ""
-	// → line 151-153: if deviceAddress == "" { return nil, false }.
+	// → if deviceAddress == "" { return nil, false }.
 	_, err = c.Link.GetLinks(context.Background(), "")
 	// GetLinks should return an error (ErrLinkClientMissing) since resolver returns (nil, false).
 	if err == nil {
@@ -10953,11 +10857,10 @@ func TestWireLinkCoordinator_EmptyDeviceAddressInClosure(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // StartUnobservedSweepLoop: interval == 0 → DefaultUnobservedSweepInterval
-// (line 58-60)
 // ---------------------------------------------------------------------------
 
-// TestStartUnobservedSweepLoop_ZeroIntervalUsesDefault exercises lines 58-60
-// of unobserved_sweep_job.go: interval == 0 → interval is set to
+// TestStartUnobservedSweepLoop_ZeroIntervalUsesDefault exercises
+// unobserved_sweep_job.go: interval == 0 → interval is set to
 // DefaultUnobservedSweepInterval before starting the goroutine.
 func TestStartUnobservedSweepLoop_ZeroIntervalUsesDefault(t *testing.T) {
 	t.Parallel()
@@ -10981,7 +10884,7 @@ type b43NilSysvarWriter struct{}
 func (b43NilSysvarWriter) SetSysvar(_ context.Context, _ string, _ any) error { return nil }
 
 // ---------------------------------------------------------------------------
-// InterfacesAdapter.Reconnect: reconnector != nil + interface found (line 77)
+// InterfacesAdapter.Reconnect: reconnector != nil + interface found
 // ---------------------------------------------------------------------------
 
 // b43Reconnector is a minimal Reconnector that records calls.
@@ -10994,7 +10897,7 @@ func (r *b43Reconnector) Reconnect(_ context.Context, _, _ string) error {
 	return nil
 }
 
-// TestInterfacesAdapter_Reconnect_WithValidInterface exercises line 77 of
+// TestInterfacesAdapter_Reconnect_WithValidInterface exercises
 // interfaces.go: reconnector is non-nil AND the interface is found in the
 // registry → a.reconnector.Reconnect is called.
 func TestInterfacesAdapter_Reconnect_WithValidInterface(t *testing.T) {
@@ -11019,7 +10922,7 @@ func TestInterfacesAdapter_Reconnect_WithValidInterface(t *testing.T) {
 
 	rc := &b43Reconnector{}
 	a := NewInterfacesAdapter(reg, rc)
-	// Reconnect with the known interface ID → Interface found → line 77 fires.
+	// Reconnect with the known interface ID → Interface found.
 	if err := a.Reconnect(context.Background(), "HmIP-RF-b43"); err != nil {
 		t.Fatalf("Reconnect: unexpected error: %v", err)
 	}
@@ -11029,12 +10932,12 @@ func TestInterfacesAdapter_Reconnect_WithValidInterface(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// mqtt_sink.go: SetSysvar — hmtypes.NewParamValue error (line 62-64)
+// mqtt_sink.go: SetSysvar — hmtypes.NewParamValue error
 // ---------------------------------------------------------------------------
 
-// TestMQTTCommandSink_SetSysvar_NewParamValueError exercises lines 62-64 of
-// mqtt_sink.go: hmtypes.NewParamValue returns an error (unsupported value type)
-// → SetSysvar returns an error.
+// TestMQTTCommandSink_SetSysvar_NewParamValueError exercises mqtt_sink.go:
+// hmtypes.NewParamValue returns an error (unsupported value type) →
+// SetSysvar returns an error.
 func TestMQTTCommandSink_SetSysvar_NewParamValueError(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b43-sysvar-err"})
@@ -11053,7 +10956,7 @@ func TestMQTTCommandSink_SetSysvar_NewParamValueError(t *testing.T) {
 	sink := NewMQTTCommandSink(reg, nil)
 
 	// struct{}{} is not a supported type for hmtypes.NewParamValue →
-	// returns "unsupported type" error → lines 62-64 fire.
+	// returns "unsupported type" error.
 	err = sink.SetSysvar(context.Background(), "ccu-b43-sysvar-err", "TestSysvar", struct{}{})
 	if err == nil {
 		t.Fatal("expected error from SetSysvar with unsupported value type")
@@ -11062,13 +10965,11 @@ func TestMQTTCommandSink_SetSysvar_NewParamValueError(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // schedules.go: SetActiveProfile — backend.PutParamset error for VALUES
-// (line 1072-1075) — variant B so no collision with boost32 test name
 // ---------------------------------------------------------------------------
 
-// TestSetActiveProfile_PutParamsetValueError exercises lines 1072-1075 of
-// schedules.go: a backend whose PutParamset returns an error for the VALUES
-// paramset → SetActiveProfile propagates that error.
-// (This variant uses a different central + device name to avoid conflicts.)
+// TestSetActiveProfile_PutParamsetValueError exercises schedules.go: a
+// backend whose PutParamset returns an error for the VALUES paramset →
+// SetActiveProfile propagates that error.
 func TestSetActiveProfile_PutParamsetValueError(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b44-setactive-b44"})
@@ -11100,7 +11001,7 @@ func TestSetActiveProfile_PutParamsetValueError(t *testing.T) {
 
 	s := NewSchedulesDomain(reg, w)
 	// "P1" is valid profile + within default cap (6). resolve() succeeds.
-	// PutParamset fails → SetActiveProfile returns error → lines 1072-1075 fire.
+	// PutParamset fails → SetActiveProfile returns error.
 	err = s.SetActiveProfile(context.Background(), "B44SETACT2DEV", 1, "P1")
 	if err == nil {
 		t.Fatal("expected error from SetActiveProfile when PutParamset fails")
@@ -11108,10 +11009,10 @@ func TestSetActiveProfile_PutParamsetValueError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// central_links.go: runReport → report.Touched++ (line 124)
+// central_links.go: runReport → report.Touched++
 // ---------------------------------------------------------------------------
 
-// TestCentralLinksCreateTouchedCount exercises line 124 of central_links.go:
+// TestCentralLinksCreateTouchedCount exercises central_links.go:
 // a BidCos-RF device with a PRESS_SHORT channel, a backend whose
 // ReportValueUsage returns nil → report.Touched is incremented.
 func TestCentralLinksCreateTouchedCount(t *testing.T) {
@@ -11149,7 +11050,7 @@ func TestCentralLinksCreateTouchedCount(t *testing.T) {
 	ch.Put(pressDP)
 	c.ModelRegistry.Put(dev)
 
-	// paramsetFakeOps.ReportValueUsage returns nil → line 124 fires.
+	// paramsetFakeOps.ReportValueUsage returns nil.
 	b := &paramsetFakeOps{}
 	w := client.NewValueWriter()
 	w.Register("ccu-b45-cl-touched", "BidCos-RF", b)
@@ -11165,13 +11066,13 @@ func TestCentralLinksCreateTouchedCount(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// schedules.go: parseSimpleSchedule — strconv.Atoi overflow (line 580-581)
+// schedules.go: parseSimpleSchedule — strconv.Atoi overflow
 // ---------------------------------------------------------------------------
 
-// TestParseSimpleSchedule_SlotNumberOverflow exercises line 580-581 of
-// parseSimpleSchedule: a key with an integer slot number that overflows
-// int64 → strconv.Atoi returns an error → continue (slot is skipped).
-// The final result should be empty (no valid entries).
+// TestParseSimpleSchedule_SlotNumberOverflow exercises parseSimpleSchedule:
+// a key with an integer slot number that overflows int64 → strconv.Atoi
+// returns an error → continue (slot is skipped). The final result should be
+// empty (no valid entries).
 func TestParseSimpleSchedule_SlotNumberOverflow(t *testing.T) {
 	t.Parallel()
 	// "99999999999999999999" is 20 digits — overflows int64 → strconv.Atoi fails.
@@ -11186,7 +11087,7 @@ func TestParseSimpleSchedule_SlotNumberOverflow(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// device_availability.go: entry.Client.MarkAllDevicesForced (line 45-47)
+// device_availability.go: entry.Client.MarkAllDevicesForced
 // ---------------------------------------------------------------------------
 
 // b46NilCaller is a minimal Caller for creating an InterfaceClient.
@@ -11194,10 +11095,10 @@ type b46NilCaller struct{}
 
 func (b46NilCaller) Call(_ context.Context, _ string, _ []any) (any, error) { return nil, nil }
 
-// TestWireDeviceAvailability_ClientMarkAllDevicesForced exercises lines 45-47
-// of device_availability.go: a ClientEntry with a non-nil Client field is
-// registered → when a ClientStateChangedEvent fires, entry.Client.MarkAllDevicesForced
-// is called.
+// TestWireDeviceAvailability_ClientMarkAllDevicesForced exercises
+// device_availability.go: a ClientEntry with a non-nil Client field is
+// registered → when a ClientStateChangedEvent fires,
+// entry.Client.MarkAllDevicesForced is called.
 func TestWireDeviceAvailability_ClientMarkAllDevicesForced(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b46-devavail"})
@@ -11246,11 +11147,11 @@ func TestWireDeviceAvailability_ClientMarkAllDevicesForced(t *testing.T) {
 		InterfaceID: "HmIP-RF",
 		To:          hmenum.ClientStateDisconnected,
 	})
-	// Just verify no panic — lines 45-47 executed.
+	// Just verify no panic.
 }
 
 // ---------------------------------------------------------------------------
-// mqtt_sink.go: TriggerProgram — p.Execute(ctx) (line 78)
+// mqtt_sink.go: TriggerProgram — p.Execute(ctx)
 // ---------------------------------------------------------------------------
 
 // b46ProgramWriter is a minimal hub.ProgramWriter that records calls.
@@ -11267,7 +11168,7 @@ func (w *b46ProgramWriter) SetProgramEnabled(_ context.Context, _ string, _ bool
 	return nil
 }
 
-// TestMQTTCommandSink_TriggerProgram_Execute exercises line 78 of mqtt_sink.go:
+// TestMQTTCommandSink_TriggerProgram_Execute exercises mqtt_sink.go:
 // a program is found in HubModel → p.Execute(ctx) is called.
 func TestMQTTCommandSink_TriggerProgram_Execute(t *testing.T) {
 	t.Parallel()
@@ -11299,9 +11200,9 @@ func TestMQTTCommandSink_TriggerProgram_Execute(t *testing.T) {
 // unobserved_sweep.go: sweepDevice — readable-event DP already observed
 // ---------------------------------------------------------------------------
 
-// TestSweepDevice_ObservedReadableEvent exercises lines 119-120 of
-// unobserved_sweep.go: a KindButton DP that passes isReadableEventDP AND
-// already has an observed value → continue (skip the tryLoad call).
+// TestSweepDevice_ObservedReadableEvent exercises unobserved_sweep.go: a
+// KindButton DP that passes isReadableEventDP AND already has an observed
+// value → continue (skip the tryLoad call).
 func TestSweepDevice_ObservedReadableEvent(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
@@ -11348,18 +11249,18 @@ func TestSweepDevice_ObservedReadableEvent(t *testing.T) {
 
 	s := NewUnobservedSweep(reg, nil)
 	// sweepDevice is called indirectly via SweepUnobserved. The button DP is
-	// already observed → the continue at line 119-120 fires; no load attempt.
+	// already observed → the continue fires; no load attempt.
 	s.sweepDevice(context.Background(), d)
-	// No panic → lines 119-120 executed.
+	// No panic.
 }
 
 // ---------------------------------------------------------------------------
 // unobserved_sweep.go: sweepDevice — loadable DP already observed
 // ---------------------------------------------------------------------------
 
-// TestSweepDevice_ObservedLoadableDP exercises lines 134-135 of
-// unobserved_sweep.go: a readable VALUES DP that is already observed →
-// the observed continue in the third loop fires.
+// TestSweepDevice_ObservedLoadableDP exercises unobserved_sweep.go: a
+// readable VALUES DP that is already observed → the observed continue in
+// the third loop fires.
 func TestSweepDevice_ObservedLoadableDP(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
@@ -11402,22 +11303,21 @@ func TestSweepDevice_ObservedLoadableDP(t *testing.T) {
 	c.ModelRegistry.Put(d)
 
 	s := NewUnobservedSweep(reg, nil)
-	// The loadable DP is already observed → continue at line 134-135 fires.
+	// The loadable DP is already observed → continue fires.
 	s.sweepDevice(context.Background(), d)
-	// No panic → lines 134-135 executed.
+	// No panic.
 }
 
 // ---------------------------------------------------------------------------
 // unobserved_sweep_job.go: StartUnobservedSweepLoop sweep==nil → noop body
 // ---------------------------------------------------------------------------
 
-// TestStartUnobservedSweepLoop_NilSweepNoopBodyCovered exercises line 51 of
-// unobserved_sweep_job.go: sweep==nil → noop is returned and then called,
-// covering the empty function body {}.
+// TestStartUnobservedSweepLoop_NilSweepNoopBodyCovered exercises
+// unobserved_sweep_job.go: sweep==nil → noop is returned and can be called.
 func TestStartUnobservedSweepLoop_NilSweepNoopBodyCovered(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	// sweep == nil → returns noop at line 53.
+	// sweep == nil → returns noop.
 	stop := StartUnobservedSweepLoop(ctx, nil, time.Second, nil)
 	if stop == nil {
 		t.Fatal("expected non-nil stop function")
@@ -11430,18 +11330,18 @@ func TestStartUnobservedSweepLoop_NilSweepNoopBodyCovered(t *testing.T) {
 // combined_bridge.go: AnyUpdateAdapter.OnAnyUpdate — nil Inner body
 // ---------------------------------------------------------------------------
 
-// TestAnyUpdateAdapter_OnAnyUpdate_NilInner exercises line 107 of
-// combined_bridge.go: Inner==nil → return func(){}; calling the returned
-// function executes its empty body {}.
+// TestAnyUpdateAdapter_OnAnyUpdate_NilInner exercises combined_bridge.go:
+// Inner==nil → return func(){}; calling the returned function executes its
+// empty body {}.
 func TestAnyUpdateAdapter_OnAnyUpdate_NilInner(t *testing.T) {
 	t.Parallel()
 	a := AnyUpdateAdapter[bool]{}
-	// Inner is nil → the if branch at line 106 fires.
+	// Inner is nil → the if branch fires.
 	stop := a.OnAnyUpdate(func(old, next any) {})
 	if stop == nil {
 		t.Fatal("expected non-nil stop from nil-inner AnyUpdateAdapter")
 	}
-	// Call stop() to execute the empty function body at line 107.
+	// Call stop() to execute the empty function body.
 	stop()
 }
 
@@ -11449,9 +11349,8 @@ func TestAnyUpdateAdapter_OnAnyUpdate_NilInner(t *testing.T) {
 // device_availability.go: WireDeviceAvailability — nil unit
 // ---------------------------------------------------------------------------
 
-// TestWireDeviceAvailability_NilUnit_B47 exercises line 30 of
-// device_availability.go: unit==nil → return func(){} (variant B47 to avoid
-// collision with the identical test in coverage_boost37_test.go).
+// TestWireDeviceAvailability_NilUnit_B47 exercises device_availability.go:
+// unit==nil → return func(){}.
 func TestWireDeviceAvailability_NilUnit_B47(t *testing.T) {
 	t.Parallel()
 	closer := WireDeviceAvailability(nil)
@@ -11465,7 +11364,7 @@ func TestWireDeviceAvailability_NilUnit_B47(t *testing.T) {
 // climate_link_peer_refresh.go: WireClimateLinkPeerRefresh — nil unit
 // ---------------------------------------------------------------------------
 
-// TestWireClimateLinkPeerRefresh_NilUnit exercises line 46 of
+// TestWireClimateLinkPeerRefresh_NilUnit exercises
 // climate_link_peer_refresh.go: unit==nil → return func(){}.
 func TestWireClimateLinkPeerRefresh_NilUnit(t *testing.T) {
 	t.Parallel()
@@ -11485,7 +11384,7 @@ type b47FakeAttachable struct{}
 
 func (b47FakeAttachable) DataPointKey() hmtypes.DataPointKey { return hmtypes.DataPointKey{} }
 
-// TestClimateLinkPeerRefresh_NilChannelFromResolver exercises line 73 of
+// TestClimateLinkPeerRefresh_NilChannelFromResolver exercises
 // climate_link_peer_refresh.go: a LinkPeerChangedEvent with an address
 // whose device is not in the registry → resolveChannel returns nil →
 // refreshForChannel(nil, ...) hits the nil guard and returns.
@@ -11499,19 +11398,20 @@ func TestClimateLinkPeerRefresh_NilChannelFromResolver(t *testing.T) {
 	defer closer()
 
 	// Fire LinkPeerChangedEvent with an address whose device does NOT exist →
-	// resolveChannel returns nil → refreshForChannel(nil, peers) → line 73 fires.
+	// resolveChannel returns nil → refreshForChannel(nil, peers).
 	c.EventBus.Publish(hmevent.LinkPeerChangedEvent{
 		Base:        hmevent.NewBase(),
 		CentralName: "ccu-b47-clim-nil-ch",
 		Address:     "NOTEXIST:1",
 		Peers:       []string{"PEER01:1"},
 	})
-	// No panic → line 73 executed.
+	// No panic.
 }
 
-// TestClimateLinkPeerRefresh_NonClimateCustomDP exercises line 81 of
-// climate_link_peer_refresh.go: a channel with a non-Climate AttachableDataPoint →
-// the type assertion to *climate.Climate fails → return.
+// TestClimateLinkPeerRefresh_NonClimateCustomDP exercises
+// climate_link_peer_refresh.go: a channel with a non-Climate
+// AttachableDataPoint → the type assertion to *climate.Climate fails →
+// return.
 func TestClimateLinkPeerRefresh_NonClimateCustomDP(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b47-clim-noclim"})
@@ -11537,23 +11437,23 @@ func TestClimateLinkPeerRefresh_NonClimateCustomDP(t *testing.T) {
 
 	// Fire event with the known channel address → resolveChannel finds it →
 	// refreshForChannel(ch, peers) → cdp = ch.CustomDataPoint() != nil →
-	// type assertion to *climate.Climate fails → line 81 fires.
+	// type assertion to *climate.Climate fails.
 	c.EventBus.Publish(hmevent.LinkPeerChangedEvent{
 		Base:        hmevent.NewBase(),
 		CentralName: "ccu-b47-clim-noclim",
 		Address:     "B47NOCLIM01:1",
 		Peers:       []string{"PEER02:1"},
 	})
-	// No panic → line 81 executed.
+	// No panic.
 }
 
 // ---------------------------------------------------------------------------
 // unobserved_sweep.go: sweepDevice — write-only DP → !isLoadableValueDP continue
 // ---------------------------------------------------------------------------
 
-// TestSweepDevice_WriteOnlyDPSkipped exercises lines 137-138 of
-// unobserved_sweep.go: a write-only DP (Operations: OperationsWrite) is NOT
-// loadable → isLoadableValueDP returns false → the continue at line 137-138 fires.
+// TestSweepDevice_WriteOnlyDPSkipped exercises unobserved_sweep.go: a
+// write-only DP (Operations: OperationsWrite) is NOT loadable →
+// isLoadableValueDP returns false → the continue fires.
 func TestSweepDevice_WriteOnlyDPSkipped(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
@@ -11589,16 +11489,16 @@ func TestSweepDevice_WriteOnlyDPSkipped(t *testing.T) {
 			Operations: hmenum.OperationsWrite, // write-only → not readable → not loadable
 		},
 	})
-	// Leave dp un-observed (no OnWireValue call) so line 134-135 is NOT hit.
+	// Leave dp un-observed (no OnWireValue call), so the observed check does not end the walk.
 	ch.Put(dp)
 
 	d.SetValueLoader(&recordingLoader{value: 0.0})
 	c.ModelRegistry.Put(d)
 
 	s := NewUnobservedSweep(reg, nil)
-	// The write-only DP is not loadable → continue at line 137-138 fires.
+	// The write-only DP is not loadable → continue fires.
 	s.sweepDevice(context.Background(), d)
-	// No panic → lines 137-138 executed.
+	// No panic.
 }
 
 // ---------------------------------------------------------------------------
@@ -11619,7 +11519,7 @@ func (b48FailingLoader) GetParamset(_ context.Context, _ string, _ hmenum.Params
 	return nil, errB48Load
 }
 
-// TestTryLoad_LoggerAndError exercises lines 195-200 of unobserved_sweep.go:
+// TestTryLoad_LoggerAndError exercises unobserved_sweep.go:
 // tryLoad encounters a load error AND logger is non-nil → the logger.Debug
 // block inside the if-err block executes.
 func TestTryLoad_LoggerAndError(t *testing.T) {
@@ -11660,7 +11560,7 @@ func TestTryLoad_LoggerAndError(t *testing.T) {
 	d.SetValueLoader(b48FailingLoader{})
 	c.ModelRegistry.Put(d)
 
-	// Logger is non-nil so the if s.logger != nil block at lines 195-200 fires.
+	// Logger is non-nil so the if s.logger != nil block fires.
 	s := NewUnobservedSweep(reg, slog.Default())
 	_, errored := s.SweepUnobserved(context.Background())
 	if errored == 0 {
@@ -11672,9 +11572,9 @@ func TestTryLoad_LoggerAndError(t *testing.T) {
 // unobserved_sweep_job.go: logger.Debug when sweep returns non-zero
 // ---------------------------------------------------------------------------
 
-// TestStartUnobservedSweepLoop_LoggerDebugOnNonZeroResults exercises lines 75-79
-// of unobserved_sweep_job.go: logger is non-nil AND sweep returns errored > 0 →
-// logger.Debug fires.
+// TestStartUnobservedSweepLoop_LoggerDebugOnNonZeroResults exercises
+// unobserved_sweep_job.go: logger is non-nil AND sweep returns errored > 0
+// → logger.Debug fires.
 func TestStartUnobservedSweepLoop_LoggerDebugOnNonZeroResults(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
@@ -11722,14 +11622,14 @@ func TestStartUnobservedSweepLoop_LoggerDebugOnNonZeroResults(t *testing.T) {
 
 	// Wait for at least one tick to occur.
 	time.Sleep(200 * time.Millisecond)
-	// No panic → lines 75-79 executed (logger debug fired when errored > 0).
+	// No panic with a logger set and errored > 0.
 }
 
 // ---------------------------------------------------------------------------
 // link_profile.go: resolveSenderType — empty raw → return ""
 // ---------------------------------------------------------------------------
 
-// TestResolveSenderType_EmptyRaw exercises lines 69-71 of link_profile.go:
+// TestResolveSenderType_EmptyRaw exercises link_profile.go:
 // raw == "" → return "" immediately.
 func TestResolveSenderType_EmptyRaw(t *testing.T) {
 	t.Parallel()
@@ -11799,10 +11699,10 @@ func TestLinkProfilesAdapter_ApplyLinkProfile_Success(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// callback_handlers.go: Event → scheduleSelfReload body (lines 208-224)
+// callback_handlers.go: Event → scheduleSelfReload body
 // ---------------------------------------------------------------------------
 
-// TestCallbackHandlers_ScheduleSelfReloadBody exercises lines 208-224 of
+// TestCallbackHandlers_ScheduleSelfReloadBody exercises
 // callback_handlers.go: Event is called with a non-combined parameter whose
 // DP's OnWireValue returns false (coercion fails) AND the device has a
 // ValueLoader → scheduleSelfReload is invoked and its goroutine body runs.
@@ -11858,7 +11758,7 @@ func TestCallbackHandlers_ScheduleSelfReloadBody(t *testing.T) {
 		t.Fatalf("Event: unexpected error: %v", err)
 	}
 
-	// Stop waits for the background goroutine to finish → lines 208-224 are exercised.
+	// Stop waits for the background goroutine to finish.
 	h.Stop()
 }
 
@@ -11907,9 +11807,8 @@ func TestHealthAdapterIsAvailable(t *testing.T) {
 	}
 }
 
-// TestHealthAdapterIsDegraded verifies IsDegraded when a degraded sample
-// is present. Degraded means 0 < score < 1 — we achieve it by mixing a
-// healthy and an unhealthy sample.
+// TestHealthAdapterIsDegraded verifies that a healthy and an unhealthy
+// sample together make IsFailed true and IsAvailable false.
 func TestHealthAdapterIsDegraded(t *testing.T) {
 	t.Parallel()
 	fallback := health.NewTracker()
@@ -11927,25 +11826,17 @@ func TestHealthAdapterIsDegraded(t *testing.T) {
 	}
 }
 
-// TestHealthAdapterIsDegradedStatus verifies IsDegraded via a central
-// tracker that explicitly stores a degraded component.
+// TestHealthAdapterIsDegradedStatus calls IsDegraded with an empty central
+// tracker; it must not panic.
 func TestHealthAdapterIsDegradedStatus(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b49-deg"})
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
 	}
-	// Record a degraded sample using two calls: first healthy, then unhealthy
-	// on a *different* component so overall becomes unhealthy. For degraded
-	// specifically: a single unhealthy + single healthy component where the
-	// tracker returns StatusDegraded as overall only when overall == StatusDegraded.
-	// The simplest path: only one component with Healthy=false → unhealthy. So
-	// IsDegraded() is false here but the branch is reachable through code path.
-	// We test it indirectly: use a real degraded status by recording a note
-	// with degraded-ness if there's such a path. Since health.Tracker only
-	// records healthy/unhealthy, test IsDegraded returns false on empty adapter.
+	// The tracker is empty, so the overall status is unknown and not degraded.
 	a := NewHealthAdapter(central.NewRegistry(), c.Health)
-	_ = a.IsDegraded() // exercise the branch; empty tracker → StatusUnknown
+	_ = a.IsDegraded() // the result is not checked
 }
 
 // ---------------------------------------------------------------------------
@@ -12588,7 +12479,6 @@ func TestHubJSONRPCWriter_CreateSysvar_EnumType_Success(t *testing.T) {
 func TestHubJSONRPCWriter_SetProgramEnabled_Success(t *testing.T) {
 	t.Parallel()
 	// rega.Run calls ReGa.runScript on the JSON-RPC endpoint.
-	// A plain success response covers the happy path.
 	srv := newBoost6JSONRPCServerAlwaysOK(t, "")
 	defer srv.Close()
 
@@ -12620,7 +12510,7 @@ func TestHubJSONRPCWriter_SetSysvar_Success(t *testing.T) {
 func TestHubJSONRPCWriter_UpdateSysvar_Success(t *testing.T) {
 	t.Parallel()
 	// The update script echoes "ok" once the metadata patch landed; the writer
-	// now treats anything else as ErrSysvarNotFound.
+	// treats anything else as ErrSysvarNotFound.
 	srv := newBoost6JSONRPCServerAlwaysOK(t, "ok")
 	defer srv.Close()
 
@@ -12760,7 +12650,7 @@ func TestHubJSONRPCWriter_TriggerFirmwareUpdate_Success(t *testing.T) {
 
 func TestHubJSONRPCWriter_CreateSysvar_StringType_UsesRega(t *testing.T) {
 	t.Parallel()
-	// The create script echoes the new object id on success; the writer now
+	// The create script echoes the new object id on success; the writer
 	// treats an empty result as a failed create.
 	srv := newBoost6JSONRPCServerAlwaysOK(t, "12345")
 	defer srv.Close()
@@ -12777,7 +12667,7 @@ func TestHubJSONRPCWriter_CreateSysvar_StringType_UsesRega(t *testing.T) {
 
 func TestHubJSONRPCWriter_CreateSysvar_WithUnit_UsesRega(t *testing.T) {
 	t.Parallel()
-	// The create script echoes the new object id on success; the writer now
+	// The create script echoes the new object id on success; the writer
 	// treats an empty result as a failed create.
 	srv := newBoost6JSONRPCServerAlwaysOK(t, "12345")
 	defer srv.Close()
@@ -13247,7 +13137,7 @@ func (*configFakeOperations) GetMetadata(_ context.Context, _, _ string) (any, e
 func (*configFakeOperations) SetMetadata(_ context.Context, _, _ string, _ any) error { return nil }
 
 // ---------------------------------------------------------------------------
-// shared helper — builds boost8 fixture with a configurable fake
+// shared helper — builds a fixture with a configurable fake
 // ---------------------------------------------------------------------------
 
 type boost8Fixture struct {
@@ -14551,11 +14441,9 @@ func TestResolveValueLabel_WithTranslations_DoesNotPanic(t *testing.T) {
 func TestResolveValueLabel_NilTranslations_Safe(t *testing.T) {
 	t.Parallel()
 	a := &UISchemaAdapter{translations: nil}
-	// With nil translations, this will panic unless guarded — exercise the function.
-	// If it panics, the test fails automatically.
+	// A panic is only logged, so this test does not fail on one.
 	defer func() {
 		if r := recover(); r != nil {
-			// If nil translations cause a panic, that's a bug worth knowing.
 			t.Logf("ValueListLabel panicked with nil translations: %v", r)
 		}
 	}()
@@ -14613,7 +14501,7 @@ func TestSynthesiseMasterProfile_WithProfiles_ReturnsSchema(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// LinksDomain.enrichLink — covers the enrichLink function
+// LinksDomain.enrichLink
 // ---------------------------------------------------------------------------
 
 func newLinksRegistryWithDevice(t *testing.T) (*central.Registry, *device.Device) {
@@ -14885,7 +14773,7 @@ func TestBackupAdapterTriggerBackupNonNilRegistry(t *testing.T) {
 }
 
 // ============================================================
-// dispatch helpers: extra coverage for channelMatchesRole, PutClimateSchedule nil payload
+// channelMatchesRole, PutClimateSchedule with a nil payload
 // ============================================================
 
 func TestPutClimateScheduleNilPayload(t *testing.T) {
@@ -15393,11 +15281,11 @@ func TestRecoveryReconnectorUnknownCentral(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// — ImpulseEvents constant
+// ImpulseEvents constant
 // ---------------------------------------------------------------------------
 
 // TestImpulseEventsContainsSequenceOK verifies that SEQUENCE_OK is in the
-// exported ImpulseEvents set (extracted from hard-coded string).
+// exported ImpulseEvents set.
 func TestImpulseEventsContainsSequenceOK(t *testing.T) {
 	t.Parallel()
 	if _, ok := ImpulseEvents["SEQUENCE_OK"]; !ok {
@@ -15445,17 +15333,16 @@ func TestResolveDataPointSequenceOKReturnsNil(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// — MASTER OPERATIONS=0→3 fix via hydrateParamset
+// MASTER parameters with OPERATIONS=0
 //
-// We test the fix at the resolveDataPoint level: when MASTER OPERATIONS=0
-// the pipeline now patches it to 3 (Read+Write) before calling resolveDataPoint.
-// Without the fix, resolveDataPoint would see OPERATIONS=0 (not writable, not
-// readable) and return nil. With the fix, it returns a non-nil DP.
+// hydrateParamset raises a MASTER OPERATIONS=0 to 3 (Read+Write) before it
+// calls resolveDataPoint. The tests here work at the resolveDataPoint level:
+// with OPERATIONS=3 it returns a data point.
 // ---------------------------------------------------------------------------
 
 // TestMasterOperationsZeroFixedBeforeResolve verifies that a MASTER parameter
-// with OPERATIONS=0 would return nil from resolveDataPoint as-is (before fix),
-// and returns non-nil after the OPERATIONS value is corrected to 3.
+// gets a data point from resolveDataPoint once OPERATIONS is 3. What it
+// returns for OPERATIONS=0 is not checked.
 func TestMasterOperationsZeroFixedBeforeResolve(t *testing.T) {
 	t.Parallel()
 	key, err := hmtypes.NewDataPointKey("iface", "DEV001:1", hmenum.ParamsetKeyMaster, "ARR_TIMEOUT")
@@ -15463,21 +15350,16 @@ func TestMasterOperationsZeroFixedBeforeResolve(t *testing.T) {
 		t.Fatalf("NewDataPointKey: %v", err)
 	}
 
-	// Before fix: OPERATIONS=0 → not writable, falls through to resolveReadonly
-	// which returns nil for FLOAT with no special handling.
+	// OPERATIONS=0: not writable, falls through to resolveReadonly.
 	pdBefore := hmproto.ParameterData{
 		Type:       hmenum.ParameterTypeFloat,
 		Operations: hmenum.OperationsNone, // 0
 	}
 	cfgBefore := generic.Spec{Key: key, Descriptor: pdBefore}
 	dpBefore := resolveDataPointWithUnIgnore(cfgBefore, false)
-	// With OPERATIONS=0, resolveDataPoint should return nil (no READ, no
-	// WRITE → falls to resolveReadonly → no binary/sensor match for writable).
-	// Note: this is the pre-fix behavior — the fix is in hydrateParamset,
-	// not in resolveDataPoint itself, so this tests that the fix is needed.
-	_ = dpBefore // behaviour before fix — may be nil or a sensor depending on type
+	_ = dpBefore // not checked
 
-	// After fix: OPERATIONS=Read+Write → writable, should produce a Float DP.
+	// OPERATIONS=Read+Write → writable, should produce a Float DP.
 	pdAfter := hmproto.ParameterData{
 		Type:       hmenum.ParameterTypeFloat,
 		Operations: hmenum.OperationsRead | hmenum.OperationsWrite, // 3

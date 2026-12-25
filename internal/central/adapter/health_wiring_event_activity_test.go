@@ -9,6 +9,7 @@ import (
 
 	"sukramj.dev/go-hmrpc/value"
 
+	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/model/generic"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
@@ -69,9 +70,9 @@ func TestSouthboundCallbackFeedsHealthActivity(t *testing.T) {
 		t.Fatalf("Event: %v", err)
 	}
 
-	if !c.Health.CanReceiveEvents(wireID, 0) {
-		t.Error("CanReceiveEvents is false after a southbound callback — " +
-			"nothing recorded interface activity")
+	if got := eventSamples(c, wireID); got != 1 {
+		t.Errorf("%d event samples after one southbound callback, want 1 — "+
+			"nothing recorded interface activity", got)
 	}
 	if got := c.Health.ClientScore(wireID); got <= 0.9 {
 		t.Errorf("ClientScore = %.2f after a southbound callback on a healthy "+
@@ -85,7 +86,18 @@ func TestSouthboundCallbackFeedsHealthActivity(t *testing.T) {
 	if err := h.Event(context.Background(), wireID, "0001ABCD:1", "STATE", value.Bool(true)); err != nil {
 		t.Fatalf("Event (repeat): %v", err)
 	}
-	if !c.Health.CanReceiveEvents(wireID, 0) || c.Health.ClientScore(wireID) < before {
+	if eventSamples(c, wireID) != 2 || c.Health.ClientScore(wireID) < before {
 		t.Error("a repeated identical value stopped counting as interface activity")
 	}
+}
+
+// eventSamples counts the callback samples the tracker holds for name.
+func eventSamples(c *central.Unit, name string) int {
+	n := 0
+	for _, s := range c.Health.History(name, 0) {
+		if s.Note == "event-received" {
+			n++
+		}
+	}
+	return n
 }

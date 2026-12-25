@@ -373,24 +373,6 @@ func (o *Outbound) Stop(_ context.Context) error {
 	return nil
 }
 
-// Healthy implements bridge.HealthReporter. The bridge is always "up" once
-// started: an unreachable receiver is the receiver's problem, and reporting it
-// as a daemon fault would turn every operator's misconfigured endpoint into a
-// red overall health state. The running dropped/failed counters are returned in
-// detail, but no current surface renders them: bridge.Registry.Health
-// aggregates only the detail of reporters that report *not* healthy, and has no
-// production consumer of its own today. Delivery trouble therefore reaches an
-// operator through the log — webhook.outbound.queue_overflow on the first drop,
-// webhook.outbound.delivery_failed per failed delivery — not through a
-// health surface. The counters also stay readable directly via Dropped/Failed.
-func (o *Outbound) Healthy() (ok bool, detail string) {
-	dropped, failed := o.dropped.Load(), o.failed.Load()
-	if dropped == 0 && failed == 0 {
-		return true, ""
-	}
-	return true, fmt.Sprintf("dropped=%d failed=%d", dropped, failed)
-}
-
 // Dropped returns the number of deliveries discarded due to a full queue.
 func (o *Outbound) Dropped() int64 { return o.dropped.Load() }
 

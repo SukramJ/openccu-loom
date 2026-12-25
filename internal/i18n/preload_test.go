@@ -35,15 +35,6 @@ func TestPreloadLocale_UnknownLocale(t *testing.T) {
 	}
 }
 
-func TestSchedulePreloadLocale_DoesNotPanic(t *testing.T) {
-	cats, err := i18n.NewCatalogs()
-	if err != nil {
-		t.Fatalf("NewCatalogs: %v", err)
-	}
-	// Must not panic; goroutine runs in background.
-	cats.SchedulePreloadLocale("en")
-}
-
 func TestResetForTesting_ClearsState(t *testing.T) {
 	cats, err := i18n.NewCatalogs()
 	if err != nil {

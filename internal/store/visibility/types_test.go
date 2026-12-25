@@ -112,39 +112,3 @@ func TestIgnoreCacheKeyUsableAsMapKey(t *testing.T) {
 		t.Error("distinct key must not return the stored value")
 	}
 }
-
-// TestUnIgnoreCacheKeyDiffersOnCustomOnly verifies that the customOnly
-// field differentiates two keys that are otherwise identical, mirroring
-// Custom_only dimension.
-func TestUnIgnoreCacheKeyDiffersOnCustomOnly(t *testing.T) {
-	t.Parallel()
-	base := UnIgnoreCacheKey{
-		Model:       "HmIP-BS2",
-		ChannelType: "SWITCH",
-		ParamsetKey: hmenum.ParamsetKeyValues,
-		Parameter:   hmenum.ParameterState,
-		CustomOnly:  false,
-	}
-	custom := base
-	custom.CustomOnly = true
-	if base == custom {
-		t.Error("UnIgnoreCacheKey must differ when customOnly changes")
-	}
-}
-
-// TestUnIgnoreCacheKeyEqualityForSameInputs verifies struct equality holds
-// for two UnIgnoreCacheKey values built from the same fields.
-func TestUnIgnoreCacheKeyEqualityForSameInputs(t *testing.T) {
-	t.Parallel()
-	a := UnIgnoreCacheKey{
-		Model:       "HmIP-BROLL",
-		ChannelType: "BLIND",
-		ParamsetKey: hmenum.ParamsetKeyMaster,
-		Parameter:   hmenum.ParameterLevel,
-		CustomOnly:  true,
-	}
-	b := a // copy
-	if a != b {
-		t.Error("identical UnIgnoreCacheKey structs must be equal")
-	}
-}

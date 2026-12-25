@@ -5,7 +5,7 @@
 //
 // Covers: score degradation curve, tracker initial state, Record/RecordFailure/
 // RecordSuccess semantics, stale-decay to Unknown, multi-interface registry
-// score, WindowedScore, and MetricsHealthSummary.
+// score, and MetricsHealthSummary.
 package health
 
 import (
@@ -277,33 +277,7 @@ func TestParityMultiInterfaceScoreAggregation(t *testing.T) {
 	}
 }
 
-// ── 7. WindowedScore ─────────────────────────────────────────────────────────
-
-// TestParityWindowedScoreOnlyCountsRecentSamples verifies that WindowedScore
-// ignores samples outside the window and counts only fresh ones.
-func TestParityWindowedScoreOnlyCountsRecentSamples(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		tr := NewTracker(WithStaleAfter(0), WithHistorySize(100))
-
-		// Three old failures (5 min ago) — will be outside the 2 min window.
-		old := time.Now().Add(-5 * time.Minute)
-		for range 3 {
-			tr.Record("w", Sample{Healthy: false, Timestamp: old})
-		}
-		// Two recent successes.
-		tr.Record("w", Sample{Healthy: true, Timestamp: time.Now()})
-		tr.Record("w", Sample{Healthy: true, Timestamp: time.Now()})
-
-		score := tr.WindowedScore("w", 2*time.Minute)
-		// Only the 2 recent successes are inside the window → 2/2 = 1.0
-		if score != 1.0 {
-			t.Errorf("WindowedScore() = %f, want 1.0 (only recent samples counted)", score)
-		}
-	})
-}
-
-// ── 8. MetricsHealthSummary ───────────────────────────────────────────────────
+// ── 7. MetricsHealthSummary ───────────────────────────────────────────────────
 
 // TestParityMetricsHealthSummary verifies that MetricsHealthSummary correctly
 // counts healthy/degraded/failed components and computes OverallScore.

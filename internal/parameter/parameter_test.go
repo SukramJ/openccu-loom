@@ -994,27 +994,3 @@ func TestFromHomematicValueDefault(t *testing.T) {
 		t.Fatalf("got %v, want x", got)
 	}
 }
-
-// ---------- CrossViolation / CrossValidationError error formatting ----------
-
-func TestCrossViolationErrorNonEmpty(t *testing.T) {
-	cv := CrossViolation{Param: "LEVEL", Err: ErrNotWritable}
-	s := cv.Error()
-	if s == "" {
-		t.Fatal("CrossViolation.Error() returned empty string")
-	}
-}
-
-func TestCrossValidationErrorSingleAndMultiple(t *testing.T) {
-	single := &CrossValidationError{Violations: []CrossViolation{{Param: "A", Err: ErrNotWritable}}}
-	if single.Error() == "" {
-		t.Fatal("single CrossValidationError.Error() empty")
-	}
-	multi := &CrossValidationError{Violations: []CrossViolation{
-		{Param: "A", Err: ErrNotWritable},
-		{Param: "B", Err: ErrNotWritable},
-	}}
-	if multi.Error() == "" {
-		t.Fatal("multi CrossValidationError.Error() empty")
-	}
-}

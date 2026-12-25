@@ -221,33 +221,12 @@ func isNumericString(s string) bool {
 // linter to surface them. Returning a parser error per line would
 // make the file fragile in the face of CCU firmware churn.
 func ParseUnIgnore(r io.Reader) ([]UnIgnoreEntry, error) {
-	rules, err := ParseUnIgnoreRules(r)
-	return rules.Entries, err
-}
-
-// ParseUnIgnoreRules parses an `un_ignore` file and
-// returns a [ParsedUnIgnoreRules] that includes both the successfully parsed
-// entries and a count of skipped lines. The counterpart in the Python
-// reference is UnIgnoreRuleParser.parse_entries
-// (store/visibility/parser_handler.py), which also loads the built-in device
-// rules; here those stay in rules.go and only the operator's entries are
-// parsed.
-func ParseUnIgnoreRules(r io.Reader) (ParsedUnIgnoreRules, error) {
-	var result ParsedUnIgnoreRules
+	var entries []UnIgnoreEntry
 	scanner := bufio.NewScanner(r)
 	for scanner.Scan() {
-		line := scanner.Text()
-		parsed := ParseUnIgnoreLine(line)
-		switch {
-		case parsed.Entry != nil:
-			result.Entries = append(result.Entries, *parsed.Entry)
-		case parsed.Err != "":
-			result.SkippedLines++
+		if parsed := ParseUnIgnoreLine(scanner.Text()); parsed.Entry != nil {
+			entries = append(entries, *parsed.Entry)
 		}
-		// blank / comment lines: neither entry nor error — skip silently
 	}
-	if err := scanner.Err(); err != nil {
-		return result, err
-	}
-	return result, nil
+	return entries, scanner.Err()
 }

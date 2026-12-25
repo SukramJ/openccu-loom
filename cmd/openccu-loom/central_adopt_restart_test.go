@@ -238,7 +238,7 @@ func TestLiveCentralAdminPutRestartKeepsTheCentralsStoredState(t *testing.T) {
 	if patterns, err := f.visibility.Patterns(ctx, name); err != nil || len(patterns) != 1 {
 		t.Errorf("un-ignore patterns after the restart = %v (err %v), want the pattern kept", patterns, err)
 	}
-	if f.recording.Decide(name, name+"-HmIP-RF", restartChannel, "STATE", true) {
+	if recordingDecision(f.recording, name, name+"-HmIP-RF", restartChannel, "STATE", true) {
 		t.Error("the recording override no longer applies after the restart")
 	}
 	if overrides, err := f.recStore.List(ctx); err != nil || len(overrides) != 1 {

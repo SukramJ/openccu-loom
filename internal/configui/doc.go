@@ -8,9 +8,8 @@
 // Sub-systems:
 //
 //   - [Session] / [SessionStore] — server-side edit sessions with
-//     undo/redo, dirty tracking and cross-parameter validation
-//     ([CrossValidationConstraint]), the gateway through which the
-//     WebSocket handlers manage configuration changes safely.
+//     undo/redo and dirty tracking, the gateway through which the
+//     WebSocket handlers manage configuration changes.
 //   - [ExportConfiguration] / [ImportConfiguration] /
 //     [ApplyConfiguration] — channel-configuration export/import.
 //

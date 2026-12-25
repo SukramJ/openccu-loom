@@ -442,25 +442,6 @@ func (s *ValuesCacheStore) DeleteDevice(
 	return nil
 }
 
-// DeleteChannel removes every cached value for the channel. Nothing in
-// production calls it; the device pipeline and the cache reset delete whole
-// devices.
-func (s *ValuesCacheStore) DeleteChannel(
-	ctx context.Context, centralName, interfaceID, channelAddress string,
-) error {
-	if s == nil || s.db == nil {
-		return nil
-	}
-	_, err := s.db.ExecContext(ctx, `
-        DELETE FROM values_cache
-         WHERE central_name = ? AND interface_id = ? AND channel_address = ?
-    `, centralName, interfaceID, channelAddress)
-	if err != nil {
-		return fmt.Errorf("values_cache.DeleteChannel: %w", err)
-	}
-	return nil
-}
-
 // DeleteForInterface removes every cached value for one (central, interface).
 func (s *ValuesCacheStore) DeleteForInterface(ctx context.Context, centralName, interfaceID string) (int64, error) {
 	if s == nil || s.db == nil {

@@ -59,8 +59,8 @@ func TestSupervisor_StartDisabled_NoStack(t *testing.T) {
 	if s.Wiring().Bridge() != nil {
 		t.Fatal("Wiring().Bridge() must be nil when MQTT is disabled, so publishes are dropped")
 	}
-	if s.CurrentClient() != nil {
-		t.Fatal("CurrentClient() must be nil when MQTT is disabled")
+	if currentClient(s) != nil {
+		t.Fatal("currentClient() must be nil when MQTT is disabled")
 	}
 }
 
@@ -75,14 +75,14 @@ func TestSupervisor_StartEnabled_NoopClient_HasWiring(t *testing.T) {
 	if s.Wiring() == nil {
 		t.Fatal("Wiring() must be non-nil after Start with MQTT enabled")
 	}
-	if s.CurrentClient() == nil {
-		t.Fatal("CurrentClient() must be non-nil after Start")
+	if currentClient(s) == nil {
+		t.Fatal("currentClient() must be non-nil after Start")
 	}
-	if _, ok := s.CurrentClient().(*mqtt.NoopClient); !ok {
-		t.Fatalf("expected *mqtt.NoopClient, got %T", s.CurrentClient())
+	if _, ok := currentClient(s).(*mqtt.NoopClient); !ok {
+		t.Fatalf("expected *mqtt.NoopClient, got %T", currentClient(s))
 	}
-	if s.CurrentBridge() == nil {
-		t.Fatal("CurrentBridge() must be non-nil after Start")
+	if currentBridge(s) == nil {
+		t.Fatal("currentBridge() must be non-nil after Start")
 	}
 }
 
@@ -219,9 +219,9 @@ func TestSupervisor_Swap_DisabledToEnabled(t *testing.T) {
 	if s.Wiring() != bound {
 		t.Fatal("Swap handed out a different Wiring; every consumer still holds the boot-time pointer")
 	}
-	client, ok := s.CurrentClient().(*mqtt.NoopClient)
+	client, ok := currentClient(s).(*mqtt.NoopClient)
 	if !ok {
-		t.Fatalf("expected *mqtt.NoopClient after swap, got %T", s.CurrentClient())
+		t.Fatalf("expected *mqtt.NoopClient after swap, got %T", currentClient(s))
 	}
 
 	// A hub aggregate is the smallest real consumer payload: it addresses its
@@ -251,8 +251,8 @@ func TestSupervisor_Swap_EnabledToDisabled(t *testing.T) {
 		t.Fatalf("Swap to disabled: %v", err)
 	}
 
-	if s.CurrentClient() != nil {
-		t.Fatal("CurrentClient() must be nil after swap to disabled")
+	if currentClient(s) != nil {
+		t.Fatal("currentClient() must be nil after swap to disabled")
 	}
 	// The stable Wiring pointer survives across swaps.
 	if s.Wiring() == nil {
@@ -986,7 +986,7 @@ func TestSupervisor_BrokerURLWithCredentialsKeepsTheBridgeOff(t *testing.T) {
 	if err := s.Start(ctx, withCreds); err != nil {
 		t.Fatalf("Start returned %v; a refused broker URL must not fail the daemon", err)
 	}
-	if s.CurrentClient() != nil || s.Wiring() == nil || s.Wiring().Bridge() != nil {
+	if currentClient(s) != nil || s.Wiring() == nil || s.Wiring().Bridge() != nil {
 		t.Fatal("a stack was built for a broker URL with credentials")
 	}
 	out := logs.String()
@@ -1004,7 +1004,7 @@ func TestSupervisor_BrokerURLWithCredentialsKeepsTheBridgeOff(t *testing.T) {
 	if err := running.Swap(ctx, withCreds); err != nil {
 		t.Fatalf("Swap to a refused URL: %v", err)
 	}
-	if running.CurrentClient() != nil || running.Wiring().Bridge() != nil {
+	if currentClient(running) != nil || running.Wiring().Bridge() != nil {
 		t.Error("the running stack survived a reload to a broker URL with credentials")
 	}
 }
@@ -1074,4 +1074,26 @@ func TestSupervisor_RefusedBrokerURLLogsAgainAfterADisableOrAnAcceptedConfig(t *
 		}
 		s.Shutdown(ctx)
 	}
+}
+
+// currentClient returns the client of the active stack, or nil when no stack
+// is built.
+func currentClient(s *mqttSupervisor) mqtt.Client {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current == nil {
+		return nil
+	}
+	return s.current.client
+}
+
+// currentBridge returns the bridge of the active stack, or nil when no stack
+// is built.
+func currentBridge(s *mqttSupervisor) *mqtt.Bridge {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current == nil {
+		return nil
+	}
+	return s.current.bridge
 }

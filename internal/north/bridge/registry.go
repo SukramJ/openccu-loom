@@ -5,7 +5,6 @@ package bridge
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"slices"
 	"sync"
@@ -147,65 +146,4 @@ func (r *Registry) stopStarted(ctx context.Context) {
 		}
 		r.logger.Debug("north bridge stopped", slog.String("service", s.Name()))
 	}
-}
-
-// Health aggregates the liveness of every registered Service that implements
-// HealthReporter. ok is false if any reporter is unhealthy; detail then names
-// the unhealthy Services and their reasons. Services that do not implement
-// HealthReporter are treated as healthy.
-//
-// A HealthReporter's detail is carried ONLY when it reports unhealthy: a
-// healthy reporter's own detail (e.g. a webhook's dropped/failed counters) is
-// intentionally not surfaced here — this aggregate is a red/green liveness
-// summary, not a metrics channel. Reporters that want their healthy counters
-// observed expose them directly (Outbound.Dropped/Failed) or through the log.
-//
-// Nothing in the daemon calls this. Said plainly because the paragraph above
-// describes a design rather than a running path, and a reader has no way to
-// tell the two apart. Two Services implement [HealthReporter], and neither can
-// make the aggregate say anything useful:
-//
-//   - rest.Service reports unhealthy only while the REST surface is not
-//     serving, which is also when nobody can reach /health to read the verdict.
-//   - webhook.Outbound always returns ok=true; its dropped/failed counters
-//     ride along as detail, and detail from a healthy reporter is deliberately
-//     dropped here (see the paragraph above).
-//
-// So this is not a seam waiting to be wired; it is an aggregate none of whose
-// members can report a red through it. Left in place rather than deleted
-// because a bridge with a meaningful liveness verdict would make it worth
-// calling, and the shape is right. What is not left in place is the impression
-// that it already runs.
-func (r *Registry) Health() (ok bool, detail string) {
-	r.mu.Lock()
-	svcs := make([]Service, len(r.entries))
-	for i, e := range r.entries {
-		svcs[i] = e.svc
-	}
-	r.mu.Unlock()
-
-	var unhealthy []string
-	for _, s := range svcs {
-		hr, isReporter := s.(HealthReporter)
-		if !isReporter {
-			continue
-		}
-		if healthy, reason := hr.Healthy(); !healthy {
-			unhealthy = append(unhealthy, s.Name()+": "+reason)
-		}
-	}
-	if len(unhealthy) == 0 {
-		return true, ""
-	}
-	return false, errors.Join(toErrors(unhealthy)...).Error()
-}
-
-// toErrors converts detail strings to errors so errors.Join can render a
-// stable, newline-joined summary without us hand-rolling the separator.
-func toErrors(msgs []string) []error {
-	out := make([]error, len(msgs))
-	for i, m := range msgs {
-		out[i] = errors.New(m)
-	}
-	return out
 }

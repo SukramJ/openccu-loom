@@ -263,7 +263,7 @@ func filtersOverlap(a, b []string) bool {
 // segments below the base — has no local reason to look.
 //
 // What an overlap costs, and why nothing downstream can undo it: a broker
-// sends one copy of a message per matching subscription (MQTT 3.1.1 §4.7.3 /
+// sends one copy of a message per matching subscription (MQTT 3.1.1 §3.3.5 /
 // 5.0 §3.3.4; measured on Mosquitto 2.1.2 on both versions), and go-mqtt then
 // re-matches every arriving copy against its whole local filter list and
 // calls every matching handler without correlating a copy with the

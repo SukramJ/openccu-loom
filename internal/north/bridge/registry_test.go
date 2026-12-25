@@ -6,7 +6,6 @@ package bridge
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 )
 
@@ -14,18 +13,11 @@ import (
 // Test helpers
 // ---------------------------------------------------------------------------
 
-// fakeService records Start/Stop calls into a shared log. It implements
-// Service but NOT HealthReporter; fakeServiceWithHealth embeds it to add
-// the optional Healthy method.
+// fakeService records Start/Stop calls into a shared log.
 type fakeService struct {
 	name     string
 	log      *[]string
 	startErr error
-}
-
-type healthResult struct {
-	ok     bool
-	detail string
 }
 
 func (f *fakeService) Name() string { return f.name }
@@ -40,34 +32,7 @@ func (f *fakeService) Stop(_ context.Context) error {
 	return nil
 }
 
-// Healthy is present only when healthyResult is non-nil, so we use a separate
-// type to avoid the method being present on every fakeService.
-type fakeServiceWithHealth struct {
-	fakeService
-	result healthResult
-}
-
-func (f *fakeServiceWithHealth) Healthy() (ok bool, detail string) {
-	return f.result.ok, f.result.detail
-}
-
-// newHealthy returns a fakeServiceWithHealth that reports healthy.
-func newHealthy(name string, log *[]string) *fakeServiceWithHealth {
-	return &fakeServiceWithHealth{
-		name: name, log: log,
-		result: healthResult{ok: true},
-	}
-}
-
-// newUnhealthy returns a fakeServiceWithHealth that reports unhealthy.
-func newUnhealthy(name, reason string, log *[]string) *fakeServiceWithHealth {
-	return &fakeServiceWithHealth{
-		name: name, log: log,
-		result: healthResult{ok: false, detail: reason},
-	}
-}
-
-// newPlain returns a fakeService that does NOT implement HealthReporter.
+// newPlain returns a fakeService whose Start succeeds.
 func newPlain(name string, log *[]string) *fakeService {
 	return &fakeService{name: name, log: log}
 }
@@ -199,66 +164,6 @@ func TestServicesReturnsCopy(t *testing.T) {
 	}
 	if reg.Services()[0] == nil {
 		t.Fatal("Services(): internal slice was mutated by external write")
-	}
-}
-
-func TestHealthAllHealthy(t *testing.T) {
-	var log []string
-	reg := NewRegistry(nil)
-	reg.Register(newHealthy("alpha", &log))
-	reg.Register(newHealthy("beta", &log))
-
-	ok, detail := reg.Health()
-	if !ok {
-		t.Fatalf("Health(): want ok=true, got false; detail=%q", detail)
-	}
-	if detail != "" {
-		t.Fatalf("Health(): want empty detail, got %q", detail)
-	}
-}
-
-func TestHealthNoReporters(t *testing.T) {
-	var log []string
-	reg := NewRegistry(nil)
-	reg.Register(newPlain("alpha", &log))
-
-	ok, detail := reg.Health()
-	if !ok {
-		t.Fatalf("Health(): service without HealthReporter should be treated as healthy; got ok=false detail=%q", detail)
-	}
-}
-
-func TestHealthOneUnhealthy(t *testing.T) {
-	var log []string
-	reg := NewRegistry(nil)
-	reg.Register(newHealthy("alpha", &log))
-	reg.Register(newUnhealthy("beta", "disk full", &log))
-	reg.Register(newHealthy("gamma", &log))
-
-	ok, detail := reg.Health()
-	if ok {
-		t.Fatal("Health(): want ok=false when one reporter is unhealthy")
-	}
-	if !strings.Contains(detail, "beta") {
-		t.Errorf("Health(): detail %q should contain unhealthy service name %q", detail, "beta")
-	}
-	if !strings.Contains(detail, "disk full") {
-		t.Errorf("Health(): detail %q should contain unhealthy reason %q", detail, "disk full")
-	}
-}
-
-func TestHealthNonReporterDoesNotFail(t *testing.T) {
-	var log []string
-	reg := NewRegistry(nil)
-	reg.Register(newPlain("plain", &log))            // no HealthReporter
-	reg.Register(newUnhealthy("sick", "oops", &log)) // has HealthReporter, unhealthy
-
-	ok, detail := reg.Health()
-	if ok {
-		t.Fatal("Health(): want ok=false because sick is unhealthy")
-	}
-	if !strings.Contains(detail, "sick") {
-		t.Errorf("Health(): detail %q should contain %q", detail, "sick")
 	}
 }
 

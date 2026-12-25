@@ -46,14 +46,11 @@ var DefaultQoS = QoSProfile{
 // publish. A parameter that is not visible is silently dropped — no
 // error, no MQTT message. Nil means "all visible" (no filter).
 // Implement using [github.com/SukramJ/openccu-loom/internal/north/filter.Adapter]
-// or any struct that satisfies both methods.
+// or any type with the same method.
 type VisibilitySet interface {
-	// Visible reports whether (model, channelType, paramset, parameter)
-	// should be published.
-	Visible(model, channelType string, paramset hmenum.ParamsetKey, p hmenum.Parameter) bool
-
-	// VisibleForChannel is like Visible but accepts the concrete channel
-	// number for MASTER-paramset rules that vary per-channel.
+	// VisibleForChannel reports whether (model, channelType, channelNo,
+	// paramset, parameter) should be published. The channel number decides
+	// the MASTER-paramset rules that vary per channel.
 	VisibleForChannel(model, channelType string, channelNo int, paramset hmenum.ParamsetKey, p hmenum.Parameter) bool
 }
 
