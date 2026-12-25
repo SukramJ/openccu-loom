@@ -11,8 +11,7 @@
 //
 // Writes two files into assets/schemas/:
 //
-//   - enums.json — every named-string enum from pkg/hmenum (and its
-//     selected siblings) with the canonical {go_name: wire_value}
+//   - enums.json — every named-string enum from pkg/hmenum with the canonical {go_name: wire_value}
 //     mapping. Codegen tools turn each entry into the equivalent
 //     enum in the target language without touching Go AST. Alongside
 //     them, `vocabularies` documents the open token sets that are not
@@ -184,13 +183,10 @@ func curatedTypes() map[string]any {
 				"required":    []string{"interface", "device_address", "channel_no", "paramset_key", "parameter"},
 				// The three vocabularies are enums, and enums live in
 				// enums.json — a different document with a different shape,
-				// which no `$ref` from here can reach. Until this was
-				// noticed the fields referenced #/definitions/Interface,
-				// ParamsetKey and Parameter, none of which this document
-				// defines: every one of them dangled, and a strict
-				// JSON-Schema consumer would have failed to resolve the
-				// type. There is no such consumer today, which is exactly
-				// why nothing said so.
+				// which no `$ref` from here can reach: a reference to
+				// #/definitions/Interface, ParamsetKey or Parameter would
+				// dangle, and a strict JSON-Schema consumer could not
+				// resolve the type.
 				//
 				// They are strings on the wire; the description names where
 				// the vocabulary is published.
@@ -261,10 +257,6 @@ func main() {
 		})
 	}
 
-	// Hub-level pseudo-addresses fill the address slot of the routing key for
-	// entities with no real CCU device address (hub singletons, install-mode,
-	// programs, sysvars). Exporting them here lets a wire client read them from
-	// the daemon contract instead of the reference stack's constants.
 	// Open vocabularies. Unlike the entries in `enums`, these token
 	// sets are documented rather than closed: `CustomDPKind` has a
 	// reachable empty value (cdpkind.KindUnknown) and `CustomDPCapability`
@@ -291,6 +283,10 @@ func main() {
 		},
 	}
 
+	// Hub-level pseudo-addresses fill the address slot of the routing key for
+	// entities with no real CCU device address (hub singletons, install-mode,
+	// programs, sysvars). Exporting them here lets a wire client read them from
+	// the daemon contract instead of the reference stack's constants.
 	pseudoAddresses := []any{
 		map[string]string{"go_name": "HubAddress", "address": routingkey.HubAddress},
 		map[string]string{"go_name": "InstallModeAddress", "address": routingkey.InstallModeAddress},

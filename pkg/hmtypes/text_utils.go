@@ -14,10 +14,8 @@ import (
 // unchanged, so a JSON document keeps its structure while a high byte
 // inside a string value becomes a correct multi-byte rune.
 //
-// This is the forward direction. [FixXMLRPCEncoding] is the inverse — it
-// recovers a UTF-8 string that was mis-decoded as ISO-8859-1 — and the
-// two are easy to confuse, which is one reason this one had grown two
-// copies in different packages, one over []byte and one over string.
+// This is the forward direction. [FixXMLRPCEncoding] is the inverse: it
+// recovers a UTF-8 string that was mis-decoded as ISO-8859-1.
 //
 // Whether to apply it is per-transport policy and stays with the caller;
 // the byte loop is not policy.
@@ -44,11 +42,10 @@ func Latin1ToUTF8String(s string) string {
 // mis-interpretation by re-encoding the string as ISO-8859-1 to recover
 // the original byte sequence and then decoding those bytes as UTF-8.
 //
-// If the string is already correct ASCII/genuine ISO-8859-1, or if the
-// recovered bytes are not valid UTF-8, the original string is returned
-// unchanged.
-//
-// Mirrors the Python reference implementation's fix_xml_rpc_encoding.
+// The input comes back unchanged when it holds a character outside
+// ISO-8859-1 or when the recovered bytes are not valid UTF-8; for ASCII the
+// result equals the input. Genuine ISO-8859-1 text whose bytes happen to form
+// valid UTF-8 cannot be told apart and is converted too.
 func FixXMLRPCEncoding(text string) string {
 	// Re-encode: each Go rune that fell into the ISO-8859-1 range is mapped
 	// back to a single byte. Characters outside that range cannot have come
@@ -63,7 +60,5 @@ func FixXMLRPCEncoding(text string) string {
 		return text
 	}
 	decoded := string(raw)
-	// Additional guard: if the decoded result equals the input, there was
-	// nothing to fix (pure ASCII path).
 	return decoded
 }

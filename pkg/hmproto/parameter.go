@@ -14,7 +14,7 @@ import (
 // Numeric bounds (Min/Max/Default) arrive on the wire as values whose
 // Go type depends on TYPE; we keep them as [json.RawMessage] so the
 // original lexical form survives normalisation and hashing. The
-// normaliser typed-coerces them when producing the canonical shape.
+// normaliser only compacts their JSON.
 type ParameterData struct {
 	Type       hmenum.ParameterType `json:"TYPE"`
 	Flags      hmenum.Flag          `json:"FLAGS"`
@@ -28,7 +28,8 @@ type ParameterData struct {
 	ValueList []string `json:"VALUE_LIST,omitempty"`
 	TabOrder  *int     `json:"TAB_ORDER,omitempty"`
 
-	// ID survives on the wire for some CCU firmwares.
+	// ID is the parameter's own name as the description carries it; not
+	// every description has one.
 	ID string `json:"ID,omitempty"`
 
 	// Control hints (display-role for the CCU WebUI).
@@ -42,14 +43,12 @@ type ParameterData struct {
 }
 
 // Signature returns a stable 16-character hex fingerprint of the
-// parameter descriptor, derived from a JSON-canonical encoding via
-// FNV-1a 64-bit. Used by the configuration coordinator as the cheap
-// change-detection key — when the descriptor mutates (vendor update,
-// CCU firmware bump, operator patch) the signature flips and the
-// downstream reload pipeline kicks.
+// parameter descriptor: the FNV-1a steps (64 bit) over its JSON encoding,
+// from a start value of its own that is not the FNV offset basis, so the
+// result does not equal a standard FNV-1a digest. The daemon's change
+// detection does not use it; it hashes with [HashParamset].
 //
-// Errors during JSON marshalling fall through to an empty string so
-// callers can treat "no signature" as "force reload" without a panic.
+// Errors during JSON marshalling yield an empty string.
 func (p *ParameterData) Signature() string {
 	buf, err := json.Marshal(p)
 	if err != nil {
@@ -96,6 +95,6 @@ func (p *ParameterData) IsInternal() bool { return p.Flags.IsInternal() }
 func (p *ParameterData) IsService() bool { return p.Flags.IsService() }
 
 // Paramset maps a parameter name to its description. The CCU returns
-// a paramset as a map on the wire; our type keeps it that way and
-// provides ordered iteration helpers for normalisation.
+// a paramset as a map on the wire; our type keeps it that way.
+// [HashParamset] walks it in sorted key order.
 type Paramset map[string]ParameterData

@@ -11,13 +11,15 @@ import (
 )
 
 // hmipKeyBase32Alphabet is the 32-character alphabet printed on HmIP
-// device labels. It omits D, I, O and V to avoid misreadings. Mirrors
-// convertHmIPKeyBase32ToBase16 in the CCU WebUI bundle (webui.js).
+// device labels. It has no D, I, O and V. It is the alphabet of
+// convertHmIPKeyBase32ToBase16 in the CCU WebUI (OpenCCU-Base,
+// src/webui/www_source/config/js/ic_common.js:1181-1231).
 const hmipKeyBase32Alphabet = "0123456789ABCEFGHJKLMNPQRSTUWXYZ"
 
 // stripKeySeparators removes the dashes and spaces operators copy from a
-// device label and uppercases the rest, mirroring the CCU WebUI's input
-// normalisation before submission.
+// device label and uppercases the rest. The CCU WebUI removes every
+// character that is no letter or digit (src/webui/www/config/cp_add_device.cgi);
+// here any other separator stays in and the validation refuses it.
 func stripKeySeparators(s string) string {
 	return strings.ToUpper(strings.NewReplacer("-", "", " ", "").Replace(s))
 }
@@ -40,10 +42,12 @@ func NormalizeSGTIN(s string) (string, error) {
 // NormalizeHmIPKey canonicalises an HmIP device key: a 32-hex-character
 // key passes through (uppercased, separators stripped); the shorter
 // Base32 form printed on device labels is decoded with the CCU WebUI's
-// exact algorithm — right-to-left 5-bit accumulation, flushed into a
+// algorithm — right-to-left 5-bit accumulation, flushed into a
 // 16-byte buffer from the rightmost byte while more than 8 bits are
 // pending, without a final flush — so the resulting key matches the CCU
 // byte-for-byte, including the 0x00 lead-in bytes short labels produce.
+// Unlike the WebUI's function, which skips an unknown character and stops
+// writing when the buffer is full, this one refuses both with an error.
 func NormalizeHmIPKey(s string) (string, error) {
 	v := stripKeySeparators(s)
 	if v == "" {

@@ -2,12 +2,14 @@
 """
 aiohomematic_wire_snapshots.py — generate aiohomematic reference wire-call snapshots.
 
-This script produces ground-truth wire-call records for the aiohomematic
-Custom-DP setters that have known drift against the Go implementation.
-It uses a lightweight mock-client approach instead of a full simulator
-setup: aiohomematic Custom-DP classes call `self._client.set_value()` /
-`self._client.put_paramset()` — we capture those calls without spinning
-up an actual CCU connection.
+This script writes the expected wire calls of the aiohomematic Custom-DP
+setters, one record per setter. The calls are written out by hand in the
+generators below, from reading aiohomematic's source; the setters
+themselves are not executed. Of aiohomematic's code only
+`_convert_repetitions` runs, and `_action_select_prepare` restates the
+encoding of DpActionSelect. `aiohomematic_version` in a record is the
+version installed when the script ran, not proof that this version was
+read or executed.
 
 Output directory: tests/contract/wire_snapshots/aiohomematic_reference/
 
@@ -25,11 +27,9 @@ Each file is named <DPType>__<Setter>.json and contains:
     ]
   }
 
-Limitation: setters that depend on prior observed state (e.g.
-Blind.SetCombined where currently_moving depends on _target_level) are
-captured in their "first-call" state (target_level=None), which is the
-same condition used in the Go snapshot tests.  This is the canonical
-comparison point.
+Setters that depend on prior observed state (e.g. Blind.SetCombined,
+where currently_moving depends on _target_level) are recorded for the
+first call, with no state observed yet.
 
 Usage:
     python3 script/aiohomematic_wire_snapshots.py
@@ -50,7 +50,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 # ── venv bootstrap (mirrors aiohomematic_snapshot.py) ──────────────────────────
 
 def _ensure_venv() -> None:
-    """Re-exec in the aiohomematic venv if openccu_data or aiohomematic not available."""
+    """Re-exec in the aiohomematic venv if aiohomematic cannot be imported."""
     try:
         import aiohomematic  # noqa: F401
         return
@@ -114,7 +114,7 @@ except Exception:  # noqa: BLE001
 # ── captured call ──────────────────────────────────────────────────────────────
 
 class CapturedCall:
-    """One wire call recorded by the mock client."""
+    """One wire call recorded by [MockClient]. No generator uses it."""
 
     def __init__(self, method: str, address: str, **kwargs: Any) -> None:
         self.method = method
@@ -137,8 +137,7 @@ class CapturedCall:
 class MockClient:
     """
     Minimal mock that captures set_value and put_paramset calls.
-    Mimics the ValueAndParamsetOperationsProtocol surface that
-    CallParameterCollector and GenericDataPoint.send_value use.
+    No generator uses it: the records are written by hand.
     """
 
     def __init__(self) -> None:
@@ -304,10 +303,9 @@ def _gen_effect_light_set_effect() -> None:
 
 def _gen_sound_player_play_sound() -> None:
     """
-    SoundPlayer PlaySound: aiohomematic sends LEVEL, SOUNDFILE and REPETITIONS.
-    It does NOT send DURATION_UNIT / DURATION_VALUE in play_sound
-    (those are only sent by stop_sound).  Loom currently sends extra
-    DURATION_UNIT=0 and DURATION_VALUE=10 alongside the audio parameters.
+    SoundPlayer PlaySound: the record holds LEVEL, SOUNDFILE and REPETITIONS.
+    aiohomematic's play_sound also sends the ramp time and the on-time
+    (model/custom/siren.py:370-384); the record does not carry them.
     """
     soundfile_list = ["SOUNDFILE_001", "SOUNDFILE_002", "SOUNDFILE_003", "SOUNDFILE_004", "SOUNDFILE_005"]
     # Maps to generator_test.go PlayConfig cases:
@@ -342,8 +340,7 @@ def _gen_siren_turn_off() -> None:
     """
     Siren TurnOff: sends DP-defaults for ACOUSTIC_ALARM_SELECTION and
     OPTICAL_ALARM_SELECTION (typically "DISABLE_ACOUSTIC_SIGNAL" /
-    "DISABLE_OPTICAL_SIGNAL"), plus DURATION_VALUE default send.
-    Loom incorrectly sends empty string "".
+    "DISABLE_OPTICAL_SIGNAL"), plus the DURATION pair with its defaults.
     """
     # From the siren fixture in generator_test.go, value_list[0] is the default:
     # ACOUSTIC_ALARM_SELECTION: ["DISABLE_ACOUSTIC_SIGNAL", "FREQUENCY_RISING", "FREQUENCY_FALLING"]
@@ -369,7 +366,7 @@ def _gen_siren_turn_off() -> None:
 def _gen_siren_turn_on() -> None:
     """
     Siren TurnOn: sends ACOUSTIC_ALARM_SELECTION, OPTICAL_ALARM_SELECTION,
-    and DURATION (as a combined timer). Loom misses DURATION.
+    and DURATION (as a combined timer).
     The duration default is 0 (combined timer sends DURATION_VALUE=0, DURATION_UNIT=0).
     """
     inputs = [{
@@ -398,6 +395,8 @@ def _gen_climate_rf_set_profile() -> None:
     @bind_collector groups by (channel, paramset), the VALUES pair and the MASTER
     pointer flush as separate PutParamset calls. The pointer goes out as its
     0-based index (CustomDpRfThermostat.set_profile since 2026.11.6).
+    set_profile sends the VALUES pair only while the thermostat is not
+    already in AUTO; the records are for that case.
     """
     profiles = [
         ("WeekProgram1", True, False, 0),
@@ -433,8 +432,8 @@ def _gen_climate_rf_set_profile() -> None:
 
 def _gen_color_light_set_color() -> None:
     """
-    ColorLight SetColor: should be 1 put_paramset (HUE + SATURATION atomically
-    via @bind_collector / CombinedHsColorField). Loom sends 2 separate SetValues.
+    ColorLight SetColor: one put_paramset (HUE + SATURATION atomically
+    via @bind_collector / CombinedHsColorField).
     """
     cases = [
         ("hue=0,sat=1.0", 0, 1.0),
@@ -460,8 +459,7 @@ def _gen_color_light_set_color() -> None:
 
 def _gen_rgbw_set_color() -> None:
     """
-    RGBWLight SetColor: should be 1 put_paramset (HUE + SATURATION atomically).
-    Loom sends 2 separate SetValues.
+    RGBWLight SetColor: one put_paramset (HUE + SATURATION atomically).
     """
     cases = [
         ("hue=0,sat=1.0", 0, 1.0),
@@ -488,7 +486,6 @@ def _gen_blind_set_combined() -> None:
     """
     Blind SetCombined: on first call (no prior target level observed),
     aiohomematic does NOT send STOP — only COMBINED_PARAMETER.
-    Loom always sends STOP.
     """
     # level=0.5, tilt=0.25 → COMBINED_PARAMETER = "L2=25,L=50"
     inputs = [{
@@ -507,7 +504,8 @@ def _gen_blind_set_tilt() -> None:
     """
     Blind SetTilt: on first call (no prior target level observed),
     aiohomematic does NOT send STOP — only COMBINED_PARAMETER.
-    Loom always sends STOP.
+    The kept level of 100 in the records is an assumption, not verified
+    against a run of aiohomematic.
     """
     cases = [
         ("tilt=0.0", "L2=0,L=100"),   # tilt=0 → L2=0, level kept at 1.0 (default open)
@@ -540,7 +538,7 @@ def _gen_text_display_write_rows() -> None:
     per-row *channel* to address — HmIP-WRCD, the only text-display model,
     carries every DISPLAY_DATA_* parameter on one channel alone
     (../godevccu/internal/embed/data/paramset_descriptions/HmIP-WRCD.json).
-    Loom's WriteRows emits the identical sequence: it calls its own Write per
+    openccu-loom's WriteRows emits the same sequence: it calls its own Write per
     row, which applies the row defaults and carries DISPLAY_DATA_COMMIT inside
     the row's paramset. The address here is the fixture's channel, the same one
     every other TextDisplay snapshot uses, so the comparison is about wire
@@ -781,11 +779,6 @@ def _gen_fixed_color_light_set_color_behaviour() -> None:
     (HmIP-BSL: MIN 'OFF', VALUE_LIST OFF, ON, BLINKING_*, FLASH_*, BILLOW_*, OLD_VALUE,
     DO_NOT_CARE), and both stacks key their wire form on that: aiohomematic via
     DpSelect's string branch for HmIP enums, openccu-loom via Select.EnumWireValue.
-
-    This docstring used to claim aiohomematic sends an integer and that the two were
-    equivalent. Neither half held: the asserted indices 0/2/3 belong to no device's list,
-    and the Go fixture beside the comparison declared a six-entry list invented so that
-    those indices would fall out.
     """
     cases = [
         ("DO_NOT_CARE", "DO_NOT_CARE"),
@@ -943,8 +936,8 @@ def _gen_climate_ip_set_profile() -> None:
     """
     ClimateIP SetProfile (week program), already-in-AUTO scenario: writes a
     single ACTIVE_PROFILE SetValue. Mirrors CustomDpIpThermostat.set_profile's
-    `if self.mode != ClimateMode.AUTO` guard (climate.py:859-861) being false,
-    matching tests/test_model_climate.py:1259-1266, which drives SET_POINT_MODE
+    `if self.mode != ClimateMode.AUTO` guard (climate.py:876-880) being false,
+    matching tests/test_model_climate.py:1406-1420, which drives SET_POINT_MODE
     to AUTO via a data-point event before calling
     set_profile(profile=WEEK_PROGRAM_1) and asserts exactly this call.
     When the thermostat is NOT already in AUTO, set_profile also writes
@@ -952,7 +945,7 @@ def _gen_climate_ip_set_profile() -> None:
     ACTIVE_PROFILE are all VALUES parameters on the same channel,
     @bind_collector batches all three into one put_paramset instead of one
     round-trip each (CallParameterCollector.add_data_point / _send_paramset,
-    model/data_point.py:1648-1667,1724-1776). That scenario is not captured
+    model/data_point.py:1667,1743). That scenario is not captured
     here — the Go side pins it with a table test instead of a wire snapshot,
     since it depends on locally-observed device state rather than a fixed
     literal input.
@@ -977,9 +970,8 @@ def _gen_climate_rf_set_mode() -> None:
     HEAT → SetValue MANU_MODE=5 (min temp = 5.0 for the fixture).
     AUTO → SetValue AUTO_MODE=True.
     OFF  → PutParamset {MANU_MODE: 5, SET_TEMPERATURE: 5} (MANU + off-temp 5.0).
-    Note: Loom's OFF path sends SET_TEMPERATURE=5.0 (not 4.5 = _OFF_TEMPERATURE),
-    because the ClimateRF fixture uses a different min_temp=5.0.
-    Equivalent to Loom for the fixture-configured min_temp.
+    The OFF record is written for the fixture's min_temp of 5.0. aiohomematic
+    itself sends _OFF_TEMPERATURE (4.5) there (climate.py:604-614).
     """
     cases = [
         ("HEAT",
@@ -1085,8 +1077,7 @@ def _gen_text_display_write() -> None:
     """
     TextDisplay Write (single-row): aiohomematic sends per-row PutParamset with
     all display fields + DISPLAY_DATA_COMMIT=True in the same paramset.
-    This is the HmIP-SWDO-I pattern where commit is included in each call.
-    Matches the Go Write snapshot output.
+    HmIP-WRCD is the model that carries these parameters.
     Equivalent to Loom.
     """
     cases = [
@@ -1225,7 +1216,7 @@ def _gen_lock_open() -> None:
 def main() -> None:
     """Generate all reference snapshots."""
     generators = [
-        # Drift snapshots (these will FAIL the Go compare test until fixed)
+        # Setters whose wire form needs more than one plain value
         ("DRGDaliLight", "SetEffect", _gen_drg_dali_set_effect),
         ("RGBWLight", "SetEffect", _gen_rgbw_set_effect),
         ("EffectLight", "SetEffect", _gen_effect_light_set_effect),
@@ -1238,7 +1229,7 @@ def main() -> None:
         ("Blind", "SetCombined", _gen_blind_set_combined),
         ("Blind", "SetTilt", _gen_blind_set_tilt),
         ("TextDisplay", "WriteRows", _gen_text_display_write_rows),
-        # Known-equivalent snapshots (will PASS the compare test)
+        # The remaining setters
         ("Switch", "TurnOn", _gen_switch_turn_on),
         ("Switch", "TurnOff", _gen_switch_turn_off),
         ("Switch", "TurnOnFor", _gen_switch_turn_on_for),

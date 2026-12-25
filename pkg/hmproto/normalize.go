@@ -13,14 +13,14 @@ import (
 	"strings"
 )
 
-// NormalizeDevice returns a canonical copy of d with fields coerced to
-// standard types, trimmed whitespace, and deterministic ordering.
+// NormalizeDevice returns a canonical copy of d with trimmed whitespace and
+// deterministic ordering. Field types are left as they are.
 //
 // Invariants (guaranteed on the return value):
 //   - Address / Type / Parent / Interface are trimmed.
 //   - Paramsets and Children are sorted ascending.
-//   - Extra is a fresh, sorted-by-key view (preserves wire fidelity
-//     without introducing map iteration non-determinism in the hash).
+//   - Extra is a fresh map with compacted values; encoding/json sorts its
+//     keys, so map iteration order does not reach the hash.
 //   - Idempotent: NormalizeDevice(NormalizeDevice(d)) == NormalizeDevice(d).
 func NormalizeDevice(d DeviceDescription) DeviceDescription {
 	d.Address = strings.TrimSpace(d.Address)
@@ -50,9 +50,11 @@ func NormalizeDevice(d DeviceDescription) DeviceDescription {
 // Invariants:
 //   - Unit / ID / Control are trimmed.
 //   - Min / Max / Default are reformatted through json.Compact so whitespace
-//     inside numeric or string literals does not affect the hash.
+//     around and between JSON tokens does not affect the hash. Whitespace
+//     inside a string literal is part of the value and stays.
 //   - ValueList is copied (not sorted — order carries enum semantics).
-//   - Extra is a sorted-by-key view.
+//   - Extra is a fresh map with compacted values. It is not part of the
+//     hash: the field is excluded from the JSON encoding.
 //   - Idempotent.
 func NormalizeParameter(p ParameterData) ParameterData {
 	p.Unit = strings.TrimSpace(p.Unit)
@@ -160,8 +162,8 @@ func marshalCanonical(v any) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// compactJSON rewrites raw so that numeric or string literals share a
-// single canonical byte sequence. Empty input passes through as nil.
+// compactJSON removes the insignificant whitespace from raw; the literals
+// keep their spelling (1.0 and 1 stay different). Empty input passes through as nil.
 func compactJSON(raw json.RawMessage) json.RawMessage {
 	if len(raw) == 0 {
 		return nil

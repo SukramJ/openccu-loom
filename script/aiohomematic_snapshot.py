@@ -16,10 +16,9 @@
 #   python3 script/aiohomematic_snapshot.py
 #
 # The script must be run from the repository root (openccu-loom/).
-# It uses whichever Python3 is on PATH; the aiohomematic venv
-# (aiohomematic/.venv) is added to sys.path automatically if it
-# exists – otherwise the script relies on aiohomematic being installed
-# into the current Python environment. Building godevccu needs `go` on PATH
+# It uses whichever Python3 is on PATH; when that one has no
+# openccu_data the script re-execs itself in the aiohomematic venv
+# (aiohomematic/venv or aiohomematic/.venv) if one exists. Building godevccu needs `go` on PATH
 # (or GODEVCCU_BIN pointing at a binary).
 
 from __future__ import annotations
@@ -396,12 +395,12 @@ def _serialize_generic_dp(dp, channel_type: str = "") -> dict:  # type: ignore[t
 
     # forced_usage — omit when empty OR when it equals `no_create`
     # (mirrors the Go snapshot dumper at
-    # `tests/integration/model_snapshot_test.go:481-489`). Both stacks
+    # `tests/integration/model_snapshot_test.go:465-483`). Both stacks
     # set `_forced_usage = no_create` as the suppression-pipeline
     # implementation lever (HIDDEN_PARAMETERS / DataPointUsageNoCreate);
     # the canonical wire attribute is the resolved `usage`, so emitting
     # the duplicate `forced_usage = no_create` only adds false-positive
-    # diff entries (19 MASTER.GLOBAL_BUTTON_LOCK on BWTH per W6-A).
+    # diff entries (MASTER.GLOBAL_BUTTON_LOCK on a BWTH is one).
     # Other forced-usage values (e.g. `ce_visible`, `data_point`) ARE
     # emitted on both sides — they carry semantic information beyond
     # the resolved `usage`.
@@ -479,7 +478,7 @@ def _resolve_operation_mode(channel) -> str:  # type: ignore[type-arg]
 
     aiohomematic's `Channel.operation_mode` only checks the VALUES
     paramset; openccu-loom also falls back to the MASTER paramset.
-    Match the Go behaviour for snapshot parity (G-44).
+    Match the Go behaviour so that both snapshots compare alike.
     """
     # Stage 1 — VALUES (aiohomematic native path)
     if (raw := channel.operation_mode):
@@ -495,7 +494,7 @@ def _resolve_operation_mode(channel) -> str:  # type: ignore[type-arg]
         master_params = {}
     if Parameter.CHANNEL_OPERATION_MODE.value not in master_params:
         return ""
-    # Read the loaded value (W8 step 3b seeded MASTER values).
+    # Read the loaded value (main seeds the MASTER values first).
     for dp in channel.get_readable_data_points(paramset_key=ParamsetKey.MASTER):
         if str(dp.parameter) == Parameter.CHANNEL_OPERATION_MODE.value:
             value = dp.value
@@ -529,16 +528,9 @@ def _serialize_channel(channel) -> dict:  # type: ignore[type-arg]
         key=lambda dp: str(dp.parameter),
     )
 
-    # G-44 helper closure (defined at first invocation):
-    # openccu-loom's Channel.OperationMode falls through MASTER when no
-    # VALUES-side CHANNEL_OPERATION_MODE DP exists. aiohomematic's
-    # `channel.operation_mode` only inspects the VALUES paramset
-    # (`device.py:1156-1162` `get_generic_data_point(...)`), so for the
-    # 26 affected channels (HmIP-SMO230 etc.) where the parameter only
-    # lives in MASTER, the Python snapshot was emitting an empty
-    # string. Match Go's read-chain by consulting MASTER as a
-    # fallback. Closes parity_audit gap **G-44**.
-    # ----------------------------------------------------------------
+    # operation_mode comes from `_resolve_operation_mode`, which follows
+    # openccu-loom's read-chain (VALUES, then MASTER) rather than
+    # aiohomematic's `channel.operation_mode`.
 
     # Rooms and functions: godevccu returns empty sets normally
     rooms = sorted(channel.rooms) if channel.rooms else []
@@ -700,13 +692,13 @@ async def run() -> None:
         # Give aiohomematic a moment to finish wiring custom / calculated DPs
         await asyncio.sleep(2)
 
-        # ── 3b. Seed MASTER paramset values (G-44) ───────────────────────────
+        # ── 3b. Seed MASTER paramset values ──────────────────────────────────
         # openccu-loom calls getParamset(MASTER) eagerly during hydration, so
         # channel.operation_mode (CHANNEL_OPERATION_MODE) is always observed
         # after the pipeline. aiohomematic only loads MASTER values on
         # on_config_changed events, so without an explicit load the snapshot
-        # captures operation_mode=None for all channels, producing 26 spurious
-        # drifts. We reproduce openccu-loom's eager seeding here so both
+        # would capture operation_mode=None and report drift that is none.
+        # We reproduce openccu-loom's eager seeding here so both
         # snapshots reflect the same initial CCU state.
         from aiohomematic.const import CallSource
         devices_for_seed = central.device_registry.devices

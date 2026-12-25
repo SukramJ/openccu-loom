@@ -21,10 +21,13 @@ import (
 // [thingfabric.dev/go-fabric/contract], a separate module that depends on
 // nothing in this repository. They are re-exported here as aliases so the
 // call sites that reach for them through this package keep compiling; new
-// code should name the contract symbol directly.
+// code should name the contract symbol directly. The device-source types
+// ([MatterDeviceSource], [MatterDeviceRequest] and what they carry) are not
+// aliases: they are declared here.
 
-// MatterEndpointSource is a compatibility alias for [contract.EndpointSource].
 type (
+	// MatterEndpointSource is a compatibility alias for
+	// [contract.EndpointSource].
 	MatterEndpointSource = contract.EndpointSource
 	// MatterDeviceSource is a model source that is one bridged Matter device,
 	// built by the source itself from its cluster declarations

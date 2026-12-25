@@ -103,9 +103,8 @@ func toleranceFrom(ctx context.Context) opTolerance {
 // alongside the W3C trace_id / span_id / parent_span_id pair that
 // the [hmreqctx.ContextHandler] surfaces automatically.
 //
-// Use this everywhere an operation crosses a meaningful boundary —
-// REST handler entry, coordinator method, RPC dispatch, store query —
-// so the diagnostics tooling can reconstruct the call tree.
+// The daemon opens spans at one place today: the transport observer in
+// internal/client/observer, one span per south-bound RPC.
 func StartOp(ctx context.Context, op string, opts OpOptions) (context.Context, SpanCloser) {
 	logger := opts.Logger
 	if logger == nil {

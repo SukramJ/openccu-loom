@@ -95,8 +95,8 @@ func NewParamValue(v any) (ParamValue, error) {
 	case int32:
 		return IntValue(int(x)), nil
 	case int64:
-		// Preserve values that exceed the platform int range (relevant on
-		// 32-bit builds such as armv7) as a float rather than wrapping.
+		// Preserve values that exceed the platform int range as a float
+		// rather than wrapping. On a 64-bit platform no int64 does.
 		if x > math.MaxInt || x < math.MinInt {
 			return FloatValue(float64(x)), nil
 		}

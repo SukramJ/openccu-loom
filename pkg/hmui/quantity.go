@@ -61,8 +61,8 @@ func HintFor(parameter, unit, paramType string, valueList []string) Hint {
 
 // enumShapeHint inspects an ENUM's value_list and returns an
 // alarm-state hint when the values look like an alarm taxonomy
-// (`IDLE_OFF` + at least one `*_ALARM*` entry — matches HmIP-SWSD,
-// HmIP-SAM, smoke detectors, water leak detectors).
+// (`IDLE_OFF` + at least one `*_ALARM*` entry, the shape of
+// SMOKE_DETECTOR_ALARM_STATUS on HmIP-SWSD).
 func enumShapeHint(paramType string, valueList []string) (Hint, bool) {
 	if !strings.EqualFold(paramType, "ENUM") || len(valueList) < 2 {
 		return Hint{}, false
@@ -82,9 +82,8 @@ func enumShapeHint(paramType string, valueList []string) (Hint, bool) {
 	return Hint{}, false
 }
 
-// parameterHint maps boolean-typed or untyped DPs to a semantic by
-// recognising parameter-name substrings. Rules are ordered most-
-// specific first; the first match wins.
+// parameterHint maps a parameter name to a semantic, whatever its type: the
+// exact-match table first, then the substring table, whose first match wins.
 func parameterHint(parameter string) (Hint, bool) {
 	if parameter == "" {
 		return Hint{}, false
@@ -97,7 +96,8 @@ func parameterHint(parameter string) (Hint, bool) {
 	}
 
 	// Substring table for prefix / suffix / family matches. Order
-	// matters — more specific tokens come first.
+	// matters: a row behind one whose token it contains never matches,
+	// which holds for FILLING_LEVEL behind LEVEL.
 	for _, rule := range parameterSubstrings {
 		if strings.Contains(p, rule.match) {
 			return rule.hint, true
@@ -194,8 +194,8 @@ func unitHintFor(unit string) (Hint, bool) {
 	if h, ok := unitHints[unit]; ok {
 		return h, true
 	}
-	// Stripped trailing whitespace + lowercase fallback so e.g.
-	// "% rF" matches when the descriptor ships " % rF" or "% RF".
+	// Trimmed and lower-cased fallback. It reaches only the keys that are
+	// lower-case themselves; " % rF" and "% RF" do not find "% rF".
 	if h, ok := unitHints[strings.ToLower(strings.TrimSpace(unit))]; ok {
 		return h, true
 	}

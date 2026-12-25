@@ -33,11 +33,8 @@ const traceFlagSampled = "01"
 func NewTraceID() string {
 	for {
 		var b [16]byte
-		// crypto/rand.Read only errors when the OS entropy source is
-		// unavailable, a condition this loop could not recover from either
-		// way. A failed read leaves b at its zero value, which the
-		// all-zero check below already retries, so there is nothing more
-		// useful to do with the error here.
+		// crypto/rand.Read never returns an error: it fills b entirely or
+		// ends the program, so there is no error to handle here.
 		_, _ = rand.Read(b[:])
 		id := hex.EncodeToString(b[:])
 		if id != "00000000000000000000000000000000" {
@@ -52,8 +49,8 @@ func NewTraceID() string {
 func NewSpanID() string {
 	for {
 		var b [8]byte
-		// See the matching comment in [NewTraceID]: a failed read leaves b
-		// zeroed, which the all-zero check below already retries.
+		// See the matching comment in [NewTraceID]: there is no error to
+		// handle.
 		_, _ = rand.Read(b[:])
 		id := hex.EncodeToString(b[:])
 		if id != "0000000000000000" {
@@ -102,11 +99,9 @@ func FormatTraceparent(traceID, spanID string, sampled bool) string {
 // unchanged. If ctx has no [RequestContext] yet, a new one is created
 // with a freshly generated TraceID + SpanID (no parent).
 //
-// Use this at every span boundary that should appear as a separate
-// node in the trace tree: coordinator entry, client RPC dispatch,
-// transport call, scheduled job iteration. Logging within the span
-// will then carry the child SpanID, and metrics aggregation can
-// reconstruct the call tree.
+// Call it at a boundary that should appear as a separate node in the trace
+// tree; records logged with the returned context carry the child SpanID.
+// hmlog.StartOp is its caller in the daemon.
 func StartChildSpan(ctx context.Context) context.Context {
 	rc, ok := FromContext(ctx)
 	if !ok {

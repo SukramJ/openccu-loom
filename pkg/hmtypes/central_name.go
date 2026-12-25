@@ -40,8 +40,8 @@ func ValidateCentralName(name string) error {
 }
 
 // IsValidCentralName reports whether name satisfies [ValidateCentralName].
-// Used by the callback router, which needs the predicate rather than the
-// reason.
+// For callers that need the predicate rather than the reason, such as the
+// config store.
 func IsValidCentralName(name string) bool {
 	return centralNameRE.MatchString(name)
 }
