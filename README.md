@@ -420,7 +420,7 @@ With particular thanks:
   catalogue, by **SukramJ** and **Daniel Perna**; plus
   [aiohomematic-config](https://github.com/SukramJ/aiohomematic-config)
   (MIT) for the form-schema, grouping and label logic in the Config UI.
-- [pydevccu](https://github.com/danielperna84/pydevccu) (MIT, Daniel
+- [pydevccu](https://github.com/SukramJ/pydevccu) (MIT, Daniel
   Perna & SukramJ, retired) — the CCU simulator that
   [godevccu](https://github.com/SukramJ/godevccu) started as a Go port of.
 - [matter.js](https://github.com/matter-js/matter.js) (Apache-2.0) —

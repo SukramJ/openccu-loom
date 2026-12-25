@@ -8,14 +8,19 @@ This page records the external projects we have read and learned from,
 and credits the people and licences behind them. OpenCCU-Loom as a whole
 is a semantic port of aiohomematic; that is stated here and in the notices,
 not in the single files. A file with portions of another project names it in
-the second line of its head, and the
+the second line of its head, except the JSON file
+`notes/parity/matter/matter-schema-snapshot.json`, which has no head, and the
 [list of these works](https://github.com/SukramJ/openccu-loom/blob/main/THIRD-PARTY-NOTICES.md#works-with-portions-in-this-tree)
 gives source, copyright, licence and files.
 
 The license obligations and verbatim copyright notices for every upstream
-project — plus the Go module dependencies — live in
-[`THIRD-PARTY-NOTICES.md`](https://github.com/SukramJ/openccu-loom/blob/main/THIRD-PARTY-NOTICES.md); full license texts are
-under [`licenses/`](https://github.com/SukramJ/openccu-loom/blob/main/licenses). This page is the narrative companion to that
+project live in
+[`THIRD-PARTY-NOTICES.md`](https://github.com/SukramJ/openccu-loom/blob/main/THIRD-PARTY-NOTICES.md);
+full license texts are under
+[`licenses/`](https://github.com/SukramJ/openccu-loom/blob/main/licenses),
+those of the Go modules and npm packages in the binaries in
+[`THIRD-PARTY-LICENSES.txt`](https://github.com/SukramJ/openccu-loom/blob/main/licenses/THIRD-PARTY-LICENSES.txt).
+This page is the narrative companion to that
 machine-oriented list.
 
 ## aiohomematic — MIT
@@ -35,13 +40,14 @@ machine-oriented list.
 Compliance: MIT, compatible with OpenCCU-Loom's Apache-2.0. One ReGa script
 (`fetch_all_device_data.fn`, below its head), the funding and sponsoring files
 and the lock workflow under `.github/` are taken over as they are; the rules of
-the documentation's `extra.css` are the same. The CCU side of the project follows aiohomematic as its
-gold standard (see CLAUDE.md §"aiohomematic as a Reference").
+the documentation's `extra.css` are the same. aiohomematic is the reference for
+the CCU side of the project (see CLAUDE.md §"References").
 
 ## aiohomematic-config — MIT
 
 - Source: <https://github.com/SukramJ/aiohomematic-config> (local mirror
   `../aiohomematic-config/`)
+- Copyright (c) 2026 SukramJ.
 - Used as: reference for the configuration-panel logic ported into
   `internal/configui` — form schemas, parameter grouping, label resolution,
   visibility filters, preset selection.
@@ -50,9 +56,9 @@ Compliance: MIT. Same provenance rules as aiohomematic above.
 
 ## pydevccu / godevccu — MIT
 
-- Sources: <https://github.com/danielperna84/pydevccu> (authors: **Daniel
-  Perna**, **SukramJ**) and the Go port
-  <https://github.com/SukramJ/godevccu>, consumed as a regular module
+- Sources: <https://github.com/SukramJ/pydevccu> (Copyright (c) 2019-2026
+  Daniel Perna, SukramJ and the pydevccu contributors) and the Go port
+  <https://github.com/SukramJ/godevccu> (Copyright (c) 2026 SukramJ), consumed as a regular module
   dependency for the integration tests.
 - Used as: the in-process HomeMatic CCU simulator that the hermetic
   `tests/integration/` suite runs against — `godevccu` started as a pure-Go
@@ -92,18 +98,29 @@ Compliance: both MIT.
   - `frontend/src/common/entity/state_color.ts` and
     `state_active.ts` — the entity→state→CSS variable mapping logic
 
-Compliance: Apache-2.0, as OpenCCU-Loom. The primitives are Svelte 5 and
+Compliance: Apache-2.0, as OpenCCU-Loom; copyright The Home Assistant Authors,
+as its `pyproject.toml` names them. The primitives are Svelte 5 and
 Tailwind 4 components; those that mirror an HA file say so in a comment, and
 those with portions of one have its notice in their head.
+
+## Home Assistant — Apache-2.0
+
+- Source: <https://github.com/home-assistant/core> (local mirror `../core/`)
+- Used as: the reference for what the MQTT plane announces — the states of the
+  alarm control panel, device classes, state classes — and for how Home
+  Assistant reads it.
+
+Compliance: Apache-2.0, as OpenCCU-Loom; copyright The Home Assistant Authors,
+as its `pyproject.toml` names them. The files with portions of it have its
+notice in their head.
 
 ## EQ-3 OCCU — HMSL (non-commercial)
 
 - Source: <https://github.com/eq-3/occu> (local mirror `../occu/`)
 - Used as: factual API-inventory source for the CCU `CONTROL` attribute.
   The 84 family names and their slot suffixes are interface metadata
-  the CCU XML-RPC API speaks; documenting them in
-  `notes/reference/control-inventory.md` is no different from documenting
-  HTTP-method names.
+  the CCU XML-RPC API speaks; `notes/reference/control-inventory.md` lists
+  them.
 - Specifically: `occu/firmware/rftypes/*.xml` (`grep`ed for `control="…"`
   attributes) and the existence of `occu/WebUI/www/rega/esp/controls/*.fn`
   filenames as a hint of which families have a per-family rendering
@@ -112,9 +129,7 @@ those with portions of one have its notice in their head.
 Compliance: HMSL is non-commercial. We do not reproduce any
 software of this repository (no ReGa code, no `.fn` files, no images) in
 OpenCCU-Loom; what files here have of the WebUI is from OpenCCU-Base, below.
-Extracting identifier names from a public source for the purpose of
-talking to the documented API surface is interoperability, not
-derivative-work creation. The CCU data archives that DO ship in the
+The CCU data archives that DO ship in the
 binary are addressed separately by ADR 0003 and the `NOTICE.md` of the
 `sukramj.dev/go-openccu-data` module they come from.
 
@@ -136,7 +151,9 @@ notice in their head.
   mirror `../homematicip-local-frontend/`)
 - Used as: structural reference for the HA-panel-context (how an
   in-HA-panel SPA composes its tiles, how it pulls entity state via
-  the WS API). Same MIT licence as OpenCCU-Loom.
+  the WS API).
+
+Compliance: MIT; OpenCCU-Loom is under Apache-2.0.
 
 ## matter.js — Apache-2.0
 
@@ -151,8 +168,7 @@ notice in their head.
   [go-fabric](https://github.com/thingfabric/go-fabric) module, which OpenCCU-Loom
   embeds as a library, and which is a semantic port of matter.js HEAD: cluster
   IDs, revisions, attribute IDs, constraints, defaults and wire shape are
-  mirrored from it, and 270+ Go files there cite the matter.js
-  `path:function` they mirror. The host side that stays here
+  mirrored from it, and its Go files cite the matter.js path they mirror. The host side that stays here
   (`internal/north/matteradapter/`, `internal/store/matterendpoint/`, the
   per-device projections under `internal/model/custom/`) mirrors matter.js
   only where it names a Matter constant. See CLAUDE.md §"matter.js HEAD is the
@@ -170,8 +186,7 @@ matter.js schema pin used for parity at
   mirror `../home-assistant-matter-bridge/`), a fork of
   [home-assistant-matter-hub](https://github.com/t0bst4r/home-assistant-matter-hub)
   by t0bst4r. Both repositories are archived.
-- Copyright: © t0bst4r and the home-assistant-matter-hub contributors;
-  fork modifications © SukramJ.
+- Its `LICENSE` names no copyright holder.
 - Used as: a supplementary reference for end-to-end bridge composition
   (Aggregator + bridged devices). Not a gold standard — it carries
   Home-Assistant-specific shims — but useful when wiring the bridge.
