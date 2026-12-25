@@ -306,6 +306,10 @@ type Deps struct {
 	// read the REST GET /taxonomy handler serves. Nil leaves the tool
 	// unregistered.
 	Taxonomy handlers.TaxonomySource
+	// ChannelTypes names a channel type for the operator, the resolver the
+	// REST device routes read their channel labels from. It fills
+	// type_label in list_channels; nil leaves the field out.
+	ChannelTypes ChannelTypeLabeler
 	// Features lets the hub list tools report a central that does not
 	// offer what they read, instead of an empty list. Nil reports none.
 	Features  FeatureChecker

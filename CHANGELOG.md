@@ -83,6 +83,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Schedules of HmIP-DRG-DALI, HmIP-RGBW and HmIP-LSC: the target channels are
   written in the type the device declares,** and on HmIP-DRG-DALI the schedule of
   channels 33 to 48 can be switched on and off. Not tested on a real device.
+- **MCP: `type_label` in the channel list is the translated name of the channel
+  type** instead of the technical type.
 
 ## [0.123.0] - 2026-12-24
 

@@ -586,6 +586,12 @@ func registerListFunctions(s *mcpsdk.Server, d Deps) {
 
 // --- channels ---------------------------------------------------------
 
+// ChannelTypeLabeler resolves the localised label of a channel type. An
+// untranslated type answers with the type itself.
+type ChannelTypeLabeler interface {
+	ChannelTypeLabel(channelType string) string
+}
+
 type channelSummary struct {
 	Address     string `json:"address"`
 	Number      int    `json:"number"`
@@ -628,11 +634,15 @@ func registerListChannels(s *mcpsdk.Server, d Deps) {
 		out.Found = true
 		out.Central = d.Devices.CentralOf(dev.Address)
 		for _, ch := range dev.Channels() {
+			typeLabel := ""
+			if d.ChannelTypes != nil {
+				typeLabel = d.ChannelTypes.ChannelTypeLabel(ch.Type)
+			}
 			out.Channels = append(out.Channels, channelSummary{
 				Address:     ch.Address,
 				Number:      ch.Number,
 				Type:        ch.Type,
-				TypeLabel:   ch.TypeTranslation(),
+				TypeLabel:   typeLabel,
 				Name:        ch.Name(),
 				Room:        ch.Room(),
 				ParamsetKey: string(ch.ParamsetIn),

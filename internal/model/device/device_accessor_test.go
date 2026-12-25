@@ -323,35 +323,6 @@ func TestChannelNameDataNilSafe(t *testing.T) {
 	}
 }
 
-// ─── Channel.TypeTranslation ─────────────────────────────────────────
-
-// TestChannelTypeTranslationFallsBackToType verifies that before SetTypeTranslation
-// is called, TypeTranslation() returns the channel Type.
-func TestChannelTypeTranslationFallsBackToType(t *testing.T) {
-	t.Parallel()
-
-	d := New(Config{Address: "0001ABCD", Model: "HmIP-SW2", Name: "Test"})
-	ch := d.AddChannel("0001ABCD:1", 1, "SWITCH_TRANSMITTER", "VALUES")
-
-	if got := ch.TypeTranslation(); got != "SWITCH_TRANSMITTER" {
-		t.Fatalf("TypeTranslation() without set = %q, want %q", got, "SWITCH_TRANSMITTER")
-	}
-}
-
-// TestChannelTypeTranslationAfterSet verifies that SetTypeTranslation changes
-// the returned value.
-func TestChannelTypeTranslationAfterSet(t *testing.T) {
-	t.Parallel()
-
-	d := New(Config{Address: "0001ABCD", Model: "HmIP-SW2", Name: "Test"})
-	ch := d.AddChannel("0001ABCD:1", 1, "SWITCH_TRANSMITTER", "VALUES")
-	ch.SetTypeTranslation("Schalter Transceiver")
-
-	if got := ch.TypeTranslation(); got != "Schalter Transceiver" {
-		t.Fatalf("TypeTranslation() after set = %q, want %q", got, "Schalter Transceiver")
-	}
-}
-
 // ─── Channel.LinkPeerSourceCategories ────────────────────────────────
 
 // TestChannelLinkPeerSourceCategoriesDefaultNil verifies initial value is nil.

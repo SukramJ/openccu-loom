@@ -82,7 +82,7 @@ const ChannelNumberDevice = -1
 //   - mu (sync.RWMutex) — guards all data-point maps (valuePoints,
 //     masterPoints), the writer/refresher pointers, calculatedDPs,
 //     customDP, genericEvents, eventGroups, weekProfile,
-//     masterRefreshHook, centralName, typeTranslation, groupNo, and the
+//     masterRefreshHook, centralName, groupNo, and the
 //     operator-assigned identity (name, rooms, functions, iseID).
 //   - linkPeersMu (sync.RWMutex) — guards linkPeers only. Kept
 //     separate from mu so topology updates do not stall concurrent
@@ -145,12 +145,6 @@ type Channel struct {
 	// is guarded by mu and reachable only through [Channel.GroupNumber] /
 	// [Channel.AssignGroupNumber].
 	groupNo int
-
-	// typeTranslation is the CCU/OCCU translation for the channel type (e.g.
-	// "Heizungsregler Transceiver" for HEATING_CLIMATECONTROL_TRANSCEIVER).
-	// No production code sets it, so it is empty in a running daemon.
-	// Guarded by mu.
-	typeTranslation string
 
 	// linkPeerSourceCategories holds the DP-category strings that describe what
 	// this channel can act as a source for in a central link. No
@@ -1413,31 +1407,6 @@ func (c *Channel) NameData() naming.NameData {
 		return naming.EmptyNameData
 	}
 	return BuildDataPointName(c, "", "")
-}
-
-// ─── TypeTranslation ──────────────────────────────────────────────────
-
-// TypeTranslation returns the CCU/OCCU human-readable translation of the
-// channel type, e.g. "Heizungsregler Transceiver" for
-// HEATING_CLIMATECONTROL_TRANSCEIVER. Falls back to [Channel.Type] when no
-// translation has been loaded.
-func (c *Channel) TypeTranslation() string {
-	c.mu.RLock()
-	t := c.typeTranslation
-	c.mu.RUnlock()
-	if t == "" {
-		return c.Type
-	}
-	return t
-}
-
-// SetTypeTranslation records the CCU-translations label for this
-// channel's type. Nothing in production calls it, so
-// [Channel.TypeTranslation] returns the raw type.
-func (c *Channel) SetTypeTranslation(t string) {
-	c.mu.Lock()
-	c.typeTranslation = t
-	c.mu.Unlock()
 }
 
 // ─── LinkPeerSourceCategories ────────────────────────────────────────

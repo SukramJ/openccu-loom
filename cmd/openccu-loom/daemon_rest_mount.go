@@ -835,6 +835,7 @@ func mountMCP(cfg *config.Config, d restMountDeps, router http.Handler, loginLim
 		Hubs:          d.reg,
 		Features:      d.reg,
 		Taxonomy:      registryTaxonomy{reg: d.reg},
+		ChannelTypes:  adapter.NewParameterLabelAdapter(d.translations, cfg.Locale),
 		Audit:         d.auditRec,
 		Incidents:     d.incidents,
 		Diagnoses:     d.reg,
