@@ -8,12 +8,12 @@ import (
 	"time"
 )
 
-// Rate-limit parameters (notes/concepts/alarm-concept.md §11 / slice-6 design):
-// five wrong attempts are tolerated before a source is locked out; the
+// Rate-limit parameters (notes/concepts/alarm-concept.md §11):
+// the fifth wrong attempt locks a source out; the
 // lockout duration starts at rateLimitBaseLockout and doubles on every
 // further violation, capped at rateLimitMaxLockout. State is held
 // in-memory only — a daemon restart resets every source's counters,
-// which is an accepted, documented trade-off (no persisted brute-force
+// which is an accepted trade-off (no persisted brute-force
 // ledger).
 const (
 	rateLimitMaxAttempts  = 5
@@ -22,8 +22,8 @@ const (
 	rateLimitMaxDoublings = 8 // 60s * 2^8 already exceeds the 15 min cap
 )
 
-// rateLimiter tracks wrong-code attempts per source key (e.g. "mqtt",
-// "keypad:<serial>", an operator-session source string). It is safe
+// rateLimiter tracks wrong-code attempts per source key — the source
+// string of the verb, e.g. "mqtt". It is safe
 // for concurrent use.
 type rateLimiter struct {
 	mu    sync.Mutex

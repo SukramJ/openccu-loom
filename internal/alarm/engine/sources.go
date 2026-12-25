@@ -134,9 +134,9 @@ func (t *track) sourceContributed(s *sensorState) bool {
 // open the incident. The ledger is the same list, keyed by ref, so the
 // dedupe set is rebuilt from it too.
 //
-// A read failure degrades to the empty accumulator (the pre-existing
-// behaviour) rather than failing the restore: an unreadable audit row
-// must never keep a triggered zone from coming back up.
+// A read failure degrades to the empty accumulator rather than failing
+// the restore: an unreadable audit row must never keep a triggered zone
+// from coming back up.
 //
 // It returns the cause kind and the sensor of every source.
 //
@@ -262,7 +262,7 @@ func triggerEvent(a *zone, t *track, causeKind string, at time.Time) hmevent.Ala
 // incident, oldest first. It returns nil for an unknown zone or one
 // without a running incident.
 //
-// It is an inspection accessor, not the path any live surface takes,
+// It is an inspection accessor without a production caller,
 // and deliberately so. The notification fan-out cannot call it: its
 // sink runs with the engine lock already held, so every cycle carries
 // its own snapshot instead ([FireOptions.Sources]). REST answers from

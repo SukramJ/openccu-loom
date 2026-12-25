@@ -49,17 +49,16 @@ func (m *Manager) TestFire(ctx context.Context, outputID string, opticalOnly boo
 		return ErrUnknownOutput
 	}
 
-	// A test that worked is not a fault. Filing it as one put a fault
+	// A test that worked is not a fault. Filing it as one would put a fault
 	// row in the journal per successful siren test, which buries the
 	// failures the fault filter exists to surface.
 	journalTest := func() {
 		m.journalEntry(ctx, hmenum.AlarmJournalClassTest, inst.row.ZoneID,
 			"output_test_fired", inst.row.ID, 0, nil)
 	}
-	// Every return below used to hand the error to the caller and stop
-	// there. The operator who pressed the button saw it; the journal and
-	// the health signal did not, so a siren sweep recorded only the
-	// outputs that worked (S7).
+	// Handing the error to the caller alone reaches only the operator
+	// who pressed the button. The journal and the health signal need it
+	// too, or a siren sweep records only the outputs that worked (S7).
 	testFailed := func(err error) error {
 		m.outputFailed(ctx, inst.row.ZoneID, "output_test_failed", inst.row.ID, 0, err)
 		return err

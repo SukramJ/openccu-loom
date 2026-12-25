@@ -12,7 +12,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// TestWatchdog_StopVerifiesAndClearsActivation covers S2 case 14: at
+// TestWatchdog_StopVerifiesAndClearsActivation covers S2: at
 // the activation deadline the watchdog writes a critical-priority
 // stop; once the device confirms inactive+observed, the next verify
 // pass clears the activation and reports healthy without retrying
@@ -54,8 +54,8 @@ func TestWatchdog_StopVerifiesAndClearsActivation(t *testing.T) {
 	})
 }
 
-// TestWatchdog_StopRetriesUntilVerifyWindowThenEscalates covers S2
-// case 15: a device that stays observed-active is retried at
+// TestWatchdog_StopRetriesUntilVerifyWindowThenEscalates covers S2:
+// a device that stays observed-active is retried at
 // critical priority every stop-verify interval; once the verify
 // window elapses the failure escalates to a fault + unhealthy signal
 // and retries stop.
@@ -104,7 +104,7 @@ func TestWatchdog_StopRetriesUntilVerifyWindowThenEscalates(t *testing.T) {
 	})
 }
 
-// TestWatchdog_UnobservedStateCountsAsNotVerified covers S2 case 16:
+// TestWatchdog_UnobservedStateCountsAsNotVerified covers S2:
 // an active-but-unobserved read-back counts as not verified — the
 // watchdog keeps retrying exactly like a confirmed-active device,
 // then escalates once the verify window elapses.
@@ -137,8 +137,8 @@ func TestWatchdog_UnobservedStateCountsAsNotVerified(t *testing.T) {
 	})
 }
 
-// TestStopAll_CancelsPendingWatchdogAndStopsEveryClass covers S2
-// case 17: StopAll cancels any pending fire-watchdog and issues an
+// TestStopAll_CancelsPendingWatchdogAndStopsEveryClass covers S2:
+// StopAll cancels any pending fire-watchdog and issues an
 // immediate critical-priority stop on every stoppable class,
 // including the alarm light and the chirp siren; notification
 // outputs are never touched.

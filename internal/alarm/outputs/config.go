@@ -55,7 +55,8 @@ type OutputConfig struct {
 	// DefaultOpticalSeconds. Clamped to MaxOpticalSeconds.
 	OpticalSeconds int `json:"optical_duration_s,omitempty"`
 	// AcousticTone / OpticalPattern are device value-list labels; an
-	// empty tone lets the device play its default alarm tone.
+	// empty tone writes the selection the device was last observed with,
+	// or its declared default when none was observed.
 	AcousticTone   string `json:"acoustic_tone,omitempty"`
 	OpticalPattern string `json:"optical_pattern,omitempty"`
 	// Level is the dimmer level for actuator-backed outputs (0..1);

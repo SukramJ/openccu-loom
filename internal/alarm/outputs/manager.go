@@ -39,8 +39,7 @@ type Config struct {
 	// remaining budget and stop entirely when it is exhausted.
 	MaxAcousticPerIncident time.Duration
 	// StopVerifyWindow bounds how long a stop is retried at critical
-	// priority before it converts into a health incident (S2). Sized
-	// beyond the transport's duty-cycle retry latency.
+	// priority before it converts into a health incident (S2).
 	StopVerifyWindow time.Duration
 	// Notify receives each notification output's fire signal (the
 	// composition root publishes it on the alarm event bus). Nil
@@ -599,8 +598,8 @@ func (m *Manager) fireSmokeSounder(ctx context.Context, inst *instance, incident
 		return nil
 	}
 	defer m.holdChannel(inst)()
-	// Watchdog first: if the activation write succeeds but the
-	// process dies before scheduling, nothing bounds this device.
+	// Watchdog first: the write carries no duration, so this in-memory
+	// stop is the only bound the detector has while the daemon runs.
 	m.noteDemand(inst)
 	s := m.smokeStopper(inst)
 	earlier := m.claimFor(inst, incidentID, d, s)
@@ -653,7 +652,7 @@ func classEligible(class hmenum.AlarmOutputClass, opts engine.FireOptions) bool 
 }
 
 // degradedClass reports whether the class survives the restart-loop
-// breaker: optical + light + notification only.
+// breaker: optical + light + notification, plus the silent sysvar mirror.
 func degradedClass(class hmenum.AlarmOutputClass) bool {
 	switch class {
 	case hmenum.AlarmOutputClassOpticalSiren, hmenum.AlarmOutputClassAlarmLight,
@@ -666,7 +665,9 @@ func degradedClass(class hmenum.AlarmOutputClass) bool {
 
 // preAlarmClass reports whether the class belongs to the pre-alarm
 // phase (chirp + notification + light, plus the state-driven sysvar
-// mirror so the mirrored state stays consistent).
+// mirror so the mirrored state stays consistent). A chirp output is
+// admitted but sounds nothing here: an output cycle does not emit chirps,
+// only [Manager.Chirp] does.
 //
 // Every siren class is excluded on purpose. The pre-alarm window exists
 // so a resident can silence a false alarm before the sirens sound; a

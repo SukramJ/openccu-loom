@@ -701,12 +701,12 @@ func (e *Engine) recaptureOpenBaseline(a *zone) {
 // detection on a supplied code.
 //
 // The caller must NOT hold the engine lock. A validator that stores
-// argon2id hashes derives one key per enabled code, hundreds of
-// milliseconds each, and this mutex serialises every mutating entry
+// argon2id hashes derives one deliberately expensive key per enabled
+// code, and this mutex serialises every mutating entry
 // point — sensor activations, the entry/exit countdowns, every other
-// zone's verbs. Verifying under it froze the whole alarm system for
-// seconds on a single mistyped PIN, at exactly the moment somebody was
-// standing in the doorway with the entry delay running.
+// zone's verbs. Verifying under it would hold all of them up for the
+// length of a whole code sweep, at exactly the moment somebody
+// stands in the doorway with the entry delay running.
 //
 // Resolving before the lock lets the zone move underneath the answer, so
 // every caller re-checks its preconditions after taking the lock instead
@@ -778,8 +778,7 @@ func (e *Engine) zoneCodeContext(zoneID string) (policy CodePolicy, state hmenum
 // the alarm plane as an ordinary disarm, which is what the covert design
 // intends for a screen an attacker can see, but also means that at
 // visibility `hidden` an installation without a webhook is told nothing
-// at all. Stated here because the surrounding code once claimed MQTT as
-// a consumer and no test disagreed.
+// at all.
 func (e *Engine) fireDuress(ctx context.Context, a *zone, verb, by, source string) {
 	incID := a.shownIncidentID()
 	e.journalEntry(ctx, a, JournalEntry{

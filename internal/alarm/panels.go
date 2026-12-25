@@ -32,7 +32,7 @@ type panelRegistry struct {
 	// healthy). A zone panel's Available is health && !zoneUnhealthy;
 	// the master aggregate is health alone, so one zone's broken siren
 	// never removes Home Assistant's disarm control from the other
-	// zones or the whole-house panel during an active alarm (K1).
+	// zones or the whole-house panel during an active alarm.
 	zoneUnhealthy map[string]bool
 	masterName    string
 }
@@ -169,7 +169,7 @@ func (s *Service) onPanelStateEvent(e hmevent.AlarmStateChangedEvent) {
 // itself failing to start — never for one output's failure: those are
 // scoped through onOutputZoneHealth instead, so a siren stuck in one
 // zone does not remove Home Assistant's disarm control from the
-// others while an alarm is active (K1).
+// others while an alarm is active.
 func (s *Service) onPanelHealthEvent(e hmevent.AlarmHealthChangedEvent) {
 	r := s.panels
 	r.mu.Lock()
@@ -199,7 +199,7 @@ func (s *Service) onPanelHealthEvent(e hmevent.AlarmHealthChangedEvent) {
 // belongs to. It never touches another zone's panel or the master
 // aggregate: an output enrolled in one zone must not take away the
 // ability to disarm the other zones, or the whole house, at the exact
-// moment an alarm needs that control (K1).
+// moment an alarm needs that control.
 func (s *Service) onOutputZoneHealth(zoneID string, healthy bool) {
 	r := s.panels
 	if r == nil {

@@ -51,7 +51,7 @@ func disableAcousticSelection(dev SirenDevice) (string, bool) {
 // opticalPatterner is the optical counterpart of [acousticDisabler]: a device
 // that can name a sustained alarm pattern out of its own selection list. The
 // model answers it from the device's naming; the driver must not re-derive it
-// from AvailableLights by position, which used to pick the last entry — an
+// from AvailableLights by position: the last entry can be an
 // acknowledgement blink that satisfies OPTICAL_ALARM_ACTIVE while showing
 // nobody an alarm.
 type opticalPatterner interface {
@@ -87,7 +87,7 @@ type SmokeSounderDevice interface {
 // switched-siren and alarm-light classes. TurnOnBounded must write
 // the device-side auto-off (ON_TIME) together with the switch-on so
 // the device self-terminates even if the daemon dies (S1); adapters
-// wrap *switchdev.Switch and *light.Light.
+// wrap the switch and light custom data points.
 type ActuatorDevice interface {
 	TurnOnBounded(ctx context.Context, d time.Duration, level *float64, priority hmenum.CommandPriority) error
 	TurnOnSteady(ctx context.Context, level *float64, priority hmenum.CommandPriority) error

@@ -180,7 +180,8 @@ func (r *sensorReader) CurrentActive(_ context.Context, row sqlitestore.AlarmSen
 	cfg, err := engine.LoadSensorConfig(&row)
 	if err != nil {
 		// An unparsable config falls back to the default rule, the same
-		// way the routing index does.
+		// way the routing index does. The engine skips such a sensor when
+		// it loads the rows.
 		active, known, _ = safety.ActiveFromRaw(nil, raw, nil)
 		return active, known
 	}

@@ -108,7 +108,7 @@ type CodePolicy struct {
 	// It reaches the anonymous planes only. resolveCode drops the
 	// requirement for every pre-authenticated source — the operator
 	// surfaces (CodeSourceRESTOperator, CodeSourceWSOperator,
-	// CodeSourceHmcli) carry a session, and CodeSourceKeypad /
+	// CodeSourceHmcli) carry a login, and CodeSourceKeypad /
 	// CodeSourceRemote are authenticated by the slot or binding match
 	// and carry no PIN that could be typed — so an entry keyed on one of
 	// those is accepted, persisted and inert. Pinned by
@@ -154,9 +154,9 @@ type ModeConfig struct {
 	TriggerSeconds int `json:"trigger_time_s,omitempty"`
 	// PreAlarmSeconds runs a pre-alarm phase before the full trigger
 	// (notes/concepts/alarm-concept.md §15 row 21): the incident opens and only
-	// the pre-alarm output classes (chirp / notification / light) fire
-	// for this long, then the full policy escalates. 0 disables. A
-	// silence during the pre-alarm phase cancels the full escalation.
+	// the notification and alarm-light outputs fire for this long, then
+	// the full policy escalates. 0 disables. A silence during the
+	// pre-alarm phase cancels the full escalation.
 	PreAlarmSeconds int `json:"pre_alarm_s,omitempty"`
 	// MaxRetriggerCycles is the number of additional output cycles
 	// per incident after the initial one (0 = fire once).
@@ -231,8 +231,8 @@ type SensorConfig struct {
 	// this sensor when non-nil.
 	EntryDelayOverrideSeconds *int `json:"entry_delay_override_s,omitempty"`
 	// AlwaysOn marks hazard/panic-class sensors that bypass the
-	// arm-state machine. Accepted and persisted here; the always-on
-	// trigger path ships with the hazard/panic slice.
+	// arm-state machine: an activation opens an incident in every arm
+	// state, disarmed included.
 	AlwaysOn bool `json:"always_on,omitempty"`
 	// ActiveValues names the enumerated values that count as an
 	// activation. It exists because the default rule — "active unless
@@ -253,17 +253,12 @@ type SensorConfig struct {
 	// on different authority:
 	//
 	// The positional half is firmware. The integer an ENUM delivers on
-	// the legacy XML-RPC surface IS its index in the declared VALUE_LIST —
-	// the HmIP server builds the description's list and the wire ordinal
-	// from the same value set — and the shipped configuration turns
-	// that substitution on
-	// (../OpenCCU-Base/etc/config_templates/crRFD.conf:47,
-	// Legacy.Parameter.ReplaceEnumValueWithOrdinal=true). Note the
-	// physical radio bytes are not the ordinals — a window state maps
-	// {CLOSED, TILTED, OPEN} onto {0, 100, 200} — so this flag is what
-	// makes an index scan correct at all. On BidCos the same holds by a
-	// different route: an option list is emitted as VALUE_LIST[i] with
-	// MIN 0 and MAX size-1
+	// the legacy XML-RPC surface IS its index in the declared VALUE_LIST,
+	// because the shipped configuration replaces the value by its ordinal
+	// (../OpenCCU-Base/etc/config_templates/crRFD.conf:49,
+	// Legacy.Parameter.ReplaceEnumValueWithOrdinal=true). On BidCos the
+	// same holds by a different route: an option list is emitted as
+	// VALUE_LIST[i] with MIN 0 and MAX size-1
 	// (../OpenCCU-Base/src/libhsscomm/HSSLogicalTypeOption.cpp).
 	//
 	// "Index 0 means idle" is NOT a firmware rule and is UNVERIFIED as a
@@ -279,9 +274,8 @@ type SensorConfig struct {
 	// silently, and only naming the values explicitly here defends
 	// against it.
 	//
-	// Empty selects exactly the previous behaviour, so an existing
-	// enrollment keeps its meaning; a value is only ever narrowed by an
-	// explicit operator choice.
+	// Empty selects the default rule: what counts as an activation is
+	// only ever narrowed by an explicit operator choice.
 	ActiveValues []string `json:"active_values,omitempty"`
 	// AllowOpenAfterArming lets the sensor remain open through
 	// arming; only a re-activation after clearing triggers.

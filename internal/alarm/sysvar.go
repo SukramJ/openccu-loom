@@ -259,10 +259,9 @@ func (m *sysvarMirror) export(ctx context.Context, t mirrorTarget, idx int) {
 		// Latch only on success. The first export after boot regularly
 		// races the south-bound bring-up, and the creator answers
 		// "sysvar creator not wired" until the primary client is
-		// registered. Latching on that failure disabled enum creation
-		// for the whole process lifetime, so every later write went to
-		// a variable that had never been created and the mirror stayed
-		// dead until the daemon restarted. Retrying is cheap: the
+		// registered. Latching on that failure would disable enum
+		// creation for the whole process lifetime, and every later write
+		// would go to a variable that was never created. Retrying is cheap: the
 		// create script is a no-op when the variable already exists.
 		if _, err := u.Hub.CreateSysvarEnum(ctx, t.name, sysvarStates); err != nil {
 			m.svc.log.Warn("alarm sysvar mirror: ensure enum", "sysvar", t.name, "error", err)
@@ -280,8 +279,9 @@ func (m *sysvarMirror) export(ctx context.Context, t mirrorTarget, idx int) {
 	}
 }
 
-// onInbound turns third-party sysvar writes into intents. Arm intents
-// (a higher protection level) are honored; disarm intents are refused
+// onInbound turns third-party sysvar writes into intents. A value that
+// names an armed mode arms that mode, also where it protects less than
+// the current one; disarm intents are refused
 // unless the zone's mirror explicitly opts in — the refusal is
 // journaled, never silent.
 //
@@ -347,7 +347,7 @@ func (m *sysvarMirror) applyIntent(t mirrorTarget, snap engine.ZoneSnapshot, idx
 	ctx := hmreqctx.Daemon()
 	if idx == 0 {
 		if !t.allowDisarm {
-			// Pinned by contract test: a sysvar write cannot disarm a
+			// Pinned by the integration tests: a sysvar write cannot disarm a
 			// protected zone by default.
 			m.journalIntentFault(ctx, t.zoneID, "sysvar_disarm_refused", nil)
 			m.reexport(t, snap)

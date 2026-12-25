@@ -15,11 +15,9 @@ import (
 // sensor, with everything a picker needs to make the choice and to
 // pre-fill the enrollment correctly.
 //
-// This closes a real gap: the alarm surface has always offered output
-// and remote-key candidate lists, but never a sensor list — sensor
-// enrollment was unvalidated free text over (central, interface,
-// channel address, parameter). A typo produced a sensor that silently
-// never fired.
+// Without such a list an enrollment is free text over (central,
+// interface, channel address, parameter), and a typo makes a sensor that
+// silently never fires.
 type SensorCandidate struct {
 	Central        string
 	InterfaceID    string
@@ -103,8 +101,8 @@ var sensorTypeByChannelType = map[string]hmenum.AlarmSensorType{
 //
 // A candidate qualifies when the security classifier recognises it as a
 // hazard source, or when its channel type maps onto an intrusion role.
-// Everything else is excluded — an alarm sensor list that offers all
-// 3600 parameters of a fleet is not a picker, it is a haystack.
+// Everything else is excluded — a list that offers every
+// parameter of every device helps nobody to find the sensor.
 func (s *Service) SensorCandidates(ctx context.Context) []SensorCandidate {
 	enrolled := s.enrolledByRef(ctx)
 	var out []SensorCandidate
@@ -177,8 +175,8 @@ func sensorCandidateFor(model, channelType string, parameter hmenum.Parameter) (
 	// It is NOT a plain boolean. The HmIP firmware declares these states
 	// as enumerations — {CLOSED, OPEN} for a window contact and {CLOSED,
 	// TILTED, OPEN} for a window handle — as the descriptors show:
-	// SHUTTER_CONTACT STATE is an ENUM on the five
-	// HmIP contacts and a BOOL only on the eight classic ones, while
+	// SHUTTER_CONTACT STATE is an ENUM on the
+	// HmIP contacts and a BOOL only on the classic ones, while
 	// ROTARY_HANDLE_SENSOR and ROTARY_HANDLE_TRANSCEIVER STATE is
 	// {CLOSED, TILTED, OPEN} everywhere. That is why the candidate carries
 	// the declared ValueList out to the picker: without it an operator

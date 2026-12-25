@@ -52,7 +52,7 @@ type motionResetter struct {
 // MOTION alone. Those devices are un-latched by the CCU rather than by a
 // write: the device XML declares MOTION with
 // `<domino_event value="0" delay_id="NEXT_TRANSMISSION"/>`
-// (../OpenCCU-Base/src/devicetypes/rftypes/rf_sec_mdir.xml:227-231), which
+// (../OpenCCU-Base/src/devicetypes/rftypes/rf_sec_mdir.xml:227-234), which
 // rfd turns into a server-side autotimer. They fall out of the resettable
 // set here by having no reset data point, which is the right answer.
 func resetParameterFor(stateParameter string) (hmenum.Parameter, bool) {

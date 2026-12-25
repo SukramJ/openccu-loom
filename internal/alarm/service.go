@@ -72,7 +72,7 @@ type Service struct {
 	// but — unlike health — it never triggers onPanelHealthEvent, so it
 	// cannot blanket-flip every panel's availability. The output
 	// manager's failures reach the panel projection exclusively through
-	// its zone-scoped ZoneHealth signal (K1).
+	// its zone-scoped ZoneHealth signal.
 	outputHealth outputs.HealthFunc
 
 	bus *events.Bus
@@ -184,8 +184,9 @@ func NewService(deps Deps) (*Service, error) {
 		Ledger:  deps.Stores.Incidents,
 		Journal: s.journal,
 		Rows:    deps.Stores.Outputs,
-		// The fan-out wrapper, not deps.Health: the driver layer is the
-		// only producer of alarm health transitions, and a failed fire or
+		// The fan-out wrapper, not deps.Health: apart from a failed
+		// Start, the driver layer is what reports alarm health
+		// transitions, and a failed fire or
 		// an unverified stop has to reach the alarm bus as well as the
 		// daemon tracker. Passing the inner callback here leaves every
 		// live surface reporting a healthy alarm system while a siren is
@@ -193,7 +194,7 @@ func NewService(deps Deps) (*Service, error) {
 		// on Service.outputHealth for why the two must stay distinct.
 		Health: s.outputHealth,
 		// ZoneHealth drives the alarm-control-panel projection's
-		// per-zone availability (K1): a failure scoped to one zone must
+		// per-zone availability: a failure scoped to one zone must
 		// not remove Home Assistant's disarm control from the others.
 		ZoneHealth:             s.onOutputZoneHealth,
 		Logger:                 logger,
@@ -260,8 +261,8 @@ func (s *Service) armFailureHookRef() ArmFailureHook {
 	return fn
 }
 
-// Codes exposes the codes facade for management surfaces (REST/WS
-// code CRUD, hmcli).
+// Codes returns the codes facade the engine validates against. No
+// production code outside this package calls it.
 func (s *Service) Codes() *codes.Facade { return s.codes }
 
 // NotifyCodesChanged publishes the codes-changed reconcile poke on the
@@ -402,7 +403,7 @@ func (s *Service) Bus() *events.Bus { return s.bus }
 func (s *Service) CovertBus() *events.Bus { return s.covertBus }
 
 // Engine exposes the engine for command surfaces (REST/WS handlers,
-// hmcli).
+// MQTT, MCP).
 func (s *Service) Engine() *engine.Engine { return s.engine }
 
 // Manager exposes the output-driver layer (test fire, reconcile).
@@ -681,16 +682,14 @@ func (s *Service) publish(e hmevent.Event) {
 	case hmevent.AlarmPanelChangedEvent:
 		s.bus.Publish(ev)
 	case hmevent.AlarmDuressEvent:
-		// Never omit this case again. A duress code entered under
-		// coercion reached the default branch and was logged instead of
-		// published, so the whole covert-trigger feature produced one
-		// hidden journal row and nothing else — on every surface, at
-		// every configured visibility level. The visibility policy sits
-		// downstream of here and could not compensate.
+		// Without this case a duress code entered under coercion leaves
+		// one hidden journal row and nothing else, at every configured
+		// visibility level: the visibility policy sits downstream of here
+		// and cannot compensate.
 		s.bus.Publish(ev)
 	case hmevent.AlarmReminderEvent:
-		// Same omission, second event: a schedule reminder never left
-		// the sink either.
+		// The webhook and the WebSocket subscriber send the schedule
+		// reminder on.
 		s.bus.Publish(ev)
 	default:
 		// Reaching this branch means a producer emits an event type this

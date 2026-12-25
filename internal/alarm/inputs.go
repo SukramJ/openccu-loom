@@ -31,8 +31,9 @@ func (s *Service) rebuildIndexes(ctx context.Context) error {
 	devIndex := map[string][]string{}
 	for i := range rows {
 		row := &rows[i]
-		// A malformed config must not drop the sensor from routing: it
-		// keeps the historical activation rule and stays armed.
+		// A malformed config leaves the row in the routing index with the
+		// default activation rule. The engine skips such a sensor on its
+		// own load and journals that, so the sensor does not protect.
 		cfg, err := engine.LoadSensorConfig(row)
 		if err != nil {
 			s.log.Error("alarm sensor config unparsable; falling back to the default activation rule",
@@ -169,12 +170,11 @@ func (s *Service) onDataPoint(centralName string, e hmevent.DataPointValueChange
 // on a device whose presence in the model just changed.
 //
 // A device that is unpaired, deleted, or re-paired under a new address
-// emits no UNREACH — it emits nothing at all, ever again — so the
-// enrolled sensors kept available=true and their last activation value
-// for the lifetime of the daemon. The zone then reported ready-to-arm
-// and armed with a window that can never fire: the default
-// unreachable=block policy defeated by the one case it exists for, with
-// no blocker, no journal entry and no health signal anywhere.
+// emits no UNREACH — it emits nothing at all, ever again. Without this
+// pass the enrolled sensors would keep available=true and their last
+// activation value for the lifetime of the daemon, and the zone would
+// report ready-to-arm and arm with a window that can never fire: the
+// default unreachable=block policy defeated by the one case it exists for.
 func (s *Service) onDeviceLifecycle(centralName, address string) {
 	s.mu.Lock()
 	sensors := append([]string(nil), s.devIndex[devKey(centralName, address)]...)
@@ -256,7 +256,8 @@ func (s *Service) deviceReachable(centralName, address string) bool {
 // journalDeviceBlocked records a keypad temporary/permanent lockout as a
 // fault-class journal entry (fail-visible, S7). The lockout is a
 // device-level signal, so the entry carries the device address rather
-// than an zone — clearing it stays operator/WebUI-owned per Q4.
+// than a zone. Clearing it stays with the operator and the CCU WebUI
+// (notes/reference/alarm-assumptions.md, Q4).
 func (s *Service) journalDeviceBlocked(ctx context.Context, centralName string, key hmtypes.DataPointKey) {
 	if _, err := s.journal.Append(ctx, engine.JournalEntry{
 		Class:  hmenum.AlarmJournalClassFault,

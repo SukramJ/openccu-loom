@@ -64,7 +64,7 @@ type FireOptions struct {
 	// Restored marks a restore-driven re-fire after a restart.
 	Restored bool
 	// PreAlarm restricts the cycle to the pre-alarm output classes
-	// (chirp + notification + light) — the first phase of a two-phase
+	// (notification + light) — the first phase of a two-phase
 	// trigger. The driver filters by it; the full policy escalates when
 	// the pre-alarm timer elapses.
 	PreAlarm bool

@@ -313,8 +313,6 @@ func (r *intentRouter) handleRemotePress(ctx context.Context, centralName string
 	}
 }
 
-// dispatchRemoteAction executes the verb encoded in a remote binding's
-// action ("arm:<mode>" | "disarm" | "silence" | "panic").
 // The verbs a remote binding's action may carry. Named here because both the
 // dispatcher below and the write-time validation in the REST handler must
 // agree on them; a verb known to one and not the other is stored and never
@@ -326,6 +324,8 @@ const (
 	remoteActionPanic     = "panic"
 )
 
+// dispatchRemoteAction executes the verb encoded in a remote binding's
+// action ("arm:<mode>" | "disarm" | "silence" | "panic").
 func (r *intentRouter) dispatchRemoteAction(ctx context.Context, row *CodeRow) {
 	action := row.Binding.Action
 	switch {
@@ -373,8 +373,8 @@ func (r *intentRouter) dispatchArm(ctx context.Context, row *CodeRow, mode, sour
 	}
 }
 
-// dispatchDisarm disarms the code's bound zone. The duress mark is
-// refused for a key nowadays, but one stored earlier can still carry it,
+// dispatchDisarm disarms the code's bound zone. The write path
+// refuses the duress mark for a key, but a stored row can still carry it,
 // and such a key must not give the all-clear.
 func (r *intentRouter) dispatchDisarm(ctx context.Context, row *CodeRow, source string) {
 	zoneID := row.Binding.ZoneID
@@ -392,8 +392,8 @@ func (r *intentRouter) dispatchDisarm(ctx context.Context, row *CodeRow, source 
 //
 // The call is direct rather than routed through an optional port: the
 // engine is a concrete dependency of this router, so an interface
-// assertion buys no decoupling and hides a signature drift as a runtime
-// no-op — which is what silently disabled every bound panic key.
+// assertion would buy no decoupling and hide a signature drift as a
+// runtime no-op that disables every bound panic key without an error.
 func (r *intentRouter) dispatchPanic(ctx context.Context, row *CodeRow) {
 	zoneID := row.Binding.ZoneID
 	if zoneID == "" {
@@ -489,11 +489,11 @@ func (r *intentRouter) append(ctx context.Context, entry engine.JournalEntry) {
 // `integer tmpChn = (chNumber + 1) / 2` — the same expression, on the
 // same 1-based index, guarded on exactly HmIP-WKP, while the sibling
 // HmIP-FWI is labelled with a plain chNumber
-// (../OpenCCU-Base/www/rega/pages/tabs/control/function.fn:159-169). The
+// (../OpenCCU-Base/www/rega/pages/tabs/control/function.fn:159-170). The
 // config dialog states the other half from the other direction: a WKP
 // channel that carries no NUMERIC_PIN_CODE — the even, unlock member —
 // is told it uses the PIN of channel `[expr $chn / 2]`
-// (../OpenCCU-Base/www/config/easymodes/etc/hmipChannelConfigDialogs.tcl:7028).
+// (../OpenCCU-Base/www/config/easymodes/etc/hmipChannelConfigDialogs.tcl:7205-7207).
 // The device declares the rest: :1..:16 are ACCESS_TRANSCEIVER, VALUES
 // carry PRESS_LOCK on every odd channel and PRESS_UNLOCK on every even
 // one, and MASTER NUMERIC_PIN_CODE exists only on the odd ones

@@ -121,8 +121,8 @@ func (m *Manager) soundStopper(inst *instance) stopper {
 // chirpStopper stops a chirp output with the mechanism its target
 // actually offers. The class covers both an ASIR confirmation tone and
 // an MP3 sound player, and a sound player is not a siren: stopping it
-// through the siren port made every silence, disarm and incident end a
-// phantom output failure that degraded alarm health permanently (S7).
+// through the siren port would make every silence, disarm and incident
+// end a phantom output failure that degrades alarm health (S7).
 // The target is re-resolved per call — a device may appear or change
 // class while the row stays enrolled.
 func (m *Manager) chirpStopper(inst *instance) stopper {

@@ -26,7 +26,7 @@ import (
 )
 
 // Kind classifies an alarm-code row (notes/concepts/alarm-concept.md §11).
-// Mirrors alarm.CodeKind field-for-field so the service-layer adapter
+// Mirrors alarm.CodeKind value for value so the service-layer adapter
 // can convert without ambiguity.
 type Kind string
 
@@ -240,8 +240,8 @@ func (f *Facade) Validate(ctx context.Context, zoneID, verb, code, source string
 // Only a genuinely unknown code charges the probe ledger. A correct
 // ordinary PIN is a legitimate action, not a failed duress guess: it
 // clears the ledger like the code plane does. Charging it would let the
-// household's routine no-op disarms (the aggregate/master panel republishes
-// the correct PIN across zones) exhaust the probe budget and mute a real
+// household's routine no-op disarms (a client that sends the correct PIN
+// to every zone in turn) exhaust the probe budget and mute a real
 // duress code entered during that window — the exact scenario the branch
 // exists for. So when the code matches no duress row but does match some
 // enabled PIN, the ordinary rows are verified too, purely to separate a

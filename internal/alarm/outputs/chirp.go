@@ -21,8 +21,9 @@ const chirpDuration = time.Second
 // squawks and countdown ticks on the zone's chirp outputs. Chirps
 // degrade first (S5): emissions are rate-limited per output, ticks
 // thin to an accelerating pattern, and every chirp is suppressed
-// while an alarm activation is in flight — chirp radio budget must
-// never compete with a stop.
+// while a time-bounded alarm activation of the zone is in flight —
+// chirp radio budget must never compete with a stop. A steady alarm
+// light has no such bound and does not suppress chirps.
 func (m *Manager) Chirp(ctx context.Context, zoneID string, req engine.ChirpRequest) error {
 	m.mu.Lock()
 	instances := append([]*instance(nil), m.byZone[zoneID]...)

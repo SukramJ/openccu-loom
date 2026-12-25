@@ -130,7 +130,7 @@ func AlwaysOnCause(kind string) bool {
 // PanicTrigger fires a panic incident on zoneID independent of its arm
 // state (notes/concepts/alarm-concept.md §7). silent makes it a silent panic, which
 // only notifies. by/source attribute the trigger. It is
-// the verb behind keypad/remote panic keys and the MQTT TRIGGER payload.
+// the verb behind a bound remote panic key and the MQTT TRIGGER payload.
 func (e *Engine) PanicTrigger(ctx context.Context, zoneID string, silent bool, by, source string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
