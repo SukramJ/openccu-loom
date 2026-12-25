@@ -58,11 +58,10 @@ silently overridden:
 1. **Apache License 2.0** from the next release: `LICENSE` is the Apache
    text, `NOTICE` names the copyright, the matter.js lineage shared with
    go-fabric, and the eQ-3 data layer (ADR 0003), every Go file's SPDX
-   header reads `Apache-2.0`, and `TestLicenseHeaderOnEveryGoFile`
-   (`tests/contract/`) enforces both header lines — the header was
-   reviewed, not guarded, before. Generated files carry the same header
-   from their generators. The SPA's TypeScript, the scripts, the SQL
-   migrations and the packaging files carry the same SPDX identifier.
+   header reads `Apache-2.0`, and `TestHeads` (`script/headercheck`)
+   enforces both header lines — the header was reviewed, not guarded, before.
+   Generated files carry the same header from their generators. The SPA's TypeScript, the
+   scripts, the SQL migrations and the packaging files carry the same SPDX identifier.
 2. **The released MIT versions stay MIT.** A licence already granted is
    not revoked; 0.91.0 and earlier remain available under MIT.
 3. **A contributor licence agreement** (`CLA.md`, the same text go-fabric
