@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-// Package combined adds the P2 parity surface for CombinedDataPoint
-// Types. The methods mirror
-// delegated properties and state_properties
-// (combined/data_point.py:114-240). They are declared here on each
-// concrete combined type.
 package combined
+
+// This file holds the descriptor and state accessors of HSColor, Timer and
+// LevelCombined.
 
 import (
 	"time"
@@ -18,13 +16,13 @@ import (
 //
 //	{category}//{combined_parameter}
 //
-// The middle segment is intentionally empty: combined DPs are not bound to a
-// specific device model. Matches the Python format from data_point.py.
+// The middle segment, the device model in the signature of other data points,
+// stays empty: a combined DP does not know its device.
 func combinedSignature(category hmenum.DataPointCategory, combinedParam string) string {
 	return string(category) + "//" + combinedParam
 }
 
-// --- HSColor P2 surface ---
+// --- HSColor accessors ---
 
 // Default returns nil. HSColor has no meaningful default in the paramset sense.
 func (h *HSColor) Default() any { return nil }
@@ -91,29 +89,26 @@ func (h *HSColor) IsStateChange() bool {
 	return ok
 }
 
-// Signature returns the stable cross-stack identifier in the format
-// "light/{model}/HSCOLOR".
+// Signature returns "light//HSCOLOR"; see [combinedSignature].
 func (h *HSColor) Signature() string {
 	return combinedSignature(hmenum.DataPointCategoryLight, "HSCOLOR")
 }
 
-// IsValid reports whether both hue and saturation source DPs are non-dummy
-// (i.e. have been observed).
+// IsValid reports whether both hue and saturation have been observed.
 func (h *HSColor) IsValid() bool {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return h.hueObserved && h.satObserved
 }
 
-// IsReadable returns false. Combined DPs have _operations = Operations.WRITE
-// (combined/data_point.py:110) which does not include the READ flag.
+// IsReadable returns false: there is no wire parameter to read. The value is
+// assembled from the source data points, see [HSColor.Value].
 func (h *HSColor) IsReadable() bool { return false }
 
-// IsWritable returns true. Combined DPs have _operations = Operations.WRITE
-// (combined/data_point.py:110).
+// IsWritable returns true; [HSColor.SetColor] is the write.
 func (h *HSColor) IsWritable() bool { return true }
 
-// --- Timer P2 surface ---
+// --- Timer accessors ---
 
 // Default returns the default duration in seconds from the underlying value
 // parameter descriptor, captured at Subscribe time. Returns nil when no
@@ -133,12 +128,13 @@ func (t *Timer) Default() any {
 //
 // It is not 16343 s. 16343 is DURATION_VALUE's per-unit INTEGER maximum, and
 // publishing it as a seconds bound capped the data point at 4 h 32 min. Nor is
-// it the integer maximum reinterpreted at the hours unit: on every VALUES
-// write the HmIP server coerces DURATION_UNIT=H with a value of 31 or more
-// to its infinite marker, so the hours unit carries nothing longer
-// than 30 h and every duration this encoder would promote to hours is past
-// that coercion. The minutes unit is therefore where the largest finite
-// duration lives.
+// it the integer maximum reinterpreted at the hours unit: 31 at the hours unit
+// means "permanently on" to the CCU (see [custom.DurationUnits.Encode]), and
+// its WebUI reads every count from 31 up that way (OpenCCU-Base
+// src/webui/www_source/webui/js/dialog/dimmerCombinedParamDialog.js:170).
+// Whether the device does so above 31 is unverified. Every duration this
+// encoder would promote to hours is longer than that, so the minutes unit is
+// where the largest finite duration lives.
 func (t *Timer) Max() (float64, bool) {
 	return float64(timerValueMaxPerUnit) * 60, true
 }
@@ -200,8 +196,7 @@ func (t *Timer) IsStateChange() bool {
 	return t.observed
 }
 
-// Signature returns the stable cross-stack identifier in the format
-// "switch/{model}/{combined_parameter}". The combined parameter defaults to
+// Signature returns "switch//{combined_parameter}". The combined parameter defaults to
 // "DURATION" when [Timer.CombinedParameter] is not set.
 func (t *Timer) Signature() string {
 	param := string(t.CombinedParameter)
@@ -211,13 +206,13 @@ func (t *Timer) Signature() string {
 	return combinedSignature(hmenum.DataPointCategorySwitch, param)
 }
 
-// IsReadable returns false. Combined DPs have _operations = Operations.WRITE.
+// IsReadable returns false: there is no wire parameter to read.
 func (t *Timer) IsReadable() bool { return false }
 
-// IsWritable returns true. Combined DPs have _operations = Operations.WRITE.
+// IsWritable returns true; [Timer.SetDuration] is the write.
 func (t *Timer) IsWritable() bool { return true }
 
-// --- LevelCombined P2 surface ---
+// --- LevelCombined accessors ---
 
 // ParamsetKey returns the synthetic COMBINED compartment key.
 func (l *LevelCombined) ParamsetKey() string { return string(hmenum.ParamsetKeyCombined) }
@@ -243,14 +238,15 @@ func (l *LevelCombined) ModifiedAt() time.Time { return time.Time{} }
 // RefreshedAt returns zero.
 func (l *LevelCombined) RefreshedAt() time.Time { return time.Time{} }
 
-// IsReadable returns false. Combined DPs have _operations = Operations.WRITE.
+// IsReadable returns false: there is no wire parameter to read.
 func (l *LevelCombined) IsReadable() bool { return false }
 
-// IsWritable returns true. Combined DPs have _operations = Operations.WRITE.
+// IsWritable returns true, although the type has no write path of its own: the
+// level and slats pair is written by Blind.SetCombined in
+// internal/model/custom/cover.
 func (l *LevelCombined) IsWritable() bool { return true }
 
-// Signature returns the stable cross-stack identifier in the format
-// "cover/{model}/LEVEL_COMBINED".
+// Signature returns "cover//LEVEL_COMBINED"; see [combinedSignature].
 func (l *LevelCombined) Signature() string {
 	return combinedSignature(hmenum.DataPointCategoryCover, "LEVEL_COMBINED")
 }

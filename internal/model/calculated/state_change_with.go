@@ -8,7 +8,7 @@ type StateChangeOpt func(*stateChangeConfig)
 
 type stateChangeConfig struct {
 	// forceTrue causes IsStateChangeWith to return true unconditionally,
-	// regardless of the sensor state. Mirrors the `force=True` kwargs path.
+	// regardless of the sensor state.
 	forceTrue bool
 }
 

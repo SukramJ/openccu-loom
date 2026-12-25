@@ -25,8 +25,7 @@ const (
 )
 
 // CellVoltage returns the nominal voltage of a single cell of the
-// given type.
-// Returns 0 when the type is unknown.
+// given type. Returns 0 when the type is unknown.
 func CellVoltage(t BatteryType) float64 {
 	switch t { //nolint:exhaustive // BatteryTypeUnknown has no nominal voltage; falls through to the return 0 below
 	case BatteryTypeCR2032:
@@ -37,8 +36,8 @@ func CellVoltage(t BatteryType) float64 {
 	return 0
 }
 
-// BatteryConfig records the per-model battery configuration
-// OPERATING_VOLTAGE_LEVEL formula's `voltage_max` reference.
+// BatteryConfig records the batteries of a device model. [BatteryConfig.VoltageMax]
+// is the upper reference of the operating-voltage level.
 type BatteryConfig struct {
 	// Battery is the cell chemistry / form-factor.
 	Battery BatteryType
@@ -61,8 +60,8 @@ func (b BatteryConfig) VoltageMax() float64 {
 }
 
 // batteryData is the per-model battery configuration table.
-// Key is the device model (case-sensitive prefix). Lookup is
-// Prefix-based to honour.
+// The key is a prefix of the device model; [LookupBatteryConfig] compares
+// without regard to case.
 var batteryData = map[string]BatteryConfig{
 	// HM long model str
 	"HM-CC-RT-DN":      {Battery: BatteryTypeAA, Quantity: 2},
@@ -153,10 +152,9 @@ var batteryData = map[string]BatteryConfig{
 	"HmIP-WTH":   {Battery: BatteryTypeAAA, Quantity: 2},
 }
 
-// LookupBatteryConfig returns the battery configuration for `model`,
-// Honouring The boolean reports
-// whether a match was found and whether the type is known (UNKNOWN
-// Types return ok=false to mirror
+// LookupBatteryConfig returns the battery configuration for `model`, the row
+// with the longest matching prefix. The boolean is false when no row matches
+// and when the row's cell type is UNKNOWN, for which no pack voltage exists.
 func LookupBatteryConfig(model string) (BatteryConfig, bool) {
 	if model == "" {
 		return BatteryConfig{}, false
@@ -192,8 +190,7 @@ func BatteryModels() []string {
 // OperatingVoltageLevel derived sensor.
 //
 // The model must be in the battery table with a known cell type AND the channel
-// must satisfy one of two conditions (mirroring
-// OperatingVoltageLevel.is_relevant_for_model in operating_voltage_level.py):
+// must satisfy one of two conditions:
 //
 //   - OPERATING_VOLTAGE (VALUES) present on the channel AND LOW_BAT_LIMIT
 //     (MASTER) present on the same channel, OR
@@ -202,8 +199,8 @@ func BatteryModels() []string {
 //
 // When ch does not implement [voltageChannelInspector] (i.e. does not expose
 // HasMasterParameter/HasDeviceMasterParameter), the function falls back to
-// the VALUES-only check for backward compatibility with callers that supply
-// a minimal stub.
+// the VALUES-only check. *device.Channel implements it; minimal test stubs
+// do not.
 func IsOperatingVoltageLevelRelevant(ch ChannelInspector, model string) bool {
 	if ch == nil {
 		return false

@@ -12,7 +12,7 @@
 // always materialises custom data points.
 //
 // Tests that exercise the materializer end-to-end against the
-// generated profile registry can also blank-import this package; it
+// profile registry can also blank-import this package; it
 // is side-effect-only and exposes no symbols.
 package builtins
 

@@ -23,19 +23,13 @@ type voltageChannelInspector interface {
 	// data point with the given parameter name.
 	HasMasterParameter(name string) bool
 	// HasDeviceMasterParameter reports whether the device-root channel exposes
-	// a MASTER-paramset data point with the given parameter name. Mirrors the
-	// Python channel.device.get_generic_data_point(channel_address=device.address, ...)
-	// lookup used by OperatingVoltageLevel.is_relevant_for_model
-	// (operating_voltage_level.py).
+	// a MASTER-paramset data point with the given parameter name. The BidCos
+	// thermostats that report BATTERY_STATE carry LOW_BAT_LIMIT there.
 	HasDeviceMasterParameter(name string) bool
 }
 
-// Model-whitelist tables. Mirrors
-//   - climate.py:268 _RELEVANT_MODELS_APPARENT_TEMPERATURE
-//   - climate.py:271 _RELEVANT_MODELS_FROST_POINT
-//
-// Empty / nil whitelist means "any model", matching Python's
-// `relevant_models is None` branch.
+// Model-whitelist tables, matched by prefix. An empty or nil whitelist means
+// "any model".
 var (
 	relevantModelsApparentTemperature = []string{"HmIP-SWO"}
 	relevantModelsFrostPoint          = []string{"HmIP-STHO", "HmIP-SWO"}
@@ -94,9 +88,8 @@ func IsTemperatureHumiditySensorRelevant(ch ChannelInspector) bool {
 }
 
 // IsApparentTemperatureRelevant requires ACTUAL_TEMPERATURE + HUMIDITY +
-// WIND_SPEED (exact parameter names, no fallbacks) AND the device model must
-// be in the _RELEVANT_MODELS_APPARENT_TEMPERATURE whitelist (HmIP-SWO).
-// Mirrors ApparentTemperature.is_relevant_for_model (climate.py).
+// WIND_SPEED (exact parameter names, no fallbacks) AND a device model in
+// relevantModelsApparentTemperature (HmIP-SWO).
 func IsApparentTemperatureRelevant(ch ChannelInspector, model string) bool {
 	if ch == nil {
 		return false
@@ -110,8 +103,8 @@ func IsApparentTemperatureRelevant(ch ChannelInspector, model string) bool {
 }
 
 // IsDewPointRelevant — alias for [IsTemperatureHumiditySensorRelevant]
-// kept as a stable name so adapters can register sensors by symbolic
-// purpose.
+// under the name of the sensor. [CreateCalculatedDataPoints] calls the
+// shared predicate directly.
 func IsDewPointRelevant(ch ChannelInspector) bool { return IsTemperatureHumiditySensorRelevant(ch) }
 
 // IsDewPointSpreadRelevant — temperature + humidity required.
@@ -120,8 +113,7 @@ func IsDewPointSpreadRelevant(ch ChannelInspector) bool {
 }
 
 // IsFrostPointRelevant — temperature + humidity required AND the device model
-// must be in the `_RELEVANT_MODELS_FROST_POINT` whitelist (HmIP-STHO,
-// HmIP-SWO).
+// must be in relevantModelsFrostPoint (HmIP-STHO, HmIP-SWO).
 func IsFrostPointRelevant(ch ChannelInspector, model string) bool {
 	if ch == nil {
 		return false

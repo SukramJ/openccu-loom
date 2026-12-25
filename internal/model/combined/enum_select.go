@@ -247,11 +247,10 @@ func (e *EnumSelect) OnState(token string) {
 // this data point.
 //
 // A parent custom DP writes that parameter for its own operations (a
-// garage cover's open / close / stop). Without this hook the held mode
-// would keep reporting a mode the device is no longer heading for — and
-// would do so indefinitely after a stop, because the device then sits at
-// a non-mode state with no further event to correct it. A command with no
-// resulting mode clears the hold instead of leaving a stale one.
+// garage cover's open / close / stop), and the held mode has to follow. A
+// stop shows why: the device comes to rest in a state that is no mode and
+// sends nothing more, so a mode held from the command before it would stay
+// for good. A command that leads to no mode therefore clears the hold.
 func (e *EnumSelect) NoteCommand(command string) {
 	e.mu.Lock()
 	e.held = e.commandToState[command]

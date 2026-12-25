@@ -7,7 +7,7 @@ import "github.com/SukramJ/openccu-loom/internal/payload"
 
 // Compile-time guarantees that calculated sensors satisfy the
 // universal Source contract through method promotion from the
-// embedded *generic.Sensor[T]. ADR 0007 step 7.
+// embedded *generic.Sensor[T] (ADR 0007).
 //
 // Calculated sensors are read-only — they expose no service methods
 // of their own. The promoted ServiceRegistry from *generic.Sensor[T]
@@ -18,7 +18,7 @@ import "github.com/SukramJ/openccu-loom/internal/payload"
 // State semantics inherit the generic-DP shape (`value`, `available`,
 // `modified_at`, `refreshed_at`) — this is the correct projection for
 // a derived numeric reading. The aggregated state_uncertain across
-// source DPs is exposed through the [SourceSink.StateUncertain]
+// source DPs is exposed through the [sourceSink.StateUncertain]
 // surface for callers that want the calculated-aware diagnostic.
 var (
 	_ payload.Source = (*DewPointSensor)(nil)

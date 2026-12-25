@@ -52,5 +52,5 @@ func (Panel) Category() hmenum.DataPointCategory {
 	return hmenum.DataPointCategoryAlarmControlPanel
 }
 
-// PanelUniqueID derives the stable unique ID of an zone's panel.
+// PanelUniqueID derives the stable unique ID of a zone's panel.
 func PanelUniqueID(zoneID string) string { return "openccu-loom_alarm_" + zoneID }

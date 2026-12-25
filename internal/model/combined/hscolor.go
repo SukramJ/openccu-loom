@@ -16,10 +16,8 @@ import (
 )
 
 // hsColorKeyName is the canonical key segment used by [HSColor]'s
-// promoted [datapoint.BaseDataPointFields.UniqueID]. Mirrors the
-// `COMBINED/HSCOLOR` family identifier from
-// surfaces the colour DP under a stable, family-prefixed token across
-// MQTT / REST / WS adapters.
+// promoted [datapoint.BaseDataPointFields.UniqueID]: the family prefix every
+// combined data point's key carries, then the type.
 const hsColorKeyName = "COMBINED/HSCOLOR"
 
 // HS carries a hue (°, 0..359) / saturation (%, 0..100) pair.
@@ -79,11 +77,9 @@ func NewHSColor(address string, w Writer, hueParam, satParam hmenum.Parameter) *
 // shape is `<central>:<address>:COMBINED/HSCOLOR`. ADR 0002 (multi-
 // CCU first-class) requires production callers to set `central`.
 //
-// Default-NoCreate gives `_get_data_point_usage()=NO_CREATE` for all
-// combined DPs that do not explicitly set visible=True. The custom
-// channel that owns this combined DP drives its visibility through
-// the parent's CDPPrimary/CDPVisible usage, not through the combined
-// sub-DP itself.
+// The usage is forced to NoCreate: the custom data point that owns this
+// combined DP is what an operator sees, through its own
+// CDPPrimary/CDPVisible usage.
 func NewHSColorWithCentral(centralName, address string, w Writer, hueParam, satParam hmenum.Parameter) *HSColor {
 	c := &HSColor{
 		BaseDataPointFields: datapoint.NewBaseDataPointFields(centralName, address, hsColorKeyName),

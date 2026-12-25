@@ -14,14 +14,13 @@ import (
 // Subscribe wire the underlying generic data points so updates flow into the
 // sensor without every adapter knowing the per-sensor source list.
 //
-// `CalculatedParameter.DEW_POINT`). - `Subscribe(channel)` wires the source
-// DPs and returns an unsubscribe closure (mirrors `_resolve_data_point` + the
-// cleanup callbacks), - `IsRefreshed()` reports whether at least one source
-// has been observed (mirrors `is_refreshed`). - `StateUncertain()` aggregates
-// uncertainty across all source DPs (mirrors `state_uncertain =
-// any(dp.state_uncertain for dp in relevant_dps)`). -
-// `LoadDataPointValue(loader)` pulls the current value from the CCU for all
-// underlying source data points.
+//   - CalculatedParameter names the derived parameter, e.g. DEW_POINT.
+//   - Subscribe wires the source data points and returns the closure that
+//     undoes it.
+//   - IsRefreshed reports whether the sensor has emitted a value of its own.
+//   - StateUncertain aggregates over the source data points; see
+//     [sourceSink.StateUncertain].
+//   - LoadDataPointValue asks loader for a fresh value of every source.
 //
 // `Subscribe` may be a no-op when the sensor has no auxiliary inputs — e.g. a
 // derived-binary sensor that already wraps a single source DP in its

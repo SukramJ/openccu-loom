@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-// Package calculated adds the P2 parity surface for CalculatedDataPoint
-// Sensors. The methods mirror
-// delegated properties and state_properties
-// (calculated/data_point.py:124-241). They are uniform across all
-// concrete sensor subtypes so they are declared once here on each
-// sensor type via shared helpers.
 package calculated
+
+// This file holds the descriptor and state accessors every calculated sensor
+// answers alike. Go promotes no method that needs the concrete type, so each
+// sensor type declares them and delegates to the shared helpers below.
 
 import (
 	"time"
@@ -19,33 +17,32 @@ import (
 //
 //	{category}/{model}/{calculated_parameter}
 //
-// `category` is the data point category (always "sensor" for calculated DPs),
+// `category` is the data point category ("binary_sensor" for the derived
+// binaries, "sensor" for every other calculated DP),
 // `model` is the parent device's CCU model string (may be empty for anonymous
 // fixtures), and `calcParam` is the calculated parameter name.
 func calcSignature(category hmenum.DataPointCategory, model string, calcParam hmenum.CalculatedParameter) string {
 	return string(category) + "/" + model + "/" + string(calcParam)
 }
 
-// --- Shared P2 helpers for all CalculatedDataPoint sensors ---
+// --- Shared helpers ---
 
-// calcDefault returns the default value for a calculated sensor's inner
-// descriptor. Calculated sensors have no meaningful default in the Homematic
-// paramset sense; the property always returns nil.
+// calcDefault returns nil: a derived value has no paramset default.
 func calcDefault() any { return nil }
 
-// calcIsReadable mirrors _operations = READ|EVENT (calculated/data_point.py:110).
+// calcIsReadable returns true: the descriptor of a calculated sensor declares
+// READ and EVENT.
 func calcIsReadable() bool { return true }
 
 // calcIsWritable returns false: calculated sensors are derived read-only views
-// of source DPs. Mirrors `is_writable` returning false for READ-only operations.
+// of source DPs.
 func calcIsWritable() bool { return false }
 
 // calcHasEvents returns true: calculated sensors emit update events when their
-// synthesised value changes. Mirrors _operations = READ|EVENT.
+// derived value changes.
 func calcHasEvents() bool { return true }
 
-// calcMax returns the maximum value from the inner sensor descriptor.
-// Calculated float sensors have no declared max; returns (0, false).
+// calcMax returns (0, false): calculated sensors declare no maximum.
 func calcMax() (float64, bool) { return 0, false }
 
 // calcMin is the minimum-value counterpart.
@@ -86,7 +83,7 @@ func calcTranslationKey(p hmenum.CalculatedParameter) string {
 	return string(result)
 }
 
-// --- DewPointSensor P2 surface ---
+// --- DewPointSensor accessors ---
 
 // Default returns nil.
 func (s *DewPointSensor) Default() any { return calcDefault() }
@@ -109,21 +106,20 @@ func (s *DewPointSensor) Values() []string { return calcValues() }
 // DataPointNamePostfix returns "".
 func (s *DewPointSensor) DataPointNamePostfix() string { return calcDataPointNamePostfix() }
 
-// HasDataPoints reports whether the sensor has at least one registered
-// source DP.
+// HasDataPoints reports whether the sensor has source DPs and every one of
+// them has been observed.
 func (s *DewPointSensor) HasDataPoints() bool { return s.IsRefreshedFromSources() }
 
-// IsStatusValid reports whether all source DPs have been observed (i.e. none
-// is in state-uncertain).
+// IsStatusValid reports whether every source DP has been observed and none
+// holds an unconfirmed write.
 func (s *DewPointSensor) IsStatusValid() bool { return !s.StateUncertain() }
 
-// TranslationKey returns the HA translation key for this sensor.
+// TranslationKey returns the i18n slug; see [calcTranslationKey].
 func (s *DewPointSensor) TranslationKey() string {
 	return calcTranslationKey(hmenum.CalculatedParameterDewPoint)
 }
 
-// Signature returns the stable cross-stack identifier for this sensor in the
-// format "sensor/{model}/DEW_POINT".
+// Signature returns "sensor/{model}/DEW_POINT".
 func (s *DewPointSensor) Signature() string {
 	return calcSignature(hmenum.DataPointCategorySensor, s.DeviceModel, hmenum.CalculatedParameterDewPoint)
 }
@@ -144,7 +140,7 @@ func (s *DewPointSensor) IsStateChange() bool { return s.IsRefreshed() && !s.Sta
 // ParamsetKey returns "CALCULATED".
 func (s *DewPointSensor) ParamsetKey() string { return "CALCULATED" }
 
-// --- DewPointSpreadSensor P2 surface ---
+// --- DewPointSpreadSensor accessors ---
 
 // Default returns nil.
 func (s *DewPointSpreadSensor) Default() any { return calcDefault() }
@@ -167,13 +163,13 @@ func (s *DewPointSpreadSensor) Values() []string { return calcValues() }
 // DataPointNamePostfix returns "".
 func (s *DewPointSpreadSensor) DataPointNamePostfix() string { return calcDataPointNamePostfix() }
 
-// HasDataPoints reports whether source DPs are registered.
+// HasDataPoints reports whether source DPs are registered and all observed.
 func (s *DewPointSpreadSensor) HasDataPoints() bool { return s.IsRefreshedFromSources() }
 
 // IsStatusValid reports whether the sensor state is valid.
 func (s *DewPointSpreadSensor) IsStatusValid() bool { return !s.StateUncertain() }
 
-// TranslationKey returns the HA translation key.
+// TranslationKey returns the i18n slug.
 func (s *DewPointSpreadSensor) TranslationKey() string {
 	return calcTranslationKey(hmenum.CalculatedParameterDewPointSpread)
 }
@@ -197,7 +193,7 @@ func (s *DewPointSpreadSensor) IsStateChange() bool {
 // ParamsetKey returns "CALCULATED".
 func (s *DewPointSpreadSensor) ParamsetKey() string { return "CALCULATED" }
 
-// --- FrostPointSensor P2 surface ---
+// --- FrostPointSensor accessors ---
 
 // Default returns nil.
 func (s *FrostPointSensor) Default() any { return calcDefault() }
@@ -220,13 +216,13 @@ func (s *FrostPointSensor) Values() []string { return calcValues() }
 // DataPointNamePostfix returns "".
 func (s *FrostPointSensor) DataPointNamePostfix() string { return calcDataPointNamePostfix() }
 
-// HasDataPoints reports whether source DPs are registered.
+// HasDataPoints reports whether source DPs are registered and all observed.
 func (s *FrostPointSensor) HasDataPoints() bool { return s.IsRefreshedFromSources() }
 
 // IsStatusValid reports whether the sensor state is valid.
 func (s *FrostPointSensor) IsStatusValid() bool { return !s.StateUncertain() }
 
-// TranslationKey returns the HA translation key.
+// TranslationKey returns the i18n slug.
 func (s *FrostPointSensor) TranslationKey() string {
 	return calcTranslationKey(hmenum.CalculatedParameterFrostPoint)
 }
@@ -248,7 +244,7 @@ func (s *FrostPointSensor) IsStateChange() bool { return s.IsRefreshed() && !s.S
 // ParamsetKey returns "CALCULATED".
 func (s *FrostPointSensor) ParamsetKey() string { return "CALCULATED" }
 
-// --- VaporConcentrationSensor P2 surface ---
+// --- VaporConcentrationSensor accessors ---
 
 // Default returns nil.
 func (s *VaporConcentrationSensor) Default() any { return calcDefault() }
@@ -271,13 +267,13 @@ func (s *VaporConcentrationSensor) Values() []string { return calcValues() }
 // DataPointNamePostfix returns "".
 func (s *VaporConcentrationSensor) DataPointNamePostfix() string { return calcDataPointNamePostfix() }
 
-// HasDataPoints reports whether source DPs are registered.
+// HasDataPoints reports whether source DPs are registered and all observed.
 func (s *VaporConcentrationSensor) HasDataPoints() bool { return s.IsRefreshedFromSources() }
 
 // IsStatusValid reports whether the sensor state is valid.
 func (s *VaporConcentrationSensor) IsStatusValid() bool { return !s.StateUncertain() }
 
-// TranslationKey returns the HA translation key.
+// TranslationKey returns the i18n slug.
 func (s *VaporConcentrationSensor) TranslationKey() string {
 	return calcTranslationKey(hmenum.CalculatedParameterVaporConcentration)
 }
@@ -305,7 +301,7 @@ func (s *VaporConcentrationSensor) IsStateChange() bool {
 // ParamsetKey returns "CALCULATED".
 func (s *VaporConcentrationSensor) ParamsetKey() string { return "CALCULATED" }
 
-// --- EnthalpySensor P2 surface ---
+// --- EnthalpySensor accessors ---
 
 // Default returns nil.
 func (s *EnthalpySensor) Default() any { return calcDefault() }
@@ -328,13 +324,13 @@ func (s *EnthalpySensor) Values() []string { return calcValues() }
 // DataPointNamePostfix returns "".
 func (s *EnthalpySensor) DataPointNamePostfix() string { return calcDataPointNamePostfix() }
 
-// HasDataPoints reports whether source DPs are registered.
+// HasDataPoints reports whether source DPs are registered and all observed.
 func (s *EnthalpySensor) HasDataPoints() bool { return s.IsRefreshedFromSources() }
 
 // IsStatusValid reports whether the sensor state is valid.
 func (s *EnthalpySensor) IsStatusValid() bool { return !s.StateUncertain() }
 
-// TranslationKey returns the HA translation key.
+// TranslationKey returns the i18n slug.
 func (s *EnthalpySensor) TranslationKey() string {
 	return calcTranslationKey(hmenum.CalculatedParameterEnthalpy)
 }
@@ -356,7 +352,7 @@ func (s *EnthalpySensor) IsStateChange() bool { return s.IsRefreshed() && !s.Sta
 // ParamsetKey returns "CALCULATED".
 func (s *EnthalpySensor) ParamsetKey() string { return "CALCULATED" }
 
-// --- ApparentTemperatureSensor P2 surface ---
+// --- ApparentTemperatureSensor accessors ---
 
 // Default returns nil.
 func (s *ApparentTemperatureSensor) Default() any { return calcDefault() }
@@ -381,13 +377,13 @@ func (s *ApparentTemperatureSensor) DataPointNamePostfix() string {
 	return calcDataPointNamePostfix()
 }
 
-// HasDataPoints reports whether source DPs are registered.
+// HasDataPoints reports whether source DPs are registered and all observed.
 func (s *ApparentTemperatureSensor) HasDataPoints() bool { return s.IsRefreshedFromSources() }
 
 // IsStatusValid reports whether the sensor state is valid.
 func (s *ApparentTemperatureSensor) IsStatusValid() bool { return !s.StateUncertain() }
 
-// TranslationKey returns the HA translation key.
+// TranslationKey returns the i18n slug.
 func (s *ApparentTemperatureSensor) TranslationKey() string {
 	return calcTranslationKey(hmenum.CalculatedParameterApparentTemperature)
 }
@@ -415,7 +411,7 @@ func (s *ApparentTemperatureSensor) IsStateChange() bool {
 // ParamsetKey returns "CALCULATED".
 func (s *ApparentTemperatureSensor) ParamsetKey() string { return "CALCULATED" }
 
-// --- OperatingVoltageLevelSensor P2 surface ---
+// --- OperatingVoltageLevelSensor accessors ---
 
 // Default returns nil.
 func (s *OperatingVoltageLevelSensor) Default() any { return calcDefault() }
@@ -440,13 +436,13 @@ func (s *OperatingVoltageLevelSensor) DataPointNamePostfix() string {
 	return calcDataPointNamePostfix()
 }
 
-// HasDataPoints reports whether source DPs are registered.
+// HasDataPoints reports whether source DPs are registered and all observed.
 func (s *OperatingVoltageLevelSensor) HasDataPoints() bool { return s.IsRefreshedFromSources() }
 
 // IsStatusValid reports whether the sensor state is valid.
 func (s *OperatingVoltageLevelSensor) IsStatusValid() bool { return !s.StateUncertain() }
 
-// TranslationKey returns the HA translation key.
+// TranslationKey returns the i18n slug.
 func (s *OperatingVoltageLevelSensor) TranslationKey() string {
 	return calcTranslationKey(hmenum.CalculatedParameterOperatingVoltageLevel)
 }
@@ -474,7 +470,7 @@ func (s *OperatingVoltageLevelSensor) IsStateChange() bool {
 // ParamsetKey returns "CALCULATED".
 func (s *OperatingVoltageLevelSensor) ParamsetKey() string { return "CALCULATED" }
 
-// --- DerivedBinarySensor P2 surface ---
+// --- DerivedBinarySensor accessors ---
 
 // Default returns nil.
 func (s *DerivedBinarySensor) Default() any { return calcDefault() }
@@ -497,14 +493,13 @@ func (s *DerivedBinarySensor) Values() []string { return calcValues() }
 // DataPointNamePostfix returns "".
 func (s *DerivedBinarySensor) DataPointNamePostfix() string { return calcDataPointNamePostfix() }
 
-// HasDataPoints reports whether source DPs are registered.
+// HasDataPoints reports whether source DPs are registered and all observed.
 func (s *DerivedBinarySensor) HasDataPoints() bool { return s.IsRefreshedFromSources() }
 
 // IsStatusValid reports whether the sensor state is valid.
 func (s *DerivedBinarySensor) IsStatusValid() bool { return !s.StateUncertain() }
 
-// TranslationKey returns the HA translation key derived from the
-// calculated parameter name.
+// TranslationKey returns the i18n slug of the mapped parameter.
 func (s *DerivedBinarySensor) TranslationKey() string {
 	return calcTranslationKey(s.calcParam)
 }
@@ -530,9 +525,8 @@ func (s *DerivedBinarySensor) ParamsetKey() string { return "CALCULATED" }
 
 // --- IsReadable / IsWritable / HasEvents for all CalculatedDataPoint sensors ---
 //
-// Calculated sensors expose _operations = READ|EVENT (calculated/data_point.py:110).
-// These three methods give adapters a uniform surface to filter DPs without
-// importing the hmenum package just to check operations.
+// The three methods answer what the descriptor's READ|EVENT operations say,
+// without the caller having to test the operation bits.
 
 // IsReadable reports whether this sensor's value can be read.
 func (s *DewPointSensor) IsReadable() bool { return calcIsReadable() }

@@ -51,7 +51,8 @@ func (s *DewPointSpreadSensor) MatterMeasurementClass() interfaces.MatterMeasure
 	return interfaces.MatterMeasurementNone
 }
 
-// MatterMeasurementClass for EnthalpySensor: J/kg has no Matter unit.
+// MatterMeasurementClass for EnthalpySensor: no Matter measurement cluster
+// carries a specific enthalpy.
 func (s *EnthalpySensor) MatterMeasurementClass() interfaces.MatterMeasurementClass {
 	return interfaces.MatterMeasurementNone
 }

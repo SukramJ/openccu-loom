@@ -23,10 +23,9 @@ import (
 //
 // `model` is the parent device's CCU model name; pass `dev.Model`. Empty
 // `model` skips device-model-gated sensors (frost-point,
-// apparent-temperature, operating-voltage-level) but still creates the
-// temperature/humidity-gated ones (dew-point, dew-point-spread, enthalpy,
-// vapor-concentration) for compatibility with test fixtures that don't carry
-// a model string.
+// apparent-temperature, operating-voltage-level and the derived binaries) and
+// still creates the ones gated on temperature and humidity alone (dew-point,
+// dew-point-spread, enthalpy, vapor-concentration).
 func CreateCalculatedDataPoints(ch *device.Channel, model string) []Sensor {
 	if ch == nil {
 		return nil
@@ -84,8 +83,8 @@ func CreateCalculatedDataPoints(ch *device.Channel, model string) []Sensor {
 	}
 
 	for _, s := range out {
-		// AttachCalculatedDataPoint runs Subscribe under the channel
-		// lock and stores the unsubscribe closure for re-attach safety.
+		// AttachCalculatedDataPoint runs Subscribe, outside the channel
+		// lock, and stores the unsubscribe closure for a later re-attach.
 		if att, ok := s.(device.AttachableDataPoint); ok {
 			ch.AttachCalculatedDataPoint(att)
 		}

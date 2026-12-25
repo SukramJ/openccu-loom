@@ -11,9 +11,9 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// channelSubscribeCapture is the capturing variant of channelSubscribe.
-// It returns the unsubscribe closure AND the resolved source DP so
-// callers can pass it to [sourceSink.RegisterSource] for StateUncertain
+// channelSubscribeCapture feeds every numeric update of the channel's VALUES
+// parameter `name` to fn. It returns the unsubscribe closure AND the resolved
+// source DP so callers can pass it to [sourceSink.RegisterSource] for StateUncertain
 // aggregation. When the parameter is absent the returned dp is nil and
 // the unsubscribe is nil.
 func channelSubscribeCapture(c *device.Channel, name hmenum.Parameter, fn func(value float64)) (unsub func(), dp SourceDP) {
@@ -73,19 +73,16 @@ func composeUnsubs(unsubs ...func()) func() {
 }
 
 // subscribeTemperatureHumidityCapture wires the channel's temperature and
-// humidity slots to the supplied callbacks, honouring both the
-// canonical (ACTUAL_TEMPERATURE / HUMIDITY) and legacy (TEMPERATURE
-// / ACTUAL_HUMIDITY) names.
-// `fallback_parameters` resolution. It returns the composed unsubscribe
+// humidity slots to the supplied callbacks, under either name a channel may
+// use for them (ACTUAL_TEMPERATURE or TEMPERATURE, HUMIDITY or
+// ACTUAL_HUMIDITY). It returns the composed unsubscribe
 // and a slice of resolved source DPs suitable for
 // [sourceSink.RegisterSource] calls.
 //
 // Each distinct resolved parameter contributes at most one DP to the
 // returned slice — the first non-nil wins for each logical slot
-// (temperature / humidity). Both aliases are subscribed for callback
-// Delivery but only
-// one DP per slot is tracked for uncertainty aggregation so that the
-// aggregation is not double-counted.
+// (temperature / humidity). Both names are subscribed, but only one DP per
+// slot is tracked for the uncertainty aggregation.
 func subscribeTemperatureHumidityCapture(c *device.Channel, onTemp, onHum func(float64)) (func(), []SourceDP) {
 	var sources []SourceDP
 
@@ -182,20 +179,20 @@ func (s *ApparentTemperatureSensor) Subscribe(c *device.Channel) func() {
 
 // Subscribe wires the OperatingVoltageLevelSensor to OPERATING_VOLTAGE
 // (VALUES) and feeds an initial reference pair from LOW_BAT_LIMIT
-// (MASTER) plus the per-model `voltage_max` derived from the battery
-// Table.
-// `_post_init` (operating_voltage_level.py:54-148): it reads the
-// MASTER LOW_BAT_LIMIT once at materialise time and recomputes
-// whenever OPERATING_VOLTAGE changes.
+// (MASTER) plus the pack voltage the battery table gives for the model. It
+// recomputes on every OPERATING_VOLTAGE or BATTERY_STATE update and whenever
+// LOW_BAT_LIMIT is read again.
 //
-// The per-channel battery configuration is resolved through
-// [LookupBatteryConfig] on the parent device's model — the same
-// Longest-prefix match Callers must therefore
-// have stamped the device's Model on the channel's parent before
-// attach (the device pipeline does this in [hydrateChannel]).
+// LOW_BAT_LIMIT is read from the MASTER paramset of c alone. A device that
+// carries it on the device root (HM-CC-RT-DN, HM-TC-IT-WM-W-EU) passes
+// [IsOperatingVoltageLevelRelevant] and still supplies no reference pair
+// here, so its sensor stays without a value.
 //
-// Returns a no-op closure when the channel cannot supply
-// OPERATING_VOLTAGE; the caller's [device.Channel.AttachCalculatedDataPoint]
+// The battery configuration is resolved through [LookupBatteryConfig] on the
+// parent device's model, which must therefore be set before the attach.
+//
+// Returns a no-op closure when the channel supplies neither
+// voltage parameter; the caller's [device.Channel.AttachCalculatedDataPoint]
 // will simply hold a sensor that never emits.
 func (s *OperatingVoltageLevelSensor) Subscribe(c *device.Channel) func() {
 	if c == nil {
@@ -246,8 +243,8 @@ func (s *OperatingVoltageLevelSensor) Subscribe(c *device.Channel) func() {
 		// reference pair so the percentage tracks operator changes.
 		masterSubscribe(c, hmenum.ParameterLowBatLimit, s.applyLowBatLimit),
 		uVoltage,
-		// BATTERY_STATE fallback: BidCos / older HmIP devices expose
-		// OPERATING_VOLTAGE through BATTERY_STATE instead. Both subscriptions feed
+		// BATTERY_STATE fallback: the BidCos thermostats HM-CC-RT-DN and
+		// HM-TC-IT-WM-W-EU report the voltage there. Both subscriptions feed
 		// the same recompute so devices that expose only one of the two still drive
 		// the sensor.
 		uBattery,
@@ -334,9 +331,9 @@ func (s *DerivedBinarySensor) LoadDataPointValue(loader func(channelAddress, par
 }
 
 // masterSubscribe wires fn to the MASTER paramset entry `name` if it
-// exists, returning the unsubscribe closure. Mirrors
-// [channelSubscribe] but reads from [device.Channel.MasterParameter]
-// — used for reference-config parameters like LOW_BAT_LIMIT that
+// exists, returning the unsubscribe closure. It is
+// [channelSubscribeCapture] on [device.Channel.MasterParameter], without the
+// source DP — used for reference-config parameters like LOW_BAT_LIMIT that
 // live in MASTER, not VALUES.
 func masterSubscribe(c *device.Channel, name hmenum.Parameter, fn func(value float64)) func() {
 	if c == nil {
