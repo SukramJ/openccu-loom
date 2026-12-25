@@ -234,13 +234,12 @@ func (s *Session) ChangedParameters() []ParameterChange {
 // are pushed onto the undo stack individually and are therefore
 // individually undoable.
 //
-// Mirrors the SPA's preset-application loop (channel-config.ts): iterate
-// values, call session.set per parameter, do not roll back already-applied
-// changes on a partial failure.
+// Values already applied are not rolled back when a later key is skipped.
+// No WebSocket command calls ApplyPreset; only tests use it.
 //
 // ApplyPreset has no error return: [Set] never fails (it is a pure map
 // write) and an unknown key is a deliberate, silent skip rather than a
-// validation error — matching the frontend's best-effort behaviour. If a
+// validation error. If a
 // future preset source needs per-key validation (e.g. range-checking a
 // value before it is applied), add that check here and only then
 // reintroduce an error return.

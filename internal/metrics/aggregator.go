@@ -11,11 +11,11 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
 
-// Observer accumulates metric events published on the event bus and
-// provides query methods for the Aggregator.
+// Observer accumulates metric samples and provides query methods for the
+// Aggregator.
 //
-// Components call Observe* methods (or use the emitter helpers) to feed
-// data in. Aggregator.Snapshot calls read back aggregated views.
+// Components call the Observe* methods directly to feed data in; nothing
+// reaches the Observer over the event bus. Aggregator.Snapshot calls read back aggregated views.
 //
 // Thread-safe: all methods may be called concurrently.
 type Observer struct {
@@ -280,8 +280,8 @@ func (a *Aggregator) RPC() RpcMetrics {
 			case 2:
 				circuitBreakersHalfOpen++
 			}
-			// LastFailureTime returns *interface{} to avoid the time import in
-			// the protocol definition. Callers in production will store *time.Time.
+			// LastFailureTime is a boxed value; the production adapter
+			// stores a time.Time in it.
 			if ft := c.LastFailureTime(); ft != nil {
 				if t, ok := (*ft).(time.Time); ok {
 					if lastFailureTime == nil || t.After(*lastFailureTime) {
@@ -331,12 +331,12 @@ func (a *Aggregator) RPCServer() RpcServerMetrics {
 
 // Events returns event bus metrics.
 //
-// HandlersExecuted, HandlerErrors, AvgHandlerDurationMs and
-// MaxHandlerDurationMs are populated from the bus's HandlerStats()
-// snapshot (which aggregates per-event-type match counts), combined with
-// observer-recorded latency and error counters for duration/error data.
-// This mirrors
-// metrics/aggregator.py.
+// HandlersExecuted comes from the bus's HandlerStats() snapshot, which
+// aggregates per-event-type match counts. HandlerErrors,
+// AvgHandlerDurationMs and MaxHandlerDurationMs are taken from the same
+// snapshot or, where it carries none, from the observer's handler metrics.
+// The daemon feeds neither — the wiring sets Executed alone and nothing
+// records a handler metric — so the three stay zero there.
 func (a *Aggregator) Events() EventMetrics {
 	if a.eventBus == nil {
 		return EventMetrics{}
@@ -346,9 +346,8 @@ func (a *Aggregator) Events() EventMetrics {
 	handlerStats := a.eventBus.HandlerStats()
 
 	// Sum executed counts and aggregate duration/error fields from the
-	// per-event-type snapshots returned by the bus. Duration and error
-	// data are filled in by the wiring adapter from observer data; the
-	// raw bus only supplies Executed.
+	// per-event-type snapshots returned by the bus. The daemon's bus
+	// adapter supplies Executed only.
 	var (
 		handlersExecuted     int
 		handlerErrors        int
@@ -366,7 +365,6 @@ func (a *Aggregator) Events() EventMetrics {
 
 	// Fall back to observer-aggregated latency when the bus snapshot does
 	// not carry duration (i.e. Executed > 0 but all AvgDurationMs == 0).
-	// This preserves backward compatibility with observer-only wiring.
 	handlerLatency := a.observer.AggregatedLatency("handler.execution.")
 	if handlerLatency.Count > 0 && totalDurationMs == 0 {
 		handlersExecuted = handlerLatency.Count
