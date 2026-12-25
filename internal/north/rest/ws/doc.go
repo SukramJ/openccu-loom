@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package ws implements the `/api/v1/events` WebSocket endpoint plus
 // its in-memory hub.

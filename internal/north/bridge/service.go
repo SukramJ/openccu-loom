@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package bridge defines the uniform lifecycle contract for north-bound
 // adapters. MQTT, webhook, the alarm and security planes, Matter and REST

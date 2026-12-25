@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from thermal_comfort, Copyright 2019 dolezsa, 2019-2020 Federico Tartarini, MIT.
 
 package calculated
 

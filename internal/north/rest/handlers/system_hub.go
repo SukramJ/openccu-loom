@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // system_hub.go — hub-singleton endpoints: CCU system-update info,
 // hub metrics, and per-interface install-mode state, for external clients

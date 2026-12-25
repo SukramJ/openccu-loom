@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 #
 # model_snapshot_diff.py — diff the openccu-loom and aiohomematic
 # model-snapshot JSON files (produced by

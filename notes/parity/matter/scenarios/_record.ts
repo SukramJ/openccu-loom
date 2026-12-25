@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
 //
 // Scenario-fixture recorder. Walks every *.json scenario in this
 // directory, identifies the bridge.expect_tx steps that ship

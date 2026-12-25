@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // White-box tests for internal/client unexported functions:
 // isUnsupported, valuesMatch, toFloat64, MetricsCircuitState half-open

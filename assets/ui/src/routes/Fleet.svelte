@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Read-only cross-CCU overview.
   Additive lens over data the SPA already fetches elsewhere:

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Operator-defined Areas: room groupings ABOVE CCU rooms (a floor, a
 // shed, a terrace roof) — distinct from alarm zones. One shared,

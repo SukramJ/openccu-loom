@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
+#
 # coverage_threshold.sh — fail if total Go test coverage is below
 # the threshold passed as $1 (default: 80).
 #

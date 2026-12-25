@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
+#
 # Minimal openccu-loom daemon config for the chip-tool Matter smoke.
 #
 # Goal: stand the Matter bridge up on a fixed UDP port with a known

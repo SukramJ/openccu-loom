@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package hmapi holds the DTOs the REST and WebSocket surfaces share, and
 // [HomematicAPI], a small facade over a set of centrals.

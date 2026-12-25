@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package filter provides outbound adapter filters that gate what the
 // north-bound layer exposes to clients. Visibility is the primary concern:

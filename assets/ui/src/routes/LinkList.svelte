@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Fleet-wide list of direct links ("Programme und Verknüpfungen › Direkte
   Verknüpfungen" in the CCU WebUI). Aggregates every link across all

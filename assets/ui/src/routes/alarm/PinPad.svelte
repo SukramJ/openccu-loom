@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   // PIN pad (notes/concepts/alarm-concept.md §12.1). A large, touch-friendly digit
   // grid used by the Overview's disarm/arm flow whenever a zone's code

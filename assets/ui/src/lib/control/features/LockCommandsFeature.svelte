@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Mirrors HA frontend's hui-lock-commands-card-feature +
   hui-lock-open-door-card-feature

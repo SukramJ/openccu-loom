@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -399,7 +399,7 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 	mc := cfg.North.Matter.WithDefaults()
 	if mc.DevRotateUniqueIDs {
 		// Dev-mode: rotate every bridged endpoint's UniqueID at boot so
-		// pair iteration cycles (chip-tool brief T11, Apple HMHome cache
+		// pair iteration cycles (chip-tool runs, Apple HMHome cache
 		// recovery) see a fresh identity each daemon start. Disabled by
 		// default — production Apple Home / Google Home accessory
 		// recognition expects a stable UniqueID across restarts. Each node

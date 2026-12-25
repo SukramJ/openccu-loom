@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 """
 release_download_snapshot.py — append one day's download counters to a
 newline-delimited JSON log.

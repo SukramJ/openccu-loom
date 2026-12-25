@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Pure helpers behind the hidden-parameters picker (VisibilityAdmin).
 //
 // The daemon returns one group per (parameter, paramset); this module

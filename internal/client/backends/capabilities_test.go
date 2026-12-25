@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Capability profile tests: CapabilityFor, Kind.String(), and the
 // capability matrix for each backend kind.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Family-widget registry. Maps ControlFamily values to the Svelte
 // widget that should render a channel resolved to that family.
 // Unmapped families have no widget here; what is shown instead is the

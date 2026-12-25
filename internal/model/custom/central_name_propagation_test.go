@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // central_name_propagation_test.go verifies that custom-DP constructors
 // (switch, valve) and the mixin helpers (NewStateSwitch, NewLevelFloat)

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Global toast/notification store. Replaces per-component banner
 // state when callers want a top-of-screen confirmation that does
 // not steal focus and auto-dismisses. Inline banners stay valid for

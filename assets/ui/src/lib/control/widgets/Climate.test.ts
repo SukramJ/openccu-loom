@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // @vitest-environment happy-dom
 //
 // The RF thermostat's CONTROL_MODE is a read-only ENUM, so the daemon

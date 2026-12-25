@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CONTROL widget for the BUTTON / BTN_SHORT_ONLY families. Buttons
   emit transient events (SHORT, LONG) — the DP's value bumps

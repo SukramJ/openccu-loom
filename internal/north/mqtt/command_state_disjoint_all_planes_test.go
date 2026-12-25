@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -170,8 +170,8 @@ func TestEveryStatePlaneIsDisjointFromCommandSubscriptions(t *testing.T) {
 	// Vacuity guard on the sweep itself: F4 was "one plane of six", so the
 	// count is the thing that regressed and the count is asserted.
 	if swept != 6 {
-		t.Fatalf("swept %d planes, want 6 — a plane was dropped from the sweep, which is exactly "+
-			"the shape of finding F4", swept)
+		t.Fatalf("swept %d planes, want 6 — a plane was dropped from the sweep, and its "+
+			"topics are compared with nothing", swept)
 	}
 }
 

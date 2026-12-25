@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Channel team assignment (e.g. smoke-detector teaming). Loads the
   candidate team channels sharing the channel's team tag and lets the

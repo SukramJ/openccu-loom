@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   NumericActionFeature — duration / value-typed write-only DPs (ON_TIME,
   BOOST_TIME_PERIOD, …). Expands inline to a free number input + Send

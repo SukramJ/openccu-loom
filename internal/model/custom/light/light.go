@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package light implements the dimmable-light custom data point. The
 // LEVEL value is held as a typed reference to the channel's existing

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package e2e hosts black-box, end-to-end tests that exercise every
 // externally offered surface of the daemon — REST, WebSocket, MQTT,

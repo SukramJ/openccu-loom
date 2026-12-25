@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CONTROL widget for channels that carry a fixed COLOR enum: DIMMER
   channels of HmIP-BSL and HmIP-MP3P, and OPTICAL_SIGNAL_RECEIVER

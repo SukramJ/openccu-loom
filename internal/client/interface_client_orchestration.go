@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // The methods of [InterfaceClient] above the plain call: the tracking of sent
 // values, the fetch helpers of the discovery, the forced availability, and the

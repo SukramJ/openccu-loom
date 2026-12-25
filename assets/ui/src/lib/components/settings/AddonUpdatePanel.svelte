@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
   import { addonUpdateStore } from "$lib/stores/addonUpdate.svelte";

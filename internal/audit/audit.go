@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package audit records user-initiated configuration changes so the SPA can
 // render a change history. The in-memory [Buffer] is a bounded ring; the

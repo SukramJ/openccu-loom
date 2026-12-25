@@ -1,4 +1,6 @@
 !# name: trigger_firmware_update.fn
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !#
 !# This script triggers an unattended firmware update.
 !# Only supported on OpenCCU (uses checkFirmwareUpdate.sh).

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   TogglePill — single-button toggle for a read+write bool DP.
   On tap, optimistically flips state and writes via api.setValue.

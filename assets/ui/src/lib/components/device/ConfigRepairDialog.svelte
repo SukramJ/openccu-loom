@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { api, friendlyError } from "$lib/api/client";
   import type { ConfigRepairOutcome } from "$lib/api/types";

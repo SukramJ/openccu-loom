@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CONTROL widget for the DOOR_RECEIVER family (HmIP-MOD-HO, HmIP-MOD-TM).
   Different shape from the regular cover/blind: no LEVEL slider, two

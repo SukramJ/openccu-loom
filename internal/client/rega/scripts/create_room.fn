@@ -1,4 +1,6 @@
 !# openccu-loom — create_room
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors. Portions derived from OpenCCU-Base (src/webui), Apache-2.0.
 !# Params: ##name## (new room name)
 !# Output: new object ID on success, -1 on failure, -2 if a room with
 !#         that name already exists.

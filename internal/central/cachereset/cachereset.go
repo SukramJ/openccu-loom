@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package cachereset implements the "clear CCU-derivable caches + readiness-
 // gated re-pull" operation (ADR 0042). It clears only CCU-derivable persisted

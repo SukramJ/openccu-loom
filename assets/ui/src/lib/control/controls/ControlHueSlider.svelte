@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Horizontal slider whose track shows the full HSV hue spectrum;
   the thumb position picks the hue. The spectrum is drawn at full

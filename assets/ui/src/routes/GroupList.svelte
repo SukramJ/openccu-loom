@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Heating-groups view (GR01 read + GR02 admin). Groups (HmIP / BidCos)
   are read from the CCU's groups.gson via `CCU.getHeatingGroupList`;

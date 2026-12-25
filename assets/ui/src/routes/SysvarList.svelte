@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { deepActiveElement } from "$lib/dom";
   import { centralStore } from "$lib/stores/centrals.svelte";

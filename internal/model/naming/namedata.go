@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package naming holds the cached presentation strings every data
 // point exposes to north-bound consumers (MQTT, REST, WS, UI): its names

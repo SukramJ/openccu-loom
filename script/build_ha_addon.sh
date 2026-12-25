@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 #
 # Build the Home Assistant add-on image locally for testing.
 #

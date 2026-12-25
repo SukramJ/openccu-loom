@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // hmipdoc compares the eQ-3 "Homematic IP Devices - Technical Documentation" PDF
 // with the device catalogue. eQ-3 updates the PDF regularly; run this against

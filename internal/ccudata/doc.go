@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package ccudata loads the metadata archives extracted from the sources of
 // the CCU's WebUI. They come with the versioned data module (see embed.go):

@@ -1,4 +1,6 @@
 !# openccu-loom — update_system_variable
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Params: ##name##  (target sysvar name)
 !#         ##newname## (optional new name; "" leaves the name unchanged)
 !#         ##unit##  (optional unit string; "" leaves untouched)

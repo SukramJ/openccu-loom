@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- Security & Safety domain: the operator-facing source classification
 -- and the persistent fault ledger.
 --

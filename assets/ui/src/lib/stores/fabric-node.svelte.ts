@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // The @thingfabric/fabric-ui context for the Matter area, one per SPA session.
 //
 // The Matter pages (status, pairing, fabrics, selection, endpoints,

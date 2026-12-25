@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Guards for the built-in patches whose values must match what the CCU
 // firmware declares. Each test names the firmware source it pins.

@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- Incident source ledger: every data point that contributed to an
 -- incident, not just the one that opened it.
 --

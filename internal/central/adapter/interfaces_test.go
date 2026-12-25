@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // interfaces_test.go covers InterfacesAdapter's enrichment of InterfaceState
 // with the HubCoordinator's cached BidCos duty-cycle / carrier-sense snapshot.

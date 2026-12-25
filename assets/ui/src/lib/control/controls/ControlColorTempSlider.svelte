@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Counterpart of HA frontend's light-color-temp-picker
   (frontend/src/dialogs/more-info/components/lights/light-color-temp-picker.ts,

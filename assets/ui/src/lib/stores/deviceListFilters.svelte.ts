@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Device-list filter state. Held at module scope so it survives the route
 // component unmounting/remounting, and persisted to localStorage so the
 // operator's search term, filters and grouping survive a full page reload.

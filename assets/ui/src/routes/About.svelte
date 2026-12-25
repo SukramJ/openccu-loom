@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   About / system info (#/about). Read-only support surface that
   collects everything a "which version am I running?" question needs

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 // cover_functions_test.go — unit tests for internal helpers and unexported
 // functions across cover.go, blind.go, garage.go, payload.go, topology.go,

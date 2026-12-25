@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // HmIP teach-in input helpers (SGTIN + device key) for the keyserver-less
 // LOCAL install mode. Client-side validation is UX-only — the daemon
 // re-normalises both values authoritatively (pkg/hmproto), including the

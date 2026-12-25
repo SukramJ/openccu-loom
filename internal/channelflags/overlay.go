@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package channelflags holds the in-memory overlay of operator-set
 // per-channel overrides: hidden (drop the channel from operation

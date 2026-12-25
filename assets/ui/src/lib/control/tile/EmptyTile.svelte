@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Compact fallback for CDP tiles that have neither an observed state
   nor an operable control (freshly paired device, no CCU push

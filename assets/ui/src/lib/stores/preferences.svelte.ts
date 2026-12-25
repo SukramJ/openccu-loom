@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // User preferences persisted in the host's storage (localStorage in the SPA). Pre-populated from
 // navigator.language / prefers-color-scheme on first load so users
 // immediately see something sensible. The store is a Svelte 5 rune

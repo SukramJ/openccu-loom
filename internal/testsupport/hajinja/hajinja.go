@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package hajinja renders the Jinja2 subset this daemon's Home Assistant
 // discovery templates use, with Jinja2's own semantics, so a test can feed a

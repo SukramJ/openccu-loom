@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // status_value_validity_contract_test.go locks the invariant that the
 // north-bound `available` flag is gated on the full IsValid() chain:

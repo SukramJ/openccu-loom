@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package client orchestrates one reliable southbound channel per
 // (central, interface) pair: it composes go-hmrpc's transport-level

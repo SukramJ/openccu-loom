@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Mirrors HA frontend's state-color resolution
 // (frontend/src/common/entity/state_color.ts +
 // frontend/src/resources/theme/color/color.globals.ts, Apache-2.0).

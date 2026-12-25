@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // CCU CONTROL widget-family registry. The family inventory lives in
 // notes/reference/control-inventory.md; this file types the family names so
 // per-family widgets can switch exhaustively without typos.

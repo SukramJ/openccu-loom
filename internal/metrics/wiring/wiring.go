@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package wiring connects the production providers in `internal/client`,
 // `internal/health` and below `internal/central` (coordinators, connwatch,

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Which slot carries the state of a channel the BinarySensor tile shows,
 // and how that state reads. The slot inventory per family is that of the
 // paramset descriptions the CCU delivers: only part of the families call

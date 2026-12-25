@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package cdpkind resolves a stable, user-facing kind string for any
 // custom data point — `light`, `light_color`, `cover_blind`,

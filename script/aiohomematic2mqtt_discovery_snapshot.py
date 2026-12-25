@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 #
 # aiohomematic2mqtt_discovery_snapshot.py — produces the
 # aiohomematic2mqtt side of the cross-stack HA-Discovery snapshot diff.

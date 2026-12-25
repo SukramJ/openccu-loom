@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // recorder_disk_test.go — tests for Recorder.Persist, Recorder.Load,
 // and Recorder.SetAutoPersist (, P2).

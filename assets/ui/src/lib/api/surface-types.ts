@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Surface-profile REST DTOs. Hand-written mirror of the openapi.yaml
 // shapes for /ui/surfaces. See notes/concepts/ui-surface-profiles.md.
 

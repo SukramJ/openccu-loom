@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -63,7 +63,7 @@ func (c *replayingClient) Unsubscribe(ctx context.Context, filter string) error 
 	return c.fanoutClient.Unsubscribe(ctx, filter)
 }
 
-// TestSweepsDoNotDoubleInboundCommands is the pin on finding 3, and the
+// TestSweepsDoNotDoubleInboundCommands pins that a command arrives once, the
 // reason [SweepSubscriber] exists.
 //
 // The defect: the retain-cleanup sweep installed `<base>/#` on the SAME
@@ -184,7 +184,8 @@ func TestSweepConnectionClosesWhenTheWindowDoes(t *testing.T) {
 	}
 }
 
-// TestAFailedUnsubscribeDropsTheSweepConnection is the pin on finding 4.
+// TestAFailedUnsubscribeDropsTheSweepConnection pins that the
+// connection goes with a subscription that could not be ended.
 //
 // go-mqtt returns early from `Unsubscribe` on `ErrNotConnected` or an ack
 // timeout without removing the local registration, and replays every

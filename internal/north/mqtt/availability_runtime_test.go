@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -26,8 +26,8 @@ type availabilityWrite struct {
 	call func(ctx context.Context, b *Bridge) error
 }
 
-// TestEveryAvailabilityWriteIsAtLeastOnce is finding F5, asserted on the wire
-// in both directions.
+// TestEveryAvailabilityWriteIsAtLeastOnce asserts QoS 1 on the wire, for the
+// publish and for the retraction.
 //
 // Before this step the three availability *publishes* pinned QoS 1 by stated
 // policy while every availability *retraction* — and the program-role publish
@@ -185,8 +185,8 @@ func TestAvailabilityLayoutAgreesWithTheBridgeStatusTopic(t *testing.T) {
 	}
 }
 
-// TestDeviceAvailabilityIsIndexedAndRetractedByTheSameDerivation is finding
-// F6 for the device plane.
+// TestDeviceAvailabilityIsIndexedAndRetractedByTheSameDerivation pins one
+// derivation of the topic for the device plane.
 //
 // Device availability topics were in no index at all: only the security
 // plane's marker was recorded (#796) and the alarm plane's (#797), so a

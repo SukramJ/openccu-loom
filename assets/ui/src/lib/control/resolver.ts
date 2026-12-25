@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // CONTROL-aware data-point resolver. Given a channel's data-points
 // (each carrying `control: "FAMILY.SLOT"` from the REST DTO), group
 // by FAMILY and key the slot-suffix → data-point map. Returns null

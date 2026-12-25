@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package alarm wires the alarm engine, its output-driver layer, and
 // the per-central event subscriptions into one daemon-level service

@@ -1,4 +1,6 @@
 !# openccu-loom — set_system_variable
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Params: ##name## (string), ##value## (string)
 !# Output: what .State(value) returns; nothing when the variable does not
 !#         exist or is not of type string

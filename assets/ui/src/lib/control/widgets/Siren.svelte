@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CONTROL widget for the ACOUSTIC_SIGNAL_* / OPTICAL_SIGNAL_* /
   ALARM_SWITCH_VIRTUAL_RECEIVER families. Tile with a pulsing

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Surface profiles: which views this daemon serves, and the editor
 // state behind Settings → Navigation & views.
 //

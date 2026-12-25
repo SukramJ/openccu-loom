@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Command godevccu-e2e is a thin driver around the godevccu CCU
 // simulator for end-to-end tests of external clients (e.g. the Python

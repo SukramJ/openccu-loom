@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package restapi holds REST-layer DI contracts whose definitions
 // reference internal model types. These interfaces cannot live in

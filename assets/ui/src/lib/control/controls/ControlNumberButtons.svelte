@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Mirrors HA frontend's ha-control-number-buttons
   (frontend/src/components/ha-control-number-buttons.ts, Apache-2.0).

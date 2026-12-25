@@ -1,4 +1,6 @@
 !# openccu-loom — get_service_messages
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Output: array of service-message records
 !#
 !# Walks ID_SERVICES; for each alarm with AlState == 1 emits a record

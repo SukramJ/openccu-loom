@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 #
 # CCU / OpenCCU add-on install + update hook. The CCU's
 # "Additional Software" page unpacks the tarball and runs this script

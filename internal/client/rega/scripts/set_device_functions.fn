@@ -1,4 +1,6 @@
 !# openccu-loom — set_device_functions
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Params: address (channel or device address), functions (\n-
 !#         separated function names; empty string clears every existing
 !#         assignment)

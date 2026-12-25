@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // hmip_teachin_test.go — tests for NormalizeSGTIN and NormalizeHmIPKey: the
 // keyserver-less HmIP LOCAL teach-in input normalisation (operator-entered

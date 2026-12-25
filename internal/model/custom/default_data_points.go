@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 //
 // The default data points every custom data point marks for creation.
 // Hand-maintained — see ADR 0063.

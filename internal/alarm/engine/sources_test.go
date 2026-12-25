@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // This file covers the per-incident source ledger (sources.go): the
 // in-memory accumulator that lets a zone still triggered by one sensor

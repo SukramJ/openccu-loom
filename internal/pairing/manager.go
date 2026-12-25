@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package pairing answers the client token pairing of
 // docs/adr/0076-client-pairing.md: a program on the local network asks for

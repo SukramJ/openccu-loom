@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Licenses / SBOM (#/licenses). Renders the CycloneDX 1.6 software bill of
   materials the release build embeds (GET /api/v1/sbom): the Go module

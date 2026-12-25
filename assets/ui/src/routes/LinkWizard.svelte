@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   // "Neue Verknüpfung anlegen – Schritt n/3", after the CCU WebUI's link
   // wizard (config/ic_selchannel.cgi): step 1 picks the first link

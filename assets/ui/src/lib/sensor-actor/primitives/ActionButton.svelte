@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   ActionButton — write-only action with the pulse + toast pattern from
   the sensor-actor wizard (Q3):

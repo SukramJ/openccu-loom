@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   EventReadout — momentary event DPs (ACTION-typed, e.g. a remote's
   PRESS_SHORT / PRESS_LONG). These carry no meaningful steady-state

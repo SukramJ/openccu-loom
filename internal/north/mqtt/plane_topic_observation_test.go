@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -107,7 +107,7 @@ type planeQuiescer interface {
 // draining every reconcile and every queued message, bookkeeping included,
 // and it answers in FIFO order behind the work, so the answer cannot
 // arrive early. The quiescence loop stays as the backstop for the writes a
-// test makes outside a worker, and as finding F5's vacuity guard.
+// test makes outside a worker, and against a check over an empty plane.
 func (o *observedPlane) settle(t *testing.T, planes ...planeQuiescer) {
 	t.Helper()
 	const (

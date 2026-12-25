@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // datapoint.go — ProfileDataPoint: the device-level descriptor that
 // couples a week profile to its CCU metadata (schedule type, entry limits,

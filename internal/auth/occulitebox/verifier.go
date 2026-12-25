@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package occulitebox adapts the occulited client to the auth package's
 // box-credential port. It is its own package so that the composition root

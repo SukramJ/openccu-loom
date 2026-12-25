@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // tools_link_paramset_test.go pins the LINK paramset surface ADR 0069
 // requires: write_paramset refuses LINK (routing it to write_link_paramset

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Pure parsing helpers for the Licenses page (#/licenses). Turns the
 // embedded CycloneDX 1.6 document (GET /api/v1/sbom) into flat rows the
 // DataTable component can render. CycloneDX makes almost every field on a

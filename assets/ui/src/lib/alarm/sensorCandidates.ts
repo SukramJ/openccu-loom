@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { makeTextMatcher } from "$lib/utils";
 import type { AlarmOutputCandidate, AlarmSensorType, DeviceSummary } from "$lib/api/types";
 import { matchesNodeFilter } from "$lib/taxonomy/tree";

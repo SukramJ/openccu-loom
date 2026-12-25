@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package event models the transient "fire-and-forget" side of a
 // Homematic device — button presses, impulse markers, and device

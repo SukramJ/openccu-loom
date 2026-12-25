@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script module lang="ts">
   // Several ChannelPanels are mounted at once — device MASTER next to
   // channel MASTER, or the two halves of the link editor. The undo /

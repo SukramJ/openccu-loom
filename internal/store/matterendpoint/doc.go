@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package matterendpoint is the daemon's access to the two Matter tables
 // whose key is a Homematic source identity: `matter_endpoints`, the

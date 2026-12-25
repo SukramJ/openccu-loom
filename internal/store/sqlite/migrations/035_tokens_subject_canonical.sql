@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- Token subjects are canonicalised — trimmed and lower-cased — on write, the
 -- same folding the users table has always applied. Rows written before that
 -- carry whatever spelling the operator typed, which splits one account into

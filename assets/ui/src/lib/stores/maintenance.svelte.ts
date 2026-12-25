@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Per-device maintenance store. Tracks the pending data points of the
 // `:0` channel (CONFIG_PENDING, UPDATE_PENDING) without an API call per
 // device. The device page reads the pending state from it for its header

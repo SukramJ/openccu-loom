@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package model hosts the daemon's domain model: devices, channels,
 // data points, custom device profiles, and the mixins they share.

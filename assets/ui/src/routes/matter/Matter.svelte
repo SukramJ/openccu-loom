@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!-- The Matter area: loom's page frame and readiness gate around the node
      pages of @thingfabric/fabric-ui. The pages read the fabric-ui context
      provided here; the tabs map them onto loom's hash routes. -->

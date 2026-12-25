@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package rega runs HomeMatic Script (.fn) snippets on the CCU through
 // the ReGa.runScript JSON-RPC method.

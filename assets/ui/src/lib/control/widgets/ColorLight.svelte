@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CONTROL widget for the RGBW_COLOR / RGB_COLOR families. Tile +
   hue slider and a white button on the COLOR slot. RGBW_COLOR.COLOR

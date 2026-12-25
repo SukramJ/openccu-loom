@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- matter_settings is a key-value store for per-daemon Matter strings
 -- that must survive restarts (writable cluster attributes such as

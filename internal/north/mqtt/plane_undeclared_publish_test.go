@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -8,14 +8,13 @@ import (
 )
 
 // TestCarriedWithoutDeclarationExemptionsAreAllStillCarried is the anti-rot
-// guard on [carriedWithoutDeclaration], and the thing that makes finding
-// **F11**'s fix an assertion rather than a second, quieter log line.
+// guard on [carriedWithoutDeclaration], and the thing that makes the
+// check of an undeclared topic an assertion rather than a log line.
 //
-// F11 was that `planeRoundTrip` reported a carried-but-undeclared topic with
-// `t.Logf`. That direction is the one nobody sees from outside: the broker
-// accepts the publish, Home Assistant never subscribes because no config
-// names the topic, and no log anywhere says a plane is writing into the void.
-// It now fails — but an assertion with an exemption list is only as good as
+// `planeRoundTrip` fails on a carried-but-undeclared topic. That direction is
+// the one nobody sees from outside: the broker accepts the publish, Home
+// Assistant never subscribes because no config names the topic, and no log
+// anywhere says a plane is writing into the void. But an assertion with an exemption list is only as good as
 // the list, and an exemption list nothing checks is a blanket exemption with
 // extra steps. So every entry here has to be earned on every run: a shape
 // that is no longer carried by any plane fails, which forces the entry out.

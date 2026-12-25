@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // unignore_parser_test.go tests the ParseUnIgnoreLine / ParseUnIgnore
 // parsing surface, the UnIgnoreEntry.ChannelNo field, the

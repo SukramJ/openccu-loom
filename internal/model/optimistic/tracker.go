@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package optimistic owns the public optimistic-update value tracker: a
 // small state machine per data point that keeps the user-visible value

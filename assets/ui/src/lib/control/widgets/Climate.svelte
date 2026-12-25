@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CONTROL widget covering both Climate families the CCU exposes:
   - HEATING_CONTROL_HMIP: HmIP thermostats (HmIP-BWTH/WTH/eTRV-E and

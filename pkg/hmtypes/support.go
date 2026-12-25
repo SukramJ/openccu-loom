@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Small helpers without a type of their own: value coercion, cache ages,
 // IP and port checks, RX modes and wildcard matching.

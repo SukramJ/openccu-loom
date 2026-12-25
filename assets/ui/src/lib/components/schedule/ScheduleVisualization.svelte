@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import type { SimpleScheduleEntry } from "$lib/api/types";
   import { t } from "$lib/i18n";

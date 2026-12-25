@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // parameter_determiner.go — ParameterDeterminerAdapter wires the
 // ws.ParameterDeterminer interface onto the backend's DetermineParameter

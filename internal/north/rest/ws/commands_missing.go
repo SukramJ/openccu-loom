@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // commands_missing.go — WebSocket commands added after the initial
 // command surface, registered through [RegisterMissingCommands].

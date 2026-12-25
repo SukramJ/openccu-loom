@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Parity-round-1 regression tests. Each section pins one of the
 // MQTT-discovery parity fixes against the reference stack:

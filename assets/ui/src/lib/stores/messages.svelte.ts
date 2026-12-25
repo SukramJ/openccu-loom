@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { SvelteMap } from "svelte/reactivity";
 import { api } from "$lib/api/client";
 import { subscribe } from "./events.svelte";

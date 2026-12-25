@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Jest-dom matchers (toBeInTheDocument, toHaveTextContent, …)
 // are registered here so every test file that runs in the
 // happy-dom environment can use them without a per-file import.

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
 //
 // Primary-DP lookup table for the sensor + actor tile. For every CCU
 // channel type that has a well-known "headline" parameter, the table

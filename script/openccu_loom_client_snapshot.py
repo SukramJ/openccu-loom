@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 """Pull a model snapshot from a running openccu-loom daemon via the REST surface.
 
 Fetches `GET /api/v1/snapshot` and writes the answer to a file as indented

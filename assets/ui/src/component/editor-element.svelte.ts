@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { mount, unmount } from "svelte";
 import css from "../app.css?inline";
 import { authStore } from "$lib/stores/auth.svelte";

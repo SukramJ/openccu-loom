@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests for the color/kelvin/effect write guard (a changed value is written,
 // and a repeated one as well, because the commanded-* accessors hold no

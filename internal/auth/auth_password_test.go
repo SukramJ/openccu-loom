@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests for in-memory password hashing: HashPassword produces an idempotent
 // bcrypt hash, and MemoryUserStore.AuthenticateBasic verifies both bcrypt-hashed

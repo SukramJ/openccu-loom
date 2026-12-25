@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // rawconvert.go — round-trip helpers between the CCU flat paramset format
 // and the in-memory [schedule.Climate] / [schedule.Simple] models.

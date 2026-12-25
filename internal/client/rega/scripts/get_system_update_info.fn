@@ -1,4 +1,6 @@
 !# openccu-loom — get_system_update_info
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Output: {"current_firmware":"<ver>","available_firmware":"<ver>",
 !#          "update_available":<bool>,"check_script_available":<bool>}
 !#

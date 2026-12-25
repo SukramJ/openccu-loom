@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // hub_bidcos_interfaces_test.go covers the HubCoordinator's per-interface
 // BidCos radio-utilisation cache and its refresh hook: the SetBidcosInterfaces

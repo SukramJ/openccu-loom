@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests for ChannelNo field scoping, ApplyParamset behaviour,
 // device-type pre-filter, and built-in HM-CC-VG-1 patch correctness.

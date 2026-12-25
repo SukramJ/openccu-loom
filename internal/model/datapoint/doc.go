@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package datapoint hosts the shared parent layer for every data
 // point family in the daemon: generic / parameter, custom, calculated,

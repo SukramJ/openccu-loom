@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   AutoTile — generalised device tile that renders any channel based
   on the daemon's per-DP UI hints. Sits as the final fallback in the

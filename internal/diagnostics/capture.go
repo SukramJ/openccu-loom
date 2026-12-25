@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package diagnostics owns the runtime artefacts the operator-facing
 // diagnostics endpoints produce — currently the bounded-duration log

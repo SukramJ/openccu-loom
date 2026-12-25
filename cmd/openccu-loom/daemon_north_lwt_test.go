@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -29,7 +29,7 @@ import (
 // It only makes it visible if it reads the will the composition root really
 // configures. It used to hand-build one — `mqtt.Will{Topic:
 // buildLWTTopic(cfg), Payload: []byte("offline"), Retain: true}` — which is
-// the same three literals the production path uses, restated. Finding 8:
+// the same three literals the production path uses, restated:
 // changing the production will's topic, its payload and its Retain flag each
 // left this package green, so the test that claims to make the drift visible
 // could not see any of it. The will now comes off [northTCPConfig], the

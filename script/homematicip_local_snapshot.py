@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 #
 # homematicip_local_snapshot.py — produces the canonical
 # HA-Entity-attribute snapshot from `homematicip_local` (the Home

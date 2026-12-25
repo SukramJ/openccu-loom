@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // First-time configuration sent with an inbox accept. Shared by the inbox's
 // full accept dialog and the add-device dialog's inline accept, so both

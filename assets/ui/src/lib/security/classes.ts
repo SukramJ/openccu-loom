@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Shared Security & Safety domain constants (notes/concepts/security-safety-concept.md
 // §4.2). The hazard/fault class taxonomy, kept in the exact escalation order
 // `hmenum.SecurityClasses()` returns (pkg/hmenum/security.go) — GET /security

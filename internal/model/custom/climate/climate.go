@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package climate implements the thermostat custom data point.
 //
@@ -849,7 +849,7 @@ func (c *Climate) HasActivitySource() bool {
 // mapped activity-state channels ([Config.ActivityStateChannels])
 // against the device at call time, so pipeline ordering (channels
 // hydrated after Climate construction) does not matter. Channels that
-// do not exist on the device — the profile schema lists offsets for
+// the device lacks — the profile schema lists offsets for
 // the whole family, e.g. the HmIP-WGTC config channel — are skipped.
 func (c *Climate) activityStateDPs() []device.ParameterDataPoint {
 	ch := c.channelRef

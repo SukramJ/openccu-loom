@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package weekprofile wraps a device's weekly schedule. Concrete
 // profile types compose a domain-specific schedule model from

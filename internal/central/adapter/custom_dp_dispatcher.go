@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package adapter provides the concrete CustomDPDispatcher that bridges
 // the abstract (device address, name, operation, params) tuple from the

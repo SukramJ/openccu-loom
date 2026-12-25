@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // eventbridge_helpers_test.go covers the pure-logic helpers in
 // eventbridge.go: parseChannel, deviceAddrAndChannel, inferInterface,

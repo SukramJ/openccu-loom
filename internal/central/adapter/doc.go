@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package adapter wires the central domain into the north-bound
 // handler interfaces. Every adapter is a thin pointer-wrap around a

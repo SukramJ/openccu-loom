@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
+#
 # Multi-stage build for openccu-loom. Pure-Go (CGO disabled) so the
 # final image can be distroless-based and statically linked. The Config UI
 # (Svelte SPA) is built from source in its own stage and embedded into the

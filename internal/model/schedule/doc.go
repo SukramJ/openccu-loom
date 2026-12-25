@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package schedule provides the human-readable schedule data models
 // used by non-climate devices ([Simple]) and climate devices

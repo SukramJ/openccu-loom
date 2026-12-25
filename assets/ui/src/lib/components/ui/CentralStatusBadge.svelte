@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   // Shared status badge for one CCU. Maps the pair (available, readiness)
   // onto a Badge variant + localized label so every surface (Fleet,

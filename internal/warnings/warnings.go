@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package warnings computes the operator-facing warning list served at
 // GET /api/v1/warnings: one server-side aggregate over the daemon's

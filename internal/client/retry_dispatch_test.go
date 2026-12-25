@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // retry_dispatch_test.go — countingBackend, a backends.Operations stub that
 // counts SetValue invocations, shared by the write-path tests.

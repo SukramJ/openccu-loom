@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Fleet-wide schedule overview. Answers "which devices have a week
   schedule at all" — the question the device detail can only answer one

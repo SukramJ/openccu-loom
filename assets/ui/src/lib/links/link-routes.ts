@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import type { Link } from "$lib/api/types";
 
 /** The "Profileinstellung" page of one direct link. */

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package reliability holds the daemon's own bookkeeping around southbound
 // calls: the command tracker, which keeps sent values until the CCU's echo,

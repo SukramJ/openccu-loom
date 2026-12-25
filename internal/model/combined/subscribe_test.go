@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // The wire bindings of the combined data points: Subscribe is what
 // attaches each one to the generic data points it aggregates, and until

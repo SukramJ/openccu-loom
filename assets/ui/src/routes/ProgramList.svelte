@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import FeatureGate from "$lib/components/ui/FeatureGate.svelte";
   import { onMount } from "svelte";

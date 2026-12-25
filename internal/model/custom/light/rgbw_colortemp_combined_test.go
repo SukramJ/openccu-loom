@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests for the HmIP-LSC colorTempCombined branch of RGBWLight: hs colour
 // and colour temperature are both wired at once (no DEVICE_OPERATION_MODE),

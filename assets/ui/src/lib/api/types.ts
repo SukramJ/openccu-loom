@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // REST DTOs. Types that have a matching openapi.yaml schema are
 // re-exported from types.generated.ts so the SPA tracks the contract
 // automatically; the remaining hand-written definitions are the ones

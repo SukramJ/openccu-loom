@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package security is the daemon-level Security & Safety domain: the
 // aggregation and reporting plane above the alarm engine.

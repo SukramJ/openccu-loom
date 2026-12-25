@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package netutil holds the interface-name rule of the daemon's mDNS
 // advertiser (internal/north/discovery/mdns): which host interfaces carry

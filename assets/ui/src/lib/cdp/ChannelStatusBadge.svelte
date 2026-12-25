@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Dense status-only channel badge. Lives in the Übersicht panel for
   channels classified by `isStatusOnlyChannelType` (transmitters,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package device is the Device/Channel runtime model. A [Device]
 // aggregates channels, tracks firmware state, and derives an

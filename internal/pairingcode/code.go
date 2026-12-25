@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package pairingcode holds the six-digit code derivation of the pairing
 // protocol (docs/adr/0076-client-pairing.md). It is a stdlib-only leaf that

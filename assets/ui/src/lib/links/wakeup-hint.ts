@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Post-link "pending wakeup" hint.
 //
 // The CCU only transfers a direct link or its LINK/MASTER paramset to a

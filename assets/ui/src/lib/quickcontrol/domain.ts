@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Shared channel-type heuristics for the Übersicht tab. CdpTilesPanel,
 // ChannelTiles and ChannelStatusBadge route their per-channel rendering
 // decisions through these helpers. The switch, light, cover, lock and

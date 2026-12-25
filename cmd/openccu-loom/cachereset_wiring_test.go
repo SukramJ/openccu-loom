@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
 import (
 	"database/sql"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -135,13 +136,15 @@ func TestCacheClearReachesTheDurableAuditTrail(t *testing.T) {
 		t.Fatalf("POST /admin/cache/clear = %d, want 200", got)
 	}
 
-	rows, err := sqlitestore.NewAuditStore(openDaemonDB(t, cfg)).List(t.Context(), "", 0)
-	if err != nil {
-		t.Fatalf("read the audit table: %v", err)
-	}
-	if !slices.ContainsFunc(rows, func(e audit.Entry) bool {
-		return e.Action == audit.ActionCacheClear && e.User == "admin"
-	}) {
-		t.Errorf("audit table holds no %q entry by admin: %+v", audit.ActionCacheClear, rows)
-	}
+	// The entry is written behind the answer, by the recorder's own goroutine.
+	store := sqlitestore.NewAuditStore(openDaemonDB(t, cfg))
+	waitFor(t, func() bool {
+		rows, err := store.List(t.Context(), "", 0)
+		if err != nil {
+			t.Fatalf("read the audit table: %v", err)
+		}
+		return slices.ContainsFunc(rows, func(e audit.Entry) bool {
+			return e.Action == audit.ActionCacheClear && e.User == "admin"
+		})
+	}, fmt.Sprintf("the audit table holds no %q entry by admin", audit.ActionCacheClear))
 }

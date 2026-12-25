@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. Portions derived from Home Assistant frontend, Copyright The Home Assistant Authors, Apache-2.0. -->
 <!--
   Mirrors HA frontend's ha-control-button-group
   (frontend/src/components/ha-control-button-group.ts, Apache-2.0).

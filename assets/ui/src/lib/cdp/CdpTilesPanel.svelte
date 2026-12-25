@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Übersicht-Mode panel: one tile per Custom-DP that has a registered
   CDP-side widget; channels not bound to a CDP (or bound to a CDP

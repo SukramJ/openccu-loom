@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // DeviceCoordinator edge-case tests covering manual add-device guards,
 // firmware-state-driven refresh, and the factory-reset scenario where a

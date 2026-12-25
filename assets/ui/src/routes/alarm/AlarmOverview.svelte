@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   // Alarm Overview — the panel (notes/concepts/alarm-concept.md §12.1). One Card per
   // zone from the shared alarmPanelStore: a state badge + per-mode arm

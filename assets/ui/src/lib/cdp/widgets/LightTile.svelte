@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CDP-aware light tile. Renders one tile per CustomDpIp*Light /
   CustomDpRfDimmer / CustomDpDimmer / … by reading the CDP's

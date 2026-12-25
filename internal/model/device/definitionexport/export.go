@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package definitionexport exports a device definition: it fetches a device's
 // raw description and the descriptions of all its channels plus their non-LINK

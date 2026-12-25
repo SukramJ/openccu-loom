@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package session provides the SessionRecorder, which captures RPC
 // method calls and their responses so a recorded session can be exported,

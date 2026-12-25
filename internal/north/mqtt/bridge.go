@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -575,9 +575,8 @@ type Bridge struct {
 	// this is a [hapublisher.StatePublisher] rather than the shared
 	// availability publisher, whose online/offline marker the convention
 	// has no place for. Its gate compares `val`, which is the transition
-	// gate, and its index is the topic listing and the ownership set — which
-	// is what finding F6 was about: before the shared publisher, device
-	// availability topics were in no index at all and reachable only by
+	// gate, and its index is the topic listing and the ownership set:
+	// without an index, device availability topics are reachable only by
 	// reconstructing their names. It publishes at QoS 1; see
 	// [newAvailabilityPublisher].
 	avail *hapublisher.StatePublisher
@@ -2260,8 +2259,8 @@ func (b *Bridge) RetractRawStateForDevice(ctx context.Context, centralName, ifac
 	// which retracts at the level it publishes at and drops the topic from
 	// its own index. Naming it from the same slot the publish used is what
 	// stops the retraction addressing a string the publish never wrote —
-	// finding F6's other half, where this loop reconstructed the name by
-	// hand and cleared it at the state QoS.
+	// as a name reconstructed by hand here, cleared at the state QoS,
+	// would.
 	if availTopic, err := b.deviceAvailabilityTopic(centralName, iface, deviceAddress); err == nil {
 		if err := b.retractOnline(ctx, availTopic); err != nil {
 			b.incPublishErrors(centralName)

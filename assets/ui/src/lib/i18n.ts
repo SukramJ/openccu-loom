@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from OpenCCU-Base (src/webui), Apache-2.0.
+
 // Minimal i18n helper for the SPA. The daemon has catalogues of its
 // own at `internal/i18n/catalogs/{de,en}.json` for the strings it
 // renders itself (MQTT discovery names, service-message texts, the

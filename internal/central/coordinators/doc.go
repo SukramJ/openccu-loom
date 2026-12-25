@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package coordinators hosts the per-central coordinators. Each one owns
 // one domain of its central: value cache, clients, configuration

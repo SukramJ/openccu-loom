@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   // A small SVG progress ring for the exit/entry-delay countdown on the
   // alarm Overview (notes/concepts/alarm-concept.md §12.1). Purely presentational:

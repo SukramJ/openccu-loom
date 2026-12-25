@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // channel_switch.go — ChannelSwitch is a per-channel boolean DP that
 // exposes the schedule-enabled flag of one schedule target channel.

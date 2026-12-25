@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Saturation slider for HSV colour lights. The track shows a
   white-to-fully-saturated gradient at the current hue so the user

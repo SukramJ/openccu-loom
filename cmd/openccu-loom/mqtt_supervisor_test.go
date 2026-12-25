@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -906,9 +906,9 @@ func TestSupervisorConnectHooksRunOnALiveContextAfterAReloadRequest(t *testing.T
 }
 
 // TestSwapNeverRunsTwoCommandSubscriberGenerationsAtOnce pins the ordering
-// finding 7 found inverted.
+// of a swap: the old stack is down before the new subscribers are built.
 //
-// The swap built the new subscriber set and only then tore the old stack
+// The swap once built the new subscriber set and only then tore the old stack
 // down, so both generations held command subscriptions on their own live
 // connections while the build ran — and the broker delivers an inbound write
 // to both. The teardown-first path above it is guarded on a matching,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests for parity-audit item L-7015: paramset.copy WS-command.
 // Generic paramset-to-paramset mirror — reads a paramset from the

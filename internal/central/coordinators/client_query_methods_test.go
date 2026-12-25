@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // client_query_methods_test.go covers ClientCoordinator query methods:
 // HasClient, HasClients, InterfaceIDs, and Interfaces.

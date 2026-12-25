@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // uischema_call_test.go covers UISchemaAdapter.UISchema with a real device +
 // channel to exercise the main code path through the function body

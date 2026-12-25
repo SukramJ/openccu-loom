@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package devicedetails carries the per-CCU runtime metadata that
 // enriches devices and channels with operator-assigned names, room

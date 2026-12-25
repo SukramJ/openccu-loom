@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import Input from "$lib/components/ui/Input.svelte";
   import RoomFunctionSelect from "$lib/components/RoomFunctionSelect.svelte";

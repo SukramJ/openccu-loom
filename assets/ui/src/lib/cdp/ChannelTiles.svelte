@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   ChannelTiles — the flat CDP-tile + AutoTile-fallback grid of one
   device, kept apart from CdpTilesPanel so the dispatch logic stays in

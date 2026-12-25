@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CDP-aware climate tile. Covers `climate_simple` (HM-CC-TC heat-on +
   setpoint), `climate_rf` (HM-CC-RT-DN with the AUTO/BOOST/COMFORT/

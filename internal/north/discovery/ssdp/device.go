@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package ssdp implements active SSDP (UPnP) discovery of Homematic /
 // OpenCCU central units on the local network. It periodically multicasts an

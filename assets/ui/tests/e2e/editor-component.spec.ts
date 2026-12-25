@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { test, expect, type Page } from './helpers/fixtures';
 import { fixture, mockAllApis } from './helpers/mock-api';
 import { DEVICE_ADDRESS, EDIT_TOKEN, applyDeviceMocks } from './helpers/thermostat-device';

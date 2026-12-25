@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
 //
 // State-color rules for the AutoTile composer.
 // The backend `ui_hint.state_color_rule` carries a named threshold

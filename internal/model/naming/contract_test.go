@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // TestNamingContract is a parametrised table-test that asserts the
 // naming-contract for custom-DP channels across the axes that caused

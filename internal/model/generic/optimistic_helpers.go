@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package-level helpers that support the optimistic-update logic in
 // DataPoint[T]. The tracker itself lives in internal/model/optimistic; the

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package hmproto holds the on-the-wire shapes of CCU XML-RPC /
 // JSON-RPC payloads — device descriptions, parameter descriptions,

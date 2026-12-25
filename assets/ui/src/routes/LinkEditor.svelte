@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   // "Profileinstellung" — one page per direct link, laid out like the CCU
   // WebUI's link editor (config/ic_setprofiles.cgi): a header naming

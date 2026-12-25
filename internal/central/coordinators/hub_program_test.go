@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // HubCoordinator tests covering Program.Execute behaviour without a
 // writer, GetHubDataPoints aggregation, and the IsRegistered/Marked

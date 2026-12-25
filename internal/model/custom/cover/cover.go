@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package cover implements the position-based cover (shutter / blind)
 // custom data point. LEVEL is held as a typed reference to the

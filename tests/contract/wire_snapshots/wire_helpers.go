@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package wire_snapshots provides helpers for capturing and pinning the
 // wire calls emitted by Custom-DP setters. Each test exercises a setter

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package mcp exposes the OpenCCU-Loom domain to LLM agents over the
 // Model Context Protocol, as a north-bound adapter (ADR 0025). It is a

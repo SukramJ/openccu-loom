@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package handlers is the per-resource REST handler set. Each
 // handler file declares a narrow facade interface for the domain it

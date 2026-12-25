@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 /**
  * What the onboarding form settled about a system: its type, how it is
  * reached, and — for openccu-lite — how the daemon authenticates. The

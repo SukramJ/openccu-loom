@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package hmui carries the data-point UI classification catalogue
 // the daemon serves through `DataPointSummary.UIHint`. The SPA's

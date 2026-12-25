@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 //
 // SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
 //
 // The polarity of the lock tile. LOCK.STATE is true while the lock is open:
 // the CCU WebUI writes 0 for its close button and 1 for its open button

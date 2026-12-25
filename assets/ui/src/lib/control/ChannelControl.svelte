@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Single-channel CONTROL widget host: fetches a channel's data-points,
   resolves the dominant CONTROL family, and renders the matching

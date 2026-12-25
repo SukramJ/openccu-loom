@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
+#
 # coverage_per_package.sh — verify per-package Go test coverage
 # against package-specific minima. Reads coverage.out (or $1) and
 # counts, per package, the covered statements against all statements.

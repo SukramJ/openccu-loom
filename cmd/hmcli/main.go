@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Command hmcli is the admin CLI counterpart to the openccu-loom daemon. Its
 // subcommands (see newRootCmd) let operators inspect and drive a daemon

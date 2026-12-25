@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- Repair `north.mqtt` section rows that still carry the retired
 -- `payload_format` key.
 --

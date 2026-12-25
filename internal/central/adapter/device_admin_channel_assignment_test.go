@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // device_admin_channel_assignment_test.go covers DeviceAdminDomain's
 // per-channel room/function assignment surface: SetChannelRooms,

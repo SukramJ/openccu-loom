@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- Rename the alarm "area" domain to "zone": the independently armable
 -- partition is a zone; "area" is freed up for the room-grouping concept
 -- above CCU rooms. Data-preserving — existing rows migrate in place,

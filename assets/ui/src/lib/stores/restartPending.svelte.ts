@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Store for the daemon restart-pending state and supervisor capability.
 // Callers refresh `restartPending` after every config section save/reset.
 // `restartCaps` is loaded once on first mount (capability list is stable

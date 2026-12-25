@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CDP-aware lock tile. The CDP service surface exposes lock /
   unlock / open (the third action triggers the door-opener relay

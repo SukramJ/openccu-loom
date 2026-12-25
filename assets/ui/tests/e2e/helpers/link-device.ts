@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import type { Page } from '@playwright/test';
 
 // A device with one direct link, for the link page in the SPA

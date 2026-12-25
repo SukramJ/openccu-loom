@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Timed-action feature: a shared control for "on for <duration>" (switch)
   and "open for <duration>" (valve). Renders a small row of quick-preset

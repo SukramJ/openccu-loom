@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package registry hosts the in-memory registries every central keeps:
 // device descriptions, paramsets, and the map of active devices. All

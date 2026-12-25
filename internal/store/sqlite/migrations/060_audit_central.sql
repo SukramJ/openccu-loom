@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- Copyright (C) 2026 SukramJ.
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 
 -- central is the CCU a change was made on. Device addresses repeat across

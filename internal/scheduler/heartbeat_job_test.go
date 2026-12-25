@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // heartbeat_job_test.go pins the scheduler mechanics required by the
 // C-SCHED-1 heartbeat job: the job must be invoked on every tick, errors

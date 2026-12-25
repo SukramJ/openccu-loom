@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package hmenum collects the Homematic-domain enumerations shared
 // across the daemon. Wire strings are stable because recorded sessions,

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
 //
 // DP role classification for the sensor + actor tile.
 // Pure functions; the tile component consumes the outputs and renders

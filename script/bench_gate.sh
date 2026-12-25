@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
+#
 # bench_gate.sh — ADR 0007's payload-build performance gate.
 #
 # ADR 0007 §Mitigations puts a ceiling on one operation: "the per-type cached

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests for GroupsDomain's write surface (Create / Update / Delete / Types /
 // SuitableMembers) and writerFor's capability gate, in groups_write.go.

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CONTROL widget for the UNIVERSAL_LIGHT_RECEIVER family — HmIP-RGBW
   and HmIP-DRG-DALI 48-channel DALI bus. The richest light surface in

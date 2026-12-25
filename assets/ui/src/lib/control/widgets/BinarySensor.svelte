@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Generic read-only widget for state-reporting CONTROL families
   (DANGER, SMOKE_DETECTOR, DOOR_SENSOR, RHS, MOTIONDETECTOR_TRANSCEIVER,

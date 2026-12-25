@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. Portions derived from Home Assistant frontend, Copyright The Home Assistant Authors, Apache-2.0. -->
 <!--
   Mirrors HA frontend's ha-tile-icon
   (frontend/src/components/tile/ha-tile-icon.ts, Apache-2.0): a round

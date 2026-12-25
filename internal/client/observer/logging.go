@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package observer collects concrete [interfaces.TransportObserver]
 // implementations and a small fan-out helper for composing several

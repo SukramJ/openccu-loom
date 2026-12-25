@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package oidc implements the OpenID Connect login flow with PKCE
 // (RFC 7636 + RFC 8252):

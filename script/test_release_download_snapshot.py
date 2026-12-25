@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 """Unit tests for release_download_snapshot.py (stdlib unittest, no fixtures on disk).
 
 Run: python3 script/test_release_download_snapshot.py

@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
+#
 # Goreleaser v2 configuration for openccu-loom.
 # Exit criteria Phase 0: `goreleaser --snapshot` produces a binary.
 version: 2

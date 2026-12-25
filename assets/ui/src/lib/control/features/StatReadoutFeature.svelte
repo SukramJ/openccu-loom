@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Compact read-only stat row for a single measurement slot
   (TEMPERATURE, HUMIDITY, POWER, VOLTAGE, CURRENT, …). Two-column

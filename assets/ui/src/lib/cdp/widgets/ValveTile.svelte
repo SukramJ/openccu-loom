@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CDP-aware valve tile. Covers `valve_irrigation` (on/off with an
   optional auto-close duration) and `valve_modulating` (continuous

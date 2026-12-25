@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Counterpart of HA frontend's hui-climate-preset-modes-card-feature
   (frontend/src/panels/lovelace/card-features/hui-climate-preset-modes-card-feature.ts,

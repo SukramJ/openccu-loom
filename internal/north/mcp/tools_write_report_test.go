@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // tools_write_report_test.go pins that write_paramset and
 // write_link_paramset hand the post-write read-back report to the MCP

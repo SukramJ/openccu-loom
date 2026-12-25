@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { api, friendlyError } from "$lib/api/client";
 import { t } from "$lib/i18n";
 import type { AlarmOutput, AlarmOutputCandidate, AlarmSensor } from "$lib/api/types";

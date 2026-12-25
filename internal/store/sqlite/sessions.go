@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package sqlite — SessionRecorderStore persists and loads session.Recorder
 // entries to/from the session_recorder table. This enables production-replay

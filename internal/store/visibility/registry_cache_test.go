@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // registry_cache_test.go covers Registry.ClearMemoizationCaches,
 // Registry.InvalidateAllCaches, ParameterDecider.IsParameterIgnored,

@@ -1,4 +1,6 @@
 !# openccu-loom — set_device_rooms
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Params: address (channel or device address), rooms (\n-separated
 !#         room names; empty string clears every existing assignment)
 !# Output: how many of the given names were assigned; 0 also when the

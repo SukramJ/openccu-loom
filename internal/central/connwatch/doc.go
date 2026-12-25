@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package connwatch translates the events of a go-hmrpc ccu.Connection
 // into the daemon's own vocabulary (ADR 0094): the interface states and

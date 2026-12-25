@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Command openccu-loom is the daemon entrypoint and its offline tools; see
 // printUsage for the subcommands.

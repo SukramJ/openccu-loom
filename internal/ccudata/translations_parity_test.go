@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests of the lookup methods of Translations: channel types, device models,
 // parameters, values, icons and UI labels. All tests use the in-process translationsFromRaw helper so

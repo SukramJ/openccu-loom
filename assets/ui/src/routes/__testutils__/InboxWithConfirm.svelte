@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   // Test-only composition that mirrors App.svelte: the shared confirm
   // dialog is mounted once, ahead of the routed view, so its window

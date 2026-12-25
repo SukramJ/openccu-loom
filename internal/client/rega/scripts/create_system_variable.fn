@@ -1,4 +1,6 @@
 !# openccu-loom — create_system_variable
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors. Portions derived from OpenCCU-Base (src/webui), Apache-2.0.
 !# Params: ##name## (sysvar name), ##type## (BOOL|FLOAT|INTEGER|STRING|ENUM|ALARM),
 !#         ##unit## (optional unit string), ##min## / ##max## (FLOAT/INTEGER bounds)
 !#         ##values## (semicolon-separated ENUM keys, ignored otherwise)

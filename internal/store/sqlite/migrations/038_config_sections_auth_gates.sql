@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- Repair `north.rest` section rows written before the HTTP Basic / Bearer
 -- switches became load-bearing tri-state gates.
 --

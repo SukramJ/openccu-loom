@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests for Update.VersionBeforeUpdate and MonitorProgress; translation keys
 // and data types on AlarmMessages, ServiceMessages, Inbox, InstallMode, and

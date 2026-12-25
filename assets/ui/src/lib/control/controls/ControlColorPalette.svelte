@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Eight-colour picker for lights with a fixed COLOR enum (HmIP-BSL,
   HmIP-MP3P, HmIPW-WRC6). The enum carries the eight named colours

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // scheduler_job_lifecycle_test.go covers Scheduler and Job lifecycle
 // scenarios not covered by scheduler_test.go, scheduler_deep_test.go,

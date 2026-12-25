@@ -1,4 +1,6 @@
 !# name: fetch_all_device_data.fn
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors. Portions derived from ioBroker.hm-rega, Copyright 2014-2026 bluefox, 2014 hobbyquaker, MIT.
 !# param: "##interface##"
 !#
 !# This script fetches all device data required to initialize the entities without affecting the duty cycle.

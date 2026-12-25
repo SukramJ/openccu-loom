@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Central icon registry. We ship Lucide icons (already in
 // `package.json` as @lucide/svelte) but keep a name dispatcher so
 // templates use a single import instead of per-file Lucide picks.

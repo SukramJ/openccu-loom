@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -341,7 +341,7 @@ func TestBuildAuthStores_SchemeGates(t *testing.T) {
 }
 
 // TestSweepsDoNotRideTheCommandClient pins the composition root's half of
-// finding 3: the retained-store sweeps get their own broker connection, and
+// the separation: the retained-store sweeps get their own broker connection, and
 // the bridge's subscribe client is never the object the command subscriber is
 // built on.
 //

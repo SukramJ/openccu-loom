@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package routingkey is the Go side of the cross-backend routing-key
 // contract: the algorithm that turns a (central, address, parameter)

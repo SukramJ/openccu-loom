@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Extended Operations implementations for CcuBackend — install mode,
 // service/alarm messages, rooms, functions, renaming, inbox, programs,

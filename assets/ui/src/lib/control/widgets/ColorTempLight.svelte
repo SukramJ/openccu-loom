@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CONTROL widget for the DUAL_WHITE_COLOR / COLORTEMP families.
   Tile + kelvin slider on the COLOR_TEMPERATURE slot, over the range the

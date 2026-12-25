@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Mirrors HA frontend's ha-control-slider
   (frontend/src/components/ha-control-slider.ts, Apache-2.0). Same
