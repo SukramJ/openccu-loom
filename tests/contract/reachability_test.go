@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // The tests in this file validate the SHAPE of the committed
 // notes/parity/dead-code-inventory.json snapshot: that it exists, that
@@ -460,7 +460,10 @@ func TestReachabilitySnapshotHasNoTestFiles(t *testing.T) {
 // subscribe in the daemon went through them; with them deleted, the
 // reachable and whitelisted counts are unchanged.
 // A change of the tree.
-const reachabilityUnreachableCeiling = 56
+//
+// 56 -> 54: backends.ParamsetOps and sqlite.ErrMigrationFailed are not in the
+// tree any more. A change of the tree.
+const reachabilityUnreachableCeiling = 54
 
 // TestReachabilitySnapshotUnreachableCountHasACeiling is the one test in this
 // file that says something about the tree rather than about the snapshot's

@@ -1,16 +1,16 @@
 # Dead-Code Summary
 
-Generated: f292cbd9
-HEAD: f292cbd9
+Generated: fb432e9b7
+HEAD: fb432e9b7
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6159 |
-| Reachable | 4152 |
-| Whitelisted | 1951 |
-| **Unreachable** | **56** |
+| Total Exported | 6157 |
+| Reachable | 4161 |
+| Whitelisted | 1942 |
+| **Unreachable** | **54** |
 
 ## What these numbers cannot see
 
@@ -52,7 +52,7 @@ live. Each needs a different question than "is there an edge to it".
 | internal/auth | 0 | 0 | 1 |
 | internal/central/adapter | 0 | 3 | 0 |
 | internal/central/events | 0 | 1 | 0 |
-| internal/client/backends | 0 | 6 | 0 |
+| internal/client/backends | 0 | 5 | 0 |
 | internal/model/custom | 0 | 3 | 0 |
 | internal/model/custom/climate | 0 | 1 | 3 |
 | internal/model/custom/cover | 0 | 0 | 6 |
@@ -63,14 +63,13 @@ live. Each needs a different question than "is there an edge to it".
 | internal/north/mcp | 0 | 1 | 0 |
 | internal/north/mqtt | 0 | 1 | 1 |
 | internal/payload | 0 | 1 | 0 |
-| internal/store/sqlite | 0 | 0 | 1 |
 | pkg/hmenum | 0 | 6 | 2 |
 
 ## Top-50 Interesting Cases (kind=func, not in _test.go)
 
 | Package | Identifier | File | Line |
 |---|---|---|---|
-| internal/model/optimistic | New | internal/model/optimistic/tracker.go | 120 |
+| internal/model/optimistic | New | internal/model/optimistic/tracker.go | 119 |
 | pkg/hmlog | ForSubsystem | pkg/hmlog/factory.go | 131 |
 
 ## Full By-Package Breakdown
@@ -82,7 +81,7 @@ live. Each needs a different question than "is there an edge to it".
 | internal/auth | 0 | 0 | 1 |
 | internal/central/adapter | 0 | 3 | 0 |
 | internal/central/events | 0 | 1 | 0 |
-| internal/client/backends | 0 | 6 | 0 |
+| internal/client/backends | 0 | 5 | 0 |
 | internal/model/custom | 0 | 3 | 0 |
 | internal/model/custom/climate | 0 | 1 | 3 |
 | internal/model/custom/cover | 0 | 0 | 6 |
@@ -93,5 +92,4 @@ live. Each needs a different question than "is there an edge to it".
 | internal/north/mcp | 0 | 1 | 0 |
 | internal/north/mqtt | 0 | 1 | 1 |
 | internal/payload | 0 | 1 | 0 |
-| internal/store/sqlite | 0 | 0 | 1 |
 | pkg/hmenum | 0 | 6 | 2 |
