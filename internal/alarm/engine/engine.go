@@ -851,20 +851,24 @@ func (e *Engine) disarmIdle(ctx context.Context, zoneID, by, source, identity st
 		}
 		e.fireDuress(ctx, a, CodeVerbDisarm, by, source)
 	}
-	e.disarmDisarmedLocked(ctx, a, by, source)
+	e.endHiddenByDisarm(ctx, a, by, source, identity, duress)
+	e.cancelPendingAutoRearmLocked(ctx, a, by, source)
 	return true, nil
 }
 
-// disarmDisarmedLocked applies a disarm to a zone that shows disarmed. It
-// ends a hidden panic only for somebody who has logged in or holds an
-// enrolled key. Everyone else gets the answer a quiet zone gives, and the
-// panic runs to its bound: the person at the keypad may be the one it was
-// raised against. The caller holds e.mu.
-func (e *Engine) disarmDisarmedLocked(ctx context.Context, a *zone, by, source string) {
-	if a.hidden.incident != nil && isPreAuthenticatedSource(source) {
-		e.endHidden(ctx, a, closeReasonDisarm, "disarmed", by, source)
+// endHiddenByDisarm ends a hidden panic when a disarm has a person behind
+// it who is free to give the all-clear: one who logged in, holds an
+// enrolled key, or entered a code of their own (identity). A duress code
+// says the opposite, whoever enters it, and a disarm nobody had to
+// identify for may come from the person the panic was raised against.
+// Then the panic runs to its bound, and the caller gets the answer a
+// quiet zone gives. This is the only place that decides it, so every
+// disarm on request has to come through here. The caller holds e.mu.
+func (e *Engine) endHiddenByDisarm(ctx context.Context, a *zone, by, source, identity string, duress bool) {
+	if duress || (identity == "" && !isPreAuthenticatedSource(source)) {
+		return
 	}
-	e.cancelPendingAutoRearmLocked(ctx, a, by, source)
+	e.endHidden(ctx, a, closeReasonDisarm, "disarmed", by, source)
 }
 
 // cancelPendingAutoRearmLocked cancels a pending auto-rearm on a,
@@ -900,11 +904,13 @@ func (e *Engine) disarmResolved(ctx context.Context, zoneID, by, source, identit
 		e.fireDuress(ctx, a, CodeVerbDisarm, by, source)
 	}
 	if a.view().state == hmenum.AlarmZoneStateDisarmed {
-		e.disarmDisarmedLocked(ctx, a, by, source)
+		e.endHiddenByDisarm(ctx, a, by, source, identity, duress)
+		e.cancelPendingAutoRearmLocked(ctx, a, by, source)
 		return nil
 	}
 	prevPolicy := a.cfg.Modes[a.mode].Outputs
 	e.disarmLocked(ctx, a, by, source)
+	e.endHiddenByDisarm(ctx, a, by, source, identity, duress)
 	e.refreshReadiness(a)
 	if prevPolicy.ArmDisarmChirps {
 		e.chirp(ctx, a, ChirpRequest{Kind: ChirpDisarmSquawk})

@@ -254,48 +254,144 @@ func TestZoneWithAHiddenPanicLooksQuiet(t *testing.T) {
 	}
 }
 
-// TestWhoMayEndAHiddenPanic disarms a zone that shows disarmed. Somebody
-// who has logged in or uses an enrolled key ends the panic; a keypad code
-// or an anonymous client does not, and is told nothing.
+// TestWhoMayEndAHiddenPanic disarms a zone with a hidden panic in every
+// state it can show, from every kind of source and with every kind of
+// code. Only a person who is free to do so ends the panic: logged in, with
+// an enrolled key, or by a code of their own that was checked. A zone that
+// shows disarmed checks none, so a code ends nothing there. When the panic
+// goes on, the caller, the journal and the events must be the ones of a
+// zone without it, also across a restart, and the panic still ends at its
+// bound.
 func TestWhoMayEndAHiddenPanic(t *testing.T) {
-	for source, ends := range map[string]bool{
-		engine.CodeSourceRESTOperator: true,
-		engine.CodeSourceWSOperator:   true,
-		engine.CodeSourceHmcli:        true,
-		engine.CodeSourceKeypad:       true,
-		engine.CodeSourceRemote:       true,
-		"mqtt":                        false,
-		"ws":                          false,
-		"":                            false,
-	} {
-		t.Run("source "+source, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				h := newHarness(t)
-				h.validator = newFakeCodeValidator(map[string]codeResult{"1234": {identity: "Anna"}})
-				h.seedStandardZone()
-				h.seedSilentButtons("panic")
-				h.start()
-				h.press("panic")
-				if err := h.eng.DisarmWithCode(h.ctx, "eg", "Anna", source, "1234"); err != nil {
-					t.Fatalf("disarm: %v", err)
-				}
-				want := []string{"triggered -1 panic 1", "disarmed>triggered -1"}
-				if ends {
-					want = append(want, "triggered>disarmed -1")
-				}
-				h.wantCovert(want...)
-				h.wantCalls("fire -1")
-				if open := h.openKinds(); (len(open) == 0) != ends {
-					t.Errorf("open incidents = %v, want ended=%v", open, ends)
-				}
-				if ends {
-					if n := h.pendingTimerCount(); n != 0 {
-						t.Errorf("%d timers outlive the panic", n)
-					}
-				}
-			})
-		})
+	smoke := func(h *harness) { h.eng.HandleSensorEvent(h.ctx, "smoke", true) }
+	arm := func(h *harness) { h.armFull() }
+	quiet := map[string]string{
+		"mqtt": "", "": "",
+		engine.CodeSourceRESTOperator: "none valid wrong",
+		engine.CodeSourceWSOperator:   "none valid wrong",
+		engine.CodeSourceHmcli:        "none valid wrong",
+		engine.CodeSourceKeypad:       "none valid wrong",
+		engine.CodeSourceRemote:       "none valid wrong",
 	}
+	// Here a wrong code is refused, except from an operator, whose session
+	// is what identifies them.
+	busy := map[string]string{
+		"mqtt": "valid", "": "valid",
+		engine.CodeSourceRESTOperator: "none valid wrong",
+		engine.CodeSourceWSOperator:   "none valid wrong",
+		engine.CodeSourceHmcli:        "none valid wrong",
+		engine.CodeSourceKeypad:       "none valid",
+		engine.CodeSourceRemote:       "none valid",
+	}
+	codes := map[string]string{"none": "", "valid": "1234", "wrong": "0000", "duress": "9999"}
+	for _, zone := range []struct {
+		name    string
+		prepare func(h *harness)
+		ends    map[string]string
+	}{
+		{"disarmed", func(*harness) {}, quiet},
+		{"armed", arm, busy},
+		{"smoke", smoke, busy},
+		{"armed with smoke", func(h *harness) { arm(h); smoke(h) }, busy},
+		{"intrusion", func(h *harness) { arm(h); h.eng.HandleSensorEvent(h.ctx, "window", true) }, busy},
+	} {
+		for source, ending := range zone.ends {
+			for code, digits := range codes {
+				ends := slices.Contains(strings.Fields(ending), code)
+				t.Run(fmt.Sprintf("%s/source %s/%s", zone.name, source, code), func(t *testing.T) {
+					run := func(panicking bool) (seen []string) {
+						synctest.Test(t, func(t *testing.T) {
+							h := newHarness(t)
+							h.validator = newFakeCodeValidator(map[string]codeResult{
+								"1234": {identity: "Anna"}, "9999": {identity: "Berta", duress: true},
+							})
+							h.seedStandardZone()
+							h.seedSmoke()
+							h.seedSilentButtons("panic")
+							h.start()
+							zone.prepare(h)
+							if panicking {
+								h.press("panic")
+							}
+							err := h.eng.DisarmWithCode(h.ctx, "eg", "", source, digits)
+							seen = append(h.shown(), fmt.Sprintf("disarm: %v", err))
+							if err == nil {
+								h.wantState("eg", hmenum.AlarmZoneStateDisarmed)
+							}
+							if !panicking {
+								return
+							}
+							over := func() bool {
+								log := h.covertLog()
+								return len(log) > 0 && strings.HasPrefix(log[len(log)-1], "triggered>")
+							}
+							if over() != ends || (h.openKinds()[-1] == "") != ends {
+								t.Fatalf("panic ended = %v (%q), want %v", over(), h.covertLog(), ends)
+							}
+							if ends || err != nil {
+								return
+							}
+							h.restart(time.Second)
+							if over() || h.openKinds()[-1] != "panic" {
+								t.Fatalf("the panic ended with a restart: %q", h.covertLog())
+							}
+							h.advance(5 * time.Minute)
+							h.wantCovert("triggered>disarmed -1")
+						})
+						return seen
+					}
+					without, with := run(false), run(true)
+					if !slices.Equal(without, with) {
+						t.Errorf("the panic shows:\nwithout %q\nwith    %q", without, with)
+					}
+				})
+			}
+		}
+	}
+}
+
+// TestLostModeEndsNoHiddenPanic takes the armed mode out of the
+// configuration. The zone disarms itself, which is nobody's all-clear.
+func TestLostModeEndsNoHiddenPanic(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.seedStandardZone()
+		h.seedSilentButtons("panic")
+		h.start()
+		h.armFull()
+		h.press("panic")
+		cfg := defaultZoneConfig()
+		delete(cfg.Modes, hmenum.AlarmModeFull)
+		h.seedZone("eg", "Erdgeschoss", cfg)
+		if err := h.eng.Reload(h.ctx); err != nil {
+			t.Fatalf("reload: %v", err)
+		}
+		h.wantState("eg", hmenum.AlarmZoneStateDisarmed)
+		h.wantCovert("triggered -1 panic 1", "armed>triggered -1")
+		h.advance(5 * time.Minute)
+		h.wantCovert("triggered -1 panic 1", "armed>triggered -1", "triggered>disarmed -1")
+	})
+}
+
+// TestPostTriggerDisarmEndsNoHiddenPanic lets an intrusion alarm run out
+// in a zone that disarms itself afterwards.
+func TestPostTriggerDisarmEndsNoHiddenPanic(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		cfg := defaultZoneConfig()
+		cfg.PostTrigger = hmenum.AlarmPostTriggerDisarm
+		h.seedZone("eg", "Erdgeschoss", cfg)
+		h.seedSensor("window", "eg", hmenum.AlarmSensorTypeWindow, engine.SensorConfig{Modes: []hmenum.AlarmMode{hmenum.AlarmModeFull}})
+		h.seedSilentButtons("panic")
+		h.start()
+		h.armFull()
+		h.eng.HandleSensorEvent(h.ctx, "window", true)
+		h.advance(time.Second)
+		h.press("panic")
+		h.advance(59 * time.Second)
+		h.wantState("eg", hmenum.AlarmZoneStateDisarmed)
+		h.wantCovert("triggered -1 panic 1")
+	})
 }
 
 // TestSecondPressOfAHiddenPanic adds presses to a running silent panic. A
@@ -376,7 +472,7 @@ func TestHiddenPanicDuringAnIntrusionAnnouncesNoStart(t *testing.T) {
 		h.eng.HandleSensorEvent(h.ctx, "window", true)
 		h.press("panic")
 		h.wantCovert("triggered -1 panic 1")
-		if err := h.eng.Disarm(h.ctx, "eg", "x", "mqtt"); err != nil {
+		if err := h.eng.Disarm(h.ctx, "eg", "x", engine.CodeSourceWSOperator); err != nil {
 			t.Fatalf("disarm: %v", err)
 		}
 		h.wantCovert("triggered -1 panic 1", "triggered>disarmed -1")

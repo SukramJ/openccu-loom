@@ -189,8 +189,9 @@ func (e *Engine) reloadSensorsLocked(ctx context.Context, sensorRows []sqlitesto
 }
 
 // disarmLocked is the disarm transition for callers that already hold
-// the lock. It ends every incident the zone has open, a hidden one
-// included: whoever may end what the zone shows may end what it does not.
+// the lock. It ends every incident the zone shows. A hidden one stays: a
+// changed configuration gives no all-clear, and whether a person's disarm
+// does is decided by endHiddenByDisarm.
 func (e *Engine) disarmLocked(ctx context.Context, a *zone, by, source string) {
 	from := a.view()
 	a.cancelTimers()
@@ -201,7 +202,6 @@ func (e *Engine) disarmLocked(ctx context.Context, a *zone, by, source string) {
 		e.closeSide(ctx, a, &a.visible, closeReasonDisarm)
 	}
 	a.resetToDisarmed()
-	e.endHidden(ctx, a, closeReasonDisarm, "disarmed", by, source)
 	e.persist(ctx, a)
 	e.journalEntry(ctx, a, JournalEntry{
 		Class: hmenum.AlarmJournalClassDisarm, Event: "disarmed", Actor: by, Source: source,
