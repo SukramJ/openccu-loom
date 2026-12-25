@@ -12,7 +12,8 @@
 
   type Props = {
     color: string;
-    isLocked: boolean;
+    /** Undefined while the state is not known: neither button is marked. */
+    isLocked: boolean | undefined;
     canLock: boolean;
     canUnlock: boolean;
     canOpenDoor: boolean;
@@ -35,9 +36,9 @@
 
 <ControlButtonGroup>
   <ControlButton
-    active={isLocked}
+    active={isLocked === true}
     {color}
-    disabled={!canLock || isLocked}
+    disabled={!canLock || isLocked === true}
     label={t("lock.lock")}
     onClick={onLock}
   >
@@ -45,9 +46,9 @@
     {t("lock.locked")}
   </ControlButton>
   <ControlButton
-    active={!isLocked}
+    active={isLocked === false}
     {color}
-    disabled={!canUnlock || !isLocked}
+    disabled={!canUnlock || isLocked === false}
     label={t("lock.unlock")}
     onClick={onUnlock}
   >

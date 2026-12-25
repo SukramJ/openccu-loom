@@ -64,6 +64,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Alarm: the entry delay of a single sensor takes effect.** The editor stored
   it under a name the alarm engine does not read, so the zone's delay applied. A
   value entered earlier has to be entered again.
+- **Locks and door openers without a device profile: the generic tile showed and
+  sent the opposite.** Its lock button unlocked a radio lock and opened the door
+  on a door opener. A lock now shows and sends the right state, and a door opener
+  has the open button alone. The tile of a recognised lock was not affected.
 
 ## [0.123.0] - 2026-12-24
 
