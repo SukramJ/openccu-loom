@@ -1,15 +1,15 @@
 # Dead-Code Summary
 
-Generated: fb432e9b7
-HEAD: fb432e9b7
+Generated: 50a372744
+HEAD: 50a372744
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6157 |
+| Total Exported | 6159 |
 | Reachable | 4161 |
-| Whitelisted | 1942 |
+| Whitelisted | 1944 |
 | **Unreachable** | **54** |
 
 ## What these numbers cannot see
@@ -22,7 +22,7 @@ in mind.
    classified.** The analyzer walks each SSA package's Members map, which
    holds package-level funcs, types, vars and consts. Methods are in the
    program's method sets, not in Members; fields are not members at all.
-   PR #808 deleted four dead things: payload.MQTTTopicSet.Config (a
+   A change deleted four dead things: payload.MQTTTopicSet.Config (a
    field), payload.MQTTTopicSet.IsZero and
    hub.InstallMode.MQTTTopics (methods), and
    naming.MQTTHubInstallMode (a package-level func). Total Exported moved
@@ -32,7 +32,7 @@ in mind.
    removed.
 
 2. **A flag-gated dead subtree reads as reachable.** RTA reasons about call
-   edges, not values, so it cannot evaluate a config flag. PR #799 found
+   edges, not values, so it cannot evaluate a config flag. A search by hand found
    internal/north/mqtt/legacy_alias.go and six guarded branches in
    bridge.go dead for the daemon's whole life — the gating field had no
    YAML key, no environment override, no flag and no build tag, and the one

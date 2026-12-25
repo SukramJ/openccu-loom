@@ -1,15 +1,15 @@
 {
-  "generated": "fb432e9b7",
-  "head": "fb432e9b7",
+  "generated": "50a372744",
+  "head": "50a372744",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 6157,
+    "total_exported": 6159,
     "reachable": 4097,
-    "whitelisted": 1942,
+    "whitelisted": 1944,
     "unreachable": 118
   },
   "by_package": [
@@ -12069,7 +12069,7 @@
       "identifier": "MatchesSpecialValue",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/parameter/validate.go",
-      "line": 227
+      "line": 226
     },
     {
       "package": "internal/parameter",
@@ -12111,7 +12111,7 @@
       "identifier": "SpecialValue",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/parameter/validate.go",
-      "line": 259
+      "line": 258
     },
     {
       "package": "internal/parameter",
@@ -12839,28 +12839,28 @@
       "identifier": "Manifest",
       "reason": "held as central.Registry.manifest, built by NewManifest there and served through Registry.Manifest() to the GET /diagnostics/wiring handler; a type reached only through a struct field and a constructor, which the analyzer's heuristic does not follow",
       "file": "internal/wiring/manifest.go",
-      "line": 148
+      "line": 147
     },
     {
       "package": "internal/wiring",
       "identifier": "Mark",
       "reason": "the element type of Seam.Before and Seam.After, set from the Mark* constants at the ordered declaration sites and passed to Manifest.Mark from cmd/openccu-loom/daemon.go",
       "file": "internal/wiring/manifest.go",
-      "line": 80
+      "line": 79
     },
     {
       "package": "internal/wiring",
       "identifier": "Phase",
       "reason": "the type of Seam.Phase, set from the PhasePerCentral or PhaseOrdered constant at every declaration site",
       "file": "internal/wiring/manifest.go",
-      "line": 40
+      "line": 39
     },
     {
       "package": "internal/wiring",
       "identifier": "Seam",
       "reason": "constructed as a composite literal at the OnRegisterDeclared call sites across cmd/ and internal/, and returned by Manifest.Seams; a type reached only through literals, which the analyzer's heuristic does not follow",
       "file": "internal/wiring/manifest.go",
-      "line": 111
+      "line": 110
     },
     {
       "package": "pkg/hmapi",
@@ -14285,6 +14285,13 @@
     },
     {
       "package": "tests/chiptool/harness",
+      "identifier": "AttestationVerified",
+      "reason": "auto-whitelist:pattern=tests-dir",
+      "file": "tests/chiptool/harness/parser.go",
+      "line": 302
+    },
+    {
+      "package": "tests/chiptool/harness",
       "identifier": "AttrReadOK",
       "reason": "auto-whitelist:pattern=tests-dir",
       "file": "tests/chiptool/harness/parser.go",
@@ -14309,14 +14316,21 @@
       "identifier": "EndpointsInPartsList",
       "reason": "auto-whitelist:pattern=tests-dir",
       "file": "tests/chiptool/harness/parser.go",
-      "line": 295
+      "line": 318
     },
     {
       "package": "tests/chiptool/harness",
       "identifier": "EventCount",
       "reason": "auto-whitelist:pattern=tests-dir",
       "file": "tests/chiptool/harness/parser.go",
-      "line": 287
+      "line": 310
+    },
+    {
+      "package": "tests/chiptool/harness",
+      "identifier": "EventReceived",
+      "reason": "auto-whitelist:pattern=tests-dir",
+      "file": "tests/chiptool/harness/parser.go",
+      "line": 292
     },
     {
       "package": "tests/chiptool/harness",
@@ -14337,7 +14351,7 @@
       "identifier": "FindAttrInt",
       "reason": "auto-whitelist:pattern=tests-dir",
       "file": "tests/chiptool/harness/parser.go",
-      "line": 448
+      "line": 471
     },
     {
       "package": "tests/chiptool/harness",
@@ -14365,7 +14379,7 @@
       "identifier": "FormatNodeID",
       "reason": "auto-whitelist:pattern=tests-dir",
       "file": "tests/chiptool/harness/parser.go",
-      "line": 423
+      "line": 446
     },
     {
       "package": "tests/chiptool/harness",
@@ -14379,14 +14393,14 @@
       "identifier": "HasCluster",
       "reason": "auto-whitelist:pattern=tests-dir",
       "file": "tests/chiptool/harness/parser.go",
-      "line": 335
+      "line": 358
     },
     {
       "package": "tests/chiptool/harness",
       "identifier": "HexUint",
       "reason": "auto-whitelist:pattern=tests-dir",
       "file": "tests/chiptool/harness/parser.go",
-      "line": 408
+      "line": 431
     },
     {
       "package": "tests/chiptool/harness",
@@ -14421,14 +14435,14 @@
       "identifier": "ServerListIDs",
       "reason": "auto-whitelist:pattern=tests-dir",
       "file": "tests/chiptool/harness/parser.go",
-      "line": 317
+      "line": 340
     },
     {
       "package": "tests/chiptool/harness",
       "identifier": "ServerListIDsPerEndpoint",
       "reason": "auto-whitelist:pattern=tests-dir",
       "file": "tests/chiptool/harness/parser.go",
-      "line": 346
+      "line": 369
     },
     {
       "package": "tests/chiptool/harness",
@@ -14442,7 +14456,7 @@
       "identifier": "WriteStatus",
       "reason": "auto-whitelist:pattern=tests-dir",
       "file": "tests/chiptool/harness/parser.go",
-      "line": 459
+      "line": 482
     },
     {
       "package": "tests/contract",
