@@ -34,18 +34,18 @@ func TestLifecycle_RESTMatterStatus(t *testing.T) {
 }
 
 // TestLifecycle_RESTMatterFabrics asserts that
-// `GET /api/v1/node/fabrics` answers 200 with a JSON body. It does not
-// look for the shared fabric in it.
+// `GET /api/v1/node/fabrics` lists at least one fabric, the shared one.
 func TestLifecycle_RESTMatterFabrics(t *testing.T) {
 	b := requireBridge(t)
-	var body any
+	var body struct {
+		Fabrics []map[string]any `json:"fabrics"`
+	}
 	st := b.RESTGet(t, "/api/v1/node/fabrics", &body)
 	if st != 200 {
 		t.Fatalf("/node/fabrics: status=%d", st)
 	}
-	// Any body passes, an empty list included.
-	if body == nil {
-		t.Errorf("/node/fabrics: empty body")
+	if len(body.Fabrics) == 0 {
+		t.Error("/node/fabrics: no fabric listed, want the shared one")
 	}
 }
 

@@ -8,7 +8,6 @@ package chiptool
 import (
 	"context"
 	"sort"
-	"strings"
 	"testing"
 	"time"
 
@@ -22,9 +21,9 @@ import (
 //
 //   - It is EVENT-driven, not attribute-driven. A button press leaves no
 //     value to read back once the button is released, so the
-//     read-reflection AwaitProactiveReport path cannot observe it. The RECEIVE cells instead drive a PERSISTENT chip-tool
-//     interactive event listener (Controller.SubscribeEventInteractiveAndAwait):
-//     the single-command subscribe-event is a one-shot Subscribe-Init that exits
+//     read-reflection AwaitProactiveReport path cannot observe it. The
+//     RECEIVE cells instead drive a PERSISTENT chip-tool interactive event
+//     listener (Controller.SubscribeEventInteractiveAndAwait): the single-command subscribe-event is a one-shot Subscribe-Init that exits
 //     before an event fired afterwards arrives, so the subscription must live in
 //     an interactive session across the injected press.
 //   - The button channel's GenericSwitch endpoint is beyond the shared bridge's
@@ -121,12 +120,7 @@ func TestSendReceive_GenericSwitch(t *testing.T) {
 		out, err := ctl.SubscribeEventInteractiveAndAwait(ctx, t, "switch", "initial-press", ep, 0, 90,
 			func() error { return b.CCU.FireDeviceEvent(address, dpKey, true) },
 			func(out string) bool {
-				// This is the line chip-tool logs for the subscribe request it
-				// sends (connectedhomeip src/app/tests/suites/commands/
-				// interaction_model/InteractionModel.cpp), so it matches whether
-				// or not an event arrives. A received event is logged by its
-				// name, "InitialPress" (DataModelLogger.cpp, LogEvent).
-				return strings.Contains(out, "cluster 0x0000_003B, event: 0x0000_0001")
+				return harness.EventReceived(out, ep, 0x003B, 0x01)
 			},
 			30*time.Second)
 		if err != nil {

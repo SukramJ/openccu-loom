@@ -60,8 +60,8 @@ func TestSubscribe_TemperatureMeasurement(t *testing.T) {
 }
 
 // TestSubscribe_BDBI_Reachable subscribes to BDBI.Reachable on the first
-// bridged endpoint. The check is that the subscription is established; the
-// reported value is not looked at.
+// bridged endpoint. The subscription must be established and its priming
+// report must carry Reachable=TRUE.
 func TestSubscribe_BDBI_Reachable(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -82,5 +82,8 @@ func TestSubscribe_BDBI_Reachable(t *testing.T) {
 	}
 	if !harness.SubscriptionEstablished(out) {
 		t.Errorf("subscription marker missing:\n%s", out)
+	}
+	if v, ok := harness.FindAttrBool(out, "Reachable"); !ok || !v {
+		t.Errorf("Reachable = %t (parsed %t), want TRUE:\n%s", v, ok, out)
 	}
 }

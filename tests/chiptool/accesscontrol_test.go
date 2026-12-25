@@ -7,18 +7,16 @@ package chiptool
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/SukramJ/openccu-loom/tests/chiptool/harness"
 )
 
-// TestAccessControl_ACL_HasShareController reads
-// AccessControl.ACL on endpoint 0. After commissioning the ACL must
-// contain at least one entry. The check stops there: it looks at neither
-// the entry's privilege nor its subject.
-func TestAccessControl_ACL_HasShareController(t *testing.T) {
+// TestAccessControl_ACL_HasEntry reads AccessControl.ACL on endpoint 0.
+// After commissioning the ACL must contain at least one entry. The check
+// stops there: it looks at neither the entry's privilege nor its subject.
+func TestAccessControl_ACL_HasEntry(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -30,8 +28,8 @@ func TestAccessControl_ACL_HasShareController(t *testing.T) {
 	if !harness.AttrReadOK(out) {
 		t.Errorf("acl read did not succeed:\n%s", out)
 	}
-	if !strings.Contains(out, "Privilege") {
-		t.Errorf("ACL output missing Privilege marker:\n%s", out)
+	if n, ok := harness.FindAttrUint(out, "ACL"); !ok || n < 1 {
+		t.Errorf("ACL entries = %d (parsed %t), want at least 1:\n%s", n, ok, out)
 	}
 }
 

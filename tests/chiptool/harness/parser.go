@@ -281,6 +281,29 @@ func ReportDataReceived(out string) bool {
 		strings.Contains(out, "Subscription complete")
 }
 
+// EventReceived reports whether chip-tool logged a received event of the
+// given endpoint, cluster and event. The path line is the one
+// DataModelLogger::LogEvent writes for an EventReport ("Endpoint: 5 Cluster:
+// 0x0000_003B Event 0x0000_0001", connectedhomeip
+// zzz_generated/chip-tool/zap-generated/cluster/logging/DataModelLogger.cpp).
+// The request chip-tool sends is logged in another form ("cluster
+// 0x0000_003B, event: 0x0000_0001, endpoint 5", InteractionModel.cpp), which
+// does not count.
+func EventReceived(out string, endpoint uint16, cluster, event uint32) bool {
+	mei := func(id uint32) string { return fmt.Sprintf("0x%04X_%04X", id>>16, id&0xFFFF) }
+	return strings.Contains(out, fmt.Sprintf("Endpoint: %d Cluster: %s Event %s", endpoint, mei(cluster), mei(event)))
+}
+
+// AttestationVerified reports whether the device attestation was checked and
+// accepted. The controller logs this line only for the verdict kSuccess, and
+// another one for a failure that a bypass overrides (connectedhomeip
+// src/controller/CHIPDeviceController.cpp,
+// OnDeviceAttestationInformationVerification).
+func AttestationVerified(out string) bool {
+	return strings.Contains(out, "Successfully validated 'Attestation Information' command received from the device") &&
+		!strings.Contains(out, "Failed in verifying 'Attestation Information'")
+}
+
 // EventCount counts the number of distinct EventNumber occurrences
 // in chip-tool's read-event output. Used to assert "exactly one
 // StartUp / BootReason event since boot".

@@ -595,7 +595,7 @@ func (c *Controller) subscribeAndAwait(
 // ID of the request it sends (connectedhomeip
 // src/app/tests/suites/commands/interaction_model/InteractionModel.cpp,
 // "Sending SubscribeEvent to:"), so a want() that looks for the IDs alone
-// matches before any event arrived.
+// matches before any event arrived; [EventReceived] tells the two apart.
 func (c *Controller) SubscribeEventInteractiveAndAwait(
 	ctx context.Context, t *testing.T,
 	cluster, evt string, endpointID uint16,

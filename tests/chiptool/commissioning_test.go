@@ -48,32 +48,9 @@ func TestCommissioning_Attestation_ValidatesWithoutBypass(t *testing.T) {
 		t.Fatalf("PASE+attestation success marker missing — bridge's DAC/PAI/PAA chain did not validate against chip-tool's trust store:\n%s", out)
 	}
 
-	// The markers show that the attestation stage ran, and no more than
-	// that: connectedhomeip logs the stage name "AttestationVerification"
-	// in every commissioning (src/controller/CHIPDeviceController.cpp,
-	// PerformCommissioningStep), and `--bypass-attestation-verifier` only
-	// overrides the verdict (examples/chip-tool/commands/pairing/
-	// PairingCommand.cpp, OnDeviceAttestationCompleted). That the chain was
-	// accepted follows from the success above without the flag.
-	markers := []string{
-		"AttestationVerification", // the stage name
-		"Attestation passed",
-		"AttestationResponse",
-		"validating device's DAC",
-		"validating PAI",
-		"DAC verification successful",
-	}
-	var hit string
-	for _, m := range markers {
-		if strings.Contains(out, m) {
-			hit = m
-			break
-		}
-	}
-	if hit == "" {
-		t.Errorf("chip-tool reported PairingSuccess but no attestation marker fired — verifier may be silently bypassed. Expected one of %v in:\n%s", markers, out)
-	} else {
-		t.Logf("attestation verifier marker detected: %q", hit)
+	// Pairing success alone would also follow from a bypassed verifier.
+	if !harness.AttestationVerified(out) {
+		t.Errorf("pairing succeeded, but chip-tool did not report the attestation as validated:\n%s", out)
 	}
 
 	if _, err := ctl.Unpair(ctx, t); err != nil {
@@ -310,9 +287,9 @@ func TestCommissioning_TrustedRoots_NonEmpty(t *testing.T) {
 	}
 }
 
-// TestCommissioning_NOCs_HasOne reads NOCs (NOC + ICAC pair). chip-tool
-// prints the attribute name for an empty list too, so the check shows that
-// the read answered, not that an entry exists.
+// TestCommissioning_NOCs_HasOne reads NOCs (NOC + ICAC pair) and requires at
+// least one entry. chip-tool prints a list as "NOCs: <n> entries", for an
+// empty list too.
 func TestCommissioning_NOCs_HasOne(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -322,7 +299,7 @@ func TestCommissioning_NOCs_HasOne(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read nocs: %v", err)
 	}
-	if !strings.Contains(out, "NOCs") && !strings.Contains(out, "FabricIndex") {
-		t.Errorf("NOCs list empty:\n%s", out)
+	if n, ok := harness.FindAttrUint(out, "NOCs"); !ok || n < 1 {
+		t.Errorf("NOCs entries = %d (parsed %t), want at least 1:\n%s", n, ok, out)
 	}
 }

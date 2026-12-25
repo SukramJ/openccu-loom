@@ -130,3 +130,69 @@ func TestPairingFailedMarkers(t *testing.T) {
 		})
 	}
 }
+
+// The event and list fixtures below are built from the format strings in the
+// connectedhomeip sources named at the parser functions, not from a recorded
+// run.
+
+func TestEventReceivedTellsTheReportFromTheRequest(t *testing.T) {
+	t.Parallel()
+	const (
+		request = "[1788628785.724] [5822:5824] [CTL] Sending SubscribeEvent to:\n" +
+			"[1788628785.724] [5822:5824] [TOO] \tcluster 0x0000_003B, event: 0x0000_0001, endpoint 5\n"
+		report = "[1788628786.100] [5822:5824] [TOO] Endpoint: 5 Cluster: 0x0000_003B Event 0x0000_0001\n" +
+			"[1788628786.100] [5822:5824] [TOO]   Event number: 7\n" +
+			"[1788628786.100] [5822:5824] [TOO]   InitialPress: {\n" +
+			"[1788628786.100] [5822:5824] [TOO]     NewPosition: 1\n"
+	)
+	if EventReceived(request, 5, 0x003B, 1) {
+		t.Error("the logged request counts as a received event")
+	}
+	if !EventReceived(request+report, 5, 0x003B, 1) {
+		t.Error("the received event is not recognised")
+	}
+	if EventReceived(request+report, 6, 0x003B, 1) {
+		t.Error("an event of endpoint 5 counts for endpoint 6")
+	}
+	if EventReceived(request+report, 5, 0x003B, 2) {
+		t.Error("event 1 counts as event 2")
+	}
+}
+
+func TestAttestationVerified(t *testing.T) {
+	t.Parallel()
+	const (
+		stage = "[1.0] [1:2] [CTL] Performing next commissioning step 'AttestationVerification'\n"
+		ok    = "[1.0] [1:2] [CTL] Successfully validated 'Attestation Information' command received from the device.\n"
+		bad   = "[1.0] [1:2] [CTL] Failed in verifying 'Attestation Information' command received from the device: err 101 (x)\n"
+	)
+	if AttestationVerified(stage + lineCommissioned) {
+		t.Error("the stage name alone counts as a verdict")
+	}
+	if AttestationVerified(stage + bad + lineCommissioned) {
+		t.Error("a failed verification counts as verified")
+	}
+	if !AttestationVerified(stage + ok + lineCommissioned) {
+		t.Error("a successful verification is not recognised")
+	}
+}
+
+func TestAttributeParsersReadListLengthNullAndBool(t *testing.T) {
+	t.Parallel()
+	const out = "[1.0] [1:2] [TOO]   NOCs: 0 entries\n" +
+		"[1.0] [1:2] [TOO]   ACL: 2 entries\n" +
+		"[1.0] [1:2] [TOO]   AdminFabricIndex: null\n" +
+		"[1.0] [1:2] [TOO]   Reachable: TRUE\n"
+	if n, ok := FindAttrUint(out, "NOCs"); !ok || n != 0 {
+		t.Errorf("NOCs = %d, %t; want 0, true", n, ok)
+	}
+	if n, ok := FindAttrUint(out, "ACL"); !ok || n != 2 {
+		t.Errorf("ACL = %d, %t; want 2, true", n, ok)
+	}
+	if v, ok := FindAttrString(out, "AdminFabricIndex"); !ok || v != "null" {
+		t.Errorf("AdminFabricIndex = %q, %t; want null, true", v, ok)
+	}
+	if v, ok := FindAttrBool(out, "Reachable"); !ok || !v {
+		t.Errorf("Reachable = %t, %t; want true, true", v, ok)
+	}
+}

@@ -37,9 +37,8 @@ func TestNegative_MeasurementWrite(t *testing.T) {
 	})
 }
 
-// stubAssertWriteStatus asserts that chip-tool's captured output carries an
-// IM status other than success for a rejected write or invoke; a status other
-// than want is only logged. chip-tool turns the status of a refused write or
+// stubAssertWriteStatus asserts that chip-tool's captured output carries the
+// IM status want for a rejected write or invoke. chip-tool turns the status of a refused write or
 // command into its exit status (connectedhomeip
 // examples/chip-tool/commands/clusters/WriteAttributeCommand.h and
 // ClusterCommand.h, OnResponse), so these cells ignore the returned error and
@@ -51,14 +50,7 @@ func stubAssertWriteStatus(t *testing.T, out, want string) {
 	if !ok {
 		t.Fatalf("no IM status parsed from chip-tool output:\n%s", out)
 	}
-	if statusHex == "0x0" {
-		t.Fatalf("write/invoke unexpectedly succeeded (Status: 0x0):\n%s", out)
-	}
 	if statusHex != want {
-		// The exact IM status chip-tool surfaces for a stub rejection depends
-		// on whether it reached the wire (a real StatusIB folded into the exit
-		// error) or was refused client-side, so the assertion only requires a
-		// non-success status; the matrix-expected code stays advisory.
-		t.Logf("stub rejection Status = %s (matrix expected %s); a non-success status confirms the reject", statusHex, want)
+		t.Fatalf("rejection status = %s, want %s:\n%s", statusHex, want, out)
 	}
 }
