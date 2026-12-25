@@ -4,7 +4,7 @@
 
   // Test host for DataTable's `expand` snippet. A snippet cannot be passed
   // through testing-library's plain props object, so the cases render this
-  // wrapper instead — the same reason ChannelPanel's link tests use a host.
+  // wrapper instead, as the grouping cases do with DataTableGroupHost.
   let {
     rows,
     columns,

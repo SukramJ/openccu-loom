@@ -1,9 +1,9 @@
 <!--
   CONTROL widget for the RGBW_COLOR / RGB_COLOR families. Tile +
-  hue slider on the COLOR slot. The CCU encodes COLOR as an
-  integer hue index (0–199 typical for HmIP-RGBW); the slider's
-  range adapts when MIN/MAX are surfaced via the REST DTO in a
-  future commit.
+  hue slider on the COLOR slot. RGBW_COLOR.COLOR (HM-LC-RGBW-WM) is
+  an integer the device describes as 0–255. The slider runs from 0 to
+  199, its own default; the data point's `min` / `max` are not read
+  here.
 -->
 <script lang="ts">
   import type { ResolvedChannel } from "../resolver";

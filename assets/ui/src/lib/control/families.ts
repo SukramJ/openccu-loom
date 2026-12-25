@@ -1,4 +1,4 @@
-// CCU CONTROL widget-family registry. The 84-family inventory lives in
+// CCU CONTROL widget-family registry. The family inventory lives in
 // notes/reference/control-inventory.md; this file types the family names so
 // per-family widgets can switch exhaustively without typos.
 

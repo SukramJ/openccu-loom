@@ -1,7 +1,7 @@
 // Family-widget registry. Maps ControlFamily values to the Svelte
 // widget that should render a channel resolved to that family.
-// Unmapped families fall through to the caller's fallback (typically
-// the generic ParameterField list).
+// Unmapped families have no widget here; what is shown instead is the
+// caller's choice.
 
 import type { Component } from "svelte";
 import type { ControlFamily } from "../families";
@@ -46,8 +46,8 @@ export type ControlWidgetProps = {
 /**
  * Every widget shares the same prop contract — `onSetSlot(slot, value)`
  * — so the registry can dispatch by family without per-widget adapters.
- * Read-only widgets (Sensor, BinarySensor, Powermeter, ButtonEvent)
- * accept the prop and ignore it.
+ * Read-only widgets (Sensor, BinarySensor, Powermeter) accept the prop
+ * and ignore it.
  */
 type WidgetEntry = Component<ControlWidgetProps>;
 
@@ -67,8 +67,8 @@ export const controlWidgets: Partial<Record<ControlFamily, WidgetEntry>> = {
   // UNIVERSAL_LIGHT_RECEIVER (HmIP-RGBW, HmIP-DRG-DALI) carries the
   // richest light surface in the CCU catalogue — brightness, HSV
   // colour, colour temperature and effects on a single channel.
-  // UniversalLight reads each capability slot conditionally so a
-  // simple HmIP-DRG-DALI channel with only LEVEL still works.
+  // UniversalLight reads each capability slot conditionally, so a
+  // channel that exposes only LEVEL still works.
   UNIVERSAL_LIGHT_RECEIVER: asWidget(UniversalLight),
 
   // BLIND-shaped: LEVEL + STOP slots.
@@ -117,9 +117,13 @@ export const controlWidgets: Partial<Record<ControlFamily, WidgetEntry>> = {
   TEMP_HUM_PARTICLE_MATTER_TRANSMITTER: asWidget(Sensor),
   WEATHER_TRANSMIT: asWidget(Sensor),
 
-  // Read-only binary sensors.
+  // Keys: last press, plus press buttons where a slot is writable.
   BUTTON: asWidget(ButtonEvent),
   BTN_SHORT_ONLY: asWidget(ButtonEvent),
+
+  // Read-only binary sensors. BinarySensor reads the STATE slot; a
+  // channel whose family names its slot differently (for example
+  // MOTION_DETECTION_STATE) shows no state.
   DANGER: asWidget(BinarySensor),
   DOOR_SENSOR: asWidget(BinarySensor),
   DOOR_STATE_TRANSCEIVER: asWidget(BinarySensor),
@@ -132,8 +136,8 @@ export const controlWidgets: Partial<Record<ControlFamily, WidgetEntry>> = {
   WIN_SC_SECURE: asWidget(BinarySensor),
   WIN_SC_SENSOR: asWidget(BinarySensor),
 
-  // Device-level status (LOWBAT, SABOTAGE) — rendered with the
-  // BinarySensor layout; the resolver picks the dominant slot.
+  // Battery status in the BinarySensor layout. The slot is LOWBAT,
+  // which the widget does not read, so it shows no state.
   BATTERIE: asWidget(BinarySensor),
 
   // Colour lighting.
@@ -148,12 +152,10 @@ export const controlWidgets: Partial<Record<ControlFamily, WidgetEntry>> = {
   ALARM_SWITCH_VIRTUAL_RECEIVER: asWidget(Siren),
   _ALARM_SWITCH_VIRTUAL_RECEIVER: asWidget(Siren),
 
-  // OPTICAL_SIGNAL_RECEIVER (HmIP-WRC6-230 channels 12-18,
-  // HmIPW-WRC6 channels 7-13) is the RGB feedback LED on a wall
-  // remote — the slot inventory matches HmIP-BSL exactly (LEVEL +
-  // COLOR + COLOR_BEHAVIOUR + DURATION + RAMP_TIME), so the
-  // fixed-colour light tile is the correct surface, not the
-  // Siren widget the older mapping had it on.
+  // OPTICAL_SIGNAL_RECEIVER (HmIPW-WRC6 channels 7-13) is the coloured
+  // feedback LED of a wall remote. It is a light, not an alarm: it has
+  // the slots the fixed-colour tile reads on HmIP-BSL (LEVEL + COLOR +
+  // COLOR_BEHAVIOUR, with DURATION and RAMP_TIME beside them).
   OPTICAL_SIGNAL_RECEIVER: asWidget(FixedColorLight),
 
   // Continuous-write actuators that share the Dimmer LEVEL slot:
@@ -172,10 +174,8 @@ export const controlWidgets: Partial<Record<ControlFamily, WidgetEntry>> = {
   DIGITAL_ANALOG_OUTPUT: asWidget(Sensor),
   GENERIC_INPUT_TRANSMITTER: asWidget(Sensor),
 
-  // Read-only binary long tail. Door-side state transceivers join
-  // the WIN_SC binary-sensor pattern; ACCESS_* surfaces "armed",
-  // EVENT_INTERFACE is a generic event source, AUTO_RELOCK shows
-  // the relock state of a lock.
+  // Binary long tail: access, arming, relock and door-side states and
+  // device status. As above, only a STATE slot is read.
   ACCESS_RECEIVER: asWidget(BinarySensor),
   ACCESS_TRANSCEIVER: asWidget(BinarySensor),
   ARMING: asWidget(BinarySensor),

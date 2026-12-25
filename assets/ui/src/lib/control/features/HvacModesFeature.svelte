@@ -1,5 +1,5 @@
 <!--
-  Mirrors HA frontend's hui-climate-hvac-modes-card-feature
+  Counterpart of HA frontend's hui-climate-hvac-modes-card-feature
   (frontend/src/panels/lovelace/card-features/hui-climate-hvac-modes-card-feature.ts,
   Apache-2.0). Segmented button-group for the CONTROL_MODE / mode
   enum slot. Each option is rendered as a button; the active mode

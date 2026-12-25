@@ -2,23 +2,24 @@
   import { onMount } from "svelte";
   import { t } from "$lib/i18n";
 
-  // Session-timeout watchdog. Mirrors homematicip-local-frontend's
-  // 5-min config-panel auto-release: any unsaved edit older than
-  // ~4 min triggers a soft warning so the user notices before the
-  // browser tab idles out without saving. The watchdog is purely
-  // client-side — multi-user locking is a separate Phase-11 feature
-  // (CCU sessions, conflict resolution).
+  // Reminder for unsaved edits. While the editor is dirty and no key,
+  // mouse button or touch reached the page, a budget (`timeoutMs`,
+  // default 5 min) counts down; for its last `warnAtMs` (default 30 s)
+  // a warning with the remaining time is shown. The countdown is purely
+  // client-side: nothing is released, discarded or saved when it ends.
+  // Locking a channel against a second editor is the edit session's
+  // task, not this component's.
   //
   // The component is meant to be mounted from any editor that
   // tracks dirty state. It does NOT auto-save; the user keeps full
-  // control. After acknowledging the warning the timer resets.
+  // control. Any input restarts the countdown.
 
   type Props = {
     /** True when the editor has unsaved changes. */
     dirty: boolean;
     /** Total idle budget in milliseconds. Default 5 min. */
     timeoutMs?: number;
-    /** When `timeoutMs - remaining < warnAtMs`, show the warning. */
+    /** Show the warning once this much of the budget or less remains. */
     warnAtMs?: number;
   };
 

@@ -3,10 +3,6 @@
   (TEMPERATURE, HUMIDITY, POWER, VOLTAGE, CURRENT, …). Two-column
   grid: label / formatted-value-with-unit. Multiple StatReadouts
   inside a tile align via the parent grid.
-
-  Inspired by HA's badges-row pattern in
-  frontend/src/panels/lovelace/cards/tile/badges/tile-badge*.ts
-  (Apache-2.0).
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";

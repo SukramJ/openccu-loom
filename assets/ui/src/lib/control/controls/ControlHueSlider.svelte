@@ -1,10 +1,10 @@
 <!--
-  Mirrors HA frontend's hue-mode of ha-color-picker
-  (frontend/src/components/ha-color-picker.ts, Apache-2.0).
   Horizontal slider whose track shows the full HSV hue spectrum;
-  the thumb position picks the hue. Saturation + value stay at
-  100 % for simplicity — CCU's RGBW_COLOR.COLOR slot is typically
-  a hue index, not a full HSV triple.
+  the thumb position picks the hue. The spectrum is drawn at full
+  saturation and value. HA frontend has no such slider: it picks hue
+  and saturation together on a wheel (ha-hs-color-picker). A slider
+  fits the CCU, whose slots carry one number each: RGBW_COLOR.COLOR
+  and UNIVERSAL_LIGHT_RECEIVER.HUE.
 -->
 <script lang="ts">
   type Props = {

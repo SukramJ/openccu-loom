@@ -1,19 +1,19 @@
 <script lang="ts">
-  // Liefert das OpenCCU-Loom-Branding in zwei Varianten:
-  //   mode="mark"     — nur Bildmarke, für Favicon-große Kontexte
-  //   mode="wordmark" — volle Wortmarke (Bildmarke + Schriftzug)
-  // Die SVGs liegen unter <ingress-prefix>/app/ (Vite kopiert
-  // assets/ui/public/* dorthin). Der Pfad MUSS das Ingress-Präfix tragen
-  // (ingressBase()), sonst löst er hinter HA-Ingress gegen den HA-Origin
-  // auf und die Grafik fehlt.
+  // Renders the OpenCCU-Loom branding in two variants:
+  //   mode="mark"     — the figurative mark alone, for favicon-sized places
+  //   mode="wordmark" — the full word mark (figurative mark + lettering)
+  // The SVGs are served under <ingress-prefix>/app/ (Vite copies
+  // assets/ui/public/* there). The path must carry the ingress prefix
+  // (ingressBase()): without it, it resolves against the HA origin behind
+  // HA ingress and the image is missing.
   import { ingressBase } from "$lib/api/base";
 
   type Props = {
     mode?: "mark" | "wordmark";
     height?: number;
     /**
-     * Wenn true, wird die Wortmarke mit dem Hashlink "#/devices" verlinkt
-     * (typisch für Sidebar-Brand). Wenn false, wird nur das Bild gerendert.
+     * Link target of the image, e.g. "#/devices". Without one (null, the
+     * default) only the image is rendered.
      */
     href?: string | null;
     ariaLabel?: string;

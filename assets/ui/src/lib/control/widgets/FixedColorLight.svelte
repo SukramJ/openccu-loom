@@ -1,9 +1,9 @@
 <!--
-  CONTROL widget for DIMMER channels that carry a fixed COLOR enum
-  (HmIP-BSL, HmIPW-WGC, HM-LC-RGBW-WM). Same family as a plain
-  Dimmer (`DIMMER.LEVEL`) but enriched with `DIMMER.COLOR` (eight
-  named colours) and optionally `DIMMER.COLOR_BEHAVIOUR` (effect
-  enum). Layout: Dimmer-Slider + 8-Farben-Palette + Effekt-Select.
+  CONTROL widget for channels that carry a fixed COLOR enum: DIMMER
+  channels of HmIP-BSL and HmIP-MP3P, and OPTICAL_SIGNAL_RECEIVER
+  channels (HmIPW-WRC6). Beside LEVEL, as on a plain dimmer, they have
+  COLOR (eight named colours) and some have COLOR_BEHAVIOUR (effect
+  enum). Layout: level slider, eight-colour palette, effect select.
 
   Visual idiom from HA's more-info-light dialog
   (frontend/src/dialogs/more-info/controls/more-info-light.ts,

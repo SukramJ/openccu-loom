@@ -1,8 +1,7 @@
 // CONTROL-aware data-point resolver. Given a channel's data-points
 // (each carrying `control: "FAMILY.SLOT"` from the REST DTO), group
 // by FAMILY and key the slot-suffix → data-point map. Returns null
-// when the channel has no CONTROL-tagged data-points (caller falls
-// back to the generic ParameterField renderer).
+// when the channel has no CONTROL-tagged data-points.
 
 import type { DataPointSummary } from "$lib/api/types";
 import type { ControlFamily } from "./families";
@@ -24,7 +23,7 @@ export type ResolvedChannel = {
  * Resolve the dominant CONTROL family on a channel's data-points.
  *
  * Strategy: the family that owns the most CONTROL-tagged slots wins.
- * Ties are broken by descending slot count, then alphabetically. In
+ * Ties are broken alphabetically by family name. In
  * practice every CCU channel either has zero CONTROL-tagged DPs (no
  * widget) or one family covering most/all of its writable DPs.
  *
@@ -92,9 +91,9 @@ export function slot(
 // ─── Widget selection from CONTROL ──────────────────────────────────
 
 /**
- * Which widget the parameter editor should render for one parameter.
- * `"auto"` means "no CONTROL-derived answer" and hands the decision back
- * to ParameterField's own type/range heuristics.
+ * The widget shape a parameter's CONTROL hint asks for. `"auto"` means
+ * "no CONTROL-derived answer": the decision stays with the caller's own
+ * type/range heuristics.
  */
 export type WidgetKind = "switch" | "level" | "trigger" | "auto";
 

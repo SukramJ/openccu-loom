@@ -1,8 +1,9 @@
 <!--
   CONTROL widget for the DUAL_WHITE_COLOR / COLORTEMP families.
-  Tile + kelvin slider on the COLOR_TEMPERATURE slot. Defaults
-  to 2000–6500 K; the actual descriptor range will replace these
-  bounds when MIN/MAX show up in the REST DTO.
+  Tile + kelvin slider on the COLOR_TEMPERATURE slot. The slider runs
+  over its default of 2000–6500 K; the data point's `min` / `max` are
+  not read here. A channel without that slot (DUAL_WHITE_COLOR on
+  HM-LC-DW-WM has LEVEL instead) gets the tile without a slider.
 -->
 <script lang="ts">
   import type { ResolvedChannel } from "../resolver";

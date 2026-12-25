@@ -1,9 +1,9 @@
 <!--
   Mirrors HA frontend's ha-control-button
-  (frontend/src/components/ha-control-button.ts, Apache-2.0). 40 px
-  square minimum, pill border-radius, 20 %-opacity background of a
-  state colour when active, ghost outline when inactive.
-  Reimplemented in Svelte 5 + Tailwind 4.
+  (frontend/src/components/ha-control-button.ts, Apache-2.0): 40 px
+  minimum in both directions, rounded corners, background of the state
+  colour at 20 % when active. Inactive, the background is the
+  secondary text colour at 12 %.
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";

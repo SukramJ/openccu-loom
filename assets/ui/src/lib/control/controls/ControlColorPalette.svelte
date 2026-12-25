@@ -1,13 +1,14 @@
 <!--
-  Eight-colour picker for CCU fixed-colour lights (HmIP-BSL,
-  HmIPW-WGC, HM-LC-RGBW-WM). The CCU's COLOR enum carries the eight
-  named colours BLACK / BLUE / GREEN / TURQUOISE / RED / PURPLE /
-  YELLOW / WHITE plus the two non-user-facing sentinels OLD_VALUE +
-  DO_NOT_CARE — those are filtered out before render.
+  Eight-colour picker for lights with a fixed COLOR enum (HmIP-BSL,
+  HmIP-MP3P, HmIPW-WRC6). The enum carries the eight named colours
+  BLACK / BLUE / GREEN / TURQUOISE / RED / PURPLE / YELLOW / WHITE; on
+  signal-LED channels also OLD_VALUE and DO_NOT_CARE, which name no
+  colour and are filtered out before render.
 
-  Visual idiom from HA frontend's hui-light-color-picker
-  (frontend/src/dialogs/more-info/components/lights/light-color-picker.ts,
-  Apache-2.0): row of round colour chips with an active outline.
+  Round colour chips in a row, as HA frontend shows a light's favourite
+  colours
+  (frontend/src/dialogs/more-info/components/lights/ha-favorite-color-button.ts,
+  Apache-2.0); the selected chip is outlined.
 -->
 <script lang="ts">
   type ColorOption = { name: string; css: string };

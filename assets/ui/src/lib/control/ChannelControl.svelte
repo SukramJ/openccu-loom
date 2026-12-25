@@ -5,8 +5,8 @@
    - the channel has no CONTROL-tagged data-points, or
    - the resolved family has no widget registered yet.
 
-  Callers branch on the rendered output (via the `resolved` snippet
-  prop) to fall back to the existing ParameterField stack.
+  In both cases `onUnresolved` fires, so the caller can show the
+  channel in another form.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
@@ -70,7 +70,7 @@
         observed: true,
       };
     });
-    // The boot snapshot no longer replays values into the stream; it
+    // The boot snapshot does not replay values into the stream; it
     // signals a resync and the channel reloads its own data points.
     const unsubResync = onResync(() => void load());
     return () => {

@@ -1,9 +1,13 @@
 // Mirrors HA frontend's state-color resolution
 // (frontend/src/common/entity/state_color.ts +
 // frontend/src/resources/theme/color/color.globals.ts, Apache-2.0).
-// We adopt the --state-*-color CSS variable namespace verbatim so the
-// SPA looks at home alongside HA. The mapping below picks which HA
-// state token represents an "active" tile for each CCU CONTROL family.
+// The variables follow HA's `--state-<domain>-…-color` naming, so a theme
+// that supplies them colours the tiles too. The SPA defines none of them
+// itself: without such a theme every expression below resolves to its
+// fallback. `--state-lock-active-color` and
+// `--state-binary_sensor-door-on-color` follow the scheme but are not
+// among the variables HA's default theme sets. The mapping picks which
+// token represents an "active" tile for each CCU CONTROL family.
 
 import type { ControlFamily } from "./families";
 
