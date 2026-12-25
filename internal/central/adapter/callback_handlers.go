@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	hmrpc "sukramj.dev/go-hmrpc"
@@ -66,14 +65,6 @@ type CallbackHandlers struct {
 	// ReplaceDevice, ReaddedDevice). When nil, those callbacks invalidate,
 	// evict and fetch nothing.
 	writer *clientpkg.ValueWriter
-
-	// delayNewDeviceCreation defers immediate ingest of newly-paired
-	// devices: when true, NewDevices only stores the descriptions for
-	// the operator inbox / manual-accept flow instead of creating the
-	// entities right away. Set per-central via [SetDelayNewDeviceCreation].
-	// Atomic because it is no longer write-once: a config reload flips
-	// it while the callback goroutine is reading it in NewDevices.
-	delayNewDeviceCreation atomic.Bool
 
 	// selfReloadSem is a non-blocking semaphore (buffered channel) that
 	// caps the number of concurrent self-reload goroutines at
@@ -133,15 +124,16 @@ func (h *CallbackHandlers) SetWriter(w *clientpkg.ValueWriter) {
 // can tell an actual change from a no-op rather than re-applying and
 // re-releasing on every edit.
 func (h *CallbackHandlers) DelayNewDeviceCreation() bool {
-	return h.delayNewDeviceCreation.Load()
+	return h.unit.Devices.HoldNewDevices()
 }
 
 // SetDelayNewDeviceCreation toggles deferred ingest of newly-paired
 // devices for this central. When true, NewDevices stores the
 // descriptions for the manual-accept flow but does not create the
-// entities immediately.
+// entities immediately. The setting is the central's, kept by the device
+// coordinator, which decides about every path a new device arrives on.
 func (h *CallbackHandlers) SetDelayNewDeviceCreation(delay bool) {
-	h.delayNewDeviceCreation.Store(delay)
+	h.unit.Devices.SetHoldNewDevices(delay)
 }
 
 // canonicalInterfaceID maps the interface_id the CCU echoes in a callback
@@ -573,47 +565,16 @@ func (h *CallbackHandlers) ingestDescriptions(interfaceID string, descriptions [
 		return
 	}
 	iface := hmtypes.ParseWireInterfaceID(interfaceID)
-	// A hold needs a baseline: until this process has taken stock of the
-	// interface's inventory, an announcement may be the fleet itself — the
-	// re-announcement after a reconnect is how the devices arrive when the
-	// boot pull failed — so it is built, and building it takes the stock.
-	// Devices an operator has not accepted yet stay held.
-	hold := h.delayNewDeviceCreation.Load()
 	baselined := h.unit.Devices.InventoryBaselined(iface)
-	if hold && !baselined {
-		var held []hmproto.DeviceDescription
-		descriptions, held = h.unit.Devices.SplitParked(iface, descriptions)
-		if len(held) > 0 {
-			//nolint:contextcheck // the queue's SQLite write outlives the callback, as for the park below
-			h.unit.Devices.StoreDelayedDeviceDescriptions(h.ctx, iface, held)
-			PublishPendingDevices(h.unit)
-		}
-		h.logger.Info("callback.new_devices.baseline",
-			slog.String("interface", interfaceID),
-			slog.Int("count", len(descriptions)),
-			slog.Int("held", len(held)),
-			slog.String("detail", "no inventory taken on this interface yet; building, not holding"))
-		if len(descriptions) == 0 {
-			return
-		}
-	}
-	if hold && baselined {
-		// Defer entity creation: the device waits on the inbox surface
-		// until an operator accepts it. The inbox is only
-		// filled here because the accept flow is the sole path that
-		// empties it — with immediate creation the descriptions go to the
-		// hot-plug ingestor below, and a stored copy would never be read
-		// again while the CCU keeps re-announcing its whole inventory on
-		// every reconnect.
-		//nolint:contextcheck // the queue's SQLite write outlives the callback: the request ctx is cancelled the moment the RPC response is written, which would abort the very row that makes this a gate
-		h.unit.Devices.StoreDelayedDeviceDescriptions(h.ctx, iface, descriptions)
-		// Publish the queue on the operator's inbox surface. Without this
-		// the deferred device is invisible: it exists on the CCU, has no
-		// data points here, and nothing tells anyone it is waiting.
-		PublishPendingDevices(h.unit)
+	//nolint:contextcheck // the queue's SQLite write outlives the callback: the request ctx is cancelled the moment the RPC response is written, which would abort the very row that makes this a gate
+	descriptions, held := admitDevices(h.ctx, h.unit, iface, descriptions)
+	if len(held) > 0 {
 		h.logger.Info("callback.new_devices.deferred",
 			slog.String("interface", interfaceID),
-			slog.Int("count", len(descriptions)))
+			slog.Int("held", len(held)),
+			slog.Int("building", len(descriptions)))
+	}
+	if len(descriptions) == 0 {
 		return
 	}
 	h.goBackground(func() { //nolint:contextcheck // background ingest uses h.ctx — the callback ctx dies when the RPC response is written
@@ -630,6 +591,18 @@ func (h *CallbackHandlers) ingestDescriptions(interfaceID string, descriptions [
 		// DeviceCreatedEvent — after materialisation, see doc comment.
 		h.unit.Devices.HandleNewDevices(bgCtx, iface, descriptions)
 	})
+}
+
+// admitDevices asks the device coordinator which of the reported devices to
+// build and publishes the queue when any is held: without that a held device
+// exists on the CCU, has no data points here, and nothing tells anyone it is
+// waiting.
+func admitDevices(ctx context.Context, u *central.Unit, iface hmtypes.WireInterfaceID, descs []hmproto.DeviceDescription) (build, held []hmproto.DeviceDescription) {
+	build, held = u.Devices.AdmitDevices(ctx, iface, descs)
+	if len(held) > 0 {
+		PublishPendingDevices(u)
+	}
+	return build, held
 }
 
 // newDevicesIngestTimeout bounds one background hot-plug materialisation.

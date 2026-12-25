@@ -94,8 +94,8 @@ func (a *DevicesAdapter) Resolve(ctx context.Context, address string) (dev *devi
 
 // RefreshDevices asks every interface for its device list and brings in the
 // devices the model does not hold, on the path a newDevices callback takes;
-// the names are read again on the way. A device waiting for the operator's
-// acceptance stays held back, and one the CCU no longer lists stays in the
+// the names are read again on the way. The hold on new devices applies as it
+// does to a callback, and a device the CCU no longer lists stays in the
 // model. An interface that fails does not stop the others; its error is part
 // of the returned one.
 func (a *DevicesAdapter) RefreshDevices(ctx context.Context) error {
@@ -138,7 +138,7 @@ func (a *DevicesAdapter) refreshInterface(ctx context.Context, u *central.Unit, 
 	if err != nil {
 		return err
 	}
-	descs, _ = u.Devices.SplitParked(iface, descs)
+	descs, _ = admitDevices(ctx, u, iface, descs)
 	if len(descs) == 0 {
 		return nil
 	}

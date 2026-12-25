@@ -54,6 +54,9 @@ func TestRefreshDevicesBringsMissingDevicesIn(t *testing.T) {
 
 	held := hmproto.DeviceDescription{Address: "HELD000001", Type: "HmIP-PS"}
 	missed := hmproto.DeviceDescription{Address: "MISSED0001", Type: "HmIP-PS"}
+	h := NewCallbackHandlers(c, nil)
+	defer h.Stop()
+	h.SetDelayNewDeviceCreation(true)
 	c.Devices.StoreDelayedDeviceDescriptions(t.Context(), hmtypes.ParseWireInterfaceID(hmip), []hmproto.DeviceDescription{held})
 	c.SetDeviceIngestFn(func(_ context.Context, interfaceID string, descs []hmproto.DeviceDescription) error {
 		for i := range descs {
@@ -77,5 +80,70 @@ func TestRefreshDevicesBringsMissingDevicesIn(t *testing.T) {
 	}
 	if _, ok := c.ModelRegistry.Get(held.Address); ok {
 		t.Error("a device waiting for the operator's acceptance was brought in")
+	}
+}
+
+// TestRefreshDevicesHoldsWhatACallbackWouldHold pins that reloading the
+// device list is no way around the acceptance of new devices: on an interface
+// whose inventory is known, a device whose announcement was missed is parked,
+// one the model holds is not, and one already waiting stays a single entry.
+// The switch counts as it is set at the moment of the reload.
+func TestRefreshDevicesHoldsWhatACallbackWouldHold(t *testing.T) {
+	t.Parallel()
+	const name = "ccu-refresh-hold"
+	c, err := central.New(central.Config{Name: name})
+	if err != nil {
+		t.Fatalf("central.New: %v", err)
+	}
+	reg := central.NewRegistry()
+	if err := reg.Register(c); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	id := WireInterfaceID(name, hmenum.InterfaceHmIPRF)
+	iface := hmtypes.ParseWireInterfaceID(id)
+	if err := c.Clients.Register(&coordinators.ClientEntry{InterfaceID: id, Interface: hmenum.InterfaceHmIPRF}); err != nil {
+		t.Fatalf("Register client: %v", err)
+	}
+	put := func(address string) {
+		c.ModelRegistry.Put(device.New(device.Config{
+			InterfaceID: id, Interface: hmenum.InterfaceHmIPRF, Address: address, Model: "HmIP-PS",
+		}))
+	}
+	put("MODELLED01")
+	c.SetDeviceIngestFn(func(_ context.Context, _ string, descs []hmproto.DeviceDescription) error {
+		for i := range descs {
+			put(descs[i].Address)
+		}
+		return nil
+	})
+	h := NewCallbackHandlers(c, nil)
+	defer h.Stop()
+	h.SetDelayNewDeviceCreation(true)
+	c.Devices.MarkInventoryBaselined(iface)
+
+	w := client.NewValueWriter()
+	w.Register(name, iface, &refreshBackend{descs: []hmproto.DeviceDescription{
+		{Address: "MODELLED01", Type: "HmIP-PS"}, {Address: "MISSED0001", Type: "HmIP-PS"},
+	}})
+	refresh := func() {
+		t.Helper()
+		if err := NewDevicesAdapter(reg).WithWriter(w).RefreshDevices(t.Context()); err != nil {
+			t.Fatalf("RefreshDevices: %v", err)
+		}
+	}
+
+	refresh()
+	refresh()
+	if _, ok := c.ModelRegistry.Get("MISSED0001"); ok {
+		t.Error("the reload built a device nobody accepted")
+	}
+	if listed := c.HubModel.Inbox.List(); len(listed) != 1 || listed[0].Address != "MISSED0001" || !listed[0].PendingCreation {
+		t.Errorf("inbox = %+v, want MISSED0001 alone, waiting to be accepted", listed)
+	}
+
+	h.SetDelayNewDeviceCreation(false)
+	refresh()
+	if _, ok := c.ModelRegistry.Get("MISSED0001"); !ok {
+		t.Error("the reload did not build the device with the hold switched off")
 	}
 }

@@ -3076,8 +3076,9 @@ paths:
       summary: Re-read the device list of every CCU
       description: |
         Reads the device list and the names of every interface again and
-        adds the devices the daemon does not hold yet. A device waiting for
-        acceptance stays held back; a device the CCU no longer lists stays.
+        adds the devices the daemon does not hold yet. With
+        `delay_new_device_creation` on, a new device is not added but waits
+        for acceptance; a device the CCU no longer lists stays.
         502 when an interface did not answer; the others are refreshed all
         the same.
       tags: [devices]

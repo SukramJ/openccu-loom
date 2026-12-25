@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/internal/central/registry"
@@ -97,6 +98,10 @@ type DeviceCoordinator struct {
 	// the whole interface as waiting to be accepted. In memory only: every
 	// process takes stock again, through its own bring-up.
 	baselined map[string]struct{}
+
+	// holdNew is the `delay_new_device_creation` setting. Atomic because a
+	// config reload flips it while announcements are being admitted.
+	holdNew atomic.Bool
 
 	// pending persists the parked set. Nil leaves the queue in-memory
 	// only, the shape of every test that does not care about durability.
@@ -296,6 +301,53 @@ func (c *DeviceCoordinator) ForgetInventoryBaselines() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	clear(c.baselined)
+}
+
+// SetHoldNewDevices switches the hold on new devices; [AdmitDevices] reads it
+// on every call.
+func (c *DeviceCoordinator) SetHoldNewDevices(hold bool) { c.holdNew.Store(hold) }
+
+// HoldNewDevices reports whether new devices wait for an operator.
+func (c *DeviceCoordinator) HoldNewDevices() bool { return c.holdNew.Load() }
+
+// AdmitDevices decides which of the devices the CCU reports on a running
+// interface are built, and queues the others for the operator. Every path
+// that learns of devices outside the boot pull asks it, so none is a way
+// around the hold.
+//
+// With the hold on, a device already waiting stays in the queue. An unknown
+// one joins it once the interface's inventory has been taken; before that the
+// list may be the fleet itself (see the baselined field). A device the model
+// or the registry holds is never queued.
+func (c *DeviceCoordinator) AdmitDevices(ctx context.Context, iface hmtypes.WireInterfaceID, descs []hmproto.DeviceDescription) (build, held []hmproto.DeviceDescription) {
+	if !c.HoldNewDevices() {
+		return descs, nil
+	}
+	build, held = c.SplitParked(iface, descs)
+	if c.InventoryBaselined(iface) {
+		candidates := build
+		build = make([]hmproto.DeviceDescription, 0, len(candidates))
+		for i := range candidates {
+			root := candidates[i].Parent
+			if root == "" {
+				root = candidates[i].Address
+			}
+			if c.holdsDevice(iface, root) {
+				build = append(build, candidates[i])
+			} else {
+				held = append(held, candidates[i])
+			}
+		}
+	}
+	if len(held) > 0 {
+		c.StoreDelayedDeviceDescriptions(ctx, iface, held)
+	}
+	return build, held
+}
+
+// holdsDevice reports whether the registry or the model holds address.
+func (c *DeviceCoordinator) holdsDevice(iface hmtypes.WireInterfaceID, address string) bool {
+	return (c.devices != nil && c.devices.Has(iface, address)) || (c.model != nil && c.model.HasDevice(address))
 }
 
 // SplitParked separates the descriptions whose device root is parked from
