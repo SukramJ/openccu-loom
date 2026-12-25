@@ -72,6 +72,9 @@ type Deps struct {
 	// alarm engine is disabled; the domain then runs without the
 	// intrusion and zone halves rather than not at all.
 	AlarmBus *events.Bus
+	// AlarmStatus tells how the alarm service on AlarmBus is doing. Nil
+	// means that a bus stands for a running, healthy engine.
+	AlarmStatus AlarmStatus
 	// CovertAlarmBus carries the alarm events of hidden incidents, a
 	// silent panic kept off the ordinary surfaces. Without an alarm engine
 	// this domain is the one that sends on it; see reportCovertSource.
@@ -88,10 +91,11 @@ type Deps struct {
 
 // Service is the daemon-level Security & Safety component.
 type Service struct {
-	settings Settings
-	reg      *central.Registry
-	stores   *Stores
-	alarmBus *events.Bus
+	settings    Settings
+	reg         *central.Registry
+	stores      *Stores
+	alarmBus    *events.Bus
+	alarmStatus AlarmStatus
 	// covertAlarmBus is the source of the reports about hidden incidents,
 	// or, without an alarm engine, where this domain sends them; see
 	// covert.go.
@@ -144,6 +148,7 @@ func New(deps Deps) (*Service, error) {
 		reg:             deps.Registry,
 		stores:          deps.Stores,
 		alarmBus:        deps.AlarmBus,
+		alarmStatus:     deps.AlarmStatus,
 		covertAlarmBus:  deps.CovertAlarmBus,
 		openIncidents:   deps.OpenIncidents,
 		log:             log,
@@ -153,6 +158,24 @@ func New(deps Deps) (*Service, error) {
 		centralUnsubs:   map[string][]func(){},
 		activationWarns: activationWarnLog{warned: map[string]bool{}},
 	}, nil
+}
+
+// AlarmStatus is what this domain asks the alarm service about itself. It is
+// asked per event and with the domain's lock held, so neither may block.
+type AlarmStatus interface {
+	// Running reports whether the engine is up. A service that failed to
+	// start keeps its bus and raises nothing on it, so this domain has to
+	// report what it otherwise leaves to the engine.
+	Running() bool
+	// Healthy returns the last health the service announced. It starts
+	// before this domain, so what it announced until then was not heard.
+	Healthy() bool
+}
+
+// engineRuns reports whether an alarm engine answers for the sources this
+// domain leaves to it.
+func (s *Service) engineRuns() bool {
+	return s.alarmBus != nil && (s.alarmStatus == nil || s.alarmStatus.Running())
 }
 
 // Name implements the north-bridge service lifecycle.

@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/alarm/codes"
@@ -86,6 +87,11 @@ type Service struct {
 	manager   *outputs.Manager
 	codes     *codes.Facade
 
+	// running is started once the engine is up; see [Service.Running].
+	running atomic.Bool
+	// unhealthy is the last health announced; see [Service.Healthy].
+	unhealthy atomic.Bool
+
 	mu      sync.Mutex
 	started bool
 	unsubs  map[string][]func()      // per central
@@ -144,6 +150,7 @@ func NewService(deps Deps) (*Service, error) {
 	// live (the anti-silent-failure surface, S7).
 	inner := deps.Health
 	s.health = func(healthy bool, note string) {
+		s.unhealthy.Store(!healthy)
 		if inner != nil {
 			inner(healthy, note)
 		}
@@ -158,6 +165,7 @@ func NewService(deps Deps) (*Service, error) {
 	// through s.publish would additionally hit onPanelHealthEvent's
 	// fleet-wide flip (see the field doc on Service.outputHealth).
 	s.outputHealth = func(healthy bool, note string) {
+		s.unhealthy.Store(!healthy)
 		if inner != nil {
 			inner(healthy, note)
 		}
@@ -498,9 +506,21 @@ func (s *Service) Start(ctx context.Context) error {
 	s.seedPanels(ctx)
 	s.scheduleRetention()
 	s.schedules.start(ctx)
+	s.running.Store(true)
 	s.log.Info("alarm service started")
 	return nil
 }
+
+// Running reports whether the alarm engine is up. It is not when the alarm
+// system is switched off, and not when it failed to start, which [Service.Start]
+// reports without an error: the engine raises no alarm in either case, so
+// somebody else has to answer for a panic button. Safe to call from any
+// bus handler.
+func (s *Service) Running() bool { return s.running.Load() }
+
+// Healthy returns the health the service announced last, for a consumer that
+// starts listening after it. Like [Service.Running], it never blocks.
+func (s *Service) Healthy() bool { return !s.unhealthy.Load() }
 
 // startInner performs the fallible part of Start.
 func (s *Service) startInner(ctx context.Context) error {
@@ -524,6 +544,7 @@ func (s *Service) Stop(ctx context.Context) error {
 		return nil
 	}
 	s.started = false
+	s.running.Store(false)
 	unsubs := s.unsubs
 	s.unsubs = map[string][]func(){}
 	retention := s.retention

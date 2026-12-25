@@ -366,6 +366,8 @@ const EN: Catalog = {
   "alarm.journal_event.motion_reset": "Motion detectors reset",
   "alarm.journal_event.orphan_incident_adopted": "Orphaned incident adopted",
   "alarm.journal_event.orphan_incident_closed": "Orphaned incident closed",
+  "alarm.journal_event.output_config_unparseable":
+    "Output configuration unreadable",
   "alarm.journal_event.output_fire_failed": "Output could not be fired",
   "alarm.journal_event.output_stop_failed": "Output could not be stopped",
   "alarm.journal_event.output_stop_unverified": "Output stop unverified",
@@ -4723,6 +4725,8 @@ const DE: Catalog = {
     "Verwaisten Vorfall übernommen",
   "alarm.journal_event.orphan_incident_closed":
     "Verwaisten Vorfall geschlossen",
+  "alarm.journal_event.output_config_unparseable":
+    "Konfiguration des Signalgebers nicht lesbar",
   "alarm.journal_event.output_fire_failed":
     "Signalgeber konnte nicht ausgelöst werden",
   "alarm.journal_event.output_stop_failed":

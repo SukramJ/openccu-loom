@@ -74,6 +74,7 @@ const ALARM_JOURNAL_EVENTS = [
   "motion_reset",
   "orphan_incident_adopted",
   "orphan_incident_closed",
+  "output_config_unparseable",
   "output_fire_failed",
   "output_stop_failed",
   "output_stop_unverified",

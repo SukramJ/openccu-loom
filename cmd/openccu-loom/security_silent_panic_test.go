@@ -78,6 +78,8 @@ type panicStackOptions struct {
 	class hmenum.SecurityClass
 	// config replaces the stored sensor configuration.
 	config string
+	// sql runs on the database before the domains start.
+	sql string
 	// button makes the panic sensor a push button, which has no release,
 	// and adds a front door with an entry delay of two seconds.
 	button bool
@@ -133,6 +135,11 @@ func newPanicStack(t *testing.T, opts panicStackOptions) *panicStack {
 	if opts.config != "" {
 		if _, err := db.Exec(`UPDATE alarm_sensors SET config_json = ? WHERE id = 'panic'`, opts.config); err != nil {
 			t.Fatalf("replace the sensor config: %v", err)
+		}
+	}
+	if opts.sql != "" {
+		if _, err := db.Exec(opts.sql); err != nil {
+			t.Fatalf("prepare the database: %v", err)
 		}
 	}
 	file := func(channel string, class hmenum.SecurityClass) {

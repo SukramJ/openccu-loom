@@ -51,6 +51,9 @@ func (s *Service) subscribeAlarm() {
 	}
 	s.mu.Lock()
 	s.unsubs = append(s.unsubs, unsubs...)
+	if s.alarmStatus != nil {
+		s.agg.engineHealthy = s.alarmStatus.Healthy()
+	}
 	s.mu.Unlock()
 	if s.openIncidents != nil {
 		s.openIncidents(s.restoreIncident)
@@ -210,7 +213,7 @@ func (s *Service) onDataPoint(centralName string, e hmevent.DataPointValueChange
 		// reported in covert.go. Without an engine this is the only place
 		// left to report it, and the report is never retained.
 		s.mu.Unlock()
-		if s.alarmBus == nil && src.reportsItself() {
+		if !s.engineRuns() && src.reportsItself() {
 			s.reportCovertSource(src, active, now)
 		}
 		return
@@ -267,7 +270,7 @@ func (s *Service) onDataPoint(centralName string, e hmevent.DataPointValueChange
 // ignores any other button while the zone is disarmed, and a call for help
 // has to reach somebody then too.
 func (s *Service) reportPress(src *indexedSource, atMS int64) {
-	if !src.relevant || !src.class.Hazard() || (src.alwaysOn && s.alarmBus != nil) {
+	if !src.relevant || !src.class.Hazard() || (src.alwaysOn && s.engineRuns()) {
 		return
 	}
 	if src.silentPanic && !s.settings.DuressVisibility.AllowsRetained() {

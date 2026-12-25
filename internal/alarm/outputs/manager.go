@@ -114,6 +114,11 @@ type Manager struct {
 	// zone value drives the per-zone panel signal (ZoneHealth) the same
 	// way the key set drives the fleet-wide one (Health).
 	failed map[string]string // output ID -> zone ID
+
+	// reloadMu serialises Reload and guards unreadable, the rows the last
+	// one skipped, so that each is reported once.
+	reloadMu   sync.Mutex
+	unreadable map[string]bool
 }
 
 // NewManager constructs the driver layer. Call Reload before use.
@@ -165,18 +170,34 @@ func NewManager(cfg Config) (*Manager, error) {
 	return m, nil
 }
 
-// Reload (re)loads the enrolled output rows.
+// Reload (re)loads the enrolled output rows. A row nobody can read is
+// skipped, and shows as a failed output until it is repaired or removed.
 func (m *Manager) Reload(ctx context.Context) error {
+	m.reloadMu.Lock()
+	defer m.reloadMu.Unlock()
 	rows, err := m.rows.GetAll(ctx)
 	if err != nil {
 		return fmt.Errorf("outputs: load rows: %w", err)
 	}
 	byZone := map[string][]*instance{}
+	unreadable := map[string]bool{}
+	var repaired []sqlitestore.AlarmOutputRow
 	for i := range rows {
 		row := rows[i]
 		cfg, err := ParseOutputConfig(row.ConfigJSON)
 		if err != nil {
-			return fmt.Errorf("outputs: output %q: %w", row.ID, err)
+			// One broken row must not take the alarm system down: the
+			// output is missing until its configuration is repaired, and
+			// everything else goes on protecting the house.
+			unreadable[row.ID] = true
+			if !m.unreadable[row.ID] {
+				m.log.Error("alarm output config unparseable — output skipped", "output", row.ID, "zone", row.ZoneID, "error", err)
+				m.outputFailed(ctx, row.ZoneID, "output_config_unparseable", row.ID, 0, err)
+			}
+			continue
+		}
+		if m.unreadable[row.ID] {
+			repaired = append(repaired, row)
 		}
 		byZone[row.ZoneID] = append(byZone[row.ZoneID], &instance{row: row, cfg: cfg})
 	}
@@ -192,6 +213,10 @@ func (m *Manager) Reload(ctx context.Context) error {
 	}
 	m.pruneDemands(rowIDs)
 	m.pruneFailed(rowIDs)
+	for i := range repaired {
+		m.resolveFailure(repaired[i].ID, repaired[i].ZoneID)
+	}
+	m.unreadable = unreadable
 	return nil
 }
 

@@ -56,6 +56,7 @@ func wireSecurityService(cfg *config.Config, reg *central.Registry, db *gosql.DB
 	}
 	var bus, covertBus *events.Bus
 	var openIncidents func(func(hmevent.AlarmTriggeredEvent))
+	var alarmStatus security.AlarmStatus
 	if alarmSvc != nil {
 		// The webhook listens there whether or not the engine runs, and
 		// under the hidden visibility it is the only one a silent panic may
@@ -67,6 +68,7 @@ func wireSecurityService(cfg *config.Config, reg *central.Registry, db *gosql.DB
 	if alarmSvc != nil && cfg.Alarm.AlarmEnabled() {
 		bus = alarmSvc.Bus()
 		openIncidents = alarmSvc.Engine().ShownIncidents
+		alarmStatus = alarmSvc
 	}
 	svc, err := security.New(security.Deps{
 		Settings: security.Settings{
@@ -86,6 +88,7 @@ func wireSecurityService(cfg *config.Config, reg *central.Registry, db *gosql.DB
 			Zones:   sqlitestore.NewAlarmZoneStore(db),
 		},
 		AlarmBus:       bus,
+		AlarmStatus:    alarmStatus,
 		CovertAlarmBus: covertBus,
 		OpenIncidents:  openIncidents,
 		Logger:         logger,
