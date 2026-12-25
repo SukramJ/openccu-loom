@@ -574,20 +574,7 @@ func snapshotPrograms(idx HubIndex) []ProgramSummary {
 			if p.Internal() && !includeInternal {
 				continue
 			}
-			active, observed := p.Active()
-			entry := ProgramSummary{
-				ID:          p.ID,
-				Name:        p.LegacyName(),
-				Description: p.Description,
-				Central:     nh.Central,
-				UniqueID:    p.CanonicalUniqueID(serial),
-			}
-			if observed {
-				v := active
-				entry.Active = &v
-			}
-			entry.ConditionSummary, entry.ActivitySummary = p.RuleSummary()
-			out = append(out, entry)
+			out = append(out, toProgramSummary(p, nh.Central, serial))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })

@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"sort"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -357,6 +359,34 @@ func TestSnapshotPrograms_RuleSummary(t *testing.T) {
 	}
 	if out[0].ActivitySummary != "Bücherregal := 1.00" {
 		t.Errorf("ActivitySummary = %q, want %q", out[0].ActivitySummary, "Bücherregal := 1.00")
+	}
+}
+
+// TestSnapshotProgramsMatchTheList pins that a program reads the same in the
+// snapshot and in GET /programs, whatever fields the summary has.
+func TestSnapshotProgramsMatchTheList(t *testing.T) {
+	t.Parallel()
+	h := hub.NewHub("ccu01")
+	off := hub.NewProgram("ccu01", "1", "Off", "", false, nil)
+	off.OnActive(false)
+	run := hub.NewProgram("ccu01", "2", "Run", "text", false, nil)
+	run.OnActive(true)
+	run.OnExecution(true, hmenum.ProgramTriggerAPI)
+	run.SetEnabledDefault(true)
+	h.PutProgram(off)
+	h.PutProgram(run)
+	h.PutProgram(hub.NewProgram("ccu01", "3", "Unseen", "", false, nil))
+	idx := &multiHubIndex{hubs: []NamedHub{{Central: "ccu01", Hub: h}}}
+
+	w := httptest.NewRecorder()
+	ListPrograms(idx).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
+	var list []ProgramSummary
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
+	if got := snapshotPrograms(idx); len(list) != 3 || !reflect.DeepEqual(got, list) {
+		t.Errorf("snapshot programs\n%+v\nlist\n%+v", got, list)
 	}
 }
 
