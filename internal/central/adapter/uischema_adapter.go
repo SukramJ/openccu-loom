@@ -109,13 +109,13 @@ func (a *UISchemaAdapter) UISchema(ctx context.Context, req hmapi.UISchemaReques
 		schema.ParameterOrder = append([]string(nil), meta.ParameterOrder...)
 	}
 
-	// Groups — three-tier fallback chain mirroring
-	// /grouping.py
+	// Groups come from a three-tier fallback chain:
+	//
 	//   1. Semantic groups from easymode parameter_groups.
-	//   2. "Settings" section using parameter_order only (when the
+	//   2. One "Settings" section using parameter_order only (when the
 	//      extractor shipped no group breakdown for this type).
-	//   3. Pattern-based heuristic (TEMPERATURE_*, _TIME_*, TRANSMIT_*
-	//      and friends) plus an "Other Settings" bucket.
+	//   3. Pattern-based heuristic (TEMPERATURE_*, _TIME_*, TRANSMIT_* and
+	//      friends) plus an "Other Settings" bucket.
 	schema.Groups = a.buildGroups(locale, meta, schema.Parameters)
 	if meta != nil {
 		for _, cv := range meta.ConditionalVisibility {
@@ -133,11 +133,8 @@ func (a *UISchemaAdapter) UISchema(ctx context.Context, req hmapi.UISchemaReques
 		}
 	}
 
-	// Cross-validations — filtered by the sender-type's rule-id list.
-	// Only rules referenced by CrossValidationRuleIDs are emitted;
-	// when the list is empty no constraints are sent at all. This
-	// mirrors form_schema.py:397-415 which checks st_meta.cross_validation_rule_ids
-	// before building the constraint list.
+	// Cross-validations are filtered by the sender-type's rule-id list: a
+	// rule no list names is not emitted, and an empty list emits none.
 	if a.easymode != nil && meta != nil && len(meta.CrossValidationRuleIDs) > 0 {
 		allowedIDs := make(map[string]struct{}, len(meta.CrossValidationRuleIDs))
 		for _, id := range meta.CrossValidationRuleIDs {
@@ -162,23 +159,21 @@ func (a *UISchemaAdapter) UISchema(ctx context.Context, req hmapi.UISchemaReques
 		}
 	}
 
-	// MASTER profiles — synthesised from the easymode MasterProfile
-	// definition (TCL PROFILES_MAP blocks). Rendered by the SPA's
-	// ProfileSelector exactly like LINK profiles. The archives
-	// currently ship no MASTER profiles for any device, so this
-	// branch is infrastructure that activates automatically once the
-	// upstream data includes the PROFILES_MAP entries.
+	// MASTER profiles, synthesised from the easymode MasterProfile definition
+	// (TCL PROFILES_MAP blocks). Rendered by the SPA's ProfileSelector
+	// exactly like LINK profiles. The embedded archive carries no master
+	// profile for any channel type, so this branch only runs once the data
+	// does.
 	if paramsetKey == hmenum.ParamsetKeyMaster && cmeta != nil && cmeta.MasterProfile != nil {
 		if p := a.synthesiseMasterProfile(locale, channelType, cmeta.MasterProfile, schema.Parameters); p != nil {
 			schema.Profile = p
 		}
 	}
 
-	// Subset groups.
-	// Resolves SubsetDef → UISchemaSubsetGroup, matches current values
-	// against each option to set current_option_id when the values
-	// agree exactly. Like MASTER profiles this is infrastructure that
-	// activates once the easymode extractor populates the field.
+	// Subset groups: each SubsetDef becomes a UISchemaSubsetGroup whose
+	// current_option_id is set when the current values agree with an option
+	// exactly. The embedded archive defines subsets for links only, none for
+	// the MASTER paramset, so this branch does not run with it.
 	if paramsetKey == hmenum.ParamsetKeyMaster && meta != nil && len(meta.Subsets) > 0 {
 		schema.SubsetGroups = a.buildSubsetGroups(locale, meta.Subsets, schema.Parameters)
 	}
@@ -407,22 +402,15 @@ func (a *UISchemaAdapter) synthesiseMasterProfile(
 	}
 }
 
-// buildParameters projects the channel's data points onto the
-// renderable parameter list. Applies the same visibility filter the
-// CCU WebUI uses
+// buildParameters projects the channel's data points onto the renderable
+// parameter list. [paramShouldRender] decides which descriptors qualify:
+// visible, not internal, readable or writable, and no part of a week program,
+// which has its own editor.
 //
-//   - FLAGS.VISIBLE must be set
-//   - FLAGS.INTERNAL must NOT be set
-//   - OPERATIONS must include READ or WRITE
-//   - Schedule parameters (N_WP_*, WEEK_PROGRAM*) are excluded
-//   - MASTER parameters are hidden when no CCU translation exists
-//     (matches the WebUI easymode behaviour — untranslated entries
-//     are expert-only and would pollute the view with dozens of raw
-//     debug keys)
-//
-// VALUES keeps the "no translation" exception because runtime state
-// must always be visible; operators diagnose with raw names if need
-// be.
+// A MASTER parameter without a translation is left out as well. Those are
+// mostly raw expert keys, and dozens of them would bury the ones an operator
+// can use. VALUES parameters are kept without a translation, because runtime
+// state must always be visible.
 func (a *UISchemaAdapter) buildParameters(
 	ch *device.Channel,
 	paramset hmenum.ParamsetKey,
@@ -466,8 +454,8 @@ func (a *UISchemaAdapter) buildParameters(
 			entry.ValueList = a.valueList(locale, channelType, name, pd.ValueList)
 		}
 		// Multiplier/DisplayValue project the raw wire value into the unit
-		// Unit names, mirroring [DataPointSummary.DisplayValue] /
-		// [DataPointSummary.Multiplier] on the REST data-point summary so
+		// that Unit names, as [DataPointSummary.DisplayValue] /
+		// [DataPointSummary.Multiplier] do on the REST data-point summary, so
 		// the config-panel editor and the device list agree. LINK paramset
 		// parameters never reach here — UISchema returns into
 		// buildLinkSchema before buildParameters runs for that key — and
@@ -504,18 +492,18 @@ func (a *UISchemaAdapter) buildParameters(
 				entry.Preset = presetID
 				expanded := a.expandPresets(locale, presetID)
 				entry.Presets = expanded
-				// UC5: propagate the allow_custom flag from the archive preset.
-				// Only 16 of 82 presets carry AllowCustom=true; for those the
-				// SPA renders a free-text input alongside the chips.
+				// Pass on whether the preset accepts a value outside its
+				// list; the SPA then renders a free-text input alongside the
+				// chips.
 				if len(expanded) > 0 && a.easymode != nil {
 					if ep, epOK := a.easymode.OptionPresets[presetID]; epOK {
 						entry.AllowCustomValue = ep.AllowCustom
 					}
 				}
 			}
-			// UC6: attach the subset group id when the parameter is a
-			// member of a subset group. SubsetGroupIDs maps parameter name
-			// to the group id string.
+			// Attach the subset group id when the parameter is a member of a
+			// subset group. SubsetGroupIDs maps parameter name to the group
+			// id string.
 			if groupID, ok := meta.SubsetGroupIDs[name]; ok && groupID != "" {
 				entry.SubsetGroupID = groupID
 			}
@@ -525,9 +513,9 @@ func (a *UISchemaAdapter) buildParameters(
 	return out
 }
 
-// ParamShouldRender reports whether a parameter should appear in the
-// rendered schema. Keeping this as a standalone predicate makes the
-// visibility rules easy to unit-test independently.
+// paramShouldRender reports whether a parameter should appear in the rendered
+// schema. Keeping this as a standalone predicate makes the visibility rules
+// easy to unit-test independently.
 func paramShouldRender(name string, pd hmproto.ParameterData) bool {
 	if !pd.IsVisible() || pd.IsInternal() {
 		return false
@@ -546,9 +534,9 @@ func paramShouldRender(name string, pd hmproto.ParameterData) bool {
 	return true
 }
 
-// isSchedulePattern reports whether `name` matches the CCU's
-// `<N>_WP_*` schedule convention (e.g. `1_WP_ENDTIME_SUNDAY_5`).
-// Cheaper than a regex: scan until the `_WP_` sentinel.
+// isSchedulePattern reports whether `name` matches the CCU's `<NN>_WP_*`
+// schedule convention (e.g. `01_WP_WEEKDAY`). Cheaper than a regex: scan
+// until the `_WP_` sentinel.
 func isSchedulePattern(name string) bool {
 	if len(name) < 5 {
 		return false
@@ -656,13 +644,16 @@ func (a *UISchemaAdapter) groupLabel(locale, key string) string {
 	return a.translations.UILabel(locale, key)
 }
 
-// groupLabelWithFallback resolves a group title using a two-stage chain:
-//  1. Translation-table lookup via key (locale, then "en").
-//  2. Inline locale→label map from the easymode archive (locale, then "en").
+// groupLabelWithFallback resolves a group title from the translation table,
+// or from the inline locale→label map of the easymode archive when there is
+// no table or no key.
 //
-// Returns the key itself when neither stage yields a non-empty string.
+// [ccudata.Translations.UILabel] answers a missing key with the key itself,
+// never with "". With a table and a key the first lookup therefore always
+// returns: a key the locale lacks is shown as the key, and neither the
+// English retry nor the inline map is reached.
 func (a *UISchemaAdapter) groupLabelWithFallback(locale, key string, inlineLabels map[string]string) string {
-	// Stage 1: translation table.
+	// Translation table.
 	if a.translations != nil && key != "" {
 		if t := a.translations.UILabel(locale, key); t != "" {
 			return t
@@ -673,7 +664,7 @@ func (a *UISchemaAdapter) groupLabelWithFallback(locale, key string, inlineLabel
 			}
 		}
 	}
-	// Stage 2: inline label map from the easymode archive.
+	// Inline label map from the easymode archive.
 	if len(inlineLabels) > 0 {
 		if t := inlineLabels[locale]; t != "" {
 			return t
@@ -722,12 +713,11 @@ func (a *UISchemaAdapter) expandPresets(locale, presetID string) []hmapi.UISchem
 	return out
 }
 
-// resolvePresetLabel returns the display label for one preset entry.
-// Resolution order:
-//  1. UILabel(label_key, locale)  — translation table, requested locale
-//  2. UILabel(label_key, "en")    — translation table, English fallback
-//  3. opt.Label                   — inline label from the archive
-//  4. empty string
+// resolvePresetLabel returns the display label for one preset entry: the
+// translation of its label key, or opt.Label when it has no key or there is
+// no translation table. As in [UISchemaAdapter.groupLabelWithFallback], a key
+// the locale lacks is returned as the key, so neither the English retry nor
+// opt.Label is reached for it.
 func (a *UISchemaAdapter) resolvePresetLabel(locale string, opt ccudata.OptionPresetVal) string {
 	if opt.LabelKey != "" && a.translations != nil {
 		if t := a.translations.UILabel(locale, opt.LabelKey); t != "" {
@@ -742,17 +732,8 @@ func (a *UISchemaAdapter) resolvePresetLabel(locale string, opt ccudata.OptionPr
 	return opt.Label
 }
 
-// valueList resolves one VALUE_LIST into labelled entries.
-//
-// 1. `<channel_type>|<param>=<value>` (channel-qualified) 2. bare
-// `<param>=<value>` (global) 3. `<channel_type>|<param>=<index>` /
-// `<param>=<index>` (easymode TCL options are stored as parameter=N because
-// the VALUE_LIST strings are not available at extraction time) 4. humanised
-// raw value as last resort
-//
-// The channel-qualified forms piggy-back on
-// [ccudata.Translations.ParameterValue] via a synthetic parameter prefix;
-// that helper already understands the `<param>=<value>` key shape.
+// valueList resolves one VALUE_LIST into labelled entries; [ValueListLabel]
+// holds the lookup chain.
 func (a *UISchemaAdapter) valueList(locale, channelType, parameter string, values []string) []hmapi.UISchemaValueListEntry {
 	out := make([]hmapi.UISchemaValueListEntry, 0, len(values))
 	for i, v := range values {
@@ -815,13 +796,12 @@ func cloneRaw(raw json.RawMessage) json.RawMessage {
 	return out
 }
 
-// dpIsWritable returns the data point's effective write capability.
-// Prefers the typed `IsWritable()` method (every `*generic.DataPoint[T]`
-// implements it through its embedded base) so the `_SWITCH_DP_TO_SENSOR`
-// override surfaces in the UI schema (HmIP-eTRV.LEVEL → write: false
-// even though the descriptor lists WRITE). Falls back to the
-// descriptor bitmask for DPs that don't expose the typed method
-// (test fakes, future families).
+// dpIsWritable returns the data point's effective write capability. Prefers
+// the typed `IsWritable()` method (every `*generic.DataPoint[T]` implements
+// it through its embedded base), so a data point the model turned into a
+// sensor although its descriptor lists WRITE (HmIP-eTRV.LEVEL) shows as
+// read-only in the UI schema. Falls back to the descriptor bitmask for DPs
+// that don't expose the typed method (test fakes, future families).
 func dpIsWritable(dp device.ParameterDataPoint, pd hmproto.ParameterData) bool {
 	if w, ok := dp.(interface{ IsWritable() bool }); ok {
 		return w.IsWritable()

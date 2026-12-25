@@ -35,10 +35,10 @@ type heatingGroupWriter interface {
 	DeleteHeatingGroup(ctx context.Context, groupID int) error
 	SuitableHeatingGroupMembers(ctx context.Context, typeID string) (backends.SuitableHeatingGroupMembers, error)
 	SetInHeatingGroupMetadata(ctx context.Context, deviceAddress string, inGroup bool) error
-	// Per-member "operate only via group" flag (GR04). DeviceRegaID resolves a
-	// real member device address to its ReGa id; SetOperateGroupOnly toggles the
-	// flag. Both act on member devices, which resolve normally — unlike the
-	// group's own virtual device (INT*), which getReGaIDByAddress never resolves.
+	// Per-member "operate only via group" flag. DeviceRegaID resolves a
+	// member device address to its ReGa id; SetOperateGroupOnly toggles the
+	// flag. Both act on member devices, not on the group's own virtual device
+	// (INT*).
 	DeviceRegaID(ctx context.Context, address string) (string, error)
 	SetOperateGroupOnly(ctx context.Context, regaID string, mode bool) error
 }
@@ -204,20 +204,19 @@ func (g *ccuHeatingGroups) Update(ctx context.Context, groupID int, in group.Upd
 	return nil
 }
 
-// applyOperateGroupOnly runs the GR04 post-save side effect: set each member
-// device's "operate only via group" flag from the group's
-// forbid_single_operation flag, mirroring the CCU WebUI. It uses the
-// operator-supplied value (authoritative) rather than the just-parsed roster,
-// which may not reflect the change until the CCU settle completes. Best-effort
-// — the group is already created/edited, so a flag failure must not fail the
-// operation.
+// applyOperateGroupOnly runs after a save: it sets each member device's
+// "operate only via group" flag from the group's forbid_single_operation
+// flag. It uses the operator-supplied value rather than the just-parsed
+// roster, which may not reflect the change until the CCU settle completes.
+// Best-effort: the group is already created/edited, so a flag failure must
+// not fail the operation.
 //
-// The group's own virtual device (INT<id>) is intentionally NOT renamed here:
-// getReGaIDByAddress never resolves virtual-device addresses, and the device
-// does not settle into the ReGa model until well after the request returns, so
-// a synchronous rename is impossible. Instead SaveHeatingGroup sends the bare
-// group name as groupDeviceName, so the CCU labels the virtual device and
-// derives its channel names ("<name>:<n>") itself.
+// The group's own virtual device (INT<id>) is not renamed here. A new group's
+// device appears in the ReGa model only well after the request returns, so
+// its address does not resolve at this point
+// (notes/reference/ccu-jpages-groups-reference.md). Instead SaveHeatingGroup
+// sends the bare group name as groupDeviceName, and the CCU labels the
+// virtual device and derives its channel names ("<name>:<n>") itself.
 func (g *ccuHeatingGroups) applyOperateGroupOnly(ctx context.Context, w heatingGroupWriter, forbidSingle bool, memberIDs []string) {
 	seen := make(map[string]bool, len(memberIDs))
 	for _, m := range memberIDs {
@@ -255,8 +254,10 @@ func (g *ccuHeatingGroups) applyMemberPreamble(ctx context.Context, w heatingGro
 			continue
 		}
 		seen[dev] = true
-		// Best-effort: mirrors the WebUI's pre-save bookkeeping; a failure
-		// here must not block the save.
+		// Best-effort bookkeeping before a save, as in the WebUI; a failure
+		// here must not block the save. Unlike the WebUI it only sets the
+		// flag on the members and does not clear it on the other assignable
+		// devices.
 		_ = w.SetInHeatingGroupMetadata(ctx, dev, true)
 	}
 }

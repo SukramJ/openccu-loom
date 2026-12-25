@@ -135,7 +135,8 @@ type ValueSeeder interface {
 type SeedDepth int
 
 const (
-	// SeedCheap is the periodic reconciliation sweep.
+	// SeedCheap is the reload the unit's load-and-refresh function runs
+	// ([wireLoadAndRefresh]).
 	SeedCheap SeedDepth = iota
 	// SeedFull is a boot ingest, a hot-plug or a post-resync reseed.
 	SeedFull

@@ -15,26 +15,25 @@ import (
 var _ mqtt.ValueListLabeler = (*MqttParameterLabelAdapter)(nil)
 
 // ValueListLabel resolves the display label for one VALUE_LIST entry of an
-// ENUM parameter. It is the single implementation of that lookup chain,
-// shared by every north-bound surface that shows enum values — the UI
-// schema, the REST data-point views, and MQTT discovery.
+// ENUM parameter. The UI schema calls it directly; the event bridge and the
+// MQTT sink reach it through [MqttParameterLabelAdapter].
 //
 // The chain, in order:
 //
-//  1. the channel-typed OCCU translation for the value
-//     (`<channel-type>|<parameter>=<value>`, then `<parameter>=<value>`,
-//     then value-only), via [ccudata.Translations.ParameterValue];
-//  2. the index-keyed translation — easymode TCL stores `parameter=N`
-//     when the VALUE_LIST strings are not available at extraction time —
-//     but only where the entry can be attributed to this very enum, which
+//  1. the OCCU translation for the value via
+//     [ccudata.Translations.ParameterValue]:
+//     `<channel-type>|<parameter>=<value>`, then `<parameter>=<value>`, then
+//     both again without a SHORT_/LONG_ prefix of the parameter, then the
+//     value-only index;
+//  2. the index-keyed translation (easymode TCL stores `parameter=N` when
+//     the VALUE_LIST strings are not available at extraction time), but only
+//     where the entry can be attributed to this very enum, which
 //     [ccudata.Translations.ParameterValueByIndex] decides;
-//  3. humanisation of the raw token ("HIGH_PRIORITY" → "High Priority"),
-//     so the result is always presentable.
+//  3. humanisation of the raw token ("HIGH_PRIORITY" → "High Priority"), so
+//     the result is always presentable.
 //
-// It never returns the empty string for a non-empty value, which is what
-// lets a caller use the result directly instead of re-deriving a
-// fallback. Two derivations of one naming rule is one too many: that is
-// how the MQTT entity name drifted from the REST one.
+// It never returns the empty string for a non-empty value, so a caller uses
+// the result directly instead of deriving a fallback of its own.
 func ValueListLabel(
 	t *ccudata.Translations, locale, channelType, parameter, value string, index int,
 ) string {

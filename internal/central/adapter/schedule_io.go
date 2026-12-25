@@ -17,35 +17,29 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
-// schedule_io.go — coordinator-layer calls for climate week profiles,
-// separated from the DTO-centric path in schedules.go.
+// schedule_io.go holds the typed path for climate week profiles on
+// [SchedulesDomain]: get, set, reload and copy in terms of [schedule.Climate]
+// instead of the DTO [hmapi.ClimateSchedule] that schedules.go serves to REST
+// and WS.
 //
-// This file ports the async I/O methods from
-// (`get_schedule`
-// `set_schedule`, `reload_and_cache_schedule`, `copy_profile_to`,
-// `copy_schedule_to`) onto [SchedulesDomain]. It works with the structured
-// [schedule.Climate] type instead of the SPA DTO so that module-internal
-// callers (coordinator, cache-refresh) do not need a JSON round-trip
-// through handlers.ClimateSchedule.
-//
-// The DTO methods in schedules.go remain for SPA/REST paths; the type path
-// exposed here is intended for internal consumers: coordinator triggers
-// (CONFIG_PENDING reload), bulk-copy operations, and tests that verify the
-// wire form directly.
+// Production code calls [SchedulesDomain.MaxProfilesForDevice] and the error
+// sentinels from here. The typed get / set / copy methods are called by each
+// other and by the tests only; the north-bound surfaces read and write
+// through schedules.go.
 
 // ErrCopyToSelf bubbles up when a CopyScheduleTo / CopyProfileTo call targets
 // the exact same (device, channel, profile) tuple as its source.
 var ErrCopyToSelf = errors.New("schedules: copy source equals target")
 
 // ErrInvalidProfileID is returned when a profile key ("P1".."P<max>") is
-// outside the per-device profile cap. It wraps a human-readable message
-// that includes the device address and the actual cap so callers can
-// surface it directly.
+// outside the per-device profile cap. The message wrapped around it names the
+// device address and the actual cap, so a caller can surface it directly.
 var ErrInvalidProfileID = errors.New("schedules: invalid profile id for device")
 
-// ErrProfileCountMismatch is returned by [CopyScheduleTo] when the source
-// device exposes fewer profile slots than are present in the schedule being
-// copied, which would silently drop profiles on the destination device.
+// ErrProfileCountMismatch is returned by [SchedulesDomain.CopyScheduleTo] and
+// [SchedulesDomain.CopySchedule] when source and destination hold a different
+// number of profiles: the copy would silently drop profiles or leave some of
+// the destination's unwritten.
 var ErrProfileCountMismatch = errors.New("schedules: source and destination profile counts differ")
 
 // defaultProfileCap is the maximum profile count assumed for devices
@@ -53,23 +47,19 @@ var ErrProfileCountMismatch = errors.New("schedules: source and destination prof
 // cannot be found.
 const defaultProfileCap = 6
 
-// MaxProfilesForDevice returns the number of profile slots the device
-// at deviceAddress exposes (1..6). The count is derived from the
-// ParameterData.Max of the ACTIVE_PROFILE (IP) or WEEK_PROGRAM_POINTER
-// (RF) VALUES data point on the device's channels:
+// MaxProfilesForDevice returns the number of profile slots the device at
+// deviceAddress exposes (1..6). The count is derived from the MAX of the
+// device's profile pointer, which [findProfilePointer] locates in the VALUES
+// or MASTER paramset of a channel or of the device root:
 //
-//   - ACTIVE_PROFILE is a 1-based integer; Max == 6 → P1..P6.
-//   - WEEK_PROGRAM_POINTER is a 0-based integer; Max == 2 → P1..P3.
+//   - ACTIVE_PROFILE (HmIP) counts from 1; MAX 6 means P1..P6.
+//   - WEEK_PROGRAM_POINTER (classic RF, in the device-root MASTER paramset)
+//     is an ENUM counted from 0; MAX 2 means P1..P3.
 //
-// When neither parameter is present in the device model (e.g. the
-// device has not been hydrated yet, or the registry is nil), the method
-// returns ([defaultProfileCap], nil) so callers can always write an
-// unconstrained range as a safe fallback rather than blocking the write
-// with an ErrUnknownDevice sentinel: devices without an explicit profile
-// descriptor are treated as having 6 profiles.
-//
-// Mirrors `schedule_profile_nos` derived from `_dp_active_profile.max`
-// / `_dp_week_program_pointer.max`.
+// When neither parameter is present in the device model (e.g. the device has
+// not been hydrated yet, or the registry is nil), the method returns
+// ([defaultProfileCap], nil), so a caller writes with the widest range
+// instead of having the write blocked.
 func (s *SchedulesDomain) MaxProfilesForDevice(
 	ctx context.Context, deviceAddress string,
 ) (int, error) {
@@ -129,9 +119,8 @@ type scheduleCacheEntry struct {
 	value *schedule.Climate
 }
 
-// scheduleCache is a tiny in-memory map keyed by the channel address
-// ("device:no"). It mirrors the per-WeekProfile `_schedule_cache`
-// Field on
+// scheduleCache is a small in-memory map keyed by the channel address
+// ("device:no").
 type scheduleCache struct {
 	mu      sync.RWMutex
 	entries map[string]scheduleCacheEntry
@@ -175,10 +164,9 @@ func (s *SchedulesDomain) climateCache() *scheduleCache {
 	return s.cache
 }
 
-// GetSchedule reads the MASTER paramset for `(deviceAddress, channelNo)`
-// and returns the structured [schedule.Climate] schedule. The result is
-// memoised in the per-domain cache; pass force=true to bypass the
-// cache. Mirrors `ClimateWeekProfile.get_schedule(force_load=…)`.
+// GetSchedule reads the MASTER paramset for `(deviceAddress, channelNo)` and
+// returns the structured [schedule.Climate] schedule. The result is memoised
+// in the per-domain cache; pass force=true to bypass the cache.
 //
 // Returns [ErrNoSchedule] when the channel exposes no climate schedule
 // keys, [ErrNoScheduleBackend] when the backend cannot be resolved.
@@ -197,15 +185,12 @@ func (s *SchedulesDomain) GetSchedule(
 	return s.ReloadAndCacheSchedule(ctx, deviceAddress, channelNo)
 }
 
-// SetWeekday is a convenience helper that writes a single weekday slice
-// of a single profile back to the CCU. It mirrors
-// `WeekProfile.set_weekday(day, profile_key, days_data)`
-// (`week_profile.py:1231`) — useful when a UI lets the user edit one
-// day in isolation. Internally it loads the full schedule via
-// [GetSchedule], replaces `Profiles[profileKey].Days[day]`, and writes
-// the modified schedule back via [SetSchedule]. Returns
-// [ErrInvalidProfileID] when profileKey is outside P1..PN for the
-// device, and surfaces validation errors from the schedule layer.
+// SetWeekday writes a single weekday of a single profile. It loads the full
+// schedule via [SchedulesDomain.GetSchedule], replaces
+// `Profiles[profileKey].Days[day]`, and writes the whole modified schedule
+// back via [SchedulesDomain.SetSchedule]. Returns [ErrInvalidProfileID] when
+// profileKey is outside P1..PN for the device, and surfaces validation errors
+// from the schedule layer.
 func (s *SchedulesDomain) SetWeekday(
 	ctx context.Context,
 	deviceAddress string,
@@ -237,15 +222,14 @@ func (s *SchedulesDomain) SetWeekday(
 	return s.SetSchedule(ctx, deviceAddress, channelNo, sched)
 }
 
-// SetSchedule writes a structured [schedule.Climate] back to the CCU's
-// MASTER paramset. The on-disk schedule is converted to the flat
-// `P<n>_<FIELD>_<weekday>_<slot>` shape via
-// [weekprofile.ClimateToRaw] + [weekprofile.BuildClimateRawParamset].
+// SetSchedule writes a structured [schedule.Climate] back to the CCU's MASTER
+// paramset. The schedule is converted to the flat
+// `P<n>_<FIELD>_<weekday>_<slot>` shape via [weekprofile.ClimateToRaw] +
+// [weekprofile.BuildClimateRawParamset].
 //
-// The local cache is invalidated rather than overwritten optimistically
-// Same policy as, which expects the CCU to fire
-// CONFIG_PENDING after a paramset write and waits for the reload to
-// reflect the persisted shape. Mirrors `set_schedule` from
+// The local cache is invalidated rather than overwritten with the written
+// value: the next [SchedulesDomain.GetSchedule] reads what the CCU actually
+// holds.
 func (s *SchedulesDomain) SetSchedule(
 	ctx context.Context, deviceAddress string, channelNo int, sched *schedule.Climate,
 ) error {
@@ -307,10 +291,9 @@ func (s *SchedulesDomain) SetSchedule(
 	return nil
 }
 
-// ReloadAndCacheSchedule unconditionally re-reads the MASTER paramset
-// from the backend, parses it via [weekprofile.ParseClimateRawParamset]
-// + [weekprofile.RawToClimate], and replaces the cached snapshot.
-// Mirrors `reload_and_cache_schedule(force=True)`.
+// ReloadAndCacheSchedule unconditionally re-reads the MASTER paramset from
+// the backend, parses it via [weekprofile.ParseClimateRawParamset] +
+// [weekprofile.RawToClimate], and replaces the cached snapshot.
 //
 // Returns the freshly-loaded value so callers can chain on the result
 // without a second cache lookup.
@@ -329,8 +312,8 @@ func (s *SchedulesDomain) ReloadAndCacheSchedule(
 		return nil, fmt.Errorf("schedules: read paramset: %w", err)
 	}
 	if !hasScheduleParams(values) {
-		// Cache the absence too so subsequent (non-force) calls don't
-		// re-probe the backend.
+		// Drop any older snapshot. The absence itself is not cached, so the
+		// next call reads the paramset again.
 		s.climateCache().invalidate(channelAddr)
 		return nil, ErrNoSchedule
 	}
@@ -352,10 +335,7 @@ func (s *SchedulesDomain) ReloadAndCacheSchedule(
 // (cache-honouring); the destination is written via [SetSchedule] so
 // validation and cache-invalidation run.
 //
-// Mirrors `copy_schedule_to` from
-// the Python overload that copies the entire schedule via raw
-// paramset write. Returns [ErrCopyToSelf] when both channels resolve
-// to the same address.
+// Returns [ErrCopyToSelf] when both channels resolve to the same address.
 func (s *SchedulesDomain) CopyScheduleTo(
 	ctx context.Context,
 	srcDeviceAddress string, srcChannelNo int,
@@ -393,13 +373,8 @@ func (s *SchedulesDomain) CopyScheduleTo(
 // "P<n>_ENDTIME_<day>_<slot>") are included in the put_paramset call;
 // other profile slots on the device are not touched.
 //
-// Mirrors `set_profile` from week_profile.py: construct a
-// single-profile dict, convert to raw via convert_dict_to_raw_schedule,
-// and write only those keys.
-//
-// The cache is invalidated after the write. The CCU will fire
-// CONFIG_PENDING once the write lands; the next [GetSchedule] call
-// re-fetches the authoritative state.
+// The cache is invalidated after the write; the next
+// [SchedulesDomain.GetSchedule] re-reads the paramset.
 func (s *SchedulesDomain) SetProfile(
 	ctx context.Context,
 	deviceAddress string,
@@ -472,8 +447,6 @@ func (s *SchedulesDomain) SetProfile(
 // channel into the target channel under the target profile key (e.g.
 // P3). Other profiles on the destination are left untouched — only the
 // raw P<targetNum>_* keys are written.
-//
-// Mirrors `copy_profile_to` from
 //
 // Validation:
 //   - source profile key must exist on the source.

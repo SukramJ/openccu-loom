@@ -53,15 +53,15 @@ var errStorageNotConfigured = fmt.Errorf("backup: no storage configured: %w", hm
 // load, not another constant.
 const backupRunTimeout = 6 * time.Minute
 
-// BackupAdapter creates CCU backups via the reference create-and-download
-// flow (start → poll status → download the .sbk) and persists the archive
-// to local storage so it appears in the list and is downloadable. It treats
-// the first registered central as the backup source — multi-CCU backup
-// support is a follow-up. TriggerBackupForCentral, CreateBackupForCentral,
-// and Restore are multi-CCU-correct: each backup id is minted from its
-// owning central's name (see [BackupAdapter.mintBackupID]) and Restore resolves that owner
-// back out of the id before picking a restorer, so a fleet with several
-// registered centrals never uploads a backup to the wrong CCU.
+// BackupAdapter creates CCU backups and persists the archive to local storage
+// so it appears in the list and is downloadable. The central's CreateBackup
+// makes and downloads the .sbk in one call. TriggerBackup treats the first
+// registered central as the backup source. TriggerBackupForCentral,
+// CreateBackupForCentral, and Restore are multi-CCU-correct: each backup id
+// is minted from its owning central's name (see [BackupAdapter.mintBackupID])
+// and Restore resolves that owner back out of the id before picking a
+// restorer, so a fleet with several registered centrals never uploads a
+// backup to the wrong CCU.
 //
 // List / Stream / Restore consult the optional [BackupStorage] +
 // [BackupRestorer] hooks; when both are nil the adapter degrades
@@ -71,12 +71,12 @@ const backupRunTimeout = 6 * time.Minute
 type BackupAdapter struct {
 	registry *central.Registry
 	storage  BackupStorage
-	// restorer is the legacy single-restorer fallback, wired via
-	// [BackupAdapter.SetRestorer]. It is only consulted when a backup id's
-	// owning central cannot be resolved against the registry (e.g. a
-	// manually-placed archive, or a test id that does not follow the
-	// "<central>-<timestamp>" shape) — never as a substitute for a known
-	// owner's dedicated restorer.
+	// restorer is a fallback that belongs to no central, set by
+	// [BackupAdapter.SetRestorer], which no production code calls. It is only
+	// consulted when a backup id's owning central cannot be resolved against
+	// the registry (e.g. a manually-placed archive, or a test id that does
+	// not follow the "<central>-<timestamp>" shape), never as a substitute
+	// for a known owner's dedicated restorer.
 	restorer BackupRestorer
 	// restorers holds one [BackupRestorer] per central name, wired via
 	// [BackupAdapter.SetRestorerForCentral]. Restore prefers the entry
@@ -335,17 +335,18 @@ func (a *BackupAdapter) createAndSave(ctx context.Context, u *central.Unit, id s
 	return nil
 }
 
-// ccuArchiveName renders the archive's name the way the CCU names its own:
+// ccuArchiveName renders the archive's name the way the CCU's WebUI names its
+// own (../OpenCCU-Base/src/webui/www/config/backup.tcl:29):
 // `<hostname>-<firmware version>-<YYYY-MM-DD-HHMM>.sbk`. Two archives are
 // then immediately distinguishable by which CCU they came from and which
-// firmware they can be restored onto — neither of which the storage id
+// firmware they can be restored onto, neither of which the storage id
 // carries, because that id is a key the rotation pruner parses.
 //
 // The time is local, matching the CCU's own naming; the id keeps its UTC
-// stamp. Returns "" when the CCU has not reported hostname or version yet,
-// which reads back as "no name recorded" rather than as a name with holes
-// in it — a half-filled name is worse than none, because it looks like a
-// fact about the archive.
+// stamp. A central without a reported hostname appears under its configured
+// name. Returns "" when the CCU has not reported its version yet, which reads
+// back as "no name recorded": a half-filled name is worse than none, because
+// it looks like a fact about the archive.
 func ccuArchiveName(u *central.Unit, at time.Time) string {
 	if u == nil {
 		return ""
@@ -568,8 +569,8 @@ func (a *BackupAdapter) soleRestorerCentralLocked() string {
 	return ""
 }
 
-// soleRestorerLocked returns the restorer of the only configured central, or
-// nil when zero or several are configured. Caller holds restorersMu.
+// soleRestorerLocked returns the restorer of the only central that has one,
+// or nil when none or several have. Caller holds restorersMu.
 func (a *BackupAdapter) soleRestorerLocked() BackupRestorer {
 	if len(a.restorers) != 1 {
 		return nil
@@ -683,12 +684,11 @@ func (a *BackupAdapter) Stream(ctx context.Context, id string, w io.Writer) erro
 // falling back to a different central's restorer (which would upload
 // the archive to the wrong CCU — see ADR 0002).
 //
-// The archive is inspected before a single byte reaches the CCU. Upload
-// is not a reversible step: the CCU accepts the file, unpacks it and
-// reboots into the restored state, so an archive that was truncated by a
-// proxy, damaged on disk or never a system backup at all takes the CCU
-// down with it. The same structural check the upload endpoint runs is
-// the last point at which that can still be refused.
+// The archive is inspected before a single byte reaches the CCU. Upload is
+// not a reversible step: it starts the restore on the CCU, so an archive that
+// was truncated by a proxy, damaged on disk or never a system backup at all
+// must not get that far. The same structural check the upload endpoint runs
+// is the last point at which it can still be refused.
 func (a *BackupAdapter) Restore(ctx context.Context, id string) (string, error) {
 	if a.storage == nil {
 		return "", ErrRestoreUnsupported

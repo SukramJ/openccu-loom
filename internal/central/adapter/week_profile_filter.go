@@ -3,25 +3,13 @@
 
 package adapter
 
-// note (PR 6, partial)
-// ----------------------------------
-// This file currently carries only the week-profile slot filter used
-// during MASTER paramset hydration. The full work
-// surfacing the 6×7×N week-program slots as a single
-// WeekProfileDataPoint with structured read / write semantics.
-// in a follow-up PR. The filter alone is enough to keep the gross
-// churn (~84 ghost MQTT topics per HmIP thermostat) out of the
-// distributed surface, which is the user-visible blocker; the deeper
-// data-model work can land independently without further breaking
-// changes to consumers.
-//
-// When the deeper PR lands, this filter is replaced with an actual
-// channel-scoped DP that owns the slots. Until then, P*_ MASTER
-// parameters are intentionally **invisible** to REST / WS / MQTT.
-//
-// The attach helper [attachWeekProfileToChannel] runs alongside the
-// filter to install a single [weekprofile.ProfileDataPoint] as the
-// canonical schedule entity for any channel where slots were seen.
+// This file keeps the week-program slots out of the parameter surface and
+// puts one entity in their place. A thermostat declares 182 slot keys per
+// profile, up to 1092 with six profiles; [isWeekProfileSlotParameter] drops
+// them during MASTER paramset hydration, so REST, WS, MQTT and the UI never
+// see them one by one. The schedule surfaces as a single
+// [weekprofile.ProfileDataPoint] on the channel that carries it, which the
+// attach helpers below install, refine and move to the canonical channel.
 
 import (
 	"context"
@@ -53,19 +41,13 @@ func parseFloat(raw json.RawMessage) (float64, bool) {
 	return f, true
 }
 
-// attachWeekProfileToChannel installs a [weekprofile.ProfileDataPoint]
-// on ch when none is attached yet. Called from the MASTER paramset
-// hydration loop the first time a P*_* slot parameter is seen for
-// the channel — subsequent slot encounters short-circuit on the
-// no-op branch.
+// attachWeekProfileToChannel installs a [weekprofile.ProfileDataPoint] on ch
+// when none is attached yet. The MASTER paramset hydration calls it for each
+// P*_* slot parameter; every call after the first is a no-op.
 //
-// The descriptor is constructed with conservative defaults
-// (ScheduleType=Climate, ProfileCount=6, MinTemp/MaxTemp=0). Future
-// passes that learn the device's actual temperature bounds (from the
-// SET_POINT_TEMPERATURE descriptor MIN/MAX) can refine those fields
-// in place — the descriptor is mutable through the
-// [weekprofile.ProfileDataPoint] API. Defaults are cheap to override
-// and never observed by the wire, so getting them later is safe.
+// The descriptor starts with defaults (ScheduleType=Climate, ProfileCount=6,
+// MinTemp/MaxTemp=0). [DevicePipeline.refineAttachedWeekProfiles] replaces
+// the count and the temperature bounds once the device is hydrated.
 func attachWeekProfileToChannel(ch *device.Channel, centralName string) {
 	if ch == nil || ch.HasWeekProfile() {
 		return
@@ -74,11 +56,10 @@ func attachWeekProfileToChannel(ch *device.Channel, centralName string) {
 		CentralName:    centralName,
 		ChannelAddress: ch.Address,
 		ScheduleType:   weekprofile.ScheduleTypeClimate,
-		// 6 == max profiles per CCU (P1..P6); the actual cap for the
-		// device may be lower (RF thermostats expose only P1..P3) but
-		// that is refined later by [SchedulesDomain.MaxProfilesForDevice]
-		// once the ACTIVE_PROFILE / WEEK_PROGRAM_POINTER descriptor
-		// has been hydrated.
+		// 6 == max profiles per device (P1..P6); the actual cap may be lower
+		// (RF thermostats expose only P1..P3) and is set by
+		// [DevicePipeline.refineAttachedWeekProfiles] once the ACTIVE_PROFILE
+		// / WEEK_PROGRAM_POINTER descriptor has been hydrated.
 		ProfileCount: 6,
 	})
 	// Override the constructor's NoCreate default: a pipeline-attached
@@ -99,9 +80,8 @@ func attachWeekProfileToChannel(ch *device.Channel, centralName string) {
 // ScheduleChannelSwitches replaces them in place. No-op when no
 // schedule channel is detected.
 //
-// Writer is the same Channel.Writer the wire pipeline already attaches
-// — same Writer satisfies [weekprofile.ScheduleWriter] because the
-// SetValue signature matches.
+// Writes go through [scheduleWriteForwarder] to the writer the pipeline has
+// installed on the schedule channel.
 func attachNonClimateWeekProfileToDevice(dev *device.Device, centralName string) {
 	if dev == nil {
 		return
@@ -118,10 +98,9 @@ func attachNonClimateWeekProfileToDevice(dev *device.Device, centralName string)
 		return
 	}
 	// Suppress the redundant target-lock wire DPs on the schedule channel
-	// in every case — even when no CDP-backed target map can be derived
-	// below (e.g. HmIP-MIO16-PCB, which carries no custom DPs): the
-	// reference stack never surfaces the target-lock select/number as
-	// entities, regardless of whether schedule switches exist.
+	// in every case, even when no CDP-backed target map can be derived
+	// below (e.g. HmIP-MIO16-PCB, which carries no custom DPs), so they
+	// surface as entities on no device.
 	suppressRedundantScheduleDPs(scheduleCh)
 	targets := deriveTargetChannels(dev)
 	if len(targets) == 0 {
@@ -149,8 +128,7 @@ func attachNonClimateWeekProfileToDevice(dev *device.Device, centralName string)
 	for k := range targets {
 		wp.RegisterChannel(k, true)
 	}
-	// Build a stable, ordered list of switches mirroring
-	// `_create_schedule_channel_switches`.
+	// Build the switches in a stable order, one per target key.
 	keys := make([]string, 0, len(targets))
 	for k := range targets {
 		keys = append(keys, k)
@@ -167,11 +145,11 @@ func attachNonClimateWeekProfileToDevice(dev *device.Device, centralName string)
 // and WEEK_PROGRAM_TARGET_CHANNEL_LOCKS generic DPs as NoCreate so HA
 // only sees the per-channel ScheduleChannelSwitch surface. Idempotent.
 //
-// WEEK_PROGRAM_CHANNEL_LOCKS is deliberately NOT suppressed here: the
-// reference stack surfaces the bitfield as a regular sensor on devices
-// without a custom DP (HmIP-MIO16-PCB). On CDP-carrying devices the
-// undefined-generic-DP suppression pass already marks it NoCreate, so
-// no extra forcing is needed in either case.
+// WEEK_PROGRAM_CHANNEL_LOCKS is deliberately NOT suppressed here: on a device
+// without a custom DP (HmIP-MIO16-PCB) the bitfield is the only view of the
+// lock state and stays a regular sensor. On CDP-carrying devices the
+// undefined-generic-DP suppression pass already marks it NoCreate, so no
+// extra forcing is needed in either case.
 func suppressRedundantScheduleDPs(ch *device.Channel) {
 	if ch == nil {
 		return
@@ -189,10 +167,9 @@ func suppressRedundantScheduleDPs(ch *device.Channel) {
 	}
 }
 
-// scheduleSurfaceSuppressed enumerates the wire parameters the
-// non-climate ScheduleChannelSwitch surface replaces. Sourced from the
-// MIO16-PCB channel 49 inventory; the same names apply to every other
-// schedule-channel device family in the CCU catalogue.
+// scheduleSurfaceSuppressed enumerates the wire parameters the non-climate
+// ScheduleChannelSwitch surface replaces. In the simulator's device corpus
+// every schedule channel that has WEEK_PROGRAM_CHANNEL_LOCKS declares both.
 var scheduleSurfaceSuppressed = []hmenum.Parameter{
 	"WEEK_PROGRAM_TARGET_CHANNEL_LOCK",
 	"WEEK_PROGRAM_TARGET_CHANNEL_LOCKS",
@@ -214,9 +191,8 @@ func findScheduleChannel(dev *device.Device) *device.Channel {
 	return nil
 }
 
-// deriveTargetChannels builds the `<actor>_<sub>` target-channel map
-// from the device's custom-DP channel groups, mirroring the reference
-// stack's `_build_target_channel_map`:
+// deriveTargetChannels builds the `<actor>_<sub>` target-channel map from the
+// device's custom-DP channel groups:
 //
 //   - actor index = 1-based position in the sorted set of
 //     schedule-relevant channel groups
@@ -224,16 +200,14 @@ func findScheduleChannel(dev *device.Device) *device.Channel {
 //   - sub index = 1-based position within the group: primary channel
 //     first, then the profile's secondary channels.
 //
-// Devices without any custom DP yield an empty map — the reference
-// stack derives the non-climate week profile from a custom DP, so a
-// CDP-less schedule channel (HmIP-MIO16-PCB) carries no schedule
-// switches there either; only the raw WEEK_PROGRAM_CHANNEL_LOCKS
-// sensor remains.
+// Devices without any custom DP yield an empty map, so a CDP-less schedule
+// channel (HmIP-MIO16-PCB) gets no schedule switches; only the raw
+// WEEK_PROGRAM_CHANNEL_LOCKS sensor remains.
 //
-// The earlier 3-receivers-per-actor heuristic over *_VIRTUAL_RECEIVER
-// channel types is gone: it produced no targets for ELV-SH-WSM /
-// HmIP-WSM (WATER_SWITCH_VIRTUAL_RECEIVER channels) and wrong keys for
-// HmIP-MP3P and HmIP-WRC6-230 (mixed single-channel groups).
+// The groups are used rather than a fixed number of *_VIRTUAL_RECEIVER
+// channels per actor, because devices differ: ELV-SH-WSM and HmIP-WSM have
+// WATER_SWITCH_VIRTUAL_RECEIVER channels, HmIP-MP3P and HmIP-WRC6-230 mix in
+// single-channel groups.
 func deriveTargetChannels(dev *device.Device) map[string]weekprofile.TargetChannelInfo {
 	if dev == nil {
 		return nil
@@ -341,19 +315,18 @@ func (p *DevicePipeline) attachNonClimateWeekProfiles(interfaceID string) {
 	}
 }
 
-// normalizeClimateWeekProfiles reconciles the slot-parameter-heuristic climate
-// week-profile attachment with the reference has_schedule gate AND the channel
-// the loom-client probes:
+// normalizeClimateWeekProfiles moves each climate week profile from the
+// channel where slot parameters were seen to the channel on which clients
+// look for it:
 //
 //   - A device that declares no schedule channel (no registered
-//     schedule_channel_no, no WEEK_PROFILE channel — e.g. ALPHA-IP-RBG) gets
+//     schedule_channel_no, no WEEK_PROFILE channel, e.g. ALPHA-IP-RBG) gets
 //     its spurious climate week profile detached.
-//   - A device that does declare one has its climate week profile relocated to
-//     the canonical schedule channel — the WEEK_PROFILE-suffix channel, else
-//     the climate custom-DP channel. That is exactly the channel the
-//     loom-client probes for a week profile (adapter._bootstrap_schedules), so
-//     a profile the heuristic parked on the wrong channel (HM-TC-IT on the
-//     device root) is no longer a 404.
+//   - A device that does declare one has its climate week profile relocated
+//     to the canonical schedule channel: the WEEK_PROFILE-suffix channel,
+//     else the climate custom-DP channel. Those are the channels
+//     openccu-loom-client probes, so a profile that was parked elsewhere
+//     (HM-TC-IT on the device root) does not answer 404.
 //   - A device with a second, non-climate schedule (HmIP-WGTC) keeps its
 //     climate profile on the climate channel that carries the slots.
 //
@@ -408,8 +381,8 @@ func existingClimateWeekProfileChannel(dev *device.Device) *device.Channel {
 	return nil
 }
 
-// canonicalScheduleChannel returns the channel the loom-client probes for a
-// week profile: the WEEK_PROFILE-suffix channel if present, else the climate
+// canonicalScheduleChannel returns the channel a client looks at for a week
+// profile: the WEEK_PROFILE-suffix channel if present, else the climate
 // custom-DP channel. Returns nil when neither exists.
 func canonicalScheduleChannel(dev *device.Device) *device.Channel {
 	for _, ch := range dev.Channels() {
@@ -430,9 +403,8 @@ func canonicalScheduleChannel(dev *device.Device) *device.Channel {
 }
 
 // deviceHasRegisteredScheduleChannel reports whether the device declares a
-// schedule channel — a custom profile with a non-nil ScheduleChannelNo or a
-// WEEK_PROFILE-suffix channel. Mirrors the reference has_schedule gate
-// (schedule_channel_address != None).
+// schedule channel: a custom profile with a non-nil ScheduleChannelNo or a
+// WEEK_PROFILE-suffix channel.
 func deviceHasRegisteredScheduleChannel(dev *device.Device, reg *custom.Registry) bool {
 	if dev == nil || reg == nil {
 		return false
@@ -451,20 +423,16 @@ func deviceHasRegisteredScheduleChannel(dev *device.Device, reg *custom.Registry
 }
 
 // refineAttachedWeekProfiles walks every channel of every device on
-// interfaceID that has a previously-attached
-// [weekprofile.ProfileDataPoint] and updates its temperature bounds
-// + profile cap with values pulled from the now-hydrated VALUES
-// Descriptors.
-// `max_temp`, `schedule_profile_nos` from the underlying generic DPs.
+// interfaceID that has an attached [weekprofile.ProfileDataPoint] and sets
+// its temperature bounds and profile cap from the hydrated descriptors:
 //
-// Three sources are consulted, in priority order:
+//   - SET_POINT_TEMPERATURE descriptor MIN/MAX → MinTemp / MaxTemp
+//   - ACTIVE_PROFILE descriptor MAX → ProfileCount (HmIP, 1-based: 6 → 6)
+//   - WEEK_PROGRAM_POINTER descriptor MAX → ProfileCount (classic RF,
+//     0-based: 2 → 3)
 //
-// - SET_POINT_TEMPERATURE descriptor MIN/MAX → MinTemp / MaxTemp
-// - ACTIVE_PROFILE descriptor MAX → ProfileCount (HmIP, 1-based: 6 → 6).
-// - WEEK_PROGRAM_POINTER descriptor MAX → ProfileCount (RF, 0-based: 2 → 3).
-//
-// When neither pointer DP is present the helper leaves ProfileCount
-// at its construction default (6) — the same conservative fallback
+// Without either pointer the ProfileCount stays at its construction default
+// (6).
 func (p *DevicePipeline) refineAttachedWeekProfiles(interfaceID string, logger *slog.Logger) {
 	if p.unit == nil {
 		return
@@ -485,11 +453,11 @@ func (p *DevicePipeline) refineAttachedWeekProfiles(interfaceID string, logger *
 			meta := deriveWeekProfileMetadata(d, ch)
 			wp.ApplyDeviceMetadata(meta)
 			subscribeProfilePointer(d, wp)
-			// Attach a backend-bound Profile[*schedule.Climate] so
-			// callers can Load / Save directly through the DP without
-			// going through SchedulesDomain. Channel.Refresher
-			// Channel.Writer are wired by the pipeline before this
-			// pass runs (in [DevicePipeline.hydrateChannel]).
+			// Attach a backend-bound Profile[*schedule.Climate] so callers
+			// can Load / Save directly through the DP without going through
+			// SchedulesDomain. The channel's Refresher and Writer are wired
+			// by the pipeline before this pass runs (in
+			// [DevicePipeline.hydrateChannel]).
 			bindClimateScheduleIO(ch, wp)
 			refined++
 		}
@@ -501,16 +469,15 @@ func (p *DevicePipeline) refineAttachedWeekProfiles(interfaceID string, logger *
 	}
 }
 
-// deriveWeekProfileMetadata pulls the temperature bounds + profile cap
-// from the device's hydrated VALUES descriptors. Returns the zero
-// value (which [weekprofile.ProfileDataPoint.ApplyDeviceMetadata]
-// treats as a no-op for ProfileCount) when no source is available.
+// deriveWeekProfileMetadata pulls the temperature bounds + profile cap from
+// the device's hydrated descriptors. A source that is missing leaves its
+// field at zero, which [weekprofile.ProfileDataPoint.ApplyDeviceMetadata]
+// treats as a no-op for ProfileCount.
 //
-// Looking at *every* channel of the device — not just the channel
-// that carries the schedule — is intentional: SET_POINT_TEMPERATURE
-// usually sits on the climate channel, but ACTIVE_PROFILE
-// WEEK_PROGRAM_POINTER can be on the device-meta channel (channel 0)
-// or a sibling.
+// It looks at *every* channel of the device, not just the one that carries
+// the schedule: SET_POINT_TEMPERATURE sits on the climate channel, and the
+// profile pointer may sit on a sibling channel or, for classic RF, on the
+// device root.
 func deriveWeekProfileMetadata(d *device.Device, _ *device.Channel) weekprofile.DeviceMetadata {
 	var meta weekprofile.DeviceMetadata
 	for _, ch := range d.Channels() {
@@ -540,20 +507,16 @@ func deriveWeekProfileMetadata(d *device.Device, _ *device.Channel) weekprofile.
 	return meta
 }
 
-// subscribeProfilePointer wires the device's ACTIVE_PROFILE (HmIP) or
-// WEEK_PROGRAM_POINTER (RF) DP — whichever exists — to the attached
-// week-profile descriptor's [SyncProfilePointer] method, so a CCU push event
-// for the pointer DP automatically updates the descriptor's CurrentProfile
-// field.
+// subscribeProfilePointer wires the device's profile pointer, ACTIVE_PROFILE
+// (HmIP) or WEEK_PROGRAM_POINTER (classic RF), to
+// [weekprofile.ProfileDataPoint.SyncProfilePointerFor], so every update of
+// the pointer DP updates the descriptor's CurrentProfile field.
 //
-// Idempotent at the DP level (the OnAnyUpdate registration is per-DP), but
-// [refineAttachedWeekProfiles] only re-runs at boot so duplicate
-// subscriptions are not a practical concern.
+// Each call registers another OnAnyUpdate callback, and
+// [DevicePipeline.refineAttachedWeekProfiles] calls it on every ingest of the
+// interface. A repeated callback sets the same value again.
 //
-// Best-effort: if the subscription cannot be installed (DP not observed, type
-// mismatch, etc.) the descriptor still works — the initial value will be
-// applied during refinement and subsequent updates simply lag behind until
-// the next ReloadAndCacheSchedule.
+// A device without a pointer is left alone; its CurrentProfile stays unset.
 func subscribeProfilePointer(d *device.Device, wp *weekprofile.ProfileDataPoint) {
 	if d == nil || wp == nil {
 		return
@@ -566,12 +529,9 @@ func subscribeProfilePointer(d *device.Device, wp *weekprofile.ProfileDataPoint)
 	if !ok {
 		return
 	}
-	// Pass the parameter along: ACTIVE_PROFILE is declared 1-based
-	// and WEEK_PROGRAM_POINTER 0-based, so the same number means
-	// different profiles. The parameter-less form guesses from the
-	// Go type — a string is read as the RF pointer, everything else
-	// as ACTIVE_PROFILE — so an RF pointer arriving as an integer,
-	// which is its ordinary shape, resolved one profile too low.
+	// Pass the parameter along: ACTIVE_PROFILE is declared 1-based and
+	// WEEK_PROGRAM_POINTER 0-based, so the same number means different
+	// profiles.
 	param := ptr.parameter
 	ptr.dataPoint.OnAnyUpdate(func(_, next any) {
 		_ = wp.SyncProfilePointerFor(param, next)
@@ -599,17 +559,14 @@ func subscribeProfilePointer(d *device.Device, wp *weekprofile.ProfileDataPoint)
 // device-root MASTER paramset (verified against the in-process CCU
 // simulator paramset descriptions).
 //
-// Both schemas surface as ~84-180+ leaves per channel that
-// folds into a single [weekprofile.ProfileDataPoint]; we suppress
-// them at hydration time so REST / WS / MQTT / UI never see the raw
-// slot DPs. Suppression here is a drop, not a visibility mark, so a
-// key this predicate accepts reaches no surface and no operator
-// override — which is why Schema A is decided by
-// [weekprofile.IsClimateSlotName] rather than by a prefix test in this
-// file. That predicate accepts exactly what the week-profile parser can
-// decode, so nothing is dropped that the profile editor cannot show;
-// an earlier prefix-only rule here swallowed every "P<1-6>_" key
-// whatever its body.
+// The slots of either schema (182 per profile) fold into a single
+// [weekprofile.ProfileDataPoint]; we suppress them at hydration time so REST
+// / WS / MQTT / UI never see the raw slot DPs. Suppression here is a drop,
+// not a visibility mark, so a key this predicate accepts reaches no surface
+// and no operator override — which is why Schema A is decided by
+// [weekprofile.IsClimateSlotName] rather than by a prefix test in this file.
+// That predicate accepts exactly what the week-profile parser can decode, so
+// nothing is dropped that the profile editor cannot show.
 //
 // Schema B is still read in this file: the model has no parser for the
 // bare form, so there is nothing yet to delegate to.
@@ -620,8 +577,8 @@ func subscribeProfilePointer(d *device.Device, wp *weekprofile.ProfileDataPoint)
 // - P1_X, P1_LEVEL_MONDAY_1 — prefix without a decodable cell body.
 // - WEEK_PROGRAM_POINTER, ACTIVE_PROFILE — top-level pointer
 // parameters; they MUST remain visible.
-// - TEMPERATURE_MINIMUM, TEMPERATURE_MAXIMUM, TEMPERATURE_OFFSET
-// bare bounds parameters without the weekday/slot suffix.
+// - TEMPERATURE_MINIMUM, TEMPERATURE_MAXIMUM, TEMPERATURE_OFFSET — no
+// weekday/slot suffix.
 func isWeekProfileSlotParameter(name string) bool {
 	// Schema A: P<N>_TEMPERATURE_<DAY>_<SLOT> / P<N>_ENDTIME_<DAY>_<SLOT>.
 	if weekprofile.IsClimateSlotName(name) {
