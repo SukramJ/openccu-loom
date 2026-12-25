@@ -56,10 +56,16 @@ func wireSecurityService(cfg *config.Config, reg *central.Registry, db *gosql.DB
 	}
 	var bus, covertBus *events.Bus
 	var openIncidents func(func(hmevent.AlarmTriggeredEvent))
+	if alarmSvc != nil {
+		// The webhook listens there whether or not the engine runs, and
+		// under the hidden visibility it is the only one a silent panic may
+		// reach. Without an engine this domain reports it there itself.
+		covertBus = alarmSvc.CovertBus()
+	}
 	// A switched-off engine opens no incident, so nothing would answer for a
 	// source this domain leaves to it. It counts as no engine at all.
 	if alarmSvc != nil && cfg.Alarm.AlarmEnabled() {
-		bus, covertBus = alarmSvc.Bus(), alarmSvc.CovertBus()
+		bus = alarmSvc.Bus()
 		openIncidents = alarmSvc.Engine().ShownIncidents
 	}
 	svc, err := security.New(security.Deps{

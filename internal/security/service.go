@@ -73,7 +73,8 @@ type Deps struct {
 	// intrusion and zone halves rather than not at all.
 	AlarmBus *events.Bus
 	// CovertAlarmBus carries the alarm events of hidden incidents, a
-	// silent panic kept off the ordinary surfaces. Nil like AlarmBus.
+	// silent panic kept off the ordinary surfaces. Without an alarm engine
+	// this domain is the one that sends on it; see reportCovertSource.
 	CovertAlarmBus *events.Bus
 	// OpenIncidents hands over every incident the alarm engine shows right
 	// now, each as a trigger event and none of them hidden. The bus tells
@@ -91,8 +92,9 @@ type Service struct {
 	reg      *central.Registry
 	stores   *Stores
 	alarmBus *events.Bus
-	// covertAlarmBus is the source of the reports about hidden incidents;
-	// see covert.go.
+	// covertAlarmBus is the source of the reports about hidden incidents,
+	// or, without an alarm engine, where this domain sends them; see
+	// covert.go.
 	covertAlarmBus *events.Bus
 	openIncidents  func(take func(hmevent.AlarmTriggeredEvent))
 	log            *slog.Logger

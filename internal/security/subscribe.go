@@ -210,10 +210,8 @@ func (s *Service) onDataPoint(centralName string, e hmevent.DataPointValueChange
 		// reported in covert.go. Without an engine this is the only place
 		// left to report it, and the report is never retained.
 		s.mu.Unlock()
-		if s.alarmBus == nil && src.reportsItself() && s.settings.DuressVisibility.AllowsNotification() {
-			ref := src.ref
-			ref.AtMS = now
-			s.reportHazard(src.class, active, []hmevent.SecuritySourceRef{ref}, false)
+		if s.alarmBus == nil && src.reportsItself() {
+			s.reportCovertSource(src, active, now)
 		}
 		return
 	}
@@ -272,13 +270,13 @@ func (s *Service) reportPress(src *indexedSource, atMS int64) {
 	if !src.relevant || !src.class.Hazard() || (src.alwaysOn && s.alarmBus != nil) {
 		return
 	}
-	covert := src.silentPanic && !s.settings.DuressVisibility.AllowsRetained()
-	if covert && !s.settings.DuressVisibility.AllowsNotification() {
+	if src.silentPanic && !s.settings.DuressVisibility.AllowsRetained() {
+		s.reportCovertSource(src, true, atMS)
 		return
 	}
 	ref := src.ref
 	ref.AtMS = atMS
-	s.reportHazard(src.class, true, []hmevent.SecuritySourceRef{ref}, !covert)
+	s.reportHazard(src.class, true, []hmevent.SecuritySourceRef{ref}, true)
 }
 
 // reportHazard reports a hazard source turning on or off.

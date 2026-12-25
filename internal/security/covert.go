@@ -54,6 +54,33 @@ func (s *Service) onCovertStateChanged(e hmevent.AlarmStateChangedEvent) {
 	})
 }
 
+// reportCovertSource reports a silent panic no alarm engine opens an
+// incident for. Where the visibility setting forbids a report of this
+// domain, the event goes to the bus of the hidden incidents, as the engine
+// would send it there: the webhook listens to it at every level. It names
+// no incident, because there is none, and a release is not sent, because
+// without an incident nothing ends.
+func (s *Service) reportCovertSource(src *indexedSource, active bool, atMS int64) {
+	ref := src.ref
+	ref.AtMS = atMS
+	sources := []hmevent.SecuritySourceRef{ref}
+	if s.settings.DuressVisibility.AllowsNotification() {
+		s.reportHazard(src.class, active, sources, false)
+		return
+	}
+	if !active || s.covertAlarmBus == nil {
+		return
+	}
+	s.mu.Lock()
+	zone := s.agg.zones[src.zoneID].Name
+	s.mu.Unlock()
+	s.covertAlarmBus.Publish(hmevent.AlarmTriggeredEvent{
+		Base:   hmevent.NewBaseAt(time.UnixMilli(atMS)),
+		ZoneID: src.zoneID, ZoneName: zone,
+		SensorName: ref.Name, Cause: "panic", Sources: sources, Covert: true,
+	})
+}
+
 // notifyCovert completes and sends a report about a hidden incident, if
 // the visibility setting allows one at all.
 func (s *Service) notifyCovert(in reportInput) {

@@ -622,6 +622,49 @@ func webhookBrief(t *testing.T, posts []string) []string {
 	return out
 }
 
+// TestHiddenPanicReachesTheWebhookWithoutTheAlarmEngine raises a silent
+// panic under hidden with the alarm engine switched off. With the engine on
+// the webhook is what still reports it, so it has to do so here as well,
+// and no other plane may move.
+func TestHiddenPanicReachesTheWebhookWithoutTheAlarmEngine(t *testing.T) {
+	t.Parallel()
+	for _, button := range []bool{true, false} {
+		t.Run(fmt.Sprintf("button %v", button), func(t *testing.T) {
+			t.Parallel()
+			s := newPanicStack(t, panicStackOptions{
+				visibility: hmenum.DuressVisibilityHidden, silent: true, button: button, alarmOff: true,
+			})
+			posts := s.webhookSink()
+			s.await("the boot state on the broker", func() bool { return len(s.securityPublishes("class/panic")) > 0 })
+			s.settle()
+			published, broadcasts := len(s.client.Published()), len(s.securityBroadcasts())
+			if button {
+				s.press()
+			} else {
+				s.contact(panicChannel, true)
+				s.contact(panicChannel, false)
+			}
+			s.await("the post", func() bool { return len(posts()) > 0 })
+			s.settle()
+			got := posts()
+			if b := webhookBrief(t, got); !slices.Equal(b, []string{"alarm_panel.triggered panic 0"}) {
+				t.Fatalf("posts = %q, want one panic", b)
+			}
+			for _, want := range []string{`"zone_id":"eg"`, `"zone_name":"Erdgeschoss"`, panicChannel} {
+				if !strings.Contains(got[0], want) {
+					t.Errorf("the post lacks %s: %s", want, got[0])
+				}
+			}
+			if extra := s.client.Published()[published:]; len(extra) != 0 {
+				t.Errorf("the panic shows over MQTT: %s %s", extra[0].Topic, extra[0].Payload)
+			}
+			if n := len(s.securityBroadcasts()); n != broadcasts {
+				t.Errorf("the panic shows on the WebSocket: %d broadcasts", n-broadcasts)
+			}
+		})
+	}
+}
+
 // TestPanicIsReportedWithTheAlarmEngineSwitchedOff turns the alarm engine
 // off in the configuration. It opens no incident then, so the security
 // domain has to report the panic itself, and must not show a silent one.
