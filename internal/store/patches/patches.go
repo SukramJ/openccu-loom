@@ -225,17 +225,16 @@ var powerMeterSwitchModels = []string{
 // Virtual-heating-group setpoint bounds, used only when the descriptor
 // carries no usable range of its own.
 //
-// 5 to 30 °C is what the group definition declared for channel 1 of
-// HM-CC-VG-1 up to OpenCCU 3.89.11, and what the recorded description of the
-// model carries. From 3.89.12 on the definition
-// (../OpenCCU-Base/opt/HMServer/groups/groupdefinitions.xml:504-505) declares
-// 4.5 to 30.5 °C, the range of the member device HM-CC-RT-DN
-// (../OpenCCU-Base/src/devicetypes/rftypes/rf_cc_rt_dn.xml:2395). On such a
-// system this fallback is half a kelvin narrower at each end than the CCU's
-// own range.
+// 4.5 to 30.5 °C is what the group definition declares for channel 1 of
+// HM-CC-VG-1 since OpenCCU 3.89.12
+// (../OpenCCU-Base/opt/HMServer/groups/groupdefinitions.xml:504-505), and the
+// range of the member device HM-CC-RT-DN
+// (../OpenCCU-Base/src/devicetypes/rftypes/rf_cc_rt_dn.xml:2395). Up to 3.89.11
+// the definition declared 5 to 30 °C, which the recorded description of the
+// model carries; a CCU that sends that range keeps it.
 var (
-	heatingGroupSetpointMin = json.RawMessage(`5.0`)
-	heatingGroupSetpointMax = json.RawMessage(`30.0`)
+	heatingGroupSetpointMin = json.RawMessage(`4.5`)
+	heatingGroupSetpointMax = json.RawMessage(`30.5`)
 )
 
 // codeIDWireCeiling is the MAX the CODE_ID patch installs. A device has been
@@ -292,7 +291,8 @@ func builtIns() []Patch {
 	// description of the virtual group carries MIN and MAX as strings
 	// ("5.0") rather than doubles, and every consumer that expects a JSON
 	// number sees a string. The Python reference patches the same parameter
-	// by setting 4.5 and 30.5 outright; this one keeps what the CCU sent.
+	// by setting 4.5 and 30.5 outright; this one keeps what the CCU sent and
+	// uses those two only when the CCU sent no usable range.
 	//
 	// Three rules, in order:
 	//

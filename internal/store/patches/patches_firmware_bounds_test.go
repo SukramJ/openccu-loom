@@ -50,13 +50,9 @@ func patchFwVirtualGroupSetTemperature(minRaw, maxRaw string) hmproto.Paramset {
 // TestPatchFwVirtualGroupSetTemperatureCoercesToDeclaredBounds pins the
 // patch to the bounds the CCU declares for the virtual heating group.
 //
-// ../OpenCCU-Base/opt/HMServer/groups/groupdefinitions.xml:504 declares
-// SET_TEMPERATURE min="5.0" max="30.0" default="20.0" unit="°C" inside
-// <channel id="1" type="CLIMATECONTROL_RT_TRANSCEIVER"> of the group whose
-// <virtual_device_type> is HM-CC-VG-1 (:8113). 4.5 / 30.5 are the member
-// device's own bounds
-// (../OpenCCU-Base/src/devicetypes/rftypes/rf_cc_rt_dn.xml:2395) and must
-// not leak into the group.
+// 5 to 30 °C is the range the group definition declared up to OpenCCU 3.89.11
+// and the one in the recorded description of the model. A system that sends it
+// keeps it; the wider range of later definitions is only the fallback.
 func TestPatchFwVirtualGroupSetTemperatureCoercesToDeclaredBounds(t *testing.T) {
 	t.Parallel()
 
@@ -73,10 +69,10 @@ func TestPatchFwVirtualGroupSetTemperatureCoercesToDeclaredBounds(t *testing.T) 
 		t.Errorf("bounds must be coerced to JSON numbers, got MIN=%s MAX=%s", pd.Min, pd.Max)
 	}
 	if minV != 5.0 {
-		t.Errorf("MIN=%v, want 5 — groupdefinitions.xml:504 declares min=\"5.0\"", minV)
+		t.Errorf("MIN=%v, want the 5 the CCU sent", minV)
 	}
 	if maxV != 30.0 {
-		t.Errorf("MAX=%v, want 30 — groupdefinitions.xml:504 declares max=\"30.0\"", maxV)
+		t.Errorf("MAX=%v, want the 30 the CCU sent", maxV)
 	}
 }
 
@@ -106,7 +102,9 @@ func TestPatchFwVirtualGroupSetTemperatureLeavesNumericBoundsAlone(t *testing.T)
 // degenerate 0/0 range the patch was originally written for. The 0/0
 // observation itself is unverified against the CCU sources, but a setpoint
 // whose MIN equals its MAX carries no usable range, so the fallback value
-// is taken from the group definition rather than invented.
+// is taken from the group definition rather than invented:
+// ../OpenCCU-Base/opt/HMServer/groups/groupdefinitions.xml:504-505 declares
+// 4.5 to 30.5.
 func TestPatchFwVirtualGroupSetTemperatureFallsBackOnUnusableRange(t *testing.T) {
 	t.Parallel()
 
@@ -116,11 +114,11 @@ func TestPatchFwVirtualGroupSetTemperatureFallsBackOnUnusableRange(t *testing.T)
 	}
 
 	pd := ps["SET_TEMPERATURE"]
-	if minV, _ := patchFwBound(t, pd.Min); minV != 5.0 {
-		t.Errorf("MIN=%v, want 5", minV)
+	if minV, _ := patchFwBound(t, pd.Min); minV != 4.5 {
+		t.Errorf("MIN=%v, want 4.5", minV)
 	}
-	if maxV, _ := patchFwBound(t, pd.Max); maxV != 30.0 {
-		t.Errorf("MAX=%v, want 30", maxV)
+	if maxV, _ := patchFwBound(t, pd.Max); maxV != 30.5 {
+		t.Errorf("MAX=%v, want 30.5", maxV)
 	}
 }
 
