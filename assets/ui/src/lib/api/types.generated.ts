@@ -2419,8 +2419,9 @@ export interface paths {
         /**
          * Re-read the device list of every CCU
          * @description Reads the device list and the names of every interface again and
-         *     adds the devices the daemon does not hold yet. A device waiting for
-         *     acceptance stays held back; a device the CCU no longer lists stays.
+         *     adds the devices the daemon does not hold yet. With
+         *     `delay_new_device_creation` on, a new device is not added but waits
+         *     for acceptance; a device the CCU no longer lists stays.
          *     502 when an interface did not answer; the others are refreshed all
          *     the same.
          */
@@ -15166,7 +15167,7 @@ export interface components {
         /**
          * @description Optional client-supplied UUID for retry deduplication on
          *     mutating requests. The daemon caches the response per
-         *     `(method, path, key)` for 5 minutes; a retry with the same key
+         *     `(method, path, query, user, key)` for 5 minutes; a retry with the same key
          *     within that window replays the cached response and sets the
          *     `Idempotent-Replay: true` response header. Keys older than 5
          *     minutes (or evicted under memory pressure) flow through as
@@ -17057,7 +17058,7 @@ export interface operations {
                 /**
                  * @description Optional client-supplied UUID for retry deduplication on
                  *     mutating requests. The daemon caches the response per
-                 *     `(method, path, key)` for 5 minutes; a retry with the same key
+                 *     `(method, path, query, user, key)` for 5 minutes; a retry with the same key
                  *     within that window replays the cached response and sets the
                  *     `Idempotent-Replay: true` response header. Keys older than 5
                  *     minutes (or evicted under memory pressure) flow through as
@@ -17232,7 +17233,10 @@ export interface operations {
     };
     getSysvar: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Scope to one central (required when several centrals hold the name). */
+                central?: string;
+            };
             header?: never;
             path: {
                 name: string;
@@ -17262,7 +17266,7 @@ export interface operations {
                 /**
                  * @description Optional client-supplied UUID for retry deduplication on
                  *     mutating requests. The daemon caches the response per
-                 *     `(method, path, key)` for 5 minutes; a retry with the same key
+                 *     `(method, path, query, user, key)` for 5 minutes; a retry with the same key
                  *     within that window replays the cached response and sets the
                  *     `Idempotent-Replay: true` response header. Keys older than 5
                  *     minutes (or evicted under memory pressure) flow through as
@@ -19009,7 +19013,7 @@ export interface operations {
                 /**
                  * @description Optional client-supplied UUID for retry deduplication on
                  *     mutating requests. The daemon caches the response per
-                 *     `(method, path, key)` for 5 minutes; a retry with the same key
+                 *     `(method, path, query, user, key)` for 5 minutes; a retry with the same key
                  *     within that window replays the cached response and sets the
                  *     `Idempotent-Replay: true` response header. Keys older than 5
                  *     minutes (or evicted under memory pressure) flow through as
@@ -21864,7 +21868,10 @@ export interface operations {
     };
     getProgram: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Scope to one central (required when several centrals hold the id). */
+                central?: string;
+            };
             header?: never;
             path: {
                 id: string;

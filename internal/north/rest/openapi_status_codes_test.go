@@ -73,6 +73,22 @@ func TestOpenAPIDeclaresEveryStatusCodeTheHandlersEmit(t *testing.T) {
 	}
 }
 
+// TestOpenAPIDeclaresCentralOnReadsByName pins that the reads which answer
+// 400 for a name several centrals hold declare the parameter that resolves it.
+func TestOpenAPIDeclaresCentralOnReadsByName(t *testing.T) {
+	t.Parallel()
+	_, thisFile, _, _ := runtime.Caller(0)
+	doc, err := openapi3.NewLoader().LoadFromFile(filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "assets", "openapi.yaml"))
+	if err != nil {
+		t.Fatalf("load spec: %v", err)
+	}
+	for _, path := range []string{"/sysvars/{name}", "/sysvars/{name}/usage", "/programs/{id}"} {
+		if doc.Paths.Find(path).Get.Parameters.GetByInAndName("query", "central") == nil {
+			t.Errorf("GET %s does not declare the central query parameter", path)
+		}
+	}
+}
+
 func declaredCodes(op *openapi3.Operation) []string {
 	codes := make([]string, 0, op.Responses.Len())
 	for code := range op.Responses.Map() {

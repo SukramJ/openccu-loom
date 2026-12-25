@@ -1690,6 +1690,12 @@ paths:
     get:
       operationId: getSysvar
       tags: [hub]
+      parameters:
+        - name: central
+          in: query
+          required: false
+          schema: { type: string }
+          description: Scope to one central (required when several centrals hold the name).
       responses:
         "200":
           description: OK
@@ -4915,6 +4921,12 @@ paths:
       operationId: getProgram
       summary: Fetch a single program by id
       tags: [hub]
+      parameters:
+        - name: central
+          in: query
+          required: false
+          schema: { type: string }
+          description: Scope to one central (required when several centrals hold the id).
       responses:
         "200":
           description: OK
@@ -9275,7 +9287,7 @@ components:
       description: |
         Optional client-supplied UUID for retry deduplication on
         mutating requests. The daemon caches the response per
-        `(method, path, key)` for 5 minutes; a retry with the same key
+        `(method, path, query, user, key)` for 5 minutes; a retry with the same key
         within that window replays the cached response and sets the
         `Idempotent-Replay: true` response header. Keys older than 5
         minutes (or evicted under memory pressure) flow through as
