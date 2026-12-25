@@ -391,24 +391,3 @@ func TestGroupBrightnessBeforeObservation(t *testing.T) {
 		t.Error("GroupBrightness() must return ok=false when no group-level DP installed")
 	}
 }
-
-// TestHasColorTemperatureCapability verifies the capability flags.
-// Mirrors test_cedimmer → "has_color_temperature is False" for plain dimmers.
-func TestHasColorTemperatureCapability(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		caps     custom.LightCapabilities
-		wantCTmp bool
-	}{
-		{custom.LightCapabilities{Dimmable: true}, false},
-		{custom.LightCapabilities{Dimmable: true, SupportsColorTemp: true}, true},
-	}
-	for _, tc := range cases {
-		l, _ := newParityLightRig(t, "VCU1399816:4", &stubWriter{}, tc.caps)
-		if l.Capabilities.SupportsColorTemp != tc.wantCTmp {
-			t.Errorf("caps=%+v: SupportsColorTemp=%v, want %v",
-				tc.caps, l.Capabilities.SupportsColorTemp, tc.wantCTmp)
-		}
-	}
-}

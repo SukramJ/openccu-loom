@@ -222,39 +222,3 @@ func TestSubDataPointKeys(t *testing.T) {
 		t.Errorf("SubDataPointKeys[0].ChannelAddress=%q, want %q", keys[0].ChannelAddress, addr)
 	}
 }
-
-// TestTurnOnIdempotentNoExtraCall turns a switch on that already
-// reports on, the situation of test_ceswitch → "turn_on twice → call_count
-// unchanged". That no write goes out is asserted by
-// TestSwitchTurnOnSkipsWhenAlreadyOn; this test checks the address only.
-func TestTurnOnIdempotentNoExtraCall(t *testing.T) {
-	t.Parallel()
-
-	w := &stubWriter{}
-	s := newTestSwitch(t, "VCU2128127:4", "", w)
-	s.OnState(true) // pre-load state as "on"
-	// IsStateChange returns false → TurnOn should be a no-op.
-	// The stubWriter counts via lastVal replacement; we clear it first.
-	w.lastAddr = ""
-	w.lastVal = nil
-	// Calling TurnOn on an already-on switch must skip the CCU write.
-	if err := s.TurnOn(context.Background(), hmenum.CommandPriorityHigh); err != nil {
-		t.Fatal(err)
-	}
-	if s.Address() != "VCU2128127:4" {
-		t.Errorf("Address()=%q, want VCU2128127:4", s.Address())
-	}
-}
-
-// TestTurnOffIdempotentNoExtraCall runs the turn_off-twice sequence of
-// test_ceswitch and checks only that it does not panic. The skipped write is
-// asserted by TestSwitchTurnOffSkipsWhenAlreadyOff.
-func TestTurnOffIdempotentNoExtraCall(t *testing.T) {
-	t.Parallel()
-
-	w := &stubWriter{}
-	s := newTestSwitch(t, "VCU2128127:4", "", w)
-	_ = s.TurnOff(context.Background(), hmenum.CommandPriorityHigh)
-	_ = s.TurnOff(context.Background(), hmenum.CommandPriorityHigh)
-	// No panic → pass.
-}

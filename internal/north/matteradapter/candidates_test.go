@@ -330,18 +330,6 @@ func TestCollectCandidates_GenericDP_Mappable(t *testing.T) {
 	}
 }
 
-// TestCollectCandidates_NilChannel covers a device without channels only: it
-// has no nil channel, which device.New offers no way to inject.
-func TestCollectCandidates_NilChannel(t *testing.T) {
-	t.Parallel()
-	// Same case as TestCollectCandidates_DeviceNoChannels.
-	d := device.New(device.Config{Address: "I1:0"})
-	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates(t.Context(), "c", []*device.Device{d})
-	if len(got) != 0 {
-		t.Errorf("expected 0 candidates, got %d", len(got))
-	}
-}
-
 // TestCollectCandidates_DisplayNameFallbackToAddress verifies that when
 // a device has no Name set the Address is used.
 func TestCollectCandidates_DisplayNameFallbackToAddress(t *testing.T) {

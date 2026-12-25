@@ -121,7 +121,9 @@ func TestParityMatterJS_LockDataVersionStableOnFailedInvoke(t *testing.T) {
 	c := getCombinedSrv(r.lock)
 	before := c.MatterDataVersion()
 
-	_, _ = c.MatterInvoke(requesterCtx(), 0x99, nil)
+	if _, err := c.MatterInvoke(requesterCtx(), 0x99, nil); err == nil {
+		t.Fatal("invoke of an unknown command succeeded")
+	}
 
 	if after := c.MatterDataVersion(); after != before {
 		t.Fatalf("failed invoke bumped DataVersion: before=%d after=%d", before, after)

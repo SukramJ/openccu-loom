@@ -241,13 +241,13 @@ func TestDataPointPublishUpdateViaPromotion(t *testing.T) {
 	}
 }
 
-// TestDataPointConcurrentAfterMigration race-tests a data point:
+// TestDataPointConcurrent race-tests a data point:
 // the embedded BaseDataPointFields' lock and the DataPoint's own
 // `mu` are independent locks, so concurrent forced-usage churn,
 // publisher updates, and OnEvent traffic must not race or deadlock.
 // Mirrors the foundation-layer concurrency test (4 writers × 4
 // readers × 200 iterations) and additionally drives wire events.
-func TestDataPointConcurrentAfterMigration(t *testing.T) {
+func TestDataPointConcurrent(t *testing.T) {
 	t.Parallel()
 
 	cfg := baseCfg(hmenum.ParameterLevel, hmenum.ParameterTypeInteger, hmenum.OperationsRead|hmenum.OperationsEvent)

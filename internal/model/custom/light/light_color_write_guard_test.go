@@ -141,36 +141,32 @@ func TestSetKelvinGuardAllowsChange(t *testing.T) {
 
 // ─── SetEffect write-guard ───────────────────────────────────────────────────
 
-// TestSetEffectRepeatWithNoEffectList verifies the one effect path that
-// does stop early: with no PROGRAM value list the label is "" for every
-// index, and the write goes out at most once per call. It is NOT evidence
-// of suppression — the commanded-effect accessor holds no state (see the
-// hook block in light.go).
+// TestSetEffectRepeatWithNoEffectList verifies that with no PROGRAM value
+// list a repeated effect index is written again once the CCU confirmed the
+// first: the light holds no commanded effect it could compare with (see the
+// hook block in light.go). While the first write is in flight the PROGRAM
+// data point collapses the repeat.
 func TestSetEffectRepeatWithNoEffectList(t *testing.T) {
 	t.Parallel()
 
 	w := &colorStubWriter{}
 	ch := newEffectRig(t, "x", w, custom.LightCapabilities{SupportsEffects: true, Dimmable: true})
 
-	// Inject some effect labels.
-	if dp := ch.Parameter(hmenum.ParameterProgram); dp != nil {
-		// We cannot set ValueList after construction; effects come from the
-		// constructor's ValueList reading. Build the EffectLight with a
-		// separate channel that carries a PROGRAM DP with ValueList.
-		_ = dp
-	}
 	l := NewEffectLight(Config{Channel: ch, Writer: w, Capabilities: custom.LightCapabilities{SupportsEffects: true, Dimmable: true}})
 
-	// Without effects registered the SetEffect path short-circuits with no
-	// write (empty effects list → effectLabel = "" → guard fires). Verify at
-	// least that no write occurs on repeat calls.
-	_ = l.SetEffect(context.Background(), 0, hmenum.CommandPriorityHigh)
-	before := len(w.calls)
-	_ = l.SetEffect(context.Background(), 0, hmenum.CommandPriorityHigh)
-	// Second call must not have produced MORE writes than the first.
-	if len(w.calls) > before+1 {
-		t.Error("SetEffect must not write more than once for the same effect")
+	set := func(wantWrites int) {
+		t.Helper()
+		if err := l.SetEffect(context.Background(), 0, hmenum.CommandPriorityHigh); err != nil {
+			t.Fatalf("SetEffect: %v", err)
+		}
+		if len(w.calls) != wantWrites {
+			t.Fatalf("%d writes, want %d: %+v", len(w.calls), wantWrites, w.calls)
+		}
 	}
+	set(1)
+	set(1) // the first write is still unconfirmed
+	l.program.OnEvent(0)
+	set(2)
 }
 
 // TestSetEffectGuardAllowsChange verifies that switching to a different effect

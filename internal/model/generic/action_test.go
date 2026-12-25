@@ -136,19 +136,24 @@ func TestDataPointAdditionalInformation(t *testing.T) {
 	t.Parallel()
 	cfg := baseCfg(hmenum.ParameterLevel, hmenum.ParameterTypeFloat, hmenum.OperationsRead)
 	dp := NewDataPoint[float64](cfg)
-	m := dp.AdditionalInformation()
-	// May be nil or empty — just ensure it doesn't panic.
-	_ = m
+	if m := dp.AdditionalInformation(); m != nil {
+		t.Errorf("AdditionalInformation() = %v, want nil on a plain data point", m)
+	}
 }
 
-func TestDataPointUpdateStatusFromWire(t *testing.T) {
+// TestDataPointUpdateStatusFromWireIgnoresOtherTypes hands over a value no
+// wire decoder produces: the status keeps what it was.
+func TestDataPointUpdateStatusFromWireIgnoresOtherTypes(t *testing.T) {
 	t.Parallel()
 	dp := NewDataPoint[float64](baseCfg(hmenum.ParameterLevel, hmenum.ParameterTypeFloat, hmenum.OperationsRead))
+	dp.UpdateStatusFromWire("OVERFLOW")
 	dp.UpdateStatusFromWire(hmproto.ParameterData{
 		Type:       hmenum.ParameterTypeFloat,
 		Operations: hmenum.OperationsRead,
 	})
-	// Should not panic; coverage exercised by call.
+	if got, set := dp.Status(); !set || got != hmenum.ParameterStatusOverflow {
+		t.Errorf("Status() = %q (set=%v), want OVERFLOW kept", got, set)
+	}
 }
 
 func TestDataPointOnStatusChangeUnsubscribe(t *testing.T) {

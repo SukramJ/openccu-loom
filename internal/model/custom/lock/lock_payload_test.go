@@ -6,6 +6,7 @@ package lock
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
@@ -56,26 +57,36 @@ func newRFRig(t *testing.T) *rfRig {
 
 // --- StateUncertain ---
 
-// TestStateUncertain_ReturnsBool verifies that StateUncertain does not
-// panic and returns a bool.
-func TestStateUncertain_ReturnsBool(t *testing.T) {
+// TestStateUncertain_FollowsTheWriteInFlight verifies that a lock is
+// uncertain while a write to one of its data points awaits its confirmation.
+func TestStateUncertain_FollowsTheWriteInFlight(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "HmIP-DLD:1", KindIP, &stubWriter{}, custom.LockCapabilities{})
-	// Just assert no panic and the return type makes sense.
-	_ = r.lock.StateUncertain()
+	if r.lock.StateUncertain() {
+		t.Error("StateUncertain() = true with no write in flight, want false")
+	}
+	if r.jammedDP.ApplyOptimistic(true) == nil {
+		t.Fatal("ApplyOptimistic(true) was refused")
+	}
+	if !r.lock.StateUncertain() {
+		t.Error("StateUncertain() = false with a write in flight, want true")
+	}
+	r.jammedDP.OnEvent(true)
+	if r.lock.StateUncertain() {
+		t.Error("StateUncertain() = true after the confirmation, want false")
+	}
 }
 
-// --- SubDataPointKeys ---
-
-// TestSubDataPointKeys_NonNil verifies that SubDataPointKeys returns a
-// slice (possibly empty) without panicking.
-func TestSubDataPointKeys_NonNil(t *testing.T) {
+// TestSubDataPointKeys_NamesEverySlot verifies that SubDataPointKeys names
+// each data point the lock reads. The event bridge finds the lock by them.
+func TestSubDataPointKeys_NamesEverySlot(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "HmIP-DLD:1", KindIP, &stubWriter{}, custom.LockCapabilities{})
-	keys := r.lock.SubDataPointKeys()
-	// The underlying aggregate may return nil or a non-nil slice depending
-	// on whether the DP is attached; confirm no panic.
-	_ = keys
+	got := r.lock.SubDataPointKeys()
+	want := []hmtypes.DataPointKey{r.stateDP.DataPointKey(), r.dirDP.DataPointKey(), r.jammedDP.DataPointKey()}
+	if !slices.Equal(got, want) {
+		t.Errorf("SubDataPointKeys() = %v, want %v", got, want)
+	}
 }
 
 // --- State remaining paths (bool wire) ---

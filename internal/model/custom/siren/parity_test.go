@@ -201,25 +201,6 @@ func TestEncodeDurationUnits(t *testing.T) {
 	}
 }
 
-// TestAvailableTonesFromValueList verifies that AvailableTones returns
-// the VALUE_LIST captured at construction time.
-func TestAvailableTonesFromValueList(t *testing.T) {
-	t.Parallel()
-
-	r := newRig(t, "VCU8249617:3", &stubWriter{}, custom.SirenCapabilities{SupportsAcoustic: true})
-	tones := r.siren.AvailableTones()
-	// The test rig does not populate VALUE_LIST on the DPs, so AvailableTones
-	// should return nil or empty — verify no panic and nil/empty contract.
-	if len(tones) != 0 {
-		// If the rig populates a value list, verify each entry is non-empty.
-		for _, tone := range tones {
-			if tone == "" {
-				t.Error("AvailableTones entry must not be empty string")
-			}
-		}
-	}
-}
-
 // TestAddressRoundtrip verifies Address() matches the construction arg.
 func TestAddressRoundtrip(t *testing.T) {
 	t.Parallel()

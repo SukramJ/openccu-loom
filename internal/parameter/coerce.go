@@ -212,12 +212,12 @@ func asInt(raw any) (int, error) {
 		if v > int64(math.MaxInt) || v < int64(math.MinInt) {
 			return 0, fmt.Errorf("parameter: int64 value %d overflows int", v)
 		}
-		return int(v), nil //nolint:gosec // bounds-checked above; see #20
+		return int(v), nil //nolint:gosec // bounds-checked above
 	case uint:
 		if v > uint(math.MaxInt) {
 			return 0, fmt.Errorf("parameter: uint value %d overflows int", v)
 		}
-		return int(v), nil //nolint:gosec // bounds-checked above; see #20
+		return int(v), nil //nolint:gosec // bounds-checked above
 	case uint8:
 		return int(v), nil
 	case uint16:
@@ -228,7 +228,7 @@ func asInt(raw any) (int, error) {
 		if v > uint64(math.MaxInt) {
 			return 0, fmt.Errorf("parameter: uint64 value %d overflows int", v)
 		}
-		return int(v), nil //nolint:gosec // bounds-checked above; see #20
+		return int(v), nil //nolint:gosec // bounds-checked above
 	case float32:
 		return intFromFloat(float64(v))
 	case float64:
@@ -252,7 +252,7 @@ func asInt(raw any) (int, error) {
 		if n > int64(math.MaxInt) || n < int64(math.MinInt) {
 			return 0, fmt.Errorf("parameter: json.Number value %d overflows int", n)
 		}
-		return int(n), nil //nolint:gosec // bounds-checked above; see #20
+		return int(n), nil //nolint:gosec // bounds-checked above
 	default:
 		return 0, fmt.Errorf("parameter: cannot coerce %T to int", raw)
 	}

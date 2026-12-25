@@ -189,20 +189,6 @@ func TestSwitchGroupStateNotNil(t *testing.T) {
 	}
 }
 
-// TestSwitchCloseIsIdempotent verifies that TurnOff called multiple times
-// does not panic (Close on generic.Switch isn't exposed; we exercise
-// the idempotency of IsOn after repeated writes instead — the wrapper
-// has no Close method, so we test double-write safety).
-func TestSwitchCloseIsIdempotent(t *testing.T) {
-	t.Parallel()
-
-	w := &stubWriter{}
-	s := newTestSwitch(t, "HmIP-PS:3", "", w)
-	// No panic on repeated TurnOff.
-	_ = s.TurnOff(context.Background(), hmenum.CommandPriorityHigh)
-	_ = s.TurnOff(context.Background(), hmenum.CommandPriorityHigh)
-}
-
 // TestSwitchBaseDPMethodsExist verifies that Switch embeds custom.BaseDP and
 // exposes its observability methods without panicking.
 func TestSwitchBaseDPMethodsExist(t *testing.T) {

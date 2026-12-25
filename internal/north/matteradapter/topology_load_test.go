@@ -98,12 +98,11 @@ func TestAssemble_LargeFleet600Endpoints(t *testing.T) {
 	}
 }
 
-// TestAssemble_RejectEndpointIDOverflow assembles one device with a store
-// whose next number is 0xFFFE, the last a bridged endpoint can have (0xFFFF
-// is reserved). The endpoint must get neither 0 nor 0xFFFF. The numbering is
-// the test's fakeStore's, and no second endpoint is assigned, so an overflow
-// itself is not measured.
-func TestAssemble_RejectEndpointIDOverflow(t *testing.T) {
+// TestAssemble_LastEndpointNumber assembles one device with a store whose
+// next number is 0xFFFE, the last a bridged endpoint can have (0xFFFF is
+// reserved), and expects the endpoint to carry it. What a store does after it
+// is the store's own.
+func TestAssemble_LastEndpointNumber(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
@@ -120,20 +119,15 @@ func TestAssemble_RejectEndpointIDOverflow(t *testing.T) {
 	snap := matteradapter.DeviceSnapshot{CentralName: centralName, Devices: []*device.Device{dev}}
 
 	fs := newFakeStore()
-	fs.nextID = 0xFFFE // next assignment would land on 0xFFFE; the one after that overflows.
+	fs.nextID = 0xFFFE
 
 	a := matteradapter.New(validConfig(), nil)
 	top, err := assembleDevicesWith(ctx, a, fs, testEndpointConfig(), []matteradapter.DeviceSnapshot{snap})
 	if err != nil {
-		// Acceptable: the assigner refused to mint near the boundary.
-		// The goal is "no silent wraparound" — log and move on.
-		t.Logf("assignment near upper bound surfaced error (acceptable): %v", err)
-		return
+		t.Fatalf("assemble: %v", err)
 	}
-	// If the assigner did mint, the resulting ID must be non-zero and
-	// not 0xFFFF (Matter reserved). 0xFFFE is the legal last bridged ID.
-	// Endpoints[2] is the first bridged endpoint (root=0, aggregator=1, bridged=2).
-	if got := top.Endpoints[2].ID; got == 0 || got == 0xFFFF {
-		t.Fatalf("assigned endpoint ID=0x%04X; must not be 0 or 0xFFFF", got)
+	// Endpoints[0] is the root, [1] the Aggregator, [2] the bridged endpoint.
+	if got := top.Endpoints[2].ID; got != 0xFFFE {
+		t.Fatalf("bridged endpoint = 0x%04X, want 0xFFFE", got)
 	}
 }
