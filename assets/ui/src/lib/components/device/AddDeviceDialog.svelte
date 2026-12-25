@@ -146,7 +146,7 @@
     ),
   );
   const awaitingRelease = $derived(inbox.filter((d) => d.awaiting_release));
-  const nothingJoined = $derived(
+  const windowStayedEmpty = $derived(
     windowEnded &&
       !installModeStore.active &&
       arrived.length === 0 &&
@@ -350,12 +350,12 @@
     {/if}
   </section>
 
-  {#if nothingJoined}
+  {#if windowStayedEmpty}
     <div
       class="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
       role="note"
     >
-      {t("add_device.nothing_joined")}
+      {t("add_device.window_empty")}
     </div>
   {/if}
 

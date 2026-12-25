@@ -121,7 +121,7 @@
     <EmptyState message={t("device.repair_config.no_channels")} icon="mdi:cog" />
   {:else}
     {#if phase === "checked" && actionable.length === 0}
-      <p class="mb-3 text-sm font-medium" data-testid="repair-nothing">
+      <p class="mb-3 text-sm font-medium" data-testid="repair-values-ok">
         {t("device.repair_config.nothing")}
       </p>
     {/if}
@@ -142,7 +142,7 @@
                  phone reflow of DataTable does not apply at this size, the
                  wrapper scrolls like the write preview's table does. -->
             <div class="mt-2 overflow-x-auto">
-              <table class="w-full text-xs" data-testid="repair-corrections">
+              <table class="w-full text-xs" data-testid="repair-values-table">
                 <thead
                   class="border-b border-[var(--ha-divider-color)] text-left font-semibold uppercase tracking-wide text-[var(--ha-secondary-text-color)]"
                 >

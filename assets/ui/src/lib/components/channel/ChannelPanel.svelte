@@ -787,11 +787,11 @@
       // working copy (the callback server will also stream the event
       // through, but a refresh is simpler for the initial scope).
       await load(address, channel, paramset, locale, peer, expertMode);
-      // What the device kept is not always what was sent: rfd clamps an
-      // out-of-range value to MAX and answers ok, while hmipserver stores the
-      // rejected value (both measured by the homematic-manager project
-      // against CCU firmware 3.89.8, its docs/config-pending.md — an external
-      // measurement). A success toast on top of either is a lie the operator
+      // What the device kept is not always what was sent. A value out of
+      // range is limited without an error on BidCos, and on HmIP it can end
+      // up stored although the write was refused (an external measurement on
+      // CCU firmware 3.89.8: homematic-manager, docs/config-pending.md). A
+      // success toast on top of either is a lie the operator
       // has no way to catch, so the reloaded values are compared against what
       // went out. The daemon reads the paramset back itself straight after
       // the write; its report wins whenever it carries one. A report whose

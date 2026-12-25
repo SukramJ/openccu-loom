@@ -65,7 +65,7 @@ describe("ConfigRepairDialog", () => {
     );
     expect(mockRepair).toHaveBeenCalledWith("DEV", true);
 
-    const table = document.querySelector('[data-testid="repair-corrections"]');
+    const table = document.querySelector('[data-testid="repair-values-table"]');
     expect(table).toBeTruthy();
     const cells = Array.from(table!.querySelectorAll("tbody td")).map((td) => td.textContent?.trim());
     expect(cells).toEqual(["ON_TIME", "999", "111", "above maximum"]);
@@ -100,7 +100,7 @@ describe("ConfigRepairDialog", () => {
     render(ConfigRepairDialog, {
       props: { open: true, address: "DEV", name: "Lamp", onClose: vi.fn() },
     });
-    await waitFor(() => expect(document.querySelector('[data-testid="repair-nothing"]')).toBeTruthy());
+    await waitFor(() => expect(document.querySelector('[data-testid="repair-values-ok"]')).toBeTruthy());
     expect(confirmButton().disabled).toBe(true);
   });
 });

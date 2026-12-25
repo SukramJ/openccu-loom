@@ -3809,8 +3809,8 @@ const EN: Catalog = {
   "add_device.acceptable_title": "Waiting to be accepted",
   "add_device.more_options": "Heating group: accept under New devices",
   "add_device.awaiting_release": "Waiting to be released ({count})",
-  "add_device.nothing_joined":
-    "The pairing window has closed and no device joined. A device that is still paired to another central has to be reset to its factory settings before it can be taught in here.",
+  "add_device.window_empty":
+    "No device was found while pairing was open. If yours has belonged to another central before, do a factory reset on it, then start pairing again.",
   "devicelist.clear_selection": "Clear selection",
   "devicelist.col.address": "Address",
   "devicelist.col.model": "Model",
@@ -8188,8 +8188,8 @@ const DE: Catalog = {
   "add_device.acceptable_title": "Wartet auf Übernahme",
   "add_device.more_options": "Heizungsgruppe: unter Neue Geräte übernehmen",
   "add_device.awaiting_release": "Wartet auf Freigabe ({count})",
-  "add_device.nothing_joined":
-    "Das Anlernfenster ist geschlossen, und kein Gerät hat sich gemeldet. Ein Gerät, das noch an eine andere Zentrale angelernt ist, muss zuerst auf Werkseinstellungen zurückgesetzt werden, bevor es hier angelernt werden kann.",
+  "add_device.window_empty":
+    "Während des Anlernens wurde kein Gerät gefunden. Falls es vorher zu einer anderen Zentrale gehörte, das Gerät auf Werkseinstellungen zurücksetzen und das Anlernen neu starten.",
   "devicelist.clear_selection": "Auswahl leeren",
   "devicelist.col.address": "Adresse",
   "devicelist.col.model": "Modell",

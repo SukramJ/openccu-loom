@@ -1231,8 +1231,9 @@ export const api = {
     );
     return r.items;
   },
-  // Best-interface verdict per BidCos-RF device; a switch is proposed only
-  // when the best interface is at least `marginDb` stronger. Writes nothing.
+  // One verdict per BidCos-RF device on the interface it is assigned to.
+  // `marginDb` is how much stronger another one has to receive the device
+  // before the verdict is to move it. Reads only.
   async receiverProposal(marginDb: number): Promise<ReceiverProposal[]> {
     const qs = new URLSearchParams({ margin_db: String(marginDb) });
     const r = await request<{ items: ReceiverProposal[] }>(

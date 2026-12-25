@@ -354,14 +354,14 @@ describe("AddDeviceDialog — nothing joined", () => {
     installModeStoreMock.active = false;
     flushSync();
 
-    await screen.findByText("add_device.nothing_joined");
+    await screen.findByText("add_device.window_empty");
   });
 
   // Negative control: before any window ran there is nothing to explain.
   it("stays silent while no pairing window has run", async () => {
     renderOpen();
     await waitFor(() => expect(mockListInbox).toHaveBeenCalled());
-    expect(screen.queryByText("add_device.nothing_joined")).toBeNull();
+    expect(screen.queryByText("add_device.window_empty")).toBeNull();
   });
 
   it("stays silent while the window is still open", async () => {
@@ -369,7 +369,7 @@ describe("AddDeviceDialog — nothing joined", () => {
     await waitFor(() => expect(mockListInbox).toHaveBeenCalled());
     installModeStoreMock.active = true;
     flushSync();
-    expect(screen.queryByText("add_device.nothing_joined")).toBeNull();
+    expect(screen.queryByText("add_device.window_empty")).toBeNull();
   });
 
   it("stays silent when a device joined during the window", async () => {
@@ -383,7 +383,7 @@ describe("AddDeviceDialog — nothing joined", () => {
     flushSync();
 
     await screen.findByRole("link", { name: "Sensor" });
-    expect(screen.queryByText("add_device.nothing_joined")).toBeNull();
+    expect(screen.queryByText("add_device.window_empty")).toBeNull();
   });
 });
 
@@ -427,7 +427,7 @@ describe("AddDeviceDialog — catalogue entries", () => {
       "inbox.accept_only_title",
       "inbox.accepted_released",
       "inbox.release_failed_after_accept",
-      "add_device.nothing_joined",
+      "add_device.window_empty",
     ];
     const en = new Set(real.catalogKeys("en"));
     const de = new Set(real.catalogKeys("de"));
