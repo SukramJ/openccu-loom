@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # coverage_per_package.sh — verify per-package Go test coverage
 # against package-specific minima. Reads coverage.out (or $1) and
-# uses `go tool cover -func` to compute each package's percentage.
+# counts, per package, the covered statements against all statements.
 #
 # The minima are the per-package entries of TIER_CORE and TIER_NORTH below;
 # a package without an entry has no minimum.
@@ -89,37 +89,31 @@ declare -A TIER_NORTH=(
 # threshold.
 FLOOR=0
 
-# Build per-package totals from the coverage profile.
-# `go tool cover -func` output line shape:
-#   github.com/.../pkg/file.go:line:col funcName  XX.X%
-# We aggregate by path-prefix → package import path.
-
-# tmp file with: import-path  count-stmts  count-covered
+# tmp file with: package-path <TAB> percentage
 TMP="$(mktemp)"
 trap 'rm -f "$TMP"' EXIT
 
-# Reduce coverage.out to per-package coverage via go's cover tool.
-go tool cover -func="$COVER_FILE" \
-    | awk 'NF==3 && $1 != "total:" {
-        # split file:line:col into package path
-        n = split($1, parts, "/")
-        # rebuild path without trailing /file.go:line:col
-        path = ""
-        for (i=1; i<n; i++) {
-            path = (path == "" ? parts[i] : path "/" parts[i])
-        }
-        # strip module prefix (github.com/SukramJ/openccu-loom/)
-        sub("^github.com/SukramJ/openccu-loom/", "", path)
-        # parse percentage
-        pct = $3
-        sub("%", "", pct)
-        sums[path] += pct
-        counts[path] += 1
+# A profile row is `import/path/file.go:startLine.startCol,endLine.endCol
+# numStmt count`, one per basic block. The percentage of a package is its
+# covered statements over all its statements, the number `go test -cover`
+# prints. With -coverpkg every test binary reports every block, so a block is
+# counted once and is covered when any binary reached it.
+awk 'NR == 1 && /^mode:/ { next }
+    NF == 3 {
+        if (!($1 in stmts)) stmts[$1] = $2
+        if ($3 > 0) hit[$1] = 1
     } END {
-        for (p in sums) {
-            printf "%s\t%.1f\n", p, sums[p]/counts[p]
+        for (block in stmts) {
+            pkg = block
+            sub(/\/[^\/]*$/, "", pkg)
+            sub("^github.com/SukramJ/openccu-loom/", "", pkg)
+            total[pkg] += stmts[block]
+            if (block in hit) covered[pkg] += stmts[block]
         }
-    }' \
+        for (pkg in total) {
+            if (total[pkg] > 0) printf "%s\t%.1f\n", pkg, 100 * covered[pkg] / total[pkg]
+        }
+    }' "$COVER_FILE" \
     | sort > "$TMP"
 
 failed=0
