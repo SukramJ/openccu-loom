@@ -1,9 +1,10 @@
-// Minimal i18n helper for the SPA. The Backend already ships
-// translation catalogues at `internal/i18n/catalogs/{de,en}.json`
-// for parameter / channel-type / message labels — this layer
-// covers the strings the SPA itself owns (button labels, banners,
-// nav items). Two-locale dictionary is held in memory; locale is
-// driven by the existing `prefs.locale` store.
+// Minimal i18n helper for the SPA. The daemon has catalogues of its
+// own at `internal/i18n/catalogs/{de,en}.json` for the strings it
+// renders itself (MQTT discovery names, service-message texts, the
+// Security & Safety classes); parameter and channel-type labels it
+// resolves from the openccu-data archive. This layer covers the
+// strings the SPA owns (button labels, banners, nav items). Both
+// locales are held in memory; the active one is `prefs.locale`.
 //
 // Usage:
 //   import { t } from "$lib/i18n";
@@ -11,14 +12,15 @@
 //   t("messages.ack", { name: msg.name })  // {name} placeholder
 //
 // Keys missing from the active locale fall back to the English
-// string; a missing key in BOTH dictionaries returns the key
-// itself so usability stays acceptable during migration.
+// string; a key missing from BOTH dictionaries is returned as is,
+// which callers use to detect a token without a label.
 //
 // --- Two valid patterns for locale access in components ---
 //
 // Pattern A — display-only text (the common case):
 //   Call `t(key)` directly; it reads `prefs.locale` reactively.
-//   For JS date formatting read `prefs.locale` directly from this module.
+//   For JS date formatting read `prefs.locale` from
+//   `$lib/stores/preferences.svelte`; this module does not export it.
 //   Do NOT thread a `locale` prop just for rendering strings.
 //
 // Pattern B — server-side label resolution (the narrow exception):
@@ -26,10 +28,10 @@
 //   CCU-side labels in the right language (e.g. `api.uiSchema`,
 //   `api.listLinks`, `api.linkableChannels`). Components that make
 //   these calls DO need a `locale` prop so the caller can pass the
-//   current value reactively. Keep the prop at the ChannelPanel,
-//   DeviceLinks, LinkEditor level where it feeds an API call,
-//   and let App.svelte derive it from `prefs.locale` once for the
-//   whole tree.
+//   current value reactively. Keep the prop on the components that
+//   feed it into an API call (ChannelPanel, DeviceLinks, LinkEditor,
+//   LinkWizard, …) and on the route that passes it down, and let
+//   App.svelte derive it from `prefs.locale` once for the whole tree.
 
 import { prefs } from "./stores/preferences.svelte";
 
@@ -1557,8 +1559,9 @@ const EN: Catalog = {
   "config.field.addon_update.include_prereleases": "Include pre-releases",
   // Inline help — shown beneath the field label. Same key
   // namespace as the labels above, but with `.help.` instead of
-  // `.field.`. A missing help row is fine; the editor just
-  // suppresses the hint line.
+  // `.field.`. The editor drops the hint line when the text is
+  // missing, so nothing shows the gap on screen;
+  // TestConfigFieldsHaveLabelsAndHelp requires both, in both locales.
   "config.help.locale":
     "Default UI language for the very first SPA load. Operators can flip per-user via the Settings tab.",
   "config.help.data_dir":
@@ -3665,7 +3668,8 @@ const EN: Catalog = {
   "cdp.cover.state_unknown": "Unknown",
   "cdp.cover.state_ventilating": "Ventilating",
   // Generic ENUM value tokens (sensor/actor readouts). Looked up as
-  // `enum.<TOKEN>`; unknown tokens fall back to a title-cased form.
+  // `enum.<TOKEN>`; other tokens take the daemon's label from the data
+  // point's `value_translations`, then a title-cased form of the token.
   "enum.CLOSED": "Closed",
   "enum.OPEN": "Open",
   "enum.TILTED": "Tilted",
@@ -4173,7 +4177,7 @@ const EN: Catalog = {
   "fleet.field.https_redirect.hint":
     "Whether the CCU redirects plain HTTP to HTTPS. Also shows as “off” when the CCU firmware does not answer the query.",
   "fleet.open_webui": "Open CCU WebUI",
-  // --- Heating groups (read-only, GR01) ---
+  // --- Heating groups (roster, editor and delete) ---
   "groups.title": "Heating groups",
   "groups.count": "{count} groups",
   "groups.empty": "No heating groups configured yet.",
@@ -4249,9 +4253,11 @@ const EN: Catalog = {
     "Every classified data point the domain knows about — filter it, and correct a wrong classification.",
   "security.intro.faults":
     "Standing faults, oldest first. Acknowledging records that you have seen it — it does not clear the condition.",
-  // Hazard/fault classes, in escalation order. A class entity reports a
-  // detection, not a verdict, so the names follow a verb pattern: a noun
-  // reads as a finding ("Intrusion"), a verb as an observation. Kept
+  // Hazard/fault classes. The escalation order the views use is
+  // SECURITY_CLASSES in lib/security/classes.ts, not the order here. A
+  // class entity reports a detection, not a verdict, so the detection
+  // classes follow a verb pattern: a noun reads as a finding
+  // ("Intrusion"), a verb as an observation. Kept
   // word-identical to security.entity.class.* in internal/i18n/catalogs,
   // which names the same classes on MQTT and for the client — pinned by
   // TestSPASecurityClassLabelsMatchDaemonCatalogues.
@@ -8043,7 +8049,8 @@ const DE: Catalog = {
   "cdp.cover.state_unknown": "Unbekannt",
   "cdp.cover.state_ventilating": "Lüftet",
   // Generische ENUM-Wert-Tokens (Sensor/Aktor-Anzeige). Lookup als
-  // `enum.<TOKEN>`; unbekannte Tokens fallen auf Title-Case zurück.
+  // `enum.<TOKEN>`; andere Tokens nehmen das Label des Daemons aus den
+  // `value_translations` des Datenpunkts, danach das Token in Title-Case.
   "enum.CLOSED": "Geschlossen",
   "enum.OPEN": "Offen",
   "enum.TILTED": "Gekippt",
@@ -8558,7 +8565,7 @@ const DE: Catalog = {
   "fleet.field.https_redirect.hint":
     "Ob die CCU einfaches HTTP auf HTTPS weiterleitet. Wird auch als „aus“ angezeigt, wenn die CCU-Firmware die Abfrage nicht beantwortet.",
   "fleet.open_webui": "CCU-WebUI öffnen",
-  // --- Heizungsgruppen (schreibgeschützt, GR01) ---
+  // --- Heizungsgruppen (Bestand, Editor und Löschen) ---
   "groups.title": "Heizungsgruppen",
   "groups.count": "{count} Gruppen",
   "groups.empty": "Noch keine Heizungsgruppen konfiguriert.",
@@ -8636,7 +8643,8 @@ const DE: Catalog = {
     "Jeder klassifizierte Datenpunkt, den die Domäne kennt — filtern und eine falsche Klassifizierung korrigieren.",
   "security.intro.faults":
     "Offene Störungen, älteste zuerst. Quittieren vermerkt nur, dass du es gesehen hast — es behebt die Störung nicht.",
-  // Gefahren-/Störungsklassen, in Eskalationsreihenfolge.
+  // Gefahren-/Störungsklassen. Die Eskalationsreihenfolge der Ansichten
+  // steht in lib/security/classes.ts (SECURITY_CLASSES), nicht hier.
   "security.class.smoke": "Rauch erkannt",
   "security.class.water": "Wasser erkannt",
   "security.class.gas": "Gas erkannt",
@@ -8784,8 +8792,8 @@ export function t(key: string, vars?: Record<string, string | number>): string {
  *
  * `t()` cannot answer "does this locale have the key?" — its fallback
  * chain returns the English string for a missing German entry, so an
- * assertion phrased against `t()` passes on a catalogue gap. This is the
- * only surface that sees one catalogue on its own.
+ * assertion phrased against `t()` passes on a catalogue gap. The
+ * catalogue tests compare the two locales through this instead.
  */
 export function catalogKeys(locale: string): readonly string[] {
   return Object.keys(catalogs[locale] ?? {});

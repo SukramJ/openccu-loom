@@ -107,11 +107,12 @@ export type ProfilePatch = {
 };
 
 /**
- * What choosing a profile writes. Port of aiohomematic-config's
- * ResolvedProfile.fixed_params / editable_params split: a fixed
- * constraint pins its value, a range constraint stages its default and
- * stays editable, a list constraint keeps the current value and stays
- * editable within the listed options.
+ * What choosing a profile stages. Fixed and range constraints are split
+ * as in aiohomematic-config's `_resolve_profile` (profile_store.py): a
+ * fixed constraint pins its value, a range constraint stages its default
+ * and stays editable. A list constraint, which that function puts in
+ * neither set, keeps the current value here and stays editable; the
+ * listed options are not enforced.
  */
 export function profilePatch(variant: ProfileVariant): ProfilePatch {
   const patch: Record<string, unknown> = {};
