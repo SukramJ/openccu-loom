@@ -22,13 +22,11 @@ import (
 // therefore present a Device Attestation chain (DAC → PAI → PAA)
 // that chip-tool's compiled-in trust store accepts.
 //
-// The bridge embeds the official CSA Test PAA by default (see
-// go-fabric secure/attestation/testpaa.go); chip-tool's
-// reference build ships the matching PAA root in its trust store, so
-// the validation completes without operator-supplied attestation
-// material. Production deployments swap the chain via
-// `north.matter.attestation.{dac,dac_key,pai,cd}_path` — that path
-// is exercised by the matter-conformance suite, not here.
+// By default that chain ends in the CSA test PAA go-fabric embeds
+// (secure/attestation/testpaa.go), which chip-tool trusts, so the
+// validation completes without operator-supplied attestation material.
+// An operator's own chain (`north.matter.attestation.{dac,dac_key,pai,cd}_path`)
+// is not covered here.
 //
 // Runs on an ISOLATED bridge so the suite's shared (already-paired)
 // fabric stays intact. Adds ~10 s wall-clock to the suite — that's
@@ -50,18 +48,18 @@ func TestCommissioning_Attestation_ValidatesWithoutBypass(t *testing.T) {
 		t.Fatalf("PASE+attestation success marker missing — bridge's DAC/PAI/PAA chain did not validate against chip-tool's trust store:\n%s", out)
 	}
 
-	// Defence against silent regressions: if chip-tool ever flipped
-	// to internal bypass mode the SendDACReadAttribute /
-	// SendOpCSRRequest steps would be skipped, the bridge's DAC/PAI
-	// would never be parsed, and PairingSuccess would still print.
-	// We therefore assert on attestation-related markers chip-tool
-	// emits during the verifier path. Multiple variants accepted —
-	// chip-tool 1.5.x vs 1.6.x word these slightly differently.
+	// The markers show that the attestation stage ran, and no more than
+	// that: connectedhomeip logs the stage name "AttestationVerification"
+	// in every commissioning (src/controller/CHIPDeviceController.cpp,
+	// PerformCommissioningStep), and `--bypass-attestation-verifier` only
+	// overrides the verdict (examples/chip-tool/commands/pairing/
+	// PairingCommand.cpp, OnDeviceAttestationCompleted). That the chain was
+	// accepted follows from the success above without the flag.
 	markers := []string{
-		"AttestationVerification", // chip-tool 1.6.x marker
-		"Attestation passed",      // chip-tool 1.5.x marker
-		"AttestationResponse",     // common across versions
-		"validating device's DAC", // older chip-tool
+		"AttestationVerification", // the stage name
+		"Attestation passed",
+		"AttestationResponse",
+		"validating device's DAC",
 		"validating PAI",
 		"DAC verification successful",
 	}
@@ -88,19 +86,15 @@ func TestCommissioning_Attestation_ValidatesWithoutBypass(t *testing.T) {
 // SECOND controller against the freshly opened window. The window
 // must be open (POST /node/pairing/window) — without it the
 // bridge's PASE port stays closed to new commissioners after the
-// first fabric is installed, which is the production-correct
-// behaviour per Matter §5.5.
+// first fabric is installed (Matter Core §5.6.4).
 //
-// Skips when the REST window-open endpoint is unsupported on this
-// daemon build (some configurations gate it behind
-// `ephemeral_window: true`).
+// Skips when the daemon refuses the window; a skip is not a pass.
 func TestCommissioning_SecondFabric_AfterWindow(t *testing.T) {
 	b := requireBridge(t)
 	chipBin := harness.RequireChipTool(t)
 
-	// Open the commissioning window first. Matter §5.5.1 caps the
-	// window to 180..900s (3..15 min); the daemon enforces the same
-	// range so the request must pick a value inside it.
+	// Open the commissioning window first. The daemon takes a duration of
+	// 180 to 900 s (Matter Core §11.19.8.1).
 	//
 	// Which passcode the window runs on follows go-fabric-ui's contract
 	// (POST /node/pairing/window, schema Window): a window on fresh
@@ -215,8 +209,8 @@ func TestCommissioning_WrongPasscode_Fails(t *testing.T) {
 
 // TestCommissioning_OperationalCredentials_FabricsList reads the
 // Fabrics attribute from the shared controller's perspective. After
-// commissioning there must be exactly one fabric entry (the shared
-// fabric) and its FabricIndex must match CurrentFabricIndex.
+// commissioning it holds an entry with a FabricIndex; the check compares
+// neither the number of entries nor the index.
 func TestCommissioning_OperationalCredentials_FabricsList(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -235,8 +229,8 @@ func TestCommissioning_OperationalCredentials_FabricsList(t *testing.T) {
 }
 
 // TestCommissioning_OperationalCredentials_CurrentFabricIndex reads
-// the CurrentFabricIndex attribute. Must be non-zero (Matter spec
-// §11.18.6.5) for any commissioned fabric.
+// the CurrentFabricIndex attribute (Matter Core §11.18.5.6). Over a
+// commissioned fabric it is a fabric index, 1 to 254.
 func TestCommissioning_OperationalCredentials_CurrentFabricIndex(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -256,7 +250,7 @@ func TestCommissioning_OperationalCredentials_CurrentFabricIndex(t *testing.T) {
 }
 
 // TestCommissioning_SupportedFabrics_AtLeastOne reads
-// SupportedFabrics — must be ≥ 1 for any conformant Matter device.
+// SupportedFabrics and asserts it is at least 1.
 func TestCommissioning_SupportedFabrics_AtLeastOne(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -297,7 +291,8 @@ func TestCommissioning_CommissionedFabrics_AtLeastOne(t *testing.T) {
 }
 
 // TestCommissioning_TrustedRoots_NonEmpty reads
-// TrustedRootCertificates — must contain the controller's RCAC.
+// TrustedRootCertificates. The check is that the read succeeds and names
+// the attribute; it does not look at the certificates.
 func TestCommissioning_TrustedRoots_NonEmpty(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -315,8 +310,9 @@ func TestCommissioning_TrustedRoots_NonEmpty(t *testing.T) {
 	}
 }
 
-// TestCommissioning_NOCs_HasOne reads NOCs (NOC + ICAC pair) and
-// asserts at least one entry exists for the current fabric.
+// TestCommissioning_NOCs_HasOne reads NOCs (NOC + ICAC pair). chip-tool
+// prints the attribute name for an empty list too, so the check shows that
+// the read answered, not that an entry exists.
 func TestCommissioning_NOCs_HasOne(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

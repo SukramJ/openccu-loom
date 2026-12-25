@@ -145,7 +145,7 @@ describe("AlarmOverview — triggered variant", () => {
     await fireEvent.click(silenceBtn);
 
     // The store verb fires directly from the click handler — no awaited
-    // confirmStore.ask() gate sits between the tap and the call (S3/S6).
+    // confirmStore.ask() gate sits between the tap and the call.
     expect(mockSilence).toHaveBeenCalledTimes(1);
     expect(mockSilence).toHaveBeenCalledWith("zone-1");
     expect(mockDisarm).not.toHaveBeenCalled();
@@ -203,7 +203,7 @@ describe("AlarmOverview — countdown ring", () => {
 // own code policy explicitly opts it in (codeRequired() reads
 // config.code_policy.require_arm / require_disarm from zonesConfig, not
 // from the live status snapshot). Silence is deliberately wired past this
-// check entirely (S3) — a screaming siren must never wait on a PIN.
+// check entirely — a screaming siren must never wait on a PIN.
 describe("AlarmOverview — PIN-pad flow", () => {
   function zoneConfig(id: string, config: Record<string, unknown> = {}) {
     return { id, name: "Ground floor", config };

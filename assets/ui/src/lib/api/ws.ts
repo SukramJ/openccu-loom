@@ -133,10 +133,9 @@ function isResyncSignal(raw: unknown): boolean {
 /**
  * Map a wire envelope to the SPA's internal `EventEnvelope` shape.
  * Returns null when the frame is a control op (`ping`/`pong`) or not
- * recognisable. Centralising the mapping keeps consumer components
- * (QuickControlTab, SensorChannelList, ChannelPanel, maintenanceStore)
- * decoupled from the wire format — they keep using
- * `env.type === "data_point"` and reading `payload.channel_address`.
+ * recognisable. Centralising the mapping keeps the consumers
+ * decoupled from the wire format: they test `env.type` and read the
+ * normalised payload.
  *
  * Every discriminator the `EventEnvelope` union names must be produced
  * here for some wire type; a declared shape nothing emits is a live

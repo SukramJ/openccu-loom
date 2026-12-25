@@ -248,9 +248,9 @@ func encodeScenarioInvokeMoveToLevel(endpoint datatype.EndpointNumber, level uin
 // tlvInvokeResponseFirstStatus walks an InvokeResponseMessage and
 // returns the first per-command Status code. Used to assert
 // MoveToLevel succeeded (status 0) rather than returning
-// 0x85 InvalidCommand / 0xC4 UnsupportedCluster.
+// 0x85 InvalidCommand / 0xC3 UnsupportedCluster.
 //
-// Layout (Matter §10.6.7):
+// Layout (Matter Core §10.7.10, entries §10.6.13):
 //
 //	struct
 //	 [0] SuppressResponse bool
@@ -326,7 +326,7 @@ func tlvInvokeResponseFirstStatus(body []byte) (uint8, error) {
 									continue
 								}
 								if sDepth == 1 && st.Tag.Kind == tlv.TagKindContext && st.Tag.Number == 0 && !st.IsContainer {
-									return uint8(st.Uint), nil //nolint:gosec // G115: Status field is uint8 by Matter §10.6.1.5; value fits by spec
+									return uint8(st.Uint), nil //nolint:gosec // G115: Status field is uint8 by Matter Core §10.6.17; value fits by spec
 								}
 								if st.IsContainer {
 									sDepth++

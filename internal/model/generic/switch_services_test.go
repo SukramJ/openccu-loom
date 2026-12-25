@@ -211,8 +211,8 @@ func (w *failingParamsetWriter) PutParamset(_ context.Context, _ string, _ hmenu
 }
 
 // TestSwitchTurnOnWithTimerRollsBackOptimisticOnPutParamsetError pins the
-// #3238 fix on the switch side: the atomic ON_TIME+STATE put_paramset stages
-// STATE optimistically, so when the CCU rejects the write (e.g. RESPONSE_NAK
+// rollback of a refused timed switch-on: the atomic ON_TIME+STATE put_paramset
+// stages STATE optimistically, so when the CCU rejects the write (e.g. RESPONSE_NAK
 // after retries are exhausted) the optimistic value must roll back immediately
 // — not linger until the 30s optimistic-update timeout.
 func TestSwitchTurnOnWithTimerRollsBackOptimisticOnPutParamsetError(t *testing.T) {

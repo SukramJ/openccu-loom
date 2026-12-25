@@ -10,7 +10,9 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// TestIsForceSensorParameter pins the _SWITCH_DP_TO_SENSOR override.
+// TestIsForceSensorParameter pins which LEVEL parameters become
+// sensors; the reference keeps the same set in _SWITCH_DP_TO_SENSOR
+// (model/generic/__init__.py).
 // HmIP-eTRV / HmIP-HEATING with parameter LEVEL must classify as
 // sensor-forced, every other (model, param) pair must not.
 func TestIsForceSensorParameter(t *testing.T) {

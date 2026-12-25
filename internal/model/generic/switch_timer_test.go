@@ -65,8 +65,8 @@ func TestTimerOnTimeRunningFalseAfterExpiry(t *testing.T) {
 // ─── timerOnTimeEnd reset on SetTimerOnTime ───────────────────────────────────
 
 // TestSetTimerOnTimeResetsEndTime verifies that calling SetTimerOnTime after a
-// Timer is running resets the running end-time. This mirrors
-// set_timer_on_time which always resets _timer_on_time_end = INIT_DATETIME.
+// timer is running clears the running end time. The reference's
+// set_timer_on_time (model/data_point.py) does so on every call.
 func TestSetTimerOnTimeResetsEndTime(t *testing.T) {
 	t.Parallel()
 

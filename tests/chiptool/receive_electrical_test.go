@@ -16,15 +16,13 @@ import (
 
 // TestReceive_ElectricalPowerMeasurement exercises ElectricalPowerMeasurement
 // (0x0090) on HmIP-BSM in both directions: a device-originated POWER push must
-// reach the controller as a proactive ActivePower report, and a controller
-// write must be rejected (the cluster is read-only at the wire layer).
+// show in the ActivePower a controller's subscription is primed with, and a
+// controller write must be rejected (the cluster is read-only).
 //
-// The POWER sensor sits on the BSM's sibling meter channel and is attached
-// cross-channel onto the switch host endpoint; the endpoint's OnOff notifier
-// only marks its own cluster, so the ElectricalPowerServer forwards the POWER
-// sensor's own notifier and the bridge wires it to the ActivePower reportable
-// path (go-fabric cluster/measurement/measurement.go +
-// go-fabric bridge/subscribe.go wireMeasurementListenersLocked).
+// The electrical parameters of the BSM's meter channel share one
+// ElectricalSensor endpoint (matteradapter.ElectricalGroupDPKey). That a push
+// also marks ActivePower as changed is not measured here, see
+// [harness.AwaitProactiveReport].
 func TestReceive_ElectricalPowerMeasurement(t *testing.T) {
 	b := requireBridge(t)
 	eps := discoverEndpointsWith(t, b, 0x0090, 0)
@@ -34,22 +32,17 @@ func TestReceive_ElectricalPowerMeasurement(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
-	// Prefer the POWER row: ElectricalPower rides on the switch host endpoint
-	// (channel with STATE) AND the meter channel, so the device-scoped resolve
-	// must pick the channel POWER actually lives on to inject against.
+	// Prefer the POWER row: the resolve works per device, and the injection
+	// has to name the channel and parameter POWER lives on.
 	address, dpKey, ok := b.ResolveCCUAddress(ctx, t, eps[0], 0x0090, "POWER")
 	if !ok {
 		t.Fatalf("could not resolve CCU address for ElectricalPowerMeasurement endpoint %d", eps[0])
 	}
 
-	// Pick the endpoint whose ActivePower actually tracks the POWER
-	// parameter. The cluster materialises on several endpoints of the
-	// same device (the switch host plus one generic endpoint per meter
-	// quantity — CURRENT / FREQUENCY / POWER / VOLTAGE all share
-	// ElectricalPowerMeasurement), and endpoint numbering is
-	// store-history-dependent, so "lowest endpoint with the cluster"
-	// may be a sibling quantity whose ActivePower is permanently null.
-	// Fire the parameter once and use the endpoint that shows it.
+	// Pick the endpoint whose ActivePower tracks the POWER parameter: fire
+	// it once and take the endpoint that shows it. Another metering device's
+	// endpoint would serve the cluster too, and endpoint numbers depend on
+	// the store's history, so the lowest one need not be the right one.
 	ep, ok := electricalEndpointFor(ctx, t, b, eps,
 		"electricalpowermeasurement", "active-power",
 		func() error { return b.CCU.FireDeviceEvent(address, dpKey, 100.0) },
@@ -61,9 +54,9 @@ func TestReceive_ElectricalPowerMeasurement(t *testing.T) {
 		t.Fatalf("no ElectricalPowerMeasurement endpoint in %v reflects the injected POWER value", eps)
 	}
 
-	// SEND — negative. ElectricalPowerServer.MatterWrite unconditionally
-	// answers errReadOnly regardless of attribute/value, which the
-	// dispatcher's writeErrorStatus classifier maps to UnsupportedWrite.
+	// SEND — negative. Every attribute of the cluster is read-only, so the
+	// write is answered with UNSUPPORTED_WRITE (go-fabric
+	// cluster/measurement/definitions.go, refuseWrite).
 	t.Run("send/active-power-write-rejected", func(t *testing.T) {
 		out, _ := b.SharedCtl.WriteAttr(ctx, t, "electricalpowermeasurement", "active-power", "100000", ep)
 		statusHex, ok := harness.WriteStatus(out)
@@ -75,10 +68,11 @@ func TestReceive_ElectricalPowerMeasurement(t *testing.T) {
 		}
 	})
 
-	// RECEIVE — a device-originated POWER push must reach the controller as a
-	// proactive ActivePower report (100 W → 100000 mW). Subscribe first, then
-	// fire the change so the report can only come from the change-notifier, not
-	// the subscribe's own initial read.
+	// RECEIVE — a device-originated POWER push must reach the controller as
+	// ActivePower (100 W → 100000 mW). AwaitProactiveReport fires first and
+	// subscribes afterwards; the probe above fired the same value already, so
+	// this cell shows the value is served and encoded, not that this push
+	// caused a report.
 	t.Run("receive/active-power", func(t *testing.T) {
 		out, err := harness.AwaitProactiveReport(ctx, t, b.SharedCtl,
 			"electricalpowermeasurement", "active-power", ep,
@@ -96,8 +90,8 @@ func TestReceive_ElectricalPowerMeasurement(t *testing.T) {
 
 // TestReceive_ElectricalEnergyMeasurement is the ElectricalEnergyMeasurement
 // (0x0091) counterpart of [TestReceive_ElectricalPowerMeasurement]: an
-// ENERGY_COUNTER push on the sibling meter channel must reach the controller as
-// a proactive CumulativeEnergyImported report, same read-only wire contract.
+// ENERGY_COUNTER push on the meter channel must reach the controller as
+// CumulativeEnergyImported, with the same read-only wire contract.
 func TestReceive_ElectricalEnergyMeasurement(t *testing.T) {
 	b := requireBridge(t)
 	eps := discoverEndpointsWith(t, b, 0x0091, 0)
@@ -107,8 +101,8 @@ func TestReceive_ElectricalEnergyMeasurement(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
-	// Prefer the ENERGY_COUNTER row — the cluster rides on both the switch host
-	// endpoint and the meter channel; inject against the channel it lives on.
+	// Prefer the ENERGY_COUNTER row: inject against the channel and parameter
+	// the counter lives on.
 	address, dpKey, ok := b.ResolveCCUAddress(ctx, t, eps[0], 0x0091, "ENERGY_COUNTER")
 	if !ok {
 		t.Fatalf("could not resolve CCU address for ElectricalEnergyMeasurement endpoint %d", eps[0])
@@ -131,8 +125,7 @@ func TestReceive_ElectricalEnergyMeasurement(t *testing.T) {
 		t.Fatalf("no ElectricalEnergyMeasurement endpoint in %v reflects the injected ENERGY_COUNTER value", eps)
 	}
 
-	// SEND — negative. ElectricalEnergyServer.MatterWrite unconditionally
-	// answers errReadOnly the same way ElectricalPowerServer does.
+	// SEND — negative, answered as for ElectricalPowerMeasurement.
 	// CumulativeEnergyImported's wire schema is EnergyMeasurementStruct,
 	// so the write value is chip-tool's JSON struct form for field 0
 	// ("Energy" -> "energy") — the server rejects it before ever
@@ -148,16 +141,13 @@ func TestReceive_ElectricalEnergyMeasurement(t *testing.T) {
 		}
 	})
 
-	// RECEIVE — an ENERGY_COUNTER push must reach the controller as a proactive
-	// CumulativeEnergyImported report (1500 Wh → 1500000 mWh). Subscribe first,
-	// then fire so the report can only come from the change-notifier.
+	// RECEIVE — an ENERGY_COUNTER push must reach the controller as
+	// CumulativeEnergyImported (1500 Wh → 1500000 mWh); as for POWER, the
+	// probe above fired the same value already.
 	//
-	// chip-tool's DataModelLogger has no friendly name for
-	// ElectricalEnergyMeasurement.CumulativeEnergyImported (0x0091:0x0001) in
-	// the pinned build — unlike ElectricalPower.ActivePower — so it dumps the
-	// decoded EnergyMeasurementStruct generically on that cluster/attribute
-	// path (the Energy field renders as a nested value line). Match the
-	// cluster + attribute path plus the unambiguous mWh value.
+	// The match is on the path line chip-tool's DataModelLogger prints with
+	// every attribute report, plus the mWh value: the struct's Energy field
+	// stands on a nested line of its own.
 	t.Run("receive/cumulative-energy-imported", func(t *testing.T) {
 		out, err := harness.AwaitProactiveReport(ctx, t, b.SharedCtl,
 			"electricalenergymeasurement", "cumulative-energy-imported", ep,

@@ -11,7 +11,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// ─── L7: Switch.TurnOn / TurnOff gate + ResetTimerOnTime ─────────────────────
+// ─── Switch.TurnOn / TurnOff gate + ResetTimerOnTime ─────────────────────
 
 // TestSwitchTurnOnSkipsWhenAlreadyOn verifies that TurnOn does not issue
 // a wire write when the switch is already on.

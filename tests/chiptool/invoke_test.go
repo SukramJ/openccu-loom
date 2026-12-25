@@ -17,12 +17,8 @@ import (
 // cycle through an OnOff endpoint, asserting both the invoke
 // responses and the readback after each step. Writes go against
 // godevccu (in-process simulator); the live CCU is never touched.
-// Final step is an explicit `off` so the test leaves the simulator
-// in a deterministic state — mirrors the v9 brief's T6 housekeeping
-// rule even though we are not on real hardware.
-//
-// Mirrors v9 capability report T6 (against godevccu rather than the
-// sanctioned write target on the live CCU).
+// The final step is an explicit `off`, so the test leaves the simulator
+// in a known state.
 func TestInvoke_OnOff_OnToggleOffCycle(t *testing.T) {
 	b := requireBridge(t)
 	eps := discoverEndpointsWith(t, b, 0x0006, 1)

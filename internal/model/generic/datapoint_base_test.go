@@ -14,8 +14,7 @@ import (
 )
 
 // Compile-time guard: *DataPoint[T] satisfies the BaseDataPoint
-// contract via the embedded [datapoint.BaseDataPointFields] (Phase
-// 5C-1). The concrete instantiation below picks bool to keep the
+// contract via the embedded [datapoint.BaseDataPointFields]. The concrete instantiation below picks bool to keep the
 // guard cheap; the same satisfaction rule applies to every T.
 var _ datapoint.BaseDataPoint = (*DataPoint[bool])(nil)
 
@@ -242,7 +241,7 @@ func TestDataPointPublishUpdateViaPromotion(t *testing.T) {
 	}
 }
 
-// TestDataPointConcurrentAfterMigration race-tests the migrated DP:
+// TestDataPointConcurrentAfterMigration race-tests a data point:
 // the embedded BaseDataPointFields' lock and the DataPoint's own
 // `mu` are independent locks, so concurrent forced-usage churn,
 // publisher updates, and OnEvent traffic must not race or deadlock.

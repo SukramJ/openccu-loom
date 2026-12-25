@@ -73,9 +73,8 @@ func TestAllFieldsNonEmpty(t *testing.T) {
 	}
 }
 
-// TestAllFieldsCount verifies that AllFields returns exactly 98 entries,
-// Py, class Field
-// commit reference: Wave-X Phase A.1).
+// TestAllFieldsCount verifies that AllFields returns exactly 98 entries, so
+// that a new Field constant is added to the list as well.
 func TestAllFieldsCount(t *testing.T) {
 	const wantCount = 98
 	got := len(AllFields())

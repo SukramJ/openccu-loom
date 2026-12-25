@@ -97,9 +97,8 @@ func TestNodeLabel_NoNameFallsBackToAddress(t *testing.T) {
 // [device.Channel.NameData] instead of an adapter-private
 // de-duplication rule, so a future divergence between Matter and the
 // model's naming authority (MQTT discovery, REST) fails here. The two
-// cases below are exactly the ones the pre-fix adapter rule handled
-// on its own — verified against [device.Channel.NameData] directly,
-// not against a value re-derived by the test.
+// cases are those where device and channel name overlap; the expectation
+// is [device.Channel.NameData] itself, not a value re-derived by the test.
 func TestNodeLabel_MatchesModelNaming(t *testing.T) {
 	t.Parallel()
 
@@ -119,10 +118,9 @@ func TestNodeLabel_MatchesModelNaming(t *testing.T) {
 		// The channel name is not a pure duplicate here — it has a real
 		// suffix word after the device-name prefix. The model's own
 		// de-duplication rule (composeName in internal/model/naming)
-		// strips only the duplicated prefix and keeps the suffix; the
-		// pre-fix adapter rule instead dropped the whole channel name
-		// whenever one name prefixed the other, producing "Buecherregal"
-		// here instead of the model's "Buecherregal Schalt".
+		// strips only the duplicated prefix and keeps the suffix. A rule
+		// that dropped the whole channel name whenever one name prefixed
+		// the other would give "Buecherregal".
 		dev := makeDevice("ABC0001", "Buecherregal")
 		ch := makeChannel(dev, "ABC0001:1", 1, "Buecherregal Schalt")
 		want := ch.NameData().TranslatedFullName()

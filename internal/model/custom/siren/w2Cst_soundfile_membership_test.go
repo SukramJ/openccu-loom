@@ -17,9 +17,9 @@ import (
 // The label branch refuses a tone the device does not offer, because a
 // dropped SOUNDFILE leaves the previous selection in place and the player
 // then repeats that file while the call reports success — the reason
-// [ErrUnknownSoundfile] exists at all. The index branch used to skip the
-// check, so the same unplayable tone reached the wire whenever the caller
-// spelled it as a number instead of a label. The alarm chirp output
+// [ErrUnknownSoundfile] exists at all. The index branch has to
+// apply the same check, or the unplayable tone reaches the wire whenever the
+// caller spells it as a number instead of a label. The alarm chirp output
 // (internal/alarm/outputs/chirp.go) is a numeric caller.
 func TestW2CstSoundfileIndexIsCheckedAgainstTheDeviceList(t *testing.T) {
 	t.Parallel()

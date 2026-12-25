@@ -17,7 +17,7 @@ import (
 // TestAdminCommissioning_WindowStatus_Closed reads
 // AdministratorCommissioning.WindowStatus. After commissioning the
 // fabric is established and the commissioning window must be
-// closed (status 0 per Matter §11.18.6.1).
+// closed (status 0, Matter Core §11.19.7.1).
 func TestAdminCommissioning_WindowStatus_Closed(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -37,30 +37,25 @@ func TestAdminCommissioning_WindowStatus_Closed(t *testing.T) {
 }
 
 // TestAdminCommissioning_RESTOpenWindow opens a commissioning
-// window via the REST API and asserts the read-back window-status
-// reflects the open state. Closes the window again afterwards so
-// subsequent tests see WindowStatus=Closed.
-//
-// Mirrors the production flow `POST /api/v1/node/pairing/window`.
+// window with `POST /api/v1/node/pairing/window`, as the SPA does, and
+// reads WindowStatus back. The check is that the read answers; it does
+// not compare the value. The window is closed again afterwards so that
+// later tests see WindowStatus=0.
 func TestAdminCommissioning_RESTOpenWindow(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	// Open a window. The handler accepts only `duration_seconds`;
-	// the bridge picks a fresh passcode + discriminator internally.
-	// Matter §5.5.1 caps the window to 180..900s (3..15 min); the
-	// daemon enforces the same range, so the test must pick a value
-	// inside it.
+	// Open a window. The daemon chooses the credentials: the configured
+	// ones, or fresh ones with `ephemeral_window: true`. It takes a
+	// duration of 180 to 900 s (Matter Core §11.19.8.1).
 	body := map[string]any{
 		"duration_seconds": 180,
 	}
 	resp, status := b.RESTPost(t, "/api/v1/node/pairing/window", body)
 	if status < 200 || status >= 300 {
-		// Some daemon builds gate this endpoint behind the
-		// "ephemeral_window" config flag (off by default). Treat 4xx
-		// as a soft skip rather than a hard failure so the rest of
-		// the suite stays green on a default-configured bridge.
+		// A daemon that refuses the window skips the test instead of
+		// failing it, so a skip here is not a pass.
 		t.Skipf("open commissioning window not supported on this daemon build: status=%d body=%s", status, resp)
 	}
 
@@ -78,8 +73,8 @@ func TestAdminCommissioning_RESTOpenWindow(t *testing.T) {
 }
 
 // TestAdminCommissioning_AdminFabricIndex_AfterOpen reads
-// AdminFabricIndex. Closed window → 0 / NULL; open window via this
-// fabric → the fabric's index.
+// AdminFabricIndex with the window closed, where the value is null
+// (Matter Core §11.19.7.2). The check is that the read succeeds.
 func TestAdminCommissioning_AdminFabricIndex_AfterOpen(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -94,9 +89,9 @@ func TestAdminCommissioning_AdminFabricIndex_AfterOpen(t *testing.T) {
 	}
 }
 
-// TestAdminCommissioning_AdminVendorID reads AdminVendorID — the
-// vendor ID of the controller that last opened a commissioning
-// window. Read must succeed; value is implementation-defined.
+// TestAdminCommissioning_AdminVendorID reads AdminVendorId with the
+// window closed, where the value is null (Matter Core §11.19.7.3). The
+// check is that the read succeeds.
 func TestAdminCommissioning_AdminVendorID(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

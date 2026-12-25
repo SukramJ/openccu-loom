@@ -5,7 +5,8 @@ package harness
 
 import "testing"
 
-// chip-tool's own stage lines, in the order a commissioning prints them.
+// chip-tool's stage lines (connectedhomeip
+// examples/chip-tool/commands/pairing/PairingCommand.cpp).
 // The surrounding log decoration (timestamp, pid, module tag) is irrelevant
 // to the predicates, which match on the phrase alone -- so the fixtures
 // carry a representative prefix rather than a pinned one.
@@ -17,20 +18,19 @@ const (
 	lineCommissioned = "[1788628790.900] [5822:5824] [CTL] Device commissioning completed with success\n"
 
 	// The controller prints this for a finished attempt whatever its
-	// outcome -- CHIPDeviceController.cpp:2196 renders "success" or the
-	// error string into the same line -- so it is a completion marker, not
-	// a success marker.
+	// outcome: connectedhomeip src/controller/CHIPDeviceController.cpp
+	// (SendCommissioningCompleteCallbacks) puts "success" or the error
+	// string into the same line. It marks completion, not success.
 	lineControllerComplete = "[1788628790.901] [5822:5824] [CTL] Commissioning complete for node ID 0x0000000000001234: " +
 		"src/lib/address_resolve/AddressResolve_DefaultImpl.cpp:124: CHIP Error 0x00000032: Timeout\n"
 )
 
-// TestPairingSuccessRequiresCommissioningComplete is the regression this
-// file exists for. chip-tool prints "Pairing Success" when PASE alone has
+// TestPairingSuccessRequiresCommissioningComplete pins what counts as a
+// commissioned bridge. chip-tool prints "Pairing Success" when PASE alone has
 // finished, and the controller prints "Commissioning complete for node ID
 // …" for a failed attempt as readily as a successful one. A predicate that
-// accepted either reported a green suite for a bridge that never reached an
-// operational session -- the exact defect the chip-tool guard is meant to
-// catch, made invisible by the guard's own parser.
+// accepted either would report a green suite for a bridge that never reached
+// an operational session, the defect the chip-tool suite is there to catch.
 func TestPairingSuccessRequiresCommissioningComplete(t *testing.T) {
 	t.Parallel()
 
@@ -43,8 +43,8 @@ func TestPairingSuccessRequiresCommissioningComplete(t *testing.T) {
 		{"pase only", linePairing, false},
 		{"through CASE but not commissioned", linePairing + lineSecurePairing, false},
 		{
-			// The failure mode go-fabric shipped: PASE and CASE both fine,
-			// the fabric installed, then operational discovery times out.
+			// PASE and CASE both fine, the fabric installed, then operational
+			// discovery times out.
 			name: "controller completion line reporting a failure",
 			out:  linePairing + lineSecurePairing + lineControllerComplete,
 			want: false,

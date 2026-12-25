@@ -55,8 +55,8 @@ func newRFColorTempRig(t *testing.T) (*ColorTempLight, *generic.Float, *recordin
 	colorLevel := level("LEQ0000115:2", 2)
 
 	ch := dev.Channel("LEQ0000115:1")
-	// The profile maps COLOR_LEVEL to LEVEL of channel 1 relative to the
-	// light's base — channel 2 here.
+	// The profile maps COLOR_LEVEL to LEVEL one channel above the light's
+	// own — channel 2 here.
 	rebased := custom.RebasedChannelGroupConfig{
 		ChannelFields: map[int]map[hmenum.Field]custom.FieldValue{
 			2: {hmenum.FieldColorLevel: custom.Bare(hmenum.ParameterLevel)},
@@ -85,8 +85,8 @@ func TestRFColorTempDimmerReadsKelvinFromItsWhitePointChannel(t *testing.T) {
 		colorLevel float64
 		wantKelvin int32
 	}{
-		// kelvin = 1e6 / (500 - (500-153) * level), truncated — the
-		// reference's exact arithmetic.
+		// mireds = 500 - (500-153) * level, truncated; kelvin = 1e6 / mireds,
+		// truncated again. The reference truncates at the same two steps.
 		{name: "warmest", colorLevel: 0, wantKelvin: 2000},
 		{name: "coldest", colorLevel: 1, wantKelvin: 6535},
 		{name: "midpoint", colorLevel: 0.5, wantKelvin: 3067},

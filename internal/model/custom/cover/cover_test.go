@@ -170,9 +170,9 @@ func (p *priorityWriter) SetValue(ctx context.Context, addr string, param hmenum
 	return p.stubWriter.SetValue(ctx, addr, param, value, priority)
 }
 
-// Cover.Stop always uses CommandPriorityCritical regardless of what
-// The caller passes — mirrors
-// @bind_collector(priority=CommandPriority.CRITICAL) on CustomDpCover.stop.
+// TestCoverStopAlwaysUsesCriticalPriority pins that Cover.Stop writes at
+// CommandPriorityCritical whatever priority the caller passes. The reference
+// binds its cover stop to the same priority (model/custom/cover.py).
 func TestCoverStopAlwaysUsesCriticalPriority(t *testing.T) {
 	w := &priorityWriter{}
 	c, _, _ := newRig(t, "x", w, custom.CoverCapabilities{SupportsStop: true})

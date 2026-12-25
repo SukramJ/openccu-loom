@@ -15,10 +15,8 @@ import (
 
 // TestReceive_BooleanStateContact exercises BooleanState (0x0045) on the
 // fleet's first BooleanState source — a generic bool sensor (a shutter
-// contact STATE, a SABOTAGE tamper switch, …). The cluster is read-only at
-// the wire layer (measurement.BooleanStateServer.MatterWrite always returns
-// errReadOnly), so the SEND direction is a negative case rather than a value
-// round-trip.
+// contact STATE, a SABOTAGE tamper switch, …). The cluster is read-only, so
+// the SEND direction is a negative case rather than a value round-trip.
 //
 // The injected parameter is the dp_key ResolveCCUAddress reports for the
 // discovered endpoint, NOT a hard-coded "STATE": the harness maps a bridged
@@ -55,12 +53,10 @@ func TestReceive_BooleanStateContact(t *testing.T) {
 		}
 	})
 
-	// RECEIVE — a bool-sensor trip must reach the controller as a
-	// proactive StateValue report. StateValue is non-nullable: an
-	// unobserved attribute defaults to false, so injecting true only
-	// after the subscription is live is the only way to prove the
-	// change-notifier (rather than the subscribe's own initial read)
-	// produced the report.
+	// RECEIVE — a bool-sensor trip must reach the controller as
+	// StateValue. An unobserved source reads false, so true can only come
+	// from the injection; it is fired before the subscription, so the
+	// priming report carries it and the change notifier is not measured.
 	t.Run("receive/state-value", func(t *testing.T) {
 		out, err := harness.AwaitProactiveReport(ctx, t, b.SharedCtl,
 			"booleanstate", "state-value", ep,
@@ -77,9 +73,8 @@ func TestReceive_BooleanStateContact(t *testing.T) {
 }
 
 // TestReceive_OccupancySensing exercises OccupancySensing (0x0406) on
-// HmIP-SMI (motion + illuminance). Like BooleanState, the cluster is
-// read-only at the wire layer (measurement.OccupancySensingServer.
-// MatterWrite always returns errReadOnly).
+// HmIP-SMI (motion + illuminance). Like BooleanState, its Occupancy is
+// read-only.
 func TestReceive_OccupancySensing(t *testing.T) {
 	b := requireBridge(t)
 	eps := discoverEndpointsWith(t, b, 0x0406, 1)
@@ -109,8 +104,8 @@ func TestReceive_OccupancySensing(t *testing.T) {
 	})
 
 	// RECEIVE — a motion trigger must reach the controller as a
-	// proactive Occupancy report; bit 0 of the Occupancy bitmap is the
-	// "Occupied" bit (Matter §2.7.4). Occupancy differs from
+	// Occupancy report; bit 0 of the bitmap means occupied (Matter
+	// Application Clusters §2.7.5.1). Occupancy differs from
 	// BooleanState.StateValue in that an unobserved source can report
 	// null rather than a default false, so the assertion checks bit 0
 	// only once FindAttrUint has a parsed value at all.
@@ -131,7 +126,7 @@ func TestReceive_OccupancySensing(t *testing.T) {
 
 // TestReceive_PowerSourceBattery exercises the battery flavour of
 // PowerSource (0x002F) on any battery device already in the fleet
-// (HmIP-SWSD / HmIP-BWTH ch0 LOWBAT). measurement.PowerSourceServer is
+// (HmIP-SWSD / HmIP-SMI / HmIP-SWDO ch0 LOW_BAT). measurement.PowerSourceServer is
 // read-only at the wire layer and has no commands, so SEND is a
 // negative case.
 func TestReceive_PowerSourceBattery(t *testing.T) {
@@ -162,11 +157,10 @@ func TestReceive_PowerSourceBattery(t *testing.T) {
 		}
 	})
 
-	// RECEIVE — a LOW_BAT push must reach the controller as a proactive
-	// BatChargeLevel report. BatChargeLevel is non-nullable with an OK
-	// (0) default (HM has no Critical-level signal — a fully critical
-	// device just disconnects), so Warning (1) is distinct from the
-	// pre-state and can only arrive via the change-notifier.
+	// RECEIVE — a LOW_BAT push must reach the controller as
+	// BatChargeLevel. Without a low-battery reading the level is OK (0),
+	// and LOW_BAT has no critical stage, so Warning (1) is distinct from
+	// the pre-state.
 	t.Run("receive/bat-charge-level", func(t *testing.T) {
 		out, err := harness.AwaitProactiveReport(ctx, t, b.SharedCtl,
 			"powersource", "bat-charge-level", ep,
@@ -183,9 +177,8 @@ func TestReceive_PowerSourceBattery(t *testing.T) {
 
 	// The same LOW_BAT source also drives BatReplacementNeeded
 	// (measurement.go: PowerSourceServer.MatterRead maps the same bool
-	// source onto both attributes). Confirmed via a plain read after the
-	// proactive report above landed, so this cell does not depend on a
-	// second independent notifier firing.
+	// source onto both attributes). A plain read after the cell above
+	// shows it.
 	t.Run("receive/bat-replacement-needed", func(t *testing.T) {
 		read, err := b.SharedCtl.ReadAttr(ctx, t, "powersource", "bat-replacement-needed", ep)
 		if err != nil {

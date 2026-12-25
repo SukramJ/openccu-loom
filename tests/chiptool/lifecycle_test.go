@@ -14,9 +14,8 @@ import (
 )
 
 // TestLifecycle_RESTMatterStatus asserts the bridge's REST status
-// surface reports the operational state correctly: enabled,
-// listening, listen address matches the harness's pre-allocated
-// port, fabric count ≥ 1 (the shared fabric).
+// surface reports the operational state: enabled, listening, a listen
+// address, fabric count ≥ 1 (the shared fabric).
 func TestLifecycle_RESTMatterStatus(t *testing.T) {
 	b := requireBridge(t)
 	status := b.MatterStatus(t)
@@ -34,8 +33,9 @@ func TestLifecycle_RESTMatterStatus(t *testing.T) {
 	}
 }
 
-// TestLifecycle_RESTMatterFabrics asserts the bridge surfaces the
-// shared fabric on `GET /api/v1/node/fabrics`.
+// TestLifecycle_RESTMatterFabrics asserts that
+// `GET /api/v1/node/fabrics` answers 200 with a JSON body. It does not
+// look for the shared fabric in it.
 func TestLifecycle_RESTMatterFabrics(t *testing.T) {
 	b := requireBridge(t)
 	var body any
@@ -43,7 +43,7 @@ func TestLifecycle_RESTMatterFabrics(t *testing.T) {
 	if st != 200 {
 		t.Fatalf("/node/fabrics: status=%d", st)
 	}
-	// JSON shape varies; just assert at least one fabric entry.
+	// Any body passes, an empty list included.
 	if body == nil {
 		t.Errorf("/node/fabrics: empty body")
 	}
@@ -110,12 +110,9 @@ func TestLifecycle_DaemonRestart_CASEPickup(t *testing.T) {
 
 // TestLifecycle_BootidRotation_UniqueIDChanges enables
 // dev_rotate_unique_ids and verifies that bridged-endpoint
-// UniqueIDs rotate across a daemon restart.
-//
-// Mirrors v9 capability report T11. Requires its own bridge with
-// the rotate flag on; the shared bridge runs with rotation off so
-// production-style "stable UniqueID across restarts" holds for the
-// rest of the suite.
+// UniqueIDs rotate across a daemon restart. It needs its own bridge with
+// the rotate flag on; the shared bridge runs with rotation off, where a
+// UniqueID is stable across restarts.
 func TestLifecycle_BootidRotation_UniqueIDChanges(t *testing.T) {
 	chipBin := harness.RequireChipTool(t)
 
@@ -128,7 +125,7 @@ func TestLifecycle_BootidRotation_UniqueIDChanges(t *testing.T) {
 
 	// Light up the godevccu-mappable exposures so the bridge actually
 	// has bridged endpoints to commission. The shared-bridge setup
-	// does this in TestMain; isolated bridges (this test) need their
+	// does this in requireBridge; isolated bridges (this test) need their
 	// own call or PartsList stays empty and the rest of the
 	// assertions trigger t.Skip.
 	expCtx, expCancel := context.WithTimeout(context.Background(), 15*time.Second)

@@ -197,7 +197,7 @@ type scenarioStep struct {
 	// expect_no_tx → 500, wait → 500.
 	TimeoutMillis int `json:"timeout_millis,omitempty"`
 
-	// Apple-write fields. Path defaults to the active subscription's
+	// Fields of send_write_request. Path defaults to the active subscription's
 	// primary path when empty. PeerExchangeID is the exchange the
 	// peer opens for the WriteRequest (the bridge's WriteResponse
 	// echoes it back). Defaults to a deterministic per-scenario value
@@ -206,7 +206,7 @@ type scenarioStep struct {
 	PeerExchangeID datatype.ExchangeID `json:"peer_exchange_id,omitempty"`
 
 	// FabricFiltered toggles the ReadRequestMessage's
-	// FabricFiltered flag (Matter §10.6.3). Used by fabric-scoped
+	// FabricFiltered flag (Matter Core §10.7.2). Used by fabric-scoped
 	// read scenarios. Defaults to false.
 	FabricFiltered bool `json:"fabric_filtered,omitempty"`
 
@@ -249,7 +249,7 @@ type scenarioStep struct {
 	AtMillis int `json:"at_millis,omitempty"`
 
 	// ExpectInvokeStatus asserts the InvokeResponse's per-command
-	// status code (Matter §10.6.7). 0 = Success. Catches "the bridge
+	// status code (Matter Core §10.7.10). 0 = Success. Catches "the bridge
 	// accepted my invoke shape but returned a non-success status".
 	ExpectInvokeStatus *uint8 `json:"expect_invoke_status,omitempty"`
 }

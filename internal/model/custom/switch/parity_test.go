@@ -223,9 +223,10 @@ func TestParitySubDataPointKeys(t *testing.T) {
 	}
 }
 
-// TestParityTurnOnIdempotentNoExtraCall verifies that a second TurnOn when
-// already on does NOT produce another SetValue call. Mirrors test_ceswitch →
-// "turn_on twice → call_count unchanged".
+// TestParityTurnOnIdempotentNoExtraCall turns a switch on that already
+// reports on, the situation of test_ceswitch → "turn_on twice → call_count
+// unchanged". That no write goes out is asserted by
+// TestSwitchTurnOnSkipsWhenAlreadyOn; this test checks the address only.
 func TestParityTurnOnIdempotentNoExtraCall(t *testing.T) {
 	t.Parallel()
 
@@ -240,18 +241,14 @@ func TestParityTurnOnIdempotentNoExtraCall(t *testing.T) {
 	if err := s.TurnOn(context.Background(), hmenum.CommandPriorityHigh); err != nil {
 		t.Fatal(err)
 	}
-	// The IsStateChange guard lives in the upper layer (coordinator);
-	// at the Switch level the no-op is the IsStateChange contract tested
-	// in TestParityIsStateChangeAfterObservation. This test verifies
-	// the Address roundtrip is stable.
 	if s.Address() != "VCU2128127:4" {
 		t.Errorf("Address()=%q, want VCU2128127:4", s.Address())
 	}
 }
 
-// TestParityTurnOffIdempotentNoExtraCall mirrors the "turn_off twice → call
-// count unchanged" assertion in test_ceswitch. The Switch itself will still
-// write (idempotency lives in the coordinator); we verify no panic.
+// TestParityTurnOffIdempotentNoExtraCall runs the turn_off-twice sequence of
+// test_ceswitch and checks only that it does not panic. The skipped write is
+// asserted by TestSwitchTurnOffSkipsWhenAlreadyOff.
 func TestParityTurnOffIdempotentNoExtraCall(t *testing.T) {
 	t.Parallel()
 

@@ -88,7 +88,8 @@ func TestIrrigationHADiscoveryPayload_TopicValues(t *testing.T) {
 	ctx := discoveryCtx{}
 	_, body := haEntity(t, v.HADiscoveryEntity(), ctx)
 
-	// Irrigation uses STATE (boolean) matching STATE (valve.py:35).
+	// Irrigation is commanded through STATE (boolean), as in the reference
+	// (model/custom/valve.py).
 	wantCmd := ctx.WireParameterCommandTopic("", "STATE")
 	if got, _ := body["command_topic"].(string); got != wantCmd {
 		t.Errorf("command_topic = %q, want %q", got, wantCmd)

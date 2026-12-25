@@ -276,11 +276,11 @@ func TestDeleteExposure_Missing_NoError(t *testing.T) {
 	}
 }
 
-// TestDeleteForCentral_RemovesOnlyThatCentralsRows is the regression guard
-// for a removed central leaving its Matter exposure allowlist rows behind:
-// GET /api/v1/matter/status's enabled_count is computed from these
-// persisted rows (not the live model), so an orphaned row keeps counting
-// an endpoint that can never exist again.
+// TestDeleteForCentral_RemovesOnlyThatCentralsRows pins that a removed
+// central leaves no Matter exposure allowlist rows behind: the enabled_count
+// of GET /api/v1/node/status is computed from these persisted rows (not the
+// live model), so an orphaned row would keep counting an endpoint that can
+// never exist again.
 func TestDeleteForCentral_RemovesOnlyThatCentralsRows(t *testing.T) {
 	t.Parallel()
 	db := openTestDB(t)

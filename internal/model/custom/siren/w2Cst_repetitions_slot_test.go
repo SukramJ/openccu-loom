@@ -26,12 +26,11 @@ var w2CstRepetitionsValuesList = []string{
 // TestW2CstFiniteRepetitionsIndexNeverBecomesInfinite pins the one outcome a
 // siren must never produce from a bounded request: an unbounded alarm.
 //
-// The last entry of the REPETITIONS list is INFINITE_REPETITIONS on every
-// list the firmware builds, so any rule that resolves an out-of-range finite
+// The last entry of the REPETITIONS list is INFINITE_REPETITIONS in every
+// captured description, so any rule that resolves an out-of-range finite
 // index onto the last slot turns "repeat 15 times" into "repeat forever" and
 // reports success. The check drives every finite index the profile accepts,
-// plus the four that used to be accepted above the ceiling, against the real
-// device list.
+// plus four above its ceiling, against the real device list.
 func TestW2CstFiniteRepetitionsIndexNeverBecomesInfinite(t *testing.T) {
 	t.Parallel()
 
@@ -55,7 +54,7 @@ func TestW2CstFiniteRepetitionsIndexNeverBecomesInfinite(t *testing.T) {
 }
 
 // TestW2CstRepetitionsIndexHasNoSlotIsAnError covers the same rule on a
-// device advertising a shorter list than the firmware factory builds: an
+// device advertising a shorter list than the captured ones: an
 // index with no repeat slot must be reported, not slid onto whatever the last
 // entry happens to be.
 func TestW2CstRepetitionsIndexHasNoSlotIsAnError(t *testing.T) {

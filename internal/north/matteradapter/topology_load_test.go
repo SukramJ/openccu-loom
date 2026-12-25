@@ -14,20 +14,15 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// TestAssemble_LargeFleet600Endpoints regresses against ADR 0012
-// §Risks #3 (endpoint topology > 256). The Matter spec assigns
-// endpoint IDs as uint16 (1..65534 for bridged endpoints) and a node
-// MAY surface more than 256. Bridge controllers (HA, Apple Home) cap
-// *display* at ~256 but the protocol surface itself does not. This
-// test exercises the assembly + lookup path at ~600 endpoints —
-// derived from a realistic CCU fleet (200 devices × 3 channels).
+// TestAssemble_LargeFleet600Endpoints assembles a fleet of 200 devices with
+// three channels each, the size ADR 0012 names as its endpoint topology risk.
+// Endpoint numbers are 16 bits wide, so a node can hold more than 256; the test
+// takes assembly and lookup past that number.
 //
-// The test fails on:
-//   - any endpoint ID overflow / wraparound in the assigner.
-//   - O(n^2) regression in the assembly (timeout under -short=false).
-//   - FindByID failure for high-ID endpoints (256, 500, 600).
-//   - ClusterServers() returning nil for any non-root endpoint that
-//     has a Source attached.
+// It fails on:
+//   - an endpoint missing, or a number given twice or out of order;
+//   - FindByID not finding a high number, or finding the root instead;
+//   - a bridged endpoint without its Source.
 func TestAssemble_LargeFleet600Endpoints(t *testing.T) {
 	if testing.Short() {
 		t.Skip("topology load test (skipped under -short)")
@@ -103,16 +98,11 @@ func TestAssemble_LargeFleet600Endpoints(t *testing.T) {
 	}
 }
 
-// TestAssemble_RejectEndpointIDOverflow guards the upper bound of the
-// uint16 endpoint ID space. The Matter spec reserves 0xFFFF; the
-// bridge must surface an explicit error rather than silently rolling
-// over when an extremely large fleet would push past 65534 bridged
-// endpoints.
-//
-// The test does NOT instantiate 65534 endpoints (too slow); instead
-// it primes the fakeStore with a high pre-assigned ID and verifies
-// the next assignment errors cleanly. This locks the boundary
-// behaviour without carrying the cost of the full sweep.
+// TestAssemble_RejectEndpointIDOverflow assembles one device with a store
+// whose next number is 0xFFFE, the last a bridged endpoint can have (0xFFFF
+// is reserved). The endpoint must get neither 0 nor 0xFFFF. The numbering is
+// the test's fakeStore's, and no second endpoint is assigned, so an overflow
+// itself is not measured.
 func TestAssemble_RejectEndpointIDOverflow(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

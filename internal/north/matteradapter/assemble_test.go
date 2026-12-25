@@ -15,8 +15,8 @@ import (
 // The walk's tests look at the endpoints it describes through an
 // endpoint assembly, as the node's Aggregator performs one over the
 // described endpoints: go-fabric's endpoint assembler over the test's
-// store, with the bridge identity the tests used to configure and the
-// bridged vendor name the walk states per endpoint. One assembler per
+// store, with a bridge identity of the tests' own and the bridged vendor
+// name the walk states per endpoint. One assembler per
 // walk, so a second assembly keeps the endpoint-hosted state of the
 // first — the endpoint numbers and the data versions — as a reassembly
 // in the node does.

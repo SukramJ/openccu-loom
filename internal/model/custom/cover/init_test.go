@@ -3,15 +3,14 @@
 
 package cover
 
-// init_test.go — tests for the D.12 constructor registration.
+// Constructor registration of the cover package:
 //
-// These tests verify that:
-// 1. Every expected DeviceProfile has a constructor registered on the
-// DefaultRegistry (contract: no silent skip in the hot path).
-// 2. The constructors produce the correct concrete type when called with
-// a channel that carries the relevant data points.
-// 3. The Garage type satisfies device.AttachableDataPoint after the D.12
-// key change.
+//  1. Every cover DeviceProfile has a constructor in the DefaultRegistry; a
+//     device of an unregistered profile would silently get no cover.
+//  2. Each constructor returns the right concrete type for a channel that
+//     carries the profile's data points.
+//  3. *Garage has a filled DataPointKey, which device.AttachableDataPoint
+//     asks for.
 
 import (
 	"testing"
@@ -219,10 +218,10 @@ func TestIPCoverConstructorNilChannelDoesNotPanic(t *testing.T) {
 	}
 }
 
-// TestCoverCapabilityPresets verifies that the named cover capability preset
-// vars ( CoverCaps BlindCaps GarageCaps) carry the correct
-// Flags — mirrors
-// GARAGE_CAPABILITIES (capabilities/cover.py:43-60).
+// TestCoverCapabilityPresets verifies the flags of the presets CoverCaps,
+// BlindCaps and GarageCaps. The reference's COVER_CAPABILITIES,
+// BLIND_CAPABILITIES and GARAGE_CAPABILITIES
+// (model/custom/capabilities/cover.py) set the same ones.
 func TestCoverCapabilityPresets(t *testing.T) {
 	t.Parallel()
 

@@ -599,7 +599,7 @@ describe("Inbox — accept and release", () => {
   });
 });
 
-describe("Inbox — GR05 group assignment on accept", () => {
+describe("Inbox — group assignment on accept", () => {
   it("adds the accepted device's assignable channel to the chosen group", async () => {
     mockGetGroups.mockResolvedValue([
       {

@@ -29,21 +29,17 @@ import (
 // non-snap chip-tool build.
 const ChipToolKVSBaseEnv = "OPENCCU_LOOM_CHIPTOOL_KVS_BASE"
 
-// ChipDefaultPasscode is the chip-tool default Matter passcode the
-// suite commissions with. Picked to match the canonical chip-tool
-// fixture (also used by `make matter-smoke`) so the same daemon
-// config file works for both flows.
+// ChipDefaultPasscode is the Matter test passcode the suite commissions
+// with; `make matter-smoke` pairs with the same one.
 const ChipDefaultPasscode = 20202021
 
-// ChipDefaultDiscriminator is the chip-tool default 12-bit Matter
-// discriminator (3840 == 0xF00). Same rationale as
-// [ChipDefaultPasscode].
+// ChipDefaultDiscriminator is the 12-bit Matter test discriminator
+// (3840 == 0xF00) that goes with [ChipDefaultPasscode].
 const ChipDefaultDiscriminator = 0xF00
 
-// SharedFabricNodeID is the operational node ID the shared
-// controller commissions the bridge with. Distinct from the
-// bridge's own [Bridge.matterNodeID] so post-commissioning reads
-// address the bridge (node ID = bridge), not the controller.
+// SharedFabricNodeID is the operational node ID the shared controller
+// gives the bridge when it commissions it. Every later read names the
+// bridge by it.
 const SharedFabricNodeID = 0x1234
 
 // PairTargetHost is the loopback address tests hand to chip-tool's
@@ -71,17 +67,17 @@ type Controller struct {
 	// on the same machine from trampling each other.
 	StorageDir string
 
-	// NodeID is the operational node ID the bridge knows this
-	// controller as. The shared controller uses
-	// [SharedFabricNodeID]; per-test controllers pick a distinct
-	// value to avoid collision with the shared fabric.
+	// NodeID is the operational node ID this controller gives the bridge
+	// and addresses it by: chip-tool's node-id argument, not the
+	// controller's own ID. The shared controller uses
+	// [SharedFabricNodeID]; per-test controllers pick a distinct value,
+	// which keeps their output apart from the shared fabric's.
 	NodeID uint64
 }
 
 // NewController builds a fresh Controller backed by a KVS
-// directory the snap (or local) chip-tool can write to. NodeID picks
-// the operational node ID under which chip-tool commissions the
-// bridge.
+// directory the snap (or local) chip-tool can write to. nodeID is
+// [Controller.NodeID].
 //
 // The directory is created under (in priority order):
 //
@@ -89,10 +85,9 @@ type Controller struct {
 //  2. $HOME/snap/chip-tool/common when chipBin is a snap path
 //     (Ubuntu snap chip-tool is strict-confined and can only write
 //     here),
-//  3. t.TempDir() for non-snap chip-tool builds.
+//  3. the system's temp directory for non-snap chip-tool builds.
 //
-// Cleanup is registered against t in (2) and (3); the env-override
-// case leaves files behind so a CI agent can salvage them.
+// The directory is removed when t ends, in all three cases.
 func NewController(t *testing.T, chipBin string, nodeID uint64) *Controller {
 	t.Helper()
 	dir, cleanup, err := pickChipToolStorageDir(chipBin)
@@ -172,8 +167,8 @@ func randomToken() string {
 // KVS directory and a 90 s wall-clock timeout. Returns the captured
 // stdout+stderr (merged), and an error that wraps the exit status when
 // chip-tool reports failure. Tests inspect the returned string for
-// attribute values, event reports, or status markers via the [parser]
-// helpers in the same package.
+// attribute values, event reports, or status markers via the helpers
+// of parser.go.
 //
 // The ceiling is generous because the heaviest caller — a full
 // commissioning (PASE + CASE + attestation + the post-commission
@@ -184,13 +179,13 @@ func randomToken() string {
 // run into a timeout failure. Successful fast commands still return
 // immediately, so the higher ceiling only affects the failure/hang
 // path; callers that deliberately want a short fail-fast ceiling use
-// [RunWithTimeout] directly.
+// [Controller.RunWithTimeout] directly.
 func (c *Controller) Run(ctx context.Context, t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	return c.RunWithTimeout(ctx, t, 90*time.Second, args...)
 }
 
-// RunWithTimeout is the [Run] variant that lets the caller pin a
+// RunWithTimeout is the [Controller.Run] variant that lets the caller pin a
 // non-default timeout. Subscribe-Init-only ("priming")
 // invocations want a shorter ceiling so a hung session bubbles
 // up in seconds, not minutes; pairing reads on a busy host want
@@ -206,9 +201,8 @@ func (c *Controller) RunWithTimeout(parent context.Context, t *testing.T, timeou
 	cmd := exec.CommandContext(ctx, c.ChipBin, full...) //nolint:gosec // G204: launching chip-tool with harness-built arguments is the point of the harness
 	cmd.Env = append(
 		os.Environ(),
-		// Force coloured TTY off; the parser greps ANSI-stripped lines
-		// and the CSV/grep markers chip-tool emits are stable across
-		// versions only when the terminal escape codes are suppressed.
+		// Ask for output without colours; stripANSI removes what is
+		// coloured anyway.
 		"TERM=dumb",
 		"NO_COLOR=1",
 	)
@@ -242,10 +236,8 @@ func (c *Controller) RunWithTimeout(parent context.Context, t *testing.T, timeou
 //     builds reject IPv4 literals)
 //   - port  → bridge UDP port (read out of /api/v1/node/status)
 //
-// The flow used here matches notes/contributor/matter-smoke.md §3
-// (and the v9 capability report's T2): PASE-only,
-// `--bypass-attestation-verifier true` because the dev DAC is
-// ephemeral.
+// `make matter-smoke` runs the same flow (notes/contributor/matter-smoke.md):
+// PASE only, with `--bypass-attestation-verifier true`.
 func (c *Controller) Pair(ctx context.Context, t *testing.T, addr string, port int) (string, error) {
 	t.Helper()
 	return c.Run(
@@ -296,8 +288,8 @@ func (c *Controller) PairFullWithPasscode(ctx context.Context, t *testing.T, add
 // verifier` flag is omitted, so chip-tool walks the DAC → PAI → PAA
 // chain and validates the CD against its compiled-in trust store.
 // The bridge must present a chain rooted in a PAA chip-tool already
-// trusts (the bridge embeds the official CSA Test PAA by default;
-// see go-fabric secure/attestation/testpaa.go).
+// trusts; by default that is the CSA test PAA go-fabric embeds
+// (secure/attestation/testpaa.go).
 func (c *Controller) PairFullVerifyAttestation(ctx context.Context, t *testing.T, addr string, port int) (string, error) {
 	t.Helper()
 	return c.Run(
@@ -360,10 +352,12 @@ func (c *Controller) Invoke(ctx context.Context, t *testing.T, cluster, cmd stri
 	return c.Run(ctx, t, full...)
 }
 
-// Subscribe runs a one-shot Subscribe and tears down once chip-tool
-// has received the priming Report plus at least one steady-state
-// ReportData. minIntervalSec and maxIntervalSec map to chip-tool's
-// `--min-interval` / `--max-interval` flags.
+// Subscribe runs a one-shot Subscribe. chip-tool ends the command once
+// the subscription is established, so the output holds the priming report
+// and no later one (connectedhomeip
+// examples/chip-tool/commands/clusters/ReportCommand.h,
+// SubscribeCommand::OnSubscriptionEstablished). minIntervalSec and
+// maxIntervalSec are chip-tool's min-interval and max-interval arguments.
 func (c *Controller) Subscribe(ctx context.Context, t *testing.T, cluster, attr string, endpointID uint16, minIntervalSec, maxIntervalSec int) (string, error) {
 	t.Helper()
 	return c.RunWithTimeout(
@@ -376,7 +370,7 @@ func (c *Controller) Subscribe(ctx context.Context, t *testing.T, cluster, attr 
 	)
 }
 
-// SubscribeEvent is the event-variant of [Subscribe].
+// SubscribeEvent is the event variant of [Controller.Subscribe].
 func (c *Controller) SubscribeEvent(ctx context.Context, t *testing.T, cluster, evt string, endpointID uint16, minIntervalSec, maxIntervalSec int) (string, error) {
 	t.Helper()
 	return c.RunWithTimeout(
@@ -402,9 +396,8 @@ func (c *Controller) Discover(ctx context.Context, t *testing.T, timeout time.Du
 }
 
 // stripANSI returns s with ECMA-48 colour escape sequences removed.
-// chip-tool emits `\x1b[1;3?m … \x1b[0m` around log lines; tests
-// grep on the stripped text so a CI runner that surprises us by
-// reading TERM differently does not break the match.
+// chip-tool wraps every log line in them, and the tests match on the
+// text alone.
 func stripANSI(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
@@ -426,9 +419,8 @@ func stripANSI(s string) string {
 
 // WriteAttr executes a `write <attribute> <value>` against the given
 // cluster and endpoint on the commissioned bridge. Value precedes the
-// node-id/endpoint tail, mirroring chip-tool's own argv order and the
-// same node-id/endpoint tail convention [Controller.ReadAttr] and
-// [Controller.Invoke] already use.
+// node-id/endpoint tail, the argument order chip-tool expects, as in
+// [Controller.ReadAttr] and [Controller.Invoke].
 func (c *Controller) WriteAttr(ctx context.Context, t *testing.T, cluster, attr, value string, endpointID uint16) (string, error) {
 	t.Helper()
 	return c.Run(
@@ -455,14 +447,13 @@ func (c *Controller) ReadAttrRaw(ctx context.Context, t *testing.T, args ...stri
 // as soon as the accumulated, ANSI-stripped output satisfies
 // want(out) — or errors out once timeout elapses. Unlike
 // [Controller.Subscribe], which waits for chip-tool's own exit before
-// returning, this variant scans stdout incrementally so a
-// RECEIVE-direction test reacts the moment the daemon actually pushes
-// the report a simulated device event triggered, instead of racing a
-// fixed sleep window against it.
+// returning, this variant scans stdout line by line. The command still
+// ends once the subscription is established, so what it can match is the
+// priming report: a change must have reached the daemon before the call
+// (see [AwaitProactiveReport]).
 //
 // The subprocess is torn down (context cancellation → chip-tool
-// killed) as soon as want() matches or the timeout fires; chip-tool's
-// subscribe commands otherwise run until interrupted.
+// killed) as soon as want() matches or the timeout fires.
 func (c *Controller) SubscribeAndAwait(
 	ctx context.Context, t *testing.T,
 	cluster, attr string, endpointID uint16,
@@ -483,8 +474,9 @@ func (c *Controller) SubscribeAndAwait(
 
 // SubscribeEventAndAwait is the event-report variant of
 // [Controller.SubscribeAndAwait], used for event-driven clusters such
-// as GenericSwitch — a button press has no attribute to poll, chip-
-// tool only surfaces it through `subscribe-event`.
+// as GenericSwitch — a button press has no attribute to poll. It ends
+// with the priming report too; [Controller.SubscribeEventInteractiveAndAwait]
+// observes an event that fires later.
 func (c *Controller) SubscribeEventAndAwait(
 	ctx context.Context, t *testing.T,
 	cluster, evt string, endpointID uint16,
@@ -599,7 +591,11 @@ func (c *Controller) subscribeAndAwait(
 //
 // This is the RECEIVE primitive for momentary/event-only clusters (GenericSwitch
 // button presses), which have no persisted attribute the read-reflection
-// AwaitProactiveReport path could observe.
+// AwaitProactiveReport path could observe. chip-tool logs the cluster and event
+// ID of the request it sends (connectedhomeip
+// src/app/tests/suites/commands/interaction_model/InteractionModel.cpp,
+// "Sending SubscribeEvent to:"), so a want() that looks for the IDs alone
+// matches before any event arrived.
 func (c *Controller) SubscribeEventInteractiveAndAwait(
 	ctx context.Context, t *testing.T,
 	cluster, evt string, endpointID uint16,

@@ -13,19 +13,19 @@ import (
 	"github.com/SukramJ/openccu-loom/tests/chiptool/harness"
 )
 
-// TestSendReceive_Thermostat is the vertical-slice acceptance test for the
-// chip-tool <-> daemon <-> godevccu send/receive matrix. It exercises the
-// whole machinery the rest of the matrix clones:
+// TestSendReceive_Thermostat drives the Thermostat row of
+// notes/contributor/chiptool-send-receive-matrix.md between chip-tool, the
+// daemon and godevccu:
 //
 //   - SEND: a north-bound WriteAttr that must actually land on the simulated
 //     CCU (asserted via GetDPValue ground truth, not a second Matter read).
-//   - RECEIVE: a simulated device-originated push that must reach the
-//     controller through a PROACTIVE Subscribe report (via AwaitProactiveReport
-//     — subscribe first, then fire, so a broken change-notifier is caught
-//     rather than masked by the subscribe's initial read).
-//   - INVARIANT: a LocalTemperature-only push must not corrupt the operator's
-//     OccupiedHeatingSetpoint — the regression guard for the field-observed
-//     "the setpoint I set reverts a few seconds later" symptom.
+//   - RECEIVE: a simulated device-originated push that must show in the
+//     report a new subscription is primed with ([harness.AwaitProactiveReport]
+//     fires first and subscribes afterwards, so it does not measure the change
+//     notifier).
+//   - INVARIANT: a LocalTemperature-only push must not change the operator's
+//     OccupiedHeatingSetpoint. An operator sees the opposite as a setpoint
+//     that reverts a few seconds after it was set.
 //
 // HmIP-BWTH (climate.Climate KindIP) is the representative Thermostat (0x0201)
 // device in godevccu's fleet. Writes go against the in-process simulator; the
@@ -61,7 +61,7 @@ func TestSendReceive_Thermostat(t *testing.T) {
 	})
 
 	// RECEIVE — an external setpoint change (device dial / CCU program) must
-	// reach the controller as a proactive OccupiedHeatingSetpoint report.
+	// reach the controller as OccupiedHeatingSetpoint.
 	t.Run("receive/occupied-heating-setpoint", func(t *testing.T) {
 		out, err := harness.AwaitProactiveReport(ctx, t, b.SharedCtl,
 			"thermostat", "occupied-heating-setpoint", ep,

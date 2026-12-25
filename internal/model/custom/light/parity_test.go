@@ -105,7 +105,8 @@ func TestParityTurnOffSetsZero(t *testing.T) {
 
 // TestParityLastLevelRestoredOnTurnOn verifies that after the CCU reports a
 // non-zero level, a subsequent TurnOn restores that level instead of going
-// to 1.0. Mirrors test_cedimmer → last_non_default_value behaviour.
+// to 1.0. test_cedimmer shows the same: its turn_on without a brightness
+// repeats the last one.
 func TestParityLastLevelRestoredOnTurnOn(t *testing.T) {
 	t.Parallel()
 
@@ -160,8 +161,9 @@ func TestParityAtomicOnTimePutParamset(t *testing.T) {
 }
 
 // TestParityTurnOffWithRampAtomicPutParamset verifies that TurnOffWithRamp
-// bundles RAMP_TIME + LEVEL=0 + ON_TIME=TimerNotUsed atomically. Mirrors
-// test_cedimmer → "turn_off(ramp_time=6)".
+// bundles RAMP_TIME + LEVEL=0 + ON_TIME=TimerNotUsed atomically. test_cedimmer
+// has the same turn_off(ramp_time=6.0) case with RAMP_TIME and LEVEL alone;
+// ON_TIME is this daemon's addition.
 func TestParityTurnOffWithRampAtomicPutParamset(t *testing.T) {
 	t.Parallel()
 
@@ -316,7 +318,8 @@ func TestParitySetTimerThenTurnOnConsumesTimer(t *testing.T) {
 }
 
 // TestParityColorSetHueSaturation verifies that SetColor writes both HUE and
-// SATURATION as separate parameters. Mirrors test_cedimereffect → set_color.
+// SATURATION as separate parameters. Mirrors the hs_color turn_on of
+// test_cecolordimmereffect.
 func TestParityColorSetHueSaturation(t *testing.T) {
 	t.Parallel()
 

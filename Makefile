@@ -226,7 +226,7 @@ wire-reference: ## regenerate aiohomematic reference wire snapshots (requires ai
 	python3 script/aiohomematic_wire_snapshots.py
 
 .PHONY: wire-compare
-wire-compare: ## compare Go wire calls against aiohomematic reference (fails for every known drift)
+wire-compare: ## compare Go wire calls against aiohomematic reference (compares every registered setter with its reference)
 	$(GO) test -tags=wire_reference ./tests/contract/wire_snapshots/ -run TestReferenceCompare -v
 
 .PHONY: scenarios

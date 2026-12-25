@@ -44,7 +44,8 @@
 
   // PIN-pad transaction: open for exactly one (zone, verb) at a time. The
   // zone is snapshotted so a live status update mid-entry doesn't retarget
-  // the pad. Silence is deliberately never routed here (S3).
+  // the pad. Silence is deliberately never routed here:
+  // silencing is never gated.
   let pinPad = $state<{
     zone: AlarmZoneStatus;
     verb: "arm" | "disarm";
@@ -242,7 +243,7 @@
     if (accepted) armToast(zone, mode, accepted.state);
   }
 
-  // Safety invariant S3/S6 (notes/concepts/alarm-concept.md §2): silence and disarm act
+  // Safety invariant (notes/concepts/alarm-concept.md §2): silence and disarm act
   // on the FIRST tap with NO confirm dialog. This is the one deliberate
   // exception to the SPA rule that destructive actions route through
   // confirmStore — a screaming siren must be a single tap away, and disarm
@@ -427,7 +428,7 @@
               </p>
             {/if}
 
-            <!-- Giant SILENCE + DISARM. Single tap, no confirm (S3/S6). Hand-
+            <!-- Giant SILENCE + DISARM. Single tap, no confirm. Hand-
                  rolled so the high-contrast red surface stays legible — the
                  tokenised Button variants are tuned for card backgrounds. -->
             <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">

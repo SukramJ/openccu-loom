@@ -672,7 +672,7 @@ func TestButtonAndActionsForceOptimisticDisabled(t *testing.T) {
 	}
 }
 
-// --- ForcedUsage (Wave-X D.11) ------------------------------------
+// --- ForcedUsage --------------------------------------------------
 
 func TestSetForcedUsageVisible(t *testing.T) {
 	dp := NewDataPoint[bool](baseCfg(hmenum.ParameterState, hmenum.ParameterTypeBool, hmenum.OperationsRead))

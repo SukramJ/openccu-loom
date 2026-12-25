@@ -15,15 +15,14 @@ import (
 	"github.com/SukramJ/openccu-loom/tests/chiptool/harness"
 )
 
-// TestSendReceive_GenericSwitch is the vertical slice for the GenericSwitch
-// (Switch, 0x003B) cluster — HmIP button/action DPs surfaced through a button
-// channel (HmIP-BSM ch1/2). It diverges from every other row in the send/
-// receive matrix in two ways:
+// TestSendReceive_GenericSwitch covers the GenericSwitch (Switch, 0x003B)
+// cluster — HmIP button/action DPs surfaced through a button channel
+// (HmIP-BSM ch1/2). It differs from every other row of
+// notes/contributor/chiptool-send-receive-matrix.md in two ways:
 //
-//   - It is EVENT-driven, not attribute-driven. A button press has no persisted
-//     attribute to read back (CurrentPosition is a spec-mandated constant 0 for
-//     a momentary switch), so the read-reflection AwaitProactiveReport path
-//     cannot observe it. The RECEIVE cells instead drive a PERSISTENT chip-tool
+//   - It is EVENT-driven, not attribute-driven. A button press leaves no
+//     value to read back once the button is released, so the
+//     read-reflection AwaitProactiveReport path cannot observe it. The RECEIVE cells instead drive a PERSISTENT chip-tool
 //     interactive event listener (Controller.SubscribeEventInteractiveAndAwait):
 //     the single-command subscribe-event is a one-shot Subscribe-Init that exits
 //     before an event fired afterwards arrives, so the subscription must live in
@@ -97,8 +96,8 @@ func TestSendReceive_GenericSwitch(t *testing.T) {
 	}
 
 	// SEND — negative: Switch (0x003B) is server-to-client only. Every attribute
-	// is read-only per Matter §1.13; the bridge rejects the write with a
-	// "read-only" error, mapped to IM StatusUnsupportedWrite (0x88).
+	// is read-only (Matter Application Clusters §1.13.5); the bridge answers
+	// the write with UNSUPPORTED_WRITE (0x88).
 	t.Run("send/current-position-rejected", func(t *testing.T) {
 		out, _ := ctl.WriteAttr(ctx, t, "switch", "current-position", "1", ep)
 		status, ok := harness.WriteStatus(out)
@@ -122,11 +121,11 @@ func TestSendReceive_GenericSwitch(t *testing.T) {
 		out, err := ctl.SubscribeEventInteractiveAndAwait(ctx, t, "switch", "initial-press", ep, 0, 90,
 			func() error { return b.CCU.FireDeviceEvent(address, dpKey, true) },
 			func(out string) bool {
-				// chip-tool's DataModelLogger has no friendly name for the Switch
-				// cluster's InitialPress event (0x003B:0x01) in the pinned build,
-				// so it logs the event by cluster/event ID rather than by name.
-				// Match that path — its arrival proves the CCU press drove a
-				// proactive event report to the subscription.
+				// This is the line chip-tool logs for the subscribe request it
+				// sends (connectedhomeip src/app/tests/suites/commands/
+				// interaction_model/InteractionModel.cpp), so it matches whether
+				// or not an event arrives. A received event is logged by its
+				// name, "InitialPress" (DataModelLogger.cpp, LogEvent).
 				return strings.Contains(out, "cluster 0x0000_003B, event: 0x0000_0001")
 			},
 			30*time.Second)

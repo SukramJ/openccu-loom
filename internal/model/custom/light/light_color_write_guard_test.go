@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-// Tests for the color/kelvin/effect write-guard logic (suppressing redundant
-// writes when the commanded state matches the current state), for
+// Tests for the color/kelvin/effect write guard (a changed value is written,
+// and a repeated one as well, because the commanded-* accessors hold no
+// state), for
 // kelvinBoundsFromChannel reading MIN/MAX from the COLOR_TEMPERATURE
 // descriptor, and for the baseDP timestamp delegation methods on Light.
 
@@ -27,8 +28,7 @@ import (
 // write-guard actually does with a repeated command: nothing. The check it
 // runs (IsStateChangeFull) consults a commanded-colour accessor that holds
 // no state, so the second write goes out even after the CCU has reported
-// the commanded colour back. The name and body used to claim suppression
-// and assert nothing; the property is pinned in
+// the commanded colour back. The property itself is pinned in
 // TestHmLgtColourStateChangeFullAlwaysReportsAChange.
 func TestSetColorRepeatStillWritesAfterObservation(t *testing.T) {
 	t.Parallel()
@@ -90,8 +90,8 @@ func TestSetColorGuardAllowsChange(t *testing.T) {
 
 // TestSetKelvinRepeatStillWritesAfterObservation is the colour-temperature
 // counterpart: the commanded-kelvin accessor holds no state, so a repeat of
-// an already-observed value is written again. The old body asserted only
-// that the FIRST call wrote, which no suppression rule can fail.
+// an already-observed value is written again. The second write is what is
+// asserted: every suppression rule lets the first one through.
 func TestSetKelvinRepeatStillWritesAfterObservation(t *testing.T) {
 	t.Parallel()
 

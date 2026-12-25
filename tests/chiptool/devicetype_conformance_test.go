@@ -15,8 +15,7 @@ import (
 	"github.com/SukramJ/openccu-loom/tests/chiptool/harness"
 )
 
-// The endpoint topology these tests read is the one the device-type conformance
-// work established: a cluster is served on an endpoint whose device type the
+// The rule these tests read back: a cluster is served on an endpoint whose device type the
 // Matter Device Library specifies it for, and nowhere else.
 //
 // tests/integration checks the same rule against the model, which is the fast
@@ -54,9 +53,9 @@ func deviceTypeListContains(out string, deviceType uint32, hexForms ...string) b
 // TestDeviceType_ElectricalSensorCarriesItsMandatorySurface reads back the
 // endpoint the electrical measurements now live on.
 //
-// The clusters used to be attached to the metering plug's OnOff endpoint,
-// which the Device Library does not specify for OnOffPlugInUnit (0x010A) in
-// any role. Their carrier is ElectricalSensor (0x0510), which also makes
+// Their carrier is ElectricalSensor (0x0510), not the metering plug's
+// OnOffPlugInUnit (0x010A), for which the Device Library does not specify them
+// in any role. ElectricalSensor also makes
 // PowerTopology (0x009C) mandatory — a commissioner reads the mandatory set
 // during pairing, so a missing PowerTopology is not a cosmetic gap.
 func TestDeviceType_ElectricalSensorCarriesItsMandatorySurface(t *testing.T) {
@@ -100,15 +99,14 @@ func TestDeviceType_ElectricalSensorCarriesItsMandatorySurface(t *testing.T) {
 	}
 }
 
-// TestDeviceType_ThermostatDoesNotServeMeasurementClusters reads back the other
-// half of the same change.
+// TestDeviceType_ThermostatDoesNotServeMeasurementClusters reads back that a
+// thermostat endpoint serves no measurement cluster.
 //
 // The Device Library names TemperatureMeasurement (0x0402) and
 // RelativeHumidityMeasurement (0x0405) for Thermostat (0x0301) as
-// element=clientCluster: a thermostat consumes those readings from another
-// endpoint rather than serving them. Serving them made every thermostat
-// endpoint non-conformant. The readings still reach controllers — as their own
-// sensor endpoints, which the sibling test below checks.
+// client clusters: a thermostat consumes those readings from another
+// endpoint rather than serving them. The readings still reach controllers — as
+// their own sensor endpoints, which the sibling test below checks.
 func TestDeviceType_ThermostatDoesNotServeMeasurementClusters(t *testing.T) {
 	b := requireBridge(t)
 	eps := discoverEndpointsWith(t, b, 0x0201, 0) // every Thermostat endpoint
@@ -143,7 +141,7 @@ func TestDeviceType_ThermostatDoesNotServeMeasurementClusters(t *testing.T) {
 }
 
 // TestDeviceType_TemperatureReadingHasASensorEndpoint is the other side of the
-// previous test: dropping the cluster from the thermostat only holds up if the
+// previous test: a thermostat without the cluster only holds up if the
 // reading still reaches a controller somewhere.
 //
 // A thermostat channel's ACTUAL_TEMPERATURE materialises as its own
@@ -173,14 +171,13 @@ func TestDeviceType_TemperatureReadingHasASensorEndpoint(t *testing.T) {
 	}
 }
 
-// TestDeviceType_NoEndpointLacksAPrimaryDeviceType asserts that no bridged
-// endpoint advertises BridgedNode as its only device type.
+// TestDeviceType_NoEndpointLacksAPrimaryDeviceType looks for bridged
+// endpoints that advertise BridgedNode (0x0013) as their only device type.
 //
-// A battery data point used to materialise as an endpoint of its own with no
-// device type, so its DeviceTypeList held BridgedNode (0x0013) alone. Apple
-// files such an endpoint under its "Other" fallback. PowerSource now rides on
-// one of the device's function endpoints, where BridgedNode specifies it as a
-// server cluster.
+// The source that would produce one is a battery data point projected as an
+// endpoint of its own: a battery has no device type. PowerSource therefore
+// rides on one of the device's function endpoints, where BridgedNode specifies
+// it as a server cluster.
 //
 // The check reads every endpoint's list in one wildcard, so it covers whatever
 // the fleet happens to expose rather than a device chosen in advance.
@@ -197,10 +194,11 @@ func TestDeviceType_NoEndpointLacksAPrimaryDeviceType(t *testing.T) {
 		t.Fatalf("wildcard device-type-list read did not succeed:\n%s", out)
 	}
 
-	// A bridged endpoint's list is [primary, BridgedNode]. An endpoint whose
-	// entry count equals its BridgedNode count has no primary type. Counting
-	// over the whole dump rather than per endpoint keeps this independent of
-	// chip-tool's grouping format; a mismatch names the dump for the reader.
+	// A bridged endpoint's list is [primary, BridgedNode]. The counts are taken
+	// over the whole dump, root and aggregator included, which keeps this
+	// independent of chip-tool's grouping format. The price: it fails only when
+	// no entry at all is another type, so a single endpoint without a primary
+	// type passes.
 	entries := strings.Count(out, "DeviceType: ")
 	bridgedNode := strings.Count(out, "DeviceType: 19") +
 		strings.Count(out, "DeviceType: 0x13") +

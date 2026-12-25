@@ -17,7 +17,7 @@ import (
 
 // TestParityTurnOnSendsAcousticAndOptical verifies that TurnOn writes both
 // ACOUSTIC_ALARM_SELECTION and OPTICAL_ALARM_SELECTION. Mirrors
-// test_ip_siren_functionality → "turn_on(acoustic, optical, duration)".
+// test_ip_siren_functionality → turn_on with both alarms and a duration.
 func TestParityTurnOnSendsAcousticAndOptical(t *testing.T) {
 	t.Parallel()
 
@@ -86,8 +86,9 @@ func TestParityTurnOffZerosBothChannels(t *testing.T) {
 	}
 }
 
-// TestParityTurnOffClearsActiveState verifies TurnOff marks the siren as
-// inactive optimistically. Mirrors test_ip_siren → is_on after turn_off.
+// TestParityTurnOffClearsActiveState checks that a siren without a report
+// does not read active after TurnOff. TurnOff itself stamps nothing; that is
+// pinned by TestSirenTurnOffDoesNotStampTheActiveSensors.
 func TestParityTurnOffClearsActiveState(t *testing.T) {
 	t.Parallel()
 
@@ -100,8 +101,8 @@ func TestParityTurnOffClearsActiveState(t *testing.T) {
 }
 
 // TestParityIsActiveFromAcousticEvent verifies that an ACOUSTIC_ALARM_ACTIVE
-// event drives IsActive. Mirrors test_ip_siren → "ACOUSTIC_ALARM_ACTIVE=1
-// → is_on=True".
+// event drives IsActive. Mirrors test_ip_siren_functionality →
+// "ACOUSTIC_ALARM_ACTIVE=1 → is_on=True".
 func TestParityIsActiveFromAcousticEvent(t *testing.T) {
 	t.Parallel()
 
@@ -117,8 +118,8 @@ func TestParityIsActiveFromAcousticEvent(t *testing.T) {
 }
 
 // TestParityIsActiveFromOpticalEvent verifies that an OPTICAL_ALARM_ACTIVE
-// event drives IsActive. Mirrors test_ip_siren → "OPTICAL_ALARM_ACTIVE=1
-// → is_on=True".
+// event drives IsActive. Mirrors test_ip_siren_functionality →
+// "OPTICAL_ALARM_ACTIVE=1 → is_on=True".
 func TestParityIsActiveFromOpticalEvent(t *testing.T) {
 	t.Parallel()
 
@@ -172,7 +173,8 @@ func TestParityConvertSoundfileIndexValidRange(t *testing.T) {
 }
 
 // TestParityEncodeDurationUnits verifies the duration encoder on a channel without a declared unit list.
-// Mirrors test_ip_siren → duration unit encoding (seconds/minutes/hours).
+// The steps from seconds to minutes to hours are the reference's
+// (model/custom/mixins.py).
 func TestParityEncodeDurationUnits(t *testing.T) {
 	t.Parallel()
 

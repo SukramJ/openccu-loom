@@ -101,13 +101,13 @@ func putFloatDP(ch *device.Channel, param hmenum.Parameter) *generic.Sensor[floa
 	return dp
 }
 
-// TestApplyFieldVisibilitySkipsCDPVisibleOnForceSensorParam verifies that// when a profile field is Visible(LEVEL) and the parameter is in the
+// TestApplyFieldVisibilitySkipsCDPVisibleOnForceSensorParam verifies that
+// when a profile field is Visible(LEVEL) and the parameter is in the
 // _SWITCH_DP_TO_SENSOR table for the device model (HmIP-eTRV), the
 // materializer must NOT promote LEVEL to CDPVisible.
 //
-// Python behaviour: `_add_data_point` in data_point.py:243 has the guard
-// `if is_visible is True and data_point.is_forced_sensor is False:` —
-// forced-sensor DPs are skipped. Without this guard openccu-loom's snapshot
+// The reference skips forced-sensor data points at the same place
+// (_add_data_point in model/custom/data_point.py). Without this guard openccu-loom's snapshot
 // shows `forced_usage=ce_visible` while Python shows no forced_usage at all.
 //
 // Because `ApplyForceSensorMarks` runs AFTER the custom-DP materialisation

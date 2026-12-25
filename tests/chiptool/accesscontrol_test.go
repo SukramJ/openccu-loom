@@ -16,8 +16,8 @@ import (
 
 // TestAccessControl_ACL_HasShareController reads
 // AccessControl.ACL on endpoint 0. After commissioning the ACL must
-// contain at least one entry that grants the shared controller
-// Administer privilege on the bridge.
+// contain at least one entry. The check stops there: it looks at neither
+// the entry's privilege nor its subject.
 func TestAccessControl_ACL_HasShareController(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -36,7 +36,8 @@ func TestAccessControl_ACL_HasShareController(t *testing.T) {
 }
 
 // TestAccessControl_SubjectsPerEntry reads
-// SubjectsPerAccessControlEntry. Matter §9.10.4.3 mandates ≥ 4.
+// SubjectsPerAccessControlEntry. The minimum is 4
+// (Matter Core §9.10.6.5).
 func TestAccessControl_SubjectsPerEntry(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -56,7 +57,8 @@ func TestAccessControl_SubjectsPerEntry(t *testing.T) {
 }
 
 // TestAccessControl_TargetsPerEntry reads
-// TargetsPerAccessControlEntry. Matter §9.10.4.4 mandates ≥ 3.
+// TargetsPerAccessControlEntry. The minimum is 3
+// (Matter Core §9.10.6.6).
 func TestAccessControl_TargetsPerEntry(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -76,7 +78,8 @@ func TestAccessControl_TargetsPerEntry(t *testing.T) {
 }
 
 // TestAccessControl_AccessControlEntriesPerFabric reads
-// AccessControlEntriesPerFabric. Matter §9.10.4.5 mandates ≥ 4.
+// AccessControlEntriesPerFabric. The minimum is 4
+// (Matter Core §9.10.6.7).
 func TestAccessControl_AccessControlEntriesPerFabric(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

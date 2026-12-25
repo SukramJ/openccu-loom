@@ -18,7 +18,7 @@ import (
 //
 // The rendering is not a debug string. The bridge module hashes it into
 // every bridged endpoint's BridgedDeviceBasicInformation.UniqueID
-// (Matter §9.13.5.20), and a commissioner caches that value per
+// (Matter Core §9.13.5.3), and a commissioner caches that value per
 // accessory. Change the separator, the field order, the channel's
 // formatting or the dp-kind spelling and every already-paired controller
 // keeps showing the old accessories: the operator has to remove and
@@ -97,7 +97,8 @@ func TestSourceKeyFingerprint(t *testing.T) {
 		DPKind:        matterendpoint.DPKindCustom,
 		DPKey:         "STATE",
 	}
-	// Mirrors endpoint.uniqueIDFor: sha256(salt || '|' || rendered key),
+	// As go-fabric endpoint/materialize.go (uniqueIDSalted) does it:
+	// sha256(salt || '|' || rendered key),
 	// first 16 bytes as hex, with the 16 zero bytes of an unrotated boot
 	// salt. The expected value is the UniqueID of endpoint 2 in
 	// internal/north/matteradapter/testdata/topology.golden.json.

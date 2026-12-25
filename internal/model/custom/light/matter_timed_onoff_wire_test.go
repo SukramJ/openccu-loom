@@ -24,11 +24,11 @@ import (
 // the wire test below must never hit it for OnOff.
 var errNoDefinition = errors.New("no generated definition decodes this command")
 
-// generatedFieldsReader is the decode the bridge's command-fields reader
-// (go-fabric bridge/fields_reader.go commandFieldsReader) applies to an
-// OnOff request: OnOff has no hand-written case there, so the payload
-// falls through to spec.DecodeRequest, the generated definition linked
-// into the binary through cluster/spec/onoff.
+// generatedFieldsReader is the first step of go-fabric's command-fields
+// reader (cluster/wire/appcodec.go, CommandFieldsReader): the request is
+// decoded by spec.DecodeRequest, with the generated definition that
+// cluster/spec/onoff links into the binary. Its second step, the plain tag
+// map for a command without a definition, is an error here.
 func generatedFieldsReader(path im.CommandPath, dec *tlv.Decoder, el tlv.Element) (any, error) {
 	fields, ok, err := spec.DecodeRequest(path.ClusterID(), path.CommandID(), dec, el)
 	if !ok {
@@ -38,8 +38,9 @@ func generatedFieldsReader(path im.CommandPath, dec *tlv.Decoder, el tlv.Element
 }
 
 // encodeOnWithTimedOffInvoke builds an InvokeRequestMessage carrying
-// OnOff (0x0006) OnWithTimedOff (0x42) on the given endpoint, fields per
-// on-off.element.ts: [0] OnOffControl, [1] OnTime, [2] OffWaitTime.
+// OnOff (0x0006) OnWithTimedOff (0x42) on the given endpoint. The field ids
+// are OnOffControl 0, OnTime 1 and OffWaitTime 2 (matter.js
+// packages/model/src/standard/elements/on-off.element.ts:51-54).
 func encodeOnWithTimedOffInvoke(t *testing.T, ep uint16, control uint8, onTime, offWait uint16) []byte {
 	t.Helper()
 	enc := tlv.NewEncoder()

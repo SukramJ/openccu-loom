@@ -63,7 +63,7 @@ var _ AlarmPanel = (*alarm.Service)(nil)
 // marks it as a strongly-authenticated operator session, which the
 // engine's code policy recognises as a break-glass surface that bypasses
 // a required arm/disarm/silence code while still surfacing duress
-// (notes/concepts/alarm-concept.md §11, S6). Every /alarm write route is
+// (notes/concepts/alarm-concept.md §2 and §11). Every /alarm write route is
 // operator-gated, so a reaching call is always an operator session.
 const alarmSourceREST = "rest-operator"
 
@@ -168,7 +168,7 @@ func ArmAlarmZone(p AlarmPanel, rec audit.Recorder) http.HandlerFunc {
 
 // DisarmAlarmZone returns a zone to disarmed. The optional body carries
 // a disarm code (notes/concepts/alarm-concept.md §11); an absent body disarms
-// code-free, which the operator-session source is permitted to do (S6).
+// code-free, which the operator-session source is permitted to do.
 func DisarmAlarmZone(p AlarmPanel, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
@@ -187,8 +187,8 @@ func DisarmAlarmZone(p AlarmPanel, rec audit.Recorder) http.HandlerFunc {
 
 // SilenceAlarmZone silences the active incident of one zone without
 // disarming it. The optional body carries a silence code for surfaces
-// whose per-surface policy requires one (silence is code-free by default
-// per S3).
+// whose per-surface policy requires one (silence is code-free by default,
+// because silencing is never gated).
 func SilenceAlarmZone(p AlarmPanel, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")

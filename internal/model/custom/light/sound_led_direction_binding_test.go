@@ -44,9 +44,8 @@ func newIPSoundPlayerLEDDevice(t *testing.T) (*SoundPlayerLED, *device.Channel) 
 // TestSoundPlayerLEDBindsDirection is the regression guard for
 // FieldDirection on the IPSoundPlayerLed schema (ACTIVITY_STATE): the
 // profile maps it directly onto the LED's own channel, HmIP-MP3P carries
-// ACTIVITY_STATE on channel 6, and SoundPlayerLED held no pointer to it —
-// the sibling IPSoundPlayer profile on channel 2 was already fixed for the
-// same parameter (sp.direction in siren/sound.go), the LED channel was not.
+// ACTIVITY_STATE on channel 6, so SoundPlayerLED has to hold a pointer
+// to it, as SoundPlayer does for the same parameter on channel 2.
 func TestSoundPlayerLEDBindsDirection(t *testing.T) {
 	t.Parallel()
 	led, ch := newIPSoundPlayerLEDDevice(t)

@@ -15,12 +15,10 @@ import (
 
 // TestNegative_MeasurementWrite pins the generic read-only-cluster
 // contract shared by every measurement server in
-// go-fabric cluster/measurement — TemperatureMeasurement
-// here as the representative. These clusters project a Source-driven
-// value onto the wire and never accept a controller-originated write;
-// MatterWrite always returns errReadOnly ("cluster is read-only at the
-// wire layer"), mapped to StatusUnsupportedWrite (0x88) by go-fabric
-// endpoint/dispatcher.go's writeErrorStatus heuristic.
+// go-fabric cluster/measurement — TemperatureMeasurement here as the
+// representative. These clusters project a source's value onto the wire and
+// answer every controller write with UNSUPPORTED_WRITE (0x88,
+// cluster/measurement/definitions.go, refuseWrite).
 // TemperatureMeasurement additionally has no defined commands at all
 // (no INVOKE cell — there is nothing for chip-tool to send).
 func TestNegative_MeasurementWrite(t *testing.T) {
@@ -39,16 +37,14 @@ func TestNegative_MeasurementWrite(t *testing.T) {
 	})
 }
 
-// stubAssertWriteStatus asserts chip-tool's captured output carries the
-// exact IM status code want (e.g. "0x88", "0x81") for a negative-write
-// or rejected-invoke cell. chip-tool exits non-zero whenever the
-// WriteResponse/InvokeResponse status is not Success (see
-// examples/chip-tool ClusterCommand::OnResponse — it maps
-// StatusIB.ToChipError() straight into the process exit status), so
-// these cells deliberately ignore the (string, error) return's error
-// and assert on the parsed status line instead: a non-nil err alone
-// does not distinguish "the daemon correctly rejected this" from "the
-// chip-tool invocation itself was malformed", but the status line does.
+// stubAssertWriteStatus asserts that chip-tool's captured output carries an
+// IM status other than success for a rejected write or invoke; a status other
+// than want is only logged. chip-tool turns the status of a refused write or
+// command into its exit status (connectedhomeip
+// examples/chip-tool/commands/clusters/WriteAttributeCommand.h and
+// ClusterCommand.h, OnResponse), so these cells ignore the returned error and
+// read the status line: a non-nil error alone does not tell a rejection by
+// the daemon from a malformed chip-tool invocation.
 func stubAssertWriteStatus(t *testing.T, out, want string) {
 	t.Helper()
 	statusHex, ok := harness.WriteStatus(out)

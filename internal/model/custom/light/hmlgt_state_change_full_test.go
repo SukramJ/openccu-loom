@@ -11,7 +11,8 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// The colour / kelvin / effect / on-time / ramp-time half of
+// TestHmLgtColourStateChangeFullAlwaysReportsAChange: the colour / kelvin /
+// effect / on-time / ramp-time half of
 // [Light.IsStateChangeFull] cannot suppress anything: the commanded-*
 // accessors it consults are declared on *Light, the call resolves
 // statically to those, and no subtype supplies the state — Go has no

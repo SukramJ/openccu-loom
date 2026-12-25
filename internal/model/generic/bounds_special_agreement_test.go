@@ -14,8 +14,8 @@ import (
 // declared SPECIAL sentinel bypass MIN/MAX, using byte-for-byte the same rule
 // (parameter.MatchesSpecialValue) as the write-coerce and validation paths — so
 // a value written through Coerce and later read back reaches the identical
-// verdict. The bypass matches the CCU server keeping declared specials
-// unclamped (the reference CCU simulator ccu.py _clamp_numeric_value). A value
+// verdict. The CCU simulator keeps declared specials unclamped as well
+// (godevccu internal/ccu/rpcfunctions.go, clampNumeric). A value
 // that is neither in range nor a declared special is rejected.
 
 func TestCheckFloatBoundsSpecialBypassBothWireFormats(t *testing.T) {

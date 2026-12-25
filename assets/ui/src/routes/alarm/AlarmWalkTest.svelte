@@ -19,7 +19,7 @@
 
   type WalkTestSensor = AlarmWalkTestStatus["sensors"][number];
 
-  // Walk test (docs/alarm-concept.md §12.4): an arm-less test session where
+  // Walk test (notes/concepts/alarm-concept.md §12.4): an arm-less test session where
   // tripping each sensor ticks its checklist row green with a timestamp.
   // The seen/total progress bar tracks the shared alarmPanelStore's live
   // `walktest_progress` counter (WS-driven, near-instant). The per-sensor

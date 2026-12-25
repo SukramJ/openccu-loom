@@ -66,7 +66,7 @@ func TestParityRFLockOpenUsesOpenParameter(t *testing.T) {
 }
 
 // TestParityRFLockOpenGated verifies that Open returns ErrNotSupported when
-// the capability is absent. Mirrors test_rf_lock → "open without capability".
+// the capability is absent.
 func TestParityRFLockOpenGated(t *testing.T) {
 	t.Parallel()
 
@@ -78,7 +78,7 @@ func TestParityRFLockOpenGated(t *testing.T) {
 
 // TestParityIPLockLockWritesTargetLevelLocked verifies IP lock writes the
 // correct LOCK_TARGET_LEVEL for the locked state. Mirrors
-// test_ip_lock_functionality → "lock() → LOCK_TARGET_LEVEL=ipTargetLocked".
+// test_ip_lock_functionality → "lock() → LOCK_TARGET_LEVEL=LOCKED".
 func TestParityIPLockLockWritesTargetLevelLocked(t *testing.T) {
 	t.Parallel()
 
@@ -93,7 +93,7 @@ func TestParityIPLockLockWritesTargetLevelLocked(t *testing.T) {
 }
 
 // TestParityIPLockUnlockWritesTargetLevelUnlocked verifies IP unlock writes
-// LOCK_TARGET_LEVEL=ipTargetUnlocked. Mirrors test_ip_lock → unlock.
+// LOCK_TARGET_LEVEL=ipTargetUnlocked. Mirrors test_ip_lock_functionality → unlock.
 func TestParityIPLockUnlockWritesTargetLevelUnlocked(t *testing.T) {
 	t.Parallel()
 
@@ -108,7 +108,7 @@ func TestParityIPLockUnlockWritesTargetLevelUnlocked(t *testing.T) {
 }
 
 // TestParityIPLockOpenWritesTargetLevelOpen verifies IP open writes
-// LOCK_TARGET_LEVEL=ipTargetOpen. Mirrors test_ip_lock → open.
+// LOCK_TARGET_LEVEL=ipTargetOpen. Mirrors test_ip_lock_functionality → open.
 func TestParityIPLockOpenWritesTargetLevelOpen(t *testing.T) {
 	t.Parallel()
 
@@ -123,7 +123,8 @@ func TestParityIPLockOpenWritesTargetLevelOpen(t *testing.T) {
 }
 
 // TestParityLockIsLockedAfterStateLocked verifies that OnEvent on the state
-// sensor updates IsLocked correctly. Mirrors test_rf_lock → is_locked checks.
+// sensor updates IsLocked correctly. Mirrors test_ip_lock_functionality
+// → the is_locked checks after LOCK_STATE.
 func TestParityLockIsLockedAfterStateLocked(t *testing.T) {
 	t.Parallel()
 
@@ -139,7 +140,8 @@ func TestParityLockIsLockedAfterStateLocked(t *testing.T) {
 }
 
 // TestParityLockIsLockingFromDirection verifies the locking/unlocking
-// direction detection. Mirrors test_rf_lock → is_locking / is_unlocking.
+// direction detection. Mirrors test_ip_lock_functionality → is_locking /
+// is_unlocking.
 func TestParityLockIsLockingFromDirection(t *testing.T) {
 	t.Parallel()
 
@@ -168,7 +170,7 @@ func TestParityLockIsLockingFromDirection(t *testing.T) {
 }
 
 // TestParityLockIsJammed verifies that ERROR_JAMMED events propagate.
-// Mirrors test_rf_lock → is_jammed check.
+// Mirrors test_rf_lock_functionality → is_jammed after ERROR.
 func TestParityLockIsJammed(t *testing.T) {
 	t.Parallel()
 

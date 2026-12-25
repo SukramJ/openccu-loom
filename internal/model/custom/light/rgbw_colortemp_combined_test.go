@@ -125,9 +125,8 @@ func TestLSCHADiscoveryAdvertisesColorTempAndHs(t *testing.T) {
 		t.Errorf("supported_color_modes = %v, want [color_temp hs]", modes)
 	}
 	// `hs` is deliberately absent. Home Assistant's json light schema
-	// declares no such key — colour support is announced through
-	// supported_color_modes alone — so the daemon's old `hs: true` was
-	// dropped on receipt and never reached anything.
+	// declares no such key: colour support is announced through
+	// supported_color_modes alone, and an unknown key is dropped on receipt.
 	if _, present := body["hs"]; present {
 		t.Error("hs is not a key the json light schema declares")
 	}

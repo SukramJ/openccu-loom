@@ -14,10 +14,8 @@ import (
 )
 
 // TestSubscribe_OnOff finds the first OnOff endpoint and issues a
-// Subscribe with MinInterval=1, MaxInterval=5. chip-tool returns
-// after the priming Report + first steady-state ReportData (≤ 5 s).
-//
-// Mirrors v9 capability report T7.
+// Subscribe with MinInterval=1, MaxInterval=5. chip-tool returns once the
+// subscription is established; no later report is awaited.
 func TestSubscribe_OnOff(t *testing.T) {
 	b := requireBridge(t)
 	eps := discoverEndpointsWith(t, b, 0x0006, 1)
@@ -29,11 +27,8 @@ func TestSubscribe_OnOff(t *testing.T) {
 
 	out, err := b.SharedCtl.Subscribe(ctx, t, "onoff", "on-off", eps[0], 1, 5)
 	if err != nil {
-		// Subscribe blocks until the max-interval window elapses or
-		// chip-tool gracefully tears the session down. A non-zero
-		// exit at the timeout is expected here — chip-tool itself
-		// times out from our side. Only fail if the marker is also
-		// missing.
+		// An established subscription passes whatever chip-tool's exit
+		// status is.
 		if !harness.SubscriptionEstablished(out) {
 			t.Fatalf("subscribe did not establish: %v\n%s", err, out)
 		}
@@ -64,9 +59,9 @@ func TestSubscribe_TemperatureMeasurement(t *testing.T) {
 	}
 }
 
-// TestSubscribe_BDBI_Reachable subscribes to BDBI.Reachable. Bridges
-// emit Reachable=true on priming for every alive child; the report
-// must surface that value.
+// TestSubscribe_BDBI_Reachable subscribes to BDBI.Reachable on the first
+// bridged endpoint. The check is that the subscription is established; the
+// reported value is not looked at.
 func TestSubscribe_BDBI_Reachable(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

@@ -81,7 +81,8 @@ func TestFormulasMatchReferenceGoldenValues(t *testing.T) {
 }
 
 // TestOperatingVoltageLevelRejectsInvalidConfig pins the reference guard: when
-// voltage_max <= low_bat_limit the formula returns None (support.py:219-221).
+// voltage_max <= low_bat_limit the formula has no result
+// (model/calculated/support.py).
 func TestOperatingVoltageLevelRejectsInvalidConfig(t *testing.T) {
 	t.Parallel()
 

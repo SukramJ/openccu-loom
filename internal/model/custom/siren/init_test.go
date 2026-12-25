@@ -232,7 +232,7 @@ func TestSirenCapabilityPresets(t *testing.T) {
 	}
 }
 
-// TestSmokeSirenAvailableLightsAndTonesReturnNil verifies that/:
+// TestSmokeSirenAvailableLightsAndTonesReturnNil verifies that
 // SmokeSiren.AvailableLights() and AvailableTones() must return nil because
 // the HmIP-SWSD has no configurable alarm-tone or light selection.
 func TestSmokeSirenAvailableLightsAndTonesReturnNil(t *testing.T) {

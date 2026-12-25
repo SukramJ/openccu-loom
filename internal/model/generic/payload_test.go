@@ -227,7 +227,7 @@ func TestCanonicalUniqueIDCarriesForcedSensorSuffix(t *testing.T) {
 		{
 			// The HmIP-eTRV LEVEL surface is forced to a read-only sensor, and
 			// the reference disambiguates it with a "_sensor" suffix on the
-			// unique_id (model/data_point.py:1023). A consumer
+			// unique_id (unique_id in model/data_point.py). A consumer
 			// keying its entity registry on this string spawns a duplicate
 			// beside the migrated entity when the suffix goes missing.
 			name:   "forced sensor is disambiguated",

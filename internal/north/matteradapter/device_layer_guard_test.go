@@ -109,7 +109,7 @@ func TestAssembledEndpointsSatisfyTheirDeviceTypes(t *testing.T) {
 // it, so it would hide a profile defect behind a conforming ServerList.
 //
 // The OnOff cluster is go-fabric's onoff.Server on every profile that
-// serves it (ADR 0084 phase 2), so its type cannot tell loom's server from
+// serves it (ADR 0084), so its type cannot tell loom's server from
 // the device layer's default. Its effect can: loom's server routes On to
 // the profile's CCU write, and the fixture's data points carry no writer,
 // so the Sink refuses and the command answers an error while the

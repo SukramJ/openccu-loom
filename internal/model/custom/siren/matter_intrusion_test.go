@@ -37,12 +37,12 @@ func alarmServerFor(t *testing.T, st SmokeAlarmStatus) interface {
 // hmenum.SmokeDetectorAlarmStatusSmokeLabels deliberately excludes it, and why
 // the safety classifier and the derived SMOKE_ALARM sensor both exclude it.
 //
-// Matter's SmokeState is "whether the device's smoke sensor is currently
-// triggering a smoke alarm" (smoke-co-alarm.d.ts:150), and ExpressedState
-// SmokeAlarm means the device is expressing visual and audible indication of
-// a *smoke* alarm (:566-574). Reporting an intrusion there tells a controller
-// there is a fire, and it is the one plane that reverses the rule the rest of
-// the domain follows.
+// On the Matter side both attributes are about smoke: SmokeState follows the
+// smoke sensor, and ExpressedState SmokeAlarm says that the alarm being shown
+// and sounded is a smoke alarm (matter.js
+// packages/types/src/clusters/smoke-co-alarm.d.ts, SmokeAlarmAttributes and
+// ExpressedState). An intrusion reported there tells a controller there is a
+// fire, against the rule the rest of the domain follows.
 func TestIntrusionIsNotReportedAsSmoke(t *testing.T) {
 	t.Parallel()
 
@@ -69,9 +69,8 @@ func TestIntrusionIsNotReportedAsSmoke(t *testing.T) {
 
 // TestSmokeMatterPlaneAgreesWithTheDomainsSmokeLabels pins the two planes
 // against each other: whatever the domain counts as smoke is exactly what the
-// Matter projection reports as a smoke alarm. The audit found them reversed on
-// one label, with each side internally consistent, which is why neither test
-// suite caught it.
+// Matter projection reports as a smoke alarm. Tests of either side alone
+// cannot see a label on which the two disagree.
 func TestSmokeMatterPlaneAgreesWithTheDomainsSmokeLabels(t *testing.T) {
 	t.Parallel()
 
