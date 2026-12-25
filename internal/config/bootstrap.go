@@ -4,7 +4,6 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"os"
 
@@ -190,8 +189,3 @@ func (b *BootstrapConfig) Validate() error {
 func (b *BootstrapConfig) FirstRunSetupAllowed() bool {
 	return b.Bootstrap.FirstRunSetupAllowed()
 }
-
-// ErrBootstrapMissing names a bootstrap file that was not found.
-// [LoadBootstrap] does not return it: a missing file surfaces as the wrapped
-// read error.
-var ErrBootstrapMissing = errors.New("config: bootstrap file not found")
