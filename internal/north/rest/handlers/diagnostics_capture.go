@@ -5,6 +5,7 @@ package handlers
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"time"
 
@@ -43,8 +44,9 @@ func StartCapture(svc CaptureService, rec audit.Recorder) http.HandlerFunc {
 			return
 		}
 		var req CaptureStartRequest
-		if r.ContentLength > 0 {
-			if err := DecodeJSON(r, &req); err != nil {
+		if r.ContentLength != 0 {
+			// The body is optional; see StartRPCRecording for the -1.
+			if err := DecodeJSON(r, &req); err != nil && !errors.Is(err, io.EOF) {
 				problem.Write(w, DecodeJSONStatus(err),
 					problem.New(problem.TypeBadRequest, r, "invalid body", err.Error()))
 				return

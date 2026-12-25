@@ -4,6 +4,8 @@
 package handlers
 
 import (
+	"errors"
+	"io"
 	"net/http"
 	"strings"
 
@@ -43,7 +45,8 @@ type RPCRecordingStartRequest struct {
 }
 
 // StartRPCRecording activates the RPC session recorder. The recorder then
-// captures every CCU call/response until stopped, surviving a daemon restart.
+// captures every CCU call/response until it is stopped or reaches the
+// requested duration or the service's safety cap; it survives a daemon restart.
 func StartRPCRecording(svc RPCRecorderService, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
@@ -52,8 +55,10 @@ func StartRPCRecording(svc RPCRecorderService, rec audit.Recorder) http.HandlerF
 			return
 		}
 		var req RPCRecordingStartRequest
-		if r.ContentLength > 0 {
-			if err := DecodeJSON(r, &req); err != nil {
+		if r.ContentLength != 0 {
+			// The body is optional. A chunked one has no length (-1), so an
+			// empty body shows only when it is read.
+			if err := DecodeJSON(r, &req); err != nil && !errors.Is(err, io.EOF) {
 				problem.Write(w, DecodeJSONStatus(err),
 					problem.New(problem.TypeBadRequest, r, "Invalid JSON", err.Error()))
 				return
@@ -75,8 +80,10 @@ func StopRPCRecording(svc RPCRecorderService, rec audit.Recorder) http.HandlerFu
 			return
 		}
 		var req RPCRecordingStartRequest
-		if r.ContentLength > 0 {
-			if err := DecodeJSON(r, &req); err != nil {
+		if r.ContentLength != 0 {
+			// The body is optional. A chunked one has no length (-1), so an
+			// empty body shows only when it is read.
+			if err := DecodeJSON(r, &req); err != nil && !errors.Is(err, io.EOF) {
 				problem.Write(w, DecodeJSONStatus(err),
 					problem.New(problem.TypeBadRequest, r, "Invalid JSON", err.Error()))
 				return
