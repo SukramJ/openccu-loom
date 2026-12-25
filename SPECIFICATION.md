@@ -262,8 +262,8 @@ them needs an ADR.
   adding. The embedded openccu-data archives are non-commercial
   eQ-3 content and are handled by a separate aggregation path
   (ADR 0003).
-- **License of source**: Apache-2.0 (ADR 0085). Every Go file starts
-  with the SPDX-License-Identifier header (`TestLicenseHeaderOnEveryGoFile`
+- **License of source**: Apache-2.0 (ADR 0085). Every source file
+  starts with the SPDX-License-Identifier header (`script/headercheck`
   enforces).
 - **Pure-Go SQLite**: `modernc.org/sqlite`. Switching to a CGo
   driver requires an ADR.
@@ -606,7 +606,7 @@ shipped cluster + device-type set. Implementation form, prioritised
 cluster subset, DP→cluster mapping, and effort estimates live in
 **[ADR 0012](docs/adr/0012-matter-pure-go-implementation.md)**.
 Bring-up bug lessons (7 structural bugs from the live chip-tool
-smoke runs, waves 7–12) are recorded in
+smoke runs) are recorded in
 **[ADR 0013](docs/adr/0013-matter-commissioning-bring-up.md)**. **Since 0.74.0 the Matter stack is a dependency, not a subtree.** It
 lives in **[`thingfabric.dev/go-fabric`](https://github.com/thingfabric/go-fabric)**
 (this project's own module; MIT up to v0.4.0, Apache-2.0 from its next release): the protocol substrate, the cluster

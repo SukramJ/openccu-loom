@@ -5,10 +5,12 @@ OpenCCU-Loom is licensed under the Apache License 2.0 (see
 and [`NOTICE`](https://github.com/SukramJ/openccu-loom/blob/main/NOTICE);
 0.91.0 and earlier were MIT).
 This page records the external projects we have read and learned from,
-and credits the people and licences behind them. None of their code is
-copied verbatim into the OpenCCU-Loom source tree; we cite them in
-file-top comments wherever a Svelte primitive or Go type mirrors an
-external counterpart so the lineage stays auditable.
+and credits the people and licences behind them. OpenCCU-Loom as a whole
+is a semantic port of aiohomematic; that is stated here and in the notices,
+not in the single files. A file with portions of another project names it in
+the second line of its head, and the
+[list of these works](https://github.com/SukramJ/openccu-loom/blob/main/THIRD-PARTY-NOTICES.md#works-with-portions-in-this-tree)
+gives source, copyright, licence and files.
 
 The license obligations and verbatim copyright notices for every upstream
 project — plus the Go module dependencies — live in
@@ -20,8 +22,9 @@ machine-oriented list.
 
 - Source: <https://github.com/SukramJ/aiohomematic> (local mirror
   `../aiohomematic/`)
-- Authored by **SukramJ** and **Daniel Perna**.
-- Used as: the reference implementation this whole project is a Go port of —
+- Copyright (c) 2021-2026 SukramJ, Daniel Perna. Thanks to **Daniel Perna**
+  for his part in aiohomematic.
+- Used as: the reference implementation OpenCCU-Loom as a whole is a semantic port of —
   transports, devices, paramsets, custom-DP composition, enumerations and
   their string values, interface classification, paramset normalization and
   patches, and the device-profile registration shape. The device-profile
@@ -29,9 +32,10 @@ machine-oriented list.
   [ADR 0063](adr/0063-self-maintained-device-profiles.md), is maintained in
   this repository rather than regenerated.
 
-Compliance: MIT, compatible with OpenCCU-Loom's Apache-2.0. No Python source is reproduced verbatim;
-the Go code is a from-scratch semantic port that cites the aiohomematic file +
-function it mirrors. The CCU side of the project follows aiohomematic as its
+Compliance: MIT, compatible with OpenCCU-Loom's Apache-2.0. One ReGa script
+(`fetch_all_device_data.fn`, below its head), the funding and sponsoring files
+and the lock workflow under `.github/` are taken over as they are; the rules of
+the documentation's `extra.css` are the same. The CCU side of the project follows aiohomematic as its
 gold standard (see CLAUDE.md §"aiohomematic as a Reference").
 
 ## aiohomematic-config — MIT
@@ -88,10 +92,9 @@ Compliance: both MIT.
   - `frontend/src/common/entity/state_color.ts` and
     `state_active.ts` — the entity→state→CSS variable mapping logic
 
-Compliance: Apache-2.0 is MIT-compatible. Each new Svelte file under
-`assets/ui/src/lib/control/` begins with a comment naming the HA file
-it mirrors. No Lit/TypeScript code is reproduced verbatim; each
-primitive is implemented from scratch in Svelte 5 + Tailwind 4.
+Compliance: Apache-2.0, as OpenCCU-Loom. The primitives are Svelte 5 and
+Tailwind 4 components; those that mirror an HA file say so in a comment, and
+those with portions of one have its notice in their head.
 
 ## EQ-3 OCCU — HMSL (non-commercial)
 
@@ -106,13 +109,26 @@ primitive is implemented from scratch in Svelte 5 + Tailwind 4.
   filenames as a hint of which families have a per-family rendering
   template upstream.
 
-Compliance: HMSL is non-commercial. We do not reproduce any OCCU
-software (no ReGa code, no `.fn` files, no images) in OpenCCU-Loom.
+Compliance: HMSL is non-commercial. We do not reproduce any
+software of this repository (no ReGa code, no `.fn` files, no images) in
+OpenCCU-Loom; what files here have of the WebUI is from OpenCCU-Base, below.
 Extracting identifier names from a public source for the purpose of
 talking to the documented API surface is interoperability, not
 derivative-work creation. The CCU data archives that DO ship in the
 binary are addressed separately by ADR 0003 and the `NOTICE.md` of the
 `sukramj.dev/go-openccu-data` module they come from.
+
+## OpenCCU-Base, `src/webui` — Apache-2.0
+
+- Source: <https://github.com/OpenCCU/OpenCCU-Base>, the directory `src/webui`,
+  which its `licenses/licenses.md` places under the Apache License 2.0; it names
+  no copyright holder.
+- Used as: the reference for what the CCU's own web interface shows and writes —
+  labels, preset lists, the weekly program, the teach-in code and the steps of
+  its ReGa scripts.
+
+Compliance: Apache-2.0, as OpenCCU-Loom. The files with portions of it have its
+notice in their head.
 
 ## homematicip-local-frontend — MIT
 
@@ -142,8 +158,8 @@ binary are addressed separately by ADR 0003 and the `NOTICE.md` of the
   only where it names a Matter constant. See CLAUDE.md §"matter.js HEAD is the
   Matter gold standard".
 
-Compliance: Apache-2.0 is MIT-compatible. No matter.js source is reproduced
-verbatim; the Go code is written from scratch. The Apache-2.0 license text is
+Compliance: Apache-2.0, as OpenCCU-Loom. The files here with portions of it
+have its notice in their head. The Apache-2.0 license text is
 kept at [`licenses/Apache-2.0.txt`](https://github.com/SukramJ/openccu-loom/blob/main/licenses/Apache-2.0.txt) and the
 matter.js schema pin used for parity at
 `notes/parity/matter/matter-schema-snapshot.json`.

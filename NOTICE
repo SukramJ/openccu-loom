@@ -1,19 +1,27 @@
 OpenCCU-Loom
-Copyright 2026 SukramJ
+Copyright 2026 The openccu-loom Authors
 
 Licensed under the Apache License, Version 2.0 (the "License"); you may
 not use this software except in compliance with the License. A copy of
 the License is in the file LICENSE. Releases up to and including 0.91.0
 were published under the MIT License and stay so.
 
+OpenCCU-Loom as a whole is a semantic port of aiohomematic
+(https://github.com/SukramJ/aiohomematic), Copyright (c) 2021-2026 SukramJ,
+Daniel Perna, licensed under the MIT License; its text and copyright line
+are in THIRD-PARTY-NOTICES.md. Thanks to Daniel Perna for his part in
+aiohomematic.
+
 The Matter side of OpenCCU-Loom is a semantic port of matter.js
-(https://github.com/matter-js/matter.js), Copyright matter.js contributors,
+(https://github.com/matter-js/matter.js), Copyright 2022-2026 Matter.js
+Authors,
 licensed under the Apache License 2.0, and runs on go-fabric
 (https://github.com/thingfabric/go-fabric), which carries the same lineage.
 matter.js's NOTICE is reproduced in licenses/NOTICE-matter.js.txt and
 applies to everything mirrored from it: cluster and device-type
 definitions, wire shapes, behaviours and defaults. The attribution of
-every other upstream project and Go module is in THIRD-PARTY-NOTICES.md.
+every other upstream project and Go module, and the list of the files with
+portions of another project, are in THIRD-PARTY-NOTICES.md.
 
 The openccu-loom binary aggregates CCU metadata archives distributed
 under the eQ-3 HomeMatic Software License (non-commercial). They come from
