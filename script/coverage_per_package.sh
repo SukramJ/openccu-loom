@@ -29,10 +29,12 @@ fi
 # acts as a regression tripwire — drops below the floor fail CI.
 # Comments note the coverage when the floor was set; entries tagged
 # "(coverpkg)" were calibrated against the
-# -coverpkg profile.
+# -coverpkg profile. Entries tagged "(statements)" were
+# set from the statement count below, the others from the mean over the
+# functions of the package, which was higher or lower by a few points.
 declare -A TIER_CORE=(
-    [internal/client]=93               # current 96.5
-    [internal/client/backends]=89      # current 92.0
+    [internal/client]=86               # current 89.5 (statements)
+    [internal/client/backends]=83      # current 86.7 (statements)
     [internal/client/reliability]=92   # current 95.7
     [internal/client/rega]=70          # current 73.3 (coverpkg)
     [internal/central]=84              # current 87.7 (coverpkg)
@@ -60,7 +62,7 @@ declare -A TIER_CORE=(
     [internal/metrics]=96              # current 99.5
     [internal/payload]=88              # current 91.8 (coverpkg)
     [internal/observability]=85        # current 88.5
-    [internal/parameter]=92            # current 95.7
+    [internal/parameter]=87            # current 90.8 (statements)
     [internal/config]=86               # current 89.6
     [internal/configui]=90             # current 94.0
     [internal/audit]=92                # current 95.1
