@@ -235,9 +235,12 @@ func (a liteAcknowledger) AcknowledgeAllAlarmMessages(context.Context) (int, err
 	return 0, a.refuse()
 }
 
-// liteReGaRefusal stands in for the hub coordinator's ReGa-backed writers
-// — program runs, system-variable writes and creation — so a request is
-// refused with the reason rather than with "not wired".
+// liteReGaRefusal answers for the hub coordinator's ReGa-backed writers
+// with the feature set's refusal instead of "not wired". A lite central
+// installs it as the system-variable creator; program runs and value
+// writes go to the Logic add-on ([liteProfile.wireHubWriters]). It refuses
+// only while the feature is unavailable: with a running Logic add-on the
+// creators return without an error and create nothing.
 type liteReGaRefusal struct {
 	unit *central.Unit
 	name string

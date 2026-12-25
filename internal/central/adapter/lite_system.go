@@ -342,8 +342,11 @@ func (s *liteSystem) monitorInstall(upd *hub.Update) {
 
 // liteHubWriter is the hub's write side on an openccu-lite central: room
 // and function assignments through the metadata store, backups and the
-// system update through the system API, and a refusal for everything that
-// needs ReGa (system variables and their usage, the inbox).
+// system update through the system API. Creating, editing and deleting
+// system variables, their usage and the inbox have no counterpart here and
+// answer with the feature set alone: a refusal while the feature is
+// unavailable. System variables are available while the Logic add-on runs;
+// their methods then return without an error and change nothing on the box.
 type liteHubWriter struct {
 	*liteSystem
 	meta *liteMetaWriter
@@ -391,8 +394,8 @@ func (w *liteHubWriter) SetDeviceFunctions(ctx context.Context, address string, 
 	return w.meta.SetDeviceFunctions(ctx, address, functions)
 }
 
-// CreateSysvar implements [hub.SysvarMutator]; openccu-lite has no system
-// variables.
+// CreateSysvar implements [hub.SysvarMutator]. The box's variables belong
+// to the Logic add-on; nothing here creates one (see [liteHubWriter]).
 func (w *liteHubWriter) CreateSysvar(context.Context, hub.SysvarCreateSpec) error {
 	return w.require(hmenum.FeatureHubSysvars, hub.ErrNoSysvarMutator)
 }

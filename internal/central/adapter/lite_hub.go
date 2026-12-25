@@ -416,9 +416,9 @@ func (s *liteValueSeeder) fromStateStore(ctx context.Context, iface hmenum.Inter
 // channel, however fresh its last value is, and a request that goes
 // unanswered — after its retries — is the most expensive read there is
 // (docs/caching.md, the openccu-lite section, names the source). The seed
-// therefore leaves the value channels of a device alone that
-// cannot answer; see [sparesValueChannels]. Channel 0
-// costs no frame and is read for every device.
+// therefore leaves the value channels of a device that cannot answer alone;
+// see [sparesValueChannels]. Channel 0 costs no frame and is read for every
+// device.
 func (s *liteValueSeeder) fillFromParamsets(ctx context.Context, iface hmenum.Interface, out map[string]map[string]any) {
 	b := s.backends.get(iface)
 	if b == nil {

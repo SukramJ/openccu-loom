@@ -15,9 +15,9 @@ import (
 // seedRelevantInitParameters runs through every device of the given interface
 // and triggers a [Device.LoadValue] for each parameter in
 // [hmenum.RelevantInitParameters] on Channel 0 — but only when the
-// parameter is not yet observed (the rega seed already had a value). This is a best-effort
-// pass: failures are logged at debug level so a single CCU misbehaving on one
-// device does not abort the bootstrap of the rest.
+// parameter is not yet observed (the bulk seed delivered no value for it).
+// This is a best-effort pass: failures are logged at debug level so a single
+// CCU misbehaving on one device does not abort the bootstrap of the rest.
 func seedRelevantInitParameters(ctx context.Context, unit *central.Unit, iface hmenum.Interface, logger *slog.Logger) {
 	if unit == nil {
 		return
@@ -45,8 +45,7 @@ func seedRelevantInitParameters(ctx context.Context, unit *central.Unit, iface h
 				continue
 			}
 			if _, observed := dp.RawValue(); observed {
-				// Push event / fetch_all_device_data already
-				// populated it.
+				// A push event or the bulk read already populated it.
 				continue
 			}
 			dpk := hmtypes.DataPointKey{
@@ -78,9 +77,9 @@ func seedRelevantInitParameters(ctx context.Context, unit *central.Unit, iface h
 
 // readableEventCategories enumerates the data-point categories that represent
 // transient "readable events" — the CCU emits them as push events on press /
-// impulse / device-error and they typically carry no value in
-// [fetch_all_device_data] (which only includes DPs with a non-zero
-// timestamp).
+// impulse / device-error, and they typically carry no value in the bulk
+// read (fetch_all_device_data.fn), which includes only data points with a
+// valid timestamp.
 var readableEventCategories = map[hmenum.DataPointCategory]struct{}{
 	hmenum.DataPointCategoryEvent:      {},
 	hmenum.DataPointCategoryEventGroup: {},

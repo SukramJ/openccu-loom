@@ -56,8 +56,8 @@ func refreshHubAfterRecovery(hub hubRefresher, central string, logger *slog.Logg
 }
 
 // newRecoveryLoadData builds the data load that follows a recovered
-// interface's registration: the hub refresh first, then a full value reseed of exactly that
-// interface.
+// interface's registration: the hub refresh first, then a full value reseed
+// of exactly that interface.
 //
 // The reseed is what re-measures the devices after an outage. While the CCU
 // was unreachable no event could arrive, so every value (and UNREACH) that
@@ -66,7 +66,7 @@ func refreshHubAfterRecovery(hub hubRefresher, central string, logger *slog.Logg
 // the reconnect has succeeded closes that window.
 //
 // Both halves are best-effort, like the hub refresh itself: a failed reseed is
-// logged and does not fail the stage, because a recovery that never completes
+// logged and does not fail the recovery, because a recovery that never completes
 // leaves the interface's devices hidden, while a missed reseed is repaired by
 // the periodic sweep. The hub step's own result is returned unchanged.
 //

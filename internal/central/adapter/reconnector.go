@@ -15,10 +15,8 @@ import (
 // RecoveryReconnector implements [Reconnector]: it asks the connection
 // serving the interface to register it again and waits for the outcome.
 //
-// The request reaches the CCU or it fails. An earlier form ran a synthetic
-// single-stage pipeline whose step production never set, so every request
-// reported success without a byte reaching the CCU — which masked the very
-// outage the operator was trying to clear.
+// A request that no connection serves is an error, never a success without a
+// call: it would hide the outage the operator is trying to clear.
 type RecoveryReconnector struct {
 	registry *central.Registry
 }

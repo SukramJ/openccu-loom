@@ -6,9 +6,9 @@
 // Enables or disables the weekly program on a device by writing the
 // COMBINED_PARAMETER VALUES data point on the device's schedule channel.
 //
-// The Go version does not use an async event model; it calls SetValue
-// synchronously and then reads WEEK_PROGRAM_CHANNEL_LOCKS to refresh the
-// in-model state.
+// The write is synchronous. The in-model state is set to what was written;
+// the device's own answer arrives later as a WEEK_PROGRAM_CHANNEL_LOCKS
+// event.
 //
 // The COMBINED_PARAMETER payload and the channel-key bit table are wire
 // semantics of the week-profile domain object: this file renders neither
@@ -90,11 +90,9 @@ func (s *SchedulesDomain) SetScheduleEnabled(
 	// exact CCU write: it renders the same `WPTCLS=<bits>,WPTCL=<0|2>` value,
 	// targets the same schedule channel, and additionally arms the echo hold
 	// window and rolls its optimistic state back when the CCU rejects the
-	// write. Writing here as well sent the identical frame to the device twice
-	// per operator click — double radio and duty-cycle cost — and left the
-	// model reverting a write the CCU had already taken. Delegate instead; the
-	// backend path below stays for devices whose schedule is not modelled or
-	// whose writer the pipeline has not attached.
+	// write. Writing here as well would send the identical frame to the device
+	// twice. The backend path below serves devices whose schedule is not
+	// modelled or whose writer the pipeline has not attached.
 	if wp := s.scheduleProfileFor(ctx, deviceAddress); wp != nil && wp.ScheduleChannelAddress() != "" &&
 		(channelKey != "" || len(wp.ScheduleEnabled()) > 0) {
 		if err := wp.SetScheduleEnabled(ctx, channelKey, enabled, hmenum.CommandPriorityHigh); err != nil {
@@ -226,8 +224,8 @@ func (s *SchedulesDomain) scheduleProfileFor(ctx context.Context, deviceAddress 
 
 // applyScheduleEnabledToModel updates the in-model ProfileDataPoint for
 // the device so the SPA sees the change without waiting for a CCU event.
-// Only reached on the backend-write fallback, where the data point holds no
-// writer of its own — so this stays an in-memory update.
+// Reached on the backend-write fallback only. A data point without a schedule
+// channel address does not write, so this stays an in-memory update.
 // Best-effort: silently returns when the device or channel cannot be found.
 func (s *SchedulesDomain) applyScheduleEnabledToModel(ctx context.Context, deviceAddress, channelKey string, enabled bool) {
 	if wp := s.scheduleProfileFor(ctx, deviceAddress); wp != nil {

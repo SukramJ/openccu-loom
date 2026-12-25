@@ -49,8 +49,9 @@ func NewParameterDeterminerAdapter(r *central.Registry, w *client.ValueWriter) *
 // Resolves the owning central and backend for channelAddress, then calls
 // backends.Operations.DetermineParameter. The interfaceID argument from
 // the WS request is ignored in favour of the registry-derived interface
-// so the lookup is consistent with how other adapters work. Returns nil
-// when the backend does not support DetermineParameter (e.g. CUxD).
+// so the lookup is consistent with how other adapters work. A backend
+// without the method (CUxD) answers with backends.ErrUnsupported, which is
+// returned wrapped.
 func (a *ParameterDeterminerAdapter) DetermineParameter(
 	ctx context.Context,
 	_ string, // interfaceID — resolved from registry

@@ -82,9 +82,9 @@ func (e *RecordingOverrideEvictor) Stop() {
 // WireRecordingOverrideEviction subscribes every central's EventBus to
 // DeviceRemovedEvent and purges the removed device's recording overrides.
 //
-// A device re-paired at the same address is routine — the CCU reuses
-// addresses when hardware is swapped — and without the purge the new device
-// inherits the forwarding decisions an operator made for the old one.
+// A device keeps its address, its serial number, through a factory reset, so
+// it can be paired again under the same one. Without the purge it would come
+// back with the forwarding decisions an operator made before it was removed.
 //
 // Pass a nil registry or a nil purger to disable: the returned handle is nil
 // and every method on it is a no-op, which is the shape a daemon without

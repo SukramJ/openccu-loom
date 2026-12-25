@@ -97,11 +97,13 @@ var ErrNoParamsetBackend = errors.New("paramsets: no backend for device")
 // A LINK paramset exists once per peer and the CCU addresses it by the
 // peer's channel address in putParamset's paramset argument; "LINK"
 // itself is only a getParamsetDescription key. Passing the literal is
-// not merely rejected: on a BidCos channel that carries a LINK set, the
-// firmware parses it as a peer address, ignores the parse failure and
-// commits a configuration write for the non-existent peer 0xFFFFFF:0xFF
-// over the air while reporting success. [ParamsetsDomain.PutLinkParamset]
-// is the addressable route.
+// not merely rejected: on a BidCos-RF channel that carries a LINK set, the
+// interface process reads the key as a peer address, does not act on the
+// failed lookup and sends the configuration to the non-existent peer
+// 0xFFFFFF:0xFF while reporting success (in ../OpenCCU-Base/src/rfd:
+// RFParamset.cpp:126-132, RFLogicalInstance.cpp:53-59,
+// RFManager.cpp:299-337, RFChannel.cpp:73-89).
+// [ParamsetsDomain.PutLinkParamset] is the addressable route.
 var ErrLinkParamsetNotAddressable = hmerr.ErrLinkParamsetNotAddressable
 
 // GetParamset implements handlers.ParamsetService.
@@ -454,10 +456,11 @@ type paramsetDescriber interface {
 // hold.
 //
 // The check is strict, and it has to be: the interface processes do not
-// validate writes themselves. One family persists configuration entries it
-// cannot apply — including parameters the channel does not have, which then
-// sit in the channel's config store and poison it permanently — while the
-// other silently drops or clamps whatever it does not understand. So nothing
+// validate writes themselves. The HmIP process stores configuration entries
+// it cannot apply, including parameters the channel does not have, which
+// then make every later write to that channel fail; the BidCos processes
+// silently drop or clamp what they do not understand
+// (notes/reference/interface-process-write-semantics.md). So nothing
 // unvalidated and nothing outside the channel's own description may reach the
 // wire: a parameter the description does not carry is rejected as a
 // validation failure, and a write that cannot be checked because the
@@ -618,9 +621,9 @@ func (p *ParamsetsDomain) GetLinkFormSchema(
 // PutLinkParamset writes a LINK paramset atomically.
 //
 // Like [PutParamset] we re-read after the write. LINK is not cached on
-// the channel, so the read does not refresh the model; it flushes any
-// cache the CCU keeps and is the read-back the write report compares
-// against — the report is always non-nil on success.
+// the channel, so the read does not refresh the model; it is the read-back
+// the write report compares against — the report is always non-nil on
+// success.
 //
 // When a VisibilityGate is configured, each parameter is checked
 // against it before the write is forwarded.
@@ -682,13 +685,12 @@ func (p *ParamsetsDomain) PutLinkParamset(
 // cannot change the answer.
 //
 // MASTER: no. The gate's MASTER arm is the data-point-CREATION whitelist —
-// it decides which of a channel's ~25 configuration parameters become north-
-// bound entities, and it default-denies everything it does not name. It was
-// never an authorization list, and using it as one made the configuration
-// feature contradict itself: the paramset read, the channel UI schema and the
-// edit session all hand out the channel's full MASTER descriptor, so every
-// parameter outside that whitelist could be displayed and staged but rejected
-// the operator's save with "parameter is hidden and may not be written".
+// it decides which of a channel's configuration parameters become north-
+// bound entities, and it default-denies everything it does not name. It is
+// not an authorization list: the paramset read, the channel UI schema and the
+// edit session all hand out the channel's full MASTER descriptor, so a gate
+// here would let an operator edit a parameter outside that whitelist and then
+// refuse the save.
 // Which parameters may be written is decided by the descriptor instead — the
 // WRITE bit and the value bounds, enforced by [device.Channel.SetMany] on the
 // model path and by [coerceParamsetValuesWithDescriptions] on the backend path.
@@ -881,8 +883,8 @@ func (p *ParamsetsDomain) resolveChannelOn(ctx context.Context, centralName, cha
 
 // anyMapToParamValues converts a map[string]any (wire format from JSON /
 // backend) into the typed map required by [device.Channel.SetMany].
-// Returns an error on the first value that [hmtypes.NewParamValue]
-// cannot represent.
+// Returns an error on the first value that cannot be converted.
+//
 // The descriptor is what makes the conversion correct: JSON draws no
 // int/float distinction, so a FLOAT parameter written as `2` decodes to
 // float64(2), and a descriptor-blind conversion collapses that to an int —
