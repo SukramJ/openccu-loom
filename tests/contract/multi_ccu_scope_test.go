@@ -557,6 +557,7 @@ func TestStoreMethodsHaveCentralNameAsFirstNonCtxParam(t *testing.T) {
 		"AlarmIncidentStore:Get":                   "reason: alarm incidents belong to daemon-level zones; incident id is the natural key",
 		"AlarmIncidentStore:ListOpenByZone":        "reason: alarm incidents belong to daemon-level zones; incident id is the natural key",
 		"AlarmIncidentStore:ListByZone":            "reason: alarm incidents belong to daemon-level zones; incident id is the natural key",
+		"AlarmIncidentStore:UpdateCause":           "reason: alarm incidents belong to daemon-level zones; incident id is the natural key",
 		"AlarmIncidentSourceStore:ListByIncident":  "reason: an incident is daemon-level; each source row carries its own central_name, so the ledger is scoped per row rather than per query",
 		"AlarmIncidentSourceStore:ListByIncidents": "reason: an incident is daemon-level; each source row carries its own central_name, so the ledger is scoped per row rather than per query",
 		"AlarmJournalStore:Append":                 "reason: the alarm journal is daemon-global like the audit log; entries reference zones, not centrals",

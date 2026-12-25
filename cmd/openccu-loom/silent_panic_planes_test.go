@@ -266,17 +266,17 @@ func brief(lines []string, facts ...string) []string {
 	out := make([]string, 0, len(lines))
 	for _, l := range lines {
 		head, _, _ := strings.Cut(l, " {")
-		head = strings.TrimSpace(head)
+		words := []string{strings.TrimSpace(head)}
 		for _, f := range facts {
 			if _, rest, ok := strings.Cut(l, `"`+f+`":`); ok {
 				if strings.HasPrefix(rest, "{") {
 					continue // last_alarm holds the whole report as its value
 				}
 				end := strings.IndexAny(rest, ",}]")
-				head += " " + strings.Trim(rest[:end], `"`)
+				words = append(words, strings.Trim(rest[:end], `"`))
 			}
 		}
-		out = append(out, strings.TrimSpace(head))
+		out = append(out, strings.TrimSpace(strings.Join(words, " ")))
 	}
 	return out
 }
