@@ -1,26 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-// Package hmapi provides a high-level HomematicAPI facade that is the
-// single convenience entry-point into the openccu-loom daemon.
+// Package hmapi holds the DTOs the REST and WebSocket surfaces share, and
+// [HomematicAPI], a small facade over a set of centrals.
 //
-// The facade aggregates a [Registry] of [Unit] instances and
-// exposes the most commonly needed operations without requiring
-// callers to wire up the individual coordinators and registries.
+// The facade registers [CentralHandle] values by name, connects and
+// disconnects them together, and routes reads, writes and update
+// subscriptions to the ones that implement the matching optional interface
+// ([ValueReader], [ValueWriter], [UpdateSubscriber]).
 //
 // # Design notes
 //
-// This package sits in pkg/ so that external programs that embed
-// openccu-loom as a library can import it without pulling in the whole
-// internal/ tree. All concrete types live in internal/; the facade
-// delegates through the [Registrar] and [Connector] interfaces.
-//
-// # Skipped items
-//
-// (full RequestContext cross-cutting) are not part of
-// this facade in v1.0. The facade carries no per-request context
-// injection; callers pass context.Context through [Connect] and the
-// individual operation methods.
+// The package sits in pkg/ and does not import internal/, so the facade sees
+// a central only through these interfaces. No type in this repository outside
+// the tests implements [CentralHandle], and the daemon does not use the
+// facade; it is an entry point for a program that brings its own handles.
 package hmapi
 
 import (
@@ -30,8 +24,8 @@ import (
 	"sync"
 )
 
-// ErrNotConnected is returned by methods that require at least one
-// registered [Unit] when none has been connected.
+// ErrNotConnected is returned by the value operations while the API is not
+// connected.
 var ErrNotConnected = errors.New("hmapi: not connected — call Connect first")
 
 // ErrAlreadyConnected is returned when Connect is called on an API
@@ -44,10 +38,8 @@ var ErrAlreadyConnected = errors.New("hmapi: already connected")
 var ErrNotSupported = errors.New("hmapi: operation not supported by this central")
 
 // CentralHandle is the minimal interface that the facade requires of
-// each Unit. Using an interface here keeps pkg/hmapi free of
+// each central. Using an interface here keeps pkg/hmapi free of
 // the internal/central import path.
-//
-// Implementations: *internal/central.Unit.
 type CentralHandle interface {
 	// Name returns the operator-assigned identifier of the central.
 	Name() string
@@ -83,21 +75,18 @@ type ValueWriter interface {
 // UpdateSubscriber is an optional interface implemented by
 // [CentralHandle] types that support event-based update subscriptions.
 //
-// SubscribeToUpdates installs handler as a callback that is invoked
-// for every data-point value change. The returned unsubscribe function
-// removes the handler. Calling unsubscribe more than once is safe.
-//
-// Mirrors api.py. The Python implementation returns a token that is
-// passed to unsubscribe(); Go uses the closure pattern instead.
+// SubscribeToDataPointUpdates installs handler as a callback that is
+// invoked for every data-point value change. The returned unsubscribe
+// function removes the handler and must tolerate being called more than
+// once.
 type UpdateSubscriber interface {
 	SubscribeToDataPointUpdates(
 		handler func(centralName, channelAddress, parameterName string, value any),
 	) (unsubscribe func())
 }
 
-// HomematicAPI is the top-level facade over the configured set of
-// Units. Callers that want a single entry-point into the
-// daemon create one API instance, register their centrals via
+// HomematicAPI is the facade over a set of centrals. Callers
+// create one API instance, register their centrals via
 // [HomematicAPI.Register], and then call [HomematicAPI.Connect].
 type HomematicAPI struct {
 	mu        sync.RWMutex
@@ -112,7 +101,7 @@ func New() *HomematicAPI {
 	}
 }
 
-// Register adds a Unit to the API. Returns an error when a
+// Register adds a central to the API. Returns an error when a
 // central with the same name has already been registered.
 func (a *HomematicAPI) Register(c CentralHandle) error {
 	if c == nil || c.Name() == "" {
@@ -232,7 +221,9 @@ func (a *HomematicAPI) Disconnect(ctx context.Context) error {
 	return nil
 }
 
-// IsConnected reports whether [Connect] has been called successfully.
+// IsConnected reports whether [HomematicAPI.Connect] has been called and
+// [HomematicAPI.Disconnect] has not. It says nothing about the centrals: it
+// is true even when some or all of them failed to connect.
 func (a *HomematicAPI) IsConnected() bool {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
@@ -240,9 +231,9 @@ func (a *HomematicAPI) IsConnected() bool {
 }
 
 // ReadValue reads the current value of a data-point from the named
-// central. Returns [ErrNotConnected] when no central is registered or
-// the API is not connected. Returns [ErrNotSupported] when the central
-// does not implement [ValueReader].
+// central. Returns [ErrNotConnected] when the API is not connected, an
+// unnamed error when no central has that name, and [ErrNotSupported] when
+// the central does not implement [ValueReader].
 func (a *HomematicAPI) ReadValue(ctx context.Context, centralName, channelAddress, parameterName string) (any, error) {
 	c, err := a.requireCentral(centralName)
 	if err != nil {
@@ -256,8 +247,8 @@ func (a *HomematicAPI) ReadValue(ctx context.Context, centralName, channelAddres
 }
 
 // WriteValue writes a data-point value to the named central. Returns
-// [ErrNotConnected] when no central is registered or the API is not
-// connected. Returns [ErrNotSupported] when the central does not
+// [ErrNotConnected] when the API is not connected, an unnamed error when no
+// central has that name, and [ErrNotSupported] when the central does not
 // implement [ValueWriter].
 func (a *HomematicAPI) WriteValue(ctx context.Context, centralName, channelAddress, parameterName string, value any) error {
 	c, err := a.requireCentral(centralName)
@@ -275,8 +266,6 @@ func (a *HomematicAPI) WriteValue(ctx context.Context, centralName, channelAddre
 // for every data-point value change on any registered central that
 // implements [UpdateSubscriber]. Returns a combined unsubscribe
 // function that removes the handler from every subscribed central.
-//
-// Mirrors api.py.
 func (a *HomematicAPI) SubscribeToUpdates(
 	handler func(centralName, channelAddress, parameterName string, value any),
 ) (unsubscribe func()) {

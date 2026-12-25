@@ -8,7 +8,9 @@ import (
 )
 
 // ChannelParamsetRules manages parameter rules indexed by (channelNo,
-// paramsetKey).
+// paramsetKey). It and [ModelRules] correspond to the containers in the
+// Python reference (store/visibility/rule_containers.py). Nothing in
+// production constructs either one; the decider reads the tables in rules.go.
 type ChannelParamsetRules struct {
 	// data maps (channelNo, paramsetKey) → set of parameter names.
 	// channelNo == -1 is the sentinel for "any / unknown channel"

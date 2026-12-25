@@ -442,8 +442,9 @@ func (s *ValuesCacheStore) DeleteDevice(
 	return nil
 }
 
-// DeleteChannel removes every cached value for the channel. Used when
-// a channel disappears from the device profile (rare).
+// DeleteChannel removes every cached value for the channel. Nothing in
+// production calls it; the device pipeline and the cache reset delete whole
+// devices.
 func (s *ValuesCacheStore) DeleteChannel(
 	ctx context.Context, centralName, interfaceID, channelAddress string,
 ) error {

@@ -2,13 +2,13 @@
 // Copyright (C) 2026 SukramJ.
 
 // Package session provides the SessionRecorder, which captures RPC
-// method calls and their responses for deterministic golden-file
-// Replay tests. It is the Go equivalent.
-// `store/persistent/session.py:SessionRecorder`.
+// method calls and their responses so a recorded session can be exported,
+// persisted and replayed in golden-file tests. It follows the
+// SessionRecorder of the Python reference (`store/persistent/session.py`).
 //
 // Data structure:
 //
-//	store[rpcType][method][frozenParams] = Entry{response, recordedAt}
+//	store[{rpcType, method, frozenParams}] = []Entry{response, recordedAt}
 //
 // TTL mechanism:
 // - Each entry carries the timestamp it was recorded at.
@@ -72,8 +72,8 @@ type Recorder struct {
 	mu sync.Mutex
 
 	// active controls whether new entries are accepted. It can be set from
-	// the constructor config alone, without any session having been started
-	// (golden capture / replay helpers do that).
+	// the constructor config alone, without any session having been started.
+	// Tests construct it that way; the daemon starts inactive.
 	active bool
 	// isRecording is true while a session opened through [Recorder.StartSession]
 	// or [Recorder.Resume] is in progress, and is what makes StartSession
@@ -177,10 +177,11 @@ func (r *Recorder) IsActive() bool {
 // Record
 // =============================================================================
 
-// RecordRequest records the request half of an RPC call. rpcType is "xml" or
-// "json"; method is the RPC method name; params is the method arguments (any
-// JSON-serialisable value). Returns immediately without blocking when the
-// recorder is inactive.
+// RecordRequest records the request half of an RPC call. method is the RPC
+// method name; params is the method arguments (any JSON-serialisable value).
+// A no-op while the recorder is inactive. Nothing in production calls it: the
+// daemon records a call once, with its response, through
+// [Recorder.RecordResponse].
 func (r *Recorder) RecordRequest(rpcType RPCType, method string, params any) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -194,8 +195,9 @@ func (r *Recorder) RecordRequest(rpcType RPCType, method string, params any) {
 	r.store[k] = append(r.store[k], Entry{Response: nil, RecordedAt: time.Now()})
 }
 
-// RecordResponse associates a response (or error excerpt) with the
-// most recently recorded request for (rpcType, method, params).
+// RecordResponse records a response (or error excerpt) for (rpcType, method,
+// params). It completes the latest entry when that entry still has no
+// response, and appends a new entry otherwise.
 func (r *Recorder) RecordResponse(rpcType RPCType, method string, params, response any) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -221,8 +223,9 @@ func (r *Recorder) RecordResponse(rpcType RPCType, method string, params, respon
 // Lookup
 // =============================================================================
 
-// GetSessions returns all non-expired (rpcType, method) pairs. The
-// outer key is "<rpcType>/<method>".
+// GetSessions lists what is held: per "<rpcType>/<method>" the frozen
+// params of its entries. It does not purge, so expired entries still in the
+// store are listed too. Nothing in production calls it.
 func (r *Recorder) GetSessions() map[string][]string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -330,9 +333,10 @@ func (r *Recorder) PeekTS(rpcType RPCType, method string, params any) (time.Time
 
 // GetLatestResponseByParams returns the most recent non-expired response for
 // (rpcType, method) whose frozen params string contains the given params
-// substring. It mirrors the Python reference implementation's
-// SessionRecorder.get_latest_response_by_params (session.py).
-// Returns (nil, false) when no matching entry exists.
+// substring. The reference's get_latest_response_by_params (session.py)
+// compares the whole frozen params instead.
+// Returns (nil, false) when no matching entry exists. Nothing in production
+// calls it.
 func (r *Recorder) GetLatestResponseByParams(rpcType RPCType, method, paramsSubstr string) (any, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -524,7 +528,7 @@ func (r *Recorder) cleanupLocked() {
 
 // PersistRow is the data shape that PersistStore.PersistAll expects.
 // Defined here so the session package owns the schema; the sqlite package
-// uses a structurally identical type to avoid an import cycle.
+// imports it.
 type PersistRow struct {
 	CentralName  string
 	Slug         string

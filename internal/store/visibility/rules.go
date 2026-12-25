@@ -36,8 +36,8 @@ var channelOperationModeSet = map[hmenum.Parameter]struct{}{
 }
 
 // ModelMasterEntry describes which channels and MASTER parameters are relevant
-// for a specific device model. Mirrors the tuple in
-// Py:RELEVANT_MASTER_PARAMSETS_BY_DEVICE.
+// for a specific device model. The Python reference keeps the same pair as a
+// tuple in RELEVANT_MASTER_PARAMSETS_BY_DEVICE (store/visibility/rules.py).
 type ModelMasterEntry struct {
 	// Channels is the set of channel numbers for which the MASTER paramset
 	// should be fetched. A nil channel number means "any / unknown channel".
@@ -53,20 +53,18 @@ type ModelMasterEntry struct {
 // which that model's own paramset description declares the listed MASTER
 // parameters, read from the recorded device-descriptor corpus; it is not a
 // firmware statement about which channels *should* be whitelisted — no source
-// carries our data-point policy. The firmware attaches
-// CHANNEL_OPERATION_MODE to a channel type, never to a (model, channel)
-// pair: the HmIP server declares it per channel subtype, each with its own
-// value list. A per-model channel table therefore cannot be complete by
-// construction, and this one is knowingly incomplete: further models in the
-// descriptor corpus declare MASTER CHANNEL_OPERATION_MODE (HmIP-DLP, HmIP-ESI,
-// HmIP-SAM, HmIP-SMO230-A, HmIP-SPDR, HmIP-STV, HmIP-SWO-*, HmIP-UDI-SMI55,
-// HmIPW-DRD3) or a climate MASTER parameter (HmIP-FAL230-C10, HmIPW-FAL230-C6,
-// HmIPW-SCTHD, HmIPW-WTH, HmIP-SCTH230, ELV-SH-CTH) without matching any key
-// here. Adding them is a policy decision, not a firmware correction.
+// carries our data-point policy. A table of models only knows the models
+// somebody entered, and this one is knowingly incomplete: further models in
+// the descriptor corpus declare MASTER CHANNEL_OPERATION_MODE (HmIP-BDT-I,
+// HmIP-DLP, HmIP-ESI, HmIP-SAM, HmIP-SMO230-A, HmIP-SPDR, HmIP-STV,
+// HmIP-SWO-*, HmIP-UDI-SMI55, HmIPW-DRD3) or a climate MASTER parameter
+// (HmIP-FAL230-C10, HmIPW-FAL230-C6, HmIP-SCTH230, HmIP-STE2-PCB, ELV-SH-CTH,
+// HB-UNI-Sen-TEMP-DS18B20) without matching any key here. Adding them is a
+// policy decision, not a firmware correction.
 //
-// Three rows are unverified in those words — HmIP-FCI6, HmIP-FSI6 and
-// HmIPW-DRI16 appear in neither the descriptor corpus nor the shipped BidCos
-// device XMLs, so their channel sets rest on the Python sibling alone.
+// Seven rows are unverified: no recorded description matches HmIP-FCI6,
+// HmIP-FSI6, HmIP-WT, HmIPW-DRI16, HmIPW-WGT, KW-STATH or KW-UKETRV, so their
+// channel sets rest on the Python sibling alone.
 var relevantMasterParamsetsByDevice = map[string]ModelMasterEntry{
 	"ALPHA-IP-RBG": {
 		Channels:   channelSet(1),
@@ -256,9 +254,9 @@ var hiddenParameters = map[hmenum.Parameter]struct{}{
 //
 // Authority. The list is a product decision about the entity surface, ported
 // from the Python sibling, and the firmware does not ratify it: only
-// INSTALL_TEST is declared internal by the CCU itself (ui_flags="internal" on
-// every declaration in ../OpenCCU-Base/src/devicetypes/rftypes/, FLAGS with
-// the INTERNAL bit on every descriptor occurrence). Entries checked against
+// INSTALL_TEST is marked internal by the CCU itself (in the BidCos device
+// files under ../OpenCCU-Base/src/devicetypes/rftypes/, and by the INTERNAL
+// bit in FLAGS wherever a recorded description carries it). Entries checked against
 // the firmware and found to be *visible* there — INHIBIT, SPEED, BOOST_TIME,
 // BOOST_STATE, ADAPTION_DRIVE, RELOCK_DELAY, SELF_CALIBRATION, USER_PROGRAM,
 // WEEK_PROGRAM_POINTER — carry FLAGS=1 (VISIBLE set, INTERNAL and SERVICE
@@ -267,7 +265,8 @@ var hiddenParameters = map[hmenum.Parameter]struct{}{
 // on the list as a deliberate noise policy, and their suppression is
 // therefore **unverified** against the firmware rather than grounded in it —
 // the sources say what the device declares, not what our entity surface
-// should show. The remaining names have not been measured at all.
+// should show. WEEK_PROGRAM_POINTER is recorded only in MASTER paramsets, where
+// this list does not apply. The remaining names have not been measured at all.
 var ignoredParameters = map[string]struct{}{
 	"ACCESS_AUTHORIZATION":              {},
 	"ADAPTION_DRIVE":                    {},
@@ -303,9 +302,9 @@ var ignoredParameters = map[string]struct{}{
 	"INCLUSION_UNSUPPORTED_DEVICE":      {},
 	"INHIBIT":                           {},
 	"INSTALL_MODE":                      {},
-	// INSTALL_TEST is a maintenance-channel parameter the CCU exposes for the
-	// "Anlernmodus aktivieren"-Test workflow on every device. FLAGS=INTERNAL, no
-	// operator value beyond the install routine.
+	// INSTALL_TEST is declared by most recorded models, on channel 0 or on the
+	// working channels, always with the INTERNAL flag. It serves the install
+	// routine and has no value for the operator beyond it.
 	"INSTALL_TEST":                 {},
 	"OLD_LEVEL":                    {},
 	"OVERFLOW":                     {},
@@ -553,7 +552,7 @@ func channelSet(ns ...int) map[int]struct{} {
 // always 1 in callers but kept parametric for forthcoming entries that need
 // non-1 starts (e.g. dimmer/blind devices that expose channel 0 differently).
 //
-//nolint:unparam // F11 P1-10: lo intentionally parametric.
+//nolint:unparam // lo is parametric on purpose, see above.
 func channelRange(lo, hi int) map[int]struct{} {
 	m := make(map[int]struct{}, hi-lo)
 	for i := lo; i < hi; i++ {

@@ -188,7 +188,7 @@ type AlarmArmRequest struct {
 // (POST /alarm/zones/{id}/disarm | silence | acknowledge). The body is
 // optional — an absent body disarms/silences without a code, honoring
 // the zone's code policy and the S3/S6 operator-bypass rules
-// (notes/concepts/alarm-concept.md §11). Code is never logged or persisted in
+// (notes/concepts/alarm-concept.md §2, §11). Code is never logged or persisted in
 // cleartext.
 type AlarmVerbRequest struct {
 	Code string `json:"code,omitempty"`
@@ -212,7 +212,8 @@ type AlarmJournalEntry struct {
 	When   time.Time `json:"when"`
 	ZoneID string    `json:"zone_id"`
 	// Class buckets the entry for the ?class= query filter: arm,
-	// disarm, trigger, silence, bypass, fault, test, config.
+	// disarm, trigger, silence, bypass, fault, test, config,
+	// maintenance.
 	Class string `json:"class"`
 	// Event is the stable machine-readable event token within the
 	// class (e.g. "armed", "force_armed", "silenced").
@@ -221,8 +222,8 @@ type AlarmJournalEntry struct {
 	// keypad identity, code name, or an engine-internal actor);
 	// empty when unattributed.
 	Actor string `json:"actor,omitempty"`
-	// Source is the surface the action came from: rest, ws, mqtt,
-	// hmcli, keypad, engine.
+	// Source is the surface the action came from: rest-operator,
+	// ws-operator, hmcli, mqtt, keypad, remote, sysvar, schedule, engine.
 	Source string `json:"source,omitempty"`
 	// IncidentID references the related incident; 0 when none.
 	IncidentID int64 `json:"incident_id,omitempty"`
@@ -350,7 +351,8 @@ type AlarmSource struct {
 	// is not an enrolled sensor.
 	SensorID string `json:"sensor_id,omitempty"`
 	Name     string `json:"name,omitempty"`
-	// SensorType is the alarm role (motion, opening, hazard, panic, …).
+	// SensorType is the alarm role (door, window, motion, tamper,
+	// hazard, panic).
 	SensorType string `json:"sensor_type,omitempty"`
 	// Class is the Security & Safety hazard/fault class.
 	Class string `json:"class,omitempty"`

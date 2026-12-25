@@ -3,15 +3,15 @@
 
 // Package devicedetails carries the per-CCU runtime metadata that
 // enriches devices and channels with operator-assigned names, room
-// memberships, function tags, ISE-IDs, and interface mapping. It is
-// The openccu-loom equivalent.
-// `DeviceDetailsCache` (`store/dynamic/details.py`).
+// memberships, function tags, ISE-IDs, and interface mapping. The flat
+// tables follow the Python reference's `DeviceDetailsCache`
+// (`store/dynamic/details.py`); the taxonomy refs are specific to this
+// daemon.
 //
-// The cache is populated by the periodic device-details load:
-// names from `Device.listAllDetail`, rooms from `Room.getChannelIDs`
-// (resolved via Room.getName), functions from
-// `Function.getChannelIDs`, ISE-IDs from the same listAllDetail
-// payload. Lookups are constant-time and locked with a single
+// On a CCU the cache is populated at bring-up and by the periodic
+// device-details load: names and ISE-IDs from `Device.listAllDetail`, rooms
+// from `Room.getAll`, functions from `Subsection.getAll`. On openccu-lite it
+// is built from the box's metadata document. Lookups are constant-time and locked with a single
 // RWMutex. It is read at ingest time by the device pipeline, which
 // bakes the result into naming.NameData; the north-bound surfaces read
 // that baked model rather than this cache.
@@ -31,14 +31,14 @@ import (
 
 // Cache holds the runtime device-detail metadata for one Unit.
 //
-// - `names`        — channel/device address → operator-assigned name. -
-// `iseIDs`       — channel/device address → CCU ISE-ID (used for
-// Channel.setName / Device.setName JSON-RPC calls). - `interfaces`   —
-// channel address → interface (HmIP-RF, BidCos-RF, …). - `channelRooms` —
-// channel address → set of room labels. - `deviceRooms`  — device address →
-// aggregated set of room labels (union of all channel-room sets per device).
-// - `functions`    — channel/device address → set of function tags
-// ("Heizung", "Sicherheit", …).
+//   - `names`: channel/device address → operator-assigned name.
+//   - `iseIDs`: channel/device address → CCU ISE-ID (used for the
+//     Channel.setName / Device.setName JSON-RPC calls).
+//   - `interfaces`: address → interface (HmIP-RF, BidCos-RF, …).
+//   - `channelRooms`: channel address → set of room labels.
+//   - `deviceRooms`: device address → union of the room sets of its channels.
+//   - `functions`: channel/device address → set of function tags
+//     ("Heizung", "Sicherheit", …).
 //
 // All fields are addressed by string keys (CCU addresses use upper-case
 // alphanumeric prefixes; treat them as opaque).
@@ -234,17 +234,15 @@ func (c *Cache) AddAddressISEID(address string, iseID int) {
 	c.mu.Unlock()
 }
 
-// AddInterface registers the interface tag for a channel address.
+// AddInterface registers the interface tag for an address.
 func (c *Cache) AddInterface(address string, iface hmenum.Interface) {
 	c.mu.Lock()
 	c.interfaces[address] = iface
 	c.mu.Unlock()
 }
 
-// AddChannelRoom adds `room` to the channel's room set. Mirrors the
-// Aggregation step
-// (`details.py:169-176`). Idempotent — repeated calls with the same
-// pair are no-ops.
+// AddChannelRoom adds `room` to the channel's room set and to the room set
+// of its device. Idempotent — repeated calls with the same pair are no-ops.
 func (c *Cache) AddChannelRoom(channelAddress, room string) {
 	if room == "" {
 		return
@@ -324,9 +322,9 @@ func (c *Cache) GetAddressID(address string) int {
 // is the [hmenum.InterfaceBidCosRF] placeholder and carries no information
 // about the device.
 //
-// The distinction matters because the cache is populated only by the
-// periodic [Loader] run, which is the sole writer of the interface tags: a
-// caller reading before the first refresh would otherwise receive
+// The distinction matters because the tags exist only once a load has
+// filled the cache — the [Loader] on a CCU, the metadata document on
+// openccu-lite: a caller reading before the first refresh would otherwise receive
 // "BidCos-RF" for every address, indistinguishable from a device the loader
 // genuinely tagged BidCos-RF, which [Loader.Load] writes for an omitted or
 // unrecognised interface token.
@@ -356,18 +354,18 @@ func (c *Cache) GetDeviceRooms(deviceAddress string) []string {
 	return sortedSet(c.deviceRooms[deviceAddress])
 }
 
-// GetFunctions returns the function tag set for an address. Mirrors
-// the underlying state of `details.py:109-113`'s
-// `get_function_text` — callers join with comma if needed.
+// GetFunctions returns the function tags of an address, sorted. Callers
+// that need one string use [Cache.GetFunctionText].
 func (c *Cache) GetFunctions(address string) []string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return sortedSet(c.functions[address])
 }
 
-// GetFunctionText returns the comma-joined function string, or the
-// empty string when none is cached. Direct mirror of
-// `details.py:109-113`.
+// GetFunctionText returns the sorted, comma-joined function tags, or the
+// empty string when none is cached. The reference
+// (`details.py:109-113`) joins them unsorted and answers None instead of an
+// empty string. Nothing in production calls it.
 func (c *Cache) GetFunctionText(address string) string {
 	tags := c.GetFunctions(address)
 	if len(tags) == 0 {
@@ -417,7 +415,8 @@ func (c *Cache) ReplaceWith(src *Cache, at time.Time) {
 }
 
 // Clear empties every internal table and resets the refreshed
-// timestamp. Mirrors `details.py:89-95`.
+// timestamp. The reference's clear (`details.py:89-95`) keeps the ISE-IDs
+// and the interface tags; this one drops them too.
 func (c *Cache) Clear() {
 	c.mu.Lock()
 	c.names = make(map[string]string)

@@ -92,7 +92,9 @@ type ParsedUnIgnoreLine struct {
 //   - Simple: PARAMETER — global un-ignore for VALUES paramset, any model/channel.
 //   - Complex: PARAMETER:PARAMSET_KEY@MODEL:CHANNEL_NO — fully-qualified entry.
 //
-// Mirrors parse_un_ignore_line in store/visibility/parser.py.
+// The grammar is that of parse_un_ignore_line in the Python reference
+// (store/visibility/parser.py); inline comments and tolerated blank lines are
+// additions of this parser.
 func ParseUnIgnoreLine(line string) ParsedUnIgnoreLine {
 	result := ParsedUnIgnoreLine{OriginalLine: line}
 	trimmed := strings.TrimSpace(line)
@@ -211,8 +213,6 @@ func isNumericString(s string) bool {
 }
 
 // ParseUnIgnore parses an `un_ignore` file.
-// Mirrors parse_un_ignore_line (store/visibility/parser.py) and
-// the UnIgnoreRuleParser (store/visibility/parser_handler.py).
 //
 // Lines that begin with `#` are skipped. Inline comments start at the
 // first `#` and are attached to the returned entry's Comment field.
@@ -227,8 +227,11 @@ func ParseUnIgnore(r io.Reader) ([]UnIgnoreEntry, error) {
 
 // ParseUnIgnoreRules parses an `un_ignore` file and
 // returns a [ParsedUnIgnoreRules] that includes both the successfully parsed
-// Entries and a count of skipped lines.
-// Mirrors UnIgnoreRuleParser.parse_entries (store/visibility/parser_handler.py).
+// entries and a count of skipped lines. The counterpart in the Python
+// reference is UnIgnoreRuleParser.parse_entries
+// (store/visibility/parser_handler.py), which also loads the built-in device
+// rules; here those stay in rules.go and only the operator's entries are
+// parsed.
 func ParseUnIgnoreRules(r io.Reader) (ParsedUnIgnoreRules, error) {
 	var result ParsedUnIgnoreRules
 	scanner := bufio.NewScanner(r)

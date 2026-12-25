@@ -8,10 +8,10 @@
 // master profiles — a user picks a named preset (e.g. "Short-press → dim
 // up") instead of setting individual parameters by hand.
 //
-// Data source: the
-// by receiver channel type (filename) and sender channel type (top-level JSON
-// key). The embedded data/ directory contains 66 .json.gz files and one
-// _receiver_type_aliases.json.
+// Data source: the profile archives embedded in the shared metadata module
+// (ccudata.ProfilesFS), one .json.gz file per receiver channel type (the file
+// name) with the sender channel types as top-level JSON keys, plus the alias
+// table _receiver_type_aliases.json.
 //
 // Receiver-type aliases (e.g. OPTICAL_SIGNAL_RECEIVER →
 // DIMMER_VIRTUAL_RECEIVER) are applied before every lookup so that CCU types
@@ -31,8 +31,11 @@
 //
 // MatchActiveProfile computes the most-specific matching profile given the
 // current live LINK-paramset values — specificity = fixed_count −
-// Loose_count×100, porting 's match_active_profile logic
-// exactly.
+// loose_count×100. The rule is that of the Python reference's
+// match_active_profile (profile_store.py), with three differences: numbers
+// are compared with a small relative tolerance, a numeric string counts as a
+// mismatch instead of being parsed, and a "list" constraint without values is
+// ignored.
 package linkprofile
 
 import (
@@ -61,15 +64,14 @@ var profileFS = ccudata.ProfilesFS()
 const aliasFile = "_receiver_type_aliases.json"
 
 // ErrUnsupported is returned when the link-profile store has no data for
-// the requested (receiverChannelType, senderChannelType) pair. This
-// Occurs either because
-// combination or because the embedded data has not yet been generated.
+// the requested receiver channel type:
+// the embedded archives carry no file for the receiver type.
 //
 // Callers that display the link-edit form should treat ErrUnsupported
 // as "no profiles available" — show the raw parameter editor.
 var ErrUnsupported = errors.New("linkprofile: no profiles available for this channel-type pair")
 
-// ParamConstraint mirrors the
+// ParamConstraint is the constraint the archive places on one LINK
 // parameter within a profile definition.
 type ParamConstraint struct {
 	// ConstraintType is one of "fixed", "list", or "range".
@@ -85,7 +87,8 @@ type ParamConstraint struct {
 // and the LINK-paramset values to apply.
 // loom:reachable:reason="the element type of what GetLinkProfiles and GetProfileByID return and the receiver of FixedParams and ApplyValues, all called from internal/central/adapter/link_profiles_adapter.go; a struct production reaches only as a slice element, which the analyzer's type heuristic cannot see used"
 type Profile struct {
-	// ID is the profile number as defined in the
+	// ID is the profile number as the archive carries it; 0 is the
+	// "Expert" entry.
 	ID int `json:"id"`
 	// Name is the localised human-readable name keyed by locale ("en",
 	// "de", …).
@@ -177,8 +180,8 @@ func localised(m map[string]string, locale string) string {
 // .json.gz archives. The cache is populated lazily per receiver
 // channel type (one file = one receiver type).
 //
-// Use [New] to construct a store. The zero value is safe for reads but
-// returns empty results and ErrUnsupported for all lookups.
+// Use [New] to construct a store; it loads the alias table and allocates
+// the caches.
 // loom:reachable:reason="held as LinkProfilesAdapter.store and as the second parameter of NewLinkProfilesAdapter, constructed at cmd/openccu-loom/ws_adapters.go and passed there on every boot; the analyzer counted it reachable through TestLinkProfile until that method was removed, and it reaches the remaining methods through the adapter's field rather than a named variable"
 type Store struct {
 	mu      sync.Mutex
@@ -187,8 +190,8 @@ type Store struct {
 	missing map[string]struct{}             // effectiveReceiverType confirmed to have no archive
 }
 
-// New constructs a [Store] backed by the package's embedded
-// archives and receiver-type aliases.
+// New constructs a [Store] backed by the embedded archives and
+// receiver-type aliases of the shared metadata module.
 func New() *Store {
 	s := &Store{
 		aliases: make(map[string]string),
@@ -218,7 +221,7 @@ func (s *Store) effectiveReceiver(receiverChannelType string) string {
 // GetLinkProfiles returns the available easymode profiles for the given
 // (receiverChannelType, senderChannelType) pair in the requested locale.
 //
-// Returns an empty slice (and nil error) when no profiles are registered
+// Returns nil (and a nil error) when no profiles are registered
 // for the pair. Callers should treat an empty list as "use the raw
 // parameter editor".
 //
@@ -276,17 +279,15 @@ func (s *Store) GetProfileByID(receiverChannelType, senderChannelType string, id
 // This package is where "which link profile is active" is decided, because
 // two planes ask it of the same embedded archive: the WS link-profile list
 // calls this method, and the SPA's link UI schema resolves the same question
-// from the raw JSON constraints it forwards. The matching half of the rule is
-// shared — that plane converts its constraints and calls [ProfileMatches]
-// rather than comparing them itself, after the two had drifted (see that
-// function). The scoring half is still restated there: it scores the same
-// fixed − loose×100 over its own constraint type. Only this side's half is
-// measured: TestW2StoMatchActiveProfile_SpecificityOrdersMatchingProfiles pins
-// the weight, the per-constraint penalty and the match-before-score order
-// through this method, so the score cannot change here unnoticed. Nothing
-// measures that the other plane still agrees, so a change here is still a
-// change to be made on both planes; closing that needs the second plane to
-// score through this package rather than through its own copy.
+// from the raw JSON constraints it forwards. Both halves of the rule are
+// shared: that plane converts its constraints and calls [ProfileMatches] and
+// [ProfileSpecificity] rather than restating them.
+// TestW2StoMatchActiveProfile_SpecificityOrdersMatchingProfiles pins the
+// weight, the per-constraint penalty and the match-before-score order through
+// this method, and TestProfileSpecificityAgreesWithTheStore pins that the
+// other plane scores alike. One difference remains outside the shared rule:
+// the other plane parses numeric strings before it asks, this one refuses
+// them (see toFloat64).
 func (s *Store) MatchActiveProfile(receiverChannelType, senderChannelType string, currentValues map[string]any) int {
 	if s == nil {
 		return 0
@@ -318,8 +319,7 @@ func (s *Store) MatchActiveProfile(receiverChannelType, senderChannelType string
 }
 
 // Register pre-loads profiles for a (receiverChannelType, senderChannelType)
-// pair. Primarily used in tests and by the profile-generator script
-// when populating the store from embedded data.
+// pair. Only tests call it; production profiles come from the archives.
 //
 // receiverChannelType is resolved through the same alias table as [load],
 // so a pair registered under an alias spelling is reachable under both the
@@ -526,8 +526,7 @@ func ProfileSpecificity(constraintTypes []string) float64 {
 // tolerance, so a live paramset read that round-trips through float32
 // or a wire encoding still matches an archive constraint written with
 // more precision than the transport preserves. Every other constraint
-// type in profileMatches keeps strict equality — only float comparisons
-// carry this kind of representational noise.
+// type in [ProfileMatches] ("range") compares strictly.
 func floatsEqual(a, b float64) bool {
 	scale := math.Max(math.Max(math.Abs(a), math.Abs(b)), 1.0)
 	return math.Abs(a-b) <= 1e-6*scale
