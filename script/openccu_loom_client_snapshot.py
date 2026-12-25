@@ -3,13 +3,12 @@
 # Copyright (C) 2026 SukramJ.
 """Pull a model snapshot from a running openccu-loom daemon via the REST surface.
 
-Closes asks.md C4 (Drei-Wege-Diff) at the daemon-vs-py-client wiring
-level. The full three-way diff (aiohomematic <-> loom-go <-> loom-py-client)
-extension to `script/model_snapshot_diff.py` requires the full
-`py-openccu-loom-client` (transport + caching + auth flows) to exist;
-this script is the minimal pre-cursor: it shows what the py-client
-snapshot WILL look like, and validates the wire payload against the
-generated `openccu_loom_types` Pydantic models when available.
+Fetches `GET /api/v1/snapshot` and writes the answer to a file as indented
+JSON with sorted keys. The file has the shape of that endpoint, not the one of
+`notes/parity/model_snapshot_schema.md`, so `script/model_snapshot_diff.py`
+cannot compare it with the model snapshots of openccu-loom and aiohomematic.
+The script uses the standard library only; it does not go through the Python
+client (`openccu-loom-client`).
 
 Usage:
 
@@ -18,16 +17,10 @@ Usage:
         --token "$OPENCCU_LOOM_TOKEN" \\
         --out tests/integration/testdata/model_snapshot_py_client.json
 
-When `openccu_loom_types` is importable (`pip install openccu-loom-types`
-or local editable from ../openccu-loom-types-py), the script also runs
-the snapshot through the Pydantic models to surface any wire-contract
-drift before the snapshot lands on disk.
-
-The output JSON shape currently mirrors `GET /snapshot` directly. When
-`py-openccu-loom-client` ships, the script should be re-pointed at the
-client's higher-level dumper so the three-way diff input matches
-aiohomematic / loom-go on the exact field-by-field schema documented in
-`notes/parity/model_snapshot_schema.md`.
+When `openccu_loom_types.rest` is importable, the answer is validated against
+its `Snapshot` model first. A failure is printed as a warning; the file is
+written all the same. Without the package there is no validation and no
+message.
 """
 
 from __future__ import annotations
@@ -57,17 +50,17 @@ def fetch_snapshot(base_url: str, token: str | None, timeout: int = 30) -> dict:
 
 
 def try_pydantic_validate(envelope: dict) -> str | None:
-    """Validate envelope against openccu_loom_types if installed.
+    """Validate envelope against openccu_loom_types if it has the model.
 
-    Returns None on success / not-installed, or an error string on
-    validation failure. Treats missing import as a soft skip — the
-    sidecar package is optional for the snapshot dump.
+    Returns an error string when the validation fails. Returns None when it
+    succeeds, and also when the package or its `Snapshot` model is
+    missing: the package is optional for the dump.
     """
     try:
         from openccu_loom_types import rest  # type: ignore
     except ImportError:
         return None
-    schema_name = getattr(rest, "SnapshotEnvelope", None)
+    schema_name = getattr(rest, "Snapshot", None)
     if schema_name is None:
         return None
     try:

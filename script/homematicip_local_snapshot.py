@@ -339,7 +339,7 @@ def _read_generic_dynamic(dp: Any, desc: Any, category: str) -> dict[str, Any]:
     Per-platform behaviour:
       - NUMBER: emits `_attr_native_min_value`, `_attr_native_max_value`,
         `_attr_native_step` (number.py:233-235). Bounds are wire * multiplier.
-      - SELECT: emits `_attr_options` from `dp.values` (select.py).
+      - SELECT: the entity's `options` come from `dp.values` (select.py).
       - Other (sensor, binary_sensor, button, switch, …): no
         descriptor-derived bounds — HA does not attach min/max/step
         to those entity types.

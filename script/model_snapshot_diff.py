@@ -9,9 +9,11 @@
 # attribute-level drift per (device, channel, data point).
 #
 # Both inputs follow `notes/parity/model_snapshot_schema.md`. This
-# script focuses on per-field comparison and ignores the metadata
-# block (stack / stack_version / devccu / devccu_version /
-# captured_at). Anything else must match bit-exact.
+# script compares the entries of `devices` field by field; the metadata
+# beside them (stack, versions, locale, capture time) is not read. The
+# compared fields must be equal except for the differences that the
+# constants and predicates below name, each with its reason. Devices,
+# channels and data points that only openccu-loom has are no drift.
 #
 # Usage:
 #   python3 script/model_snapshot_diff.py [GO_JSON] [PY_JSON]
@@ -22,7 +24,10 @@
 #
 # Exit codes:
 #   0 — snapshots agree on all model fields
-#   1 — drift detected; per-tuple report on stdout
+#   1 — drift detected
+#   2 — an input file is missing
+#
+# With 0 and 1 the JSON report goes to stdout.
 
 from __future__ import annotations
 
@@ -36,8 +41,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_GO = REPO_ROOT / "tests/integration/testdata/model_snapshot_openccu-loom.json"
 DEFAULT_PY = REPO_ROOT / "tests/integration/testdata/model_snapshot_aiohomematic.json"
 
-# Top-level keys we never compare — they are stack identification and
-# capture metadata.
+# Top-level keys that identify the stack and the capture. The comparison
+# reads `devices` only, so none of them takes part in it.
 META_KEYS = frozenset({"stack", "stack_version", "devccu", "devccu_version", "captured_at"})
 
 # Fields we tolerate diverging on a single DP because they may differ
@@ -51,13 +56,11 @@ TOLERATED_DP_FIELDS: frozenset[str] = frozenset({
     # is `category`, which is compared.
     "profile",
     # Custom-DP `wrapped_dps` lists the Generic-DPs the custom profile
-    # composes. The two stacks compose Custom-DPs from non-identical
-    # sets — openccu-loom resolves only the wire-VALUES it touches,
-    # aiohomematic enumerates every `_dp_*` field on the class. The
-    # difference is structural (the custom-domain *behaviour* matches;
-    # the *book-keeping* of which DPs are wrapped does not). Compared
-    # at the snapshot level it is too noisy to be useful — the
-    # paramset_descriptions diff already confirms the wire DPs match.
+    # composes. The aiohomematic snapshot fills it from the custom data
+    # point's `_data_points`; the Go snapshot fills it only for a type
+    # that has a `WrappedDataPointKeys` method, and no type has one, so
+    # its list is empty. The Generic-DPs themselves are compared in
+    # their own collection.
     "wrapped_dps",
 })
 
@@ -108,11 +111,10 @@ def index_dps(ch: dict, key: str) -> dict[tuple, dict]:
 
 # Both "ignored" and "no_create" mean "not surfaced as a north-bound
 # entity". OpenCCU-Loom marks visibility-gate-suppressed parameters as
-# `ignored` (usage + forced_usage) so the user can un-ignore them via the
-# un-ignore feature (ADR 0015) — a capability aiohomematic does not have;
-# aiohomematic emits `no_create`. The Ignored marker is OpenCCU-Loom-internal
-# metadata for that extra feature, behaviourally equivalent to no_create at
-# the model level. See notes/parity/by_design.md.
+# `ignored` (usage + forced_usage), which keeps the candidates for the
+# un-ignore feature (ADR 0015) apart from data points a parent consumes.
+# aiohomematic has no such usage value and emits `no_create` for both. At the
+# model level the two are equivalent. See notes/parity/by_design.md.
 _HIDDEN_USAGES = frozenset({"ignored", "no_create"})
 
 
@@ -293,12 +295,14 @@ def diff_dp(go_dp: dict, py_dp: dict) -> dict:
 def _is_unnamed_channel(name: Any, number: Any) -> bool:
     """Report whether a channel carries no custom name.
 
-    aiohomematic represents an unnamed channel's name as the channel number
-    stringified (channel N -> "N", model/support.py get_channel_name fallback);
-    openccu-loom leaves it null. Against the name-less godevccu
-    simulator every channel is unnamed, so the two stacks emit the same
-    "no custom name" state in different shapes. A real assigned name (e.g.
-    "Living Room") is neither null nor the channel number and still differs.
+    aiohomematic names an unnamed channel "<device name>:<number>" and then
+    strips the device name and the colon, which leaves the channel number
+    (model/support.py, _get_base_name_from_channel_or_device and
+    ChannelNameData); openccu-loom leaves the name null. Against the
+    name-less godevccu simulator every channel is unnamed, so the two stacks
+    emit the same "no custom name" state in different shapes. A real assigned
+    name (e.g. "Living Room") is neither null nor the channel number and
+    still differs.
     """
     if name in (None, ""):
         return True
@@ -356,8 +360,7 @@ def diff_channel(go_ch: dict, py_ch: dict) -> dict:
 
 
 # aiohomematic reports a device that carries no wire FIRMWARE as the
-# canonical default "0.0" (aiohomematic model/device.py:1790 —
-# `self._device_description.get("FIRMWARE") or "0.0"`); the openccu-loom
+# canonical default "0.0" (aiohomematic model/device.py:1855); the openccu-loom
 # snapshot leaves the same "no reported firmware" state as the empty string.
 # Both encode the identical wire condition, so the two sentinels are
 # canonicalised to compare equal. A genuine firmware mismatch (e.g. "1.2.0"
@@ -370,20 +373,20 @@ def _canon_firmware(value: Any) -> Any:
     return "" if value in _NO_FIRMWARE else value
 
 
-# interface_id / product_group record which XML-RPC interface served a device,
-# which is a property of the *snapshot harness*, not the openccu-loom model
-# port. Both harnesses talk to one godevccu endpoint, but the Go snapshot
-# ingests every device as HmIP-RF (tests/integration/model_snapshot_test.go)
-# while this stack connects as BidCos-RF (script/aiohomematic_snapshot.py). For
-# a model without a canonical prefix (e.g. `263 x`, `ZEL STG RM DWT 10`,
-# `ASH550`) the product group falls back to that interface
-# (hmenum.ProductGroupForModel), so the two stacks report HmIP-RF vs BidCos-RF
-# for the same address — 69 devices of the full fleet. On a real CCU a device is
-# received on one interface and both stacks read the same value, so these
-# fields agree in production; in the harnesses they diverge with no
-# model-fidelity meaning. Tolerating
-# them keeps device_fields sensitive to a genuine model / firmware / version
-# regression. See notes/parity/by_design.md.
+# Both snapshots write the device's product group into interface_id and into
+# product_group. For a model without a canonical prefix the product group
+# follows from the interface that served the device, and that is a property of
+# the *snapshot harness*, not of the model. Both harnesses talk to one godevccu
+# endpoint, but the Go snapshot ingests every device as HmIP-RF
+# (tests/integration/model_snapshot_test.go) while the reference connects as
+# BidCos-RF (script/aiohomematic_snapshot.py). For a model such as `263 x`,
+# `ZEL STG RM DWT 10` or `ASH550` the fallback in hmenum.ProductGroupForModel
+# therefore yields HmIP-RF on one side and BidCos-RF on the other for the same
+# address. On a real CCU a device is received on one interface and both stacks
+# read the same value, so these fields agree in production; in the harnesses
+# they diverge with no model-fidelity meaning. Tolerating them keeps
+# device_fields sensitive to a genuine model / firmware / version regression.
+# See notes/parity/by_design.md.
 _TOLERATED_DEVICE_FIELDS = frozenset({"interface_id", "product_group"})
 
 
@@ -444,11 +447,10 @@ def main(argv: list[str]) -> int:
     only_go = sorted(go_devs.keys() - py_devs.keys())
     only_py = sorted(py_devs.keys() - go_devs.keys())
 
-    # Per project policy (user clarification 2026-04-29):
-    # openccu-loom intentionally exposes every parameter as a DP — every
+    # openccu-loom exposes every parameter as a DP by design — every
     # MASTER parameter shows up as a Generic DP whether or not
-    # aiohomematic surfaces it. So `only_in_openccu-loom` is the
-    # designed extra, not drift. The audit-relevant signals are:
+    # aiohomematic surfaces it. So `only_in_openccu-loom` is an
+    # intended extra, not drift. What counts as drift inside a channel:
     #   1. drifted attributes on the DPs both sides agree exist, and
     #   2. DPs aiohomematic emits that openccu-loom is missing.
     summary = {
@@ -471,12 +473,12 @@ def main(argv: list[str]) -> int:
         # heading and does NOT contribute to the exit code.
         has_real_drift = False
 
-        # Device-identity drift (model / firmware / version / product_group /
-        # interface_id) and channels aiohomematic exposes that openccu-loom
-        # lacks are real model regressions. diff_device already computes them;
-        # fold their counts into drift_counts so total_drift reflects them —
-        # otherwise a whole missing channel or a device model/firmware
-        # mismatch scores zero and passes the gate green.
+        # Device-identity drift (model / firmware / version) and channels
+        # aiohomematic exposes that openccu-loom lacks are real model
+        # regressions. diff_device already computes them; fold their counts
+        # into drift_counts so total_drift reflects them — otherwise a whole
+        # missing channel or a device model/firmware mismatch scores zero and
+        # passes the gate green.
         if "device_fields" in d:
             drift_counts["device_fields"] += len(d["device_fields"])
             has_real_drift = True

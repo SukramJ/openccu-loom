@@ -17,9 +17,9 @@ Usage:
         --addon-slug openccu-loom --addon-slug openccu-loom-remote \
         --out downloads.ndjson
 
-`--releases` is the output of `gh api --paginate repos/<owner>/<repo>/releases`,
-which is one JSON array per page concatenated without a separator; a single
-array is accepted too. `--addons` is https://analytics.home-assistant.io/addons.json.
+`--releases` is the output of `gh api --paginate repos/<owner>/<repo>/releases`.
+Both forms of it are accepted: one array for all pages, which gh 2.108.0
+prints, and one array per page laid end to end. `--addons` is https://analytics.home-assistant.io/addons.json.
 
 Row shapes (one line each):
     {"ts", "kind": "github_release", "tag", "published_at", "prerelease",
@@ -28,7 +28,7 @@ Row shapes (one line each):
      "versions": {version: installs}, "auto_update", "protected"}
 
 The HA export keys add-ons as `<repository hash>_<slug>`; the hash is derived
-from the add-on repository URL and is not carried by this repo, so add-ons are
+from the add-on repository URL and is not known to this script, so add-ons are
 matched on the part after the underscore, which is the slug from
 `packaging/ha-addon/<addon>/config.yaml`. An add-on with no entry in the
 export is written with `present: false` and zero installs — analytics only
@@ -49,9 +49,9 @@ from typing import Any
 def parse_concatenated_json(text: str) -> list[Any]:
     """Decode a stream of JSON values laid end to end and return them in order.
 
-    `gh api --paginate` writes each page as its own top-level value with no
-    separator, so a plain json.loads fails after the first page. Values are
-    read with the raw decoder until the text is exhausted.
+    json.loads accepts one top-level value only and fails on the second page
+    when the pages are separate values. Values are read with the raw decoder
+    until the text is exhausted, so one value and several both work.
     """
     decoder = json.JSONDecoder()
     values: list[Any] = []

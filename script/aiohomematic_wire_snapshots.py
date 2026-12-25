@@ -77,7 +77,7 @@ def _ensure_venv() -> None:
 _ensure_venv()
 
 _GITHUB_ROOT = Path(__file__).resolve().parents[2]
-_AIOHM_VENV = Path.home() / "Documents" / "GitHub" / "aiohomematic" / ".venv"
+_AIOHM_VENV = _GITHUB_ROOT / "aiohomematic" / ".venv"
 if _AIOHM_VENV.is_dir():
     for _candidate in (_AIOHM_VENV / "lib").glob("python*/site-packages"):
         if str(_candidate) not in sys.path:

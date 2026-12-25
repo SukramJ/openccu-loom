@@ -4,25 +4,25 @@
 #
 # model_snapshot_drift_check.py — read the JSON output of
 # `script/model_snapshot_diff.py` from stdin and assert per-bucket
-# drift counts stay at or below documented baselines. The release
-# pipeline (`make snapshot-diff`) uses this to detect regressions
-# without failing on the architecturally-accepted residue catalogued
-# in `notes/parity/by_design.md`.
+# drift counts stay at or below documented baselines. `make
+# snapshot-diff` pipes the diff into it, and the workflows
+# cross-stack-parity and model-parity run that target, so a regression
+# fails while the architecturally-accepted residue catalogued in
+# `notes/parity/by_design.md` does not.
 #
-# The per-bucket defaults below sum to the cross-stack drift baseline
-# referenced in CLAUDE.md ("Cross-stack model-snapshot verification").
 # Ratchet a baseline DOWN when a fix closes drift; only raise one when
 # a genuinely new architectural divergence has a matching entry in
 # `notes/parity/by_design.md`. Never raise a baseline merely to silence
 # a regression.
 #
-# Override a baseline via its env var (handy for ratcheting in one run
-# before committing the lowered default):
+# An env var replaces a baseline for one run, for example to try a lower
+# one before committing it as the default:
 #
-#   OPENCCU_LOOM_DRIFT_GENERIC=70 OPENCCU_LOOM_DRIFT_CHANNEL=40 \
-#   OPENCCU_LOOM_DRIFT_CUSTOM_ONLY_PY=160 OPENCCU_LOOM_DRIFT_CALC=10 \
-#   OPENCCU_LOOM_DRIFT_MISSING_DEVICES=0 \
-#   make snapshot-diff
+#   OPENCCU_LOOM_DRIFT_GENERIC=5 make snapshot-diff
+#
+# The others are OPENCCU_LOOM_DRIFT_CHANNEL,
+# OPENCCU_LOOM_DRIFT_CUSTOM_ONLY_PY, OPENCCU_LOOM_DRIFT_CALC and
+# OPENCCU_LOOM_DRIFT_MISSING_DEVICES.
 #
 # Usage:
 #   python3 script/model_snapshot_diff.py | \
@@ -30,8 +30,8 @@
 #
 # Exit codes:
 #   0 — every bucket within baseline
-#   1 — at least one bucket exceeds baseline (regression)
-#   2 — bad input (no JSON on stdin)
+#   1 — at least one bucket exceeds its baseline, or has none
+#   2 — bad input (no JSON on stdin, or a report without a summary)
 
 from __future__ import annotations
 
@@ -43,8 +43,7 @@ import sys
 #
 # Defaults are the architecturally-accepted residue catalogued in
 # `notes/parity/by_design.md`. The env var names are spelled out here
-# verbatim — no string munging — so the documented overrides above
-# actually resolve to these keys.
+# verbatim, so a search for a name from the header finds its bucket.
 _BASELINES: dict[str, tuple[str, int]] = {
     "generic_data_points.drifted": ("OPENCCU_LOOM_DRIFT_GENERIC", 10),
     "channel_fields": ("OPENCCU_LOOM_DRIFT_CHANNEL", 0),

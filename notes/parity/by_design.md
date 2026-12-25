@@ -143,8 +143,10 @@ parameter. OpenCCU-Loom **deliberately splits "hidden" into two usages**:
   (Custom / Combined / Week-Profile); never a standalone entity.
 - `Ignored` — a DP suppressed by the visibility gate's static rules
   (`IGNORED_PARAMETERS`, `HIDDEN_PARAMETERS`, wildcards, channel-operation-mode
-  mask) that is **user-toggleable through the un-ignore feature (ADR 0015)** —
-  a capability aiohomematic does not have, so it has no need for the distinction.
+  mask) that is **user-toggleable through the un-ignore feature (ADR 0015)**.
+  aiohomematic has the feature too (`un_ignore_list` in `central/config.py`,
+  `get_un_ignore_candidates` in `central/query_facade.py`) but no usage value
+  that marks the candidates.
 
 **Snapshot consequence:** ~2093 generic DPs (e.g. `CONFIG_PENDING`, `UNREACH`,
 `STICKY_UNREACH`, `SECTION`, `UPDATE_PENDING`, `ACTIVITY_STATE`, `DIRECTION`,
@@ -155,9 +157,9 @@ where aiohomematic emits `usage="no_create"` (no `forced_usage`).
 (`internal/model/datapoint/base.go`) returns `false` for both `Ignored` and
 `NoCreate` — neither is surfaced north-bound. The only consumer that
 distinguishes them is the un-ignore candidate list
-(`QueryFacade.GetUnIgnoreCandidates`, `internal/central/queryfacade.go`), an
-OpenCCU-Loom-only feature. Forcing these DPs to `NoCreate` to match
-aiohomematic would delete the un-ignore capability — so this is by design, not
+(`QueryFacade.GetUnIgnoreCandidates`, `internal/central/queryfacade.go`).
+Forcing these DPs to `NoCreate` to match
+aiohomematic would leave that list empty — so this is by design, not
 a bug.
 
 **Snapshot tolerance:** `script/model_snapshot_diff.py` (`canon_hidden_usage`)

@@ -90,8 +90,8 @@ _GITHUB_ROOT = Path(__file__).resolve().parents[2]
 # venv) and the source trees of aiohomematic and aiohomematic2mqtt become
 # importable inside whichever venv we landed in.
 for _root in (
-    Path.home() / "Documents" / "GitHub" / "aiohomematic" / ".venv",
-    Path.home() / "Documents" / "GitHub" / "aiohomematic" / "venv",
+    _GITHUB_ROOT / "aiohomematic" / ".venv",
+    _GITHUB_ROOT / "aiohomematic" / "venv",
 ):
     if _root.is_dir():
         for _candidate in (_root / "lib").glob("python*/site-packages"):
