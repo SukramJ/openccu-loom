@@ -26,7 +26,7 @@ func TestSnapshotAnonymiseLeavesNoOperatorText(t *testing.T) {
 	t.Parallel()
 	const marker = "geheim"
 	room := []taxonomy.Assignment{{Ref: taxonomy.Ref{Enum: taxonomy.EnumRoom, Path: marker + "/" + marker + "2"}, Name: marker}}
-	own := []taxonomy.Assignment{{Ref: taxonomy.Ref{Enum: marker, Path: marker}, Name: marker}}
+	own := taxonomy.Assignment{Ref: taxonomy.Ref{Enum: marker, Path: marker}, Name: marker}
 
 	d := device.New(device.Config{
 		Address: "0001ABCD", Model: "HmIP-BSM", Interface: hmenum.InterfaceHmIPRF,
@@ -34,7 +34,7 @@ func TestSnapshotAnonymiseLeavesNoOperatorText(t *testing.T) {
 	})
 	d.SetRooms([]string{marker})
 	d.SetFunctions([]string{marker})
-	d.SetTaxonomy(append(room, own...))
+	d.SetTaxonomy([]taxonomy.Assignment{room[0], own})
 	ch := d.AddChannel("0001ABCD:1", 1, "SWITCH", hmenum.ParamsetKeyValues)
 	ch.SetName(marker + " channel")
 	ch.SetRooms([]string{marker})
