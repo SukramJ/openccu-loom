@@ -6,33 +6,30 @@ package hub
 import "context"
 
 // ProgramDpButton wraps a [*Program] and exposes it as a press-only
-// Button. Modelled after
-// (model/hub/button.py), which invokes execute_program when the button
-// is pressed.
+// button: a press executes the program.
 //
 // All Program methods remain reachable through the embedded pointer.
 type ProgramDpButton struct {
 	*Program
 }
 
-// Available reports whether the button is ready for interaction. In Go this
-// returns true only when the program has been observed and is currently
-// active.
+// Available reports whether the button is ready for interaction: true
+// only when the program's active flag has been observed and is set.
 func (b *ProgramDpButton) Available() bool {
 	active, ok := b.Active()
 	return ok && active
 }
 
 // Press executes the wrapped program. It is a thin alias for
-// [Program.Execute] and mirrors press.
+// [Program.Execute].
 func (b *ProgramDpButton) Press(ctx context.Context) error {
 	return b.Execute(ctx)
 }
 
-// ProgramDpSwitch wraps a [*Program] and exposes it as an
-// Enable/disable switch. Modelled after
-// (model/hub/switch.py:32). The [Value] method reports the current
-// is_active state; [TurnOn] and [TurnOff] call [Program.SetEnabled].
+// ProgramDpSwitch wraps a [*Program] and exposes it as an enable/disable
+// switch. [ProgramDpSwitch.Value] reports the current active flag;
+// [ProgramDpSwitch.TurnOn] and [ProgramDpSwitch.TurnOff] call
+// [Program.SetEnabled].
 //
 // All Program methods remain reachable through the embedded pointer.
 type ProgramDpSwitch struct {

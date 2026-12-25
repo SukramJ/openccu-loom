@@ -17,16 +17,16 @@ import (
 
 // Path-root constants. They are the canonical first segment of every
 // set/state path, and their only readers are [NewDataPointPathData] and
-// [NewSysvarPathData] at the bottom of this file — the roots reach a north-bound adapter as the prefix of a rendered
-// SetPath / StatePath, never as constants of their own, so they are not
-// exported.
+// [NewSysvarPathData] at the bottom of this file — the roots reach a
+// north-bound adapter as the prefix of a rendered SetPath / StatePath,
+// never as constants of their own, so they are not exported.
 const (
 	// setPathRoot is the first segment for channel-bound write paths.
 	setPathRoot = "device/set"
 	// statePathRoot is the first segment for channel-bound read paths.
 	statePathRoot = "device/status"
-	// virtDevSetPathRoot replaces setPathRoot for the VirtualDevices / CCU-Jack
-	// interface family.
+	// virtDevSetPathRoot replaces setPathRoot for the VirtualDevices
+	// interface.
 	virtDevSetPathRoot = "virtdev/set"
 	// virtDevStatePathRoot is the read-side counterpart.
 	virtDevStatePathRoot = "virtdev/status"
@@ -40,8 +40,8 @@ const (
 // canonical paths. It is the single source of truth across the
 // north-bound adapters (MQTT, REST, WS):
 //
-//   - logical strings (`SetPath`, `StatePath`)
-//     are pre-computed for parity with the Python reference.
+//   - The logical paths (`SetPath`, `StatePath`) are pre-computed
+//     strings that name the data point independently of a transport.
 //   - The structured fields (Interface, Address, ChannelNo, Bucket,
 //     Kind) let an adapter compose its own native shape — e.g. the
 //     MQTT bridge derives its bucket-aware status item
@@ -52,24 +52,18 @@ const (
 // — north-bound adapters consume them in hot paths (every event,
 // every REST request) so on-demand recomputation would amplify
 // allocator pressure for no semantic gain.
-//
-// (`DataPointPathData`, `ProgramPathData`, `SysvarPathData`,
-// `HubPathData`) in `model/support.py:240-332`. The structured
-// Fields are an additive openccu-loom extension
-// the strings only, but a Go-typed bridge layer benefits from
-// strongly-typed access to the components.
 type PathData struct {
 	// SetPath is the write path
-	// (`device/set/<ADDR>/<CH>/<BUCKET>/<KIND>`). Empty for
-	// non-channel-bound DPs (programs, sysvars, hub).
+	// (`device/set/<ADDR>/<CH>/<BUCKET>/<KIND>` for channel DPs,
+	// `sysvar/set/<vid>` for system variables). Empty for path data that
+	// only identifies a device, a channel or a custom-DP slot.
 	SetPath string
 	// StatePath is the read path
-	// (`device/status/<ADDR>/<CH>/<BUCKET>/<KIND>` for channel DPs;
-	// `program/status/<id>` etc. for non-channel families).
+	// (`device/status/<ADDR>/<CH>/<BUCKET>/<KIND>` for channel DPs,
+	// `sysvar/status/<vid>` for system variables). Empty like SetPath.
 	StatePath string
 
-	// Structured components — additive over
-	// string-only PathData. Adapters that need to compose
+	// Structured components. Adapters that need to compose
 	// transport-specific topic strings read them straight off the
 	// struct without re-parsing SetPath/StatePath.
 	//
@@ -87,8 +81,7 @@ type PathData struct {
 	Bucket    model.Bucket
 	// Kind is the wire-parameter name (VALUES / MASTER) or the
 	// custom-DP type label ("CLIMATE", "LIGHT", …) for model.BucketCustom
-	// DPs. For non-channel families it is the program/sysvar id /
-	// hub-DP name.
+	// DPs. For a system variable it is the variable's id.
 	Kind string
 }
 
@@ -458,9 +451,8 @@ func DiscoveryConfigTopic(component, nodeID, objectID string) string {
 // week-profile entities — topics that target a channel rather than a
 // specific data point.
 //
-// Bucket and Kind stay empty; SetPath / StatePath stay empty
-// (channel-aggregate has no logical path of its
-// own — it is an MQTT-bridge convenience).
+// Bucket and Kind stay empty; so do SetPath / StatePath, because a channel
+// aggregate has no logical path of its own.
 func NewChannelPathData(iface hmtypes.WireInterfaceID, address string, channelNo int) PathData {
 	if address == "" {
 		return EmptyPathData
@@ -497,8 +489,7 @@ func NewDevicePathData(iface hmtypes.WireInterfaceID, address string) PathData {
 // Bucket is forced to [model.BucketCustom] so [MQTTCustomDPState] etc. can
 // guard against accidental misuse with a generic VALUES bucket.
 //
-// SetPath and StatePath stay empty — custom-DP slots are an
-// MQTT-bridge concept and don't carry an logical
+// SetPath and StatePath stay empty — a custom-DP slot carries no logical
 // path.
 func NewCustomDPPathData(iface hmtypes.WireInterfaceID, address string, channelNo int, kind string) PathData {
 	if address == "" || kind == "" {
@@ -523,33 +514,19 @@ func NewCustomDPPathData(iface hmtypes.WireInterfaceID, address string, channelN
 // schedule keys, the central/iface/address prefix of the bridge-local
 // channel topics, the central segment of the `system/<metric>` sensors,
 // and the segments the retained sweep and the command subscriber
-// rebuild. Not "bridge status, hub topics", which an earlier version of
-// this comment named: BridgeStatus and BridgeHealth escape nothing, and
-// the hub topics are escaped inside the MQTTHub* functions here.
+// rebuild. The hub topics are escaped inside the MQTTHub* functions here;
+// BridgeStatus and BridgeHealth escape nothing.
 //
-// Delegates to the shared model. That one also folds tab, newline, carriage
-// return and NUL, which this never did — strictly safer, and a device name
-// containing one of those was already producing a topic no broker would
-// route sensibly.
-//
-// The sibling [DiscoverySlug] now delegates too, to topic.Slug. It used to
-// carry a second implementation that dropped non-German accented Latin
-// (colliding "Café" and "Caf" into one node id) and let a literal "__"
-// through. Both were defects rather than differences, and both are fixed;
-// the change moved published node ids, object ids and device identifiers
-// for the affected names and shipped under ADR 0068's process. Nothing in
-// this package spells a discovery identifier any other way.
+// Delegates to the shared model, which also folds tab, newline, carriage
+// return and NUL. The sibling [DiscoverySlug] is the rule for discovery
+// identifiers.
 func TopicSafe(s string) string {
 	return topic.Safe(s)
 }
 
 // NewDataPointPathData builds the path data for a channel-bound data
-// Point.
-// (`model/support.py:254-281`):
-//
-//	path_item  = f"{address.upper()}/{channel_no}/{bucket}/{kind.upper()}"
-//	set_path   = f"{set_root}/{path_item}"
-//	state_path = f"{state_root}/{path_item}"
+// point. Both paths are a root followed by the same item,
+// `<ADDR>/<CH>/<bucket>/<KIND>`, with address and kind in upper case.
 //
 // `iface` selects the path roots: VirtualDevices uses the `virtdev/`
 // prefix, every other interface uses the `device/` prefix. `bucket`
@@ -565,9 +542,8 @@ func TopicSafe(s string) string {
 // ran, and picked the `device/` roots for every virtual-remote data point on
 // any central that has a name.
 //
-// OpenCCU-Loom adds the bucket segment to the
-// the same address+channel+kind combination on different paramsets
-// no longer aliases — a real conflict for parameters that exist in
+// The bucket segment keeps the same address+channel+kind combination on
+// different paramsets apart — a real conflict for parameters that exist in
 // both VALUES and MASTER on the same channel.
 func NewDataPointPathData(centralName string, iface hmtypes.WireInterfaceID, address string, channelNo int, bucket model.Bucket, kind string) PathData {
 	if address == "" || kind == "" {
@@ -721,8 +697,8 @@ func MQTTHubProgramState(base, centralName, id string) string {
 
 // MQTTHubInstallModeForInterface is the per-interface install-mode
 // countdown status item `<base>/status/<central>/hub/install_mode/<iface>`.
-// The reference stack exposes one remaining-seconds sensor per interface
-// (HmIP-RF, BidCos-RF) rather than a single central-wide aggregate.
+// Each interface (HmIP-RF, BidCos-RF) opens its own pairing window, so
+// there is one item per interface and no central-wide aggregate.
 func MQTTHubInstallModeForInterface(base, centralName, iface string) string {
 	return StatusTopic(base, centralItem(centralName, "hub", "install_mode", TopicSafe(iface))...)
 }

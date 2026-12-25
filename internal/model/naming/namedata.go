@@ -2,9 +2,8 @@
 // Copyright (C) 2026 SukramJ.
 
 // Package naming holds the cached presentation strings every data
-// point exposes to north-bound consumers (MQTT, REST, WS, UI). It is
-// the openccu-loom equivalent of the [DataPointNameData] / [PathData]
-// Type families in.
+// point exposes to north-bound consumers (MQTT, REST, WS, UI): its names
+// ([NameData]) and its paths ([PathData]).
 //
 // The package lives one level above [internal/model/device] and
 // [internal/model/datapoint] so both can depend on the value types
@@ -16,7 +15,7 @@ package naming
 
 import "strings"
 
-// NameData is the canonical name quadruple every channel-bound data point
+// NameData is the canonical set of name parts every channel-bound data point
 // caches.
 //
 // Three derived names are exposed on the type:
@@ -151,9 +150,9 @@ func (n NameData) TranslatedFullName() string {
 }
 
 // composeName combines channel + parameter and strips the device
-// prefix when the joined string starts with it. This is the exact
-// Behaviour
-// Heizung Solltemperatur" duplication.
+// prefix when the joined string starts with it, so a consumer that puts
+// the device name in front does not show "Wohnzimmer Heizung Wohnzimmer
+// Heizung Solltemperatur".
 func composeName(channelName, parameterName, deviceName string) string {
 	var base string
 	switch {

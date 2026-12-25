@@ -63,16 +63,14 @@ type Sysvar struct {
 	// variable while Vid is zero. Empty on a CCU.
 	LogicKey string
 
-	// IsExtended indicates whether the sysvar was registered as an
-	// "extended" variable in the CCU (class-level constant
-	// `_is_extended`, hub/data_point.py:139). Extended
-	// sysvars support additional operations and are reported separately
-	// from plain system variables.
+	// IsExtended reports that the variable's description on the CCU carries
+	// the marker [hmenum.DescriptionMarkerHAHM]. MQTT discovery publishes
+	// such a variable as an editable entity while a writer is installed.
 	IsExtended bool
 	// IsInternal mirrors the CCU's isInternal flag from SysVar.getAll.
 	// Internal variables back CCU-internal bookkeeping; clients skip
-	// them for HA entities unless explicitly opted in (the reference stack's
-	// INTERNAL description marker).
+	// them for HA entities unless explicitly opted in (the INTERNAL
+	// description marker).
 	IsInternal bool
 	// IsVisible mirrors the CCU's isVisible flag from SysVar.getAll — whether
 	// the variable is shown in the CCU WebUI. IsLogged mirrors isLogged
@@ -169,19 +167,14 @@ func (s *Sysvar) registerSysvarServices() {
 }
 
 // excludedSysvarMarkers are the name substrings that mark a CCU
-// calculation scratch value: it exists only so the CCU can diff against
-// the previous reading, and is never hub data (the reference stack's
-// model/hub/hub.py `_EXCLUDED`).
+// calculation scratch value, which is never hub data.
 //
-//   - "OldVal" — internal change-detection helper created by the CCU. The
-//     name occurs throughout the CCU firmware, so this one is verified.
-//   - "pcCCUID" — inherited from the reference stack's own exclusion list
-//     (model/hub/hub.py). The name does not occur anywhere in the CCU
-//     firmware tree, checked with a control (searching the same trees for
-//     "OldVal" does find it), so what the variable is remains the
-//     reference's claim rather than something established here. The entry
-//     stays because excluding a name no CCU produces costs nothing; what is
-//     removed is the assertion about its meaning.
+//   - "OldVal" — change-detection helper created by the CCU, so it can
+//     diff against the previous reading. The name occurs throughout the
+//     WebUI sources of the CCU firmware.
+//   - "pcCCUID" — the name occurs nowhere in the open sources of the CCU
+//     firmware, so what the variable holds is not established here.
+//     Excluding a name no CCU produces costs nothing.
 var excludedSysvarMarkers = []string{
 	"OldVal",
 	"pcCCUID",
@@ -189,8 +182,7 @@ var excludedSysvarMarkers = []string{
 
 // excludedSysvarIDs are the fixed ISE IDs (alarm / service messages) that
 // the daemon surfaces through dedicated hub singletons instead of as
-// ordinary system variables (the reference stack's const.py
-// `IGNORE_SYSVARS_BY_ID`). Matched by equality, never by substring: ID
+// ordinary system variables. Matched by equality, never by substring: ID
 // "401" is an ordinary variable and must not be swallowed by "40".
 var excludedSysvarIDs = []string{
 	"40",
@@ -221,11 +213,8 @@ func IsExcludedSysvar(name, id string) bool {
 // A string is carried through untouched rather than parsed here. The
 // write path already owns that decision — [Sysvar.boolToWire],
 // [Sysvar.floatToWire] and [Sysvar.intToWire] are what actually reach the
-// CCU — and the copies that used to stand here disagreed with it in both
-// directions: the boolean set was case-sensitive and did not know "yes"
-// or "t", while the numeric ones used fmt.Sscanf, which reads "12abc" as
-// 12 and applies no bounds. So a caller could be refused a value the
-// daemon would have written, or have a malformed one accepted.
+// CCU — and a second parser here could refuse a value the daemon would
+// have written, or accept a malformed one.
 func sysvarParamValue(vt hmenum.HubValueType, raw any) (hmtypes.ParamValue, error) { //nolint:gocyclo,funlen // wire/dispatch table over many attribute/opcode cases
 	switch vt {
 	case hmenum.HubValueTypeLogic:
@@ -291,8 +280,7 @@ func sysvarParamValue(vt hmenum.HubValueType, raw any) (hmtypes.ParamValue, erro
 	default:
 		// Fallback: infer the type from the raw Go value when the HubValueType
 		// is unknown or zero. This handles CCU sysvars whose type descriptor
-		// has not been populated yet, mirroring the old_value-based type inference
-		// in _convert_value (hub/data_point.py:231-247).
+		// has not been populated yet.
 		switch v := raw.(type) {
 		case bool:
 			return hmtypes.BoolValue(v), nil
@@ -334,12 +322,8 @@ func (s *Sysvar) SetExplicitChannel(channel string) {
 // hard-coding the entity kind.
 func (s *Sysvar) TranslationKey() string { return "sysvar" }
 
-// Extended reports whether this sysvar was created as an "extended"
-// (editable) variable. In Go the flag is set by the coordinator when the wire
-// data marks the variable as extended; WrapSysvar uses this flag to select
-// the correct wrapper type.
-//
-// Mirrors the Python reference hub/sysvar.py — is_extended property.
+// Extended reports whether the variable is marked as extended on the CCU;
+// see [Sysvar.IsExtended].
 //
 // IsExtended is rewritten in place by [ApplyMeta] on every hub scan, so it is
 // read under the sysvar lock rather than off the field.
@@ -506,12 +490,9 @@ func (s *Sysvar) ConfirmedValue() (hmtypes.ParamValue, bool) {
 }
 
 // OnValue records an incoming sysvar change from the CCU.
-// Clears [HubDataPoint.StateUncertain] on first observation, mirroring
-// Write_value behaviour.
-// When the value changes the previous value is stored and accessible
-// via [PreviousValue]. Also resets any pending unconfirmed value so
-// The confirmed CCU state wins.
-// (hub/data_point.py:176) and write_value (hub/data_point.py:216-229).
+// Clears [HubDataPoint.StateUncertain]. The value held before is stored
+// and accessible via [Sysvar.PreviousValue]. Also resets any pending
+// unconfirmed value, so the confirmed CCU state wins.
 func (s *Sysvar) OnValue(v hmtypes.ParamValue) {
 	s.onValue(SysvarObservation{Value: v, ObservedAt: time.Now()}, false)
 }
@@ -739,7 +720,7 @@ func (s *Sysvar) PreviousValue() (hmtypes.ParamValue, bool) {
 
 // WriteUnconfirmedValue stores an optimistic value that will shadow the
 // confirmed value until the next [OnValue] call from the CCU confirms or
-// overrides it. Marks [HubDataPoint.StateUncertain] to indicate an in- flight
+// overrides it. Marks [HubDataPoint.StateUncertain] to indicate an in-flight
 // write.
 func (s *Sysvar) WriteUnconfirmedValue(v hmtypes.ParamValue) {
 	now := time.Now()
@@ -903,9 +884,7 @@ func (s *Sysvar) KeySegment() string {
 // MQTTTopics implements [payload.MQTTAddressable] — the canonical
 // ADR-0011 sysvar topology. The model owns the topic decision; the
 // bridge is a pass-through that only fills in `base` and `central`.
-// There is no second, mirrored topology: the legacy-alias opt-in this
-// comment used to defer to was never reachable and has been removed
-// (see ADR 0006's amendment).
+// There is no second, mirrored topology (see ADR 0006's amendment).
 func (s *Sysvar) MQTTTopics(base, centralName string) payload.MQTTTopicSet {
 	// One read of the name for the whole topic set: a rename between the
 	// state and the command topic would otherwise publish a pair that does
@@ -929,8 +908,6 @@ func (s *Sysvar) MQTTTopics(base, centralName string) payload.MQTTTopicSet {
 // keys on that type (bool → SysVar.setBool, numeric → SysVar.setFloat,
 // string → the string-only Rega script): an un-normalised value picks
 // the wrong wire method and the CCU drops or rejects the write.
-// Mirrors Python `support.parse_sys_var` (support/__init__.py:116-126),
-// which fixes the raw value to the declared HubValueType up front.
 // Range validation stays minimal — the CCU itself rejects out-of-range
 // values, and range bounds are not exposed on the sysvar descriptor.
 //
@@ -939,8 +916,7 @@ func (s *Sysvar) MQTTTopics(base, centralName string) payload.MQTTTopicSet {
 // adapter/hub_mqtt_publisher.go::sysvarStateForMQTT), so HA's `select`
 // entity round-trips that label back on the command topic. Without
 // the inverse mapping here CCU receives the raw string and the Rega
-// `setSystemVariable` call silently fails. Mirrors Python
-// `SysvarDpSelect.send_variable` (model/hub/select.py:34-42).
+// `setSystemVariable` call silently fails.
 func (s *Sysvar) toWire(v hmtypes.ParamValue) (any, error) {
 	if v.Kind == hmtypes.ValueKindNone {
 		return nil, fmt.Errorf("sysvar %q: cannot write NoneValue", s.LegacyName())

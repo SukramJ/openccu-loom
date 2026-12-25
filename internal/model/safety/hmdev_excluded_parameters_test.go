@@ -10,16 +10,15 @@ import (
 )
 
 // hmDevExclusionReason is why a parameter sits in [excludedParameters].
-// The three values are the ones the CCU's own parameter registration
-// distinguishes, not a taxonomy of our own.
+// The first two follow OPERATIONS in the parameter's paramset description.
 type hmDevExclusionReason string
 
 const (
-	// hmDevExclusionWritten: registered write-only (IOOperations.WRITE) —
+	// hmDevExclusionWritten: write-only by its OPERATIONS —
 	// the alarm engine or an operator writes it, so reading it back as a
 	// cause feeds the domain's own output into its input.
 	hmDevExclusionWritten hmDevExclusionReason = "written"
-	// hmDevExclusionReported: registered read+event with no write bit —
+	// hmDevExclusionReported: read+event, with no write bit —
 	// device-reported feedback about an actuator's own state, which is not
 	// evidence of a sensed condition.
 	hmDevExclusionReported hmDevExclusionReason = "reported"

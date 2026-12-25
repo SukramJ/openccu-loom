@@ -49,12 +49,12 @@ type AlarmMessage struct {
 // AlarmMessages aggregates active alarm entries. Updates replace the
 // whole set at once (the CCU script always returns the full list).
 //
-// AlarmMessages embeds [datapoint.BaseDataPointFields] so it
-// CallbackDataPoint (hub/alarm_messages.py:34). The promoted
-// [datapoint.BaseDataPointFields.IsRegistered]
-// [datapoint.BaseDataPointFields.MarkRegistered]
-// [datapoint.BaseDataPointFields.ModifiedAt]
-// [datapoint.BaseDataPointFields.RefreshedAt] surfaces are activated.
+// AlarmMessages embeds [datapoint.BaseDataPointFields], which gives it the
+// registration state and the modified / refreshed timestamps of a data
+// point ([datapoint.BaseDataPointFields.IsRegistered],
+// [datapoint.BaseDataPointFields.MarkRegistered],
+// [datapoint.BaseDataPointFields.ModifiedAt],
+// [datapoint.BaseDataPointFields.RefreshedAt]).
 // Multi-CCU-safe constructors must set the central name — use
 // [NewAlarmMessagesWithCentral] in production code.
 type AlarmMessages struct {
@@ -327,9 +327,9 @@ type ServiceMessage struct {
 
 // ServiceMessages aggregates service messages.
 //
-// ServiceMessages embeds [datapoint.BaseDataPointFields] mirroring
-// CallbackDataPoint. The promoted lifecycle / timestamp methods are
-// thereby activated. Multi-CCU callers MUST use
+// ServiceMessages embeds [datapoint.BaseDataPointFields], which gives it
+// the lifecycle and timestamp methods of a data point. Multi-CCU callers
+// MUST use
 // [NewServiceMessagesWithCentral].
 type ServiceMessages struct {
 	datapoint.BaseDataPointFields
@@ -801,10 +801,8 @@ func (s *ServiceMessages) QuittableCount() int {
 // is empty.
 //
 // No production code reads it — not a Go caller, and not a template or
-// SPA view either. This comment used to name a diagnostics page showing
-// "last incident xyz minutes ago"; no such consumer exists, and the
-// views that do show service messages derive recency from the message
-// list itself.
+// SPA view either. The views that show service messages derive recency
+// from the message list itself.
 func (s *ServiceMessages) LatestTimestamp() time.Time {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

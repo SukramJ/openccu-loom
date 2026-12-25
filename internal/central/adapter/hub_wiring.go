@@ -987,13 +987,9 @@ func markerMatch(desc string, markers []hmenum.DescriptionMarker) bool {
 		// (upsertSysvar). A prefix test here made one sysvar arrive in its
 		// extended, writable shape and simultaneously disabled by default.
 		//
-		// Substring is also the predicate the reference stack this comment
-		// invokes uses: element_matches_key is called with
-		// do_left_wildcard_search=True while do_right_wildcard_search
-		// defaults to True, which reduces to `element in compare_with`, and
-		// its own fixture is "#HAHM# External" — a description in which the
-		// marker is deliberately not a prefix. No firmware source defines
-		// the marker convention at all, so that stack is the authority here.
+		// The reference stack matches a marker anywhere in the description
+		// too. No firmware source defines the marker convention, so that
+		// stack is the authority here.
 		if m != "" && strings.Contains(d, string(m)) {
 			return true
 		}

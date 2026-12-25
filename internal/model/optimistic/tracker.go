@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-// Package optimistic owns the public optimistic-update value tracker.
-//
-// — a small state machine per data point that keeps the user-visible
-// value coherent while a SetValue call is in flight to the CCU. The
+// Package optimistic owns the public optimistic-update value tracker: a
+// small state machine per data point that keeps the user-visible value
+// coherent while a SetValue call is in flight to the CCU. The
 // tracker pins a rollback anchor on the *first* send, bumps a pending
 // counter on each subsequent send, and either drains the counter on
 // confirmation events or rolls the anchor back on timeout / failure.

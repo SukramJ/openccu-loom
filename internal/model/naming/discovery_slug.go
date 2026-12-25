@@ -24,18 +24,15 @@ import "sukramj.dev/go-hamqtt/topic"
 // # One rule, not two
 //
 // This is a delegation to `topic.Slug`, the shared model's rule, exactly
-// as its sibling [TopicSafe] delegates to `topic.Safe`. It used to be a
-// second implementation, and the two disagreed on eight of a 23-case
-// probe in two classes — both of which were defects here rather than
-// differences:
+// as its sibling [TopicSafe] delegates to `topic.Safe`. A daemon that
+// published before the two rules were one spelled two classes of names
+// differently:
 //
-//   - non-German accented Latin was DROPPED rather than transliterated,
-//     so `Café` and `Caf` collapsed to one node id `caf` and one
-//     retained config. Now `cafe` and `caf`, two identities.
-//   - a LITERAL `__` passed through where only generated underscore runs
-//     collapsed, so `Watchdog:_CCU-Jack` — this function's own documented
-//     example of a real CCU name — slugged to `watchdog__ccu-jack`. Now
-//     `watchdog_ccu-jack`.
+//   - non-German accented Latin was dropped rather than transliterated,
+//     so `Café` and `Caf` shared the node id `caf`. They are `cafe` and
+//     `caf`.
+//   - a literal `__` passed through, so `Watchdog:_CCU-Jack` was
+//     `watchdog__ccu-jack`. It is `watchdog_ccu-jack`.
 //
 // Adopting the shared rule moved published node ids, object ids and
 // device `identifiers` for the affected names; see ADR 0068's process and

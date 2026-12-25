@@ -141,8 +141,8 @@ var dutyCycleAliases = map[hmenum.Parameter]struct{}{
 //     never matches a lookup.
 //
 // The CCU decides which of the three an entry is, and it says so in the
-// parameter's IO operations: WRITTEN entries are registered write-only
-// (IOOperations.WRITE), REPORTED entries read+event, with no write bit.
+// OPERATIONS of the parameter's paramset description: WRITTEN entries are
+// write-only, REPORTED entries read+event, with no write bit.
 // Do not infer the reason from the parameter's name — the two ALARM
 // families read alike and split across both reasons.
 //
@@ -174,9 +174,9 @@ var excludedParameters = map[hmenum.Parameter]struct{}{
 	// _DIRECT_TRANSMITTER), not on a siren or a smoke detector.
 	"EMERGENCY_OPERATION": {},
 	// INERT — INTRUSION_ALARM is not a parameter identifier on any CCU
-	// surface: it is a VALUE of SMOKE_DETECTOR_ALARM_STATUS and a member
-	// of the SmokeDetectorCommand vocabulary (the only INTRUSION_ALARM-
-	// prefixed parameter the firmware declares is the statistic
+	// surface: it is a value of SMOKE_DETECTOR_ALARM_STATUS and of
+	// SMOKE_DETECTOR_COMMAND (the only INTRUSION_ALARM-prefixed parameter
+	// in the paramset descriptions is the statistic
 	// INTRUSION_ALARM_COUNTER). So this key can never match a lookup, and
 	// the exclusion that actually holds is the value-level one:
 	// [hmenum.SmokeDetectorAlarmStatusSmokeLabels] leaves INTRUSION_ALARM

@@ -38,7 +38,7 @@ func (p ClimatePeriod) Validate() error {
 const MaxClimateSlots = 13
 
 // MaxClimatePeriods is the per-weekday period limit. Schedules with more
-// periods are rejected — the CCU silently drops the excess otherwise.
+// periods are rejected, because the paramset has no cell for the excess.
 //
 // It equals [MaxClimateSlots] because a gapless day maps one period to one
 // slot. It is an UPPER bound on a smaller quantity: a period preceded by a
@@ -95,8 +95,8 @@ func (d ClimateWeekday) Validate() error {
 	}
 	if len(sorted) > 0 {
 		// 24-hour coverage rule: when any period is configured, the
-		// schedule must span 00:00 to 24:00 without gaps. The CCU
-		// rejects partial-day schedules ("ENDTIME N missing").
+		// schedule must span 00:00 to 24:00 without gaps. The CCU's slots
+		// carry only an end time, so a gap cannot be written as one.
 		if toMinutes(sorted[0].StartTime) != 0 {
 			return fmt.Errorf("schedule: first period must start at 00:00 (got %s)",
 				sorted[0].StartTime)
@@ -244,8 +244,8 @@ func (c *Climate) ValidateWire() error {
 
 // DefaultBaseTemperature is the fallback returned by
 // [IdentifyBaseTemperature] and [IdentifyBaseTemperatureFromSegments]
-// when the weekday has no usable stretch. 18.0 is the reference
-// fill temperature; 0.0 is not a plausible thermostat base and renders
+// when the weekday has no usable stretch. 18.0 is a plausible
+// room setpoint; 0.0 is not a plausible thermostat base and renders
 // as a 0 °C setpoint wherever the value is published.
 const DefaultBaseTemperature = 18.0
 
@@ -316,16 +316,12 @@ func IdentifyBaseTemperatureFromSegments(segs []TempSegment) float64 {
 
 // IdentifyBaseTemperature identifies the base temperature of a climate
 // weekday schedule by finding the temperature that occupies the most
-// Total minutes across all periods. This mirrors
-// `identify_base_temperature` helper (model/week_profile.py:1731–1765)
-// which converts 13-slot wire format to the simplified
-// (BaseTemperature + Periods) representation.
+// total minutes across all periods.
 //
 // It sorts the periods by StartTime and then defers to
 // [IdentifyBaseTemperatureFromSegments], which carries the single
 // winner rule shared with the wire-form readers. The sort is what makes
-// the tie-break "earliest period wins" — the reference helper's max()
-// likewise keeps the first key in accumulation order.
+// the tie-break "earliest period wins".
 // Falls back to [DefaultBaseTemperature] when the weekday has no
 // periods, or when every period has a non-positive duration.
 func IdentifyBaseTemperature(day ClimateWeekday) float64 {
@@ -395,19 +391,18 @@ const ClimateEndOfDayMinutes = 24 * 60
 // ClimateLastMinuteOfDay is the largest wall-clock time a climate slot can
 // carry before [ClimateEndOfDay] takes over: 23:55, in minutes since
 // midnight. It is the value the CCU's own climate editor substitutes for a
-// typed hour of 24 (www/webui/webui.js:49052, `if (hour == 24) {hour = "23";
-// min = "55";}`), which runs before that editor validates and writes the
-// corrected string back into the field.
+// typed hour of 24
+// (../OpenCCU-Base/src/webui/www_source/config/js/ic_timeout.js:146); it
+// does so before it validates, and writes the corrected string back into
+// the field.
 const ClimateLastMinuteOfDay = 23*60 + 55
 
 // ParseClimateTime is the single acceptance set for climate schedule
 // times and converts one to minutes since midnight.
 //
-// It exists because the same grammar used to be spelled once per layer,
-// and the three spellings disagreed: one accepted "24:30" and wrote 1470
-// minutes to the device, one rejected it, and the read paths then
-// disagreed about what the device held — one clamping to 24:00, the other
-// dropping the slot. A time the operator can save must be a time every
+// One grammar serves every layer. With one per layer, "24:30" could be
+// written to the device as 1470 minutes by one and rejected by the next,
+// and two read paths could disagree about what the device holds. A time the operator can save must be a time every
 // layer can read back.
 //
 // Accepted: a one- or two-digit hour 0..23, a colon, a two-digit minute
@@ -435,13 +430,13 @@ func ParseClimateTime(s string) (int, error) {
 // behaviour:
 //
 //   - [ClimateEndOfDay] itself is NOT corrected. The editor clamps it to
-//     23:55 too, but 1440 is the firmware's own weekday terminator
-//     (www/config/easymodes/etc/hmipChannelConfigDialogs.tcl:3009,
-//     `if {$timeout == 1440} then { break; }`), and the older HM-CC-TC path
-//     skips the editor clamp entirely, so there a typed 24:00 is a genuine
+//     23:55 too, but the CCU reads a slot of 1440 as the weekday's last
+//     (../OpenCCU-Base/src/webui/www/config/easymodes/etc/hmipChannelConfigDialogs.tcl:3029-3031),
+//     and for the older device generation the editor does not clamp at all
+//     (ic_timeout.js:135-137), so there a typed 24:00 is a genuine
 //     1440. Correcting it would destroy the terminator.
-//   - An hour of 25 or above stays an error, matching the range check the
-//     firmware does apply (endtime > 0 && endtime <= 1440).
+//   - An hour of 25 or above stays an error, matching the range the editor
+//     accepts: above 0 and at most 1440 minutes (ic_timeout.js:160-161).
 //
 // Bound on the evidence, stated rather than glossed: the clamp was read off
 // the WebUI editor. A server-side re-validation of posted ENDTIME_* values

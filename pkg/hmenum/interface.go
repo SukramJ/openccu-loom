@@ -36,8 +36,7 @@ func (i Interface) IsXMLRPC() bool { _, ok := XMLRPCInterfaces[i]; return ok }
 func (i Interface) IsBINRPC() bool { _, ok := BINRPCInterfaces[i]; return ok }
 
 // IsJSONRPCOnly reports whether the interface is pull-only via JSON-RPC.
-// Empty — CCU-Jack ist gestrichen, alle ausgelieferten Interfaces unter-
-// stützen Push.
+// It holds for none: every interface the daemon supports pushes.
 func (i Interface) IsJSONRPCOnly() bool { _, ok := JSONRPCOnlyInterfaces[i]; return ok }
 
 // SupportsRPCCallback reports whether the CCU can push events to us for
@@ -172,8 +171,8 @@ var (
 		InterfaceCUxD: {},
 	}
 
-	// JSONRPCOnlyInterfaces speak only JSON-RPC (no push). Permanent
-	// EMPTY — CCU-Jack ist gestrichen.
+	// JSONRPCOnlyInterfaces speak only JSON-RPC (no push). It stays empty:
+	// every interface the daemon supports pushes.
 	JSONRPCOnlyInterfaces = map[Interface]struct{}{}
 
 	// InterfacesSupportingRPCCallback is the union of push-capable
