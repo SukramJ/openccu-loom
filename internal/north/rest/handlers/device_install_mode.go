@@ -15,11 +15,11 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 )
 
-// DeviceInstallModePort opens a per-device pairing window so an operator
-// can teach in a specific device (e.g. by its serial / address) instead
-// of the whole radio. *adapter.DeviceAdminDomain satisfies it; the call
-// resolves the owning backend by address and issues the CCU's
-// setInstallMode with the device address bound.
+// DeviceInstallModePort opens a pairing window for one device instead of the
+// whole radio. *adapter.DeviceAdminDomain satisfies it; the call resolves the
+// owning backend by address and issues the CCU's setInstallMode with the
+// device address bound. The address has to belong to a device the daemon
+// already models, since that is what names the backend.
 type DeviceInstallModePort interface {
 	SetInstallMode(ctx context.Context, address string, durationSecs int) error
 }
@@ -31,8 +31,7 @@ type deviceInstallModeRequest struct {
 }
 
 // PostDeviceInstallMode opens a targeted pairing window for one device.
-// This is the REST counterpart of the WS `device.install_mode` command
-// and the serial-targeted teach-in the CCU WebUI offers.
+// This is the REST counterpart of the WS `device.install_mode` command.
 func PostDeviceInstallMode(svc DeviceInstallModePort, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {

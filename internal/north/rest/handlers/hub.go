@@ -48,7 +48,7 @@ type NamedHub = restapi.NamedHub
 // resolveHubForMutation picks the hub a mutating request targets. The
 // `central` query parameter names it explicitly; when omitted it falls back
 // to the sole central (single-CCU convenience) and is otherwise ambiguous
-// (nil → the handler answers 400/404).
+// (nil → the handler answers 400). An unknown central yields nil too.
 func resolveHubForMutation(idx HubIndex, centralName string) *hub.Hub {
 	if idx == nil {
 		return nil
@@ -69,8 +69,8 @@ func resolveHubForMutation(idx HubIndex, centralName string) *hub.Hub {
 // requireMutationHub resolves the hub a mutating request targets and
 // writes the standard problem response when it cannot: a nil idx
 // means "no hub wired" (503 service_unready); an idx that cannot
-// resolve to exactly one hub for the `central` query parameter means
-// the request is ambiguous across multiple CCUs (400 bad_request).
+// resolve to exactly one hub means the request names no central although
+// several are configured, or names an unknown one (400 bad_request).
 // Callers check ok and return immediately when it is false — the
 // response has already been written.
 func requireMutationHub(w http.ResponseWriter, r *http.Request, idx HubIndex) (*hub.Hub, bool) {
@@ -92,8 +92,9 @@ func requireMutationHub(w http.ResponseWriter, r *http.Request, idx HubIndex) (*
 // resource by name. When `centralName` is supplied it is used directly.
 // When absent and the named resource exists on exactly one central, that
 // central is returned — the caller passes a resourceOnHub predicate that
-// performs the membership test. Only genuine ambiguity (resource on >1
-// central) causes nil to be returned.
+// performs the membership test. It returns nil when the resource is on more
+// than one central, when several centrals are configured and none has it, and
+// when `centralName` is unknown.
 func resolveHubForRead(idx HubIndex, centralName string, resourceOnHub func(*hub.Hub) bool) *hub.Hub {
 	if idx == nil {
 		return nil
@@ -129,9 +130,9 @@ type ProgramSummary struct {
 	// UniqueID is the canonical loom-namespaced routing key for this program
 	// (the [hub.Program.CanonicalUniqueID] result) — identical to the value on
 	// the WS `hub.program_executed` payload. Lets a client seed its entity
-	// registry from the summary without recomputing the algorithm. Always
-	// present and non-empty (the central's serial is resolved before any
-	// entity is served — see [DataPointSummary.UniqueID]).
+	// registry from the summary without recomputing the algorithm. "" when the
+	// central's serial suffix cannot be resolved — see
+	// [DataPointSummary.UniqueID].
 	UniqueID    string `json:"unique_id"`
 	ID          string `json:"id"`
 	Name        string `json:"name"`
@@ -148,7 +149,7 @@ type ProgramSummary struct {
 	// on missing information.
 	ExecuteAvailable bool `json:"execute_available"`
 	// LastExecuted is the RFC3339 timestamp of the most recent execution,
-	// omitted when no execution has been observed yet. Closes H-032.
+	// omitted when no execution has been observed yet.
 	LastExecuted string `json:"last_executed,omitempty"`
 	// ConditionSummary is a compact, language-neutral rendering of the
 	// program's root-rule trigger conditions (object names joined by the
@@ -159,7 +160,8 @@ type ProgramSummary struct {
 	// program's root-rule activities (object name := value, joined by
 	// "; "). Omitted when the program has no rule.
 	ActivitySummary string `json:"activity_summary,omitempty"`
-	// IsInternal is true for Tmp_*-programs created internally by the CCU.
+	// IsInternal is true for the programs the CCU creates for itself (Tmp_*,
+	// prgEnergyCounter_*).
 	IsInternal bool `json:"is_internal,omitempty"`
 	// EnabledDefault is true when the program matched a configured description
 	// marker (so clients enable its entity by default); false when no markers
@@ -186,8 +188,8 @@ type SysvarSummary struct {
 	// variable (the [hub.Sysvar.CanonicalUniqueID] result) — identical to the
 	// value on the WS `hub.sysvar_changed` payload. Lets a client seed its
 	// entity registry from the summary without recomputing the algorithm.
-	// Always present and non-empty (the central's serial is resolved before any
-	// entity is served — see [DataPointSummary.UniqueID]).
+	// "" when the central's serial suffix cannot be resolved — see
+	// [DataPointSummary.UniqueID].
 	UniqueID    string   `json:"unique_id"`
 	Name        string   `json:"name"`
 	Description string   `json:"description,omitempty"`
@@ -198,7 +200,6 @@ type SysvarSummary struct {
 	ValueList   []string `json:"value_list,omitempty"`
 	// Min / Max are the declared bounds from the CCU Rega response.
 	// Omitted when the CCU does not declare bounds (e.g. BOOL sysvars).
-	// Closes H-033.
 	Min *float64 `json:"min,omitempty"`
 	Max *float64 `json:"max,omitempty"`
 	// IsInternal mirrors the CCU's isInternal flag — internal variables
@@ -458,11 +459,11 @@ func toProgramSummary(p *hub.Program, central, serialSuffix string) ProgramSumma
 		e.Active = &v
 		e.ExecuteAvailable = hub.ProgramExecuteAvailable(active)
 	}
-	// H-032: expose last_executed when a run has been observed.
+	// Expose last_executed when a run has been observed.
 	if ts, hasTS := p.LastExecution(); hasTS {
 		e.LastExecuted = rfc3339OrEmpty(ts)
 	}
-	// M-4: propagate IsInternal so north-bound can filter Tmp_*-programs.
+	// Carry IsInternal so a client can filter the internal programs.
 	e.IsInternal = p.Internal()
 	e.EnabledDefault = p.EnabledByDefault()
 	e.Channel = p.Channel()
@@ -570,9 +571,10 @@ var sysvarCreateTypes = map[string]struct{}{
 	"ALARM":   {},
 }
 
-// CreateSysvar provisions a new sysvar on the CCU via the Rega
-// `create_system_variable` script. The hub's mirror picks the new
-// entry up on the next periodic sync.
+// CreateSysvar provisions a new sysvar on the CCU: through a native JSON-RPC
+// create method where one covers the request, else through the Rega
+// `create_system_variable` script. The hub's mirror picks the new entry up on
+// the next periodic sync.
 func CreateSysvar(idx HubIndex) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		h, ok := requireMutationHub(w, r, idx)
@@ -639,8 +641,8 @@ type SysvarPatchRequest struct {
 	ValueList   *[]string `json:"value_list,omitempty"`
 	Description *string   `json:"description,omitempty"`
 	// ValueName0 / ValueName1 rename the false / true value labels of a
-	// binary (LOGIC / ALARM) variable. A present, empty string leaves the
-	// label untouched (the CCU rejects a blank label).
+	// binary (LOGIC / ALARM) variable. A present, empty string leaves the label
+	// untouched: the update script skips an empty value.
 	ValueName0 *string `json:"value_name_0,omitempty"`
 	ValueName1 *string `json:"value_name_1,omitempty"`
 	// IsVisible / IsLogged toggle the CCU WebUI-visibility and archive
@@ -944,9 +946,11 @@ type SysvarUsageProgramDTO struct {
 	// UniqueID is the canonical loom routing key when the program is known
 	// to the hub registry; empty when only the ReGa-supplied name is known.
 	UniqueID string `json:"unique_id,omitempty"`
-	// Active is the observed enabled state; omitted when unknown.
+	// Active is the enabled state: the one the hub registry has observed, else
+	// the flag the usage script reported.
 	Active *bool `json:"active,omitempty"`
-	// IsInternal marks Tmp_*-programs created internally by the CCU.
+	// IsInternal marks the programs the CCU creates for itself (Tmp_*,
+	// prgEnergyCounter_*).
 	IsInternal bool `json:"is_internal,omitempty"`
 }
 

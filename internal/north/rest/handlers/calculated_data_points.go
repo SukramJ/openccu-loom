@@ -21,13 +21,12 @@ import (
 // CalculatedDPSummary is one entry in GET .../calc-dps.
 type CalculatedDPSummary struct {
 	Name string `json:"name"`
-	// UniqueID is the canonical loom-namespaced routing key for this
-	// calculated data point (the [routingkey.CanonicalUniqueID] result over
-	// its channel address + parameter) — the same canonical key generic DPs
-	// carry. Lets a client seed its entity registry from the summary without
-	// recomputing the algorithm. Always present and non-empty (the central's
-	// serial is resolved before any entity is served — see
-	// [DataPointSummary.UniqueID]).
+	// UniqueID is the canonical loom-namespaced routing key for this calculated
+	// data point: [routingkey.CalculatedUniqueID] over its channel address +
+	// parameter, which is the key shape of a generic data point plus the
+	// `calculated` family marker. Lets a client seed its entity registry from
+	// the summary without recomputing the algorithm. "" when the central's
+	// serial suffix cannot be resolved — see [DataPointSummary.UniqueID].
 	UniqueID string `json:"unique_id"`
 	Category string `json:"category,omitempty"`
 	Value    any    `json:"value"`
@@ -79,8 +78,8 @@ func toCalculatedDPSummary(dp device.AttachableDataPoint, ch *device.Channel, la
 	if cdp, ok := dp.(device.CategorisedDataPoint); ok {
 		s.Category = string(cdp.Category())
 	}
-	// Try to extract the value through the RawFloatValue accessor that
-	// all *generic.Sensor[float64]-backed types expose.
+	// Read the value through the RawValue accessor that the
+	// *generic.Sensor-backed types expose.
 	type floatValuer interface {
 		RawValue() (any, bool)
 		ModifiedAt() time.Time
@@ -131,9 +130,7 @@ func CalculatedDPAvailable(dp device.AttachableDataPoint, observed bool) bool {
 // keys: dew_point → "Taupunkt", duration → "Zeitdauer", …) — the same
 // catalogue the reference stack consults — so the usual outcome is the
 // localised label; the title-cased fallback only covers parameters
-// without an entry. Verified live against a de-locale daemon:
-// DEW_POINT/ENTHALPY/VAPOR_CONCENTRATION/OPERATING_VOLTAGE_LEVEL and
-// the combined DURATION all resolve to the reference labels.
+// without an entry.
 func CalculatedDPTranslatedName(ch *device.Channel, parameter string, labels ParameterLabeler) string {
 	if ch == nil {
 		return ""
@@ -170,7 +167,8 @@ func dependsOn(dp device.AttachableDataPoint) []string {
 	return nil
 }
 
-// lookupCalculatedDP finds the calculated DP by channel number and name.
+// lookupCalculatedDPByChannelAndName finds the calculated DP by channel number
+// and name.
 // Returns the hosting channel alongside so callers can resolve the
 // channel-typed translated name.
 func lookupCalculatedDPByChannelAndName(d *device.Device, channelNo int, name string) (device.AttachableDataPoint, *device.Channel, bool) {

@@ -95,19 +95,18 @@ type DeviceSummary struct {
 	// nodes share a name or nodes nest.
 	Taxonomy []TaxonomyAssignment `json:"taxonomy,omitempty"`
 	// MasterPushesConfigPending is true when the device's interface
-	// delivers reliable CONFIG_PENDING events on MASTER writes — the
-	// SPA then waits for the true→false transition before refreshing
-	// MASTER (HmIP-RF, which serves both RF and Wired devices). On
-	// the others (BidCos-*, VirtualDevices, CUxD) CONFIG_PENDING is
-	// either silent or unreliable; the SPA falls back to a save-path
-	// reload. Sourced from `hmenum.Interface.PushesConfigPending`.
+	// delivers reliable CONFIG_PENDING events on MASTER writes — the SPA then
+	// waits for the true→false transition before refreshing MASTER. That holds
+	// for the HmIP devices; on the others CONFIG_PENDING is either silent or
+	// unreliable and the SPA falls back to a save-path reload. The verdict is
+	// `hmenum.PushesConfigPendingFor`, which looks at the product group before
+	// the interface.
 	MasterPushesConfigPending bool `json:"master_pushes_config_pending"`
 
-	// ConfigRestoreSupported is true when the device's interface
-	// daemon implements `restoreConfigToDevice` (BidCos-RF only — the
-	// HmIP process lists the method but faults every call for its
-	// devices). The SPA gates the "restore config" action on it so the
-	// button never shows for a device that cannot serve the write.
+	// ConfigRestoreSupported is true when the daemon offers
+	// `restoreConfigToDevice` for the device's interface, which is BidCos-RF
+	// only: the HmIP process lists the method but faults every call for its
+	// devices. The SPA gates the "restore config" action on it.
 	ConfigRestoreSupported bool `json:"config_restore_supported"`
 
 	// ConfigCacheClearSupported is true when the device's interface
@@ -116,7 +115,7 @@ type DeviceSummary struct {
 	ConfigCacheClearSupported bool `json:"config_cache_clear_supported"`
 
 	// CommunicationTestSupported is true when the device's interface can
-	// run the CCU's per-device communication test (radio interfaces).
+	// run the CCU's per-device communication test.
 	// The SPA gates the "test" action on it.
 	CommunicationTestSupported bool `json:"communication_test_supported"`
 
@@ -131,9 +130,9 @@ type DeviceSummary struct {
 	HasSubDevices bool `json:"has_sub_devices"`
 
 	// RxMode decodes the device's CCU RX_MODE bitmask into named flags.
-	// Its `wakeup` / `lazy_config` bits mark a battery-powered device that
-	// only applies pending configuration on its next wakeup — the SPA uses
-	// them to show a "pending wakeup" hint after a link/config write.
+	// Its `wakeup` / `lazy_config` bits mark a device that takes a
+	// configuration only while it is awake — the SPA uses them to show a
+	// "pending wakeup" hint after a link/config write.
 	// Omitted when the CCU reports no rx mode (RX_MODE == 0).
 	RxMode *RxModeInfo `json:"rx_mode,omitempty"`
 
@@ -150,21 +149,24 @@ type DeviceSummary struct {
 	Availability device.AvailabilityInfo `json:"availability"`
 }
 
-// RxModeInfo decodes a device's CCU RX_MODE bitmask into named boolean
-// flags. Set bits are emitted; cleared bits are omitted.
+// RxModeInfo decodes a device's CCU RX_MODE bitmask into named boolean flags.
+// Set bits are emitted; cleared bits are omitted. When a receiver can be
+// reached is stated per bit in
+// OpenCCU-Base/src/rfd/RFDeviceDescription.h:42-46.
 type RxModeInfo struct {
-	// Always marks a mains-powered device that is permanently reachable
-	// (RX_ALWAYS) and applies configuration immediately.
+	// Always marks a receiver that is on all the time (RX_ALWAYS).
 	Always bool `json:"always,omitempty"`
-	// Burst marks a device reachable via burst wakeup (RX_BURST).
+	// Burst marks a receiver that listens all the time in wake-on-radio mode
+	// (RX_BURST).
 	Burst bool `json:"burst,omitempty"`
-	// Config marks a device reachable in its configuration window (RX_CONFIG).
+	// Config marks a device that can be reached after it has sent a sysinfo
+	// frame (RX_CONFIG).
 	Config bool `json:"config,omitempty"`
-	// Wakeup marks a battery device that only accepts pending configuration
-	// when it next wakes up (RX_WAKEUP).
+	// Wakeup marks a device that can be woken after one of its own
+	// transmissions (RX_WAKEUP).
 	Wakeup bool `json:"wakeup,omitempty"`
-	// LazyConfig marks a battery device whose configuration transfer is
-	// deferred until its next wakeup (RX_LAZY_CONFIG).
+	// LazyConfig marks a device that a dedicated telegram reaches in the later
+	// part of the gap left for repeaters (RX_LAZY_CONFIG).
 	LazyConfig bool `json:"lazy_config,omitempty"`
 }
 
@@ -186,10 +188,9 @@ func rxModeInfo(m hmenum.RxMode) *RxModeInfo {
 
 // DeviceDetail extends [DeviceSummary] with the channel summaries.
 //
-// It is the last field the summary does not carry, and a client that
-// needs it already has it from the nested device snapshot — so a
-// bootstrap no longer needs this endpoint at all. It stays because a
-// client refreshing one device should not have to read the whole list.
+// The channels are the only thing it adds. A client that already holds them
+// from the nested device snapshot does not need this endpoint to bootstrap; it
+// is for refreshing one device without reading the whole list.
 type DeviceDetail struct {
 	DeviceSummary
 	Channels []ChannelSummary `json:"channels"`
@@ -200,10 +201,10 @@ type ChannelSummary struct {
 	Address string `json:"address"`
 	Number  int    `json:"number"`
 	Type    string `json:"type,omitempty"`
-	// TypeLabel is the localised, human-readable channel-type label
-	// resolved through the OCCU `channel_types_<locale>` table — e.g.
-	// "Energiemesser" for `ENERGIE_METER_TRANSMITTER`. Empty when no
-	// translation exists; the SPA falls back to the raw `type`.
+	// TypeLabel is the localised, human-readable channel-type label resolved
+	// through the OCCU `channel_types_<locale>` table. Without a translation it
+	// carries the raw type token; it is empty only when no translations are
+	// loaded.
 	TypeLabel   string `json:"type_label,omitempty"`
 	Name        string `json:"name,omitempty"`
 	ParamsetKey string `json:"paramset_key"`
@@ -219,7 +220,7 @@ type ChannelSummary struct {
 	Category string `json:"category,omitempty"`
 	// CustomDpName is the stable name of the Custom-DP that owns this
 	// channel — empty when the channel is not attached to any CDP.
-	// Lets the SPA's CDP-aware Übersicht view filter out channels that
+	// Lets the SPA's CDP-aware overview filter out channels that
 	// are already represented by a CDP tile (ADR 0016).
 	CustomDpName string `json:"custom_dp_name,omitempty"`
 
@@ -263,7 +264,7 @@ type ChannelSummary struct {
 	// reconstructs from the device profile — the entity that should carry the
 	// device-level name. False for secondary / non-CDP channels.
 	IsCustomDpPrimary bool `json:"is_custom_dp_primary,omitempty"`
-	// Hidden / Locked are the operator per-channel overrides (G12): hidden
+	// Hidden / Locked are the operator per-channel overrides: hidden
 	// removes the channel from the operation surfaces (data-point list / MQTT
 	// / Matter), locked blocks control writes. Both surface so the SPA can
 	// badge the channel and render the toggles.
@@ -292,12 +293,11 @@ type DataPointSummary struct {
 	// point (the [routingkey.CanonicalUniqueID] result) — identical to the
 	// value on the WS `data_point.value_changed` payload. Lets a client build
 	// its entity registry straight from the snapshot/summary instead of
-	// recomputing the key. Always present and non-empty: a central does not
-	// serve any entity until its CCU serial — the central-id slot of the
-	// canonical key — is resolved (the bring-up readiness gate, see
-	// `internal/central/adapter/hub_wiring.go`). The converters still emit
-	// an empty string when the owning central's serial suffix cannot be
-	// resolved (no omitempty on the tag), so a client must tolerate "".
+	// recomputing the key. A central serves its entities once its CCU serial —
+	// the central-id slot of the canonical key — is resolved (the bring-up
+	// readiness gate, see `internal/central/adapter/hub_wiring.go`). When the
+	// serial suffix cannot be resolved the converters emit an empty string (no
+	// omitempty on the tag), so a client must tolerate "".
 	UniqueID       string `json:"unique_id"`
 	ParameterLabel string `json:"parameter_label,omitempty"`
 	Value          any    `json:"value"`
@@ -348,7 +348,7 @@ type DataPointSummary struct {
 	DataPointType string `json:"data_point_type,omitempty"`
 	// Usage is the visibility verdict the daemon's pipeline computed for
 	// this DP ("data_point", "no_create", "ignored", "ce_primary",
-	// "ce_secondary", "ce_visible", "event"). Clients skip entity
+	// "ce_secondary", "ce_visible", "ce_state", "event"). Clients skip entity
 	// creation for "no_create"/"ignored" — the same gate the MQTT
 	// discovery plane applies.
 	Usage string `json:"usage,omitempty"`
@@ -383,8 +383,9 @@ type DataPointSummary struct {
 	ValueList []string `json:"value_list,omitempty"`
 	// ValueTranslations maps each raw VALUE_LIST entry to its localised
 	// display string, resolved through the OCCU `parameter_values_<locale>`
-	// table in the request locale. Only entries that have an actual
-	// translation are included (an untranslated value is omitted so the
+	// table in the locale the daemon is configured with, not the request's: the
+	// label adapter is built once from the config. Only entries that have an
+	// actual translation are included (an untranslated value is omitted so the
 	// client falls back to the raw `value_list` token), and the map is
 	// absent entirely for non-ENUM parameters or when no value translates.
 	// Mirrors the reference stack's per-DP `value_translations` property.
@@ -492,16 +493,16 @@ func nameIndex(idx DeviceIndex, enum taxonomy.EnumID, names func(*device.Device)
 	return counts, refs
 }
 
-// RefreshDevicesService is the optional facade behind
-// `POST /devices/refresh`. Triggers a fresh ListDevices sweep on
-// every backend so the registry catches up after a CCU-side change
-// (paired/unpaired devices, room edits) without waiting for the
-// next periodic tick.
+// RefreshDevicesService is the optional facade behind `POST /devices/refresh`.
+// The adapter calls ListDevices on every backend that owns a modelled device
+// and discards the answers: neither the registry nor the model changes, and a
+// failing backend is skipped.
 type RefreshDevicesService interface {
 	RefreshDevices(ctx context.Context) error
 }
 
-// RefreshDevices forces a re-pull of the device list from every CCU.
+// RefreshDevices asks every CCU backend for its device list; see
+// [RefreshDevicesService] for what that does and does not change.
 func RefreshDevices(svc RefreshDevicesService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
@@ -573,8 +574,8 @@ type ChannelTypedLabeler interface {
 }
 
 // ChannelTypedValueLabeler resolves the localised display string for a
-// single ENUM value. Implemented by the request-scoped label adapter
-// ([adapter.ParameterLabelAdapter]); handlers probe for it via
+// single ENUM value. Implemented by [adapter.ParameterLabelAdapter], which is
+// bound to the configured locale for its lifetime; handlers probe for it via
 // type-assertion so an adapter without value translations degrades to no
 // `value_translations` rather than failing.
 type ChannelTypedValueLabeler interface {
@@ -611,7 +612,8 @@ func resolvedValueTranslations(labels ParameterLabeler, channelType, paramName s
 }
 
 // channelTypeLabel is the type-asserted helper that returns the
-// localised channel-type label, falling back to the empty string.
+// localised channel-type label, or the empty string when the labeler has no
+// channel types.
 func channelTypeLabel(labels ParameterLabeler, channelType string) string {
 	if labels == nil {
 		return ""
@@ -852,7 +854,7 @@ func toChannelSummary(ch *device.Channel, labels ParameterLabeler, serialSuffix 
 		}
 	}
 	s.IsCustomDpPrimary = ch.IsCustomDPPrimaryChannel()
-	// Operator per-channel overrides (G12): surfaced so the SPA can badge a
+	// Operator per-channel overrides: surfaced so the SPA can badge a
 	// hidden/locked channel and render the toggles. The channel stays in the
 	// detail list (so it is manageable); the hidden filter applies to the
 	// operation surfaces (data-point list, MQTT, Matter).
@@ -1129,10 +1131,9 @@ func toDataPointSummary(dp device.ParameterDataPoint, labels ParameterLabeler, c
 		s.UniqueID = routingkey.CanonicalUniqueID(serialSuffix, k.ChannelAddress, string(dp.Parameter()), "")
 	}
 	// Channel-typed lookup wins when the labeler supports it — so e.g.
-	// `POWER` on `ENERGIE_METER_TRANSMITTER` resolves to "Wirkleistung"
-	// instead of the bare-parameter "Leistung". Falls back to the
-	// un-typed translation, then to the title-cased parameter, so the
-	// field is always ready to render.
+	// `POWER` on `ENERGIE_METER_TRANSMITTER` can resolve differently from the
+	// bare parameter. Falls back to the un-typed translation, then to the
+	// title-cased parameter, so the field is always ready to render.
 	s.ParameterLabel = resolvedParameterLabel(labels, channelType, s.Parameter)
 	// TranslatedName + LabelOmitted resolve through the same primitives
 	// as the MQTT discovery builder (device.TranslatedDataPointLabel →
@@ -1243,8 +1244,8 @@ const (
 	// list handler performs cannot overflow. The OpenAPI parameter declares
 	// a minimum and no maximum, so a probe could send a page whose product
 	// wrapped negative — both `start > total` clamps are no-ops for a
-	// negative bound, and the slice expression panicked the request. int is
-	// 32 bits on the armv7 build, so the ceiling is derived from MaxInt32
+	// negative bound, and the slice expression panicked the request. The
+	// ceiling is derived from MaxInt32, so it holds whatever the width of int,
 	// and leaves room for the `start + per_page` end bound.
 	maxPage = math.MaxInt32/maxPerPage - 1
 )

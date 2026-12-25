@@ -70,8 +70,8 @@ func queryBool(r *http.Request, name string) bool {
 type DevicePatchRequest struct {
 	Name *string `json:"name,omitempty"`
 	// IncludeChannels, when true, also renames every channel to
-	// "<name>:<channelNo>" (the CCU WebUI convention). Only consulted
-	// together with Name. Omitted defaults to false (device name only).
+	// "<name>:<channelNo>". Only consulted together with Name. Omitted defaults
+	// to false (device name only).
 	IncludeChannels *bool     `json:"include_channels,omitempty"`
 	Rooms           *[]string `json:"rooms,omitempty"`
 	Functions       *[]string `json:"functions,omitempty"`
@@ -131,9 +131,8 @@ func (a assignment) apply(ctx context.Context, admin DeviceAdmin, address, enum 
 	return byName(ctx, *a.names)
 }
 
-// PatchDevice applies partial updates. The MVP supports renaming
-// (optionally cascading to channels), room and function assignment;
-// additional fields are added as the admin surface grows.
+// PatchDevice applies partial updates: renaming (optionally cascading to
+// channels), room assignment and function assignment.
 func PatchDevice(admin DeviceAdmin, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if admin == nil {
@@ -395,10 +394,10 @@ func RefreshFirmwareData(refresher FirmwareRefresher) http.HandlerFunc {
 
 // AcceptInboxRequest is the optional body of `POST /devices/{addr}/accept`.
 // An empty or omitted body accepts the device with no first-time
-// configuration (the historical behaviour). Any supplied field is
-// applied best-effort right after the accept. Pointer fields let an
-// omitted key ("leave untouched") be told apart from an explicit empty
-// value ("clear").
+// configuration. Any supplied field is applied best-effort right after the
+// accept. Pointer fields let an omitted key ("leave untouched") be told apart
+// from an explicit empty value, which clears the rooms or functions; an empty
+// name renames nothing.
 type AcceptInboxRequest struct {
 	Name *string `json:"name,omitempty"`
 	// IncludeChannels cascades the rename to every channel

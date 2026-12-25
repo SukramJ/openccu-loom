@@ -43,8 +43,8 @@ type CustomDPSummary struct {
 	// reference stack's custom-data-point keys) — identical to the value on
 	// the WS `custom_data_point.state_changed` payload. Lets a client seed
 	// its entity registry from the summary without recomputing the
-	// algorithm. Always present and non-empty (the central's serial is
-	// resolved before any entity is served — see [DataPointSummary.UniqueID]).
+	// algorithm. "" when the central's serial suffix cannot be resolved — see
+	// [DataPointSummary.UniqueID].
 	UniqueID            string   `json:"unique_id"`
 	Category            string   `json:"category"`
 	ChannelNo           int      `json:"channel_no"`
@@ -57,11 +57,10 @@ type CustomDPSummary struct {
 	// selection — see ADR 0016. Empty when the kind classifier
 	// does not recognise the Custom-DP.
 	Kind string `json:"kind,omitempty"`
-	// Channels lists every CCU channel this Custom-DP composes
-	// (primary channel + group siblings via
-	// RebasedChannelGroupConfig). Lets the SPA's CDP-first view
-	// hide channels that are already represented by a CDP tile.
-	// Always contains at least the primary channel.
+	// Channels carries the channel that hosts this Custom-DP, and only that
+	// one: the further channels of its group are not listed. The SPA's
+	// CDP-first view hides the listed channels because a CDP tile represents
+	// them.
 	Channels []int `json:"channels,omitempty"`
 	// Capabilities is a flat string→bool map naming the optional
 	// features the device exposes (e.g. `dimmable`, `color`,
@@ -116,9 +115,11 @@ type CustomDPOperationRequest struct {
 
 // --- helpers ---
 
-// supportedOperationsFor returns the list of valid operation strings for
-// the given data-point category. Mirrors the per-category dispatch tables
-// in the custom_dispatch_*.go files.
+// supportedOperationsFor returns the operations advertised for the given
+// data-point category. The list is fixed per category, so it can name an
+// operation the concrete device refuses and omit one only some types take;
+// what is accepted is decided by adapter.CustomDPDispatcher. The WebSocket
+// plane carries the same list (ws.supportedOperationsForWS).
 func supportedOperationsFor(cat hmenum.DataPointCategory) []string { //nolint:exhaustive // non-custom categories return an empty list
 	switch cat {
 	case hmenum.DataPointCategoryLight:
@@ -149,9 +150,9 @@ func supportedOperationsFor(cat hmenum.DataPointCategory) []string { //nolint:ex
 
 // cdpUniqueID stamps the parameter-level loom routing key for a calculated
 // data point, carrying the `calculated` family marker the reference stack
-// uses — see [routingkey.CalculatedFamilyPrefix] for why omitting it
-// orphans the consumer's migrated entity. Empty serial suffix (central
-// serial not yet known) yields "" so the omitempty field stays absent.
+// uses — see [routingkey.CalculatedFamilyPrefix] for why omitting it orphans
+// the consumer's migrated entity. Empty serial suffix (central serial not yet
+// known) yields "", which the summary emits as an empty string.
 func cdpUniqueID(dp device.AttachableDataPoint, serialSuffix string) string {
 	if dp == nil || serialSuffix == "" {
 		return ""

@@ -30,8 +30,8 @@ type SystemCCUEntry struct {
 	Name string `json:"name"`
 	// Host is the configured CCU hostname / IP.
 	Host string `json:"host"`
-	// Available reports the central's last-known connectivity
-	// (true after a successful XML-RPC init handshake).
+	// Available reports whether the central is operational: its overall health
+	// status is neither unknown nor unhealthy.
 	Available bool `json:"available"`
 	// Model surfaces SystemInfo.Model: the system's product family, not a
 	// hardware model. A CCU central reports "CCU" or "OpenCCU", the two
@@ -70,17 +70,18 @@ type SystemCCUEntry struct {
 	HTTPSRedirectEnabled bool `json:"https_redirect_enabled"`
 	// Longitude and Latitude are the CCU's astro reference position in
 	// decimal degrees, Timezone its configured IANA zone. Pointers so an
-	// unresolved position (older firmware, or bring-up not finished) is
-	// null rather than 0/0 - which is a real place in the Atlantic and
-	// would read as a plausible answer.
+	// unresolved position (older firmware, or bring-up not finished) is omitted
+	// rather than 0/0 - which is a real place in the Atlantic and would read as
+	// a plausible answer.
 	Longitude *float64 `json:"longitude,omitempty"`
 	Latitude  *float64 `json:"latitude,omitempty"`
 	Timezone  string   `json:"timezone,omitempty"`
 	// RecoveryModeSupported reports whether this CCU offers a recovery
-	// system. Derived from the product label rather than probed: recovery
-	// is an OpenCCU feature, and a stock CCU3 has no such
-	// JSON-RPC method. False while the product is still unknown, so a
-	// client hides the action instead of offering one that cannot work.
+	// system: the OpenCCU firmware and openccu-lite do, a stock CCU3 has no
+	// such method. It is the central's recovery feature from its feature
+	// catalog, on a CCU decided by the product label rather than probed. False
+	// while the product is still unknown, so a client hides the action instead
+	// of offering one that cannot work.
 	RecoveryModeSupported bool `json:"recovery_mode_supported"`
 	// SystemType is the kind of system behind the central (`ccu`,
 	// `openccu-lite`). Empty until the central's first bring-up resolved it.

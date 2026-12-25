@@ -26,9 +26,8 @@ type Link = hmapi.Link
 type LinkableChannel = hmapi.LinkableChannel
 
 // AddLinkRequest is the JSON body for POST /devices/{addr}/links.
-// `receiver_address` is required; `sender_address` defaults to the
-// path's `{addr}` (plus a channel suffix the caller provides) so the
-// Request stays symmetric
+// Both channel addresses are required; the device address in the path is not
+// used to complete them.
 type AddLinkRequest struct {
 	SenderAddress   string `json:"sender_address"`
 	ReceiverAddress string `json:"receiver_address"`
@@ -194,8 +193,8 @@ func AddLink(svc LinksService) http.HandlerFunc {
 // UpdateLink PATCH /api/v1/devices/{addr}/links
 //
 // Changes the name / description of an existing direct link. The two
-// channel addresses in the body identify the link; the device address
-// in the path scopes the owning central + interface.
+// channel addresses in the body identify the link, and the sender's device
+// names the owning central + interface.
 func UpdateLink(svc LinksService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
