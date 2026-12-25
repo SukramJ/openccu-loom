@@ -108,14 +108,6 @@ LOGO_SPA_DST  := $(UI_DIR)/public
 LOGO_HTMX_DST := internal/north/ui/assets/logo
 FAVICON_SIZES := 16 32 48 64 192 512
 
-.PHONY: assets-wordmark-paths
-assets-wordmark-paths: ## convert wordmark <text> to vector <path> (needs SPA npm deps)
-	@if [ ! -d $(UI_DIR)/node_modules/opentype.js ]; then \
-		echo "opentype.js not installed — run: cd $(UI_DIR) && npm install --save-dev opentype.js @fontsource/inter"; \
-		exit 1; \
-	fi
-	@node script/wordmark_to_paths.mjs
-
 .PHONY: assets-logo-png
 assets-logo-png: ## regenerate PNGs from assets/logo/*.svg (needs rsvg-convert)
 	@command -v rsvg-convert >/dev/null 2>&1 || { \
