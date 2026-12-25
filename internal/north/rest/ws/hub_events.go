@@ -279,7 +279,7 @@ func (s *HubEventsSubscriber) Start() {
 	}
 	s.remove = s.reg.OnRegisterDeclared(wiring.Seam{
 		Name:         "ws.hub_events",
-		Collaborator: "*ws.HubEventSubscriber",
+		Collaborator: "*ws.HubEventsSubscriber",
 		Phase:        wiring.PhasePerCentral,
 		Why:          "sysvar, program and service-message changes are never broadcast, so the SPA's hub views only update on a manual reload",
 	}, s.StartCentral)

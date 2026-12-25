@@ -131,7 +131,7 @@ func newAlarmPanelFixtureWithMotionReset(t *testing.T, motionReset engine.Motion
 	return &alarmPanelFixture{t: t, stores: stores, eng: eng, mgr: mgr, resolver: resolver}
 }
 
-// seedZone persists an zone row and reloads the engine so it takes
+// seedZone persists a zone row and reloads the engine so it takes
 // effect immediately.
 func (f *alarmPanelFixture) seedZone(id, name string, cfg engine.ZoneConfig) {
 	f.t.Helper()

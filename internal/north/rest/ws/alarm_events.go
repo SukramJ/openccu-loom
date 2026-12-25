@@ -67,7 +67,7 @@ type AlarmReadinessChangedPayload struct {
 	Readiness map[string]hmapi.AlarmModeReadiness `json:"readiness"`
 }
 
-// AlarmTriggeredPayload is the broadcast payload for an zone entering
+// AlarmTriggeredPayload is the broadcast payload for a zone entering
 // triggered (alarm.triggered).
 type AlarmTriggeredPayload struct {
 	ZoneID     string `json:"zone_id"`
