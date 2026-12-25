@@ -174,17 +174,15 @@ const classBBase = "openccu-loom"
 // seven-segment branch: `values` and `master` pass, and `default:` drops with
 // a debug line.
 //
-// Before this test that guard had no coverage at all (finding **F2**). The
-// sibling class A — the six-segment `week_profile` overlap, guarded by
-// `reservedLegacyParamSegments` — has
+// This test is what covers that guard. The sibling class A — the six-segment
+// `week_profile` overlap, guarded by `reservedLegacyParamSegments` — has
 // TestWeekProfileCommandDoesNotAlsoIssueADataPointWrite, and the class-A
 // guard's own doc comment says class B "gets the same protection for free".
 // That is true of the mechanism and was false of the coverage: `combined` and
 // `schedule` were exercised only through `NoopClient.DeliverInbound(filter,
 // topic, …)`, which delivers through ONE named filter and therefore cannot
-// observe a second dispatch by construction. Nine of the eleven
-// double-matched command topics in this repository's discovery goldens are
-// class B.
+// observe a second dispatch by construction. Nine of the eleven double-matched
+// command topics in this repository's discovery goldens are class B.
 //
 // Pinned rows that are defects:
 //

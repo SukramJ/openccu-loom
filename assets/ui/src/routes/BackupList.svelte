@@ -38,7 +38,7 @@
   // Centrals feed the trigger-target picker. With a single registered
   // central the picker is hidden and every trigger uses the
   // backward-compatible unscoped default (first/only central); with
-  // several, the operator must pick one explicitly — see B2 (ADR 0002).
+  // several, the operator must pick one explicitly (ADR 0002).
   let centrals = $state<CentralRow[]>([]);
   let triggerCentral = $state("");
 

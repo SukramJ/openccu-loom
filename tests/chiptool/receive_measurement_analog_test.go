@@ -140,16 +140,16 @@ func TestReceive_MeasurementAnalog(t *testing.T) {
 		}
 	})
 
-	// PressureMeasurement (0x0403) and PM2.5/PM10 (0x042A / 0x042D) have
-	// no godevccu fixture exposing AIR_PRESSURE or
-	// MASS_CONCENTRATION_PM_{2_5,10}_24H: gap G8 of
-	// notes/contributor/chiptool-send-receive-matrix.md. The skips keep the
-	// two rows visible.
+	// PressureMeasurement (0x0403) and PM2.5/PM10 (0x042A / 0x042D) have no
+	// godevccu fixture exposing AIR_PRESSURE or
+	// MASS_CONCENTRATION_PM_{2_5,10}_24H; see
+	// notes/contributor/chiptool-send-receive-matrix.md. The skips keep the two
+	// rows visible.
 	t.Run("pressure", func(t *testing.T) {
-		t.Skip("no godevccu fixture exposes AIR_PRESSURE — deferred pending PressureMeasurement fixture (matrix gap G8)")
+		t.Skip("no godevccu fixture exposes AIR_PRESSURE — deferred pending PressureMeasurement fixture")
 	})
 	t.Run("pm2.5-pm10", func(t *testing.T) {
-		t.Skip("no godevccu fixture exposes MASS_CONCENTRATION_PM_2_5_24H/PM_10_24H — deferred pending PM2.5/PM10 fixture (matrix gap G8)")
+		t.Skip("no godevccu fixture exposes MASS_CONCENTRATION_PM_2_5_24H/PM_10_24H — deferred pending PM2.5/PM10 fixture")
 	})
 }
 

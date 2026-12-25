@@ -28,7 +28,7 @@ import (
 
 // Matter §1.13 GenericSwitch, the identifiers the assertion below reads
 // out of the event log. Cluster and event IDs are fixed by the spec and
-// mirrored from matter.js packages/types/src/clusters/switch.ts.
+// mirrored from matter.js packages/model/src/standard/elements/switch.element.ts.
 const (
 	genericSwitchCluster datatype.ClusterID = 0x003B
 	evInitialPress       datatype.EventID   = 0x01
@@ -41,7 +41,7 @@ const (
 // endpoint's press source.
 //
 // The seam is invisible when it breaks. It is a pair of type
-// assertions in go-fabric bridge/bridge.go — the cluster
+// assertions in go-fabric's Bridge.reassembleLocked — the cluster
 // server to [contract.SwitchEventEmitter], the endpoint's
 // measurement source to the bridge's matterSwitchSubscribable. Both
 // are optional capability checks, so a failed assertion is not an

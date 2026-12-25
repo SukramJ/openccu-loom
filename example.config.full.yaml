@@ -444,7 +444,7 @@ north:
     # [default: empty]
     mdns_interfaces: []
 
-    # Intentional UniqueID rotation on every boot (for T11 chip-tool test).
+    # Intentional UniqueID rotation on every boot (for controller tests).
     # false = stable UniqueID across restarts (production: Apple Home / Google Home).
     # true = breaks accessory recognition after daemon restart (dev/test only).
     # [default: false]

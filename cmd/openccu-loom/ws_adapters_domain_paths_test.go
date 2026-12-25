@@ -3,15 +3,6 @@
 
 package main
 
-// daemon_coverage3_test.go — targeted coverage improvements for remaining gaps:
-//   - ws_adapters.go: ListLinks success, LinkableChannels device-found,
-//     ListDevices with devices, GetDevice with channels,
-//     structSliceToMapSlice/structToMap error paths
-//   - reload.go: OpenAPIValidateEnabled change
-//   - matter_ephemeral_provider.go: concurrent-mode GenerateAndInstall + Restore
-//   - matter_status_adapter.go: RevokeFabric/CloseCommissioningWindow live paths
-//   - visibility_adapter.go: LoadUnIgnore with overlapping patterns + devices in registry
-
 import (
 	"context"
 	"log/slog"
@@ -28,27 +19,6 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/store/visibility"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
-
-// ── ws_adapters.go: ListLinks success path (line 200) ────────────────────────
-
-// TestWSLinkQuery_ListLinks_DeviceNotFound_ReturnsSuccess exercises the
-// success return path of ListLinks when the domain returns an empty/nil list
-// (device not found in domain still returns (nil,nil) or ([], nil)).
-func TestWSLinkQuery_ListLinks_DeviceNotFound_ZeroLinks(t *testing.T) {
-	t.Parallel()
-	reg := buildTestRegistry(t, "ccu-01")
-	domain := adapter.NewLinksDomain(reg, nil, nil)
-	q := &wsLinkQuery{domain: domain, registry: reg}
-
-	// The domain returns a nil/empty list for unknown device — structSliceToMapSlice
-	// handles the nil case by marshaling to "null" then failing Unmarshal into []map.
-	// We just verify the call completes without panicking (error or nil result both OK).
-	result, err := q.ListLinks(context.Background(), "NOSUCHDEV:0")
-	_ = err    // error expected for unknown device
-	_ = result // may be nil
-}
-
-// ── ws_adapters.go: LinkableChannels device-found path (lines 235-239) ───────
 
 // TestWSLinkQuery_LinkableChannels_DeviceFound_ReturnsResult exercises the
 // inner found-device path of LinkableChannels. The device must be present in
@@ -84,8 +54,6 @@ func TestWSLinkQuery_LinkableChannels_DeviceFound_EmptyCandidates(t *testing.T) 
 	// If no error: result may be empty.
 	_ = result
 }
-
-// ── ws_adapters.go: ListDevices with devices in registry (lines 569-582) ─────
 
 // TestWSDeviceQuery_ListDevices_WithDevice_BodyExecuted exercises the
 // loop body in ListDevices — requires a device to be present in the adapter.
@@ -132,13 +100,11 @@ func TestWSDeviceQuery_ListDevices_WithDevice_BodyExecuted(t *testing.T) {
 	}
 }
 
-// ── ws_adapters.go: GetDevice channels loop body (lines 595-601) ─────────────
-
 // TestWSDeviceQuery_GetDevice_WithChannels_ChannelEntries exercises the
 // channels loop body by adding a channel to the device. The ws_link_device_test
 // already covers the device-found path but uses a device with NO channels, so
-// the loop body (lines 595-601) is unreached. This test uses a device with one
-// channel to cover those lines.
+// the loop body is unreached. This test uses a device with one
+// channel.
 func TestWSDeviceQuery_GetDevice_WithChannels_ChannelEntries(t *testing.T) {
 	t.Parallel()
 	reg := buildTestRegistry(t, "ccu-01")
@@ -178,8 +144,6 @@ func TestWSDeviceQuery_GetDevice_WithChannels_ChannelEntries(t *testing.T) {
 	_ = channels
 }
 
-// ── ws_adapters.go: structSliceToMapSlice decode-error path (lines 716-718) ──
-
 // TestStructSliceToMapSlice_IntSlice_DecodeError exercises the json.Unmarshal
 // error branch: a []int marshals to [1,2,3] which cannot be decoded into
 // []map[string]any because each element is a number, not an object.
@@ -205,8 +169,6 @@ func TestStructSliceToMapSlice_StringSlice_DecodeError(t *testing.T) {
 	}
 }
 
-// ── ws_adapters.go: structToMap decode-error path (lines 729-731) ────────────
-
 // TestStructToMap_IntInput_DecodeError exercises the json.Unmarshal error
 // branch: an integer marshals to "42" which cannot be decoded into map[string]any.
 func TestStructToMap_IntInput_DecodeError(t *testing.T) {
@@ -230,8 +192,6 @@ func TestStructToMap_StringInput_DecodeError(t *testing.T) {
 	}
 }
 
-// ── ws_adapters.go: structSliceToMapSlice encode-error path (lines 712-714) ──
-
 // TestStructSliceToMapSlice_ChanType_EncodeError exercises the json.Marshal
 // error branch: a channel is not JSON-serializable.
 func TestStructSliceToMapSlice_ChanType_EncodeError(t *testing.T) {
@@ -247,8 +207,6 @@ func TestStructSliceToMapSlice_ChanType_EncodeError(t *testing.T) {
 	}
 }
 
-// ── ws_adapters.go: structToMap encode-error path (lines 725-727) ────────────
-
 // TestStructToMap_ChanInput_EncodeError exercises the json.Marshal error branch
 // by passing a channel, which is not JSON-serializable.
 func TestStructToMap_ChanInput_EncodeError(t *testing.T) {
@@ -263,8 +221,6 @@ func TestStructToMap_ChanInput_EncodeError(t *testing.T) {
 		t.Errorf("expected 'ws: encode:' prefix, got: %v", err)
 	}
 }
-
-// ── reload.go: OpenAPIValidateEnabled change (line 122) ──────────────────────
 
 // TestHotReloadHandler_OpenAPIValidateEnabledChange exercises the
 // north.rest.openapi_validate restart-required path.
@@ -290,14 +246,8 @@ func TestHotReloadHandler_OpenAPIValidateEnabledChange(t *testing.T) {
 	}
 }
 
-// ── matter_ephemeral_provider.go: concurrent-mode (lines 115-129, 157-165) ───
-
-// ── matter_status_adapter.go: CloseCommissioningWindow with live window ───────
-
-// ── visibility_adapter.go: overlapping patterns across two centrals ───────────
-
 // TestVisibilityAdapter_LoadUnIgnore_OverlappingPatterns_Deduped exercises the
-// duplicate-pattern deduplication path at line 101 of visibility_adapter.go.
+// deduplication of patterns across centrals in LoadUnIgnore.
 // Two centrals with overlapping patterns means the second central's duplicate
 // entries are skipped via the `seen` map.
 func TestVisibilityAdapter_LoadUnIgnore_OverlappingPatterns_Deduped(t *testing.T) {
@@ -330,7 +280,7 @@ func TestVisibilityAdapter_LoadUnIgnore_OverlappingPatterns_Deduped(t *testing.T
 }
 
 // TestVisibilityAdapter_LoadUnIgnore_WithDevicesInRegistry_TouchesDevices
-// exercises lines 131-135 of visibility_adapter.go — the device loop that
+// exercises the device loop of LoadUnIgnore that
 // applies un-ignore marks. A device must be in the central's ModelRegistry.
 func TestVisibilityAdapter_LoadUnIgnore_WithDevicesInRegistry_TouchesDevices(t *testing.T) {
 	t.Parallel()
@@ -426,13 +376,10 @@ func TestVisibilityAdapter_LoadUnIgnore_TouchesSiblingCentralsDevicesToo(t *test
 	}
 }
 
-// ── ws_adapters.go: GetParamsetDescription with device found + psKey="" ──────
-
 // TestWSDeviceQuery_GetParamsetDescription_DeviceFound_EmptyKey_DefaultMaster
 // adds a device to the registry but leaves the backend unregistered,
-// exercising lines 639-642 (psKey defaulting to MASTER) AND line 637
-// (backend not found error). The critical new coverage is the psKey default path
-// being reached after the device IS found in the registry.
+// so the empty key defaults to MASTER and the lookup then fails
+// for the missing backend.
 func TestWSDeviceQuery_GetParamsetDescription_DeviceFound_EmptyKey_DefaultMaster(t *testing.T) {
 	t.Parallel()
 	reg := buildTestRegistry(t, "ccu-01")
@@ -458,8 +405,7 @@ func TestWSDeviceQuery_GetParamsetDescription_DeviceFound_EmptyKey_DefaultMaster
 		registry:  reg,
 	}
 	// Empty ParamsetKey → defaults to MASTER inside GetParamsetDescription.
-	// Device IS found (line 632 covered), backend NOT found (line 637 covered),
-	// and empty key code path (lines 639-642) IS reached.
+	// The device is found, its backend is not.
 	_, err := w.GetParamsetDescription(context.Background(), configui.SessionKey{
 		CentralName:    "ccu-01",
 		ChannelAddress: "PSDESC001:1",
@@ -471,27 +417,8 @@ func TestWSDeviceQuery_GetParamsetDescription_DeviceFound_EmptyKey_DefaultMaster
 	}
 }
 
-// ── visibility_adapter.go: UnIgnoreCandidates with nil QueryFacade ─────────────
-
-// TestVisibilityAdapter_UnIgnoreCandidates_NilQueryFacade exercises the
-// `if q == nil { return nil }` guard at line 70. A Unit with a nil
-// QueryFacade (fresh unit without a query set) hits this path.
-func TestVisibilityAdapter_UnIgnoreCandidates_NilQueryFacade(t *testing.T) {
-	t.Parallel()
-	reg := buildTestRegistry(t, "ccu-01")
-	a := newVisibilityAdapter(nil, nil, reg)
-	// "ccu-01" exists; QueryFacade() returns a non-nil QueryFacade for a properly
-	// initialised Unit. If it returns nil the nil-guard fires.
-	// Either way, must not panic.
-	got := a.UnIgnoreCandidates("ccu-01", hmenum.ParamsetKeyMaster)
-	// Result may be nil or empty (empty device model → no candidates).
-	_ = got
-}
-
-// ── audit_wiring.go: wireIncidentRecorder with Unit that has a Cache ──
-
 // TestWireIncidentRecorder_WithRegistryContainingCache exercises the
-// `c.Cache.SetIncidentRecorder(recorder)` path at line 138 of audit_wiring.go.
+// `c.Cache.SetIncidentRecorder(recorder)` call of wireIncidentRecorder.
 // buildTestRegistry creates Units with a Cache coordinator.
 func TestWireIncidentRecorder_WithRegistryContainingCache_DoesNotPanic(t *testing.T) {
 	t.Parallel()
@@ -505,11 +432,8 @@ func TestWireIncidentRecorder_WithRegistryContainingCache_DoesNotPanic(t *testin
 	// If the Cache field is non-nil and SetIncidentRecorder is called, must not panic.
 }
 
-// ── loadTranslations: success-with-file path (daemon.go lines 1323-1329) ──────
-
 // TestLoadTranslations_ValidEmbeddedFilePath exercises the success branch
-// where a valid gzip file is supplied and LoadTranslations succeeds. This
-// covers daemon.go lines 1323-1329 (the `else` branch after a successful load).
+// where a valid gzip file is supplied and LoadTranslations succeeds.
 func TestLoadTranslations_ValidEmbeddedFilePath_Succeeds(t *testing.T) {
 	t.Parallel()
 	// Locate the embedded translation archive using __FILE__ so this test
@@ -525,8 +449,6 @@ func TestLoadTranslations_ValidEmbeddedFilePath_Succeeds(t *testing.T) {
 		t.Fatal("expected non-nil translations from valid file path")
 	}
 }
-
-// ── applyVisibilityUnIgnore: seed path with overlapping patterns ──────────────
 
 // TestApplyVisibilityUnIgnore_OverlappingPatterns exercises the dedup path
 // inside applyVisibilityUnIgnore (same as LoadUnIgnore but at the wiring level).
@@ -558,10 +480,8 @@ func TestApplyVisibilityUnIgnore_OverlappingPatterns(t *testing.T) {
 	}
 }
 
-// ── wireSessionRecorderPersistence with central having a Recorder ─────────────
-
 // TestWireSessionRecorderPersistence_WithCentralHavingRecorder exercises the
-// `c.WireSessionRecorderPersistence` call path at line 88 of audit_wiring.go.
+// `c.WireSessionRecorderPersistence` call of wireSessionRecorderPersistence.
 // buildTestRegistry creates Units that have a Recorder set.
 func TestWireSessionRecorderPersistence_WithCentralHavingRecorder(t *testing.T) {
 	t.Parallel()

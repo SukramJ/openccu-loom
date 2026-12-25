@@ -9,8 +9,7 @@
 // carelessly. It is that almost nothing about it is decidable: the
 // guards that exist match a setter's *name* and so answer "yes, some
 // function called something with that name exists" for a seam whose
-// collaborator never arrives, or arrives too late. Every audit round
-// has found fresh instances of that one class.
+// collaborator never arrives, or arrives too late.
 //
 // A declared seam has no such gap. It is a value in a ledger the
 // running daemon carries, so a test asks the daemon what it wired

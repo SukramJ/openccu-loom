@@ -87,17 +87,15 @@ func TestBuildAlarmPanelDiscovery_MasterPanelHonorsCodePolicyToo(t *testing.T) {
 	}
 }
 
-// TestAlarmMQTTPublisher_AreaCodePolicyEffectiveRequirement covers the
-// review-fix regression in [AlarmMQTTPublisher.zoneCodePolicy]: the
-// discovery flags advertised for an zone must reflect BOTH halves of
-// the effective requirement — the zone's engine.CodePolicy AND
-// whether an applicable enabled pin code actually exists
+// TestAlarmMQTTPublisher_AreaCodePolicyEffectiveRequirement covers
+// [AlarmMQTTPublisher.zoneCodePolicy]: the discovery flags advertised for a
+// zone must reflect BOTH halves of the effective requirement — the zone's
+// engine.CodePolicy AND whether an applicable enabled pin code actually exists
 // (internal/alarm/codes.Facade.HasPINCodes) — never the policy alone.
-// Advertising the policy half without an existing code would leave HA
-// prompting for a code the engine can never demand; the reverse
-// leaves an existing code unadvertised and HA sends a bare,
-// code-less command the engine refuses (notes/concepts/alarm-concept.md
-// §11/§13.3).
+// Advertising the policy half without an existing code would leave HA prompting
+// for a code the engine can never demand; the reverse leaves an existing code
+// unadvertised and HA sends a bare, code-less command the engine refuses
+// (notes/concepts/alarm-concept.md §11/§13.3).
 func TestAlarmMQTTPublisher_AreaCodePolicyEffectiveRequirement(t *testing.T) {
 	t.Parallel()
 

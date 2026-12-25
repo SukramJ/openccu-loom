@@ -223,7 +223,7 @@ func TestDeciderConcurrentReadsAreSafe(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Cluster C — Cross-check: visibility gate wired into write path (F1)
+// Cross-check: visibility gate wired into the write path
 // ---------------------------------------------------------------------------
 
 // TestVisibilityGateIsWiredIntoWritePath documents and asserts that the

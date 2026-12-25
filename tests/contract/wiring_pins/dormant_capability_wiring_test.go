@@ -51,7 +51,7 @@ func TestPin_ConnectivityProbe_WiredInHubWiring(t *testing.T) {
 		"internal/central/adapter", "NewJSONRPCConnectivityProbe")
 }
 
-// --- D2: callback liveness stamp ---
+// --- callback liveness stamp ---
 
 // TestPin_NotifyCallback_WiredInCallbackHandler pins that the inbound callback
 // handler stamps the per-client callback-liveness timestamp for every event.
@@ -64,7 +64,7 @@ func TestPin_NotifyCallback_WiredInCallbackHandler(t *testing.T) {
 		"Client", "NotifyCallback")
 }
 
-// --- D3: BridgedDevice reachability ---
+// --- BridgedDevice reachability ---
 
 // TestPin_SetReachable_WiredInDaemon pins that the daemon forwards CCU
 // device-availability transitions to the bridged devices the reconciler
@@ -76,7 +76,7 @@ func TestPin_SetReachable_WiredInDaemon(t *testing.T) {
 		"reconciler", "SetReachable")
 }
 
-// --- D4: stale CASE session teardown on NOC rotation ---
+// --- stale CASE session teardown on NOC rotation ---
 
 // TestPin_SetOriginVersion_WiredInDaemon pins that the daemon stamps the build
 // version onto the MQTT Discovery origin block. Without it HA shows the bridge

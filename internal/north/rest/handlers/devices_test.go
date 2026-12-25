@@ -394,10 +394,10 @@ func TestListChannels_CategoryField(t *testing.T) {
 	}
 	for _, ch := range body {
 		if ch.Category == "" {
-			t.Errorf("channel %s: category must not be empty (H-036)", ch.Address)
+			t.Errorf("channel %s: category must not be empty", ch.Address)
 		}
 		if ch.Category != ch.Type {
-			t.Errorf("channel %s: category=%q != type=%q (H-036)", ch.Address, ch.Category, ch.Type)
+			t.Errorf("channel %s: category=%q != type=%q", ch.Address, ch.Category, ch.Type)
 		}
 	}
 }

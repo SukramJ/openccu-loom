@@ -17,23 +17,14 @@ import (
 // runtime derives from its own status topic.
 //
 // They are built in two places because they have to be: the will belongs to
-// CONNECT, and the client is constructed before the bridge exists. That is
-// exactly the shape that drifted in the family — two reference bridges
-// configure a will whose topic no published entity references, so a hard
-// crash leaves every entity available forever, showing the last value it
-// ever saw, and a third publishes its availability marker inside Home
-// Assistant's own birth tree where nothing reads it. Neither defect is
-// visible from the code that contains it. This test is what makes it
-// visible here.
+// CONNECT, and the client is constructed before the bridge exists. If
+// they drift apart, the will goes to a topic no published entity references:
+// a hard crash then leaves every entity available forever, showing the last
+// value it ever saw, and neither place shows the defect on its own.
 //
-// It only makes it visible if it reads the will the composition root really
-// configures. It used to hand-build one — `mqtt.Will{Topic:
-// buildLWTTopic(cfg), Payload: []byte("offline"), Retain: true}` — which is
-// the same three literals the production path uses, restated:
-// changing the production will's topic, its payload and its Retain flag each
-// left this package green, so the test that claims to make the drift visible
-// could not see any of it. The will now comes off [northTCPConfig], the
-// TCPConfig handed to `mqtt.NewTCPClient`.
+// The will compared here comes off [northTCPConfig], the TCPConfig handed to
+// `mqtt.NewTCPClient`. A will hand-built in the test would restate the
+// production literals and stay green whatever the production path does.
 func TestConfiguredLastWillMatchesTheBridgePolicy(t *testing.T) {
 	t.Parallel()
 	cfg := &config.Config{}

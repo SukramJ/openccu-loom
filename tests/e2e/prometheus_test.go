@@ -19,23 +19,16 @@ import (
 
 // TestPrometheusMetricsExposed asserts that the daemon's
 // /api/v1/metrics endpoint serves a well-formed Prometheus
-// text-exposition payload. The daemon's metrics registry
-// (`internal/metrics`) populates lazily on event-bus traffic, so a
-// fresh-from-bring-up snapshot is allowed to be empty — what we
-// really pin is:
+// text-exposition payload:
 //
 //   - HTTP 200 with a Content-Type beginning with `text/plain`
 //     (Prometheus convention; the `version=0.0.4` suffix is allowed
 //     to evolve).
 //   - Authentication is enforced — anonymous /metrics gets 401.
-//   - Body, if non-empty, parses cleanly: every non-blank,
-//     non-comment line carries a `<name> <value>` separated by
-//     whitespace; HELP and TYPE comment lines balance against
-//     sample lines.
-//
-// Pulling in `prometheus/common/expfmt` for a stricter parser is
-// rejected — adding a dep just for one test trips ADR scrutiny.
-// The canonical line shape is stable enough to validate by hand.
+//   - The body is not empty and parses as text format 0.0.4
+//     ([parsePrometheusExposition]).
+//   - Every sample belongs to a declared family and every HELP or TYPE
+//     line announces a family with samples ([balanceFamilies]).
 func TestPrometheusMetricsExposed(t *testing.T) {
 	t.Parallel()
 	h := harness.Start(t, harness.Options{AuthMode: harness.AuthSession})
@@ -72,12 +65,8 @@ func TestPrometheusMetricsExposed(t *testing.T) {
 		t.Fatalf("read body: %v", err)
 	}
 
-	// An empty body used to be accepted here "for a fresh registry",
-	// which made the whole format check conditional on data the test does
-	// not control — and a pass on an empty body is a pass that measured
-	// nothing. The daemon registers its metrics during bring-up, so a
-	// body arrives; if one ever does not, that is the finding, not an
-	// excuse to skip the parse.
+	// The daemon registers its metrics during bring-up, so a body
+	// arrives. A pass on an empty one would have measured nothing.
 	if len(body) == 0 {
 		t.Fatal("/metrics returned an empty body — the registry exposed nothing at all, " +
 			"which a scraper cannot distinguish from a daemon with no traffic")
@@ -86,16 +75,15 @@ func TestPrometheusMetricsExposed(t *testing.T) {
 		t.Errorf("/metrics is not valid Prometheus text exposition: %v\n\n%s",
 			err, truncate(string(body), 600))
 	}
+	if err := balanceFamilies(string(body)); err != nil {
+		t.Errorf("/metrics declares its families incompletely: %v\n\n%s",
+			err, truncate(string(body), 600))
+	}
 }
 
 // TestPrometheusExpositionParserRejectsMalformedBodies is the negative
-// control for the check above, and the reason it exists.
-//
-// The previous validation counted line kinds and required a sample line to
-// contain whitespace. `%%%bad{{{ 1` satisfied that, so the check returned
-// the same verdict for a valid exposition and for one Prometheus would
-// reject outright — it could not fail for the reason it was written. A
-// parser is only worth its assertion once it is shown to disagree.
+// control for the check above: a parser is only worth its assertion once it
+// is shown to disagree with a body Prometheus would reject.
 func TestPrometheusExpositionParserRejectsMalformedBodies(t *testing.T) {
 	t.Parallel()
 
@@ -144,14 +132,10 @@ func TestPrometheusExpositionParserRejectsMalformedBodies(t *testing.T) {
 // parsePrometheusExposition validates a body the way a scraper does, and
 // returns the first thing Prometheus would reject.
 //
-// It is written out rather than taken from `prometheus/common/expfmt`
-// because adding a dependency for one test trips ADR scrutiny — the same
-// call the previous version of this file made. What changed is the
-// standard: "the canonical line shape is stable enough to validate by
-// hand" was used to justify checking that a sample line contains a space,
-// and that is not validation. The rules below are the text-format 0.0.4
-// ones the daemon's hand-written renderer in internal/metrics/registry.go
-// has to satisfy.
+// It is written out rather than taken from `prometheus/common/expfmt`,
+// which would be a dependency for one test. The rules below are the
+// text-format 0.0.4 ones the daemon's hand-written renderer in
+// internal/metrics/registry.go has to satisfy.
 func parsePrometheusExposition(text string) error {
 	types := map[string]string{}
 	sampled := map[string]bool{}
@@ -227,6 +211,61 @@ func parsePrometheusExposition(text string) error {
 		sampled[name] = true
 	}
 	return nil
+}
+
+// balanceFamilies checks the declarations against the samples: a sample
+// without a TYPE line, and a HELP or TYPE line without a sample, are errors.
+// Prometheus accepts both, so this is separate from
+// [parsePrometheusExposition]; the daemon's renderer emits neither.
+func balanceFamilies(text string) error {
+	declared := map[string]string{}
+	sampled := map[string]bool{}
+	for line := range strings.SplitSeq(text, "\n") {
+		fields := strings.Fields(line)
+		switch {
+		case len(fields) >= 3 && fields[0] == "#" && (fields[1] == "HELP" || fields[1] == "TYPE"):
+			if declared[fields[2]] != "TYPE" {
+				declared[fields[2]] = fields[1]
+			}
+		case line == "" || line[0] == '#':
+		default:
+			name, _, _, err := splitSample(line)
+			if err != nil {
+				return err
+			}
+			sampled[name] = true
+		}
+	}
+	for name := range sampled {
+		if declared[name] != "TYPE" {
+			return fmt.Errorf("samples of %q without a TYPE line", name)
+		}
+	}
+	for name, kind := range declared {
+		if !sampled[name] {
+			return fmt.Errorf("%s line for %q without a sample", kind, name)
+		}
+	}
+	return nil
+}
+
+// TestPrometheusFamilyBalanceRejectsUnmatchedDeclarations is the negative
+// control for [balanceFamilies].
+func TestPrometheusFamilyBalanceRejectsUnmatchedDeclarations(t *testing.T) {
+	t.Parallel()
+	for name, body := range map[string]string{
+		"sample without TYPE":           "m 1\n",
+		"sample with HELP but no TYPE":  "# HELP m how many\nm 1\n",
+		"TYPE without a sample":         "# TYPE m gauge\nm 1\n# TYPE n gauge\n",
+		"HELP without a sample or TYPE": "# TYPE m gauge\nm 1\n# HELP n lost\n",
+	} {
+		if err := balanceFamilies(body); err == nil {
+			t.Errorf("%s: accepted %q", name, body)
+		}
+	}
+	if err := balanceFamilies("# HELP m how many\n# TYPE m gauge\nm{a=\"x\"} 1\nm{a=\"y\"} 2\n"); err != nil {
+		t.Errorf("rejected a balanced exposition: %v", err)
+	}
 }
 
 // splitSample takes `name{a="1",b="2"} 3` apart. The label block is

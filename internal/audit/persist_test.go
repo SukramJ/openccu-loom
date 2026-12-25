@@ -12,7 +12,7 @@ import (
 	"testing/synctest"
 )
 
-// P0-4: PersistedRecorder layers durable persistence on top of the
+// PersistedRecorder layers durable persistence on top of the
 // in-memory buffer. Both the buffer and the sink see every record;
 // sink errors must not propagate to the producer.
 

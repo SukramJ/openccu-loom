@@ -28,7 +28,8 @@ type movedStatePublish struct {
 	call func(ctx context.Context, b *Bridge) error
 }
 
-// movedStatePlane enumerates every retained publish step 5 moved.
+// movedStatePlane enumerates every retained publish that goes through
+// the shared state publisher.
 //
 // It is a table rather than a loop over the package because the point of the
 // list is that it is deliberate: the per-datapoint plane is NOT here, and a
@@ -120,7 +121,7 @@ func movedStatePlane(base, central string) []movedStatePublish {
 }
 
 // TestEveryMovedStatePublishIsAtMostOnce reads the QoS back off the transport
-// call for every publish step 5 moved onto the shared state publisher.
+// call for every publish that goes through the shared state publisher.
 //
 // This is the one thing no golden file can see. [hapublisher.StateConfig.QoS]
 // reads its zero value as *unset* and resolves it to QoS 1, while this

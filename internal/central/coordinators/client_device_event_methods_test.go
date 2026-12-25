@@ -16,7 +16,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
-// ---- L-A5-10: WaitForTCPReady ----
+// ---- WaitForTCPReady ----
 
 func TestWaitForTCPReadyPortZeroIsNoOp(t *testing.T) {
 	c := NewClientCoordinator()
@@ -34,7 +34,7 @@ func TestWaitForTCPReadyUnreachable(t *testing.T) {
 	}
 }
 
-// ---- L-A5-12: RecordLastFailure / LastFailureReason / LastFailureInterfaceID ----
+// ---- RecordLastFailure / LastFailureReason / LastFailureInterfaceID ----
 
 func TestLastFailureTracking(t *testing.T) {
 	c := NewClientCoordinator()
@@ -58,7 +58,7 @@ func TestLastFailureTracking(t *testing.T) {
 	}
 }
 
-// ---- L-A5-14: Available() semantics — all, not any ----
+// ---- Available() semantics — all, not any ----
 
 func TestAvailableAllSemantic(t *testing.T) {
 	c := NewClientCoordinator()
@@ -73,7 +73,7 @@ func TestAvailableAllSemantic(t *testing.T) {
 	}
 }
 
-// ---- L-A5-23: InvalidateFirmwareCache ----
+// ---- InvalidateFirmwareCache ----
 
 func TestInvalidateFirmwareCacheEvictsEntries(t *testing.T) {
 	dc, _, _, descs, _ := newDCFull(t)
@@ -94,7 +94,7 @@ func TestInvalidateFirmwareCacheEvictsEntries(t *testing.T) {
 	}
 }
 
-// ---- L-A5-24: RefreshDeviceDescriptions refreshOnlyExisting ----
+// ---- RefreshDeviceDescriptions refreshOnlyExisting ----
 
 func TestRefreshDeviceDescriptionsOnlyExisting(t *testing.T) {
 	dc, _, _, descs, _ := newDCFull(t)
@@ -143,7 +143,7 @@ func TestRefreshDeviceDescriptionsAllWhenFalse(t *testing.T) {
 	}
 }
 
-// ---- L-A5-25: IdentifyDevicesMissingParamsets ----
+// ---- IdentifyDevicesMissingParamsets ----
 
 func TestIdentifyDevicesMissingParamsets(t *testing.T) {
 	dc, _, _, descs, psets := newDCFull(t)
@@ -166,7 +166,7 @@ func TestIdentifyDevicesMissingParamsets(t *testing.T) {
 	}
 }
 
-// ---- L-A5-26: RenameNewDeviceFromOverride ----
+// ---- RenameNewDeviceFromOverride ----
 
 func TestRenameNewDeviceFromOverrideAppliesName(t *testing.T) {
 	dc, _, _, _, _ := newDCFull(t)
@@ -198,7 +198,7 @@ func TestRenameNewDeviceFromOverrideNoMatchIsNoOp(t *testing.T) {
 	}
 }
 
-// ---- L-A5-28: _STATUS events keep their own parameter name ----
+// ---- _STATUS events keep their own parameter name ----
 
 // TestHandleRawEventNormalizedStatusKeepsOwnName pins the fix for the
 // double-zero ingestion: "<X>_STATUS" carries the measurement status of
@@ -269,7 +269,7 @@ func TestEmitDeviceRemovedEvent(t *testing.T) {
 	}
 }
 
-// ---- L-A5-31: InitHub ----
+// ---- InitHub ----
 
 func TestInitHubClearsSysvars(t *testing.T) {
 	bus := events.NewBus()
@@ -284,7 +284,7 @@ func TestInitHubClearsSysvars(t *testing.T) {
 	}
 }
 
-// ---- L-A5-33: ClearOnStop ----
+// ---- ClearOnStop ----
 
 func TestClearOnStopReturnsTrueWhenInitComplete(t *testing.T) {
 	c := NewCacheCoordinator()
@@ -308,7 +308,7 @@ func TestClearOnStopReturnsFalseBeforeInit(t *testing.T) {
 	}
 }
 
-// ---- L-A5-34: SaveAllWithDescription / SaveIfChangedWithDescription ----
+// ---- SaveAllWithDescription / SaveIfChangedWithDescription ----
 
 func TestSaveAllWithDescriptionNoOp(t *testing.T) {
 	c := NewCacheCoordinator()
@@ -320,7 +320,7 @@ func TestSaveAllWithDescriptionNoOp(t *testing.T) {
 	}
 }
 
-// ---- L-A5-36: DeviceLink extended fields ----
+// ---- DeviceLink extended fields ----
 
 func TestDeviceLinkExtendedFieldsPresent(t *testing.T) {
 	lk := DeviceLink{

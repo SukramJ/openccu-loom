@@ -154,8 +154,8 @@ func pragmaStatements(journalMode string) []string {
 }
 
 // isMemoryDSN returns true when the underlying connection looks like an
-// in-memory database. SQLite doesn't expose the DSN directly; we test
-// by asking whether journal_mode=WAL is even a valid target.
+// in-memory database. SQLite doesn't expose the DSN directly; the
+// current journal_mode tells.
 func isMemoryDSN(ctx context.Context, db *sql.DB) bool {
 	var mode string
 	if err := db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {

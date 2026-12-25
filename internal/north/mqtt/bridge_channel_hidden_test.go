@@ -9,7 +9,7 @@ import (
 )
 
 // TestPublishStateSkippedForHiddenChannel verifies that an operator-hidden
-// channel (G12) has its whole publish (raw + discovery) skipped, and the call
+// channel has its whole publish (raw + discovery) skipped, and the call
 // returns nil (a hidden channel is not an error).
 func TestPublishStateSkippedForHiddenChannel(t *testing.T) {
 	t.Parallel()

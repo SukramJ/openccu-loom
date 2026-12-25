@@ -42,7 +42,7 @@ func (f *fakeEditLocksExact) Held(string) bool {
 	return false
 }
 
-// TestWriteParamset_RefusesLinkKey is guard G1. write_paramset must refuse
+// TestWriteParamset_RefusesLinkKey pins that write_paramset refuses
 // key LINK without ever reaching the paramset domain (neither PutParamset
 // nor PutLinkParamset), and the refusal must not be a blanket "everything
 // fails": a MASTER write with a valid token must still land.
@@ -94,8 +94,8 @@ func TestWriteParamset_RefusesLinkKey(t *testing.T) {
 	}
 }
 
-// TestWriteLinkParamset_PassesReceiverThenSender is guard G2.
-// write_link_paramset must call PutLinkParamset with the receiver channel
+// TestWriteLinkParamset_PassesReceiverThenSender pins that
+// write_link_paramset calls PutLinkParamset with the receiver channel
 // first and the sender (peer) channel second — the exact pair swap ADR
 // 0069 documents as the defect.
 func TestWriteLinkParamset_PassesReceiverThenSender(t *testing.T) {
@@ -135,7 +135,7 @@ func TestWriteLinkParamset_PassesReceiverThenSender(t *testing.T) {
 	}
 }
 
-// TestWriteLinkParamset_LockGrammar is guard G3. It pins the three-arm
+// TestWriteLinkParamset_LockGrammar pins the three-arm
 // per-pair lock grammar: no token refuses the write, a token valid for the
 // per-pair key channel:{recv}:LINK:{send} lets it land, and a token valid
 // only for the retired channel-wide key channel:{recv}:LINK still refuses

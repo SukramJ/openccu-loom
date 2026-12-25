@@ -139,7 +139,7 @@ type BridgeConfig struct {
 	Visibility VisibilitySet
 
 	// ChannelHidden, when non-nil, reports whether the operator has hidden a
-	// channel (G12). A hidden channel's state (raw + discovery) is skipped so
+	// channel. A hidden channel's state (raw + discovery) is skipped so
 	// it disappears from the MQTT plane like it does from the other operation
 	// surfaces. Keyed on (central, channel address) because the bridge is
 	// daemon-global. Nil disables the gate.

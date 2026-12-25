@@ -58,7 +58,7 @@ func commandPlaneAt(t *testing.T, base string) (sub *CommandSubscriber, filters 
 // this daemon publishes, on all six of its planes, against every command
 // filter it subscribes.
 //
-// Finding **F4**: this sweep existed for ONE plane of six.
+// The sweep covers all six planes, not only the hub's.
 // [TestHubStatePublishesAreDisjointFromCommandSubscriptions] drives four hub
 // publish calls — `PublishProgram`, `PublishRoleAvailability`,
 // `PublishSysvar`, `PublishInstallMode` — and nothing else. The per-datapoint
@@ -132,13 +132,12 @@ func TestEveryStatePlaneIsDisjointFromCommandSubscriptions(t *testing.T) {
 			t.Parallel()
 			obs := p.run(t)
 			published := obs.publishedTopics()
-			// Asked of the plane's OWN topics, not of everything the run
-			// recorded (finding **F5**): three of these runners announce the
-			// bridge first, so `publishedTopics` carries `bridge/status` and
-			// `bridge/health` whatever the plane does, and this guard was
-			// satisfiable by a subtest that swept nothing. Proved by
-			// mutation — a 200 ms delay at the top of
-			// `SecurityMQTTPublisher.run` left this whole sweep green.
+			// Asked of the plane's OWN topics, not of everything the run recorded:
+			// three of these runners announce the bridge first, so
+			// `publishedTopics` carries `bridge/status` and `bridge/health`
+			// whatever the plane does, and this guard was satisfiable by a subtest
+			// that swept nothing. Proved by mutation — a 200 ms delay at the top
+			// of `SecurityMQTTPublisher.run` left this whole sweep green.
 			if len(obs.planeTopics()) == 0 {
 				t.Fatalf("%s: the plane published nothing of its own (recorded: %v) — the sweep "+
 					"would be vacuous", p.name, sortedKeys(published))
@@ -167,8 +166,8 @@ func TestEveryStatePlaneIsDisjointFromCommandSubscriptions(t *testing.T) {
 		swept++
 	}
 
-	// Vacuity guard on the sweep itself: F4 was "one plane of six", so the
-	// count is the thing that regressed and the count is asserted.
+	// Vacuity guard on the sweep itself: a sweep over fewer planes passes
+	// just as well, so the count is asserted.
 	if swept != 6 {
 		t.Fatalf("swept %d planes, want 6 — a plane was dropped from the sweep, and its "+
 			"topics are compared with nothing", swept)
@@ -211,11 +210,8 @@ func sweepSecurityPlane(t *testing.T) *observedPlane {
 // is a publish like any other — an empty payload on a topic a filter matches
 // is delivered back and parsed by the handler exactly the same way.
 //
-// This runner used to wire the `LegacyAlias` mirror onto the private field
-// and sweep its second base as a seventh shape, because finding **F8** had
-// established that no config key could reach it. The mirror is gone: it was
-// unreachable in every build ever produced, and ADR 0006's amendment records
-// the measurement. There is no second base to sweep.
+// There is one topic base to sweep; ADR 0006's amendment records why the
+// `LegacyAlias` mirror and its second base are gone.
 func runRawDataPointPlane(t *testing.T) *observedPlane {
 	t.Helper()
 	ctx := context.Background()
@@ -310,13 +306,11 @@ func runRawDataPointPlane(t *testing.T) *observedPlane {
 // plane [runRawDataPointPlane] adds, and the reason the sweep above can be
 // trusted at all.
 //
-// A sweep is only as good as the topics it observes, and the failure mode an
-// adversarial review of the shared library found five times over is a test
-// whose assertion cannot fail. Here that would look like the raw runner
-// publishing nothing under `RawEnabled: false`, or reaching only one bucket:
-// every assertion in the sweep would pass and F4 would be half-fixed while
-// reading as fixed. So the runner's output is checked for the four bucket
-// segments the per-DP topology defines.
+// A sweep is only as good as the topics it observes, and one that observes too
+// few cannot fail. Here that would look like the raw runner publishing nothing
+// under `RawEnabled: false`, or reaching only one bucket: every assertion in
+// the sweep would pass over a plane it never saw. So the runner's output is
+// checked for the four bucket segments the per-DP topology defines.
 func TestRawDataPointPlaneSweepReachesEveryBucket(t *testing.T) {
 	t.Parallel()
 	obs := runRawDataPointPlane(t)

@@ -15,25 +15,22 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
 
-// TestSettleOutlastsAWorkerStalledPastTheBrokerCall is the regression
-// guard for finding **F12**, and it is the reason
+// TestSettleOutlastsAWorkerStalledPastTheBrokerCall is the reason
 // [SecurityMQTTPublisher.quiesce] exists in the production file rather
 // than as a poll in this one.
 //
-// Finding **F5** made [observedPlane.settle] refuse to return before the
-// plane had written something of its own, which closed the vacuous
-// direction: a plane that had not started could no longer be mistaken for
-// one that had finished. The trailing direction stayed open. A publish
-// does not end when the broker call returns — [Bridge.publishRuntimeState]
-// records the retained topic in the bridge's index and counts the message
-// after it, on the same worker goroutine — and the worker publishes a
-// whole reconcile one message at a time. So a worker descheduled past the
-// broker call, or between two messages of one burst, is silent in exactly
-// the way a finished worker is, and `settle`'s sixty milliseconds of quiet
-// ends on the wrong side of it. That is what
-// TestSecurityPlaneIsVisibleToTheBridge was seen failing as, once, under
-// heavy load: a retained topic the recorder had already seen and the index
-// had not reached yet.
+// [observedPlane.settle] refuses to return before the plane has written
+// something of its own, so a plane that has not started is not mistaken for one
+// that has finished. That leaves the trailing direction. A publish does not end
+// when the broker call returns — [Bridge.publishRuntimeState] records the
+// retained topic in the bridge's index and counts the message after it, on the
+// same worker goroutine — and the worker publishes a whole reconcile one
+// message at a time. So a worker descheduled past the broker call, or between
+// two messages of one burst, is silent in exactly the way a finished worker is,
+// and `settle`'s sixty milliseconds of quiet ends on the wrong side of it. That
+// is what TestSecurityPlaneIsVisibleToTheBridge was seen failing as, once,
+// under heavy load: a retained topic the recorder had already seen and the
+// index had not reached yet.
 //
 // The stall is injected here rather than waited for. `afterPublish` holds
 // the worker past the recorder for longer than the quiet window on EVERY

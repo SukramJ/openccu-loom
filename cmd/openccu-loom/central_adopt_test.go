@@ -691,7 +691,7 @@ func TestLiveCentralAdminPutAdoptsNewCentralLive(t *testing.T) {
 // TestLiveCentralAdminPutSkipsAdoptForAlreadyRegisteredCentral verifies that
 // PUT-as-update against an already-live central (boot-time or previously
 // live-adopted) still persists the row but does not attempt a second adopt —
-// update-in-place of a running central is out of scope for PR3.
+// a running central is not updated in place by this call.
 func TestLiveCentralAdminPutSkipsAdoptForAlreadyRegisteredCentral(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -762,7 +762,7 @@ func TestLiveCentralAdminDeleteRemovesLiveCentralBeforePersisting(t *testing.T) 
 }
 
 // TestLiveCentralAdminPutDisablesRegisteredCentralTearsDownLive verifies the
-// core B1 fix: PUT with enabled=false against a currently-registered
+// live teardown: PUT with enabled=false against a currently-registered
 // (live-adopted) central tears the running Unit down — mirroring Delete's
 // live-then-persisted order — instead of returning a silent no-op success
 // while the Unit keeps running underneath an operator-visible "disabled"

@@ -137,7 +137,7 @@ func eventuallyAdoptTestGoroutineDelta(baseline int, total time.Duration) int {
 }
 
 // TestCentralOrchestratorAdoptsAndRemovesSecondCentralWithoutRestart is the
-// PR3 headline proof: central A comes up the normal boot-time way (New +
+// end-to-end proof: central A comes up the normal boot-time way (New +
 // Register + StartAll + WireCentrals, exactly as central.Bootstrap +
 // daemon.go do), then central B is adopted purely at RUNTIME through
 // [centralOrchestrator.adoptCentral] — the same call the REST

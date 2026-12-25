@@ -8,13 +8,10 @@
 // reflection in `internal/payload` can be replaced with a static
 // lookup in hot paths.
 //
-// QW-11 ships this as a *skeleton*: it parses one or more directories
-// and emits a deterministic `propkinds_gen.go` file with the
-// extracted descriptors per type. The file is checked in next to its
-// source. The runtime decides whether to consult the static table or
-// fall back to the existing reflection path — that wiring lives in
-// P0-1 (`Instrument` rollout) when we know which packages are hot
-// enough to warrant the optimisation.
+// It parses one or more directories and emits a deterministic
+// `propkinds_gen.go` file with the extracted descriptors per type. The file is
+// checked in next to its source. No runtime code consults the generated table:
+// `internal/payload` reads the tags by reflection.
 //
 // Usage:
 //

@@ -672,8 +672,8 @@ func coerceFloat(v any) float64 {
 }
 
 // TestParameterMinMaxTypeMatchesAiohomematic pins the type-coercion
-// behaviour of [decodeTyped] against the cases that caused snapshot
-// drift in parity_v13_diff.json:
+// behaviour of [decodeTyped] against the cases that drifted
+// between the two snapshots:
 //
 // - FLOAT with string-encoded bounds ("5.0") → float64 5.0
 // - STRING with integer-encoded bounds (0) → string "0"

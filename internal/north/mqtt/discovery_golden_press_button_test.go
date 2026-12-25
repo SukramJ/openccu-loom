@@ -289,7 +289,7 @@ func pressButtonGoldenCases() []pressButtonGoldenCase {
 // a pin that looked complete would be worse than one that admits it is not.
 // It also does not pin the cases that emit nothing (a press whose usage is
 // event rather than data_point, a virtual remote on a central with no
-// registered serial); those are covered in parity_round1_test.go and
+// registered serial); those are covered in discovery_reference_test.go and
 // virtual_remote_naming_test.go. Nor does it pin the bridge wiring that
 // decides WHEN this builder is called — only what it returns.
 //

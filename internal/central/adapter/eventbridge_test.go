@@ -156,13 +156,13 @@ func TestEventBridgeValueChangedFansOut(t *testing.T) {
 	}
 }
 
-// TestEventBridgeDeviceRemovedRetractsRawState reproduces the B4 bug: the
-// raw-plane per-DP state topic a device published while alive survived a
-// DeviceRemovedEvent forever because onDeviceRemoved only retracted
-// HA-Discovery configs. It publishes a real value, fires DeviceRemovedEvent
-// on the owning central's bus, and asserts the bridge clears both the
-// per-DP state topic and the device-scoped availability/info/diagnostics
-// topics with an empty retained publish.
+// TestEventBridgeDeviceRemovedRetractsRawState covers the retraction of
+// raw-plane topics on removal: the raw-plane per-DP state topic a device
+// published while alive survived a DeviceRemovedEvent forever because
+// onDeviceRemoved only retracted HA-Discovery configs. It publishes a real
+// value, fires DeviceRemovedEvent on the owning central's bus, and asserts the
+// bridge clears both the per-DP state topic and the device-scoped
+// availability/info/diagnostics topics with an empty retained publish.
 func TestEventBridgeDeviceRemovedRetractsRawState(t *testing.T) {
 	reg, d := registryWithDevice(t)
 

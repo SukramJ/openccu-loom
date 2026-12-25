@@ -14,7 +14,7 @@ import (
 )
 
 // availabilityWrite is one write on an availability topic — a flip or a
-// retraction — that step 6 routed onto the shared availability publisher.
+// retraction — that goes through the shared availability publisher.
 type availabilityWrite struct {
 	name  string
 	topic string

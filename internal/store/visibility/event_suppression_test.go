@@ -290,13 +290,15 @@ func TestIsRelevantParamsetBackwardsCompatible(t *testing.T) {
 // NOT consulted.
 func TestIsUnIgnoredCustomOnlyTrueSkipsBuiltInDeviceEntries(t *testing.T) {
 	t.Parallel()
+	// HmIP-DLP/ERROR_JAMMED is in the built-in table; no user entry is loaded.
+	const model = "HmIP-DLP"
 	d := NewParameterDecider(nil)
-	// No user-provided un-ignore entries loaded.
-	// With customOnly=true, built-in device un-ignores must be skipped.
-	got := d.IsUnIgnoredCustomOnly("HM-CC-RT-DN", "", hmenum.ParamsetKeyValues, "CONFIG_PENDING", true)
-	// The result depends on the built-in data; the key invariant is that
-	// the function does not panic and returns a consistent bool.
-	_ = got
+	if !d.IsUnIgnoredCustomOnly(model, "", hmenum.ParamsetKeyValues, hmenum.ParameterErrorJammed, false) {
+		t.Fatalf("%s/ERROR_JAMMED has no built-in un-ignore entry, so this test proves nothing", model)
+	}
+	if d.IsUnIgnoredCustomOnly(model, "", hmenum.ParamsetKeyValues, hmenum.ParameterErrorJammed, true) {
+		t.Error("customOnly=true must not consult the built-in device un-ignore entries")
+	}
 }
 
 // TestIsUnIgnoredCustomOnlyFalseWithUserEntry verifies that with

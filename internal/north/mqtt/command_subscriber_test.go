@@ -712,9 +712,9 @@ func (s *qosRecordingSubscriber) Subscribe(ctx context.Context, filter string, q
 	return s.NoopClient.Subscribe(ctx, filter, qos, handler, opts...)
 }
 
-// TestCommandSubscriberWiresConfiguredQoS reproduces the M2 bug: every
-// inbound command Subscribe call hardcoded QoS1, so QoSProfile.Commands was
-// dead configuration. It sets a non-default QoS via WithQoS and asserts
+// TestCommandSubscriberWiresConfiguredQoS pins that
+// QoSProfile.Commands reaches every inbound command Subscribe call instead
+// of a hardcoded QoS1. It sets a non-default QoS via WithQoS and asserts
 // every registered subscription uses it instead of the QoS1 default.
 //
 // QoS 0 is the deliberate choice here and it is no longer a trivial one to

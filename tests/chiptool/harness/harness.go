@@ -31,8 +31,8 @@ import (
 // EnableMDNSDiscoveryEnv is the env var that opt-in enables the
 // mDNS-discovery test cluster. Off by default — multicast advertis-
 // ing tends to contaminate the host's `_matter._tcp.local` namespace
-// and is flaky in CI. Local developer runs that want T1-style cover-
-// age set `OPENCCU_LOOM_CHIPTOOL_MDNS=1`.
+// and is flaky in CI. Local developer runs that want the
+// discovery tests set `OPENCCU_LOOM_CHIPTOOL_MDNS=1`.
 const EnableMDNSDiscoveryEnv = "OPENCCU_LOOM_CHIPTOOL_MDNS"
 
 // AdminUser / AdminPass are the in-memory REST credentials baked

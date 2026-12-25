@@ -401,7 +401,7 @@ func TestFetchDeviceDetails(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// UpdateParamsetDescriptions — L09 convenience wrapper
+// UpdateParamsetDescriptions — convenience wrapper
 // ---------------------------------------------------------------------------
 
 // stubDeviceDescriptionFinder implements client.DeviceDescriptionFinder.

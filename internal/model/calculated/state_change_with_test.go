@@ -14,7 +14,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
-// --- C-T2-01: IsStateChangeWith ---
+// --- IsStateChangeWith ---
 
 func TestDewPointSensor_IsStateChangeWith_Default(t *testing.T) {
 	t.Parallel()
@@ -105,7 +105,7 @@ func TestDerivedBinarySensor_IsStateChangeWith(t *testing.T) {
 	}
 }
 
-// --- C-T2-02: Re-subscribe idempotency after Channel.Replace ---
+// --- Re-subscribe idempotency after Channel.Replace ---
 
 func TestCalcSensor_ResubscribeIdempotency(t *testing.T) {
 	t.Parallel()

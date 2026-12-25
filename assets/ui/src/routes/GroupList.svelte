@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
-  Heating-groups view (GR01 read + GR02 admin). Groups (HmIP / BidCos)
+  Heating-groups view (read and admin). Groups (HmIP / BidCos)
   are read from the CCU's groups.gson via `CCU.getHeatingGroupList`;
   create / edit / delete run through the CCU jpages proxy (ADR 0055)
   behind the New / Edit / Delete controls. Admin-gated on the server.
@@ -66,7 +66,7 @@
     entries.reduce((sum, e) => sum + e.groups.length, 0),
   );
 
-  // --- create / edit / delete (GR02) -----------------------------------
+  // --- create / edit / delete ------------------------------------------
   let editorOpen = $state(false);
   let editorCentral = $state("");
   let editorGroup = $state<GroupEntry | undefined>(undefined);

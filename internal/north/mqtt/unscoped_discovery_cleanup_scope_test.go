@@ -16,14 +16,11 @@ import (
 //
 // The payload-keyed sweep is judged on `origin` and `unique_id` and on
 // nothing else, and the fixture set that covered it was sensor/switch/event
-// only: three components that all carry a `state_topic`. The cross-repo audit
-// of 2026-09 found a sibling bridge whose ownership rule had silently
-// collapsed onto a shared namespace prefix for exactly the payloads that
-// carry none, and its `sensor`-only fixtures could not see it — a real
-// operator's *Open Door* and *Pause Program* buttons were deleted from Home
-// Assistant for a release. This repo is immune by construction rather than by
-// test, so the fixture set is widened to the two components that would expose
-// the regression if it ever stopped being true:
+// only: three components that all carry a `state_topic`. An
+// ownership rule that collapses onto a shared namespace prefix for exactly
+// the payloads that carry none deletes another daemon's entities, and such
+// fixtures cannot see it. The fixture set therefore holds the two components
+// that expose it:
 //
 //   - `button` has a `command_topic` and NO state topic at all;
 //   - `climate` has a `json_attributes_topic` and no `state_topic` either.

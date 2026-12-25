@@ -7,7 +7,7 @@ import { render, cleanup, waitFor, screen, fireEvent } from "@testing-library/sv
 
 // ---------------------------------------------------------------------------
 // Mutable mock fns — this spec only exercises the reliability +
-// values-cache admin panel (U4); everything else on the page gets a
+// values-cache admin panel; everything else on the page gets a
 // minimal, non-throwing default so the component mounts cleanly.
 // ---------------------------------------------------------------------------
 

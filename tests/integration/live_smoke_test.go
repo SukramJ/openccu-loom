@@ -251,7 +251,7 @@ func TestLive_DeviceClassification(t *testing.T) {
 		}
 	}
 	if len(unknown) > 0 {
-		t.Errorf("W5-B regression: %d device(s) have ProductGroup=unknown: %v", len(unknown), unknown)
+		t.Errorf("%d device(s) have ProductGroup=unknown: %v", len(unknown), unknown)
 	}
 	t.Logf("classification OK: %d devices, 0 unknown", len(devices))
 }
@@ -281,7 +281,7 @@ func TestLive_DeviceVersion(t *testing.T) {
 	pct := nonzero * 100 / len(devices)
 	t.Logf("SchemaVersion > 0: %d/%d (%d%%)", nonzero, len(devices), pct)
 	if pct < 50 {
-		t.Errorf("W5-B regression: only %d%% of devices have SchemaVersion > 0 (threshold: 50%%)", pct)
+		t.Errorf("only %d%% of devices have SchemaVersion > 0 (threshold: 50%%)", pct)
 	}
 }
 

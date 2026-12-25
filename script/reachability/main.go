@@ -19,9 +19,7 @@
 // `//go:build ignore` and have to be run by hand —
 // `go run ./script/reachability/crosscheck.go` and
 // `go run ./script/reachability/whitelist_audit.go` — so they rot silently
-// between the runs someone remembers. On 2026-09-13 they were stamped
-// 2026-06-08 and 2026-07-10; the refreshed audit found 131 annotated items
-// where the committed one listed 29.
+// between the runs someone remembers.
 //
 // Flags:
 //   - -production-only: write the production-only inventory alone (no combined run)

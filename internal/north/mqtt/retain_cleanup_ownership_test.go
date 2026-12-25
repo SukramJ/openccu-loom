@@ -21,10 +21,10 @@ import (
 //  2. a PUBLISH is fanned out to the matching subscriptions BEFORE the
 //     publisher's own call returns.
 //
-// The second one is what the sweep gets wrong: the bridge records a config
-// as declared only after Publish returns, so a config published while a
-// sweep window is open reaches the sweep's handler as a topic nobody has
-// declared, and the sweep retracts an entity the daemon is driving.
+// The second one is what a sweep has to allow for: a config published while
+// its window is open reaches its handler before Publish has returned. The
+// discovery runtime therefore announces the topic before the transport call
+// (go-hamqtt publisher, Runtime.announced) and keeps the sweep off it.
 type brokerClient struct {
 	mu       sync.Mutex
 	retained map[string][]byte
@@ -166,12 +166,11 @@ func sysvarItem(t *testing.T, b *Bridge, centralName, name string) DiscoveryItem
 // discovery config the daemon publishes while the sweep's snapshot window is
 // open survives that sweep.
 //
-// The bridge records a topic as declared only once Publish returns, but the
-// broker has already delivered it to the sweep's own config-topic
-// subscription by then. Judging the delivery against `declared` alone made
-// the sweep retract entities it had announced seconds earlier — and because
-// the hub pass runs once per boot, nothing re-announced them for the life of
-// the daemon.
+// A topic counts as declared only once Publish returns, but the broker has
+// delivered it to the sweep's own config-topic subscription by then. A sweep
+// that judged the delivery against the declared set alone would retract
+// entities announced seconds earlier — and because the hub pass runs once per
+// boot, nothing would announce them again for the life of the daemon.
 func TestDiscoveryOrphanSweepKeepsConfigsPublishedInsideItsWindow(t *testing.T) {
 	t.Parallel()
 
@@ -319,19 +318,15 @@ func TestDiscoveryOrphanSweepRetractsTheOldEventObject(t *testing.T) {
 	}
 }
 
-// TestDiscoveryOrphanSweepDrivenAgainstASiblingDaemonsConfigs is the
-// demonstration this repo's ownership predicate previously only had by
-// argument.
+// TestDiscoveryOrphanSweepDrivenAgainstASiblingDaemonsConfigs drives the
+// ownership predicate against a neighbour's configs.
 //
 // [Bridge.ownsDiscoveryTopic] takes a [hapublisher.ConfigTopic], a type that
 // carries no payload at all — so there is no `state_topic` for an ownership
-// rule to key on, and the defect that was live in two sibling bridges (a rule
-// that collapsed to a shared namespace prefix for every payload without a
-// state topic, deleting a neighbour's *Open Door* and *Pause Program*
-// buttons) is structurally unreachable here. That is a claim about
-// construction, and the cross-repo audit's finding was that four of five
-// repositories asserted such claims against `sensor`-only fixtures and one of
-// them was wrong for a release.
+// rule to key on, and a rule that collapses to a shared namespace prefix for
+// every payload without a state topic (deleting a neighbour's buttons) is
+// unreachable. That is a claim about construction, and a `sensor`-only
+// fixture set cannot test it.
 //
 // So this drives the sweep rather than asking the predicate, and it drives it
 // against a SECOND loom daemon — not merely a foreign integration, which the

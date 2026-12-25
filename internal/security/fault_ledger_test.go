@@ -18,10 +18,10 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
-// --- M8: a fault standing at boot reaches the ledger ---
+// --- a fault standing at boot reaches the ledger ---
 
-// TestRebuildIndexRaisesLedgerFaultForAlreadyActiveSource pins the M8
-// fix: before it, RebuildIndex's boot-time seeding only ever wrote
+// TestRebuildIndexRaisesLedgerFaultForAlreadyActiveSource pins the
+// boot-time ledger entry: without it, RebuildIndex's boot-time seeding only ever wrote
 // `agg.active` — the in-memory activation map — for a source the
 // device model already reports active. A device that went unreachable
 // while the daemon was down therefore showed as active in the class
@@ -269,7 +269,7 @@ func TestRebuildIndexNeverClearsAFaultOfACentralNotYetSouthboundReady(t *testing
 	}
 }
 
-// --- M2: retention ---
+// --- retention ---
 
 // TestSecurityFaultRetentionPurgesOnlyFaultsPastTheWindow pins the
 // arithmetic [Service.startRetention]'s daily tick depends on: a fault
@@ -382,7 +382,7 @@ func TestServiceStopClearsRetentionTimerWhenRetentionEnabled(t *testing.T) {
 	}
 }
 
-// --- M5: acknowledge announces the real OpenCount ---
+// --- acknowledge announces the real OpenCount ---
 
 // TestAcknowledgeFaultAnnouncesRealOpenCount pins the acknowledge path:
 // before this fix, the published SecurityFaultChangedEvent carried

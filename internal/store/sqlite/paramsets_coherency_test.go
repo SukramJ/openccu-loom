@@ -5,10 +5,8 @@ package sqlite
 
 // paramsets_coherency_test.go — SQLite + DataCache coherency invariants.
 //
-// Audit items covered:
-// §7.3/5 Store-Cache-Coherency: cache-invalidation paths must be
-// transactional against SQLite. These tests lock down the
-// SQLite side of that contract (the in-memory data cache lives in
+// Cache-invalidation paths must be transactional against SQLite. These tests
+// lock down the SQLite side of that contract (the in-memory data cache lives in
 // internal/central/coordinators).
 //
 // Tests skipped due to overlap with existing coverage:

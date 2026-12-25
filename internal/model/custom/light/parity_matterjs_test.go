@@ -207,7 +207,7 @@ func TestParityMatterJS_LightClusterRevisions(t *testing.T) {
 	}{
 		{onoffdef.ClusterID, "OnOff", onOffClusterRevision(t)},
 		{levelcontroldef.ClusterID, "LevelControl", levelClusterRevision(t)},
-		// D-50: ColorControl is mounted on dimmable+colored lights via
+		// ColorControl is mounted on dimmable+colored lights via
 		// `matter_color.go` (go-fabric's ColorControlServer per colour variant).
 		// matter.js HEAD `color-control.element.ts` carries revision 9.
 		{colorcontrol.ClusterID, "ColorControl", colorClusterRevision(t)},

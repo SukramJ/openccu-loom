@@ -26,7 +26,7 @@ import (
 //     breadcrumb.
 //
 //  2. Decodes back to the [im.ReportData] schema matter.js's
-//     TlvDataReportForSend.ts:27 declares: top-level anonymous Struct
+//     TlvDataReportForSend.ts:15 declares: top-level anonymous Struct
 //     with context-tagged fields 0 (SubscriptionID, uint32), 1
 //     (AttributeReports, Array of Structs), and 4 (SuppressResponse,
 //     bool).
@@ -87,7 +87,7 @@ func TestSubscribeInitial_WireTruth_StrictTLV(t *testing.T) {
 	}
 
 	// Walk the TLV structure and verify the matter.js
-	// TlvDataReportForSend.ts:27 shape. Tags present:
+	// TlvDataReportForSend.ts:15 shape. Tags present:
 	//   0 (uint32 SubscriptionID), 1 (Array AttributeReports),
 	//   4 (bool SuppressResponse), 0xFF (uint InteractionModelRevision).
 	saw := walkTopLevelTags(t, wire)

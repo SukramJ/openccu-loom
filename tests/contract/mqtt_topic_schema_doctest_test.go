@@ -63,14 +63,14 @@ import (
 // TopicBuilder for the same inputs.
 type docTopicCase struct {
 	name string
-	// docTopic is the verbatim string from the migration doc.
+	// docTopic is the verbatim string from docs/mqtt-topic-schema.md.
 	docTopic string
 	// got is the TopicBuilder output for the same semantic inputs.
 	got string
 }
 
 // TestMQTTTopicSchemaDoc_StateTopics exercises the "State topics" table
-// and the "Concrete mapping examples" section for per-DP state.
+// and the "Concrete examples" section for per-DP state.
 func TestMQTTTopicSchemaDoc_StateTopics(t *testing.T) {
 	t.Parallel()
 	runDocTopicCases(t, stateTopicCases())
@@ -89,7 +89,7 @@ func stateTopicCases() []docTopicCase {
 	cases := []docTopicCase{
 		{
 			// §"State topics" table row 1: Per-DP VALUES state
-			// §"Concrete mapping examples" / "Actual temperature"
+			// §"Concrete examples" / "Actual temperature"
 			name:     "values-state/ACTUAL_TEMPERATURE",
 			docTopic: "openccu-loom/status/GoOtto/GoOtto-HmIP-RF/000C9709AEF157/1/values/ACTUAL_TEMPERATURE",
 			got:      b.ParameterState(central, iface, addr, ch, payload.BucketValues, "ACTUAL_TEMPERATURE"),
@@ -154,7 +154,7 @@ func commandTopicCases() []docTopicCase {
 	cases := []docTopicCase{
 		{
 			// §"Command topics" table row 1: Write single parameter VALUES
-			// §"Concrete mapping examples" / "Set-point temperature"
+			// §"Concrete examples" / "Set-point temperature"
 			name:     "values-set/SET_POINT_TEMPERATURE",
 			docTopic: "openccu-loom/set/GoOtto/GoOtto-HmIP-RF/000C9709AEF157/1/values/SET_POINT_TEMPERATURE",
 			got:      b.ParameterCommand(central, iface, addr, ch, payload.BucketValues, "SET_POINT_TEMPERATURE"),
@@ -167,7 +167,7 @@ func commandTopicCases() []docTopicCase {
 		},
 		{
 			// §"Command topics" table row 3: Custom-DP service method
-			// §"Concrete mapping examples" / "Climate service method"
+			// §"Concrete examples" / "Climate service method"
 			name:     "custom-service-method/climate/set_mode",
 			docTopic: "openccu-loom/set/GoOtto/GoOtto-HmIP-RF/000C9709AEF157/1/custom/climate/set_mode",
 			got: b.CustomDPServiceMethod(central, iface,
@@ -308,8 +308,8 @@ func bridgeHubTopicCases() []docTopicCase {
 	return cases
 }
 
-// TestMQTTTopicSchemaDoc_DiscoveryTopic exercises the HA Discovery config
-// Topic, which the doc states is identical
+// TestMQTTTopicSchemaDoc_DiscoveryTopic checks the discovery config topic of
+// the "HA Discovery" table, a form ADR 0083 left unchanged.
 func TestMQTTTopicSchemaDoc_DiscoveryTopic(t *testing.T) {
 	t.Parallel()
 

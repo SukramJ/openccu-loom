@@ -363,8 +363,8 @@ func TestWSHubQuery_ExecuteProgram_LiveHub_FoundProgram_NilWriter(t *testing.T) 
 	t.Parallel()
 	q, h := buildHubQueryWithLiveHub(t)
 	// Register a program with nil Writer so Execute returns an error.
-	h.PutProgram(hubmodel.NewProgram("ccu-01", "prog-test-coverage4", "Coverage Test Program", "", false, nil))
-	_, err := q.ExecuteProgram(context.Background(), "prog-test-coverage4", false)
+	h.PutProgram(hubmodel.NewProgram("ccu-01", "PRG-1", "Night mode", "", false, nil))
+	_, err := q.ExecuteProgram(context.Background(), "PRG-1", false)
 	if err == nil {
 		t.Error("expected error from Program.Execute with nil Writer")
 	}

@@ -46,7 +46,7 @@ func TestCallbackHandlersEventNilChannel(t *testing.T) {
 }
 
 // ============================================================
-// dispatchCombined — non-string value path (line 149-155)
+// dispatchCombined — non-string value path
 // ============================================================
 
 func TestDispatchCombinedNonStringValue(t *testing.T) {
@@ -71,7 +71,7 @@ func TestDispatchCombinedNonStringValue(t *testing.T) {
 }
 
 // ============================================================
-// dispatchCombined — dev == nil path (line 167-169)
+// dispatchCombined — dev == nil path
 // ============================================================
 
 func TestDispatchCombinedNilDevice(t *testing.T) {
@@ -88,7 +88,7 @@ func TestDispatchCombinedNilDevice(t *testing.T) {
 }
 
 // ============================================================
-// dispatchCombined — ch == nil path (line 171-173)
+// dispatchCombined — ch == nil path
 // ============================================================
 
 func TestDispatchCombinedNilChannelInDispatch(t *testing.T) {

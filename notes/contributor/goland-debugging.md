@@ -85,10 +85,16 @@ Set breakpoints by clicking in the gutter next to a line number, or
 
 Running the daemon twice on one machine with the default config
 collides on `:8120` (XML-RPC) and `:8129` (BIN-RPC). Either stop the
-other instance, or edit `rpc_callback.port` / `rpc_callback.bin_port`
-in your local `config.yaml` to `0` (OS-assigned ephemeral) — see
-[`SPECIFICATION.md`](../../SPECIFICATION.md) for the full callback
-contract.
+other instance, or give the second daemon its own ports in its own
+`config.yaml`: another `rpc_callback.port` (or an `rpc_callback.port_range`,
+which binds the first free XML-RPC port), another `rpc_callback.bin_port`
+(BIN-RPC has no range) and another `north.rest.listen`. It also needs its
+own `data_dir`: the database there keeps the settings once it exists, and
+the YAML only seeds it on the first start.
+
+`0` is not an ephemeral port here. `applyDefaults` in
+`internal/config/config.go` turns `port: 0` and `bin_port: 0` into 8120
+and 8129, so both daemons would collide again.
 
 ### Goroutine breakpoints in callback handlers
 
@@ -133,7 +139,7 @@ breakpoints) stay in `workspace.xml` and are not committed.
 so every developer configures it once. Two settings matter enough to
 call out:
 
-**Custom build tags.** Without them, roughly 120 test files carrying
+**Custom build tags.** Without them, the test files (well over a hundred) carrying
 `//go:build integration|e2e|chiptool|loadtest|bench` are greyed out and
 unresolved in the editor. Set them under **Settings → Go → Build Tags &
 Vendoring → Custom tags**: `integration e2e chiptool loadtest bench`.

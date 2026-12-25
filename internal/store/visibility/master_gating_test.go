@@ -3,11 +3,11 @@
 
 package visibility
 
-// master_gating_test.go covers the three F11 P1-10 follow-up items:
+// master_gating_test.go covers three rules:
 //
-// P1-10.1 — relevantMasterParamsetsByChannel wired into MASTER gating
-// P1-10.2 — empty Channels set treated as "any channel" wildcard
-// P1-10.3 — prefix-match for ignoreParametersByDevice / unIgnoreParametersByDevice
+//   - relevantMasterParamsetsByChannel wired into MASTER gating
+//   - empty Channels set treated as "any channel" wildcard
+//   - prefix match for ignoreParametersByDevice / unIgnoreParametersByDevice
 //
 // Each section provides ≥ 3 tests: positive, negative, and edge-case.
 
@@ -19,7 +19,7 @@ import (
 )
 
 // =============================================================================
-// P1-10.1 — MASTER channel-whitelist gating
+// MASTER channel-whitelist gating
 // =============================================================================
 
 // TestMasterGatingWhitelistedParamNotIgnored verifies that a climate parameter
@@ -103,7 +103,7 @@ func TestMasterGatingUnIgnoreEntryCanReenableMasterParam(t *testing.T) {
 }
 
 // =============================================================================
-// P1-10.2 — Empty Channels = wildcard (frozenset({None}) from Python)
+// Empty Channels = wildcard (frozenset({None}) from Python)
 // =============================================================================
 
 // TestEmptyChannelsIsAnyChannelWildcard verifies that a model with an empty
@@ -165,7 +165,7 @@ func TestEmptyChannelsAllThreeWildcardModels(t *testing.T) {
 }
 
 // =============================================================================
-// P1-10.3 — Prefix match for ignoreParametersByDevice / unIgnoreParametersByDevice
+// Prefix match for ignoreParametersByDevice / unIgnoreParametersByDevice
 // =============================================================================
 
 // TestIgnoreParametersByDevicePrefixMatch verifies that a model name that is a

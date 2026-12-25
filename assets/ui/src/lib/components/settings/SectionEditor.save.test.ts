@@ -467,12 +467,10 @@ describe("SectionEditor.save — tri-state *bool field", () => {
 // ---------------------------------------------------------------------------
 // Test 4 — `bool` field renders as the design-system Switch
 //
-// Review finding: bool fields used to render as a native <input
-// type="checkbox">, inconsistent with the Switch used by the channel
-// configurator. They must now render as the shared Switch (a
-// role="switch" element, bits-ui), stay label-associated via id/for,
-// and route toggles through the same setIn() update path a checkbox
-// onchange used to.
+// Bool fields render as the shared Switch the channel configurator uses
+// (a role="switch" element, bits-ui), not as a native <input
+// type="checkbox">. They stay label-associated via id/for, and a toggle
+// goes through setIn() like every other field's change.
 // ---------------------------------------------------------------------------
 
 const ENABLED_FIELD: ConfigSchemaField = {
@@ -555,7 +553,7 @@ describe("SectionEditor — bool field renders as a Switch", () => {
 // ---------------------------------------------------------------------------
 // Test 5 — go_type badge is expert-mode-only
 //
-// Review finding: the font-mono go_type span (e.g. "bool", "string") is
+// The font-mono go_type span (e.g. "bool", "string") is
 // developer-facing jargon and must only render when prefs.expertMode is
 // on; basic-mode operators must not see it.
 // ---------------------------------------------------------------------------

@@ -16,7 +16,7 @@ import (
 )
 
 // TestBootBuiltMQTTBridgeHonoursHiddenChannels pins the operator-hidden-channel
-// gate (G12) through the composition root rather than through a hand-built
+// gate through the composition root rather than through a hand-built
 // BridgeConfig.
 //
 // The bridge reads its gate once, at build time. The gate used to be installed

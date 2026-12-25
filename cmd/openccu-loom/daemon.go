@@ -113,7 +113,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// Per-data-point recording overrides of the measurement forwarder, in
 	// the main app DB; nil without one.
 	recordingOverrides := wireRecordingOverrides(ctx, cfg, auditDB, logger)
-	// Per-channel operator overrides (G12): visibility + operation lock, in
+	// Per-channel operator overrides: visibility + operation lock, in
 	// the main app DB. The overlay is a save-through read cache the ingest and
 	// control-write paths consult; hydrated once here at boot.
 	var channelFlagsStore *sqlitestore.ChannelFlagsStore

@@ -1503,7 +1503,7 @@ func (b *EventBridge) onValueChanged(centralName string, e hmevent.DataPointValu
 // the dispatch goroutine because the hub's per-client enqueue is already
 // bounded and non-blocking (drop-on-full closes the slow client). The MQTT
 // publish is handed to the per-broker fan-out worker so a slow / half-open
-// broker never blocks bus dispatch — the finding this method exists to fix.
+// broker never blocks bus dispatch.
 //
 // When the bridge has no MQTT wiring there is nothing to fan out. When the
 // fan-out worker is not running (a unit test that drives a handler without

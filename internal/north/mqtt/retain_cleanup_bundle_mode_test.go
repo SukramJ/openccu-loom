@@ -23,9 +23,9 @@ func sweepBridge(retained []retainedMsg, bundles bool) (*Bridge, *filterKeyedBro
 
 // TestSweepKeepsTheBundleItJustPublished. The sweep evicts every retained
 // config this build did not publish, and in device-bundle mode the thing it
-// publishes is a shape it only learned to recognise in the first slice of
-// step 13. Getting the claim wrong here does not lose one entity — it
-// retracts the whole device in one message.
+// publishes is a device document, not a per-entity config. Getting the claim
+// wrong here does not lose one entity — it retracts the whole device in one
+// message.
 func TestSweepKeepsTheBundleItJustPublished(t *testing.T) {
 	const ours = "homeassistant/device/ccu-a_000a/config"
 	b, broker := sweepBridge([]retainedMsg{

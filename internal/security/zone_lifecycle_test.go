@@ -28,8 +28,8 @@ func zoneIDKnown(t *testing.T, svc *Service, want string) bool {
 	return false
 }
 
-// TestServiceRemovesZoneOnAlarmPanelChangedRemoved pins the M3 fix:
-// before it, the security domain never subscribed to
+// TestServiceRemovesZoneOnAlarmPanelChangedRemoved pins the zone removal:
+// without it, the security domain never subscribed to
 // AlarmPanelChangedEvent at all, so a zone entered the aggregate on its
 // first AlarmTriggeredEvent and never left — deleting the zone in the
 // alarm domain left it standing forever in the security snapshot, which

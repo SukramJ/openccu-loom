@@ -204,7 +204,6 @@ func TestCapability_getParamset_MASTER(t *testing.T) {
 // - getParamset(channelAddr, peerAddr) — returns stored LINK pair values
 //
 // The test exercises the peer-address form via addLink + getParamset.
-// Matrix: ✓ godevccu (F3-3 resolved 2026-04-28).
 func TestCapability_getParamset_LINK(t *testing.T) {
 	srv := startMockCCU(t)
 	c := newXMLRPCClient(t, srv.URL())
@@ -473,8 +472,8 @@ func TestCapability_systemListMethods(t *testing.T) {
 	}
 }
 
-// TestCapability_deleteDevice probes the deleteDevice server-side handler that
-// was added to godevccu on 2026-04-28 (Gap 1 resolved). It verifies:
+// TestCapability_deleteDevice probes the deleteDevice server-side handler of
+// godevccu. It verifies:
 // 1. A call with (address, flags=0) succeeds (no XML-RPC fault).
 // 2. The device is no longer in listDevices after the call.
 // 3. A call with an unknown address also succeeds (idempotent).

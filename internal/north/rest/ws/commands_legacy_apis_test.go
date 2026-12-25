@@ -24,7 +24,7 @@ func (s *stubDeviceReloader) ReloadDeviceConfig(_ context.Context, address strin
 	return s.err
 }
 
-// ─── L-7002: config.reload_device_config ─────────────────────────────────────
+// ─── config.reload_device_config ─────────────────────────────────────
 
 func TestReloadDeviceConfig_Success(t *testing.T) {
 	stub := &stubDeviceReloader{}
@@ -89,7 +89,7 @@ func TestReloadDeviceConfig_NotRegisteredWhenNilReloader(t *testing.T) {
 	}
 }
 
-// ─── L-7002: ccu.reload_device_config (panel variant) ────────────────────────
+// ─── ccu.reload_device_config (panel variant) ────────────────────────
 
 func TestCCUReloadDeviceConfig_Success(t *testing.T) {
 	stub := &stubDeviceReloader{}

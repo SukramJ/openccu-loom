@@ -1017,8 +1017,8 @@ type NorthMatter struct {
 	// installations rely on a stable identity per (bridge, endpoint)
 	// to recognise accessories after a daemon restart. Setting this
 	// to true rotates the identity at every boot, which is useful for
-	// the chip-tool brief's T11 test (asserts UID changes across
-	// restarts) and for the dev-mode "force-fresh-pair" workflow
+	// a controller test that asserts the UID changes across
+	// restarts, and for the dev-mode "force-fresh-pair" workflow
 	// after an Apple HMHome cache corruption. Toggling this in
 	// production breaks accessory recognition; users must re-link
 	// every device in the Home app after each daemon restart.

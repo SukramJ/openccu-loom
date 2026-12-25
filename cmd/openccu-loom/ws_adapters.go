@@ -111,7 +111,7 @@ type wsCommandWiring struct {
 func wireWSCommands(wsHub *ws.Hub, w wsCommandWiring) {
 	router := wsHub.Router()
 	// Install the cross-cutting boundary so every WS command emits the
-	// same logging shape as REST requests (audit O13). The central
+	// same logging shape as REST requests. The central
 	// name comes from the wiring struct so multi-central deployments
 	// stay unambiguous in log aggregation.
 	router.SetBoundary(w.logger, w.centralName)
@@ -167,7 +167,7 @@ func wireWSCommands(wsHub *ws.Hub, w wsCommandWiring) {
 		// groupsAdapter backs the REST GET /api/v1/groups reader.
 		Groups: newGroupsAdapter(w.groupsDomain),
 		// GroupsAdmin: wired — heating-group create/edit/delete + type /
-		// suitable-member helpers (GR02). Same adapter as the REST writer.
+		// suitable-member helpers. Same adapter as the REST writer.
 		GroupsAdmin: newGroupsAdapter(w.groupsDomain),
 		// Taxonomy / TaxonomyAdmin: wired — the same registry-backed source
 		// and node admin the REST /taxonomy surface serves.

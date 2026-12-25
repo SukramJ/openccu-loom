@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// ---- L-A5-38: SyncCentralState ----
+// ---- SyncCentralState ----
 
 func TestSyncCentralStateNilFnIsNoOp(t *testing.T) {
 	tr := NewTracker()

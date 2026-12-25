@@ -16,7 +16,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
-// P0-3: DeviceCoordinator owns the initial-pull pipeline. The diff
+// DeviceCoordinator owns the initial-pull pipeline. The diff
 // against the cache must be idempotent on a stable snapshot, surface
 // new devices through DeviceCreatedEvent, and tear stale ones down via
 // DeviceRemovedEvent. RefreshAfterPair re-runs the pull; RefreshAfter-

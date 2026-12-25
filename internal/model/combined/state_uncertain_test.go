@@ -10,7 +10,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// Cb-T2-01: StateUncertain() aggregate for Timer, HSColor, LevelCombined.
+// StateUncertain() aggregate for Timer, HSColor, LevelCombined.
 
 func TestTimerStateUncertain_BeforeObservation(t *testing.T) {
 	t.Parallel()
@@ -56,7 +56,7 @@ func TestLevelCombinedStateUncertain_AlwaysFalse(t *testing.T) {
 	}
 }
 
-// Cb-T2-02: Timer.Default() returns nil before Subscribe, non-nil after
+// Timer.Default() returns nil before Subscribe, non-nil after
 // subscribing to a channel whose value DP has a descriptor default.
 
 func TestTimerDefault_NoSubscribe(t *testing.T) {

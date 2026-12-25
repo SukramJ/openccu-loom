@@ -497,15 +497,13 @@ type mqttStack struct {
 // northTCPConfig is the CONNECT this daemon dials the north-bound broker
 // with, including its last will.
 //
-// Extracted from [buildMQTT] so the will can be READ rather than
-// reconstructed. It is built here and not by the bridge because it belongs to
-// CONNECT and the client is constructed before a bridge exists — the shape
-// that drifted in the reference family, where two bridges configure a will
-// whose topic no published entity references and a third writes its
-// availability marker inside Home Assistant's own birth tree. A test that
-// hand-rebuilds `mqtt.Will{Topic: buildLWTTopic(cfg), …}` agrees with a
-// second copy of itself and sees none of that;
-// TestConfiguredLastWillMatchesTheBridgePolicy reads this function's output.
+// Extracted from [buildMQTT] so the will can be READ rather than reconstructed.
+// It is built here and not by the bridge because it belongs to CONNECT and the
+// client is constructed before a bridge exists — so its topic can drift from
+// the one the published entities reference. A test that hand-rebuilds
+// `mqtt.Will{Topic: buildLWTTopic(cfg), …}` agrees with a second copy of itself
+// and sees none of that; TestConfiguredLastWillMatchesTheBridgePolicy reads
+// this function's output.
 //
 // It also carries the broker TLS configuration (see [mqttTLSConfig]); the
 // error is that function's.

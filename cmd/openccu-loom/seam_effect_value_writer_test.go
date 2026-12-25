@@ -16,14 +16,12 @@ import (
 )
 
 // TestSeamEffect_ValueWriterHooks_RecordTheSentValue asserts what the
-// client.value_writer_hooks seam's Why claims after round 7 corrected it:
-// that a value write is recorded by the interface client's command
-// tracker.
+// client.value_writer_hooks seam's Why claims: that a value write is
+// recorded by the interface client's command tracker.
 //
 // The tracker entry is what the callback path clears when the CCU echoes
 // the value back, and what the in-flight gauge counts. Without the hook the
-// write still reaches the CCU — which is why the original Why, claiming
-// north-bound planes would show a stale value, was wrong — but nothing
+// write still reaches the CCU, so no north-bound plane shows a stale value, but nothing
 // knows a write is outstanding.
 func TestSeamEffect_ValueWriterHooks_RecordTheSentValue(t *testing.T) {
 	t.Parallel()

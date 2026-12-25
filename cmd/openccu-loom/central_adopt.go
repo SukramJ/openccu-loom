@@ -40,8 +40,8 @@ var errCentralNotLive = errors.New("central_adopt: central not live-managed")
 
 // centralHandle is what [centralOrchestrator] tracks for one live-adopted
 // central: the config it was adopted with (purge needs the interface list),
-// the north-bound closers [wireCentralNorthbound] returned, and the Matter
-// per-central unwire (nil when the bridge is disabled).
+// the north-bound closers [wireCentralNorthbound] returned, and what a
+// teardown has to release.
 type centralHandle struct {
 	cc      config.CentralConfig
 	avail   func()

@@ -223,7 +223,8 @@ type AlarmJournalEntry struct {
 	// empty when unattributed.
 	Actor string `json:"actor,omitempty"`
 	// Source is the surface the action came from: rest-operator,
-	// ws-operator, hmcli, mqtt, keypad, remote, sysvar, schedule, engine.
+	// ws-operator, mqtt, mcp, keypad, remote, sysvar, schedule or engine,
+	// the last also with a suffix such as engine:auto_rearm.
 	Source string `json:"source,omitempty"`
 	// IncidentID references the related incident; 0 when none.
 	IncidentID int64 `json:"incident_id,omitempty"`

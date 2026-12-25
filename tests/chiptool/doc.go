@@ -18,7 +18,7 @@
 //
 // Live-CCU policy: this suite never touches the developer's CCU.
 // All southbound traffic is served by an in-process godevccu
-// simulator — writes (T6-style OnOff cycles) hit the simulator's
+// simulator — writes (OnOff cycles) hit the simulator's
 // virtual devices and are explicitly the "hermetic test paths"
 // CLAUDE.md §3 carves out as the parallel path that does not need
 // per-device user approval.

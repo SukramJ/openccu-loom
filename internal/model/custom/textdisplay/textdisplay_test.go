@@ -290,7 +290,7 @@ func TestWriteWithSoundSkipsRepetitionsValidationWhenListEmpty(t *testing.T) {
 	}
 }
 
-// ─── L11: IsRefreshed / SubDataPointKeys ─────────────────────────────────────
+// ─── IsRefreshed / SubDataPointKeys ─────────────────────────────────────
 
 // TestTextDisplayIsRefreshedFalseWithoutBurstLimitWarning verifies that
 // IsRefreshed returns false for a write-only TextDisplay with no observable

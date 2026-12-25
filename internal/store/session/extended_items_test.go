@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 The openccu-loom Authors.
 
-// wave8_new_items_test.go — tests for A6 SessionRecorder items:
-// Delete, PeekTS, GetLatestResponseByParams
+// Tests for Recorder.Delete, PeekTS and GetLatestResponseByParams.
 
 package session
 

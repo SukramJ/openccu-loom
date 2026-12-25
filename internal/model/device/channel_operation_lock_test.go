@@ -12,7 +12,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
-// ---------- Operator lock (G12) -----------------------------------------
+// ---------- Operator lock -----------------------------------------------
 
 func TestChannelSetRejectsWhenLocked(t *testing.T) {
 	t.Parallel()

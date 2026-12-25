@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 The openccu-loom Authors.
 
-// Parity-round-1 regression tests. Each section pins one of the
-// MQTT-discovery parity fixes against the reference stack:
+// Regression tests for the MQTT discovery rules shared with the reference
+// stack, one section per rule:
 //
 //  1. Hub unique_ids carry the per-central serial — no publish without it.
 //  2. Sysvar typing keys on the extended-sysvar marker (tested in
@@ -25,7 +25,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// ─── Fix 1: hub unique_ids need the per-central serial ──────────────────────
+// ─── hub unique_ids need the per-central serial ──────────────────────
 
 // TestHubDiscoverySkipsWithoutSerial pins the no-empty-slot rule: every
 // hub builder returns OK=false until the central's serial is known, so
@@ -108,7 +108,7 @@ func TestBridgeDefaultBuilderSharesHubInfo(t *testing.T) {
 	}
 }
 
-// ─── Fix 3: usage verdict + action categories ────────────────────────────────
+// ─── usage verdict + action categories ────────────────────────────────
 
 // TestActionCategoriesNotDiscovered pins the reference behaviour for
 // fire-and-forget write-only parameters: ActionNumber (ON_TIME,
@@ -163,7 +163,7 @@ func TestUsageGatePerParameterDiscovery(t *testing.T) {
 	}
 }
 
-// ─── Fix 5: press buttons (category=button, usage=data_point) ─────────────────
+// ─── press buttons (category=button, usage=data_point) ─────────────────
 
 // fakeVirtualRemote satisfies the virtualRemoteDevice contract. Retained for
 // the device descriptor; the press-button gate is now category/usage-driven,
@@ -298,7 +298,7 @@ func TestParseCommandPayloadPressToken(t *testing.T) {
 	}
 }
 
-// ─── Fix 6: ENUM lowercase toward HA ─────────────────────────────────────────
+// ─── ENUM lowercase toward HA ─────────────────────────────────────────
 
 // TestEnumSensorLowercasesOptionsAndState pins the reference behaviour
 // for enum sensors: options are lower-cased and the state template

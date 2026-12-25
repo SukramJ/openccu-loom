@@ -48,7 +48,7 @@ func TestCarriedWithoutDeclarationExemptionsAreAllStillCarried(t *testing.T) {
 		{"security", runSecurityPlane(t, "gh")},
 		{"addon-update", runAddonUpdatePlane(t)},
 	} {
-		// Per plane, and over the plane's OWN topics (finding **F5**): the
+		// Per plane, and over the plane's OWN topics: the
 		// merged `len(carried) == 0` guard this replaces was satisfied by the
 		// bridge announce alone, so four of the five runners could contribute
 		// nothing and the exemption below would still read as earned.
@@ -77,9 +77,9 @@ func TestCarriedWithoutDeclarationExemptionsAreAllStillCarried(t *testing.T) {
 	}
 }
 
-// TestUndeclaredPublishIsAFailureNotALogLine is the falsifiability check on
-// F11's fix: it drives [planeRoundTrip] directly with a carried topic nothing
-// declares and asserts the guard reports a failure.
+// TestUndeclaredPublishIsAFailureNotALogLine is the falsifiability check on the
+// undeclared-publish direction: it drives [planeRoundTrip] directly with a
+// carried topic nothing declares and asserts the guard reports a failure.
 //
 // It exists because the fix is one `t.Logf` → `t.Errorf` edit, and an
 // assertion that cannot fail is worse than the log line it replaced — an
@@ -102,7 +102,7 @@ func TestUndeclaredPublishIsAFailureNotALogLine(t *testing.T) {
 		planeRoundTrip(sub, "probe", declared,
 			map[string]bool{"gh/x/state": true, "gh/x/nobody-declares-this": true}, nil, nil)
 		if !sub.Failed() {
-			t.Fatal("planeRoundTrip passed with a carried topic nothing declares — F11's fix is inert, " +
+			t.Fatal("planeRoundTrip passed with a carried topic nothing declares — that direction is unguarded, " +
 				"and a plane writing into a topic no entity references is silent again")
 		}
 	})

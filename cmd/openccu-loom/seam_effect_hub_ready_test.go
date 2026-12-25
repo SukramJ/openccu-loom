@@ -20,12 +20,11 @@ import (
 // publisher is re-started once a central's southbound bring-up completes,
 // and that the post-ready slot riding the same trigger runs with it.
 //
-// This is the seam that was attached with an empty closure until round 7 —
-// the manifest reported it as wired while the subscription sat beside it —
-// so an assertion on the declaration alone would have been green
-// throughout. The observable is the trigger firing, which is the whole
-// reason the seam exists: without it the publisher keeps the empty serial
-// it started with and hub discovery is skipped.
+// An assertion on the declaration alone is not enough: a seam attached with an
+// empty closure is declared as wired and does nothing. The observable is the
+// trigger firing, which is the whole reason the seam exists: without it the
+// publisher keeps the empty serial it started with and hub discovery is
+// skipped.
 func TestSeamEffect_HubReadyRestart_FiresWhenACentralBecomesReady(t *testing.T) {
 	// The trigger debounces a burst of staggered multi-CCU bring-ups, so the
 	// restart is a timer away from the event. The bubble's fake clock spends

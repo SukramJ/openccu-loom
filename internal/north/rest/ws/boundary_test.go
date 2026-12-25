@@ -19,7 +19,7 @@ import (
 // [hmreqctx.RequestContext] tagged with the WS operation prefix and the
 // configured central name before the handler runs. Mirrors the REST
 // ReqContext middleware so log aggregation across both transports
-// uses the same shape (audit O13).
+// uses the same shape.
 func TestRouterBoundaryEnrichesContext(t *testing.T) {
 	r := NewRouter()
 	r.SetBoundary(slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), "ccu-99")

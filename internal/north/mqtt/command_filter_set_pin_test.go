@@ -109,18 +109,17 @@ var pinnedCommandFilters = []pinnedFilter{
 // TestCommandFilterSetIsPinned pins the exact ordered set of command filters
 // the daemon subscribes, with each filter's segment count below the base.
 //
-// Finding **F3**: before this test, nothing in the repository asserted the
-// filter set or even its size. `len(filters)` appears only inside vacuity
-// guards, so a fourteenth `Subscribe` call — or a reworded thirteenth — landed
-// silently. That is not a cosmetic gap. Two of this plane's filters are
-// unavoidable catch-alls (`+/+/+/+/+/set` and `+/+/+/+/+/+/set`), so ANY new
-// filter of six or seven segments below the base overlaps one of them on
-// arrival, and an overlap is multiplied on delivery rather than resolved:
-// the broker sends one copy per matching subscription and the client
-// re-matches each copy against its whole local filter list, so N overlapping
-// filters cost N*N handler runs. MQTT has no exclusion wildcard, so the only
-// resolution is to register the catch-all alone and dispatch the narrow
-// shape from inside its handler.
+// Nothing else in the repository asserts the filter set or even its size.
+// `len(filters)` appears only inside vacuity guards, so without this pin a
+// fourteenth `Subscribe` call — or a reworded thirteenth — lands silently. That
+// is not a cosmetic gap. Two of this plane's filters are unavoidable catch-alls
+// (`+/+/+/+/+/set` and `+/+/+/+/+/+/set`), so ANY new filter of six or seven
+// segments below the base overlaps one of them on arrival, and an overlap is
+// multiplied on delivery rather than resolved: the broker sends one copy per
+// matching subscription and the client re-matches each copy against its whole
+// local filter list, so N overlapping filters cost N*N handler runs. MQTT has
+// no exclusion wildcard, so the only resolution is to register the catch-all
+// alone and dispatch the narrow shape from inside its handler.
 //
 // The set held three such filters when this pin was taken —
 // `<base>/+/+/+/+/week_profile/set`, `…/combined/+/set` and

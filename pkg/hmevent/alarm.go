@@ -223,8 +223,9 @@ type AlarmStateChangedEvent struct {
 	// account, keypad identity, or an engine-internal actor such as
 	// "engine:restore"). Empty when unattributed.
 	ChangedBy string
-	// Source names the surface the action came from (rest, ws, mqtt,
-	// hmcli, keypad, engine).
+	// Source names the surface the action came from: rest-operator,
+	// ws-operator, mqtt, mcp, keypad, remote, sysvar, schedule or engine,
+	// the last also with a suffix such as engine:auto_rearm.
 	Source string
 	// IncidentID references the active incident, 0 when none.
 	IncidentID int64

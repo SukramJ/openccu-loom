@@ -39,10 +39,9 @@ var hmapiFieldsNeverWritten = map[string]string{
 // changes colour, and the only way to find out is to run the daemon and
 // notice the key is missing.
 //
-// Blind spot, stated because round 7 exists to state them: this measures
-// writes, not reachability. A field written only on a branch nothing
-// reaches counts as written here. It is the weaker of the two questions
-// and the one a type checker can answer.
+// Blind spot: this measures writes, not reachability. A field written only on a
+// branch nothing reaches counts as written here. It is the weaker of the two
+// questions and the one a type checker can answer.
 func TestEveryPublishedDTOFieldHasAWriter(t *testing.T) {
 	t.Parallel()
 

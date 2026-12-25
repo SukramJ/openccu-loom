@@ -40,10 +40,6 @@ var wiringSettersWithoutCaller = map[string]string{
 	// Verified: an alternative production path carries the same duty.
 	"github.com/SukramJ/openccu-loom/internal/client.InterfaceClient.SetClearJSONRPCSessionHook": "the JSON-RPC client invalidates its own session (go-hmrpc jsonrpc/client.go); nothing ever invokes the hook this stores either, so both ends of the path are dead",
 	"github.com/SukramJ/openccu-loom/internal/model/weekprofile.Profile.SetPublishHook":          "the profile-change push flows through Profile.OnChange, which the event bridge subscribes to; this is an unused parallel API",
-
-	// Verified: fluent With* setters (isWiringVerb now covers them too),
-	// each with its own doc comment naming the reason the daemon leaves
-	// it nil and the alternate path that already does the job.
 }
 
 // wiringSeamsUnderInvestigation is the same shape and a different claim.

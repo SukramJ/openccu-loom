@@ -85,7 +85,7 @@ type planeQuiescer interface {
 // a specific topic would be circular here — the topic set is what the guard
 // is trying to observe.
 //
-// Quiescence ALONE was the defect (finding **F5**). A plane that has not
+// Quiescence ALONE is not enough. A plane that has not
 // started yet is quiet in exactly the way a plane that has finished is, and
 // three of the five runners announce the bridge before starting their
 // publisher — so `settle` returned 60 ms in with `bridge/status` and
@@ -95,8 +95,8 @@ type planeQuiescer interface {
 // the bridge's own announce cannot satisfy it, so the wait cannot end before
 // the plane under test has spoken.
 //
-// That guard fixed the vacuous direction and left the trailing one open
-// (finding **F12**). A publish does not end when the fake broker returns:
+// That guard fixed the vacuous direction and left the trailing one open. A
+// publish does not end when the fake broker returns:
 // the bridge records the retained topic in its index and counts the message
 // after the client call, on the same worker goroutine, and a reconcile
 // pauses for no reason a recorder can see. Sixty milliseconds of silence
@@ -190,7 +190,7 @@ func (o *observedPlane) publishedTopics() map[string]bool {
 // They are the reason [observedPlane.planeTopics] has to exist. Three of the
 // five runners announce the bridge first, so `publishedTopics` is never empty
 // — which made every vacuity guard in this package satisfiable by a run in
-// which the plane under test contributed nothing at all. Finding **F5**: a
+// which the plane under test contributed nothing at all. A
 // 200 ms delay at the top of `SecurityMQTTPublisher.run` left
 // TestEveryStatePlaneIsDisjointFromCommandSubscriptions and
 // TestCarriedWithoutDeclarationExemptionsAreAllStillCarried green, security
@@ -305,13 +305,13 @@ func collectDeclaredTopicsFromPayload(t *testing.T, out map[string]bool, label s
 // for free (see [bridgeAnnounceTails]). A `"info"` entry would be wrong — that
 // tail also matches the per-device `…/info` items, which are declared.
 //
-// Finding **F11** was that this direction of the comparison was a `t.Logf`.
-// A plane writing into a topic no entity references is silent in every other
-// direction too: the broker accepts the publish, Home Assistant never
-// subscribes, and nothing anywhere says so. It is this daemon's local form of
-// the shared library's `ErrNoComponentStateTopic` hazard. The reason it was a
-// log line and not an assertion was that nobody had counted how many topics
-// were in that state; the answer, measured across every plane runner, is one.
+// This direction of the comparison fails the test too. A plane writing into a
+// topic no entity references is silent in every other direction too: the broker
+// accepts the publish, Home Assistant never subscribes, and nothing anywhere
+// says so. It is this daemon's local form of the shared library's
+// `ErrNoComponentStateTopic` hazard. The reason it was a log line and not an
+// assertion was that nobody had counted how many topics were in that state; the
+// answer, measured across every plane runner, is one.
 //
 // An entry that stops being carried fails
 // [TestCarriedWithoutDeclarationExemptionsAreAllStillCarried], so the list
@@ -339,8 +339,7 @@ func carriedWithoutDeclarationReason(topic string) (string, bool) {
 //     consumer sees — it creates the entity from the retained config and it
 //     stays unavailable forever, or its commands vanish silently.
 //   - A carried topic nothing declares is the defect nobody sees, which is
-//     why it used to be reported rather than failed on (finding **F11**). It
-//     now fails unless the shape is listed in [carriedWithoutDeclaration].
+//     why it fails unless the shape is listed in [carriedWithoutDeclaration].
 //
 // byDesign names the declared topics that are deliberately carried by
 // something outside this run; an entry that is no longer needed fails, so

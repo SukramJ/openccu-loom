@@ -87,7 +87,7 @@ func addrsOf(chs []hmapi.LinkableChannel) map[string]bool {
 	return out
 }
 
-// TestLinkableChannels_RoleDirectionsDiffer is the core V02 regression:
+// TestLinkableChannels_RoleDirectionsDiffer pins that the role narrows the list:
 // role=sender and role=receiver must return disjoint, correctly-filtered
 // candidate sets — not the identical over-broad list of the old filter.
 func TestLinkableChannels_RoleDirectionsDiffer(t *testing.T) {

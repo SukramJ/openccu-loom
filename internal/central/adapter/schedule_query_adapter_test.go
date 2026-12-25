@@ -5,9 +5,9 @@ package adapter
 
 import "testing"
 
-// P0-6: Spot-checks for the JSON ↔ DTO conversion in
-// ScheduleQueryAdapter. The adapter is otherwise covered by the WS
-// command tests; this file exercises the helper functions in isolation.
+// Spot-checks for the JSON ↔ DTO conversion in ScheduleQueryAdapter. The
+// adapter is otherwise covered by the WS command tests; this file exercises the
+// helper functions in isolation.
 
 func TestSplitChannelAddressWithChannel(t *testing.T) {
 	t.Parallel()

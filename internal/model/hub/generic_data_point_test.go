@@ -155,7 +155,7 @@ func TestHubDataPointEnabledDefault(t *testing.T) {
 	}
 }
 
-// --- Phase 5B: BaseDataPoint migration tests ---
+// --- BaseDataPoint conformance ---
 
 // TestHubDataPointSatisfiesBaseDataPoint is a compile-time assertion
 // that *HubDataPoint, *Sysvar, and *Program all satisfy the
@@ -274,8 +274,8 @@ func TestHubDataPointEnabledByDefaultRespectsField(t *testing.T) {
 	}
 }
 
-// TestProgramIsInternalFlag verifies that M-4 is implemented:
-// NewProgram propagates the isInternal flag and the field is readable.
+// TestProgramIsInternalFlag verifies that NewProgram propagates the isInternal
+// flag and the field is readable.
 func TestProgramIsInternalFlag(t *testing.T) {
 	t.Parallel()
 

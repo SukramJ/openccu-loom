@@ -111,7 +111,7 @@ afterEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// Central picker visibility + trigger routing (B2 multi-CCU fix)
+// Central picker visibility + trigger routing (several centrals, ADR 0002)
 // ---------------------------------------------------------------------------
 
 describe("BackupList — trigger-target central picker", () => {

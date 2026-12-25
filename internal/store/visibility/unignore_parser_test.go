@@ -391,7 +391,7 @@ func TestParseUnIgnoreLineInvalidParamset(t *testing.T) {
 
 func TestDeciderUnIgnoreLeadingGuardBypassesAllBranches(t *testing.T) {
 	t.Parallel()
-	// V2-02: un-ignore check fires BEFORE static IGNORED_PARAMETERS and
+	// The un-ignore check fires BEFORE static IGNORED_PARAMETERS and
 	// ignoreParametersByDevice. A simple un-ignore entry must bypass all
 	// branches, not just branch 1 and 3.
 	d := NewParameterDecider(nil)
@@ -404,6 +404,6 @@ func TestDeciderUnIgnoreLeadingGuardBypassesAllBranches(t *testing.T) {
 	// IsSimple=true → matches any VALUES paramset on any model/channel.
 	if d.IsParameterIgnored("HmIP-eTRV", "TRANSCEIVER", channelNoUnknown,
 		hmenum.ParamsetKeyValues, hmenum.ParameterPartyTemperature) {
-		t.Fatal("simple un-ignore must bypass all ignore branches (V2-02 leading guard)")
+		t.Fatal("simple un-ignore must bypass all ignore branches")
 	}
 }

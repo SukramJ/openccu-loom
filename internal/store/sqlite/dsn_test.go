@@ -33,10 +33,10 @@ func TestFileDSN_EnablesForeignKeysRaw(t *testing.T) {
 	}
 }
 
-// TestOpen_ForeignKeysOnEveryPooledConnection is the regression guard for the
-// audit finding: foreign_keys is a per-connection setting, so priming a single
-// pooled connection via applyPragmas left the other ~15 connections with FK
-// OFF, silently no-oping ON DELETE CASCADE. Holding several connections open at
+// TestOpen_ForeignKeysOnEveryPooledConnection pins that
+// foreign_keys, a per-connection setting, reaches every connection. Priming a
+// single pooled connection via applyPragmas leaves the other ~15 with FK OFF,
+// silently no-oping ON DELETE CASCADE. Holding several connections open at
 // once forces the pool to hand out distinct physical connections; every one of
 // them — not just the primed one — must report foreign_keys=1.
 func TestOpen_ForeignKeysOnEveryPooledConnection(t *testing.T) {

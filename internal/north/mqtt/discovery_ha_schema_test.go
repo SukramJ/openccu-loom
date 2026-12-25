@@ -10,12 +10,10 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// fakeChannelInspector lets the climate / cover aggregators see a
-// custom set of parameters without dragging in the full Channel
-// model.
-// fakeChannelInspector is the lightweight ChannelInspector test fake
-// used by discovery_fixes_test.go and parity_p0_fixes_test.go to drive
-// per-parameter classifyComponent paths.
+// fakeChannelInspector lets the climate / cover aggregators see a custom set of
+// parameters without dragging in the full Channel model. fakeChannelInspector
+// is the lightweight ChannelInspector test fake used by the discovery tests of
+// this package to drive per-parameter classifyComponent paths.
 type fakeChannelInspector struct {
 	params map[string]struct{}
 }

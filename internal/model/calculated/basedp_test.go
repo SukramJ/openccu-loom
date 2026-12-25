@@ -161,13 +161,11 @@ func TestCalculatedLegacyConstructorsKeepFamilySuffix(t *testing.T) {
 }
 
 // TestCalculatedSetForcedUsageNoCreate verifies that the promoted
-// [datapoint.BaseDataPointFields.SetForcedUsage] flips Visible() to
-// false on a calculated DP. After PR-32 the calculated sensor only
-// has the inner [generic.DataPoint]'s BaseDataPointFields (the outer
-// embed was removed to fix V2 — dual-embed where MarkForcedSensor on
-// the outer had no effect on the inner Usage / Category). Both
-// Visible and the SetForcedUsage state therefore route through the
-// same single source of truth.
+// [datapoint.BaseDataPointFields.SetForcedUsage] flips Visible() to false on a
+// calculated DP. The calculated sensor has only the inner [generic.DataPoint]'s
+// BaseDataPointFields: with a second, outer embed, MarkForcedSensor on the
+// outer has no effect on the inner Usage / Category. Both Visible and the
+// SetForcedUsage state therefore route through the same single source of truth.
 func TestCalculatedSetForcedUsageNoCreate(t *testing.T) {
 	t.Parallel()
 	s := NewDewPointSensorWithIdentity("ccu", "VCU:1")
@@ -240,20 +238,17 @@ func TestCalculatedConcurrent(t *testing.T) {
 	}
 }
 
-// TestCalculatedMarkForcedSensorReachesUsage pins V2 (PR-32):
-// [datapoint.BaseDataPointFields.MarkForcedSensor] called on a
-// calculated sensor must propagate to the inner generic
-// [DataPoint.Usage] / [DataPoint.Category] surfaces. Before PR-32
-// the calculated sensor type carried two BaseDataPointFields embeds
-// (an outer one for the CALCULATED/<param> UniqueID + the inner one
-// inside [generic.Sensor]); MarkForcedSensor on the outer never
-// reached the inner Usage() and Category() readers, so the flag was
-// silently inert.
+// TestCalculatedMarkForcedSensorReachesUsage pins that
+// [datapoint.BaseDataPointFields.MarkForcedSensor] called on a calculated
+// sensor must propagate to the inner generic [DataPoint.Usage] /
+// [DataPoint.Category] surfaces. Two BaseDataPointFields embeds would break
+// that (an outer one for the CALCULATED/<param> UniqueID + the inner one inside
+// [generic.Sensor]); MarkForcedSensor on the outer never reaches the inner
+// Usage() and Category() readers, so the flag is silently inert.
 //
-// The fix removes the outer embed and threads the CALCULATED/<param>
-// keyName through [generic.Spec.KeyNameOverride] instead — there
-// is now a single BaseDataPointFields, and MarkForcedSensor flows
-// through to Usage / Category as expected.
+// The CALCULATED/<param> keyName therefore goes through
+// [generic.Spec.KeyNameOverride] and there is a single BaseDataPointFields, and
+// MarkForcedSensor flows through to Usage / Category as expected.
 func TestCalculatedMarkForcedSensorReachesUsage(t *testing.T) {
 	t.Parallel()
 	s := NewDewPointSensorWithIdentity("ccu", "VCU:1")

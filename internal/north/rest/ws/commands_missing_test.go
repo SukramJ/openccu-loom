@@ -397,7 +397,7 @@ func TestMissingLinksApplyProfile_WiredPath(t *testing.T) {
 	if len(p.applyCalls) != 1 {
 		t.Fatalf("expected 1 ApplyLinkProfile call, got %d", len(p.applyCalls))
 	}
-	// G2: the receiver address is the channel, the sender address is the peer.
+	// The receiver address is the channel, the sender address is the peer.
 	if p.applyCalls[0].receiver != "DEF0002:1" || p.applyCalls[0].sender != "ABC0001:1" {
 		t.Fatalf("ApplyLinkProfile(receiver, sender) = (%s, %s), want (DEF0002:1, ABC0001:1)",
 			p.applyCalls[0].receiver, p.applyCalls[0].sender)
@@ -407,7 +407,7 @@ func TestMissingLinksApplyProfile_WiredPath(t *testing.T) {
 		"required")
 }
 
-// TestMissingLinksApplyProfile_EditLockEnforced is the bite proof for G3:
+// TestMissingLinksApplyProfile_EditLockEnforced pins the per-link lock:
 // no token → CommandErrorLocked and the write never reaches the provider;
 // a valid per-link token → the write lands.
 func TestMissingLinksApplyProfile_EditLockEnforced(t *testing.T) {

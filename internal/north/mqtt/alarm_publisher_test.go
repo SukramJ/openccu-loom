@@ -356,7 +356,7 @@ func TestAlarmMQTTPublisher_AvailabilityFlipsOnHealthChanged(t *testing.T) {
 }
 
 // TestAlarmMQTTPublisher_RetractsRemovedZone covers zone deletion: once
-// an zone drops out of the engine's snapshot, the publisher must clear
+// a zone drops out of the engine's snapshot, the publisher must clear
 // (empty, retained) its discovery/state/availability topics instead of
 // leaving stale retained messages on the broker.
 //
@@ -365,12 +365,8 @@ func TestAlarmMQTTPublisher_AvailabilityFlipsOnHealthChanged(t *testing.T) {
 // before they vanish") forces an armed zone through a disarm
 // transition first, and that transition is what actually publishes an
 // AlarmStateChangedEvent the publisher's reconcile worker reacts to.
-// Removing an already-disarmed zone publishes no bus event at all —
-// [Engine.refreshReadiness] only republishes when a surviving zone's
-// own readiness verdict changes, which an unrelated zone's removal
-// never does — so a reconcile is not guaranteed to run promptly for
-// that case. That gap sits in the reconcile-trigger wiring, not in the
-// diff/retract logic this test exercises.
+// Removing a disarmed zone takes the other path, the removed-panel event;
+// TestAlarmMQTTPublisher_RetractsDeletedDisarmedZone covers it.
 func TestAlarmMQTTPublisher_RetractsRemovedZone(t *testing.T) {
 	t.Parallel()
 	f := newAlarmPublisherFixture(t)
@@ -398,7 +394,7 @@ func TestAlarmMQTTPublisher_RetractsRemovedZone(t *testing.T) {
 }
 
 // TestAlarmMQTTPublisher_RetractsDeletedDisarmedZone pins the
-// lifecycle fix from the slice review: deleting a DISARMED zone (the
+// removed-panel path: deleting a DISARMED zone (the
 // only deletion the management API permits) fires no state transition
 // — only the panel entity event. Without the publisher's panel-event
 // subscription the retained discovery, state, and availability of the
@@ -459,8 +455,8 @@ func TestAlarmMQTTPublisher_BrokerConnectReseeds(t *testing.T) {
 	}
 }
 
-// TestAlarmMQTTPublisher_DiscoveryReflipsOnCodesChanged pins the
-// review-fix regression: an zone seeded with the RequireDisarm
+// TestAlarmMQTTPublisher_DiscoveryReflipsOnCodesChanged pins that
+// the code flags follow the codes: a zone seeded with the RequireDisarm
 // default (nil, "required once a code exists") and no pin code yet
 // must advertise code_disarm_required=false, and adding an enabled
 // pin code must flip that flag to true once the alarm service
@@ -516,7 +512,7 @@ func TestAlarmMQTTPublisher_DiscoveryReflipsOnCodesChanged(t *testing.T) {
 
 // TestAlarmMQTTPublisher_MasterAggregationAcrossTwoZones covers the
 // aggregate master panel: it appears only once a second zone exists,
-// tracks the union of both zones' state via [Masteralarmpanel.StateToken],
+// tracks the union of both zones' state via [alarmpanel.MasterStateToken],
 // and disappears again once the zone count drops back below two.
 func TestAlarmMQTTPublisher_MasterAggregationAcrossTwoZones(t *testing.T) {
 	t.Parallel()

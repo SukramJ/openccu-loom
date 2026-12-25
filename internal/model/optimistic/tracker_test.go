@@ -10,10 +10,9 @@ import (
 	"time"
 )
 
-// P1-4: Public Tracker mirrors
-// The contract is: pin the rollback anchor on the first Apply, drain
-// PendingSends on Confirm events, and either Clear or Rollback at the
-// end. Bursts must collapse to a single anchor.
+// The contract of the public Tracker is: pin the rollback anchor on the first
+// Apply, drain PendingSends on Confirm events, and either Clear or Rollback at
+// the end. Bursts must collapse to a single anchor.
 
 func TestApplyMakesValueVisible(t *testing.T) {
 	t.Parallel()
