@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
+	"github.com/SukramJ/openccu-loom/internal/parameter"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -81,6 +82,20 @@ func DurationUnitsOf(ch *device.Channel, unitParam hmenum.Parameter) DurationUni
 		return DurationUnits{}
 	}
 	return DurationUnitsFromList(dp.ParameterData().ValueList)
+}
+
+// TimerNotUsedOf returns the value that marks the bare seconds timer
+// valueParam as not used on ch: the one its descriptor names NOT_USED, and
+// [TimerNotUsed] when it names none.
+func TimerNotUsedOf(ch *device.Channel, valueParam hmenum.Parameter) time.Duration {
+	if ch != nil && valueParam != "" {
+		if dp := ch.Parameter(valueParam); dp != nil {
+			if v, ok := parameter.SpecialValue(dp.ParameterData(), "NOT_USED"); ok {
+				return time.Duration(v * float64(time.Second))
+			}
+		}
+	}
+	return timerNotUsedDuration
 }
 
 // OffersTenMilliseconds reports whether the channel declares the 10MS unit.

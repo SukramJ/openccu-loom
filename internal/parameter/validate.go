@@ -254,20 +254,57 @@ func MatchesSpecialValue(desc hmproto.ParameterData, fv float64) bool {
 	return false
 }
 
+// SpecialValue returns the numeric SPECIAL value the descriptor declares under
+// id, in either of the shapes [MatchesSpecialValue] reads.
+func SpecialValue(desc hmproto.ParameterData, id string) (float64, bool) {
+	raw := bytes.TrimSpace(desc.Special)
+	if len(raw) == 0 {
+		return 0, false
+	}
+	switch raw[0] {
+	case '[':
+		var list []struct {
+			ID    string          `json:"ID"`
+			Value json.RawMessage `json:"VALUE"`
+		}
+		if json.Unmarshal(raw, &list) != nil {
+			return 0, false
+		}
+		for _, e := range list {
+			if e.ID == id {
+				return numberOf(e.Value)
+			}
+		}
+	case '{':
+		var obj map[string]json.RawMessage
+		if json.Unmarshal(raw, &obj) != nil {
+			return 0, false
+		}
+		return numberOf(obj[id])
+	}
+	return 0, false
+}
+
 // numberEquals reports whether raw decodes to a JSON number equal to fv.
 // A non-numeric value (missing key, string, nested object) yields false so a
 // mixed SPECIAL blob such as {"NOT_USED": 0.0, "OPTIONAL": {...}} still
 // matches its numeric sentinels without tripping on the marker entry.
 func numberEquals(raw json.RawMessage, fv float64) bool {
+	f, ok := numberOf(raw)
+	return ok && f == fv
+}
+
+// numberOf decodes raw as a JSON number.
+func numberOf(raw json.RawMessage) (float64, bool) {
 	if len(raw) == 0 {
-		return false
+		return 0, false
 	}
 	var n json.Number
 	if json.Unmarshal(raw, &n) != nil {
-		return false
+		return 0, false
 	}
 	f, err := n.Float64()
-	return err == nil && f == fv
+	return f, err == nil
 }
 
 // checkFloatPrecision rejects a float value that has a fractional part when

@@ -161,9 +161,8 @@ const timeUnitThreshold = 16343
 // parameters carry other values there. The wired HMW-* and HBW-* devices
 // declare 16383000.0 for SHORT_/LONG_ON_TIME and SHORT_/LONG_OFF_TIME on the
 // LINK paramset, and HBW-LC4-IN4-DR and HBW-LC-RGBWW-IN6-DR declare it for
-// ON_TIME on VALUES too, with a MAX of 982980.0. A writer that has to be right
-// for those must read SPECIAL.NOT_USED instead of reusing this constant. It is
-// declared once so the encoder and the combined-timer write path cannot drift
+// ON_TIME on VALUES too, with a MAX of 982980.0, so a writer of a bare seconds
+// timer asks [TimerNotUsedOf]. The constant is declared once so the encoder and the combined-timer write path cannot drift
 // apart.
 const TimerNotUsed = 111600.0
 

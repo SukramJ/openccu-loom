@@ -120,6 +120,10 @@ type Light struct {
 	onTimeValueParam hmenum.Parameter
 	onTimeUnitParam  hmenum.Parameter
 
+	// onTimeNotUsed is the on-time that sets no switch-off timer on this
+	// channel, read once at construction. See [onTimeNotUsedOf].
+	onTimeNotUsed time.Duration
+
 	// rampTimeValueParam / rampTimeUnitParam are the wire parameter(s) a
 	// ramped command writes, resolved once at construction from the
 	// channel's own paramset. See [resolveRampTimeParams].
@@ -164,6 +168,7 @@ func New(cfg Config) *Light {
 		Capabilities:         caps,
 		onTimeValueParam:     onTimeValueParam,
 		onTimeUnitParam:      onTimeUnitParam,
+		onTimeNotUsed:        onTimeNotUsedOf(cfg.Channel, onTimeValueParam, onTimeUnitParam),
 		rampTimeValueParam:   rampTimeValueParam,
 		rampTimeUnitParam:    rampTimeUnitParam,
 		onTimeUnits:          custom.DurationUnitsOf(cfg.Channel, onTimeUnitParam),
@@ -814,9 +819,9 @@ func (l *Light) TurnOnWith(ctx context.Context, cfg OnConfig, priority hmenum.Co
 	case cfg.RampTime != nil:
 		// Ramp-without-on-time: the CCU refuses a ramp pair without an
 		// on-time pair, and any real on-time would switch the light off
-		// again. The [custom.TimerNotUsed] sentinel is "permanently on" — 31 h,
-		// (31, H) on a value/unit pair — so the ramp runs and the light stays.
-		l.stageOnTimeParam(params, time.Duration(custom.TimerNotUsed*float64(time.Second)))
+		// again. The timer-not-used value of the channel (onTimeNotUsedOf)
+		// is "permanently on", so the ramp runs and the light stays.
+		l.stageOnTimeParam(params, l.onTimeNotUsed)
 	}
 	if cfg.RampTime != nil {
 		// Same rule for the ramp: a bare RAMP_TIME on the plain dimmer
@@ -840,7 +845,7 @@ func (l *Light) TurnOnWith(ctx context.Context, cfg OnConfig, priority hmenum.Co
 }
 
 // TurnOffWithRamp turns the light off ramping the LEVEL down over
-// `ramp` seconds. Sends ON_TIME=[custom.TimerNotUsed] + RAMP_TIME +
+// `ramp` seconds. Sends ON_TIME=timer not used + RAMP_TIME +
 // LEVEL=0 atomically when the writer supports put_paramset. The
 // sentinel is required by the CCU so the device
 // does not silently overlay an implicit off-timer on top of the ramp.
@@ -872,7 +877,7 @@ func (l *Light) TurnOffWithRamp(ctx context.Context, ramp time.Duration, priorit
 	params := map[hmenum.Parameter]any{
 		hmenum.ParameterLevel: 0.0,
 	}
-	l.stageOnTimeParam(params, time.Duration(custom.TimerNotUsed*float64(time.Second)))
+	l.stageOnTimeParam(params, l.onTimeNotUsed)
 	l.stageRampTimeParam(params, ramp)
 	err := custom.PutOrSet(ctx, w, addr, hmenum.ParamsetKeyValues, params, priority)
 	// Anything staged on the collector only reaches the wire in the
@@ -941,6 +946,18 @@ func resolveOnTimeParams(ch *device.Channel) (valueParam, unitParam hmenum.Param
 	// internal/central/adapter/datapoint_resolver.go), so a probe would see
 	// it wherever the channel describes it.
 	return hmenum.ParameterOnTime, ""
+}
+
+// onTimeNotUsedOf is the on-time that sets no switch-off timer. A value/unit
+// pair takes [custom.TimerNotUsed] as (31, H) (see
+// [custom.DurationUnits.Encode]); a bare seconds parameter takes the value its
+// descriptor names, since the same number of seconds may be an ordinary
+// duration there.
+func onTimeNotUsedOf(ch *device.Channel, valueParam, unitParam hmenum.Parameter) time.Duration {
+	if unitParam != "" {
+		return custom.TimerNotUsedOf(nil, "")
+	}
+	return custom.TimerNotUsedOf(ch, valueParam)
 }
 
 // resolveRampTimeParams is the ramp-time counterpart of
@@ -1209,7 +1226,7 @@ func (l *Light) stageRampTimeParam(params map[hmenum.Parameter]any, d time.Durat
 // stageOnTimeParam writes d into params using the on-time shape this light's
 // channel describes, and writes nothing when it describes none.
 //
-// The seconds-valued sentinel [custom.TimerNotUsed] survives the value/unit
+// The seconds-valued sentinel of the channel (see [onTimeNotUsedOf]) survives the value/unit
 // encoding the same way a real duration does, so a caller cancelling a timer
 // does not need to know which shape it is cancelling.
 func (l *Light) stageOnTimeParam(params map[hmenum.Parameter]any, d time.Duration) {

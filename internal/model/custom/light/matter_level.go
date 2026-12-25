@@ -121,7 +121,7 @@ func (r lightRamp) OnMatterValueChanged(cb func(context.Context)) func() {
 // The off direction (target 0, only reachable via the WithOnOff
 // MinLevel coupling) goes through [Light.TurnOffWithRamp]; every other
 // target goes through [Light.TurnOnWith] — both bundle
-// {LEVEL, RAMP_TIME, ON_TIME=TimerNotUsed} into one atomic put_paramset
+// {LEVEL, RAMP_TIME, ON_TIME=timer not used} into one atomic put_paramset
 // so the device performs the transition natively.
 func (l *Light) setLevelRamped(ctx context.Context, target float64, ramp time.Duration, priority hmenum.CommandPriority) error {
 	if target == 0 {
