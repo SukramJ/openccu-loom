@@ -144,7 +144,7 @@ func TestWebhookInboundValue_HappyPath_Returns202(t *testing.T) {
 	body := strings.NewReader(`{"address":"ABC:1","parameter":"STATE","value":true}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	WebhookInboundValue(writer).ServeHTTP(w, req)
+	WebhookInboundValue(writer, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("want 202, got %d body=%s", w.Code, w.Body.String())
@@ -166,7 +166,7 @@ func TestWebhookInboundValue_MissingAddress_Returns400(t *testing.T) {
 	body := strings.NewReader(`{"parameter":"STATE","value":true}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	WebhookInboundValue(writer).ServeHTTP(w, req)
+	WebhookInboundValue(writer, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("want 400, got %d body=%s", w.Code, w.Body.String())
@@ -179,7 +179,7 @@ func TestWebhookInboundValue_MissingParameter_Returns400(t *testing.T) {
 	body := strings.NewReader(`{"address":"ABC:1","value":true}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	WebhookInboundValue(writer).ServeHTTP(w, req)
+	WebhookInboundValue(writer, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("want 400, got %d body=%s", w.Code, w.Body.String())
@@ -191,7 +191,7 @@ func TestWebhookInboundValue_NilWriter_Returns503(t *testing.T) {
 	body := strings.NewReader(`{"address":"ABC:1","parameter":"STATE","value":true}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	WebhookInboundValue(nil).ServeHTTP(w, req)
+	WebhookInboundValue(nil, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("want 503, got %d", w.Code)
@@ -204,7 +204,7 @@ func TestWebhookInboundValue_WriterError_Returns502(t *testing.T) {
 	body := strings.NewReader(`{"address":"ABC:1","parameter":"STATE","value":true}`)
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	w := httptest.NewRecorder()
-	WebhookInboundValue(writer).ServeHTTP(w, req)
+	WebhookInboundValue(writer, nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("want 502, got %d body=%s", w.Code, w.Body.String())

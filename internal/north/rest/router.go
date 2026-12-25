@@ -881,7 +881,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 		// (restart-required). These are real device writes / program runs.
 		if d.WebhookInboundEnabled {
 			inboundAuth := handlers.InboundWebhookAuth(d.WebhookInboundToken)
-			r.With(inboundAuth).Post("/webhook/value", handlers.WebhookInboundValue(d.DPWriter))
+			r.With(inboundAuth).Post("/webhook/value", handlers.WebhookInboundValue(d.DPWriter, d.DeviceCentrals))
 			r.With(inboundAuth).Post("/webhook/program", handlers.WebhookInboundProgram(d.Hub))
 		}
 

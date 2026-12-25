@@ -9,13 +9,17 @@ import (
 	"strings"
 
 	"github.com/SukramJ/openccu-loom/internal/auth"
+	"github.com/SukramJ/openccu-loom/internal/north/rest/middleware"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
+	"github.com/SukramJ/openccu-loom/pkg/hmreqctx"
 )
 
 // WebhookValueRequest is the body of POST /api/v1/webhook/value. Central is
-// accepted but not evaluated: the writer resolves the owning CCU from
-// Address. Priority is optional (defaults like a normal write).
+// optional: without it the write goes to the first CCU that holds Address;
+// with it the write goes to that CCU, and is refused when the CCU is unknown
+// or does not hold the device. Priority is optional (defaults like a normal
+// write).
 type WebhookValueRequest struct {
 	Central   string `json:"central,omitempty"`
 	Address   string `json:"address"`
@@ -76,7 +80,9 @@ func bearerToken(r *http.Request) string {
 // WebhookInboundValue handles POST /api/v1/webhook/value: set a datapoint
 // value from an external system. Reuses the same writer the REST/MCP write
 // paths use; the value is coerced against the descriptor inside the writer.
-func WebhookInboundValue(writer DataPointWriter) http.HandlerFunc {
+// centrals checks the `central` of the body; nil answers 503 for a request
+// that names one, rather than serving it unscoped.
+func WebhookInboundValue(writer DataPointWriter, centrals middleware.DeviceCentralLocator) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if writer == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -94,8 +100,31 @@ func WebhookInboundValue(writer DataPointWriter) http.HandlerFunc {
 				problem.New(problem.TypeBadRequest, r, "address and parameter are required", ""))
 			return
 		}
+		address := strings.TrimSpace(req.Address)
+		ctx := r.Context()
+		if name := strings.TrimSpace(req.Central); name != "" {
+			if centrals == nil {
+				problem.Write(w, http.StatusServiceUnavailable,
+					problem.New(problem.TypeServiceUnready, r, "Central binding unavailable",
+						"the daemon cannot resolve centrals for this route"))
+				return
+			}
+			known, holds := centrals.HoldsDevice(name, address)
+			switch {
+			case !known:
+				problem.Write(w, http.StatusBadRequest,
+					problem.New(problem.TypeBadRequest, r, "Central missing or unknown", "no central named "+name))
+				return
+			case !holds:
+				problem.Write(w, http.StatusBadRequest,
+					problem.New(problem.TypeBadRequest, r, "Device not on this central",
+						"central "+name+" holds no device "+address))
+				return
+			}
+			ctx = hmreqctx.WithCentralScope(ctx, name)
+		}
 		prio := parsePriority(req.Priority)
-		if err := writer.SetValue(r.Context(), strings.TrimSpace(req.Address),
+		if err := writer.SetValue(ctx, address,
 			hmenum.Parameter(strings.TrimSpace(req.Parameter)), req.Value, prio); err != nil {
 			if problem.IsUpstreamUnavailable(err) {
 				writeServerError(w, r, http.StatusBadGateway, problem.TypeUpstreamUnavailable, "Upstream temporarily unavailable", err)

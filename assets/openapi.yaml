@@ -12125,9 +12125,10 @@ components:
         central:
           type: string
           description: |
-            Optional CCU name. Device addresses are globally unique, so the
-            writer resolves the owning CCU from `address`; `central` is
-            informational.
+            Optional CCU name. Without it the write goes to the first CCU
+            that holds `address`. With it the write goes to that CCU, and
+            400 is answered when the CCU is unknown or does not hold the
+            device.
         address:
           type: string
           description: Channel address, e.g. "0001D3C99C1234:1".
