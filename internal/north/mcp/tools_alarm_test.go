@@ -49,7 +49,7 @@ func TestSecurityStatusKeepsTheClassOrder(t *testing.T) {
 		} `json:"classes"`
 	}
 	unmarshalStructured(t, res, &out)
-	var got []string
+	got := make([]string, 0, len(out.Classes))
 	for _, c := range out.Classes {
 		got = append(got, c.Class)
 		if c.Active != (c.Class == "panic") || c.Sources != 1 {

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.15.0
+  version: 21.16.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -8522,9 +8522,10 @@ paths:
           name: include_hidden
           schema: { type: boolean, default: false }
           description: >
-            Admin-only. Hidden rows (duress events) are kept off the default
-            feed for every role so an intruder next to a coerced operator sees
-            a clean journal. Setting `include_hidden=true` on a request made
+            Admin-only. Hidden rows (duress events, and everything a silent
+            panic below `alarm.duress_visibility: full` writes) are kept off
+            the default feed for every role so an intruder next to a coerced
+            operator sees a clean journal. Their ids are negative. Setting `include_hidden=true` on a request made
             with an admin identity is the sanctioned audit-read path that
             recovers them; the flag is ignored for any non-admin request or an
             admin request that omits it.
@@ -8744,7 +8745,9 @@ paths:
         which records individual events — an incident is the whole episode, and
         it carries the full source ledger: every data point that contributed,
         not only the one that opened it. A second detector firing while the
-        siren already sounds appears in `sources` and nowhere else.
+        siren already sounds appears in `sources` and nowhere else. An
+        intrusion has an incident of its own beside a hazard or panic one.
+        A silent panic is listed only under `alarm.duress_visibility: full`.
       tags: [alarm]
       parameters:
         - in: query
@@ -13509,8 +13512,12 @@ components:
       type: object
       description: |
         Payload of an `alarm.triggered` broadcast. Topic `alarm.panel`.
-        Fires when an zone enters `triggered` and an incident is
-        opened (or re-adopted after a restart / reconnect).
+        Fires when an incident is opened on a zone (or re-adopted after
+        a restart / reconnect), and again when a panic key joins a
+        running hazard or panic incident. An intrusion and a hazard or
+        panic incident run beside each other, so a zone that already
+        shows `triggered` can report a second incident. A silent panic
+        is reported here only under `alarm.duress_visibility: full`.
       required: [zone_id, zone_name, incident_id, cause]
       properties:
         zone_id: { type: string }
@@ -16446,7 +16453,12 @@ components:
           description: Sensor ids currently bypassed for the active/pending arm.
         incident:
           type: object
-          description: The zone's open incident, present only while `state` is `triggered`.
+          description: >-
+            The zone's open incident, present only while `state` is
+            `triggered`. While an intrusion and a hazard or panic incident
+            are both open it is the intrusion, so the id can change while
+            the zone stays `triggered`; `silenced` is true once every
+            incident shown is silenced.
           properties:
             id: { type: string }
             silenced: { type: boolean }
@@ -16530,7 +16542,8 @@ components:
           type: boolean
           description: >
             A PIN that disarms normally but fires a silent duress alarm.
-            Only meaningful for the pin kind.
+            Only the pin kind takes it; a request that sets it for another
+            kind is refused with 422.
         perms: { $ref: "#/components/schemas/AlarmCodePerms" }
         zones:
           type: array
@@ -16569,7 +16582,10 @@ components:
           description: >
             Cleartext code, write-only, for the pin kind. Omitted on
             update to keep the existing hash.
-        duress: { type: boolean }
+        duress:
+          type: boolean
+          description: >
+            See `AlarmCode.duress`: for the pin kind only, 422 otherwise.
         perms: { $ref: "#/components/schemas/AlarmCodePerms" }
         zones:
           type: array
@@ -16641,7 +16657,12 @@ components:
         class:
           type: string
           enum: [smoke, water, gas, co, tamper, battery, technical, intrusion, panic]
-        active: { type: boolean }
+        active:
+          type: boolean
+          description: >
+            Whether the class is active. `panic` is active as long as a panic
+            incident that is shown runs, which includes one a panic key raised
+            without any source.
         severity:
           type: string
           enum: [ok, info, warning, alarm, critical]

@@ -26,7 +26,7 @@ argument list, a type ending in `?` marks an optional argument.
 | `alarm.readiness_changed` | `alarm.panel` | `AlarmReadinessChangedPayload` | Server-pushed: an alarm zone's per-mode arm-readiness was recomputed (docs/alarm-concept.md §6.3). Carries the full per-mode map, not a delta. |
 | `alarm.reminder` | `alarm.panel` | `AlarmReminderPayload` | Server-pushed: an arm schedule elapsed with auto-arm off while the zone was not in the scheduled mode, so the engine notifies rather than arming (docs/alarm-concept.md §15 row 19). |
 | `alarm.state_changed` | `alarm.panel` | `AlarmStateChangedPayload` | Server-pushed: an alarm zone's arm-state-machine transitioned (docs/alarm-concept.md §5). |
-| `alarm.triggered` | `alarm.panel` | `AlarmTriggeredPayload` | Server-pushed: an alarm zone entered `triggered` and an incident was opened (or re-adopted after a restart / reconnect). |
+| `alarm.triggered` | `alarm.panel` | `AlarmTriggeredPayload` | Server-pushed: an incident was opened on an alarm zone (or re-adopted after a restart / reconnect), or a panic key joined a running hazard or panic incident. An intrusion runs beside a hazard or panic incident, so a zone that already shows `triggered` can report a second one. A silent panic is reported only under alarm.duress_visibility: full. |
 | `alarm.walktest_progress` | `alarm.panel` | `AlarmWalkTestProgressPayload` | Server-pushed: a walk-test session on an alarm zone recorded a sensor activation. |
 
 ### `central` {#broadcasts-central}
