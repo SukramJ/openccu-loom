@@ -15,20 +15,22 @@ import (
 )
 
 // The CCU-metadata archives ship as the versioned data-artifact
-// module (see docs/adr/0003-embed-occu-extracts.md and its
-// module-consumption update):
+// module (see docs/adr/0003-embed-occu-extracts.md). Read here and in
+// profiles.go, device_semantics.go, device_images.go and feature_catalog.go:
 //
-//   - translation_extract.json.gz   — raw CCU stringtable extract
-//   - easymode_extract.json.gz      — TCL easymode extract
+//   - translation_extract.json.gz   — the WebUI's translation tables
+//   - easymode_extract.json.gz      — the WebUI's easymode TCL files
 //   - profiles/<RECEIVER>.json.gz   — one profile archive per receiver
 //   - translation_custom/*.json     — curated overrides (MIT)
 //   - device_semantics.json         — curated device classifications
+//   - feature_catalog.json          — curated feature catalog (MIT)
+//   - device_images/250/            — device artwork of the WebUI
 //
 // The module records its upstream snapshot as SnapshotVersion; go.sum
-// pins the exact data stand. Licensing is split: module code is MIT,
-// the extracted *data* inherits the eQ-3 HomeMatic Software License
-// (free for private and non-commercial use) — see the NOTICE shipped
-// with the module.
+// pins the exact data. The module's code is MIT; the extracted data and
+// the images stay under eQ-3's Homematic Software License, which allows
+// private, non-commercial use. The module's own notice says which file is
+// under which.
 
 // SnapshotVersion reports the upstream data release the embedded
 // artifacts were generated from (diagnostics surface).
@@ -36,10 +38,9 @@ func SnapshotVersion() string { return openccudata.SnapshotVersion }
 
 // LoadTranslationsEmbedded decodes the translation archive shipped
 // inside the binary and overlays the curated `translation_custom/`
-// Files so the operator sees labels out of
-// the box. Returned value is never nil; on decoding error the caller
-// receives [Empty] so downstream lookups gracefully fall back to the
-// raw CCU strings.
+// files, so the operator sees labels without configuring anything. The
+// returned value is never nil; on a decoding error the caller receives
+// [Empty], and lookups then return the raw CCU strings.
 func LoadTranslationsEmbedded() (*Translations, error) {
 	raw, err := readEmbeddedGzipJSON("translation_extract.json.gz")
 	if err != nil {

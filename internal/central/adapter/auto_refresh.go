@@ -22,37 +22,32 @@ import (
 //
 // It is a client-side choice, not a CCU mechanism, and no firmware source
 // carries a settle interval for this transition — the value is unverified in
-// that sense. What is established is that the read is not duty-cycle-bound at
+// that sense. As far as the points below hold, the read costs no radio time at
 // any delay, so the pause buys ordering headroom, not radio budget:
 //
 //   - HmIP, the only surface this hook runs on (it is gated by
-//     [hmenum.PushesConfigPendingFor]): getParamset(address, "MASTER") maps to
-//     a persistence load of the device's stored config file, never to an
-//     over-the-air read — the HmIP server reads from the device only on a
-//     separate, explicit config query. On the ordinary write path it saves
-//     the config file before it emits the CONFIG_PENDING notification of the
-//     same transaction, so the values are already on disk when we are told
-//     the flag cleared.
+//     [hmenum.PushesConfigPendingFor]): getParamset(address, "MASTER") answers
+//     from the configuration the HmIP server has stored for the device, not
+//     by asking the device, and an ordinary write is stored before its
+//     CONFIG_PENDING notification goes out. Neither has a source a reader
+//     can open, so both are unverified here.
 //   - BidCos, which this hook does not run on but which shows the same shape:
-//     rfd serves MASTER from memory and reads from the device only while the
-//     chunk was never read at all (`must_be_read`,
-//     ../OpenCCU-Base/src/rfd/RFConfigData.h:99-106, consulted at
-//     ../OpenCCU-Base/src/rfd/RFLogicalInstance.cpp:39), and it requests its
-//     save with a 0 ms idle timer issued before the event
-//     (../OpenCCU-Base/src/rfd/RFDevice.cpp:766, :1384-1389).
+//     rfd answers MASTER from memory and asks the device only for a part of
+//     the configuration it has never read
+//     (../OpenCCU-Base/src/rfd/RFLogicalInstance.cpp:35-45), and it requests
+//     its save before it checks whether to send CONFIG_PENDING
+//     (../OpenCCU-Base/src/rfd/RFDevice.cpp:766-767, :1401-1406).
 //
-// So what the pause protects against is a narrow ordering window on the
-// pending-cleanup path, where the notification precedes the save; the cost of
-// reading too early there is a stale value, not radio traffic. 10 s is chosen
-// to sit well clear of one synchronous file write while staying inside a human
-// reaction time on the MQTT/UI surface. Settling the number would need a
-// firmware source that states the interval, and none does.
+// So what the pause protects against is a notification that precedes the
+// save; the cost of reading too early is then a stale value, not radio
+// traffic. 10 s is chosen to sit well clear of one synchronous file write
+// while staying inside a human reaction time on the MQTT/UI surface.
 const configPendingSettleDelay = 10 * time.Second
 
 // wireConfigPendingHook installs the CONFIG_PENDING True→False handler on
-// the central's EventCoordinator. Only HmIP (RF + Wired) devices emit
-// CONFIG_PENDING reliably; classic HM devices use the MasterPoller path
-// instead.
+// the central's EventCoordinator. It serves the devices the daemon
+// classifies as pushing CONFIG_PENDING after a MASTER write — HmIP (RF +
+// Wired); classic HM devices use the MasterPoller path instead.
 //
 // The discrimination is the device-level one from
 // [hmenum.PushesConfigPendingFor] — the same verdict the REST device
@@ -72,10 +67,9 @@ const configPendingSettleDelay = 10 * time.Second
 //     round-trips on climate groups that span multiple channels.
 //   - after [configPendingSettleDelay] a targeted getParamset(MASTER) per
 //     channel of the affected device, with the result persisted into the
-//     [sqlite.MasterValuesStore]. The read itself is duty-cycle-neutral at any
-//     delay — on HmIP getParamset(MASTER) is answered from the server's
-//     persisted device file and never reaches the radio; see the note on
-//     [configPendingSettleDelay] for what the pause does and does not buy.
+//     [sqlite.MasterValuesStore]. See the note on
+//     [configPendingSettleDelay] for where the CCU answers this read from
+//     and what the pause does and does not buy.
 //     The cache write is what saves radio budget elsewhere: without it,
 //     subsequent cold boots would re-issue this read for every channel of
 //     every device at hydration time; with it, cold boots skip the RPC.

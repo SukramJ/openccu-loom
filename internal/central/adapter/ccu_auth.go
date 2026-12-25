@@ -38,8 +38,7 @@ type CentralConfigResolver func(ctx context.Context, name string) (config.Centra
 // Credential validation opens a SHORT-LIVED JSON-RPC session with the
 // end-user's credentials and logs it out immediately — it never touches
 // the daemon's long-lived service session. The user-level lookup, by
-// contrast, runs on the central's privileged service session (the
-// service account is admin and may read ID_USERS).
+// contrast, runs on the central's own service session.
 type CCUAuthDomain struct {
 	registry *central.Registry
 	resolve  CentralConfigResolver

@@ -33,7 +33,7 @@ type SessionProvider interface {
 // /config/fileupload.ccc with `action=backup_upload` and the receiving CGI as
 // `url=` (OpenCCU-Base src/webui/www/config/cp_security.cgi:1045-1046).
 // fileupload.ccc writes the request body to a temporary file and answers with
-// a page that names it (fileupload.ccc:101-123); cp_security.cgi then accepts
+// a page that names it (fileupload.ccc:107-135); cp_security.cgi then accepts
 // `action=backup_upload&filename=<that file>` and renames it to
 // /usr/local/tmp/new_config.tar (:1532-1536). cp_security.cgi takes no upload
 // itself: a filename fileupload.ccc did not write is discarded (:1627-1630).
@@ -44,14 +44,15 @@ type SessionProvider interface {
 // [ErrRestoreNoSession].
 //
 // KNOWN INCOMPLETE, and the shape of the gap is worth stating precisely.
-// Upload is step one of three in the firmware's restore flow:
-// action_backup_upload only stores the archive as new_config.tar;
-// action_backup_restore_check untars it and validates its signature (:373);
-// action_backup_restore_go performs the restore and requires the system
-// security key (:517). This type sends only the first, so a successful call
-// means the archive reached the CCU, not that a restore ran. Completing the
-// flow needs the operator's system security key, which is a credential this
-// daemon does not hold today.
+// Upload is step one of three in the firmware's restore flow: the archive is
+// stored as new_config.tar (:1532-1536); a check step unpacks it and finds
+// out from its signature whether a system security key of the user's own
+// signed it (:373-410); and a last step performs the restore, checking the
+// entered key first when the CCU or the backup has one of the user's own
+// (:517-560). This type sends only the first, so a successful call means the
+// archive reached the CCU, not that a restore ran. Completing the flow needs
+// the operator's system security key in those cases, which is a credential
+// this daemon does not hold.
 type HTTPBackupRestorer struct {
 	// BaseURL is the CCU root, e.g. "https://ccu" — *not* the JSON-RPC
 	// endpoint. The restorer suffixes "/config/fileupload.ccc" and
@@ -87,10 +88,10 @@ var ErrRestoreRejected = errors.New("backup_restorer: CCU rejected the upload")
 const (
 	// restoreUploadCGI is the receiver fileupload.ccc hands the stored file
 	// to; it is one of the four values the script accepts
-	// (fileupload.ccc:60-63).
+	// (fileupload.ccc:66-70).
 	restoreUploadCGI = "/config/cp_security.cgi"
-	// restoreUploadAction names the cp_security.cgi proc that stores the
-	// archive (`action_$action`, cp_security.cgi:1632).
+	// restoreUploadAction is the action that makes cp_security.cgi store
+	// the archive (cp_security.cgi:1632 dispatches on it).
 	restoreUploadAction = "backup_upload"
 	// restoreStoredMarker is the next step action_backup_upload loads on
 	// success (cp_security.cgi:1547); its absence means the archive was
@@ -183,7 +184,7 @@ func (r *HTTPBackupRestorer) store(ctx context.Context, client *http.Client, sid
 // uploadURL builds the fileupload.ccc address. The query string is written
 // out verbatim: the script splits QUERY_STRING on `&` and `=` without
 // URL-decoding it (fileupload.ccc:41-51), so an escaped `@` in the session id
-// or `/` in the receiver path fails its checks (:60-75).
+// or `/` in the receiver path fails its checks (:66-80).
 func (r *HTTPBackupRestorer) uploadURL(sid string) string {
 	return strings.TrimRight(r.BaseURL, "/") + "/config/fileupload.ccc?sid=@" + sid +
 		"@&action=" + restoreUploadAction + "&url=" + restoreUploadCGI

@@ -3,22 +3,21 @@
 
 // Package sbk inspects CCU system-backup archives.
 //
-// A .sbk is an uncompressed tar the CCU builds as
-//
-//	tar c usr_local.tar.gz signature firmware_version key_index
-//
-// (occu WebUI/www/config/backup.tcl, proc create_backup). usr_local.tar.gz
-// carries the configuration, signature is its crypttool signature,
-// firmware_version is a copy of the CCU's /boot/VERSION, and key_index
-// records which system key signed it.
+// A .sbk is an uncompressed tar with four members every CCU writes:
+// usr_local.tar.gz carries the configuration, signature is its signature,
+// firmware_version holds the firmware's KEY=VALUE version data, and
+// key_index records which system key signed it. OpenCCU builds it in
+// buildroot-external/overlay/base-openccu/bin/createBackup.sh:75-109, adds
+// signature.sha256 with the members' checksums and writes the VERSION line
+// alone into firmware_version.
 //
 // The daemon cannot verify the signature — that needs the CCU's key
 // material — so this package deliberately checks only what it can check
 // honestly: that the archive is a readable tar carrying the members a
 // restore needs, and what firmware it came from. That is enough to catch
 // the failure this exists for, which is an operator uploading the wrong
-// file, and it mirrors what the CCU's own restore reads before deciding
-// whether the backup is usable (occu WebUI/www/config/cp_security.cgi).
+// file. The CCU's own restore check reads the same members before it offers
+// the restore (../OpenCCU-Base/src/webui/www/config/cp_security.cgi:373-410).
 //
 // An openccu-lite box whose owner switched backup encryption on serves its
 // archive age-encrypted (".sbk.age"): the tar above, sealed to the box's own
@@ -54,7 +53,7 @@ const (
 )
 
 // maxFirmwareVersionBytes bounds how much of firmware_version is read. The
-// real file is a handful of KEY=VALUE lines; anything larger is malformed
+// real file is at most a handful of KEY=VALUE lines; anything larger is malformed
 // and must not be pulled into memory just to be parsed.
 const maxFirmwareVersionBytes = 4 << 10
 
@@ -112,7 +111,8 @@ type Info struct {
 	// it is informational, not a gate.
 	FirmwareVersion string
 	// Product is the PRODUCT= value from firmware_version (e.g. "ova",
-	// "HM-CCU3"). Empty when unknown.
+	// "HM-CCU3"). Empty when the archive does not carry it, which is the
+	// case for one an OpenCCU wrote.
 	Product string
 	// Members lists the archive's top-level entries in the order found,
 	// so a rejection message can say what was actually inside.
@@ -124,9 +124,9 @@ type Info struct {
 // the only full copy in memory.
 //
 // It returns [ErrEncrypted] when the input is an age-encrypted archive,
-// [ErrNotAnArchive] when it is not a tar, and [ErrIncomplete] when the configuration archive or its signature is
-// missing. A missing firmware_version is tolerated: older CCU2 backups
-// predate it, and refusing them would be stricter than the CCU itself.
+// [ErrNotAnArchive] when it is not a tar, and [ErrIncomplete] when the
+// configuration archive or its signature is missing. A missing
+// firmware_version is tolerated: the version is reported, never enforced.
 func Inspect(r io.Reader) (Info, error) {
 	var info Info
 	br := bufio.NewReader(r)

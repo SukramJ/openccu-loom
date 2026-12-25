@@ -38,23 +38,23 @@ type motionResetter struct {
 //
 // Both are declared exactly like the unrelated STOP parameter (TYPE ACTION,
 // OPERATIONS WRITE, in the descriptor corpus), so the pair is "the only two
-// RESET_* parameters", not "the only two parameters of that shape", and the
-// descriptor corpus shows the pairing is
-// strict: RESET_MOTION occurs only beside MOTION (on
+// RESET_* parameters", not "the only two parameters of that shape". The
+// corpus shows the pairing is strict: RESET_MOTION occurs only beside MOTION (on
 // MOTIONDETECTOR_TRANSCEIVER and MOTIONDETECTOR_VIRTUAL_TRANSCEIVER),
 // RESET_PRESENCE only beside PRESENCE_DETECTION_STATE (on
 // PRESENCEDETECTOR_TRANSCEIVER), never crossed, and no third RESET_*
 // parameter exists on any channel.
 //
 // Both are HmIP-only. Nothing under ../OpenCCU-Base/src/devicetypes/
-// mentions RESET_MOTION, and a classic BidCos detector — HM-Sec-MDIR's
-// MOTION_DETECTOR channel, like all eleven of that channel type — carries
-// MOTION alone. Those devices are un-latched by the CCU rather than by a
-// write: the device XML declares MOTION with
-// `<domino_event value="0" delay_id="NEXT_TRANSMISSION"/>`
-// (../OpenCCU-Base/src/devicetypes/rftypes/rf_sec_mdir.xml:227-231), which
-// rfd turns into a server-side autotimer. They fall out of the resettable
-// set here by having no reset data point, which is the right answer.
+// mentions RESET_MOTION, and none of the corpus's eleven classic models
+// with a MOTION_DETECTOR channel declares it. HM-Sec-MDIR shows how those
+// are un-latched instead: its device XML gives a MOTION report a follow-up
+// value of 0 after the time the device announced as NEXT_TRANSMISSION
+// (../OpenCCU-Base/src/devicetypes/rftypes/rf_sec_mdir.xml:227-234), and rfd
+// schedules that value on a timer of its own
+// (../OpenCCU-Base/src/rfd/RFPhysicalDataInterfaceCommand.cpp:310-328). They
+// fall out of the resettable set here by having no reset data point, which
+// is the right answer.
 func resetParameterFor(stateParameter string) (hmenum.Parameter, bool) {
 	switch hmenum.Parameter(stateParameter) {
 	case hmenum.ParameterMotion:

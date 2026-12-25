@@ -30,7 +30,7 @@ import (
 
 // CallbackHandlers implements [callback.Handler] for one central. It routes
 // every incoming CCU callback into the central's registry and notifies the
-// matching data point via [generic.DataPoint.OnWireValue].
+// matching data point through [wireValueSetter].
 //
 // NewDevices / DeleteDevices / UpdateDevice / ReplaceDevice / ReaddedDevice
 // drive the device hot-plug path: new devices are ingested into the model and
@@ -63,8 +63,8 @@ type CallbackHandlers struct {
 	cancel context.CancelFunc
 	// writer is the optional south-bound ValueWriter used to resolve
 	// per-interface backends for device refresh operations (UpdateDevice,
-	// ReplaceDevice, ReaddedDevice). When nil, those callbacks degrade to
-	// cache-invalidation only.
+	// ReplaceDevice, ReaddedDevice). When nil, those callbacks invalidate,
+	// evict and fetch nothing.
 	writer *clientpkg.ValueWriter
 
 	// delayNewDeviceCreation defers immediate ingest of newly-paired
@@ -78,9 +78,8 @@ type CallbackHandlers struct {
 	// selfReloadSem is a non-blocking semaphore (buffered channel) that
 	// caps the number of concurrent self-reload goroutines at
 	// selfReloadConcurrency. A value-flood from the CCU can otherwise
-	// spawn many simultaneous direct LoadValue calls against the CCU,
-	// exceeding the CCU's duty-cycle budget. When the semaphore is full
-	// the incoming reload is dropped with a debug log — the
+	// spawn many simultaneous direct LoadValue calls against the CCU. When the
+	// semaphore is full the incoming reload is dropped with a debug log — the
 	// UnobservedSweep or the next CCU push will fill in the gap.
 	selfReloadSem chan struct{}
 
@@ -102,7 +101,7 @@ const defaultFirmwareStatusDebounce = 2 * time.Second
 // selfReloadConcurrency is the maximum number of concurrent self-reload
 // goroutines per CallbackHandlers instance. Chosen large enough to absorb
 // short burst events from the CCU (e.g. an initialisation wave) without
-// queuing unbounded work against the CCU radio.
+// queuing unbounded work against the CCU.
 const selfReloadConcurrency = 16
 
 // NewCallbackHandlers wires the adapter for c.
@@ -171,7 +170,7 @@ func truncateWireID(s string) string {
 }
 
 // truncateCallbackMessage bounds an untrusted free-text field of a callback
-// before it is logged, published on the bus or persisted as an incident.
+// before it is logged, published on the bus or recorded for a diagnosis.
 // The same reasoning as [truncateWireID] applies, with a limit generous
 // enough to keep every real CCU error text intact. Byte-sliced first so a
 // huge message is never fully copied.
@@ -209,12 +208,12 @@ func (h *CallbackHandlers) goBackground(fn func()) bool {
 }
 
 // NoteAlive stamps callback liveness on the client of interfaceID without an
-// event, for an event source whose transport carries its own heartbeat: a
-// quiet interface would otherwise look dead once the callback freshness
-// window passes. interfaceID is in the form the system echoes back (the id
-// announced at init), exactly as [CallbackHandlers.Event] receives it. It
-// reports whether the central brought that interface up; an interface it did
-// not is never stamped.
+// event. It is meant for an event source whose transport carries its own
+// heartbeat, where a quiet interface would otherwise look dead once the
+// callback freshness window passes; no production code calls it. interfaceID
+// is in the form the system echoes back (the id announced at init), exactly as
+// [CallbackHandlers.Event] receives it. It reports whether the central brought
+// that interface up; an interface it did not is never stamped.
 func (h *CallbackHandlers) NoteAlive(interfaceID string) bool {
 	return h.noteAlive(h.canonicalInterfaceID(interfaceID))
 }
@@ -239,9 +238,8 @@ func (h *CallbackHandlers) noteAlive(interfaceID string) bool {
 // occasionally emits events for entities we deliberately don't mirror.
 //
 // Combined parameters (`COMBINED_PARAMETER`, `LEVEL_COMBINED`) are
-// decomposed into their constituent (LEVEL, LEVEL_2, LEVEL_SLATS)
-// Updates before being routed — mirrors
-// `add_combined_parameter` flow so the model layer always sees real
+// decomposed into updates of their constituents (LEVEL, LEVEL_2,
+// LEVEL_SLATS) before being routed, so the model layer always sees real
 // parameters, never the wire shorthand.
 //
 // As a final step the event is also forwarded to the central's
@@ -370,13 +368,11 @@ func (h *CallbackHandlers) Event(ctx context.Context, interfaceID, channelAddres
 			h.scheduleSelfReload(dev, channelAddress, parameter) //nolint:contextcheck // scheduleSelfReload has no ctx param; its goroutine uses h.ctx (handler lifetime) not the short-lived callback ctx
 		}
 	}
-	// Clear the last_value_send tracker entry on a successful CCU echo.
-	// Mirrors the reference event() flow which calls
-	// last_value_send_tracker.remove_last_value_send(dpk, value) after
-	// every confirmed CCU push. Without this the tracker keeps stale
-	// entries until their TTL expires, and the metrics aggregator's
-	// `command_tracker` size gauge — the tracker's one reader — counts
-	// writes the CCU has long confirmed. Best-effort: a missing client
+	// Clear the command tracker's entry once the CCU has pushed a value
+	// for the parameter: the write it stood for is answered. Without this
+	// the tracker keeps the entry until its TTL expires, and the metrics
+	// aggregator's `command_tracker` size gauge counts writes the CCU has
+	// long confirmed. Best-effort: a missing client
 	// entry or absent tracker is a no-op (test fixtures, lifecycle edges).
 	dpk := hmtypes.DataPointKey{
 		InterfaceID:    interfaceID,
@@ -556,9 +552,10 @@ func (h *CallbackHandlers) NewDevices(_ context.Context, interfaceID string, des
 
 // IngestDescriptions hands already typed device descriptions to the same
 // path a newDevices callback takes: parked on the inbox while deferred
-// creation is on, materialised in the background otherwise. It serves an
-// event source that learns descriptions some other way than inside the
-// callback — by fetching them for an announced address. interfaceID is in
+// creation is on, materialised in the background otherwise. It is meant for
+// an event source that learns descriptions some other way than inside the
+// callback — by fetching them for an announced address; no production code
+// calls it. interfaceID is in
 // the form the system echoes back, as for [CallbackHandlers.NewDevices].
 func (h *CallbackHandlers) IngestDescriptions(_ context.Context, interfaceID string, descriptions []hmproto.DeviceDescription) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
@@ -699,14 +696,16 @@ func (h *CallbackHandlers) dropDevice(ctx context.Context, iface hmtypes.WireInt
 	}
 }
 
-// UpdateDevice handles a firmware-update notification (hint=0) or a link
-// partner change (hint=1) from the CCU. For hint=0 the firmware cache is
-// invalidated and a background refresh re-pulls the device descriptions and
-// then the paramset descriptions of the device and its channels — the
-// invalidation drops both, and without the paramset half the device's values
-// could not be typed until the daemon restarts. hint=1 is a no-op beyond
-// logging — link-peer changes are small and reconciled on the next scheduled
-// sweep.
+// UpdateDevice handles the CCU's notification that a device changed. hint=0
+// means anything about it may have changed, as after a firmware update;
+// hint=1 means its link partners did
+// (../OpenCCU-Base/src/libhsscomm/HSSManager.h:46-47). For hint=0 the firmware
+// cache is invalidated and a background refresh re-pulls the device
+// descriptions and then the paramset descriptions of the device and its
+// channels — the invalidation drops both, and without the paramset half the
+// device's values could not be typed until the daemon restarts. hint=1 is only
+// logged: the model's link peers are read again when an operator reloads the
+// device ([DeviceReloaderAdapter.ReloadDeviceConfig]), and by nothing else.
 func (h *CallbackHandlers) UpdateDevice(ctx context.Context, interfaceID, address string, hint int) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
 	h.logger.Info("callback.update_device",
@@ -812,8 +811,8 @@ func (h *CallbackHandlers) FirmwareUpdateStatusChanged(_ context.Context, interf
 }
 
 // ReplaceDevice evicts the old device and ingests the replacement by
-// delegating to [coordinators.DeviceCoordinator.ReplaceDevice]. When no
-// writer is wired the call degrades to eviction-only (no fresh fetch).
+// delegating to [coordinators.DeviceCoordinator.ReplaceDevice]. Without a
+// writer or a backend for the interface it only logs.
 func (h *CallbackHandlers) ReplaceDevice(ctx context.Context, interfaceID, oldAddress, newAddress string) error {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
 	h.logger.Info("callback.replace_device",
@@ -949,9 +948,9 @@ func (f *callbackDescFetcher) ListDevices(ctx context.Context, _ hmtypes.WireInt
 var _ coordinators.DeviceDescriptionFetcher = (*callbackDescFetcher)(nil)
 
 // ListDevices is the CCU's request for the daemon's view of devices.
-// Returning an empty array means "you (CCU) are authoritative" which
-// is exactly what we want — the CCU will then announce everything via
-// NewDevices on the next reconnect.
+// The CCU compares the answer with its own devices and announces those the
+// client does not name (../OpenCCU-Base/src/libhsscomm/HSSManager.cpp:197-225),
+// so an empty array makes it announce everything via NewDevices.
 func (h *CallbackHandlers) ListDevices(_ context.Context, interfaceID string) ([]value.Value, error) {
 	interfaceID = h.canonicalInterfaceID(interfaceID)
 	h.logger.Debug("callback.list_devices",
@@ -959,17 +958,15 @@ func (h *CallbackHandlers) ListDevices(_ context.Context, interfaceID string) ([
 	return value.Array{}, nil
 }
 
-// Error logs the CCU-reported wire failure, forwards it to the central event
-// bus as a [hmevent.SystemStatusChangedEvent], and records a
-// CALLBACK_TIMEOUT incident when an incident recorder is wired.
-//
-// Always returns nil — the CCU does not interpret a non-nil response and a
-// failed local handler must not break the callback channel.
+// Error logs the failure the CCU reports, hands it to the central's
+// diagnosis recorder, and publishes it on the central event bus as a
+// [hmevent.SystemStatusChangedEvent]. It returns nothing: a failed local
+// handler must not break the callback channel.
 func (h *CallbackHandlers) Error(ctx context.Context, interfaceID string, errorCode int, msg string) {
 	interfaceID = truncateWireID(h.canonicalInterfaceID(interfaceID))
 	// Both strings arrive from the callback listener, which takes no
 	// authentication and whose source-IP allow-list is off by default. Bound
-	// them before they reach the log, the bus and the incident store — the
+	// them before they reach the log, the bus and the diagnosis recorder — the
 	// request body limit alone allows a 10 MiB message per call.
 	msg = truncateCallbackMessage(msg)
 	h.logger.Warn("callback.error",

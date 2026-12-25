@@ -9,20 +9,20 @@ import (
 	"html"
 )
 
-// UnescapeUIText decodes the HTML character references embedded in the
-// CCU's own display strings.
+// UnescapeUIText decodes the HTML character references the CCU's own
+// display strings may carry.
 //
-// The extracts are lifted from the CCU WebUI, whose texts are HTML
-// fragments: a profile called "Bewässerungsaktor" is stored as
-// "Bew&auml;sserungsaktor", and "on/off & louder" as "on/off &amp;
-// louder". Rendering them verbatim shows the entity source to the
+// The extracts come from the CCU WebUI, whose texts are HTML fragments: a
+// profile called "Bewässerungsaktor" can be spelled
+// "Bew&auml;sserungsaktor", and "on/off & louder" "on/off &amp; louder".
+// The archives of data release 2026.12.7 hold no such reference; another
+// release's can. Rendering them verbatim shows the entity source to the
 // operator, because every north-bound surface (SPA, MQTT, REST) treats
 // these as plain text — correctly so, since escaping them again is what
 // stops a device name from injecting markup.
 //
 // Decoding therefore belongs on the read side, once per load, rather than
-// in each consumer. It is a no-op for the strings that carry no reference,
-// which is the overwhelming majority.
+// in each consumer. It is a no-op for a string without a reference.
 func UnescapeUIText(s string) string {
 	// html.UnescapeString allocates a new string only when it finds an
 	// '&', so the common case costs one scan and no allocation.
@@ -42,12 +42,9 @@ func UnescapeUITextMap(m map[string]string) map[string]string {
 // unescapeUITextJSON returns raw with every string value decoded by
 // [UnescapeUIText], leaving the document's structure untouched.
 //
-// The profile documents are handed to the SPA as raw JSON so the UI
-// consumes the archive's exact shape without a Go schema mirror that would
-// drift on every upstream refresh. That verbatim hand-off also carried the
-// CCU WebUI's HTML references through to the operator, so they are decoded
-// here — at the one point where the document is loaded — rather than by
-// teaching every consumer to decode.
+// [ProfileStore] keeps the profile documents as raw JSON, so there is no
+// typed field to decode a display string on; decoding happens here, at the
+// one point where a document is loaded, for whoever reads it later.
 //
 // Decoding runs on the parsed document, never on the JSON text: unescaping
 // the text would turn a "&quot;" inside a value into a real quote and break

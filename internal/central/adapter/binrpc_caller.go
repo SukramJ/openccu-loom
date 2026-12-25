@@ -11,13 +11,10 @@ import (
 	"sukramj.dev/go-hmrpc/value"
 )
 
-// binrpcCaller bridges a [binrpc.Client] to the [backends.Caller]
-// interface. BIN-RPC uses the same value types as XML-RPC but with a
-// compact binary codec; the xmlrpcCaller conversion helpers are reused
-// here because BIN-RPC values share the value.Value hierarchy.
-//
-// client is the reliability stack in production, or the bare transport
-// for the connectivity probe.
+// binrpcCaller is the call side of the CUxD backend: it takes and returns
+// plain Go values over a [hmrpc.Caller]. BIN-RPC carries the same value types
+// as XML-RPC in a binary encoding, so the conversion helpers of xmlrpcCaller
+// serve here as well.
 type binrpcCaller struct{ client hmrpc.Caller }
 
 func (c *binrpcCaller) Call(ctx context.Context, method string, args ...any) (any, error) {

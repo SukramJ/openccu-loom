@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-// Package ccudata loads the CCU-WebUI metadata archives produced by
-// The
-//
-// Three artefact groups are read from the upstream data module (see
-// embed.go); they are no longer carried in a local directory:
+// Package ccudata loads the metadata archives extracted from the sources of
+// the CCU's WebUI. They come with the versioned data module (see embed.go):
 //
 //   - translation_extract.json.gz — per-locale channel-type labels,
 //     device-model descriptions, parameter labels + help, value
@@ -19,18 +16,21 @@
 //     catalogue plus `_receiver_type_aliases.json` for name
 //     resolution.
 //
-// Operators can override the embedded archives by pointing the
-// daemon at file paths (see `cfg.CCUData.*_path`); the loader falls
-// through to the embedded copy when nothing is configured.
+// The module also carries the device images, the device semantics and the
+// feature catalog this package hands out.
 //
-// Licensing is split (see the NOTICE file under embedded/):
+// Operators can replace the translation and the easymode archive by
+// pointing the daemon at a file path each; the embedded copy serves when
+// none is configured.
 //
-//   - openccu-loom's source (this package) is MIT.
-//   - The raw extract archives are derivative works of OCCU /
-//     OpenCCU and inherit the eQ-3 HomeMatic Software License
+// Licensing is split (see the module's own notice):
+//
+//   - openccu-loom's source (this package) is Apache-2.0.
+//   - The extracted archives and the device images are derived from
+//     OpenCCU-Base and keep eQ-3's Homematic Software License
 //     (free for private, non-commercial use).
-//   - The curated `translation_custom/*.json` and
-//     `profiles/_receiver_type_aliases.json` are authored by
+//   - The curated `translation_custom/*.json` and the feature catalog
+//     are the data module authors' own work, under MIT.
 //
 // See docs/adr/0003-embed-occu-extracts.md for the full rationale.
 package ccudata
