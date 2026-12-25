@@ -4,8 +4,9 @@
 // The channel-group schemas. Hand-maintained — see ADR 0063.
 //
 // Each entry states, per profile, which wire parameter every composed
-// field maps to and on which channel it lives (relative to the group's
-// primary channel). A custom data point binds its fields through this
+// field maps to and on which channel it lives: relative to the group's base
+// channel, or absolute under FixedChannelFields. A custom data point binds
+// its fields through this
 // schema rather than through fixed parameter names, so an entry here is
 // load-bearing: a wrong parameter or offset makes the field resolve to
 // nothing, silently.

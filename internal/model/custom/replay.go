@@ -34,8 +34,8 @@ func ParamFromAnyParamset(ch *device.Channel, p hmenum.Parameter) device.Paramet
 //
 // Some parameters describe the whole device rather than one of its
 // channels, and the CCU reports them on channel 0 only: HmIP-RGBW's
-// DEVICE_OPERATION_MODE (MASTER) and HmIP-WRCD's BURST_LIMIT_WARNING
-// are the two in the current fleet. A custom data point sitting on a
+// DEVICE_OPERATION_MODE (MASTER) and HmIP-WRCD's BURST_LIMIT_WARNING are the
+// two read through this helper. A custom data point sitting on a
 // functional channel finds nothing when it looks for those on its own
 // channel — silently, because the lookup returns nil and the feature
 // behind it simply reports as unsupported.
@@ -83,16 +83,12 @@ type RawValuer interface {
 // ReplayCurrentValue feeds the DP's last observed RawValue (if any) through
 // `apply` immediately after a Subscribe handler has been registered.
 // Custom-DP Subscribe methods register OnAnyUpdate handlers that fire only
-// for *future* value changes — at boot the wire DPs already carry observed
-// values from `fetch_all_device_data`, but Subscribe runs *after* fetch, so a
+// for *future* value changes — at boot the wire DPs already carry the values
+// of the initial bulk read, but Subscribe runs *after* it, so a
 // pure-callback wiring would never see those initial values. Without the
 // replay, a Cover that booted in a stable "level=0.6, direction=NONE"
 // configuration would surface `current_position = unknown` until the next
-// push event arrives — even though the CCU has already pushed the real values
-// pre-Subscribe.
-//
-// The Go model's hot-path-cached fields need an explicit replay to land in
-// the same end state.
+// push event arrives, although the wire data points know the position.
 func ReplayCurrentValue(dp RawValuer, apply func(value any)) {
 	if dp == nil {
 		return

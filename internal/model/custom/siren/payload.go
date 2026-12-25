@@ -17,7 +17,7 @@ import (
 
 // Compile-time guarantees that the siren-domain custom data points
 // satisfy the universal Source contract and the HA-Discovery payload
-// builder contract (ADR 0010). ADR-0007 step 5.
+// builder contract (ADR 0010).
 var (
 	_ payload.Source                   = (*Siren)(nil)
 	_ payload.Source                   = (*SmokeSiren)(nil)
@@ -60,14 +60,13 @@ func (s *Siren) Config() payload.ConfigPayload {
 	return out
 }
 
-// State returns the HA-MQTT-Siren compliant state JSON.
+// State returns the siren's state object with one key, `state`
+// ("on" / "off").
 //
-// The MQTT siren platform's SIREN_PLATFORM_PAYLOAD_SCHEMA allows only
-// {state, tone, duration, volume_level}; extra keys cause
-// "Unable to update siren state attributes from payload". We therefore
-// emit only `state` ("on" / "off"). Per-wire acoustic/optical state
-// is visible through the individual Generic DPs on their own slot
-// topics.
+// The discovery entity reads it through its state_value_template, which
+// renders `state` alone, so further keys would not reach Home Assistant's
+// siren. Per-wire acoustic/optical state is visible through the individual
+// Generic DPs on their own slot topics.
 //
 // `state` is always present so the value_template never logs a
 // missing-key warning. Defaults to "off" until the first wire event.
@@ -82,18 +81,16 @@ func (s *Siren) State() payload.StatePayload {
 	return &payload.SirenState{State: state}
 }
 
-// registerSirenServices wires the siren operations onto the embedded
-// ServiceRegistry. Service-method names mirror
-// service_method_names for siren custom DPs (turn_on, turn_off).
+// registerSirenServices wires the siren operations (turn_on, turn_off) onto
+// the embedded ServiceRegistry.
 //
-// The turn_on handler also accepts the HA MQTT siren command_topic mux:
-// HA sends payload_on ("on") and payload_off ("off") to the same
-// command_topic. When params["value"] == "off", the handler routes to
-// TurnOff so HA's single-topic on/off multiplexing works end-to-end
-// without a non-existent wire STATE parameter on the command path.
+// The discovery entity points Home Assistant's one command_topic at the
+// turn_on method, so the turn_on handler also serves the off direction: when
+// params["value"] == "off" — the key a bare `off` payload arrives under — it
+// routes to TurnOff. There is no wire STATE parameter to write instead.
 func (s *Siren) registerSirenServices() {
 	s.RegisterService("turn_on", func(ctx context.Context, params map[string]any, priority hmenum.CommandPriority) error {
-		// Route to TurnOff when HA's command_topic mux sends payload_off.
+		// A bare `off` payload on the turn_on topic silences the siren.
 		if v, _ := params["value"].(string); v == "off" {
 			return s.TurnOff(ctx, priority)
 		}
@@ -156,14 +153,10 @@ func (s *SmokeSiren) Config() payload.ConfigPayload {
 	}
 }
 
-// State returns the HA-MQTT-Siren compliant state JSON for a SmokeSiren.
-//
-// HA's MQTT siren platform validates the raw state_topic JSON
-// against a strict schema (`SIREN_PLATFORM_PAYLOAD_SCHEMA`): only
-// {state, tone, duration, volume_level} are allowed. We emit only
-// `state` ("on" / "off"); the rich
-// alarm_status/is_primary_alarm/is_secondary_alarm/is_intrusion
-// view stays available via the per-wire-parameter Generic DPs
+// State returns the smoke siren's state object with one key, `state`
+// ("on" / "off") — see [Siren.State] for why there are no others. The
+// distinction between a local, a relayed and a commanded alarm stays
+// available on the per-wire-parameter Generic DP
 // (SMOKE_DETECTOR_ALARM_STATUS publishes on its own slot topic).
 //
 // `state` defaults to "off" until the first wire event arrives so
@@ -214,14 +207,10 @@ func sirenDescription() hamodel.Description {
 }
 
 // HADiscoveryEntity describes the siren on the shared model. HA's siren
-// platform uses a single command_topic with payload_on / payload_off — both
-// values are sent to the same topic.
-//
-// That topic is the turn_on method's. HA sends payload_on ("on") for
-// activation and payload_off ("off") for deactivation to it, and the turn_on
-// handler muxes on params["value"] == "off" to route the off command to
-// TurnOff — which avoids a write to a non-existent STATE wire parameter that
-// would produce an XML-RPC fault on every HA command.
+// platform uses a single command_topic for both directions, and the entity
+// points it at the turn_on method. The handler routes a params["value"] of
+// "off" to TurnOff (see [Siren.registerSirenServices]), which avoids a write
+// to a STATE wire parameter the channel does not have.
 //
 // Per ADR 0010: capabilities come from ConfigPayload.
 func (s *Siren) HADiscoveryEntity() hamodel.Entity {
@@ -235,13 +224,11 @@ func (s *Siren) HADiscoveryEntity() hamodel.Entity {
 		supportDuration = cfg.SupportsDuration
 	}
 	fields := hadiscovery.SirenFields{
-		// HA siren: single command_topic; payload_on/payload_off muxed by
-		// value.
+		// One command_topic for both directions.
 		PayloadOn:  "on",
 		PayloadOff: "off",
-		// State from the channel's aggregate — the StatePayload publishes the
-		// HA-compliant minimal JSON `{"state": "on"|"off"}` so HA's strict
-		// siren schema (SIREN_PLATFORM_PAYLOAD_SCHEMA) accepts it.
+		// State from the channel's aggregate — the StatePayload publishes
+		// `{"state": "on"|"off"}` and the template renders the value.
 		StateValueTemplate: "{{ value_json.val.state }}",
 		StateOn:            "on",
 		StateOff:           "off",
@@ -267,8 +254,7 @@ func (s *Siren) HADiscoveryEntity() hamodel.Entity {
 
 // HADiscoveryEntity describes a SmokeSiren on the shared model. HmIP-SWSD is
 // *not* a passive sensor — it can be triggered by writing the
-// SMOKE_DETECTOR_COMMAND parameter (mirroring turn_on / turn_off via
-// _SirenCommand.ON / OFF). HA logs `required key not provided @
+// SMOKE_DETECTOR_COMMAND parameter. HA logs `required key not provided @
 // data['command_topic']` when no command topic is emitted, so the command
 // binds to SMOKE_DETECTOR_COMMAND and the two payloads are the device's own
 // wire enum values:
@@ -309,22 +295,18 @@ func (s *SmokeSiren) HADiscoveryEntity() hamodel.Entity {
 }
 
 // HADiscoveryEntity describes a SoundPlayer on the shared model. Same
-// turn_on / turn_off multiplexing as [Siren.HADiscoveryEntity]: the command
-// topic is the turn_on method's and payload_off ("off") is routed to TurnOff
-// inside the handler, avoiding a write to a non-existent STATE wire
-// parameter.
+// single command topic as [Siren.HADiscoveryEntity]: it is the turn_on
+// method's, whose handler routes a params["value"] of "off" to TurnOff,
+// avoiding a write to a STATE wire parameter the channel does not have.
 func (sp *SoundPlayer) HADiscoveryEntity() hamodel.Entity {
 	if sp == nil {
 		return nil
 	}
 	fields := hadiscovery.SirenFields{
-		// HA siren: single command_topic; payload_on/payload_off muxed by
-		// value.
+		// One command_topic for both directions.
 		PayloadOn:  "on",
 		PayloadOff: "off",
-		// State from the aggregate — StatePayload emits only the
-		// HA-compliant `{"state": "on"|"off"}` keys so HA's strict siren
-		// schema validation accepts it.
+		// State from the aggregate, as on [Siren.HADiscoveryEntity].
 		StateValueTemplate: "{{ value_json.val.state }}",
 		StateOn:            "on",
 		StateOff:           "off",
@@ -393,13 +375,10 @@ func (sp *SoundPlayer) Config() payload.ConfigPayload {
 	return out
 }
 
-// State returns the HA-MQTT-Siren compliant state JSON for a SoundPlayer.
-//
-// HA's MQTT siren platform validates the raw state_topic JSON
-// against a strict schema (`SIREN_PLATFORM_PAYLOAD_SCHEMA`): only
-// {state, tone, duration, volume_level} are allowed. We emit only
-// `state` ("on" / "off"); current_soundfile and is_playing are
-// available via the per-wire-parameter Generic DPs.
+// State returns the sound player's state object with one key, `state`
+// ("on" / "off") — see [Siren.State] for why there are no others. The
+// selected sound file and the activity are available via the
+// per-wire-parameter Generic DPs.
 //
 // Defaults to "off" until the first wire event arrives.
 func (sp *SoundPlayer) State() payload.StatePayload {
@@ -416,13 +395,12 @@ func (sp *SoundPlayer) State() payload.StatePayload {
 // registerSoundPlayerServices wires the sound player operations onto the
 // embedded ServiceRegistry.
 //
-// The turn_on handler also accepts the HA MQTT siren command_topic mux:
-// when params["value"] == "off", the handler routes to TurnOff so HA's
-// single-topic on/off multiplexing works without a non-existent STATE wire
-// parameter on the command path.
+// The turn_on handler also serves the off direction, as on
+// [Siren.registerSirenServices]: params["value"] == "off" routes to
+// TurnOff.
 func (sp *SoundPlayer) registerSoundPlayerServices() {
 	sp.RegisterService("turn_on", func(ctx context.Context, params map[string]any, priority hmenum.CommandPriority) error {
-		// Route to TurnOff when HA's command_topic mux sends payload_off.
+		// A bare `off` payload on the turn_on topic stops the player.
 		if v, _ := params["value"].(string); v == "off" {
 			return sp.TurnOff(ctx, priority)
 		}
@@ -443,8 +421,9 @@ func (sp *SoundPlayer) registerSoundPlayerServices() {
 		if v, err := payload.ParamFloat64(params, "volume"); err == nil {
 			cfg.Volume = v
 		} else if v, err := payload.ParamFloat64(params, "volume_level"); err == nil {
-			// HA's name for the same thing, sent whenever
-			// support_volume_set is advertised.
+			// The name Home Assistant's MQTT siren uses for the same thing.
+			// The discovery entity does not advertise it
+			// (support_volume_set is false).
 			cfg.Volume = v
 		}
 		if d, err := payload.ParamFloat64(params, "duration"); err == nil {

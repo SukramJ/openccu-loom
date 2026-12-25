@@ -95,7 +95,7 @@ func New(ch *device.Channel, group custom.RebasedChannelGroupConfig) *Switch {
 // Address returns the channel address the Switch writes to.
 func (s *Switch) Address() string { return s.DataPointKey().ChannelAddress }
 
-// IsOn mirrors the pre-refactor accessor and returns (on, observed).
+// IsOn returns the STATE value and whether it has been observed.
 func (s *Switch) IsOn() (on, observed bool) { return s.Value() }
 
 // IsRefreshed reports whether the underlying STATE wire DP has been observed
@@ -112,7 +112,7 @@ func (s *Switch) SubDataPointKeys() []hmtypes.DataPointKey {
 	return []hmtypes.DataPointKey{s.DataPointKey()}
 }
 
-// OnState is the ingestion alias preserved for backwards compatibility.
+// OnState feeds a STATE value in; it is OnEvent under a typed name.
 func (s *Switch) OnState(on bool) { s.OnEvent(on) }
 
 // GroupState returns the group-membership tracker. Returns the same instance

@@ -19,7 +19,7 @@ var (
 
 // HAComponent reports the HA MQTT-Discovery component name. Every
 // siren-domain custom-DP surfaces as `siren` — including SmokeSiren
-// (HmIP-SWSD) which can be triggered via SMOKE_DETECTOR_COMMAND
+// (HmIP-SWSD), which can be triggered via SMOKE_DETECTOR_COMMAND.
 func (s *Siren) HAComponent() string { return "siren" }
 
 // HAComponent — see [Siren.HAComponent].

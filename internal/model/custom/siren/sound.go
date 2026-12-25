@@ -93,14 +93,8 @@ type SoundPlayer struct {
 	// Service methods are registered in [NewSoundPlayer].
 	payload.ServiceRegistry
 
-	// DataVersionTracker tracks the per-cluster monotonic counter (Matter
-	// §10.6.5). Bumped on every confirmed SOUNDFILE or DIRECTION state
-	// transition so DataVersionFilter evaluation correctly detects cluster
-	// changes. It is threaded into the library LevelControl server and read
-	// by the OnOff one, so both Speaker clusters share the counter.
-
-	// matterOnOff and matterLevelSrv hold the two cluster servers the
-	// Matter projection serves, built once per player (sound_matter.go).
+	// matterDevice holds the device the Matter projection serves, built
+	// once per player (sound_matter.go).
 	matterDevice generic.MatterDeviceHolder
 
 	key    hmtypes.DataPointKey
@@ -114,7 +108,7 @@ type SoundPlayer struct {
 	// VALUE_LIST carries the REPETITIONS_nnn labels, so the resolver builds
 	// an ActionSelect for it.
 	repetitions  *generic.ActionSelect  // REPETITIONS
-	direction    *generic.Sensor[int32] // DIRECTION (UP/DOWN; read-only ENUM, index sensor)
+	direction    *generic.Sensor[int32] // ACTIVITY_STATE via the profile's FieldDirection (UNKNOWN/UP/DOWN/STABLE; read-only ENUM, index sensor)
 	availableSF  []string
 	availableRep []string
 
@@ -240,7 +234,7 @@ func (sp *SoundPlayer) soundfileIndexFor(label string) (int, bool) {
 }
 
 // AvailableRepetitions returns the labels of accepted REPETITIONS
-// values (e.g. "NO_REP", "REPETITIONS_5", "INFINITE").
+// values (e.g. "NO_REPETITION", "REPETITIONS_005", "INFINITE_REPETITIONS").
 func (sp *SoundPlayer) AvailableRepetitions() []string {
 	return append([]string(nil), sp.availableRep...)
 }
@@ -294,10 +288,10 @@ const RepetitionsIndexNotSet = -2
 // REPETITIONS wire label expected by the CCU.
 //
 //   - -1 → infinite repetitions (last entry in the device's REPETITIONS
-//     VALUE_LIST, conventionally "INFINITE" or "INFINITE_REPETITIONS")
-//   - 0  → no repeat (first entry, conventionally "NO_REP" or
-//     "NO_REPETITION")
-//   - 1..[maxRepetitionsIndex] → play N+1 times (second entry onwards)
+//     VALUE_LIST, "INFINITE_REPETITIONS")
+//   - 0  → no repeat (first entry, "NO_REPETITION")
+//   - 1..[maxRepetitionsIndex] → that many repetitions ("REPETITIONS_001"
+//     onwards)
 //
 // The concrete label is looked up from availableRep so the returned string
 // always matches the device's own VALUE_LIST verbatim. Returns an empty string
@@ -305,7 +299,7 @@ const RepetitionsIndexNotSet = -2
 //
 // A finite index that the device's own list has no slot for is an error, not
 // a clamp. Clamping used to slide such an index onto the last entry — which
-// is INFINITE_REPETITIONS on every list the firmware builds — so a request
+// is INFINITE_REPETITIONS on every captured list — so a request
 // for a bounded number of repeats started an unbounded siren and reported
 // success.
 func ConvertPlayRepetitionsIndex(index int, availableRep []string) (string, error) {
@@ -323,8 +317,8 @@ func ConvertPlayRepetitionsIndex(index int, availableRep []string) (string, erro
 	default:
 		return "", fmt.Errorf("siren: ConvertPlayRepetitionsIndex: index must be -1 (infinite), 0 (none), or 1-%d, got %d", maxRepetitionsIndex, index)
 	}
-	// The firmware puts INFINITE_REPETITIONS in the last slot of every
-	// REPETITIONS list (see custom.RepetitionsInfinite), so the last slot is not a
+	// INFINITE_REPETITIONS is the last slot of every captured REPETITIONS
+	// list (see custom.RepetitionsInfinite), so the last slot is not a
 	// repeat count. A finite index reaching it — or past the end — is out of
 	// range for this device.
 	if slot >= len(availableRep)-1 {
@@ -433,8 +427,7 @@ func (sp *SoundPlayer) PlaySound(
 	}
 	// DURATION is only included when the caller explicitly requests it — the
 	// device has its own default on-time and overriding it unconditionally
-	// changes device behaviour. Mirrors the reference where on_time is only
-	// sent when _dp_on_time exists on the channel.
+	// changes device behaviour.
 	if cfg.Duration > 0 {
 		dv, du := sp.durationUnits.Encode(cfg.Duration)
 		params[hmenum.ParameterDurationUnit] = du
@@ -456,10 +449,9 @@ func (sp *SoundPlayer) PlaySound(
 	return nil
 }
 
-// StopSound stops playback by atomically writing LEVEL=0 and DURATION=0 as a
-// single put_paramset bundle. Both DURATION_VALUE and DURATION_UNIT must be
-// written together so the CombinedTimerField on the device side sees a
-// consistent pair.
+// StopSound stops playback by writing LEVEL=0 and a zero duration in one
+// paramset. DURATION_VALUE and DURATION_UNIT travel together because each
+// has a meaning only with the other.
 func (sp *SoundPlayer) StopSound(ctx context.Context, priority hmenum.CommandPriority) (err error) {
 	if sp.writer == nil {
 		return errors.New("soundplayer: writer required")

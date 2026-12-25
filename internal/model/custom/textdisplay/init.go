@@ -23,7 +23,7 @@ func (t *TextDisplay) DataPointKey() hmtypes.DataPointKey { return t.key }
 func (t *TextDisplay) Category() hmenum.DataPointCategory { return hmenum.DataPointCategoryTextDisplay }
 
 // init registers the [Constructor] for the IPTextDisplay profile on
-// the process-wide [custom.DefaultRegistry]. D.12.
+// the process-wide [custom.DefaultRegistry].
 //
 // The constructor is intentionally thin: it delegates all behavioural
 // logic to [New] and maps the channel's installed writer (via
@@ -61,7 +61,7 @@ func init() {
 			}
 			// Populate capability lists from the runtime paramset so that
 			// StatePayload reflects actual device options rather than the
-			// static fallback. Mirrors siren/siren.go:101-106.
+			// static fallback.
 			if dp := ch.Parameter(hmenum.ParameterDisplayDataIcon); dp != nil {
 				td.SetAvailableIcons(dp.ParameterData().ValueList)
 			}

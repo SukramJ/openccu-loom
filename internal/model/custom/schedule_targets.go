@@ -31,8 +31,7 @@ type ScheduleTargetGroup struct {
 // groups that participate in the non-climate week-schedule target
 // channel map, ordered by ascending group number.
 //
-// Mirrors the reference stack's `_get_schedule_relevant_channel_groups`
-// plus the per-group channel enumeration of `_build_target_channel_map`:
+// The rules:
 //
 //   - Every channel that carries a custom data point contributes its
 //     group (keyed by the channel's group number) with the profile's rebased
@@ -42,14 +41,13 @@ type ScheduleTargetGroup struct {
 //     ScheduleChannelNo, only the groups of those profiles count. This
 //     filters out CDPs the schedule does not control (e.g. the
 //     button-lock CDP on multi-config devices like HmIP-DLP).
-//   - Devices without any custom DP yield nil — the reference stack
-//     only builds a non-climate week profile from a custom DP, so a
-//     CDP-less schedule channel (e.g. HmIP-MIO16-PCB) has no target map.
+//   - Devices without any custom DP yield nil, so a schedule channel on
+//     such a device (e.g. HmIP-MIO16-PCB) has no target map.
 //
-// Note: a custom DP whose primary channel is channel 0 carries the Go
-// sentinel group number 0 ("ungrouped") and is skipped. Such CDPs
-// (HmIP-DLP IPButtonLock) are filtered out by the explicit-schedule
-// rule in the reference stack as well, so the result is identical.
+// Note: a custom DP whose primary channel is channel 0 carries the
+// sentinel group number 0 ("ungrouped") and is skipped. The one profile that
+// sits there, the HmIP-DLP operating lock (IPButtonLock), declares no
+// ScheduleChannelNo, so the second rule would leave it out as well.
 func ScheduleRelevantChannelGroups(dev *device.Device, registry *Registry) []ScheduleTargetGroup {
 	if dev == nil || registry == nil {
 		return nil

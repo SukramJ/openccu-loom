@@ -89,12 +89,10 @@ func (s *Switch) HADiscoveryEntity() hamodel.Entity {
 		EntityPlatform: hacatalog.PlatformSwitch,
 		Description: hamodel.Description{
 			ValueTemplate: switchValueTemplate,
-			// Explicit false prevents HA MQTT Switch from applying
-			// optimistic local state updates before the CCU confirms the
-			// command via the state topic. Without it, HA defaults to
-			// optimistic=true when a command_topic is present, causing the
-			// entity to flip locally even if the CCU rejects or delays the
-			// write.
+			// Explicit false keeps HA's MQTT switch from flipping locally
+			// before the CCU confirms the command via the state topic. It is
+			// HA's default as long as a state_topic is configured; without
+			// one the entity is optimistic whatever this says.
 			Optimistic: new(false),
 		},
 		Binds: []hamodel.Binding{

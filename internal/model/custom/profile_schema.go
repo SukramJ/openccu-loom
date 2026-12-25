@@ -10,8 +10,8 @@ import (
 )
 
 // AnyChannelOffset is the sentinel key used in [ChannelGroupConfig.ChannelFields]
-// To mirror
-// primary channel itself and is *not* rebased by [RebaseChannelGroup].
+// for a field block that is not tied to one offset. It applies to whichever
+// channel is being resolved and is *not* rebased by [RebaseChannelGroup].
 //
 // We deliberately do not reuse -1 (which is [hmenum.ChannelOffsetState]) so
 // that the sentinel cannot collide with any legitimate
@@ -21,20 +21,17 @@ import (
 // the sentinel; the rebase algorithm preserves it verbatim).
 const AnyChannelOffset = math.MinInt32
 
-// FieldMapping mirrors the Python reference implementation's field
-// mapping. It pairs a [hmenum.Parameter] with explicit visibility
-// forcing.
+// FieldMapping pairs a [hmenum.Parameter] with an explicit visibility
+// decision.
 //
 // IsVisible semantics:
 //   - nil     → no forcing (the data point inherits its default visibility)
 //   - true    → force visible (CDP_VISIBLE)
 //   - false   → force hidden (NO_CREATE)
 //
-// In Python, profile authors use the [Visible] / [Hidden] helpers to wrap
-// a [hmenum.Parameter] into a [FieldMapping]; bare parameters are sugar for
-// "no visibility forcing". openccu-loom collapses both representations into a
-// single [FieldValue] type — see [Bare], [Visible], [Hidden], and
-// [ResolveFieldValue] below.
+// Schema entries do not build it by hand: [Bare], [Visible] and [Hidden]
+// return the [FieldValue] that carries it, and [ResolveFieldValue] reads it
+// back.
 type FieldMapping struct {
 	// Parameter is the underlying CCU parameter the field maps to.
 	Parameter hmenum.Parameter
@@ -63,7 +60,7 @@ type FieldValue struct {
 }
 
 // Bare returns a [FieldValue] that wraps a parameter without visibility
-// forcing — the equivalent of writing `Parameter.X` (bare) in
+// forcing.
 func Bare(parameter hmenum.Parameter) FieldValue {
 	return FieldValue{Parameter: parameter}
 }
@@ -78,8 +75,8 @@ func Visible(parameter hmenum.Parameter) FieldValue {
 	}
 }
 
-// Hidden returns a [FieldValue] that forces the data point to be hidden
-// (NO_CREATE).
+// Hidden returns a [FieldValue] whose data point is kept off the entity
+// surface (NO_CREATE).
 func Hidden(parameter hmenum.Parameter) FieldValue {
 	f := false
 	return FieldValue{
@@ -88,9 +85,8 @@ func Hidden(parameter hmenum.Parameter) FieldValue {
 	}
 }
 
-// ResolveFieldValue extracts the underlying parameter and the optional
-// Visibility decision from a [FieldValue]
-// `resolve_field_value`. The returned `isVisible` is nil for bare values
+// ResolveFieldValue returns the parameter a [FieldValue] names and its
+// visibility decision. The returned `isVisible` is nil for bare values
 // and points at the forcing decision for mapped values.
 func ResolveFieldValue(fv FieldValue) (parameter hmenum.Parameter, isVisible *bool) {
 	if fv.Mapping == nil {
@@ -99,8 +95,7 @@ func ResolveFieldValue(fv FieldValue) (parameter hmenum.Parameter, isVisible *bo
 	return fv.Mapping.Parameter, fv.Mapping.IsVisible
 }
 
-// ChannelGroupConfig describes the channel structure of a custom device
-// Profile.
+// ChannelGroupConfig describes the channel structure of a device profile.
 //
 // Channel-number conventions:
 //
@@ -111,24 +106,23 @@ func ResolveFieldValue(fv FieldValue) (parameter hmenum.Parameter, isVisible *bo
 //     [RebasedChannelGroupConfig] with absolute channel numbers.
 //
 //   - FixedChannelFields keys are *absolute* channel numbers and are
-//     passed through unchanged. They model fields that must always
-//     reference specific device channels regardless of the group offset
-//     (e.g. parameters on channel 0 that apply to the whole device).
+//     passed through unchanged. They name a field on one given channel of
+//     the device, whichever group reads it (e.g. a parameter on channel 0
+//     that describes the whole device).
 //
 // The boolean PrimaryChannelSet distinguishes "no primary channel" from
-// "primary channel = 0", matching Python's `int | None = 0` default
-// where authors can explicitly set `primary_channel=None`.
+// "primary channel = 0".
 //
 // The ChannelFields map uses `int` keys; the special key
-// [AnyChannelOffset] mirrors Python's `None` key — a fields block that
-// is preserved verbatim through rebasing.
+// [AnyChannelOffset] marks a field block that is preserved verbatim through
+// rebasing.
 type ChannelGroupConfig struct {
 	// PrimaryChannel is the relative offset of the primary channel.
 	// Combined with PrimaryChannelSet to distinguish 0 from "unset".
 	PrimaryChannel int
 
 	// PrimaryChannelSet reports whether PrimaryChannel was authored
-	// explicitly. `false` mirrors Python's `primary_channel=None`.
+	// explicitly. `false` means the group has no primary channel.
 	PrimaryChannelSet bool
 
 	// SecondaryChannels are the relative offsets of secondary channels.
@@ -138,13 +132,13 @@ type ChannelGroupConfig struct {
 	// channel. nil means "no state channel".
 	StateChannelOffset *int
 
-	// PrimaryChannelTypes, SecondaryChannelTypes and StateChannelTypes are the
-	// channel types each role accepts. The channel numbers above are candidates:
-	// the materializer binds one only if the device carries it and its type is
-	// listed here, so a model that shares a prefix or a schema with another family
-	// cannot inherit a channel that is wrong for it. An empty list accepts any type
-	// and exists for ad-hoc schemas; the catalogue itself must declare every role
-	// it uses (ADR 0087).
+	// PrimaryChannelTypes, SecondaryChannelTypes and StateChannelTypes name
+	// the channel types that fit each role. A channel number in this struct
+	// only proposes a channel: [resolveChannelGroup] takes it when the device
+	// has that channel and its type is listed, so two families that share a
+	// model prefix or a schema do not pick up each other's channels. An empty
+	// list accepts any type; a schema the catalogue registers for a device
+	// lists the types of every role it uses (ADR 0087).
 	PrimaryChannelTypes   []string
 	SecondaryChannelTypes []string
 	StateChannelTypes     []string
@@ -158,9 +152,8 @@ type ChannelGroupConfig struct {
 	Fields map[hmenum.Field]FieldValue
 
 	// ChannelFields are channel-specific field mappings, keyed by
-	// relative channel offset. The special key [AnyChannelOffset]
-	// preserves Python's `None` key semantics — entries under it are
-	// passed through [RebaseChannelGroup] unchanged.
+	// relative channel offset. Entries under the special key
+	// [AnyChannelOffset] pass through [RebaseChannelGroup] unchanged.
 	ChannelFields map[int]map[hmenum.Field]FieldValue
 
 	// FixedChannelFields are channel-specific field mappings keyed by
@@ -168,7 +161,7 @@ type ChannelGroupConfig struct {
 	FixedChannelFields map[int]map[hmenum.Field]FieldValue
 }
 
-// ProfileConfig is a complete profile configuration for a device type,
+// ProfileConfig is the complete schema of one [hmenum.DeviceProfile].
 type ProfileConfig struct {
 	// ProfileType is the [hmenum.DeviceProfile] this configuration
 	// applies to.
@@ -190,9 +183,8 @@ type ProfileConfig struct {
 }
 
 // NewProfileConfig constructs a [ProfileConfig] with [ProfileConfig.IncludeDefaultDataPoints]
-// defaulted to true — matching the Python pydantic default. Profile
-// authors that need to opt out can either set the field explicitly on the
-// returned struct or build the literal directly.
+// defaulted to true. Profile authors that need to opt out can either set the
+// field explicitly on the returned struct or build the literal directly.
 func NewProfileConfig(profileType hmenum.DeviceProfile, cg ChannelGroupConfig) ProfileConfig {
 	return ProfileConfig{
 		ProfileType:              profileType,
@@ -205,9 +197,8 @@ func NewProfileConfig(profileType hmenum.DeviceProfile, cg ChannelGroupConfig) P
 // relative channel number with a group offset.
 //
 // All channel numbers in this struct are absolute, except entries in
-// [ChannelFields] keyed by [AnyChannelOffset] which preserve the
-// Python-`None` semantics, and [FixedChannelFields] which were never relative
-// to begin with.
+// [ChannelFields] keyed by [AnyChannelOffset], which belong to no single
+// channel. [FixedChannelFields] were absolute to begin with.
 type RebasedChannelGroupConfig struct {
 	// PrimaryChannel is the absolute primary-channel number, or nil if
 	// the source [ChannelGroupConfig] had no primary channel.
@@ -229,7 +220,7 @@ type RebasedChannelGroupConfig struct {
 
 	// ChannelFields are channel-specific field mappings keyed by
 	// *absolute* channel number after rebasing. The special key
-	// [AnyChannelOffset] preserves the Python-`None` semantics.
+	// [AnyChannelOffset] is kept as it is.
 	ChannelFields map[int]map[hmenum.Field]FieldValue
 
 	// FixedChannelFields carries [ChannelGroupConfig.FixedChannelFields]
@@ -253,8 +244,7 @@ type RebasedChannelGroupConfig struct {
 //   - Fields: copied through unchanged.
 //
 // The implementation does not deep-copy the inner field maps; callers
-// must treat both the source and the result as logically immutable
-// (matching Python's `frozen=True` BaseModels).
+// must treat both the source and the result as immutable.
 func RebaseChannelGroup(cfg ProfileConfig, groupNo int) RebasedChannelGroupConfig {
 	cg := cfg.ChannelGroup
 

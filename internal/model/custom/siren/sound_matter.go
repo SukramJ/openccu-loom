@@ -33,7 +33,7 @@ var (
 
 // matterDeviceTypeSpeaker is the Matter Speaker device type. It mandates
 // OnOff and LevelControl servers and nothing else — matter.js
-// packages/model/src/standard/elements/speaker.element.ts:12-19 lists both
+// packages/model/src/standard/elements/speaker.element.ts:12-20 lists both
 // requirements with conformance "M" and declares no feature requirement on
 // either, so the OnOff cluster here advertises an empty FeatureMap rather
 // than the LT baseline the OnOffPlugInUnit projections carry.
@@ -54,7 +54,7 @@ func (sp *SoundPlayer) MatterDeviceType() datatype.DeviceTypeID { return matterD
 // [SoundPlayer.StopSound] silences the player by writing LEVEL=0. Muted
 // and silent are therefore the same device state here, and both halves
 // of the projection are backed by real wire values — the attribute
-// follows DIRECTION (UP/DOWN = a file is being played, so sound is coming
+// follows ACTIVITY_STATE (UP/DOWN = a file is being played, so sound is coming
 // out) through the confirmed-update hook and [generic.SetMatterOnOff],
 // and the Sink is the profile's own play and stop paths. Nothing is
 // remembered or invented on either side. What the cluster deliberately
@@ -115,7 +115,7 @@ func (sp *SoundPlayer) MatterEligibility() interfaces.MatterEligibilityVerdict {
 }
 
 // OnMatterValueChanged implements [interfaces.MatterChangeNotifier]. LEVEL
-// carries the volume the LevelControl cluster reports and DIRECTION carries
+// carries the volume the LevelControl cluster reports and ACTIVITY_STATE carries
 // whether the player is audible, which is the OnOff attribute; fan both in so
 // a file started or a volume turned at the device — or by a CCU program —
 // dirty-marks the endpoint and reaches a controller's Subscribe rather than
@@ -195,8 +195,8 @@ func (r soundRamp) Ramp(ctx context.Context, level uint8, _ time.Duration, _ boo
 // SwitchOn implements [levelcontroldef.NativeSwitcher]: a "with On/Off"
 // command that starts the player starts it at the target volume in one
 // write, the profile's own play path. d is ignored, see [soundRamp]. The
-// OnOff attribute is not set here: it follows DIRECTION once the device
-// confirms playback (see [SoundPlayer.matterOnOffServer]).
+// OnOff attribute is not set here: it follows ACTIVITY_STATE once the device
+// confirms playback (see the Bind hook of [SoundPlayer.MatterDevice]).
 func (r soundRamp) SwitchOn(ctx context.Context, level uint8, _ time.Duration) error {
 	return r.sp.playVolume(ctx, levelcontroldef.UnitFromLevel(level))
 }
@@ -205,7 +205,7 @@ func (r soundRamp) SwitchOn(ctx context.Context, level uint8, _ time.Duration) e
 // command that ends at the minimum is silence, so it stops the player in
 // one write — [SoundPlayer.StopSound], which carries LEVEL=0 with the
 // cleared DURATION pair. As with SwitchOn, the OnOff attribute follows
-// the device's DIRECTION confirmation.
+// the device's ACTIVITY_STATE confirmation.
 func (r soundRamp) SwitchOff(ctx context.Context, _ time.Duration) error {
 	return r.sp.StopSound(ctx, matterDispatchPriority)
 }
@@ -221,7 +221,7 @@ func (soundRamp) Stop(context.Context) error { return nil }
 // keep the volume where it is. The source's default would jump a speaker
 // to full volume or to silence, because a device that cannot ramp reaches
 // the bound at once; matter.js lets an implementation replace that
-// default, moveLogic (LevelControlServer.ts:378-403), and a continuous
+// default, moveLogic (LevelControlServer.ts:388-408 at db91886c), and a continuous
 // move has no reading on this player.
 func (soundRamp) MoveLevel(context.Context, levelcontroldef.MoveRequest, bool) error { return nil }
 

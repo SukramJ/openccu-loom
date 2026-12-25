@@ -35,8 +35,8 @@ const matterDispatchPriority = hmenum.CommandPriorityHigh
 // Matter source surface (ADR 0012). Siren projects onto an
 // OnOffPlugInUnit (0x010A) endpoint with the OnOff cluster (BooleanState
 // is not conformant there) — Matter has no Siren cluster covering
-// tone/optical configuration,
-// so those features remain MQTT-only per ADR 0012 §5 ("out of Matter
+// tone/optical configuration, so those features remain MQTT-only per
+// ADR 0012 §5 ("out of Matter
 // scope" table). SmokeSiren projects onto a SmokeCOAlarm (0x0076)
 // endpoint with the SmokeCOAlarm cluster (0x005C). SoundPlayer projects
 // onto a Speaker (0x0022) endpoint — see sound_matter.go.
@@ -107,8 +107,8 @@ func (s *Siren) MatterEligibility() interfaces.MatterEligibilityVerdict {
 // [OnConfig] — the device-defined defaults pick the tone and the light —
 // and every switch-off onto [Siren.TurnOff], at [matterDispatchPriority].
 // An OnWithTimedOff ends the alarm after OnTime through the server's
-// countdown (OnOffServer.ts:216-232), whose off reaches the same Sink. The
-// acoustic and optical ACOUSTIC_ALARM_ACTIVE / OPTICAL_ALARM_ACTIVE
+// countdown (OnOffServer.ts:216-224 at db91886c), whose off reaches the same
+// Sink. The ACOUSTIC_ALARM_ACTIVE / OPTICAL_ALARM_ACTIVE
 // confirmations feed the CCU's state back through
 // [generic.SetMatterOnOff], so a CCU program raising the alarm reaches a
 // subscribed controller.
@@ -156,9 +156,8 @@ func (s *SmokeSiren) MatterDeviceType() datatype.DeviceTypeID {
 // MatterDevice implements [interfaces.MatterDeviceSource]: a SmokeCoAlarm
 // with the SmokeCOAlarm cluster declared over this siren's status, held
 // so the server's event baseline survives reassembly and rebuilt only
-// when the host's facts change. HM-SWSD
-// carries a smoke sensor only, so the CO feature and every
-// CO-conformance attribute stay off the wire.
+// when the host's facts change. HmIP-SWSD carries a smoke sensor only, so
+// the CO feature and every CO-conformance attribute stay off the wire.
 func (s *SmokeSiren) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
 	return s.matterDevice.Device(ctx, req, generic.MatterDeviceBuild{
 		New: func(ctx context.Context, host []fabricdevice.Declaration) (*fabricdevice.Device, error) {
@@ -222,9 +221,8 @@ func (src smokeAlarmSource) SmokeCOState(context.Context) smokecoalarmdef.State 
 // classifier and the derived SMOKE_ALARM sensor. It did: INTRUSION_ALARM was
 // reported as Critical, i.e. as a fire, although it means the installation
 // drove this smoke detector as a *siren* for a burglar alarm — a command the
-// domain sent, not a detection the device made. Matter's SmokeState is
-// "whether the device's smoke sensor is currently triggering a smoke alarm"
-// (matter.js packages/types/src/clusters/smoke-co-alarm.d.ts:150), so an
+// domain sent, not a detection the device made. Matter's SmokeState reports
+// what the smoke sensor itself detects (Matter §2.11.6.2), so an
 // intrusion belongs at Normal however loud the sounder is.
 //
 // Only the severity of a genuine smoke label is decided locally.
