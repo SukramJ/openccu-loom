@@ -50,6 +50,11 @@ type UserAdminService interface {
 type SessionRevoker interface {
 	RevokeBySubject(subject string) int
 	RevokeBySubjectExcept(subject, keepSID string) int
+	// RevokeFederated is the counterpart for a principal an external
+	// provider vouched for: scheme names the provider, subject is the
+	// name it uses. The other two concern the local account of that name
+	// alone.
+	RevokeFederated(scheme auth.Scheme, subject string) int
 }
 
 // TokenPurger deletes every bearer token issued to a subject, called when
@@ -301,9 +306,6 @@ func UpdateUser(svc UserAdminService, rec audit.Recorder, revoker SessionRevoker
 			}
 			return
 		}
-		if revoker != nil {
-			revoker.RevokeBySubject(subject)
-		}
 		if tokens != nil && newRole != currentRole {
 			if _, perr := tokens.DeleteBySubject(r.Context(), subject); perr != nil {
 				// The role change itself succeeded, so this must not become a
@@ -313,6 +315,12 @@ func UpdateUser(svc UserAdminService, rec audit.Recorder, revoker SessionRevoker
 				// chained purger nor the SQLite token store carries a logger.
 				logTokenPurgeFailure(r, subject, perr)
 			}
+		}
+		// After the tokens: closing a connection makes its client reconnect,
+		// and a bearer token that still worked would let it back in with the
+		// role this request has just taken away.
+		if revoker != nil {
+			revoker.RevokeBySubject(subject)
 		}
 		actor := identityFromCtx(r.Context())
 		if rec != nil {
@@ -357,9 +365,6 @@ func DeleteUser(svc UserAdminService, rec audit.Recorder, revoker SessionRevoker
 			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "User deletion failed", err)
 			return
 		}
-		if revoker != nil {
-			revoker.RevokeBySubject(subject)
-		}
 		if tokens != nil {
 			if _, err := tokens.DeleteBySubject(r.Context(), subject); err != nil {
 				// The account is already gone, so this must not turn a
@@ -368,6 +373,10 @@ func DeleteUser(svc UserAdminService, rec audit.Recorder, revoker SessionRevoker
 				// reports the miss (see [logTokenPurgeFailure]).
 				logTokenPurgeFailure(r, subject, err)
 			}
+		}
+		// After the tokens, for the same reason as in [UpdateUser].
+		if revoker != nil {
+			revoker.RevokeBySubject(subject)
 		}
 		actor := identityFromCtx(r.Context())
 		if rec != nil {

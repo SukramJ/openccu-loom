@@ -189,7 +189,7 @@ func (h *Hub) ResyncSignals() uint64 {
 	return h.resyncSignals.Load()
 }
 
-// CloseBySubject tears down every open connection authenticated as
+// CloseBySubject tears down every open connection of the local account
 // subject and reports how many it closed.
 //
 // A connection captures its identity once, at the upgrade, and the
@@ -205,26 +205,42 @@ func (h *Hub) ResyncSignals() uint64 {
 // client reconnects and the upgrade re-runs the full auth chain, which
 // is the authority on what the principal may still do.
 //
-// Federated principals are NOT skipped here, unlike in
-// [auth.SessionStore.RevokeBySubject]. Revoking a session takes a
-// credential away, which a local account change must never do to a
-// principal an external provider owns; closing a socket only forces that
-// re-authentication to happen now, and a principal whose credential is
-// still valid reconnects immediately. Skipping them meant an explicit
-// logout left the federated principal's command plane running under its
-// connect-time role — the one case where the socket must go.
+// Connections of a federated principal of the same name stay open, as their
+// sessions do in [auth.SessionStore.RevokeBySubject]: they belong to somebody
+// else, and a change to the local account changes nothing about them. Their
+// own logout goes through [Hub.CloseFederated].
 func (h *Hub) CloseBySubject(subject string) int {
 	subject = auth.CanonicalSubject(subject)
 	if subject == "" {
 		return 0
 	}
+	return h.closeMatching(func(id auth.Identity) bool {
+		return !id.Scheme.Federated() && auth.CanonicalSubject(id.Subject) == subject
+	})
+}
+
+// CloseFederated tears down every open connection of the principal that
+// scheme's provider knows as subject, and reports how many it closed.
+// Without it a logout would leave that principal's command plane running
+// under its connect-time role. The subject is compared exactly, as in
+// [auth.SessionStore.RevokeFederated].
+func (h *Hub) CloseFederated(scheme auth.Scheme, subject string) int {
+	if subject == "" || !scheme.Federated() {
+		return 0
+	}
+	return h.closeMatching(func(id auth.Identity) bool {
+		return id.Scheme == scheme && id.Subject == subject
+	})
+}
+
+func (h *Hub) closeMatching(match func(auth.Identity) bool) int {
 	h.mu.RLock()
 	targets := make([]*client, 0, len(h.clients))
 	for c := range h.clients {
 		if c.isClosed() {
 			continue
 		}
-		if auth.CanonicalSubject(c.Identity().Subject) != subject {
+		if !match(c.Identity()) {
 			continue
 		}
 		targets = append(targets, c)

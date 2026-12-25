@@ -106,6 +106,8 @@ func (f *fakeUserAdminService) Count(_ context.Context) (int, error) {
 type fakeSessionRevoker struct {
 	revokeBySubjectCalls       []string
 	revokeBySubjectExceptCalls []fakeRevokeExceptCall
+	// onRevoke, when set, runs at the start of RevokeBySubject.
+	onRevoke func()
 }
 
 type fakeRevokeExceptCall struct {
@@ -114,9 +116,14 @@ type fakeRevokeExceptCall struct {
 }
 
 func (f *fakeSessionRevoker) RevokeBySubject(subject string) int {
+	if f.onRevoke != nil {
+		f.onRevoke()
+	}
 	f.revokeBySubjectCalls = append(f.revokeBySubjectCalls, subject)
 	return 1
 }
+
+func (f *fakeSessionRevoker) RevokeFederated(auth.Scheme, string) int { return 0 }
 
 func (f *fakeSessionRevoker) RevokeBySubjectExcept(subject, keepSID string) int {
 	f.revokeBySubjectExceptCalls = append(f.revokeBySubjectExceptCalls, fakeRevokeExceptCall{subject: subject, keepSID: keepSID})
@@ -615,6 +622,39 @@ func TestDeleteUser_RevokesSessionIssuedWithDifferentCasing(t *testing.T) {
 	}
 	if len(tokens.deleteBySubjectCalls) != 1 || tokens.deleteBySubjectCalls[0] != "markus" {
 		t.Errorf("token purge calls=%v, want one call for the canonical subject", tokens.deleteBySubjectCalls)
+	}
+}
+
+// TestUserWrites_PurgeTokensBeforeClosingConnections pins the order of the
+// two revocations. Closing a connection only helps when its credential is
+// already gone: a client whose bearer token still works reconnects at once,
+// with the role the write has just taken away.
+func TestUserWrites_PurgeTokensBeforeClosingConnections(t *testing.T) {
+	t.Parallel()
+	for name, serve := range map[string]func(http.ResponseWriter, *http.Request, SessionRevoker, TokenPurger){
+		"role change": func(w http.ResponseWriter, r *http.Request, rev SessionRevoker, tok TokenPurger) {
+			UpdateUser(newFakeUserSvc(), audit.NoopRecorder(), rev, tok).ServeHTTP(w, r)
+		},
+		"deletion": func(w http.ResponseWriter, r *http.Request, rev SessionRevoker, tok TokenPurger) {
+			DeleteUser(newFakeUserSvc(), audit.NoopRecorder(), rev, tok).ServeHTTP(w, r)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tokens := &fakeTokenPurger{}
+			purgedFirst := false
+			revoker := &fakeSessionRevoker{onRevoke: func() { purgedFirst = len(tokens.deleteBySubjectCalls) == 1 }}
+			req := withChiParam(httptest.NewRequest(http.MethodPatch, "/admin/users/bob", strings.NewReader(`{"role":"viewer"}`)), "subject", "bob")
+			w := httptest.NewRecorder()
+			serve(w, req, revoker, tokens)
+			if w.Code != http.StatusNoContent {
+				t.Fatalf("status = %d, want 204 body=%s", w.Code, w.Body.String())
+			}
+			if len(revoker.revokeBySubjectCalls) != 1 || !purgedFirst {
+				t.Fatalf("revocations = %v, tokens purged first = %v, want one revocation after the purge",
+					revoker.revokeBySubjectCalls, purgedFirst)
+			}
+		})
 	}
 }
 

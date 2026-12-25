@@ -116,15 +116,11 @@ func TestCloseBySubjectLeavesOtherPrincipalsConnected(t *testing.T) {
 	}
 }
 
-// TestCloseBySubjectClosesFederatedPrincipals pins the one place where the
-// hub deliberately does NOT mirror [auth.SessionStore.RevokeBySubject]'s
-// federated exemption. Revoking a session takes a credential away, which the
-// daemon has no authority to do to a principal an external provider vouched
-// for; closing a socket only forces the re-authentication to happen now, and a
-// principal whose credential is still valid reconnects on its own backoff.
-// While federated connections were skipped, an explicit logout left the
-// principal's command plane dispatching under its connect-time role.
-func TestCloseBySubjectClosesFederatedPrincipals(t *testing.T) {
+// TestCloseFederatedClosesFederatedPrincipals pins the logout of a
+// principal an external provider vouched for: its connection goes, or the
+// command plane would keep dispatching under the connect-time role. The sweep
+// for the local account of the same name leaves the connection alone.
+func TestCloseFederatedClosesFederatedPrincipals(t *testing.T) {
 	t.Parallel()
 	hub, _, _, _, _, _ := newTestHub(t)
 	server := httptest.NewServer(serveWithIdentity(
@@ -135,8 +131,14 @@ func TestCloseBySubjectClosesFederatedPrincipals(t *testing.T) {
 	c := dialWS(t, server)
 	waitForClientCount(t, hub, 1)
 
-	if n := hub.CloseBySubject("alice"); n != 1 {
-		t.Fatalf("CloseBySubject closed %d federated connections, want 1", n)
+	if n := hub.CloseBySubject("alice"); n != 0 {
+		t.Fatalf("CloseBySubject closed %d federated connections, want 0", n)
+	}
+	if n := hub.CloseFederated(auth.SchemeOIDC, "Alice"); n != 0 {
+		t.Fatalf("closing another principal, whose name differs in case, closed %d connections, want 0", n)
+	}
+	if n := hub.CloseFederated(auth.SchemeOIDC, "alice"); n != 1 {
+		t.Fatalf("CloseFederated closed %d connections, want 1", n)
 	}
 	expectConnectionClosed(t, c)
 	waitForClientCount(t, hub, 0)
@@ -209,6 +211,11 @@ type recordingSessionRevoker struct {
 
 func (r *recordingSessionRevoker) RevokeBySubject(subject string) int {
 	r.subjects = append(r.subjects, subject)
+	return 1
+}
+
+func (r *recordingSessionRevoker) RevokeFederated(_ auth.Scheme, subject string) int {
+	r.subjects = append(r.subjects, "federated:"+subject)
 	return 1
 }
 

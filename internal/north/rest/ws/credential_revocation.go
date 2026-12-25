@@ -3,6 +3,8 @@
 
 package ws
 
+import "github.com/SukramJ/openccu-loom/internal/auth"
+
 // SessionRevoking is the HTTP half of a credential revocation: the
 // server-side sessions a subject holds. *auth.SessionStore satisfies it,
 // and so does the REST layer's SessionRevoker port, which is what lets a
@@ -14,11 +16,15 @@ type SessionRevoking interface {
 	// RevokeBySubjectExcept is RevokeBySubject but preserves keepSID — the
 	// self-service password change keeps the caller's own session.
 	RevokeBySubjectExcept(subject, keepSID string) int
+	// RevokeFederated drops every session of the principal scheme's
+	// provider knows as subject; the other two concern the local account.
+	RevokeFederated(scheme auth.Scheme, subject string) int
 }
 
 // socketCloser is the WebSocket half. [*Hub] satisfies it.
 type socketCloser interface {
 	CloseBySubject(subject string) int
+	CloseFederated(scheme auth.Scheme, subject string) int
 }
 
 // RevokeWithSockets returns a revoker that performs the session
@@ -56,6 +62,17 @@ func (r sessionAndSocketRevoker) RevokeBySubject(subject string) int {
 		n = r.sessions.RevokeBySubject(subject)
 	}
 	r.sockets.CloseBySubject(subject)
+	return n
+}
+
+// RevokeFederated is RevokeBySubject for the principal scheme's provider
+// knows as subject.
+func (r sessionAndSocketRevoker) RevokeFederated(scheme auth.Scheme, subject string) int {
+	n := 0
+	if r.sessions != nil {
+		n = r.sessions.RevokeFederated(scheme, subject)
+	}
+	r.sockets.CloseFederated(scheme, subject)
 	return n
 }
 

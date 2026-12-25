@@ -328,17 +328,18 @@ func Login(d *AuthDeps) http.HandlerFunc {
 // connections, and clears the cookie.
 //
 // The presented session is always revoked by its own id. A by-subject sweep
-// cannot stand in for that: [auth.SessionStore.RevokeBySubject] deliberately
-// spares federated principals, so for a principal an external provider
-// vouched for it evicts nothing and the cookie value stays a valid
-// credential for the remainder of its TTL — while the browser is already on
-// the login screen and the operator has no other way to end the session.
+// cannot stand in for that: it follows the identity the request resolved to,
+// and a bearer token wins over the cookie. A cookie of another principal
+// would stay a valid credential for the remainder of its TTL — while the
+// browser is already on the login screen and the operator has no other way
+// to end the session.
 //
-// The by-subject sweep runs in addition: it drops the subject's other
+// The by-subject sweep runs in addition: it drops the principal's other
 // server-side sessions and — via the composed socket-aware revoker — closes
-// its open WebSocket connections. That teardown is what stops an already-open
+// its open WebSocket connections. The principal is the subject together with
+// the provider that knows it, or the local account. That teardown is what stops an already-open
 // /api/v1/events socket from dispatching commands under the identity it
-// captured at upgrade. Dropping the subject's other tabs is the intended,
+// captured at upgrade. Dropping the principal's other tabs is the intended,
 // acceptable consequence of an explicit logout.
 //
 // A nil revoker (test fixtures, a daemon without a live WebSocket surface)
@@ -350,7 +351,14 @@ func Logout(d *AuthDeps, revoker SessionRevoker) http.HandlerFunc {
 			d.Sessions.Revoke(c.Value) //nolint:contextcheck // session persist detaches from the request ctx by design (best-effort durability); see ADR 0041
 		}
 		if id, ok := auth.IdentityFrom(r.Context()); ok && revoker != nil && id.Subject != "" {
-			revoker.RevokeBySubject(id.Subject)
+			// A federated principal and a local account can share a name
+			// without being the same person, so each logout reaches its own
+			// kind only.
+			if id.Scheme.Federated() {
+				revoker.RevokeFederated(id.Scheme, id.Subject)
+			} else {
+				revoker.RevokeBySubject(id.Subject)
+			}
 		}
 		auth.ClearSessionCookie(w)
 		w.WriteHeader(http.StatusNoContent)

@@ -37,6 +37,26 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The answer to a pairing ask is no longer replayed for a repeated
   `Idempotency-Key`.** It holds the poll secret, and another client that sent
   the same key within five minutes could receive it.
+- **Logging out of an OIDC account leaves a local account of the same name
+  signed in.** The logout also ended the sessions and live connections of the
+  local account. A logout now goes by the account and the kind of sign-in, not
+  by the name alone. Logging out of a local account, changing its password or
+  role, or deleting it no longer cuts the live connections of an OIDC user of
+  the same name.
+- **HmIP-DRG-DALI: the switches that turn a channel's schedule on and off show
+  the device's state.** They never received it, and channels 33 to 48 could not
+  be switched.
+- **HM-CC-RT-DN and HM-TC-IT-WM-W-EU: the battery level sensor has a value.**
+- **Access points: a running firmware update is shown as "installing"** and no
+  longer as an available update.
+- **Heating groups (HM-CC-VG-1): if the CCU sends no usable temperature range,
+  4.5 to 30.5 °C applies** instead of 5 to 30 °C.
+- **Link profiles: names and descriptions show umlauts** instead of text such as
+  "Bet%E4tigung".
+- **CCU firmware check: if the CCU cannot reach the update server, the check
+  counts as failed** instead of reporting that no update is available.
+- **Fill level values have their own icon** instead of the one for a general
+  level.
 
 ## [0.123.0] - 2026-12-24
 

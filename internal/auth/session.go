@@ -200,36 +200,55 @@ func (s *SessionStore) Revoke(sid string) {
 // Sessions of federated principals are left alone — see [Scheme.Federated].
 // No-op for an empty subject.
 func (s *SessionStore) RevokeBySubject(subject string) int {
-	return s.revokeBySubject(subject, "")
+	return s.RevokeBySubjectExcept(subject, "")
+}
+
+// RevokeFederated removes every session of the principal that scheme's
+// provider knows as subject and returns the number evicted. A logout needs
+// it: the principal ends their own sessions, and those of a local account
+// that happens to carry the same name stay.
+//
+// The subject is compared exactly. The provider owns it, and two of its
+// principals may differ in case only; a second provider may use the same
+// name for somebody else, hence the scheme. No-op for an empty subject and
+// for a local scheme.
+func (s *SessionStore) RevokeFederated(scheme Scheme, subject string) int {
+	if subject == "" || !scheme.Federated() {
+		return 0
+	}
+	return s.revokeMatching(func(_ string, id Identity) bool {
+		return id.Scheme == scheme && id.Subject == subject
+	})
 }
 
 // RevokeBySubjectExcept is RevokeBySubject but preserves the session with
 // id keepSID — used by a self-service password change so the caller's own
 // session survives while every *other* session for that subject is killed.
 func (s *SessionStore) RevokeBySubjectExcept(subject, keepSID string) int {
-	return s.revokeBySubject(subject, keepSID)
-}
-
-func (s *SessionStore) revokeBySubject(subject, keepSID string) int {
 	subject = CanonicalSubject(subject)
 	if subject == "" {
 		return 0
 	}
-	s.mu.Lock()
-	ids := make([]string, 0)
-	for id, sess := range s.items {
+	return s.revokeMatching(func(sid string, id Identity) bool {
 		// A federated principal is not the local account of the same name:
 		// the external provider owns their credentials, so a local password
 		// reset or account deletion has no say over their session.
-		if sess.Identity.Scheme.Federated() {
-			continue
-		}
+		//
 		// Compare canonically: a session issued before the identity
-		// boundary folded the subject (or by a provider that reports its
-		// own spelling) must still be reachable by the canonical name the
-		// admin surface uses, or a credential change silently evicts
-		// nothing.
-		if CanonicalSubject(sess.Identity.Subject) == subject && id != keepSID {
+		// boundary folded the subject must still be reachable by the
+		// canonical name the admin surface uses, or a credential change
+		// silently evicts nothing.
+		return !id.Scheme.Federated() && CanonicalSubject(id.Subject) == subject && sid != keepSID
+	})
+}
+
+// revokeMatching removes every session match selects, from memory and from
+// the durable backing, and returns the number evicted.
+func (s *SessionStore) revokeMatching(match func(sid string, id Identity) bool) int {
+	s.mu.Lock()
+	ids := make([]string, 0)
+	for id, sess := range s.items {
+		if match(id, sess.Identity) {
 			ids = append(ids, id)
 		}
 	}
