@@ -5,6 +5,7 @@ package sqlite
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -56,5 +57,16 @@ var connectionPragmas = fmt.Sprintf(
 // apply uniformly across the whole connection pool rather than to whichever
 // single connection happened to be primed at open time.
 func FileDSN(path string) string {
-	return "file:" + path + "?" + connectionPragmas
+	return FileURI(path) + "?" + connectionPragmas
 }
+
+// FileURI returns path as an SQLite URI, ready for a query string.
+func FileURI(path string) string {
+	return "file:" + uriPath.Replace(path)
+}
+
+// uriPath escapes what would end the path part of an SQLite URI, and the
+// escape character itself (https://www.sqlite.org/uri.html). Unescaped, a "#"
+// or "?" in the data directory makes SQLite open a file at the path cut off
+// there.
+var uriPath = strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23")

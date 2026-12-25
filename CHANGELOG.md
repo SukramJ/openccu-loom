@@ -126,6 +126,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Deleting or demoting a user no longer fails now and then with a server error
   while another request writes to the database.
 
+- A data directory whose name contains `#`, `?` or `%` works. The database used
+  to be opened at the path cut off at that character. If you run with such a
+  directory, move the database from there before the upgrade.
+
 ### Security
 
 - **Before upgrading, make sure you know an admin password that is stored in

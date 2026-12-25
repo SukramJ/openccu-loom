@@ -477,8 +477,8 @@ func openForVacuum(ctx context.Context, path string) (*sql.DB, error) {
 	const busyTimeout = "_pragma=busy_timeout(5000)"
 	var firstErr error
 	for _, dsn := range []string{
-		"file:" + path + "?mode=ro&" + busyTimeout,
-		"file:" + path + "?mode=rw&" + busyTimeout,
+		sqlite.FileURI(path) + "?mode=ro&" + busyTimeout,
+		sqlite.FileURI(path) + "?mode=rw&" + busyTimeout,
 	} {
 		db, err := sql.Open(sqlite.DriverName, dsn)
 		if err == nil {

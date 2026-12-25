@@ -195,7 +195,7 @@ func SchemaVersion(ctx context.Context, db *sql.DB) (int64, error) {
 // so its lock tolerance is an independent knob that happens to carry the same
 // number today. Changing the pool's value must not silently change this one.
 func SchemaVersionOfFile(ctx context.Context, path string) (int64, error) {
-	db, err := sql.Open(DriverName, "file:"+path+"?mode=ro&_pragma=busy_timeout(5000)")
+	db, err := sql.Open(DriverName, FileURI(path)+"?mode=ro&_pragma=busy_timeout(5000)")
 	if err != nil {
 		return 0, fmt.Errorf("sqlite: open %q: %w", path, err)
 	}
