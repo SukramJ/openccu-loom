@@ -31,9 +31,9 @@ const (
 )
 
 // AutoSysvarClass is what the domain knows about an auto-generated sysvar:
-// what it measures, in which unit, and whether it only ever grows.
+// what it measures, in which unit, and whether it is counted as a total.
 //
-// Cumulative matters beyond presentation. A counter that only grows is read as
+// Cumulative matters beyond presentation. A counter is read as
 // a total over time; the same number read as an instantaneous sample produces
 // a mean, which is wrong for every one of these and wrong silently — nothing
 // errors, the statistic is simply not what it claims.
@@ -42,7 +42,9 @@ type AutoSysvarClass struct {
 	Kind AutoSysvarKind
 	// Unit is the CCU's unit for the value.
 	Unit string
-	// Cumulative reports whether the value only ever grows (modulo a reset).
+	// Cumulative reports whether the value is a total to be counted up
+	// rather than sampled. Today and yesterday values belong here too:
+	// they grow or are replaced at midnight.
 	Cumulative bool
 }
 

@@ -18,11 +18,12 @@ import (
 // carry LEVEL with OPERATIONS = READ|WRITE|EVENT = 7 — every HmIP-eTRV
 // model's channel 1 in the descriptor corpus declares it so.
 // The read/write direction is settled by the CCU's own operator surface
-// instead: heating_control.fn renders LEVEL as a bare `<span>…%</span>`
-// percentage readout and never writes it
-// (../OpenCCU-Base/www/rega/esp/controls/heating_control.fn:363-372), while
-// the writable controls on that page are the setpoint and the active
-// profile. The parameter is not disabled — it carries
+// instead: its thermostat page renders LEVEL as a plain percentage readout
+// and never writes it
+// (../OpenCCU-Base/src/webui/rega/www/esp/controls/heating_control.fn:429-436,
+// filled by ../OpenCCU-Base/src/webui/www_source/ise/js/iseThermostat.js:562
+// and :702-705), while the writable controls on that page are the setpoint
+// and the active profile. The parameter is not disabled — it carries
 // `HEATING_CLIMATECONTROL_TRANSCEIVER.LEVEL.Control=HEATING_CONTROL_HMIP.LEVEL`
 // (../OpenCCU-Base/opt/HmIP/legacy-parameter-definition.config:410) — it is
 // simply never written by the CCU itself.
@@ -39,12 +40,11 @@ import (
 // LEVEL on channel 1
 // (../godevccu/internal/embed/data/paramset_descriptions/HmIP-HEATING.json),
 // so it needs the same demotion. Whether the family reaches wider than the
-// "HmIP-eTRV" prefix is UNVERIFIED: the CCU's paramset-id mapping lists an
-// OEM label ("Thermostat AA") against the eTRV paramset, but that mapping
-// keys label lookup, not the channel type, so it does not establish that
-// such a device has a LEVEL to demote. What would settle it is the
-// device-label → channel-type-version binding, which no readable CCU source
-// carries.
+// "HmIP-eTRV" prefix is UNVERIFIED: the CCU's device-label list also names
+// "Thermostat AA" next to the eTRV models
+// (../OpenCCU-Base/opt/HmIP/legacy-parameter-definition.config:10), but a
+// label does not establish that such a device has a LEVEL to demote. Its
+// paramset description would settle it; the simulator's set holds none.
 //
 // Key is the device-model prefix (case-insensitive); value is the wire
 // parameter that is forced to sensor.

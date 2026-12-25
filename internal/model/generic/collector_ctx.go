@@ -16,8 +16,7 @@ type collectorCtxKey struct{}
 // parameters (or channels) into one CCU put_paramset round-trip.
 //
 // Nesting is allowed: wrapping a ctx that already carries a collector
-// Replaces the outer one — the deepest-wins rule matches
-// bind_collector behaviour.
+// replaces the outer one for everything called with the new ctx.
 func ContextWithCollector(parent context.Context, c *CallParameterCollector) context.Context {
 	return context.WithValue(parent, collectorCtxKey{}, c)
 }

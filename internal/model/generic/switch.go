@@ -185,7 +185,7 @@ func (s *Switch) turnOnWithTimer(ctx context.Context, explicit *time.Duration, p
 		if err := pw.PutParamset(ctx, s.Key.ChannelAddress, hmenum.ParamsetKeyValues, values, priority); err != nil {
 			// Wire failed → roll back the optimistic STATE immediately so the
 			// user-visible value stays truthful, instead of lingering until the
-			// optimistic-update timeout (#3238). Mirrors the direct-send path in
+			// optimistic-update timeout. Same as the direct-send path in
 			// sendAndObserve and the Channel.Set collector path.
 			if rb != nil {
 				rb()

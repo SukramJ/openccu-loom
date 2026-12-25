@@ -9,14 +9,16 @@ import (
 	"strings"
 )
 
-// coerceWire converts v into T when a lossless (or culturally-lossless
-// for strings) conversion exists. It powers [DataPoint.OnWireValue]
-// and thereby the initial seeding flow: Rega/JSON-RPC deliver values
-// as untyped JSON scalars, while each data point owns a specific T.
+// coerceWire converts v into T when a conversion is defined. It powers
+// [DataPoint.OnWireValue] and thereby the initial seeding flow:
+// Rega/JSON-RPC deliver values as untyped JSON scalars, while each data
+// point owns a specific T.
 //
 // Covered conversions:
-//   - bool:   bool passthrough; string "true"/"false"/"1"/"0"; any numeric
-//   - int32:  int, int32, int64, float64 (truncating); numeric string
+//   - bool:   bool passthrough; the string literals [toBool] names; any
+//     numeric
+//   - int32:  bool, integers and floats (a fraction is truncated); numeric
+//     string
 //   - float64: every numeric type; numeric string
 //   - string:  string passthrough; everything else stringified
 //
@@ -59,22 +61,19 @@ func toBool(v any) (value, ok bool) { //nolint:nonamedreturns // documents retur
 		// "not a boolean", not a confirmed false. The CCU's own XML-RPC
 		// value library — the one rfd and hs485d link — rejects it as a
 		// parse failure in both textual boolean readers
-		// (../OpenCCU-Base/src/libXmlRpc/src/XmlRpcValue.cpp:425-437,
+		// (../OpenCCU-Base/src/libXmlRpc/src/XmlRpcValue.cpp:462-474,
 		// boolFromXml takes only the decimal tokens 0 and 1 and fails when
-		// strtol consumed nothing; :470-488, boolFromText takes exactly
-		// "true" and "false"), and its emitters never produce one (:439
-		// writes "1"/"0", :490 writes "true"/"false").
+		// strtol consumed nothing; :507-526, boolFromText takes exactly
+		// "true" and "false"), and its emitters never produce one (:476-484
+		// writes "1"/"0", :528-531 writes "true"/"false").
 		//
 		// This reader sits on the ingest side: the REST and MQTT write paths
 		// coerce through internal/parameter.Coerce, which hands a typed Go
-		// bool down, so the empty string never reaches here from them. The
-		// same empty-string branch was removed there, where it did reach a
-		// device.
+		// bool down, so the empty string never reaches here from them.
 		//
 		// The eight named literals are wider than that firmware set —
-		// "on"/"yes"/"off"/"no" appear in no CCU decoder. They rest on the
-		// Python port alone and are kept for client compatibility;
-		// unverified against the CCU.
+		// "on"/"yes"/"off"/"no" appear in no CCU decoder. They are kept for
+		// client compatibility; unverified against the CCU.
 		switch strings.ToLower(strings.TrimSpace(x)) {
 		case "true", "1", "on", "yes":
 			return true, true

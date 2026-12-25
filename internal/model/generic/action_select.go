@@ -30,8 +30,9 @@ func NewActionSelect(cfg Spec) *ActionSelect {
 //
 // A write-only parameter never receives a value from the CCU, so this
 // reports something only after a caller has recorded what it wrote (see
-// [ActionSelect.RecordLabel]). That is the same contract the reference
-// implementation's `.value` has for an action-select data point.
+// [ActionSelect.RecordLabel]). The reference implementation reports the
+// parameter's default in that case; here [ActionSelect.DefaultLabel] is a
+// separate question.
 func (a *ActionSelect) Label() (string, bool) {
 	v, observed := a.Value()
 	if !observed {
@@ -96,8 +97,7 @@ func (a *ActionSelect) RecordLabel(label string) {
 // TriggerIndex sends the given 0-based enum index.
 //
 // An index-typed caller always puts the index on the wire, whichever domain
-// the descriptor declares — the reference implementation makes the same
-// allowance for a numeric argument (action_select.py:45-47).
+// the descriptor declares.
 func (a *ActionSelect) TriggerIndex(ctx context.Context, idx int32, priority hmenum.CommandPriority) error {
 	if err := checkEnumIndex(a.Descriptor.ValueList, int(idx)); err != nil {
 		return err
@@ -160,7 +160,8 @@ func checkEnumIndex(valueList []string, idx int) error {
 	return nil
 }
 
-// labelIndex returns the position of label inside valueList, or -1.
+// labelIndex returns the position of label inside valueList and whether it
+// was found.
 func labelIndex(valueList []string, label string) (int, bool) {
 	for i, v := range valueList {
 		if v == label {

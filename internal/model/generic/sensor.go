@@ -26,7 +26,10 @@ import (
 //     ../OpenCCU-Base/src/rfd/RFCommMessage.cpp:174 and in multimacd's
 //     SerialFrame/HmLegacyFrameBidcos/HmLegacyFrameBidcosRxTelegram.cpp:38-40
 //     and SerialFrame/LowLevelMacFrame/LowLevelMacFrameRxTelegram.cpp:52-54.
-//   - HmIP negates a SIGNED byte, so it publishes [-127, +128].
+//   - HmIP declares both parameters as an INTEGER with MIN -128 and MAX 127
+//     (../godevccu/internal/embed/data/paramset_descriptions/HmIP-eTRV-2.json,
+//     channel 0). That it publishes the negation of a signed byte, i.e.
+//     [-127, +128], is UNVERIFIED: no readable source states it.
 //
 // Bands, and what each rests on:
 //
@@ -37,10 +40,9 @@ import (
 //
 // Rejected, and why:
 //
-//   - ±128 is the raw byte 0x80, the CCU's own no-signal marker. The HmIP
-//     server withholds RSSI_PEER when the byte is 0x80 but publishes
-//     RSSI_DEVICE without that test, so the marker does reach us and has to
-//     be dropped here. That the
+//   - ±128 is the raw byte 0x80, read as "no signal". That HmIP reports the
+//     marker for RSSI_DEVICE while leaving RSSI_PEER out is UNVERIFIED; the
+//     value is dropped here for both. That the
 //     BidCoS sign of the same byte (-128) is a marker rather than a -128 dBm
 //     reading is UNVERIFIED — BidCoS's own "never measured" marker is
 //     INVALID_RSSI_VALUE = -0xffff (../OpenCCU-Base/src/rfd/BidcosFrame.h:214),
@@ -53,8 +55,9 @@ import (
 // The fourth band is UNVERIFIED and NOT PERFORMABLE from the CCU sources:
 // neither stack can publish 130..255 (BidCoS tops out at 0, HmIP at 128), and
 // the transformation `v - 256` — like band three's `-v - 256` — is a signed
-// reinterpretation the firmware performs nowhere. Both rest on the Python
-// port. What would settle them is a CUxD or Homegear parameter description
+// reinterpretation the firmware performs nowhere. Both are taken from the
+// reference implementation. What would settle them is a CUxD or Homegear
+// parameter description
 // for RSSI_DEVICE / RSSI_PEER; the shipped HomeMatic device XMLs cannot
 // (e.g. ../OpenCCU-Base/src/devicetypes/rftypes/rf_wds_v1_1.xml:79-88 declares
 // both as a bare `<logical type="integer"/>` with no min, max or
@@ -135,13 +138,10 @@ func (s *Sensor[T]) normalizeRSSIWire(v any) (fixed int32, handled, valid bool) 
 
 // OnEvent is the entry point for CCU-driven updates. For RSSI parameters
 // (RSSI_DEVICE, RSSI_PEER) the value is normalised via [FixRSSI] before
-// storage — invalid readings (the 127/128/129 "no signal" sentinels) are
-// silently discarded so that previously stored values are preserved. All
-// other parameter / type combinations delegate to [DataPoint.OnEvent]
+// storage — readings it rejects (0, ±128, 129 and anything outside a byte)
+// are silently discarded so that previously stored values are preserved.
+// All other parameter / type combinations delegate to [DataPoint.OnEvent]
 // unchanged.
-//
-// This matches
-// `set_state` path (model/generic/sensor.py:99–109).
 func (s *Sensor[T]) OnEvent(v T) {
 	if fixed, handled, valid := s.normalizeRSSIWire(any(v)); handled {
 		if !valid {
@@ -158,8 +158,8 @@ func (s *Sensor[T]) OnEvent(v T) {
 // OnWireValue is the untyped-wire entry point. For RSSI parameters the
 // raw wire number — int, int32, int64, or the float64 that the Rega
 // `fetch_all_device_data` JSON seed always produces — is normalised via
-// [FixRSSI] before being forwarded. An invalid reading (the HmIP
-// 127/128/129 "no signal" sentinels) is intentionally discarded WITHOUT
+// [FixRSSI] before being forwarded. A reading it rejects (0, ±128, 129 and
+// anything outside a byte) is intentionally discarded WITHOUT
 // updating the stored value, but still reported as handled (returns
 // true): it is a well-formed wire message the sensor chose to drop, not a
 // type-coercion failure. Returning false here would make the callback
@@ -218,10 +218,8 @@ func (s *Sensor[T]) RestoreCachedValue(v any, lastSeen, lastChanged time.Time) b
 }
 
 // TransformSensorValue resolves a raw wire value against the parameter
-// descriptor's VALUE_LIST.
-//
-// if value_list and isinstance(value, int): return value_list[value] if 0 <=
-// value < len(value_list) else value
+// descriptor's VALUE_LIST: an integer inside the list becomes its label, an
+// integer outside it is returned unchanged.
 //
 // If the descriptor has no VALUE_LIST, or if v is not an integer type, v is
 // returned unchanged. This lets callers call TransformSensorValue

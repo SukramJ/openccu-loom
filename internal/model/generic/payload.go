@@ -35,8 +35,7 @@ var (
 // A data point forced to a read-only sensor (the HmIP-eTRV / HmIP-HEATING
 // LEVEL surface, see [IsForceSensorParameter]) carries the same "_sensor"
 // disambiguation suffix the internal [datapoint.BaseDataPointFields.UniqueID]
-// applies, mirroring the reference's
-// `f"{unique_id}_{DataPointCategory.SENSOR}"` (model/data_point.py:1023).
+// applies; the reference implementation appends the same suffix.
 // Without it the external key collides with the writable surface the same
 // wire parameter would otherwise produce, and a consumer that keys its
 // entity registry on this string — the Home Assistant drop-in above all —
