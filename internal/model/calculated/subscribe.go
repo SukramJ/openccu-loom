@@ -183,10 +183,10 @@ func (s *ApparentTemperatureSensor) Subscribe(c *device.Channel) func() {
 // recomputes on every OPERATING_VOLTAGE or BATTERY_STATE update and whenever
 // LOW_BAT_LIMIT is read again.
 //
-// LOW_BAT_LIMIT is read from the MASTER paramset of c alone. A device that
-// carries it on the device root (HM-CC-RT-DN, HM-TC-IT-WM-W-EU) passes
-// [IsOperatingVoltageLevelRelevant] and still supplies no reference pair
-// here, so its sensor stays without a value.
+// LOW_BAT_LIMIT is read from the MASTER paramset of c, or from that of the
+// device root when c does not carry it: HM-CC-RT-DN and HM-TC-IT-WM-W-EU declare
+// it on the device itself. Those are the two places
+// [IsOperatingVoltageLevelRelevant] accepts.
 //
 // The battery configuration is resolved through [LookupBatteryConfig] on the
 // parent device's model, which must therefore be set before the attach.
@@ -206,9 +206,10 @@ func (s *OperatingVoltageLevelSensor) Subscribe(c *device.Channel) func() {
 			s.setBatteryConfig(cfg)
 		}
 	}
+	limits := lowBatLimitChannel(c)
 	// Resolve _low_bat_limit_default from the MASTER paramset descriptor. This
 	// is the factory default before any user configuration.
-	if dp := c.MasterParameter(hmenum.ParameterLowBatLimit); dp != nil {
+	if dp := limits.MasterParameter(hmenum.ParameterLowBatLimit); dp != nil {
 		if pd := dp.ParameterData(); len(pd.Default) > 0 {
 			var raw any
 			if err := json.Unmarshal(pd.Default, &raw); err == nil {
@@ -221,7 +222,7 @@ func (s *OperatingVoltageLevelSensor) Subscribe(c *device.Channel) func() {
 	// Seed the initial LOW_BAT_LIMIT from MASTER. applyLowBatLimit only stores
 	// the pair when the battery table supplied a maximum that exceeds the limit,
 	// so it stays inert until both are present.
-	if dp := c.MasterParameter(hmenum.ParameterLowBatLimit); dp != nil {
+	if dp := limits.MasterParameter(hmenum.ParameterLowBatLimit); dp != nil {
 		if v, ok := dp.RawValue(); ok {
 			if f, fok := toFloat64(v); fok {
 				s.applyLowBatLimit(f)
@@ -241,7 +242,7 @@ func (s *OperatingVoltageLevelSensor) Subscribe(c *device.Channel) func() {
 	return composeUnsubs(
 		// Live MASTER updates: a re-read of LOW_BAT_LIMIT updates the
 		// reference pair so the percentage tracks operator changes.
-		masterSubscribe(c, hmenum.ParameterLowBatLimit, s.applyLowBatLimit),
+		masterSubscribe(limits, hmenum.ParameterLowBatLimit, s.applyLowBatLimit),
 		uVoltage,
 		// BATTERY_STATE fallback: the BidCos thermostats HM-CC-RT-DN and
 		// HM-TC-IT-WM-W-EU report the voltage there. Both subscriptions feed
@@ -249,6 +250,16 @@ func (s *OperatingVoltageLevelSensor) Subscribe(c *device.Channel) func() {
 		// the sensor.
 		uBattery,
 	)
+}
+
+// lowBatLimitChannel returns the channel whose MASTER paramset carries the
+// LOW_BAT_LIMIT of c: c itself, else the device root, else c.
+func lowBatLimitChannel(c *device.Channel) *device.Channel {
+	name := string(hmenum.ParameterLowBatLimit)
+	if !c.HasMasterParameter(name) && c.HasDeviceMasterParameter(name) {
+		return c.Device().RootChannel()
+	}
+	return c
 }
 
 // Subscribe wires the DerivedBinarySensor to its [SourceParameter] in the
