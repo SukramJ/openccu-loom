@@ -373,14 +373,16 @@ func (r *intentRouter) dispatchArm(ctx context.Context, row *CodeRow, mode, sour
 	}
 }
 
-// dispatchDisarm disarms the code's bound zone.
+// dispatchDisarm disarms the code's bound zone. The duress mark is
+// refused for a key nowadays, but one stored earlier can still carry it,
+// and such a key must not give the all-clear.
 func (r *intentRouter) dispatchDisarm(ctx context.Context, row *CodeRow, source string) {
 	zoneID := row.Binding.ZoneID
 	if zoneID == "" {
 		r.journalActionFault(ctx, row, source, "disarm", errBindingIncomplete)
 		return
 	}
-	if err := r.svc.engine.Disarm(ctx, zoneID, row.Name, source); err != nil {
+	if err := r.svc.engine.DisarmByKey(ctx, zoneID, row.Name, source, row.Duress); err != nil {
 		r.journalActionFault(ctx, row, source, "disarm", err)
 	}
 }

@@ -641,6 +641,22 @@ func TestCreateAlarmCode_InvalidBinding_Returns422(t *testing.T) {
 			},
 			errContains: "keypad_slot binding",
 		},
+		{
+			name: "keypad_slot marked as duress",
+			req: hmapi.AlarmCodeRequest{
+				Name: "x", Kind: "keypad_slot", Duress: true,
+				Binding: json.RawMessage(`{"device_address":"0001ABCD","slot":1,"zone_id":"eg"}`),
+			},
+			errContains: "duress applies to pin codes only",
+		},
+		{
+			name: "remote_key marked as duress",
+			req: hmapi.AlarmCodeRequest{
+				Name: "x", Kind: "remote_key", Duress: true,
+				Binding: json.RawMessage(`{"channel_address":"0002ABCD:1","parameter":"PRESS_SHORT","action":"disarm","zone_id":"eg"}`),
+			},
+			errContains: "duress applies to pin codes only",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -695,6 +711,31 @@ func TestPutAlarmCode_InvalidBinding_Returns422(t *testing.T) {
 
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422, body=%s", w.Code, w.Body.String())
+	}
+}
+
+// TestPutAlarmCode_DuressBinding_Returns422 updates a stored key with the
+// duress mark that only a PIN can carry. The stored key stays as it was.
+func TestPutAlarmCode_DuressBinding_Returns422(t *testing.T) {
+	t.Parallel()
+	_, admin := newAlarmCodesFixture(t)
+	key := hmapi.AlarmCodeRequest{
+		Name: "Remote", Kind: "remote_key", Enabled: true,
+		Binding: json.RawMessage(`{"channel_address":"0002ABCD:1","parameter":"PRESS_SHORT","action":"disarm","zone_id":"eg"}`),
+	}
+	created, err := admin.CreateCode(t.Context(), key)
+	if err != nil {
+		t.Fatalf("seed CreateCode: %v", err)
+	}
+	key.Duress = true
+	req := withChiParam(httptest.NewRequest(http.MethodPut, "/api/v1/alarm/codes/"+created.ID, alarmCodeRequestBody(t, key)), "id", created.ID)
+	w := httptest.NewRecorder()
+	PutAlarmCode(admin, nil).ServeHTTP(w, req)
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "duress applies to pin codes only") {
+		t.Fatalf("status = %d, want 422 naming the defect, body=%s", w.Code, w.Body.String())
+	}
+	if stored, _, err := admin.GetCode(t.Context(), created.ID); err != nil || stored.Duress {
+		t.Errorf("stored key = %+v (%v), want it without the mark", stored, err)
 	}
 }
 

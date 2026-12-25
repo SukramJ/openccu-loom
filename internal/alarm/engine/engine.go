@@ -785,6 +785,14 @@ func (e *Engine) Disarm(ctx context.Context, zoneID, by, source string) error {
 	return e.DisarmWithCode(ctx, zoneID, by, source, "")
 }
 
+// DisarmByKey disarms for an enrolled keypad slot or remote key, which the
+// caller has already matched to its owner by; no code is asked for. With
+// duress it carries out the same disarm and reports it as forced, as a
+// duress code does.
+func (e *Engine) DisarmByKey(ctx context.Context, zoneID, by, source string, duress bool) error {
+	return e.disarmResolved(ctx, zoneID, by, source, "", duress)
+}
+
 // DisarmWithCode is Disarm with an alarm code, honoring the zone's
 // CodePolicy (notes/concepts/alarm-concept.md §11). Disarming an
 // already-disarmed zone is an idempotent no-op: it never refuses, so a

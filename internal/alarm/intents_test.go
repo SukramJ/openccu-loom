@@ -383,6 +383,84 @@ func TestIntentsRemote_DisarmBindingDisarmsTheBoundZone(t *testing.T) {
 	})
 }
 
+// TestIntents_DisarmWithAMarkedKeyGivesNoAllClear presses a stored key that
+// carries the duress mark. Such a key cannot be saved any more, but one
+// saved earlier must not end a hidden panic: whoever marked it meant that
+// its use is forced. The zone disarms and the mark is reported.
+func TestIntents_DisarmWithAMarkedKeyGivesNoAllClear(t *testing.T) {
+	keypad := CodeRow{
+		ID: "k", Name: "Berta", Kind: CodeKindKeypadSlot, Enabled: true, Perms: CodePerms{Disarm: true},
+		Binding: CodeBinding{Central: intentsTestCentral, DeviceAddress: "WKP0001", Slot: 1, ZoneID: "eg"},
+	}
+	remote := CodeRow{
+		ID: "r", Name: "Berta", Kind: CodeKindRemoteKey, Enabled: true, Perms: CodePerms{Disarm: true},
+		Binding: CodeBinding{Central: intentsTestCentral, ChannelAddress: "REMOTE01:1", Parameter: "PRESS_LONG", Action: "disarm", ZoneID: "eg"},
+	}
+	for _, tc := range []struct {
+		name          string
+		row           CodeRow
+		armed, marked bool
+	}{
+		{"keypad, armed", keypad, true, false},
+		{"keypad, disarmed", keypad, false, false},
+		{"remote, armed", remote, true, false},
+		{"remote, disarmed", remote, false, false},
+		{"marked keypad, armed", keypad, true, true},
+		{"marked keypad, disarmed", keypad, false, true},
+		{"marked remote, armed", remote, true, true},
+		{"marked remote, disarmed", remote, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				tc.row.Duress = tc.marked
+				h := newIntentsHarness(t, &fakeCodeSource{rows: []CodeRow{tc.row}})
+				h.seedZone("eg", "Erdgeschoss")
+				h.start()
+				var duress []string
+				ended := false
+				t.Cleanup(h.svc.Bus().Subscribe(func(e hmevent.AlarmDuressEvent) {
+					duress = append(duress, e.Verb+" "+e.By+" "+e.Source)
+				}))
+				t.Cleanup(h.svc.CovertBus().Subscribe(func(e hmevent.AlarmStateChangedEvent) {
+					ended = ended || e.From == hmenum.AlarmZoneStateTriggered
+				}))
+				if tc.armed {
+					if _, err := h.svc.Engine().Arm(h.ctx, "eg", engine.ArmRequest{Mode: hmenum.AlarmModeFull, By: "tester"}); err != nil {
+						t.Fatalf("arm: %v", err)
+					}
+				}
+				if err := h.svc.Engine().PanicTrigger(h.ctx, "eg", true, "tester", "test"); err != nil {
+					t.Fatalf("panic: %v", err)
+				}
+
+				source := engine.CodeSourceRemote
+				if tc.row.Kind == CodeKindKeypadSlot {
+					source = engine.CodeSourceKeypad
+					h.svc.intents.onEvent(h.ctx, intentsTestCentral, wkpEvent("WKP0001:0", hmenum.ParameterCodeID, hmtypes.IntValue(1)))
+					h.svc.intents.onEvent(h.ctx, intentsTestCentral, wkpEvent("WKP0001:0", hmenum.ParameterCodeState, hmtypes.IntValue(1)))
+					h.svc.intents.onEvent(h.ctx, intentsTestCentral, wkpEvent("WKP0001:2", hmenum.ParameterPressUnlock, hmtypes.BoolValue(true)))
+				} else {
+					h.svc.intents.onEvent(h.ctx, intentsTestCentral, wkpEvent("REMOTE01:1", hmenum.ParameterPressLong, hmtypes.BoolValue(true)))
+				}
+
+				if got := h.zoneState("eg"); got != hmenum.AlarmZoneStateDisarmed {
+					t.Errorf("zone state = %s, want disarmed", got)
+				}
+				if ended == tc.marked {
+					t.Errorf("hidden panic ended = %v, want %v", ended, !tc.marked)
+				}
+				var want []string
+				if tc.marked {
+					want = []string{"disarm Berta " + source}
+				}
+				if !slices.Equal(duress, want) {
+					t.Errorf("duress events = %q, want %q", duress, want)
+				}
+			})
+		})
+	}
+}
+
 func TestIntentsRemote_SilenceBindingDispatchesWithoutAFault(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		src := &fakeCodeSource{rows: []CodeRow{{
