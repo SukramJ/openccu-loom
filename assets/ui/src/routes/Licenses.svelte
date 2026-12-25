@@ -135,7 +135,7 @@
         </p>
         <dl class="kv-grid mt-2 gap-x-4 gap-y-1 text-sm" style="--kv-label: 6rem">
           <dt class="text-slate-500 dark:text-slate-400">{t("licenses.field.license")}</dt>
-          <dd class="text-slate-700 dark:text-slate-300">MIT</dd>
+          <dd class="text-slate-700 dark:text-slate-300">Apache-2.0</dd>
           <dt class="text-slate-500 dark:text-slate-400">{t("licenses.field.author")}</dt>
           <dd class="text-slate-700 dark:text-slate-300">SukramJ</dd>
         </dl>

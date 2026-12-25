@@ -57,6 +57,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   counts as failed** instead of reporting that no update is available.
 - **Fill level values have their own icon** instead of the one for a general
   level.
+- **The Licenses page names the daemon's license, Apache-2.0** and no longer MIT.
+- **Settings: several help texts described something else than the daemon does**,
+  among them the callback ports, the Matter setup code, the OIDC role claim and
+  the MQTT password.
 
 ## [0.123.0] - 2026-12-24
 
