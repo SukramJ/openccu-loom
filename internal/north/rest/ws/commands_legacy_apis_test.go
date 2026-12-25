@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-// Tests for the reload_device_config, reload_channel_config, and
-// config.session.save WS commands.
+// Tests for the reload_device_config and reload_channel_config WS commands.
 package ws
 
 import (
@@ -10,8 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
-
-	"github.com/SukramJ/openccu-loom/internal/configui"
 )
 
 // ─── stubs ────────────────────────────────────────────────────────────────────
@@ -25,16 +22,6 @@ type stubDeviceReloader struct {
 func (s *stubDeviceReloader) ReloadDeviceConfig(_ context.Context, address string) error {
 	s.calledWith = address
 	return s.err
-}
-
-// stubConstraintProvider implements [ConstraintProvider].
-type stubConstraintProvider struct {
-	constraints []configui.CrossValidationConstraint
-	err         error
-}
-
-func (s *stubConstraintProvider) Constraints(_ context.Context, _ configui.SessionKey) ([]configui.CrossValidationConstraint, error) {
-	return s.constraints, s.err
 }
 
 // ─── L-7002: config.reload_device_config ─────────────────────────────────────
@@ -257,113 +244,5 @@ func TestBothChannelReloadVariantsRegistered(t *testing.T) {
 		if !registered[cmd] {
 			t.Errorf("command %q not registered", cmd)
 		}
-	}
-}
-
-// ─── L-7009: session save + cross-validation constraints ─────────────────────
-
-// newSessionRouterWithConstraints creates a router wired with both a
-// session backend and a constraint provider.
-func newSessionRouterWithConstraints(t *testing.T, backend *stubBackend, cp ConstraintProvider) (*Router, *configui.SessionStore) {
-	t.Helper()
-	store := configui.NewSessionStore()
-	r := NewRouter()
-	RegisterDefaultCommands(r, DefaultCommandsConfig{
-		Sessions:       store,
-		SessionBackend: backend,
-		Constraints:    cp,
-	})
-	return r, store
-}
-
-func TestSessionSavePassesWithNoConstraints(t *testing.T) {
-	backend := &stubBackend{openInitial: map[string]any{"TEMPERATURE": float64(20)}}
-	r, _ := newSessionRouterWithConstraints(t, backend, nil) // nil cp → no validation
-
-	r.Dispatch(opCtx(), "config.session.open", sessionArgs("addr:1", "MASTER"))
-	setArgs, _ := json.Marshal(map[string]any{
-		"central_name": "test", "channel_address": "addr:1", "paramset_key": "MASTER",
-		"parameter": "TEMPERATURE", "value": float64(22),
-	})
-	r.Dispatch(opCtx(), "config.session.set", setArgs)
-
-	res := r.Dispatch(opCtx(), "config.session.save", sessionArgs("addr:1", "MASTER"))
-	if res.Error != nil {
-		t.Fatalf("save with nil constraints should succeed: %v", res.Error)
-	}
-}
-
-func TestSessionSavePassesWithSatisfiedConstraints(t *testing.T) {
-	backend := &stubBackend{openInitial: map[string]any{"MIN_TEMP": float64(10), "MAX_TEMP": float64(25)}}
-	// Constraint: MAX_TEMP >= MIN_TEMP.
-	cp := &stubConstraintProvider{constraints: []configui.CrossValidationConstraint{
-		{Rule: "gte", ParamA: "MAX_TEMP", ParamB: "MIN_TEMP", AppliesToParams: []string{"MAX_TEMP", "MIN_TEMP"}},
-	}}
-	r, _ := newSessionRouterWithConstraints(t, backend, cp)
-
-	r.Dispatch(opCtx(), "config.session.open", sessionArgs("addr:1", "MASTER"))
-	// Change MAX_TEMP to 30 — still satisfies MAX_TEMP >= MIN_TEMP.
-	setArgs, _ := json.Marshal(map[string]any{
-		"central_name": "test", "channel_address": "addr:1", "paramset_key": "MASTER",
-		"parameter": "MAX_TEMP", "value": float64(30),
-	})
-	r.Dispatch(opCtx(), "config.session.set", setArgs)
-
-	res := r.Dispatch(opCtx(), "config.session.save", sessionArgs("addr:1", "MASTER"))
-	if res.Error != nil {
-		t.Fatalf("save should succeed when constraints are satisfied: %v", res.Error)
-	}
-	if backend.saved["MAX_TEMP"] != float64(30) {
-		t.Fatalf("expected MAX_TEMP=30 in saved values, got %v", backend.saved)
-	}
-}
-
-func TestSessionSaveBlockedByConstraintViolation(t *testing.T) {
-	backend := &stubBackend{openInitial: map[string]any{"MIN_TEMP": float64(10), "MAX_TEMP": float64(25)}}
-	// Constraint: MAX_TEMP >= MIN_TEMP. We will violate it.
-	cp := &stubConstraintProvider{constraints: []configui.CrossValidationConstraint{
-		{Rule: "gte", ParamA: "MAX_TEMP", ParamB: "MIN_TEMP", AppliesToParams: []string{"MAX_TEMP", "MIN_TEMP"}},
-	}}
-	r, _ := newSessionRouterWithConstraints(t, backend, cp)
-
-	r.Dispatch(opCtx(), "config.session.open", sessionArgs("addr:1", "MASTER"))
-	// Set MAX_TEMP below MIN_TEMP — violates the constraint.
-	setArgs, _ := json.Marshal(map[string]any{
-		"central_name": "test", "channel_address": "addr:1", "paramset_key": "MASTER",
-		"parameter": "MAX_TEMP", "value": float64(5),
-	})
-	r.Dispatch(opCtx(), "config.session.set", setArgs)
-
-	res := r.Dispatch(opCtx(), "config.session.save", sessionArgs("addr:1", "MASTER"))
-	if res.Error == nil {
-		t.Fatal("save should be blocked when constraints are violated")
-	}
-	if res.Error.Code != "validation_error" {
-		t.Fatalf("expected validation_error, got %s", res.Error.Code)
-	}
-	// Backend must NOT have been called.
-	if backend.saved != nil {
-		t.Fatalf("backend should not be called on validation failure, got %v", backend.saved)
-	}
-}
-
-func TestSessionSaveConstraintProviderError(t *testing.T) {
-	backend := &stubBackend{openInitial: map[string]any{"A": float64(1)}}
-	cp := &stubConstraintProvider{err: errors.New("schema unavailable")}
-	r, _ := newSessionRouterWithConstraints(t, backend, cp)
-
-	r.Dispatch(opCtx(), "config.session.open", sessionArgs("addr:1", "MASTER"))
-	setArgs, _ := json.Marshal(map[string]any{
-		"central_name": "test", "channel_address": "addr:1", "paramset_key": "MASTER",
-		"parameter": "A", "value": float64(2),
-	})
-	r.Dispatch(opCtx(), "config.session.set", setArgs)
-
-	res := r.Dispatch(opCtx(), "config.session.save", sessionArgs("addr:1", "MASTER"))
-	if res.Error == nil {
-		t.Fatal("save should fail when constraint provider returns error")
-	}
-	if res.Error.Code != CommandErrorInternal {
-		t.Fatalf("expected internal error, got %s", res.Error.Code)
 	}
 }

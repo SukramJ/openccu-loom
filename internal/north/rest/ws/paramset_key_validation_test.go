@@ -237,7 +237,7 @@ func TestSessionMutateCommandsValidateKey(t *testing.T) {
 		"discard": sessionDiscardHandler,
 		"changes": sessionChangesHandler,
 		"save": func(s *configui.SessionStore) CommandHandler {
-			return sessionSaveHandler(s, &keyRecordingBackend{}, nil, nil)
+			return sessionSaveHandler(s, &keyRecordingBackend{}, nil)
 		},
 	}
 	masterKey := configui.SessionKey{ChannelAddress: "ABC0001:1", ParamsetKey: hmenum.ParamsetKeyMaster}

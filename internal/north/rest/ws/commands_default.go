@@ -50,19 +50,6 @@ type SessionBackend interface {
 	PutParamset(ctx context.Context, key configui.SessionKey, changes map[string]any) error
 }
 
-// ConstraintProvider supplies the easymode cross-validation constraints for a
-// channel/paramset pair. The `config.session.save` handler hands them to
-// [configui.Session.ValidateCrossConstraints] before it writes to the CCU.
-//
-// The daemon wires no implementation today, only tests supply one, so the
-// save path of a running daemon evaluates no cross-parameter rule. A nil
-// provider means "no constraints".
-type ConstraintProvider interface {
-	// Constraints returns the cross-validation constraints for key.
-	// An empty/nil slice means "no constraints" — valid by definition.
-	Constraints(ctx context.Context, key configui.SessionKey) ([]configui.CrossValidationConstraint, error)
-}
-
 // DeviceQuery is the read-only surface the `devices.*` and
 // `paramset.*` commands consume. The daemon's implementation reads the
 // devices from adapter.DevicesAdapter and the paramsets through
@@ -345,10 +332,6 @@ type DefaultCommandsConfig struct {
 	// ChannelReloader backs `config.reload_channel_config` and
 	// `ccu.reload_channel_config`.
 	ChannelReloader ChannelReloader
-	// Constraints backs the cross-validation pass in
-	// `config.session.save`. When nil the save handler
-	// skips cross-validation (backwards-compatible).
-	Constraints ConstraintProvider
 	// ChangeLog receives one entry per successful paramset save via
 	// `config.session.save`. The entry carries the before/after diff so
 	// the SPA can render a change history. When nil the save path
@@ -427,7 +410,7 @@ func RegisterDefaultCommands(router *Router, cfg DefaultCommandsConfig) {
 		router.Register("config.session.changes", sessionChangesHandler(cfg.Sessions))
 		if cfg.SessionBackend != nil {
 			router.Register("config.session.open", sessionOpenHandler(cfg.Sessions, cfg.SessionBackend))
-			router.Register("config.session.save", sessionSaveHandler(cfg.Sessions, cfg.SessionBackend, cfg.Constraints, cfg.ChangeLog))
+			router.Register("config.session.save", sessionSaveHandler(cfg.Sessions, cfg.SessionBackend, cfg.ChangeLog))
 		}
 	}
 
@@ -1841,10 +1824,9 @@ func sessionChangesHandler(store *configui.SessionStore) CommandHandler {
 	}
 }
 
-// sessionSaveHandler implements `config.session.save`.
-// Checks the session's values against the cross-validation constraints
-// before writing to the CCU. When cp is nil the check is skipped, which is
-// the case in the daemon (see [ConstraintProvider]).
+// sessionSaveHandler implements `config.session.save`: it writes the
+// session's changes to the CCU as they are. Bounds, types and rules between
+// parameters are the client's to check.
 //
 // When cl is non-nil, a [audit.ChangeEntry] is appended to the log after a
 // successful write. The entry carries the before/after diff so the SPA
@@ -1852,8 +1834,8 @@ func sessionChangesHandler(store *configui.SessionStore) CommandHandler {
 // paramset key form the log's session id, so entries are kept per paramset.
 //
 // Request: { "central_name": str, "channel_address": str, "paramset_key": str }
-// Response: { "saved": bool, "applied": map } or validation_error.
-func sessionSaveHandler(store *configui.SessionStore, backend SessionBackend, cp ConstraintProvider, cl *audit.ChangeLog) CommandHandler {
+// Response: { "saved": bool, "applied": map }.
+func sessionSaveHandler(store *configui.SessionStore, backend SessionBackend, cl *audit.ChangeLog) CommandHandler {
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var args sessionMutateArgs
 		if err := decodeOrEmpty(raw, &args); err != nil {
@@ -1872,26 +1854,6 @@ func sessionSaveHandler(store *configui.SessionStore, backend SessionBackend, cp
 		changes := s.Changes()
 		if len(changes) == 0 {
 			return map[string]any{"saved": false, "reason": "nothing to save"}, nil
-		}
-		// Run cross-validation constraints before writing to the CCU.
-		// Only cross-parameter rules are evaluated here; per-parameter
-		// validation (bounds, types, enum membership) is the UI's
-		// responsibility and is not repeated at save time.
-		//
-		// A nil ConstraintProvider means "no constraints" — the save path
-		// proceeds unblocked (backwards-compatible).
-		if cp != nil {
-			constraints, err := cp.Constraints(ctx, key)
-			if err != nil {
-				return nil, commandErr(CommandErrorInternal, "constraints: ", err)
-			}
-			if issues := s.ValidateCrossConstraints(constraints); len(issues) > 0 {
-				msgs := make([]string, 0, len(issues))
-				for _, iss := range issues {
-					msgs = append(msgs, iss.Parameter+": "+iss.Reason)
-				}
-				return nil, NewCommandError("validation_error", "validation failed: "+joinStrings(msgs, "; "))
-			}
 		}
 		if err := backend.PutParamset(ctx, key, changes); err != nil {
 			return nil, commandErr(CommandErrorInternal, "put_paramset: ", err)
@@ -1912,18 +1874,6 @@ func sessionSaveHandler(store *configui.SessionStore, backend SessionBackend, cp
 		store.Delete(key)
 		return map[string]any{"saved": true, "applied": changes}, nil
 	}
-}
-
-// joinStrings joins ss with sep between the elements.
-func joinStrings(ss []string, sep string) string {
-	var out strings.Builder
-	for i, s := range ss {
-		if i > 0 {
-			out.WriteString(sep)
-		}
-		out.WriteString(s)
-	}
-	return out.String()
 }
 
 func sessionStateMap(s *configui.Session) map[string]any {
