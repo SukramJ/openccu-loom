@@ -111,10 +111,11 @@ Options:
       --all         skip origin filter on HA-Discovery phase
       --ha-only     only clear HA-Discovery configs
       --state-only  only clear openccu-loom state topics
-      --legacy-only only clear retired-topology topics (legacy
-                    channel-aggregate `<addr>/<ch>/state`,
-                    bucket-less `<addr>/<ch>/<PARAM>`,
-                    `<addr>/channels/...` subtree)
+      --legacy-only only clear retired-topology topics: EVERY topic
+                    under the base whose first level is not one of
+                    connected, status, set, get, info, meta or
+                    maintenance. Use it only when no other instance
+                    publishes under that base.
   -w SECS           sub collection window (default: 3)
   -y                execute deletes (default is dry-run)
       --help        show this help

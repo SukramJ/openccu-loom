@@ -30,7 +30,7 @@ func cmdExportDef(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	host := fs.String("host", defaultHost, "daemon REST base URL")
 	address := fs.String("address", "", "device address to export (required)")
-	out := fs.String("out", "", `output file (default: "<model>.zip"; "-" writes to stdout)`)
+	out := fs.String("out", "", `output file (default: the name the daemon sends, "<model>.zip", else "<address>.zip"; "-" writes to stdout)`)
 	token := fs.String("token", "", "API token (sent as Authorization: Bearer; or set "+envToken+")")
 	user := fs.String("user", "", "basic-auth username (alternative to -token)")
 	password := fs.String("password", "", "basic-auth password (or set "+envPassword+")")

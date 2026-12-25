@@ -157,7 +157,7 @@ func newRootCmd(stdout, stderr io.Writer) *cobra.Command {
 
 	root.AddCommand(
 		newVersionCmd(stdout),
-		newDelegateCmd("config", "Validate a openccu-loom YAML config (config validate <file>)", cmdConfig, stdout, stderr),
+		newDelegateCmd("config", "Validate an openccu-loom YAML config (config validate <file>)", cmdConfig, stdout, stderr),
 		newDelegateCmd("cache", "Clear CCU-derivable caches (online) or SQLite rows (--offline)", cmdCache, stdout, stderr),
 		newDelegateCmd("devices", "List and drive devices (list, get, get-value, set)", cmdDevices, stdout, stderr),
 		newDelegateCmd("export-def", "Download a device-definition zip from a daemon", cmdExportDef, stdout, stderr),

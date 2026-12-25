@@ -697,7 +697,7 @@ func wireRetainedOrphanSweeps(ctx context.Context, d southboundWiringDeps, cfg *
 	}
 	d.reg.Manifest().Attach(wiring.Seam{
 		Name:         "mqtt.retained_orphan_sweep",
-		Collaborator: "post-central-snapshot hook on *mqtt.Bridge",
+		Collaborator: "post-central-snapshot hook on *adapter.EventBridge",
 		Phase:        wiring.PhaseOnce,
 		Why:          "the post-snapshot sweeps never run: retained discovery configs for devices this build no longer publishes stay on the broker, so Home Assistant keeps entities the daemon has forgotten, and the raw plane keeps its retired MASTER paramsets, suppressed VALUES parameters and dropped calculated data points too. The boot scrubs cover neither class",
 	}, func() { wireRetainedOrphanSweepHook(ctx, d, cfg, logger) })

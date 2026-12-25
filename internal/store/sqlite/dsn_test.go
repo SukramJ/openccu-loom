@@ -76,10 +76,9 @@ func TestOpen_ForeignKeysOnEveryPooledConnection(t *testing.T) {
 	}
 }
 
-// TestOpen_TuningPragmasOnEveryPooledConnection is the regression guard for
-// the audit finding covering the other three connection-scoped pragmas:
-// synchronous, cache_size and temp_store were only ever applied through
-// applyPragmas' single ExecContext call, which primes one pooled connection
+// TestOpen_TuningPragmasOnEveryPooledConnection covers the other three
+// connection-scoped pragmas: synchronous, cache_size and temp_store. A single
+// ExecContext call, as applyPragmas makes it, primes one pooled connection
 // and leaves the rest on SQLite's compiled defaults (synchronous=FULL, a
 // 2 MB cache, file-backed temp storage) instead of the SPECIFICATION §13.2
 // tuning. Holding several connections open at once forces the pool to hand

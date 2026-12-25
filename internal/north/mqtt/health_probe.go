@@ -18,8 +18,8 @@ const HealthComponentName = "mqtt"
 
 // DefaultProbeInterval matches the SQLite store probe so an operator
 // scanning the SPA's Diagnostics view sees both subsystems update on
-// the same rhythm. Two missed probes already downgrade the component
-// to UNKNOWN via the tracker's StaleAfter rule.
+// the same rhythm. The component turns UNKNOWN once three samples in a row
+// are missing ([health.DefaultStaleAfter]).
 const DefaultProbeInterval = 30 * time.Second
 
 // ConnectionStatus is the minimal contract the probe needs from the

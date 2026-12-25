@@ -59,7 +59,7 @@ func (p *SystemStatusPublisher) Start() {
 		Name:         "mqtt.system_status",
 		Collaborator: "*mqtt.SystemStatusPublisher",
 		Phase:        wiring.PhasePerCentral,
-		Why:          "the daemon publishes no system-status topic for the central, so a subscriber sees the last retained value forever",
+		Why:          "the daemon publishes no system-status event for the central, so a subscriber hears nothing when its CCU drops out or recovers",
 	}, p.StartCentral)
 }
 
