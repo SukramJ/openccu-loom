@@ -54,6 +54,28 @@ var oracleCases = []struct{ tmpl, payload, want string }{
 	{"{{ {\"val\": value} | tojson }}", "Hallo \"Welt\"", "{\"val\": \"Hallo \\\"Welt\\\"\"}"},
 }
 
+// TestCastWithoutDefaultRaises pins the two filters Home Assistant replaces:
+// its `int` and `float` raise for an input they cannot convert when the
+// template names no default, where plain Jinja2 answers 0. A template that
+// relied on the 0 would leave the entity without a value.
+func TestCastWithoutDefaultRaises(t *testing.T) {
+	t.Parallel()
+	for _, tmpl := range []string{"{{ value | int }}", "{{ value | float }}", "{{ (value | float / 100) }}", "{{ value_json.val | float }}"} {
+		for _, payload := range []string{"", "abc", `{"val":null}`, `{"val":"x"}`} {
+			if got, err := RenderValue(tmpl, payload); err == nil {
+				t.Errorf("%q on %q rendered %q, but Home Assistant raises", tmpl, payload, got)
+			}
+		}
+	}
+	for tmpl, want := range map[string]string{
+		"{{ value | int(7) }}": "7", "{{ value | float(1.5) }}": "1.5",
+	} {
+		if got, err := RenderValue(tmpl, "abc"); err != nil || got != want {
+			t.Errorf("%q = %q, %v, want %q", tmpl, got, err, want)
+		}
+	}
+}
+
 // TestRenderValueMatchesJinja2 compares every oracle case. JSON results are
 // compared structurally, since jinja2's tojson spaces its separators.
 func TestRenderValueMatchesJinja2(t *testing.T) {

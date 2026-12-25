@@ -22,8 +22,8 @@
 //     sandbox does (verified against jinja2 3.1.6);
 //   - the rendered result is whitespace-stripped.
 //
-// One difference: `int` and `float` without a default answer 0 for an input
-// they cannot convert, as plain Jinja2 does, where Home Assistant raises
+// `int` and `float` are Home Assistant's own: without a default they raise for
+// an input they cannot convert, where plain Jinja2 answers 0
 // (homeassistant/helpers/template/extensions/type_cast.py).
 //
 // Supported: `{{ … }}`, `{% if %}/{% elif %}/{% else %}/{% endif %}`,
@@ -580,17 +580,9 @@ func (f filter) eval(s map[string]any) (any, error) {
 		}
 		return strings.ToUpper(sv), nil
 	case "int":
-		def := any(int64(0))
-		if len(args) > 0 {
-			def = args[0]
-		}
-		return toInt(v, def), nil
+		return castOrDefault(f.name, v, args, toInt)
 	case "float":
-		def := any(0.0)
-		if len(args) > 0 {
-			def = args[0]
-		}
-		return toFloat(v, def), nil
+		return castOrDefault(f.name, v, args, toFloat)
 	case "tojson":
 		js, err := toJSON(v)
 		if err != nil {
@@ -623,45 +615,57 @@ func (f filter) eval(s map[string]any) (any, error) {
 	return nil, fmt.Errorf("%w: unsupported filter %q", errTemplate, f.name)
 }
 
-func toInt(v, def any) any {
-	switch x := v.(type) {
-	case bool:
-		if x {
-			return int64(1)
-		}
-		return int64(0)
-	case int64:
-		return x
-	case float64:
-		return int64(x)
-	case string:
-		if i, err := strconv.ParseInt(strings.TrimSpace(x), 10, 64); err == nil {
-			return i
-		}
-		if f, err := strconv.ParseFloat(strings.TrimSpace(x), 64); err == nil {
-			return int64(f)
-		}
+// castOrDefault applies cast to v. A value it cannot convert yields the
+// template's default, and raises when the template names none.
+func castOrDefault(name string, v any, args []any, cast func(any) (any, bool)) (any, error) {
+	if out, ok := cast(v); ok {
+		return out, nil
 	}
-	return def
+	if len(args) > 0 {
+		return args[0], nil
+	}
+	return nil, fmt.Errorf("%w: %s got invalid input %v and no default", errTemplate, name, v)
 }
 
-func toFloat(v, def any) any {
+func toInt(v any) (any, bool) {
 	switch x := v.(type) {
 	case bool:
 		if x {
-			return 1.0
+			return int64(1), true
 		}
-		return 0.0
+		return int64(0), true
 	case int64:
-		return float64(x)
+		return x, true
 	case float64:
-		return x
+		return int64(x), true
 	case string:
+		if i, err := strconv.ParseInt(strings.TrimSpace(x), 10, 64); err == nil {
+			return i, true
+		}
 		if f, err := strconv.ParseFloat(strings.TrimSpace(x), 64); err == nil {
-			return f
+			return int64(f), true
 		}
 	}
-	return def
+	return nil, false
+}
+
+func toFloat(v any) (any, bool) {
+	switch x := v.(type) {
+	case bool:
+		if x {
+			return 1.0, true
+		}
+		return 0.0, true
+	case int64:
+		return float64(x), true
+	case float64:
+		return x, true
+	case string:
+		if f, err := strconv.ParseFloat(strings.TrimSpace(x), 64); err == nil {
+			return f, true
+		}
+	}
+	return nil, false
 }
 
 type test struct {
