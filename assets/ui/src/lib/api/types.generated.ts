@@ -1396,7 +1396,13 @@ export interface paths {
     };
     "/sysvars/{name}": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Scope to one central. A read needs it when several centrals hold
+                 *     the name, a write whenever several centrals are configured.
+                 */
+                central?: string;
+            };
             header?: never;
             path: {
                 name: string;
@@ -4595,7 +4601,13 @@ export interface paths {
     };
     "/programs/{id}": {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Scope to one central. A read needs it when several centrals hold
+                 *     the id, a write whenever several centrals are configured.
+                 */
+                central?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -17053,7 +17065,10 @@ export interface operations {
     };
     executeProgram: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Scope to one central (required when several centrals are configured). */
+                central?: string;
+            };
             header?: {
                 /**
                  * @description Optional client-supplied UUID for retry deduplication on
@@ -17234,7 +17249,10 @@ export interface operations {
     getSysvar: {
         parameters: {
             query?: {
-                /** @description Scope to one central (required when several centrals hold the name). */
+                /**
+                 * @description Scope to one central. A read needs it when several centrals hold
+                 *     the name, a write whenever several centrals are configured.
+                 */
                 central?: string;
             };
             header?: never;
@@ -17261,7 +17279,13 @@ export interface operations {
     };
     putSysvar: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Scope to one central. A read needs it when several centrals hold
+                 *     the name, a write whenever several centrals are configured.
+                 */
+                central?: string;
+            };
             header?: {
                 /**
                  * @description Optional client-supplied UUID for retry deduplication on
@@ -17308,7 +17332,13 @@ export interface operations {
     };
     deleteSysvar: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Scope to one central. A read needs it when several centrals hold
+                 *     the name, a write whenever several centrals are configured.
+                 */
+                central?: string;
+            };
             header?: never;
             path: {
                 name: string;
@@ -17339,7 +17369,13 @@ export interface operations {
     };
     patchSysvar: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Scope to one central. A read needs it when several centrals hold
+                 *     the name, a write whenever several centrals are configured.
+                 */
+                central?: string;
+            };
             header?: never;
             path: {
                 name: string;
@@ -21869,7 +21905,10 @@ export interface operations {
     getProgram: {
         parameters: {
             query?: {
-                /** @description Scope to one central (required when several centrals hold the id). */
+                /**
+                 * @description Scope to one central. A read needs it when several centrals hold
+                 *     the id, a write whenever several centrals are configured.
+                 */
                 central?: string;
             };
             header?: never;
@@ -21897,6 +21936,10 @@ export interface operations {
     deleteProgram: {
         parameters: {
             query?: {
+                /**
+                 * @description Scope to one central. A read needs it when several centrals hold
+                 *     the id, a write whenever several centrals are configured.
+                 */
                 central?: string;
             };
             header?: never;
@@ -21922,7 +21965,13 @@ export interface operations {
     };
     setProgramEnabled: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Scope to one central. A read needs it when several centrals hold
+                 *     the id, a write whenever several centrals are configured.
+                 */
+                central?: string;
+            };
             header?: never;
             path: {
                 id: string;

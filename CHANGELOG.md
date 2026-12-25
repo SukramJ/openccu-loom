@@ -132,12 +132,16 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **"Reload from CCU" adds missing devices.** It asked for the device list and
   threw the answer away. It now answers 502 if an interface did not respond.
+  With `delay_new_device_creation` on, new devices wait for acceptance.
 - **Updating an openccu-lite central without repeating `api_token_file` is no
   longer refused.** The stored path stays unless another token is given, and
   only administrators see it. A new token replaces a stored file or variable,
   which would otherwise keep winning over it.
 - `POST /webhook/value` honours `central`. The write goes to that CCU, or is
   refused with 400 if the CCU is unknown or does not hold the device.
+- The programs in `GET /snapshot` carry the same fields as `GET /programs`.
+- A retried write with an `Idempotency-Key` and another `?central=` is no
+  longer answered with the first central's response.
 - `GET /snapshot?released_only=true` no longer lists the channels of devices
   that are still being set up.
 - Rebooting or pairing on a system that cannot do it answers 422 instead of

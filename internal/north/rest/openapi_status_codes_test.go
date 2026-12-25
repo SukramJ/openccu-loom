@@ -73,18 +73,22 @@ func TestOpenAPIDeclaresEveryStatusCodeTheHandlersEmit(t *testing.T) {
 	}
 }
 
-// TestOpenAPIDeclaresCentralOnReadsByName pins that the reads which answer
-// 400 for a name several centrals hold declare the parameter that resolves it.
-func TestOpenAPIDeclaresCentralOnReadsByName(t *testing.T) {
+// TestOpenAPIDeclaresCentralOnHubObjects pins that every operation on one
+// sysvar or program that picks its hub from `?central=` declares the
+// parameter, on the operation or on its path.
+func TestOpenAPIDeclaresCentralOnHubObjects(t *testing.T) {
 	t.Parallel()
 	_, thisFile, _, _ := runtime.Caller(0)
 	doc, err := openapi3.NewLoader().LoadFromFile(filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "assets", "openapi.yaml"))
 	if err != nil {
 		t.Fatalf("load spec: %v", err)
 	}
-	for _, path := range []string{"/sysvars/{name}", "/sysvars/{name}/usage", "/programs/{id}"} {
-		if doc.Paths.Find(path).Get.Parameters.GetByInAndName("query", "central") == nil {
-			t.Errorf("GET %s does not declare the central query parameter", path)
+	for _, path := range []string{"/sysvars/{name}", "/sysvars/{name}/usage", "/programs/{id}", "/programs/{id}/execute"} {
+		item := doc.Paths.Find(path)
+		for method, op := range item.Operations() {
+			if item.Parameters.GetByInAndName("query", "central") == nil && op.Parameters.GetByInAndName("query", "central") == nil {
+				t.Errorf("%s %s does not declare the central query parameter", method, path)
+			}
 		}
 	}
 }

@@ -1539,6 +1539,11 @@ paths:
           in: path
           required: true
           schema: { type: string }
+        - name: central
+          in: query
+          required: false
+          schema: { type: string }
+          description: Scope to one central (required when several centrals are configured).
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: false
@@ -1687,15 +1692,16 @@ paths:
         in: path
         required: true
         schema: { type: string }
+      - name: central
+        in: query
+        required: false
+        schema: { type: string }
+        description: |
+          Scope to one central. A read needs it when several centrals hold
+          the name, a write whenever several centrals are configured.
     get:
       operationId: getSysvar
       tags: [hub]
-      parameters:
-        - name: central
-          in: query
-          required: false
-          schema: { type: string }
-          description: Scope to one central (required when several centrals hold the name).
       responses:
         "200":
           description: OK
@@ -4917,16 +4923,17 @@ paths:
   /programs/{id}:
     parameters:
       - { in: path, name: id, required: true, schema: { type: string } }
+      - name: central
+        in: query
+        required: false
+        schema: { type: string }
+        description: |
+          Scope to one central. A read needs it when several centrals hold
+          the id, a write whenever several centrals are configured.
     get:
       operationId: getProgram
       summary: Fetch a single program by id
       tags: [hub]
-      parameters:
-        - name: central
-          in: query
-          required: false
-          schema: { type: string }
-          description: Scope to one central (required when several centrals hold the id).
       responses:
         "200":
           description: OK
@@ -4969,8 +4976,6 @@ paths:
         - basicAuth: []
         - bearerAuth: []
         - openIdConnect: [admin]
-      parameters:
-        - { in: query, name: central, schema: { type: string } }
       responses:
         "204": { description: Deleted }
         "400": { $ref: "#/components/responses/BadRequest" }
