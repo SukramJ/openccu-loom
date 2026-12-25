@@ -75,12 +75,14 @@ additional concerns.
 
 The remaining archives are derivative works of OCCU / OpenCCU /
 OpenCCU source material. They inherit the upstream
-**eQ-3 HomeMatic Software License** (LicenseDE.txt). Headline:
+**eQ-3 HomeMatic Software License**, version 2.0, whose text is
+[`licenses/HMSL-2.0.txt`](https://github.com/SukramJ/openccu-loom/blob/main/licenses/HMSL-2.0.txt).
+Headline:
 
 - Free for **private, non-commercial** use.
-- Redistribution is permitted as long as the upstream notice travels
-  along (the `go-openccu-data` module carries its `NOTICE.md`, and
-  `THIRD-PARTY-NOTICES.md` reproduces the terms here).
+- Redistribution is permitted as long as the recipient is bound to the
+  license too and its text travels along (section 3.3). Every package
+  holds the text, and `NOTICE` binds the recipient.
 - **Commercial redistribution requires written eQ-3 permission.**
 
 ### Aggregation model
@@ -97,7 +99,8 @@ permissible because:
 
 - MIT explicitly allows redistribution with additional terms, as long
   as the MIT notice is preserved for the MIT-covered portion.
-- The eQ-3 license is preserved verbatim in `NOTICE`.
+- The eQ-3 license is preserved verbatim in `licenses/HMSL-2.0.txt`,
+  which every package holds, and `NOTICE` refers to it.
 - The UI's About page and its Licenses page (backed by the embedded
   SBOM at `GET /api/v1/sbom`) surface both notices so commercial users
   cannot miss them. (This sentence originally promised the notices on

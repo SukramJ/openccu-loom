@@ -5,6 +5,8 @@ package contract
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"os/exec"
 	"path"
@@ -208,5 +210,32 @@ func requireLicences(t *testing.T, root, dir, what string) {
 		} else if !bytes.Equal(got, want) {
 			t.Errorf("%s holds another %s than the tree", what, f)
 		}
+	}
+}
+
+// TestTheLicenceOfTheCCUDataIsShipped holds the text of the licence the
+// embedded CCU data is under to the one OpenCCU-Base carries. The licence asks
+// for its text in every copy, and the module that brings the data only refers
+// to it.
+func TestTheLicenceOfTheCCUDataIsShipped(t *testing.T) {
+	t.Parallel()
+	const (
+		file = "licenses/HMSL-2.0.txt"
+		// licenses/HMSL2.txt of OpenCCU-Base at ced2a13b.
+		want = "aa9639372555d45bf15b818ae303075ce0c27874a11e1276e48f120718bcb912"
+	)
+	text, err := os.ReadFile("../../" + file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum := sha256.Sum256(text); hex.EncodeToString(sum[:]) != want {
+		t.Errorf("%s is not the text OpenCCU-Base carries", file)
+	}
+	notice, err := os.ReadFile("../../NOTICE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(notice, []byte(file)) {
+		t.Errorf("NOTICE does not name %s", file)
 	}
 }

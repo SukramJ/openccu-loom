@@ -184,9 +184,12 @@ Used as a factual API-inventory source for CCU `CONTROL` attribute names. No
 software of this repository (ReGa code, `.fn` files, images) is reproduced; what
 files here have of the WebUI is from [OpenCCU-Base](#openccu-base--apache-20).
 The CCU data
-archives that *do* ship in the binary are addressed by
-[the go-openccu-data module's `NOTICE.md`](https://github.com/SukramJ/go-openccu-data/blob/main/NOTICE.md) and
-[ADR 0003](./docs/adr/0003-embed-occu-extracts.md).
+archives that *do* ship in the binary are from OpenCCU-Base, under version 2.0 of
+the license ([text](licenses/HMSL-2.0.txt), unchanged from its
+`licenses/HMSL2.txt`);
+[the go-openccu-data module's `NOTICE.md`](https://github.com/SukramJ/go-openccu-data/blob/main/NOTICE.md)
+names the files, and [ADR 0003](./docs/adr/0003-embed-occu-extracts.md) has the
+decision.
 
 - Source: <https://github.com/eq-3/occu>
 - License: eQ-3 HomeMatic Software License — free for private, non-commercial
