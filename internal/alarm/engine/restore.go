@@ -221,10 +221,17 @@ type restoreRun struct {
 	// to whom is only known once the surviving incidents have fired
 	// again, so the stops wait until then.
 	stops []int64
+	// refired collects the resumed incidents whose outputs were fired again.
+	refired []*track
 }
 
 // settleStops issues the stops a restore collected. The caller holds the
 // lock.
+//
+// Which output belongs to whom is only known for an incident that has fired
+// since the start. While one goes on sounding that has not, under an
+// implausible clock, a stop for another would silence it too, so there is
+// none: what the other left on goes off with the incident that remains.
 func (e *Engine) settleStops(ctx context.Context, a *zone, run *restoreRun) {
 	if len(run.stops) == 0 {
 		return
@@ -232,6 +239,9 @@ func (e *Engine) settleStops(ctx context.Context, a *zone, run *restoreRun) {
 	for _, t := range a.shownTracks() {
 		if t.incident.Silenced {
 			continue
+		}
+		if t.resumed() && !slices.Contains(run.refired, t) {
+			return
 		}
 		for _, id := range run.stops {
 			e.stopIncidentOutputs(ctx, a, id)
@@ -515,11 +525,12 @@ func (e *Engine) restorePending(ctx context.Context, a *zone, timers []persisted
 // again, on either the plausible- or implausible-clock path. The
 // counter-stop covers a crash that landed between the silence persist
 // and the output stop — stopping again is free.
-func (e *Engine) stopSilencedIncidentOnRestore(ctx context.Context, a *zone, incidentID int64, run *restoreRun) {
-	run.stops = append(run.stops, incidentID)
-	e.journalEntry(ctx, a, JournalEntry{
+func (e *Engine) stopSilencedIncidentOnRestore(ctx context.Context, a *zone, t *track, run *restoreRun) {
+	if !t.covert {
+		run.stops = append(run.stops, t.incidentID())
+	}
+	e.trackEntry(ctx, a, t, JournalEntry{
 		Class: hmenum.AlarmJournalClassSilence, Event: "silenced_incident_restored",
-		IncidentID: incidentID,
 	})
 }
 
@@ -567,7 +578,7 @@ func (e *Engine) restoreTriggered(ctx context.Context, a *zone, run *restoreRun)
 			IncidentID: inc.ID,
 		})
 		if inc.Silenced {
-			e.stopSilencedIncidentOnRestore(ctx, a, inc.ID, run)
+			e.stopSilencedIncidentOnRestore(ctx, a, &a.track, run)
 		}
 		return
 	}
@@ -585,11 +596,11 @@ func (e *Engine) restoreTriggered(ctx context.Context, a *zone, run *restoreRun)
 	e.persist(ctx, a)
 
 	if inc.Silenced {
-		e.stopSilencedIncidentOnRestore(ctx, a, inc.ID, run)
+		e.stopSilencedIncidentOnRestore(ctx, a, &a.track, run)
 		return
 	}
 
-	e.refireOnRestore(ctx, a, &a.track, FireOptions{Policy: mcfg.Outputs})
+	e.refireOnRestore(ctx, a, &a.track, run, FireOptions{Policy: mcfg.Outputs})
 }
 
 // triggerRemaining returns what is left of the trigger window of inc; zero
@@ -615,7 +626,7 @@ func (r *restoreRun) triggerRemaining(inc *sqlitestore.AlarmIncident, kind strin
 // time per given cycle: account first; if accounting fails, do not fire (the
 // safe direction). After K re-fires the loop breaker degrades the cycle
 // to optical + notifications only. The caller holds the lock.
-func (e *Engine) refireOnRestore(ctx context.Context, a *zone, t *track, cycles ...FireOptions) {
+func (e *Engine) refireOnRestore(ctx context.Context, a *zone, t *track, run *restoreRun, cycles ...FireOptions) {
 	inc := t.incident
 	degraded := inc.RestoreRefires >= e.loopBreakerK
 	if inc.ID != 0 {
@@ -625,6 +636,7 @@ func (e *Engine) refireOnRestore(ctx context.Context, a *zone, t *track, cycles 
 		}
 	}
 	inc.RestoreRefires++
+	run.refired = append(run.refired, t)
 	if degraded {
 		e.trackFault(ctx, a, t, "restart_loop_breaker_degraded", nil)
 	}
@@ -663,18 +675,18 @@ func (e *Engine) restoreSide(ctx context.Context, a *zone, s *sideSlot, run *res
 		return
 	}
 	e.scheduleSideTimer(a, s, remaining)
-	e.persist(ctx, a)
+	e.persistTrack(ctx, a, &s.track)
 	if !run.plausible {
 		e.trackEntry(ctx, a, &s.track, JournalEntry{
 			Class: hmenum.AlarmJournalClassFault, Event: "triggered_restored_implausible_clock",
 		})
 	}
 	if inc.Silenced {
-		e.stopSilencedIncidentOnRestore(ctx, a, inc.ID, run)
+		e.stopSilencedIncidentOnRestore(ctx, a, &s.track, run)
 		return
 	}
 	if run.plausible {
-		e.refireOnRestore(ctx, a, &s.track, a.sideCycles(s, ledger)...)
+		e.refireOnRestore(ctx, a, &s.track, run, a.sideCycles(s, ledger)...)
 	}
 }
 

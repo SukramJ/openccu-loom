@@ -311,6 +311,33 @@ func TestImplausibleClockResumesTheAlarmWithoutACycle(t *testing.T) {
 	})
 }
 
+// TestImplausibleClockSilencesOneAlarmOnly boots with a clock that cannot be
+// right while a silenced smoke alarm and an intrusion are running. The
+// intrusion does not fire again, so nothing tells which device still belongs
+// to it, and a stop for the silenced alarm would silence it as well.
+func TestImplausibleClockSilencesOneAlarmOnly(t *testing.T) {
+	twoLives(t, func(h *harness) {
+		h.seedStandardZone()
+		h.seedSmoke()
+		h.start()
+		h.armFull()
+		h.eng.HandleSensorEvent(h.ctx, "smoke", true)
+		if err := h.eng.Silence(h.ctx, "eg", "x", "hmcli"); err != nil {
+			h.t.Fatalf("silence: %v", err)
+		}
+		h.advance(10 * time.Second)
+		h.eng.HandleSensorEvent(h.ctx, "window", true)
+		h.advance(10 * time.Second)
+	}, func(h *harness) {
+		h.start()
+		h.wantCalls()
+		// The end of the smoke alarm stops nothing the intrusion may use
+		// either way; the end of the intrusion does.
+		h.advance(5 * time.Minute)
+		h.wantCalls("stop 1", "stop 2")
+	})
+}
+
 // TestLostAlarmIsReported removes the incident of a running smoke alarm
 // from the database. The zone goes back to what it was doing and says so.
 func TestLostAlarmIsReported(t *testing.T) {
