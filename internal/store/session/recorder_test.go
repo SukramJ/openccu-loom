@@ -10,7 +10,6 @@
 // IsActive
 // Get
 // GetSession (latest by method)
-// ExportSession
 // ReplaySession
 // SerializeToMap
 
@@ -221,28 +220,6 @@ func TestRecorderGetSessionEmpty(t *testing.T) {
 	entries := r.GetSession(RPCTypeXML, "ghost")
 	if len(entries) != 0 {
 		t.Errorf("GetSession for unknown method len=%d want 0", len(entries))
-	}
-}
-
-// ---------------------------------------------------------------------------
-// ExportSession
-// ---------------------------------------------------------------------------
-
-func TestRecorderExportSession(t *testing.T) {
-	t.Parallel()
-	r := New(Config{Active: true})
-	r.RecordResponse(RPCTypeXML, "listDevices", nil, []any{"dev1", "dev2"})
-
-	exports := r.ExportSession(RPCTypeXML, "listDevices")
-	if len(exports) != 1 {
-		t.Fatalf("ExportSession len=%d want 1", len(exports))
-	}
-	entry := exports[0]
-	if _, ok := entry["response"]; !ok {
-		t.Error("export must contain 'response' key")
-	}
-	if _, ok := entry["recorded_at"]; !ok {
-		t.Error("export must contain 'recorded_at' key")
 	}
 }
 

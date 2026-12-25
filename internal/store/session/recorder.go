@@ -271,31 +271,6 @@ func (r *Recorder) Get(rpcType RPCType, method string, params any) (any, bool) {
 	return e.Response, true
 }
 
-// ExportSession returns all non-expired entries for (rpcType, method)
-// as a list of (params, response) pairs. Suitable for serialising to
-// a golden file.
-func (r *Recorder) ExportSession(rpcType RPCType, method string) []map[string]any {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var out []map[string]any
-	for k, entries := range r.store {
-		if k.rpcType != rpcType || k.method != method {
-			continue
-		}
-		r.purgeExpiredLocked(k)
-		if len(entries) == 0 {
-			continue
-		}
-		latest := entries[len(entries)-1]
-		out = append(out, map[string]any{
-			"params":      k.params,
-			"response":    latest.Response,
-			"recorded_at": latest.RecordedAt.Format(time.RFC3339),
-		})
-	}
-	return out
-}
-
 // ClearSessions removes all stored data.
 func (r *Recorder) ClearSessions() {
 	r.mu.Lock()
