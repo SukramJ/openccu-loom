@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 )
 
 // TestOpenForVacuumOpensThePathItWasGiven opens the source database of a
@@ -17,7 +19,7 @@ func TestOpenForVacuumOpensThePathItWasGiven(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "openccu-loom.db")
-	seedDB(t, path)
+	seedDB(t, sqlite.FileDSN(path))
 	db, err := openForVacuum(t.Context(), path)
 	if err != nil {
 		t.Fatalf("openForVacuum: %v", err)
