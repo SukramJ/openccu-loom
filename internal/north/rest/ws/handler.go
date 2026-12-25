@@ -29,18 +29,17 @@ type handlerConfig struct {
 
 // WithOcculiteRevalidate makes every connection authenticated through a
 // box-shell session (ADR 0079) or a box token (ADR 0080) re-ask the box
-// periodically, closing the
-// socket once fn answers false. fn is handed the role the socket holds, so a
-// session the box has since demoted can be refused too. Such an identity carries no expiry, and
-// nothing else re-resolves an established socket, so without it a session
-// logged out on the box would keep its command plane for as long as the TCP
-// connection lives.
+// periodically, closing the socket once fn answers false. fn is handed the
+// role the socket holds, so a session the box has since demoted can be
+// refused too. Such an identity carries no expiry, and nothing else
+// re-resolves an established socket, so without it a session logged out on
+// the box would keep its command plane for as long as the TCP connection
+// lives.
 //
 // fn answers one question: does the session still authenticate, with that
-// role? It owns
-// the policy for inconclusive answers — a transport hiccup should read as
-// true, because closing on it would make availability hinge on the box's
-// loopback. A nil fn leaves connections unchecked.
+// role? It owns the policy for inconclusive answers — a transport hiccup
+// should read as true, because closing on it would make availability hinge
+// on the box's loopback. A nil fn leaves connections unchecked.
 func WithOcculiteRevalidate(fn func(ctx context.Context, sessionID string, role auth.Role) bool) HandlerOption {
 	return func(hc *handlerConfig) { hc.occuliteRevalidate = fn }
 }

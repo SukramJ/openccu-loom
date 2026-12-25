@@ -31,8 +31,8 @@ func SPAHandler() http.Handler {
 	sub, err := fs.Sub(spaFS, "spa_dist")
 	if err != nil {
 		// A bad embed directive is a build-time mistake; the panic
-		// surfaces it on the first request rather than silently
-		// serving 404s.
+		// surfaces it when the daemon mounts the handler rather than
+		// silently serving 404s.
 		panic(err)
 	}
 	server := http.FileServer(http.FS(sub))
@@ -111,8 +111,8 @@ func serveIndex(sub fs.FS, w http.ResponseWriter, r *http.Request) {
 }
 
 // spaNotBuiltHTML is shown when the embedded spa_dist/ has no index.html —
-// the Svelte bundle has not been built. Only /health and /about remain on
-// the REST listener in this state: login, setup and onboarding live in the
+// the Svelte bundle has not been built. /health and /about are then the only
+// pages on the REST listener: login, setup and onboarding live in the
 // SPA (ADR 0045), so they are unavailable precisely when this page shows.
 const spaNotBuiltHTML = `<!doctype html>
 <html lang="en">

@@ -4,11 +4,12 @@
 // commands_missing.go — WebSocket commands added after the initial
 // command surface, registered through [RegisterMissingCommands].
 //
-// Every command here dispatches to a real provider when the daemon
-// wires the dispatcher. [stubHandler] is only the fallback for a nil
-// provider: it returns the typed [CommandErrorNotImplemented] so a
-// client can distinguish "registered but unwired" from
-// "unknown_command". The authoritative command list is
+// The daemon wires a provider for every command here except
+// system.user_permissions, which needs none. For a nil provider some commands
+// register [stubHandler], which returns the typed
+// [CommandErrorNotImplemented] so a client can distinguish "registered but
+// unwired" from "unknown_command", and the others are not registered; see
+// [MissingCommandsConfig]. The authoritative command list is
 // assets/wsapi.json, not this comment.
 
 package ws
@@ -26,9 +27,10 @@ import (
 // ─── interfaces ──────────────────────────────────────────────────────────────
 
 // SignalQualityProvider is the minimal read surface for
-// `ccu.get_signal_quality`. Iterates every device and returns RSSI
-// + reachability data. Mirrors Python `ws_get_signal_quality`
-// (websocket_api.py:2158).
+// `ccu.get_signal_quality`. The handler lists every device with its signal
+// strength, reachability and low-battery flag. Counterpart of the
+// integration's `ws_get_signal_quality` (websocket_api.py), which also
+// reports `rssi_device` and `rssi_peer`.
 type SignalQualityProvider interface {
 	// AllDevices returns every known device across all centrals.
 	AllDevices() []*device.Device
@@ -36,7 +38,7 @@ type SignalQualityProvider interface {
 
 // ScheduleDevicesProvider is the minimal read surface for
 // `schedules.list_devices`. Mirrors Python `ws_list_schedule_devices`
-// (websocket_api.py:1491) which calls `list_schedule_devices`.
+// (websocket_api.py), which calls `list_schedule_devices`.
 type ScheduleDevicesProvider interface {
 	// AllDevices returns every known device across all centrals.
 	AllDevices() []*device.Device
@@ -44,18 +46,21 @@ type ScheduleDevicesProvider interface {
 
 // RSSIProvider is the read surface for `ccu.get_rssi_info`. It returns
 // per-device RF reception strength (rssi_device = RSSI_DEVICE, rssi_peer
-// = RSSI_PEER, both dBm) plus reachability, read from the device model's
-// maintenance channel so it works for HmIP and BidCos alike.
+// = RSSI_PEER, both dBm), battery state and reachability, read from the
+// device model's maintenance channel so it works for HmIP and BidCos alike.
 type RSSIProvider interface {
-	// RSSIInfo returns { "devices": [...] } across every central. Each
-	// entry carries address, name, interface_id, central, rssi_device,
-	// rssi_peer (null when absent), and reachable.
+	// RSSIInfo returns { "devices": [...] } across every central, limited
+	// to devices with an RSSI reading. Each entry carries address, name,
+	// interface_id, central, rssi_device, rssi_peer, battery_level,
+	// low_battery (each null when absent), and reachable.
 	RSSIInfo(ctx context.Context) (map[string]any, error)
 }
 
 // HubDataProvider is the minimal read surface for `ccu.get_hub_data`.
-// Returns service-message count and alarm-message count from the hub.
-// Mirrors Python `ws_get_hub_data` (websocket_api.py:2052).
+// Returns the service-message and the alarm-message count, summed over every
+// central by the daemon's implementation. The integration has no such
+// command, only the message lists (`ws_get_service_messages`,
+// `ws_get_alarm_messages` in websocket_api.py).
 type HubDataProvider interface {
 	// HubMessageCounts returns (serviceMessages, alarmMessages).
 	// Either field is nil when the data point has never been observed.
@@ -63,14 +68,14 @@ type HubDataProvider interface {
 }
 
 // ScheduleEnabler is the mutating surface for `schedules.set_enabled`.
-// Mirrors Python `ws_set_schedule_enabled` (websocket_api.py:1698).
+// Mirrors Python `ws_set_schedule_enabled` (websocket_api.py).
 // Implemented by SchedulesDomain.SetScheduleEnabled.
 type ScheduleEnabler interface {
 	SetScheduleEnabled(ctx context.Context, deviceAddress string, enabled bool, channelKey string) error
 }
 
 // LinkFormSchemaProvider is the read surface for `links.get_form_schema`.
-// Mirrors Python `ws_get_link_form_schema` (websocket_api.py:1057).
+// Mirrors Python `ws_get_link_form_schema` (websocket_api.py).
 // Implemented by ParamsetsDomain.GetLinkFormSchema.
 type LinkFormSchemaProvider interface {
 	GetLinkFormSchema(ctx context.Context, interfaceID, receiverChannelAddr, senderChannelAddr string) (map[string]any, error)
@@ -78,8 +83,8 @@ type LinkFormSchemaProvider interface {
 
 // LinkProfilesProvider is the read + apply surface for `links.get_profiles`
 // and `links.apply_profile`. Mirrors Python `ws_get_link_profiles`
-// (websocket_api.py:1123); `links.apply_profile` has no Python
-// counterpart — see ADR 0069. Implemented by LinkProfilesAdapter.
+// (websocket_api.py); for `links.apply_profile` see ADR 0069.
+// Implemented by LinkProfilesAdapter.
 type LinkProfilesProvider interface {
 	GetLinkProfiles(ctx context.Context, receiverChannelAddress, senderChannelAddress, locale string) (profiles []map[string]any, activeID int, err error)
 	// ApplyLinkProfile writes the named profile's value set to the LINK
@@ -89,17 +94,18 @@ type LinkProfilesProvider interface {
 }
 
 // ParameterDeterminer is the write/read surface for `paramset.determine`.
-// Mirrors Python `ws_determine_parameter` (websocket_api.py:2556) which
+// Mirrors Python `ws_determine_parameter` (websocket_api.py) which
 // calls `device.client.determine_parameter`.
 type ParameterDeterminer interface {
 	DetermineParameter(ctx context.Context, interfaceID, channelAddress, parameterID string) (any, error)
 }
 
-// UserPermissionsProvider is the read surface for `system.user_permissions`.
-// Mirrors Python `ws_get_user_permissions` (websocket_api.py:2727).
-// In openccu-loom the auth.Identity is injected into the context by the
-// HTTP middleware; no external adapter is needed — the handler reads it
-// directly from ctx via auth.IdentityFrom.
+// UserPermissionsProvider supplies the backend model for
+// `system.user_permissions`. The permissions themselves come from the
+// auth.Identity in the command context (auth.IdentityFrom). The daemon wires
+// no provider, so `backend` is "" there. The integration's
+// `ws_get_user_permissions` (websocket_api.py) answers with scopes instead of
+// a role.
 type UserPermissionsProvider interface {
 	// BackendModel returns the CCU model string, e.g. "CCU3".
 	// May return "" when not yet known.
@@ -109,19 +115,20 @@ type UserPermissionsProvider interface {
 // ─── config struct ────────────────────────────────────────────────────────────
 
 // MissingCommandsConfig bundles the optional providers consumed by
-// RegisterMissingCommands. Nil fields are silently skipped (command not
-// registered).
+// RegisterMissingCommands. A nil SignalQuality, RSSIInfo, ScheduleDevices or
+// HubData leaves its command unregistered; a nil ScheduleEnabler,
+// LinkFormSchema, LinkProfiles or ParameterDeterminer registers a stub.
 type MissingCommandsConfig struct {
 	// SignalQuality backs `ccu.get_signal_quality` (wired).
 	SignalQuality SignalQualityProvider
-	// RSSIInfo backs `ccu.get_rssi_info` (wired). Nil leaves the command
-	// unregistered.
+	// RSSIInfo backs `ccu.get_rssi_info` (wired).
 	RSSIInfo RSSIProvider
 	// ScheduleDevices backs `schedules.list_devices` (wired).
 	ScheduleDevices ScheduleDevicesProvider
 	// HubData backs `ccu.get_hub_data` (wired).
 	HubData HubDataProvider
-	// UserPermissions backs `system.user_permissions` (wired — reads from ctx).
+	// UserPermissions adds the backend model to `system.user_permissions`
+	// (not wired; the rest is read from ctx).
 	UserPermissions UserPermissionsProvider
 	// ScheduleEnabler backs `schedules.set_enabled` (wired).
 	ScheduleEnabler ScheduleEnabler
@@ -130,7 +137,7 @@ type MissingCommandsConfig struct {
 	// LinkProfiles backs `links.get_profiles` and `links.apply_profile`.
 	LinkProfiles LinkProfilesProvider
 	// EditLocks enforces the per-resource edit lock on `links.apply_profile`,
-	// the same strict gate `paramset.put` and REST's PUT
+	// the same strict gate `links.put_paramset` and REST's PUT
 	// /devices/{addr}/link-ps/{peer} apply to LINK writes. A nil verifier
 	// disables enforcement — a test-only escape hatch; the production mount
 	// always wires the shared registry.
@@ -171,7 +178,7 @@ func RegisterMissingCommands(router *Router, cfg MissingCommandsConfig) {
 		router.Register("schedules.set_enabled", schedulesSetEnabledHandler(cfg.ScheduleEnabler))
 	} else {
 		// Stub registration so the command appears in system.commands even
-		// before the domain is wired.
+		// without a provider.
 		router.Register("schedules.set_enabled", stubHandler("ws: schedules.set_enabled: schedule domain provider not configured in this deployment"))
 	}
 
@@ -199,14 +206,13 @@ func RegisterMissingCommands(router *Router, cfg MissingCommandsConfig) {
 // ─── handler implementations ──────────────────────────────────────────────────
 
 // ccuGetSignalQualityHandler implements `ccu.get_signal_quality`.
-// Returns RSSI_DEVICE, RSSI_PEER (via AvailabilityInfo), is_reachable,
-// low_battery, and signal_strength per device.
-// Mirrors Python `ws_get_signal_quality` (websocket_api.py:2158).
+// Returns is_reachable, low_battery and signal_strength per device, all from
+// AvailabilityInfo.
 //
 // Request: {} (no params required).
 // Response: { "devices": [ { "address", "name", "model", "interface_id",
 //
-//	"is_reachable", "rssi_device", "low_battery", "signal_strength" }, … ] }
+//	"is_reachable", "low_battery", "signal_strength" }, … ] }
 func ccuGetSignalQualityHandler(p SignalQualityProvider) CommandHandler {
 	return func(_ context.Context, _ json.RawMessage) (any, error) {
 		devs := p.AllDevices()
@@ -238,15 +244,13 @@ func ccuGetSignalQualityHandler(p SignalQualityProvider) CommandHandler {
 }
 
 // ccuGetRSSIInfoHandler implements `ccu.get_rssi_info`. Returns per-device
-// RF reception strength (RSSI_DEVICE / RSSI_PEER, dBm) plus reachability,
-// across every central — read from the device model so it works for HmIP
-// and BidCos alike.
+// RF reception strength across every central; see [RSSIProvider].
 //
 // Request: {} (no params required).
 // Response: { "devices": [ { "address", "name", "interface_id",
 //
-//	"central", "partners": [ { "address", "name", "rssi_device",
-//	"rssi_peer" } ] }, … ] }
+//	"central", "rssi_device", "rssi_peer", "battery_level",
+//	"low_battery", "reachable" }, … ] }
 func ccuGetRSSIInfoHandler(p RSSIProvider) CommandHandler {
 	return func(ctx context.Context, _ json.RawMessage) (any, error) {
 		return p.RSSIInfo(ctx)
@@ -255,10 +259,12 @@ func ccuGetRSSIInfoHandler(p RSSIProvider) CommandHandler {
 
 // schedulesListDevicesHandler implements `schedules.list_devices`.
 // Returns only devices that carry a week-profile data point.
-// Mirrors Python `ws_list_schedule_devices` (websocket_api.py:1491).
+// Mirrors Python `ws_list_schedule_devices` (websocket_api.py).
 //
 // Request: {} (no params required).
-// Response: { "devices": [ { "address", "name", "model", "interface_id" }, … ] }
+// Response: { "devices": [ { "address", "name", "model", "interface_id",
+//
+//	"interface" }, … ] }
 func schedulesListDevicesHandler(p ScheduleDevicesProvider) CommandHandler {
 	return func(_ context.Context, _ json.RawMessage) (any, error) {
 		devs := p.AllDevices()
@@ -281,7 +287,6 @@ func schedulesListDevicesHandler(p ScheduleDevicesProvider) CommandHandler {
 
 // ccuGetHubDataHandler implements `ccu.get_hub_data`.
 // Returns service_messages count and alarm_messages count.
-// Mirrors Python `ws_get_hub_data` (websocket_api.py:2052).
 //
 // Request: {} (no params required).
 // Response: { "service_messages": <int|null>, "alarm_messages": <int|null> }
@@ -299,7 +304,7 @@ func ccuGetHubDataHandler(p HubDataProvider) CommandHandler {
 // Reads auth.Identity from the request context (populated by the HTTP
 // middleware that authenticates the WS upgrade). If no identity is
 // present the handler returns viewer-level permissions.
-// Mirrors Python `ws_get_user_permissions` (websocket_api.py:2727).
+// Mirrors Python `ws_get_user_permissions` (websocket_api.py).
 //
 // Request: {} (no params required).
 // Response: { "is_admin": bool, "role": string, "backend": string|"" }
@@ -325,7 +330,7 @@ func systemUserPermissionsHandler(p UserPermissionsProvider) CommandHandler {
 
 // schedulesSetEnabledHandler implements `schedules.set_enabled`.
 // Enables or disables the weekly program on a device.
-// Mirrors Python `ws_set_schedule_enabled` (websocket_api.py:1698).
+// Mirrors Python `ws_set_schedule_enabled` (websocket_api.py).
 //
 // Request: { "device_address": str, "enabled": bool, "channel_key"?: str }
 // Response: { "success": true }
@@ -351,7 +356,7 @@ func schedulesSetEnabledHandler(e ScheduleEnabler) CommandHandler {
 
 // linksGetFormSchemaHandler implements `links.get_form_schema`.
 // Returns the form schema for a link paramset between sender and receiver.
-// Mirrors Python `ws_get_link_form_schema` (websocket_api.py:1057).
+// Mirrors Python `ws_get_link_form_schema` (websocket_api.py).
 //
 // Request: { "interface_id": str, "sender_channel_address": str, "receiver_channel_address": str }
 // Response: { form schema map }
@@ -378,7 +383,7 @@ func linksGetFormSchemaHandler(p LinkFormSchemaProvider) CommandHandler {
 
 // linksGetProfilesHandler implements `links.get_profiles`.
 // Returns available easymode profiles for a link and the active profile id.
-// Mirrors Python `ws_get_link_profiles` (websocket_api.py:1123).
+// Mirrors Python `ws_get_link_profiles` (websocket_api.py).
 //
 // Request: { "interface_id": str, "sender_channel_address": str,
 //
@@ -421,17 +426,17 @@ func linksGetProfilesHandler(p LinkProfilesProvider) CommandHandler {
 // linksApplyProfileHandler implements `links.apply_profile`.
 // Writes a link profile's value set (fixed constraints plus the defaults of
 // its loose constraints — see [linkprofile.Profile.ApplyValues]) to the LINK
-// paramset. See ADR 0069 for why this replaces the former
-// `master_profiles.apply` / `links.test_profile`. A LINK write is
-// configuration, so the caller must hold the per-resource edit lock, keyed
-// exactly like `paramset.put`'s LINK arm and REST's PUT
-// /devices/{addr}/link-ps/{peer}.
+// paramset; the reasoning is in ADR 0069. A LINK write is configuration, so
+// the caller must hold the per-resource edit lock, keyed exactly like
+// `links.put_paramset` and REST's PUT /devices/{addr}/link-ps/{peer}.
 //
 // Request: { "interface_id"?: str, "sender_channel_address": str,
 //
 //	"receiver_channel_address": str, "profile_id": int, "edit_token": str }
 //
-// Response: { "success": true, "profile_id": int, "written": int }
+// Response: { "success": true, "profile_id": int, "written": int,
+//
+//	"interface_id": str }
 func linksApplyProfileHandler(p LinkProfilesProvider, locks EditLockVerifier) CommandHandler {
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var req struct {
@@ -469,7 +474,7 @@ func linksApplyProfileHandler(p LinkProfilesProvider, locks EditLockVerifier) Co
 
 // paramsetDetermineHandler implements `paramset.determine`.
 // Auto-detects a parameter value from the device via determine_parameter.
-// Mirrors Python `ws_determine_parameter` (websocket_api.py:2556).
+// Mirrors Python `ws_determine_parameter` (websocket_api.py).
 //
 // Request: { "interface_id": str, "channel_address": str, "parameter_id": str }
 // Response: { "success": true, "value": any }
@@ -494,10 +499,10 @@ func paramsetDetermineHandler(d ParameterDeterminer) CommandHandler {
 	}
 }
 
-// stubHandler returns a handler that always reports the feature as
-// not yet implemented. Distinct from CommandErrorUnknownCommand —
-// the command IS registered, the wiring just isn't complete. SPA /
-// Walker code can branch on the typed code without string-matching
+// stubHandler returns a handler that always answers
+// [CommandErrorNotImplemented] with msg. Distinct from
+// CommandErrorUnknownCommand: the command is registered, its provider is
+// not wired. A client can branch on the typed code without string-matching
 // the message.
 func stubHandler(msg string) CommandHandler {
 	return func(_ context.Context, _ json.RawMessage) (any, error) {

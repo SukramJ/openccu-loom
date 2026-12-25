@@ -5,9 +5,12 @@ package parameter
 
 // metadata.go — parameter→quantity/value-behavior lookup tables.
 //
-// Mechanical port
-// Python tuple keys are expanded into one entry per element so that
-// all lookups are O(1) map access instead of O(n) tuple iteration.
+// The tables start from the Python reference's
+// model/data_point_metadata.py. Where that keys one entry on a tuple of
+// parameter names, there is one map entry per name here; the comment above
+// such a run names the tuple. Entries of this daemon's own carry a comment:
+// OPERATING_VOLTAGE_LEVEL, the derived climate readings, and several of the
+// device rules for binary sensors.
 // Device-and-param overrides use a slice of rules with prefix matching
 // because the model-prefix dimension cannot be collapsed into a plain
 // map key.
@@ -26,7 +29,6 @@ type Metadata struct {
 
 // ---------------------------------------------------------------------------
 // Sensor: parameter → Metadata
-// Python tuple keys expanded — each member becomes its own map entry.
 // ---------------------------------------------------------------------------
 
 var sensorMetadataByParam = map[string]Metadata{
@@ -208,8 +210,8 @@ var sensorMetadataByParam = map[string]Metadata{
 // ---------------------------------------------------------------------------
 
 // sensorDeviceParamRule maps a set of model prefixes + a parameter name
-// to a Metadata override. Model matching uses strings.HasPrefix
-// (case-insensitive) as.
+// to a Metadata override. Model matching is a case-insensitive prefix
+// check, see [modelMatchesAny].
 type sensorDeviceParamRule struct {
 	ModelPrefixes []string
 	Parameter     string
@@ -271,11 +273,11 @@ var sensorMetadataByDeviceAndParam = []sensorDeviceParamRule{
 // is indistinguishable from "no rule for this unit".
 //
 // The gap is not hypothetical, and the firmware states which side it is on.
-// Counting `unit="…"` attributes in code over all 148 device-type XMLs under
-// ../OpenCCU-Base/src/devicetypes/ (read as latin-1, since several are not
-// valid UTF-8 and a byte-oriented grep skips them): the raw spelling `100%`
-// is declared 542 times in 38 files, against 36 declarations of the canonical
-// `%` in 18 files. The HmIP side has the same shape — counting `.Unit=` lines
+// Counting the unit declarations outside comments over the 244 device-type
+// XMLs under ../OpenCCU-Base/src/devicetypes/ (read as latin-1, since several
+// are not valid UTF-8 and grep takes them for binary): the raw spelling `100%`
+// is declared 678 times in 50 files, against 68 declarations of the canonical
+// `%` in 44 files. The HmIP side has the same shape — counting the unit lines
 // in ../OpenCCU-Base/opt/HmIP/legacy-parameter-definition.config gives `100%`
 // 27 times and `% rF` 8, against `%` 12. CleanupUnit maps all three to `%`;
 // this table only ever sees the `%`.
@@ -286,8 +288,8 @@ var sensorMetadataByDeviceAndParam = []sensorDeviceParamRule{
 // (resolveSensorDeviceClass / resolveSensorStateClass) is fed Event.descUnit(),
 // the unnormalised wire value, while the same builder cleans the unit it
 // stamps into `unit_of_measurement`. A parameter that falls through to this
-// tier there is published with a `%` unit and no `state_class`, so Home
-// Assistant keeps no long-term statistics for it.
+// tier there gets a `%` unit and no `state_class` from the tables, unless a
+// description rule supplies one.
 //
 // The fix does not belong in this file: internal/model/generic imports this
 // package, so calling CleanupUnit from here would close an import cycle, and
@@ -303,7 +305,6 @@ var sensorMetadataByUnit = map[string]Metadata{
 
 // ---------------------------------------------------------------------------
 // Binary sensor: parameter → Quantity
-// Python tuple keys expanded.
 // ---------------------------------------------------------------------------
 
 var binarySensorQuantityByParam = map[string]hmenum.Quantity{

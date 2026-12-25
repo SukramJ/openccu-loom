@@ -14,24 +14,19 @@ import (
 
 // Typed event payloads
 //
-// The WebSocket envelope is `{topic, type, ts, payload}`. Until P3-6
-// landed, every publisher inlined the `payload` as a `map[string]any`,
-// which made the wire shape easy to drift between producers. The
-// dedicated payload structs below pin the field names — anyone calling
-// the typed Publish* helpers gets a compile-time guarantee that the
-// emitted JSON has the right keys, in the right shape.
+// The WebSocket envelope carries `topic`, `type`, `ts` and `payload`. The
+// payload structs below pin the field names, so two producers of one event
+// cannot drift apart in the JSON they emit. The payloads of the hub, alarm,
+// device-lifecycle and similar events sit next to their publishers in this
+// package.
 //
-// Adding a new event:
-//   1. Define a new payload struct here with `json:` tags.
-//   2. Add a typed publisher in this file (or in hub.go for fan-outs
-//      that need access to internal hub state).
-//   3. Replace the `map[string]any` payload at the call site.
+// Adding a new event: define its payload struct with `json:` tags and a typed
+// publisher that takes it.
 
 // DataPointValueChangedPayload mirrors `EventTypeDataPointValueChanged`.
 // Fields cover what every consumer of the value-changed stream needs:
 // the (central, interface, device, channel, parameter) coordinate, the
-// new value, the previous value, and the wall-clock timestamp the CCU
-// observed the change at.
+// new value, the previous value, and the event's timestamp.
 type DataPointValueChangedPayload struct {
 	Central       string `json:"central"`
 	Interface     string `json:"interface,omitempty"`
@@ -105,10 +100,10 @@ type CentralStateChangedPayload struct {
 
 // ValueChange describes one `datapoint.value_changed` emission.
 //
-// A struct rather than a parameter list: the emission carries four
-// same-typed identity strings, two untyped values and two flags, and every
-// extension appended another positional argument to a call nobody could
-// read. Named fields also make the zero value safe to reason about —
+// A struct rather than a parameter list: the emission carries several
+// same-typed identity strings and untyped values that positional arguments
+// would let a caller swap. Named fields also make the zero value safe to
+// reason about —
 // EnvelopeKind falls back to [KindChange], and the optional classification
 // fields simply stay empty.
 type ValueChange struct {
@@ -136,7 +131,8 @@ type ValueChange struct {
 	// see [client.writePump]. Empty omits them.
 	Category      string
 	DataPointType string
-	// UniqueID is the canonical loom routing key; empty omits it.
+	// UniqueID is the canonical loom routing key. The payload field is
+	// always present, also when this is empty.
 	UniqueID string
 	// Available reports whether the value is a confirmed reading. See
 	// [DataPointValueChangedPayload.Available].
@@ -177,7 +173,8 @@ func (h *Hub) PublishDataPointValueChanged(ev ValueChange) {
 
 // PublishCustomDataPointStateChanged emits a typed CDP-state snapshot
 // with the default envelope-kind ("change"). For initial-snapshot
-// emissions use [Hub.PublishCustomDataPointStateChangedKind].
+// emissions use [Hub.PublishCustomDataPointStateChangedKind], which is also
+// what the event bridge calls; this variant has no production caller.
 // Topic follows the convention `device.<addr>.cdps.<name>`. The
 // `kind` parameter here is the CDP widget hint (light, cover_blind,
 // …), not the envelope kind — those are separate axes.
@@ -196,7 +193,8 @@ func (h *Hub) PublishCustomDataPointStateChanged(
 // variant of [Hub.PublishCustomDataPointStateChanged]. The first
 // argument is the envelope kind ([KindInitial] / [KindChange] /
 // [KindRefresh]); the per-CDP widget `kind` keeps its name on the
-// payload. uniqueID is the canonical loom routing key; pass "" to omit.
+// payload. uniqueID is the canonical loom routing key; the payload field is
+// present also when it is "".
 func (h *Hub) PublishCustomDataPointStateChangedKind(
 	envKind hmenum.WSEnvelopeKind,
 	centralName, deviceAddr string,

@@ -22,10 +22,11 @@ import (
 // Supported inputs:
 //   - nil → NoneValue
 //   - bool
-//   - int, int8..int64, uint..uint64, float32, float64
+//   - int, int32, int64, float32, float64; an INTEGER or ENUM target also
+//     takes the other integer widths
 //   - string (parsed according to desc.Type)
-//   - []string (only for ENUM with VALUE_LIST set)
-//   - json.Number (parsed into the numeric target type)
+//   - []byte (STRING, EMPTY and DUMMY targets)
+//   - json.Number (parsed into the target type)
 func Coerce(desc hmproto.ParameterData, raw any) (hmtypes.ParamValue, error) {
 	if raw == nil {
 		return hmtypes.NoneValue(), nil
@@ -153,12 +154,11 @@ func asBool(raw any) (bool, error) {
 			return true, nil
 		// The empty string is deliberately absent: the CCU's own value
 		// library refuses it in both textual boolean readers
-		// (../OpenCCU-Base/src/libXmlRpc/src/XmlRpcValue.cpp:425-437 and
-		// :470-488), so accepting it here turned an input the device would
-		// have rejected into a confirmed switch-off on the REST write path.
-		// "on"/"yes"/"off"/"no" are wider than any CCU decoder and rest on
-		// the Python port; they are kept for client compatibility and are
-		// unverified against the CCU.
+		// (../OpenCCU-Base/src/libXmlRpc/src/XmlRpcValue.cpp:462-474 and
+		// :507-526), so accepting it here would turn an input the device
+		// rejects into a confirmed switch-off on the REST write path.
+		// "on"/"yes"/"off"/"no" are wider than those two readers; they are
+		// kept for client compatibility and are unverified against the CCU.
 		case "0", "false", "off", "no":
 			return false, nil
 		}
@@ -177,14 +177,13 @@ func asBool(raw any) (bool, error) {
 // does not perform.
 //
 // A conversion whose value does not fit the destination — or is NaN or an
-// infinity — is undefined in Go: the result is whatever the platform
-// produces, and on the 32-bit shipped target that starts just past two
-// billion rather than at nine quintillion. A CCU that reports a runaway
+// infinity — is implementation-dependent in Go: the result is whatever the
+// platform produces. A CCU that reports a runaway
 // counter, or a NaN the wire decoder let through, would otherwise land in
 // the parameter store as a plausible-looking small number instead of a
 // rejected write.
 //
-// Truncation toward zero is preserved: only the guard is new.
+// A value in range is truncated toward zero, as the conversion does.
 func intFromFloat(v float64) (int, error) {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return 0, fmt.Errorf("parameter: %v is not a finite number", v)
@@ -206,12 +205,10 @@ func asInt(raw any) (int, error) {
 	case int32:
 		return int(v), nil
 	case int64:
-		// On a 32-bit build (armv7, the shipped add-on target) int is
-		// 32 bits, so an unchecked narrowing here can silently wrap an
-		// out-of-range value into a different in-range one before
-		// checkNumericRange ever sees it — the same class of bug the
-		// uint/uint64 branches below already guard against, and that
-		// [hmtypes.NewParamValue] documents for the read path.
+		// On a 32-bit build int is 32 bits, so an unchecked narrowing here
+		// could silently wrap an out-of-range value into a different
+		// in-range one before checkNumericRange ever sees it. The released
+		// targets are 64-bit, where the check never fires.
 		if v > int64(math.MaxInt) || v < int64(math.MinInt) {
 			return 0, fmt.Errorf("parameter: int64 value %d overflows int", v)
 		}
