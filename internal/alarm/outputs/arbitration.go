@@ -41,17 +41,6 @@ func (m *Manager) noteDemand(inst *instance) {
 	m.mu.Unlock()
 }
 
-// dropDemand releases the row's claim on its channel without asking
-// whether another zone still holds one. It is the failure counterpart
-// of noteDemand: a claim recorded before an activation write must be
-// given back when that write fails, or another zone's stop of the same
-// channel is silently skipped.
-func (m *Manager) dropDemand(rowID string) {
-	m.mu.Lock()
-	delete(m.demands, rowID)
-	m.mu.Unlock()
-}
-
 // releaseDemandForeignRemains drops the row's own demand and reports
 // whether another zone still demands the same channel. Callers skip
 // the device OFF write (and its verify chain — read-back would keep
@@ -70,14 +59,19 @@ func (m *Manager) releaseDemandForeignRemains(inst *instance) bool {
 	return false
 }
 
-// pruneDemands drops demands whose enrolled row no longer exists after
-// a Reload (output or zone deleted mid-alarm) so a stale claim can
-// never block another zone's stop forever.
+// pruneDemands drops demands and incident claims whose enrolled row no
+// longer exists after a Reload (output or zone deleted mid-alarm) so a
+// stale one can never block another zone's stop forever.
 func (m *Manager) pruneDemands(rowIDs map[string]struct{}) {
 	m.mu.Lock()
 	for id := range m.demands {
 		if _, ok := rowIDs[id]; !ok {
 			delete(m.demands, id)
+		}
+	}
+	for id := range m.claims {
+		if _, ok := rowIDs[id]; !ok {
+			delete(m.claims, id)
 		}
 	}
 	m.mu.Unlock()

@@ -94,7 +94,7 @@ func (m *Manager) AdoptBounded(ctx context.Context, zoneID string, incidentID in
 				m.outputFailed(ctx, zoneID, "acoustic_ledger_failed", inst.row.ID, incidentID, err)
 			}
 		}
-		m.armStopWatchdog(inst, incidentID, d, s)
+		m.claimFor(inst, incidentID, d, s)
 	}
 }
 

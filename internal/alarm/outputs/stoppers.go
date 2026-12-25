@@ -6,18 +6,37 @@ package outputs
 import (
 	"context"
 
+	sirencdp "github.com/SukramJ/openccu-loom/internal/model/custom/siren"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
 // sirenStopper stops an ASIR-class siren by writing the disable
 // defaults (the only stop mechanism the hardware offers) and verifies
 // via the ACTIVE feedback of the acoustic or optical channel.
+//
+// The disable defaults end tone and flash together. While an incident
+// still claims the flash of the same channel, stopping the tone therefore
+// writes the flash alone for the time that is left, provided the device
+// can name the selection that mutes it.
 func (m *Manager) sirenStopper(inst *instance, acoustic bool) stopper {
 	return stopper{
 		stop: func(ctx context.Context) error {
 			dev, err := m.resolver.Siren(inst.row.CentralName, inst.row.ChannelAddress)
 			if err != nil {
 				return err
+			}
+			if acoustic {
+				if flashing, row := m.longestClaim(inst, opticalSirenClass, 0); row != nil {
+					if off, ok := disableAcousticSelection(dev); ok {
+						on := sirencdp.OnConfig{Duration: flashing, AcousticSelection: &off}
+						if p := row.cfg.OpticalPattern; p != "" {
+							on.OpticalSelection = &p
+						} else {
+							applyDefaultPattern(&on, dev)
+						}
+						return dev.TurnOn(ctx, on, hmenum.CommandPriorityCritical)
+					}
+				}
 			}
 			return dev.TurnOff(ctx, hmenum.CommandPriorityCritical)
 		},

@@ -37,6 +37,12 @@ type activation struct {
 // signal + journal fault instead of retrying forever.
 func (m *Manager) armStopWatchdog(inst *instance, incidentID int64, d time.Duration, s stopper) {
 	m.mu.Lock()
+	m.armStopWatchdogLocked(inst, incidentID, d, s)
+	m.mu.Unlock()
+}
+
+// armStopWatchdogLocked is armStopWatchdog for a caller holding m.mu.
+func (m *Manager) armStopWatchdogLocked(inst *instance, incidentID int64, d time.Duration, s stopper) {
 	if prev, ok := m.active[inst.row.ID]; ok && prev.cancel != nil {
 		prev.cancel()
 	}
@@ -45,7 +51,6 @@ func (m *Manager) armStopWatchdog(inst *instance, incidentID int64, d time.Durat
 	act.cancel = m.sched.Schedule(d, func() {
 		m.runStop(inst, act, s, time.Now().Add(m.stopVerifyWindow))
 	})
-	m.mu.Unlock()
 }
 
 // shutdownStopBudget bounds the stop writes [Manager.Shutdown] issues, so
@@ -169,22 +174,28 @@ func (m *Manager) StopWatchdogs() {
 		}
 		delete(m.active, id)
 	}
-	// Drop all shared-channel demands with the watchdogs: after a
-	// service stop every later stop must proceed (safe direction).
+	// Drop all shared-channel demands and incident claims with the
+	// watchdogs: after a service stop every later stop must proceed (safe
+	// direction).
 	m.demands = map[string]demandRec{}
+	m.claims = map[string]map[int64]time.Time{}
 }
 
-// cancelWatchdog drops the pending watchdog of an output (activation
-// write failed after scheduling).
+// cancelWatchdog drops the pending watchdog of an output.
 func (m *Manager) cancelWatchdog(outputID string) {
 	m.mu.Lock()
+	m.cancelWatchdogLocked(outputID)
+	m.mu.Unlock()
+}
+
+// cancelWatchdogLocked is cancelWatchdog for a caller holding m.mu.
+func (m *Manager) cancelWatchdogLocked(outputID string) {
 	if act, ok := m.active[outputID]; ok {
 		if act.cancel != nil {
 			act.cancel()
 		}
 		delete(m.active, outputID)
 	}
-	m.mu.Unlock()
 }
 
 // runStop is one stop + verify pass; it reschedules itself until
@@ -195,11 +206,23 @@ func (m *Manager) cancelWatchdog(outputID string) {
 //nolint:contextcheck // watchdog stops deliberately detach from the scheduling caller's ctx
 func (m *Manager) runStop(inst *instance, act *activation, s stopper, verifyUntil time.Time) {
 	ctx := hmreqctx.Daemon()
-	// Shared-channel arbitration: another zone still demands this
-	// channel — leave the device on for it and drop this activation
-	// (the verify chain would read the intentionally-active device as
-	// a stop failure and escalate). See arbitration.go.
-	if m.releaseDemandForeignRemains(inst) {
+	m.mu.Lock()
+	if m.active[act.outputID] != act {
+		// Replaced while this callback was on its way: a newer fire owns
+		// the output now and has armed a stop of its own.
+		m.mu.Unlock()
+		return
+	}
+	// The stop is armed for the end of the longest claim, so none of them
+	// holds any longer.
+	delete(m.claims, act.outputID)
+	m.mu.Unlock()
+	// Shared-channel arbitration: another zone, or another row of this
+	// one, still needs this channel — leave the device on for it and
+	// drop this activation (the verify chain would read the
+	// intentionally-active device as a stop failure and escalate). See
+	// arbitration.go and claims.go.
+	if m.releaseDemandForeignRemains(inst) || m.heldBySibling(inst) {
 		m.logSharedStopDeferred(inst)
 		m.clearActivation(act)
 		return
@@ -255,7 +278,7 @@ func (m *Manager) clearActivation(act *activation) {
 }
 
 // stopAndVerify performs an immediate stop with verification for
-// StopAll: any pending fire-watchdog is replaced by the immediate
+// StopAll and StopIncident: any pending fire-watchdog is replaced by the immediate
 // stop pass.
 //
 //nolint:contextcheck // the deferred verify chain detaches from the stop caller's ctx by design
@@ -264,11 +287,11 @@ func (m *Manager) stopAndVerify(ctx context.Context, inst *instance, incidentID 
 	if !ok {
 		return nil
 	}
-	// Shared-channel arbitration: another zone still demands this
-	// channel — keep the device on for it, cancel any pending fire
-	// watchdog of this row, and skip the write + verify chain. See
-	// arbitration.go.
-	if m.releaseDemandForeignRemains(inst) {
+	// Shared-channel arbitration: another zone, or another row of this
+	// one, still needs this channel — keep the device on for it, cancel
+	// any pending fire watchdog of this row, and skip the write + verify
+	// chain. See arbitration.go and claims.go.
+	if m.releaseDemandForeignRemains(inst) || m.heldBySibling(inst) {
 		m.logSharedStopDeferred(inst)
 		m.cancelWatchdog(inst.row.ID)
 		return nil
