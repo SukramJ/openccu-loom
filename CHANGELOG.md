@@ -123,6 +123,31 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   that rules out gzip gets the plain document, the two forms no longer share
   a validator, and a page reloaded after an update shows the new release. A
   damaged archive is reported as an error.
+### Security
+
+- **Before upgrading, make sure you know an admin password that is stored in
+  the database.** Users and API tokens in the config file
+  (`north.rest.auth.users`, `north.rest.auth.tokens`) used to work next to
+  those in the database, even after they were deleted or changed in the web
+  interface. They are now only taken over once. If you changed a password in
+  the file later, only the password in the database counts. A token added to
+  the file later is refused: create it in the web interface. The log names
+  every ignored entry at each start; the way back in is under "Authentication
+  lockout" in the troubleshooting guide.
+- A deleted or demoted account no longer comes back through a password change
+  at the same moment.
+- Logging out with an API token no longer signs the account of the same name
+  out.
+- The live log and live connections end together with their session, also after
+  the idle timeout.
+- If the API tokens of the config file cannot be stored in the database, the
+  daemon still accepts them, but no longer shows and logs the token itself as
+  the name of the caller.
+
+### Fixed
+
+- Deleting or demoting a user no longer fails now and then with a server error
+  while another request writes to the database.
 
 ## [0.123.0] - 2026-12-24
 

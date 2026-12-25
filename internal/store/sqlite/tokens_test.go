@@ -462,97 +462,69 @@ func TestTokenStoreListSortedBySubject(t *testing.T) {
 	}
 }
 
-// TestTokenStoreImportPreservesSecret verifies the legacy-token migration path:
-// Import stores a token whose plaintext is already known (a config-file token)
-// so the exact bearer value keeps authenticating, and Count reflects it.
-func TestTokenStoreImportPreservesSecret(t *testing.T) {
+// TestTokenStoreSeedFromConfigPreservesSecret pins the takeover of the config
+// file's tokens: the exact bearer value keeps authenticating with its role,
+// under the canonical spelling of the subject.
+func TestTokenStoreSeedFromConfigPreservesSecret(t *testing.T) {
 	s := newTokenStore(t)
 	ctx := context.Background()
 
 	const secret = "legacy-config-token-value"
-	fp, err := s.Import(ctx, secret, "config-token", auth.RoleOperator)
-	if err != nil {
-		t.Fatalf("Import: %v", err)
-	}
-	if len(fp) != 12 {
-		t.Errorf("fingerprint=%q length=%d want 12", fp, len(fp))
-	}
-
-	// The exact secret must authenticate to the imported identity.
-	id, err := s.AuthenticateToken(ctx, secret)
-	if err != nil {
-		t.Fatalf("AuthenticateToken(imported secret): %v", err)
-	}
-	if id.Role != auth.RoleOperator {
-		t.Errorf("role=%q want operator", id.Role)
-	}
-	if id.Subject != "config-token" {
-		t.Errorf("subject=%q want config-token", id.Subject)
-	}
-
-	n, err := s.Count(ctx)
-	if err != nil {
-		t.Fatalf("Count: %v", err)
-	}
-	if n != 1 {
-		t.Errorf("Count=%d want 1", n)
-	}
-}
-
-// TestTokenStoreImportCanonicalisesSubject pins that a migrated legacy token
-// lands under the canonical subject too, so an upgraded daemon does not
-// resurrect the split identity the import path was meant to preserve.
-func TestTokenStoreImportCanonicalisesSubject(t *testing.T) {
-	s := newTokenStore(t)
-	ctx := context.Background()
-
-	const secret = "legacy-mixed-case-token"
-	if _, err := s.Import(ctx, secret, "  Config-Token  ", auth.RoleOperator); err != nil {
-		t.Fatalf("Import: %v", err)
+	if _, err := s.SeedFromConfig(ctx, map[string]string{" " + secret + " ": "operator", "": "admin", "no-role": ""}, "  Config-Token  "); err != nil {
+		t.Fatalf("SeedFromConfig: %v", err)
 	}
 	id, err := s.AuthenticateToken(ctx, secret)
 	if err != nil {
-		t.Fatalf("AuthenticateToken: %v", err)
+		t.Fatalf("AuthenticateToken(seeded secret): %v", err)
 	}
-	if id.Subject != "config-token" {
-		t.Errorf("Identity.Subject=%q want %q", id.Subject, "config-token")
+	if id.Role != auth.RoleOperator || id.Subject != "config-token" || id.TokenID != TokenFingerprint(secret) {
+		t.Errorf("identity = %+v, want config-token as operator with the token's fingerprint", id)
+	}
+	if n, err := s.Count(ctx); err != nil || n != 1 {
+		t.Errorf("Count = %d, %v; want 1: an entry without secret or role is skipped", n, err)
 	}
 }
 
-// TestTokenStoreImportIsIdempotent verifies a re-run of the migration does not
-// duplicate an already-imported token (ON CONFLICT DO NOTHING on fingerprint).
-func TestTokenStoreImportIsIdempotent(t *testing.T) {
+// TestTokenStoreSeedFromConfigRunsOnce pins that a token the operator deleted
+// does not come back, even when it was the only one.
+func TestTokenStoreSeedFromConfigRunsOnce(t *testing.T) {
 	s := newTokenStore(t)
 	ctx := context.Background()
 
-	const secret = "same-secret"
-	if _, err := s.Import(ctx, secret, "config-token", auth.RoleAdmin); err != nil {
-		t.Fatalf("Import #1: %v", err)
+	const secret = "the-only-token"
+	seed := func() {
+		t.Helper()
+		if _, err := s.SeedFromConfig(ctx, map[string]string{secret: "admin"}, "config-token"); err != nil {
+			t.Fatalf("SeedFromConfig: %v", err)
+		}
 	}
-	if _, err := s.Import(ctx, secret, "config-token", auth.RoleAdmin); err != nil {
-		t.Fatalf("Import #2: %v", err)
+	seed()
+	if err := s.Delete(ctx, TokenFingerprint(secret)); err != nil {
+		t.Fatalf("Delete: %v", err)
 	}
-	n, err := s.Count(ctx)
+	seed()
+	if _, err := s.AuthenticateToken(ctx, secret); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Errorf("deleted token after a second seed: err = %v, want ErrUnauthenticated", err)
+	}
+}
+
+// TestTokenStoreSeedFromConfigSparesAFilledTable pins that a table already in
+// use ends the config file's say, also once it is emptied later.
+func TestTokenStoreSeedFromConfigSparesAFilledTable(t *testing.T) {
+	s := newTokenStore(t)
+	ctx := context.Background()
+
+	own, err := s.Create(ctx, CreateInput{Subject: "spa", Role: auth.RoleViewer})
 	if err != nil {
-		t.Fatalf("Count: %v", err)
+		t.Fatalf("Create: %v", err)
 	}
-	if n != 1 {
-		t.Errorf("Count=%d want 1 (import must be idempotent)", n)
-	}
-}
-
-// TestTokenStoreImportRejectsEmpty verifies the guards on the migration path.
-func TestTokenStoreImportRejectsEmpty(t *testing.T) {
-	s := newTokenStore(t)
-	ctx := context.Background()
-
-	if _, err := s.Import(ctx, "", "config-token", auth.RoleAdmin); err == nil {
-		t.Error("Import with empty secret must fail")
-	}
-	if _, err := s.Import(ctx, "secret", "", auth.RoleAdmin); err == nil {
-		t.Error("Import with empty subject must fail")
-	}
-	if _, err := s.Import(ctx, "secret", "config-token", ""); err == nil {
-		t.Error("Import with empty role must fail")
+	for _, step := range []string{"filled table", "emptied table"} {
+		if _, err := s.SeedFromConfig(ctx, map[string]string{"from-file": "admin"}, "config-token"); err != nil {
+			t.Fatalf("%s: SeedFromConfig: %v", step, err)
+		}
+		if _, err := s.AuthenticateToken(ctx, "from-file"); !errors.Is(err, auth.ErrUnauthenticated) {
+			t.Errorf("%s: config-file token err = %v, want ErrUnauthenticated", step, err)
+		}
+		_ = s.Delete(ctx, own.Fingerprint)
 	}
 }

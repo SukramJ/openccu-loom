@@ -25,47 +25,36 @@ import (
 
 // fakeUserAdminService is an in-memory UserAdminService for tests.
 type fakeUserAdminService struct {
-	users      []sqlite.UserRow
-	putCalls   []string
-	putErr     error
-	setRoleErr error
-	delErr     error
+	users       []sqlite.UserRow
+	updateCalls []sqlite.UserChange
+	updateErr   error
+	delErr      error
 }
 
-func (f *fakeUserAdminService) Put(_ context.Context, subject, _ string, role auth.Role) error {
-	if f.putErr != nil {
-		return f.putErr
+func (f *fakeUserAdminService) Create(_ context.Context, subject, _ string, role auth.Role) error {
+	if f.roleOf(subject) != "" {
+		return sqlite.ErrUserExists
 	}
-	f.putCalls = append(f.putCalls, subject)
 	now := time.Now().UTC()
-	for i, u := range f.users {
-		if u.Subject == subject {
-			f.users[i].Role = role
-			f.users[i].UpdatedAt = now
-			return nil
-		}
-	}
-	f.users = append(f.users, sqlite.UserRow{
-		Subject:   subject,
-		Role:      role,
-		CreatedAt: now,
-		UpdatedAt: now,
-	})
+	f.users = append(f.users, sqlite.UserRow{Subject: subject, Role: role, CreatedAt: now, UpdatedAt: now})
 	return nil
 }
 
-func (f *fakeUserAdminService) SetRole(_ context.Context, subject string, role auth.Role) error {
-	if f.setRoleErr != nil {
-		return f.setRoleErr
+func (f *fakeUserAdminService) Update(_ context.Context, subject string, change sqlite.UserChange) (auth.Role, error) {
+	if f.updateErr != nil {
+		return "", f.updateErr
 	}
+	f.updateCalls = append(f.updateCalls, change)
 	for i, u := range f.users {
 		if u.Subject == subject {
-			f.users[i].Role = role
+			if change.Role != "" {
+				f.users[i].Role = change.Role
+			}
 			f.users[i].UpdatedAt = time.Now().UTC()
-			return nil
+			return u.Role, nil
 		}
 	}
-	return sqlite.ErrUserNotFound
+	return "", sqlite.ErrUserNotFound
 }
 
 // roleOf reports the stored role of subject, or the empty role when the
@@ -385,7 +374,7 @@ func TestUpdateUser_RevokesSessionIssuedWithDifferentCasing(t *testing.T) {
 func TestUpdateUser_LastAdmin_Returns409(t *testing.T) {
 	t.Parallel()
 	svc := newFakeUserSvc()
-	svc.putErr = sqlite.ErrLastAdmin
+	svc.updateErr = sqlite.ErrLastAdmin
 	revoker := &fakeSessionRevoker{}
 	body := strings.NewReader(`{"password":"newpass","role":"viewer"}`)
 	req := httptest.NewRequest(http.MethodPatch, "/admin/users/admin", body)
@@ -420,8 +409,8 @@ func TestUpdateUser_RoleOnlyBodyChangesTheRole(t *testing.T) {
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d body=%s", w.Code, w.Body.String())
 	}
-	if len(svc.putCalls) != 0 {
-		t.Errorf("a role-only update must not rewrite the password, got Put calls %v", svc.putCalls)
+	if len(svc.updateCalls) != 1 || svc.updateCalls[0].Password != "" {
+		t.Errorf("a role-only update must not rewrite the password, got %v", svc.updateCalls)
 	}
 	if got := svc.roleOf("bob"); got != auth.RoleViewer {
 		t.Errorf("role after update = %q, want viewer", got)
@@ -445,7 +434,7 @@ func TestUpdateUser_RoleOnlyBodyChangesTheRole(t *testing.T) {
 func TestUpdateUser_RoleOnlyLastAdmin_Returns409(t *testing.T) {
 	t.Parallel()
 	svc := newFakeUserSvc()
-	svc.setRoleErr = sqlite.ErrLastAdmin
+	svc.updateErr = sqlite.ErrLastAdmin
 	revoker := &fakeSessionRevoker{}
 	tokens := &fakeTokenPurger{}
 	body := strings.NewReader(`{"role":"viewer"}`)

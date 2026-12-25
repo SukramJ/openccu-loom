@@ -646,18 +646,14 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	configAdapter.SetEffectiveCallbackPorts(cb.xmlrpcPort(), cb.binrpcPort())
 	healthAdapter := adapter.NewHealthAdapter(reg, healthTracker)
 
-	// Auth stores — a minimal in-memory state fed from
-	// cfg.North.REST.Auth.Users. The SQLite-backed stores are added below as
-	// the primary authentication source when persistence is available; the
-	// Memory store remains as the secondary fallback so YAML-pinned legacy
-	// users keep working.
-	// Build the in-memory auth stores (users/tokens/sessions) + the chained
-	// token/session resolvers. Extracted into buildAuthStores
-	// (daemon_north.go). The SQLite-backed stores are layered on top inside
-	// wireREST below; these stay as the secondary fallback so YAML-pinned
-	// legacy users keep working. The session store is durable (save-through
-	// SQLite) when the DB opened — a typed-nil store must be passed as a
-	// genuine nil interface so the in-memory fallback path is taken.
+	// Auth stores — the in-memory users and tokens of the config file, the
+	// sessions, and the chained token/session resolvers (buildAuthStores,
+	// daemon_north.go). wireREST below puts the SQLite-backed stores in front
+	// when the database opened, and closes the config file's copy as a way in
+	// once the database holds its credentials. The session store is durable
+	// (save-through SQLite) when the DB opened — a typed-nil store must be
+	// passed as a genuine nil interface so the in-memory fallback path is
+	// taken.
 	var sessionPersist auth.SessionPersistence
 	if ov.authSessions != nil {
 		sessionPersist = ov.authSessions

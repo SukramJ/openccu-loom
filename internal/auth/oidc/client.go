@@ -375,6 +375,12 @@ func (c *Client) VerifyIDToken(ctx context.Context, rawIDToken string, expectedN
 	if len(expectedNonce) > 0 && expectedNonce[0] != "" && claims.Nonce != expectedNonce[0] {
 		return nil, errors.New("oidc: ID token nonce mismatch")
 	}
+	// OpenID Connect Core §2 requires "sub", but the provider decides what it
+	// sends. Without a name the session would belong to nobody: it could be
+	// neither logged out nor told apart from the next nameless principal's.
+	if c.IdentityFrom(claims).Subject == "" {
+		return nil, errors.New("oidc: ID token names no subject")
+	}
 	return claims, nil
 }
 
@@ -398,6 +404,9 @@ func (c *Client) IdentityFrom(claims *IDClaims) auth.Identity {
 		// principals may differ in casing alone, so it passes through
 		// byte-for-byte. The asymmetry with preferred_username is deliberate.
 		subject = claims.Subject
+		if strings.TrimSpace(subject) == "" {
+			subject = ""
+		}
 	}
 	return auth.Identity{
 		Subject: subject,

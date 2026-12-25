@@ -82,11 +82,9 @@ func (fakeSBOMSource) SBOMArchive() ([]byte, bool) {
 
 type fakeSelfPasswordService struct{}
 
-func (fakeSelfPasswordService) AuthenticateBasic(context.Context, string, string) (auth.Identity, error) {
-	return auth.Identity{}, nil
+func (fakeSelfPasswordService) ChangePassword(context.Context, string, string, string) error {
+	return nil
 }
-
-func (fakeSelfPasswordService) Put(context.Context, string, string, auth.Role) error { return nil }
 
 type fakePreferencesService struct{}
 
@@ -553,11 +551,13 @@ func (fakeConfigAdminService) DeleteSection(context.Context, configstore.Section
 
 type fakeUserAdminService struct{}
 
-func (fakeUserAdminService) Put(context.Context, string, string, auth.Role) error { return nil }
-func (fakeUserAdminService) SetRole(context.Context, string, auth.Role) error     { return nil }
-func (fakeUserAdminService) Delete(context.Context, string) error                 { return nil }
-func (fakeUserAdminService) List(context.Context) ([]sqlite.UserRow, error)       { return nil, nil }
-func (fakeUserAdminService) Count(context.Context) (int, error)                   { return 0, nil }
+func (fakeUserAdminService) Create(context.Context, string, string, auth.Role) error { return nil }
+func (fakeUserAdminService) Update(context.Context, string, sqlite.UserChange) (auth.Role, error) {
+	return "", nil
+}
+func (fakeUserAdminService) Delete(context.Context, string) error           { return nil }
+func (fakeUserAdminService) List(context.Context) ([]sqlite.UserRow, error) { return nil, nil }
+func (fakeUserAdminService) Count(context.Context) (int, error)             { return 0, nil }
 
 type fakeTokenAdminService struct{}
 

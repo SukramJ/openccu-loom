@@ -202,3 +202,73 @@ func TestLocalAccountChangeSparesAFederatedPrincipal(t *testing.T) {
 		})
 	}
 }
+
+// TestLogoutWithATokenEndsOnlyThePresentedSession logs out with a viewer
+// token named after an admin account, alone and next to a session cookie.
+//
+// The token is a credential of its own. If its logout went by the subject,
+// whoever holds it could sign the admin out at will.
+func TestLogoutWithATokenEndsOnlyThePresentedSession(t *testing.T) {
+	t.Parallel()
+	const secret = "viewer-token"
+	for _, cookieOf := range []string{"", "markus 1", "anna"} {
+		t.Run("cookie of "+cookieOf, func(t *testing.T) {
+			t.Parallel()
+			sessions := auth.NewSessionStore()
+			hub := ws.NewHub()
+			tokens := auth.NewMemoryTokenStore(map[string]auth.Identity{
+				secret: {Subject: "markus", Scheme: auth.SchemeBearer, Role: auth.RoleViewer},
+			})
+			byHeader := auth.NewMiddleware(nil, tokens)
+			bySession := auth.SessionMiddleware(sessions)
+			router := rest.NewRouter(rest.Deps{
+				StartedAt:       time.Now(),
+				Auth:            &handlers.AuthDeps{Sessions: sessions},
+				AuthResolve:     func(next http.Handler) http.Handler { return byHeader.Resolve(bySession(next)) },
+				WSHandler:       ws.Handler(hub, nil, nil),
+				SessionRevoker:  restMountDeps{sessions: sessions, wsHub: hub}.credentialRevoker(),
+				CredentialWatch: restMountDeps{wsHub: hub}.credentialWatch(),
+			})
+			server := httptest.NewServer(router)
+			t.Cleanup(server.Close)
+
+			browsers := make([]signedIn, 0, 4)
+			for _, b := range []struct{ name, subject string }{{"markus 1", "markus"}, {"markus 2", "markus"}, {"anna", "anna"}} {
+				sess, err := sessions.Issue(auth.Identity{Subject: b.subject, Scheme: auth.SchemeBasic, Role: auth.RoleAdmin})
+				if err != nil {
+					t.Fatalf("issue: %v", err)
+				}
+				browsers = append(browsers, signedIn{
+					name: b.name, sid: sess.ID, conn: dialUpgradedWSAt(t, server, "/api/v1/events", sess.ID),
+				})
+			}
+			program := dialUpgradedWSWith(t, server, "/api/v1/events", "Authorization: Bearer "+secret+"\r\n")
+			waitForHubClients(t, hub, 4)
+
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", http.NoBody)
+			req.Header.Set("Authorization", "Bearer "+secret)
+			for _, b := range browsers {
+				if b.name == cookieOf {
+					req.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: b.sid})
+				}
+			}
+			rr := httptest.NewRecorder()
+			router.ServeHTTP(rr, req)
+			if rr.Code != http.StatusNoContent {
+				t.Fatalf("logout = %d, want 204", rr.Code)
+			}
+			for _, b := range browsers {
+				want := b.name != cookieOf
+				if got := sessions.Lookup(b.sid) != nil; got != want {
+					t.Errorf("%s: session alive = %v, want %v", b.name, got, want)
+				}
+				if got := connectionOpen(t, b.conn); got != want {
+					t.Errorf("%s: live connection open = %v, want %v", b.name, got, want)
+				}
+			}
+			if !connectionOpen(t, program) {
+				t.Error("the token's own connection was closed; revoking the token does that")
+			}
+		})
+	}
+}

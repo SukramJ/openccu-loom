@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -31,6 +32,10 @@ type Session struct {
 	// with the boot time, so a restart resets the idle clock and the
 	// absolute Expires window remains the bound, which is acceptable.
 	lastSeen time.Time
+
+	// ended is closed when the session leaves the store. It is made by the
+	// first [SessionStore.WaitEnded] and guarded by the store's lock.
+	ended chan struct{}
 }
 
 // SessionPersistence is the durable backing store for [SessionStore].
@@ -65,7 +70,24 @@ type SessionStore struct {
 	items   map[string]*Session
 	persist SessionPersistence
 	logger  *slog.Logger
+
+	// revocations counts the revocations of local accounts, and revokedAt
+	// holds the count at which each account was last revoked, under its
+	// canonical subject. Together they tell [SessionStore.IssueSince] whether
+	// an account was revoked while a login for it was being checked. The map
+	// holds at most one entry per name that was ever changed or logged out.
+	revocations uint64
+	revokedAt   map[string]uint64
+
+	// undeleted holds the ids of ended sessions whose row the durable backing
+	// failed to delete. [SessionStore.RetryDeletes] tries them again, because
+	// the next boot would otherwise load them as live sessions.
+	undeleted map[string]struct{}
 }
+
+// ErrAccountRevoked is returned by [SessionStore.IssueSince] when the
+// account's credentials changed while they were being checked.
+var ErrAccountRevoked = errors.New("auth: account revoked during login")
 
 // SessionStoreOptions carries the tunables a composition root passes to a
 // session store. The zero value reproduces the historical behaviour, so a
@@ -145,8 +167,32 @@ func (s *SessionStore) persistBest(op string, fn func(ctx context.Context) error
 	}
 }
 
+// RevocationMark returns the point in the order of revocations that
+// [SessionStore.IssueSince] compares against. Take it before reading the
+// account's record.
+func (s *SessionStore) RevocationMark() uint64 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.revocations
+}
+
 // Issue mints a new session for id.
 func (s *SessionStore) Issue(id Identity) (*Session, error) {
+	return s.IssueSince(s.RevocationMark(), id)
+}
+
+// IssueSince mints a new session for id, unless the local account behind it
+// was revoked after mark, in which case it returns [ErrAccountRevoked] and
+// the caller has to check the credentials again.
+//
+// Checking a password takes long enough for an admin to demote, delete or
+// re-password the account in the meantime. The change is written first and
+// the account's sessions are revoked second, so a login that read the old
+// record took its mark before that revocation. Either the revocation runs
+// before the session enters the map and is seen here, or it runs after and
+// finds the session there. Both happen under one lock, so there is no third
+// order.
+func (s *SessionStore) IssueSince(mark uint64, id Identity) (*Session, error) {
 	raw, err := randomID()
 	if err != nil {
 		return nil, err
@@ -154,11 +200,13 @@ func (s *SessionStore) Issue(id Identity) (*Session, error) {
 	now := time.Now()
 	session := &Session{ID: raw, Identity: id, Created: now, Expires: now.Add(s.TTL), lastSeen: now}
 	s.mu.Lock()
+	if !id.Scheme.Federated() && s.revokedAt[CanonicalSubject(id.Subject)] > mark {
+		s.mu.Unlock()
+		return nil, ErrAccountRevoked
+	}
 	s.items[raw] = session
 	s.mu.Unlock()
-	// Best-effort durability: a DB hiccup here costs only this session's
-	// survival across a restart, not the login itself.
-	s.persistBest("save", func(ctx context.Context) error { return s.persist.SaveSession(ctx, session) })
+	s.savePersisted(session)
 	return session, nil
 }
 
@@ -175,9 +223,9 @@ func (s *SessionStore) Lookup(sid string) *Session {
 	}
 	idle := s.IdleTTL > 0 && !sess.lastSeen.IsZero() && now.Sub(sess.lastSeen) > s.IdleTTL
 	if now.After(sess.Expires) || idle {
-		delete(s.items, sid)
+		s.removeLocked(sid)
 		s.mu.Unlock()
-		s.persistBest("delete", func(ctx context.Context) error { return s.persist.DeleteSession(ctx, sid) })
+		s.deletePersisted(sid)
 		return nil
 	}
 	sess.lastSeen = now
@@ -188,9 +236,111 @@ func (s *SessionStore) Lookup(sid string) *Session {
 // Revoke removes a session id. No-op when absent.
 func (s *SessionStore) Revoke(sid string) {
 	s.mu.Lock()
-	delete(s.items, sid)
+	s.removeLocked(sid)
 	s.mu.Unlock()
-	s.persistBest("delete", func(ctx context.Context) error { return s.persist.DeleteSession(ctx, sid) })
+	s.deletePersisted(sid)
+}
+
+// removeLocked takes the session sid out of the map and tells whoever waits
+// for its end. The caller holds the write lock.
+func (s *SessionStore) removeLocked(sid string) {
+	if sess := s.items[sid]; sess != nil && sess.ended != nil {
+		close(sess.ended)
+	}
+	delete(s.items, sid)
+}
+
+// WaitEnded blocks until the session sid is over — revoked, expired or idle
+// beyond IdleTTL — or ctx ends. A response or connection that was opened with
+// a session and stays open ends with it that way.
+//
+// An idle session is otherwise found out by the next lookup alone. Here the
+// wait itself ends it when the time is up, so a stream nobody reads REST
+// beside does not go on. Waiting is no use of the session: it does not
+// refresh the idle clock.
+func (s *SessionStore) WaitEnded(ctx context.Context, sid string) {
+	for {
+		s.mu.Lock()
+		sess, ok := s.items[sid]
+		if !ok {
+			s.mu.Unlock()
+			return
+		}
+		left := time.Until(sess.Expires)
+		if s.IdleTTL > 0 && !sess.lastSeen.IsZero() {
+			left = min(left, time.Until(sess.lastSeen.Add(s.IdleTTL)))
+		}
+		if left < 0 {
+			s.removeLocked(sid)
+			s.mu.Unlock()
+			s.deletePersisted(sid) //nolint:contextcheck // the end of a session is persisted whether or not the waiter is still there
+			return
+		}
+		if sess.ended == nil {
+			sess.ended = make(chan struct{})
+		}
+		ended := sess.ended
+		s.mu.Unlock()
+
+		timer := time.NewTimer(left)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-ended:
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
+}
+
+// savePersisted stores the row of the live session sess. Best-effort: a DB
+// hiccup here costs only the session's survival across a restart.
+func (s *SessionStore) savePersisted(sess *Session) {
+	s.persistBest("save", func(ctx context.Context) error { return s.persist.SaveSession(ctx, sess) })
+	// A revocation that ran since the caller saw the session live deleted a
+	// row that was not there yet, and this write put it back.
+	s.mu.RLock()
+	_, live := s.items[sess.ID]
+	s.mu.RUnlock()
+	if !live {
+		s.deletePersisted(sess.ID)
+	}
+}
+
+// deletePersisted removes the row of the ended session sid. A row that
+// cannot be deleted now is remembered for [SessionStore.RetryDeletes].
+func (s *SessionStore) deletePersisted(sid string) {
+	s.persistBest("delete", func(ctx context.Context) error {
+		err := s.persist.DeleteSession(ctx, sid)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if err == nil {
+			delete(s.undeleted, sid)
+			return nil
+		}
+		if s.undeleted == nil {
+			s.undeleted = make(map[string]struct{})
+		}
+		s.undeleted[sid] = struct{}{}
+		return err
+	})
+}
+
+// RetryDeletes tries again to delete the rows of ended sessions that an
+// earlier attempt left behind. It runs with every sweep and once more when
+// the daemon stops.
+func (s *SessionStore) RetryDeletes() {
+	s.mu.RLock()
+	ids := make([]string, 0, len(s.undeleted))
+	for sid := range s.undeleted {
+		ids = append(ids, sid)
+	}
+	s.mu.RUnlock()
+	for _, sid := range ids {
+		s.deletePersisted(sid)
+	}
 }
 
 // RevokeBySubject removes every session of the local account subject and
@@ -229,7 +379,14 @@ func (s *SessionStore) RevokeBySubjectExcept(subject, keepSID string) int {
 	if subject == "" {
 		return 0
 	}
-	return s.revokeMatching(func(sid string, id Identity) bool {
+	s.mu.Lock()
+	s.revocations++
+	if s.revokedAt == nil {
+		s.revokedAt = make(map[string]uint64)
+	}
+	s.revokedAt[subject] = s.revocations
+	s.mu.Unlock()
+	n := s.revokeMatching(func(sid string, id Identity) bool {
 		// A federated principal is not the local account of the same name:
 		// the external provider owns their credentials, so a local password
 		// reset or account deletion has no say over their session.
@@ -240,6 +397,15 @@ func (s *SessionStore) RevokeBySubjectExcept(subject, keepSID string) int {
 		// silently evicts nothing.
 		return !id.Scheme.Federated() && CanonicalSubject(id.Subject) == subject && sid != keepSID
 	})
+	// The write behind a credential change deletes every stored session of the
+	// account; the one that is kept has to be stored again.
+	s.mu.RLock()
+	kept := s.items[keepSID]
+	s.mu.RUnlock()
+	if kept != nil {
+		s.savePersisted(kept)
+	}
+	return n
 }
 
 // revokeMatching removes every session match selects, from memory and from
@@ -253,11 +419,11 @@ func (s *SessionStore) revokeMatching(match func(sid string, id Identity) bool) 
 		}
 	}
 	for _, id := range ids {
-		delete(s.items, id)
+		s.removeLocked(id)
 	}
 	s.mu.Unlock()
 	for _, id := range ids {
-		s.persistBest("delete", func(ctx context.Context) error { return s.persist.DeleteSession(ctx, id) })
+		s.deletePersisted(id)
 	}
 	return len(ids)
 }
@@ -271,13 +437,14 @@ func (s *SessionStore) PurgeExpired(ctx context.Context) (int, error) {
 	s.mu.Lock()
 	for id, sess := range s.items {
 		if now.After(sess.Expires) {
-			delete(s.items, id)
+			s.removeLocked(id)
 		}
 	}
 	s.mu.Unlock()
 	if s.persist == nil {
 		return 0, nil
 	}
+	s.RetryDeletes() //nolint:contextcheck // the deletes of a revocation carry no ctx by design, see persistBest
 	return s.persist.DeleteExpiredSessions(ctx, now)
 }
 
@@ -319,6 +486,7 @@ func SessionMiddleware(store *SessionStore) func(http.Handler) http.Handler {
 							id.Scheme = SchemeSession
 						}
 						ctx := context.WithValue(r.Context(), keyIdentity, id)
+						ctx = context.WithValue(ctx, keySessionID, sess.ID)
 						r = r.WithContext(ctx)
 					}
 				}

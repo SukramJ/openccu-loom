@@ -240,11 +240,11 @@ func TestUserStorePutRefusesToDemoteLastAdmin(t *testing.T) {
 	}
 }
 
-// TestUserStoreSetRoleKeepsThePassword pins the operation behind a
+// TestUserStoreRoleUpdateKeepsThePassword pins the operation behind a
 // role-only update: the admin who moves an account between roles does not
 // know its password, so the stored hash has to survive the change and the
 // user must keep signing in with the credentials they already have.
-func TestUserStoreSetRoleKeepsThePassword(t *testing.T) {
+func TestUserStoreRoleUpdateKeepsThePassword(t *testing.T) {
 	s := newUserStore(t)
 	ctx := context.Background()
 
@@ -257,8 +257,8 @@ func TestUserStoreSetRoleKeepsThePassword(t *testing.T) {
 
 	// Address the account the way a path parameter arrives — the store
 	// folds it, so a differently-spelled subject still hits the row.
-	if err := s.SetRole(ctx, "Bob", auth.RoleViewer); err != nil {
-		t.Fatalf("SetRole: %v", err)
+	if _, err := s.Update(ctx, "Bob", UserChange{Role: auth.RoleViewer}); err != nil {
+		t.Fatalf("Update: %v", err)
 	}
 
 	id, err := s.AuthenticateBasic(ctx, "bob", "bobpw")
@@ -270,11 +270,11 @@ func TestUserStoreSetRoleKeepsThePassword(t *testing.T) {
 	}
 }
 
-// TestUserStoreSetRoleRefusesToDemoteLastAdmin pins that the role-only
+// TestUserStoreRoleUpdateRefusesToDemoteLastAdmin pins that the role-only
 // path runs through the same lockout guard as Put: demoting the only
 // admin would leave the daemon with no account able to reach an admin
 // route, and no admin-only API to recover with.
-func TestUserStoreSetRoleRefusesToDemoteLastAdmin(t *testing.T) {
+func TestUserStoreRoleUpdateRefusesToDemoteLastAdmin(t *testing.T) {
 	s := newUserStore(t)
 	ctx := context.Background()
 
@@ -285,8 +285,8 @@ func TestUserStoreSetRoleRefusesToDemoteLastAdmin(t *testing.T) {
 		t.Fatalf("Put viewer: %v", err)
 	}
 
-	if err := s.SetRole(ctx, "OnlyAdmin", auth.RoleViewer); !errors.Is(err, ErrLastAdmin) {
-		t.Fatalf("SetRole demoting last admin: want ErrLastAdmin, got %v", err)
+	if _, err := s.Update(ctx, "OnlyAdmin", UserChange{Role: auth.RoleViewer}); !errors.Is(err, ErrLastAdmin) {
+		t.Fatalf("Update demoting last admin: want ErrLastAdmin, got %v", err)
 	}
 	rows, err := s.List(ctx)
 	if err != nil {
@@ -301,19 +301,19 @@ func TestUserStoreSetRoleRefusesToDemoteLastAdmin(t *testing.T) {
 	if err := s.Put(ctx, "second", "pw", auth.RoleAdmin); err != nil {
 		t.Fatalf("Put second admin: %v", err)
 	}
-	if err := s.SetRole(ctx, "onlyadmin", auth.RoleViewer); err != nil {
-		t.Fatalf("SetRole with a second admin present: %v", err)
+	if _, err := s.Update(ctx, "onlyadmin", UserChange{Role: auth.RoleViewer}); err != nil {
+		t.Fatalf("Update with a second admin present: %v", err)
 	}
 }
 
-// TestUserStoreSetRoleUnknownSubject verifies that a role change for an
+// TestUserStoreUpdateUnknownSubject verifies that a change of an
 // account that does not exist reports the miss instead of creating one.
-func TestUserStoreSetRoleUnknownSubject(t *testing.T) {
+func TestUserStoreUpdateUnknownSubject(t *testing.T) {
 	s := newUserStore(t)
 	ctx := context.Background()
 
-	if err := s.SetRole(ctx, "ghost", auth.RoleViewer); !errors.Is(err, ErrUserNotFound) {
-		t.Fatalf("SetRole unknown subject: want ErrUserNotFound, got %v", err)
+	if _, err := s.Update(ctx, "ghost", UserChange{Password: "pw", Role: auth.RoleViewer}); !errors.Is(err, ErrUserNotFound) {
+		t.Fatalf("Update unknown subject: want ErrUserNotFound, got %v", err)
 	}
 	n, err := s.Count(ctx)
 	if err != nil {
@@ -375,6 +375,51 @@ func TestUserStoreDeleteLastAdmin(t *testing.T) {
 	err := s.Delete(ctx, "onlyadmin")
 	if !errors.Is(err, ErrLastAdmin) {
 		t.Errorf("Delete last admin: want ErrLastAdmin, got %v", err)
+	}
+	if n, err := s.Count(ctx); err != nil || n != 1 {
+		t.Errorf("Count after the refused delete = %d, %v; want 1, nil", n, err)
+	}
+}
+
+// TestUserStoreConcurrentAdminRemovalNamesTheReason removes the only two
+// admins at the same moment. One removal wins, and the other is refused
+// because it would remove the last admin, not because the database was busy.
+func TestUserStoreConcurrentAdminRemovalNamesTheReason(t *testing.T) {
+	remove := map[string]func(*UserStore, string) error{
+		"delete": func(s *UserStore, subject string) error {
+			return s.Delete(context.Background(), subject)
+		},
+		"put with a lower role": func(s *UserStore, subject string) error {
+			return s.Put(context.Background(), subject, "pw-of-a-viewer", auth.RoleViewer)
+		},
+	}
+	for name, run := range remove {
+		t.Run(name, func(t *testing.T) {
+			s := newUserStore(t)
+			for round := range 15 {
+				for _, u := range []string{"alice", "bob"} {
+					if err := s.Put(context.Background(), u, "pw-of-an-admin", auth.RoleAdmin); err != nil {
+						t.Fatalf("Put %s: %v", u, err)
+					}
+				}
+				start := make(chan struct{})
+				results := make(chan error, 2)
+				for _, u := range []string{"alice", "bob"} {
+					go func() {
+						<-start
+						results <- run(s, u)
+					}()
+				}
+				close(start)
+				first, second := <-results, <-results
+				if first != nil {
+					first, second = second, first
+				}
+				if first != nil || !errors.Is(second, ErrLastAdmin) {
+					t.Fatalf("round %d: results %v and %v; want nil and ErrLastAdmin", round, first, second)
+				}
+			}
+		})
 	}
 }
 

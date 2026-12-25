@@ -46,9 +46,13 @@ func startSessionPurge(ctx context.Context, sessions *auth.SessionStore, logger 
 			}
 		}
 	}()
-	return func() {
+	return func() { //nolint:contextcheck // shutdown path: the lifecycle ctx is already cancelled, and a delete on a locked database gives up after its busy timeout
 		cancel()
 		<-done
+		// The last chance before the next boot loads whatever is still
+		// stored. The database outlives this call: the composition root
+		// closes it in an earlier-registered, hence later-run, defer.
+		sessions.RetryDeletes()
 	}
 }
 

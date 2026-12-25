@@ -4,6 +4,7 @@
 package ws
 
 import (
+	"context"
 	"crypto/rand"
 	"strings"
 	"sync"
@@ -88,7 +89,10 @@ const defaultReplayCapacity = 1024
 type Hub struct {
 	mu      sync.RWMutex
 	clients map[*client]struct{}
-	router  *Router
+	// responses are the long-lived HTTP responses that end with the
+	// credential they were opened with, see [Hub.BindResponse].
+	responses map[*boundResponse]struct{}
+	router    *Router
 
 	// epoch names this hub's lifetime. Set once in [NewHub], never
 	// written afterwards, so it is read without a lock.
@@ -189,8 +193,77 @@ func (h *Hub) ResyncSignals() uint64 {
 	return h.resyncSignals.Load()
 }
 
+// admit registers c and closes it when ctx ends, which the router ties to the
+// credential of the upgrade (see [Hub.BindResponse]). The returned function
+// undoes both.
+//
+// A revocation closes the connections the hub knows. The context covers what
+// that cannot reach: a revocation that ran after the credential was resolved
+// and before the registration, and the end of the one session the connection
+// was opened with.
+//
+// A connection that has taken another credential in-band no longer depends on
+// the first one and stays.
+func (h *Hub) admit(ctx context.Context, c *client) (leave func()) {
+	opened := c.Identity()
+	h.register(c)
+	closeIfUnchanged := func() {
+		if c.Identity() == opened {
+			c.close()
+		}
+	}
+	if ctx.Err() != nil {
+		closeIfUnchanged()
+	}
+	stop := context.AfterFunc(ctx, closeIfUnchanged)
+	return func() {
+		stop()
+		h.deregister(c)
+	}
+}
+
+// boundResponse is one HTTP response [Hub.BindResponse] watches.
+type boundResponse struct {
+	id     auth.Identity
+	cancel context.CancelFunc
+}
+
+// BindResponse ties a long-lived HTTP response to the credential it was
+// opened with. The returned context ends when that credential is revoked —
+// by the same calls that close the principal's WebSocket connections — or
+// expires. The hub knows principals and tokens, not sessions: what ends one
+// session alone, its idle timeout included, is the router's to add (see
+// [auth.SessionStore.WaitEnded]). release stops the watch and must be called when the response is
+// done.
+//
+// A response such as the log tail authenticates once, when it is opened. It
+// then outlives a logout, a role change and the deletion of the account for
+// as long as the client keeps reading.
+func (h *Hub) BindResponse(ctx context.Context, id auth.Identity) (bound context.Context, release func()) {
+	var cancel context.CancelFunc
+	if id.ExpiresAt.IsZero() {
+		bound, cancel = context.WithCancel(ctx)
+	} else {
+		bound, cancel = context.WithDeadline(ctx, id.ExpiresAt)
+	}
+	r := &boundResponse{id: id, cancel: cancel}
+	h.mu.Lock()
+	if h.responses == nil {
+		h.responses = make(map[*boundResponse]struct{})
+	}
+	h.responses[r] = struct{}{}
+	h.mu.Unlock()
+	return bound, func() {
+		h.mu.Lock()
+		delete(h.responses, r)
+		h.mu.Unlock()
+		cancel()
+	}
+}
+
 // CloseBySubject tears down every open connection of the local account
-// subject and reports how many it closed.
+// subject and reports how many it closed. Like the two calls below it ends
+// the responses bound by [Hub.BindResponse] too, which it does not count.
 //
 // A connection captures its identity once, at the upgrade, and the
 // command router gates every later write on that snapshot — for as long
@@ -245,6 +318,11 @@ func (h *Hub) closeMatching(match func(auth.Identity) bool) int {
 		}
 		targets = append(targets, c)
 	}
+	for r := range h.responses {
+		if match(r.id) {
+			r.cancel()
+		}
+	}
 	h.mu.RUnlock()
 
 	// close() deregisters, which takes h.mu for writing — hence the two
@@ -273,26 +351,9 @@ func (h *Hub) CloseByToken(fingerprint string) int {
 	if fingerprint == "" {
 		return 0
 	}
-	h.mu.RLock()
-	targets := make([]*client, 0, len(h.clients))
-	for c := range h.clients {
-		if c.isClosed() {
-			continue
-		}
-		id := c.Identity()
-		if id.Scheme != auth.SchemeBearer || id.TokenID != fingerprint {
-			continue
-		}
-		targets = append(targets, c)
-	}
-	h.mu.RUnlock()
-
-	// close() deregisters, which takes h.mu for writing — hence the two
-	// phases, mirroring [Hub.CloseBySubject].
-	for _, c := range targets {
-		c.close()
-	}
-	return len(targets)
+	return h.closeMatching(func(id auth.Identity) bool {
+		return id.Scheme == auth.SchemeBearer && id.TokenID == fingerprint
+	})
 }
 
 // SetTokenStore wires the bearer-token resolver the in-band reauth

@@ -120,7 +120,8 @@ func ListLogs(svc LogFeedService) http.HandlerFunc {
 // `min_level` query filters server-side. Each event carries the record
 // Seq as its id so a reconnecting EventSource resumes after the last one it
 // got. Records that have left the ring by then are missing, and so are records
-// dropped for a client that reads too slowly.
+// dropped for a client that reads too slowly. The stream ends when the request
+// context does, which the router ties to the caller's credential.
 func StreamLogs(svc LogFeedService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
@@ -170,6 +171,9 @@ func StreamLogs(svc LogFeedService) http.HandlerFunc {
 			case rec, open := <-ch:
 				if !open {
 					return
+				}
+				if ctx.Err() != nil {
+					return // select picks at random when both are ready
 				}
 				if rec.Seq <= lastSent {
 					continue // already delivered via backfill

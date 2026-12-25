@@ -15,15 +15,13 @@ import (
 )
 
 // SelfPasswordService is the narrow surface the self-service password
-// endpoint needs: verify the caller's current credentials and write a
-// new password while preserving the existing role. *sqlite.UserStore
-// satisfies it directly.
+// endpoint needs. *sqlite.UserStore satisfies it directly.
 type SelfPasswordService interface {
-	// AuthenticateBasic resolves a username/password pair to an
-	// identity (carrying the stored role) or an error.
-	AuthenticateBasic(ctx context.Context, username, password string) (auth.Identity, error)
-	// Put upserts the user with a new password and role.
-	Put(ctx context.Context, subject, password string, role auth.Role) error
+	// ChangePassword replaces the password current by next and leaves the
+	// role alone. Returns [auth.ErrUnauthenticated] when current is not the
+	// account's password and [sqlite.ErrPasswordChanged] when the account
+	// was changed or deleted after current had been verified.
+	ChangePassword(ctx context.Context, subject, current, next string) error
 }
 
 // changeOwnPasswordRequest is the body of PATCH /auth/me/password.
@@ -39,7 +37,9 @@ type changeOwnPasswordRequest struct {
 //
 // A federated identity is refused up front with 409, because the provider
 // owns its credentials. An identity without a local account, such as that of
-// a bearer token, gets the 403 of a wrong current password.
+// a bearer token, gets the 403 of a wrong current password. A change that an
+// admin's change of the same account has overtaken gets a 409 and writes
+// nothing.
 //
 // On a successful change every *other* session for the caller is revoked
 // (the caller's own session is preserved) so a change made in response to
@@ -82,23 +82,21 @@ func ChangeOwnPassword(svc SelfPasswordService, rec audit.Recorder, revoker Sess
 			return
 		}
 
-		// Verify the current password. This also yields the stored role,
-		// which we preserve on the write so a self-service change can
-		// never escalate or drop the caller's privileges.
-		verified, err := svc.AuthenticateBasic(r.Context(), ident.Subject, body.CurrentPassword)
-		if errors.Is(err, sqlite.ErrUserNotFound) {
-			problem.Write(w, http.StatusConflict,
-				problem.New(problem.TypeConflict, r, "No local password",
-					"this account has no local password to change"))
-			return
-		}
-		if err != nil {
+		err := svc.ChangePassword(r.Context(), ident.Subject, body.CurrentPassword, body.NewPassword)
+		switch {
+		case err == nil:
+		case errors.Is(err, auth.ErrUnauthenticated):
 			problem.Write(w, http.StatusForbidden,
 				problem.New(problem.TypeForbidden, r, "Current password incorrect", ""))
 			return
-		}
-
-		if err := svc.Put(r.Context(), ident.Subject, body.NewPassword, verified.Role); err != nil {
+		case errors.Is(err, sqlite.ErrPasswordChanged):
+			problem.Write(w, http.StatusConflict,
+				problem.New(problem.TypeConflict, r, "Account changed meanwhile",
+					"the account was changed or deleted while the password was being checked"))
+			return
+		case writePasswordRefusal(w, r, err):
+			return
+		default:
 			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Password change failed", err)
 			return
 		}

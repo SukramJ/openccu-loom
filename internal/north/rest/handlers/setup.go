@@ -257,6 +257,9 @@ func validateSetup(req *setupRequest) string {
 	if len(req.Admin.Password) < minSetupPasswordLen {
 		return "admin.password must be at least 8 characters"
 	}
+	if auth.IsPasswordHash(req.Admin.Password) {
+		return "admin.password must not be a password hash"
+	}
 	if req.Locale.Locale != "de" && req.Locale.Locale != "en" {
 		return "locale.locale must be one of: de, en"
 	}

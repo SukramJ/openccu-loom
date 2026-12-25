@@ -42,9 +42,9 @@ import (
 // retired when REST moved onto the registry.
 
 // authStores bundles the in-memory auth state the composition root builds
-// before the REST phase. The SQLite-backed stores are layered on top inside
-// wireREST; these remain as the secondary fallback so YAML-pinned legacy users
-// keep working.
+// before the REST phase. Without a database they are the only stores. With one,
+// wireREST takes their credentials over and puts the SQLite-backed stores in
+// front.
 type authStores struct {
 	users          *auth.MemoryUserStore
 	tokens         *auth.MemoryTokenStore
@@ -255,6 +255,13 @@ func warnOnDormantOnboarding(ctx context.Context, cfg *config.Config, sqUsers *s
 			slog.String("remedy", "set north.rest.auth.bearer_enabled: true in the config file (or seed a local admin) and restart"))
 		return
 	}
+	if len(sources) == 1 && sources[0] == authSourceAPIToken && !hasPersistedToken(ctx, sqTokens) {
+		logger.Warn("auth.config_tokens.dormant",
+			slog.String("reason", "the config file's API tokens are the only configured credential, and the database holds none: they were deleted there, or could not be stored (see auth.seed.token)"),
+			slog.String("effect", "after a deletion nobody can log in, and onboarding stays closed because a configured credential must not open anonymous admin creation"),
+			slog.String("remedy", "add a user under north.rest.auth.users in the config file and restart, or remove north.rest.auth.tokens to open onboarding"))
+		return
+	}
 	if cfg.Bootstrap.FirstRunSetupAllowed() || len(sources) > 0 {
 		return
 	}
@@ -442,10 +449,15 @@ func awaitShutdown(ctx context.Context, logger *slog.Logger, northBridges *north
 // shutdown a supervisor is already timing.
 const wsShutdownAnnounceTimeout = 500 * time.Millisecond
 
+// configTokenSubject is the name the config file's API tokens act under. The
+// file gives them none, and the token itself must not be it: the subject is
+// shown, logged and audited.
+const configTokenSubject = "config-token"
+
 func buildTokenMap(cfg *config.Config) map[string]auth.Identity {
 	out := make(map[string]auth.Identity, len(cfg.North.REST.Auth.Tokens))
 	for token, role := range cfg.North.REST.Auth.Tokens {
-		out[token] = auth.Identity{Subject: token, Role: auth.Role(role)}
+		out[token] = auth.Identity{Subject: configTokenSubject, Role: auth.Role(role)}
 	}
 	return out
 }

@@ -23,28 +23,19 @@ type fakeSelfPasswordService struct {
 		password string
 		role     auth.Role
 	}
-	putErr error
+	changeErr error
 }
 
-func (f *fakeSelfPasswordService) AuthenticateBasic(_ context.Context, username, password string) (auth.Identity, error) {
-	u, ok := f.users[username]
-	if !ok {
-		return auth.Identity{}, sqlite.ErrUserNotFound
+func (f *fakeSelfPasswordService) ChangePassword(_ context.Context, subject, current, next string) error {
+	u, ok := f.users[subject]
+	if !ok || u.password != current {
+		return auth.ErrUnauthenticated
 	}
-	if u.password != password {
-		return auth.Identity{}, errors.New("wrong password")
+	if f.changeErr != nil {
+		return f.changeErr
 	}
-	return auth.Identity{Subject: username, Role: u.role}, nil
-}
-
-func (f *fakeSelfPasswordService) Put(_ context.Context, subject, password string, role auth.Role) error {
-	if f.putErr != nil {
-		return f.putErr
-	}
-	f.users[subject] = struct {
-		password string
-		role     auth.Role
-	}{password: password, role: role}
+	u.password = next
+	f.users[subject] = u
 	return nil
 }
 
@@ -151,19 +142,36 @@ func TestChangeOwnPassword_PreservesCallersSessionCookie(t *testing.T) {
 	}
 }
 
-func TestChangeOwnPassword_NoLocalPassword_Returns409(t *testing.T) {
+// TestChangeOwnPassword_Refusals covers the refusals of the user store. The
+// store answers an unknown account like a wrong password.
+func TestChangeOwnPassword_Refusals(t *testing.T) {
 	t.Parallel()
-	// "ghost" has no row in the store → AuthenticateBasic returns ErrUserNotFound.
-	svc := newFakeSelfPasswordSvc()
-	body := strings.NewReader(`{"current_password":"any","new_password":"brandnew"}`)
-	req := httptest.NewRequest(http.MethodPatch, "/auth/me/password", body)
-	req = withIdentity(req, auth.Identity{Subject: "ghost", Role: auth.RoleOperator})
-	w := httptest.NewRecorder()
-
-	ChangeOwnPassword(svc, nil, nil).ServeHTTP(w, req)
-
-	if w.Code != http.StatusConflict {
-		t.Fatalf("expected 409, got %d body=%s", w.Code, w.Body.String())
+	for name, tc := range map[string]struct {
+		subject string
+		err     error
+		want    int
+	}{
+		"no local account":   {"ghost", nil, http.StatusForbidden},
+		"changed meanwhile":  {"alice", sqlite.ErrPasswordChanged, http.StatusConflict},
+		"password is a hash": {"alice", sqlite.ErrPasswordIsHash, http.StatusBadRequest},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			svc := newFakeSelfPasswordSvc()
+			svc.changeErr = tc.err
+			revoker := &fakeSessionRevoker{}
+			req := httptest.NewRequest(http.MethodPatch, "/auth/me/password",
+				strings.NewReader(`{"current_password":"correct","new_password":"brandnew"}`))
+			req = withIdentity(req, auth.Identity{Subject: tc.subject, Role: auth.RoleOperator})
+			w := httptest.NewRecorder()
+			ChangeOwnPassword(svc, nil, revoker).ServeHTTP(w, req)
+			if w.Code != tc.want {
+				t.Fatalf("status = %d, want %d body=%s", w.Code, tc.want, w.Body.String())
+			}
+			if len(revoker.revokeBySubjectExceptCalls) != 0 {
+				t.Error("a refused change revoked sessions")
+			}
+		})
 	}
 }
 
@@ -253,10 +261,10 @@ func TestChangeOwnPassword_NilService_Returns503(t *testing.T) {
 	}
 }
 
-func TestChangeOwnPassword_PutError_Returns500(t *testing.T) {
+func TestChangeOwnPassword_WriteError_Returns500(t *testing.T) {
 	t.Parallel()
 	svc := newFakeSelfPasswordSvc()
-	svc.putErr = errors.New("disk full")
+	svc.changeErr = errors.New("disk full")
 	body := strings.NewReader(`{"current_password":"correct","new_password":"brandnew"}`)
 	req := httptest.NewRequest(http.MethodPatch, "/auth/me/password", body)
 	req = withIdentity(req, auth.Identity{Subject: "alice", Role: auth.RoleOperator})

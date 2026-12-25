@@ -100,8 +100,9 @@ func TestBuildTokenMap_WithTokens(t *testing.T) {
 	if len(m) != 2 {
 		t.Errorf("expected 2 entries, got %d", len(m))
 	}
-	if m["tok-abc"].Subject != "tok-abc" {
-		t.Errorf("subject: got %q, want %q", m["tok-abc"].Subject, "tok-abc")
+	// The subject is logged and audited, so it must not be the token.
+	if m["tok-abc"].Subject != configTokenSubject {
+		t.Errorf("subject: got %q, want %q", m["tok-abc"].Subject, configTokenSubject)
 	}
 	if string(m["tok-abc"].Role) != "admin" {
 		t.Errorf("role: got %q, want %q", m["tok-abc"].Role, "admin")

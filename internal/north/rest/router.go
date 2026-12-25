@@ -278,6 +278,12 @@ type Deps struct {
 	// teardown; wired to the *ws.Hub in production.
 	TokenSockets handlers.TokenSocketRevoker
 
+	// CredentialWatch ends the responses that stay open — the log tail and
+	// the event-bus tap — with the credential they were opened with. Nil
+	// leaves them running until the client hangs up; wired to the *ws.Hub in
+	// production.
+	CredentialWatch CredentialWatch
+
 	// Preferences backs per-user UI state (the start route) at
 	// /me/preferences/{key}. Nil disables those routes.
 	Preferences handlers.UserPreferencesService
@@ -852,6 +858,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 		if admin == nil {
 			admin = func(h http.Handler) http.Handler { return h }
 		}
+		bound := endWithCredential(d.CredentialWatch, d.sessions(), d.AuthResolve, boxRecheckInterval)
 		// Every `/devices/{addr}` route takes the central binding; it runs
 		// after the role check so a caller without the role learns nothing
 		// about which CCU holds an address.
@@ -1256,11 +1263,11 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			}
 			if d.LogFeed != nil {
 				pr.With(admin).Get("/diagnostics/logs", handlers.ListLogs(d.LogFeed))
-				pr.With(admin).Get("/diagnostics/logs/stream", handlers.StreamLogs(d.LogFeed))
+				pr.With(admin, bound).Get("/diagnostics/logs/stream", handlers.StreamLogs(d.LogFeed))
 			}
 			if d.Introspect != nil {
 				pr.With(admin).Get("/diagnostics/reliability", handlers.DiagnosticsReliability(d.Introspect))
-				pr.With(admin).Get("/diagnostics/eventbus/tap", handlers.DiagnosticsEventBusTap(d.Introspect))
+				pr.With(admin, bound).Get("/diagnostics/eventbus/tap", handlers.DiagnosticsEventBusTap(d.Introspect))
 			}
 			if d.RSSIInfo != nil {
 				pr.With(admin).Get("/diagnostics/rssi", handlers.DiagnosticsRSSI(d.RSSIInfo))
@@ -1506,7 +1513,9 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 				pr.With(op).Delete("/sessions/edit", handlers.CloseEditSession(d.EditSessions))
 			}
 			if d.WSHandler != nil {
-				pr.Handle("/events", d.WSHandler)
+				// The connection asks the box about its credential itself, so
+				// the wrapper does not.
+				pr.With(endWithCredential(d.CredentialWatch, d.sessions(), d.AuthResolve, 0)).Handle("/events", d.WSHandler)
 			}
 		})
 	})

@@ -404,6 +404,7 @@ func mountRESTServer(ctx context.Context, cfg *config.Config, logger *slog.Logge
 		SessionRevoker:    d.credentialRevoker(),
 		TokenPurger:       d.tokenPurger,
 		TokenSockets:      d.tokenSocketRevoker(),
+		CredentialWatch:   d.credentialWatch(),
 		Preferences:       d.prefSvc,
 		Areas:             d.areaSvc,
 		RoomFunctionAdmin: d.roomFunctionAdmin,
@@ -760,6 +761,16 @@ func (d restMountDeps) credentialRevoker() handlers.SessionRevoker {
 		return nil
 	}
 	return ws.RevokeWithSockets(d.sessions, d.wsHub)
+}
+
+// credentialWatch resolves what ends the log tail and the event-bus tap with
+// the credential they were opened with: the hub [restMountDeps.credentialRevoker]
+// and [restMountDeps.tokenSocketRevoker] already tell about every revocation.
+func (d restMountDeps) credentialWatch() rest.CredentialWatch {
+	if d.wsHub == nil {
+		return nil
+	}
+	return d.wsHub
 }
 
 // tokenSocketRevoker resolves the teardown DELETE

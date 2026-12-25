@@ -24,15 +24,14 @@ import (
 // UserAdminService is the DI surface for the /api/v1/users
 // endpoints. The router wires a [*sqlite.UserStore] underneath.
 type UserAdminService interface {
-	// Put creates or updates a user with the given credentials and role.
-	// Returns [sqlite.ErrLastAdmin] when the write would demote the only
-	// remaining admin.
-	Put(ctx context.Context, subject, password string, role auth.Role) error
-	// SetRole changes a user's role and keeps the stored password hash.
-	// Returns [sqlite.ErrUserNotFound] when the subject is unknown and
-	// [sqlite.ErrLastAdmin] when the change would demote the only
-	// remaining admin.
-	SetRole(ctx context.Context, subject string, role auth.Role) error
+	// Create stores a new user. Returns [sqlite.ErrUserExists] when the
+	// name is taken.
+	Create(ctx context.Context, subject, password string, role auth.Role) error
+	// Update changes the halves of an existing user that change names and
+	// returns the role it had before. Returns [sqlite.ErrUserNotFound] when
+	// the subject is unknown and [sqlite.ErrLastAdmin] when the change would
+	// demote the only remaining admin.
+	Update(ctx context.Context, subject string, change sqlite.UserChange) (before auth.Role, err error)
 	// Delete removes a user. Returns [sqlite.ErrUserNotFound] when the
 	// subject is unknown and [sqlite.ErrLastAdmin] when removing the
 	// subject would leave zero admins.
@@ -75,6 +74,17 @@ type TokenPurger interface {
 func logTokenPurgeFailure(r *http.Request, subject string, err error) {
 	slog.Default().ErrorContext(r.Context(), "Bearer-token purge failed — tokens for this subject stay valid",
 		"error", err, "subject", subject, "method", r.Method, "path", r.URL.Path)
+}
+
+// writePasswordRefusal answers a password the user store refuses to take and
+// reports whether err was one.
+func writePasswordRefusal(w http.ResponseWriter, r *http.Request, err error) bool {
+	if !errors.Is(err, sqlite.ErrPasswordIsHash) {
+		return false
+	}
+	problem.Write(w, http.StatusBadRequest,
+		problem.New(problem.TypeValidation, r, "Password refused", "the password must not be a password hash"))
+	return true
 }
 
 // createUserRequest is the body of POST /users.
@@ -176,24 +186,19 @@ func CreateUser(svc UserAdminService, rec audit.Recorder) http.HandlerFunc {
 					"role must be one of: admin, operator, viewer"))
 			return
 		}
-		// Compare canonically: the store folds the subject before the
-		// upsert, so a raw comparison would let "Bob" slip past an
-		// existing "bob" and overwrite it.
+		// The spelling the store keys the account on, for the answer and
+		// the audit entry.
 		subject := auth.CanonicalSubject(body.Username)
-		users, err := svc.List(r.Context())
-		if err != nil {
-			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "User list failed", err)
-			return
-		}
-		for _, u := range users {
-			if auth.CanonicalSubject(u.Subject) == subject {
+		if err := svc.Create(r.Context(), subject, body.Password, body.Role); err != nil {
+			if errors.Is(err, sqlite.ErrUserExists) {
 				problem.Write(w, http.StatusConflict,
 					problem.New(problem.TypeConflict, r, "User already exists",
 						"a user with this name already exists — change it via PATCH"))
 				return
 			}
-		}
-		if err := svc.Put(r.Context(), subject, body.Password, body.Role); err != nil {
+			if writePasswordRefusal(w, r, err) {
+				return
+			}
 			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "User creation failed", err)
 			return
 		}
@@ -238,27 +243,6 @@ func UpdateUser(svc UserAdminService, rec audit.Recorder, revoker SessionRevoker
 			return
 		}
 
-		// Verify the user exists before attempting an update.
-		users, err := svc.List(r.Context())
-		if err != nil {
-			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "User list failed", err)
-			return
-		}
-		currentRole := auth.Role("")
-		found := false
-		for _, u := range users {
-			if auth.CanonicalSubject(u.Subject) == subject {
-				currentRole = u.Role
-				found = true
-				break
-			}
-		}
-		if !found {
-			problem.Write(w, http.StatusNotFound,
-				problem.New(problem.TypeNotFound, r, "User not found", subject))
-			return
-		}
-
 		var body updateUserRequest
 		if err := DecodeJSON(r, &body); err != nil {
 			problem.Write(w, DecodeJSONStatus(err),
@@ -277,28 +261,18 @@ func UpdateUser(svc UserAdminService, rec audit.Recorder, revoker SessionRevoker
 					"role must be one of: admin, operator, viewer"))
 			return
 		}
-		// An omitted role keeps the stored one, so a password reset never
-		// moves the account to a role the caller did not ask for.
-		newRole := body.Role
-		if newRole == "" {
-			newRole = currentRole
-		}
-
-		if body.Password == "" {
-			// Role-only: the account keeps the hash it already has. Going
-			// through Put would require a password the caller never sent.
-			err = svc.SetRole(r.Context(), subject, newRole)
-		} else {
-			err = svc.Put(r.Context(), subject, body.Password, newRole)
-		}
+		// The store reads the row and writes it in one step. A role read here
+		// and written back there would undo a demotion or a deletion that
+		// happened in between.
+		before, err := svc.Update(r.Context(), subject, sqlite.UserChange{Password: body.Password, Role: body.Role})
 		if err != nil {
 			switch {
+			case writePasswordRefusal(w, r, err):
 			case errors.Is(err, sqlite.ErrLastAdmin):
 				problem.Write(w, http.StatusConflict,
 					problem.New(problem.TypeConflict, r, "Cannot demote last admin",
 						"at least one admin user must remain"))
 			case errors.Is(err, sqlite.ErrUserNotFound):
-				// The row vanished between the lookup above and the write.
 				problem.Write(w, http.StatusNotFound,
 					problem.New(problem.TypeNotFound, r, "User not found", subject))
 			default:
@@ -306,7 +280,11 @@ func UpdateUser(svc UserAdminService, rec audit.Recorder, revoker SessionRevoker
 			}
 			return
 		}
-		if tokens != nil && newRole != currentRole {
+		newRole := body.Role
+		if newRole == "" {
+			newRole = before
+		}
+		if tokens != nil && newRole != before {
 			if _, perr := tokens.DeleteBySubject(r.Context(), subject); perr != nil {
 				// The role change itself succeeded, so this must not become a
 				// 500 — but every surviving token keeps authenticating with the

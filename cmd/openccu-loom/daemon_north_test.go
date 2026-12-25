@@ -200,7 +200,7 @@ func TestFirstRunProbeClosesSetupOnceATokenExists(t *testing.T) {
 		t.Fatal("probe on an empty database = false, want true (genuine first run)")
 	}
 
-	if _, err := sqTokens.Import(ctx, "s3cr3t-token-value", "headless", auth.RoleAdmin); err != nil {
+	if _, err := sqTokens.SeedFromConfig(ctx, map[string]string{"s3cr3t-token-value": "admin"}, "headless"); err != nil {
 		t.Fatalf("seed token: %v", err)
 	}
 	if probe(ctx) {
@@ -250,9 +250,21 @@ func TestDormantBearerSchemeIsLoggedInsteadOfOpeningSetup(t *testing.T) {
 	// deployment and must stay silent.
 	buf.Reset()
 	cfg.North.REST.Auth.BearerEnabled = new(true)
-	warnOnDormantOnboarding(ctx, cfg, sqlitestore.NewUserStore(db), sqlitestore.NewTokenStore(db), nil, logger)
+	tokens := sqlitestore.NewTokenStore(db)
+	seedLegacyAuthFromConfig(ctx, nil, tokens, nil, cfg, logger)
+	warnOnDormantOnboarding(ctx, cfg, sqlitestore.NewUserStore(db), tokens, nil, logger)
 	if buf.Len() != 0 {
 		t.Errorf("a working token-only deployment logged %q, want nothing", buf.String())
+	}
+
+	// Once that token is deleted, the config file still names it but it
+	// signs nobody in.
+	if err := tokens.Delete(ctx, sqlitestore.TokenFingerprint("s3cr3t")); err != nil {
+		t.Fatalf("delete token: %v", err)
+	}
+	warnOnDormantOnboarding(ctx, cfg, sqlitestore.NewUserStore(db), tokens, nil, logger)
+	if !strings.Contains(buf.String(), "auth.config_tokens.dormant") {
+		t.Errorf("boot log does not report that nobody can log in; got %q", buf.String())
 	}
 }
 

@@ -58,6 +58,12 @@ func fingerprintFromHash(hash string) string {
 	return hash[:12]
 }
 
+// TokenFingerprint returns the identifier the store files secret under, so a
+// caller can name a token without naming its secret.
+func TokenFingerprint(secret string) string {
+	return fingerprintFromHash(hashToken(strings.TrimSpace(secret)))
+}
+
 // CreateInput is the payload for [TokenStore.Create].
 type CreateInput struct {
 	Subject string
@@ -120,36 +126,69 @@ func (s *TokenStore) Count(ctx context.Context) (int, error) {
 	return n, nil
 }
 
-// Import inserts a token whose plaintext secret is already known — a
-// legacy config-file (YAML) token migrated into the store on upgrade,
-// now that API tokens live only in SQLite and no longer round-trip
-// through the north.rest config section. Unlike [TokenStore.Create] it
-// preserves the operator's exact secret (only its SHA-256 hash is
-// persisted), so external clients keep authenticating with the same
-// bearer value. Idempotent: a token whose fingerprint already exists is
-// left untouched, so re-running the migration is a no-op.
-func (s *TokenStore) Import(ctx context.Context, secret, subject string, role auth.Role) (string, error) {
-	secret = strings.TrimSpace(secret)
-	if secret == "" {
-		return "", errors.New("sqlite: token secret required")
-	}
+// upgradeStepConfigTokens names the one-time takeover
+// [TokenStore.SeedFromConfig] does.
+const upgradeStepConfigTokens = "config_auth_tokens" //nolint:gosec // G101: the name of an upgrade step, not a credential
+
+// SeedFromConfig takes the config file's token map (secret → role) into the
+// table under subject, once per database and only while the table is empty.
+// The operator's exact secret keeps working; only its SHA-256 hash is
+// stored.
+//
+// Unlike the users table, this one may be emptied by an operator who deletes
+// the last token, so an empty table does not say that nothing was taken over
+// yet. The takeover is therefore recorded, in the same transaction as the
+// rows, and a token deleted later stays deleted. An entry without a secret
+// or a role is skipped.
+//
+// taken reports whether the config file's map has had its say. It is false
+// only when the takeover is known not to have happened; a record that cannot
+// be read counts as taken, because the tokens may have been deleted since.
+func (s *TokenStore) SeedFromConfig(ctx context.Context, tokens map[string]string, subject string) (taken bool, err error) {
 	subject = auth.CanonicalSubject(subject)
 	if subject == "" {
-		return "", errors.New("sqlite: token subject required")
+		return false, errors.New("sqlite: token subject required")
 	}
-	if role == "" {
-		return "", errors.New("sqlite: token role required")
+	if len(tokens) == 0 {
+		return true, nil
 	}
-	hash := hashToken(secret)
-	fp := fingerprintFromHash(hash)
-	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO tokens (fingerprint, token_hash, subject, role, created_at)
-		 VALUES (?, ?, ?, ?, ?)
-		 ON CONFLICT(fingerprint) DO NOTHING`,
-		fp, hash, subject, string(role), time.Now().UTC()); err != nil {
-		return "", fmt.Errorf("sqlite: token import: %w", err)
+	if done, err := UpgradeStepDone(ctx, s.db, upgradeStepConfigTokens); err != nil || done {
+		return true, err
 	}
-	return fp, nil
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: tokens seed: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// The record goes first: it takes the write lock, so the count below
+	// cannot be overtaken by another writer.
+	if err := markUpgradeStep(ctx, tx, upgradeStepConfigTokens); err != nil {
+		return false, err
+	}
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM tokens`).Scan(&n); err != nil {
+		return false, fmt.Errorf("sqlite: tokens seed: count: %w", err)
+	}
+	if n == 0 {
+		for secret, role := range tokens {
+			secret = strings.TrimSpace(secret)
+			if secret == "" || role == "" {
+				continue
+			}
+			hash := hashToken(secret)
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO tokens (fingerprint, token_hash, subject, role, created_at)
+				 VALUES (?, ?, ?, ?, ?)
+				 ON CONFLICT(fingerprint) DO NOTHING`,
+				fingerprintFromHash(hash), hash, subject, role, time.Now().UTC()); err != nil {
+				return false, fmt.Errorf("sqlite: tokens seed: %w", err)
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("sqlite: tokens seed: commit: %w", err)
+	}
+	return true, nil
 }
 
 // DeleteBySubject removes every token issued to subject and returns the

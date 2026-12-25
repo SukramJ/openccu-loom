@@ -30,6 +30,16 @@ func dialUpgradedWS(t *testing.T, server *httptest.Server) net.Conn {
 // signed in with the session cookie sid unless that is empty.
 func dialUpgradedWSAt(t *testing.T, server *httptest.Server, path, sid string) net.Conn {
 	t.Helper()
+	if sid == "" {
+		return dialUpgradedWSWith(t, server, path, "")
+	}
+	return dialUpgradedWSWith(t, server, path, "Cookie: "+auth.SessionCookieName+"="+sid+"\r\n")
+}
+
+// dialUpgradedWSWith is [dialUpgradedWS] against a path of the caller's
+// choice, with headers added verbatim to the handshake.
+func dialUpgradedWSWith(t *testing.T, server *httptest.Server, path, headers string) net.Conn {
+	t.Helper()
 	wsURL, err := url.Parse(server.URL)
 	if err != nil {
 		t.Fatalf("parse server URL: %v", err)
@@ -44,16 +54,12 @@ func dialUpgradedWSAt(t *testing.T, server *httptest.Server, path, sid string) n
 	if _, err := rand.Read(raw); err != nil {
 		t.Fatalf("key: %v", err)
 	}
-	cookie := ""
-	if sid != "" {
-		cookie = "Cookie: " + auth.SessionCookieName + "=" + sid + "\r\n"
-	}
 	req := "GET " + path + " HTTP/1.1\r\n" +
 		"Host: " + wsURL.Host + "\r\n" +
 		"Upgrade: websocket\r\n" +
 		"Connection: Upgrade\r\n" +
 		"Sec-WebSocket-Key: " + base64.StdEncoding.EncodeToString(raw) + "\r\n" +
-		cookie +
+		headers +
 		"Sec-WebSocket-Version: 13\r\n\r\n"
 	if _, err := conn.Write([]byte(req)); err != nil {
 		t.Fatalf("write handshake: %v", err)
