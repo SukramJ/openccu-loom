@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 8 of 570.
+Guards without a doc comment: 8 of 573.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -272,6 +272,9 @@ Guards without a doc comment: 8 of 570.
 | TestOpenAPIManagementPathsPresent | openapi_test.go | TestOpenAPIManagementPathsPresent pins the management and live-edit paths in the spec so a future router rename or refactor cannot silently drift away from the production OpenAPI validator middleware. |
 | TestOpenAPIVersion | openapi_test.go | — (no doc comment) |
 | TestOperatorMosquittoCommandsAreRunnable | operator_mosquitto_commands_test.go | TestOperatorMosquittoCommandsAreRunnable walks every Markdown file under docs/ and checks each mosquitto_pub / mosquitto_sub invocation in a fenced code block for the two errors that make it fail on execution. |
+| TestCCUAddonHoldsAndInstallsTheLicences | package_licences_test.go | TestCCUAddonHoldsAndInstallsTheLicences builds the add-on bundle with placeholders for the binaries, unpacks it and runs its install script against a directory in place of /usr/local. |
+| TestEveryImageHoldsTheLicences | package_licences_test.go | TestEveryImageHoldsTheLicences reads every Dockerfile of the tree. |
+| TestEveryReleaseArchiveHoldsTheLicences | package_licences_test.go | TestEveryReleaseArchiveHoldsTheLicences reads the archives and the image contexts of the release configuration. |
 | TestPendingDevicePhaseVocabularyIsOneVocabulary | pending_device_phase_vocabulary_test.go | TestPendingDevicePhaseVocabularyIsOneVocabulary pins the three copies of the onboarding phase vocabulary against each other. |
 | TestPkgDoesNotImportInternal | pkg_imports_no_internal_test.go | TestPkgDoesNotImportInternal pins what `pkg/` is for. |
 | TestProfileArchivesHaveOneSource | profile_archive_single_source_test.go | TestProfileArchivesHaveOneSource asserts that no package carries its own copy of the eQ-3 profile archives. |

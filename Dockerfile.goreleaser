@@ -13,6 +13,10 @@ COPY openccu-loom /app/openccu-loom
 # openccu-loom-remote HA add-on can COPY it out (ADR 0054).
 COPY openccu-loom-remote /app/openccu-loom-remote
 COPY assets/openapi.yaml /app/assets/openapi.yaml
+# The licence texts travel with the binary; the HA add-on images copy them from
+# here.
+COPY LICENSE NOTICE THIRD-PARTY-NOTICES.md /app/
+COPY licenses /app/licenses/
 USER nonroot:nonroot
 
 # REST API + Config UI (SPA)

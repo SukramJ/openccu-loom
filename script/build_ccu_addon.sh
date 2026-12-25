@@ -86,6 +86,9 @@ build_bin arm64 "" "$STAGE/addon/openccu-loom.arm64" BIN_ARM64
 echo "${VERSION}" > "$STAGE/addon/VERSION"
 # The daemon reads assets/openapi.yaml from its working dir at runtime.
 cp "$ROOT/assets/openapi.yaml" "$STAGE/addon/assets/openapi.yaml"
+# The licence texts travel with the binaries.
+cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$ROOT/THIRD-PARTY-NOTICES.md" "$STAGE/addon/"
+cp -R "$ROOT/licenses" "$STAGE/addon/licenses"
 
 chmod 755 "$STAGE/update_script" "$STAGE/rc.d/"* "$STAGE/www/"*.cgi
 chmod 755 "$STAGE/addon/openccu-loom.amd64" \

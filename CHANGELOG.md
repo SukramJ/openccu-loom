@@ -25,6 +25,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Weather Service.** The wind chill and the heat index are the ones of its
   charts. Between 26.7 and 28 °C the value can differ from before by up to
   0.3 K; elsewhere it stays within rounding.
+- **The packages carry the licence texts of the third-party parts they
+  contain.** Release archives, container images, the Home Assistant add-ons and
+  the CCU add-on hold `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES.md` and
+  `licenses/`.
 
 ### Fixed
 

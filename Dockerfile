@@ -55,6 +55,8 @@ FROM gcr.io/distroless/static-debian12:nonroot
 WORKDIR /app
 COPY --from=builder /out/openccu-loom /app/openccu-loom
 COPY --from=builder /src/assets/openapi.yaml /app/assets/openapi.yaml
+COPY --from=builder /src/LICENSE /src/NOTICE /src/THIRD-PARTY-NOTICES.md /app/
+COPY --from=builder /src/licenses /app/licenses/
 USER nonroot:nonroot
 
 # REST API + Config UI (SPA) + first-run /setup + bootstrap

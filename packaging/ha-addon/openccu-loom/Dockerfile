@@ -29,6 +29,8 @@ FROM ${BUILD_FROM}
 
 COPY --from=upstream /app/openccu-loom /usr/bin/openccu-loom
 COPY --from=upstream /app/assets/openapi.yaml /usr/share/openccu-loom/assets/openapi.yaml
+COPY --from=upstream /app/LICENSE /app/NOTICE /app/THIRD-PARTY-NOTICES.md /usr/share/doc/openccu-loom/
+COPY --from=upstream /app/licenses /usr/share/doc/openccu-loom/licenses/
 
 COPY rootfs /
 

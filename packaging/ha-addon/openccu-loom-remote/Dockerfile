@@ -19,6 +19,8 @@ FROM ${OPENCCU_LOOM_IMAGE}:${BUILD_VERSION} AS upstream
 FROM ${BUILD_FROM}
 
 COPY --from=upstream /app/openccu-loom-remote /usr/bin/openccu-loom-remote
+COPY --from=upstream /app/LICENSE /app/NOTICE /app/THIRD-PARTY-NOTICES.md /usr/share/doc/openccu-loom-remote/
+COPY --from=upstream /app/licenses /usr/share/doc/openccu-loom-remote/licenses/
 
 COPY rootfs /
 
