@@ -176,6 +176,9 @@ type incidentCause struct {
 	InterfaceID    string `json:"interface_id,omitempty"`
 	ChannelAddress string `json:"channel_address,omitempty"`
 	Parameter      string `json:"parameter,omitempty"`
+	// Silent marks a silent panic, so that a restart in the middle of one
+	// does not make it loud.
+	Silent bool `json:"silent,omitempty"`
 }
 
 // pendingElapsedCause builds the cause of an expired entry delay from
@@ -259,6 +262,10 @@ type Deps struct {
 	// RestartLoopBreakerK caps restore-driven re-fires per incident
 	// before output degradation; 0 selects the default.
 	RestartLoopBreakerK int
+	// DuressVisibility decides whether a silent panic opens an incident
+	// the surfaces show. Anything but the full level keeps it hidden, an
+	// unset level included.
+	DuressVisibility hmenum.DuressVisibility
 }
 
 // Engine hosts one arm-state machine per alarm zone. All mutating
@@ -286,6 +293,8 @@ type Engine struct {
 	duress       DuressMatcher
 	log          *slog.Logger
 	loopBreakerK int
+	// hideSilent keeps the incidents of silent panics off every surface.
+	hideSilent bool
 
 	mu          sync.Mutex
 	started     bool
@@ -350,6 +359,7 @@ func New(deps Deps) (*Engine, error) {
 		duress:       matcher,
 		log:          logger,
 		loopBreakerK: k,
+		hideSilent:   !deps.DuressVisibility.AllowsRetained(),
 		zones:        map[string]*zone{},
 		sensorIndex:  map[string]string{},
 		lifeCtx:      hmreqctx.Daemon(),
@@ -376,6 +386,7 @@ func (e *Engine) Stop(ctx context.Context) {
 		// pending rearm still survives into the next Start.
 		a.cancelAutoRearm()
 		a.visible.cancelTimer()
+		a.hidden.cancelTimer()
 	}
 }
 
@@ -840,8 +851,20 @@ func (e *Engine) disarmIdle(ctx context.Context, zoneID, by, source, identity st
 		}
 		e.fireDuress(ctx, a, CodeVerbDisarm, by, source)
 	}
-	e.cancelPendingAutoRearmLocked(ctx, a, by, source)
+	e.disarmDisarmedLocked(ctx, a, by, source)
 	return true, nil
+}
+
+// disarmDisarmedLocked applies a disarm to a zone that shows disarmed. It
+// ends a hidden panic only for somebody who has logged in or holds an
+// enrolled key. Everyone else gets the answer a quiet zone gives, and the
+// panic runs to its bound: the person at the keypad may be the one it was
+// raised against. The caller holds e.mu.
+func (e *Engine) disarmDisarmedLocked(ctx context.Context, a *zone, by, source string) {
+	if a.hidden.incident != nil && isPreAuthenticatedSource(source) {
+		e.endHidden(ctx, a, closeReasonDisarm, "disarmed", by, source)
+	}
+	e.cancelPendingAutoRearmLocked(ctx, a, by, source)
 }
 
 // cancelPendingAutoRearmLocked cancels a pending auto-rearm on a,
@@ -877,7 +900,7 @@ func (e *Engine) disarmResolved(ctx context.Context, zoneID, by, source, identit
 		e.fireDuress(ctx, a, CodeVerbDisarm, by, source)
 	}
 	if a.view().state == hmenum.AlarmZoneStateDisarmed {
-		e.cancelPendingAutoRearmLocked(ctx, a, by, source)
+		e.disarmDisarmedLocked(ctx, a, by, source)
 		return nil
 	}
 	prevPolicy := a.cfg.Modes[a.mode].Outputs
@@ -1033,7 +1056,7 @@ func (e *Engine) HandleSensorEvent(ctx context.Context, sensorID string, active 
 	if a == nil {
 		return
 	}
-	if s.momentary && (!active || a.trackOf(s).sourceContributed(s)) {
+	if s.momentary && (!active || e.trackOf(a, s).sourceContributed(s)) {
 		// Only a press counts, never its end. A held button repeats the
 		// press for as long as it is held; inside the incident the first
 		// one is part of, a repeat adds nothing, and acting on it would
@@ -1480,14 +1503,15 @@ func (e *Engine) openIncident(ctx context.Context, a *zone, t *track, cause inci
 		CauseJSON:         string(causeJSON),
 		StartedAtMS:       unixMS(now),
 		TriggerDeadlineMS: unixMS(now.Add(dur)),
+		Hidden:            t.covert,
 	}
 	id, err := e.incidents.Create(ctx, inc)
-	if err != nil {
-		e.journalFault(ctx, a, "incident_persist_failed", err, 0)
-	} else {
-		inc.ID = id
-	}
+	inc.ID = id
 	t.incident = &inc
+	if err != nil {
+		inc.ID = 0
+		e.trackFault(ctx, a, t, "incident_persist_failed", err)
+	}
 }
 
 // closeIncident closes the open incident of t (idempotent) and detaches
@@ -1500,7 +1524,7 @@ func (e *Engine) closeIncident(ctx context.Context, a *zone, t *track, reason st
 	}
 	if inc.ID != 0 {
 		if err := e.incidents.Close(ctx, inc.ID, unixMS(time.Now()), reason); err != nil {
-			e.journalFault(ctx, a, "incident_persist_failed", err, inc.ID)
+			e.trackFault(ctx, a, t, "incident_persist_failed", err)
 		}
 	}
 	t.incident = nil
@@ -1852,7 +1876,9 @@ func (e *Engine) persist(ctx context.Context, a *zone) {
 	}
 	addTimer(a.timerCancel != nil, a.timerKind, a.timerDeadline)
 	addTimer(a.autoRearmCancel != nil, TimerKindAutoRearm, a.autoRearmDeadline)
-	addTimer(a.visible.timerCancel != nil, a.visible.timerKind, a.visible.timerDeadline)
+	for _, s := range []*sideSlot{&a.visible, &a.hidden} {
+		addTimer(s.timerCancel != nil, s.timerKind, s.timerDeadline)
+	}
 	row := sqlitestore.AlarmStateRow{
 		ZoneID:      a.id,
 		State:       a.state,
@@ -1895,8 +1921,30 @@ func (e *Engine) publishState(a *zone, from zoneView, by, source string) {
 func (e *Engine) journalEntry(ctx context.Context, a *zone, entry JournalEntry) {
 	entry.ZoneID = a.id
 	if _, err := e.journal.Append(ctx, entry); err != nil {
-		e.log.Error("alarm journal append failed", "zone", a.id, "event", entry.Event, "error", err)
+		level := slog.LevelError
+		if entry.Hidden {
+			level = slog.LevelDebug
+		}
+		e.log.Log(ctx, level, "alarm journal append failed", "zone", a.id, "event", entry.Event, "error", err)
 	}
+}
+
+// trackEntry journals something about the open incident of t.
+func (e *Engine) trackEntry(ctx context.Context, a *zone, t *track, entry JournalEntry) {
+	entry.IncidentID = t.incidentID()
+	entry.Hidden = t.covert
+	e.journalEntry(ctx, a, entry)
+}
+
+// trackFault is journalFault for the open incident of t.
+func (e *Engine) trackFault(ctx context.Context, a *zone, t *track, event string, cause error) {
+	details := map[string]any{}
+	if cause != nil {
+		details["error"] = cause.Error()
+	}
+	e.trackEntry(ctx, a, t, JournalEntry{
+		Class: hmenum.AlarmJournalClassFault, Event: event, Details: details,
+	})
 }
 
 // journalFault appends a fault-class entry (fail-visible, S7).

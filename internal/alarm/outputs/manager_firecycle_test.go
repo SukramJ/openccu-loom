@@ -521,6 +521,37 @@ func TestFireCycle_NotificationFiresUnderSilentPolicy(t *testing.T) {
 	})
 }
 
+// TestFireCycle_NotifyOnlySwitchesNothingOn fires the cycle of a silent
+// panic at a zone with one output of every class: the notification goes
+// out, and no light, siren or sounder tells anybody on site.
+func TestFireCycle_NotifyOnlySwitchesNothingOn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.build(func(c *Config) { c.Notify = h.recordNotify })
+		h.seedOutputs(
+			outputRow("notify1", hmenum.AlarmOutputClassNotification, OutputConfig{}),
+			outputRow("siren1", hmenum.AlarmOutputClassAcousticSiren, OutputConfig{}),
+			outputRow("flash1", hmenum.AlarmOutputClassOpticalSiren, OutputConfig{}),
+			outputRow("switched1", hmenum.AlarmOutputClassSwitchedSiren, OutputConfig{}),
+			outputRow("smoke1", hmenum.AlarmOutputClassSmokeSounder, OutputConfig{}),
+			outputRow("light1", hmenum.AlarmOutputClassAlarmLight, OutputConfig{}),
+		)
+
+		opts := engine.FireOptions{NotifyOnly: true, Policy: engine.OutputPolicy{SmokeSounders: true}}
+		if err := h.mgr.FireCycle(h.ctx, "eg", newIncident(-1, hmenum.AlarmModeFull), opts); err != nil {
+			t.Fatalf("FireCycle: %v", err)
+		}
+
+		if calls := h.notifyCallsSnapshot(); len(calls) != 1 {
+			t.Errorf("notify calls = %+v, want exactly 1", calls)
+		}
+		// Every fake device takes a number for each write it gets.
+		if n := h.seq.next() - 1; n != 0 {
+			t.Errorf("the silent panic caused %d device writes", n)
+		}
+	})
+}
+
 // TestFireCycle_NilNotifySinkDoesNotPanic verifies a notification
 // output fires safely when no Notify sink is wired (Config.Notify's
 // documented nil-drops-the-signal contract).

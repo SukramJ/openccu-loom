@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -192,6 +193,9 @@ func (e *Engine) restoreZone(ctx context.Context, a *zone, row sqlitestore.Alarm
 		e.journalFault(ctx, a, "incident_lost_on_restore", nil, 0)
 		run.stops = append(run.stops, 0)
 	}
+	if a.hidden.incident == nil && findTimer(run.timers, TimerKindSideHidden) != nil {
+		e.trackFault(ctx, a, &a.hidden.track, "incident_lost_on_restore", nil)
+	}
 	e.restoreSilence(ctx, a, &a.track, now)
 	e.restoreSilence(ctx, a, &a.visible.track, now)
 	// The accumulator is per-process; the ledger is what carries the
@@ -200,6 +204,7 @@ func (e *Engine) restoreZone(ctx context.Context, a *zone, row sqlitestore.Alarm
 
 	e.restoreMachine(ctx, a, row.State, run)
 	e.restoreSide(ctx, a, &a.visible, run)
+	e.restoreSide(ctx, a, &a.hidden, run)
 	e.settleStops(ctx, a, run)
 }
 
@@ -337,7 +342,8 @@ func (e *Engine) restoreMachine(ctx context.Context, a *zone, state hmenum.Alarm
 
 // settleIncidents attaches the open incidents the state row does not
 // reference. An always-on incident is never referenced: it is found by
-// its cause and belongs to the side slot. Anything else is left over from
+// its cause and belongs to the side slot, the hidden one when it was
+// opened hidden, whatever the visibility setting is by now. Anything else is left over from
 // a crash between creating an incident and persisting the state: a
 // triggered zone without an incident takes over the newest, every other
 // one is closed — orphans must not accumulate. The caller holds the lock.
@@ -352,10 +358,14 @@ func (e *Engine) settleIncidents(ctx context.Context, a *zone, state hmenum.Alar
 		if inc.ID == a.incidentID() || inc.ID == a.visible.incidentID() {
 			continue
 		}
+		slot := &a.visible
+		if inc.Hidden {
+			slot = &a.hidden
+		}
 		switch {
-		case decodeCause(inc.CauseJSON).alwaysOn():
-			if a.visible.incident == nil {
-				a.visible.incident = inc
+		case inc.Hidden, decodeCause(inc.CauseJSON).alwaysOn():
+			if slot.incident == nil {
+				slot.incident = inc
 				continue
 			}
 		case a.incident == nil && state == hmenum.AlarmZoneStateTriggered:
@@ -366,12 +376,12 @@ func (e *Engine) settleIncidents(ctx context.Context, a *zone, state hmenum.Alar
 			})
 			continue
 		}
+		orphan := &track{incident: inc, covert: inc.Hidden}
 		if err := e.incidents.Close(ctx, inc.ID, unixMS(now), closeReasonLost); err != nil {
-			e.journalFault(ctx, a, "incident_persist_failed", err, inc.ID)
+			e.trackFault(ctx, a, orphan, "incident_persist_failed", err)
 		}
-		e.journalEntry(ctx, a, JournalEntry{
+		e.trackEntry(ctx, a, orphan, JournalEntry{
 			Class: hmenum.AlarmJournalClassFault, Event: "orphan_incident_closed",
-			IncidentID: inc.ID,
 		})
 	}
 }
@@ -576,7 +586,7 @@ func (e *Engine) restoreTriggered(ctx context.Context, a *zone, run *restoreRun)
 		return
 	}
 
-	e.refireOnRestore(ctx, a, &a.track, mcfg.Outputs)
+	e.refireOnRestore(ctx, a, &a.track, FireOptions{Policy: mcfg.Outputs})
 }
 
 // triggerRemaining returns what is left of the trigger window of inc; zero
@@ -599,32 +609,30 @@ func (r *restoreRun) triggerRemaining(inc *sqlitestore.AlarmIncident, kind strin
 }
 
 // refireOnRestore fires the outputs of a restored incident again, one
-// cycle per policy: account first; if accounting fails, do not fire (the
+// time per given cycle: account first; if accounting fails, do not fire (the
 // safe direction). After K re-fires the loop breaker degrades the cycle
 // to optical + notifications only. The caller holds the lock.
-func (e *Engine) refireOnRestore(ctx context.Context, a *zone, t *track, policies ...OutputPolicy) {
+func (e *Engine) refireOnRestore(ctx context.Context, a *zone, t *track, cycles ...FireOptions) {
 	inc := t.incident
 	degraded := inc.RestoreRefires >= e.loopBreakerK
 	if inc.ID != 0 {
 		if err := e.incidents.IncrementRestoreRefires(ctx, inc.ID); err != nil {
-			e.journalFault(ctx, a, "refire_account_failed", err, inc.ID)
+			e.trackFault(ctx, a, t, "refire_account_failed", err)
 			return
 		}
 	}
 	inc.RestoreRefires++
 	if degraded {
-		e.journalFault(ctx, a, "restart_loop_breaker_degraded", nil, inc.ID)
+		e.trackFault(ctx, a, t, "restart_loop_breaker_degraded", nil)
 	}
-	for _, policy := range policies {
-		e.fireCycle(ctx, a, t, FireOptions{
-			Cycle: inc.RetriggerCycles, Degraded: degraded, Restored: true,
-			Policy: policy,
-		})
+	for i := range cycles {
+		opts := cycles[i]
+		opts.Cycle, opts.Degraded, opts.Restored = inc.RetriggerCycles, degraded, true
+		e.fireCycle(ctx, a, t, opts)
 	}
-	e.journalEntry(ctx, a, JournalEntry{
+	e.trackEntry(ctx, a, t, JournalEntry{
 		Class: hmenum.AlarmJournalClassTrigger, Event: "triggered_restored",
-		IncidentID: inc.ID,
-		Details:    map[string]any{"refire": inc.RestoreRefires, "degraded": degraded},
+		Details: map[string]any{"refire": inc.RestoreRefires, "degraded": degraded},
 	})
 }
 
@@ -638,23 +646,23 @@ func (e *Engine) restoreSide(ctx context.Context, a *zone, s *sideSlot, run *res
 	if inc == nil {
 		return
 	}
-	ledgerKinds := e.restoreSources(ctx, a, &s.track)
+	ledger := e.restoreSources(ctx, a, &s.track)
 	remaining := run.triggerRemaining(inc, s.timerKind, a.cfg.Modes[a.mode].triggerDuration())
 	if remaining <= 0 {
-		e.journalEntry(ctx, a, JournalEntry{
+		e.trackEntry(ctx, a, &s.track, JournalEntry{
 			Class: hmenum.AlarmJournalClassTrigger, Event: "trigger_window_elapsed_while_down",
-			IncidentID: inc.ID,
 		})
-		run.stops = append(run.stops, inc.ID)
+		if !s.covert {
+			run.stops = append(run.stops, inc.ID)
+		}
 		e.endSide(ctx, a, s, "engine:restore")
 		return
 	}
 	e.scheduleSideTimer(a, s, remaining)
 	e.persist(ctx, a)
 	if !run.plausible {
-		e.journalEntry(ctx, a, JournalEntry{
+		e.trackEntry(ctx, a, &s.track, JournalEntry{
 			Class: hmenum.AlarmJournalClassFault, Event: "triggered_restored_implausible_clock",
-			IncidentID: inc.ID,
 		})
 	}
 	if inc.Silenced {
@@ -662,24 +670,39 @@ func (e *Engine) restoreSide(ctx context.Context, a *zone, s *sideSlot, run *res
 		return
 	}
 	if run.plausible {
-		e.refireOnRestore(ctx, a, &s.track, a.sidePolicies(s, ledgerKinds)...)
+		e.refireOnRestore(ctx, a, &s.track, a.sideCycles(s, ledger)...)
 	}
 }
 
-// sidePolicies returns the output policies a restored always-on incident
-// fires with: the class that opened it and every other class the source
-// ledger shows, because a fire that joined a panic sounded with its own
-// outputs before the restart. A joined panic key leaves no source and is
-// not among them.
-func (a *zone) sidePolicies(s *sideSlot, ledgerKinds []string) []OutputPolicy {
-	opened := decodeCause(s.incident.CauseJSON).Kind
-	policies := []OutputPolicy{a.classPolicy(opened)}
-	for _, kind := range ledgerKinds {
-		if kind != opened {
-			policies = append(policies, a.classPolicy(kind))
+// sideCycles returns the output cycles a restored always-on incident
+// fires again: one per class that takes part in it, because a fire that
+// joined a panic sounded with its own outputs before the restart. Classes
+// come from the cause that opened the incident and from the source ledger.
+// A joined panic key leaves no source and is not among them.
+//
+// A silent panic joins the others without a cycle of its own, since every
+// cycle notifies. The ledger does not say whether a source was silent, and
+// neither does a cause written before there was such a mark; for those the
+// configuration of the sensor answers.
+func (a *zone) sideCycles(s *sideSlot, ledger []incidentCause) []FireOptions {
+	var kinds []string
+	causes := append([]incidentCause{decodeCause(s.incident.CauseJSON)}, ledger...)
+	for i := range causes {
+		c := &causes[i]
+		sensor, known := a.sensors[c.SensorID]
+		silent := s.covert || c.Silent || (known && silentPanic(sensor.row.SensorType, sensor.cfg))
+		if !silent && !slices.Contains(kinds, c.Kind) {
+			kinds = append(kinds, c.Kind)
 		}
 	}
-	return policies
+	if len(kinds) == 0 {
+		return []FireOptions{a.sideCycle(causeKindPanic, true)}
+	}
+	cycles := make([]FireOptions, 0, len(kinds))
+	for _, kind := range kinds {
+		cycles = append(cycles, a.sideCycle(kind, false))
+	}
+	return cycles
 }
 
 // finishTriggeredOnRestore executes the post-trigger policy during a

@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -334,6 +335,11 @@ type harness struct {
 	// motionReset is optional: tests that exercise the RESET_MOTION
 	// pass set it before start(); nil leaves the feature inert.
 	motionReset engine.MotionResetPort
+	// visibility, validator and logger are optional too. Without a
+	// visibility a silent panic is hidden, as it is by default.
+	visibility hmenum.DuressVisibility
+	validator  engine.CodeValidator
+	logger     *slog.Logger
 
 	zones     *sqlitestore.AlarmZoneStore
 	sensors   *sqlitestore.AlarmSensorStore
@@ -471,6 +477,10 @@ func (h *harness) build() {
 		SourceLedger: h.ledger,
 		SensorReader: h.reader,
 		MotionReset:  h.motionReset,
+
+		DuressVisibility: h.visibility,
+		Validator:        h.validator,
+		Logger:           h.logger,
 	})
 	if err != nil {
 		h.t.Fatalf("engine.New: %v", err)

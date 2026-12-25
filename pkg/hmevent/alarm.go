@@ -230,7 +230,9 @@ type AlarmStateChangedEvent struct {
 	// IncidentID references the active incident, 0 when none.
 	IncidentID int64
 	// Covert marks the start or end of an incident no ordinary surface
-	// may show; the zone's displayed state does not change with it. See
+	// may show; the zone's displayed state does not change with it. From
+	// is triggered at the end and never at the start, so an end during a
+	// running intrusion alarm goes from triggered to triggered. See
 	// [AlarmTriggeredEvent.Covert].
 	Covert bool
 }

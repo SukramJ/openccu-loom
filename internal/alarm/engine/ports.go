@@ -67,6 +67,10 @@ type FireOptions struct {
 	// trigger. The driver filters by it; the full policy escalates when
 	// the pre-alarm timer elapses.
 	PreAlarm bool
+	// NotifyOnly restricts the cycle to the notification outputs, for a
+	// silent panic: whoever stands next to the person who pressed must
+	// not notice, and a flashing light gives it away like a tone does.
+	NotifyOnly bool
 	// Policy is the resolved output policy of the mode that was armed
 	// at trigger time. The engine owns the configuration; the driver
 	// layer only filters by it.

@@ -14,6 +14,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/i18n"
 	"github.com/SukramJ/openccu-loom/internal/north/webhook"
 	"github.com/SukramJ/openccu-loom/internal/wiring"
+	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
 // wireAlarmService constructs the alarm service on the shared daemon
@@ -43,6 +44,7 @@ func wireAlarmService(cfg *config.Config, reg *central.Registry, db *gosql.DB, t
 			StopVerifySeconds:             cfg.Alarm.StopVerifySeconds,
 			JournalRetentionDays:          cfg.Alarm.JournalRetentionDays,
 			RestartLoopBreaker:            cfg.Alarm.RestartLoopBreaker,
+			DuressVisibility:              hmenum.DuressVisibility(cfg.Alarm.DuressVisibility),
 			MasterPanelName:               masterPanelName(catalogs, cfg.Locale),
 		},
 		Registry: reg,

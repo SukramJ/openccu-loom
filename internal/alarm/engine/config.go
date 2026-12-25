@@ -56,8 +56,9 @@ type ZoneConfig struct {
 	// (notes/concepts/alarm-concept.md §6.1/§7). The zero value is loud.
 	HazardOutputs OutputPolicy `json:"hazard_outputs"`
 	// PanicOutputs is the always-on panic-class output policy. The zero
-	// value is loud; a silent panic (per-sensor PanicSilent or an
-	// explicit silent PanicTrigger) forces Silent for that activation.
+	// value is loud. A silent panic (per-sensor PanicSilent or an explicit
+	// silent PanicTrigger) goes further than Silent does: it fires the
+	// notification outputs and nothing else, not even a light.
 	PanicOutputs OutputPolicy `json:"panic_outputs"`
 	// Schedules lists daily arm schedules and reminders for the zone
 	// (notes/concepts/alarm-concept.md §15 row 19). The schedule service computes
@@ -310,8 +311,8 @@ type SensorConfig struct {
 	// §6.2). Empty disables grouping.
 	Group string `json:"group,omitempty"`
 	// PanicSilent marks a panic-class always-on sensor whose activation
-	// fires the panic policy with acoustic outputs suppressed (silent
-	// panic / duress panic — notifications only).
+	// only notifies (silent panic / duress panic). Whether the zone shows
+	// it is up to the duress visibility; below the full level it does not.
 	PanicSilent bool `json:"panic_silent,omitempty"`
 }
 

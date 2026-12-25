@@ -93,6 +93,11 @@ type track struct {
 	// independent persistence path so a failed incident write cannot
 	// cost the silence across a restart (S3 durability).
 	silencedIncidentID int64
+	// covert marks the slot of incidents no ordinary surface may show.
+	// Everything written or published about one is hidden: its row, its
+	// journal entries and its events. It is a property of the slot, so it
+	// also holds for an incident whose row could not be created.
+	covert bool
 }
 
 // zone is the in-memory runtime state of one alarm zone: its parsed
@@ -111,6 +116,9 @@ type zone struct {
 	track
 	// visible is the always-on incident every surface shows.
 	visible sideSlot
+	// hidden is a silent panic the visibility setting keeps off every
+	// surface. It changes nothing a surface or a verb could reveal it by.
+	hidden sideSlot
 
 	// openAtArm records the member sensors that were active when the
 	// arm completed. A restore uses it to tell "was already open when
@@ -178,6 +186,7 @@ func newZone(id, name string, cfg ZoneConfig) *zone {
 		bypassed:  map[string]bool{},
 		openAtArm: map[string]bool{},
 		visible:   sideSlot{timerKind: TimerKindSideVisible},
+		hidden:    sideSlot{track: track{covert: true}, timerKind: TimerKindSideHidden},
 	}
 }
 

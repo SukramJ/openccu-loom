@@ -73,6 +73,7 @@ func (e *Engine) Reload(ctx context.Context) error {
 			})
 			e.disarmLocked(ctx, a, "engine:reload", "engine")
 		}
+		e.endHidden(ctx, a, closeReasonDisarm, "disarmed", "engine:reload", "engine")
 		a.cancelTimers()
 		// A post-trigger-disarmed zone may still hold a pending
 		// auto-rearm; cancelTimers deliberately leaves it alone, so an
@@ -188,7 +189,8 @@ func (e *Engine) reloadSensorsLocked(ctx context.Context, sensorRows []sqlitesto
 }
 
 // disarmLocked is the disarm transition for callers that already hold
-// the lock. It ends every incident the zone has open.
+// the lock. It ends every incident the zone has open, a hidden one
+// included: whoever may end what the zone shows may end what it does not.
 func (e *Engine) disarmLocked(ctx context.Context, a *zone, by, source string) {
 	from := a.view()
 	a.cancelTimers()
@@ -199,6 +201,7 @@ func (e *Engine) disarmLocked(ctx context.Context, a *zone, by, source string) {
 		e.closeSide(ctx, a, &a.visible, closeReasonDisarm)
 	}
 	a.resetToDisarmed()
+	e.endHidden(ctx, a, closeReasonDisarm, "disarmed", by, source)
 	e.persist(ctx, a)
 	e.journalEntry(ctx, a, JournalEntry{
 		Class: hmenum.AlarmJournalClassDisarm, Event: "disarmed", Actor: by, Source: source,

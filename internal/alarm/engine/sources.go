@@ -5,7 +5,7 @@ package engine
 
 import (
 	"context"
-	"slices"
+	"log/slog"
 	"time"
 
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
@@ -72,10 +72,20 @@ func (e *Engine) recordSource(ctx context.Context, a *zone, t *track, cause inci
 		AtMS:           ref.AtMS,
 	}
 	if err := e.ledger.Append(ctx, row); err != nil {
-		e.log.Error("alarm incident source append failed",
+		e.log.Log(ctx, t.failureLevel(), "alarm incident source append failed",
 			"zone", a.id, "incident", incidentID, "ref", ref.Ref, "error", err)
 	}
 	return true
+}
+
+// failureLevel is the log level of a failure about t. A hidden incident
+// must not be found in the log of an installation that runs at its
+// ordinary level.
+func (t *track) failureLevel() slog.Level {
+	if t.covert {
+		return slog.LevelDebug
+	}
+	return slog.LevelError
 }
 
 // sourceContributed reports whether the sensor is already recorded as a
@@ -98,17 +108,17 @@ func (t *track) sourceContributed(s *sensorState) bool {
 // behaviour) rather than failing the restore: an unreadable audit row
 // must never keep a triggered zone from coming back up.
 //
-// It returns the distinct cause kinds the ledger holds for the incident.
+// It returns the cause kind and the sensor of every source.
 //
 // The caller holds the lock.
-func (e *Engine) restoreSources(ctx context.Context, a *zone, t *track) (causeKinds []string) {
+func (e *Engine) restoreSources(ctx context.Context, a *zone, t *track) (causes []incidentCause) {
 	t.resetSources()
 	if e.ledger == nil || t.incidentID() == 0 {
 		return nil
 	}
 	rows, err := e.ledger.ListByIncident(ctx, t.incident.ID)
 	if err != nil {
-		e.log.Error("alarm incident source restore failed",
+		e.log.Log(ctx, t.failureLevel(), "alarm incident source restore failed",
 			"zone", a.id, "incident", t.incident.ID, "error", err)
 		return nil
 	}
@@ -123,9 +133,7 @@ func (e *Engine) restoreSources(ctx context.Context, a *zone, t *track) (causeKi
 			continue
 		}
 		t.sourceSeen[row.Ref] = true
-		if !slices.Contains(causeKinds, row.Cause) {
-			causeKinds = append(causeKinds, row.Cause)
-		}
+		causes = append(causes, incidentCause{Kind: row.Cause, SensorID: row.SensorID})
 		t.sources = append(t.sources, hmevent.SecuritySourceRef{
 			Ref:            row.Ref,
 			Central:        row.CentralName,
@@ -140,7 +148,7 @@ func (e *Engine) restoreSources(ctx context.Context, a *zone, t *track) (causeKi
 			AtMS:           row.AtMS,
 		})
 	}
-	return causeKinds
+	return causes
 }
 
 // fireCycle hands one output cycle of the open incident t to the driver
@@ -156,7 +164,7 @@ func (e *Engine) fireCycle(ctx context.Context, a *zone, t *track, opts FireOpti
 	opts.ZoneName = a.name
 	opts.Sources = t.sourcesCopy()
 	if err := e.outputs.FireCycle(ctx, a.id, *t.incident, opts); err != nil {
-		e.journalFault(ctx, a, "output_fire_failed", err, t.incident.ID)
+		e.trackFault(ctx, a, t, "output_fire_failed", err)
 	}
 }
 
@@ -183,6 +191,7 @@ func (e *Engine) publishSourcesChanged(a *zone, t *track, causeKind string) {
 		Cause:      causeKind,
 		Mode:       a.mode,
 		Sources:    sources,
+		Covert:     t.covert,
 	})
 }
 

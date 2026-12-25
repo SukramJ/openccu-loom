@@ -59,36 +59,6 @@ func TestAlwaysOn_HazardTriggersFromDisarmedIndependentOfArmState(t *testing.T) 
 	})
 }
 
-func TestAlwaysOn_PanicSensorHonorsPerSensorSilentFlag(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		h := newHarness(t)
-		h.seedStandardZone()
-		h.seedSensor("panic-1", "eg", hmenum.AlarmSensorTypePanic, engine.SensorConfig{
-			AlwaysOn: true, PanicSilent: true,
-		})
-		h.start()
-
-		h.eng.HandleSensorEvent(h.ctx, "panic-1", true)
-
-		h.wantState("eg", hmenum.AlarmZoneStateTriggered)
-		fire := h.outputs.lastFire(t)
-		if !fire.Opts.Policy.Silent {
-			t.Fatalf("panic policy = %+v, want Silent=true (per-sensor PanicSilent)", fire.Opts.Policy)
-		}
-		inc, ok := h.openIncident("eg")
-		if !ok {
-			t.Fatal("expected an open incident")
-		}
-		var cause alwaysOnCause
-		if err := jsonUnmarshal(inc.CauseJSON, &cause); err != nil {
-			t.Fatalf("unmarshal cause: %v", err)
-		}
-		if cause.Kind != "panic" {
-			t.Fatalf("cause = %+v, want kind=panic", cause)
-		}
-	})
-}
-
 func TestAlwaysOn_ElapsedReturnsToTheMachineState(t *testing.T) {
 	t.Run("disarmed before stays disarmed after", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {

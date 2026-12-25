@@ -17,6 +17,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/alarm/engine"
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/central"
+	"github.com/SukramJ/openccu-loom/internal/central/events"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/i18n"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
@@ -55,8 +56,8 @@ type panicStack struct {
 	client   *mqtt.NoopClient
 	router   http.Handler
 	sensors  *sqlitestore.AlarmSensorStore
-	// triggers counts the trigger events on the alarm bus, which feeds the
-	// operator's webhook at every visibility level.
+	// triggers counts the trigger events of the alarm service, shown and
+	// hidden incidents together.
 	triggers atomic.Int32
 }
 
@@ -148,7 +149,9 @@ func newPanicStack(t *testing.T, opts panicStackOptions) *panicStack {
 	s.svc = wireSecurityService(cfg, reg, db, s.alarmSvc, nil, cats, discardTestLogger())
 	_, teardown := wireSystemStatusSubscribers(reg, s.hub, si.mqttWiring, si.mqttSup, s.alarmSvc, nil, s.svc, "en", "", discardTestLogger())
 	t.Cleanup(teardown)
-	t.Cleanup(s.alarmSvc.Bus().Subscribe(func(hmevent.AlarmTriggeredEvent) { s.triggers.Add(1) }))
+	for _, bus := range []*events.Bus{s.alarmSvc.Bus(), s.alarmSvc.CovertBus()} {
+		t.Cleanup(bus.Subscribe(func(hmevent.AlarmTriggeredEvent) { s.triggers.Add(1) }))
+	}
 
 	if err := s.alarmSvc.Start(ctx); err != nil {
 		t.Fatalf("alarm start: %v", err)
@@ -410,8 +413,8 @@ func TestSilentPanicStaysOffTheSecurityPlane(t *testing.T) {
 			s.contact(panicChannel, true)
 
 			s.await("the alarm engine to trigger", func() bool { return s.triggers.Load() > 0 })
-			if z, ok := s.alarmSvc.Engine().Zone(panicZone); !ok || z.State != hmenum.AlarmZoneStateTriggered {
-				t.Fatalf("engine zone = %+v, want it triggered", z)
+			if z, ok := s.alarmSvc.Engine().Zone(panicZone); !ok || (z.State == hmenum.AlarmZoneStateTriggered) != tc.shown {
+				t.Fatalf("engine zone = %+v, want it triggered=%v", z, tc.shown)
 			}
 			if tc.shown {
 				s.await("the panic class on the broker", func() bool { return s.retained("class/panic").Val == true })
@@ -434,17 +437,17 @@ func TestSilentPanicStaysOffTheSecurityPlane(t *testing.T) {
 				s.expectNothingShown()
 			}
 
-			events := s.securityPublishes("event")
-			if tc.reported != (len(events) > 0) {
-				t.Errorf("%d reports on the event topic, want reported=%v", len(events), tc.reported)
+			reports := s.securityPublishes("event")
+			if tc.reported != (len(reports) > 0) {
+				t.Errorf("%d reports on the event topic, want reported=%v", len(reports), tc.reported)
 			}
-			for _, p := range events {
+			for _, p := range reports {
 				if p.Retain {
 					t.Errorf("report is retained: %s", p.Payload)
 				}
 			}
-			if tc.reported && !strings.Contains(string(events[0].Payload), panicChannel) {
-				t.Errorf("the report names no source: %s", events[0].Payload)
+			if tc.reported && !strings.Contains(string(reports[0].Payload), panicChannel) {
+				t.Errorf("the report names no source: %s", reports[0].Payload)
 			}
 		})
 	}

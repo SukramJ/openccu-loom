@@ -76,19 +76,28 @@ func (a *zone) shownIncidentID() int64 {
 
 // trackOf returns the incident an activation of s belongs to, whether or
 // not it is open.
-func (a *zone) trackOf(s *sensorState) *track {
+func (e *Engine) trackOf(a *zone, s *sensorState) *track {
 	if s.cfg.AlwaysOn {
-		return &a.visible.track
+		return &e.slotFor(a, silentPanic(s.row.SensorType, s.cfg)).track
 	}
 	return &a.track
 }
 
-// classPolicy returns the output policy of an always-on class.
-func (a *zone) classPolicy(causeKind string) OutputPolicy {
-	if causeKind == causeKindPanic {
-		return a.cfg.PanicOutputs
+// slotFor returns the slot an always-on activation belongs to.
+func (e *Engine) slotFor(a *zone, silent bool) *sideSlot {
+	if silent && e.hideSilent {
+		return &a.hidden
 	}
-	return a.cfg.HazardOutputs
+	return &a.visible
+}
+
+// sideCycle returns the output cycle of an always-on activation.
+func (a *zone) sideCycle(causeKind string, silent bool) FireOptions {
+	policy := a.cfg.HazardOutputs
+	if causeKind == causeKindPanic {
+		policy = a.cfg.PanicOutputs
+	}
+	return FireOptions{Policy: policy, NotifyOnly: silent}
 }
 
 // decodeCause parses a persisted cause document; corrupt content
@@ -105,8 +114,8 @@ func (c incidentCause) alwaysOn() bool {
 }
 
 // PanicTrigger fires a panic incident on zoneID independent of its arm
-// state (notes/concepts/alarm-concept.md §7). silent suppresses acoustic outputs
-// (silent panic / duress panic). by/source attribute the trigger. It is
+// state (notes/concepts/alarm-concept.md §7). silent makes it a silent panic, which
+// only notifies. by/source attribute the trigger. It is
 // the verb behind keypad/remote panic keys and the MQTT TRIGGER payload.
 func (e *Engine) PanicTrigger(ctx context.Context, zoneID string, silent bool, by, source string) error {
 	e.mu.Lock()
@@ -118,11 +127,7 @@ func (e *Engine) PanicTrigger(ctx context.Context, zoneID string, silent bool, b
 	if !ok {
 		return ErrUnknownZone
 	}
-	policy := a.cfg.PanicOutputs
-	if silent {
-		policy.Silent = true
-	}
-	e.alwaysOnFire(ctx, a, policy, incidentCause{Kind: causeKindPanic, SensorName: by}, by, source)
+	e.alwaysOnFire(ctx, a, incidentCause{Kind: causeKindPanic, SensorName: by, Silent: silent}, by, source)
 	e.refreshReadiness(a)
 	return nil
 }
@@ -134,19 +139,18 @@ func (e *Engine) alwaysOnFromSensor(ctx context.Context, a *zone, s *sensorState
 	if s.row.SensorType == hmenum.AlarmSensorTypePanic {
 		causeKind = causeKindPanic
 	}
-	policy := a.classPolicy(causeKind)
-	if causeKind == causeKindPanic && s.cfg.PanicSilent {
-		policy.Silent = true
-	}
-	e.alwaysOnFire(ctx, a, policy, causeFromSensor(causeKind, s.row), s.row.Name, "engine")
+	cause := causeFromSensor(causeKind, s.row)
+	cause.Silent = silentPanic(s.row.SensorType, s.cfg)
+	e.alwaysOnFire(ctx, a, cause, s.row.Name, "engine")
 }
 
-// alwaysOnFire opens the zone's side incident, or layers the activation
-// onto the one that is open. The caller holds the lock.
-func (e *Engine) alwaysOnFire(ctx context.Context, a *zone, policy OutputPolicy, cause incidentCause, by, source string) {
-	s := &a.visible
+// alwaysOnFire opens the side incident the activation belongs to, or
+// layers the activation onto it when it is open. The caller holds the
+// lock.
+func (e *Engine) alwaysOnFire(ctx context.Context, a *zone, cause incidentCause, by, source string) {
+	s := e.slotFor(a, cause.Silent)
 	if s.incident != nil {
-		e.layerSide(ctx, a, s, policy, cause, by, source)
+		e.layerSide(ctx, a, s, cause, by, source)
 		return
 	}
 
@@ -157,10 +161,10 @@ func (e *Engine) alwaysOnFire(ctx context.Context, a *zone, policy OutputPolicy,
 	e.scheduleSideTimer(a, s, dur)
 	e.persist(ctx, a)
 	e.recordSource(ctx, a, &s.track, cause)
-	e.fireCycle(ctx, a, &s.track, FireOptions{Policy: policy})
-	e.journalEntry(ctx, a, JournalEntry{
+	e.fireCycle(ctx, a, &s.track, a.sideCycle(cause.Kind, cause.Silent))
+	e.trackEntry(ctx, a, &s.track, JournalEntry{
 		Class: hmenum.AlarmJournalClassTrigger, Event: "triggered",
-		Actor: by, Source: source, IncidentID: s.incident.ID,
+		Actor: by, Source: source,
 		Details: map[string]any{"cause": cause.Kind, "sensor_id": cause.SensorID, "mode": string(a.mode)},
 	})
 	e.sink.Publish(hmevent.AlarmTriggeredEvent{
@@ -170,21 +174,45 @@ func (e *Engine) alwaysOnFire(ctx context.Context, a *zone, policy OutputPolicy,
 		SensorID:   cause.SensorID, SensorName: cause.SensorName,
 		Cause: cause.Kind, Mode: a.mode,
 		Sources: s.sourcesCopy(),
+		Covert:  s.covert,
 	})
+	if s.covert {
+		// Above a running intrusion alarm the start is no transition.
+		// Leaving it out gives an event from triggered to triggered one
+		// meaning: the hidden incident ended, the intrusion goes on.
+		if a.state != hmenum.AlarmZoneStateTriggered {
+			e.publishCovertState(a, a.state, hmenum.AlarmZoneStateTriggered, s.incident.ID, by, source)
+		}
+		return
+	}
 	e.publishState(a, from, by, source)
+}
+
+// publishCovertState announces the start (to triggered) or the end (from
+// triggered) of a hidden incident on the bus of its own. The zone does
+// not move with it, so the other side of the transition is the machine
+// state. The caller holds the lock.
+func (e *Engine) publishCovertState(a *zone, from, to hmenum.AlarmZoneState, incidentID int64, by, source string) {
+	e.sink.Publish(hmevent.AlarmStateChangedEvent{
+		Base:   hmevent.NewBaseAt(time.Now()),
+		ZoneID: a.id, ZoneName: a.name,
+		From: from, To: to, Mode: a.mode,
+		ChangedBy: by, Source: source, IncidentID: incidentID,
+		Covert: true,
+	})
 }
 
 // layerSide adds a further activation to an open side incident: the
 // class outputs fire once more unless the incident is silenced, and the
 // source is recorded. The trigger window is not extended. The caller
 // holds the lock.
-func (e *Engine) layerSide(ctx context.Context, a *zone, s *sideSlot, policy OutputPolicy, cause incidentCause, by, source string) {
+func (e *Engine) layerSide(ctx context.Context, a *zone, s *sideSlot, cause incidentCause, by, source string) {
 	if !s.incident.Silenced {
-		e.fireCycle(ctx, a, &s.track, FireOptions{Policy: policy})
+		e.fireCycle(ctx, a, &s.track, a.sideCycle(cause.Kind, cause.Silent))
 	}
-	e.journalEntry(ctx, a, JournalEntry{
+	e.trackEntry(ctx, a, &s.track, JournalEntry{
 		Class: hmenum.AlarmJournalClassTrigger, Event: "always_on_activation",
-		Actor: by, Source: source, IncidentID: s.incident.ID,
+		Actor: by, Source: source,
 		Details: map[string]any{"cause": cause.Kind, "sensor_id": cause.SensorID},
 	})
 	if e.recordSource(ctx, a, &s.track, cause) {
@@ -207,7 +235,11 @@ func (e *Engine) scheduleSideTimer(a *zone, s *sideSlot, d time.Duration) {
 			return
 		}
 		s.timerCancel = nil
-		e.stopIncidentOutputs(e.lifeCtx, a, s.incident.ID)
+		if !s.covert {
+			// A hidden incident switched nothing on, and a stop would
+			// reach outputs that belong to nobody: it would show.
+			e.stopIncidentOutputs(e.lifeCtx, a, s.incident.ID)
+		}
 		e.endSide(e.lifeCtx, a, s, "engine")
 	})
 }
@@ -216,6 +248,10 @@ func (e *Engine) scheduleSideTimer(a *zone, s *sideSlot, d time.Duration) {
 // the display to the machine state, which went on underneath. Stopping
 // the outputs is the caller's part. The caller holds the lock.
 func (e *Engine) endSide(ctx context.Context, a *zone, s *sideSlot, actor string) {
+	if s.covert {
+		e.endHidden(ctx, a, closeReasonPostTrigger, "always_on_elapsed", actor, "engine")
+		return
+	}
 	from := a.view()
 	incID := s.incident.ID
 	e.closeSide(ctx, a, s, closeReasonPostTrigger)
@@ -224,6 +260,22 @@ func (e *Engine) endSide(ctx context.Context, a *zone, s *sideSlot, actor string
 	})
 	e.persist(ctx, a)
 	e.publishState(a, from, actor, "engine")
+}
+
+// endHidden ends the hidden incident, if one is open. Its outputs were
+// notifications, so there is nothing to stop. The caller holds the lock.
+func (e *Engine) endHidden(ctx context.Context, a *zone, reason, event, by, source string) {
+	s := &a.hidden
+	if s.incident == nil {
+		return
+	}
+	incID := s.incident.ID
+	e.trackEntry(ctx, a, &s.track, JournalEntry{
+		Class: hmenum.AlarmJournalClassTrigger, Event: event, Actor: by, Source: source,
+	})
+	e.closeSide(ctx, a, s, reason)
+	e.persist(ctx, a)
+	e.publishCovertState(a, hmenum.AlarmZoneStateTriggered, a.state, incID, by, source)
 }
 
 // closeSide closes the incident of a slot, if one is open, and empties

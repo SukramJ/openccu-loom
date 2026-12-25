@@ -602,6 +602,9 @@ func (m *Manager) fireAlarmLight(ctx context.Context, inst *instance, incidentID
 // restrictions intersect: a degraded pre-alarm cycle fires only what
 // both admit.
 func classEligible(class hmenum.AlarmOutputClass, opts engine.FireOptions) bool {
+	if opts.NotifyOnly && class != hmenum.AlarmOutputClassNotification {
+		return false
+	}
 	if opts.Degraded && !degradedClass(class) {
 		return false
 	}

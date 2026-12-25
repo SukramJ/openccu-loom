@@ -38,6 +38,9 @@ type Settings struct {
 	StopVerifySeconds             int
 	JournalRetentionDays          int
 	RestartLoopBreaker            int
+	// DuressVisibility decides whether a silent panic shows on the
+	// surfaces; see engine.Deps.DuressVisibility.
+	DuressVisibility hmenum.DuressVisibility
 	// MasterPanelName is the localized display name of the aggregate
 	// master panel (resolved by the composition root via the i18n
 	// catalogs so REST/WS/MQTT agree).
@@ -820,5 +823,6 @@ func (s *Service) engineDeps(deps Deps, mgr *outputs.Manager, logger *slog.Logge
 		Validator:           s.codes,
 		Logger:              logger,
 		RestartLoopBreakerK: deps.Settings.RestartLoopBreaker,
+		DuressVisibility:    deps.Settings.DuressVisibility,
 	}
 }

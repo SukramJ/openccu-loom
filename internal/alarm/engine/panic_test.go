@@ -37,21 +37,6 @@ func TestPanicTrigger_LoudByDefaultUsesTheAcousticPolicy(t *testing.T) {
 	})
 }
 
-func TestPanicTrigger_SilentSuppressesAcousticOutputs(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		h := newHarness(t)
-		h.seedStandardZone()
-		h.start()
-
-		if err := h.eng.PanicTrigger(h.ctx, "eg", true, "tester", "duress"); err != nil {
-			t.Fatalf("panic trigger: %v", err)
-		}
-		if fire := h.outputs.lastFire(t); !fire.Opts.Policy.Silent {
-			t.Fatalf("policy = %+v, want silent", fire.Opts.Policy)
-		}
-	})
-}
-
 func TestPanicTrigger_ConfiguredSilentPolicyCannotBeForcedLoud(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
