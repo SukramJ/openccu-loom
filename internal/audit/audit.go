@@ -94,7 +94,7 @@ const (
 	ActionRecordingToggle Action = "recording_toggle"
 
 	// ActionChannelFlags records an operator setting the per-channel
-	// visibility / operation-lock overrides (G12). The Note carries the
+	// visibility / operation-lock overrides. The Note carries the
 	// central, channel address, and the new hidden/locked state.
 	ActionChannelFlags Action = "channel_flags"
 
@@ -156,7 +156,7 @@ const (
 	ActionAreaChange Action = "area_change"
 
 	// ActionGroupAdmin records create / update / delete of a heating group
-	// through the CCU jpages proxy (GR02). The Note carries the operation,
+	// through the CCU jpages proxy. The Note carries the operation,
 	// the central, and the group name/id.
 	ActionGroupAdmin Action = "group_admin"
 
@@ -179,16 +179,18 @@ const (
 	ActionTLSCertUpload Action = "tls_cert_upload"
 
 	// Matter bridge mutations (per notes/concepts/matter-ui-concept.md §6).
+	// The daemon writes the bulk, fabric-revoke and force-sync actions.
+	// Nothing writes the single exposure update, factory reset,
+	// commissioning or share action; the constants name those values for
+	// rows a log already holds.
 	ActionMatterExposureUpdate Action = "matter_exposure_update"
 	ActionMatterExposureBulk   Action = "matter_exposure_bulk"
 	ActionMatterFabricRevoke   Action = "matter_fabric_revoke"
 	// ActionMatterForceSync records a re-assembly of the exposed
 	// topology. Not destructive, but it changes what controllers see.
 	ActionMatterForceSync Action = "matter_force_sync"
-	// ActionMatterFactoryReset records removal of every fabric. The
-	// most consequential Matter action there is: each paired controller
-	// loses the bridge and there is no undo, so it belongs in the audit
-	// trail whoever finds the bridge unpaired will read.
+	// ActionMatterFactoryReset names the removal of every fabric: each
+	// paired controller loses the bridge and there is no undo.
 	ActionMatterFactoryReset  Action = "matter_factory_reset"
 	ActionMatterCommissioning Action = "matter_commissioning"
 	ActionMatterShare         Action = "matter_share"
@@ -208,21 +210,21 @@ const (
 	ActionPairingApprove Action = "pairing_approve"
 	ActionPairingReject  Action = "pairing_reject"
 
-	// User-management surface (Wave E). Note carries
+	// User-management surface. Note carries
 	// `subject=<subject> role=<role>` so the audit view can render
 	// who was created / updated / removed.
 	ActionUserCreate Action = "user_create"
 	ActionUserUpdate Action = "user_update"
 	ActionUserDelete Action = "user_delete"
 
-	// Live-edit config-section mutations (Wave C). Note carries
+	// Live-edit config-section mutations. Note carries
 	// `section=<section> version=<n>`. The Entry's Changes slice
 	// captures per-field before/after when the section editor
 	// supplies them; section-replace operations leave it empty.
 	ActionConfigSectionUpdate Action = "config_section_update"
 	ActionConfigSectionDelete Action = "config_section_delete"
 
-	// Central (CCU) CRUD mutations (Wave C). Note carries
+	// Central (CCU) CRUD mutations. Note carries
 	// `name=<central-name>`.
 	ActionCentralCreate Action = "central_create"
 	ActionCentralUpdate Action = "central_update"
@@ -239,7 +241,8 @@ const (
 	// / output mutation (plus security-fault acknowledgement and
 	// security-source edits), and ActionAlarmCodeChange every alarm-code
 	// CRUD mutation (kept distinct so a code change is auditable apart
-	// from ordinary config edits — codes are security material, §11/§16).
+	// from ordinary config edits — codes are security material,
+	// notes/concepts/alarm-concept.md §11 and §16).
 	// The Entry's Note carries the target context (e.g.
 	// `zone=<id> mode=<mode>` for arm, `zone_create=<id>` for a zone
 	// edit, `code_update=<id>` for a code edit).
@@ -286,9 +289,9 @@ const (
 	ActionCacheClear Action = "cache_clear"
 )
 
-// Entry is one recorded change. The User field is filled by the REST
-// layer from the auth context; everything else by the producer
-// (adapter / handler).
+// Entry is one recorded change. The producer (adapter / handler) fills it;
+// [RecordFrom] adds the request's actor where the producer left User empty,
+// OnBehalfOf always, and the request's central where Central is empty.
 type Entry struct {
 	// ID identifies the entry within the source that served it. Producers
 	// leave it zero: the durable store's primary key fills it on the SQL

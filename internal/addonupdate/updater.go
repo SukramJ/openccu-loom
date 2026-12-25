@@ -13,10 +13,9 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/build"
 )
 
-// Deps bundles [NewUpdater]'s dependencies. Only Capability is
-// meaningful to set explicitly in production (the probe result); every
-// other field falls back to its real-world default when zero/nil,
-// mirroring the rest of the package's constructor shape.
+// Deps bundles [NewUpdater]'s dependencies. The daemon sets Capability,
+// Logger, Context and IncludePrereleases (wireAddonUpdate); every field
+// falls back to its real-world default when zero/nil.
 type Deps struct {
 	Capability CapabilityProbe
 	Checker    *Checker
@@ -125,8 +124,9 @@ func (u *Updater) LastRelease() ReleaseInfo {
 
 // OnChange registers fn to run with the new Status snapshot after
 // every transition. fn runs synchronously on the goroutine that
-// caused the transition — it must not block or call back into the
-// Updater (Check/Install/Status from within fn would deadlock).
+// caused the transition, outside the updater's lock: it may read
+// [Updater.Status], but it must not block, because the transition's caller
+// waits for it.
 // Returns an unsubscribe func; safe to call more than once.
 func (u *Updater) OnChange(fn func(Status)) (unsubscribe func()) {
 	if fn == nil {

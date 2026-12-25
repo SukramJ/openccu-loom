@@ -27,7 +27,7 @@ type overrideKey struct {
 // store and keeps the map in sync so the hot path never touches disk.
 //
 // All methods are safe on a nil receiver (the feature-off case), so the
-// forwarder can call [RecordingOverrides.Decide] unconditionally.
+// forwarder's policy step consults the overlay unconditionally.
 type RecordingOverrides struct {
 	store   *sqlite.RecordingOverrideStore
 	include []string
@@ -68,8 +68,9 @@ func (o *RecordingOverrides) Load(ctx context.Context) error {
 }
 
 // Decide returns whether a sample should be recorded: a present override
-// wins, otherwise the caller's glob-policy decision stands. Runs on the
-// publisher goroutine — a single RLock + map lookup, no I/O.
+// wins, otherwise the caller's glob-policy decision stands: a single RLock
+// and a map lookup, no I/O. The forwarder does not call it; its policy step
+// reads the override itself, because it also names the reason.
 func (o *RecordingOverrides) Decide(central, iface, channel, parameter string, policyAllow bool) bool {
 	if v, ok := o.lookup(central, iface, channel, parameter); ok {
 		return v

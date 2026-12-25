@@ -770,9 +770,9 @@ func checkAutoWhitelist(relFile, identifier string) (autoWhitelistReason, bool) 
 	if strings.Contains(relFile, "pkg/hmproto/") {
 		return autoWhitelistGenericHelper, true
 	}
-	// pkg/hmenum utility functions: AllFields is called by the parameter
-	// pipeline; ValidateStartup is driven by the contract suite, which this
-	// analyzer does not load.
+	// pkg/hmenum utility functions: AllFields has no caller outside its
+	// package; ValidateStartup is called by tests only (tests/contract), which
+	// the production-only run does not count as entry points.
 	if strings.Contains(relFile, "pkg/hmenum/field.go") ||
 		strings.Contains(relFile, "pkg/hmenum/validate_startup.go") {
 		return autoWhitelistGenericHelper, true
@@ -790,8 +790,7 @@ func checkAutoWhitelist(relFile, identifier string) (autoWhitelistReason, bool) 
 	if strings.Contains(relFile, "internal/client/rega/") {
 		return autoWhitelistGenericHelper, true
 	}
-	// internal/client/reliability Wire* functions: installed by the
-	// Interface-Client constructor; RTA loses the call through the factory.
+	// internal/client/reliability: every exported identifier is exempt.
 	if strings.Contains(relFile, "internal/client/reliability/") {
 		return autoWhitelistGenericHelper, true
 	}

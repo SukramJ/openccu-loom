@@ -14,7 +14,7 @@ import (
 // BootstrapConfig is the minimal config slice the daemon needs before
 // the SQLite store is open. Anything in this struct must be settable
 // from a tiny YAML file (read-only-mount-safe) plus env-overlay.
-// Everything else lives in the database — see [ConfigStore] (Wave B).
+// Everything else lives in the database (internal/configstore).
 //
 // Design intent: Docker deployments mount config.yaml read-only (a
 // common GitOps pattern). Live-Edit of the full config from the SPA
@@ -65,8 +65,9 @@ type BootstrapConfig struct {
 type BootstrapListen struct {
 	// REST is the bind address of the REST + WebSocket server,
 	// e.g. ":8119" or "0.0.0.0:8119". Empty defaults to ":8119". The
-	// server-rendered bootstrap surface (login / setup / about) shares
-	// this listener — there is no separate UI bind address.
+	// SPA (login and first-run setup included) and the server-rendered
+	// /health and /about pages share this listener — there is no separate
+	// UI bind address.
 	REST string `yaml:"rest" cfg:"basic"`
 }
 
@@ -98,7 +99,8 @@ func (s BootstrapSafety) FirstRunSetupAllowed() bool {
 }
 
 // DefaultBootstrap returns a BootstrapConfig populated with safe
-// defaults. The daemon uses this when no --config flag is given.
+// defaults. The CLI subcommands that open the database directly use it
+// when no --config flag is given; the daemon starts from [DefaultWithEnv].
 func DefaultBootstrap() *BootstrapConfig {
 	bc := &BootstrapConfig{}
 	bc.applyDefaults()
@@ -152,7 +154,7 @@ func (b *BootstrapConfig) applyDefaults() {
 // exist at the bootstrap tier. Any pre-database load path — chiefly the CLI
 // subcommands that open the SQLite store directly — must call this so
 // OPENCCU_LOOM_DATA_DIR is honoured even without a config file. Otherwise a
-// containerised `hmcli` resolves DataDir to the default "./var" and misses the
+// containerised `openccu-loom backup` resolves DataDir to the default "./var" and misses the
 // real /data store the daemon uses (see [DefaultWithEnv] for the daemon side).
 func (b *BootstrapConfig) OverlayFromEnv(getenv func(string) string) {
 	if getenv == nil {
@@ -189,5 +191,7 @@ func (b *BootstrapConfig) FirstRunSetupAllowed() bool {
 	return b.Bootstrap.FirstRunSetupAllowed()
 }
 
-// ErrBootstrapMissing wraps a not-found error from [LoadBootstrap].
+// ErrBootstrapMissing names a bootstrap file that was not found.
+// [LoadBootstrap] does not return it: a missing file surfaces as the wrapped
+// read error.
 var ErrBootstrapMissing = errors.New("config: bootstrap file not found")

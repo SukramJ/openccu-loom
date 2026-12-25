@@ -19,7 +19,8 @@ import (
 // both surface from [http.Client.Do] as an error. For a read the
 // difference does not matter; for a state-changing call it decides
 // whether sending it again repeats an action the remote already took.
-// The tracker is the one place that tells the two apart.
+// The CCU transports get the same distinction from go-hmrpc; no code of this
+// module uses the tracker.
 type WriteTracker struct {
 	written atomic.Bool
 }

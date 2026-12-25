@@ -22,6 +22,10 @@
 //     sandbox does (verified against jinja2 3.1.6);
 //   - the rendered result is whitespace-stripped.
 //
+// One difference: `int` and `float` without a default answer 0 for an input
+// they cannot convert, as plain Jinja2 does, where Home Assistant raises
+// (homeassistant/helpers/template/extensions/type_cast.py).
+//
 // Supported: `{{ … }}`, `{% if %}/{% elif %}/{% else %}/{% endif %}`,
 // `{% set name = … %}`; literals (strings, integers, floats, true/false/none
 // in either case, dict literals); attribute access, `.get(k, d)` on a

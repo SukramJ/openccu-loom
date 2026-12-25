@@ -41,9 +41,9 @@ type StatePayload any
 // Read methods return nil for "no data of this kind". The bridge and
 // REST adapters render nil as an absent JSON object.
 //
-// Service method names are returned in registration order so callers
-// (HA-Discovery, REST OpenAPI generator) emit stable orderings across
-// restarts.
+// Service method names are returned in registration order, so the list is the
+// same across restarts. The custom data-point dispatcher
+// (internal/central/adapter) reads it to check an operation before invoking it.
 //
 // The write half is implemented by embedding [ServiceRegistry] and
 // calling [ServiceRegistry.RegisterService] from the constructor for

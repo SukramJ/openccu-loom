@@ -109,7 +109,7 @@ argument list, a type ending in `+"`?`"+` marks an optional argument.
 }
 
 // renderArgs lists a command's arguments as `name: type` in the order the
-// catalogue declares them, which puts the required ones first.
+// catalogue declares them; an optional argument may precede a required one.
 func renderArgs(raw json.RawMessage) (string, error) {
 	if len(bytes.TrimSpace(raw)) == 0 || string(bytes.TrimSpace(raw)) == "null" {
 		return "", nil

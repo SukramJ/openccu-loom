@@ -2,9 +2,9 @@
 // Copyright (C) 2026 SukramJ.
 
 // Package channelflags holds the in-memory overlay of operator-set
-// per-channel overrides (G12): hidden (drop the channel from operation
+// per-channel overrides: hidden (drop the channel from operation
 // lists / MQTT / Matter) and locked (block control writes). The SQLite
-// [ChannelFlagsStore] is the durable source of truth; this overlay is a
+// ChannelFlagsStore (internal/store/sqlite) is the durable source of truth; this overlay is a
 // save-through read cache consulted on the ingest and control-write hot
 // paths, so neither imports the model nor the store package (no cycle).
 package channelflags
@@ -94,9 +94,9 @@ func (o *Overlay) DeleteDevice(central, deviceAddress string) {
 	}
 }
 
-// Replace atomically swaps the full contents for one central. Used on the
-// boot-time load and after a bulk refresh; entries for other centrals are
-// left untouched.
+// Replace atomically swaps the full contents for one central; entries for
+// other centrals are left untouched. The daemon calls it with nil flags when
+// a central is removed; the boot-time load goes through [Overlay.Set].
 func (o *Overlay) Replace(central string, flags map[string]Flags) {
 	if o == nil {
 		return

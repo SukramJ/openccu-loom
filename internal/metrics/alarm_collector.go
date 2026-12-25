@@ -12,7 +12,7 @@ import (
 // counters.
 //
 // Counters:
-//   - Triggered         — areas entering the `triggered` state
+//   - Triggered         — zones entering the `triggered` state
 //     ([hmevent.AlarmTriggeredEvent]).
 //   - StateChanges      — every arm-state-machine transition
 //     ([hmevent.AlarmStateChangedEvent]).
@@ -22,8 +22,8 @@ import (
 //     ([hmevent.AlarmHealthChangedEvent]).
 //
 // Unlike [MqttCollector], the alarm system is a single daemon-level
-// service (notes/concepts/alarm-concept.md §14: areas span centrals, not the
-// other way around), so metric names carry no per-central segment.
+// service (notes/concepts/alarm-concept.md §4: a zone may span several
+// centrals), so its counters carry no `central` label.
 type AlarmCollector struct {
 	Triggered         *Counter
 	StateChanges      *Counter
@@ -41,8 +41,8 @@ type AlarmCollector struct {
 // [events.Bus.Subscribe]'s unsubscribe closures).
 func NewAlarmCollector(reg *Registry, bus *events.Bus) (collector *AlarmCollector, stop func()) {
 	c := &AlarmCollector{
-		Triggered:         reg.Counter("alarm_triggered_total", "Total alarm areas that entered the triggered state."),
-		StateChanges:      reg.Counter("alarm_state_changes_total", "Total alarm-area arm-state-machine transitions."),
+		Triggered:         reg.Counter("alarm_triggered_total", "Total alarm zones that entered the triggered state."),
+		StateChanges:      reg.Counter("alarm_state_changes_total", "Total arm-state transitions of the alarm zones."),
 		JournalEntries:    reg.Counter("alarm_journal_entries_total", "Total entries appended to the alarm journal."),
 		HealthTransitions: reg.Counter("alarm_health_transitions_total", "Total alarm-subsystem health verdict transitions."),
 	}

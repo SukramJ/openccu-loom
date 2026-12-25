@@ -44,8 +44,8 @@ type StartupCaptureConfig struct {
 // `enabled` into a persisted `anonymise: false`, and the boot capture cannot
 // recover from that: [Manager.Start]'s anonymise-by-default fallback only
 // applies to captures with no trigger, while the startup path always passes
-// one. The next boot would then archive raw device addresses without anyone
-// having asked for it. An explicit `"anonymise": false` is still honoured.
+// one. The next boot would then archive user names and remote addresses in
+// clear text without anyone having asked for it. An explicit `"anonymise": false` is still honoured.
 //
 // Unknown keys are rejected, mirroring the strictness the REST decoder applies
 // to every other request body — a payload we cannot fully interpret must not

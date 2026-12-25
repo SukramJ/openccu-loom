@@ -208,8 +208,10 @@ func (c *Catalogs) Locales() []string {
 	return out
 }
 
-// PreloadLocale eagerly loads the catalogue for locale so that the
-// first [Catalogs.T] call does not bear the I/O cost. It is safe to
+// PreloadLocale loads the embedded catalogue for locale when it is not in
+// memory. [NewCatalogs] already loads every embedded catalogue and
+// [Catalogs.T] never loads one, so on such an instance it has nothing left to
+// do; it matters after [Catalogs.ResetForTesting]. It is safe to
 // call from any goroutine and from tests; the implementation takes the
 // write lock only when the locale is not yet loaded.
 func (c *Catalogs) PreloadLocale(locale string) {
@@ -242,8 +244,7 @@ func (c *Catalogs) PreloadLocale(locale string) {
 }
 
 // SchedulePreloadLocale launches a background goroutine that calls
-// [Catalogs.PreloadLocale] for locale. It returns immediately; use
-// this when you want to warm the cache without blocking startup.
+// [Catalogs.PreloadLocale] for locale. It returns immediately.
 func (c *Catalogs) SchedulePreloadLocale(locale string) {
 	go c.PreloadLocale(locale)
 }

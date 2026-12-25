@@ -53,7 +53,8 @@ type (
 	SubscribeOption = gomqtt.SubscribeOption
 	// Connector is the connect/disconnect contract the Lifecycle drives.
 	Connector = gomqtt.Connector
-	// TCPClient is the pure-Go MQTT 3.1.1 client.
+	// TCPClient is the pure-Go MQTT client. It speaks MQTT 5.0 unless
+	// [TCPConfig].ProtocolVersion selects 3.1.1.
 	TCPClient = gomqtt.TCPClient
 	// TCPConfig wires a TCPClient against a real broker.
 	TCPConfig = gomqtt.TCPConfig

@@ -6,12 +6,12 @@
 // the [VisibilitySet] interface answers "should this (model, channelType,
 // paramset, parameter) tuple be surfaced to the user?"
 //
-// Every outbound adapter (REST list-endpoints, MQTT publish path) consults
-// a [VisibilitySet] by default. The nil value is explicitly safe and means
+// The REST data-point listings and the MQTT publish path consult a
+// [VisibilitySet]; the WebSocket value events are not filtered. The nil value is explicitly safe and means
 // "no filter — expose everything", which preserves backward compatibility
 // for tests and bare wiring paths that have no visibility registry wired.
 //
-// Decision: ADR 0007 (supersedes ADR 0005 §"Reads stay ungated").
+// Decision: ADR 0005.
 package filter
 
 import (
@@ -19,7 +19,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// VisibilitySet is the narrow question every outbound adapter asks:
+// VisibilitySet is the narrow question a filtered adapter asks:
 // "Is this parameter in the user-facing visible-set?"
 //
 // A parameter is in the visible-set iff it is not hidden by the

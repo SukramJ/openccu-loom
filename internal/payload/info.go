@@ -6,7 +6,7 @@ package payload
 import "encoding/json"
 
 // This file holds the typed [InfoPayload] structs every Source
-// implementation returns from [Source.InfoPayload]. The structs mirror
+// implementation returns from [Source.Info]. The structs mirror
 // the historic `map[string]any` shapes the source-pipeline already
 // produced — JSON marshalling yields the same wire bytes — but the
 // fields are now compile-time-checked and IDE-discoverable.
@@ -22,9 +22,8 @@ import "encoding/json"
 
 // ClimateInfo is the identity payload for climate aggregates.
 // Key is the canonical custom-DP identifier (`<address>:<channel>:
-// <parameter>`). It doubles as the HA `unique_id` and the REST
-// identity-key, so the struct emits one wire field instead of two
-// identical ones.
+// <parameter>`). The HA `unique_id` is derived from the same identity but
+// is not this string.
 type ClimateInfo struct {
 	Address   string   `json:"address"`
 	Key       string   `json:"key"`
@@ -43,7 +42,8 @@ type CoverInfo struct {
 	SubDPKeys []string `json:"sub_dp_keys,omitempty"`
 }
 
-// BlindInfo extends [CoverInfo] with the blind kind marker.
+// BlindInfo is the identity payload for blinds: the fields of [CoverInfo]
+// without SubDPKeys, plus the blind kind marker.
 type BlindInfo struct {
 	Address  string `json:"address"`
 	Category string `json:"category"`
@@ -247,9 +247,9 @@ type HubInfo struct {
 
 // CentralInfo is the identity payload for a central. HA-canonical
 // keys (`sw_version`, `serial_number`, `configuration_url`) are used
-// directly so the body can flow straight into the MQTT-Discovery
-// hub-device block without per-key renaming. Empty fields are omitted
-// — they are "not yet observed" rather than real data.
+// here. The MQTT-Discovery hub-device block is assembled
+// from mqtt.HubInfo, not from this struct. Empty fields are omitted: they
+// are "not yet observed" rather than real data.
 type CentralInfo struct {
 	Name             string `json:"name"`
 	Model            string `json:"model,omitempty"`
@@ -283,7 +283,7 @@ type DeviceInfoChannelRow struct {
 // `address`) so JSON-wire bytes stay identical.
 //
 // Central, SWVersion, and Channels are populated at publish time by
-// the EventBridge (not by Device.InfoPayload) because they require
+// the EventBridge (not by the device's Info) because they require
 // runtime context (central name, firmware tracker, channel list) that
 // the device model itself does not own.
 type DeviceInfo struct {

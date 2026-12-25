@@ -123,7 +123,7 @@ type centralOrchestrator struct {
 	// matterExposureStore is the Matter exposure allowlist (matter_exposures
 	// table). Set via [centralOrchestrator.setMatterExposureStore] after the
 	// Matter runtime is stood up; nil while the bridge is disabled or never
-	// came up. purgeCentralState uses it to drop a removed central's
+	// came up. removeCentral uses it to drop a removed central's
 	// allowlist rows, which otherwise survive the removal and inflate
 	// the enabled count of GET /api/v1/node/status for endpoints that can
 	// no longer exist.
@@ -1074,13 +1074,12 @@ func evictModel(u *central.Unit) {
 //
 // The exception is a device on an interface in dropped: the new
 // configuration cannot re-pull it, so it is removed as by [evictModel], and
-// every per-device evictor deletes what is stored for it — its channel
-// flags, recording overrides, VALUES/MASTER cache rows and Matter exposure.
-// Kept, those would describe a device that exists nowhere, and the Matter
-// exposure would go on counting in the node status. The Matter exposure is
-// the one no evictor deletes (the Matter forget frees the endpoint numbers
-// only), so [centralOrchestrator.purgeDroppedInterfaceState] deletes it for
-// the returned addresses.
+// the per-device evictors delete what is stored for it — its channel flags,
+// recording overrides and VALUES/MASTER cache rows. Its Matter exposure has
+// no evictor (the Matter forget frees the endpoint numbers only), so
+// [centralOrchestrator.purgeDroppedInterfaceState] deletes that row for the
+// returned addresses. Kept, all of these would describe a device that exists
+// nowhere, and the exposure would go on counting in the node status.
 //
 // It returns the addresses of the devices it removed that way.
 func evictModelForRestart(u *central.Unit, dropped map[hmenum.Interface]bool) (removed []string) {
@@ -1132,11 +1131,13 @@ func evictDevices(u *central.Unit, remove func(d *device.Device) bool) {
 	}
 }
 
-// purgeCentralState deletes every derived SQLite row keyed to a removed
-// central: per-interface VALUES/MASTER cache rows,
-// the recording overrides, the visibility un-ignore patterns and the
-// channel-flags overlay (hidden/locked overrides) — plus its in-memory
-// mirror. Without the last two, a central re-adopted under the same name
+// purgeCentralState deletes a removed central's rows in the stores it is
+// given: the per-interface VALUES/MASTER cache rows, the recording
+// overrides, the visibility un-ignore patterns and the channel flags
+// (hidden/locked overrides), the overrides and flags in their in-memory
+// overlays too. Other tables keyed by central (pending_devices,
+// sysvar_values, diagnostic_reports) are not among them. Without the
+// un-ignore and channel-flag deletes, a central re-adopted under the same name
 // (or a different CCU later given that name) has the previous incarnation's
 // un-ignore patterns silently revived by the [central.Registry.OnRegister]
 // observer that replays whatever SQLite still holds, and keeps the old
@@ -1214,7 +1215,7 @@ func purgeCentralState(
 
 // liveCentralAdmin wraps a persisted [handlers.CentralAdminService] (the
 // *sqlite.CentralsStore the router mounts by default) so POST/PUT/DELETE
-// /admin/centrals also drive [centralOrchestrator] — the REST injection
+// /api/v1/centrals also drive [centralOrchestrator] — the REST injection
 // seam for live CCU adopt. Get/List pass through unchanged.
 type liveCentralAdmin struct {
 	store  handlers.CentralAdminService

@@ -48,9 +48,9 @@ type ValidateOptions struct {
 	AllowSpecialValues bool
 
 	// StrictPrecision, when true, rejects float values that have a
-	// fractional part when the descriptor's Unit implies integer steps
-	// (i.e. Unit == "%" or Unit == "s" and Min/Max are integer-valued).
-	// When false, fractional floats are accepted silently.
+	// fractional part when the descriptor's Min and Max are both
+	// integer-valued. The descriptor's Unit is not looked at. When false,
+	// fractional floats are accepted silently.
 	StrictPrecision bool
 }
 
@@ -79,22 +79,19 @@ func Validate(desc hmproto.ParameterData, v hmtypes.ParamValue) error {
 // parameters like HmIP-eTRV.LEVEL to read-only sensors regardless of the
 // wire descriptor — is respected.
 //
-// dp must not be nil. If dp does not implement [WritabilityReporter] the
-// function falls back to the descriptor-only path (same as [Validate]).
+// dp must not be nil.
 //
-// Callers: REST PUT /value handlers, MQTT command subscriber, WS dp-write
-// handlers — any path that has a live data-point reference.
+// Its caller is the validation of the channel's Set and SetMany
+// (internal/model/device/channel_set.go), which falls back to [Validate] for
+// a data point that does not report its own writability.
 func ValidateWithDP(dp WritabilityReporter, desc hmproto.ParameterData, v hmtypes.ParamValue, opts ValidateOptions) error {
 	// Override the descriptor-level writability check with the DP's own
 	// IsWritable() which incorporates the IsForcedSensor overlay.
 	if !dp.IsWritable() {
 		return ErrNotWritable
 	}
-	// Delegate to ValidateWithOptions but skip its redundant writable check
-	// by temporarily masking it: we pass a desc clone that has WRITE set so
-	// the gate inside ValidateWithOptions becomes a no-op. We achieve this
-	// more cleanly by extracting the type/range/enum checks into a separate
-	// helper and calling it directly.
+	// The type, range and enum checks are shared with ValidateWithOptions;
+	// its check of the descriptor's OPERATIONS mask is left out here.
 	return validateValue(desc, v, opts)
 }
 

@@ -111,8 +111,8 @@ func cmdParamsetSet(args []string, stdout, stderr io.Writer) error {
 
 	body := map[string]any{param: coerceValue(rawVal)}
 	headers := map[string]string(nil)
-	// MASTER and LINK writes are configuration changes the daemon gates
-	// behind the strict edit lock. Open a session, present its token on
+	// A MASTER write is a configuration change the daemon gates behind the
+	// strict edit lock (LINK was refused above). Open a session, present its token on
 	// the write, then release it. VALUES writes are ungated.
 	if key == "MASTER" || key == "LINK" {
 		lockKey := "channel:" + addr + ":" + key

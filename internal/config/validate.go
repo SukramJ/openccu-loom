@@ -141,7 +141,7 @@ func validateMCP(m *NorthMCP) error {
 //
 // The passcode check calls [mattersetup.IsValidSetupPIN] rather than
 // re-deriving the legal set, because that helper mirrors chip's
-// src/crypto/CHIPCryptoPAL.cpp IsValidSetupPIN — the same authority the
+// src/setup_payload/SetupPayload.cpp:83 IsValidSetupPIN — the same authority the
 // PASE builder consults at boot. Without the check here the two ends
 // disagreed: a save of a trivial code such as 12345678 answered 200 and
 // the REST setup endpoint minted a QR and a manual code from it, while
@@ -235,7 +235,8 @@ func validateHostPort(field, addr string) error {
 }
 
 // validateRESTLimits range-checks the REST capacity knobs. All three
-// treat zero as "use the default", so only a negative value is wrong —
+// treat zero as "use the default" (applyDefaults rewrites a zero
+// replay_capacity to 1024), so only a negative value is wrong —
 // and a negative one is silently clamped at the point of use, which
 // leaves the operator with a limiter or replay buffer they did not
 // configure and no way to tell.
@@ -251,7 +252,7 @@ func validateRESTLimits(r *NorthREST) error {
 		return fmt.Errorf("config: north.rest.rate_limit.burst must be >= 0 (0 selects the default): %d", r.RateLimit.Burst)
 	}
 	if r.WS.ReplayCapacity < 0 {
-		return fmt.Errorf("config: north.rest.ws.replay_capacity must be >= 0 (0 disables replay): %d", r.WS.ReplayCapacity)
+		return fmt.Errorf("config: north.rest.ws.replay_capacity must be >= 0 (0 uses the default 1024): %d", r.WS.ReplayCapacity)
 	}
 	return nil
 }

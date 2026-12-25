@@ -41,7 +41,7 @@ const busyTimeout = 5 * time.Second
 // missing here even though applyPragmas sets them: that primes only the one
 // connection sql.DB happens to hand ExecContext, so 15 of a 16-connection
 // pool ran on SQLite's compiled defaults (synchronous=FULL, a 2 MB cache,
-// file-backed temp storage) instead of the SPECIFICATION §13.2 tuning —
+// file-backed temp storage) instead of the values applyPragmas sets —
 // nearly every write paid an extra fsync and reads got a tenth of the
 // intended page cache.
 var connectionPragmas = fmt.Sprintf(

@@ -12,8 +12,9 @@ import (
 
 // ParameterDecider answers per-parameter visibility questions.
 //
-// The decider combines the static [Rules] with the un_ignore overrides parsed
-// from the CCU's user configuration. Lookups are memoised per
+// The decider combines the static [Rules] with the un_ignore overrides loaded
+// through [ParameterDecider.LoadUnIgnore], which come from the central's
+// `visibility.un_ignore` patterns and the visibility API. Lookups are memoised per
 // [ignoreCacheKey] tuple so the hot path (event coordinator filtering) is
 // allocation-free after warm-up.
 //
@@ -70,9 +71,8 @@ func NewParameterDecider(rules *Rules) *ParameterDecider {
 // concurrently with active IsParameterIgnored calls is safe (protected
 // by d.mu) but will cause a cache flush which serialises pending queries.
 //
-// The method mirrors the intent of
-// whitelist described in parameter_decider.py:219 and
-// parameter_decider.py:378.
+// The exemption from the static ignore list is that of the reference's
+// _required_parameters (parameter_decider.py:378).
 func (d *ParameterDecider) SetRequiredParameters(params []hmenum.Parameter) {
 	d.mu.Lock()
 	if len(params) == 0 {
@@ -133,15 +133,20 @@ func (d *ParameterDecider) LoadUnIgnore(entries []UnIgnoreEntry) {
 // [ParameterDecider.IsParameterIgnoredForCentral] as a statement that
 // un-ignore rules are scoped per CCU today — they are not.
 //
-// Decision order
-// 1. For VALUES: static IGNORED_PARAMETERS / wildcard patterns → ignored,
-// unless model appears in unIgnoreParametersByDevice (prefix match).
-// 2. For VALUES: ignoreParametersByDevice — device-specific suppress list
-// → ignored (prefix match on model).
-// 3. For MASTER: channel-whitelist gating via relevantMasterParamsetsByChannel
-// and relevantMasterParamsetsByDevice → ignored if not whitelisted.
-// 4. Rules.Evaluate (hiddenParameters merged in NewRules) → ignored,
-// unless an UnIgnoreEntry re-enables it.
+// Decision order for VALUES; the first match decides:
+//  1. an UnIgnoreEntry or unIgnoreParametersByDevice → not ignored.
+//  2. static IGNORED_PARAMETERS / wildcard patterns → ignored, unless the
+//     parameter is required.
+//  3. ignoreParametersByDevice, the device-specific suppress list (prefix
+//     match on model) → ignored.
+//  4. Rules.Evaluate (hiddenParameters merged in NewRules) → ignored, unless
+//     the parameter is required.
+//  5. a parameter accepted only on another channel → ignored.
+//  6. a parameter suppressed as a data-point event for the model → ignored.
+//
+// MASTER: ignored unless relevantMasterParamsetsByChannel or
+// relevantMasterParamsetsByDevice lists it or an UnIgnoreEntry re-enables it;
+// Rules.Evaluate is not consulted. Other paramsets are never ignored.
 func (d *ParameterDecider) IsParameterIgnored(model, channelType string, channelNo int, paramset hmenum.ParamsetKey, p hmenum.Parameter) bool {
 	return d.IsParameterIgnoredForCentral("", model, channelType, channelNo, paramset, p)
 }
@@ -208,15 +213,15 @@ func (d *ParameterDecider) storeVerdictIfCurrent(key ignoreCacheKey, ignored boo
 
 // computeIgnored performs the actual ignore decision without caching.
 //
-// Decision branches mirror
+// The split by paramset is that of the reference's _check_parameter_is_ignored
 // (store/visibility/parameter_decider.py:296):
-// - VALUES paramset: static ignore list + device-level suppress.
-// - MASTER paramset: channel-whitelist gating only
-// (_check_master_parameter_is_ignored). The Rules/hiddenParameters check
-// is intentionally skipped for MASTER — a parameter can be in
-// HIDDEN_PARAMETERS (UI-hidden) but still be created as a data point for
-// MASTER if it is whitelisted by the device entry.
-// - Other paramsets (LINK, …): no ignore rules — return false.
+//   - VALUES: the steps listed at [ParameterDecider.IsParameterIgnored].
+//   - MASTER: channel-whitelist gating only
+//     (_check_master_parameter_is_ignored). The Rules/hiddenParameters check
+//     is intentionally skipped for MASTER — a parameter can be in
+//     HIDDEN_PARAMETERS (UI-hidden) but still be created as a data point for
+//     MASTER if it is whitelisted by the device entry.
+//   - Other paramsets (LINK, …): no ignore rules — return false.
 func (d *ParameterDecider) computeIgnored(central, model string, channelNo int, paramset hmenum.ParamsetKey, p hmenum.Parameter) bool {
 	switch paramset {
 	case hmenum.ParamsetKeyValues:
@@ -300,7 +305,8 @@ func (d *ParameterDecider) computeIgnoredValues(central, model string, channelNo
 // computeIgnoredMaster applies the MASTER-paramset ignore rules.
 // Note: hiddenParameters / Rules are NOT checked here because a parameter
 // can be "hidden" (UI-only flag) but still whitelisted for MASTER data-point
-// creation. The hidden flag is applied separately by IsParameterHidden.
+// creation. The hidden flag is answered separately by
+// [Registry.ParameterIsHidden].
 func (d *ParameterDecider) computeIgnoredMaster(central, model string, channelNo int, paramset hmenum.ParamsetKey, p hmenum.Parameter) bool {
 	if checkMasterParameterIgnored(channelNo, p, model) {
 		// Un-ignore entries can still re-enable a MASTER parameter.
@@ -374,8 +380,8 @@ func checkMasterParameterIgnored(channelNo int, p hmenum.Parameter, model string
 	}
 
 	// 2. Device-level whitelist from relevantMasterParamsetsByDevice.
-	// Use longest-prefix match (case-sensitive — model names are
-	// canonical in the registry).
+	// An exact key wins, else the longest key that is a case-insensitive
+	// prefix of the model.
 	if entry, found := findMasterDeviceEntry(model); found {
 		// Empty Channels set = Python frozenset({None}) = any channel.
 		channelOK := len(entry.Channels) == 0
@@ -431,8 +437,7 @@ func IsRelevantMasterParameter(model string, channelNo int, p hmenum.Parameter) 
 		return false
 	}
 	if len(entry.Channels) == 0 {
-		// Empty-set semantics
-		// here, signalling "any channel including device-root".
+		// An empty set means any channel, including the device root.
 		return true
 	}
 	if _, channelOK := entry.Channels[channelNo]; channelOK {
@@ -493,7 +498,7 @@ func (d *ParameterDecider) invalidateCacheLocked() {
 
 // InvalidatePrefixCache is a no-op in Go: the Go implementation uses a flat
 // memoisation map (ignoreCacheKey) rather than a dedicated prefix cache.
-// The method exists for API parity
+// It keeps the name of the reference's
 // ParameterVisibilityDecider.invalidate_prefix_cache (parameter_decider.py).
 func (d *ParameterDecider) InvalidatePrefixCache() {
 	// No-op: no separate prefix cache in Go.
@@ -501,7 +506,8 @@ func (d *ParameterDecider) InvalidatePrefixCache() {
 
 // ShouldSkipParameter is the compound skip decision for one parameter.
 // Returns true when the parameter should be excluded from the user-visible
-// surface. It combines the ignore decision with the model-validity check.
+// surface. It is the ignore decision alone; [Registry.ShouldSkipParameter] adds
+// the check for ignored models.
 func (d *ParameterDecider) ShouldSkipParameter(model, channelType string, channelNo int, paramset hmenum.ParamsetKey, p hmenum.Parameter) bool {
 	return d.IsParameterIgnored(model, channelType, channelNo, paramset, p)
 }
@@ -514,9 +520,8 @@ func (d *ParameterDecider) ShouldSkipParameterForCentral(central, model, channel
 
 // Len returns the number of entries currently held in the memoisation
 // cache. It is safe to call concurrently and satisfies the
-// [coordinators.CacheSizeProvider] interface so the CacheCoordinator
-// can surface the visibility-cache size in its metrics without an
-// extra adapter layer.
+// [coordinators.CacheSizeProvider] interface, but no central wires it: the
+// registry is shared by all centrals, so the CacheCoordinator reports 0.
 func (d *ParameterDecider) Len() int {
 	d.mu.RLock()
 	n := len(d.cacheVal)

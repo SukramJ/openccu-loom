@@ -18,8 +18,7 @@ import (
 // none, so an assistant could not answer "is the bridge paired", "when
 // did the last backup run" or "is there a pending update" even though
 // every one of those is a read-only status question. Only the read
-// half is projected here — see the package doc comment for why writes
-// stay off the assistant surface for now.
+// half is projected here; none of the three has a write tool.
 
 // --- Matter bridge status ----------------------------------------------
 
@@ -141,7 +140,7 @@ type getAddonUpdateStatusIn struct{}
 
 type getAddonUpdateStatusOut struct {
 	// Supported is false on a deployment where the add-on self-updater
-	// does not apply (not running as the HA add-on, or the platform
+	// does not apply (not running as the CCU add-on, or the platform
 	// capability probe failed) — every other field is then meaningless.
 	Supported      bool   `json:"supported"`
 	CurrentVersion string `json:"current_version,omitempty"`

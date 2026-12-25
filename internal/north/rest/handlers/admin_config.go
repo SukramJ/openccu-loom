@@ -855,9 +855,9 @@ func validSection(s configstore.Section) bool {
 // validateSection runs structural validation by unmarshalling into
 // the corresponding typed struct. JSON-decode errors surface as 400.
 // Field-level invariants (e.g. MQTT.broker_url required when
-// enabled) are deferred to [config.Validate] at apply time; for
-// individual section PUTs we only enforce that the JSON is a valid
-// instance of the section type.
+// enabled) are not checked here: [PutConfigSection] runs
+// [config.Config.Validate] on the assembled candidate config right after,
+// before anything is persisted.
 func validateSection(section configstore.Section, raw json.RawMessage) error {
 	switch section {
 	case configstore.SectionMQTT:

@@ -19,7 +19,8 @@
 // adapter's UISchema service from the device registry and the
 // embedded metadata archives.
 //
-// Each component has a stable wire shape (tagged structs); the JSON
-// emitted from this package is consumed unchanged by the SPA
-// frontend.
+// The export document has a stable wire shape (tagged structs): GET
+// /devices/{addr}/channels/{no}/config/export serves it and POST
+// …/config/import reads it back. The sessions are reached through the
+// config.session.* WebSocket commands.
 package configui

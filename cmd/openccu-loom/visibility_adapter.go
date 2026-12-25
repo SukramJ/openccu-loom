@@ -18,9 +18,9 @@ import (
 
 // visibilityAdapter bundles the daemon-side wiring that the visibility
 // REST handlers (`/visibility/unignore*`) depend on. It implements the
-// three narrow interfaces exposed by `internal/north/rest/handlers`:
-// VisibilityCentralLister, VisibilityCandidateProvider, and
-// VisibilityRegistryLoader. The single underlying [*visibility.Registry]
+// four narrow interfaces exposed by `internal/north/rest/handlers`:
+// VisibilityCentralLister, VisibilityCandidateProvider,
+// VisibilityCandidateGroupProvider and VisibilityRegistryLoader. The single underlying [*visibility.Registry]
 // is shared across centrals — un-ignore rules are global in the
 // existing backend (one decider, one rule set). Per-central SQLite rows
 // are unioned at apply time so the table partitioning still reflects
@@ -33,8 +33,9 @@ type visibilityAdapter struct {
 }
 
 // newVisibilityAdapter wires the adapter against the live registry and
-// SQLite store. Either argument may be nil — in that case the relevant
-// REST endpoint will degrade to 503 service_unready.
+// SQLite store. Any argument may be nil: the lookups that need it then
+// answer empty and LoadUnIgnore reports the adapter as not wired. The 503 for
+// a missing store is the handlers' own nil check, not this adapter's.
 func newVisibilityAdapter(
 	reg *visibility.Registry,
 	store *sqlite.VisibilityUnIgnoreStore,

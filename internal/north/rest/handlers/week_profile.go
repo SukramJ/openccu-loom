@@ -56,9 +56,8 @@ type WeekProfileResponse struct {
 
 // TargetChannelSummary describes the schedule-controllable target channel a
 // channel-lock key (e.g. "1_1") maps to. It lets north-bound consumers name a
-// per-channel schedule switch after the actuator channel it controls (the
-// reference stack composes "<channel name> Schedule") without re-deriving the
-// channel-group layout themselves.
+// per-channel schedule switch after the actuator channel it controls without
+// re-deriving the channel-group layout themselves.
 type TargetChannelSummary struct {
 	ChannelNo      int    `json:"channel_no"`
 	ChannelAddress string `json:"channel_address"`
@@ -82,8 +81,8 @@ type TargetChannelSummary struct {
 //
 // Error cases:
 //   - 404 when the device or channel cannot be found (via lookupChannel)
-//   - 404 with body {"error":"no week profile on channel"} when the channel
-//     exists but has no attached [weekprofile.ProfileDataPoint]
+//   - 404 with the problem title "No week profile on channel" when the
+//     channel exists but has no attached [weekprofile.ProfileDataPoint]
 //
 // Spec: assets/openapi.yaml → /devices/{addr}/channels/{no}/week_profile (GET).
 func GetWeekProfile(idx DeviceIndex) http.HandlerFunc {

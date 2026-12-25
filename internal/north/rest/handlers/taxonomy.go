@@ -69,8 +69,9 @@ type TaxonomyNode struct {
 }
 
 // GetTaxonomy serves every central's taxonomy, or one central's with
-// `?central=`. It is the only surface that shows nodes nothing is
-// assigned to, so a tree picker reads it rather than the device list.
+// `?central=`. It also shows nodes nothing is assigned to, which the device
+// list cannot, so a tree picker reads this route. The MCP taxonomy tool
+// answers from the same [BuildTaxonomyResponse].
 func GetTaxonomy(src TaxonomySource) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		want := r.URL.Query().Get("central")

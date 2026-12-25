@@ -77,8 +77,7 @@ type ExposureProviderConfig struct {
 }
 
 // ExposureProvider is loom's side of go-fabric-ui's selection page
-// (go-fabric-ui's provider guide, docs/provider in that repository, at
-// v0.1.1): the exposable CCU channels
+// (the provider guide in its docs directory): the exposable CCU channels
 // as the candidate walk classifies them, merged with the operator's
 // allowlist. The verdicts are independent of each other — enabling one
 // row never changes another row's eligibility — so a preview is the
@@ -107,7 +106,7 @@ func (p *ExposureProvider) Schema(context.Context) (fabricui.Schema, error) {
 			{Key: ExposureFieldParameter, Label: p.label("node.exposure.column.parameter")},
 			// loom's device-type label (interfaces.MatterDeviceTypeName: go-fabric's
 			// table, the generated schema behind it) rather than the verdict's
-			// device_type_name alone, with the value filter the old list offered.
+			// device_type_name alone, with a value filter.
 			{Key: ExposureFieldType, Label: p.label("node.exposure.column.type"), Filter: true},
 		},
 		Groups: true,

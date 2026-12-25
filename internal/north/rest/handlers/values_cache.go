@@ -14,7 +14,8 @@ import (
 )
 
 // ValuesCacheService is the narrow facade the values-cache endpoints
-// depend on. *sqlite.ValuesCacheStore satisfies it.
+// depend on. The composition root's valuesCacheHandlerAdapter satisfies it
+// on top of *sqlite.ValuesCacheStore.
 type ValuesCacheService interface {
 	DeleteAll(ctx context.Context) error
 	DeleteDevice(ctx context.Context, centralName, interfaceID, deviceAddress string) error
@@ -22,8 +23,8 @@ type ValuesCacheService interface {
 	Metrics() ValuesCacheMetrics
 }
 
-// ValuesCacheStats mirrors sqlite.Stats one level above the store so
-// the handler does not pull the sqlite package into its import graph.
+// ValuesCacheStats carries the fields of sqlite.Stats as this package's own
+// type, so the endpoint's contract does not name a store type.
 type ValuesCacheStats struct {
 	Rows          int64
 	ValueJSONSize int64

@@ -70,7 +70,7 @@
 # BenchmarkDiscoveryBuildPerEntity is the ceiling that replaced the ADR's
 # bound, and it is the one worth watching: at ~12 entities per device it is
 # what turns into ~1.1 s of discovery build on a 1 000-device boot, and into
-# proportionally more on the 32-bit ARMv7 CCU3 this daemon ships to.
+# proportionally more on slower hardware.
 #
 # VERIFIED TO FAIL
 #
@@ -298,8 +298,8 @@ CEILINGS=(
     # The whole per-entity HA-Discovery build, of which the two above are
     # 1.2 % of the time and 2.3 % of the allocations. THIS is the figure worth
     # watching: at ~12 entities per device it is what turns into ~1.1 s of
-    # discovery build on a 1000-device boot, and proportionally more on the
-    # 32-bit ARMv7 CCU3 this daemon ships to. See ADR 0007's second
+    # discovery build on a 1000-device boot, and proportionally more on
+    # slower hardware. See ADR 0007's second
     # 2026-09-13 amendment. ns: 95 082 on the Xeon leg and 123 899 on the
     # slower EPYC 7763 leg; the latter x1.5, rounded. The ForWith share holds
     # at 1.2 % on BOTH legs (1174/95082 and 1552/123899), which is the

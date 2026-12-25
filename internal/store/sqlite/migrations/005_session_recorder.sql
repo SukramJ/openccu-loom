@@ -3,8 +3,7 @@
 
 -- session_recorder persists in-memory SessionRecorder entries to disk so
 -- that production-replay diagnosis can survive daemon restarts.
--- Mirrors the sessions_rec table shape from SPECIFICATION.md Appendix B
--- with an added central_name column for multi-CCU scoping (ADR 0002).
+-- central_name scopes every row to one CCU (ADR 0002).
 CREATE TABLE session_recorder (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     central_name    TEXT    NOT NULL,
@@ -18,7 +17,7 @@ CREATE TABLE session_recorder (
 );
 
 -- Composite index on the lookup dimensions: central, slug, and most-recent
--- first. Mirrors the aiohomematic SUB_DIRECTORY_SESSION/<slug>/ layout.
+-- first.
 CREATE INDEX session_recorder_lookup
     ON session_recorder(central_name, slug, recorded_at DESC);
 

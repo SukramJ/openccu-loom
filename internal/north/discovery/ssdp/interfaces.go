@@ -12,7 +12,7 @@ import (
 // prefixes that belong to container / virtualisation bridges rather than a
 // real LAN link. M-SEARCH must leave via a real LAN interface so it reaches
 // the CCU; sending out of a `docker0` / `hassio` bridge would never get there.
-// Kept in sync with internal/north/discovery/mdns/interfaces.go by intent.
+// The mDNS list is in internal/netutil/interfaces.go; no test compares the two.
 var virtualIfacePrefixes = []string{
 	"docker", "br-", "veth", "hassio", "virbr",
 	"cni", "flannel", "cali", "kube", "podman",

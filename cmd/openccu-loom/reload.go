@@ -27,6 +27,8 @@ import (
 //   - north.mqtt.*          → tears down + rebuilds the MQTT stack atomically
 //     (broker URL, client_id, credentials, topic base, discovery toggles,
 //     payload format, enabled flag — see [mqttDiffersStructurally])
+//   - north.matter.node_label → applied to the running Matter node
+//   - a central's delay_new_device_creation → applied to the running bring-up
 //
 // The logging block is NOT in that matrix. It used to be counted as applied
 // and logged as swapped, but the logger stack is built once and installed as

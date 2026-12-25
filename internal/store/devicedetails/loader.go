@@ -28,8 +28,7 @@ const loadWindow = (hmtypes.MaxCacheAge / time.Second / 3) * time.Second
 // Loader actually calls. Defined here (consumer package) so tests can
 // substitute a fake without pulling in the real transport.
 //
-// Mirrors the three CCU round-trips performed
-// load() path:
+// These are the three CCU round-trips of one load:
 //
 //   - GetDeviceDetails  → Device.listAllDetail
 //   - GetAllRoomsRaw    → Room.getAll
@@ -72,13 +71,14 @@ type channelWireEntry struct {
 }
 
 // Loader populates a [Cache] with device details fetched from the CCU
-// Via JSON-RPC. It mirrors load
-// (store/dynamic/details.py:123-141) and the CCU backend helpers
-// (client/backends/ccu.py:232-256).
+// via JSON-RPC. The order (names, rooms, functions) and the age gate are those
+// of the reference's load (store/dynamic/details.py:123-141); the join of the
+// channel ISE-IDs is that of client/backends/ccu.py:232-256.
 //
 // The Loader is intentionally thin: it has no scheduler of its own.
 // Production drives it from the periodic scheduler job wired in
-// hub_wiring.go and from the hot-plug ingestor.
+// hub_wiring.go and, before a hot-plug ingest, from the hub session's
+// RefreshMetadata.
 type Loader struct {
 	cache       *Cache
 	client      jsonClientLike
@@ -156,7 +156,7 @@ func (l *Loader) Load(ctx context.Context, directCall bool) error { //nolint:fun
 			if d.Interface != "" && isKnownInterface(iface) {
 				staging.AddInterface(d.Address, iface)
 			} else {
-				// Fallback: omitted or unrecognised interface → BidCos-RF,
+				// Fallback: omitted or unrecognised interface → BidCos-RF.
 				staging.AddInterface(d.Address, hmenum.InterfaceBidCosRF)
 			}
 		}

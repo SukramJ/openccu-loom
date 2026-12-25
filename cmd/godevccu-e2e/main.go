@@ -4,19 +4,22 @@
 // Command godevccu-e2e is a thin driver around the godevccu CCU
 // simulator for end-to-end tests of external clients (e.g. the Python
 // openccu-loom-client). It boots a CCU-personality simulator seeded
-// with a fixed set of HmIP devices, prints the resolved listener ports
+// with a set of HmIP devices (four by default), prints the resolved listener ports
 // as a single JSON line on stdout, and exposes a tiny HTTP control API
 // so a test process can stimulate CCU-side events:
 //
 //	{"xml_rpc_port":34001,"json_rpc_port":34002,"control_port":34003}
 //
-// Control API (all POST, JSON body):
+// Control API. The routes that change something take a JSON body; no
+// handler checks the request method:
 //
 //	/set_value   {"address":"VCU...:3","value_key":"STATE","value":true}
 //	             -> RPCFunctions.SetValue(address, value_key, value, true)
 //	/fire_event  {"interface_id":"...","address":"VCU...:1",
 //	              "value_key":"PRESS_SHORT","value":true}
 //	             -> RPCFunctions.FireEvent(interface_id, address, value_key, value)
+//	/set_firmware {"address":"VCU...","installed":"1.0.0","available":"1.2.0"}
+//	             -> VirtualCCU.SetDeviceFirmware(address, installed, available)
 //	/healthz     -> 200 once the simulator is running
 //
 // The process runs until it receives SIGINT/SIGTERM, then stops the
@@ -44,7 +47,7 @@ import (
 // on a stable device set: a smoke detector, a wall thermostat, a switch
 // + power meter, and a roller shutter — one device per HA domain shape.
 var defaultDevices = []string{
-	"HmIP-SWSD",  // smoke detector — STATE channel
+	"HmIP-SWSD",  // smoke detector — SMOKE_DETECTOR_ALARM_STATUS
 	"HmIP-BWTH",  // wall thermostat — climate
 	"HmIP-BSM",   // switch + power meter — switch + sensor
 	"HmIP-BROLL", // roller shutter — cover
