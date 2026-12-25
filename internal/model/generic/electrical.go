@@ -54,7 +54,7 @@ var (
 // arms of [matterMeasurementForParameter]: a parameter classified electrical
 // there but missing here is collected into the group by the assembler and then
 // silently dropped by [NewElectricalGroup].
-// TestW2GenElectricalGroupCoversEveryElectricalParameter pins the two
+// TestElectricalGroupCoversEveryElectricalParameter pins the two
 // together, reading both member sets out of the source.
 func electricalParameterSlot(p hmenum.Parameter) (slot string, ok bool) {
 	switch p {

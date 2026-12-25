@@ -34,7 +34,7 @@ const ParameterDuration hmenum.Parameter = "DURATION"
 // coarser unit — a count above it has no representation in the current one.
 // The promotion itself lives in [custom.DurationUnits.Encode]; this constant is
 // kept only to express the seconds ceiling in [Timer.Max], and
-// TestHmSchTimerMaxIsAReachableSecondsCeiling re-derives it from that encoder
+// TestTimerMaxIsAReachableSecondsCeiling re-derives it from that encoder
 // rather than trusting the two copies to stay equal.
 const timerValueMaxPerUnit = 16343
 

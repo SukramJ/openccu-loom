@@ -891,7 +891,7 @@ func TestHydrateStoresParamsetDescriptionsInRegistry(t *testing.T) {
 // (free-text / address-like strings) the script encodes.
 func TestDevicePipeline_SeedValues_DecodesURLEncodedStringValue(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	p := NewDevicePipeline(f.unit)
 
 	ch := f.dev.Channel("DEV002:0")
@@ -948,7 +948,7 @@ func TestDevicePipeline_SeedValues_DecodesURLEncodedStringValue(t *testing.T) {
 // rendered correctly.
 func TestDevicePipeline_SeedValues_TranscodesLatin1StringValue(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	p := NewDevicePipeline(f.unit)
 
 	ch := f.dev.Channel("DEV002:0")
@@ -1007,7 +1007,7 @@ func TestDevicePipeline_SeedValues_TranscodesLatin1StringValue(t *testing.T) {
 // edge-trigger parameters, not to the whole seed.
 func TestDevicePipeline_SeedValues_SkipsEdgeTriggerParameters(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	p := NewDevicePipeline(f.unit)
 
 	ch := f.dev.Channel("DEV002:0")
@@ -1069,7 +1069,7 @@ func TestDevicePipeline_SeedValues_SkipsEdgeTriggerParameters(t *testing.T) {
 // filter alone fixes only fresh databases.
 func TestDevicePipeline_RestoreValuesFromCache_SkipsEdgeTriggerParameters(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	store := freshValuesCacheStoreForAdapter(t)
 	p := NewDevicePipeline(f.unit).WithValuesCacheStore(store, f.unit.Name())
 

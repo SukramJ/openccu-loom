@@ -29,7 +29,7 @@ import (
 // runs (IsStateChangeFull) consults a commanded-colour accessor that holds
 // no state, so the second write goes out even after the CCU has reported
 // the commanded colour back. The property itself is pinned in
-// TestHmLgtColourStateChangeFullAlwaysReportsAChange.
+// TestColourStateChangeFullAlwaysReportsAChange.
 func TestSetColorRepeatStillWritesAfterObservation(t *testing.T) {
 	t.Parallel()
 

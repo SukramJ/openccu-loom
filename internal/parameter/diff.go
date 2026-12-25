@@ -45,7 +45,7 @@ type DiffResult struct {
 // The max(1, ...) denominator is why one epsilon covers all three: for
 // |v| <= 1 it degrades to an absolute 1e-6, which covers the six decimals'
 // 5e-7; for |v| > 1 it stays relative, and their relative error only shrinks
-// as |v| grows. The bounds are pinned by TestW2ParFloatToleranceCoversTransportQuantisation.
+// as |v| grows. The bounds are pinned by TestFloatToleranceCoversTransportQuantisation.
 //
 // What this constant is NOT: the daemon's optimistic-confirmation test. That
 // decision is taken in internal/model/generic (valuesClose), which rounds

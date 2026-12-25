@@ -593,7 +593,7 @@ const (
 // echo, and [Lock.HADiscoveryEntity] republishes it as the payload_lock /
 // payload_unlock strings Home Assistant publishes onto the STATE command
 // topic. Any one of the four drifting alone unlocks a door the other three
-// believe is locked; tests/contract/w2Cst_lock_rf_state_parity_test.go crosses
+// believe is locked; tests/contract/lock_rf_state_parity_test.go crosses
 // them.
 //
 // Authority: the KEYMATIC channel declares STATE as a logical boolean whose

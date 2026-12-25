@@ -88,12 +88,12 @@ func TestParityMatterJS_LightOnOffNoSpuriousOptions(t *testing.T) {
 func TestParityMatterJS_LevelControlMatchesMatterJS(t *testing.T) {
 	t.Parallel()
 	var schema struct {
-		Clusters []hmLgtOnOffCluster `json:"clusters"`
+		Clusters []onOffSchemaCluster `json:"clusters"`
 	}
 	if err := json.Unmarshal(matterparity.SchemaJSON(), &schema); err != nil {
 		t.Fatalf("unmarshal matter-schema-snapshot.json: %v", err)
 	}
-	var el hmLgtOnOffCluster
+	var el onOffSchemaCluster
 	found := false
 	for _, c := range schema.Clusters {
 		if c.ID == levelcontroldef.ClusterID {
@@ -137,7 +137,7 @@ func TestParityMatterJS_LevelControlMatchesMatterJS(t *testing.T) {
 			}
 		}
 	}
-	hmLgtAssertIDSet(t, "light LevelControl MatterAttributes", srv.MatterDescribe().Attributes, wantAttrs)
+	assertIDSet(t, "light LevelControl MatterAttributes", srv.MatterDescribe().Attributes, wantAttrs)
 
 	wantCmds := map[datatype.CommandID]string{}
 	for _, c := range el.Commands {
@@ -145,7 +145,7 @@ func TestParityMatterJS_LevelControlMatchesMatterJS(t *testing.T) {
 			wantCmds[c.ID] = c.Name
 		}
 	}
-	hmLgtAssertIDSet(t, "light LevelControl MatterAcceptedCommands", srv.MatterDescribe().AcceptedCommands, wantCmds)
+	assertIDSet(t, "light LevelControl MatterAcceptedCommands", srv.MatterDescribe().AcceptedCommands, wantCmds)
 
 	if got := srv.MatterDescribe().Reportable; len(got) != 1 || got[0] != levelcontroldef.AttrCurrentLevel {
 		t.Errorf("light LevelControl MatterReportable = %#x, want [CurrentLevel]", got)

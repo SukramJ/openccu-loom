@@ -47,7 +47,7 @@ type CommandTrackerConfig struct {
 	// (OpenCCU-Base etc/config_templates/crRFD.conf:16). The budget that
 	// applies when the key is unset is taken as 25 s; that value is
 	// unverified.
-	// [TestHmCliCommandTrackerTTLCoversSynchronousBudgets] pins that margin.
+	// [TestCommandTrackerTTLCoversSynchronousBudgets] pins that margin.
 	//
 	// The daemon's OWN retry waits do not compete with this TTL either,
 	// which is the relation a reader is most likely to assume backwards:
@@ -61,8 +61,8 @@ type CommandTrackerConfig struct {
 	// inside InterfaceClient.Call. Every backoff is therefore spent BEFORE sentAt
 	// exists, not against it, and a write that exhausts its attempts
 	// records nothing at all.
-	// [TestW2CliCommandTrackerRecordsAfterTheRetryWindow] and
-	// [TestW2CliCommandTrackerRecordsNothingForAFailedWrite] pin both
+	// [TestCommandTrackerRecordsAfterTheRetryWindow] and
+	// [TestCommandTrackerRecordsNothingForAFailedWrite] pin both
 	// halves; stamping the entry before the chain would subtract the whole
 	// retry window from the TTL.
 	//

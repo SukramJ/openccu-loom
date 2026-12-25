@@ -94,7 +94,7 @@ func TestTimerP2Methods(t *testing.T) {
 		t.Error("Default() must be nil")
 	}
 	// The seconds ceiling, not the per-unit INTEGER maximum — see
-	// TestHmSchTimerMaxIsAReachableSecondsCeiling, which derives it from the
+	// TestTimerMaxIsAReachableSecondsCeiling, which derives it from the
 	// encoder instead of restating it here.
 	maxVal, ok := timer.Max()
 	if !ok || maxVal != float64(timerValueMaxPerUnit)*60 {

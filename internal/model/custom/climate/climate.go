@@ -657,7 +657,7 @@ func (c *Climate) TemperatureStep() float64 {
 // as a normal setpoint, and [Climate.temperatureForHeatMode] treats any
 // setpoint at or below it as "no usable value". Moving one alone makes the
 // daemon write an OFF value it simultaneously advertises as a selectable
-// minimum; w2Cst_off_sentinel_test.go crosses the three.
+// minimum; off_sentinel_test.go crosses the three.
 //
 // Deliberately NOT folded in: [custom.ClimateCapabilities].MinTemperature and
 // the HM-CC-VG-1 descriptor patch in internal/store/patches, which carry 4.5

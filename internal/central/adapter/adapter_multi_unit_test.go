@@ -390,7 +390,7 @@ func TestLinksDomain_ListLinks_DuplicateLink_Deduped(t *testing.T) {
 // refreshAfterPutOn — via PutParamset on ParamsetsDomain
 // ---------------------------------------------------------------------------
 
-func buildParamsetBoost10Fixture(t *testing.T) *ParamsetsDomain {
+func buildParamsetWriteFixture(t *testing.T) *ParamsetsDomain {
 	t.Helper()
 	c, err := central.New(central.Config{Name: "ccu-ps10"})
 	if err != nil {
@@ -432,7 +432,7 @@ func buildParamsetBoost10Fixture(t *testing.T) *ParamsetsDomain {
 
 func TestParamsetsDomain_PutParamset_Values_CallsRefreshAfterPut(t *testing.T) {
 	t.Parallel()
-	p := buildParamsetBoost10Fixture(t)
+	p := buildParamsetWriteFixture(t)
 	// Use device address (no ":N") → resolveChannel returns nil → legacy backend path.
 	// This exercises the legacy direct backend path AND refreshAfterPutOn.
 	_, err := p.PutParamset(context.Background(), "DEV021", hmenum.ParamsetKeyValues,
@@ -444,7 +444,7 @@ func TestParamsetsDomain_PutParamset_Values_CallsRefreshAfterPut(t *testing.T) {
 
 func TestParamsetsDomain_PutParamset_Master_CallsRefreshAfterPut(t *testing.T) {
 	t.Parallel()
-	p := buildParamsetBoost10Fixture(t)
+	p := buildParamsetWriteFixture(t)
 	_, err := p.PutParamset(context.Background(), "DEV021", hmenum.ParamsetKeyMaster,
 		map[string]any{"TEMPERATUREFALL_MODUS": 0})
 	if err != nil {
@@ -458,7 +458,7 @@ func TestParamsetsDomain_PutParamset_Master_CallsRefreshAfterPut(t *testing.T) {
 
 func TestParamsetsDomain_GetParamset_HappyPath(t *testing.T) {
 	t.Parallel()
-	p := buildParamsetBoost10Fixture(t)
+	p := buildParamsetWriteFixture(t)
 	result, err := p.GetParamset(context.Background(), "DEV021:1", hmenum.ParamsetKeyValues)
 	if err != nil {
 		t.Fatalf("GetParamset: %v", err)
@@ -1160,7 +1160,7 @@ func TestScheduleQueryAdapter_NilDomain_SetDeviceActiveProfile(t *testing.T) {
 
 func buildSchedulesFixture(t *testing.T) (*central.Registry, *client.ValueWriter, *SchedulesDomain) {
 	t.Helper()
-	c, err := central.New(central.Config{Name: "ccu-boost12"})
+	c, err := central.New(central.Config{Name: "ccu-12"})
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
 	}
@@ -1191,7 +1191,7 @@ func buildSchedulesFixture(t *testing.T) (*central.Registry, *client.ValueWriter
 
 	fake := &fakeOperations{kind: backends.KindCCU}
 	w := client.NewValueWriter()
-	w.Register("ccu-boost12", "HmIP-RF", fake)
+	w.Register("ccu-12", "HmIP-RF", fake)
 
 	sd := NewSchedulesDomain(reg, w)
 	return reg, w, sd
@@ -1566,7 +1566,7 @@ type wireIDFixture struct {
 
 func buildWireIDFixture(t *testing.T) *wireIDFixture {
 	t.Helper()
-	const centralName = "ccu-boost13"
+	const centralName = "ccu-13"
 	c, err := central.New(central.Config{Name: centralName})
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
@@ -2708,7 +2708,7 @@ func TestWireHealth_WithRegisteredClients_InitialSync(t *testing.T) {
 	t.Parallel()
 	c := buildWireHealthCentral(t, "ccu-wh18")
 	// Register a client entry so the initial sync loop runs.
-	entry := &coordinators.ClientEntry{ //nolint // coordinators is imported in boost15
+	entry := &coordinators.ClientEntry{
 		InterfaceID: "HmIP-RF",
 		Interface:   hmenum.InterfaceHmIPRF,
 		Host:        "127.0.0.1",
@@ -3189,7 +3189,7 @@ func TestDevicePipelineIngest_NilCentral(t *testing.T) {
 
 func TestDevicePipelineIngest_ChannelAddressWithoutParent_Skipped(t *testing.T) {
 	t.Parallel()
-	c, _ := central.New(central.Config{Name: "ccu-boost18a"})
+	c, _ := central.New(central.Config{Name: "ccu-18a"})
 	p := NewDevicePipeline(c)
 
 	// "WEIRD:0" looks like a channel (has ":0") but no Parent is set — it
@@ -3213,7 +3213,7 @@ func TestDevicePipelineIngest_ChannelAddressWithoutParent_Skipped(t *testing.T) 
 
 func TestDevicePipelineIngest_ChannelWithOrphanParent_Skipped(t *testing.T) {
 	t.Parallel()
-	c, _ := central.New(central.Config{Name: "ccu-boost18b"})
+	c, _ := central.New(central.Config{Name: "ccu-18b"})
 	p := NewDevicePipeline(c)
 
 	// Channel "ORPHAN:1" claims parent "ORPHAN" but "ORPHAN" is not in descs →
@@ -3236,7 +3236,7 @@ func TestDevicePipelineIngest_ChannelWithOrphanParent_Skipped(t *testing.T) {
 
 func TestDevicePipelineIngest_WithNamesRoomsFunctions(t *testing.T) {
 	t.Parallel()
-	c, _ := central.New(central.Config{Name: "ccu-boost18c"})
+	c, _ := central.New(central.Config{Name: "ccu-18c"})
 	p := NewDevicePipeline(c).
 		WithNames(map[string]string{
 			"NRF001":   "My Device",
@@ -3280,7 +3280,7 @@ func TestDevicePipelineIngest_WithNamesRoomsFunctions(t *testing.T) {
 
 func TestIngestFromBackend_ListDevicesError(t *testing.T) {
 	t.Parallel()
-	c, _ := central.New(central.Config{Name: "ccu-boost18d"})
+	c, _ := central.New(central.Config{Name: "ccu-18d"})
 	p := NewDevicePipeline(c)
 
 	listErr := errors.New("network error")
@@ -3307,7 +3307,7 @@ func TestIngestFromBackend_ListDevicesError(t *testing.T) {
 
 func TestIngestFromBackend_IngestCancelledContext(t *testing.T) {
 	t.Parallel()
-	c, _ := central.New(central.Config{Name: "ccu-boost18e"})
+	c, _ := central.New(central.Config{Name: "ccu-18e"})
 	p := NewDevicePipeline(c)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -3347,7 +3347,7 @@ func TestApplyInternalParameterMarks_NilCentral(t *testing.T) {
 
 func TestApplyInternalParameterMarks_DifferentInterfaceSkipped(t *testing.T) {
 	t.Parallel()
-	c, _ := central.New(central.Config{Name: "ccu-boost18f"})
+	c, _ := central.New(central.Config{Name: "ccu-18f"})
 	p := NewDevicePipeline(c)
 
 	// Ingest a device on "BidCos-RF", then apply marks for "HmIP-RF".
@@ -3369,7 +3369,7 @@ func TestApplyInternalParameterMarks_DifferentInterfaceSkipped(t *testing.T) {
 
 func TestApplyUnIgnoredMarks_DifferentInterfaceSkipped(t *testing.T) {
 	t.Parallel()
-	c, _ := central.New(central.Config{Name: "ccu-boost18g"})
+	c, _ := central.New(central.Config{Name: "ccu-18g"})
 	p := NewDevicePipeline(c).WithVisibility(newProductionVisibilityGate())
 
 	err := p.Ingest(context.Background(), "BidCos-RF", hmenum.InterfaceBidCosRF, []hmproto.DeviceDescription{
@@ -3389,7 +3389,7 @@ func TestApplyUnIgnoredMarks_DifferentInterfaceSkipped(t *testing.T) {
 
 func TestSeedMasterValues_GetParamsetError(t *testing.T) {
 	t.Parallel()
-	c, _ := central.New(central.Config{Name: "ccu-boost18h"})
+	c, _ := central.New(central.Config{Name: "ccu-18h"})
 	p := NewDevicePipeline(c)
 
 	err := p.Ingest(context.Background(), "HmIP-RF", hmenum.InterfaceHmIPRF, []hmproto.DeviceDescription{
@@ -3423,7 +3423,7 @@ func TestSeedMasterValues_GetParamsetError(t *testing.T) {
 
 func TestSeedMasterValues_Success(t *testing.T) {
 	t.Parallel()
-	c, _ := central.New(central.Config{Name: "ccu-boost18i"})
+	c, _ := central.New(central.Config{Name: "ccu-18i"})
 	b := &paramsetFakeOps{
 		getParamsetDescriptionFn: func(_ context.Context, _ string, key hmenum.ParamsetKey) (map[string]hmproto.ParameterData, error) {
 			if key == hmenum.ParamsetKeyMaster {
@@ -3462,7 +3462,7 @@ func TestSeedMasterValues_Success(t *testing.T) {
 
 func TestSeedMasterValues_UnknownParameterSkipped(t *testing.T) {
 	t.Parallel()
-	c, _ := central.New(central.Config{Name: "ccu-boost18j"})
+	c, _ := central.New(central.Config{Name: "ccu-18j"})
 	p := NewDevicePipeline(c)
 
 	if err := p.Ingest(context.Background(), "HmIP-RF", hmenum.InterfaceHmIPRF, []hmproto.DeviceDescription{
@@ -12637,16 +12637,16 @@ func TestHubJSONRPCWriter_CreateSysvar_WithUnit_UsesRega(t *testing.T) {
 // shared fixture — builds a central + device + fake backend
 // ---------------------------------------------------------------------------
 
-type boost7Fixture struct {
+type deviceFixture struct {
 	reg    *central.Registry
 	writer *client.ValueWriter
 	unit   *central.Unit
 	dev    *device.Device
 }
 
-func buildBoost7Fixture(t *testing.T) *boost7Fixture {
+func buildDeviceFixture(t *testing.T) *deviceFixture {
 	t.Helper()
-	c, err := central.New(central.Config{Name: "ccu-boost7"})
+	c, err := central.New(central.Config{Name: "ccu-7"})
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
 	}
@@ -12677,9 +12677,9 @@ func buildBoost7Fixture(t *testing.T) *boost7Fixture {
 
 	fake := &fakeOperations{kind: backends.KindCCU}
 	w := client.NewValueWriter()
-	w.Register("ccu-boost7", "HmIP-RF", fake)
+	w.Register("ccu-7", "HmIP-RF", fake)
 
-	return &boost7Fixture{reg: reg, writer: w, unit: c, dev: dev}
+	return &deviceFixture{reg: reg, writer: w, unit: c, dev: dev}
 }
 
 // ---------------------------------------------------------------------------
@@ -12688,8 +12688,8 @@ func buildBoost7Fixture(t *testing.T) *boost7Fixture {
 
 func TestParamsetsDomain_PutLinkParamset_HappyPath(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
-	f.writer.Register("ccu-boost7", "HmIP-RF", describedOps{
+	f := buildDeviceFixture(t)
+	f.writer.Register("ccu-7", "HmIP-RF", describedOps{
 		Operations: &fakeOperations{kind: backends.KindCCU},
 		descs:      describe(hmenum.ParameterTypeInteger, "COND_VALUE_TRUE"),
 	})
@@ -12706,7 +12706,7 @@ func TestParamsetsDomain_PutLinkParamset_HappyPath(t *testing.T) {
 
 func TestSchedulesDomain_GetClimateSchedule_WithBackend_DeviceNotFound(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	// Create schedule domain with a writer backend.
 	sd := newSchedulesDomainForTest(t, f.reg, f.writer)
 	// "UNKNOWN" device is not in registry — returns ErrDescriptionNotFound.
@@ -12718,7 +12718,7 @@ func TestSchedulesDomain_GetClimateSchedule_WithBackend_DeviceNotFound(t *testin
 
 func TestSchedulesDomain_GetClimateSchedule_WithBackend_NoScheduleParams(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	sd := newSchedulesDomainForTest(t, f.reg, f.writer)
 	// DEV002 is in registry, fakeOperations.GetParamset returns nil,nil
 	// → no schedule params → ErrNoSchedule.
@@ -12730,7 +12730,7 @@ func TestSchedulesDomain_GetClimateSchedule_WithBackend_NoScheduleParams(t *test
 
 func TestSchedulesDomain_PutClimateSchedule_NilPayload_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	sd := newSchedulesDomainForTest(t, f.reg, f.writer)
 	// "UNKNOWN" device causes resolve to fail with "not found".
 	_, err := sd.PutClimateSchedule(context.Background(), "UNKNOWN", 1, &hmapi.ClimateSchedule{Kind: "climate"})
@@ -12741,7 +12741,7 @@ func TestSchedulesDomain_PutClimateSchedule_NilPayload_ReturnsErr(t *testing.T) 
 
 func TestSchedulesDomain_PutClimateSchedule_NilSchedule_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	sd := newSchedulesDomainForTest(t, f.reg, f.writer)
 	// With a known device, nil schedule should return error after resolve succeeds.
 	_, err := sd.PutClimateSchedule(context.Background(), "DEV002", 1, nil)
@@ -12752,7 +12752,7 @@ func TestSchedulesDomain_PutClimateSchedule_NilSchedule_ReturnsErr(t *testing.T)
 
 func TestSchedulesDomain_PutClimateSchedule_UnknownKind_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	sd := newSchedulesDomainForTest(t, f.reg, f.writer)
 	_, err := sd.PutClimateSchedule(context.Background(), "DEV002", 1, &hmapi.ClimateSchedule{Kind: "badkind"})
 	if err == nil {
@@ -12762,7 +12762,7 @@ func TestSchedulesDomain_PutClimateSchedule_UnknownKind_ReturnsErr(t *testing.T)
 
 func TestSchedulesDomain_PutClimateSchedule_KnownDevice_NilSchedule_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	sd := newSchedulesDomainForTest(t, f.reg, f.writer)
 	// DEV002 is in registry; nil schedule returns "nil payload" error.
 	_, err := sd.PutClimateSchedule(context.Background(), "DEV002", 1, nil)
@@ -12782,7 +12782,7 @@ func newSchedulesDomainForTest(t *testing.T, reg *central.Registry, writer *clie
 
 func TestSeedRelevantInitParameters_WithDevice_NilLoader_NoPanic(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	// Add a channel 0 to the device that has UNREACH parameter.
 	// The channel has no writer so LoadValue will fail, but seedRelevantInitParameters
 	// handles that gracefully.
@@ -12805,7 +12805,7 @@ func TestDevicePipeline_SeedValues_EmptyResponse(t *testing.T) {
 	jc := newJSONRPCClient(t, srv.URL)
 	r := newRegaRunner(t, jc)
 
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	p := NewDevicePipeline(f.unit)
 
 	err := p.Reseed(context.Background(), "HmIP-RF", &ccuValueSeeder{runner: r}, SeedFull, slog.Default())
@@ -12832,7 +12832,7 @@ func TestDevicePipeline_SeedValues_WithKnownDevice(t *testing.T) {
 	jc := newJSONRPCClient(t, srv.URL)
 	r := newRegaRunner(t, jc)
 
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	p := NewDevicePipeline(f.unit)
 
 	err := p.Reseed(context.Background(), "HmIP-RF", &ccuValueSeeder{runner: r}, SeedFull, slog.Default())
@@ -13101,7 +13101,7 @@ type configFixture struct {
 
 func buildConfigFixture(t *testing.T, paramsetData map[string]any, paramsetErr error) *configFixture {
 	t.Helper()
-	c, err := central.New(central.Config{Name: "ccu-boost8"})
+	c, err := central.New(central.Config{Name: "ccu-8"})
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
 	}
@@ -13136,7 +13136,7 @@ func buildConfigFixture(t *testing.T, paramsetData map[string]any, paramsetErr e
 		paramsetErr:  paramsetErr,
 	}
 	w := client.NewValueWriter()
-	w.Register("ccu-boost8", "HmIP-RF", fake)
+	w.Register("ccu-8", "HmIP-RF", fake)
 
 	return &configFixture{reg: reg, writer: w, unit: c, dev: dev, fake: fake}
 }
@@ -13667,7 +13667,7 @@ func buildDeviceAdminFixture(t *testing.T) (
 	*client.ValueWriter,
 ) {
 	t.Helper()
-	c, err := central.New(central.Config{Name: "ccu-boost9"})
+	c, err := central.New(central.Config{Name: "ccu-9"})
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
 	}
@@ -13698,8 +13698,8 @@ func buildDeviceAdminFixture(t *testing.T) (
 
 	fake := &fakeOperations{kind: backends.KindCCU}
 	w := client.NewValueWriter()
-	w.Register("ccu-boost9", "HmIP-RF", fake)
-	w.Register("ccu-boost9", "ccu-boost9-HmIP-RF", fake)
+	w.Register("ccu-9", "HmIP-RF", fake)
+	w.Register("ccu-9", "ccu-9-HmIP-RF", fake)
 
 	admin := NewDeviceAdminDomain(reg, w)
 	return admin, c, dev, w

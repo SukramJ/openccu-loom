@@ -498,7 +498,7 @@ func safe(s string) string {
 // `internal/model/naming`, because that package deliberately owns no
 // `unique_id` builder at all: the model layer owns the topic shapes, the ids
 // Home Assistant keys its registry on are this package's business, and
-// TestHmDevNamingDeclaresNoHADiscoveryUniqueIDBuilder enforces the split.
+// TestNamingDeclaresNoHADiscoveryUniqueIDBuilder enforces the split.
 //
 // # Why a unique id needs the scope at all, when the node id already has it
 //

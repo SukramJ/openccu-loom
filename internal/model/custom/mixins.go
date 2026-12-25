@@ -176,7 +176,7 @@ const TimerNotUsed = 111600.0
 // the zero-padded three-digit grammar RepetitionsLabel formats. On the
 // VALUES paramset the list has sixteen slots, so the numbered run stops at
 // REPETITIONS_014 (every occurrence in the descriptor corpus; see
-// w2Cst_repetitions_ceiling_test.go).
+// repetitions_ceiling_test.go).
 //
 // Sixteen, not more, is what every writer in this repo faces: all of them
 // stage REPETITIONS into the VALUES paramset. The 256-slot list ending at

@@ -1200,7 +1200,7 @@ func (l *Light) IsStateChangeFull(args StateChangeArgsFull) bool {
 // through — a hook field on Light that the subtype constructor sets, or
 // an interface the caller holds — not a method with the same name on
 // the subtype. Guard:
-// TestHmLgtColourStateChangeFullAlwaysReportsAChange.
+// TestColourStateChangeFullAlwaysReportsAChange.
 func (l *Light) commandedHSColor() (HSColor, bool)        { _ = l; return HSColor{}, false }
 func (l *Light) commandedColorTempKelvin() (uint16, bool) { _ = l; return 0, false }
 func (l *Light) commandedEffect() (string, bool)          { _ = l; return "", false }

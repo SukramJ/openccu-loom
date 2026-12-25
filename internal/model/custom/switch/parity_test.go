@@ -15,9 +15,9 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// TestParityTurnOnWritesStateTrue verifies that TurnOn writes STATE=true to
+// TestTurnOnWritesStateTrue verifies that TurnOn writes STATE=true to
 // the CCU. Mirrors test_ceswitch → turn_on assertion.
-func TestParityTurnOnWritesStateTrue(t *testing.T) {
+func TestTurnOnWritesStateTrue(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}
@@ -33,9 +33,9 @@ func TestParityTurnOnWritesStateTrue(t *testing.T) {
 	}
 }
 
-// TestParityTurnOffWritesStateFalse verifies that TurnOff writes STATE=false.
+// TestTurnOffWritesStateFalse verifies that TurnOff writes STATE=false.
 // Mirrors test_ceswitch → turn_off assertion.
-func TestParityTurnOffWritesStateFalse(t *testing.T) {
+func TestTurnOffWritesStateFalse(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}
@@ -51,10 +51,10 @@ func TestParityTurnOffWritesStateFalse(t *testing.T) {
 	}
 }
 
-// TestParityTurnOnWithOnTimeAtomicPutParamset verifies the atomic
+// TestTurnOnWithOnTimeAtomicPutParamset verifies the atomic
 // put_paramset path: {ON_TIME, STATE} bundled into one call.
 // Mirrors test_ceswitch → turn_on(on_time=60) → put_paramset assertion.
-func TestParityTurnOnWithOnTimeAtomicPutParamset(t *testing.T) {
+func TestTurnOnWithOnTimeAtomicPutParamset(t *testing.T) {
 	t.Parallel()
 
 	w := &putWriter{}
@@ -74,10 +74,10 @@ func TestParityTurnOnWithOnTimeAtomicPutParamset(t *testing.T) {
 	}
 }
 
-// TestParitySetTimerOnTimeThenTurnOnAtomicBatch verifies the deferred-timer
+// TestSetTimerOnTimeThenTurnOnAtomicBatch verifies the deferred-timer
 // path: set_timer_on_time + turn_on → put_paramset({ON_TIME, STATE}).
 // Mirrors test_ceswitch → set_timer_on_time(35.4) + turn_on assertion.
-func TestParitySetTimerOnTimeThenTurnOnAtomicBatch(t *testing.T) {
+func TestSetTimerOnTimeThenTurnOnAtomicBatch(t *testing.T) {
 	t.Parallel()
 
 	w := &putWriter{}
@@ -95,10 +95,10 @@ func TestParitySetTimerOnTimeThenTurnOnAtomicBatch(t *testing.T) {
 	}
 }
 
-// TestParityTimerConsumedAfterTurnOn verifies that the deferred timer is
+// TestTimerConsumedAfterTurnOn verifies that the deferred timer is
 // consumed after one TurnOn and subsequent plain TurnOn does NOT produce
 // a put_paramset. Mirrors test_ceswitch → second turn_on check.
-func TestParityTimerConsumedAfterTurnOn(t *testing.T) {
+func TestTimerConsumedAfterTurnOn(t *testing.T) {
 	t.Parallel()
 
 	w := &putWriter{}
@@ -115,9 +115,9 @@ func TestParityTimerConsumedAfterTurnOn(t *testing.T) {
 	}
 }
 
-// TestParityIsStateChangeUnobserved verifies that IsStateChange returns true
+// TestIsStateChangeUnobserved verifies that IsStateChange returns true
 // when no state has been observed yet (first command always goes through).
-func TestParityIsStateChangeUnobserved(t *testing.T) {
+func TestIsStateChangeUnobserved(t *testing.T) {
 	t.Parallel()
 
 	s := newTestSwitch(t, "VCU2128127:4", "", &stubWriter{})
@@ -128,9 +128,9 @@ func TestParityIsStateChangeUnobserved(t *testing.T) {
 	}
 }
 
-// TestParityIsStateChangeAfterObservation verifies the observed-state cases.
+// TestIsStateChangeAfterObservation verifies the observed-state cases.
 // Mirrors test_ceswitch → turn_on twice (no extra call) / turn_off twice.
-func TestParityIsStateChangeAfterObservation(t *testing.T) {
+func TestIsStateChangeAfterObservation(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -154,9 +154,9 @@ func TestParityIsStateChangeAfterObservation(t *testing.T) {
 	}
 }
 
-// TestParityGroupStateNotNil verifies that a fresh Switch exposes a non-nil
+// TestGroupStateNotNil verifies that a fresh Switch exposes a non-nil
 // GroupState tracker.
-func TestParityGroupStateNotNil(t *testing.T) {
+func TestGroupStateNotNil(t *testing.T) {
 	t.Parallel()
 
 	s := newTestSwitch(t, "VCU2128127:4", "", &stubWriter{})
@@ -165,9 +165,9 @@ func TestParityGroupStateNotNil(t *testing.T) {
 	}
 }
 
-// TestParityGroupStateValues verifies AllOn/AnyOn semantics of the GroupState
+// TestGroupStateValues verifies AllOn/AnyOn semantics of the GroupState
 // tracker.
-func TestParityGroupStateValues(t *testing.T) {
+func TestGroupStateValues(t *testing.T) {
 	t.Parallel()
 
 	s := newTestSwitch(t, "VCU2128127:4", "", &stubWriter{})
@@ -189,12 +189,12 @@ func TestParityGroupStateValues(t *testing.T) {
 	}
 }
 
-// TestParityIsRefreshedAfterObservation verifies IsRefreshed returns false
+// TestIsRefreshedAfterObservation verifies IsRefreshed returns false
 // before any wire event and true after.
 //
 // Pins the availability gate to its primary state carrier (STATE); see
 // notes/parity/by_design.md.
-func TestParityIsRefreshedAfterObservation(t *testing.T) {
+func TestIsRefreshedAfterObservation(t *testing.T) {
 	t.Parallel()
 
 	s := newTestSwitch(t, "VCU2128127:4", "", &stubWriter{})
@@ -207,9 +207,9 @@ func TestParityIsRefreshedAfterObservation(t *testing.T) {
 	}
 }
 
-// TestParitySubDataPointKeys verifies the sub-data-point key list contains
+// TestSubDataPointKeys verifies the sub-data-point key list contains
 // exactly the STATE address.
-func TestParitySubDataPointKeys(t *testing.T) {
+func TestSubDataPointKeys(t *testing.T) {
 	t.Parallel()
 
 	const addr = "VCU2128127:4"
@@ -223,11 +223,11 @@ func TestParitySubDataPointKeys(t *testing.T) {
 	}
 }
 
-// TestParityTurnOnIdempotentNoExtraCall turns a switch on that already
+// TestTurnOnIdempotentNoExtraCall turns a switch on that already
 // reports on, the situation of test_ceswitch → "turn_on twice → call_count
 // unchanged". That no write goes out is asserted by
 // TestSwitchTurnOnSkipsWhenAlreadyOn; this test checks the address only.
-func TestParityTurnOnIdempotentNoExtraCall(t *testing.T) {
+func TestTurnOnIdempotentNoExtraCall(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}
@@ -246,10 +246,10 @@ func TestParityTurnOnIdempotentNoExtraCall(t *testing.T) {
 	}
 }
 
-// TestParityTurnOffIdempotentNoExtraCall runs the turn_off-twice sequence of
+// TestTurnOffIdempotentNoExtraCall runs the turn_off-twice sequence of
 // test_ceswitch and checks only that it does not panic. The skipped write is
 // asserted by TestSwitchTurnOffSkipsWhenAlreadyOff.
-func TestParityTurnOffIdempotentNoExtraCall(t *testing.T) {
+func TestTurnOffIdempotentNoExtraCall(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}

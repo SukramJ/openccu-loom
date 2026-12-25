@@ -41,7 +41,7 @@ var (
 // mandates the LT feature on OnOff, which the server
 // advertises; the cluster's ids, revision and lists come from go-fabric's
 // generated definition and are pinned against the matter.js snapshot by
-// TestHmLgtSwitchOnOffMatchesMatterJS.
+// TestSwitchOnOffMatchesMatterJS.
 const matterDeviceTypeOnOffPlugInUnit = fabricdevice.OnOffPlugInUnitID
 
 // MatterDeviceType implements [interfaces.MatterDeviceSource].

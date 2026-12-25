@@ -196,7 +196,7 @@ var (
 	// the "1..6" in the message below is that bound quoted for the caller,
 	// not a second declaration of it. hmerr cannot import the domain
 	// package, so the two are tied by
-	// TestW2PkgScheduleRangeMessageMatchesTheDomainBound in tests/contract
+	// TestScheduleRangeMessageMatchesTheDomainBound in tests/contract
 	// instead — move the bound and that guard reports this string.
 	ErrScheduleCopyProfileRange = errors.New("schedules: profile index out of range (1..6)")
 )

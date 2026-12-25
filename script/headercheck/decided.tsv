@@ -1,6 +1,6 @@
 # path	work	what was read
 assets/ui/src/lib/control/widgets/Lock.test.ts	OpenCCU-Base	one fact, the value each of the two buttons writes; the cases are own
-internal/central/adapter/backup_restorer_contract_hmadp_test.go	OpenCCU-Base	two addresses and the form of the query the CCU accepts; the test is own
+internal/central/adapter/backup_restorer_contract_test.go	OpenCCU-Base	two addresses and the form of the query the CCU accepts; the test is own
 internal/model/custom/climate/matter_schedule_test.go	matter.js	read whole: own; names the model go-fabric serves
 internal/model/weekprofile/rawconvert.go	OpenCCU-Base	read whole: values the CCU stores, cited at the line; both conversions are own family
 internal/north/matteradapter/topology_golden_test.go	matter.js	names it for the way a hexadecimal id is written

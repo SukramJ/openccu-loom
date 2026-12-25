@@ -47,7 +47,7 @@ var (
 // ids, feature bits and revisions are not declared here: the clusters are
 // go-fabric's servers (onoff, levelcontrol, light), whose generated
 // definitions carry them. The OnOff half is pinned against the matter.js
-// snapshot by TestHmLgtLightOnOffMatchesMatterJS.
+// snapshot by TestLightOnOffMatchesMatterJS.
 const (
 	matterDeviceTypeOnOffLight    = fabricdevice.OnOffLightID
 	matterDeviceTypeDimmableLight = fabricdevice.DimmableLightID

@@ -282,7 +282,7 @@ func (s *Store) GetProfileByID(receiverChannelType, senderChannelType string, id
 // from the raw JSON constraints it forwards. Both halves of the rule are
 // shared: that plane converts its constraints and calls [ProfileMatches] and
 // [ProfileSpecificity] rather than restating them.
-// TestW2StoMatchActiveProfile_SpecificityOrdersMatchingProfiles pins the
+// TestMatchActiveProfile_SpecificityOrdersMatchingProfiles pins the
 // weight, the per-constraint penalty and the match-before-score order through
 // this method, and TestProfileSpecificityAgreesWithTheStore pins that the
 // other plane scores alike. One difference remains outside the shared rule:

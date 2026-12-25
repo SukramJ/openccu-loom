@@ -266,7 +266,7 @@ func parseReadInt(s string) any {
 // pkg/hmtypes.ToBool carries the same six tokens on the published pkg/
 // surface for external consumers; it has no caller inside the daemon and
 // does NOT trim, so ` true ` is true here and false there. The two token
-// sets are pinned against each other by TestW2ParBoolTruthSetsAgree in
+// sets are pinned against each other by TestBoolTruthSetsAgree in
 // tests/contract/; widening one alone fails that guard.
 func isBoolTrueString(s string) bool {
 	switch strings.ToLower(strings.TrimSpace(s)) {

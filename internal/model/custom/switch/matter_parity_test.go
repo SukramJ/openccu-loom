@@ -88,7 +88,7 @@ func TestParityMatterJS_OnOffServer_ObservedValuesSequence(t *testing.T) {
 // Mirrors matter.js packages/model/src/standard/elements/on-off.element.ts.
 func TestParityMatterJS_OnOffServer_ClusterRevisionMatchesMatterJS(t *testing.T) {
 	t.Parallel()
-	el := hmLgtLoadOnOffElement(t)
+	el := loadOnOffElement(t)
 	_, srv, _ := matterSwitch(t)
 	v, ok := srv.MatterRead(context.Background(), 0xFFFD)
 	if !ok {

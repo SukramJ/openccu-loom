@@ -15,10 +15,10 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// TestParityTurnOnSendsAcousticAndOptical verifies that TurnOn writes both
+// TestTurnOnSendsAcousticAndOptical verifies that TurnOn writes both
 // ACOUSTIC_ALARM_SELECTION and OPTICAL_ALARM_SELECTION. Mirrors
 // test_ip_siren_functionality → turn_on with both alarms and a duration.
-func TestParityTurnOnSendsAcousticAndOptical(t *testing.T) {
+func TestTurnOnSendsAcousticAndOptical(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}
@@ -44,10 +44,10 @@ func TestParityTurnOnSendsAcousticAndOptical(t *testing.T) {
 	}
 }
 
-// TestParityTurnOnSendsDuration verifies that TurnOn writes
+// TestTurnOnSendsDuration verifies that TurnOn writes
 // DURATION_VALUE when SupportsDuration capability is set. Mirrors
 // test_ip_siren_functionality → duration parameter check.
-func TestParityTurnOnSendsDuration(t *testing.T) {
+func TestTurnOnSendsDuration(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}
@@ -67,10 +67,10 @@ func TestParityTurnOnSendsDuration(t *testing.T) {
 	}
 }
 
-// TestParityTurnOffZerosBothChannels verifies TurnOff writes both selections
+// TestTurnOffZerosBothChannels verifies TurnOff writes both selections
 // to silence the siren. The selection value is the DEFAULT string label from
 // the DP descriptor, or an empty string when no DEFAULT is declared.
-func TestParityTurnOffZerosBothChannels(t *testing.T) {
+func TestTurnOffZerosBothChannels(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}
@@ -86,10 +86,10 @@ func TestParityTurnOffZerosBothChannels(t *testing.T) {
 	}
 }
 
-// TestParityTurnOffClearsActiveState checks that a siren without a report
+// TestTurnOffClearsActiveState checks that a siren without a report
 // does not read active after TurnOff. TurnOff itself stamps nothing; that is
 // pinned by TestSirenTurnOffDoesNotStampTheActiveSensors.
-func TestParityTurnOffClearsActiveState(t *testing.T) {
+func TestTurnOffClearsActiveState(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}
@@ -100,10 +100,10 @@ func TestParityTurnOffClearsActiveState(t *testing.T) {
 	}
 }
 
-// TestParityIsActiveFromAcousticEvent verifies that an ACOUSTIC_ALARM_ACTIVE
+// TestIsActiveFromAcousticEvent verifies that an ACOUSTIC_ALARM_ACTIVE
 // event drives IsActive. Mirrors test_ip_siren_functionality →
 // "ACOUSTIC_ALARM_ACTIVE=1 → is_on=True".
-func TestParityIsActiveFromAcousticEvent(t *testing.T) {
+func TestIsActiveFromAcousticEvent(t *testing.T) {
 	t.Parallel()
 
 	r := newRig(t, "VCU8249617:3", &stubWriter{}, custom.SirenCapabilities{SupportsAcoustic: true})
@@ -117,10 +117,10 @@ func TestParityIsActiveFromAcousticEvent(t *testing.T) {
 	}
 }
 
-// TestParityIsActiveFromOpticalEvent verifies that an OPTICAL_ALARM_ACTIVE
+// TestIsActiveFromOpticalEvent verifies that an OPTICAL_ALARM_ACTIVE
 // event drives IsActive. Mirrors test_ip_siren_functionality →
 // "OPTICAL_ALARM_ACTIVE=1 → is_on=True".
-func TestParityIsActiveFromOpticalEvent(t *testing.T) {
+func TestIsActiveFromOpticalEvent(t *testing.T) {
 	t.Parallel()
 
 	r := newRig(t, "VCU8249617:3", &stubWriter{}, custom.SirenCapabilities{SupportsOptical: true})
@@ -130,7 +130,7 @@ func TestParityIsActiveFromOpticalEvent(t *testing.T) {
 	}
 }
 
-// TestParityConvertSoundfileIndexValidRange verifies the accepted index
+// TestConvertSoundfileIndexValidRange verifies the accepted index
 // range and the SOUNDFILE_%03d label shape.
 //
 // The upper bound is the device's own: the HmIP-MP3P SOUNDFILE
@@ -138,7 +138,7 @@ func TestParityIsActiveFromOpticalEvent(t *testing.T) {
 // which is a deliberate divergence catalogued in
 // notes/parity/by_design.md — a lower cap makes the daemon advertise
 // tones it then refuses to send.
-func TestParityConvertSoundfileIndexValidRange(t *testing.T) {
+func TestConvertSoundfileIndexValidRange(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -172,10 +172,10 @@ func TestParityConvertSoundfileIndexValidRange(t *testing.T) {
 	}
 }
 
-// TestParityEncodeDurationUnits verifies the duration encoder on a channel without a declared unit list.
+// TestEncodeDurationUnits verifies the duration encoder on a channel without a declared unit list.
 // The steps from seconds to minutes to hours are the reference's
 // (model/custom/mixins.py).
-func TestParityEncodeDurationUnits(t *testing.T) {
+func TestEncodeDurationUnits(t *testing.T) {
 	t.Parallel()
 
 	// All values < 16343 s stay in the seconds bucket (Python _TIME_UNIT_THRESHOLD=16343).
@@ -201,9 +201,9 @@ func TestParityEncodeDurationUnits(t *testing.T) {
 	}
 }
 
-// TestParityAvailableTonesFromValueList verifies that AvailableTones returns
+// TestAvailableTonesFromValueList verifies that AvailableTones returns
 // the VALUE_LIST captured at construction time.
-func TestParityAvailableTonesFromValueList(t *testing.T) {
+func TestAvailableTonesFromValueList(t *testing.T) {
 	t.Parallel()
 
 	r := newRig(t, "VCU8249617:3", &stubWriter{}, custom.SirenCapabilities{SupportsAcoustic: true})
@@ -220,8 +220,8 @@ func TestParityAvailableTonesFromValueList(t *testing.T) {
 	}
 }
 
-// TestParityAddressRoundtrip verifies Address() matches the construction arg.
-func TestParityAddressRoundtrip(t *testing.T) {
+// TestAddressRoundtrip verifies Address() matches the construction arg.
+func TestAddressRoundtrip(t *testing.T) {
 	t.Parallel()
 
 	const addr = "VCU8249617:3"
@@ -231,9 +231,9 @@ func TestParityAddressRoundtrip(t *testing.T) {
 	}
 }
 
-// TestParityTurnOnAcousticOnlyWhenOpticalAbsent verifies that TurnOn only
+// TestTurnOnAcousticOnlyWhenOpticalAbsent verifies that TurnOn only
 // writes ACOUSTIC when SupportsOptical=false.
-func TestParityTurnOnAcousticOnlyWhenOpticalAbsent(t *testing.T) {
+func TestTurnOnAcousticOnlyWhenOpticalAbsent(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}

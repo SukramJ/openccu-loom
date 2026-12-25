@@ -86,7 +86,7 @@ const (
 // token as an opaque source string; a token spelled out there instead
 // of taken from here loses the bypass without any compile error, and
 // the engine then demands a code the hardware cannot supply. Pinned by
-// TestW2AlmHardwareIntentSourcesKeepTheEngineCodeBypass (package
+// TestHardwareIntentSourcesKeepTheEngineCodeBypass (package
 // alarm), which drives the router over the real engine and the real
 // codes facade on a code-gated zone.
 const (

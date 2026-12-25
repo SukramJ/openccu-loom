@@ -20,25 +20,25 @@ import (
 // Local test-only event types
 // ──────────────────────────────────────────────────────────────────────────────
 
-type w2EvtPanic struct{ hmevent.Base }
+type evtPanic struct{ hmevent.Base }
 
-func (w2EvtPanic) Type() hmevent.EventType { return "w2.evt.panic" }
+func (evtPanic) Type() hmevent.EventType { return "w2.evt.panic" }
 
-type w2EvtClear struct{ hmevent.Base }
+type evtClear struct{ hmevent.Base }
 
-func (w2EvtClear) Type() hmevent.EventType { return "w2.evt.clear" }
+func (evtClear) Type() hmevent.EventType { return "w2.evt.clear" }
 
-type w2EvtClearB struct{ hmevent.Base }
+type evtClearB struct{ hmevent.Base }
 
-func (w2EvtClearB) Type() hmevent.EventType { return "w2.evt.clear_b" }
+func (evtClearB) Type() hmevent.EventType { return "w2.evt.clear_b" }
 
-type w2EvtDuration struct{ hmevent.Base }
+type evtDuration struct{ hmevent.Base }
 
-func (w2EvtDuration) Type() hmevent.EventType { return "w2.evt.duration" }
+func (evtDuration) Type() hmevent.EventType { return "w2.evt.duration" }
 
-type w2EvtError struct{ hmevent.Base }
+type evtError struct{ hmevent.Base }
 
-func (w2EvtError) Type() hmevent.EventType { return "w2.evt.error" }
+func (evtError) Type() hmevent.EventType { return "w2.evt.error" }
 
 // w3Evt is a local test event whose EventKey() returns the key field,
 // used for key-filter and stats tests.
@@ -217,7 +217,7 @@ func TestPanicRecoveryDoesNotPropagateToPublisher(t *testing.T) {
 	t.Parallel()
 
 	b := NewBus()
-	b.Subscribe(func(w2EvtPanic) {
+	b.Subscribe(func(evtPanic) {
 		panic("bus must not let this escape")
 	}, WithName("panic-only"))
 
@@ -228,7 +228,7 @@ func TestPanicRecoveryDoesNotPropagateToPublisher(t *testing.T) {
 		}
 	}()
 
-	b.Publish(w2EvtPanic{Base: hmevent.NewBase()})
+	b.Publish(evtPanic{Base: hmevent.NewBase()})
 }
 
 // TestPanicRecoveryLogsViaSlog verifies that a recovered panic produces a
@@ -249,11 +249,11 @@ func TestPanicRecoveryLogsViaSlog(t *testing.T) {
 	defer slog.SetDefault(old)
 
 	b := NewBus()
-	b.Subscribe(func(w2EvtPanic) {
+	b.Subscribe(func(evtPanic) {
 		panic("slog-capture-test")
 	}, WithName("logged-panicker"))
 
-	b.Publish(w2EvtPanic{Base: hmevent.NewBase()})
+	b.Publish(evtPanic{Base: hmevent.NewBase()})
 
 	logOutput := buf.String()
 	if !strings.Contains(logOutput, "event handler panicked") {
@@ -273,11 +273,11 @@ func TestPanicRecoveryAllSubsequentHandlersFire(t *testing.T) {
 	var fired [3]atomic.Int32
 
 	// All three at same priority to ensure registration order.
-	b.Subscribe(func(w2EvtPanic) { fired[0].Add(1) }, WithPriority(PriorityNormal), WithName("h0"))
-	b.Subscribe(func(w2EvtPanic) { panic("middle panics") }, WithPriority(PriorityNormal), WithName("h1"))
-	b.Subscribe(func(w2EvtPanic) { fired[2].Add(1) }, WithPriority(PriorityNormal), WithName("h2"))
+	b.Subscribe(func(evtPanic) { fired[0].Add(1) }, WithPriority(PriorityNormal), WithName("h0"))
+	b.Subscribe(func(evtPanic) { panic("middle panics") }, WithPriority(PriorityNormal), WithName("h1"))
+	b.Subscribe(func(evtPanic) { fired[2].Add(1) }, WithPriority(PriorityNormal), WithName("h2"))
 
-	b.Publish(w2EvtPanic{Base: hmevent.NewBase()})
+	b.Publish(evtPanic{Base: hmevent.NewBase()})
 
 	if got := fired[0].Load(); got != 1 {
 		t.Errorf("h0.fired=%d, want 1 (must fire before panicking handler)", got)
@@ -297,18 +297,18 @@ func TestPanicRecoveryRepeatedPanicsDoNotBreakBus(t *testing.T) {
 	var workingCount atomic.Int32
 	var panicCount atomic.Int32
 
-	b.Subscribe(func(w2EvtPanic) {
+	b.Subscribe(func(evtPanic) {
 		panicCount.Add(1)
 		panic(fmt.Sprintf("panic #%d", panicCount.Load()))
 	}, WithPriority(PriorityHigh), WithName("always-panics"))
 
-	b.Subscribe(func(w2EvtPanic) {
+	b.Subscribe(func(evtPanic) {
 		workingCount.Add(1)
 	}, WithPriority(PriorityNormal), WithName("always-works"))
 
 	const rounds = 5
 	for range rounds {
-		b.Publish(w2EvtPanic{Base: hmevent.NewBase()})
+		b.Publish(evtPanic{Base: hmevent.NewBase()})
 	}
 
 	if got := workingCount.Load(); got != rounds {
@@ -329,12 +329,12 @@ func TestClearSubscriptionsRemovesOnlyTargetType(t *testing.T) {
 	b := NewBus()
 
 	var countA, countB atomic.Int32
-	b.Subscribe(func(w2EvtClear) { countA.Add(1) })
-	b.Subscribe(func(w2EvtClearB) { countB.Add(1) })
+	b.Subscribe(func(evtClear) { countA.Add(1) })
+	b.Subscribe(func(evtClearB) { countB.Add(1) })
 
 	// Verify both fire before the clear.
-	b.Publish(w2EvtClear{Base: hmevent.NewBase()})
-	b.Publish(w2EvtClearB{Base: hmevent.NewBase()})
+	b.Publish(evtClear{Base: hmevent.NewBase()})
+	b.Publish(evtClearB{Base: hmevent.NewBase()})
 	if got := countA.Load(); got != 1 {
 		t.Fatalf("pre-clear: countA=%d, want 1", got)
 	}
@@ -343,18 +343,18 @@ func TestClearSubscriptionsRemovesOnlyTargetType(t *testing.T) {
 	}
 
 	// Clear only type A.
-	b.ClearSubscriptions(w2EvtClear{}.Type())
+	b.ClearSubscriptions(evtClear{}.Type())
 
-	if got := b.HandlerCount(w2EvtClear{}.Type()); got != 0 {
+	if got := b.HandlerCount(evtClear{}.Type()); got != 0 {
 		t.Errorf("after ClearSubscriptions(A): HandlerCount(A)=%d, want 0", got)
 	}
-	if got := b.HandlerCount(w2EvtClearB{}.Type()); got != 1 {
+	if got := b.HandlerCount(evtClearB{}.Type()); got != 1 {
 		t.Errorf("after ClearSubscriptions(A): HandlerCount(B)=%d, want 1 (B must be unaffected)", got)
 	}
 
 	// Publishing A must not fire the cleared handler; B handler still works.
-	b.Publish(w2EvtClear{Base: hmevent.NewBase()})
-	b.Publish(w2EvtClearB{Base: hmevent.NewBase()})
+	b.Publish(evtClear{Base: hmevent.NewBase()})
+	b.Publish(evtClearB{Base: hmevent.NewBase()})
 	if got := countA.Load(); got != 1 {
 		t.Errorf("after ClearSubscriptions(A): countA=%d, want 1 (no new fires)", got)
 	}
@@ -369,14 +369,14 @@ func TestClearSubscriptionsIsIdempotent(t *testing.T) {
 	t.Parallel()
 
 	b := NewBus()
-	// No subscriptions for w2EvtClear — clear should not panic.
-	b.ClearSubscriptions(w2EvtClear{}.Type())
-	b.ClearSubscriptions(w2EvtClear{}.Type()) // second call, still no-op
+	// No subscriptions for evtClear — clear should not panic.
+	b.ClearSubscriptions(evtClear{}.Type())
+	b.ClearSubscriptions(evtClear{}.Type()) // second call, still no-op
 
 	// Registering after a clear works normally.
 	var count atomic.Int32
-	b.Subscribe(func(w2EvtClear) { count.Add(1) })
-	b.Publish(w2EvtClear{Base: hmevent.NewBase()})
+	b.Subscribe(func(evtClear) { count.Add(1) })
+	b.Publish(evtClear{Base: hmevent.NewBase()})
 	if got := count.Load(); got != 1 {
 		t.Errorf("count=%d, want 1 (subscribe after clear must work)", got)
 	}
@@ -391,12 +391,12 @@ func TestClearAllSubscriptionsRemovesEverything(t *testing.T) {
 	b := NewBus()
 
 	var countA, countB atomic.Int32
-	b.Subscribe(func(w2EvtClear) { countA.Add(1) })
-	b.Subscribe(func(w2EvtClearB) { countB.Add(1) })
+	b.Subscribe(func(evtClear) { countA.Add(1) })
+	b.Subscribe(func(evtClearB) { countB.Add(1) })
 
 	// Publish once to accumulate EventStats.
-	b.Publish(w2EvtClear{Base: hmevent.NewBase()})
-	b.Publish(w2EvtClearB{Base: hmevent.NewBase()})
+	b.Publish(evtClear{Base: hmevent.NewBase()})
+	b.Publish(evtClearB{Base: hmevent.NewBase()})
 
 	// Clear all.
 	b.ClearAllSubscriptions()
@@ -404,16 +404,16 @@ func TestClearAllSubscriptionsRemovesEverything(t *testing.T) {
 	if got := b.TotalSubscriptionCount(); got != 0 {
 		t.Errorf("TotalSubscriptionCount=%d after ClearAll, want 0", got)
 	}
-	if got := b.HandlerCount(w2EvtClear{}.Type()); got != 0 {
+	if got := b.HandlerCount(evtClear{}.Type()); got != 0 {
 		t.Errorf("HandlerCount(A)=%d after ClearAll, want 0", got)
 	}
-	if got := b.HandlerCount(w2EvtClearB{}.Type()); got != 0 {
+	if got := b.HandlerCount(evtClearB{}.Type()); got != 0 {
 		t.Errorf("HandlerCount(B)=%d after ClearAll, want 0", got)
 	}
 
 	// Publish again — no handlers should fire.
-	b.Publish(w2EvtClear{Base: hmevent.NewBase()})
-	b.Publish(w2EvtClearB{Base: hmevent.NewBase()})
+	b.Publish(evtClear{Base: hmevent.NewBase()})
+	b.Publish(evtClearB{Base: hmevent.NewBase()})
 	if got := countA.Load(); got != 1 {
 		t.Errorf("countA=%d after ClearAll+publish, want 1 (no new fires)", got)
 	}
@@ -423,10 +423,10 @@ func TestClearAllSubscriptionsRemovesEverything(t *testing.T) {
 
 	// EventStats counters MUST survive the clear (publishes still counted).
 	stats := b.EventStats()
-	if got := stats[string(w2EvtClear{}.Type())]; got != 2 {
+	if got := stats[string(evtClear{}.Type())]; got != 2 {
 		t.Errorf("EventStats[A]=%d after ClearAll, want 2 (stats must survive clear)", got)
 	}
-	if got := stats[string(w2EvtClearB{}.Type())]; got != 2 {
+	if got := stats[string(evtClearB{}.Type())]; got != 2 {
 		t.Errorf("EventStats[B]=%d after ClearAll, want 2 (stats must survive clear)", got)
 	}
 }
@@ -437,15 +437,15 @@ func TestClearSubscriptionsDoesNotResetEventStats(t *testing.T) {
 	t.Parallel()
 
 	b := NewBus()
-	b.Subscribe(func(w2EvtClear) {})
+	b.Subscribe(func(evtClear) {})
 
 	for range 4 {
-		b.Publish(w2EvtClear{Base: hmevent.NewBase()})
+		b.Publish(evtClear{Base: hmevent.NewBase()})
 	}
 
-	b.ClearSubscriptions(w2EvtClear{}.Type())
+	b.ClearSubscriptions(evtClear{}.Type())
 
-	if got := b.EventStats()[string(w2EvtClear{}.Type())]; got != 4 {
+	if got := b.EventStats()[string(evtClear{}.Type())]; got != 4 {
 		t.Errorf("EventStats after ClearSubscriptions=%d, want 4 (stats must not be cleared)", got)
 	}
 }
@@ -459,8 +459,8 @@ func TestClearAllThenResubscribeWorks(t *testing.T) {
 
 	// First round.
 	var round1 atomic.Int32
-	b.Subscribe(func(w2EvtClear) { round1.Add(1) })
-	b.Publish(w2EvtClear{Base: hmevent.NewBase()})
+	b.Subscribe(func(evtClear) { round1.Add(1) })
+	b.Publish(evtClear{Base: hmevent.NewBase()})
 	if got := round1.Load(); got != 1 {
 		t.Fatalf("round1=%d, want 1", got)
 	}
@@ -469,8 +469,8 @@ func TestClearAllThenResubscribeWorks(t *testing.T) {
 
 	// Second round — fresh subscriptions must work.
 	var round2 atomic.Int32
-	b.Subscribe(func(w2EvtClear) { round2.Add(1) })
-	b.Publish(w2EvtClear{Base: hmevent.NewBase()})
+	b.Subscribe(func(evtClear) { round2.Add(1) })
+	b.Publish(evtClear{Base: hmevent.NewBase()})
 	if got := round2.Load(); got != 1 {
 		t.Errorf("round2=%d, want 1 (re-subscribe after ClearAll must work)", got)
 	}
@@ -499,12 +499,12 @@ func TestClearSubscriptionsRaceSafe(t *testing.T) {
 			for range iterations {
 				switch i % 4 {
 				case 0:
-					u := b.Subscribe(func(w2EvtClear) {})
+					u := b.Subscribe(func(evtClear) {})
 					u()
 				case 1:
-					b.Publish(w2EvtClear{Base: hmevent.NewBase()})
+					b.Publish(evtClear{Base: hmevent.NewBase()})
 				case 2:
-					b.ClearSubscriptions(w2EvtClear{}.Type())
+					b.ClearSubscriptions(evtClear{}.Type())
 				case 3:
 					b.ClearAllSubscriptions()
 				}
@@ -529,14 +529,14 @@ func TestHandlerStatDurationIsMonotonic(t *testing.T) {
 	b := NewBus()
 
 	// Handler with a deliberate short sleep so duration is measurable.
-	b.Subscribe(func(w2EvtDuration) {
+	b.Subscribe(func(evtDuration) {
 		time.Sleep(time.Millisecond)
 	}, WithName("slow-handler"))
 
 	var prevDuration float64
 	const rounds = 4
 	for i := range rounds {
-		b.Publish(w2EvtDuration{Base: hmevent.NewBase()})
+		b.Publish(evtDuration{Base: hmevent.NewBase()})
 
 		stats := b.HandlerStats()
 		var stat *HandlerStat
@@ -570,13 +570,13 @@ func TestHandlerStatTotalErrorsCountsPanics(t *testing.T) {
 
 	b := NewBus()
 
-	b.Subscribe(func(w2EvtError) {
+	b.Subscribe(func(evtError) {
 		panic("error for stats")
 	}, WithName("error-handler"))
 
 	const panics = 3
 	for range panics {
-		b.Publish(w2EvtError{Base: hmevent.NewBase()})
+		b.Publish(evtError{Base: hmevent.NewBase()})
 	}
 
 	stats := b.HandlerStats()
@@ -602,10 +602,10 @@ func TestHandlerStatTotalErrorsNotIncrementedForSuccess(t *testing.T) {
 	t.Parallel()
 
 	b := NewBus()
-	b.Subscribe(func(w2EvtError) {}, WithName("clean-handler"))
+	b.Subscribe(func(evtError) {}, WithName("clean-handler"))
 
 	for range 5 {
-		b.Publish(w2EvtError{Base: hmevent.NewBase()})
+		b.Publish(evtError{Base: hmevent.NewBase()})
 	}
 
 	stats := b.HandlerStats()
@@ -633,7 +633,7 @@ func TestHandlerStatDurationStableUnderConcurrentPublish(t *testing.T) {
 	t.Parallel()
 
 	b := NewBus()
-	b.Subscribe(func(w2EvtDuration) {}, WithName("concurrent-target"))
+	b.Subscribe(func(evtDuration) {}, WithName("concurrent-target"))
 
 	const (
 		goroutines = 20
@@ -646,7 +646,7 @@ func TestHandlerStatDurationStableUnderConcurrentPublish(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for range iterations {
-				b.Publish(w2EvtDuration{Base: hmevent.NewBase()})
+				b.Publish(evtDuration{Base: hmevent.NewBase()})
 			}
 		}()
 	}
@@ -688,14 +688,14 @@ func TestHandlerStatsBothFieldsPopulated(t *testing.T) {
 	t.Parallel()
 
 	b := NewBus()
-	b.Subscribe(func(w2EvtError) {
+	b.Subscribe(func(evtError) {
 		panic("intentional")
 	}, WithName("panicker"))
-	b.Subscribe(func(w2EvtError) {}, WithName("clean"))
+	b.Subscribe(func(evtError) {}, WithName("clean"))
 
 	const publishes = 4
 	for range publishes {
-		b.Publish(w2EvtError{Base: hmevent.NewBase()})
+		b.Publish(evtError{Base: hmevent.NewBase()})
 	}
 
 	stats := b.HandlerStats()

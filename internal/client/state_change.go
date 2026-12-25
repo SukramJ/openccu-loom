@@ -123,7 +123,7 @@ func WaitForStateChangeOrTimeout(
 // decimals (src/libXmlRpc/src/XmlRpcValue.cpp:94).
 //
 // Both directions of the mismatch are reachable, and
-// [TestHmCliValuesMatchTwoDecimalBucketIsAPolicy] measures them: with
+// [TestValuesMatchTwoDecimalBucketIsAPolicy] measures them: with
 // factor=2 (SET_TEMPERATURE) a write of 20.3 is echoed as 20.5 and REJECTED,
 // and with factor=200 (LEVEL on blinds) two distinct positions 0.115 and 0.12
 // collapse into one bucket and CONFIRM each other.

@@ -40,7 +40,7 @@
 // harmless no-op either — it turns a literal '+' into a space and rejects a
 // bare '%'. The rule is therefore per field, not per package: each Runner
 // method's doc comment names the fields its script encodes, and
-// TestW2CliRegaEncodedFieldsAreDocumented derives that list from the
+// TestRegaEncodedFieldsAreDocumented derives that list from the
 // scripts instead of trusting the prose.
 //
 // The canonical decoder is decodeRegaField in internal/central/adapter:
@@ -49,5 +49,5 @@
 // so a consumer in another package cannot delegate to it and has to perform
 // both steps itself — doing only the unescape is the failure this note
 // exists to prevent. Every doc comment in this package that names
-// url.QueryUnescape says so; TestHmCliRegaDocsCarryTheLatin1Half enforces it.
+// url.QueryUnescape says so; TestRegaDocsCarryTheLatin1Half enforces it.
 package rega

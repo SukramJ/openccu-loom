@@ -199,6 +199,6 @@ func (d *DataPoint[T]) State() payload.StatePayload {
 // daemon-wide one. The two re-parse to the same instant; only a consumer that
 // string-compares or assumes a fixed width can tell them apart.
 //
-// TestW2GenTimestampLayoutIsFixedWidth pins the padding against a silent
+// TestTimestampLayoutIsFixedWidth pins the padding against a silent
 // swap to time.RFC3339Nano.
 const timestampLayout = "2006-01-02T15:04:05.000000000Z07:00"

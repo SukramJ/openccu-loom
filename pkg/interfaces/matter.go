@@ -294,7 +294,7 @@ type MatterEligibilitySource = contract.EligibilitySource
 //
 // [matterDeviceTypeLabels] answers first, then the generated schema
 // ([schema.DeviceTypeName]), so every type a measurement class advertises
-// has a name here (TestW2PkgMatterDeviceTypeNameCoversEveryAdvertisedType).
+// has a name here (TestMatterDeviceTypeNameCoversEveryAdvertisedType).
 func MatterDeviceTypeName(id datatype.DeviceTypeID) string {
 	if id == 0 {
 		return ""

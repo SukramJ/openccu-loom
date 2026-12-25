@@ -634,7 +634,7 @@ func (c *InterfaceClient) IsStopped() bool {
 // and disagreed with both: it returned the interface tag "HmIP-RF" where the
 // firmware's HmIP virtual remote is addressed "HmIP-RCV-1", and it declared
 // the wired interfaces to have no virtual remote although hs485d builds one.
-// [TestHmCliClientHoldsNoVirtualRemoteAddressCopy] keeps it from returning.
+// [TestClientHoldsNoVirtualRemoteAddressCopy] keeps it from returning.
 
 // ---------------------------------------------------------------------------
 // FailureReason
@@ -702,9 +702,9 @@ func (c *InterfaceClient) RPCServerType() hmenum.RPCServerType {
 // Keeping this derived rather than switching over interface tags is what
 // stops a second, silently drifting copy of the mapping from forming here.
 // The guard for that is structural, not numeric:
-// [TestW2CliRPCServerTypeKeepsNoLocalCopy] reads this function's AST and
+// [TestRPCServerTypeKeepsNoLocalCopy] reads this function's AST and
 // fails when it enumerates the interfaces itself.
-// [TestHmCliRPCServerTypeForInterfaceDerivesFromHmenum] cannot see that — a
+// [TestRPCServerTypeForInterfaceDerivesFromHmenum] cannot see that — a
 // local switch answers identically for every interface hmenum declares
 // today, so it stays green with either implementation; what it pins is the
 // value agreement with the two hmenum halves once they change.
