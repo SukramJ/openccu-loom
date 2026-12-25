@@ -129,6 +129,28 @@ func TestStatusWriterHijackOnNonHijackerReturnsError(t *testing.T) {
 
 // --- recorder snapshot ---
 
+// TestRecorderBuffersOnlyWhatCanBeReplayed pins that a large response passes
+// through to the client whole while the recorder keeps just enough of it to
+// see that it is too large for a slot.
+func TestRecorderBuffersOnlyWhatCanBeReplayed(t *testing.T) {
+	t.Parallel()
+
+	rec := httptest.NewRecorder()
+	r := newRecorder(rec)
+	chunk := make([]byte, idempotencyBodyLimit)
+	for range 4 {
+		if n, err := r.Write(chunk); n != len(chunk) || err != nil {
+			t.Fatalf("Write = %d, %v", n, err)
+		}
+	}
+	if got := rec.Body.Len(); got != 4*len(chunk) {
+		t.Errorf("client got %d bytes, want %d", got, 4*len(chunk))
+	}
+	if got := len(r.snapshot().body); got != idempotencyBodyLimit+1 {
+		t.Errorf("recorder kept %d bytes, want %d", got, idempotencyBodyLimit+1)
+	}
+}
+
 func TestRecorderSnapshotKeepsOnlyHandlerHeaders(t *testing.T) {
 	t.Parallel()
 

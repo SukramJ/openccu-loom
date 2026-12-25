@@ -352,6 +352,26 @@ func TestIdempotency_DifferentUsersSameKeyDontLeak(t *testing.T) {
 	}
 }
 
+// TestIdempotency_SpacesDoNotJoinSubjectAndKey pins that a blank in a user
+// name and one in the Idempotency-Key cannot make two callers share a slot.
+func TestIdempotency_SpacesDoNotJoinSubjectAndKey(t *testing.T) {
+	t.Parallel()
+
+	handler := Idempotency()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id, _ := auth.IdentityFrom(r.Context())
+		_, _ = w.Write([]byte(id.Subject))
+	}))
+	for _, c := range []struct{ subject, key string }{{"ada", "lovelace 1"}, {"ada lovelace", "1"}} {
+		req := httptest.NewRequest(http.MethodPost, "/api/devices", http.NoBody)
+		req.Header.Set("Idempotency-Key", c.key)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req.WithContext(auth.ContextWithIdentity(req.Context(), auth.Identity{Subject: c.subject})))
+		if got := rec.Body.String(); got != c.subject {
+			t.Errorf("%q was served the response of %q", c.subject, got)
+		}
+	}
+}
+
 // TestIdempotency_ConcurrentSameKeyRejectsInFlightDuplicate covers
 // the in-flight race: two concurrent requests for the same key must
 // not both reach the handler. The second arrival (while the first is

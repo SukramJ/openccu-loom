@@ -5,6 +5,7 @@ package middleware
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -152,8 +153,10 @@ func isMutating(method string) bool {
 	return false
 }
 
+// cacheKey joins the parts of a slot key. Each is quoted, because a path, a
+// user name and the header value may all contain the separator.
 func cacheKey(method, path, subject, key string) string {
-	return method + " " + path + " " + subject + " " + key
+	return fmt.Sprintf("%q %q %q %q", method, path, subject, key)
 }
 
 type idempotentEntry struct {
@@ -329,8 +332,12 @@ func (r *recorder) WriteHeader(status int) {
 	r.ResponseWriter.WriteHeader(status)
 }
 
+// Write passes p on and keeps at most one byte more than a slot may retain:
+// enough for complete to see that the response is too large to replay.
 func (r *recorder) Write(p []byte) (int, error) {
-	r.body.Write(p)
+	if room := idempotencyBodyLimit + 1 - r.body.Len(); room > 0 {
+		r.body.Write(p[:min(room, len(p))])
+	}
 	return r.ResponseWriter.Write(p)
 }
 
