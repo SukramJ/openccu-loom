@@ -56,7 +56,7 @@ func (s *Service) subscribeAlarm() {
 	}
 	s.mu.Unlock()
 	if s.openIncidents != nil {
-		s.openIncidents(s.restoreIncident)
+		s.openIncidents(s.takeOverIncident)
 	}
 }
 
@@ -504,10 +504,28 @@ func (a *aggregate) foldTrigger(e *hmevent.AlarmTriggeredEvent, atMS int64) (z s
 	return z, incident, before
 }
 
-// restoreIncident takes over an incident that was open before this domain
-// listened, as after a restart. It was reported when it began, so nothing
-// is reported now.
-func (s *Service) restoreIncident(e hmevent.AlarmTriggeredEvent) {
+// takeOverIncident takes over an incident that was open before this domain
+// listened. One the engine resumed was reported by the previous run when it
+// began, so it is only entered into the state. One that began while the
+// engine started has not been reported by anybody and is handled like any
+// other trigger.
+func (s *Service) takeOverIncident(e hmevent.AlarmTriggeredEvent, resumed bool) {
+	switch {
+	case e.Covert:
+		if !resumed {
+			s.onCovertTriggered(e)
+		}
+		return
+	case !resumed:
+		// Its trigger event may have come in on the bus just before.
+		s.mu.Lock()
+		known := s.agg.runs(e.ZoneID, e.IncidentID, engine.AlwaysOnCause(e.Cause))
+		s.mu.Unlock()
+		if !known {
+			s.onAlarmTriggered(e)
+		}
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.agg.foldTrigger(&e, nowMS(e.Timestamp()))

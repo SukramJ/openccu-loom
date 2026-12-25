@@ -65,6 +65,15 @@ func (a *zone) shownTracks() []*track {
 	return out
 }
 
+// openTracks returns every open incident, the hidden one last.
+func (a *zone) openTracks() []*track {
+	out := a.shownTracks()
+	if a.hidden.incident != nil {
+		out = append(out, &a.hidden.track)
+	}
+	return out
+}
+
 // shownIncidentID returns the id of the incident a surface names, 0 when
 // none is open.
 func (a *zone) shownIncidentID() int64 {

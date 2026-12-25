@@ -95,6 +95,9 @@ type track struct {
 	// independent persistence path so a failed incident write cannot
 	// cost the silence across a restart (S3 durability).
 	silencedIncidentID int64
+	// resumedIncidentID is the incident the engine found open when it
+	// started, 0 when there was none; see [Engine.OpenIncidents].
+	resumedIncidentID int64
 	// covert marks the slot of incidents no ordinary surface may show.
 	// Everything written or published about one is hidden: its row, its
 	// journal entries and its events. It is a property of the slot, so it

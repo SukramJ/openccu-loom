@@ -187,6 +187,9 @@ func (e *Engine) restoreZone(ctx context.Context, a *zone, row sqlitestore.Alarm
 		a.incident = e.loadOpenIncident(ctx, a, row.IncidentID)
 	}
 	e.settleIncidents(ctx, a, row.State, now)
+	for _, t := range a.openTracks() {
+		t.resumedIncidentID = t.incidentID()
+	}
 	if a.visible.incident == nil && (interrupted || findTimer(run.timers, TimerKindSideVisible) != nil) {
 		// Its window was running, so it was open, but its row is gone or
 		// was never written. Nothing bounds a further cycle without it.

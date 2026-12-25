@@ -55,7 +55,7 @@ func wireSecurityService(cfg *config.Config, reg *central.Registry, db *gosql.DB
 		return nil
 	}
 	var bus, covertBus *events.Bus
-	var openIncidents func(func(hmevent.AlarmTriggeredEvent))
+	var openIncidents func(func(hmevent.AlarmTriggeredEvent, bool))
 	var alarmStatus security.AlarmStatus
 	if alarmSvc != nil {
 		// The webhook listens there whether or not the engine runs, and
@@ -67,7 +67,7 @@ func wireSecurityService(cfg *config.Config, reg *central.Registry, db *gosql.DB
 	// source this domain leaves to it. It counts as no engine at all.
 	if alarmSvc != nil && cfg.Alarm.AlarmEnabled() {
 		bus = alarmSvc.Bus()
-		openIncidents = alarmSvc.Engine().ShownIncidents
+		openIncidents = alarmSvc.Engine().OpenIncidents
 		alarmStatus = alarmSvc
 	}
 	svc, err := security.New(security.Deps{

@@ -49,6 +49,14 @@ func (a *aggregate) recordIncident(zoneID string, in zoneIncident) (before zoneI
 	return zoneIncident{}
 }
 
+// runs reports whether the incident is among the running ones of the zone.
+// The caller holds the lock.
+func (a *aggregate) runs(zoneID string, id int64, alwaysOn bool) bool {
+	return slices.ContainsFunc(a.incidents[zoneID], func(in zoneIncident) bool {
+		return in.id == id && in.alwaysOn == alwaysOn
+	})
+}
+
 // dropIncidents forgets the ended incidents of a zone. The caller holds
 // the lock.
 func (a *aggregate) dropIncidents(zoneID string, ended []hmevent.AlarmIncidentEnd) {

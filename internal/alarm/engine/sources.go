@@ -212,18 +212,27 @@ func (e *Engine) publishSourcesChanged(a *zone, t *track, causeKind string) {
 	}
 }
 
-// ShownIncidents hands every open incident a surface shows to take, each
-// as the trigger event that describes it as a whole. It is for a listener
-// that starts while alarms are running, which is every listener after a
-// restart. Nothing reaches the event sink until it returns, so what take
-// is given is older than every event that follows.
-func (e *Engine) ShownIncidents(take func(hmevent.AlarmTriggeredEvent)) {
+// OpenIncidents hands every open incident to take, each as the trigger
+// event that describes it as a whole; Covert marks a hidden one. It is for a
+// listener that starts while alarms are running, which is every listener
+// after a restart. Nothing reaches the event sink until it returns, so what
+// take is given is older than every event that follows.
+//
+// resumed tells an incident the engine found open when it started from one
+// that began since. Starting can open one: an entry delay that ran out while
+// the daemon was down, or a door found open. Its trigger event was sent
+// before the listener was there, so take is the first to hear of it.
+func (e *Engine) OpenIncidents(take func(ev hmevent.AlarmTriggeredEvent, resumed bool)) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, id := range e.sortedZoneIDs() {
 		a := e.zones[id]
-		for _, t := range a.shownTracks() {
-			take(triggerEvent(a, t, decodeCause(t.incident.CauseJSON).Kind, time.UnixMilli(t.incident.StartedAtMS)))
+		for _, t := range a.openTracks() {
+			id := t.incidentID()
+			take(
+				triggerEvent(a, t, decodeCause(t.incident.CauseJSON).Kind, time.UnixMilli(t.incident.StartedAtMS)),
+				id != 0 && id == t.resumedIncidentID,
+			)
 		}
 	}
 }

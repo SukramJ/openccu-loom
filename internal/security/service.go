@@ -79,12 +79,14 @@ type Deps struct {
 	// silent panic kept off the ordinary surfaces. Without an alarm engine
 	// this domain is the one that sends on it; see reportCovertSource.
 	CovertAlarmBus *events.Bus
-	// OpenIncidents hands over every incident the alarm engine shows right
-	// now, each as a trigger event and none of them hidden. The bus tells
-	// only what begins and ends while somebody listens, and an alarm goes
-	// on across a restart. No event may reach the bus while it runs, or the
-	// end of an incident could overtake its hand-over. Nil like AlarmBus.
-	OpenIncidents func(take func(hmevent.AlarmTriggeredEvent))
+	// OpenIncidents hands over every incident that is open in the alarm
+	// engine right now, each as a trigger event, and whether the engine
+	// resumed it from before the restart or it began since. The bus tells
+	// only what begins and ends while somebody listens, and the engine
+	// starts before this domain. No event may reach the bus while it runs,
+	// or the end of an incident could overtake its hand-over. Nil like
+	// AlarmBus.
+	OpenIncidents func(take func(e hmevent.AlarmTriggeredEvent, resumed bool))
 	Logger        *slog.Logger
 	Catalogs      *i18n.Catalogs
 }
@@ -100,7 +102,7 @@ type Service struct {
 	// or, without an alarm engine, where this domain sends them; see
 	// covert.go.
 	covertAlarmBus *events.Bus
-	openIncidents  func(take func(hmevent.AlarmTriggeredEvent))
+	openIncidents  func(take func(e hmevent.AlarmTriggeredEvent, resumed bool))
 	log            *slog.Logger
 	render         *renderer
 
