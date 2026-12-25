@@ -78,11 +78,9 @@ func (s *Service) RebuildIndex(ctx context.Context) error {
 			continue
 		}
 		s.agg.active[key] = now
-		if src, ok := index[key]; ok && s.agg.classSince[src.class] == 0 {
-			s.agg.classSince[src.class] = now
-		}
 	}
 	s.agg.sources = index
+	s.agg.settleClassSince()
 	// Sources whose ledger state disagrees with the model, decided under
 	// the same lock that just settled the activation set.
 	reconcileFaults := map[string]*indexedSource{}
@@ -90,7 +88,7 @@ func (s *Service) RebuildIndex(ctx context.Context) error {
 		if src.reason == "" || !src.relevant {
 			continue
 		}
-		_, isActive := s.agg.active[key]
+		_, isActive := s.agg.activeSince(key, src)
 		if isActive != s.faultStandsLocked(src) {
 			reconcileFaults[key] = src
 		}
@@ -129,7 +127,7 @@ func (s *Service) RebuildIndex(ctx context.Context) error {
 	// afterwards either, because Clear finds no row to close.
 	for key, src := range reconcileFaults {
 		s.mu.Lock()
-		_, isActive := s.agg.active[key]
+		_, isActive := s.agg.activeSince(key, src)
 		s.mu.Unlock()
 		s.applyFault(ctx, src, isActive)
 	}
@@ -266,7 +264,10 @@ func (s *Service) indexUnit(u *central.Unit, overrides map[string]sqlitestore.Se
 				// hazard sensor can be never. The same gap reappears
 				// after every index rebuild for newly added sources.
 				src.valueList = dp.ParameterData().ValueList
-				src.silentPanic = silentPanicFromConfig(enrolled[key])
+				// Only on the panic class: an operator who files the data point
+				// under smoke has made it a smoke detector, and nobody may
+				// withhold a smoke alarm.
+				src.silentPanic = src.class == hmenum.SecurityClassPanic && silentPanicFromConfig(enrolled[key])
 				if raw, ok := dp.RawValue(); ok {
 					// The seed takes the verdict but never the warning:
 					// this loop walks every data point of every device on
@@ -402,11 +403,11 @@ func silentPanicFromConfig(row sqlitestore.AlarmSensorRow) bool {
 	}
 	cfg, err := engine.ParseSensorConfig(row.ConfigJSON)
 	if err != nil {
-		// An unparsable config is treated as covert. The safe direction
-		// is to withhold, not to expose: a report that fails to arrive
-		// is a bug, a report that exposes a person under coercion is a
-		// harm.
-		return true
+		// A config nobody can read marks nothing as silent. The alarm
+		// engine skips such a sensor altogether, so this domain is the
+		// only one left to report its activation, and an alarm nobody
+		// hears about is the worse outcome.
+		return false
 	}
 	return cfg.PanicSilent
 }
@@ -465,6 +466,10 @@ func channelDisplayName(ch *device.Channel, deviceName string) string {
 // deliberately the whole index rather than a filtered slice: a source
 // the classifier got wrong is invisible in every aggregate, so the only
 // way to find it is to list everything.
+//
+// A covert panic source is listed too, so it can be found and overridden,
+// but it reads inactive unless the visibility level is `full`: the list is
+// a screen like any other.
 func (s *Service) Sources(ctx context.Context) []security.SourceView {
 	overrides, err := s.loadOverrides(ctx)
 	if err != nil {
@@ -474,7 +479,7 @@ func (s *Service) Sources(ctx context.Context) []security.SourceView {
 	s.mu.Lock()
 	out := make([]security.SourceView, 0, len(s.agg.sources))
 	for key, src := range s.agg.sources {
-		at, active := s.agg.active[key]
+		at, active := s.agg.activeSince(key, src)
 		override, overridden := overrides[key]
 		out = append(out, security.SourceView{
 			Ref:              src.ref.Ref,

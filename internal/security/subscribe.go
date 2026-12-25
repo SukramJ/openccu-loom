@@ -184,6 +184,17 @@ func (s *Service) onDataPoint(centralName string, e hmevent.DataPointValueChange
 		s.mu.Unlock()
 		return
 	}
+	if s.agg.withheld(src) {
+		// A covert trigger moves nothing an observer could see, not even
+		// an unchanged state published again at a telling moment. What is
+		// left of it here is the report, which is never retained.
+		sources := s.agg.reportSources(src.class)
+		s.mu.Unlock()
+		if src.relevant && src.class.Hazard() && s.settings.DuressVisibility.AllowsNotification() {
+			s.reportHazard(src.class, active, sources, false)
+		}
+		return
+	}
 	if active && s.agg.classSince[src.class] == 0 {
 		s.agg.classSince[src.class] = now
 	}
@@ -195,10 +206,10 @@ func (s *Service) onDataPoint(centralName string, e hmevent.DataPointValueChange
 	s.mu.Unlock()
 
 	// Relevance gates everything downstream of the activation itself.
-	// The inventory keeps showing the true value — an operator has to be
-	// able to see what an excluded source is doing — but an excluded or
-	// non-security-relevant source produces no class event, no fault, no
-	// report and no severity contribution.
+	// The inventory keeps showing the true value of such a source — an
+	// operator has to be able to see what an excluded source is doing —
+	// but an excluded or non-security-relevant source produces no class
+	// event, no fault, no report and no severity contribution.
 	//
 	// Without this gate every radio gap and every flat battery across a
 	// whole fleet opened a persisted fault and raised the folded
@@ -224,50 +235,53 @@ func (s *Service) onDataPoint(centralName string, e hmevent.DataPointValueChange
 	// diagnostic class is a fault, which the fault plane reports with
 	// its own debounce rather than as an alarm.
 	if src.class.Hazard() {
-		// An intrusion report belongs to the alarm engine, not to the
-		// classifier. Whether an active motion sensor means a break-in
-		// depends on the arm state, and only the engine knows it — this
-		// class is fed by every enrolled door, window and motion sensor,
-		// which report all day on a disarmed system.
-		//
-		// Reporting from here produced a second, degenerate report on
-		// every such activation: "In Zone  wurde um 15:43 Uhr ein
-		// Einbruchalarm ausgelöst (Modus )", the placeholders empty
-		// because this path carries neither zone nor mode, announcing a
-		// burglary that had not happened. The engine reports both verbs
-		// itself and carries what the message names — see
-		// onAlarmTriggered and onAlarmStateChanged.
-		//
-		// The class entity keeps flipping: that one reports a detection
-		// and is named for it. Panic is deliberately not excluded — a
-		// hold-up trigger must alert whether or not anything is armed.
-		if src.class == hmenum.SecurityClassIntrusion {
-			return
-		}
-		verb := hmenum.SecurityVerbTriggered
-		if !active {
-			verb = hmenum.SecurityVerbCleared
-		}
-		vis := s.settings.DuressVisibility
-		if src.silentPanic && !vis.AllowsNotification() {
-			// hidden: a covert trigger reaches no surface of this domain.
-			return
-		}
-		s.notify(reportInput{
-			Class:   src.class,
-			Verb:    verb,
-			Sources: state.Sources,
-			At:      time.Now(),
-			// A covert panic trigger is delivered but never retained
-			// unless the operator chose `full`. Retained state stays
-			// readable on a hallway tablet long after the moment has
-			// passed, which is precisely the exposure the silent flag
-			// exists to avoid.
-			Retainable: !src.silentPanic || vis.AllowsRetained(),
-		}, false)
+		s.reportHazard(src.class, active, state.Sources, true)
 	} else {
 		s.applyFault(context.Background(), src, active)
 	}
+}
+
+// reportHazard reports a hazard source turning on or off.
+//
+// An intrusion report belongs to the alarm engine, not to the
+// classifier. Whether an active motion sensor means a break-in
+// depends on the arm state, and only the engine knows it — this
+// class is fed by every enrolled door, window and motion sensor,
+// which report all day on a disarmed system.
+//
+// Reporting from here produced a second, degenerate report on
+// every such activation: "In Zone  wurde um 15:43 Uhr ein
+// Einbruchalarm ausgelöst (Modus )", the placeholders empty
+// because this path carries neither zone nor mode, announcing a
+// burglary that had not happened. The engine reports both verbs
+// itself and carries what the message names — see
+// onAlarmTriggered and onAlarmStateChanged.
+//
+// The class entity keeps flipping: that one reports a detection
+// and is named for it. Panic is deliberately not excluded — a
+// hold-up trigger must alert whether or not anything is armed.
+func (s *Service) reportHazard(class hmenum.SecurityClass, active bool,
+	sources []hmevent.SecuritySourceRef, retainable bool,
+) {
+	if class == hmenum.SecurityClassIntrusion {
+		return
+	}
+	verb := hmenum.SecurityVerbTriggered
+	if !active {
+		verb = hmenum.SecurityVerbCleared
+	}
+	s.notify(reportInput{
+		Class:   class,
+		Verb:    verb,
+		Sources: sources,
+		At:      time.Now(),
+		// A covert panic trigger is delivered but never retained
+		// unless the operator chose `full`. Retained state stays
+		// readable on a hallway tablet long after the moment has
+		// passed, which is precisely the exposure the silent flag
+		// exists to avoid.
+		Retainable: retainable,
+	}, false)
 }
 
 // sourceActive maps a wire value onto the domain's activation
@@ -351,6 +365,7 @@ func (s *Service) onAlarmPanelChanged(e hmevent.AlarmPanelChangedEvent) {
 		s.mu.Lock()
 		_, had := s.agg.zones[e.ZoneID]
 		delete(s.agg.zones, e.ZoneID)
+		delete(s.agg.covertZones, e.ZoneID)
 		snap := s.agg.snapshot()
 		s.mu.Unlock()
 		if had {
@@ -390,8 +405,10 @@ func (s *Service) onAlarmPanelChanged(e hmevent.AlarmPanelChangedEvent) {
 	//
 	// The panel token collapses the protection mode into the armed
 	// variants, so the mode is left to its own writers; an unknown token
-	// leaves the state untouched rather than inventing one.
-	if st, ok := alarmpanel.ZoneStateFromToken(e.State); ok {
+	// leaves the state untouched rather than inventing one. So does the
+	// triggered state of an incident this domain withholds.
+	if st, ok := alarmpanel.ZoneStateFromToken(e.State); ok &&
+		(st != hmenum.AlarmZoneStateTriggered || !s.agg.covertZones[e.ZoneID]) {
 		z.State = st
 	}
 	s.agg.zones[e.ZoneID] = z
@@ -408,6 +425,11 @@ func (s *Service) onAlarmPanelChanged(e hmevent.AlarmPanelChangedEvent) {
 const zoneRefreshTimeout = 5 * time.Second
 
 // onAlarmTriggered folds an intrusion incident into the zone view.
+//
+// The view names only the sources the visibility policy lets it name. An
+// incident that covert sources alone opened does not show at all: the
+// zone keeps the state the incident interrupted, and a covert source that
+// joins an incident already on show changes nothing about it.
 func (s *Service) onAlarmTriggered(e hmevent.AlarmTriggeredEvent) {
 	s.mu.Lock()
 	z := s.agg.zones[e.ZoneID]
@@ -420,21 +442,33 @@ func (s *Service) onAlarmTriggered(e hmevent.AlarmTriggeredEvent) {
 		// exactly what the field exists to avoid.
 		z.Slug = zoneSlugFallback(e.ZoneName, e.ZoneID)
 	}
-	z.State = hmenum.AlarmZoneStateTriggered
-	z.Mode = e.Mode
-	z.IncidentID = e.IncidentID
-	z.Sources = e.Sources
-	z.ByClass = groupByClass(e.Sources)
-	z.SinceMS = nowMS(time.Now())
-	s.agg.zones[e.ZoneID] = z
-	if s.agg.classSince[hmenum.SecurityClassIntrusion] == 0 {
-		s.agg.classSince[hmenum.SecurityClassIntrusion] = z.SinceMS
-	}
-	snap := s.agg.snapshot()
-	s.mu.Unlock()
+	visible := s.agg.visibleRefs(e.Sources)
+	partlyWithheld := len(visible) < len(e.Sources)
+	onShow := z.State == hmenum.AlarmZoneStateTriggered && z.IncidentID == e.IncidentID
+	switch {
+	case partlyWithheld && onShow && len(visible) == len(z.Sources):
+		s.mu.Unlock()
+	case partlyWithheld && len(visible) == 0:
+		s.agg.covertZones[e.ZoneID] = true
+		s.mu.Unlock()
+	default:
+		delete(s.agg.covertZones, e.ZoneID)
+		z.State = hmenum.AlarmZoneStateTriggered
+		z.Mode = e.Mode
+		z.IncidentID = e.IncidentID
+		z.Sources = visible
+		z.ByClass = groupByClass(visible)
+		z.SinceMS = nowMS(time.Now())
+		s.agg.zones[e.ZoneID] = z
+		if s.agg.classSince[hmenum.SecurityClassIntrusion] == 0 {
+			s.agg.classSince[hmenum.SecurityClassIntrusion] = z.SinceMS
+		}
+		snap := s.agg.snapshot()
+		s.mu.Unlock()
 
-	s.publishZone(z)
-	s.publishState(snap)
+		s.publishZone(z)
+		s.publishState(snap)
+	}
 
 	// An incident opened by a covert panic source is bound by the same
 	// policy as a duress code. The trigger event carries no silent
@@ -480,9 +514,20 @@ func (s *Service) incidentIsCovert(refs []hmevent.SecuritySourceRef) bool {
 
 // onAlarmStateChanged tracks the zone state and reports a cleared
 // incident.
+//
+// A zone whose incident is withheld does not enter the triggered state
+// here, and leaving it is only a change when the zone ends up in another
+// state than the one it kept showing.
 func (s *Service) onAlarmStateChanged(e hmevent.AlarmStateChangedEvent) {
 	s.mu.Lock()
+	covert := s.agg.covertZones[e.ZoneID]
+	if covert && e.To == hmenum.AlarmZoneStateTriggered {
+		s.mu.Unlock()
+		return
+	}
+	delete(s.agg.covertZones, e.ZoneID)
 	z := s.agg.zones[e.ZoneID]
+	unchanged := z.State == e.To && z.Mode == e.Mode && z.Name == e.ZoneName
 	z.ID = e.ZoneID
 	z.Name = e.ZoneName
 	if z.Slug == "" {
@@ -518,9 +563,14 @@ func (s *Service) onAlarmStateChanged(e hmevent.AlarmStateChangedEvent) {
 	snap := s.agg.snapshot()
 	s.mu.Unlock()
 
-	s.publishZone(z)
-	s.publishState(snap)
-	if wasTriggered && e.To != hmenum.AlarmZoneStateTriggered {
+	if !covert || !unchanged {
+		s.publishZone(z)
+		s.publishState(snap)
+	}
+	if covert && !s.settings.DuressVisibility.AllowsNotification() {
+		return
+	}
+	if (wasTriggered || covert) && e.To != hmenum.AlarmZoneStateTriggered {
 		s.notify(reportInput{
 			Class:      hmenum.SecurityClassIntrusion,
 			Verb:       hmenum.SecurityVerbCleared,
@@ -529,7 +579,7 @@ func (s *Service) onAlarmStateChanged(e hmevent.AlarmStateChangedEvent) {
 			ZoneName:   e.ZoneName,
 			Mode:       e.Mode,
 			At:         time.Now(),
-			Retainable: true,
+			Retainable: !covert,
 		}, false)
 	}
 }

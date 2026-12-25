@@ -472,6 +472,11 @@ Choose `hidden` only where you have a working webhook receiver and
 have deliberately decided that Home Assistant itself must never show
 the trigger.
 
+Below `full`, a silent panic sensor that fires changes nothing on the
+Security & Safety pages, over REST and WebSocket, or in the retained
+MQTT topics: its class, its zone and the overall state stay as they
+were, and the Sources page lists the sensor as inactive.
+
 ### What to expect elsewhere
 
 A few things an operator might otherwise wait for are deliberately not

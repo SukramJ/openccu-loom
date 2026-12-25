@@ -52,6 +52,16 @@ type aggregate struct {
 	// are the only durable record.
 	lastAlarm *security.Notification
 	lastFault *security.Notification
+	// withholdCovert is the duress-visibility policy as the aggregate needs
+	// it: true at every level that keeps a covert trigger off the retained
+	// and local surfaces. It sits here because every surface reads this
+	// aggregate, so one decision covers all of them.
+	withholdCovert bool
+	// covertZones marks the zones whose running incident was opened by
+	// withheld sources alone. Such a zone keeps showing the state the
+	// incident interrupted; the mark is how the later transitions of the
+	// same incident are recognised, because they name no source.
+	covertZones map[string]bool
 }
 
 // indexedSource is one classified data point.
@@ -94,7 +104,42 @@ func newAggregate() *aggregate {
 		faults:        map[string]*security.Fault{},
 		engineHealthy: true,
 		indexHealthy:  true,
+		covertZones:   map[string]bool{},
 	}
+}
+
+// withheld reports whether the visibility policy keeps src's activation
+// off every surface of the domain.
+func (a *aggregate) withheld(src *indexedSource) bool {
+	return a.withholdCovert && src.silentPanic
+}
+
+// activeSince reports whether a source shows as active, and since when.
+// A withheld source always reads inactive: saying otherwise anywhere,
+// the source inventory included, tells whoever watches the screen that
+// somebody has called for help. The caller holds the lock.
+func (a *aggregate) activeSince(key string, src *indexedSource) (atMS int64, on bool) {
+	if a.withheld(src) {
+		return 0, false
+	}
+	atMS, on = a.active[key]
+	return atMS, on
+}
+
+// visibleRefs drops the withheld sources from refs. The caller holds the
+// lock.
+func (a *aggregate) visibleRefs(refs []hmevent.SecuritySourceRef) []hmevent.SecuritySourceRef {
+	if !a.withholdCovert {
+		return refs
+	}
+	out := make([]hmevent.SecuritySourceRef, 0, len(refs))
+	for i := range refs {
+		if src, ok := a.sources[refs[i].Ref]; ok && a.withheld(src) {
+			continue
+		}
+		out = append(out, refs[i])
+	}
+	return out
 }
 
 // setActive records an activation change and reports whether it moved.
@@ -114,6 +159,12 @@ func (a *aggregate) setActive(ref string, on bool, atMS int64) bool {
 
 // classState folds the active sources of one class. The caller holds
 // the lock.
+//
+// A withheld source counts in Known and never as active. The count is
+// the same whether or not it has fired, so it gives nothing away, and it
+// keeps the class published as inactive: a class that left the snapshot
+// instead would leave an active value retained by an earlier run
+// standing on the broker.
 func (a *aggregate) classState(c hmenum.SecurityClass) security.ClassState {
 	st := security.ClassState{Class: c}
 	centrals := map[string]bool{}
@@ -122,7 +173,7 @@ func (a *aggregate) classState(c hmenum.SecurityClass) security.ClassState {
 			continue
 		}
 		st.Known++
-		at, on := a.active[key]
+		at, on := a.activeSince(key, src)
 		if !on {
 			continue
 		}
@@ -135,12 +186,7 @@ func (a *aggregate) classState(c hmenum.SecurityClass) security.ClassState {
 	}
 	st.Active = len(st.Sources) > 0
 	if st.Active {
-		sort.Slice(st.Sources, func(i, j int) bool {
-			if st.Sources[i].AtMS != st.Sources[j].AtMS {
-				return st.Sources[i].AtMS < st.Sources[j].AtMS
-			}
-			return st.Sources[i].Ref < st.Sources[j].Ref
-		})
+		sortRefs(st.Sources)
 		st.SinceMS = a.classSince[c]
 		st.Centrals = sortedKeys(centrals)
 	}
@@ -150,6 +196,52 @@ func (a *aggregate) classState(c hmenum.SecurityClass) security.ClassState {
 	// `security/state` from disagreeing about the same detection.
 	st.Severity = a.classSeverity(st)
 	return st
+}
+
+// reportSources lists what a report about a covert activation of class c
+// names: every active source of the class, the withheld ones included.
+// The report is the one place that may name them, because it reaches a
+// phone and is never retained. The caller holds the lock.
+func (a *aggregate) reportSources(c hmenum.SecurityClass) []hmevent.SecuritySourceRef {
+	var refs []hmevent.SecuritySourceRef
+	for key, src := range a.sources {
+		at, on := a.active[key]
+		if !on || src.class != c || !src.relevant {
+			continue
+		}
+		ref := src.ref
+		ref.AtMS = at
+		refs = append(refs, ref)
+	}
+	sortRefs(refs)
+	return refs
+}
+
+// sortRefs orders sources oldest first.
+func sortRefs(refs []hmevent.SecuritySourceRef) {
+	sort.Slice(refs, func(i, j int) bool {
+		if refs[i].AtMS != refs[j].AtMS {
+			return refs[i].AtMS < refs[j].AtMS
+		}
+		return refs[i].Ref < refs[j].Ref
+	})
+}
+
+// settleClassSince brings the class start times in line with what shows
+// as active after an index rebuild. A rebuild can change that without a
+// value change, for example when a sensor is marked as silent while it is
+// active, and a start time left behind would date the next activation of
+// the class back to this one. The caller holds the lock.
+func (a *aggregate) settleClassSince() {
+	for _, c := range hmenum.SecurityClasses() {
+		st := a.classState(c)
+		switch {
+		case st.Active && a.classSince[c] == 0:
+			a.classSince[c] = st.Sources[0].AtMS
+		case !st.Active && (c != hmenum.SecurityClassIntrusion || !a.anyZoneTriggered()):
+			delete(a.classSince, c)
+		}
+	}
 }
 
 // anyZoneTriggered reports whether an incident is still running in any

@@ -122,6 +122,8 @@ func New(deps Deps) (*Service, error) {
 		vis = hmenum.DuressVisibilityNotifyOnly
 	}
 	deps.Settings.DuressVisibility = vis
+	agg := newAggregate()
+	agg.withholdCovert = !vis.AllowsRetained()
 	return &Service{
 		settings:        deps.Settings,
 		reg:             deps.Registry,
@@ -130,7 +132,7 @@ func New(deps Deps) (*Service, error) {
 		log:             log,
 		render:          newRenderer(deps.Catalogs, deps.Settings.Locale, deps.Settings.PublicURL),
 		bus:             events.NewBus(),
-		agg:             newAggregate(),
+		agg:             agg,
 		centralUnsubs:   map[string][]func(){},
 		activationWarns: activationWarnLog{warned: map[string]bool{}},
 	}, nil
