@@ -74,7 +74,7 @@ const (
 	teardownRestart
 	// teardownDisable is a switch-off: the central leaves every surface as
 	// in a removal, but what is stored under its name stays for the day it
-	// is enabled again. The per-central domains are given teardownRemove,
+	// is enabled again. The per-central domains let it go as in a removal,
 	// see [centralOrchestrator.disableCentral].
 	teardownDisable
 )
@@ -941,13 +941,12 @@ func (o *centralOrchestrator) teardownCentralLocked(name string, mode teardownMo
 		}
 	}
 
-	evict, unwireMode := evictModel, mode
+	evict := evictModel
 	switch mode {
 	case teardownRestart:
 		evict = func(u *central.Unit) { h.droppedDevices = evictModelForRestart(u, droppedInterfaces(h.cc, next)) }
 	case teardownDisable:
 		evict = func(u *central.Unit) { evictModelForRestart(u, nil) }
-		unwireMode = teardownRemove
 	case teardownRemove:
 	}
 
@@ -979,7 +978,7 @@ func (o *centralOrchestrator) teardownCentralLocked(name string, mode teardownMo
 	// must be processed for a central whose teardown has begun — and all of
 	// them run before the model teardown below.
 	for _, unwire := range h.unwires {
-		unwire(unwireMode)
+		unwire(mode)
 	}
 	// Climate before availability, mirroring wireSouthbound's teardown order
 	// (its LIFO defer runs climate closers before availability closers).
