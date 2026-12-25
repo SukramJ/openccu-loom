@@ -84,17 +84,16 @@ const (
 	EventTypeServiceMessage      EventType = "hub.service_message"
 	EventTypeConnectivityChanged EventType = "connectivity.changed"
 	EventTypeDriftCorrected      EventType = "reconciliation.drift_corrected"
-	// EventTypeIncidentRecorded fires after a reliability incident
-	// (circuit-breaker trip, ping/pong mismatch, retry-exhausted, …) has
-	// been persisted. It mirrors the recorded [IncidentRecordedEvent] onto
+	// EventTypeIncidentRecorded fires after an incident — a diagnosis that
+	// opened or cleared (ADR 0098) — has been persisted. It mirrors the recorded [IncidentRecordedEvent] onto
 	// the central event bus so north-bound consumers (the webhook bridge)
 	// see incidents alongside datapoint and system-status events.
 	EventTypeIncidentRecorded EventType = "incident.recorded"
 	// EventTypeDataRefreshTriggered fires just before a background scheduler job
-	// starts its refresh pass. Closes C-SCHED-2.
+	// starts its refresh pass.
 	EventTypeDataRefreshTriggered EventType = "scheduler.refresh_triggered"
 	// EventTypeDataRefreshCompleted fires when a background scheduler job
-	// finishes its refresh pass (success or failure). Closes C-SCHED-2.
+	// finishes its refresh pass (success or failure).
 	EventTypeDataRefreshCompleted EventType = "scheduler.refresh_completed"
 
 	// EventTypeDataFetchCompleted fires when a single data-fetch phase
@@ -112,9 +111,8 @@ const (
 
 	// EventTypeDeviceLifecycle is the unified device lifecycle event
 	// covering CREATED, DELAYED, UPDATED, REMOVED, and
-	// AVAILABILITY_CHANGED sub-types. Python uses a single event with an
-	// event_type discriminator; Go adds DELAYED and AVAILABILITY_CHANGED
-	// which have no standalone equivalent.
+	// AVAILABILITY_CHANGED sub-types. See [hmenum.DeviceLifecycleSubtype]
+	// for the ones the daemon publishes.
 	EventTypeDeviceLifecycle EventType = "device.lifecycle"
 
 	// EventTypeDataPointValueReceived fires when a raw DP value arrives
@@ -693,7 +691,8 @@ type RecoveryCompletedEvent struct {
 // Type implements Event.
 func (RecoveryCompletedEvent) Type() EventType { return EventTypeRecoveryCompleted }
 
-// RecoveryFailedEvent fires when recovery exhausts retries.
+// RecoveryFailedEvent fires for a recovery attempt that failed, and once more
+// when recovery gives up.
 type RecoveryFailedEvent struct {
 	Base
 	CentralName string
@@ -701,10 +700,10 @@ type RecoveryFailedEvent struct {
 	Reason      hmenum.FailureReason
 	Attempts    int
 	// TotalDurationMs is the wall-clock time spent in the failed
-	// recovery attempt, mirroring Python's `total_duration_ms`.
+	// recovery attempt, or in the whole recovery when it gave up.
 	TotalDurationMs int64
 	// LastStageReached is the recovery stage in flight when
-	// the failure was recorded; matches Python's `last_stage_reached`.
+	// the failure was recorded.
 	LastStageReached hmenum.RecoveryStage
 	// RequiresManualIntervention is true when recovery is exhausted
 	// and the operator must intervene (Reason == FailureReasonExhausted).
@@ -800,7 +799,7 @@ func (WeekProfileChangedEvent) Type() EventType { return EventTypeWeekProfileCha
 // SystemStatusChangedEvent carries a coarse-grained system status flip (e.g.
 // DEGRADED→RUNNING via central, or metrics flapping).
 //
-// North-bound adapters (REST /status, WS system.status, MQTT system topic)
+// North-bound adapters (REST, WebSocket, MQTT system topic, webhook)
 // consume the extended payload to render per-interface health.
 type SystemStatusChangedEvent struct {
 	Base
@@ -815,9 +814,7 @@ type SystemStatusChangedEvent struct {
 	InterfaceID string
 
 	// ErrorCode carries the CCU-side error class when the event
-	// originates from an `error()` RPC callback. Mirrors the
-	// `error_code` field
-	// `central/rpc_server.py:265`.
+	// originates from an `error()` RPC callback.
 	ErrorCode int
 
 	// FailureReason is the categorised failure when the central
@@ -858,9 +855,8 @@ type SystemStatusChangedEvent struct {
 // Type implements Event.
 func (SystemStatusChangedEvent) Type() EventType { return EventTypeSystemStatusChanged }
 
-// IncidentRecordedEvent fires after a reliability incident has been
-// persisted into the incident store. It carries the same fields as the
-// reliability-layer incident record so north-bound consumers can render or
+// IncidentRecordedEvent fires after an incident has been persisted into the
+// incident store. It carries the same fields as the stored record so north-bound consumers can render or
 // forward the incident without reaching back into the store. CentralName is
 // the multi-CCU scoping dimension and is always set.
 type IncidentRecordedEvent struct {
@@ -935,16 +931,17 @@ type DriftCorrectedEvent struct {
 func (DriftCorrectedEvent) Type() EventType { return EventTypeDriftCorrected }
 
 // DataFetchCompletedEvent fires when a single data-fetch phase for one
-// interface completes (success or failure). Finer-grained than
-// DataRefreshCompletedEvent which is scoped to the entire scheduler job.
+// interface completes. Its one publisher, the device coordinator, sends it
+// after new devices were added, always with Success true. Finer-grained than
+// DataRefreshCompletedEvent, which is scoped to the entire scheduler job.
 type DataFetchCompletedEvent struct {
 	Base
 	CentralName string
 	// InterfaceID is the CCU interface whose data was fetched.
 	InterfaceID string
-	// Operation names the fetch step (e.g. "values", "paramset_description").
+	// Operation names the fetch step ("new_devices").
 	Operation string
-	// Count is the number of data points successfully fetched.
+	// Count is the number of items fetched; for "new_devices" the devices.
 	Count int
 	// Success is false when the operation returned an error.
 	Success bool
@@ -977,9 +974,8 @@ func (RPCParameterReceivedEvent) Type() EventType { return EventTypeRPCParameter
 
 // DeviceLifecycleEvent is the unified device lifecycle event covering
 // CREATED, DELAYED, UPDATED, REMOVED, and AVAILABILITY_CHANGED
-// sub-types. Python uses a single event with an event_type
-// discriminator; this type gives Go callers one place to subscribe to
-// all device lifecycle changes.
+// sub-types. The daemon publishes it for AVAILABILITY_CHANGED; see
+// [hmenum.DeviceLifecycleSubtype].
 type DeviceLifecycleEvent struct {
 	Base
 	CentralName string
@@ -1009,11 +1005,10 @@ type DataRefreshTriggeredEvent struct {
 	Base
 	CentralName string
 	// JobName is the registered [scheduler.Job.Name]; serves as
-	// openccu-loom's `refresh_type` discriminator (Python uses an enum).
+	// openccu-loom's `refresh_type` discriminator.
 	JobName string
 	// InterfaceID is the interface scope for the refresh; empty for
-	// hub-level (cross-interface) refresh jobs. Matches Python's
-	// `interface_id` field which is the event key.
+	// hub-level (cross-interface) refresh jobs.
 	InterfaceID string
 	// Scheduled distinguishes scheduler-driven refreshes (true) from
 	// manual force-refresh calls (false). Always true today: the
@@ -1036,8 +1031,7 @@ type DataRefreshCompletedEvent struct {
 	// InterfaceID is the interface scope for the refresh; empty for
 	// hub-level refreshes.
 	InterfaceID string
-	// Duration is the wall-clock time the job took, in milliseconds
-	// (matches Python's `duration_ms`).
+	// Duration is the wall-clock time the job took, in milliseconds.
 	Duration int64
 	// Success is false when the job returned an error.
 	Success bool
@@ -1057,7 +1051,8 @@ func (DataRefreshCompletedEvent) Type() EventType { return EventTypeDataRefreshC
 // DataPointValueReceivedEvent fires when a raw data-point value arrives from
 // a CCU callback, before it is written to the cache. The health wiring
 // subscribes to it to record per-interface "last event received" activity
-// for the UI.
+// for the UI, and the event bridge to re-emit an unchanged report as a
+// refresh of the custom data point it moved.
 type DataPointValueReceivedEvent struct {
 	Base
 	CentralName    string

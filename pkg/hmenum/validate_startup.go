@@ -67,14 +67,10 @@ var HubDataPointCategories = map[DataPointCategory]struct{}{
 // entry: the undefined sentinel, and the composite event-group parent
 // that shares its type with [DataPointCategoryEvent].
 //
-// It is a coverage bucket, not an export ban. An earlier name and doc
-// declared these "must never be exposed to north-bound adapters", which
-// was false in both halves: no production code reads this map at all —
-// [ValidateStartup] is its only reader, and it only counts coverage —
-// and event_group is deliberately exported, carrying a DataPointType
-// here and published by MQTT discovery as a Home Assistant event
-// component. A reader who trusted the old declaration and dropped that
-// discovery case would silently remove live entities.
+// It is a coverage bucket, not an export ban: [ValidateStartup] is its only
+// reader and only counts coverage. event_group in particular is exported —
+// it carries a DataPointType here, and MQTT discovery publishes it as a Home
+// Assistant event component.
 var ValidationExemptDataPointCategories = map[DataPointCategory]struct{}{
 	DataPointCategoryUndefined:  {},
 	DataPointCategoryEventGroup: {},

@@ -4,11 +4,9 @@
 package hmenum
 
 // WSEnvelopeKind tags the event family on the WebSocket envelope's
-// `kind` member (ADR 0022). The vocabulary was previously spelled out
-// only as prose in `assets/wsapi.json`, which kept it out of the
-// generated enum catalogue and left external clients to hard-code the
-// three literals; naming the type publishes it through
-// `assets/schemas/enums.json` like every other wire vocabulary.
+// `kind` member (ADR 0022). Being a named type, the vocabulary is published
+// to external clients through `assets/schemas/enums.json` like every other
+// wire vocabulary.
 //
 // The wire is closed over these three values: a producer may leave the
 // hub-side kind empty, but the hub rewrites an empty kind to

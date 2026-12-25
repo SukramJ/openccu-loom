@@ -53,9 +53,7 @@ func NewCaptureSink(maxBytes int, anonymise bool) *CaptureSink {
 }
 
 // Append writes one ndjson line into the sink. Caller already
-// encoded the record — this method exists so that a [TeeHandler]
-// (which carries the slog handler) and a future fan-in writer (e.g.
-// captured Bash output) can both push into the same buffer.
+// encoded the record; [TeeHandler] is the one that does.
 func (s *CaptureSink) Append(line []byte) {
 	if s == nil {
 		return
@@ -333,8 +331,8 @@ func AnonymiseToken(value string) string {
 	if value == "" {
 		return ""
 	}
-	// Reuse the redacting handler's hash shape so anonymised values
-	// in capture archives match the format used in diagnostics dumps.
+	// The first 12 hex digits of the SHA-256 are enough to tell values
+	// apart within one archive.
 	const prefixLen = 12
 	sum := sha256Sum([]byte(value))
 	dst := make([]byte, prefixLen)

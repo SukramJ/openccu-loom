@@ -23,9 +23,8 @@ const (
 	// RPCServerTypeXMLRPC is the XML-RPC callback server (HTTP).
 	RPCServerTypeXMLRPC RPCServerType = "xml_rpc"
 	// RPCServerTypeBINRPC is the BIN-RPC callback server (raw TCP).
-	// Used for CUxD — this diverges, which routes
-	// CUxD through an XML-RPC workaround. openccu-loom speaks BIN-RPC
-	// natively (see SPECIFICATION §8.5 and ADR 0002).
+	// Used for CUxD, which openccu-loom reaches over BIN-RPC natively
+	// (SPECIFICATION §4.3 and §7.1).
 	RPCServerTypeBINRPC RPCServerType = "bin_rpc"
 	// RPCServerTypeNone signals that no callback server is required
 	// (JSON-RPC-only or polling-only paths).

@@ -28,9 +28,8 @@ import (
 )
 
 // Sentinel errors. Wrap with fmt.Errorf("...: %w", ...); compare with
-// errors.Is. The list mirrors SPECIFICATION §8.2 / §8.4 and is
-// intentionally small — domain-specific conditions become new sentinels
-// only when a concrete caller needs to branch on them.
+// errors.Is. The list is intentionally small — domain-specific conditions
+// become new sentinels only when a concrete caller needs to branch on them.
 var (
 	// ErrAuthFailure signals invalid credentials or an expired session
 	// at a south-bound transport (XML-RPC, BIN-RPC, JSON-RPC).
@@ -74,7 +73,7 @@ var (
 	ErrInternalBackendException = hmrpc.ErrInternalBackendException
 
 	// ErrUnsupported signals that an operation is not available on the
-	// currently selected backend (e.g. CCU-Jack in v1.0).
+	// currently selected backend.
 	ErrUnsupported = hmrpc.ErrUnsupported
 
 	// ErrUnencodableString signals that a string value carries a character
@@ -136,9 +135,8 @@ var (
 	// It is distinct from wire-transport failures so north-bound adapters can
 	// map it to a 422 / Bad Request status rather than a 500 / 503.
 	//
-	// The REST problem-mapper in internal/north/rest/problem already shadows
-	// this sentinel locally; the pkg-level sentinel makes it accessible to the
-	// full error chain so any layer can wrap or test with errors.Is.
+	// The REST problem mapper in internal/north/rest/problem aliases this
+	// sentinel, so any layer can wrap it or test for it with errors.Is.
 	ErrValidation = errors.New("validation failed")
 
 	// ErrBusy signals that the system is already running an operation of
@@ -236,12 +234,11 @@ type XMLRPCFaultCode = hmrpc.FaultCode
 // condition that a repeat cannot change, and unknown codes default to
 // permanent.
 const (
-	// XMLRPCFaultGeneral — the catalogue's "Allgemeiner Fehler", the
-	// code an interface process falls back to when nothing more
-	// specific applies. In practice it is what a device that did not
-	// answer produces, which is why it is retryable and why it, alone,
-	// triggers the circuit-recovery wait: the CCU itself may be the
-	// thing that is unreachable.
+	// XMLRPCFaultGeneral — the code an interface process falls back to when
+	// nothing more specific applies. In practice it is what a device that did
+	// not answer produces, which is why it is retryable and why it, alone,
+	// triggers the circuit-recovery wait: the CCU itself may be the thing that
+	// is unreachable.
 	XMLRPCFaultGeneral = hmrpc.FaultGeneral
 	// XMLRPCFaultUnknownDevice — the address names a device or channel
 	// the interface process does not know. Permanent: a retry asks the
@@ -272,18 +269,16 @@ const (
 	XMLRPCFaultUpdateNotPossible = hmrpc.FaultUpdateNotPossible
 	// XMLRPCFaultDutyCycle — the interface has too little duty cycle left.
 	//
-	// The CCU raises it in exactly one place: RFDevice::UpdateFirmware
-	// (src/rfd/RFDevice.cpp:1492, "not enough DutyCycle free"), gated by an
-	// instantaneous airtime-budget test. No setValue or putParamset path
-	// emits it, and the HmIP surface has no -8 at all — so on the write paths
-	// the retrier's fixed 40 s delay describes, this code does not occur.
-	// The code string "INSUFFICIENT_DUTYCYCLE" this comment used to cite
-	// appears nowhere in the CCU sources.
+	// Among the open interface processes only rfd raises it, and only in the
+	// firmware update of a device, when the airtime left does not suffice for
+	// the update (../OpenCCU-Base/src/rfd/RFDevice.cpp:1538). No setValue or
+	// putParamset path of rfd or hs485d emits it, so on those write paths the
+	// retrier's fixed 40 s delay does not come into play. HmIP is not known
+	// to send it (unverified).
 	XMLRPCFaultDutyCycle = hmrpc.FaultDutyCycle
-	// XMLRPCFaultDeviceOutOfRange — temporary RF problem. Retryable. The
-	// code string "DEVICE_OUT_OF_RANGE" is not in the CCU sources either;
-	// the mapping rests on the fault catalogue and is unverified against the
-	// firmware.
+	// XMLRPCFaultDeviceOutOfRange — temporary RF problem. Retryable. rfd
+	// raises it in the firmware update when the device does not confirm the
+	// first update frame (../OpenCCU-Base/src/rfd/RFDevice.cpp:1593).
 	XMLRPCFaultDeviceOutOfRange = hmrpc.FaultDeviceOutOfRange
 	// XMLRPCFaultTransmissionPending — the target device is not currently
 	// reachable and the command has been persisted as pending configuration,
@@ -296,16 +291,16 @@ const (
 	// the call itself can be re-driven; on a plain setConfig it cannot change
 	// the answer.
 	XMLRPCFaultTransmissionPending = hmrpc.FaultTransmissionPending
-	// XMLRPCFaultInvalidParameter — the catalogue's "Unbekannter
-	// Parameter oder Wert"; read back live as "Unknown parameter"
-	// (rfd) and "Unknown Parameter for value key: <name>"
-	// (HMIPServer). For MASTER paramset writes on
-	// SWITCH_WEEK_PROFILE channels (and possibly other channel types)
-	// this fault is a documented false-positive: the CCU returns it
-	// even when the underlying write actually succeeds. Callers that
-	// know they hit this pattern (the schedules domain in particular)
-	// may treat it as warning-only after verifying the wire-side
-	// effect. Empirically confirmed against ReGaHss 3.87.6.20260509.
+	// XMLRPCFaultInvalidParameter — the interface process does not know the
+	// parameter, or does not accept the value; read back live as "Unknown
+	// parameter" (rfd) and "Unknown Parameter for value key: <name>"
+	// (HMIPServer). For MASTER paramset writes on SWITCH_WEEK_PROFILE channels
+	// (and possibly other channel types) this fault is a documented
+	// false-positive: the CCU returns it even when the underlying write
+	// actually succeeds. Callers that know they hit this pattern (the
+	// schedules domain in particular) may treat it as warning-only after
+	// verifying the wire-side effect. Empirically confirmed against ReGaHss
+	// 3.87.6.20260509.
 	XMLRPCFaultInvalidParameter = hmrpc.FaultInvalidParameter
 )
 
@@ -315,7 +310,7 @@ const (
 //
 // The set is the four codes that describe a condition which can pass:
 // a general failure, an exhausted duty cycle, a device out of range,
-// and a transmission already in flight. Everything else names
+// and a transmission that is still pending. Everything else names
 // something that is missing or refused, where every repeat spends
 // radio time on a question with the same answer.
 func IsRetryableFaultCode(c XMLRPCFaultCode) bool { return c.Transient() }
@@ -333,8 +328,8 @@ type XMLRPCFault = hmrpc.Fault
 // permanent condition like "not found", "unknown" or "does not exist".
 //
 // Background: code -1 means "device unreachable" (transient) per the
-// CCU classification, but the same code is also emitted by every CCU
-// implementation in the wild as a catch-all for permanent conditions
+// CCU classification, but an interface process also sends the same
+// code as a catch-all for permanent conditions
 // (paramset not registered on a channel, unknown method, missing
 // interface). Without the message-text guard the retry loop spends
 // ~7s per call retrying a failure that will never succeed — costing
@@ -493,8 +488,8 @@ func ExceptionToFailureReason(err error) hmenum.FailureReason {
 	}
 	// Checked before ErrNoConnection: every south-bound transport wraps
 	// a context deadline (and a bare net.Error timeout) in ErrNoConnection
-	// on the way out (see xmlrpc/client.go, jsonrpc/client.go,
-	// binrpc/client.go), so errors.Is(err, ErrNoConnection) would always
+	// on the way out (the xmlrpc, jsonrpc and binrpc clients of
+	// go-hmrpc), so errors.Is(err, ErrNoConnection) would always
 	// match first and this branch would never be reached for a real
 	// transport error — a CCU that accepts the connection and then stops
 	// answering would misreport as "network" instead of "timeout".

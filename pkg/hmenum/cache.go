@@ -70,16 +70,18 @@ const (
 func (r DataRefreshType) String() string { return string(r) }
 
 // DataFetchOperation names the type of data-fetch phase that completed.
-// Carried in [hmevent.DataFetchCompletedEvent].
+// Nothing uses the type: [hmevent.DataFetchCompletedEvent] carries its
+// operation as a plain string, and its one publisher (the device coordinator)
+// sends "new_devices", which is not one of the values below.
 type DataFetchOperation string
 
 // DataFetchOperation values.
 const (
-	// DataFetchOperationFetchDeviceDescriptions is emitted when device
-	// descriptions have been fetched and added to the description cache.
+	// DataFetchOperationFetchDeviceDescriptions names the fetch of device
+	// descriptions into the description cache.
 	DataFetchOperationFetchDeviceDescriptions DataFetchOperation = "fetch_device_descriptions"
-	// DataFetchOperationFetchParamsetDescriptions is emitted when paramset
-	// descriptions have been fetched and added to the paramset cache.
+	// DataFetchOperationFetchParamsetDescriptions names the fetch of
+	// paramset descriptions into the paramset cache.
 	DataFetchOperationFetchParamsetDescriptions DataFetchOperation = "fetch_paramset_descriptions"
 )
 

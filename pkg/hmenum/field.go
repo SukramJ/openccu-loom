@@ -4,14 +4,13 @@
 package hmenum
 
 // Field is the semantic-role name of a custom data-point field.
-// Values are lowercase strings that mirror the
-// Exactly — including the few cases
-// where name and value diverge (e.g. COLOR_LEVEL = "color_temp",
-// ON_TIME_LIST = "on_time_list_1", OPERATION_MODE = "channel_operation_mode",
-// SWITCH_V1 = "vswitch_1", SWITCH_V2 = "vswitch_2").
+// The values are lowercase strings. In five cases the value does not follow
+// from the constant's name: FieldColorLevel is "color_temp", FieldOnTimeList
+// "on_time_list_1", FieldOperationMode "channel_operation_mode",
+// FieldSwitchV1 "vswitch_1" and FieldSwitchV2 "vswitch_2".
 type Field string
 
-// Field constants. Values match the
+// Field constants.
 const (
 	FieldAcousticAlarmActive               Field = "acoustic_alarm_active"
 	FieldAcousticAlarmSelection            Field = "acoustic_alarm_selection"
@@ -25,7 +24,7 @@ const (
 	FieldChannelColor                      Field = "channel_color"
 	FieldColor                             Field = "color"
 	FieldColorBehaviour                    Field = "color_behaviour"
-	FieldColorLevel                        Field = "color_temp" // Python name: COLOR_LEVEL; value deviates
+	FieldColorLevel                        Field = "color_temp" // value differs from the name
 	FieldColorTemperature                  Field = "color_temperature"
 	FieldCombinedParameter                 Field = "combined_parameter"
 	FieldComfortMode                       Field = "comfort_mode"
@@ -72,12 +71,12 @@ const (
 	FieldLoweringMode                      Field = "lowering_mode"
 	FieldManuMode                          Field = "manu_mode"
 	FieldMinMaxValueNotRelevantForManuMode Field = "min_max_value_not_relevant_for_manu_mode"
-	FieldOnTimeList                        Field = "on_time_list_1" // Python name: ON_TIME_LIST; value deviates
+	FieldOnTimeList                        Field = "on_time_list_1" // value differs from the name
 	FieldOnTimeUnit                        Field = "on_time_unit"
 	FieldOnTimeValue                       Field = "on_time_value"
 	FieldOpen                              Field = "open"
 	FieldOperatingVoltage                  Field = "operating_voltage"
-	FieldOperationMode                     Field = "channel_operation_mode" // Python name: OPERATION_MODE; value deviates
+	FieldOperationMode                     Field = "channel_operation_mode" // value differs from the name
 	FieldOpticalAlarmActive                Field = "optical_alarm_active"
 	FieldOpticalAlarmSelection             Field = "optical_alarm_selection"
 	FieldOptimumStartStop                  Field = "optimum_start_stop"
@@ -102,8 +101,8 @@ const (
 	FieldState                             Field = "state"
 	FieldStop                              Field = "stop"
 	FieldSwitchMain                        Field = "switch_main"
-	FieldSwitchV1                          Field = "vswitch_1" // Python name: SWITCH_V1; value deviates
-	FieldSwitchV2                          Field = "vswitch_2" // Python name: SWITCH_V2; value deviates
+	FieldSwitchV1                          Field = "vswitch_1" // value differs from the name
+	FieldSwitchV2                          Field = "vswitch_2" // value differs from the name
 	FieldTemperature                       Field = "temperature"
 	FieldTemperatureMaximum                Field = "temperature_maximum"
 	FieldTemperatureMinimum                Field = "temperature_minimum"

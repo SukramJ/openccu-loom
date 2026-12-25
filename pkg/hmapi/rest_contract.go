@@ -133,9 +133,7 @@ type ConfigSnapshot struct {
 	// Policies surfaces static daemon-side behaviour switches that
 	// external clients (HA in particular) ask about: which hub
 	// content gets surfaced, whether invisible devices show up,
-	// etc. The current MVP exposes a fixed policy set; future
-	// revisions may add operator-configurable knobs without
-	// breaking the wire shape. Keys are stable; values are the
+	// etc. The policy set is fixed. Keys are stable; values are the
 	// current effective setting. See `/config` description in
 	// openapi.yaml for the enumerated keys.
 	Policies map[string]bool `json:"policies,omitempty"`
@@ -370,7 +368,8 @@ type ClimateSchedule struct {
 }
 
 // SimpleScheduleEntry is one switching slot for a non-climate device.
-// Up to 24 such slots per channel.
+// How many slots a channel carries depends on the device: the highest
+// slot number in the captured descriptors is 75.
 //
 // Trigger composition: the slot fires when the `condition` evaluates
 // to true. Conditions combine `time` (fixed HH:MM) with optional
@@ -708,45 +707,39 @@ type UISchemaValueListEntry struct {
 // pkg/hmenum; this struct is their JSON projection and adds no rule of its
 // own.
 //
-// Firmware definition: OP_READ=1, OP_WRITE=2, OP_EVENT=4, OP_DETERMINE=8 in
-// ../OpenCCU-Base/src/libhsscomm/HSSParameter.h:53-59, introduced there as
-// the values for "das Feld OPERATIONS in der Parameterbeschreibung an der
-// XmlRpc-Schnittstelle" — so all four are wire fields, not a local
-// convention.
+// READ=1, WRITE=2, EVENT=4 and DETERMINE=8 are the firmware's own values
+// (../OpenCCU-Base/src/libhsscomm/HSSParameter.h:53-59). An interface process
+// sends the sum of them as OPERATIONS with every parameter description, so all
+// four are wire fields, not a local convention.
 type UISchemaParameterOps struct {
 	Read  bool `json:"read"`
 	Write bool `json:"write"`
 	Event bool `json:"event"`
 	// Determine is the DETERMINE bit (0x08): the device can be asked to
-	// establish the parameter's value on demand. The firmware gates the
-	// operation on exactly this bit —
-	// ../OpenCCU-Base/src/libhsscomm/HSSParameter.h:91
-	// (IsDeterminable = operations & OP_DETERMINE) guards
-	// ../OpenCCU-Base/src/rfd/RFParamset.cpp:261-265, which refuses the
-	// request and otherwise calls DetermineValue on the device; it is
-	// reachable over XML-RPC as determineParameter
-	// (../OpenCCU-Base/src/rfd/XmlRpcMethods.cpp:249-262).
+	// establish the parameter's value on demand. rfd tests exactly this bit:
+	// it refuses a determineParameter call for a parameter without it and
+	// passes the call to the device otherwise
+	// (../OpenCCU-Base/src/rfd/RFParamset.cpp:261-265; the XML-RPC method is
+	// at ../OpenCCU-Base/src/rfd/XmlRpcMethods.cpp:269-281).
 	//
-	// This flag is what the SPA's MASTER editor gates its "Determine" button
-	// on (assets/ui/src/lib/components/parameter/ParameterField.svelte:111,
-	// wired MASTER-only from ChannelPanel.svelte), and it is the same test the
-	// CCU's own editor applies: devconfig.cgi:902-903 renders its Determine
-	// link on precisely `$operations & 8` and points it at determine_parameter.
-	// Two surfaces, one rule — which is why the bit belongs in the DTO rather
-	// than being re-derived per client. Omitted when unset so the addition is
-	// backward-compatible.
+	// The SPA's MASTER editor shows its "Determine" button on this flag
+	// (assets/ui/src/lib/components/parameter/ParameterField.svelte), and the
+	// CCU's own device page tests the same bit before it renders its Determine
+	// link (../OpenCCU-Base/src/webui/www/tools/devconfig.cgi:1001-1002), so
+	// the bit is part of the DTO instead of being derived again per client.
+	// Omitted when unset.
 	Determine bool `json:"determine,omitempty"`
 }
 
-// UISchemaParameterFlags is a partial projection of the OCCU FLAGS bitmask,
+// UISchemaParameterFlags is a partial projection of the CCU's FLAGS bitmask,
 // not a mirror of it. The firmware bitmask
-// (../OpenCCU-Base/src/libhsscomm/HSSParameter.h:63-70) also carries
-// FLG_TRANSFORM (1<<2) — a write to the parameter may change the containing
-// channel's description — and FLG_STICKY (1<<4) — a service message that
-// does not clear itself when its cause goes away. Neither is projected, so a
-// client reading this struct cannot tell "the flag is absent" from "the flag
-// is not published"; whether to expose them is a contract decision, not
-// something to infer from the field list.
+// (../OpenCCU-Base/src/libhsscomm/HSSParameter.h:63-70) has two more bits:
+// TRANSFORM (0x04), set where writing the parameter can alter how the channel
+// itself is described, and STICKY (0x10), set on service messages that stay
+// until someone acknowledges them. Neither is projected, so a client reading
+// this struct cannot tell "the flag is absent" from "the flag is not
+// published"; whether to expose them is a contract decision, not something to
+// infer from the field list.
 //
 // The bits are declared once, in pkg/hmenum. Nothing here re-derives them.
 type UISchemaParameterFlags struct {

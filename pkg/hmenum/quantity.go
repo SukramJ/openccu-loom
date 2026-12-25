@@ -10,8 +10,8 @@ type Quantity string
 // Quantity values.
 //
 // QuantityNone is the openccu-loom-specific zero value used by the
-// resolver to signal "no quantity classification available". The
-// Remaining values mirror:1 (same string keys).
+// resolver to signal "no quantity classification available". The other
+// values are largely the device-class strings Home Assistant uses.
 const (
 	QuantityNone Quantity = ""
 
@@ -66,10 +66,8 @@ const (
 	QuantityRestart  Quantity = "restart"
 	QuantityUpdate   Quantity = "update"
 
-	// openccu-loom-specific quantities used outside the sensor-metadata
-	// table above — kept for backwards compatibility with existing
-	// UI/labelling code that consults Quantity directly. Not driven by
-	// the sensor-metadata tables.
+	// Quantities no metadata table assigns and no code in the daemon uses.
+	// They are part of the exported enum catalogue.
 	QuantityDistance      Quantity = "distance"
 	QuantitySpeed         Quantity = "speed"
 	QuantityWindDirection Quantity = "wind_direction"

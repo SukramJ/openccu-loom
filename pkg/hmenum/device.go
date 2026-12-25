@@ -33,22 +33,16 @@ func (s DeviceFirmwareState) IsFirmwareUpdateInProgress() bool {
 
 // IsFirmwareUpdateReady reports whether an update can be started now.
 //
-// This is the CCU's own install precondition:
+// READY_FOR_UPDATE and LIVE_NEW_FIRMWARE_AVAILABLE are states for which the
+// CCU's device-firmware overview offers its Update button
+// (../OpenCCU-Base/src/webui/www/config/ic_deviceFirmwareOverview.cgi:162-187);
+// the LIVE_ states are those of an access point. LIVE_DELIVER_FIRMWARE_IMAGE
+// counts as ready here as well, although that page shows the update as being
+// carried out for it (:189).
 //
-//	installable = updateState == READY_FOR_UPDATE
-//	           || liveServerUpdateState == NEW_FIRMWARE_AVAILABLE
-//	           || liveServerUpdateState == DELIVER_FIRMWARE_IMAGE
-//
-// The live-server states reach the legacy XML-RPC wire carrying a "LIVE_"
-// prefix, and the CCU's device-firmware overview renders its Update button for
-// LIVE_NEW_FIRMWARE_AVAILABLE. Both were missing here, so an access point with
-// an installable update reported its current version as the latest one and the
-// update stayed hidden.
-//
-// DO_UPDATE_PENDING and PERFORMING_UPDATE were in this set and are not
-// installable — an install is already running. They answer
-// [DeviceFirmwareState.IsFirmwareUpdateInProgress] instead, which every
-// consumer that needs to know about an in-flight install already asks.
+// DO_UPDATE_PENDING, for which that page offers the button too, and
+// PERFORMING_UPDATE are not in the set: loom treats both as an install that is
+// already running, see [DeviceFirmwareState.IsFirmwareUpdateInProgress].
 func (s DeviceFirmwareState) IsFirmwareUpdateReady() bool {
 	return s == DeviceFirmwareStateReadyForUpdate ||
 		s == DeviceFirmwareStateLiveNewFirmwareAvailable ||
@@ -184,30 +178,32 @@ const (
 func (s SourceOfDeviceCreation) String() string { return string(s) }
 
 // DeviceLifecycleSubtype discriminates the sub-types carried by a
-// DeviceLifecycleEvent. Closes
+// DeviceLifecycleEvent. The daemon publishes AVAILABILITY_CHANGED only: the
+// publisher of DELAYED (EventCoordinator.EmitDevicesDelayedEvent) has no
+// caller, and the other three have no publisher.
 type DeviceLifecycleSubtype string
 
 // DeviceLifecycleSubtype values.
 const (
-	// DeviceLifecycleSubtypeCreated fires when a new device is first
-	// discovered. Equivalent to DeviceCreatedEvent.
+	// DeviceLifecycleSubtypeCreated names the discovery of a new
+	// device, which DeviceCreatedEvent announces.
 	DeviceLifecycleSubtypeCreated DeviceLifecycleSubtype = "CREATED"
 
-	// DeviceLifecycleSubtypeDelayed fires when device creation is
-	// deferred because the device description has not yet been received
-	// from the CCU. No standalone Go equivalent previously existed.
+	// DeviceLifecycleSubtypeDelayed names a device whose creation has
+	// started and is not finished, for example because the operator has yet
+	// to accept it.
 	DeviceLifecycleSubtypeDelayed DeviceLifecycleSubtype = "DELAYED"
 
-	// DeviceLifecycleSubtypeUpdated fires when an existing device's
-	// metadata (firmware, name, …) is updated.
+	// DeviceLifecycleSubtypeUpdated names a change of an existing
+	// device's metadata (firmware, name, …).
 	DeviceLifecycleSubtypeUpdated DeviceLifecycleSubtype = "UPDATED"
 
-	// DeviceLifecycleSubtypeRemoved fires when the CCU removes a device.
-	// Equivalent to DeviceRemovedEvent.
+	// DeviceLifecycleSubtypeRemoved names the removal of a device,
+	// which DeviceRemovedEvent announces.
 	DeviceLifecycleSubtypeRemoved DeviceLifecycleSubtype = "REMOVED"
 
 	// DeviceLifecycleSubtypeAvailabilityChanged fires when a device's
-	// reachability flips. No standalone Go equivalent previously existed.
+	// reachability flips.
 	DeviceLifecycleSubtypeAvailabilityChanged DeviceLifecycleSubtype = "AVAILABILITY_CHANGED"
 )
 

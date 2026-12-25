@@ -285,8 +285,8 @@ type DuressVisibility string
 
 // DuressVisibility values.
 const (
-	// DuressVisibilityHidden keeps duress on the webhook only,
-	// reproducing the historical behaviour. The raw MQTT alarm event
+	// DuressVisibilityHidden keeps duress on the webhook only.
+	// The raw MQTT alarm event
 	// topic never carries a duress marker — the alarm publisher does not
 	// subscribe to the duress fan-out at all, so a duress disarm appears
 	// there as an ordinary disarm regardless of this setting. An

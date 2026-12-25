@@ -131,8 +131,7 @@ type DataPointUsage string
 
 // DataPointUsage values.
 //
-// openccu-loom carries a seventh value, `Ignored`, that splits two
-// populations which are both `Visible() == false` but have very
+// `Ignored` and `NoCreate` are both `Visible() == false` but have very
 // different semantics:
 //
 //   - `Ignored` — the DP exists but the visibility gate suppressed
@@ -158,8 +157,8 @@ const (
 	// visible constituent like CDPVisible for HA / MQTT / REST (which treat
 	// the two identically), but distinct so the Matter projection can drop
 	// this redundant status channel by default while keeping genuine extra
-	// CDPVisible sensors (HUMIDITY, a contact STATE). The Python reference
-	// model has no equivalent usage — see notes/parity/by_design.md.
+	// CDPVisible sensors (HUMIDITY, a contact STATE). See
+	// notes/parity/by_design.md.
 	DataPointUsageCDPState  DataPointUsage = "ce_state"
 	DataPointUsageDataPoint DataPointUsage = "data_point"
 	DataPointUsageEvent     DataPointUsage = "event"
@@ -170,6 +169,6 @@ const (
 // String returns the wire representation.
 func (u DataPointUsage) String() string { return string(u) }
 
-// ValueBehavior moved to quantity.go — kept side-by-side with
-// Quantity since the two are co-resolved by
+// ValueBehavior is declared in quantity.go next to Quantity, because the
+// two are resolved together by
 // `internal/parameter.MetadataFor`.

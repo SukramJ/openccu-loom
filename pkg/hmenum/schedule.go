@@ -67,7 +67,7 @@ const (
 // exposes in its MASTER paramset (pattern `NN_WP_<FIELDNAME>`).
 //
 // The set of fields a device supports is discovered at runtime from its MASTER
-// paramset description. Mirrors the Python ScheduleField enum from const.py.
+// paramset description.
 type ScheduleField string
 
 // ScheduleField values.

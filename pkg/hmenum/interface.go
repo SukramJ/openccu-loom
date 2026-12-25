@@ -54,11 +54,14 @@ func (i Interface) SupportsFirmwareUpdates() bool {
 }
 
 // SupportsInstallMode reports whether pairing/install mode can be opened
-// on this interface. Only the pairing-capable radios qualify: the backend
-// setInstallMode call is meaningful for HmIP-RF and BidCos-* but not for
-// VirtualDevices (aggregated groups, no radio) or CUxD (synchronous,
-// returns ErrUnsupported). HmIP-Wired has no own interface — it rides the
-// HmIP-RF service, so it is covered transitively.
+// on this interface: HmIP-RF, BidCos-RF and BidCos-Wired. VirtualDevices
+// (aggregated groups, no radio) and CUxD (synchronous, returns
+// ErrUnsupported) do not qualify. HmIP-Wired has no own interface — it rides
+// the HmIP-RF service, so it is covered transitively.
+//
+// BidCos-Wired is in the set although hs485d registers no setInstallMode
+// method (../OpenCCU-Base/src/hs485d/XmlRpcMethods.cpp); wired devices are
+// found with the bus scan, see [Interface.SupportsDeviceSearch].
 func (i Interface) SupportsInstallMode() bool {
 	_, ok := InterfacesSupportingInstallMode[i]
 	return ok
@@ -69,8 +72,9 @@ func (i Interface) SupportsInstallMode() bool {
 // `restoreConfigToDevice`. True for BidCos-RF only: rfd implements the
 // method, while the HmIP process lists it but answers every call for
 // its devices with `-1 Generic error` — measured live against an
-// openccu-lite box's HmIP service. BidCos-Wired, CUxD and
-// VirtualDevices do not expose it either.
+// openccu-lite box's HmIP service. hs485d (BidCos-Wired) implements it in
+// current firmware (../OpenCCU-Base/src/hs485d/XmlRpcMethods.cpp:448), but
+// loom does not offer it there. CUxD and VirtualDevices are excluded.
 func (i Interface) SupportsConfigRestore() bool {
 	_, ok := InterfacesSupportingConfigRestore[i]
 	return ok
@@ -88,8 +92,9 @@ func (i Interface) SupportsConfigCacheClear() bool {
 
 // SupportsReplace reports whether a paired device on this interface can
 // be swapped for a new one via `replaceDevice`. True for BidCos-RF and
-// BidCos-Wired (rfd / hs485d); false for HmIP-* (HMIPServer throws
-// NotImplementedException), CUxD and VirtualDevices.
+// BidCos-Wired (rfd / hs485d); false for HmIP-*, whose process lists the
+// method but does not carry out the swap (unverified: no recorded call), for
+// CUxD and for VirtualDevices.
 func (i Interface) SupportsReplace() bool {
 	_, ok := InterfacesSupportingReplace[i]
 	return ok
@@ -180,7 +185,7 @@ var (
 	InterfacesSupportingRPCCallback = unionInterfaces(XMLRPCInterfaces, BINRPCInterfaces)
 
 	// InterfacesRequiringPeriodicRefresh is an alias of JSONRPCOnlyInterfaces
-	// — leer, da alle Interfaces pushen.
+	// and empty, because every interface pushes.
 	InterfacesRequiringPeriodicRefresh = JSONRPCOnlyInterfaces
 
 	// InterfacesSupportingFirmwareUpdates lists the interfaces for which
@@ -191,25 +196,26 @@ var (
 		InterfaceHmIPRF:      {},
 	}
 
-	// LinkableInterfaces is an alias for the firmware-updatable set;
-	// the CCU uses the same membership for both concepts.
+	// LinkableInterfaces is an alias for the firmware-updatable set:
+	// direct links exist on the same three interfaces.
 	LinkableInterfaces = InterfacesSupportingFirmwareUpdates
 
 	// InterfacesSupportingInstallMode lists the interfaces on which a
-	// pairing/install-mode window can be opened. Matches the firmware-update
-	// radios — VirtualDevices and CUxD cannot pair new physical devices.
+	// pairing/install-mode window can be opened. VirtualDevices and CUxD
+	// cannot pair new physical devices; on BidCos-Wired the call is
+	// unsupported by hs485d, see [Interface.SupportsInstallMode].
 	InterfacesSupportingInstallMode = map[Interface]struct{}{
 		InterfaceBidCosRF:    {},
 		InterfaceBidCosWired: {},
 		InterfaceHmIPRF:      {},
 	}
 
-	// InterfacesSupportingConfigRestore lists the interfaces whose
-	// daemon implements `restoreConfigToDevice`: rfd (BidCos-RF) only.
-	// The HmIP process lists the method but answers every call for its
-	// devices with `-1 Generic error` (measured live), so offering the
-	// action there produced nothing but a guaranteed upstream failure;
-	// hs485d (BidCos-Wired) and CUxD do not expose it at all.
+	// InterfacesSupportingConfigRestore lists the interfaces on which the
+	// stored configuration can be sent to a device again with
+	// `restoreConfigToDevice`: BidCos-RF only. The HmIP process lists the
+	// method but answers every call for its devices with
+	// `-1 Generic error` (measured live). hs485d (BidCos-Wired)
+	// implements it in current firmware, but loom does not offer it there.
 	InterfacesSupportingConfigRestore = map[Interface]struct{}{
 		InterfaceBidCosRF: {},
 	}
@@ -225,10 +231,9 @@ var (
 
 	// InterfacesSupportingReplace lists the interfaces whose daemon
 	// exposes `listReplaceableDevices` / `replaceDevice`. rfd
-	// (BidCos-RF) and hs485d (BidCos-Wired) implement the swap; HMIPServer
-	// (HmIP-*) throws NotImplementedException, and CUxD / VirtualDevices
-	// have no such concept — the CCU WebUI hides "replace device" for
-	// HmIP for the same reason.
+	// (BidCos-RF) and hs485d (BidCos-Wired) implement the swap; the HmIP
+	// process lists the methods but does not carry it out (unverified: no
+	// recorded call), and CUxD / VirtualDevices have no such concept.
 	InterfacesSupportingReplace = map[Interface]struct{}{
 		InterfaceBidCosRF:    {},
 		InterfaceBidCosWired: {},
@@ -255,7 +260,7 @@ var (
 
 	// InterfacesSupportingTeams lists the interfaces whose daemon exposes
 	// `setTeam` / `listTeams` (channel team assignment, e.g. smoke
-	// detectors). rfd (BidCos-RF) and HMIPServer (HmIP-RF) implement it;
+	// detectors). rfd (BidCos-RF) and HMIPServer (HmIP-RF) list both methods;
 	// BidCos-Wired, CUxD and VirtualDevices do not. HmIP-Wired rides the
 	// HmIP-RF service transitively.
 	InterfacesSupportingTeams = map[Interface]struct{}{
@@ -265,10 +270,8 @@ var (
 
 	// InterfacesPushingConfigPending lists the interfaces that emit
 	// reliable CONFIG_PENDING events on a MASTER write. HmIP devices
-	// do; BidCos devices do not (the Python reference polls the master
-	// values after a write — interface_client.py, _poll_master_values —
-	// and device.py, reload_device_config, documents "CONFIG_PENDING
-	// unreliable" for BidCos).
+	// do; BidCos devices are treated as not doing so, which is not
+	// verified against rfd or hs485d.
 	// VirtualDevices and CUxD are synchronous and don't participate
 	// in the CONFIG_PENDING flow either.
 	//

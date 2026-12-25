@@ -23,22 +23,25 @@ const (
 	// moist air.
 	CalculatedParameterEnthalpy CalculatedParameter = "ENTHALPY"
 	// CalculatedParameterFrostPoint is the temperature at which frost
-	// forms (subset of dew point for sub-zero air temperatures).
+	// forms, the counterpart of the dew point below freezing.
 	CalculatedParameterFrostPoint CalculatedParameter = "FROST_POINT"
-	// CalculatedParameterIntrusionAlarm is a virtual alarm synthesised
-	// from window/door sensors and motion detectors.
+	// CalculatedParameterIntrusionAlarm is true while a smoke detector
+	// sounds because of an intrusion: it is mapped from the intrusion value
+	// of SMOKE_DETECTOR_ALARM_STATUS, not from contacts or motion
+	// detectors (internal/model/calculated/derived_binary.go).
 	CalculatedParameterIntrusionAlarm CalculatedParameter = "INTRUSION_ALARM"
 	// CalculatedParameterOperatingVoltageLevel is the battery-voltage
-	// level expressed as a fraction (0.0–1.0).
+	// level in percent (0–100), between the low-battery limit and the
+	// maximum voltage.
 	CalculatedParameterOperatingVoltageLevel CalculatedParameter = "OPERATING_VOLTAGE_LEVEL"
-	// CalculatedParameterSmokeAlarm is a virtual alarm synthesised
-	// from smoke-detector channels.
+	// CalculatedParameterSmokeAlarm is true while the
+	// SMOKE_DETECTOR_ALARM_STATUS of a smoke detector names a smoke alarm.
 	CalculatedParameterSmokeAlarm CalculatedParameter = "SMOKE_ALARM"
 	// CalculatedParameterVaporConcentration is the absolute humidity
 	// in g/m³.
 	CalculatedParameterVaporConcentration CalculatedParameter = "VAPOR_CONCENTRATION"
-	// CalculatedParameterWindowOpen is derived from window-contact
-	// sensors to expose a boolean open/closed state.
+	// CalculatedParameterWindowOpen is the open/closed state derived
+	// from the multi-valued STATE of a rotary handle sensor.
 	CalculatedParameterWindowOpen CalculatedParameter = "WINDOW_OPEN"
 )
 

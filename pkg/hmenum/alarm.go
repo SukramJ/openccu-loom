@@ -13,7 +13,7 @@ type AlarmMode string
 
 // AlarmMode values.
 const (
-	// AlarmModeDisarmed is the mode of an zone that is not armed.
+	// AlarmModeDisarmed is the mode of a zone that is not armed.
 	AlarmModeDisarmed AlarmMode = "disarmed"
 	// AlarmModePerimeter arms the user-curated perimeter subset
 	// (Hüllschutz): typically door/window contacts and rotary handles.
