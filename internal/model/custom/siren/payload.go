@@ -5,6 +5,8 @@ package siren
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 
 	hacatalog "sukramj.dev/go-ha-catalog"
@@ -81,17 +83,50 @@ func (s *Siren) State() payload.StatePayload {
 	return &payload.SirenState{State: state}
 }
 
-// registerSirenServices wires the siren operations (turn_on, turn_off) onto
-// the embedded ServiceRegistry.
+// commandsOff reports whether a turn_on call carries the off direction.
 //
-// The discovery entity points Home Assistant's one command_topic at the
-// turn_on method, so the turn_on handler also serves the off direction: when
-// params["value"] == "off" — the key a bare `off` payload arrives under — it
-// routes to TurnOff. There is no wire STATE parameter to write instead.
+// The discovery entities of [Siren] and [SoundPlayer] point Home Assistant's
+// one command_topic at the turn_on method, because the channel has no wire
+// STATE parameter both directions could be written to. So both arrive here:
+//
+//   - under `state` as Home Assistant's MQTT siren publishes them,
+//     `{"state": "off"}` and `{"state": "on", "tone": …}`
+//     (homeassistant/components/mqtt/siren.py, MqttSiren._async_publish,
+//     without a command template);
+//   - under `value`, the key a bare `off` payload arrives under.
+//
+// The words are matched case-insensitively, as the light's set_level matches
+// its `state`. A `state` that is neither word is
+// [payload.ErrServiceInvalidParam] and not an "on": the caller named a
+// direction, and guessing it wrong sounds an alarm. A call without either key
+// is a plain turn_on.
+func commandsOff(params map[string]any) (bool, error) {
+	if raw, ok := params["state"]; ok {
+		state, _ := raw.(string)
+		switch strings.ToLower(state) {
+		case "off":
+			return true, nil
+		case "on":
+			return false, nil
+		default:
+			return false, fmt.Errorf("%w: \"state\" must be \"on\" or \"off\", got %v",
+				payload.ErrServiceInvalidParam, raw)
+		}
+	}
+	value, _ := params["value"].(string)
+	return strings.EqualFold(value, "off"), nil
+}
+
+// registerSirenServices wires the siren operations (turn_on, turn_off) onto
+// the embedded ServiceRegistry. The turn_on handler also serves the off
+// direction, see [commandsOff].
 func (s *Siren) registerSirenServices() {
 	s.RegisterService("turn_on", func(ctx context.Context, params map[string]any, priority hmenum.CommandPriority) error {
-		// A bare `off` payload on the turn_on topic silences the siren.
-		if v, _ := params["value"].(string); v == "off" {
+		off, err := commandsOff(params)
+		if err != nil {
+			return err
+		}
+		if off {
 			return s.TurnOff(ctx, priority)
 		}
 		cfg := OnConfig{}
@@ -208,9 +243,11 @@ func sirenDescription() hamodel.Description {
 
 // HADiscoveryEntity describes the siren on the shared model. HA's siren
 // platform uses a single command_topic for both directions, and the entity
-// points it at the turn_on method. The handler routes a params["value"] of
-// "off" to TurnOff (see [Siren.registerSirenServices]), which avoids a write
-// to a STATE wire parameter the channel does not have.
+// points it at the turn_on method, whose handler reads the direction out of
+// the JSON object the platform publishes (see [commandsOff]). That avoids a
+// write to a STATE wire parameter the channel does not have. The entity names
+// no command template: the object is what carries the chosen tone and the
+// duration.
 //
 // Per ADR 0010: capabilities come from ConfigPayload.
 func (s *Siren) HADiscoveryEntity() hamodel.Entity {
@@ -262,16 +299,25 @@ func (s *Siren) HADiscoveryEntity() hamodel.Entity {
 //	payload_on  = INTRUSION_ALARM       (raises the alarm sound)
 //	payload_off = INTRUSION_ALARM_OFF   (silences it)
 //
+// The command topic is a wire parameter's, which takes the enum value and no
+// JSON object. The command template therefore reduces Home Assistant's
+// publish to the payload itself: `value` is payload_on or payload_off, and
+// the platform renders command_template for the off direction as well when no
+// command_off_template is named (homeassistant/components/mqtt/siren.py,
+// MqttSiren._setup_from_config).
+//
 // The state template translates the StatePayload back into HA's own tokens so
 // the two-way binding works without a separate state DP.
 func (s *SmokeSiren) HADiscoveryEntity() hamodel.Entity {
 	if s == nil {
 		return nil
 	}
+	desc := sirenDescription()
+	desc.CommandTemplate = "{{ value }}"
 	return &payload.CustomEntity{
 		EntityKey:      s.TopicSlot().Parameter,
 		EntityPlatform: hacatalog.PlatformSiren,
-		Description:    sirenDescription(),
+		Description:    desc,
 		Binds: []hamodel.Binding{
 			{
 				Role: hamodel.RoleState, Mode: hamodel.Read,
@@ -296,8 +342,8 @@ func (s *SmokeSiren) HADiscoveryEntity() hamodel.Entity {
 
 // HADiscoveryEntity describes a SoundPlayer on the shared model. Same
 // single command topic as [Siren.HADiscoveryEntity]: it is the turn_on
-// method's, whose handler routes a params["value"] of "off" to TurnOff,
-// avoiding a write to a STATE wire parameter the channel does not have.
+// method's, whose handler reads the direction (see [commandsOff]), avoiding a
+// write to a STATE wire parameter the channel does not have.
 func (sp *SoundPlayer) HADiscoveryEntity() hamodel.Entity {
 	if sp == nil {
 		return nil
@@ -396,12 +442,14 @@ func (sp *SoundPlayer) State() payload.StatePayload {
 // embedded ServiceRegistry.
 //
 // The turn_on handler also serves the off direction, as on
-// [Siren.registerSirenServices]: params["value"] == "off" routes to
-// TurnOff.
+// [Siren.registerSirenServices].
 func (sp *SoundPlayer) registerSoundPlayerServices() {
 	sp.RegisterService("turn_on", func(ctx context.Context, params map[string]any, priority hmenum.CommandPriority) error {
-		// A bare `off` payload on the turn_on topic stops the player.
-		if v, _ := params["value"].(string); v == "off" {
+		off, err := commandsOff(params)
+		if err != nil {
+			return err
+		}
+		if off {
 			return sp.TurnOff(ctx, priority)
 		}
 		cfg := PlayConfig{RepetitionsIndex: RepetitionsIndexNotSet}

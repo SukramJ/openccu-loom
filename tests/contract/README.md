@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 8 of 566.
+Guards without a doc comment: 8 of 567.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -341,6 +341,7 @@ Guards without a doc comment: 8 of 566.
 | TestServiceDiscoveryShape_TopicSegmentContract | service_discovery_shape_test.go | TestServiceDiscoveryShape_TopicSegmentContract is a structural contract test that enumerates the topic shapes all components declare and verifies every shape matches one of the wildcards a real CommandSubscriber.Start actually registers (read via [mqtt.NoopClient.SubscribedFilters] off a subscriber started through the production path — not restated by hand). |
 | TestServiceMethodInvokeContract | service_method_topic_routing_test.go | TestServiceMethodInvokeContract pins the Source.Invoke wiring: every service method registered through ServiceRegistry must be callable through Invoke, and unknown methods must return ErrUnknownServiceMethod (errors.Is-matchable). |
 | TestServiceMethodScalarArgPinned | service_method_topic_routing_test.go | TestServiceMethodScalarArgPinned pins ADR 0009's contract: the payload-decoder helpers in `internal/payload/params.go` recognise the canonical argument keys for every standard service method. |
+| TestSirenHomeAssistantCommandRoundTrip | siren_ha_command_roundtrip_test.go | TestSirenHomeAssistantCommandRoundTrip takes the bytes Home Assistant's MQTT siren publishes for "turn on" and "turn off", delivers them to the command topic the discovery payload declares, through the production command subscriber and [adapter.MQTTCommandSink], and compares the writes that reach the device. |
 | TestNoSlogAnySecretStruct | slog_any_secret_guard_test.go | TestNoSlogAnySecretStruct guards the redaction invariant documented on hmlog.RedactingHandler: redaction is key-based and shallow, so a whole secret-bearing struct passed via slog.Any("cfg", cfg) reaches the underlying handler verbatim and leaks every secret field it carries. |
 | TestSmokeAlarmIntrusionLabelIsNotSmokeOnEitherSide | smoke_alarm_label_parity_test.go | TestSmokeAlarmIntrusionLabelIsNotSmokeOnEitherSide pins the carve-out that makes the shared verdict correct rather than merely consistent. |
 | TestSmokeAlarmLabelSetIsPinnedForPersistedConfig | smoke_alarm_label_parity_test.go | TestSmokeAlarmLabelSetIsPinnedForPersistedConfig pins the content and order of the shared smoke label set. |

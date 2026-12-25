@@ -6,6 +6,15 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Turning a siren off over MQTT turns it off.** Home Assistant's MQTT siren
+  sends `{"state":"off"}`, which was not read as "off": an HmIP-ASIR sounded
+  the last tone again and an HmIP-MP3P began to play. Both now stop, and a
+  `state` other than on or off is refused. An HmIP-SWSD took neither on nor
+  off from Home Assistant; its discovery payload now names a command template,
+  and both reach the detector.
+
 ## [0.123.0] - 2026-12-24
 
 ### Changed
