@@ -44,7 +44,7 @@ type OTLPHTTPConfig struct {
 	BufferSize int
 
 	// Client is the HTTP client used for export POSTs.
-	// Defaults to &http.Client{Timeout: 10 s} when nil.
+	// Defaults to httpx.NewClient with a 10 s timeout when nil.
 	Client *http.Client
 
 	// Logger receives Warn-level messages when export fails.
@@ -112,7 +112,8 @@ func (e *OTLPHTTPExporter) Dropped() int64 {
 
 // Shutdown signals the background goroutine to stop, waits for it to
 // drain the remaining buffer (bounded by ctx), and returns ctx.Err() if
-// the wait times out. Idempotent — a second call returns nil immediately.
+// the wait times out. It may be called again: a later call waits the same
+// way and returns nil at once when the goroutine has already stopped.
 func (e *OTLPHTTPExporter) Shutdown(ctx context.Context) error {
 	e.once.Do(func() { close(e.done) })
 
@@ -354,11 +355,10 @@ func marshalOTLPJSON(serviceName string, batch []*Span) ([]byte, error) {
 // spanToOTLP converts one internal Span to the OTLP wire shape.
 //
 // ID-size notes:
-//   - TraceID is a UUID string (36 chars with dashes). Strip dashes →
-//     32 lowercase hex chars. If the result is not exactly 32 hex chars
-//     (e.g. truncated by some test helper), left-pad or truncate to 32.
-//   - SpanID is the first 8 chars of a UUID hex (8 hex chars). OTLP
-//     spanId must be 16 hex chars → left-pad with '0' to 16.
+//   - OTLP wants 32 hex chars for a trace ID and 16 for a span ID, which is
+//     what hmreqctx.NewTraceID and hmreqctx.NewSpanID produce.
+//   - An ID of another length (one a caller put into the context itself) has
+//     its dashes removed (trace ID only) and is left-padded or truncated.
 //   - ParentSpanID follows the same rule; omit the field entirely when
 //     ParentSpanID is "" (root span — json omitempty handles this).
 func spanToOTLP(s *Span) otlpSpan {
@@ -400,10 +400,9 @@ func spanToOTLP(s *Span) otlpSpan {
 	}
 }
 
-// traceIDToHex converts a UUID string (with or without dashes) to a
-// 32-character lowercase hex string suitable for OTLP traceId.
-// Non-hex residue is stripped; the result is zero-padded or truncated
-// to exactly 32 chars.
+// traceIDToHex lower-cases a trace ID, removes dashes, and zero-pads or
+// truncates it to the 32 characters OTLP wants for traceId. Other non-hex
+// characters are kept as they are.
 func traceIDToHex(id string) string {
 	// Strip dashes (UUID format: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx).
 	h := strings.ReplaceAll(id, "-", "")
@@ -411,8 +410,8 @@ func traceIDToHex(id string) string {
 	return padOrTrunc(h, 32)
 }
 
-// spanIDToHex converts an 8-char hex span ID to the 16-char lowercase
-// hex string OTLP requires (left-pad with '0').
+// spanIDToHex lower-cases a span ID and zero-pads or truncates it to the 16
+// characters OTLP wants for spanId.
 func spanIDToHex(id string) string {
 	h := strings.ToLower(id)
 	return padOrTrunc(h, 16)

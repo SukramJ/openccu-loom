@@ -204,15 +204,17 @@ func (s *Span) AddEvent(name string, attrs map[string]any) {
 	s.events = append(s.events, spanEvent{At: time.Now(), Name: name, Attributes: attrs})
 }
 
-// End marks the span as finished. If a SpanExporter is registered via
+// End marks the span as finished; a second call does nothing. If a SpanExporter is registered via
 // SetSpanExporter, the finished span is handed to it after the lock is
 // released. The exporter call is non-blocking by contract (implementations
 // buffer and return immediately), so End remains safe on the hot path.
 func (s *Span) End() {
 	s.mu.Lock()
-	if s.EndedAt.IsZero() {
-		s.EndedAt = time.Now()
+	if !s.EndedAt.IsZero() {
+		s.mu.Unlock()
+		return
 	}
+	s.EndedAt = time.Now()
 	s.mu.Unlock()
 
 	if p := spanExporter.Load(); p != nil {
@@ -222,7 +224,7 @@ func (s *Span) End() {
 
 // String returns a short human-readable representation.
 func (s *Span) String() string {
-	return fmt.Sprintf("Span(%s trace=%s id=%s parent=%s)", s.Name, s.TraceID[:8], s.SpanID, s.ParentSpanID)
+	return fmt.Sprintf("Span(%s trace=%s id=%s parent=%s)", s.Name, s.TraceID[:min(8, len(s.TraceID))], s.SpanID, s.ParentSpanID)
 }
 
 // --------------------------------------------------------------------------
