@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -91,16 +92,13 @@ func ownLineRefs(text string, own ownGoFiles) []string {
 	return hits
 }
 
-// TestNoLineNumbersIntoOwnGoFiles rejects a comment that cites a Go file of
-// this repository by line number. It reads the comments of every Go file and
-// every line of the scripts, workflows and SPA sources.
-func TestNoLineNumbersIntoOwnGoFiles(t *testing.T) {
-	t.Parallel()
-	root := repoRoot(t)
-
-	own := ownGoFiles{}
-	var goPaths, textPaths []string
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+// collectOwnSources lists the files below root the guard reads, relative to
+// root. A directory that is a repository of its own is left out: the contract
+// job checks openccu-loom-client out inside this tree, and its files are not
+// this repository's to hold to the rule.
+func collectOwnSources(root string) (own ownGoFiles, goPaths, textPaths []string, err error) {
+	own = ownGoFiles{}
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -108,6 +106,12 @@ func TestNoLineNumbersIntoOwnGoFiles(t *testing.T) {
 			switch d.Name() {
 			case ".git", ".claude", ".idea", "node_modules", "spa_dist", "bin", "dist", "site", "var", ".venv":
 				return filepath.SkipDir
+			}
+			if path != root {
+				// .git is a directory in a clone, a file in a worktree or submodule.
+				if _, err := os.Lstat(filepath.Join(path, ".git")); err == nil {
+					return filepath.SkipDir
+				}
 			}
 			return nil
 		}
@@ -127,6 +131,17 @@ func TestNoLineNumbersIntoOwnGoFiles(t *testing.T) {
 		}
 		return nil
 	})
+	return own, goPaths, textPaths, err
+}
+
+// TestNoLineNumbersIntoOwnGoFiles rejects a comment that cites a Go file of
+// this repository by line number. It reads the comments of every Go file and
+// every line of the scripts, workflows and SPA sources.
+func TestNoLineNumbersIntoOwnGoFiles(t *testing.T) {
+	t.Parallel()
+	root := repoRoot(t)
+
+	own, goPaths, textPaths, err := collectOwnSources(root)
 	if err != nil {
 		t.Fatalf("walk: %v", err)
 	}
@@ -201,5 +216,43 @@ func TestOwnLineReferenceShapes(t *testing.T) {
 		if got := ownLineRefs(text, own); len(got) != want {
 			t.Errorf("ownLineRefs(%q) = %q, want %d", text, got, want)
 		}
+	}
+}
+
+// TestOwnSourcesLeaveNestedRepositoriesOut builds a tree with a clone and a
+// worktree inside it, the two shapes of `.git`.
+func TestOwnSourcesLeaveNestedRepositoriesOut(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	for name, body := range map[string]string{
+		".git/HEAD":                 "",
+		"internal/a.go":             "package a",
+		"script/a.py":               "",
+		"client/.git/HEAD":          "",
+		"client/b.py":               "",
+		"client/internal/client.go": "package b",
+		"tree/.git":                 "gitdir: elsewhere",
+		"tree/c.go":                 "package c",
+	} {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	own, goPaths, textPaths, err := collectOwnSources(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{filepath.Join("internal", "a.go")}; !slices.Equal(goPaths, want) {
+		t.Errorf("Go files = %q, want %q", goPaths, want)
+	}
+	if want := []string{filepath.Join("script", "a.py")}; !slices.Equal(textPaths, want) {
+		t.Errorf("other files = %q, want %q", textPaths, want)
+	}
+	if own.has("client.go") {
+		t.Error("a Go file of the nested repository counts as one of ours")
 	}
 }

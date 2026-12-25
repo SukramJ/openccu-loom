@@ -103,7 +103,9 @@ func readTree(t *testing.T) *tree {
 	tr := &tree{files: map[string]string{}}
 	for name := range strings.SplitSeq(string(out), "\x00") {
 		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
-		if name == "" || os.IsNotExist(err) { // deleted, not yet committed
+		// Deleted and not yet committed, or, with the trailing slash, a
+		// repository of its own inside the tree.
+		if name == "" || os.IsNotExist(err) || strings.HasSuffix(name, "/") {
 			continue
 		}
 		if err != nil {

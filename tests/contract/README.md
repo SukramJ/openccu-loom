@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 8 of 576.
+Guards without a doc comment: 8 of 577.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -275,6 +275,7 @@ Guards without a doc comment: 8 of 576.
 | TestOperatorMosquittoCommandsAreRunnable | operator_mosquitto_commands_test.go | TestOperatorMosquittoCommandsAreRunnable walks every Markdown file under docs/ and checks each mosquitto_pub / mosquitto_sub invocation in a fenced code block for the two errors that make it fail on execution. |
 | TestNoLineNumbersIntoOwnGoFiles | own_line_references_test.go | TestNoLineNumbersIntoOwnGoFiles rejects a comment that cites a Go file of this repository by line number. |
 | TestOwnLineReferenceShapes | own_line_references_test.go | TestOwnLineReferenceShapes holds the extraction to the shapes a line reference is written in, and to the ones that are none. |
+| TestOwnSourcesLeaveNestedRepositoriesOut | own_line_references_test.go | TestOwnSourcesLeaveNestedRepositoriesOut builds a tree with a clone and a worktree inside it, the two shapes of `.git`. |
 | TestCCUAddonHoldsAndInstallsTheLicences | package_licences_test.go | TestCCUAddonHoldsAndInstallsTheLicences builds the add-on bundle with placeholders for the binaries, unpacks it and runs its install script against a directory in place of /usr/local. |
 | TestEveryImageHoldsTheLicences | package_licences_test.go | TestEveryImageHoldsTheLicences reads every Dockerfile of the tree. |
 | TestEveryReleaseArchiveHoldsTheLicences | package_licences_test.go | TestEveryReleaseArchiveHoldsTheLicences reads the archives and the image contexts of the release configuration. |
