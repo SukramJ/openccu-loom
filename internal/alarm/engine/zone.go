@@ -105,6 +105,13 @@ type track struct {
 	covert bool
 }
 
+// resumed reports whether the engine found the open incident when it
+// started, rather than opening it since.
+func (t *track) resumed() bool {
+	id := t.incidentID()
+	return id != 0 && id == t.resumedIncidentID
+}
+
 // zone is the in-memory runtime state of one alarm zone: its parsed
 // configuration, its member sensors, and the state-machine position
 // including the single active state timer.

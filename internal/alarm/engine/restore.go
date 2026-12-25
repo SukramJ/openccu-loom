@@ -646,7 +646,8 @@ func (e *Engine) refireOnRestore(ctx context.Context, a *zone, t *track, cycles 
 // lock.
 func (e *Engine) restoreSide(ctx context.Context, a *zone, s *sideSlot, run *restoreRun) {
 	inc := s.incident
-	if inc == nil {
+	if inc == nil || !s.resumed() {
+		// None, or one this start has just opened and fired.
 		return
 	}
 	ledger := e.restoreSources(ctx, a, &s.track)
@@ -813,6 +814,12 @@ func (e *Engine) reEvaluateAfterRestore(ctx context.Context, a *zone) {
 			continue
 		}
 		if !s.cfg.InMode(a.mode) || a.bypassed[id] || a.openAtArm[id] {
+			continue
+		}
+		if s.cfg.AlwaysOn {
+			// Its incident runs beside the state machine, as when it is
+			// raised live, and is hidden if the panic is a silent one.
+			e.alwaysOnFromSensor(ctx, a, s)
 			continue
 		}
 		if a.state != hmenum.AlarmZoneStateArmed {

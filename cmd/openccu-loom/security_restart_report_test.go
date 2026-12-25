@@ -49,6 +49,27 @@ func TestAnIncidentOpenedByTheRestartIsReported(t *testing.T) {
 	}
 }
 
+// TestAHiddenPanicOpenedByTheRestartIsReported finds a silent panic contact
+// active that was not when the daemon went down. The contact also belongs to
+// the armed mode, as a stored configuration may say; it opens a hidden panic
+// all the same, never an intrusion anybody can see.
+func TestAHiddenPanicOpenedByTheRestartIsReported(t *testing.T) {
+	t.Parallel()
+	opts := panicStackOptions{visibility: hmenum.DuressVisibilityNotifyOnly, silent: true}
+	opts.config = `{"always_on":true,"panic_silent":true,"modes":["full"]}`
+	s := newPanicStack(t, opts)
+	s.armFull()
+	opts.after, opts.pressedAtBoot = s, true
+	s = newPanicStack(t, opts)
+	s.settle()
+	if got, want := s.reports(), []string{"event panic"}; !slices.Equal(got, want) {
+		t.Errorf("reports after the restart = %q, want %q", got, want)
+	}
+	if st := s.zoneState(); st != hmenum.AlarmZoneStateArmed {
+		t.Errorf("the zone shows %s, want armed", st)
+	}
+}
+
 func (s *panicStack) armFull() {
 	s.t.Helper()
 	if _, err := s.alarmSvc.Engine().Arm(context.Background(), panicZone, engine.ArmRequest{

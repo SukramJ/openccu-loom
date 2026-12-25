@@ -228,11 +228,8 @@ func (e *Engine) OpenIncidents(take func(ev hmevent.AlarmTriggeredEvent, resumed
 	for _, id := range e.sortedZoneIDs() {
 		a := e.zones[id]
 		for _, t := range a.openTracks() {
-			id := t.incidentID()
-			take(
-				triggerEvent(a, t, decodeCause(t.incident.CauseJSON).Kind, time.UnixMilli(t.incident.StartedAtMS)),
-				id != 0 && id == t.resumedIncidentID,
-			)
+			at := time.UnixMilli(t.incident.StartedAtMS)
+			take(triggerEvent(a, t, decodeCause(t.incident.CauseJSON).Kind, at), t.resumed())
 		}
 	}
 }
