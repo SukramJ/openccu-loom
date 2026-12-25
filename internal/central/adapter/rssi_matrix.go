@@ -23,10 +23,10 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
-// DefaultReceiverMarginDB is the minimum advantage in dB another RF gateway
-// must show over the current one before a switch is proposed. Consecutive
-// readings of the same radio pair routinely differ by a few dB; a smaller
-// margin would propose moving a device back and forth on noise alone.
+// DefaultReceiverMarginDB is the advantage in dB from which on the proposal
+// recommends another RF gateway, for a caller that names no margin. A device
+// between two gateways of about equal reception would otherwise get a new
+// recommendation with every read of the matrix.
 const DefaultReceiverMarginDB = 6
 
 // RSSIMatrixDomain is the live implementation of
