@@ -7,11 +7,13 @@
 !#           caller supplies the CCU "false"/"true" defaults when unset)
 !#         ##channel## (channel ise id for the "Kanalzuordnung"; "" or a
 !#           non-positive value leaves the variable unassigned)
-!# Output: the new sysvar's serial id, or an empty string on failure.
+!# Output: the ReGa object id of the sysvar, or an empty string when the
+!#         object could not be created.
 !#
-!# Creates a system variable on the CCU. Silent no-op if a sysvar with
-!# the same name already exists — the caller checks the existing value
-!# afterwards via getSysVar.
+!# Creates a system variable on the CCU. When one with the same name
+!# already exists, nothing is changed and the output is the id of that
+!# one, which looks the same as a success. The daemon therefore rejects a
+!# name it already knows before it runs this script.
 !#
 !# ALARM is a binary alarm line: it is backed by an OT_ALARMDP object
 !# (not the OT_VARDP that every other type uses) so the CCU treats it as

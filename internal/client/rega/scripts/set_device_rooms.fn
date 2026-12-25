@@ -1,11 +1,13 @@
 !# openccu-loom — set_device_rooms
 !# Params: address (channel or device address), rooms (\n-separated
 !#         room names; empty string clears every existing assignment)
-!# Output: count of assignments after the update.
+!# Output: how many of the given names were assigned; 0 also when the
+!#         address is unknown. The daemon does not read it.
 !#
 !# Replaces the object's room assignments with the given set. Rooms not
-!# found on the CCU are silently skipped — the caller refreshes the
-!# device list afterwards to pick up the canonical state.
+!# found on the CCU are silently skipped. The caller stamps the names it
+!# sent on its own model; a skipped one leaves that model with the next
+!# read of the device details.
 !#
 !# Resolution is rename-proof: dom.GetObject(name) only matches while the
 !# object's name still equals its address, so after a verify miss the

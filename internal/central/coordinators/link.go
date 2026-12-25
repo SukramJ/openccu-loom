@@ -219,12 +219,11 @@ func (c *LinkCoordinator) resolve(channelOrDevice string) (LinkClient, error) {
 // deviceAddressOf strips a trailing `:channel` suffix.
 //
 // The domain rule is [hmtypes.DeviceAddress], which cuts at the FIRST colon.
-// This copy cuts at the last one. The two agree on every address a CCU
-// produces — a scan of the 5818 ADDRESS values in the reference device
-// descriptors finds none with more than one colon — and nothing in the
-// firmware or the descriptors says which half a two-colon address would name,
-// so the copies are left as they are rather than folded onto a convention
-// no source carries.
+// This copy cuts at the last one. The two agree on every recorded address:
+// none of the 2938 ADDRESS values in godevccu's device descriptions
+// (internal/embed/data/device_descriptions) has more than one colon. Which
+// half a two-colon address would name is not stated by a source we know, so
+// the copies are left as they are rather than folded onto a convention.
 func deviceAddressOf(s string) string {
 	for i := len(s) - 1; i >= 0; i-- {
 		if s[i] == ':' {

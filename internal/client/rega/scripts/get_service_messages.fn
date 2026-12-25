@@ -34,8 +34,9 @@
 !# the same shape is avoided here, without that report having been
 !# reproduced for this script.
 !#
-!# Inbox/onboarding devices are not included here — the coordinator
-!# uses get_inbox_devices for that flow (post-MVP).
+!# device_name is the name of the channel the trigger datapoint belongs
+!# to. Devices waiting in the CCU's inbox are not part of this list;
+!# get_inbox_devices reads them.
 
 string sAlarmId; string sRawName; string sName; string sAddress; string sRest;
 string sDeviceName; string sRooms; string sFunctions; string sRoomId; string sFuncId;

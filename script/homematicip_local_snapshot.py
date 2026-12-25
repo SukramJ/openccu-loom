@@ -128,7 +128,7 @@ try:
 except ImportError as exc:
     print(f"ERROR: cannot import homematicip_local: {exc}", file=sys.stderr)
     print(
-        "hint: ensure /Users/markus/Documents/GitHub/homematicip_local exists and "
+        f"hint: ensure {_HMIP_LOCAL_ROOT} exists and "
         "the venv has homeassistant + custom_components installed.",
         file=sys.stderr,
     )

@@ -422,11 +422,11 @@ func (s *Store) load(receiverChannelType string) (map[string][]Profile, error) {
 	}
 	bucket := make(map[string][]Profile, len(raw))
 	for senderType, v := range raw {
-		// The archive stores display strings as the CCU WebUI's HTML
-		// fragments ("Bew&auml;sserungsaktor") or with percent sequences
-		// ("Bet%E4tigung"); consumers render them as plain text, so they
-		// are decoded once here rather than in each consumer. Constraint
-		// parameters are identifiers and stay untouched.
+		// Some names and descriptions carry the CCU WebUI's percent
+		// sequences ("Bet%E4tigung"), and the shared decoder also resolves
+		// its HTML fragments; consumers render plain text, so both are
+		// decoded once here rather than in each consumer. The constraints
+		// in Params are matched by parameter name and stay untouched.
 		for i := range v.Profiles {
 			ccudata.UnescapeUITextMap(v.Profiles[i].Name)
 			ccudata.UnescapeUITextMap(v.Profiles[i].Description)
@@ -437,9 +437,10 @@ func (s *Store) load(receiverChannelType string) (map[string][]Profile, error) {
 	return bucket, nil
 }
 
-// ProfileMatches reports whether every constraint in params is satisfied by
-// the corresponding value in current. Missing keys in current are ignored (no
-// decision either way).
+// ProfileMatches reports whether no constraint in params contradicts the
+// corresponding value in current. A parameter current does not carry decides
+// nothing, and neither does a constraint without its value, list or both range
+// bounds; a value that is not a number contradicts every constraint on it.
 //
 // Exported because the decision is made on two planes — the SPA's link schema
 // resolves the active profile from raw JSON constraints while this store

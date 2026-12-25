@@ -36,9 +36,9 @@ type linkClientAdapter struct {
 }
 
 // errLinkInfoUnsupported is returned by the two methods this adapter does
-// not connect. Callers detect via
-// [errors.Is] / [errors.As].
-var errLinkInfoUnsupported = errors.New("link: SetLinkInfo / GetLinkInfo not yet wired through LinksDomain")
+// not connect; the text names where a link's name and description are
+// changed instead.
+var errLinkInfoUnsupported = errors.New("link: the link coordinator does not serve link name and description; LinksDomain does")
 
 // AddLink delegates to [LinksDomain.AddLink].
 func (a *linkClientAdapter) AddLink(ctx context.Context, sender, receiver, name, description string) error {
@@ -106,9 +106,8 @@ func (a *linkClientAdapter) GetLinkableChannels(_ context.Context, _ string) ([]
 // via the LinkCoordinator's narrow contract.
 var errLinkableChannelsRouteThroughDomain = errors.New("link: GetLinkableChannels — call LinksDomain.LinkableChannels directly (needs interfaceID + role)")
 
-// SetLinkInfo is not connected to [LinksDomain.SetLinkInfo]; it returns a
-// sentinel error so callers
-// can distinguish "function not implemented" from a transport error.
+// SetLinkInfo is not connected to [LinksDomain.SetLinkInfo]; it returns
+// [errLinkInfoUnsupported], which a caller can tell from a transport error.
 func (a *linkClientAdapter) SetLinkInfo(ctx context.Context, sender, receiver, name, description string) error {
 	_ = ctx
 	_ = sender

@@ -5,13 +5,14 @@
 !# Runs /bin/checkFirmwareUpdate.sh. Its exit code encodes the outcome:
 !#   0 → up to date
 !#   1 → update available
+!#   2, 3 → an update was applied; not reached without the script's -a flag
 !#   above 3 → no answer: the script is missing, or the update server could
 !#             not be asked (the script itself counts every code above 3 as
 !#             an error)
 !#
-!# On "update available" the script's stdout contains the new version
-!# on the second double-newline-separated block, space-separated, where
-!# the fourth field is the version we report.
+!# On "update available" the script prints the installed and the latest
+!# version, a blank line, and then "Update available to <version> (<product>)".
+!# The version reported here is the fourth word after that blank line.
 
 string sCurrent = "";
 string sAvailable = "";

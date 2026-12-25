@@ -11,8 +11,8 @@
 !# -a = apply update (download and stage)
 !# -r = reboot immediately after staging
 !#
-!# Note: Backup (-b) is NOT used here. Use create_backup_and_download()
-!# before triggering the firmware update to download a backup.
+!# Note: Backup (-b) is NOT used here, so the update runs without one. A
+!# backup is a separate step the operator takes first.
 !#
 !# The script is started with nohup to ensure it continues running
 !# even if the connection is lost during the update/reboot process.
@@ -42,7 +42,6 @@ if (bScriptAvailable) {
     !# Run checkFirmwareUpdate.sh with nohup in background
     !# -a = apply update (download and stage)
     !# -r = reboot immediately after staging
-    !# Note: Use create_backup_and_download() before this for backup
     sResult = "";
     system.Exec("nohup /bin/checkFirmwareUpdate.sh -a -r >/dev/null 2>&1 &", &sResult);
 

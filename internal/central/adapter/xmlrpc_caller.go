@@ -37,10 +37,10 @@ func toXMLRPCInt32(n int64) int32 {
 // reflect over maps/slices/scalars without knowing the value.Value
 // hierarchy.
 //
-// The type intentionally supports only the argument shapes that the
-// CCU backends actually send (strings, ints, bools, floats, []string,
-// maps of the same). If future backends need richer encodings, extend
-// goToXMLRPCValue.
+// The argument shapes are those of goToXMLRPCValue: nil, string, bool, the
+// integer types int, int32 and int64 (sent as 32 bits, clamped to that range),
+// float32 and float64, []string, []any and map[string]any of the same. Any
+// other type is an error, not a call.
 //
 // client is the reliability stack in production, or the bare transport
 // for the connectivity probe.
