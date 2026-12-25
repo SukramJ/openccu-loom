@@ -103,6 +103,52 @@ func TestSealOpen_Passthrough(t *testing.T) {
 	}
 }
 
+// TestSeal_PlaintextWithEnvelopePrefix verifies that a secret which merely
+// begins like an envelope is sealed and read back like any other.
+func TestSeal_PlaintextWithEnvelopePrefix(t *testing.T) {
+	t.Parallel()
+
+	c, err := secret.Load("", envWithKey(validKey()), noopLogger())
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	for _, plain := range []string{"enc:v1:", "enc:v1:hunter2", "enc:v1:aHVudGVyMg=="} {
+		sealed, err := c.Seal(plain)
+		if err != nil {
+			t.Fatalf("Seal(%q): %v", plain, err)
+		}
+		if sealed == plain {
+			t.Errorf("Seal(%q) left the secret in clear text", plain)
+		}
+		if got, err := c.Open(sealed); err != nil || got != plain {
+			t.Errorf("Open(Seal(%q)) = %q, %v", plain, got, err)
+		}
+	}
+}
+
+// TestSeal_EnvelopeOfAnotherKeyStays verifies that an envelope this key
+// cannot open is kept as it is: sealing it again would bury it under a second
+// key even after the first one is restored.
+func TestSeal_EnvelopeOfAnotherKeyStays(t *testing.T) {
+	t.Parallel()
+
+	other, err := secret.Load(t.TempDir(), func(string) string { return "" }, noopLogger())
+	if err != nil {
+		t.Fatalf("Load other: %v", err)
+	}
+	c, err := secret.Load("", envWithKey(validKey()), noopLogger())
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	foreign, err := other.Seal("my-secret")
+	if err != nil {
+		t.Fatalf("Seal: %v", err)
+	}
+	if got, err := c.Seal(foreign); err != nil || got != foreign {
+		t.Errorf("Seal(foreign envelope) = %q, %v, want it unchanged", got, err)
+	}
+}
+
 // Test 3: Seal is idempotent — sealing an already-sealed value is a no-op.
 func TestSeal_Idempotent(t *testing.T) {
 	t.Parallel()
