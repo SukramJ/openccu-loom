@@ -168,11 +168,11 @@ func TestParityMatterJS_ThermostatMandatoryAttributeIDs(t *testing.T) {
 // climate Thermostat projection with the standalone
 // [thermo.ThermostatServer] on the AUTO conformance chain from matter.js
 // packages/model/src/standard/elements/thermostat-cluster.element.ts:
-//   - SystemModeEnum Auto(1) has conformance "AUTO" (line 558), so no
+//   - SystemModeEnum Auto(1) has conformance "AUTO" (:566), so no
 //     server may surface or accept Auto without the AUTO feature bit;
-//   - MinSetpointDeadBand (0x0019) has conformance "AUTO" (lines
-//     100-104), so AUTO must not be advertised without a deadband
-//     attribute and true dual setpoints.
+//   - MinSetpointDeadBand (0x0019) has conformance "AUTO" (:101-105),
+//     so AUTO must not be advertised without a deadband attribute and true
+//     dual setpoints.
 //
 // The standalone server enforces the weaker half (it clears AUTO unless
 // HEAT+COOL are both configured and does serve MinSetpointDeadBand);

@@ -84,12 +84,11 @@ func driveChannelDPs(ctx context.Context, bridge *mqtt.Bridge, centralName strin
 	}
 }
 
-// visibleForDiscovery mirrors the EventBridge visibility gate
-// (`internal/central/adapter/eventbridge.go:444-446`). DPs whose
-// `Visible()` returns false (typically because the runtime usage
-// pipeline forced them to NO_CREATE) never reach the production
-// MQTT bridge; the drive helper must filter them out to mirror
-// production behaviour.
+// visibleForDiscovery mirrors the visibility gate of
+// EventBridge.buildPublishEventWhy. DPs whose `Visible()` returns false
+// (typically because the runtime usage pipeline forced them to NO_CREATE) never
+// reach the production MQTT bridge; the drive helper must filter them out to
+// mirror production behaviour.
 func visibleForDiscovery(dp device.ParameterDataPoint) bool {
 	if v, ok := dp.(interface{ Visible() bool }); ok {
 		return v.Visible()

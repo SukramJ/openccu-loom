@@ -261,7 +261,7 @@ func mustBodyString(t *testing.T, body map[string]any, key string) string {
 
 // boolIfElseRe matches the minimal `{% if value_json.<field> %}A{% else
 // %}B{% endif %}` truthiness branch the irrigation-valve builder emits
-// (internal/model/custom/valve/payload.go:167). The stock renderJinja
+// ([valve.Irrigation.HADiscoveryEntity]). The stock renderJinja
 // only handles the `is defined` guard, so this dedicated renderer covers
 // the boolean if/else shape without pulling a full Jinja engine into the
 // contract suite.
@@ -366,7 +366,7 @@ func TestDiscoveryRoundTrip_Switch(t *testing.T) {
 // payload_lock / payload_unlock on the command topic and
 // state_locked / state_unlocked against the rendered value_template —
 // same shape the custom-DP aggregated path uses
-// (`internal/model/custom/lock/payload.go:122-129`).
+// ([lock.Lock.HADiscoveryEntity]).
 func TestDiscoveryRoundTrip_Lock(t *testing.T) {
 	t.Parallel()
 	payload := buildDiscovery(t, mqtt.Event{
@@ -716,7 +716,7 @@ func buildModulatingBody(t *testing.T) map[string]any {
 // TestDiscoveryRoundTrip_Valve drives the ACTUAL valve-builder output for
 // both flavours. The irrigation builder emits the `{% if
 // value_json.is_open %}open{% else %}closed{% endif %}` truthiness branch
-// (internal/model/custom/valve/payload.go:167) — the bare
+// ([valve.Irrigation.HADiscoveryEntity]) — the bare
 // `{{ value_json.is_open }}` form would render Python's `True`/`False`
 // and match no state_open / state_closed permutation, leaving HA logging
 // `Payload received … is not one of [open, closed, opening, closing]`.

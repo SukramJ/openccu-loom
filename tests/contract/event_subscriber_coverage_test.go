@@ -40,8 +40,7 @@ var eventsWithoutSubscriber = map[string]string{
 	"DataRefreshCompletedEvent": "diagnostic trace of a refresh end; callers read the resulting model, not the event",
 	"DriftCorrectedEvent":       "diagnostic trace of a clock-drift correction; corrective action already happened",
 	// Not merely unconsumed: never published either. Its one publisher,
-	// EventCoordinator.PublishBackendParameterEvent
-	// (internal/central/coordinators/event.go:261), has no production caller —
+	// EventCoordinator.PublishBackendParameterEvent, has no production caller —
 	// only two tests reach it — so this event does not exist in a running
 	// daemon at all. The entry is kept so this guard stays green while that is
 	// decided; the decision is delete the publisher and the type, or wire the

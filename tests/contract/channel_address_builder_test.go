@@ -27,18 +27,18 @@ import (
 // of its own; what this guard buys is that a fourteenth site cannot appear
 // without someone making that decision.
 var channelAddressHandRolledBuilders = map[string]string{
-	"internal/central/adapter/device_admin.go":      "RenameChannel :157 and the paramset path :528; the ordinal arrives from a REST or WS boundary",
-	"internal/central/adapter/device_team.go":       "team candidate :24 and team assignment :45",
-	"internal/central/central.go":                   ":1085 builds a channel NAME, \"<device name>:<n>\" — a different grammar, not an address",
-	"internal/north/mqtt/discovery.go":              ":496 discovery channel address for one data point",
-	"internal/north/mqtt/discovery_aggregate.go":    ":499 and the unique-id segment :512",
-	"internal/north/mqtt/discovery_press_button.go": ":66 unique-id segment for a press-button channel",
-	"internal/north/mqtt/discovery_week_profile.go": ":82 week-profile channel address",
-	"internal/north/rest/handlers/device_admin.go":  ":183 and :189 stamp the audit record; the ordinal is range-checked at :161",
-	"internal/north/rest/handlers/device_team.go":   ":111 team candidate response field",
-	"internal/north/rest/handlers/schedules.go":     ":315 schedule copy source address",
-	"internal/north/rest/handlers/values_batch.go":  ":91 batch query channel address",
-	"internal/north/rest/ws/device_trigger.go":      ":98 trigger fan-out channel address",
+	"internal/central/adapter/device_admin.go":      "RenameChannel and setChannelAssignment; the ordinal arrives from a REST or WS boundary",
+	"internal/central/adapter/device_team.go":       "SetChannelTeam and TeamCandidates",
+	"internal/central/central.go":                   "RenameDeviceWithChannels builds a channel NAME, \"<device name>:<n>\" — a different grammar, not an address",
+	"internal/north/mqtt/discovery.go":              "decide: discovery channel address for one data point",
+	"internal/north/mqtt/discovery_aggregate.go":    "channelEventGroupUniqueID and channelUniqueID: unique-id segments",
+	"internal/north/mqtt/discovery_press_button.go": "BuildPressButton: unique-id segment for a press-button channel",
+	"internal/north/mqtt/discovery_week_profile.go": "BuildWeekProfileDiscovery: week-profile channel address",
+	"internal/north/rest/handlers/device_admin.go":  "PatchChannel stamps the audit record; it range-checks the ordinal first",
+	"internal/north/rest/handlers/device_team.go":   "SetDeviceChannelTeam stamps the audit record",
+	"internal/north/rest/handlers/schedules.go":     "PostCopyProfile: schedule copy source address",
+	"internal/north/rest/handlers/values_batch.go":  "ValuesBatch: batch query channel address",
+	"internal/north/rest/ws/device_trigger.go":      "DeviceTriggerSubscriber.StartCentral: trigger fan-out channel address",
 }
 
 // TestChannelAddressBuildersAreRecorded fails when a file grows a new

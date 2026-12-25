@@ -143,8 +143,8 @@ type earlySettle struct {
 // earlySettleTTL bounds how long a settle waits for its write, so the map
 // cannot grow without end. No call timeout of the interface client
 // guarantees a write is answered within it: go-hmrpc builds the HTTP
-// client of the interface calls without one (sukramj.dev/go-hmrpc
-// ccu/connection.go:143) and only the caller's context bounds a write. A
+// client of the interface calls without one (ccu.New in
+// sukramj.dev/go-hmrpc) and only the caller's context bounds a write. A
 // write the CCU answers later than this finds no settle and stays
 // pending.
 const earlySettleTTL = time.Minute

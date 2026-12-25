@@ -394,8 +394,8 @@ def _serialize_generic_dp(dp, channel_type: str = "") -> dict:  # type: ignore[t
     out["is_un_ignored"] = dp.is_un_ignored
 
     # forced_usage — omit when empty OR when it equals `no_create`
-    # (mirrors the Go snapshot dumper at
-    # `tests/integration/model_snapshot_test.go:465-483`). Both stacks
+    # (mirrors dumpGenericDP in
+    # `tests/integration/model_snapshot_test.go`). Both stacks
     # set `_forced_usage = no_create` as the suppression-pipeline
     # implementation lever (HIDDEN_PARAMETERS / DataPointUsageNoCreate);
     # the canonical wire attribute is the resolved `usage`, so emitting

@@ -128,7 +128,7 @@ var compositionRootSeams = []compositionRootSeam{
 // And bridge.Config.IncludeMeasurements had never been filled at all: the
 // eligibility surface reported eight derived sensor types as mappable, an
 // operator could allowlist them through the SPA, and the assembler dropped
-// every one at assembler.go:353 — while the field's own comment claimed a
+// every one in Assembler.channelSpecs — while the field's own comment claimed a
 // config flag that did not exist. The assembler was tested both ways, which
 // is exactly the bracketing test CLAUDE.md warns about: it set the flag
 // itself, so it proved the assembler could honour the value and never that

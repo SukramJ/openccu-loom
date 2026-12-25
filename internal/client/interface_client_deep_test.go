@@ -40,8 +40,7 @@ func newTestClient(t *testing.T, caller Caller) *InterfaceClient {
 }
 
 // TestInterfaceClientInitialStateIsCreated verifies that a freshly constructed
-// client starts in ClientStateCreated — matching the constructor assignment at
-// internal/client/interface_client.go:122.
+// client starts in ClientStateCreated — the state [New] assigns.
 func TestInterfaceClientInitialStateIsCreated(t *testing.T) {
 	t.Parallel()
 	c := newTestClient(t, minimalCaller(nil))

@@ -14,11 +14,10 @@ import (
 )
 
 // The two descriptors below are copied verbatim out of the paramset
-// descriptions embedded in the simulator this repository pins
-// (sukramj.dev/godevccu v0.2.2, go.mod:6 —
+// descriptions embedded in the simulator (sukramj.dev/godevccu v0.2.2,
 // internal/embed/data/paramset_descriptions/{HmIP-eTRV-B1,HM-RC-19-B}.json).
-// They are the two shapes an ENUM parameter takes on the wire, and they
-// decide the wire form of a label-typed write in opposite directions.
+// They are the two shapes an ENUM parameter takes on the wire, and they decide
+// the wire form of a label-typed write in opposite directions.
 //
 // Counted over that corpus (399 device files, decoded as JSON and classified
 // in code by the Go type of the decoded MIN/MAX/DEFAULT, not by grep): of the

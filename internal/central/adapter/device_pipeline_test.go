@@ -648,7 +648,7 @@ func TestParsefloatInvalidJSON(t *testing.T) {
 
 func TestParsefloatEmptyRaw(t *testing.T) {
 	t.Parallel()
-	// Empty RawMessage → immediate false return (line 39-41).
+	// Empty RawMessage → immediate false return.
 	_, ok := parseFloat(json.RawMessage{})
 	if ok {
 		t.Error("parseFloat: expected false for empty raw")
@@ -719,8 +719,8 @@ func TestSeedRelevantInitParametersNonNilUnitNoDevices(t *testing.T) {
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
 	}
-	// No devices registered → inner loop never entered, but outer body runs
-	// covering lines 40-42 (wireID + loop header) and 83-88 (logger check).
+	// No devices registered → inner loop never entered, but the outer
+	// body runs, with a nil logger.
 	seedRelevantInitParameters(context.Background(), c, hmenum.InterfaceHmIPRF, nil)
 }
 
@@ -764,7 +764,7 @@ func TestSeedReadableEventsNonNilUnitNoDevices(t *testing.T) {
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
 	}
-	// No devices → covers lines 110-112 (wireID assignment) and 147-152 (log block).
+	// No devices → the inner loop is never entered; the logger is nil.
 	seedReadableEvents(context.Background(), c, hmenum.InterfaceHmIPRF, nil)
 }
 

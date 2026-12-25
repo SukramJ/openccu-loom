@@ -1245,13 +1245,13 @@ func (r matterHealthRecorder) RecordUnhealthy(name string, s node.HealthSample) 
 
 // matterHealthComponent is the tracker component the probe reports under,
 // the name the bridge's own probe uses (go-fabric
-// bridge/health_probe.go:17, HealthComponentName).
+// bridge.HealthComponentName).
 const matterHealthComponent = "matter"
 
 // onSample routes one verdict of the node's probe: an unhealthy one is a
 // condition the probe states rather than a sample, recorded at once past
 // the tracker's flap damping, as the bridge's probe recorded it
-// (bridge/health_probe.go:113-129).
+// (probeOnce in go-fabric's bridge/health_probe.go).
 func (r matterHealthRecorder) onSample(_ context.Context, s node.HealthSample) {
 	if s.Healthy {
 		r.Record(matterHealthComponent, s)

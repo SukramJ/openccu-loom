@@ -630,7 +630,7 @@ func (b *Bridge) WaitForExposableRows(ctx context.Context) ([]ExposureItem, erro
 // WaitForBridgedEndpoints polls GET /api/v1/node/endpoints until its
 // `endpoints` list is non-empty. That list carries the bridged endpoints
 // only; the root and the Aggregator are listed apart under `structural`
-// (go-fabric-ui v0.16.1 fabricui/handlers_diagnostics.go:229-236).
+// (endpointList in go-fabric-ui's fabricui package).
 func (b *Bridge) WaitForBridgedEndpoints(ctx context.Context) error {
 	var lastErr error
 	for {

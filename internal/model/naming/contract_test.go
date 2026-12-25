@@ -11,7 +11,7 @@
 // The logic under test lives in [device.Channel] (IsCustomDPPrimaryChannel /
 // IsCustomDPSecondaryChannel / HasSinglePrimaryCustomDP) and is consumed by
 // the MQTT discovery builder's displayChannelName function
-// (internal/north/mqtt/discovery_aggregate.go:388–411).
+// (internal/north/mqtt/discovery_aggregate.go).
 //
 // Because [internal/model/naming] is a leaf package (device imports naming, not
 // the other way around) the test uses "package naming_test" so it can freely

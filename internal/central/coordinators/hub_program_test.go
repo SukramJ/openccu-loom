@@ -43,7 +43,7 @@ func newHubCoordinatorWithModel(t *testing.T) (*HubCoordinator, *hub.Hub) {
 //
 // Shape note: Python returns False (bool); Go returns a non-nil error. Both signal
 // "could not execute — no downstream connection". The Go sentinel error is
-// "program … no writer configured" from program.go:178.
+// "program … no writer configured" from [hub.Program.Execute].
 func TestHubExecuteProgramNoWriterReturnsError(t *testing.T) {
 	t.Parallel()
 

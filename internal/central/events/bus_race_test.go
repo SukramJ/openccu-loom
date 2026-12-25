@@ -396,7 +396,7 @@ func TestHighPriorityHandlerSeesEventBeforeLowPriority(t *testing.T) {
 // TestNoLockHeldWhileHandlerRuns verifies that a handler can call
 // Bus.HandlerCount (which acquires b.mu) from inside its own callback
 // without deadlocking. This proves dispatchNow drops b.mu after taking
-// the handler snapshot (lines ~166-169 of bus.go).
+// the handler snapshot.
 func TestNoLockHeldWhileHandlerRuns(t *testing.T) {
 	t.Parallel()
 

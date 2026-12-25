@@ -414,8 +414,7 @@ func TestSupportsRxMode_WakeupMatch(t *testing.T) {
 // --------------------------------------------------------------------------
 
 // TestElementMatchesKey_LeftWildcardSuffix verifies that leftWildcard=true
-// and rightWildcard=false performs a HasSuffix check (exercises line
-// 304-305 of support.go).
+// and rightWildcard=false performs a HasSuffix check.
 func TestElementMatchesKey_LeftWildcardSuffix(t *testing.T) {
 	t.Parallel()
 	// "world" is a suffix of "helloworld".

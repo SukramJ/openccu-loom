@@ -23,9 +23,9 @@ import (
 // answer: not that the field is unused, but why a documented part of the
 // contract is permanently empty.
 var hmapiFieldsNeverWritten = map[string]string{
-	"ConfigSnapshot.Extras": "a declared extension point, not a forgotten field. ConfigSnapshot's own doc says the shape may grow without breaking clients, and this is the slot reserved for that; the sole producer (internal/central/adapter/config.go:59) fills Locale, CallbackPorts, Features, Policies and Centrals and has never had anything to put here",
+	"ConfigSnapshot.Extras": "a declared extension point, not a forgotten field. ConfigSnapshot's own doc says the shape may grow without breaking clients, and this is the slot reserved for that; the sole producer (ConfigAdapter.SanitizedConfig) fills Locale, CallbackPorts, Features, Policies and Centrals and has never had anything to put here",
 
-	"InterfaceState.Note": "no producer writes it: internal/central/adapter/interfaces.go:45 is the only site that builds one and it sets seven other fields. Kept rather than dropped because handlers.anonymiseDiagnostics redacts it (internal/north/rest/handlers/diagnostics.go:296) — removing the field would also delete a privacy scrub whose absence nobody would notice until something started filling it, and removing a published field is a major bump for a value no client has ever received",
+	"InterfaceState.Note": "no producer writes it: InterfacesAdapter.Interfaces is the only site that builds one and it sets seven other fields. Kept rather than dropped because handlers.anonymiseDiagnostics redacts it — removing the field would also delete a privacy scrub whose absence nobody would notice until something started filling it, and removing a published field is a major bump for a value no client has ever received",
 }
 
 // TestEveryPublishedDTOFieldHasAWriter pins that a field pkg/hmapi
@@ -197,7 +197,7 @@ func collectFieldWrites(p *packages.Package, file *ast.File, out, produced map[s
 			// write the two shapes above cannot see. json.Unmarshal into
 			// a field is the common case, and leaving it out made this
 			// guard report AlarmCode.Perms and .Zones as never written
-			// when alarm_codes.go:490 and :493 fill both.
+			// while alarmCodeFromRow fills both.
 			if v.Op != token.AND {
 				return true
 			}

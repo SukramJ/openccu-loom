@@ -932,8 +932,7 @@ func TestSerializeSimpleScheduleSwitchWithDuration(t *testing.T) {
 
 // TestFindScheduleChannelWeekProfileChannelType exercises path-1:
 // the device has a channel whose Type ends in "WEEK_PROFILE" →
-// FindScheduleChannel returns that channel's number immediately
-// (lines 141-143 in schedules.go).
+// FindScheduleChannel returns that channel's number immediately.
 func TestFindScheduleChannelWeekProfileChannelType(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-fsch"})
@@ -965,7 +964,7 @@ func TestFindScheduleChannelWeekProfileChannelType(t *testing.T) {
 }
 
 // TestFindScheduleChannelDeviceNotFound covers the ErrDescriptionNotFound
-// path when no central has the requested device (line 169).
+// path when no central has the requested device.
 func TestFindScheduleChannelDeviceNotFound(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
