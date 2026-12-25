@@ -85,6 +85,7 @@ func maskCentralRow(ctx context.Context, row sqlite.CentralRow) sqlite.CentralRo
 		row.TLSInsecureSkipVerify = false
 		row.APITokenEnv = ""
 		row.APITokenPlain = ""
+		row.APITokenFile = ""
 		row.TLSFingerprint = ""
 	}
 	return row
@@ -427,7 +428,7 @@ func UpdateCentral(svc CentralAdminService, rec audit.Recorder, onboarding Centr
 			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Central lookup failed", err)
 			return
 		}
-		overlayOmittedCentralFields(&row, existing, present)
+		overlayOmittedCentralFields(&row, existing, present, pairingID != "")
 		if !takePairing(w, r, onboarding, pairingID, &row) {
 			return
 		}
@@ -464,7 +465,9 @@ func UpdateCentral(svc CentralAdminService, rec audit.Recorder, onboarding Centr
 // unconditional upsert, so an omitted key would otherwise decode to the Go
 // zero value and disappear. The masked secrets follow their own rule: the
 // mask, an absent key and null all mean "unchanged" (see [decodeCentralRow]).
-func overlayOmittedCentralFields(row *sqlite.CentralRow, existing sqlite.CentralRow, present map[string]bool) {
+// pairing reports that the token of an approved pairing replaces the stored
+// credential.
+func overlayOmittedCentralFields(row *sqlite.CentralRow, existing sqlite.CentralRow, present map[string]bool, pairing bool) {
 	if !present["serial"] {
 		row.Serial = existing.Serial
 	}
@@ -506,6 +509,15 @@ func overlayOmittedCentralFields(row *sqlite.CentralRow, existing sqlite.Central
 	}
 	if !present["api_token_env"] {
 		row.APITokenEnv = existing.APITokenEnv
+	}
+	// The file wins over the other token sources where the token is read. A
+	// payload that supplies a token or names a variable for it therefore moves
+	// the central off the file.
+	newTokenSource := pairing ||
+		(row.APITokenEnv != "" && row.APITokenEnv != existing.APITokenEnv) ||
+		(row.APITokenPlain != "" && row.APITokenPlain != maskSentinel)
+	if !present["api_token_file"] && !newTokenSource {
+		row.APITokenFile = existing.APITokenFile
 	}
 	if !present["tls_fingerprint"] {
 		row.TLSFingerprint = existing.TLSFingerprint
@@ -565,6 +577,9 @@ func dropOtherSystemFields(row *sqlite.CentralRow, existing sqlite.CentralRow, p
 		}
 		if !present["api_token_env"] {
 			row.APITokenEnv = ""
+		}
+		if !present["api_token_file"] {
+			row.APITokenFile = ""
 		}
 	}
 	if !has.CertificatePin && !present["tls_fingerprint"] {
