@@ -24,8 +24,7 @@ import (
 
 // lastSentTTL caps how long a recorded send target lingers in the
 // `lastSentLevel` slot before it ages out, so a forgotten write cannot
-// shadow `effectiveLevel` forever. 60 s matches the upstream
-// `LAST_COMMAND_SEND_STORE_TIMEOUT` constant.
+// shadow `effectiveLevel` forever.
 const lastSentTTL = 60 * time.Second
 
 // levelEchoEpsilon is the wire-precision tolerance used to decide whether
@@ -97,8 +96,7 @@ type Light struct {
 	// enableLastBrightness controls a plain turn-on. When true (the
 	// default, set from the device's per-central behavior in [New]) a
 	// turn-on without an explicit level restores [LastLevel]; when
-	// false it turns on at full (1.0). Reference stack key:
-	// enable_light_last_brightness.
+	// false it turns on at full (1.0).
 	enableLastBrightness bool
 
 	// lastSentLevel holds the most recent LEVEL the daemon wrote to the CCU
@@ -193,10 +191,8 @@ func New(cfg Config) *Light {
 			if next > 0 {
 				l.lastLevel = next
 			}
-			// Matching echo of the sent target → clear the unconfirmed slot
-			// (mirrors `last_value_send_tracker.remove_last_value_send` with
-			// value match). Mismatching intermediate echoes leave it intact
-			// so `effectiveLevel` keeps the user's target authoritative until
+			// Matching echo of the sent target → clear the unconfirmed slot.
+			// Mismatching intermediate echoes leave it intact so `effectiveLevel` keeps the user's target authoritative until
 			// the CCU confirms the final value.
 			if l.lastSentLevel != nil && math.Abs(*l.lastSentLevel-next) < levelEchoEpsilon {
 				l.lastSentLevel = nil
@@ -313,8 +309,7 @@ func (l *Light) LastLevel() float64 {
 
 // turnOnLevel resolves the target LEVEL for a plain turn-on: the
 // restored [LastLevel] when last-brightness is enabled (default), or
-// full (1.0) when the per-central toggle is off. Reference stack key:
-// enable_light_last_brightness.
+// full (1.0) when the per-central toggle is off.
 func (l *Light) turnOnLevel() float64 {
 	if l.enableLastBrightness {
 		return l.LastLevel()
@@ -386,9 +381,6 @@ func (l *Light) SetGroupLevel(dp custom.GroupLevelDataPoint) {
 // GroupBrightness returns the group brightness as a 0–255 byte and whether it
 // has been observed. Returns (0, false) when no group-level DP has been
 // installed or its value has not been received yet.
-//
-// if self._dp_group_level.value is not None: return
-// self.level_to_brightness(self._dp_group_level.value)
 func (l *Light) GroupBrightness() (uint8, bool) {
 	l.mu.RLock()
 	gl := l.groupLevel
@@ -406,9 +398,6 @@ func (l *Light) GroupBrightness() (uint8, bool) {
 // GroupBrightnessPct returns the group brightness as a 0–100 integer
 // percentage and whether it has been observed. Returns (0, false) when no
 // group-level DP has been installed or its value has not been received.
-//
-// if self._dp_group_level.value is not None: return
-// self.level_to_brightness_pct(self._dp_group_level.value)
 func (l *Light) GroupBrightnessPct() (int, bool) {
 	l.mu.RLock()
 	gl := l.groupLevel
@@ -449,37 +438,32 @@ func (l *Light) SubDataPointKeys() []hmtypes.DataPointKey {
 	return []hmtypes.DataPointKey{l.DataPointKey()}
 }
 
-// effectiveLevel returns the level used for state readings.
+// effectiveLevel is the level every state accessor reads. Which data point
+// supplies it depends on the group level the profile binds.
 //
-// For HmIP dimmers (`groupLevel.Parameter() != LEVEL_REAL`, i.e. the
-// state-channel parameter is LEVEL) the action channel is the
-// authoritative source; the state channel's semantics are device-
-// specific (e.g. HmIP-FDT echoes a section summary on channel 1, not
-// a 1:1 mirror). The HmIP path is therefore the plain action-channel
-// lookup — [Light.Value] already applies the optimistic value while a
-// command is pending.
+// HmIP dimmers (group level LEVEL, or none) read their own LEVEL. The LEVEL
+// of the group's state channel cannot stand in for it, because what that
+// channel means differs per device: channel 1 of an HmIP-FDT sums up a
+// section. [Light.Value] covers a pending command with its optimistic value.
 //
-// For RF dimmers (`groupLevel.Parameter() == LEVEL_REAL`) the action
-// channel streams intermediate ramp values, so the state channel is
-// the stable mirror (#3166). The ramp window is bridged by the
-// optimistic value and `lastSentValue` (#3177, #3178, #3179). When the
-// action channel was modified more recently than the state channel,
-// use it instead — the state channel is about to catch up and the
-// short gap would otherwise cause a flicker (#3177 follow-up). The
-// state channel is preferred on a tie so the #3166 ramp behaviour
-// stays intact.
+// The primary channel of an RF dimmer (group level LEVEL_REAL) reports the
+// output, in this order:
 //
-// The state channel counts as reported when an event arrives, even with an
-// unchanged value: the device sends LEVEL_REAL after every LEVEL event, and
-// with virtual channels the output can stay where it was while the primary
-// channel's own LEVEL changes — comparing against its modification time
-// showed the primary channel off while another channel held the output on.
-// As a consequence, during a ramp not started by a command the primary
-// channel shows the output it had until the ramp ends.
+//  1. a pending command: the optimistic value, then `lastSentValue`. Its own
+//     LEVEL reports every step of a ramp, and those steps must not show;
+//  2. its own LEVEL, if that changed after LEVEL_REAL last reported. The
+//     LEVEL_REAL event follows shortly, and the old output would flash up
+//     in between;
+//  3. LEVEL_REAL, also on a tie.
 //
-// A secondary (virtual) channel of an RF dimmer reads its own LEVEL: its
-// LEVEL_REAL follows the output all channels of the group drive together.
-// Only the primary channel reports the output.
+// Step 2 compares with the last report of LEVEL_REAL, not with its last
+// change: a report follows every LEVEL event, but its value stays the same
+// while another virtual channel holds the output. Measured against the last
+// change, the primary channel would read off with the lamp on. The price is
+// that a ramp nobody commanded here shows the old output until it ends.
+//
+// A secondary (virtual) channel of an RF dimmer reads its own LEVEL, because
+// its LEVEL_REAL is the shared output and not its own state.
 func (l *Light) effectiveLevel() (float64, bool) {
 	if l.Float == nil {
 		return 0, false
@@ -656,10 +640,8 @@ func (l *Light) SetLevel(ctx context.Context, level float64, priority hmenum.Com
 }
 
 // TurnOn turns the light on at its previously remembered brightness
-// (see [LastLevel]). When the light has never been observed in an "on"
-// State, falls back to 100 %.
-// `turn_on` without an explicit brightness restores the last known
-// non-zero level instead of jumping to full power.
+// (see [LastLevel]), or at 100 % when it has never been observed on or the
+// central switches the last-brightness behaviour off (see [turnOnLevel]).
 //
 // When a deferred timer is pending (set via [SetTimerOnTime] or
 // [SetTimerRampTime]), the operation is bundled into a single atomic
@@ -904,10 +886,8 @@ func (l *Light) TurnOffWithRamp(ctx context.Context, ramp time.Duration, priorit
 
 // TurnOff clears any pending deferred timer before checking for a state
 // change, then drives LEVEL to 0. Clearing the timer first ensures that a
-// pending set_timer_on_time / set_timer_ramp_time that was queued for a
-// subsequent TurnOn does not interfere with the off command and mirrors the
-// reset_timer_on_time() call that opens turn_off in the Python reference
-// (light.py).
+// timer staged for a later TurnOn ([SetTimerOnTime], [SetTimerRampTime])
+// does not outlive the off command, whether or not that command is written.
 func (l *Light) TurnOff(ctx context.Context, priority hmenum.CommandPriority) error {
 	l.timerMu.Lock()
 	l.pendingOn = nil
@@ -1052,37 +1032,33 @@ func stageTimerPair(
 	return w.SetValue(ctx, addr, unitParam, unit, priority)
 }
 
-// NamePostfix returns the suffix appended to a light's data-point name
-// In The base [Light] adds nothing
-// subtypes (ColorLight, ColorTempLight, FixedColorLight, EffectLight,
-// RGBWLight) override to produce e.g. "_color", "_color_temp",
-// "_effect", "_hs". Mirrors `data_point_name_postfix` on
-// `model/custom/light.py`.
+// NamePostfix returns the suffix appended to a light's data-point name.
+// The base [Light] adds nothing; the subtypes (ColorLight, ColorTempLight,
+// FixedColorLight, EffectLight, RGBWLight) override it with "color",
+// "color_temp", "effect" or "hs".
 func (l *Light) NamePostfix() string { return "" }
 
 // IsStateChange reports whether the proposed light command would change the
 // device state. Returns true when:
 //
-// - turnOn is true and the light is currently off (or unobserved). - turnOff
-// is true and the light is currently on (or unobserved). - brightness is
-// non-nil and differs from the current brightness byte.
+//   - turnOn is true and the light is currently off (or unobserved),
+//   - turnOff is true and the light is currently on (or unobserved),
+//   - brightness is non-nil and differs from the current brightness byte.
 //
 // Reads through `commandedBrightness` / `commandedIsOn`, which share the
 // effective-level priority order with [Brightness] / [IsOn] (optimistic →
-// last-sent-unconfirmed → group-level → raw action LEVEL). The fix for the
-// "dimmer flips back during ramp" regression routed all four properties
-// through the same source so a redundant command is judged against the
-// same ramp-aware view the user sees.
+// last-sent-unconfirmed → group-level → raw action LEVEL), so a redundant
+// command is judged against the same ramp-aware view the user sees.
 //
 // Returns true when no current value has been observed (first command always
 // goes through). Thread-safe.
 //
-// A command is dropped only when both the reported state and the channel it
-// writes (its own LEVEL) show the target. On the primary channel of an RF
-// dimmer the state follows LEVEL_REAL, the output of all virtual channels,
-// which can equal the target while the own LEVEL differs; dropping the
-// command then left the own channel off once the other channel let go. For
-// HmIP dimmers and secondary channels both values are the own LEVEL.
+// Two values have to be at the target before a command counts as redundant:
+// the reported state and the LEVEL the command would write. They differ on
+// the primary channel of an RF dimmer, whose state is the shared output:
+// with the lamp held on by another virtual channel, a dropped switch-on
+// would leave this channel off as soon as that one lets go. Everywhere else
+// the two are the same LEVEL.
 func (l *Light) IsStateChange(turnOn, turnOff bool, brightness *uint8) bool {
 	ownOn := l.channelIsOn()
 	if on, ok := l.commandedIsOn(); !ok {
@@ -1122,12 +1098,10 @@ func (l *Light) channelIsOn() bool {
 	return ok && b.IsOn()
 }
 
-// StateChangeArgsFull bundles every field Python's
-// `CustomDpDimmer.is_state_change` (light.py:361) compares. Each pointer
-// field is optional — only non-nil fields are compared against the
-// current commanded state. Mirrors the Python signature one-to-one so
-// callers that want full-parity-state-suppression can use it instead
-// of the narrower [Light.IsStateChange] (3-arg) form.
+// StateChangeArgsFull bundles every property a light command can name. Each
+// pointer field is optional — only non-nil fields are compared against the
+// current commanded state. [Light.IsStateChange] is the narrower form for
+// on, off and brightness.
 type StateChangeArgsFull struct {
 	TurnOn          bool
 	TurnOff         bool
@@ -1145,8 +1119,7 @@ type HSColor struct {
 	Saturation float64 // 0..1
 }
 
-// IsStateChangeFull is the eight-key counterpart to [IsStateChange],
-// mirroring Python's `CustomDpDimmer.is_state_change` (light.py:361).
+// IsStateChangeFull is the eight-field counterpart to [IsStateChange].
 // Returns true when any non-nil field of args differs from the
 // currently-commanded state — or when no state has been observed yet.
 //

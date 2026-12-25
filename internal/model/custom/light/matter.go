@@ -33,9 +33,7 @@ const matterDispatchPriority = hmenum.CommandPriorityHigh
 // Compile-time assertion: Light participates in the Matter source
 // surface (ADR 0012). Light contributes the OnOff cluster always and
 // the LevelControl cluster when [custom.LightCapabilities.Dimmable] is
-// set; the cluster servers are exposed via [Light.MatterClusterServers]
-// rather than the Light type implementing [interfaces.MatterClusterServer]
-// directly because two clusters cannot share a single MatterDescribe().ID.
+// set, both as declarations of the device [Light.MatterDevice] builds.
 var (
 	_ interfaces.MatterDeviceSource = (*Light)(nil)
 	// Light inherits OnMatterValueChanged from the embedded *generic.Float

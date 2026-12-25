@@ -70,9 +70,9 @@ func (l *Lock) OnMatterValueChanged(cb func(context.Context)) func() {
 // with the DoorLock cluster (0x0101) declared on this Lock as its
 // StateSource, held per lock and rebuilt only when the host's facts
 // change. The server reads LockState from the lock at every read and
-// hands it the three commands; Unbolting is selected because every lock
-// kind this profile drives can open the door, and an empty selection is
-// none (matter.js's).
+// hands it the three commands. Unbolting is selected for every kind,
+// because an empty selection would mean the device type's own. A lock
+// without the open capability answers UnboltDoor with [Lock.Open]'s error.
 func (l *Lock) MatterDevice(ctx context.Context, req interfaces.MatterDeviceRequest) (*fabricdevice.Device, error) {
 	return l.matterDevice.Device(ctx, req, generic.MatterDeviceBuild{
 		New: func(ctx context.Context, host []fabricdevice.Declaration) (*fabricdevice.Device, error) {

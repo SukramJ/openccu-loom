@@ -20,13 +20,9 @@ import (
 // Constructor instantiates a custom data point for a given channel +
 // rebased channel-group schema. Sub-packages (climate, cover, light,
 // lock, siren, switch, textdisplay, valve) register their concrete
-// constructors via [Registry.RegisterConstructor] in their `init()`
-// blocks ( D.12).
-//
-// Until D.12 lands the constructor map is empty and
-// [CreateCustomDataPoint] silently skips a profile whose constructor
-// is not registered (it logs at DEBUG level so the daemon does not
-// fail device hydration).
+// constructors via [Registry.MustRegisterConstructor] in their `init()`
+// blocks. [CreateCustomDataPoint] skips a profile without a registered
+// constructor and logs it at DEBUG level, so device hydration goes on.
 //
 // The constructor receives:
 //
@@ -44,7 +40,7 @@ import (
 // single profile/channel pairing — every other profile keeps materialising.
 type Constructor func(channel *device.Channel, group RebasedChannelGroupConfig) (device.AttachableDataPoint, error)
 
-// constructors maps a [hmenum.DeviceProfile] to the registered
+// constructorRegistry maps a [hmenum.DeviceProfile] to the registered
 // [Constructor]. Sub-packages contribute via
 // [Registry.RegisterConstructor] inside `init()`. Reads happen on the
 // hot device-hydration path; we use a separate sync.RWMutex to keep
@@ -54,13 +50,10 @@ type constructorRegistry struct {
 	items map[hmenum.DeviceProfile]Constructor
 }
 
-// constructorsRegistry is the per-Registry map of profile constructors.
-// Stored on the Registry itself so callers that build their own
-// registry instance (tests, future multi-tenant hosts) get an
-// isolated constructor pool.
-//
-// We declare it lazily on first RegisterConstructor / Constructor
-// call so the legacy zero-value Registry literal still works.
+// ensureConstructors creates the constructor map of this Registry on the
+// first registration, so a zero-value Registry literal works. The map lives
+// on the Registry itself: callers that build their own instance (tests) get
+// an isolated constructor pool.
 func (r *Registry) ensureConstructors() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -119,9 +112,9 @@ var ErrConstructorConflict = errors.New("custom: constructor already registered 
 // CreateCustomDataPoints walks every profile registered for the device's
 // model and materialises the custom data points across the device's channels.
 //
-// - Resolves the device's profiles via [Registry.GetConfigs] (model
-// normalisation + blacklist + hierarchical match). - For each (profile,
-// channel) pair, calls [CreateCustomDataPoint].
+//   - Resolves the device's profiles via [Registry.GetConfigs] (model
+//     normalisation + blacklist + hierarchical match).
+//   - For each (profile, channel) pair, calls [CreateCustomDataPoint].
 //
 // Errors from individual (profile, channel) pairings are joined and returned
 // together — partial success is allowed: a profile whose constructor is
@@ -147,10 +140,9 @@ func CreateCustomDataPoints(dev *device.Device, registry *Registry) error {
 
 	var errs []error
 	for _, profile := range profiles {
-		// _add_channel_groups_to_device: register channel-group
-		// memberships up front (Python does this once per profile,
-		// not once per channel). We then iterate every channel and
-		// let CreateCustomDataPoint handle the relevance check.
+		// Register the channel-group memberships once per profile, before
+		// the channels are walked: CreateCustomDataPoint reads them. It also
+		// decides which channels are relevant.
 		addChannelGroupsToDevice(dev, profile)
 
 		for _, ch := range channels {
@@ -168,17 +160,14 @@ func CreateCustomDataPoints(dev *device.Device, registry *Registry) error {
 // CreateCustomDataPoint materialises one custom data point for the (channel,
 // profile) pairing. Returns nil when:
 //
-// - the channel is not in the profile's relevant set (skip silently), - the
-// constructor for the profile is not registered (skip + log).
+//   - the channel is not in the profile's relevant set (skip silently),
+//   - the constructor for the profile is not registered (skip + log).
 func CreateCustomDataPoint(dev *device.Device, ch *device.Channel, profile Profile, registry *Registry) error {
 	if dev == nil || ch == nil || registry == nil {
 		return errors.New("custom: device, channel, registry must be non-nil")
 	}
 
-	// Profiles that ship without a Config (pre- registrations,
-	// hand-written legacy literals) cannot be rebased; the
-	// materializer skips them — the legacy path will be removed once
-	// every profile has a Config.
+	// A profile without a Config cannot be rebased and creates nothing.
 	if profile.Config == nil {
 		return nil
 	}
@@ -188,10 +177,8 @@ func CreateCustomDataPoint(dev *device.Device, ch *device.Channel, profile Profi
 		return nil
 	}
 
-	// Resolve the channel's group_no. Mirrors Python's
-	// `device.get_channel_group_no(channel_no=channel.no)` — we use the
-	// per-Channel group number that addChannelGroupsToDevice has already
-	// set (zero falls back to the Python-`None` semantics).
+	// The channel's group number is the one addChannelGroupsToDevice has
+	// already set; it is also zero for a channel in no group.
 	groupNo := ch.GroupNumber()
 
 	rebased := profile.Rebase(groupNo)
@@ -199,13 +186,11 @@ func CreateCustomDataPoint(dev *device.Device, ch *device.Channel, profile Profi
 	// Resolve & force-mark sub-DP visibility per the profile schema.
 	applyFieldVisibility(dev, ch, rebased)
 
-	// _mark_data_points: AdditionalDataPoints (relative, must be
-	// rebased by group_no) plus the legacy Extended.AdditionalDataPoints
-	// (already absolute).
+	// Config.AdditionalDataPoints are relative and rebased by groupNo;
+	// Extended.AdditionalDataPoints are already absolute.
 	markAdditionalDataPoints(ch, profile, groupNo)
 
-	// Constructor lookup. Missing constructor is a no-op (D.12 fills
-	// these in for the seven sub-packages).
+	// Constructor lookup. A missing constructor is a no-op.
 	ctor, ok := registry.Constructor(profile.Name)
 	if !ok {
 		slog.Debug(
@@ -228,9 +213,8 @@ func CreateCustomDataPoint(dev *device.Device, ch *device.Channel, profile Profi
 	return nil
 }
 
-// AddChannelGroupsToDevice mirrors
-// `_add_channel_groups_to_device` (`model/custom/definition.py:142`).
-// For every base channel in `profile.Channels` the function records:
+// addChannelGroupsToDevice records the channel groups of a profile. For
+// every base channel in `profile.Channels` it records:
 //
 // - the group's master channel (base + primary) → group_no = master,
 // - the optional state channel offset → group_no = master,
@@ -275,8 +259,8 @@ func addChannelGroupsToDevice(dev *device.Device, profile Profile) {
 	}
 }
 
-// resolvedChannelGroup is one channel group as the device confirms it, in
-// absolute channel numbers.
+// resolvedChannelGroup holds the channels of one group that the device really
+// has. The numbers are absolute.
 type resolvedChannelGroup struct {
 	primary     int
 	state       *int
@@ -284,9 +268,8 @@ type resolvedChannelGroup struct {
 }
 
 // resolveChannelGroup is the single place that decides which of a profile's
-// candidate channels a device really has. A candidate fits when the device carries
-// the channel and the role accepts its type. Without a fitting primary channel the
-// group does not exist, and ok is false.
+// candidate channels a device really has (see [channelFits]). ok is false when the
+// primary channel does not fit: there is no group without one.
 //
 // The caller must have checked PrimaryChannelSet.
 func resolveChannelGroup(types map[int]string, cg ChannelGroupConfig, base int) (group resolvedChannelGroup, ok bool) {
@@ -334,8 +317,7 @@ func channelTypesByNumber(dev *device.Device) map[int]string {
 // the registry.
 //
 // Once a channel has been recorded in the channel-to-group map, a later
-// profile registration must not overwrite the assignment (mirrors
-// `model/device.py:622-623`). Devices that match multiple profiles —
+// profile registration must not overwrite the assignment. Devices that match multiple profiles —
 // HmIP-WGT registers IPDimmer on channel 2 and IPSwitch on channel 4, and
 // both claim channels 3 and 4 as secondaries — would otherwise take the
 // group of the last profile materialised instead of the first, which
@@ -356,10 +338,8 @@ func assignChannelGroup(dev *device.Device, channelNo, groupNo int) {
 
 // relevantChannels returns the channels of dev that host a custom data point of
 // this profile: the primary and secondary channels of every group the device
-// confirms ([resolveChannelGroup]). We deliberately preserve Python's
-// `None`-passthrough for primary by guarding on PrimaryChannelSet — when the
-// profile has no primary channel, secondary offsets still contribute to the
-// relevant set.
+// confirms ([resolveChannelGroup]). A profile without a primary channel has no
+// group, but its secondary offsets still contribute to the relevant set.
 func relevantChannels(dev *device.Device, profile Profile) map[int]struct{} {
 	out := make(map[int]struct{})
 	if profile.Config == nil {
@@ -393,19 +373,15 @@ func relevantChannels(dev *device.Device, profile Profile) map[int]struct{} {
 // fields, calling [generic.DataPoint.SetForcedUsage] when the field-mapping
 // carries an explicit visibility decision.
 //
-// The custom-DP construction itself is left to the per-profile [Constructor]
-// ( D.12).
+// The custom-DP construction itself is left to the per-profile [Constructor].
 func applyFieldVisibility(
 	dev *device.Device,
 	ch *device.Channel,
 	rebased RebasedChannelGroupConfig,
 ) {
 	model := dev.Model
-	// Primary-channel fields. The "primary" channel here is the
-	// *current* channel (`ch`) when it belongs to the profile's
-	// primary channel set; iterating once over rebased.Fields and
-	// Targeting `ch` mirrors
-	// `self._channel.address` lookup.
+	// Primary-channel fields. They apply to the channel the custom data
+	// point is created on, also when that is a secondary channel.
 	for field, fv := range rebased.Fields {
 		applyFieldValueToChannel(ch, field, fv, model)
 	}
@@ -413,8 +389,7 @@ func applyFieldVisibility(
 	// Channel-specific fields (rebased to absolute channel numbers).
 	for chNo, fields := range rebased.ChannelFields {
 		if chNo == AnyChannelOffset {
-			// Python `None` key — applied to the *primary* channel
-			// (== ch) verbatim; mirrors `_add_channel_data_points`.
+			// Fields without a channel of their own belong to ch.
 			for field, fv := range fields {
 				applyFieldValueToChannel(ch, field, fv, model)
 			}
@@ -445,15 +420,9 @@ func applyFieldVisibility(
 // VALUES paramset and forces the underlying generic DP's usage when the field
 // carries an explicit visibility decision.
 //
-// if is_visible is True and data_point.is_forced_sensor is False:
-// data_point.force_usage(forced_usage=DataPointUsage.CDP_VISIBLE)
-//
 // When the DP is a forced sensor and the field is marked visible, the
-// CDP_VISIBLE promotion is intentionally skipped. A forced-sensor DP (e.g.
-// HmIP-eTRV LEVEL marked by `_SWITCH_DP_TO_SENSOR`) already surfaces as
-// DATA_POINT via [generic.DataPoint.Usage]'s `IsForcedSensor()` head;
-// layering CDP_VISIBLE on top would cause a snapshot divergence
-// (`forced_usage=ce_visible` in Go vs absent in Python).
+// CDP_VISIBLE promotion is skipped: a forced-sensor DP (e.g. HmIP-eTRV
+// LEVEL) already surfaces as DATA_POINT through [generic.DataPoint.Usage].
 //
 // The `model` argument is required to consult the static
 // [generic.IsForceSensorParameter] table, which is populated at package-init
@@ -490,9 +459,8 @@ func applyFieldValueToChannel(ch *device.Channel, field hmenum.Field, fv FieldVa
 	forceDataPointUsage(dp, *isVisible)
 }
 
-// markAdditionalDataPoints applies the `_mark_data_points` semantics:
-// every parameter listed under `additional_data_points` is force-
-// marked with [hmenum.DataPointUsageDataPoint] so it survives the
+// markAdditionalDataPoints force-marks every parameter listed under
+// AdditionalDataPoints with [hmenum.DataPointUsageDataPoint] so it survives the
 // CDP_PRIMARY/CDP_SECONDARY filter that would otherwise demote
 // generic DPs hidden by a custom DP.
 //
@@ -524,16 +492,12 @@ func markAdditionalDataPoints(ch *device.Channel, profile Profile, groupNo int) 
 	}
 }
 
-// SuppressUndefinedGenericDataPoints implements
-// `_get_data_point_usage` fallback for devices that carry a
-// custom-DP definition: every channel's VALUES paramset entry that
-// has not been explicitly marked through the profile's visibility
-// chain or `additional_data_points` is force-marked with
-// [hmenum.DataPointUsageNoCreate]. Mirrors
-// `model/generic/data_point.py:_get_data_point_usage`:
-//
-//	return NO_CREATE if (has_custom_data_point_definition
-//	 and not allow_undefined_generic_data_points)
+// SuppressUndefinedGenericDataPoints hides what a custom data point does not
+// name: on a device that carries one, every VALUES and MASTER data point
+// without an explicit mark — from the profile's fields or from
+// AdditionalDataPoints — is force-marked with
+// [hmenum.DataPointUsageNoCreate], unless every profile concerned sets
+// AllowUndefinedGenericDataPoints.
 //
 // Uses the package-level [DefaultRegistry] for profile lookups.
 // Tests with isolated registries should call
@@ -546,9 +510,9 @@ func SuppressUndefinedGenericDataPoints(dev *device.Device) {
 // whether the visibility decider exempts a DP from the custom-DP suppression
 // rule.
 //
-// Passing nil falls back to the per-DP `IsUnIgnored()` check
-// (custom_only=True semantics) — built-in device exemptions are then missed,
-// so callers wiring a real visibility registry SHOULD pass one.
+// Passing nil leaves the per-DP `IsUnIgnored()` check alone, so only what the
+// operator un-ignored is exempt, not the built-in device rules. The daemon
+// passes nil.
 type UnIgnoreExemption interface {
 	ExemptFromSuppression(model, channelType string, paramset hmenum.ParamsetKey, parameter hmenum.Parameter) bool
 }
@@ -562,21 +526,18 @@ func SuppressUndefinedGenericDataPointsWith(dev *device.Device, registry *Regist
 
 // SuppressUndefinedGenericDataPointsWithExempt is the variant that
 // honours an [UnIgnoreExemption] in addition to the DP-level
-// `IsUnIgnored ` check.
-// `_get_data_point_usage` chain that reaches `parameter_is_un_ignored`
-// with `custom_only=False`. Callers wiring a real visibility registry
-// pass it as the exemption so HM-Sec-Key/HM-Sec-Win DIRECTION/ERROR
-// and HmIP-DLD/HmIP-DLP ERROR_JAMMED survive the suppression
+// `IsUnIgnored` check. An exemption that knows the built-in device rules
+// keeps, for example, DIRECTION and ERROR of an HM-Sec-Key.
 //
 // Behaviour:
 //
 // - When dev has no attached custom DP at all (e.g. virtual or
 // pure generic-only model) → no-op (the rule only applies to
 // custom-DP devices).
-// - When *any* attached custom DP's profile carries
+// - When the profile of *every* attached custom DP carries
 // `AllowUndefinedGenericDataPoints=true` → no-op.
 // - Otherwise: walk every channel of the device and for every
-// VALUES paramset DP that has no [forcer.SetForcedUsage] mark
+// VALUES and MASTER paramset DP that has no [forcer.SetForcedUsage] mark
 // yet AND that the exemption does not protect, set NoCreate.
 //
 // Idempotent.
@@ -591,15 +552,9 @@ func SuppressUndefinedGenericDataPointsWithExempt(dev *device.Device, registry *
 		return
 	}
 	for _, ch := range dev.Channels() {
-		// **every** GenericDataPoint regardless of paramset (the
-		// `paramset_key` argument flows through to
-		// `parameter_visibility_provider.parameter_is_hidden`, but the
-		// `has_custom_data_point_definition && !allow_undefined`
-		// fallback at the end applies to MASTER and VALUES alike). Earlier
-		// versions of this loop iterated `ch.DataPoints()` only — that
-		// covered VALUES but missed MASTER, leaving e.g.
-		// `HmIP-RGBW/0/MASTER.DEVICE_OPERATION_MODE` as `usage=data_point`
-		// In openccu-loom while
+		// The rule covers both paramsets. Without MASTER, a parameter such as
+		// DEVICE_OPERATION_MODE on channel 0 of an HmIP-RGBW would surface as
+		// a data point of its own.
 		suppressOnDPs := func(dps []device.ParameterDataPoint, paramset hmenum.ParamsetKey) {
 			for _, dp := range dps {
 				if hasForcedUsage(dp) {
@@ -609,12 +564,10 @@ func SuppressUndefinedGenericDataPointsWithExempt(dev *device.Device, registry *
 				if r, ok := dp.(unIgnoredReader); ok && r.IsUnIgnored() {
 					continue
 				}
-				// Built-in `unIgnoreParametersByDevice` exemption: when
-				// the visibility decider reports the parameter as
-				// un-ignored via the device-level rule (HM-Sec-Key
-				// DIRECTION/ERROR, HmIP-DLD ERROR_JAMMED, …), skip the
-				// suppression so the DP keeps its un-marked usage
-				// `parameter_is_un_ignored(custom_only=False)` short-circuit.
+				// Built-in exemption: a parameter the visibility decider
+				// un-ignores by a device-level rule (HM-Sec-Key
+				// DIRECTION/ERROR, HmIP-DLD ERROR_JAMMED, …) keeps its
+				// un-marked usage.
 				if exempt != nil && exempt.ExemptFromSuppression(dev.Model, ch.Type, paramset, dp.Parameter()) {
 					continue
 				}
@@ -646,8 +599,8 @@ func deviceHasCustomDP(dev *device.Device) bool {
 	return false
 }
 
-// deviceAllowsUndefinedDPs reports the aggregate of every attached custom
-// DP's profile flag.
+// deviceAllowsUndefinedDPs reports whether the profile of every attached
+// custom DP allows undefined generic data points; false without any.
 //
 // The registry argument lets the pipeline use [DefaultRegistry] while tests
 // pass their isolated registry.
@@ -779,7 +732,7 @@ func forceUsageOnDataPoint(dp device.ParameterDataPoint, usage hmenum.DataPointU
 
 // forcer is the minimal contract a [device.ParameterDataPoint]
 // satisfies to participate in custom-DP visibility forcing. Every
-// `*generic.DataPoint[T]` implements it — see WX-D.11.
+// `*generic.DataPoint[T]` implements it.
 type forcer interface {
 	SetForcedUsage(usage hmenum.DataPointUsage)
 }

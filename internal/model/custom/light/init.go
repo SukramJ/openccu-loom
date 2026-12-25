@@ -4,8 +4,7 @@
 package light
 
 // init registers the Constructor functions for every light DeviceProfile
-// onto the global custom.DefaultRegistry. This file is the D.12 delivery
-// for the light sub-package.
+// onto the global custom.DefaultRegistry.
 //
 // Profile → Constructor mapping:
 //
@@ -16,11 +15,11 @@ package light
 // - "IPFixedColorLight" → FixedColorLight (HmIP colour select)
 // - "IPSimpleFixedColorLightWired" → FixedColorLight (wired variant)
 // - "IPSimpleFixedColorLight" → FixedColorLight (wireless variant)
-// - "IPRGBW" → RGBWLight (HmIP-RGBW / LSC / DRDI3)
+// - "IPRGBW" → RGBWLight (HmIP-RGBW / HmIP-LSC)
 // - "RfDimmer_Color" → EffectLight (RF colour dimmer with PROGRAM effects)
 // - "RfDimmer_Color_Fixed" → ColorLight (RF dimmer, COLOR integer on a fixed channel)
 // - "RfDimmer_Color_Temp" → ColorTempLight (colour-temp RF)
-// - "IPSoundPlayerLed" → SoundPlayerLED (HmIP-MP3P channel 6 LED strip)
+// - "IPSoundPlayerLed" → SoundPlayerLED (HmIP-MP3P channel 6 status LED)
 //
 // The registry is the process-wide DefaultRegistry; sub-packages call
 // MustRegisterConstructor in init() — a panic here means a compile-time
@@ -50,21 +49,21 @@ func init() {
 	// IP DRG-DALI 48-channel DALI bus driver.
 	r.MustRegisterConstructor(hmenum.DeviceProfile("IPDRGDALI"), newDaliConstructor)
 
-	// IP Fixed-colour light (HmIP-BSL / HmIP-MP3P channel 2–5).
+	// IP Fixed-colour light (HmIP-BSL).
 	r.MustRegisterConstructor(hmenum.DeviceProfile("IPFixedColorLight"), newFixedColorConstructor)
 
-	// IP Simple fixed-colour light wired (HmIPW-WGC, …).
+	// IP Simple fixed-colour light wired (HmIPW-WRC6, HmIP-WRC6-230).
 	r.MustRegisterConstructor(hmenum.DeviceProfile("IPSimpleFixedColorLightWired"), newFixedColorConstructor)
 
-	// IP Simple fixed-colour light wireless (HmIP-LED-WW / HmIP-MP3P chan 2-5,
-	// …). Same field set as the wired variant — COLOR + LEVEL + timer/ramp.
+	// IP Simple fixed-colour light wireless. Same field set as the
+	// wired variant — COLOR + LEVEL + timer/ramp.
 	r.MustRegisterConstructor(hmenum.DeviceProfile("IPSimpleFixedColorLight"), newFixedColorConstructor)
 
-	// IP RGBW multi-mode light (HmIP-RGBW / LSC / DRDI3 colour mode).
+	// IP RGBW multi-mode light (HmIP-RGBW / HmIP-LSC).
 	r.MustRegisterConstructor(hmenum.DeviceProfile("IPRGBW"), newRGBWConstructor)
 
 	// RF dimmer with HSV colour and programmable effects (HM-LC-RGBW-WM / …).
-	// The PROGRAM parameter carries 7 effect presets; EffectLight surfaces them.
+	// EffectLight surfaces the seven programs the CCU names for PROGRAM.
 	r.MustRegisterConstructor(hmenum.DeviceProfile("RfDimmer_Color"), newEffectLightConstructor)
 
 	// RF dimmer whose colour is a COLOR integer on a fixed channel
@@ -76,7 +75,7 @@ func init() {
 	// RF dimmer with colour temperature (HM-LC-DW-WM / …).
 	r.MustRegisterConstructor(hmenum.DeviceProfile("RfDimmer_Color_Temp"), newColorTempConstructor)
 
-	// HmIP-MP3P channel 6 LED strip. Categorised as light
+	// HmIP-MP3P channel 6 status LED.
 	r.MustRegisterConstructor(hmenum.DeviceProfileIPSoundPlayerLed, newSoundPlayerLEDConstructor)
 
 	payload.RegisterGlobalScalarArgKey("set_level", "level")
@@ -85,26 +84,22 @@ func init() {
 	payload.RegisterGlobalScalarArgKey("set_effect", "effect")
 }
 
-// Predefined capability presets mirror
-// capabilities/light.py — exported so north-bound adapters and tests can
-// reference them by name rather than reconstructing the struct literal.
+// Predefined capability presets, exported so north-bound adapters and tests
+// can reference them by name rather than reconstructing the struct literal.
 
 // SimpleLightCapabilities is the simplest light capability set: brightness
-// only (no transitions, no colour, no colour temp, no effects). Used for
-// on/off-only channel types.
+// only (no transitions, no colour, no colour temp, no effects).
 var SimpleLightCapabilities = custom.LightCapabilities{
 	Dimmable: true,
 }
 
 // DimmerCapabilities describes brightness + ramp-time transition.
-// Mirrors capabilities/light.py:55.
 var DimmerCapabilities = custom.LightCapabilities{
 	Dimmable:   true,
 	Transition: true,
 }
 
 // ColorLightCapabilities describes brightness + transition + HSV colour.
-// Mirrors capabilities/light.py:60.
 var ColorLightCapabilities = custom.LightCapabilities{
 	Dimmable:      true,
 	Transition:    true,
@@ -112,7 +107,7 @@ var ColorLightCapabilities = custom.LightCapabilities{
 }
 
 // ColorTempLightCapabilities describes brightness + transition +
-// colour temperature. Mirrors capabilities/light.py:66.
+// colour temperature.
 var ColorTempLightCapabilities = custom.LightCapabilities{
 	Dimmable:          true,
 	Transition:        true,
@@ -120,21 +115,22 @@ var ColorTempLightCapabilities = custom.LightCapabilities{
 }
 
 // FixedColorLightCapabilities describes brightness + transition (fixed
-// colour — no hs_color/color_temp). Mirrors capabilities/light.py:72.
+// colour slots, so neither a free colour nor a colour temperature).
 var FixedColorLightCapabilities = custom.LightCapabilities{
 	Dimmable:   true,
 	Transition: true,
 }
 
-// RGBWLightCapabilities describes brightness + transition (colour /
-// colour-temp / effects are dynamic via has_*). Mirrors capabilities/light.py:81.
+// RGBWLightCapabilities describes brightness + transition; colour, colour
+// temperature and effects depend on the operating mode and are asked of the
+// light itself ([RGBWLight.HasColor] and its siblings).
 var RGBWLightCapabilities = custom.LightCapabilities{
 	Dimmable:   true,
 	Transition: true,
 }
 
-// Python-exact sentinel names — exported aliases matching
-// module-level constant names for parity and north-bound adapter use.
+// The same presets under the names the Python reference implementation gives
+// them.
 
 // DIMMER_CAPABILITIES is the Python-parity alias for [DimmerCapabilities].
 var DIMMER_CAPABILITIES = DimmerCapabilities //nolint:revive // Python-exact name required for parity
@@ -226,7 +222,6 @@ func applyGroupLevel(l *Light, ch *device.Channel, rebased custom.RebasedChannel
 	}
 }
 
-// siblingChannel returns the channel of ch's device carrying number no.
 // newDimmerConstructor builds a plain dimmable Light.
 func newDimmerConstructor(ch *device.Channel, rebased custom.RebasedChannelGroupConfig) (device.AttachableDataPoint, error) {
 	l := New(configFromChannel(ch, custom.LightCapabilities{Dimmable: true}, rebased))
@@ -240,9 +235,8 @@ func newDimmerConstructor(ch *device.Channel, rebased custom.RebasedChannelGroup
 // [defaultMinKelvin] / [defaultMaxKelvin] pair applies only when the
 // channel carries no bounds.
 func newDaliConstructor(ch *device.Channel, rebased custom.RebasedChannelGroupConfig) (device.AttachableDataPoint, error) {
-	// The reference CustomDpIpDrgDaliLight declares HUE+SATURATION, COLOR_TEMPERATURE
-	// and EFFECT fields, so it supports hs colour, colour temperature AND effects
-	// (has_hs_color / has_color_temperature / has_effects all resolve true).
+	// The channel describes HUE and SATURATION, COLOR_TEMPERATURE and EFFECT,
+	// so the capabilities name all three.
 	minK, maxK := kelvinBoundsFromChannel(ch)
 	return NewDRGDaliLight(
 		configFromChannel(ch, custom.LightCapabilities{
@@ -269,9 +263,9 @@ func newFixedColorConstructor(ch *device.Channel, rebased custom.RebasedChannelG
 	return fcl, nil
 }
 
-// newRGBWConstructor builds an RGBWLight for multi-mode HmIP-RGBW / LSC
-// DRDI3 devices. The operating mode is read from DEVICE_OPERATION_MODE at
-// runtime, so the capability flags cover all possible modes.
+// newRGBWConstructor builds an RGBWLight for the HmIP-RGBW and the HmIP-LSC.
+// The operating mode is read from DEVICE_OPERATION_MODE at runtime, so the
+// capability flags cover all possible modes.
 func newRGBWConstructor(ch *device.Channel, rebased custom.RebasedChannelGroupConfig) (device.AttachableDataPoint, error) {
 	return NewRGBWLight(
 		configFromChannel(ch, custom.LightCapabilities{
@@ -285,11 +279,8 @@ func newRGBWConstructor(ch *device.Channel, rebased custom.RebasedChannelGroupCo
 
 // newEffectLightConstructor builds an EffectLight for RF colour dimmers that
 // additionally carry a PROGRAM parameter exposing a set of named effects
-// (e.g. "Slow color change", "Campfire"). The effect list is sourced from
-// the PROGRAM VALUE_LIST at construction time.
+// (see [colorDimmerEffects]).
 func newEffectLightConstructor(ch *device.Channel, rebased custom.RebasedChannelGroupConfig) (device.AttachableDataPoint, error) {
-	// The reference CustomDpColorDimmerEffect carries a PROGRAM effect field, so
-	// its has_effects resolves true (the effect list is the PROGRAM value list).
 	el := newEffectLightOn(
 		configFromChannel(ch, custom.LightCapabilities{Dimmable: true, SupportsColor: true, SupportsEffects: true}, rebased),
 		programChannel(ch, rebased),
@@ -313,9 +304,9 @@ func newColorDimmerConstructor(ch *device.Channel, rebased custom.RebasedChannel
 }
 
 // newColorTempConstructor builds a ColorTempLight for RF dimmers with
-// tunable white (COLOR_TEMPERATURE + LEVEL). Kelvin bounds are read from
-// the COLOR_TEMPERATURE parameter descriptor when available; the fallback
-// is 2000–6500 K.
+// tunable white, whose white point is the LEVEL of the next channel (see
+// [whitePointChannel]). They carry no COLOR_TEMPERATURE, so the kelvin
+// bounds are the fallback 2000–6500 K.
 func newColorTempConstructor(ch *device.Channel, rebased custom.RebasedChannelGroupConfig) (device.AttachableDataPoint, error) {
 	minK, maxK := kelvinBoundsFromChannel(ch)
 	ctl := newColorTempLightOn(
@@ -350,7 +341,7 @@ func kelvinBoundsFromChannel(ch *device.Channel) (minK, maxK int32) {
 }
 
 // newSoundPlayerLEDConstructor builds a [SoundPlayerLED] for the
-// HmIP-MP3P channel-6 RGB LED strip. Categorised as light
+// status LED on channel 6 of the HmIP-MP3P.
 func newSoundPlayerLEDConstructor(ch *device.Channel, rebased custom.RebasedChannelGroupConfig) (device.AttachableDataPoint, error) {
 	return NewSoundPlayerLED(configFromChannel(ch, custom.LightCapabilities{
 		Dimmable:      true,

@@ -110,8 +110,8 @@ const (
 )
 
 // registerServices wires the lock operations onto the embedded
-// ServiceRegistry. Service-method names mirror
-// service_method_names for lock custom DPs (lock, unlock, open).
+// ServiceRegistry: lock, unlock, open where the lock supports it, and
+// [serviceLockCommand].
 func (l *Lock) registerServices() {
 	l.RegisterService("lock", func(ctx context.Context, _ map[string]any, priority hmenum.CommandPriority) error {
 		return l.Lock(ctx, priority)

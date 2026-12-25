@@ -14,8 +14,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
-// The fixed-colour lights (HmIP-BSL, the HmIP-MP3P signal channels, the
-// wired HmIPW-WGC) carry a COLOR enum of eight slots instead of a
+// The fixed-colour lights (HmIP-BSL, HmIP-WRC6-230, HmIPW-WRC6) carry a COLOR enum of eight slots instead of a
 // hue/saturation pair. ADR 0012's mapping table bridges them as an
 // ExtendedColorLight whose ColorControl is palette-quantised: a
 // controller sees a hue/saturation light, every colour it writes snaps to
@@ -23,8 +22,7 @@ import (
 // that slot's reference colour. The snapping ([HSToFixedColor]) and the
 // reference colours ([FixedColorToHS]) are the ones the MQTT plane's `hs`
 // colour mode already uses, which are the Home Assistant integration's
-// for the same devices (the reference `light.py`:
-// `hs_color_to_fixed_converter`, `FIXED_COLOR_TO_HS_CONVERTER`), so a
+// for the same devices, so a
 // colour picked in Apple Home and one picked in Home Assistant land on
 // the same slot.
 var (
@@ -75,8 +73,8 @@ func (w fixedColorWriter) SetColor(ctx context.Context, c ccdef.Color) error {
 	return w.l.SetColor(ctx, HSToFixedColor(hue, sat), matterDispatchPriority)
 }
 
-// matterColorServer plans the fixed-colour light's ColorControl server
-// for every build; see [ColorLight.matterColorServer] for the shape. The COLOR enum
+// colorPlan plans the fixed-colour light's ColorControl server for every
+// build; see [ColorLight.colorPlan] for the shape. The COLOR enum
 // (and the CHANNEL_COLOR the device reports while a transition runs)
 // feed the confirmed slot back as its reference colour.
 func (l *FixedColorLight) colorPlan() *colorPlan {

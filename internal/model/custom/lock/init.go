@@ -2,20 +2,17 @@
 // Copyright (C) 2026 SukramJ.
 
 // init.go registers Constructor functions for every lock
-// DeviceProfile in the process-wide custom registry ( D.12).
+// DeviceProfile in the process-wide custom registry.
 //
 // Four profiles are covered:
 //
 // - IPLock → KindIP (LOCK_TARGET_LEVEL write path)
 // - RfLock → KindRF (STATE/OPEN write path)
-// - IPButtonLock → KindButton (GLOBAL_BUTTON_LOCK visibility only)
-// - RFButtonLock → KindButton (GLOBAL_BUTTON_LOCK visibility only)
+// - IPButtonLock → KindButton (GLOBAL_BUTTON_LOCK write path)
+// - RFButtonLock → KindButton (GLOBAL_BUTTON_LOCK write path)
 //
-// Button-lock profiles only control visibility of GLOBAL_BUTTON_LOCK;
-// their custom DP uses KindButton and has no open/relock capabilities.
-//
-// Capabilities mirror
-// - IP locks support open (LOCK_TARGET_LEVEL=2).
+// Capabilities:
+// - IP locks support open (LOCK_TARGET_LEVEL=OPEN).
 // - RF locks support open (OPEN parameter).
 // - Button locks have no open capability.
 
@@ -42,24 +39,22 @@ func init() {
 	payload.RegisterGlobalScalarArgKey(serviceLockCommand, argLockCommand)
 }
 
-// Predefined capability presets mirror
-// capabilities/lock.py — exported so north-bound adapters and tests can
-// reference them by name rather than reconstructing the struct literal.
+// Predefined capability presets, exported so north-bound adapters and tests
+// can reference them by name rather than reconstructing the struct literal.
 
-// IPLockCaps mirrors capabilities/lock.py:40.
+// IPLockCaps describes a door lock that can also pull its latch.
 var IPLockCaps = custom.LockCapabilities{SupportsOpen: true}
 
-// ButtonLockCaps mirrors capabilities/lock.py:41.
+// ButtonLockCaps describes a lock of a device's keys, which has nothing to
+// open.
 var ButtonLockCaps = custom.LockCapabilities{SupportsOpen: false, ButtonLock: true}
 
-// SmartDoorLockCaps describes a smart door lock that supports OPEN
-// (open=true). Defined here for parity completeness; no DeviceProfile
-// constructor currently registers this variant — add one when a smart-door-
-// lock profile is generated. Mirrors capabilities/lock.py:42.
+// SmartDoorLockCaps describes a smart door lock that supports OPEN. No
+// DeviceProfile constructor uses it.
 var SmartDoorLockCaps = custom.LockCapabilities{SupportsOpen: true}
 
-// Python-exact sentinel names — exported aliases matching
-// module-level constant names for parity and north-bound adapter use.
+// The same presets under the names the Python reference implementation gives
+// them.
 
 // IP_LOCK_CAPABILITIES is the Python-parity alias for [IPLockCaps].
 var IP_LOCK_CAPABILITIES = IPLockCaps //nolint:revive // Python-exact name required for parity
@@ -71,7 +66,7 @@ var BUTTON_LOCK_CAPABILITIES = ButtonLockCaps //nolint:revive // Python-exact na
 var SMART_DOOR_LOCK_CAPABILITIES = SmartDoorLockCaps //nolint:revive // Python-exact name required for parity
 
 // ipLockCapabilities describes an IP lock whose OPEN action is
-// supported via LOCK_TARGET_LEVEL=2.
+// supported via LOCK_TARGET_LEVEL=OPEN.
 var ipLockCapabilities = custom.LockCapabilities{
 	SupportsOpen: true,
 }
@@ -110,10 +105,9 @@ func rfLockConstructor(channel *device.Channel, group custom.RebasedChannelGroup
 }
 
 // hasButtonLockField reports whether the channel carries the button-lock wire
-// parameter (GLOBAL_BUTTON_LOCK, BUTTON_LOCK fallback). The reference
-// CustomDpButtonLock declares BUTTON_LOCK as a required field, so a device whose
-// model matches the button-lock profile but whose channel lacks the parameter
-// (e.g. HmIP-eTRV-C-2) materialises no lock entity.
+// parameter (GLOBAL_BUTTON_LOCK, BUTTON_LOCK fallback). Models are matched by
+// prefix, so a device can match the button-lock profile without having the
+// parameter (e.g. HmIP-eTRV-C-2); it gets no lock entity.
 func hasButtonLockField(ch *device.Channel, group custom.RebasedChannelGroupConfig) bool {
 	if custom.SwitchField(custom.ResolveSlotOr(
 		ch, group, hmenum.FieldButtonLock, hmenum.ParameterGlobalButtonLock,
@@ -127,7 +121,7 @@ func hasButtonLockField(ch *device.Channel, group custom.RebasedChannelGroupConf
 
 func ipButtonLockConstructor(channel *device.Channel, group custom.RebasedChannelGroupConfig) (device.AttachableDataPoint, error) {
 	if !hasButtonLockField(channel, group) {
-		return nil, nil //nolint:nilnil // required field absent — no custom DP, reference parity
+		return nil, nil //nolint:nilnil // required field absent — no custom DP
 	}
 	return New(Config{
 		Channel:      channel,
@@ -140,7 +134,7 @@ func ipButtonLockConstructor(channel *device.Channel, group custom.RebasedChanne
 
 func rfButtonLockConstructor(channel *device.Channel, group custom.RebasedChannelGroupConfig) (device.AttachableDataPoint, error) {
 	if !hasButtonLockField(channel, group) {
-		return nil, nil //nolint:nilnil // required field absent — no custom DP, reference parity
+		return nil, nil //nolint:nilnil // required field absent — no custom DP
 	}
 	return New(Config{
 		Channel:      channel,

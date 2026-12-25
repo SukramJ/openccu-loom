@@ -44,22 +44,19 @@ type ColorLight struct {
 // point. Larger values are undefined and are read back as white for
 // robustness.
 //
-// colorIndexSpan is the span BOTH directions divide by. The CCU's own
-// surfaces are unanimous and all three read `parseInt(colorVal / 199 *
-// 360)`: the RGBW easymode control
-// (www/rega/esp/controls/rgbw.fn, the emitted colorVal block), its
-// picker (www/config/easymodes/js/RGBW_Controller.js), and the WebUI's
-// ACT_HSV_COLOR_VALUE_STORE reader (www/webui/webui.js,
-// __activateColorPicker). 200 is the white point, not the span, so
-// dividing by it reads every hue about half a percent low and can never
-// report the top of the circle.
+// colorIndexSpan is the span BOTH directions divide by. The CCU's WebUI
+// maps the index the same way, 199 onto 360 degrees, in its three places:
+// the RGBW control (../OpenCCU-Base/src/webui/rega/www/esp/controls/rgbw.fn:31),
+// the easymode picker (www/config/easymodes/js/RGBW_Controller.js:35) and
+// the dialog that edits ACT_HSV_COLOR_VALUE_STORE
+// (www_source/webui/js/dialog/rgbwcontrollerdialog.js:375). 200 is the
+// white point, not the span, so dividing by it reads every hue about half
+// a percent low and can never report the top of the circle.
 const (
 	colorIndexWhite = 200
 	colorIndexSpan  = 199
 	// colorWhiteSaturationCutoff is the saturation below which a command
-	// is treated as a request for white. HA-canonical 0..100, mirroring
-	// the reference's `saturation < 0.1` on its 0..1 fraction
-	// (light.py:471).
+	// is treated as a request for white, on Home Assistant's 0..100 scale.
 	colorWhiteSaturationCutoff = 10.0
 )
 
@@ -100,7 +97,7 @@ func newColorLightOn(cfg Config, colorChannel *device.Channel) *ColorLight {
 	return cl
 }
 
-// NamePostfix overrides [Light.NamePostfix] with the "color" suffix
+// NamePostfix overrides [Light.NamePostfix] with the "color" suffix.
 func (l *ColorLight) NamePostfix() string { return "color" }
 
 // Subscribe overrides [Light.Subscribe] to also replay HUE and SATURATION
@@ -150,9 +147,8 @@ func (l *ColorLight) SupportsColor() bool {
 // Color returns the last observed (hue, saturation, observed) triple.
 // observed is true when both underlying data points have been observed.
 //
-// Saturation is reported HA-canonical 0..100, mirroring
-// CeColorDimmer.hs_color reading through _SATURATION_MULTIPLIER=100
-// (model/custom/light.py): the wire SATURATION DP carries a 0..1 fraction,
+// Saturation is reported on Home Assistant's 0..100 scale: the wire
+// SATURATION DP carries a 0..1 fraction,
 // scaled by 100 here so every north-bound consumer (MQTT/REST/WS ColorHS)
 // and the Matter projection share one unit.
 func (l *ColorLight) Color() (hue int32, saturation float64, observed bool) {
@@ -166,9 +162,8 @@ func (l *ColorLight) Color() (hue int32, saturation float64, observed bool) {
 
 // colorFromIndex projects the RF colour dimmers' single COLOR integer
 // onto the same (hue, saturation) surface the HUE / SATURATION pair
-// produces. Mirrors `CustomDpColorDimmer.hs_color` (light.py:447-460):
-// COLOR >= 200 is the white point (saturation 0), everything else walks
-// the hue circle in 200 steps at full saturation.
+// produces: COLOR >= 200 is the white point (saturation 0), everything
+// else is a position on the hue circle at full saturation.
 func (l *ColorLight) colorFromIndex() (hue int32, saturation float64, observed bool) {
 	if l == nil || l.colorIndex == nil {
 		return 0, 0, false
@@ -194,9 +189,8 @@ func (l *ColorLight) colorFromIndex() (hue int32, saturation float64, observed b
 // saturation is HA-canonical 0..100 and is clamped into that range.
 //
 // The incoming saturation is scaled to the wire's 0..1 SATURATION DP before
-// the write, mirroring set_hs_color dividing by
-// _SATURATION_MULTIPLIER=100 (model/custom/light.py). [Color] performs the
-// inverse on read, so a north-bound round-trip is unit-consistent.
+// the write. [Color] performs the inverse on read, so a north-bound
+// round-trip is unit-consistent.
 //
 // Asks IsStateChangeFull first, matching the turn_on guard pattern. That
 // check cannot suppress a repeat today — the commanded-colour accessor
@@ -206,8 +200,7 @@ func (l *ColorLight) colorFromIndex() (hue int32, saturation float64, observed b
 // HUE and SATURATION are grouped into one atomic put_paramset: a
 // CallParameterCollector is attached to ctx, both dp.Set calls route through
 // sendAndObserve which adds them to the collector, and the deferred Send
-// dispatches a single put_paramset. Mirrors the CombinedDpHsColor collector
-// pattern (hs_color.py:82-91).
+// dispatches a single put_paramset.
 func (l *ColorLight) SetColor(
 	ctx context.Context, hue int32, saturation float64, priority hmenum.CommandPriority,
 ) (err error) {
@@ -251,8 +244,7 @@ func (l *ColorLight) SetColor(
 
 // setColorIndex is the [ColorLight.SetColor] write half for the RF
 // colour dimmers, which carry one COLOR integer instead of a HUE /
-// SATURATION pair. Mirrors `CustomDpColorDimmer.turn_on`
-// (light.py:462-473): a saturation below the white cutoff commands the
+// SATURATION pair: a saturation below the white cutoff commands the
 // white point, everything else maps the hue circle onto 0..199.
 func (l *ColorLight) setColorIndex(
 	ctx context.Context, hue int32, saturation float64, priority hmenum.CommandPriority,
@@ -402,8 +394,8 @@ func (l *ColorTempLight) SetKelvin(ctx context.Context, v int32, priority hmenum
 // Mireds are the unit the colour temperature of the RF tunable-white
 // dimmers is expressed in: the white-point level runs 0..1 across the
 // mired range, and kelvin is its reciprocal. The three constants and the
-// exact arithmetic — including the truncation — come from the reference
-// implementation (model/custom/light.py, CustomDpColorTempDimmer).
+// arithmetic, the truncation included, are those of the Python reference
+// implementation, so both stacks show the same kelvin for one level.
 const (
 	maxKelvinScale = 1_000_000
 	maxMireds      = 500
@@ -509,22 +501,23 @@ type FixedColorLight struct {
 }
 
 // colorBehaviourNoEffect are the COLOR_BEHAVIOUR values that are not
-// offered as effects. Mirrors _EXCLUDE_FROM_COLOR_BEHAVIOUR
-// (model/custom/light.py).
+// offered as effects: each names what happens to the colour, none a light
+// pattern.
 var colorBehaviourNoEffect = []string{
 	string(ColorBehaviourDoNotCare),
 	string(ColorBehaviourOff),
 	string(ColorBehaviourOldValue),
 }
 
-// noVisibleColor are the COLOR values a switch-on replaces with WHITE.
-// Mirrors _NO_COLOR (model/custom/light.py).
+// noVisibleColor are the COLOR values a switch-on replaces with WHITE,
+// because the light would come on dark or keep a colour nobody can name.
 var noVisibleColor = []string{"BLACK", "DO_NOT_CARE", "OLD_VALUE"}
 
 // NewFixedColorLight constructs a FixedColorLight: an HmIP signal light
 // whose COLOR is an enum slot and whose COLOR_BEHAVIOUR (steady, blinking,
-// flashing, …) is offered as its effect list. This is the port of the
-// reference CustomDpIpFixedColorLight (model/custom/light.py):
+// flashing, …) is offered as its effect list. The rules are those of the
+// Python reference implementation; notes/parity/by_design.md, A2-BD09,
+// lists where they differ:
 //
 //   - the effect list is the COLOR_BEHAVIOUR value list without
 //     [colorBehaviourNoEffect], and SupportsEffects follows from it rather
@@ -623,12 +616,11 @@ func withSwitchOn(ctx context.Context, so *fixedColorSwitchOn) context.Context {
 }
 
 // switchOnAttributes is the [Light.switchOnParams] hook of a signal light:
-// the COLOR and COLOR_BEHAVIOUR a switch-on writes beside LEVEL. Mirrors
-// the reference CustomDpIpFixedColorLight.turn_on (model/custom/light.py):
+// the COLOR and COLOR_BEHAVIOUR a switch-on writes beside LEVEL:
 //
 //   - COLOR: the commanded colour; otherwise WHITE when the current one is
 //     in [noVisibleColor]; otherwise the current one again. The reference
-//     leaves COLOR out in that last case. Here it travels with every
+//     implementation leaves COLOR out in that last case. Here it travels with every
 //     bundle, because a signal light resets a COLOR that a put_paramset
 //     leaves out: measured on an HmIP-WRC6-230 (channel 18), LEVEL plus
 //     COLOR_BEHAVIOUR without COLOR turned GREEN into BLACK, while LEVEL
@@ -730,7 +722,7 @@ func (l *FixedColorLight) bindChannelColor(ch *device.Channel, rebased custom.Re
 	}
 }
 
-// NamePostfix overrides [Light.NamePostfix] with the "color" suffix
+// NamePostfix overrides [Light.NamePostfix] with the "color" suffix.
 func (l *FixedColorLight) NamePostfix() string { return "color" }
 
 // Subscribe overrides [Light.Subscribe] to also replay the COLOR,
@@ -773,8 +765,8 @@ func (l *FixedColorLight) Subscribe(ch *device.Channel) func() {
 // The slot is resolved through the device's own VALUE_LIST, never by casting
 // the raw index: a CCU orders COLOR by the RGB bit pattern (bit 0 blue, bit 1
 // green, bit 2 red), which agrees with [FixedColor] on only four of its eight
-// slots. A label outside the eight known colours — the writable list also
-// carries RANDOM, OLD_VALUE and DO_NOT_CARE — reports as unobserved.
+// slots. A label outside the eight known colours — the writable list of an
+// HmIP-BSL also carries OLD_VALUE and DO_NOT_CARE — reports as unobserved.
 func (l *FixedColorLight) Color() (FixedColor, bool) {
 	name, ok := l.ColorName()
 	if !ok {
@@ -850,8 +842,8 @@ func (l *FixedColorLight) SetColorByName(ctx context.Context, name string, prior
 	return fmt.Errorf("fixedcolor: unknown color name %q", name)
 }
 
-// fixedColorNames maps [FixedColor] integer values to their CCU string
-// names, mirroring Python's StrEnum values (light.py:63-75).
+// fixedColorNames maps [FixedColor] values to the labels of the CCU's COLOR
+// value list, which calls magenta PURPLE and cyan TURQUOISE.
 var fixedColorNames = map[FixedColor]string{
 	FixedColorBlack:   "BLACK",
 	FixedColorRed:     "RED",
@@ -874,8 +866,8 @@ func (l *FixedColorLight) ColorName() (string, bool) {
 	if !ok {
 		return "", false
 	}
-	// Only the eight known colours are reported; RANDOM / OLD_VALUE /
-	// DO_NOT_CARE are write-side selectors, not observed colours.
+	// Only the eight known colours are reported; OLD_VALUE and DO_NOT_CARE
+	// are write-side selectors, not observed colours.
 	if _, known := fixedColorByName(name); !known {
 		return "", false
 	}
@@ -917,19 +909,21 @@ func (l *FixedColorLight) ChannelHsColor() (hue int32, saturation float64, ok bo
 		h, s := FixedColorToHS(fc)
 		return h, s, true
 	}
-	// Unknown name: return minimum hue/saturation (mirrors Python's fallback
-	// of (_MIN_HUE, _MIN_SATURATION) in FIXED_COLOR_TO_HS_CONVERTER.get).
+	// A label outside the eight colours is still an observation: report white.
 	return 0, 0, true
 }
 
 // HSToFixedColor maps an (hue, saturation) pair onto the closest FixedColor
 // slot. Saturation is HA-canonical 0..100; values < 5 collapse to WHITE
-// (mirrors hs_color_to_fixed_converter `int(color[1]) < 5`,
-// model/custom/light.py). Otherwise the hue is banded into 6 60° segments
-// around the colour wheel:
+// because so pale a colour is nearest to it. Otherwise the hue is banded
+// into six segments of 60° around the colour wheel:
 //
-// 0..30°       → RED 30..90°       → YELLOW 90..150°      → GREEN 150..210°
-// → CYAN 210..270°      → BLUE 270..330°      → MAGENTA 330..360°      → RED
+//   - above 330° and up to 30° → RED
+//   - above 30° up to 90° → YELLOW
+//   - above 90° up to 150° → GREEN
+//   - above 150° up to 210° → CYAN
+//   - above 210° up to 270° → BLUE
+//   - above 270° up to 330° → MAGENTA
 //
 // Hue values are normalised into [0, 360) before banding.
 func HSToFixedColor(hue int32, saturation float64) FixedColor {
@@ -937,12 +931,10 @@ func HSToFixedColor(hue int32, saturation float64) FixedColor {
 		return FixedColorWhite
 	}
 	h := ((int(hue) % 360) + 360) % 360
-	// Exclusive-low / inclusive-high bands mirror
-	// hs_color_to_fixed_converter (light.py:824-834) exactly: a hue
-	// landing precisely on a boundary (30/90/150/210/270/330) belongs to
-	// the band below it, not the one above — e.g. hue=330 is PURPLE, not
-	// the next RED wrap. Getting this backwards shifts all six boundary
-	// hues one segment clockwise from what the reference reports.
+	// A hue exactly on a boundary (30/90/150/210/270/330) belongs to the
+	// band below it: 330 is MAGENTA, not RED. The Home Assistant
+	// integration for the same devices puts it there too, so a boundary hue
+	// lands on the same slot from either side.
 	switch {
 	case h > 30 && h <= 90:
 		return FixedColorYellow
@@ -962,8 +954,7 @@ func HSToFixedColor(hue int32, saturation float64) FixedColor {
 // FixedColorToHS maps a FixedColor onto the canonical (hue, saturation)
 // representation used by HA-style consumers. Saturation is HA-canonical
 // 0..100: every chromatic slot is full saturation (100) and WHITE/BLACK are
-// 0, mirroring FIXED_COLOR_TO_HS_CONVERTER with
-// _MAX_SATURATION=100.0 / _MIN_SATURATION=0 (model/custom/light.py).
+// 0.
 func FixedColorToHS(c FixedColor) (hue int32, saturation float64) {
 	switch c { //nolint:exhaustive // FixedColorBlack maps to (0, 0) same as the default return; no dedicated case needed
 	case FixedColorWhite:

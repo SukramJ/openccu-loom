@@ -19,8 +19,8 @@ import (
 // [colorDimmerEffects] for the vocabulary the CCU uses when the device
 // declares none of its own).
 //
-// The effect list is sourced from the PROGRAM data point's VALUE_LIST
-// at construction; callers select by index.
+// The effect list is fixed at construction; callers select by index or by
+// label.
 type EffectLight struct {
 	*ColorLight
 
@@ -30,14 +30,11 @@ type EffectLight struct {
 
 // colorDimmerEffects is the effect vocabulary of the RF colour dimmers.
 // It is hard-coded because the device is: PROGRAM is a bare INTEGER
-// 0..255 with no VALUE_LIST, so the wire carries no names at all and the
-// CCU's own configuration surface labels the parameter "program number".
-// The labels and their order are the CCU's own, and the index is stated
-// in the firmware rather than inferred from list position: the RGBW
-// easymode control emits `<option value='N'>${optionRGBWControllerPrgN}</option>`
-// for N = 0..6 (www/rega/esp/controls/rgbw.fn), and those seven keys
-// resolve in www/webui/js/lang/en/translate.lang.option.js. The
-// RGBW_AUTOMATIC easymode carries the same seven under optionPrg0..6.
+// 0..255 with no VALUE_LIST, so the wire carries no names at all.
+// The labels are those of the CCU's English WebUI
+// (../OpenCCU-Base/src/webui/www/webui/js/lang/en/translate.lang.option.js:94-100),
+// and its RGBW control states which PROGRAM value each one stands for, 0 to
+// 6 (../OpenCCU-Base/src/webui/rega/www/esp/controls/rgbw.fn:64-70).
 // The index written to PROGRAM is the position in this list, so the
 // order is the contract, not a presentation choice.
 var colorDimmerEffects = []string{
@@ -52,18 +49,18 @@ var colorDimmerEffects = []string{
 
 // NewEffectLight constructs an EffectLight against the channel from cfg.
 //
-// programChannel names the channel carrying PROGRAM. The RF colour
-// dimmers keep it two channels above the light's own (HM-LC-RGBW-WM
-// reports PROGRAM on channel 3 while the light sits on channel 1), which
-// is what the profile's channel-field mapping says; passing nil falls
-// back to the light's own channel.
+// PROGRAM is read from the light's own channel. The profile constructor
+// uses [newEffectLightOn] instead, because the RF colour dimmers keep it
+// two channels above (HM-LC-RGBW-WM: PROGRAM on channel 3, light on
+// channel 1).
 func NewEffectLight(cfg Config) *EffectLight {
 	return newEffectLightOn(cfg, cfg.Channel, nil)
 }
 
 // newEffectLightOn is [NewEffectLight] with an explicit PROGRAM channel
 // and an explicit COLOR channel — the RF colour dimmers spread LEVEL,
-// COLOR and PROGRAM over three consecutive channels.
+// COLOR and PROGRAM over three consecutive channels. A nil programChannel
+// falls back to the light's own channel.
 func newEffectLightOn(cfg Config, programChannel, colorChannel *device.Channel) *EffectLight {
 	cl := newColorLightOn(cfg, colorChannel)
 	if programChannel == nil {
@@ -96,7 +93,7 @@ func newEffectLightOn(cfg Config, programChannel, colorChannel *device.Channel) 
 }
 
 // NamePostfix overrides [ColorLight.NamePostfix] with the "effect"
-// Suffix
+// suffix.
 func (l *EffectLight) NamePostfix() string { return "effect" }
 
 // Subscribe overrides [ColorLight.Subscribe] to also replay the PROGRAM
@@ -115,8 +112,8 @@ func (l *EffectLight) Subscribe(ch *device.Channel) func() {
 	return unsub
 }
 
-// Effects returns the labels of all effects this light supports (sourced from
-// the PROGRAM VALUE_LIST).
+// Effects returns the labels of all effects this light supports: the PROGRAM
+// VALUE_LIST, or [colorDimmerEffects] where the device declares none.
 func (l *EffectLight) Effects() []string {
 	if l.effects == nil {
 		return nil
@@ -144,16 +141,13 @@ func (l *EffectLight) Effect() (idx int32, label string, observed bool) {
 // when turn_on is called without an explicit Effect target and the light
 // currently has an active effect (index != 0), a reset to effect 0 is sent
 // first so the CCU clears the running pattern before applying the new
-// brightness. When an explicit Effect is requested the reset is skipped.
-//
-// Mirrors CustomDpColorDimmerEffect.turn_on (light.py:496-511).
+// brightness. An effect a command names is written afterwards by
+// [EffectLight.SetEffect].
 func (l *EffectLight) TurnOn(ctx context.Context, priority hmenum.CommandPriority) error {
 	if l.program != nil {
 		if idx, _, observed := l.Effect(); observed && idx != 0 {
 			// Active effect: reset to 0 before the brightness command so the CCU
-			// clears the running pattern. The subsequent TurnOn from Light resets
-			// the level, matching the collector_order=5 / collector_order=95 split
-			// in the Python reference.
+			// clears the running pattern; the TurnOn below then sets the level.
 			if err := l.program.Set(custom.EnsureContext(ctx), 0, priority); err != nil {
 				return fmt.Errorf("effectlight: reset PROGRAM: %w", err)
 			}
@@ -164,7 +158,7 @@ func (l *EffectLight) TurnOn(ctx context.Context, priority hmenum.CommandPriorit
 
 // SetEffect selects an effect by its index in [Effects].
 //
-// Asks IsStateChangeFull first, matching the turn_on guard pattern. That
+// Asks IsStateChangeFull first, as TurnOn does. That
 // check cannot suppress a repeat today — the commanded-effect accessor
 // it consults holds no state (see the hook block in light.go) — so a
 // repeated effect command does reach the CCU.
