@@ -129,7 +129,7 @@ func (e *Engine) reloadSensorsLocked(ctx context.Context, sensorRows []sqlitesto
 			e.log.Warn("alarm sensor references unknown zone", "sensor", row.ID, "zone", row.ZoneID)
 			continue
 		}
-		cfg, err := ParseSensorConfig(row.ConfigJSON)
+		cfg, err := LoadSensorConfig(row)
 		if err != nil {
 			e.log.Error("alarm sensor config unparseable — sensor skipped", "sensor", row.ID, "error", err)
 			if _, jerr := e.journal.Append(ctx, JournalEntry{

@@ -392,7 +392,7 @@ func enrollmentActiveValues(row sqlitestore.AlarmSensorRow) []string {
 	if row.ID == "" {
 		return nil
 	}
-	cfg, err := engine.ParseSensorConfig(row.ConfigJSON)
+	cfg, err := engine.LoadSensorConfig(&row)
 	if err != nil {
 		return nil
 	}
@@ -410,7 +410,7 @@ func silentPanicFromConfig(row sqlitestore.AlarmSensorRow) bool {
 	if row.ID == "" || row.SensorType != hmenum.AlarmSensorTypePanic {
 		return false
 	}
-	cfg, err := engine.ParseSensorConfig(row.ConfigJSON)
+	cfg, err := engine.LoadSensorConfig(&row)
 	if err != nil {
 		// A config nobody can read marks nothing as silent. The alarm
 		// engine skips such a sensor altogether, so this domain is the
@@ -428,7 +428,7 @@ func alwaysOnFromConfig(row sqlitestore.AlarmSensorRow) bool {
 	if row.ID == "" {
 		return false
 	}
-	cfg, err := engine.ParseSensorConfig(row.ConfigJSON)
+	cfg, err := engine.LoadSensorConfig(&row)
 	return err == nil && cfg.AlwaysOn
 }
 

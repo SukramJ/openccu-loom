@@ -63,7 +63,7 @@ func TestContradictingSensorRowsAreWarnedAbout(t *testing.T) {
 		config string
 		want   string
 	}{
-		{"silent panic without always_on", hmenum.AlarmSensorTypePanic, hmenum.ParameterPressShort, `{"panic_silent":true}`, alwaysOn},
+		{"silent panic without always_on", hmenum.AlarmSensorTypePanic, hmenum.ParameterPressShort, `{"panic_silent":true}`, ""},
 		{"hazard without always_on", hmenum.AlarmSensorTypeHazard, hmenum.ParameterState, `{}`, alwaysOn},
 		{"hold time on a press", hmenum.AlarmSensorTypeDoor, hmenum.ParameterPressLong, `{"hold_time":3}`, hold},
 		{"hold time on a state", hmenum.AlarmSensorTypeDoor, hmenum.ParameterState, `{"hold_time":3}`, ""},

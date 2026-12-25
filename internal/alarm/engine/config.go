@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -353,7 +354,7 @@ func IsMomentary(parameter string) bool {
 
 // HoldTimeInert reports whether cfg asks for a hold time that the parameter
 // cannot serve: a press is over at once, so nothing is left to persist.
-// The write path refuses it; the engine reads a stored one as zero.
+// The write path refuses it; [LoadSensorConfig] reads a stored one as zero.
 func HoldTimeInert(parameter string, cfg SensorConfig) bool {
 	return cfg.HoldTimeSeconds > 0 && IsMomentary(parameter)
 }
@@ -385,7 +386,8 @@ func ParseZoneConfig(raw string) (ZoneConfig, error) {
 	return cfg, nil
 }
 
-// ParseSensorConfig decodes an alarm_sensors.config_json document.
+// ParseSensorConfig decodes an alarm_sensors.config_json document as it is
+// written. For what is in force see [LoadSensorConfig].
 func ParseSensorConfig(raw string) (SensorConfig, error) {
 	var cfg SensorConfig
 	if raw == "" {
@@ -393,6 +395,32 @@ func ParseSensorConfig(raw string) (SensorConfig, error) {
 	}
 	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
 		return SensorConfig{}, fmt.Errorf("engine: parse sensor config: %w", err)
+	}
+	return cfg, nil
+}
+
+// LoadSensorConfig returns the configuration in force for an enrolled
+// sensor. A stored row can hold what the write path would correct or refuse
+// today:
+//
+//   - A silent panic sensor is always on, whatever the row says.
+//   - A hold time that is never applied, on an always-on sensor or on a
+//     button press, reads as none.
+//
+// Everything that reads an enrollment goes through here — the engine, the
+// Security & Safety domain and the sensor form. The first two divide the
+// reporting of a panic between them by the always-on flag, so if they read
+// it differently, nobody reports it.
+func LoadSensorConfig(row *sqlitestore.AlarmSensorRow) (SensorConfig, error) {
+	cfg, err := ParseSensorConfig(row.ConfigJSON)
+	if err != nil {
+		return SensorConfig{}, err
+	}
+	if silentPanic(row.SensorType, cfg) {
+		cfg.AlwaysOn = true
+	}
+	if cfg.AlwaysOn || IsMomentary(row.Parameter) {
+		cfg.HoldTimeSeconds = 0
 	}
 	return cfg, nil
 }

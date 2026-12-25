@@ -505,6 +505,19 @@ func apiSensor(row sqlitestore.AlarmSensorRow) hmapi.AlarmSensor {
 	if row.ConfigJSON != "" {
 		s.Config = json.RawMessage(row.ConfigJSON)
 	}
+	// The form shows what is in force. A stored setting nobody applies would
+	// also make the write path refuse the set the form sends back.
+	stored, err := engine.ParseSensorConfig(row.ConfigJSON)
+	if err != nil {
+		return s
+	}
+	cfg, err := engine.LoadSensorConfig(&row)
+	if err != nil || (cfg.AlwaysOn == stored.AlwaysOn && cfg.HoldTimeSeconds == stored.HoldTimeSeconds) {
+		return s
+	}
+	if doc, err := json.Marshal(cfg); err == nil {
+		s.Config = doc
+	}
 	return s
 }
 

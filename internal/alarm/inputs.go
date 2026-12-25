@@ -33,7 +33,7 @@ func (s *Service) rebuildIndexes(ctx context.Context) error {
 		row := &rows[i]
 		// A malformed config must not drop the sensor from routing: it
 		// keeps the historical activation rule and stays armed.
-		cfg, err := engine.ParseSensorConfig(row.ConfigJSON)
+		cfg, err := engine.LoadSensorConfig(row)
 		if err != nil {
 			s.log.Error("alarm sensor config unparsable; falling back to the default activation rule",
 				"sensor", row.ID, "error", err)
@@ -448,8 +448,8 @@ func (s *Service) warnContradictingEnrollments(rows []sqlitestore.AlarmSensorRow
 				"channel", row.ChannelAddress, "parameter", row.Parameter)
 			continue
 		}
-		if engine.AlwaysOnViolated(row.SensorType, cfg) {
-			s.log.Warn("hazard or silent panic sensor is not always_on: it only fires while the zone is armed in one of its listed modes",
+		if engine.RequiresAlwaysOn(row.SensorType) && !cfg.AlwaysOn {
+			s.log.Warn("hazard sensor is not always_on: it only fires while the zone is armed in one of its listed modes",
 				"sensor", row.ID, "zone", row.ZoneID, "parameter", row.Parameter)
 		}
 		if engine.HoldTimeInert(row.Parameter, cfg) {

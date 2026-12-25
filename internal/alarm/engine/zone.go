@@ -59,10 +59,12 @@ func (s *sensorState) enroll(row *sqlitestore.AlarmSensorRow, cfg SensorConfig) 
 	s.cfg = cfg
 	s.momentary = IsMomentary(row.Parameter)
 	if s.momentary {
-		// A hold time asks whether the sensor is still active when it
-		// runs out, which a press never is: the sensor would never fire.
-		s.cfg.HoldTimeSeconds = 0
 		s.active, s.activeKnown = false, false
+	}
+	if s.cfg.AlwaysOn {
+		// A hold still running from before the change would put the sensor
+		// through the arm-state path.
+		s.cancelHold()
 	}
 }
 
