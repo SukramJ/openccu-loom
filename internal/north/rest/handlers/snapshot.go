@@ -14,6 +14,9 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
+	"github.com/SukramJ/openccu-loom/internal/model/taxonomy"
+	"github.com/SukramJ/openccu-loom/internal/routingkey"
+	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
 // SnapshotEnvelope is the wire shape of `GET /api/v1/snapshot`.
@@ -182,6 +185,8 @@ func buildSnapshotEnvelope(ctx context.Context, deps SnapshotDeps, inc snapshotI
 		}
 		sort.Slice(devs, func(i, j int) bool { return devs[i].Address < devs[j].Address })
 		env.Devices = make([]DeviceSummary, 0, len(devs))
+		// The nested channels cover exactly the devices listed.
+		listed := make([]*device.Device, 0, len(devs))
 		for _, d := range devs {
 			released := deps.Devices.Released(ctx, d.Address)
 			// Same opt-in as GET /devices: a snapshot is what an
@@ -190,10 +195,11 @@ func buildSnapshotEnvelope(ctx context.Context, deps SnapshotDeps, inc snapshotI
 			if releasedOnly && !released {
 				continue
 			}
+			listed = append(listed, d)
 			env.Devices = append(env.Devices, toDeviceSummary(d, deps.Devices.CentralOf(d.Address), released))
 		}
 		if inc.channels {
-			env.DeviceChannels = snapshotDeviceChannels(ctx, deps.Devices, devs, deps.Labels, inc.dataPoints)
+			env.DeviceChannels = snapshotDeviceChannels(ctx, deps.Devices, listed, deps.Labels, inc.dataPoints)
 		}
 		env.Rooms = snapshotRooms(deps.Devices)
 		env.Functions = snapshotFunctions(deps.Devices)
@@ -338,53 +344,132 @@ func wantsAnonymise(r *http.Request) bool {
 	return false
 }
 
-// anonymiseSnapshot replaces sensitive labels in env in place.
-// Identifiers used as join keys (addresses, IDs) stay intact so the
-// envelope is still self-consistent. Tokenised are the names of devices,
-// channels, sub-devices, programs, sysvars, rooms and functions, and the
-// rooms and functions of a device; a program description is blanked. The
-// rooms and functions of a nested channel and a sysvar's description are
-// left as they are.
+// anonymiseSnapshot replaces the text an operator typed, in place.
+// Identifiers used as join keys (addresses, ReGa ids, central names) stay
+// intact so the envelope is still self-consistent. Tokenised are the names of
+// devices, channels, sub-devices, programs, sysvars, rooms and functions
+// wherever they appear, the taxonomy nodes, the composed data-point names
+// (they can carry the channel name), the state labels of a sysvar, text
+// values and the host of an interface. Blanked are the descriptions of
+// programs and sysvars and the rule summaries of a program, which quote
+// object names inside running text.
 //
 // Tokens are stable hashes (12 hex chars from SHA-256) so the same
 // input always yields the same anonymised output — diagnostics that
 // span two snapshots can still correlate "device foo".
+//
+// String slices are replaced, never written through: some of them are the
+// model's own.
 func anonymiseSnapshot(env *SnapshotEnvelope) {
 	for i := range env.Devices {
 		d := &env.Devices[i]
 		d.Name = anonToken("device", d.Name)
-		for j := range d.Rooms {
-			d.Rooms[j] = anonToken("room", d.Rooms[j])
-		}
-		for j := range d.Functions {
-			d.Functions[j] = anonToken("fn", d.Functions[j])
-		}
+		d.Rooms = mapStrings(d.Rooms, anonRoom)
+		d.Functions = mapStrings(d.Functions, anonFunction)
+		anonymiseTaxonomy(d.Taxonomy)
 	}
-	// Nested channels carry operator-assigned channel + sub-device names;
-	// tokenise them like the flat device names above. Data-point fields
-	// come from the CCU (parameter names, descriptor labels) and stay intact.
 	for i := range env.DeviceChannels {
 		for j := range env.DeviceChannels[i].Channels {
-			ch := &env.DeviceChannels[i].Channels[j]
-			ch.Name = anonToken("channel", ch.Name)
-			ch.SubDeviceName = anonToken("channel", ch.SubDeviceName)
+			anonymiseSnapshotChannel(&env.DeviceChannels[i].Channels[j])
 		}
 	}
 	for i := range env.Programs {
 		p := &env.Programs[i]
+		p.UniqueID = anonHubKey(p.UniqueID, "program", p.Name)
+		p.ID = anonHubKey(p.ID, "program", "")
 		p.Name = anonToken("program", p.Name)
-		p.Description = ""
+		p.Description, p.ConditionSummary, p.ActivitySummary = "", "", ""
 	}
 	for i := range env.Sysvars {
 		s := &env.Sysvars[i]
+		s.UniqueID = anonHubKey(s.UniqueID, "sysvar", s.Name)
 		s.Name = anonToken("sysvar", s.Name)
+		s.Description = ""
+		s.Value = anonTextValue(s.Value)
+		s.ValueList = mapStrings(s.ValueList, anonText)
+		s.ValueName0, s.ValueName1 = anonText(s.ValueName0), anonText(s.ValueName1)
 	}
 	for i := range env.Rooms {
-		env.Rooms[i].Name = anonToken("room", env.Rooms[i].Name)
+		env.Rooms[i].Name = anonRoom(env.Rooms[i].Name)
 	}
 	for i := range env.Functions {
-		env.Functions[i].Name = anonToken("fn", env.Functions[i].Name)
+		env.Functions[i].Name = anonFunction(env.Functions[i].Name)
 	}
+	for i := range env.Interfaces {
+		env.Interfaces[i].Host = anonToken("host", env.Interfaces[i].Host)
+	}
+}
+
+// anonymiseSnapshotChannel is the channel part of [anonymiseSnapshot]. What
+// the CCU's descriptors supply — parameter names, labels, numeric and enum
+// values — stays intact.
+func anonymiseSnapshotChannel(ch *SnapshotChannelEntry) {
+	ch.Name = anonToken("channel", ch.Name)
+	ch.SubDeviceName = anonToken("channel", ch.SubDeviceName)
+	ch.Room = anonRoom(ch.Room)
+	ch.Rooms = mapStrings(ch.Rooms, anonRoom)
+	ch.Functions = mapStrings(ch.Functions, anonFunction)
+	anonymiseTaxonomy(ch.Taxonomy)
+	for i := range ch.DataPoints {
+		dp := &ch.DataPoints[i]
+		dp.TranslatedName = anonToken("name", dp.TranslatedName)
+		if dp.Type == string(hmenum.ParameterTypeString) {
+			dp.Value = anonTextValue(dp.Value)
+		}
+	}
+}
+
+// anonymiseTaxonomy tokenises the nodes in place. A node id can be derived
+// from the node's name, so every path segment is tokenised on its own, which
+// keeps parent and child paths comparable. An enum other than rooms and
+// functions is one the operator defined.
+func anonymiseTaxonomy(nodes []TaxonomyAssignment) {
+	path := func(p string) string {
+		return strings.Join(mapStrings(strings.Split(p, "/"), func(id string) string { return anonToken("node", id) }), "/")
+	}
+	for i := range nodes {
+		n := &nodes[i]
+		n.Path, n.ParentPath = path(n.Path), path(n.ParentPath)
+		switch taxonomy.EnumID(n.Enum) {
+		case taxonomy.EnumRoom:
+			n.Name = anonRoom(n.Name)
+		case taxonomy.EnumFunction:
+			n.Name = anonFunction(n.Name)
+		default:
+			n.Enum, n.Name = anonToken("enum", n.Enum), anonToken("node", n.Name)
+		}
+	}
+}
+
+func anonRoom(name string) string     { return anonToken("room", name) }
+func anonFunction(name string) string { return anonToken("fn", name) }
+func anonText(text string) string     { return anonToken("text", text) }
+
+// anonTextValue tokenises a text value and returns every other kind as it is.
+// any: a value is whatever the wire decoded to.
+func anonTextValue(v any) any {
+	if s, ok := v.(string); ok {
+		return anonText(s)
+	}
+	return v
+}
+
+// logicKeyMark opens the segment [routingkey.LogicKeySegment] builds.
+const logicKeyMark = "logic_"
+
+// anonHubKey tokenises the part of a hub entity's key or id that a person can
+// have chosen: the Logic key an openccu-lite object carries instead of a ReGa
+// id, or the slug of the name, the form a key has until the id is known.
+func anonHubKey(key, kind, name string) string {
+	if at := strings.LastIndex(key, logicKeyMark); at >= 0 && routingkey.IsLogicKeySegment(key[at:]) {
+		at += len(logicKeyMark)
+		return key[:at] + anonToken("logic", key[at:])
+	}
+	slug := routingkey.HubSlug(name)
+	if slug == "" || !strings.HasSuffix(key, "_"+slug) {
+		return key
+	}
+	return strings.TrimSuffix(key, slug) + anonToken(kind, name)
 }
 
 // anonToken returns a stable 12-char SHA-256 prefix for value, scoped

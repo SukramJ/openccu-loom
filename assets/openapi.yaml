@@ -2478,10 +2478,14 @@ paths:
           required: false
           schema: { type: boolean }
           description: |
-            Tokenise operator-assigned names (device / channel /
-            sub-device / sysvar / room / function labels and program
-            descriptions) with stable non-identifying hashes. Addresses
-            and values stay intact. `anonymise` is accepted as an alias.
+            Tokenise what an operator typed — the names of devices,
+            channels, sub-devices, programs, sysvars, rooms and
+            functions, taxonomy nodes, composed data-point names, sysvar
+            state labels, text values — and the host of an interface
+            with stable non-identifying hashes. Program and sysvar
+            descriptions and the program rule summaries are blanked.
+            Addresses, central names, numeric and enum values stay
+            intact. `anonymise` is accepted as an alias.
         - name: central
           in: query
           required: false
