@@ -15,7 +15,8 @@ import (
 // values:
 //
 //   - COMBINED_PARAMETER (HmIP): comma-separated KEY=VALUE pairs in
-//     percent, e.g. "L=100,L2=50". Keys map to LEVEL / LEVEL_2.
+//     percent, e.g. "L=100,L2=50". Keys map to LEVEL / LEVEL_2. A level of
+//     101 means "leave as it is" and yields no value.
 //   - LEVEL_COMBINED (blinds): a comma-separated hex pair, e.g.
 //     "0x64,0x32", in steps of 1/200. Splits into LEVEL + LEVEL_SLATS.
 //     A half without the 0x prefix stays the string it was.
@@ -39,6 +40,12 @@ const (
 
 	combinedShortLevel  = "L"
 	combinedShortLevel2 = "L2"
+
+	// combinedLevelIgnore is the level that tells the actuator to keep the
+	// position it has. The WebUI offers it as "ignore" next to 0..100 for both
+	// levels (../OpenCCU-Base/src/webui/rega/www/pages/msg/
+	// setBlindVirtualReceiverCombinedParam.htm:21 and :42).
+	combinedLevelIgnore = 101
 )
 
 // CombinedParameters is the set of parameters this package decomposes on the
@@ -98,7 +105,8 @@ func ParseCombinedParameter(name, value string) (map[string]any, bool) {
 // parseCombined handles "L=100,L2=50"-style HmIP thermostat values.
 // Each shorthand key (`L`, `L2`) maps to a canonical Parameter and
 // the numeric component is divided by 100 (HmIP percent → 0..1
-// float). Unknown shortcuts are silently dropped. Any malformed
+// float). Unknown shortcuts are silently dropped, and so is a level of
+// [combinedLevelIgnore], which names no position. Any malformed
 // pair (missing `=`, non-numeric value, …) aborts the whole parse
 // and returns (nil, false).
 func parseCombined(value string) (map[string]any, bool) {
@@ -117,11 +125,14 @@ func parseCombined(value string) (map[string]any, bool) {
 			// Unknown shorthand: skipped, the other pairs still count.
 			continue
 		}
-		v, ok := convertCpvLevelHmip(raw)
-		if !ok {
+		percent, err := strconv.Atoi(strings.TrimSpace(raw))
+		if err != nil {
 			return nil, false
 		}
-		out[canonical] = v
+		if percent == combinedLevelIgnore {
+			continue
+		}
+		out[canonical] = float64(percent) / 100
 	}
 	if len(out) == 0 {
 		return nil, false
@@ -160,17 +171,6 @@ func combinedShortToParameter(short string) string {
 	default:
 		return ""
 	}
-}
-
-// convertCpvLevelHmip parses an HmIP-style level: a decimal integer
-// where 0..100 maps to 0..1 float. A non-numeric input yields
-// (nil, false), which ends the parse of the whole combined value.
-func convertCpvLevelHmip(value string) (any, bool) {
-	n, err := strconv.Atoi(strings.TrimSpace(value))
-	if err != nil {
-		return nil, false
-	}
-	return float64(n) / 100, true
 }
 
 // convertCpvLevelHm parses an HM-style hex level: 0xNN where the
