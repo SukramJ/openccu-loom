@@ -6,8 +6,8 @@
 // [internal/model/schedule] with a [ProfileDataPoint] that reads and
 // writes the CCU paramset.
 //
-// The 0.1.0 scope is the observable surface: Current/Load/Save wiring
-// and change subscriptions. The paramset packing (raw CCU group
-// numbers, ENABLE_SCHEDULE on/off) is ported incrementally together
-// with the climate domain work.
+// The package also holds the translation between the CCU's flat MASTER
+// paramset and the schedule models in both directions (rawconvert.go), the
+// bit each target channel has in the CCU's masks ([TargetBitOrder]), and the
+// per-channel schedule switches ([ChannelSwitch]).
 package weekprofile

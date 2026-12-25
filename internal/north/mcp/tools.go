@@ -225,21 +225,6 @@ func editLockKey(keyName, address, peer string) (string, error) {
 	}
 }
 
-// registerReadTools wires the always-available read surface. Each tool
-// gates on its own dependency so a partial wiring never exposes a tool
-// that cannot answer.
-//
-// Tool names follow one taxonomy across the whole MCP surface so the
-// catalogue reads as a single design rather than a grab-bag:
-//
-//   - list_<plural>   — enumerate like entities (list_devices, list_programs)
-//   - get_<singular>  — fetch one record or an overall view (get_device, get_health)
-//   - read_<noun>     — read a keyed sub-structure (read_paramset)
-//   - <verb>_<noun>   — write / action tools (set_datapoint, trigger_program)
-//
-// Names also use the project's compact domain vocabulary (central,
-// datapoint, paramset, sysvar) rather than verbose spelled-out forms.
-// Every central-spanning read tool takes an optional central_name.
 // registerOperatorStateTools registers the read tools over what the daemon
 // tells its operator about itself: the audit trail, the incident journal,
 // the open diagnoses and the active warnings. Each is registered only when
@@ -259,6 +244,21 @@ func registerOperatorStateTools(s *mcpsdk.Server, d Deps) {
 	}
 }
 
+// registerReadTools wires the always-available read surface. Each tool
+// gates on its own dependency so a partial wiring never exposes a tool
+// that cannot answer.
+//
+// Tool names follow one taxonomy across the whole MCP surface so the
+// catalogue reads as a single design rather than a grab-bag:
+//
+//   - list_<plural>   — enumerate like entities (list_devices, list_programs)
+//   - get_<singular>  — fetch one record or an overall view (get_device, get_health)
+//   - read_<noun>     — read a keyed sub-structure (read_paramset)
+//   - <verb>_<noun>   — write / action tools (set_datapoint, trigger_program)
+//
+// Names also use the project's compact domain vocabulary (central,
+// datapoint, paramset, sysvar) rather than verbose spelled-out forms.
+// Every central-spanning read tool takes an optional central_name.
 func registerReadTools(s *mcpsdk.Server, d Deps) {
 	registerListCentrals(s, d)
 	registerListDevices(s, d)
@@ -414,7 +414,7 @@ func registerGetDevice(s *mcpsdk.Server, d Deps) {
 }
 
 // callerIsAdmin reports whether the identity the mount's resolve chain
-// attached to the session context may act as want.
+// attached to the session context has the admin role.
 //
 // The mount gates the whole tool set at a single role — viewer, or
 // operator once writes are allowed — which is the right bar for the read

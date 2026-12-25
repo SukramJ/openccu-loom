@@ -42,8 +42,6 @@ type rawClimateSchedule = map[string]profileSlots
 // filterWeekdaySlots removes redundant trailing "24:00" slots from a
 // weekday's 13-slot map. The first "24:00" slot is kept; everything after it
 // is discarded. Remaining slots are re-numbered sequentially from 1.
-//
-// Mirrors `_filter_weekday_entries` `week_profile.py`.
 func filterWeekdaySlots(ws weekdaySlots) weekdaySlots {
 	if len(ws) == 0 {
 		return ws
@@ -75,11 +73,9 @@ func filterWeekdaySlots(ws weekdaySlots) weekdaySlots {
 // normalizeWeekdaySlots sorts slots by EndTime, renumbers them 1..N, then
 // fills slots N+1..13 with "24:00" + the final temperature. Always returns
 // exactly 13 slots.
-//
-// Mirrors `_normalize_weekday_data` `week_profile.py`.
 func normalizeWeekdaySlots(ws weekdaySlots) weekdaySlots {
 	if len(ws) == 0 {
-		// Return 13 zero slots.
+		// 13 slots of "24:00" at 0 °C.
 		return fillUpWeekdaySlots(0, make(weekdaySlots))
 	}
 	type numbered struct {
@@ -113,14 +109,12 @@ func normalizeWeekdaySlots(ws weekdaySlots) weekdaySlots {
 //
 // The padding is about filling the paramset, not about marking the end: the
 // CCU terminates a weekday by VALUE at whatever ordinal it occurs — its
-// reader breaks on the first slot whose ENDTIME is 1440
-// (www/config/easymodes/etc/hmipChannelConfigDialogs.tcl:3009) — and slot 13
+// thermostat editor stops reading at the first slot whose ENDTIME is 1440
+// (../OpenCCU-Base/src/webui/www/config/easymodes/etc/hmipChannelConfigDialogs.tcl:3023-3032) — and slot 13
 // is schema-identical to slots 5..12. A day whose slot 3 already ends at
 // 1440 is complete; nothing makes the thirteenth special. So the trailing
 // entries this appends are inert padding behind a terminator that has
 // already fired, not a terminator themselves.
-//
-// Mirrors `_fillup_weekday_data` `week_profile.py`.
 func fillUpWeekdaySlots(fillTemp float64, ws weekdaySlots) weekdaySlots {
 	out := make(weekdaySlots, slotCount)
 	for no, s := range ws {
@@ -156,8 +150,6 @@ func fillUpWeekdaySlots(fillTemp float64, ws weekdaySlots) weekdaySlots {
 // internal/central/adapter applies the same two drops — a cell counted as a
 // whole day on one side and dropped on the other reports two different base
 // temperatures for one device.
-//
-// Mirrors `identify_base_temperature` `week_profile.py`.
 func identifyBaseTemperature(ws weekdaySlots) float64 {
 	type numbered struct {
 		no   int
@@ -192,8 +184,6 @@ func identifyBaseTemperature(ws weekdaySlots) float64 {
 // ParseSlotTime converts a CCU ENDTIME value to a canonical "HH:MM" string.
 // The CCU returns integer minutes (e.g. 360 for "06:00"); this function
 // handles both int and string inputs.
-//
-// Mirrors the ENDTIME→time-string logic.
 func ParseSlotTime(v any) (string, error) {
 	switch val := v.(type) {
 	case int:

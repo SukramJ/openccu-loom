@@ -158,8 +158,9 @@ func statedOf(spec endpoint.Spec) statedIdentity {
 // that appears or disappears changes the cluster's AttributeList, and the
 // node raises the version for that surface drift on its own; only a change
 // from one value to another is left to the reconciler. A product name or
-// label the host does not state falls back to the device address and stays
-// listed, so every change of it, stated or not, is a value change.
+// label counts with every change, one that appears or disappears included,
+// although the node serves neither when the host does not state it
+// ([endpoint.Spec].BridgedBasicInformation).
 func (s statedIdentity) valueChanged(next statedIdentity) bool {
 	both := func(a, b string) bool { return a != "" && b != "" && a != b }
 	return both(s.serialNumber, next.serialNumber) ||
@@ -497,11 +498,12 @@ func (r *Reconciler) forgetSuperseded(ctx context.Context, d Described) error {
 // syncCentral applies one central's described devices to its partition.
 // A device the node is about to bind is first stated the model's
 // availability ([Reconciler.seed]); from the seed until the index names
-// the devices the node serves, reachMu holds every flip back. A device replaced because a stated
-// device value changed (a firmware update) raises its device's
-// ConfigurationVersion once the batch is applied, as matter.js leaves it
-// to the bridge to decide which change is a configuration change
-// (BridgedDeviceBasicInformationServer increaseConfigurationVersion). A
+// the devices the node serves, reachMu holds every flip back. A device
+// replaced because a stated device value changed (a firmware update) raises
+// its device's ConfigurationVersion once the batch is applied: which change
+// is a configuration change is the bridge's decision, as in matter.js, which
+// raises nothing by itself (packages/node/src/behaviors/
+// bridged-device-basic-information/BridgedDeviceBasicInformationServer.ts:22-26). A
 // changed name is stated on the held device after the batch. r.mu is held.
 func (r *Reconciler) syncCentral(ctx context.Context, d Described) error {
 	held := r.held[d.Scope]

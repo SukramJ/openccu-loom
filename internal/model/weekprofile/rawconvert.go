@@ -87,9 +87,9 @@ func SimpleGroupNo(key string) (groupNo int, ok bool) {
 // a reader that wants a specific cell asks for it rather than rebuilding
 // the key.
 //
-// Rebuilding is what a caller must not do: the CCU pads the slot number
-// to two digits only below ten (WebUI HmIPWeeklyProgram.js,
-// _addLeadingZero: `return (parseInt(val) < 10) ? "0"+val : val;`), so
+// Rebuilding is what a caller must not do: the CCU's editor pads the slot
+// number to two digits only below ten
+// (../OpenCCU-Base/src/webui/www/config/easymodes/js/HmIPWeeklyProgram.js:3452-3458), so
 // the width is a minimum rather than a fixed shape, and a formatted
 // prefix encodes an assumption this parse does not need.
 func SimpleGroupField(key string) (groupNo int, field string, ok bool) {
@@ -183,8 +183,6 @@ func parseClimateSlotKey(key string) (profile, fieldType, weekday string, slotNo
 // for a climate device into the internal (profile → weekday → slot) map.
 // Slots with ENDTIME are converted from CCU integer minutes to "HH:MM".
 // Unrecognised keys are silently ignored.
-//
-// Mirrors `ClimateWeekProfile.convert_raw_to_dict_schedule` in
 func ParseClimateRawParamset(raw map[string]any) (rawClimateSchedule, error) { //nolint:revive // rawClimateSchedule is a type alias for a concrete map type; callers see the underlying type.
 	out := make(rawClimateSchedule)
 	for key, val := range raw {
@@ -228,8 +226,6 @@ func ParseClimateRawParamset(raw map[string]any) (rawClimateSchedule, error) { /
 // BuildClimateRawParamset converts the internal (profile → weekday → slot) map
 // back to the flat CCU paramset dictionary expected by put_paramset / MASTER.
 // ENDTIME values are converted to integer minutes.
-//
-// Mirrors `ClimateWeekProfile.convert_dict_to_raw_schedule` in
 func BuildClimateRawParamset(sched rawClimateSchedule) (map[string]any, error) {
 	out := make(map[string]any)
 	for profile, ps := range sched {
@@ -257,9 +253,6 @@ func BuildClimateRawParamset(sched rawClimateSchedule) (map[string]any, error) {
 // ClimateToRaw converts the domain model ([schedule.Climate]) to the CCU
 // internal 13-slot raw schedule. For each ClimateWeekday, the periods list
 // is expanded into full-day 13-slot coverage (base temperature fills gaps).
-//
-// Mirrors `_validate_and_convert_simple_to_weekday` and the path through
-// `set_schedule` / `set_profile` / `set_weekday` in
 func ClimateToRaw(c *schedule.Climate) (rawClimateSchedule, error) { //nolint:revive // rawClimateSchedule is a type alias for a concrete map type; callers see the underlying type.
 	if c == nil {
 		return nil, errors.New("weekprofile: nil climate schedule")
@@ -285,13 +278,14 @@ func ClimateToRaw(c *schedule.Climate) (rawClimateSchedule, error) { //nolint:re
 
 // ClimateToRawWire is the wire-form variant of [ClimateToRaw]. It uses
 // [ClimateWeekday.ValidateWire] (structural checks only, no 24-hour
-// coverage rule) so partial-day period sets produced by a single-profile
-// copy from the CCU pass validation. Gaps are still expanded to base
+// coverage rule) so partial-day period sets read from the CCU pass
+// validation. Gaps are still expanded to base
 // temperature, producing a well-formed 13-slot CCU payload.
 //
-// Use [ClimateToRaw] for the full round-trip write path (e.g.
-// [SetSchedule]); use ClimateToRawWire for [CopyProfileTo] where the
-// source is authoritative CCU data that may not span the whole day.
+// Use [ClimateToRaw] for a schedule an operator submits; use
+// ClimateToRawWire where the source is authoritative CCU data that may not
+// span the whole day: the single-profile copy and the channel's schedule
+// saver (internal/central/adapter).
 func ClimateToRawWire(c *schedule.Climate) (rawClimateSchedule, error) { //nolint:revive // rawClimateSchedule is a type alias; callers see the underlying type.
 	if c == nil {
 		return nil, errors.New("weekprofile: nil climate schedule")
@@ -326,8 +320,6 @@ func ClimateToRawWire(c *schedule.Climate) (rawClimateSchedule, error) { //nolin
 // CCU raw data is authoritative and may represent a constant-temperature day
 // with a single non-base window that does not satisfy the full-coverage rule
 // required by Validate.
-//
-// Mirrors `_validate_and_convert_weekday_to_simple` (and upwards) in
 func RawToClimate(raw rawClimateSchedule) (*schedule.Climate, error) {
 	c := schedule.NewClimate()
 	for profileKey, ps := range raw {
@@ -441,8 +433,6 @@ func climateWeekdayToSlotsExpand(cwd schedule.ClimateWeekday) (weekdaySlots, err
 // slotsToClimateWeekday converts a 13-slot CCU map back to a
 // [schedule.ClimateWeekday]. Consecutive slots with the same temperature are
 // merged; base temperature segments are excluded from the periods list.
-//
-// Mirrors `_validate_and_convert_weekday_to_simple`.
 func slotsToClimateWeekday(ws weekdaySlots) schedule.ClimateWeekday {
 	if len(ws) == 0 {
 		return schedule.ClimateWeekday{}
@@ -530,8 +520,8 @@ func slotsToClimateWeekday(ws weekdaySlots) schedule.ClimateWeekday {
 //
 // Sunday is bit 0, not bit 7: the mask runs Sunday=1, Monday=2, …
 // Saturday=64, so all seven days are 127. Taken from the checkbox values
-// the CCU's own editor emits (`_getWeekDay` in
-// `WebUI/www/config/easymodes/js/HmIPWeeklyProgram.js`) and confirmed
+// the CCU's own editor emits (_getWeekDay,
+// ../OpenCCU-Base/src/webui/www/config/easymodes/js/HmIPWeeklyProgram.js:2698) and confirmed
 // against a real CCU, which stores and returns WEEKDAY=1 for a
 // Sunday-only entry.
 var weekdaysByBit = []struct {
@@ -573,9 +563,9 @@ func WeekdayListToBitmask(days []schedule.Weekday) int {
 	return mask
 }
 
-// conditionStringFromInt maps the CCU integer CONDITION value to a
-// [schedule.Condition] string. Mirrors the Python
-// `_CONDITION_STR_TO_ENUM` reverse mapping in schedule_models.py.
+// conditionFromInt maps the CCU integer CONDITION value to its
+// [schedule.Condition]: the order of the options the CCU's editor offers
+// (../OpenCCU-Base/src/webui/www/config/easymodes/js/HmIPWeeklyProgram.js:1001-1010).
 var conditionFromInt = map[int]schedule.Condition{
 	0: schedule.ConditionFixedTime,
 	1: schedule.ConditionAstro,
@@ -590,8 +580,8 @@ var conditionFromInt = map[int]schedule.Condition{
 // ConditionForWire maps a CCU `<NN>_WP_CONDITION` integer to its
 // [schedule.Condition]. Unknown values yield the empty condition.
 //
-// Exported so the parity guard can compare this vocabulary against the
-// REST schedules domain, which translates the same field independently.
+// Exported so a test of the REST schedules domain can compare this
+// vocabulary with the condition names that surface publishes.
 func ConditionForWire(id int) schedule.Condition { return conditionFromInt[id] }
 
 // WireForCondition is the inverse of [ConditionForWire]. Unknown
@@ -600,8 +590,9 @@ func WireForCondition(c schedule.Condition) int { return conditionToInt[c] }
 
 // ConditionIsKnown reports whether c is one of the eight conditions the
 // CCU's `<NN>_WP_CONDITION` field carries. Callers that accept the
-// condition as a free string — the REST surface does — use it to reject
-// a typo by name instead of silently writing "fixed time".
+// condition as a free string can use it to reject a typo by name instead of
+// silently writing "fixed time"; [BuildSimpleRawParamset] makes the same check
+// itself.
 func ConditionIsKnown(c schedule.Condition) bool {
 	_, ok := conditionToInt[c]
 	return ok
@@ -621,10 +612,8 @@ var conditionToInt = func() map[schedule.Condition]int {
 // "NN_WP_FIELD". Groups with WEEKDAY == 0 are treated as inactive and
 // are not included in the result.
 //
-// All 13 optional schedule fields (CONDITION, ASTRO_TYPE, ASTRO_OFFSET,
-// TARGET_CHANNELS, LEVEL_2, DURATION_BASE, DURATION_FACTOR,
-// RAMP_TIME_BASE, RAMP_TIME_FACTOR) are decoded when present so that a
-// round-trip through ParseSimpleRawParamset → BuildSimpleRawParamset
+// Every other field of [hmenum.ScheduleField] is decoded when present so that
+// a round-trip through ParseSimpleRawParamset → BuildSimpleRawParamset
 // produces a semantically equivalent paramset.
 //
 // This is the one translation of the `<NN>_WP_<FIELD>` read direction:
@@ -633,14 +622,9 @@ var conditionToInt = func() map[schedule.Condition]int {
 //
 // What the CCU holds is authoritative, so entries are stored as read
 // rather than passed through [schedule.Simple.Put] — the same rule
-// [RawToClimate] follows and for the same reason. Validating here
-// discarded real data: [schedule.SimpleEntry.Validate] caps a duration's
-// numeral at 30, which every slot on a coarse time base exceeds, so a
-// switching programme with a 12-minute duration and every lock slot the
-// CCU encodes with the "permanent" sentinel vanished from the surface
-// instead of being displayed.
-//
-// Mirrors `DefaultWeekProfile.convert_raw_to_dict_schedule`.
+// [RawToClimate] follows and for the same reason: an entry that failed
+// [schedule.SimpleEntry.Validate] here would vanish from the surface instead
+// of being displayed, although the device switches by it.
 func ParseSimpleRawParamset(raw map[string]any, bits TargetChannelBits) (*schedule.Simple, error) { //nolint:gocyclo,funlen // flat per-field switch dispatch; length/complexity is field count, not control-flow depth
 	type group struct {
 		weekday         int
@@ -768,7 +752,7 @@ func ParseSimpleRawParamset(raw map[string]any, bits TargetChannelBits) (*schedu
 // as a duration string: [PermanentDuration] for the (base 7, factor 31)
 // pair, "" when the pair carries no timed duration.
 //
-// (7, 31) is the CCU's own encoding for "Dauerhaft" (see
+// (7, 31) is the CCU's own encoding for "permanent" (see
 // [PermanentDuration]). It is also the pair the CCU parks on every slot that
 // has no duration: on an HmIP-PS with no week program configured, all 75
 // slots read back exactly that.
@@ -790,8 +774,9 @@ func decodeWireDuration(base, factor int) string {
 }
 
 // BuildSimpleRawParamset converts a [schedule.Simple] to the CCU flat
-// paramset dictionary. All 13 schedule fields are written for active
-// groups. Groups not present in the schedule are zeroed on WEEKDAY and
+// paramset dictionary. For an active group the weekday, time, level,
+// condition and astro fields are always written, the others when the entry
+// states them. Groups not present in the schedule are zeroed on WEEKDAY and
 // TARGET_CHANNELS so the CCU deactivates them; the other optional fields
 // (CONDITION, ASTRO_*, DURATION_*, RAMP_TIME_*, LEVEL_2) are not written
 // for inactive groups to avoid spurious -5 faults on devices whose
@@ -875,8 +860,8 @@ func BuildSimpleRawParamset(s *schedule.Simple, deactivateUpTo int, bits TargetC
 				out[prefix+"LEVEL_2"] = *entry.Level2
 			}
 
-			// DURATION — emit only when set; (0,0) is rejected by some CCU
-			// firmware when the MASTER description omits DURATION_BASE.
+			// DURATION — emit only when set: "" leaves the pair the device
+			// holds, and a zero duration has its own word ([ZeroDuration]).
 			if entry.Duration != "" {
 				b, f, ok := ParseTimeBaseFactor(entry.Duration)
 				if !ok {
@@ -928,7 +913,7 @@ func BuildSimpleRawParamset(s *schedule.Simple, deactivateUpTo int, bits TargetC
 }
 
 // IsSimpleGroupActive reports whether a raw schedule group is active,
-// i.e. has at least one weekday bit set. Mirrors `is_schedule_active`.
+// i.e. has at least one weekday bit set.
 func IsSimpleGroupActive(weekdayMask int) bool {
 	return weekdayMask != 0
 }
@@ -1011,8 +996,8 @@ func TargetChannelBitsFrom(channels map[string]TargetChannelInfo) TargetChannelB
 }
 
 // TargetChannelsListToBitmask encodes a slice of "actor_sub" channel
-// strings into the CCU TARGET_CHANNELS integer bitmask.
-// Mirrors Python `_list_to_bitwise` for ScheduleField.TARGET_CHANNELS.
+// strings into the CCU TARGET_CHANNELS integer bitmask. ok is false when the
+// field must not be written.
 func TargetChannelsListToBitmask(channels []string, bits TargetChannelBits) (mask int, ok bool) {
 	if bits == nil {
 		return 0, false
@@ -1031,8 +1016,7 @@ func TargetChannelsListToBitmask(channels []string, bits TargetChannelBits) (mas
 }
 
 // TargetChannelsBitmaskToList expands the CCU TARGET_CHANNELS integer
-// bitmask into a sorted "actor_sub" channel string slice.
-// Mirrors Python `_bitwise_to_list` for ScheduleField.TARGET_CHANNELS.
+// bitmask into an "actor_sub" channel string slice in bit order.
 func TargetChannelsBitmaskToList(mask int, bits TargetChannelBits) []string {
 	if mask == 0 || bits == nil {
 		return nil
@@ -1066,19 +1050,20 @@ func TargetChannelsBitmaskToList(mask int, bits TargetChannelBits) []string {
 
 // MaxTimeBaseFactor is the largest DURATION_FACTOR / RAMP_TIME_FACTOR, the
 // declared MAX of the field: every device in the descriptor corpus declares it
-// as MIN 0 / MAX 31. The CCU's weekly-program editor clamps its factor input
-// to that MAX at every base (www/config/easymodes/js/HmIPWeeklyProgram.js,
-// checkWPMinMaxValue), so 31 x 1 s is a duration an operator can enter.
+// as MIN 0 / MAX 31. In the CCU's weekly-program editor the factor field
+// accepts anything up to that declared bound, whichever base is selected
+// (../OpenCCU-Base/src/webui/www/config/easymodes/js/HmIPWeeklyProgram.js:22-28
+// and :3355), so an operator can enter 31 x 1 s.
 //
 // One pair is spoken for: 31 at base 7 is what the editor's duration field
-// writes for "Dauerhaft" (see [permanentFactor]). [maxTimedFactor] therefore stops a timed
-// duration at 30 on base 7 only. Capping every base at 30, as this constant
-// used to, dropped a value the CCU's own editor produces.
+// writes for "permanent" (see [permanentFactor]). [maxTimedFactor] therefore
+// stops a timed duration at 30 on base 7 only; a cap of 30 on every base
+// would drop a value the CCU's own editor produces.
 const MaxTimeBaseFactor = 31
 
 // maxTimedFactor is the largest factor that denotes a timed duration on the
 // given base: [MaxTimeBaseFactor], except on [permanentBase], where
-// [permanentFactor] means "Dauerhaft".
+// [permanentFactor] means "permanent".
 func maxTimedFactor(base int) int {
 	if base == permanentBase {
 		return permanentFactor - 1
@@ -1086,18 +1071,14 @@ func maxTimedFactor(base int) int {
 	return MaxTimeBaseFactor
 }
 
-// permanentBase and permanentFactor are what the CCU writes for "Dauerhaft"
+// permanentBase and permanentFactor are what the CCU writes for "permanent"
 // — the encoding the lock domain uses for "until further notice": an
 // auto-relock end, an unlock, or a standing user permission.
 //
 // The name is the CCU's own, not an interpretation. Its weekly-program editor
-// offers a two-option select per switch point, and choosing the first writes
-// exactly this pair (www/config/easymodes/js/HmIPWeeklyProgram.js):
-//
-//	<option value='0'>optionPermanent</option>   // "Dauerhaft"
-//	<option value='1'>optionEnterValue</option>
-//	...
-//	if (parseInt(value) == 0) { factorElm.val(31); baseElm.val(7); }
+// offers two duration modes per switch point, permanent or a value to enter,
+// and choosing the first sets the factor to 31 and the base to 7
+// (../OpenCCU-Base/src/webui/www/config/easymodes/js/HmIPWeeklyProgram.js:1182-1200).
 //
 // It is the top of the encoding on the coarsest base, not a value the
 // firmware special-cases. (DURATION_BASE, DURATION_FACTOR)
@@ -1163,9 +1144,8 @@ var timeBaseTable = []struct {
 	{7, "h", 1, 36000},   // HOUR_1
 }
 
-// durationUnitIn100ms converts a duration unit to 100ms steps. "ms" is
-// special-cased (the literal millisecond value is collapsed to 100ms steps by
-// the caller). Mirrors `_DURATION_UNIT_IN_100MS` in schedule_models.py:231.
+// durationUnitIn100ms converts a duration unit to 100ms steps. The factor of
+// "ms" is a fraction, so the caller checks that the product is a whole step.
 var durationUnitIn100ms = map[string]float64{
 	"ms":  0.01,
 	"s":   10,
@@ -1192,9 +1172,7 @@ const ZeroDuration = schedule.ZeroDuration
 // It is a reserved word rather than a duration because it is not one: the
 // pair means "until something else changes it", and every other value of this
 // field means "for this long". The CCU's weekly-program editor offers exactly
-// that choice, two options per switch point, and writes this pair for the
-// first (www/config/easymodes/js/HmIPWeeklyProgram.js: option value 0 sets
-// factor 31, base 7; "optionPermanent" is labelled "Dauerhaft").
+// that choice per switch point; see [permanentFactor].
 //
 // It exists for the same reason [ZeroDuration] does. "" already means "leave
 // the device's duration alone" — [BuildSimpleRawParamset] writes a sparse
@@ -1204,8 +1182,8 @@ const ZeroDuration = schedule.ZeroDuration
 //
 // RAMP_TIME uses the same base x factor encoding, and this package reads and
 // writes the same word there. That part is the daemon's choice, not a CCU
-// option: the CCU's ramp-time editor (`_getRampTime`) offers a factor input
-// and a base select only, no "Dauerhaft".
+// option: the CCU's ramp-time editor (HmIPWeeklyProgram.js:1214-1216) offers a
+// factor input and a base select only, no permanent mode.
 const PermanentDuration = schedule.PermanentDuration
 
 // FormatTimeBaseFactor converts a (base, factor) pair from the CCU
@@ -1219,8 +1197,7 @@ const PermanentDuration = schedule.PermanentDuration
 // unit, so (SEC_5, 13) reads "65s". Choosing the unit by magnitude
 // instead — rendering the same pair as "1min" — rounds the value away,
 // and the string is what gets encoded on the next save, so the device
-// ends up with a duration the operator never asked for. Mirrors
-// `convert_base_factor_to_duration` in schedule_models.py.
+// ends up with a duration the operator never asked for.
 func FormatTimeBaseFactor(base, factor int) string {
 	if factor < 0 {
 		return ""
@@ -1349,9 +1326,9 @@ func splitHHMM(hhmm string) (hour, minute int, err error) {
 
 // AstroOffsetLimits carries the ASTRO_OFFSET bounds a channel declares.
 //
-// The CCU holds no constant for this: its weekly-program editor reads
-// ASTRO_OFFSET_MIN / ASTRO_OFFSET_MAX out of the paramset description and
-// clamps its input field to them, so the accepted range is whatever the
+// The CCU holds no constant for this: its weekly-program editor takes the
+// bounds from the paramset description and clamps its input field to them
+// (HmIPWeeklyProgram.js:1128-1140), so the accepted range is whatever the
 // channel declares. Every model in the descriptor corpus declares INTEGER
 // MIN -128 MAX 127.
 //

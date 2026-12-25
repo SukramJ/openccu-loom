@@ -19,9 +19,10 @@ const (
 	// their reply over. We read for a little longer than MX to catch the tail.
 	ssdpMX        = 2
 	ssdpReadGrace = 1 * time.Second
-	// searchTarget stays generic: the reference discovery filters on the
-	// manufacturer in the device description, not on the SSDP ST, so a broad
-	// search target finds CCUs that only answer rootdevice / ssdp:all probes.
+	// searchTarget stays generic: which responder is a CCU is decided by the
+	// manufacturer in the device description, not by the SSDP ST. The CCU's
+	// responder answers ssdp:all, upnp:rootdevice and its own UUID
+	// (../OpenCCU-Base/src/ssdpd/ssdpd.cpp:477).
 	searchTarget = "ssdp:all"
 )
 
@@ -55,8 +56,8 @@ func searchFrom(ctx context.Context, srcIP net.IP) ([]string, error) {
 	defer func() { _ = conn.Close() }()
 
 	payload := mSearchPayload(searchTarget)
-	// Send twice: SSDP is best-effort over UDP and the first datagram is
-	// occasionally lost while the multicast group is still being joined.
+	// Send twice: SSDP runs over UDP, so a single lost datagram must not
+	// cost the whole search.
 	for range 2 {
 		if _, err := conn.WriteToUDP(payload, raddr); err != nil {
 			return nil, fmt.Errorf("send m-search: %w", err)

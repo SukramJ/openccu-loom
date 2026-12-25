@@ -90,7 +90,8 @@ type Config struct {
 // two names in two places. The walk therefore asks for finished strings
 // and only applies the Matter-specific parts through
 // [endpoint.ComposeNodeLabel]: the parameter suffix and the 32-byte
-// NodeLabel cap (Matter §9.13.6.5).
+// NodeLabel cap (Matter Core §11.1.5, which the bridged cluster of §9.13
+// derives from).
 //
 // Both methods are addressed by [matterendpoint.SourceKey] — the
 // daemon's own coordinates — which is why the interface lives here and
@@ -145,16 +146,16 @@ type Assembler struct {
 
 // bridgedVendorName is the manufacturer served as the
 // BridgedDeviceBasicInformation VendorName of every bridged endpoint:
-// every one is a Homematic device, and Apple Home relies on the vendor
-// fields being filled. It is stated per endpoint, since the node's own
-// assembler would fall back to the bridge's vendor name.
+// every one is a Homematic device. It is stated per endpoint because the
+// node serves a VendorName only when the host states one
+// ([endpoint.Spec].VendorName) and derives none from the bridge.
 const bridgedVendorName = "eQ-3"
 
 // New returns an assembler. logger may be nil; the assembler then
 // uses [slog.Default]. Until [Assembler.SetExposureChecker] wires a
 // checker the assembler permits every source (legacy / test default);
-// production callers wire a `matter/store.Store`-backed checker so the
-// allowlist is enforced.
+// the daemon wires the matterendpoint store's checker so the allowlist is
+// enforced.
 func New(cfg Config, logger *slog.Logger) *Assembler {
 	if logger == nil {
 		logger = slog.Default()
@@ -289,9 +290,9 @@ func (a *Assembler) snapshotSpecs(ctx context.Context, snap DeviceSnapshot) (Des
 // exposes, and BridgedNode (0x0013) — the secondary device type every bridged
 // endpoint carries — specifies it as a server cluster. Mounting it on a
 // bridged endpoint is therefore conformant whatever that endpoint's primary
-// type is, and it is what matter.js's ecosystem notes prescribe for a bridge:
-// power-source information belongs at the bridged-node level, not on an
-// endpoint whose device type does not specify it.
+// type is. matter.js's ecosystem notes ask for the same with Alexa in mind
+// (section "Amazon Alexa Ecosystem"): a power source is stated where BridgedNode is, not
+// on an end device whose own type does not list the cluster.
 //
 // Exactly one bridged device gets it. A device with a switch and a metering
 // channel has one battery, and advertising it twice would have controllers
@@ -494,15 +495,16 @@ func bridgedDeviceKey(key matterendpoint.SourceKey) fabricdevice.Key {
 
 // deviceIdentity is what the CCU knows of the physical device, stated as
 // every bridged device's BridgedDeviceBasicInformation. The node serves
-// SerialNumber only when the host states it, and ProductName and
-// ProductLabel fall back to the device address otherwise; matter.js leaves
-// all three to the bridge:
+// SerialNumber, ProductName and ProductLabel only when the host states them
+// ([endpoint.Spec].BridgedBasicInformation); matter.js leaves all three to
+// the bridge as well:
 //
 //   - SerialNumber: the device's address, the hardware serial printed on the
 //     device (an HmIP or BidCos address such as 0001D8A991F2DC). It stays
 //     distinct from UniqueID, which a controller keys the accessory by.
 //   - ProductName and ProductLabel: the device model the CCU reports
-//     (HmIP-BROLL-2). matter.js's bridge example states one value for both;
+//     (HmIP-BROLL-2). matter.js's bridge example states one value for both
+//     (examples/device-bridge-onoff/src/BridgedDevicesNode.ts:95-96);
 //     a friendlier product label would need a static device database, and
 //     the device's own name is already the NodeLabel.
 //   - SoftwareVersionString: the installed firmware, when the CCU has
@@ -1012,8 +1014,8 @@ func usageGate(source any, channelHasCustom, exposeSecondary bool) WithheldReaso
 
 // genericDPKeyForMeasurement returns the allowlist dp_key for a
 // generic DP. Reads through [hmtypes.DataPointKey.Parameter] so the
-// key is stable across daemon restarts and matches the row the SPA
-// wrote via `PUT /api/v1/matter/exposable`.
+// key is stable across daemon restarts and matches the allowlist row the
+// selection page wrote ([ExposureProvider]).
 func genericDPKeyForMeasurement(dp any) string {
 	if k, ok := dp.(interface{ DataPointKey() hmtypes.DataPointKey }); ok {
 		return k.DataPointKey().Parameter

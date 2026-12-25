@@ -21,9 +21,9 @@ import (
 // schedule participation of one channel on a device. Its value mirrors the
 // per-key entry in [ProfileDataPoint.ScheduleEnabled].
 //
-// # The stable unique ID is
+// The stable unique ID is
 //
-// <central>:<deviceAddress>:SCHEDULE_CHANNEL_LOCK_<channelKey>
+//	<central>:<deviceAddress>:SCHEDULE_CHANNEL_LOCK_<channelKey>
 //
 // Thread-safe: the embedded [datapoint.BaseDataPointFields] and the local mu
 // guard all mutable state.
@@ -86,8 +86,9 @@ func SensorFamilyOf(scheduleType ScheduleType, profiles int) string {
 // published under. Named beside the parameter for the same reason.
 const ChannelSwitchFamily = "schedule_channel_switch"
 
-// channelSwitchPrefix is the CCU parameter-name family of a per-channel
-// schedule lock.
+// channelSwitchPrefix starts the key of a per-channel schedule switch. It is
+// this model's name, not a CCU parameter: the CCU holds the locks of all
+// channels in one WEEK_PROGRAM_CHANNEL_LOCKS bitfield.
 const channelSwitchPrefix = "SCHEDULE_CHANNEL_LOCK_"
 
 // NewChannelSwitch constructs a ChannelSwitch for the given device address
@@ -198,7 +199,7 @@ func (cs *ChannelSwitch) Category() hmenum.DataPointCategory {
 
 // Signature returns a compact identifier in the form
 //
-// schedule_switch/<parameter>
+//	schedule_switch/<parameter>
 func (cs *ChannelSwitch) Signature() string {
 	cs.mu.RLock()
 	key := cs.channelKey

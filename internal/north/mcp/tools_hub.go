@@ -663,7 +663,7 @@ type channelScheduleSummary struct {
 	CurrentProfile    string   `json:"current_profile,omitempty"`
 	MinTemp           float64  `json:"min_temp,omitempty"`
 	MaxTemp           float64  `json:"max_temp,omitempty"`
-	// ScheduleEnabled maps a schedule-domain key to whether the weekly
+	// ScheduleEnabled maps a target-channel key ("1_1") to whether the weekly
 	// program currently drives that channel (vs. manual/hold override).
 	ScheduleEnabled map[string]bool `json:"schedule_enabled,omitempty"`
 }
