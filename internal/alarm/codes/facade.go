@@ -419,6 +419,11 @@ func (f *Facade) pinCandidates(ctx context.Context, zoneID string, nowMS int64) 
 		if len(zones) > 0 && !slices.Contains(zones, zoneID) {
 			continue
 		}
+		if _, err := decodePINHash(r.Hash); err != nil {
+			// The row stays a candidate, so that the zone goes on asking
+			// for a code: a damaged one must not switch the request off.
+			f.log.Error("alarm code hash unreadable, the code never matches", "id", r.ID, "error", err)
+		}
 		out = append(out, pinCandidate{
 			id: r.ID, name: r.Name, hash: r.Hash, duress: r.Duress,
 			perms: perms, zones: zones,

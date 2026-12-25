@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -25,6 +26,20 @@ const (
 	argon2Threads = 4
 	argon2SaltLen = 16
 	argon2KeyLen  = 32
+)
+
+// Bounds of the parameters a stored hash may carry. They leave room for a
+// stronger HashPIN and keep a damaged or edited row from driving the
+// derivation: argon2 panics without a pass or a thread, a short or empty key
+// is easy to match, and memory and passes are what a derivation costs.
+const (
+	argon2MaxTime    = 16
+	argon2MaxMemory  = 256 * 1024 // KiB
+	argon2MaxThreads = 16
+	argon2MinSaltLen = 8
+	argon2MaxSaltLen = 64
+	argon2MinKeyLen  = 16
+	argon2MaxKeyLen  = 64
 )
 
 // HashPIN derives an argon2id hash of pin using a fresh random salt and
@@ -56,8 +71,8 @@ func VerifyPIN(encoded, pin string) bool {
 	if encoded == "" {
 		return false
 	}
-	h, ok := decodePINHash(encoded)
-	if !ok {
+	h, err := decodePINHash(encoded)
+	if err != nil {
 		return false
 	}
 	got := argon2.IDKey([]byte(pin), h.salt, h.time, h.memory, h.threads, uint32(len(h.key))) //nolint:gosec // G115: key length bound to a small hash size
@@ -72,36 +87,44 @@ type decodedPINHash struct {
 	threads      uint8
 }
 
-// decodePINHash parses the PHC-style argon2id encoding HashPIN
-// produces.
-func decodePINHash(encoded string) (decodedPINHash, bool) {
+// decodePINHash parses the PHC-style argon2id encoding HashPIN produces and
+// refuses everything a derivation must not be started with.
+func decodePINHash(encoded string) (decodedPINHash, error) {
 	parts := strings.Split(encoded, "$")
 	// parts[0] is the empty string before the leading '$'.
-	if len(parts) != 6 || parts[1] != "argon2id" {
-		return decodedPINHash{}, false
+	if len(parts) != 6 || parts[0] != "" || parts[1] != "argon2id" {
+		return decodedPINHash{}, errors.New("codes: not an argon2id hash")
 	}
-	if !strings.HasPrefix(parts[2], "v=") {
-		return decodedPINHash{}, false
+	if v, ok := parseParam(parts[2], "v="); !ok || v != argon2.Version {
+		return decodedPINHash{}, fmt.Errorf("codes: unsupported argon2 version %q", parts[2])
 	}
 	params := strings.Split(parts[3], ",")
 	if len(params) != 3 {
-		return decodedPINHash{}, false
+		return decodedPINHash{}, fmt.Errorf("codes: malformed hash parameters %q", parts[3])
 	}
 	m, mOK := parseParam(params[0], "m=")
 	t, tOK := parseParam(params[1], "t=")
 	p, pOK := parseParam(params[2], "p=")
-	if !mOK || !tOK || !pOK || p == 0 || p > 255 {
-		return decodedPINHash{}, false
+	// RFC 9106 section 3.1 wants at least eight blocks of memory a thread.
+	if !mOK || !tOK || !pOK || t < 1 || t > argon2MaxTime ||
+		p < 1 || p > argon2MaxThreads || m < 8*p || m > argon2MaxMemory {
+		return decodedPINHash{}, fmt.Errorf("codes: hash parameters out of bounds %q", parts[3])
 	}
 	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
 	if err != nil {
-		return decodedPINHash{}, false
+		return decodedPINHash{}, fmt.Errorf("codes: decode salt: %w", err)
+	}
+	if len(salt) < argon2MinSaltLen || len(salt) > argon2MaxSaltLen {
+		return decodedPINHash{}, fmt.Errorf("codes: salt of %d bytes", len(salt))
 	}
 	key, err := base64.RawStdEncoding.DecodeString(parts[5])
 	if err != nil {
-		return decodedPINHash{}, false
+		return decodedPINHash{}, fmt.Errorf("codes: decode key: %w", err)
 	}
-	return decodedPINHash{salt: salt, key: key, time: t, memory: m, threads: uint8(p)}, true
+	if len(key) < argon2MinKeyLen || len(key) > argon2MaxKeyLen {
+		return decodedPINHash{}, fmt.Errorf("codes: key of %d bytes", len(key))
+	}
+	return decodedPINHash{salt: salt, key: key, time: t, memory: m, threads: uint8(p)}, nil
 }
 
 // parseParam extracts the unsigned integer value of a "<prefix><n>"
