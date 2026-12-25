@@ -59,6 +59,9 @@ func PostDeviceInstallMode(svc DeviceInstallModePort, rec audit.Recorder) http.H
 			seconds = 60
 		}
 		if err := svc.SetInstallMode(r.Context(), addr, seconds); err != nil {
+			if problem.WriteFeatureUnavailable(w, r, err) {
+				return
+			}
 			if errors.Is(err, backends.ErrUnsupported) {
 				problem.Write(w, http.StatusUnprocessableEntity,
 					problem.New(problem.TypeValidation, r, "Install mode not supported on this interface", err.Error()))

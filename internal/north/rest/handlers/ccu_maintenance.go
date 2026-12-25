@@ -53,6 +53,9 @@ func PostCCUReboot(svc CCURebootPort, rec audit.Recorder) http.HandlerFunc {
 					problem.New(problem.TypeNotFound, r, "Unknown central", centralName))
 				return
 			}
+			if problem.WriteFeatureUnavailable(w, r, err) {
+				return
+			}
 			if errors.Is(err, backends.ErrUnsupported) {
 				problem.Write(w, http.StatusUnprocessableEntity,
 					problem.New(problem.TypeValidation, r, "Reboot not supported by this system", err.Error()))
