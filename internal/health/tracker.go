@@ -380,9 +380,6 @@ func (t *Tracker) applyStaleLocked(c Component) Component {
 	if t.staleAfter <= 0 || c.LastSample.Sticky {
 		return c
 	}
-	if c.LastSample.Sticky {
-		return c
-	}
 	if c.LastSample.Timestamp.IsZero() {
 		return c
 	}
@@ -863,32 +860,29 @@ func (t *Tracker) MetricsHealthSummary() MetricsHealthSummaryView {
 // "event-received".
 func (t *Tracker) RecordEventReceived(name string) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	now := time.Now()
 	sample := Sample{Healthy: true, Note: "event-received", NoteKey: NoteKeyFor("event-received"), Timestamp: now}
-	// We only update the last-event note without flipping the status — the
-	// component may be degraded or unhealthy for other reasons and we do
-	// not want a received-event to reset that. Store as a separate sample so
-	// the history ring captures event-receive density.
+	// Event receipt alone does not make a broken client healthy: a degraded
+	// or unhealthy component keeps its status and only gets the new sample,
+	// so the history ring captures event-receive density.
 	prev, known := t.components[name]
-	status := statusFromSample(sample)
-	if known && !sample.Healthy && prev.Status == StatusHealthy {
-		status = StatusDegraded
-	}
-	if known {
-		// Preserve existing non-healthy status — event receipt alone does not
-		// make a broken client healthy.
-		if prev.Status == StatusUnhealthy || prev.Status == StatusDegraded {
-			status = prev.Status
-		}
+	status := StatusHealthy
+	if prev.Status == StatusUnhealthy || prev.Status == StatusDegraded {
+		status = prev.Status
 	}
 	t.components[name] = Component{Name: name, Status: status, LastSample: sample}
+	moved := !known || prev.Status != status
 	hist := t.history[name]
 	hist = append(hist, sample)
 	if len(hist) > t.historySize {
 		hist = hist[len(hist)-t.historySize:]
 	}
 	t.history[name] = hist
+	t.mu.Unlock()
+
+	if moved {
+		t.statusChanged()
+	}
 }
 
 // RecordReconnectAttempt increments the reconnect-attempt counter for

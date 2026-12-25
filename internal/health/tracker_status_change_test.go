@@ -32,6 +32,10 @@ func TestOnStatusChangeFiresOnAChangeOnly(t *testing.T) {
 	step("a stated unhealthy condition", 5, func() { tr.RecordUnhealthy("mqtt", Sample{}) })
 	step("unregistering the component", 6, func() { tr.Unregister("mqtt") })
 	step("unregistering it again", 6, func() { tr.Unregister("mqtt") })
+	step("a first received event", 7, func() { tr.RecordEventReceived("ccu-HmIP-RF") })
+	step("a further received event", 7, func() { tr.RecordEventReceived("ccu-HmIP-RF") })
+	step("a failure of the client", 8, func() { tr.Record("ccu-HmIP-RF", Sample{}) })
+	step("an event of the degraded client", 8, func() { tr.RecordEventReceived("ccu-HmIP-RF") })
 }
 
 // TestOnStatusChangeTakesSeveralListenersAndRemovesOne pins that the

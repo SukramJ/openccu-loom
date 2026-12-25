@@ -87,6 +87,7 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   type** instead of the technical type.
 - **Matter: when a device's name or model becomes known, its configuration version
   rises by one** instead of two.
+- **Health: a component that reports for the first time shows its status at once.**
 
 ## [0.123.0] - 2026-12-24
 
