@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Copyright (C) 2026 The openccu-loom Authors. -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. Portions derived from shadcn-svelte, Copyright 2023 Hunter Johnston, 2023 CokaKoala, 2023 shadcn, MIT. -->
 <script lang="ts">
   import { deepActiveElement } from "$lib/dom";
   import { onDestroy, onMount } from "svelte";

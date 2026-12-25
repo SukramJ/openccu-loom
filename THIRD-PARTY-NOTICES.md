@@ -6,8 +6,9 @@ prior art of several other projects: as a whole it is a semantic port of
 `aiohomematic`, its Matter side is a semantic port of `matter.js`, and it learns
 from a handful of further reference implementations. The port of `aiohomematic`
 is stated here and in [`NOTICE`](./NOTICE), not in the single files. A file with
-portions of another project names it in the second line of its head; the works
-are listed under
+portions of another project names it in the second line of its head, except
+`notes/parity/matter/matter-schema-snapshot.json`, a JSON file, which has no
+head; the works are listed under
 [Works with portions in this tree](#works-with-portions-in-this-tree).
 
 This file records the upstream projects, their licenses, and the verbatim
@@ -63,7 +64,7 @@ form schemas, parameter grouping, label resolution, preset selection.
 - Copyright notice (verbatim from upstream `LICENSE`):
 
   ```
-  Copyright (c) 2021-2026 SukramJ, Daniel Perna
+  Copyright (c) 2026 SukramJ
   ```
 
 - License: MIT — see [`licenses/MIT.txt`](./licenses/MIT.txt).
@@ -73,8 +74,13 @@ form schemas, parameter grouping, label resolution, preset selection.
 The Python HomeMatic CCU simulator that `godevccu` (the in-process test
 simulator used by `tests/integration/`) is a pure-Go port of.
 
-- Source: <https://github.com/danielperna84/pydevccu>
-- Authors (verbatim from upstream `pyproject.toml`): Daniel Perna, SukramJ
+- Source: <https://github.com/SukramJ/pydevccu>
+- Copyright notice (verbatim from upstream `LICENSE`):
+
+  ```
+  Copyright (c) 2019-2026 Daniel Perna, SukramJ and the pydevccu contributors
+  ```
+
 - License: MIT — see [`licenses/MIT.txt`](./licenses/MIT.txt).
 
 ### godevccu — MIT
@@ -157,8 +163,7 @@ when wiring the bridge.
 
 - Source: <https://github.com/SukramJ/home-assistant-matter-bridge>, a fork of
   <https://github.com/t0bst4r/home-assistant-matter-hub> (both archived).
-- Copyright: © t0bst4r and the home-assistant-matter-hub contributors;
-  fork modifications © SukramJ.
+- Its `LICENSE` names no copyright holder.
 - License: Apache License 2.0 — see [`licenses/Apache-2.0.txt`](./licenses/Apache-2.0.txt).
 
 ### Home Assistant Frontend — Apache-2.0
@@ -169,7 +174,8 @@ and the card-feature pattern. The specific files read are catalogued in
 are listed [below](#works-with-portions-in-this-tree).
 
 - Source: <https://github.com/home-assistant/frontend>
-- Copyright: © Home Assistant / Open Home Foundation contributors.
+- Copyright: The Home Assistant Authors, as its `pyproject.toml` names them; its
+  `LICENSE.md` names no holder.
 - License: Apache License 2.0 — see [`licenses/Apache-2.0.txt`](./licenses/Apache-2.0.txt).
 
 ### eQ-3 OCCU — HomeMatic Software License (non-commercial)
@@ -194,7 +200,8 @@ affiliated with or endorsed by eQ-3.
 ## Works with portions in this tree
 
 These files name the work in the second line of their head (a ReGa script in
-its third). [`script/headercheck`](./script/headercheck/headercheck_test.go)
+its third). `notes/parity/matter/matter-schema-snapshot.json` is a JSON file and
+has no head; it is named here only. [`script/headercheck`](./script/headercheck/headercheck_test.go)
 holds this list to the heads; the rules are in
 [`notes/contributor/provenance.md`](./notes/contributor/provenance.md).
 
@@ -350,6 +357,26 @@ Home Assistant frontend, Copyright The Home Assistant Authors, Apache-2.0
   `assets/ui/src/lib/control/tile/ControlTile.svelte`,
   `assets/ui/src/lib/control/tile/ControlTileIcon.svelte`.
 
+### Home Assistant — Apache-2.0
+
+Home Assistant, Copyright The Home Assistant Authors, Apache-2.0
+([text](LICENSE)).
+
+- Source: <https://github.com/home-assistant/core>, read at `357c709e39a`
+  (2026.12.3). Its `LICENSE.md` names no holder and no years; its
+  `pyproject.toml` names the authors.
+- Portions: the states of `alarm_control_panel`, the device classes and state
+  classes of `sensor`, `binary_sensor`, `switch`, `button` and `cover`, and the
+  wording and behaviour of the template functions `int` and `float` in a test
+  helper. `assets/schemas/enums.json` is written from these files.
+- Files: `assets/openapi.yaml`, `assets/ui/src/lib/api/types.generated.ts`,
+  `internal/model/alarmpanel/statemap.go`,
+  `internal/model/custom/cover/cover.go`,
+  `internal/north/mqtt/discovery_metadata.go`,
+  `internal/north/mqtt/discovery_template_roundtrip_test.go`,
+  `internal/testsupport/hajinja/hajinja.go`, `pkg/hmenum/alarm.go`,
+  `pkg/hmenum/quantity.go`.
+
 ### shadcn-svelte — MIT
 
 shadcn-svelte, Copyright 2023 Hunter Johnston, 2023 CokaKoala, 2023 shadcn, MIT
@@ -364,13 +391,19 @@ shadcn-svelte, Copyright 2023 Hunter Johnston, 2023 CokaKoala, 2023 shadcn, MIT
   Copyright (c) 2023 shadcn
   ```
 
-- Portions: the arrangement and class runs of UI primitives, and `cn()`.
-- Files: `assets/ui/src/lib/components/ui/Button.svelte`,
+- Portions: the arrangement and class runs of UI primitives and of the footer of
+  a dialog, and `cn()`.
+- Files: `assets/ui/src/lib/components/channel/WritePreviewDialog.svelte`,
+  `assets/ui/src/lib/components/device/AddDeviceDialog.svelte`,
+  `assets/ui/src/lib/components/ui/Button.svelte`,
   `assets/ui/src/lib/components/ui/Card.svelte`,
+  `assets/ui/src/lib/components/ui/ConfirmDialog.svelte`,
+  `assets/ui/src/lib/components/ui/DialogFrame.svelte`,
   `assets/ui/src/lib/components/ui/Input.svelte`,
   `assets/ui/src/lib/components/ui/Select.svelte`,
-  `assets/ui/src/lib/components/ui/Switch.svelte`,
-  `assets/ui/src/lib/utils.ts`.
+  `assets/ui/src/lib/components/ui/Switch.svelte`, `assets/ui/src/lib/utils.ts`,
+  `assets/ui/src/routes/DeviceDetail.svelte`,
+  `assets/ui/src/routes/Inbox.svelte`.
 
 ### Tailwind CSS — MIT
 
@@ -447,8 +480,9 @@ licence and notice files. `make third-party-licenses` writes it from what the
 linker gets for each release target, not from `go.mod`; a test fails when the
 two differ.
 
-The modules are under the MIT, BSD-2-Clause, BSD-3-Clause and Apache-2.0
-licences; none is under GPL, LGPL, AGPL or MPL. The CCU data archives inside
+The modules are under the MIT, ISC, BSD-2-Clause, BSD-3-Clause and Apache-2.0
+licences, some with parts under a second one, which the file names; SQLite,
+inside `modernc.org/sqlite`, is in the public domain. None is under GPL, LGPL, AGPL or MPL. The CCU data archives inside
 `sukramj.dev/go-openccu-data` are under the eQ-3 HomeMatic Software License, see
 [the module's `NOTICE.md`](https://github.com/SukramJ/go-openccu-data/blob/main/NOTICE.md)
 and [ADR 0003](./docs/adr/0003-embed-occu-extracts.md). See

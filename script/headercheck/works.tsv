@@ -3,6 +3,7 @@ matter.js	matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0	Apache-2.
 connectedhomeip	connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0	Apache-2.0	LICENSE,licenses/NOTICE-connectedhomeip.txt	(?i)\bconnectedhomeip\b|\b(?:src/(?:app|controller|lib|platform|protocols|messaging|transport)|examples|zzz_generated)/\S+\.(?:cpp|h)\b
 OpenCCU-Base	OpenCCU-Base (src/webui), Apache-2.0	Apache-2.0	LICENSE	\bsrc/webui\b
 Home Assistant frontend	Home Assistant frontend, Copyright The Home Assistant Authors, Apache-2.0	Apache-2.0	LICENSE	\bhome-assistant/frontend\b|\bHome Assistant [Ff]rontend\b
+Home Assistant	Home Assistant, Copyright The Home Assistant Authors, Apache-2.0	Apache-2.0	LICENSE	\bhome-assistant/core\b|\bhomeassistant/(?:components|helpers|generated|util)/\S+\.(?:py|json)\b
 shadcn-svelte	shadcn-svelte, Copyright 2023 Hunter Johnston, 2023 CokaKoala, 2023 shadcn, MIT	MIT	licenses/LICENSE-shadcn-svelte.txt	\bshadcn\b
 Tailwind CSS	Tailwind CSS, Copyright Tailwind Labs, Inc., MIT	MIT	licenses/LICENSE-tailwindcss.txt	\btailwindlabs/tailwindcss\b|\bTailwind CSS\b
 chi	chi, Copyright 2015-present Peter Kieltyka, Google Inc., MIT	MIT	licenses/LICENSE-chi.txt	\bgo-chi/chi\b
