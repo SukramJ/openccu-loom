@@ -85,8 +85,8 @@ silently overridden:
   Matter code as it does users of matter.js and go-fabric.
 - The go-fabric notice obligation that starts with its first Apache
   release (Apache §4(d)) is met by the same path: the Go module's NOTICE
-  reaches the archives through `THIRD-PARTY-NOTICES.md`, which names it
-  and the reproduced matter.js NOTICE it carries forward.
+  reaches the archives through `licenses/THIRD-PARTY-LICENSES.txt`, which
+  holds it and the matter.js NOTICE it carries forward.
 - Apache-2.0 is incompatible with GPLv2-only. Nothing in the dependency
   graph or the sibling projects is GPLv2, and a daemon is not embedded in
   one; the constraint is recorded, not expected to bite.

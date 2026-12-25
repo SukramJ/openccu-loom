@@ -23,14 +23,13 @@ cover content that actually ships inside the binary:
 
 Full license texts referenced below live under [`licenses/`](./licenses/):
 [`MIT.txt`](./licenses/MIT.txt), [`Apache-2.0.txt`](./licenses/Apache-2.0.txt),
-[`LICENSE-filippo.io-nistec.txt`](./licenses/LICENSE-filippo.io-nistec.txt), the
-licences of the [works with portions in this tree](#works-with-portions-in-this-tree)
-and the licences of what go-fabric is in part derived from
-([thingfabric.dev/go-fabric](#thingfabricdevgo-fabric--apache-20)), alongside
-the reproduced upstream
-[`NOTICE-matter.js.txt`](./licenses/NOTICE-matter.js.txt),
-[`NOTICE-connectedhomeip.txt`](./licenses/NOTICE-connectedhomeip.txt) and
-[`NOTICE-go-fabric.txt`](./licenses/NOTICE-go-fabric.txt).
+the licences of the
+[works with portions in this tree](#works-with-portions-in-this-tree), the
+reproduced upstream
+[`NOTICE-matter.js.txt`](./licenses/NOTICE-matter.js.txt) and
+[`NOTICE-connectedhomeip.txt`](./licenses/NOTICE-connectedhomeip.txt), and
+[`THIRD-PARTY-LICENSES.txt`](./licenses/THIRD-PARTY-LICENSES.txt) with the texts
+of every Go module and npm package in the binaries.
 
 ---
 
@@ -441,117 +440,29 @@ thermal_comfort, Copyright 2019 dolezsa, 2019-2020 Federico Tartarini, MIT
 
 ## Go module dependencies
 
-The Go dependency graph is entirely permissive (MIT / BSD-2/3-Clause /
-Apache-2.0); there is no copyleft (GPL / LGPL / MPL / AGPL) dependency. See
+[`licenses/THIRD-PARTY-LICENSES.txt`](./licenses/THIRD-PARTY-LICENSES.txt)
+lists every Go module linked into a shipped binary, and the Go standard library,
+each with its version, its source, its licence and the unchanged text of its
+licence and notice files. `make third-party-licenses` writes it from what the
+linker gets for each release target, not from `go.mod`; a test fails when the
+two differ.
+
+The modules are under the MIT, BSD-2-Clause, BSD-3-Clause and Apache-2.0
+licences; none is under GPL, LGPL, AGPL or MPL. The CCU data archives inside
+`sukramj.dev/go-openccu-data` are under the eQ-3 HomeMatic Software License, see
+[the module's `NOTICE.md`](https://github.com/SukramJ/go-openccu-data/blob/main/NOTICE.md)
+and [ADR 0003](./docs/adr/0003-embed-occu-extracts.md). See
 [ADR 0085](./docs/adr/0085-apache-2-and-the-cla.md) for the licensing decision
-(ADR 0001 for the MIT years). The
-direct dependencies declared in [`go.mod`](./go.mod) include:
-
-| Module | License (family) |
-| --- | --- |
-| `filippo.io/nistec` | BSD-3-Clause |
-| `thingfabric.dev/go-fabric` | MIT up to v0.4.0; Apache-2.0 from v0.5.0 — its `NOTICE` applies, see [below](#thingfabricdevgo-fabric--apache-20) |
-| `thingfabric.dev/go-fabric-ui` | Apache-2.0 — the node page family's HTTP handlers (`fabricui`), mounted under `/api/v1/node`; the module also carries its built standalone bundle, which this daemon does not serve |
-| `sukramj.dev/go-hamqtt` | MIT |
-| `sukramj.dev/go-ha-catalog` | MIT |
-| `sukramj.dev/godevccu` | MIT |
-| `github.com/getkin/kin-openapi` | MIT |
-| `github.com/go-chi/chi/v5` | MIT |
-| `github.com/google/uuid` | BSD-3-Clause |
-| `github.com/grandcat/zeroconf` | MIT |
-| `github.com/lmittmann/tint` | MIT |
-| `github.com/mattn/go-isatty` | MIT |
-| `github.com/miekg/dns` | BSD-3-Clause |
-| `github.com/mochi-mqtt/server/v2` | MIT |
-| `github.com/modelcontextprotocol/go-sdk` | MIT |
-| `github.com/pressly/goose/v3` | MIT |
-| `github.com/sasha-s/go-deadlock` | Apache-2.0 |
-| `go.uber.org/goleak` | MIT |
-| `golang.org/x/*` | BSD-3-Clause |
-| `gopkg.in/yaml.v3` | MIT / Apache-2.0 |
-| `modernc.org/sqlite` | BSD-3-Clause |
-
-This table covers the direct requirements; the full transitive set (including
-the indirect dependencies in `go.mod`) is permissive on the same basis. To
-regenerate an exhaustive, machine-verified list, run a tool such as
-`go-licenses report ./...` against the module graph.
-
-Two of these carry a per-module notice obligation and are therefore recorded
-in full below.
-
-### thingfabric.dev/go-fabric — Apache-2.0
-
-The Matter stack, linked into the binary. Its `NOTICE`, reproduced in
-[`licenses/NOTICE-go-fabric.txt`](./licenses/NOTICE-go-fabric.txt), names the
-projects it is in part derived from; the module's own `THIRD-PARTY-NOTICES.md`
-lists the files.
-
-- matter.js, connectedhomeip and matterjs-server, Apache-2.0: the first two
-  have a `NOTICE` of their own, reproduced in
-  [`licenses/NOTICE-matter.js.txt`](./licenses/NOTICE-matter.js.txt) and
-  [`licenses/NOTICE-connectedhomeip.txt`](./licenses/NOTICE-connectedhomeip.txt).
-- zigbee-herdsman-converters, Copyright (c) 2018 Koen Kanters, MIT:
-  [`licenses/LICENSE-zigbee-herdsman-converters.txt`](./licenses/LICENSE-zigbee-herdsman-converters.txt).
-- cie-rgb-converter, Copyright (c) 2017 www.usolved.net, MIT:
-  [`licenses/LICENSE-cie-rgb-converter.txt`](./licenses/LICENSE-cie-rgb-converter.txt).
-- grandcat/zeroconf, Copyright (c) 2016 Stefan Smarzly, Copyright (c) 2014
-  Oleksandr Lobunets, MIT:
-  [`licenses/LICENSE-grandcat-zeroconf.txt`](./licenses/LICENSE-grandcat-zeroconf.txt).
-
-### filippo.io/nistec — BSD-3-Clause
-
-An exported build of the standard library's internal NIST P-curve
-implementation. Linked into the binary and used for the P-256 point arithmetic
-of the Matter SPAKE2+ handshake
-(`secure/spake2/spake2.go` of go-fabric); the stdlib exposes no
-public API for the operations that handshake needs.
-
-- Source: <https://filippo.io/nistec>
-- Copyright notice (verbatim from upstream `LICENSE`):
-
-  ```
-  Copyright 2009 The Go Authors.
-  ```
-
-- License: BSD-3-Clause — the upstream text is reproduced at
-  [`licenses/LICENSE-filippo.io-nistec.txt`](./licenses/LICENSE-filippo.io-nistec.txt),
-  and its third clause names Google LLC and its contributors.
+(ADR 0001 for the MIT years).
 
 ---
 
 ## SPA npm dependencies bundled into the binary
 
-The Svelte SPA under [`assets/ui/`](./assets/ui/) is built by Vite and
-embedded into the binary, so the npm packages its bundle compiles in are
-redistributed with it. Their licenses are permissive (MIT / ISC /
-Apache-2.0). The packages below are listed because they came in with the
-Matter pages; the exact versions are pinned in
-[`assets/ui/package-lock.json`](./assets/ui/package-lock.json).
-
-| Package | License (family) |
-| --- | --- |
-| `@thingfabric/fabric-ui` | Apache-2.0 — the Matter node pages (status, pairing, fabrics, selection, endpoints and the endpoint page, surface, diagnostics), their UI kit, the `--ha-*` design tokens and the theme helpers; shipped as Svelte / TypeScript sources and compiled by the SPA build |
-| `@lucide/svelte` | ISC — `@thingfabric/fabric-ui` pins its own copy alongside the SPA's |
-| `clsx` | MIT |
-| `qrcode` | MIT — draws the pairing QR code |
-| `tailwind-merge` | MIT |
-
-- `@thingfabric/fabric-ui` source: <https://github.com/thingfabric/go-fabric-ui>
-  (`ui/`), Copyright 2026 The go-fabric-ui Authors; license text at
-  [`licenses/Apache-2.0.txt`](./licenses/Apache-2.0.txt). It has portions of
-  other projects; the package's own `THIRD-PARTY-NOTICES.md` lists the files:
-  - matter.js, Copyright 2022-2026 Matter.js Authors (its notice:
-    [`licenses/NOTICE-matter.js.txt`](./licenses/NOTICE-matter.js.txt)),
-    matterjs-server, Copyright 2025-2026 Open Home Foundation, Home Assistant
-    frontend, Copyright The Home Assistant Authors, and
-    [home-assistant-matter-hub](https://github.com/RiDDiX/home-assistant-matter-hub)
-    (its licence file names no holder), all Apache-2.0. The Go module has
-    portions of the first two as well.
-  - shadcn/ui, Copyright 2023 shadcn, MIT:
-    [`licenses/LICENSE-shadcn-ui.txt`](./licenses/LICENSE-shadcn-ui.txt).
-  - qrcode, Copyright 2012 Ryan Day, MIT:
-    [`licenses/LICENSE-qrcode.txt`](./licenses/LICENSE-qrcode.txt).
-  - Tailwind CSS, Copyright Tailwind Labs, Inc., MIT:
-    [`licenses/LICENSE-tailwindcss.txt`](./licenses/LICENSE-tailwindcss.txt).
-- The MIT texts are covered by [`licenses/MIT.txt`](./licenses/MIT.txt); the
-  ISC license of `@lucide/svelte` travels in its package's `LICENSE` file.
+The Svelte SPA under [`assets/ui/`](./assets/ui/) is built by Vite and embedded
+into the binary. The same file lists every npm package with code in that bundle,
+indirect ones, the Svelte runtime, the Tailwind stylesheet and the helpers of the
+bundler among them; the list is the bundler's own. The packages are under the MIT,
+ISC and Apache-2.0 licences. The file also names the packages that
+[`assets/ui/package-lock.json`](./assets/ui/package-lock.json) installs for the
+SPA and that leave nothing in the bundle.
