@@ -27,8 +27,21 @@ func (s DeviceFirmwareState) String() string { return string(s) }
 
 // IsFirmwareUpdateInProgress reports whether the state represents an
 // HmIP-RF firmware update that is actively running.
+//
+// LIVE_DELIVER_FIRMWARE_IMAGE is the running update of an access point: the
+// CCU's device-firmware overview shows it as being carried out
+// (../OpenCCU-Base/src/webui/www/config/ic_deviceFirmwareOverview.cgi:189-191)
+// and its update dialog waits for that state to end
+// (../OpenCCU-Base/src/webui/www/config/ic_ifacecmd.cgi:406-411).
+//
+// For DO_UPDATE_PENDING the CCU's pages disagree. The device page and the update
+// dialog show it as running (ic_deviceparameters.cgi:1374-1377,
+// ic_ifacecmd.cgi:518-520), the overview offers the Update button
+// (ic_deviceFirmwareOverview.cgi:162-166). It counts as running here.
 func (s DeviceFirmwareState) IsFirmwareUpdateInProgress() bool {
-	return s == DeviceFirmwareStateDoUpdatePending || s == DeviceFirmwareStatePerformingUpdate
+	return s == DeviceFirmwareStateDoUpdatePending ||
+		s == DeviceFirmwareStatePerformingUpdate ||
+		s == DeviceFirmwareStateLiveDeliverFirmwareImage
 }
 
 // IsFirmwareUpdateReady reports whether an update can be started now.
@@ -36,17 +49,11 @@ func (s DeviceFirmwareState) IsFirmwareUpdateInProgress() bool {
 // READY_FOR_UPDATE and LIVE_NEW_FIRMWARE_AVAILABLE are states for which the
 // CCU's device-firmware overview offers its Update button
 // (../OpenCCU-Base/src/webui/www/config/ic_deviceFirmwareOverview.cgi:162-187);
-// the LIVE_ states are those of an access point. LIVE_DELIVER_FIRMWARE_IMAGE
-// counts as ready here as well, although that page shows the update as being
-// carried out for it (:189).
-//
-// DO_UPDATE_PENDING, for which that page offers the button too, and
-// PERFORMING_UPDATE are not in the set: loom treats both as an install that is
-// already running, see [DeviceFirmwareState.IsFirmwareUpdateInProgress].
+// the LIVE_ states are those of an access point. The states of a running install
+// are not in the set, see [DeviceFirmwareState.IsFirmwareUpdateInProgress].
 func (s DeviceFirmwareState) IsFirmwareUpdateReady() bool {
 	return s == DeviceFirmwareStateReadyForUpdate ||
-		s == DeviceFirmwareStateLiveNewFirmwareAvailable ||
-		s == DeviceFirmwareStateLiveDeliverFirmwareImage
+		s == DeviceFirmwareStateLiveNewFirmwareAvailable
 }
 
 // DeviceUpdateStatus is the daemon-derived, client-facing firmware-update

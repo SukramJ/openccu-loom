@@ -165,6 +165,19 @@ func TestUpdateInProgressOnlyForHmIPRF(t *testing.T) {
 		t.Fatal("HmIP-RF performing_update → InProgress")
 	}
 
+	// An access point fetches its image while the update runs. The target
+	// version stays visible during that time.
+	d.Firmware().Set(FirmwareInfo{
+		Current: "2.2.0", Available: "2.4.0",
+		UpdateState: hmenum.DeviceFirmwareStateLiveDeliverFirmwareImage,
+	})
+	if !d.Update().InProgress() {
+		t.Error("LIVE_DELIVER_FIRMWARE_IMAGE must report as in progress")
+	}
+	if got := d.Update().LatestFirmware(); got != "2.4.0" {
+		t.Errorf("LatestFirmware = %q while the access point updates, want 2.4.0", got)
+	}
+
 	bcwired := New(Config{Address: "0001", Interface: hmenum.InterfaceBidCosWired, Updatable: true})
 	bcwired.Firmware().Set(FirmwareInfo{UpdateState: hmenum.DeviceFirmwareStatePerformingUpdate})
 	if bcwired.Update().InProgress() {
