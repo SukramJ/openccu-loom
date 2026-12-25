@@ -181,6 +181,69 @@ describe("CentralsAdmin — openccu-lite central", () => {
     expect(mockUpdateCentral.mock.calls[0][1].api_token_plain).toBe("olt_new");
   });
 
+  // The daemon keeps a stored token source the payload leaves out, and
+  // refuses a file next to a new token.
+  describe("with the token in a file or a variable", () => {
+    const sources = [{ api_token_file: "/run/box.api" }, { api_token_env: "BOX_TOKEN" }];
+
+    async function openWith(source: object) {
+      mockListCentrals.mockResolvedValue([{ ...liteRow, api_token_plain: undefined, ...source }]);
+      const view = render(CentralsAdmin);
+      await openEdit(view.container);
+      return view;
+    }
+
+    async function save(container: HTMLElement) {
+      await fireEvent.click(button(container, "common.save")!);
+      await waitFor(() => expect(mockUpdateCentral).toHaveBeenCalledOnce());
+      const sent = mockUpdateCentral.mock.calls[0][1];
+      expect(sent.api_token_file).toBeUndefined();
+      expect(sent.api_token_env).toBeUndefined();
+      return sent;
+    }
+
+    it.each(sources)("saves %o unchanged without sending a source", async (source) => {
+      const { container } = await openWith(source);
+      const sent = await save(container);
+      expect(sent.api_token_plain).toBeUndefined();
+      expect(sent.pairing_id).toBeUndefined();
+    });
+
+    it.each(sources)("replaces %o by a pasted token", async (source) => {
+      const { container, getByText } = await openWith(source);
+      await fireEvent.click(getByText("onboarding.tab.token"));
+      const input = container.querySelector<HTMLInputElement>('[data-testid="central-onboarding"] input[type="password"]')!;
+      await fireEvent.input(input, { target: { value: "olt_new" } });
+      expect((await save(container)).api_token_plain).toBe("olt_new");
+    });
+
+    it.each(sources)("replaces %o by a pairing", async (source) => {
+      vi.mocked(api.probeCentral).mockResolvedValue({
+        system_type: "openccu-lite",
+        ready: true,
+        tls_fingerprint: liteRow.tls_fingerprint,
+        lite: { pairing_available: true },
+      } as never);
+      vi.mocked(api.startCentralPairing).mockResolvedValue({
+        pairing_id: "p1",
+        code: "042317",
+        fingerprint: liteRow.tls_fingerprint,
+        expires_in: 300,
+      } as never);
+      vi.mocked(api.getCentralPairing).mockResolvedValue({ state: "approved", scopes: ["rpc:read"] } as never);
+      const { container, getByText } = await openWith(source);
+      await fireEvent.click(button(container, "onboarding.probe")!);
+      await waitFor(() => expect(button(container, "onboarding.pair.start")).toBeTruthy());
+      const confirm = container.querySelector<HTMLInputElement>(
+        '[data-testid="central-onboarding"] input[type="checkbox"]:not(:checked)',
+      );
+      if (confirm) await fireEvent.click(confirm);
+      await fireEvent.click(button(container, "onboarding.pair.start")!);
+      await waitFor(() => expect(getByText("onboarding.pair.approved")).toBeTruthy());
+      expect((await save(container)).pairing_id).toBe("p1");
+    });
+  });
+
   it("names the features a missing scope would unlock", async () => {
     fleetFeatures["system.reboot"] = { available: false, reason: "missing_scope", scope: "power" };
     fleetFeatures["system.poweroff"] = { available: false, reason: "missing_scope", scope: "power" };

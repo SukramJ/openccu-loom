@@ -519,17 +519,15 @@
         json_rpc_port: jsonRpcPort,
         tls: fOnboarding.tls || undefined,
         tls_fingerprint: fOnboarding.tls ? fOnboarding.tlsFingerprint || undefined : undefined,
-        // Only a typed token or an approved pairing is sent; leaving both
-        // out keeps the stored token, so the "***" mask never goes back.
+        // Only a typed token or an approved pairing is sent. Leaving both
+        // out keeps the stored source, be it a token, a variable or a file:
+        // the "***" mask never goes back, and a stored variable or file is
+        // not sent either, or the daemon would keep it over the new token
+        // or refuse the two together.
         ...(() => {
           const c = liteCredential(fOnboarding);
           return { api_token_plain: c.api_token, pairing_id: c.pairing_id };
         })(),
-        api_token_env: editOriginal?.api_token_env || undefined,
-        // A file-sourced token (the add-on auto-onboarding, a container
-        // secret) is a stored fact this form never edits: pass it
-        // through, or a save here would strip the central's credential.
-        api_token_file: editOriginal?.api_token_file || undefined,
         primary_interface: fPrimaryInterface || undefined,
         interfaces: buildInterfaces(),
         behavior: buildBehavior(fBehavior),
