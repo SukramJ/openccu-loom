@@ -621,7 +621,8 @@ func (s *Service) onAlarmStateChanged(e hmevent.AlarmStateChangedEvent) {
 		classes := []classReport{{class: hmenum.SecurityClassIntrusion}}
 		if engine.AlwaysOnCause(end.Cause) {
 			classes = s.agg.alwaysOnReports(
-				zoneIncident{sources: s.agg.classify(end.Sources), keys: end.PanicKeys}, zoneIncident{}, e.ZoneName)
+				zoneIncident{sources: s.agg.classify(end.Sources), keys: end.PanicKeys}, zoneIncident{}, e.ZoneName,
+			)
 		}
 		reports = append(reports, classes...)
 	}
