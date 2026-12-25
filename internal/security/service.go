@@ -15,7 +15,7 @@
 // with smoke and water detectors but no burglar alarm still gets the
 // hazard classes, the fault plane and the notifications; only the
 // intrusion and zone halves stay empty. That independence is the point
-// of the domain — the concept calls it out as the central requirement.
+// of the domain.
 //
 // Not to be confused with internal/auth (who may act) or
 // internal/secret (secrets at rest). This package is about physical

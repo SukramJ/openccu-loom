@@ -2,11 +2,10 @@
 // Copyright (C) 2026 SukramJ.
 
 // Package pairingcode holds the six-digit code derivation of the pairing
-// protocol (docs/adr/0076-client-pairing.md). It is a stdlib-only leaf so
-// every side that speaks the protocol shares one formula: the daemon's own
-// pairing server (internal/pairing), its client towards an openccu-lite box
-// (go-hmrpc's occulited package) and the remote add-on's proxy
-// (internal/remoteproxy), which must stay free of the daemon's auth stack.
+// protocol (docs/adr/0076-client-pairing.md). It is a stdlib-only leaf that
+// the daemon's own pairing server (internal/pairing) and the remote add-on's
+// proxy (internal/remoteproxy) share; the proxy must stay free of the
+// daemon's auth stack.
 package pairingcode
 
 import (

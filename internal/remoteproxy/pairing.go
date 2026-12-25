@@ -68,7 +68,7 @@ var errPairFingerprint = errors.New("the certificate the box reports differs fro
 var errPairNoAddonScope = errors.New("the box approved the pairing without the OpenCCU-Loom add-on")
 
 // boxPairingError is a refusal the box answered with its error code
-// (pairing-off, not-local, limit, slow_down, invalid, not_found, …).
+// (pairing-off, not-local, limit, slow_down, invalid, …).
 type boxPairingError struct {
 	Status     int
 	Code       string

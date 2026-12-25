@@ -25,10 +25,8 @@ import (
 // inbound request against its operation. Constructed once at boot via
 // [NewOpenAPIValidator] and shared across the request hot path.
 //
-// Closes audit R10: the spec was historically only a doc artifact
-// even though `kin-openapi` was already in `go.mod`. Activating the
-// validator at the REST boundary makes silent drift between handlers
-// and `assets/openapi.yaml` impossible.
+// It holds requests to `assets/openapi.yaml` at the REST boundary, so a
+// handler cannot accept what the document does not describe.
 type OpenAPIValidator struct {
 	doc    *openapi3.T
 	router routers.Router
@@ -70,10 +68,8 @@ var streamingBodyRoutes = map[string]bool{
 type OpenAPIValidatorConfig struct {
 	// Spec is the YAML/JSON-encoded OpenAPI 3.1 document. Required.
 	Spec []byte
-	// BasePath strips a leading prefix from incoming request paths
-	// before route matching. The daemon mounts the spec under
-	// `/api/v1`, but the spec itself is rooted at `/`; pass `/api/v1`
-	// here so routes match.
+	// BasePath is unused: the prefix routes are matched under comes from
+	// the spec's servers[].url.
 	BasePath string
 	// Logger receives one info-level record per validation rejection.
 	Logger *slog.Logger

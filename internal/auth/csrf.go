@@ -199,9 +199,11 @@ func csrfExempt(r *http.Request, s Scheme) bool {
 // initiated by a browser from a site other than the daemon's own origin.
 //
 // `Sec-Fetch-Site` is the primary signal: browsers set it on every
-// request and page script cannot (it is a forbidden header name), so its
-// value is trustworthy where it exists. `Origin` is the fallback for
-// clients too old to send fetch metadata — browsers attach it to every
+// request to a potentially trustworthy URL (https, or loopback) and page
+// script cannot (it is a forbidden header name), so its value is
+// trustworthy where it exists. `Origin` is the fallback for plain http to
+// a LAN address, which carries no fetch metadata, and for clients too old
+// to send any — browsers attach it to every
 // unsafe-method request, and an Origin whose host is neither the request
 // host nor the proxy-forwarded host identifies another site.
 //

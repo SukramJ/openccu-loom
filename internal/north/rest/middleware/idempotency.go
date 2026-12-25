@@ -14,8 +14,8 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 )
 
-// IdempotencyTTL is how long a cached response stays fresh. Spec §16.2
-// pins this at 5 minutes.
+// IdempotencyTTL is how long a cached response stays fresh. The
+// IdempotencyKey parameter of assets/openapi.yaml states the 5 minutes.
 const IdempotencyTTL = 5 * time.Minute
 
 const (
@@ -47,7 +47,7 @@ const (
 // Idempotency-Key header value is caller-chosen and not guaranteed
 // unique across users: without the identity component, two different
 // users issuing the same method+path+key would replay each other's
-// cached response. [Router.NewRouter] mounts this middleware after
+// cached response. NewRouter (internal/north/rest) mounts this after
 // AuthResolve so [auth.IdentityFrom] can resolve the caller before
 // the key is computed.
 //

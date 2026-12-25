@@ -36,7 +36,7 @@ type SetupService struct {
 	Sections *sqlite.ConfigSectionStore
 	// Required reports first-run state: true only when there is no way to
 	// authenticate yet (no local admin, no YAML user, no CCU-delegated login,
-	// no OIDC) AND the operator has not closed the surface. Mirrors the
+	// no OIDC) AND the operator has not closed the surface. It is the
 	// daemon's firstRunNeedsSetup probe. When false the finalize endpoint is
 	// closed so nobody can register a second admin.
 	Required func(context.Context) bool
@@ -132,7 +132,7 @@ func (c *setupCCU) centralConfig() *config.CentralConfig {
 	}
 }
 
-// minSetupPasswordLen mirrors the wizard's prior server-rendered validation.
+// minSetupPasswordLen is the least length of the first admin password.
 const minSetupPasswordLen = 8
 
 // SetupStatus reports whether first-run onboarding is still required. The SPA
@@ -244,7 +244,7 @@ func setupRequired(ctx context.Context, s *SetupService) bool {
 	return s.Required(ctx)
 }
 
-// validateSetup mirrors the prior wizard's per-step validation. Returns an
+// validateSetup checks the payload of the setup wizard. It returns an
 // empty string when the payload is valid, otherwise a human-readable reason.
 func validateSetup(req *setupRequest) string {
 	req.Admin.Username = strings.TrimSpace(req.Admin.Username)
