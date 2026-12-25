@@ -5,6 +5,8 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
+	"slices"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -79,93 +81,176 @@ func TestAlarmIncidentStoreGetMissingReturnsFalse(t *testing.T) {
 	}
 }
 
-// TestAlarmIncidentStoreGetOpenByZoneNoneOpen verifies GetOpenByZone
-// returns false when the zone has no incidents at all.
-func TestAlarmIncidentStoreGetOpenByZoneNoneOpen(t *testing.T) {
+// TestAlarmIncidentStoreListOpenByZone verifies that ListOpenByZone
+// returns every open incident of the zone, visible ones first and newest
+// first within each group, and nothing that is closed or belongs to
+// another zone.
+func TestAlarmIncidentStoreListOpenByZone(t *testing.T) {
 	s := freshAlarmIncidentStore(t)
 	ctx := context.Background()
 
-	_, ok, err := s.GetOpenByZone(ctx, "zone-1")
-	if err != nil {
-		t.Fatalf("GetOpenByZone: %v", err)
-	}
-	if ok {
-		t.Fatal("GetOpenByZone: want ok=false for zone with no incidents")
-	}
-}
-
-// TestAlarmIncidentStoreGetOpenByZoneOneOpen verifies GetOpenByZone finds
-// the single open incident of an zone.
-func TestAlarmIncidentStoreGetOpenByZoneOneOpen(t *testing.T) {
-	s := freshAlarmIncidentStore(t)
-	ctx := context.Background()
-
-	id, err := s.Create(ctx, baseAlarmIncident("zone-1", 1000))
-	if err != nil {
-		t.Fatalf("Create: %v", err)
+	if got, err := s.ListOpenByZone(ctx, "zone-1"); err != nil || len(got) != 0 {
+		t.Fatalf("empty store: got %+v, err %v", got, err)
 	}
 
-	got, ok, err := s.GetOpenByZone(ctx, "zone-1")
-	if err != nil {
-		t.Fatalf("GetOpenByZone: %v", err)
+	create := func(zone string, startedMS int64, hidden bool) int64 {
+		t.Helper()
+		inc := baseAlarmIncident(zone, startedMS)
+		inc.Hidden = hidden
+		id, err := s.Create(ctx, inc)
+		if err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+		return id
 	}
-	if !ok {
-		t.Fatal("GetOpenByZone: want ok=true")
-	}
-	if got.ID != id {
-		t.Errorf("got.ID=%d want %d", got.ID, id)
-	}
-}
-
-// TestAlarmIncidentStoreGetOpenByZoneClosedOnlyReturnsFalse verifies that
-// GetOpenByZone does not return a closed incident.
-func TestAlarmIncidentStoreGetOpenByZoneClosedOnlyReturnsFalse(t *testing.T) {
-	s := freshAlarmIncidentStore(t)
-	ctx := context.Background()
-
-	id, err := s.Create(ctx, baseAlarmIncident("zone-1", 1000))
-	if err != nil {
-		t.Fatalf("Create: %v", err)
-	}
-	if err := s.Close(ctx, id, 2000, "restored"); err != nil {
+	hiddenOld := create("zone-1", 1000, true)
+	visibleOld := create("zone-1", 2000, false)
+	closed := create("zone-1", 3000, false)
+	visibleNew := create("zone-1", 4000, false)
+	hiddenNew := create("zone-1", 5000, true)
+	create("zone-2", 6000, false)
+	create("zone-2", 6000, true)
+	if err := s.Close(ctx, closed, 3500, "restored"); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
 
-	_, ok, err := s.GetOpenByZone(ctx, "zone-1")
+	got, err := s.ListOpenByZone(ctx, "zone-1")
 	if err != nil {
-		t.Fatalf("GetOpenByZone: %v", err)
+		t.Fatalf("ListOpenByZone: %v", err)
 	}
-	if ok {
-		t.Fatal("GetOpenByZone: want ok=false when the only incident is closed")
+	ids := make([]int64, 0, len(got))
+	for i := range got {
+		ids = append(ids, got[i].ID)
+		if got[i].Hidden != (got[i].ID < 0) {
+			t.Errorf("incident %d reads Hidden=%v", got[i].ID, got[i].Hidden)
+		}
+	}
+	if want := []int64{visibleNew, visibleOld, hiddenNew, hiddenOld}; !slices.Equal(ids, want) {
+		t.Errorf("open ids = %v, want %v", ids, want)
 	}
 }
 
-// TestAlarmIncidentStoreGetOpenByZoneTwoOpenNewestWins verifies that if
-// historical corruption ever leaves two open incidents for one zone, the
-// newest (highest id) one wins.
-func TestAlarmIncidentStoreGetOpenByZoneTwoOpenNewestWins(t *testing.T) {
+// TestAlarmIncidentStoreHiddenLeavesVisibleIDsDense pins the property the
+// hidden id space exists for: a hidden incident takes a negative id and
+// leaves the table's own id sequence where it was, so the visible ids
+// show no gap. The sequence counter is read directly as well, because a
+// gap would otherwise only appear with the next visible incident.
+func TestAlarmIncidentStoreHiddenLeavesVisibleIDsDense(t *testing.T) {
 	s := freshAlarmIncidentStore(t)
 	ctx := context.Background()
 
-	_, err := s.Create(ctx, baseAlarmIncident("zone-1", 1000))
-	if err != nil {
-		t.Fatalf("Create 1: %v", err)
-	}
-	id2, err := s.Create(ctx, baseAlarmIncident("zone-1", 2000))
-	if err != nil {
-		t.Fatalf("Create 2: %v", err)
+	hidden := []bool{true, false, true, true, false, true, false}
+	want := []int64{-1, 1, -2, -3, 2, -4, 3}
+	for i := range hidden {
+		inc := baseAlarmIncident("zone-1", int64(1000+i))
+		inc.Hidden = hidden[i]
+		id, err := s.Create(ctx, inc)
+		if err != nil {
+			t.Fatalf("Create %d: %v", i, err)
+		}
+		if id != want[i] {
+			t.Fatalf("Create %d (hidden=%v) returned id %d, want %d", i, hidden[i], id, want[i])
+		}
+		if seq := autoincrementSeq(t, s.db, "alarm_incidents"); seq != max(0, slices.Max(want[:i+1])) {
+			t.Fatalf("after Create %d the sequence stands at %d", i, seq)
+		}
 	}
 
-	got, ok, err := s.GetOpenByZone(ctx, "zone-1")
+	// Purging every row must not disturb either numbering: the visible
+	// sequence goes on where it was, the hidden one starts over.
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM alarm_incidents`); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	for _, tc := range []struct {
+		hidden bool
+		want   int64
+	}{{true, -1}, {false, 4}} {
+		inc := baseAlarmIncident("zone-1", 9000)
+		inc.Hidden = tc.hidden
+		id, err := s.Create(ctx, inc)
+		if err != nil {
+			t.Fatalf("Create after delete: %v", err)
+		}
+		if id != tc.want {
+			t.Errorf("after delete: id %d (hidden=%v), want %d", id, tc.hidden, tc.want)
+		}
+	}
+}
+
+// TestAlarmIncidentStoreListByZoneSkipsHidden verifies that hidden
+// incidents neither appear in the list nor use up its limit: a page that
+// came back one short would give them away.
+func TestAlarmIncidentStoreListByZoneSkipsHidden(t *testing.T) {
+	s := freshAlarmIncidentStore(t)
+	ctx := context.Background()
+
+	for i, hidden := range []bool{false, true, false, true} {
+		inc := baseAlarmIncident("zone-1", int64(1000+i))
+		inc.Hidden = hidden
+		if _, err := s.Create(ctx, inc); err != nil {
+			t.Fatalf("Create %d: %v", i, err)
+		}
+	}
+	for _, limit := range []int{0, 1, 2, 3} {
+		got, err := s.ListByZone(ctx, "zone-1", limit)
+		if err != nil {
+			t.Fatalf("ListByZone(%d): %v", limit, err)
+		}
+		want := []int64{2, 1}
+		if limit == 1 {
+			want = want[:1]
+		}
+		ids := make([]int64, 0, len(got))
+		for i := range got {
+			ids = append(ids, got[i].ID)
+		}
+		if !slices.Equal(ids, want) {
+			t.Errorf("ListByZone(limit %d) = %v, want %v", limit, ids, want)
+		}
+	}
+}
+
+// TestAlarmIncidentStoreHiddenCountersWork verifies that the by-id
+// updates and the retention purge reach a hidden incident like any other.
+func TestAlarmIncidentStoreHiddenCountersWork(t *testing.T) {
+	s := freshAlarmIncidentStore(t)
+	ctx := context.Background()
+
+	inc := baseAlarmIncident("zone-1", 1000)
+	inc.Hidden = true
+	id, err := s.Create(ctx, inc)
 	if err != nil {
-		t.Fatalf("GetOpenByZone: %v", err)
+		t.Fatalf("Create: %v", err)
 	}
-	if !ok {
-		t.Fatal("GetOpenByZone: want ok=true")
+	if err := s.IncrementRestoreRefires(ctx, id); err != nil {
+		t.Fatalf("IncrementRestoreRefires: %v", err)
 	}
-	if got.ID != id2 {
-		t.Errorf("got.ID=%d want newest id=%d", got.ID, id2)
+	if err := s.Close(ctx, id, 2000, "trigger_elapsed"); err != nil {
+		t.Fatalf("Close: %v", err)
 	}
+	got, ok, err := s.Get(ctx, id)
+	if err != nil || !ok {
+		t.Fatalf("Get: ok=%v err=%v", ok, err)
+	}
+	if !got.Hidden || got.RestoreRefires != 1 || got.ClosedAtMS != 2000 {
+		t.Errorf("hidden incident reads back as %+v", got)
+	}
+	if n, err := s.PurgeClosedBefore(ctx, 3000); err != nil || n != 1 {
+		t.Errorf("PurgeClosedBefore = %d, %v, want 1 row", n, err)
+	}
+}
+
+// autoincrementSeq reads the id counter sqlite keeps for an AUTOINCREMENT
+// table; 0 when the table has none yet.
+func autoincrementSeq(t *testing.T, db *sql.DB, table string) int64 {
+	t.Helper()
+	var seq int64
+	err := db.QueryRowContext(context.Background(),
+		`SELECT COALESCE(MAX(seq), 0) FROM sqlite_sequence WHERE name = ?`, table).Scan(&seq)
+	if err != nil {
+		t.Fatalf("read sqlite_sequence: %v", err)
+	}
+	return seq
 }
 
 // TestAlarmIncidentStoreListByZone verifies ListByZone returns incidents of

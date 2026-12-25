@@ -5,6 +5,7 @@ package sqlite
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -290,6 +291,65 @@ func TestAlarmJournalStoreQueryHiddenExcludedByDefault(t *testing.T) {
 	}
 	if !sawHidden {
 		t.Error("IncludeHidden query did not return the hidden entry")
+	}
+}
+
+// TestAlarmJournalStoreHiddenEntriesLeaveNoGap verifies that hidden
+// entries are numbered below zero, so the ids a reader of the visible
+// journal sees are consecutive, and that the view including them is
+// ordered by time rather than by those two unrelated numberings.
+func TestAlarmJournalStoreHiddenEntriesLeaveNoGap(t *testing.T) {
+	s := freshAlarmJournalStore(t)
+	ctx := context.Background()
+
+	// The last three share one millisecond with their neighbor of the
+	// same kind: the later one still sorts first.
+	for i, e := range []struct {
+		tsMS   int64
+		hidden bool
+		want   int64
+	}{
+		{1000, true, -1},
+		{2000, false, 1},
+		{3000, true, -2},
+		{3000, true, -3},
+		{4000, false, 2},
+		{4000, false, 3},
+	} {
+		entry := baseAlarmJournalEntry("zone-1", e.tsMS, hmenum.AlarmJournalClassArm)
+		entry.Hidden = e.hidden
+		id, err := s.Append(ctx, entry)
+		if err != nil {
+			t.Fatalf("Append %d: %v", i, err)
+		}
+		if id != e.want {
+			t.Errorf("Append %d (hidden=%v) returned id %d, want %d", i, e.hidden, id, e.want)
+		}
+	}
+	if seq := autoincrementSeq(t, s.db, "alarm_journal"); seq != 3 {
+		t.Errorf("the id sequence stands at %d, want 3", seq)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		filter AlarmJournalFilter
+		want   []int64
+	}{
+		{"visible", AlarmJournalFilter{}, []int64{3, 2, 1}},
+		{"visible, limited", AlarmJournalFilter{Limit: 2}, []int64{3, 2}},
+		{"with hidden", AlarmJournalFilter{IncludeHidden: true}, []int64{3, 2, -3, -2, 1, -1}},
+	} {
+		got, err := s.Query(ctx, tc.filter)
+		if err != nil {
+			t.Fatalf("Query %s: %v", tc.name, err)
+		}
+		ids := make([]int64, 0, len(got))
+		for i := range got {
+			ids = append(ids, got[i].ID)
+		}
+		if !slices.Equal(ids, tc.want) {
+			t.Errorf("%s: ids = %v, want %v", tc.name, ids, tc.want)
+		}
 	}
 }
 

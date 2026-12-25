@@ -529,15 +529,18 @@ func (h *harness) seedSensor(id, zoneID string, typ hmenum.AlarmSensorType, cfg 
 	}
 }
 
-// openIncident loads the open incident of an zone directly from the
-// store.
+// openIncident loads the newest visible open incident of a zone directly
+// from the store.
 func (h *harness) openIncident(zoneID string) (sqlitestore.AlarmIncident, bool) {
 	h.t.Helper()
-	inc, ok, err := h.incidents.GetOpenByZone(h.ctx, zoneID)
+	open, err := h.incidents.ListOpenByZone(h.ctx, zoneID)
 	if err != nil {
-		h.t.Fatalf("get open incident: %v", err)
+		h.t.Fatalf("list open incidents: %v", err)
 	}
-	return inc, ok
+	if len(open) == 0 || open[0].Hidden {
+		return sqlitestore.AlarmIncident{}, false
+	}
+	return open[0], true
 }
 
 // defaultZoneConfig is the standard two-mode test zone: full with all

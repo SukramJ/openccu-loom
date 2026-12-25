@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/alarm/engine"
+	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -669,4 +670,60 @@ func TestRestore_StopPersistsFreshRemainingDurations(t *testing.T) {
 			t.Fatalf("remaining_ms = %d, want 5000", got)
 		}
 	})
+}
+
+// TestRestore_SeveralOrphanedIncidentsAreAllSettled pins that a restart
+// settles every open incident the state row does not name, not only the
+// newest one: a triggered zone takes over the newest and closes the
+// others, any other zone closes them all. An incident left open would
+// never be closed or purged again.
+func TestRestore_SeveralOrphanedIncidentsAreAllSettled(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		state hmenum.AlarmZoneState
+		mode  hmenum.AlarmMode
+		// adopts reports whether the newest incident stays open.
+		adopts bool
+	}{
+		{"disarmed", hmenum.AlarmZoneStateDisarmed, hmenum.AlarmModeDisarmed, false},
+		{"triggered", hmenum.AlarmZoneStateTriggered, hmenum.AlarmModeFull, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newHarness(t)
+				h.seedStandardZone()
+				now := time.Now().UnixMilli()
+				var newest int64
+				for range 3 {
+					id, err := h.incidents.Create(h.ctx, sqlitestore.AlarmIncident{
+						ZoneID: "eg", Mode: tc.mode, CauseJSON: `{"kind":"sensor"}`,
+						StartedAtMS: now, TriggerDeadlineMS: now + 60_000,
+					})
+					if err != nil {
+						t.Fatalf("seed incident: %v", err)
+					}
+					newest = id
+				}
+				if err := h.states.Upsert(h.ctx, sqlitestore.AlarmStateRow{
+					ZoneID: "eg", State: tc.state, Mode: tc.mode,
+					BypassJSON: "[]", TimersJSON: "[]", ContextJSON: "{}", UpdatedAtMS: now,
+				}); err != nil {
+					t.Fatalf("seed state: %v", err)
+				}
+				h.start()
+				h.wantState("eg", tc.state)
+
+				open, err := h.incidents.ListOpenByZone(h.ctx, "eg")
+				if err != nil {
+					t.Fatalf("list open incidents: %v", err)
+				}
+				switch {
+				case !tc.adopts && len(open) != 0:
+					t.Errorf("%d incidents still open, want none", len(open))
+				case tc.adopts && (len(open) != 1 || open[0].ID != newest):
+					t.Errorf("open incidents = %+v, want only the newest (%d)", open, newest)
+				}
+			})
+		})
+	}
 }

@@ -37,7 +37,7 @@ type StateStore interface {
 type IncidentStore interface {
 	Create(ctx context.Context, inc sqlitestore.AlarmIncident) (int64, error)
 	Get(ctx context.Context, id int64) (sqlitestore.AlarmIncident, bool, error)
-	GetOpenByZone(ctx context.Context, zoneID string) (sqlitestore.AlarmIncident, bool, error)
+	ListOpenByZone(ctx context.Context, zoneID string) ([]sqlitestore.AlarmIncident, error)
 	MarkSilenced(ctx context.Context, id, atMS int64, by string) error
 	IncrementRetriggerCycles(ctx context.Context, id int64) error
 	IncrementRestoreRefires(ctx context.Context, id int64) error

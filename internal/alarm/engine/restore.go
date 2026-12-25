@@ -194,31 +194,7 @@ func (e *Engine) restoreZone(ctx context.Context, a *zone, row sqlitestore.Alarm
 			e.journalFault(ctx, a, "incident_load_failed", err, row.IncidentID)
 		}
 	}
-	// An open incident the state row does not reference is a crash
-	// leftover (created before the state persist landed): adopt it
-	// when the row says triggered, close it otherwise — orphans must
-	// not accumulate.
-	if a.incident == nil {
-		if orphan, ok, err := e.incidents.GetOpenByZone(ctx, a.id); err != nil {
-			e.journalFault(ctx, a, "incident_load_failed", err, 0)
-		} else if ok {
-			if row.State == hmenum.AlarmZoneStateTriggered {
-				a.incident = &orphan
-				e.journalEntry(ctx, a, JournalEntry{
-					Class: hmenum.AlarmJournalClassFault, Event: "orphan_incident_adopted",
-					IncidentID: orphan.ID,
-				})
-			} else {
-				if err := e.incidents.Close(ctx, orphan.ID, unixMS(now), closeReasonLost); err != nil {
-					e.journalFault(ctx, a, "incident_persist_failed", err, orphan.ID)
-				}
-				e.journalEntry(ctx, a, JournalEntry{
-					Class: hmenum.AlarmJournalClassFault, Event: "orphan_incident_closed",
-					IncidentID: orphan.ID,
-				})
-			}
-		}
-	}
+	e.settleOrphans(ctx, a, row.State, now)
 	// S3 durability: the state-row marker and the incident flag are
 	// two independent records of a silence — honor either, and heal
 	// the incident row when only the marker survived.
@@ -273,6 +249,40 @@ func (e *Engine) restoreZone(ctx context.Context, a *zone, row sqlitestore.Alarm
 		a.state = hmenum.AlarmZoneStateDisarmed
 		a.mode = hmenum.AlarmModeDisarmed
 		e.persist(ctx, a)
+	}
+}
+
+// settleOrphans deals with the open incidents the state row does not
+// reference, which a crash leaves behind when it hits between creating an
+// incident and persisting the state: a triggered zone without an incident
+// takes over the newest, every other one is closed — orphans must not
+// accumulate. The caller holds the lock.
+func (e *Engine) settleOrphans(ctx context.Context, a *zone, state hmenum.AlarmZoneState, now time.Time) {
+	if a.incident != nil {
+		return
+	}
+	orphans, err := e.incidents.ListOpenByZone(ctx, a.id)
+	if err != nil {
+		e.journalFault(ctx, a, "incident_load_failed", err, 0)
+		return
+	}
+	for i := range orphans {
+		orphan := &orphans[i]
+		if a.incident == nil && state == hmenum.AlarmZoneStateTriggered {
+			a.incident = orphan
+			e.journalEntry(ctx, a, JournalEntry{
+				Class: hmenum.AlarmJournalClassFault, Event: "orphan_incident_adopted",
+				IncidentID: orphan.ID,
+			})
+			continue
+		}
+		if err := e.incidents.Close(ctx, orphan.ID, unixMS(now), closeReasonLost); err != nil {
+			e.journalFault(ctx, a, "incident_persist_failed", err, orphan.ID)
+		}
+		e.journalEntry(ctx, a, JournalEntry{
+			Class: hmenum.AlarmJournalClassFault, Event: "orphan_incident_closed",
+			IncidentID: orphan.ID,
+		})
 	}
 }
 
