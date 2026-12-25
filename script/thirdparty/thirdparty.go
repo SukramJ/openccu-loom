@@ -106,8 +106,8 @@ var (
 )
 
 // collect reads the licence files of a component: those in its root dir, in
-// every directory between it and a used one, and in a licenses directory
-// beside those. used are the directories, relative to dir, whose content is in
+// every directory between it and a used one, and everything in a licenses
+// directory beside those, where a notice puts the texts it points at. used are the directories, relative to dir, whose content is in
 // the binaries; a licence elsewhere covers what is not.
 func collect(name, dir string, used []string) (texts []Text, license string, err error) {
 	dirs := map[string]bool{".": true}
@@ -120,19 +120,25 @@ func collect(name, dir string, used []string) (texts []Text, license string, err
 		}
 	}
 	for d := range dirs {
-		for _, sub := range []string{d, filepath.Join(d, "licenses")} {
-			found, err := readTexts(dir, sub)
-			if err != nil && (sub == d || !os.IsNotExist(err)) {
-				return nil, "", fmt.Errorf("%s: %w", name, err)
-			}
-			texts = append(texts, found...)
+		found, err := readTexts(dir, d)
+		if err != nil {
+			return nil, "", fmt.Errorf("%s: %w", name, err)
 		}
+		more, err := readTree(dir, filepath.Join(d, licencesDir))
+		if err != nil {
+			return nil, "", fmt.Errorf("%s: %w", name, err)
+		}
+		texts = append(append(texts, found...), more...)
 	}
 	if len(texts) == 0 {
 		return nil, "", fmt.Errorf("%s: no licence text in %s", name, dir)
 	}
 	slices.SortFunc(texts, func(a, b Text) int { return strings.Compare(a.Path, b.Path) })
 	texts = slices.CompactFunc(texts, func(a, b Text) bool { return a.Path == b.Path })
+
+	if err := pointsAtAll(name, texts); err != nil {
+		return nil, "", err
+	}
 
 	var ids []string
 	for _, t := range texts {
@@ -169,20 +175,84 @@ func readTexts(dir, sub string) (texts []Text, err error) {
 		if e.IsDir() || !licenceFile.MatchString(e.Name()) || sourceFile.MatchString(e.Name()) {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(dir, sub, e.Name())) //nolint:gosec // a path below the component's directory
+		t, err := readText(dir, filepath.Join(sub, e.Name()))
 		if err != nil {
 			return nil, err
 		}
-		texts = append(texts, Text{Path: filepath.ToSlash(filepath.Join(sub, e.Name())), Body: string(raw)})
+		texts = append(texts, t)
 	}
 	return texts, nil
+}
+
+// licencesDir is the directory a component keeps the texts of others in.
+const licencesDir = "licenses"
+
+// readTree reads every text in dir/sub and below, whatever its name; none when
+// there is no such directory.
+func readTree(dir, sub string) (texts []Text, err error) {
+	root := filepath.Join(dir, sub)
+	if info, err := os.Stat(root); os.IsNotExist(err) || err == nil && !info.IsDir() {
+		return nil, nil
+	}
+	err = filepath.WalkDir(root, func(path string, e os.DirEntry, err error) error {
+		if err != nil || e.IsDir() || sourceFile.MatchString(e.Name()) {
+			return err
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		t, err := readText(dir, rel)
+		texts = append(texts, t)
+		return err
+	})
+	return texts, err
+}
+
+func readText(dir, rel string) (Text, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, rel)) //nolint:gosec // a path below the component's directory
+	return Text{Path: filepath.ToSlash(rel), Body: string(raw)}, err
+}
+
+// pointer matches a path into a licenses directory, not one in a URL.
+var pointer = regexp.MustCompile(`(?:^|[\s(\x60"'])(?:\./)?(licenses/[\w./-]*\w\.(?:txt|md))\b`)
+
+// pointedElsewhere are the paths a licence file names in another repository,
+// in the words it does.
+var pointedElsewhere = map[[3]string]string{
+	{"sukramj.dev/go-openccu-data", "NOTICE.md", "licenses/licenses.md"}: "per openccu-base's `licenses/licenses.md`",
+	{"sukramj.dev/go-openccu-data", "NOTICE.md", "licenses/HMSL2.txt"}:   "refer to openccu-base's `licenses/hmsl2.txt`",
+}
+
+// pointsAtAll reports a text a licence file points at and the component does
+// not bring.
+func pointsAtAll(name string, texts []Text) error {
+	for _, t := range texts {
+		for _, m := range pointer.FindAllStringSubmatch(t.Body, -1) {
+			if words := pointedElsewhere[[3]string{name, t.Path, m[1]}]; words != "" && strings.Contains(plain(t.Body), words) {
+				continue
+			}
+			if !slices.ContainsFunc(texts, func(o Text) bool { return o.Path == m[1] || strings.HasSuffix(o.Path, "/"+m[1]) }) {
+				return fmt.Errorf("%s: %s points at %s, which it does not bring", name, t.Path, m[1])
+			}
+		}
+	}
+	return nil
 }
 
 // partLicences are licences a component has for a part of it besides the one
 // of its licence file, with the file and the words that say so.
 var partLicences = []struct{ component, id, file, quote string }{
+	{"go.yaml.in/yaml/v4", "MIT", "NOTICE", "still covered by their original mit license"},
+	{"modernc.org/libc", "MIT", "LICENSE-3RD-PARTY.md", "musl as a whole is licensed under the following standard mit license"},
+	{"modernc.org/sqlite", "LicenseRef-SQLite-Public-Domain", "LICENSE-SQLITE", "sqlite is public domain"},
 	{"sukramj.dev/go-ha-catalog", "Apache-2.0", "NOTICE.md", "extracted vocabulary (apache license 2.0)"},
 	{"sukramj.dev/go-openccu-data", "LicenseRef-HMSL-2.0", "NOTICE.md", "extracted data artifacts (eq-3 homematic software license)"},
+	{"thingfabric.dev/go-fabric", "BSD-3-Clause", "NOTICE", "licensed under the bsd-3-clause licence, reproduced in licenses/"},
+	{"thingfabric.dev/go-fabric", "MIT", "NOTICE", "licensed under the mit license, reproduced in licenses/"},
+	{"thingfabric.dev/go-fabric-ui", "ISC", "licenses/npm/lucide-svelte.txt", "isc license"},
+	{"thingfabric.dev/go-fabric-ui", "MIT", "THIRD-PARTY-NOTICES.md", "shadcn/ui, copyright 2023 shadcn, mit"},
+	{"@thingfabric/fabric-ui", "MIT", "THIRD-PARTY-NOTICES.md", "shadcn/ui — mit"},
 }
 
 // plain is a text in lower case with single spaces.

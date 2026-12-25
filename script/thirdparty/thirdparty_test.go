@@ -243,6 +243,12 @@ func TestCollect(t *testing.T) {
 		{"all kinds", map[string]string{
 			"license.md": mit, "PATENTS": "p", "NOTICE": "n", "license.go": "x", "licenses/LICENSE-b.txt": "b", "in/LICENCE": "i",
 		}, []string{"in/deep"}, []string{"NOTICE", "PATENTS", "in/LICENCE", "license.md", "licenses/LICENSE-b.txt"}, ""},
+		{"texts a notice points at", map[string]string{
+			"LICENSE": mit, "NOTICE": "see licenses/MIT.txt and [b](./licenses/npm/b.txt), not https://x.org/licenses/c.txt",
+			"licenses/MIT.txt": "m", "licenses/npm/b.txt": "b", "licenses/build.go": "x",
+		}, nil, []string{"LICENSE", "NOTICE", "licenses/MIT.txt", "licenses/npm/b.txt"}, ""},
+		{"a text that is not there", map[string]string{"LICENSE": mit, "NOTICE": "see (licenses/MIT.txt)"}, nil, nil, "points at licenses/MIT.txt"},
+		{"copyleft in the licenses directory", map[string]string{"LICENSE": mit, "licenses/npm/c.txt": gpl}, nil, nil, "is not shipped"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
