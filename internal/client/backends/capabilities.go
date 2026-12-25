@@ -35,9 +35,7 @@ func (k Kind) String() string {
 	}
 }
 
-// Capabilities describes what a backend can do. Mirrors the
-// SPECIFICATION §9.2 capability matrix and
-// BackendCapabilities (client/backends/capabilities.py).
+// Capabilities describes what a backend can do.
 type Capabilities struct {
 	// RPCCallback is true when the CCU pushes events to us and we host
 	// a callback server for this backend.
@@ -51,12 +49,12 @@ type Capabilities struct {
 	// one RPC call (as opposed to the JSON-RPC / ReGa hybrid path).
 	ListDevices bool
 
-	// GetAllPrograms is true when the backend exposes the CCU program catalogue
-	// via native RPC.
+	// GetAllPrograms is true when the backend exposes the CCU program
+	// catalogue.
 	GetAllPrograms bool
 
-	// GetAllSysvars is true when the backend exposes the CCU sysvar catalogue
-	// via native RPC.
+	// GetAllSysvars is true when the backend exposes the CCU sysvar
+	// catalogue.
 	GetAllSysvars bool
 
 	// FirmwareUpdate is true when the backend accepts firmware-update
@@ -73,9 +71,9 @@ type Capabilities struct {
 	// ReplaceDevice is true when the backend exposes
 	// `listReplaceableDevices` / `replaceDevice` (guided swap of a
 	// paired device for a new one). CCU only; the caller additionally
-	// gates on the interface, since HMIPServer (HmIP-*) throws
-	// NotImplementedException — only rfd (BidCos-RF) and hs485d
-	// (BidCos-Wired) implement it.
+	// gates on the interface, since the HmIP process answers both with a
+	// fault — only rfd (BidCos-RF) and hs485d (BidCos-Wired) implement
+	// them.
 	ReplaceDevice bool
 
 	// SearchDevices is true when the backend exposes the wired-bus scan
@@ -95,8 +93,9 @@ type Capabilities struct {
 	// HmIP-RF).
 	TeamAssignment bool
 
-	// RequiresPeriodicRefresh is true for backends that cannot push
-	// events and need the periodic-refresh coordinator.
+	// RequiresPeriodicRefresh would mark a backend that cannot push events.
+	// Every backend pushes: no kind sets it and no production code reads
+	// it.
 	RequiresPeriodicRefresh bool
 
 	// AlarmMessages is true when the backend can fetch and acknowledge
@@ -167,7 +166,7 @@ type Capabilities struct {
 	Rooms bool
 
 	// Metadata is true when the backend supports object metadata
-	// (getMetadata / setMetadata) — used by Homegear for device naming.
+	// (getMetadata / setMetadata).
 	Metadata bool
 
 	// Rename is true when the backend supports renaming devices and channels via
@@ -237,8 +236,9 @@ func CapabilityFor(kind Kind) Capabilities {
 		// XML-RPC methods (see HomegearBackend).
 		// GetAllSysvars is false: Homegear uses XML-RPC getAllSystemVariables,
 		// not the CCU JSON-RPC SysVar.getAll endpoint.
-		// Metadata is false: Homegear does not support getMetadata /
-		// setMetadata / deleteMetadata.
+		// Metadata is false although Homegear registers getMetadata /
+		// setMetadata / deleteMetadata and [HomegearBackend] calls them,
+		// e.g. for the device name; no production code reads the flag.
 		return Capabilities{
 			RPCCallback:          true,
 			PingPong:             false,
@@ -284,8 +284,8 @@ func CapabilityFor(kind Kind) Capabilities {
 }
 
 // KindFor returns the backend kind the daemon should use for the given
-// interface. See SPECIFICATION §8.5 for the strategy — CUxD always
-// BIN-RPC, everything else CCU (XML-RPC). The Homegear kind depends on
+// interface: CUxD always BIN-RPC, everything else CCU (XML-RPC). The
+// Homegear kind depends on
 // the system behind the interface, which the bare interface id KindFor is
 // called with does not carry, so KindFor never answers it.
 func KindFor(iface hmenum.Interface) Kind {

@@ -297,8 +297,8 @@ func (b *CcuBackend) SetInHeatingGroupMetadata(ctx context.Context, deviceAddres
 // DeviceRegaID resolves a device/serial address to its ReGa id
 // (JSON-RPC Device.getReGaIDByAddress). A CCU "noDeviceFound" (or empty)
 // result yields "" with no error — the caller treats the device as not yet
-// visible. Used to name a group's virtual device (GR03) and to toggle a
-// member's operate-only flag (GR04).
+// visible. Used to name a group's virtual device and to toggle a member's
+// operate-only flag.
 func (b *CcuBackend) DeviceRegaID(ctx context.Context, address string) (string, error) {
 	if b.json == nil {
 		return "", ErrUnsupported
@@ -315,8 +315,8 @@ func (b *CcuBackend) DeviceRegaID(ctx context.Context, address string) (string, 
 }
 
 // SetOperateGroupOnly sets a device's "operate only via group" flag by ReGa
-// id (JSON-RPC Device.setOperateGroupOnly). The CCU reports the flag back as
-// the string "true"/"false".
+// id (JSON-RPC Device.setOperateGroupOnly). The CCU stores the flag as
+// device metadata; the call's answer does not carry it.
 func (b *CcuBackend) SetOperateGroupOnly(ctx context.Context, regaID string, mode bool) error {
 	if b.json == nil {
 		return ErrUnsupported

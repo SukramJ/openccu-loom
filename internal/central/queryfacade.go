@@ -208,23 +208,15 @@ func (q *QueryFacade) GetEventGroup(channelAddress string, p hmenum.Parameter) d
 	return nil
 }
 
-// GetEvents is an alias for [GetEventSources], matching the Python name
-// `DeviceQueryFacade.get_events` (query_facade.py:249). Pass an empty
-// string to skip interface filtering.
-//
-// Note: the Python implementation groups events by channel and accepts
-// a DeviceTriggerEventType filter; the Go model does not yet have a
-// ChannelEventGroup / DeviceTriggerEventType abstraction, so this alias
-// returns the flat event list. The grouping dimension will be added when
-// the model is extended with event-group semantics.
+// GetEvents is an alias for [GetEventSources]. Pass an empty string to
+// skip interface filtering. The list is flat: events are neither grouped
+// by channel nor filtered by event type.
 func (q *QueryFacade) GetEvents(iface hmenum.Interface) []device.AttachableEvent {
 	return q.GetEventSources(iface)
 }
 
-// GetEventGroups is an alias for [GetEventGroup], matching the Python name
-// `DeviceQueryFacade.get_event_groups` (query_facade.py:218). Returns a
-// single matching event rather than a slice until ChannelEventGroup
-// semantics are added to the model.
+// GetEventGroups is an alias for [GetEventGroup]. Despite the plural it
+// returns a single matching event.
 func (q *QueryFacade) GetEventGroups(channelAddress string, p hmenum.Parameter) device.AttachableEvent {
 	return q.GetEventGroup(channelAddress, p)
 }
@@ -441,13 +433,10 @@ func isIgnoredDataPoint(dp device.ParameterDataPoint) bool {
 // observable / event-emitting if un-ignored, so listing them is
 // noise.
 //
-// Authority for the VALUES arm being a disjunction. Event delivery in the
-// firmware is gated on OP_EVENT alone: HSSParameter::ReportEvent opens with
-// `if(!(operations & OP_EVENT))return;`
-// (../OpenCCU-Base/src/libhsscomm/HSSParameter.cpp:363) and never consults
-// READ, over the bit values at
-// ../OpenCCU-Base/src/libhsscomm/HSSParameter.h:54-58 (READ=1, WRITE=2,
-// EVENT=4). Event-without-read is the normal shape for every button press
+// Authority for the VALUES arm being a disjunction. The firmware
+// reports a value when the EVENT bit is set and does not look at READ
+// (../OpenCCU-Base/src/libhsscomm/HSSParameter.cpp:363); the bits are READ 1,
+// WRITE 2 and EVENT 4 (HSSParameter.h:54-58). Event-without-read is the normal shape for every button press
 // and for INSTALL_TEST — 64 VALUES parameters across the shipped device
 // descriptions declare `event` without `read`, OPERATIONS=4 or 6. Requiring
 // both bits therefore hid exactly the parameters an operator is most likely
@@ -488,9 +477,7 @@ type InstallModeInfo struct {
 	// Remaining is the time-to-expiry of the pairing window. Zero when
 	// install mode is inactive.
 	Remaining time.Duration
-	// Mode is the string label of the install-mode type..
-	// this maps to the interface type (e.g. "HmIP-RF"). In Go we surface
-	// the InterfaceID string directly.
+	// Mode is the interface the install mode belongs to, e.g. "HmIP-RF".
 	Mode string
 }
 
@@ -523,9 +510,8 @@ func (q *QueryFacade) GetInstallMode(iface hmenum.Interface) (InstallModeInfo, e
 // no matching install-mode data point is registered or the interface is
 // not in install mode.
 //
-// This is the original string-keyed variant kept for backward
-// compatibility with internal callers that do not yet use the typed
-// [GetInstallMode]. New code should prefer [GetInstallMode].
+// This is the string-keyed variant of [GetInstallMode]; new code should
+// prefer the typed one.
 func (q *QueryFacade) GetInstallModeByID(interfaceID string) (remaining time.Duration, ok bool) {
 	if q.installMode == nil {
 		return 0, false

@@ -25,12 +25,11 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// maxDownloadResponseSize bounds how much of a firmware image or backup
-// archive response body downloadBackup/DownloadFirmware will buffer.
-// Without a limit, a misbehaving proxy or compromised CCU could stream an
-// unbounded response and exhaust process memory. 512 MiB is generous for
-// both a firmware image and a full CCU backup (real-world archives run to
-// a few tens of MB) while still bounding worst-case memory use. Declared
+// maxDownloadResponseSize bounds how much of a backup archive response body
+// downloadBackup will buffer. Without a limit, a misbehaving proxy or
+// compromised CCU could stream an unbounded response and exhaust process
+// memory. 512 MiB is generous for a full CCU backup while still bounding
+// worst-case memory use. Declared
 // as a var rather than a const so tests can lower it to exercise the
 // overflow path without generating a multi-hundred-MB fixture.
 var maxDownloadResponseSize int64 = 512 * 1024 * 1024
@@ -229,10 +228,9 @@ func (b *CcuBackend) TestDevice(ctx context.Context, address string, maxWaitSecs
 // messages from the CCU via the get_service_messages ReGa script.
 //
 // When a ScriptRunner is wired in (via [CcuBackend.SetScriptRunner]), the
-// call goes through the ReGa engine. Without it the backend falls back to
-// a direct JSON-RPC call, which may not be supported on all CCU firmware
-// versions. The messageType filter is applied client-side on the ReGa path
-// because the script returns all messages unconditionally.
+// call goes through the ReGa engine; without it the backend returns
+// [ErrUnsupported]. The messageType filter is applied client-side because
+// the script returns all messages unconditionally.
 //
 // Human-readable fields (name, device_name, and each rooms / functions entry)
 // arrive percent-encoded Latin-1 and are passed through UNDECODED. Decoding
@@ -295,7 +293,7 @@ func (b *CcuBackend) GetServiceMessages(ctx context.Context, messageType string)
 // unsuppresses a service message for a channel via JSON-RPC.
 //
 // Wire: Interface.suppressServiceMessages, params: {interface, channelAddress,
-// parameterId, suppress}. Mirrors json_rpc.py suppress_service_message.
+// parameterId, suppress}.
 func (b *CcuBackend) SuppressServiceMessage(ctx context.Context, channelAddress, parameterID string, suppress bool) error {
 	if b.json == nil {
 		return ErrUnsupported
@@ -461,7 +459,7 @@ func (b *CcuBackend) RenameChannel(ctx context.Context, iseID int, newName strin
 //
 // When a ScriptRunner is wired in (via [CcuBackend.SetScriptRunner]), the
 // operation runs the accept_device_in_inbox ReGa script. Without a
-// ScriptRunner the backend falls back to a direct JSON-RPC call.
+// ScriptRunner the backend returns [ErrUnsupported].
 func (b *CcuBackend) AcceptDeviceInInbox(ctx context.Context, deviceAddress string) (bool, error) {
 	if b.rega != nil {
 		var resp struct {
@@ -554,8 +552,8 @@ func (b *CcuBackend) GetHeatingGroupList(ctx context.Context) (string, error) {
 //
 // When a ScriptRunner is wired in (via [CcuBackend.SetScriptRunner]), the
 // operation runs the fetch_all_device_data ReGa script, which requires the
-// interface name as a parameter. Without a ScriptRunner the backend falls
-// back to a direct JSON-RPC call.
+// interface name as a parameter. Without a ScriptRunner the backend
+// returns [ErrUnsupported].
 //
 // Values are returned as the script emits them. String-valued data points
 // arrive percent-encoded (fetch_all_device_data.fn writes
@@ -638,15 +636,14 @@ func (b *CcuBackend) GetDeviceDescription(ctx context.Context, address string) (
 // compatibility and unused.
 //
 // There is deliberately no `create_backup_start` / `create_backup_status`
-// prelude. That flow drove /bin/createBackup.sh into
-// /usr/local/tmp/last_backup.sbk, but nothing ever read that file: the
-// CGI packs `/usr/local` itself rather than serving what the script
-// produced (occu WebUI/www/config/backup.tcl, proc create_backup). So
-// every backup tarred, gzipped and signed the CCU's whole state twice,
-// left a multi-megabyte archive behind in /usr/local/tmp until the next
-// run, and spent most of the caller's timeout budget on the half that was
-// discarded. It also made the flow depend on a helper script only OpenCCU
-// and OpenCCU ship, which the fallback then had to work around.
+// prelude. The CGI builds the archive itself within the one request and
+// serves what it built: the stock WebUI packs `/usr/local` directly (occu
+// WebUI/www/config/backup.tcl, proc create_backup), OpenCCU runs its own
+// /bin/createBackup.sh first (OpenCCU-Base
+// src/webui/www/config/backup.tcl:24-56). An archive staged beforehand is
+// never served, so a prelude would pack the CCU's whole state twice, spend
+// the caller's timeout budget on the half that is discarded, and depend on a
+// helper script only OpenCCU ships.
 //
 // Requires the plain-HTTP transport (SetHTTPTransport). The
 // ReGa scripts stay in the catalogue for the hub's own trigger/status
@@ -764,7 +761,7 @@ func looksLikeHTML(data []byte) bool {
 // When a ScriptRunner is wired in (via [CcuBackend.SetScriptRunner]), the
 // operation runs the trigger_firmware_update ReGa script, which calls the
 // CCU's checkFirmwareUpdate.sh with -a -r flags (apply + reboot).
-// Without a ScriptRunner the backend falls back to a direct JSON-RPC call.
+// Without a ScriptRunner the backend returns [ErrUnsupported].
 func (b *CcuBackend) TriggerFirmwareUpdate(ctx context.Context) (bool, error) {
 	if b.rega != nil {
 		var resp struct {
@@ -786,7 +783,8 @@ func (b *CcuBackend) TriggerFirmwareUpdate(ctx context.Context) (bool, error) {
 // persists runtime state (system.Save) and then triggers /sbin/reboot in
 // the background. Requires a wired ScriptRunner (via
 // [CcuBackend.SetScriptRunner]); without one it returns [ErrUnsupported]
-// because no JSON-RPC method reboots the box.
+// because no JSON-RPC method plainly reboots the box; the two that restart
+// it enter the safe or the recovery mode.
 //
 // Modelled on [CcuBackend.TriggerFirmwareUpdate].
 func (b *CcuBackend) RebootCCU(ctx context.Context) (bool, error) {
@@ -851,13 +849,14 @@ func (b *CcuBackend) PoweroffCCU(ctx context.Context) (bool, error) {
 //
 // EnterRecoveryMode restarts it into the separate recovery system.
 //
-// Both go through JSON-RPC and behave identically on the wire: the CCU
-// writes its flag file, persists the ReGa object model and schedules a
-// reboot two seconds out, then answers `true` — so the response arrives
-// normally and neither call needs a connection error treated as success
-// (occu api/methods/{safemode,recoverymode}/enter.tcl). Recovery mode is
-// an OpenCCU feature; a stock CCU3 has no such method
-// and must fail loudly rather than silently doing nothing.
+// Both go through JSON-RPC and answer alike: the CCU sets a flag file and
+// persists the ReGa object model, schedules a reboot two seconds out, then
+// answers `true` — so the response arrives normally and neither call
+// needs a connection error treated as success (OpenCCU-Base
+// src/webui/www/api/methods/{safemode,recoverymode}/enter.tcl). Recovery
+// mode is an OpenCCU feature: a container install refuses it with an error,
+// and a stock CCU3 has no such method. Both must fail loudly rather than
+// silently doing nothing.
 func (b *CcuBackend) EnterSafeMode(ctx context.Context) error {
 	if b.json == nil {
 		return ErrUnsupported
@@ -881,8 +880,7 @@ func (b *CcuBackend) EnterRecoveryMode(ctx context.Context) error {
 // DeleteSystemVariable implements Operations. Deletes a CCU system variable
 // by name via JSON-RPC.
 //
-// Wire: SysVar.deleteSysVarByName, params: {name}. Mirrors
-// json_rpc.py delete_system_variable.
+// Wire: SysVar.deleteSysVarByName, params: {name}.
 func (b *CcuBackend) DeleteSystemVariable(ctx context.Context, name string) (bool, error) {
 	if b.json == nil {
 		return false, ErrUnsupported
@@ -1010,7 +1008,7 @@ func detailEntryISEID(entry map[string]any, address string) (int, bool) {
 // via JSON-RPC.
 //
 // Wire: Interface.getLinkInfo, params: {interface, senderAddress,
-// receiverAddress}. Mirrors json_rpc.py get_link_info.
+// receiverAddress}.
 func (b *CcuBackend) GetLinkInfo(ctx context.Context, iface, senderAddress, receiverAddress string) (map[string]any, error) {
 	if b.json == nil {
 		return nil, ErrUnsupported
@@ -1056,7 +1054,7 @@ func (b *CcuBackend) SetLinkInfo(ctx context.Context, iface, senderAddress, rece
 // iface via JSON-RPC.
 //
 // Wire: Interface.getSuppressedServiceMessages, params: {interface,
-// channelAddress}. Mirrors json_rpc.py get_suppressed_service_messages.
+// channelAddress}.
 //
 // The CCU renders the array as text and then JSON-encodes that text a
 // second time, so the result arrives as a STRING carrying the array
@@ -1119,26 +1117,26 @@ func (b *CcuBackend) HasProgramIDs(ctx context.Context, iseID string) (bool, err
 	return raw != nil, nil
 }
 
-// --- firmware download (direct HTTP POST) ---------------------------------
+// --- firmware download (JSON-RPC) -----------------------------------------
 
 // DownloadFirmware implements Operations. Asks the CCU to fetch the newest
-// firmware for itself from eQ-3's update server, via the JSON-RPC method
-// CCU.downloadFirmware. Returns [ErrUnsupported] on backends without a
-// JSON-RPC session layer (CUxD, Homegear).
+// firmware for itself, via the JSON-RPC method CCU.downloadFirmware. Returns
+// [ErrUnsupported] when no JSON-RPC caller is wired.
 //
-// The operation takes no target: the CCU builds the download URL from its
-// own /VERSION and board serial and stores the image at /tmp/fup.tgz. The
-// firmware method also fails closed for a major version it does not know
-// (only 2 and 3 map to a product id).
+// The operation takes no target: the CCU chooses the image. A stock CCU
+// builds the URL of eQ-3's update server from its own /VERSION and board
+// serial, stores the image at /tmp/fup.tgz, and fails closed for a major
+// version it does not know (only 2 and 3 map to a product id). OpenCCU
+// fetches its latest release for the box's platform and stores it at
+// /usr/local/tmp/firmwareUpdateFile (OpenCCU-Base
+// src/webui/www/api/methods/ccu/downloadFirmware.tcl).
 //
 // Two properties of the CCU-side method shape this implementation:
 //
-//   - It answers with a JSON boolean, and false is a real failure — the
-//     wget failed or the box's major version is unknown. Treating a
-//     successful transport exchange as a successful download is what the
-//     previous implementation did (it POSTed an action the maintenance CGI
-//     does not define and read the resulting HTML error page, served under
-//     HTTP 200, as success), so the result is checked here.
+//   - It answers with a JSON boolean, and false is a real failure: there is
+//     no image for the box, or the transfer failed. A successful transport
+//     exchange is therefore not a successful download, and the result is
+//     checked here.
 //   - Downloading is not installing. The CCU's own WebUI follows a true
 //     result with a second, separate step. This method deliberately stops
 //     after the download; [CcuBackend.TriggerFirmwareUpdate] is the install.

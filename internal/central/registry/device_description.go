@@ -91,7 +91,7 @@ func (r *DeviceDescriptionRegistry) Delete(iface hmtypes.WireInterfaceID, addres
 	return ok
 }
 
-// All returns a snapshot of descriptions for iface, ordered by address.
+// All returns a snapshot of descriptions for iface, in no particular order.
 func (r *DeviceDescriptionRegistry) All(iface hmtypes.WireInterfaceID) []hmproto.DeviceDescription {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -113,10 +113,7 @@ func (r *DeviceDescriptionRegistry) Len() int {
 }
 
 // =============================================================================
-// DeviceDescriptionCache access methods
-//
-// These methods mirror the
-// query surface (store/persistent/device.py:116-172).
+// Address and lookup queries over the stored descriptions
 // =============================================================================
 
 // GetAddresses returns the set of all cached addresses for iface,

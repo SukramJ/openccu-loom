@@ -208,9 +208,9 @@ type DeviceOps interface {
 
 	// DownloadFirmware asks the CCU to fetch the newest firmware for
 	// itself and stage it for a later install. It takes no target: the
-	// CCU derives the image from its own version and board serial, so
-	// there is no caller-supplied URL to pass. Backends that cannot
-	// reach that call (CUxD, Homegear) return [ErrUnsupported].
+	// CCU chooses the image itself, so there is no caller-supplied URL to
+	// pass. Backends that cannot reach that call (CUxD, Homegear) return
+	// [ErrUnsupported].
 	DownloadFirmware(ctx context.Context) error
 
 	// CreateBackupAndDownload obtains a CCU config archive. maxWaitTime
@@ -230,12 +230,11 @@ type ParamsetOps interface {
 	// GetParamset reads the current values of one paramset.
 	GetParamset(ctx context.Context, address string, key hmenum.ParamsetKey) (map[string]any, error)
 
-	// PutParamset writes values to one paramset atomically. rxMode is
-	// appended to the wire call when non-empty ([hmenum.CommandRxModeUnset]
-	// omits the argument). Backends that do not support rx_mode on the wire
-	// (e.g. BIN-RPC) silently ignore the parameter.
 	// PutParamset writes several parameters of one paramset in a single
-	// call. The priority travels with the command for the same reason
+	// call. rxMode is appended to the wire call when non-empty
+	// ([hmenum.CommandRxModeUnset] omits the argument). Backends that do not
+	// support rx_mode on the wire (e.g. BIN-RPC) silently ignore the
+	// parameter. The priority travels with the command for the same reason
 	// SetValue's does: a bounded siren activation leaves as one
 	// put_paramset, and the throttle and circuit breaker decide what to
 	// do with it by reading the priority.
@@ -244,11 +243,13 @@ type ParamsetOps interface {
 		priority hmenum.CommandPriority, rxMode hmenum.CommandRxMode,
 	) error
 
-	// DetermineParameter reads the current value of a named parameter from the
-	// CCU for the given channel address. The CCU auto-selects the most
-	// appropriate paramset (MASTER or VALUES) for the parameter. Returns nil
-	// when the backend does not support this operation (e.g. CUxD, which has no
-	// determineParameter XML-RPC method).
+	// DetermineParameter sends `determineParameter(channelAddress, parameter)`
+	// and returns the raw answer. The BidCos-RF daemon declares the method with
+	// three arguments, the paramset key between the two, starts a device
+	// query and returns no value (OpenCCU-Base
+	// src/rfd/XmlRpcMethods.cpp:257-283); what a CCU answers to the
+	// two-argument form is unverified. Backends without the method (e.g.
+	// CUxD) return no value.
 	DetermineParameter(ctx context.Context, channelAddress, parameter string) (any, error)
 }
 
@@ -256,7 +257,7 @@ type ParamsetOps interface {
 // paramset, plus the click-event usage counter that routes press events
 // without requiring a real direct link.
 type ValueOps interface {
-	// SetValue sets one parameter's value. The priority is advisory
+	// SetValue sets one parameter's value. The priority is advisory:
 	// backends that don't honor priority ignore the hint. rxMode is appended
 	// to the wire call when non-empty; use [hmenum.CommandRxModeUnset] for
 	// the default 3-argument form.
@@ -270,9 +271,8 @@ type ValueOps interface {
 	// given channel is consumed by a logic peer. The CCU uses this
 	// counter to decide whether to deliver press events to the
 	// central; a non-zero refCounter means "deliver", zero means
-	// "stop". This is the wire-level primitive
-	// implement central links — the daemon need not register a
-	// real direct link, the metadata flag is sufficient. Maps to the
+	// "stop". This is the wire-level primitive behind central links:
+	// the daemon need not register a real direct link. Maps to the
 	// CCU's `reportValueUsage(channel, valueID, refCounter)` XML-RPC
 	// call. Backends without click-event routing return ErrUnsupported.
 	ReportValueUsage(ctx context.Context, channelAddress, valueID string, refCounter int) error

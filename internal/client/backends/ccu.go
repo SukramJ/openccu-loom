@@ -16,9 +16,8 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 )
 
-// firmwareDownloadTimeout is the per-request timeout for firmware
-// download operations, which may transfer large images over slow CCU
-// links.
+// firmwareDownloadTimeout is the timeout of the fallback HTTP client that
+// fetches a backup archive when no client was injected.
 const firmwareDownloadTimeout = 10 * time.Minute
 
 // CcuBackend talks to a classic CCU via XML-RPC + optional JSON-RPC
@@ -52,8 +51,9 @@ type CcuBackend struct {
 	sessionRenewFn func(ctx context.Context) (string, error)
 
 	// ifaceType is the interface this backend serves. Required to pick the
-	// correct install-mode wire call: HmIP-RF uses Interface.setInstallModeHMIP
-	// while all other interfaces use Interface.setInstallMode.
+	// correct install-mode wire call: HmIP-RF uses the JSON-RPC method
+	// Interface.setInstallModeHMIP, every other interface the XML-RPC method
+	// setInstallMode.
 	ifaceType hmenum.Interface
 
 	// ccuTZ is the CCU's IANA zone, wired by [CcuBackend.SetCCUTimezone].
@@ -73,7 +73,7 @@ func NewCcuBackend(xml, json Caller) *CcuBackend {
 
 // NewCcuBackendForInterface constructs a backend that knows which CCU
 // interface it serves. The interface type is needed by SetInstallMode to
-// dispatch to the correct JSON-RPC method.
+// dispatch to the correct wire call.
 func NewCcuBackendForInterface(iface hmenum.Interface, xml, json Caller) *CcuBackend {
 	return &CcuBackend{xml: xml, json: json, ifaceType: iface}
 }
@@ -174,8 +174,8 @@ func (b *CcuBackend) PutParamset(
 	return putParamsetViaCaller(ctx, b.xml, address, key, values, priority, rxMode, true)
 }
 
-// SetValue implements Operations. Priority is advisory and dropped
-// here; the caller's command throttle is the effective scheduler.
+// SetValue implements Operations. The priority is handed on to the caller,
+// whose command throttle schedules by it; it is not part of the wire call.
 // When rxMode is non-empty it is appended as a 4th wire argument.
 func (b *CcuBackend) SetValue(
 	ctx context.Context, address string, parameter hmenum.Parameter, value any, priority hmenum.CommandPriority, rxMode hmenum.CommandRxMode,
@@ -194,9 +194,9 @@ func (b *CcuBackend) GetValue(
 // the device at address via XML-RPC.
 //
 // HmIP and HmIP-Wired devices require installFirmware; BidCos devices
-// use updateFirmware. The CCU returns a method-not-found fault when the
-// first variant is unsupported, so we try installFirmware first and fall
-// back to updateFirmware on any error.
+// use updateFirmware. The CCU answers with a fault when the first variant
+// is unsupported, so we try installFirmware first and fall back to
+// updateFirmware on an XML-RPC fault; any other error is returned.
 func (b *CcuBackend) UpdateFirmware(ctx context.Context, address string) error {
 	if b.xml == nil {
 		return ErrUnsupported
@@ -294,19 +294,19 @@ func (b *CcuBackend) ReplaceDevice(ctx context.Context, oldDeviceAddress, newDev
 // GL_FLAG_RECEIVER_PARAMSET=0x04, GL_FLAG_SENDER_DESCRIPTION=0x08,
 // GL_FLAG_RECEIVER_DESCRIPTION=0x10, GL_FLAG_CHECK_PEER=0x4000
 // (OpenCCU-Base src/libhsscomm/LogicalInstance.h:33-38), so 0 — the
-// documented default (src/rfd/XmlRpcMethods.cpp:377) — is the LEAST detail,
+// documented default (src/rfd/XmlRpcMethods.cpp:391) — is the LEAST detail,
 // not the fullest: it asks for neither link paramset nor channel
 // description. It is still the right request here, because the five fields
 // decoded below (SENDER, RECEIVER, NAME, DESCRIPTION, FLAGS) arrive whatever
 // the flag word is: RFChannel fills NAME and DESCRIPTION outside every flags
-// test (src/rfd/RFChannel.cpp:640-641), and RFManager ORs GL_FLAG_CHECK_PEER
-// into the caller's word for any non-empty address (src/rfd/RFManager.cpp:627),
+// test (src/rfd/RFChannel.cpp:647-648), and RFManager ORs GL_FLAG_CHECK_PEER
+// into the caller's word for any non-empty address (src/rfd/RFManager.cpp:628),
 // which is what makes the returned FLAGS validity bits meaningful.
 //
 // Bit 0 is therefore not a metadata switch. GL_FLAG_GROUP folds the links of
 // a key pair's partner channel into the same result. Raising it here would
 // not add rows: the device-scoped entry point clears it again
-// (src/rfd/RFDevice.cpp:1240), and the per-channel caller in the adapter
+// (src/rfd/RFDevice.cpp:1257), and the per-channel caller in the adapter
 // already queries every channel of the device and dedupes on
 // sender->receiver, so the partner's links are collected by the partner's
 // own query.
@@ -494,9 +494,11 @@ func (b *CcuBackend) GetSystemUpdateInfo(ctx context.Context) (map[string]any, e
 // invalid UTF-8 byte that every north-bound encoder then replaces with
 // U+FFFD. Callers decode before display; the live inbox path does
 // (adapter.loadInbox via decodeRegaField). Every other field is written raw
-// by the script and must not be unescaped at all. The pairing inbox is a central-wide ReGa query; the reference
-// stack reads it the same way (there is no JSON-RPC inbox method on the
-// CCU). When iface is non-empty the result is filtered to that interface.
+// by the script and must not be unescaped at all.
+//
+// The pairing inbox is a central-wide ReGa query: the CCU's JSON-RPC API
+// only counts new devices (Device.getNewDeviceCount) and does not list
+// them. When iface is non-empty the result is filtered to that interface.
 // Without a ScriptRunner the inbox is unavailable.
 func (b *CcuBackend) GetInboxDevices(ctx context.Context, iface string) ([]map[string]any, error) {
 	if b.rega == nil {
@@ -607,8 +609,8 @@ func (b *CcuBackend) CreateSystemVariableBool(ctx context.Context, name string, 
 //
 // Wire: SysVar.createEnum takes {name, valList, internal, chnID} — the key is
 // `valList`, declared as `ARGUMENTS {_session_id_ name valList internal chnID}`
-// in OpenCCU-Base www/api/methods.conf:890-894 and read by the ReGa script at
-// www/api/methods/sysvar/createenum.tcl:26 (`sv.ValueList( valList )`). The
+// in OpenCCU-Base src/webui/www/api/methods.conf:939-944 and read by the ReGa
+// script at src/webui/www/api/methods/sysvar/createenum.tcl:39. The
 // separator is a semicolon, documented as the value format at
 // createenum.tcl:7, and it is a wire contract in both directions: the read
 // side splits the returned list on the same character.
@@ -655,10 +657,11 @@ func (b *CcuBackend) CreateSystemVariableFloat(ctx context.Context, name string,
 	return m, nil
 }
 
-// DetermineParameter implements Operations. Calls the CCU's XML-RPC
-// `determineParameter(address, parameter)` which returns the current value of
-// parameter on channelAddress, auto-selecting the paramset (MASTER vs
-// VALUES). Returns ErrNotWired when the XML caller is not configured.
+// DetermineParameter implements Operations. Sends the XML-RPC call
+// `determineParameter(address, parameter)` and returns the raw answer. The
+// BidCos-RF daemon declares a third argument, the paramset key, and returns
+// no value; see [ParamsetOps.DetermineParameter]. Returns ErrNotWired when
+// the XML caller is not configured.
 func (b *CcuBackend) DetermineParameter(ctx context.Context, channelAddress, parameter string) (any, error) {
 	if b.xml == nil {
 		return nil, ErrNotWired

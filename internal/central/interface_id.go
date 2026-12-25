@@ -27,7 +27,7 @@ func ConfiguredInterfaces(specs []config.InterfaceSpec) []hmenum.Interface {
 // [hmtypes.DataPointKey], the value-writer key, the Clients registry,
 // the backend registry, the state-changed bus, ping/pong, the master
 // poller, device stamping + matching, MQTT topics, and the REST/WS/SPA
-// surfaces. Format: `<central_name>-<interface>` (ADR-0024 option B).
+// surfaces. Format: `<central_name>-<interface>` (ADR 0024).
 //
 // The `central_name` keeps the id distinct per CCU so addresses that
 // repeat across CCUs (BidCoS-RF:1, INT000*, VCU virtual remotes) do not

@@ -12,8 +12,8 @@
 // The bus refuses re-entrant [Bus.Publish] calls from within a handler:
 // events emitted from a handler are buffered and flushed after the
 // current dispatch completes. That guarantees handler execution order
-// stays causal and prevents infinite recursion loops through cross-
-// wired subscribers.
+// stays causal and keeps subscribers that publish to each other from
+// recursing on the stack.
 package events
 
 import (
@@ -38,7 +38,7 @@ const (
 	PriorityLow      Priority = -10
 	PriorityNormal   Priority = 0
 	PriorityHigh     Priority = 10
-	PriorityCritical Priority = 20 // Closes
+	PriorityCritical Priority = 20
 )
 
 // DeferredHighWaterAlert is the threshold at which the bus starts
@@ -150,9 +150,9 @@ type registered struct {
 	calls   atomic.Uint64
 	matches atomic.Uint64
 
-	// Duration and error tracking — mirrors
-	// total_duration_ms is accumulated in microseconds (atomic int64, divided
-	// by 1000 on read) to avoid float64 atomics.
+	// Duration and error tracking. The duration is accumulated in
+	// microseconds (atomic int64, divided by 1000 on read) to avoid
+	// float64 atomics.
 	totalDurationUs atomic.Int64 // microseconds; divide by 1000.0 for ms
 	totalErrors     atomic.Uint64
 }
@@ -371,9 +371,8 @@ func (b *Bus) dispatchNow(e hmevent.Event) {
 	}
 	b.mu.Unlock()
 
-	// Bump the publish counter even when there are no subscribers
-	// The counter mirrors
-	// every published event, not every delivery.
+	// Bump the publish counter even when there are no subscribers: it
+	// counts every published event, not every delivery.
 	b.statsMu.Lock()
 	b.published[typ]++
 	b.statsMu.Unlock()

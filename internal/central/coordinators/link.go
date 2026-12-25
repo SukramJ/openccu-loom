@@ -46,8 +46,9 @@ type LinkableChannel struct {
 }
 
 // LinkClient is the narrow outbound surface the coordinator needs.
-// Implementations live alongside [InterfaceClient]. `deviceAddress`
-// is passed verbatim so the client can look up the right interface.
+// The production implementation is the adapter over the links domain in
+// internal/central/adapter/link_resolver.go. `deviceAddress` is passed
+// verbatim so the client can look up the right interface.
 type LinkClient interface {
 	AddLink(ctx context.Context, sender, receiver, name, description string) error
 	RemoveLink(ctx context.Context, sender, receiver string) error
@@ -65,8 +66,8 @@ var ErrLinkClientMissing = errors.New("link: no client wired for device")
 // owns its interface. Returns (nil, false) when no client is known.
 type ClientResolver func(deviceAddress string) (LinkClient, bool)
 
-// LinkCoordinator is the MVP Go port.
-// LinkCoordinator. It has no internal state beyond the resolver; the
+// LinkCoordinator routes direct-link operations to the [LinkClient] that
+// serves the device. It has no internal state beyond the resolver; the
 // device registry + wire clients live elsewhere.
 type LinkCoordinator struct {
 	mu       sync.RWMutex

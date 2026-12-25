@@ -52,15 +52,15 @@ func (r InterfaceReachability) ResolvedInterface() hmenum.Interface {
 
 // ConnectivityProbe is the south-bound contract the [Reconciler] calls
 // to obtain the CCU's authoritative interface-reachability snapshot.
-// Implementations typically wrap a JSON-RPC `Interface.listInterfaces`
-// or BidCos `listBidcosInterfaces` call.
+// The CCU implementation wraps the JSON-RPC `Interface.listInterfaces` call
+// (internal/central/adapter/connectivity_probe.go).
 type ConnectivityProbe interface {
 	Probe(ctx context.Context) ([]InterfaceReachability, error)
 }
 
-// SystemHealthProbe queries the CCU's `systemHealth` metric (0..100).
-// Returning -1 means the metric is unavailable for this poll cycle
-// the Reconciler then leaves the cached value untouched.
+// SystemHealthProbe supplies the system-health reading (0..100).
+// Returning -1 means the reading is unavailable for this poll cycle; the
+// Reconciler then leaves the cached value untouched.
 //
 // [Reconciler.Health] is wired by the daemon's job registration
 // (cmd/openccu-loom/daemon_jobs.go) for every central: the probe reports the
@@ -102,11 +102,11 @@ type HealthProbeFunc func(ctx context.Context) (int, error)
 // Probe implements [SystemHealthProbe].
 func (f HealthProbeFunc) Probe(ctx context.Context) (int, error) { return f(ctx) }
 
-// Reconciler bridges the gap between push-driven Connectivity
-// SystemHealth tracking and the CCU's authoritative state. The
+// Reconciler bridges the gap between push-driven connectivity and
+// system-health tracking and the CCU's authoritative state. The
 // scheduled Reconcile call probes the CCU on a slow cadence (default
 // 5 minutes), compares the result against the cached state, applies
-// corrections, and emits [ConnectivityChangedEvent]
+// corrections, and emits [ConnectivityChangedEvent] and
 // [DriftCorrectedEvent] for any divergence.
 //
 // Callers wire the Reconciler as a standard job by passing
