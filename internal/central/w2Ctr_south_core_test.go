@@ -49,7 +49,7 @@ func w2CtrSwitchInterfaceDevice(addr string) *device.Device {
 	return d
 }
 
-// TestW2CtrUnIgnoreCandidatesAdmitEventOnlyValuesParameters pins the VALUES
+// TestUnIgnoreCandidatesAdmitEventOnlyValuesParameters pins the VALUES
 // arm of operationsMatchParamset against the firmware's own event gate.
 //
 // Whether the CCU reports a VALUES parameter depends on its event bit alone,
@@ -63,7 +63,7 @@ func w2CtrSwitchInterfaceDevice(addr string) *device.Device {
 // not "read") yields 64 declarations across 35 files — INSTALL_TEST 37 times
 // in 33 files, plus PRESS / PRESS_SHORT / PRESS_LONG / PRESS_CONT /
 // PRESS_LONG_RELEASE.
-func TestW2CtrUnIgnoreCandidatesAdmitEventOnlyValuesParameters(t *testing.T) {
+func TestUnIgnoreCandidatesAdmitEventOnlyValuesParameters(t *testing.T) {
 	qf := buildQFWithDevice(w2CtrSwitchInterfaceDevice("SWI00001"))
 
 	candidates := qf.GetUnIgnoreCandidates(hmenum.ParamsetKeyValues)
@@ -77,11 +77,11 @@ func TestW2CtrUnIgnoreCandidatesAdmitEventOnlyValuesParameters(t *testing.T) {
 	}
 }
 
-// TestW2CtrUnIgnoreCandidatesStillRequireAnObservableOperation pins the other
+// TestUnIgnoreCandidatesStillRequireAnObservableOperation pins the other
 // side of the same filter: a VALUES parameter that is neither readable nor
 // event-emitting stays out. Widening READ AND EVENT to READ OR EVENT must not
 // become "everything".
-func TestW2CtrUnIgnoreCandidatesStillRequireAnObservableOperation(t *testing.T) {
+func TestUnIgnoreCandidatesStillRequireAnObservableOperation(t *testing.T) {
 	d := device.New(device.Config{
 		Interface:   hmenum.InterfaceBidCosRF,
 		Address:     "SWI00002",
@@ -150,7 +150,7 @@ func w2CtrRegisterBidCosCentral(t *testing.T, r *Registry, name string, held boo
 	}
 }
 
-// TestW2CtrReleasedCombinesEveryHolderOfARepeatedAddress pins Registry.Released
+// TestReleasedCombinesEveryHolderOfARepeatedAddress pins Registry.Released
 // against the address spaces the firmware mints per CCU rather than globally.
 //
 // "BidCoS-RF" is a compile-time literal in every rfd build
@@ -161,7 +161,7 @@ func w2CtrRegisterBidCosCentral(t *testing.T, r *Registry, name string, held boo
 // (sorted by central name) therefore answers from whichever central happens to
 // sort first, and renaming a central silently changes the verdict. A device
 // held anywhere is not released, whatever the names are.
-func TestW2CtrReleasedCombinesEveryHolderOfARepeatedAddress(t *testing.T) {
+func TestReleasedCombinesEveryHolderOfARepeatedAddress(t *testing.T) {
 	for _, tc := range []struct{ name, holder string }{
 		{"hold on the last-sorting central", "ccu-zulu"},
 		{"hold on the first-sorting central", "ccu-alpha"},
@@ -181,10 +181,10 @@ func TestW2CtrReleasedCombinesEveryHolderOfARepeatedAddress(t *testing.T) {
 	}
 }
 
-// TestW2CtrReleasedReportsReleasedWhenNoHolderWithholds keeps the widened rule
+// TestReleasedReportsReleasedWhenNoHolderWithholds keeps the widened rule
 // from collapsing into "always held": with no hold anywhere the answer is
 // still released, as is the answer for an address no central knows.
-func TestW2CtrReleasedReportsReleasedWhenNoHolderWithholds(t *testing.T) {
+func TestReleasedReportsReleasedWhenNoHolderWithholds(t *testing.T) {
 	r := NewRegistry()
 	for _, n := range []string{"ccu-alpha", "ccu-zulu"} {
 		w2CtrRegisterBidCosCentral(t, r, n, false)

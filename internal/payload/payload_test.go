@@ -99,11 +99,16 @@ func TestForEmbeddedFields(t *testing.T) {
 	}
 }
 
-func TestDescribeCached(t *testing.T) {
-	// Two calls on the same type should return the same description
-	// pointer via sync.Map.
-	_ = ForWith(&sampleDevice{}, KindInfo, Options{})
-	_ = ForWith(&sampleDevice{}, KindState, Options{})
-	// No assertion — passing without panic / stale-cache weirdness is
-	// the contract here.
+// TestForWithRepeatedOnOneType: the harvest keeps a description per type, so a
+// later call with another kind must still select its own fields.
+func TestForWithRepeatedOnOneType(t *testing.T) {
+	d := sampleDevice{Address: "0001ABCD", Level: 7}
+	for range 2 {
+		if got := ForWith(&d, KindInfo, Options{}); len(got) != 1 || got["address"] != "0001ABCD" {
+			t.Fatalf("info=%+v", got)
+		}
+		if got := ForWith(&d, KindState, Options{}); len(got) != 1 || got["level"] != 7 {
+			t.Fatalf("state=%+v", got)
+		}
+	}
 }

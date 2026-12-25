@@ -26,10 +26,10 @@ import (
 //     has no order to carry.
 var w2HubBannedAggregateMethods = []string{"Counter", "AdditionalInformationIndexed"}
 
-// TestW2HubMessageAggregatesExposeNoHATemplateShapes pins that neither message
+// TestMessageAggregatesExposeNoHATemplateShapes pins that neither message
 // aggregate re-declares the message count under a second name, and that
 // neither carries an HA presentation shape the daemon never publishes.
-func TestW2HubMessageAggregatesExposeNoHATemplateShapes(t *testing.T) {
+func TestMessageAggregatesExposeNoHATemplateShapes(t *testing.T) {
 	types := []reflect.Type{
 		reflect.TypeFor[*AlarmMessages](),
 		reflect.TypeFor[*ServiceMessages](),
@@ -68,14 +68,14 @@ func (w *w2HubInstallModeWriterSpy) SetInstallMode(_ context.Context, _ string, 
 	return nil
 }
 
-// TestW2HubInstallModePressSendsAnExplicitDuration pins that the pairing
+// TestInstallModePressSendsAnExplicitDuration pins that the pairing
 // window this daemon opens is always a duration it put on the wire itself.
 // The firmware defaults differ per surface — rfd's XML-RPC setInstallMode
 // substitutes 60 s when the caller omits `seconds`
 // (../OpenCCU-Base/src/rfd/XmlRpcMethods.cpp:609-610) — so a Press() that
 // stopped passing a duration would silently inherit whichever default the
 // contacted surface happens to carry.
-func TestW2HubInstallModePressSendsAnExplicitDuration(t *testing.T) {
+func TestInstallModePressSendsAnExplicitDuration(t *testing.T) {
 	spy := &w2HubInstallModeWriterSpy{}
 	m := NewInstallMode("BidCos-RF", spy)
 	if err := m.Press(context.Background()); err != nil {
@@ -94,14 +94,14 @@ func TestW2HubInstallModePressSendsAnExplicitDuration(t *testing.T) {
 	}
 }
 
-// TestW2HubInstallModeForwardsTheRequestedDurationUnclamped pins the half of
+// TestInstallModeForwardsTheRequestedDurationUnclamped pins the half of
 // the InstallModeWriter contract that says the model does not clamp: the
 // duration reaches the writer exactly as the caller asked. The ceiling is the
 // CCU's and it is transport-dependent — rfd limits the window to 600 s
 // (../OpenCCU-Base/src/rfd/RFManager.h:562, applied at RFManager.cpp:583-584
 // and :602-603), the HmIP interface does not bound it at all — so a clamp introduced here would be wrong for at least
 // one transport.
-func TestW2HubInstallModeForwardsTheRequestedDurationUnclamped(t *testing.T) {
+func TestInstallModeForwardsTheRequestedDurationUnclamped(t *testing.T) {
 	for _, want := range []time.Duration{time.Second, 600 * time.Second, 3600 * time.Second} {
 		spy := &w2HubInstallModeWriterSpy{}
 		m := NewInstallMode("HmIP-RF", spy)
@@ -118,12 +118,12 @@ func TestW2HubInstallModeForwardsTheRequestedDurationUnclamped(t *testing.T) {
 
 // ─── the model's metric name is a debug identifier ──────────────────────
 
-// TestW2HubMetricSensorNameFeedsOnlyTheDebugSignature pins the one consumer
+// TestMetricSensorNameFeedsOnlyTheDebugSignature pins the one consumer
 // MetricSensorName actually has. The operator-visible name of these three
 // metrics comes from the i18n catalogues via the MQTT discovery builder, not
 // from here; MetricSensorName is a stable, locale-independent identifier and
 // Signature() is what reads it.
-func TestW2HubMetricSensorNameFeedsOnlyTheDebugSignature(t *testing.T) {
+func TestMetricSensorNameFeedsOnlyTheDebugSignature(t *testing.T) {
 	m := NewMetrics()
 	for _, kind := range []MetricKind{MetricSystemHealth, MetricConnectionLatMs, MetricLastEventAgeSecs} {
 		s := NewMetricHubSensor("ccu-01", kind, m)

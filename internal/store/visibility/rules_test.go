@@ -408,10 +408,10 @@ func TestClimateMasterParameters(t *testing.T) {
 // Static rule maps — minimum sizes and spot checks
 // ---------------------------------------------------------------------------
 
-// TestVisibilityRulesAlignedWithAiohomematic asserts that all static rule
+// TestVisibilityRulesMinimumSizes asserts that all static rule
 // maps have at least the minimum sizes stated here
 // and spot-checks key values that are unlikely to change.
-func TestVisibilityRulesAlignedWithAiohomematic(t *testing.T) {
+func TestVisibilityRulesMinimumSizes(t *testing.T) {
 	t.Parallel()
 
 	t.Run("ignoredParameters_count", func(t *testing.T) {

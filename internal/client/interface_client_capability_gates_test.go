@@ -229,10 +229,18 @@ func TestConfigPayload(t *testing.T) {
 	if cfg == nil {
 		t.Fatal("Config must not be nil")
 	}
-	// rpc_callback / ping_pong / list_devices / get_all_programs /
-	// get_all_sysvars are typed bool fields: that the test compiles is
-	// the whole check.
-	_ = cfg.RPCCallback
+	// The payload repeats the client's capabilities.
+	caps := ic.Capabilities()
+	want := payload.InterfaceClientConfig{
+		RPCCallback:    caps.RPCCallback,
+		PingPong:       caps.PingPong,
+		ListDevices:    caps.ListDevices,
+		GetAllPrograms: caps.GetAllPrograms,
+		GetAllSysvars:  caps.GetAllSysvars,
+	}
+	if *cfg != want {
+		t.Errorf("Config = %+v, want %+v", *cfg, want)
+	}
 }
 
 func TestStatePayload(t *testing.T) {

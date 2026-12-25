@@ -70,10 +70,10 @@ func w2GenOnOffCluster(t *testing.T) w2GenSchemaCluster {
 	return w2GenSchemaCluster{}
 }
 
-// TestW2GenParityMatterJSGenericOnOffIdentity pins the cluster identity: the
+// TestParityMatterJSGenericOnOffIdentity pins the cluster identity: the
 // id resolves to OnOff in the snapshot, and the revision the endpoint reports
 // is the revision the snapshot declares.
-func TestW2GenParityMatterJSGenericOnOffIdentity(t *testing.T) {
+func TestParityMatterJSGenericOnOffIdentity(t *testing.T) {
 	t.Parallel()
 	c := w2GenOnOffCluster(t)
 	if c.Name != "OnOff" {
@@ -85,11 +85,11 @@ func TestW2GenParityMatterJSGenericOnOffIdentity(t *testing.T) {
 	}
 }
 
-// TestW2GenParityMatterJSGenericOnOffLTBit pins the LT FeatureMap bit against
+// TestParityMatterJSGenericOnOffLTBit pins the LT FeatureMap bit against
 // the bit position the snapshot carries, rather than against a bit inferred
 // from the feature's position in the list. Feature bits are sparse in several
 // clusters, so position is not bit.
-func TestW2GenParityMatterJSGenericOnOffLTBit(t *testing.T) {
+func TestParityMatterJSGenericOnOffLTBit(t *testing.T) {
 	t.Parallel()
 	c := w2GenOnOffCluster(t)
 	for _, f := range c.Features {
@@ -107,9 +107,9 @@ func TestW2GenParityMatterJSGenericOnOffLTBit(t *testing.T) {
 		"the gold standard does not define")
 }
 
-// TestW2GenParityMatterJSGenericOnOffAttributeIDs pins each declared attribute
+// TestParityMatterJSGenericOnOffAttributeIDs pins each declared attribute
 // constant to the id the snapshot gives that attribute's name.
-func TestW2GenParityMatterJSGenericOnOffAttributeIDs(t *testing.T) {
+func TestParityMatterJSGenericOnOffAttributeIDs(t *testing.T) {
 	t.Parallel()
 	c := w2GenOnOffCluster(t)
 	byName := map[string]w2GenSchemaElement{}
@@ -139,7 +139,7 @@ func TestW2GenParityMatterJSGenericOnOffAttributeIDs(t *testing.T) {
 	}
 }
 
-// TestW2GenParityMatterJSGenericOnOffAdvertisedSets pins the two lists a
+// TestParityMatterJSGenericOnOffAdvertisedSets pins the two lists a
 // controller reads — AttributeList and AcceptedCommandList — against the
 // elements the snapshot's conformance terms admit for the FeatureMap this
 // endpoint actually reports.
@@ -148,7 +148,7 @@ func TestW2GenParityMatterJSGenericOnOffAttributeIDs(t *testing.T) {
 // conformance term the snapshot carries is either evaluated or fails the
 // test. Skipping an unrecognised term is how a conformance check comes back
 // green without having checked anything.
-func TestW2GenParityMatterJSGenericOnOffAdvertisedSets(t *testing.T) {
+func TestParityMatterJSGenericOnOffAdvertisedSets(t *testing.T) {
 	t.Parallel()
 	c := w2GenOnOffCluster(t)
 

@@ -40,10 +40,10 @@ func TestHmCliCommandTrackerTTLCoversSynchronousBudgets(t *testing.T) {
 	}
 }
 
-// TestHmCliCommandTrackerEntryExpiresAtTTL measures the expiry itself, so the
+// TestCommandTrackerEntryExpiresAtTTL measures the expiry itself, so the
 // documented "the value reverts once the TTL passes" behaviour on a wake-up
 // device is asserted rather than asserted-in-prose.
-func TestHmCliCommandTrackerEntryExpiresAtTTL(t *testing.T) {
+func TestCommandTrackerEntryExpiresAtTTL(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		tracker := NewCommandTracker("central-iface", CommandTrackerConfig{TTL: 20 * time.Millisecond})

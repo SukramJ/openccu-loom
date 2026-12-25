@@ -10,10 +10,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -504,7 +506,7 @@ func TestDevicesAdapter_Devices_PopulatedRegistry(t *testing.T) {
 
 func TestDeviceAdminDomain_RenameDevice_HappyPath(t *testing.T) {
 	t.Parallel()
-	admin, _, _, _ := buildBoost9Fixture(t)
+	admin, _, _, _ := buildDeviceAdminFixture(t)
 	err := admin.RenameDevice(context.Background(), "DEV004", "NewName", false)
 	if err != nil {
 		t.Fatalf("RenameDevice: %v", err)
@@ -513,7 +515,7 @@ func TestDeviceAdminDomain_RenameDevice_HappyPath(t *testing.T) {
 
 func TestDeviceAdminDomain_RenameDevice_UnknownDevice_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	admin, _, _, _ := buildBoost9Fixture(t)
+	admin, _, _, _ := buildDeviceAdminFixture(t)
 	err := admin.RenameDevice(context.Background(), "UNKNOWN", "NewName", false)
 	if err == nil {
 		t.Error("expected error for unknown device in RenameDevice")
@@ -535,7 +537,7 @@ func TestDeviceAdminDomain_RenameDevice_NilRegistry_ReturnsErr(t *testing.T) {
 
 func TestDeviceAdminDomain_RenameChannel_HappyPath(t *testing.T) {
 	t.Parallel()
-	admin, c, dev, _ := buildBoost9Fixture(t)
+	admin, c, dev, _ := buildDeviceAdminFixture(t)
 	var gotAddr, gotName string
 	c.SetRenameDeviceFn(func(_ context.Context, address, name string) error {
 		gotAddr, gotName = address, name
@@ -554,7 +556,7 @@ func TestDeviceAdminDomain_RenameChannel_HappyPath(t *testing.T) {
 
 func TestDeviceAdminDomain_RenameChannel_UnknownDevice_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	admin, _, _, _ := buildBoost9Fixture(t)
+	admin, _, _, _ := buildDeviceAdminFixture(t)
 	err := admin.RenameChannel(context.Background(), "UNKNOWN", 1, "NewName")
 	if err == nil {
 		t.Error("expected error for unknown device in RenameChannel")
@@ -572,7 +574,7 @@ func TestDeviceAdminDomain_RenameChannel_NilRegistry_ReturnsErr(t *testing.T) {
 
 func TestDeviceAdminDomain_RenameChannel_HookError_Propagates(t *testing.T) {
 	t.Parallel()
-	admin, c, _, _ := buildBoost9Fixture(t)
+	admin, c, _, _ := buildDeviceAdminFixture(t)
 	boom := errors.New("ccu unreachable")
 	c.SetRenameDeviceFn(func(_ context.Context, _, _ string) error { return boom })
 	err := admin.RenameChannel(context.Background(), "DEV004", 1, "NewName")
@@ -634,7 +636,7 @@ func TestLinksDomain_LinkableChannels_WithMatchingInterface(t *testing.T) {
 // UISchemaAdapter.UISchema — various paths
 // ---------------------------------------------------------------------------
 
-func buildUISchemaBoost11Fixture(t *testing.T) (*UISchemaAdapter, *central.Registry) {
+func buildUISchemaFixture(t *testing.T) (*UISchemaAdapter, *central.Registry) {
 	t.Helper()
 	c, err := central.New(central.Config{Name: "ccu-ui11"})
 	if err != nil {
@@ -668,7 +670,7 @@ func buildUISchemaBoost11Fixture(t *testing.T) (*UISchemaAdapter, *central.Regis
 
 func TestUISchemaAdapter_UISchema_DeviceNotFound_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	a, _ := buildUISchemaBoost11Fixture(t)
+	a, _ := buildUISchemaFixture(t)
 	_, err := a.UISchema(context.Background(), hmapi.UISchemaRequest{
 		Address:  "UNKNOWN",
 		Channel:  1,
@@ -682,7 +684,7 @@ func TestUISchemaAdapter_UISchema_DeviceNotFound_ReturnsErr(t *testing.T) {
 
 func TestUISchemaAdapter_UISchema_ValuesParamset_HappyPath(t *testing.T) {
 	t.Parallel()
-	a, _ := buildUISchemaBoost11Fixture(t)
+	a, _ := buildUISchemaFixture(t)
 	schema, err := a.UISchema(context.Background(), hmapi.UISchemaRequest{
 		Address:  "DEV050",
 		Channel:  1,
@@ -699,7 +701,7 @@ func TestUISchemaAdapter_UISchema_ValuesParamset_HappyPath(t *testing.T) {
 
 func TestUISchemaAdapter_UISchema_MasterParamset_HappyPath(t *testing.T) {
 	t.Parallel()
-	a, _ := buildUISchemaBoost11Fixture(t)
+	a, _ := buildUISchemaFixture(t)
 	schema, err := a.UISchema(context.Background(), hmapi.UISchemaRequest{
 		Address:  "DEV050",
 		Channel:  1,
@@ -716,7 +718,7 @@ func TestUISchemaAdapter_UISchema_MasterParamset_HappyPath(t *testing.T) {
 
 func TestUISchemaAdapter_UISchema_InvalidParamset_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	a, _ := buildUISchemaBoost11Fixture(t)
+	a, _ := buildUISchemaFixture(t)
 	_, err := a.UISchema(context.Background(), hmapi.UISchemaRequest{
 		Address:  "DEV050",
 		Channel:  1,
@@ -730,7 +732,7 @@ func TestUISchemaAdapter_UISchema_InvalidParamset_ReturnsErr(t *testing.T) {
 
 func TestUISchemaAdapter_UISchema_ChannelNotFound_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	a, _ := buildUISchemaBoost11Fixture(t)
+	a, _ := buildUISchemaFixture(t)
 	// Channel 99 doesn't exist.
 	_, err := a.UISchema(context.Background(), hmapi.UISchemaRequest{
 		Address:  "DEV050",
@@ -745,7 +747,7 @@ func TestUISchemaAdapter_UISchema_ChannelNotFound_ReturnsErr(t *testing.T) {
 
 func TestUISchemaAdapter_UISchema_LinkParamset_NilWriter_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	a, _ := buildUISchemaBoost11Fixture(t)
+	a, _ := buildUISchemaFixture(t)
 	// LINK paramset goes through buildLinkSchema which requires writer.
 	_, err := a.UISchema(context.Background(), hmapi.UISchemaRequest{
 		Address:  "DEV050",
@@ -761,7 +763,7 @@ func TestUISchemaAdapter_UISchema_LinkParamset_NilWriter_ReturnsErr(t *testing.T
 
 func TestUISchemaAdapter_UISchema_ExpertMode_HappyPath(t *testing.T) {
 	t.Parallel()
-	a, _ := buildUISchemaBoost11Fixture(t)
+	a, _ := buildUISchemaFixture(t)
 	// Expert=true exercises the expert parameter path.
 	schema, err := a.UISchema(context.Background(), hmapi.UISchemaRequest{
 		Address:  "DEV050",
@@ -1156,7 +1158,7 @@ func TestScheduleQueryAdapter_NilDomain_SetDeviceActiveProfile(t *testing.T) {
 // ScheduleQueryAdapter — with a domain wired to an unknown device (propagates error)
 // ---------------------------------------------------------------------------
 
-func buildBoost12Fixture(t *testing.T) (*central.Registry, *client.ValueWriter, *SchedulesDomain) {
+func buildSchedulesFixture(t *testing.T) (*central.Registry, *client.ValueWriter, *SchedulesDomain) {
 	t.Helper()
 	c, err := central.New(central.Config{Name: "ccu-boost12"})
 	if err != nil {
@@ -1197,7 +1199,7 @@ func buildBoost12Fixture(t *testing.T) (*central.Registry, *client.ValueWriter, 
 
 func TestScheduleQueryAdapter_WithDomain_UnknownDevice(t *testing.T) {
 	t.Parallel()
-	_, _, sd := buildBoost12Fixture(t)
+	_, _, sd := buildSchedulesFixture(t)
 	a := NewScheduleQueryAdapter(sd)
 	_, err := a.GetClimateSchedule(context.Background(), "UNKNOWN:1")
 	if err == nil {
@@ -1207,7 +1209,7 @@ func TestScheduleQueryAdapter_WithDomain_UnknownDevice(t *testing.T) {
 
 func TestScheduleQueryAdapter_WithDomain_SetActiveProfileUnknown(t *testing.T) {
 	t.Parallel()
-	_, _, sd := buildBoost12Fixture(t)
+	_, _, sd := buildSchedulesFixture(t)
 	a := NewScheduleQueryAdapter(sd)
 	err := a.SetActiveProfile(context.Background(), "UNKNOWN:1", 1)
 	if err == nil {
@@ -1217,7 +1219,7 @@ func TestScheduleQueryAdapter_WithDomain_SetActiveProfileUnknown(t *testing.T) {
 
 func TestScheduleQueryAdapter_WithDomain_SetDeviceActiveProfileUnknown(t *testing.T) {
 	t.Parallel()
-	_, _, sd := buildBoost12Fixture(t)
+	_, _, sd := buildSchedulesFixture(t)
 	a := NewScheduleQueryAdapter(sd)
 	err := a.SetDeviceActiveProfile(context.Background(), "UNKNOWN", "P1")
 	if err == nil {
@@ -1551,18 +1553,18 @@ type fakeSysvarWriter struct{ err error }
 func (f *fakeSysvarWriter) SetSysvar(_ context.Context, _ string, _ any) error { return f.err }
 
 // ---------------------------------------------------------------------------
-// buildBoost13Fixture — uses WireInterfaceID so seedRelevantInitParameters
+// buildWireIDFixture — uses WireInterfaceID so seedRelevantInitParameters
 // can reach the inner device loop
 // ---------------------------------------------------------------------------
 
-type boost13Fixture struct {
+type wireIDFixture struct {
 	reg    *central.Registry
 	writer *client.ValueWriter
 	unit   *central.Unit
 	dev    *device.Device
 }
 
-func buildBoost13Fixture(t *testing.T) *boost13Fixture {
+func buildWireIDFixture(t *testing.T) *wireIDFixture {
 	t.Helper()
 	const centralName = "ccu-boost13"
 	c, err := central.New(central.Config{Name: centralName})
@@ -1601,7 +1603,7 @@ func buildBoost13Fixture(t *testing.T) *boost13Fixture {
 	w := client.NewValueWriter()
 	w.Register(centralName, "HmIP-RF", fake)
 
-	return &boost13Fixture{reg: reg, writer: w, unit: c, dev: dev}
+	return &wireIDFixture{reg: reg, writer: w, unit: c, dev: dev}
 }
 
 // ---------------------------------------------------------------------------
@@ -1610,7 +1612,7 @@ func buildBoost13Fixture(t *testing.T) *boost13Fixture {
 
 func TestSeedRelevantInitParameters_MatchedWireID_NoPanic(t *testing.T) {
 	t.Parallel()
-	f := buildBoost13Fixture(t)
+	f := buildWireIDFixture(t)
 	// The device has channel :0 but no UNREACH/CONFIG_PENDING data points
 	// (those require AddDataPoint in device), so the inner loop exits early
 	// via the "dp == nil" guard after the device has matched.
@@ -1623,7 +1625,7 @@ func TestSeedRelevantInitParameters_MatchedWireID_NoPanic(t *testing.T) {
 
 func TestSeedReadableEvents_MatchedWireID_NoPanic(t *testing.T) {
 	t.Parallel()
-	f := buildBoost13Fixture(t)
+	f := buildWireIDFixture(t)
 	// Device channels have no event-category data points, so the inner dp loop
 	// is empty once the device has matched.
 	seedReadableEvents(context.Background(), f.unit, hmenum.InterfaceHmIPRF, nil)
@@ -1758,11 +1760,11 @@ func TestRefreshAfterPut_DeviceNotInRegistry_NoPanic(t *testing.T) {
 }
 
 // errTestSentinel is a reusable sentinel error for these tests.
-var errTestSentinel = errBoost13Sentinel{}
+var errTestSentinel = errSentinel{}
 
-type errBoost13Sentinel struct{}
+type errSentinel struct{}
 
-func (errBoost13Sentinel) Error() string { return "boost13 test sentinel error" }
+func (errSentinel) Error() string { return "test sentinel error" }
 
 // ---------------------------------------------------------------------------
 // wireConfigPendingHook — trigger the callback body by calling SetOnConfigSettled
@@ -2204,7 +2206,7 @@ func TestInterfacesAdapter_Interface_Found(t *testing.T) {
 	}
 }
 
-func TestInterfacesAdapter_Interface_NotFoundBoost15(t *testing.T) {
+func TestInterfacesAdapter_Interface_NotFoundBesideKnownInterface(t *testing.T) {
 	t.Parallel()
 	a, _ := buildInterfacesAdapterWithClient(t)
 	_, ok := a.Interface("no-such-interface-b15")
@@ -5779,12 +5781,14 @@ func TestPutClimateScheduleAuto_Success(t *testing.T) {
 	c.ModelRegistry.Put(d)
 	d.AddChannel("PCA1DEV01B25:1", 1, "SWITCH_WEEK_PROFILE", hmenum.ParamsetKeyValues)
 
+	var writes []string
 	b := &paramsetFakeOps{
 		getParamsetFn: func(_ context.Context, _ string, _ hmenum.ParamsetKey) (map[string]any, error) {
 			// For PutClimateSchedule we also need GetParamset for ACTIVE_PROFILE reads
 			return map[string]any{}, nil
 		},
-		putParamsetFn: func(_ context.Context, _ string, _ hmenum.ParamsetKey, _ map[string]any) error {
+		putParamsetFn: func(_ context.Context, addr string, key hmenum.ParamsetKey, _ map[string]any) error {
+			writes = append(writes, addr+"/"+string(key))
 			return nil
 		},
 	}
@@ -5792,16 +5796,20 @@ func TestPutClimateScheduleAuto_Success(t *testing.T) {
 	w.Register("ccu-b25-pca1", "HmIP-RF", b)
 
 	s := NewSchedulesDomain(reg, w)
-	// Provide a schedule that has no slots → PutClimateSchedule tries
-	// to detect domain (returns "switch") and writes an empty paramset.
+	// One slot: a schedule without any is refused as an empty payload.
 	sched := &hmapi.ClimateSchedule{
-		Kind:          "simple",
-		Domain:        "switch",
-		SimpleEntries: []hmapi.SimpleScheduleEntry{},
+		Kind:   "simple",
+		Domain: "switch",
+		SimpleEntries: []hmapi.SimpleScheduleEntry{{
+			SlotNo: 1, Weekdays: []string{"MONDAY"}, Time: "08:00", Level: 1,
+		}},
 	}
-	_, err = s.PutClimateScheduleAuto(context.Background(), "PCA1DEV01B25", sched)
-	// The result is not checked: the test only runs the Auto path.
-	_ = err
+	if _, err = s.PutClimateScheduleAuto(context.Background(), "PCA1DEV01B25", sched); err != nil {
+		t.Fatalf("PutClimateScheduleAuto: %v", err)
+	}
+	if want := []string{"PCA1DEV01B25:1/MASTER"}; !slices.Equal(writes, want) {
+		t.Errorf("paramset writes = %v, want %v", writes, want)
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -5828,8 +5836,13 @@ func TestSetActiveProfileAuto_Success(t *testing.T) {
 	c.ModelRegistry.Put(d)
 	d.AddChannel("SAP1DEV01B25:1", 1, "SWITCH_WEEK_PROFILE", hmenum.ParamsetKeyValues)
 
+	var written map[string]any
 	b := &paramsetFakeOps{
-		putParamsetFn: func(_ context.Context, _ string, _ hmenum.ParamsetKey, _ map[string]any) error {
+		putParamsetFn: func(_ context.Context, addr string, _ hmenum.ParamsetKey, values map[string]any) error {
+			if addr != "SAP1DEV01B25:1" {
+				t.Errorf("write to %s, want the schedule channel", addr)
+			}
+			written = values
 			return nil
 		},
 	}
@@ -5837,11 +5850,14 @@ func TestSetActiveProfileAuto_Success(t *testing.T) {
 	w.Register("ccu-b25-sap1", "HmIP-RF", b)
 
 	s := NewSchedulesDomain(reg, w)
-	// SetActiveProfile will try to find the ACTIVE_PROFILE DP on the channel.
-	// The channel has no DPs, so it returns an error.
-	err = s.SetActiveProfileAuto(context.Background(), "SAP1DEV01B25", "P1")
-	// The result is not checked: the test only runs the Auto path.
-	_ = err
+	// The device has no pointer parameter, so the 1-based index goes to
+	// ACTIVE_PROFILE on the schedule channel.
+	if err = s.SetActiveProfileAuto(context.Background(), "SAP1DEV01B25", "P1"); err != nil {
+		t.Fatalf("SetActiveProfileAuto: %v", err)
+	}
+	if want := map[string]any{"ACTIVE_PROFILE": 1}; !maps.Equal(written, want) {
+		t.Errorf("written = %v, want %v", written, want)
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -6391,19 +6407,18 @@ func buildScheduleEnvFull(
 	return c, reg, w
 }
 
-// TestCopyScheduleTo_SourceEmpty exercises a source without schedule data:
-// CopyScheduleTo returns the source read error.
-func TestCopyScheduleTo_SourceEmpty(t *testing.T) {
+// TestCopyScheduleTo_SourceReadError: a source without schedule data is a read
+// error that wraps ErrNoSchedule. The source that is found and holds no
+// profile is TestCopyScheduleTo_EmptySourceProfilesError.
+func TestCopyScheduleTo_SourceReadError(t *testing.T) {
 	t.Parallel()
 	_, reg, w := buildScheduleEnvFull(t, "ccu-b27-cst1", "CST1DEV01B27", func(_ context.Context, _ string, _ hmenum.ParamsetKey) (map[string]any, error) {
-		// Neither P<n>_ keys nor simple-schedule keys: GetSchedule returns
-		// ErrNoSchedule, and CopyScheduleTo wraps it as source read error.
 		return map[string]any{}, nil
 	})
 	s := NewSchedulesDomain(reg, w)
 	err := s.CopyScheduleTo(context.Background(), "CST1DEV01B27", 1, "CST1DEV01B27", 2)
-	if err == nil {
-		t.Fatal("expected error from CopyScheduleTo, got nil")
+	if !errors.Is(err, ErrNoSchedule) {
+		t.Fatalf("CopyScheduleTo error = %v, want ErrNoSchedule", err)
 	}
 }
 
@@ -8506,9 +8521,9 @@ func TestDetectScheduleDomain_DeviceNotFound(t *testing.T) {
 // scheduleToMap — nil dto path
 // ---------------------------------------------------------------------------
 
-// TestScheduleToMap_NilDTOB31 exercises the nil dto guard in scheduleToMap:
+// TestScheduleToMap_NilDTOReturnsNonNilMap exercises the nil dto guard in scheduleToMap:
 // returns an empty non-nil map.
-func TestScheduleToMap_NilDTOB31(t *testing.T) {
+func TestScheduleToMap_NilDTOReturnsNonNilMap(t *testing.T) {
 	t.Parallel()
 	result, err := scheduleToMap(nil)
 	if err != nil {
@@ -8526,20 +8541,19 @@ func TestScheduleToMap_NilDTOB31(t *testing.T) {
 // SetDeviceSchedule — mapToSchedule success then domain error
 // ---------------------------------------------------------------------------
 
-// TestScheduleQueryAdapter_SetDeviceScheduleSuccess exercises the
-// SetDeviceSchedule path where mapToSchedule succeeds and the domain is
-// called. The domain will error (no backend) but that's fine —
-// the test only runs the mapToSchedule → domain call path.
-func TestScheduleQueryAdapter_SetDeviceScheduleSuccess(t *testing.T) {
+// TestScheduleQueryAdapter_SetDeviceScheduleNoBackend: a map that
+// mapToSchedule accepts reaches the domain, whose missing-backend error comes
+// back to the caller.
+func TestScheduleQueryAdapter_SetDeviceScheduleNoBackend(t *testing.T) {
 	t.Parallel()
 	s := buildSchedulesDomainNoBackend(t, "ccu-b31-sdss1", "SDSS1DEV01B31")
 	a := NewScheduleQueryAdapter(s)
-	// A valid-but-empty profile map → mapToSchedule succeeds, domain call fails.
 	_, err := a.SetDeviceSchedule(context.Background(), "SDSS1DEV01B31", map[string]any{
 		"kind": "climate",
 	})
-	// Expecting an error from the domain (no backend) but no panic.
-	_ = err
+	if !errors.Is(err, ErrNoScheduleBackend) {
+		t.Errorf("SetDeviceSchedule error = %v, want ErrNoScheduleBackend", err)
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -8875,48 +8889,12 @@ func TestParameterDeterminerAdapter_NoBackend(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ParameterDeterminerAdapter — DetermineParameter error
-// ---------------------------------------------------------------------------
-
-// TestParameterDeterminerAdapter_DetermineError calls
-// DetermineParameter with a backend that returns no error; the result is not
-// checked. The error path is in TestParameterDeterminerAdapter_BackendError.
-func TestParameterDeterminerAdapter_DetermineError(t *testing.T) {
-	t.Parallel()
-	reg := central.NewRegistry()
-	c, err := central.New(central.Config{Name: "ccu-b32-pda-deterr"})
-	if err != nil {
-		t.Fatalf("central.New: %v", err)
-	}
-	if err := reg.Register(c); err != nil {
-		t.Fatalf("reg.Register: %v", err)
-	}
-	d := device.New(device.Config{
-		InterfaceID: "HmIP-RF",
-		Interface:   hmenum.InterfaceHmIPRF,
-		Address:     "PDADetErr1DEV32",
-		Model:       "HmIP-PSM",
-		Name:        "PDADetErr1DEV32",
-	})
-	c.ModelRegistry.Put(d)
-	b := &paramsetFakeOps{}
-	w := client.NewValueWriter()
-	w.Register("ccu-b32-pda-deterr", "HmIP-RF", b)
-
-	a := NewParameterDeterminerAdapter(reg, w)
-	// paramsetFakeOps.DetermineParameter returns no error.
-	_, err = a.DetermineParameter(context.Background(), "HmIP-RF", "PDADetErr1DEV32:1", "STATE")
-	// No error expected (default implementation returns nil).
-	_ = err
-}
-
-// ---------------------------------------------------------------------------
 // InterfacesAdapter — Reconnect with unknown interface
 // ---------------------------------------------------------------------------
 
-// TestInterfacesAdapter_Reconnect_UnknownInterfaceB32 exercises the
+// TestInterfacesAdapter_Reconnect_EmptyRegistry exercises the
 // "unknown interface" error.
-func TestInterfacesAdapter_Reconnect_UnknownInterfaceB32(t *testing.T) {
+func TestInterfacesAdapter_Reconnect_EmptyRegistry(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
 	// fakeReconnector from sweep_links_interfaces_extra_test.go — reuse.
@@ -9894,43 +9872,32 @@ func TestCopyScheduleTo_EmptySourceProfilesError(t *testing.T) {
 // SetWeekday: cache returns nil → sched = schedule.NewClimate()
 // ---------------------------------------------------------------------------
 
-// TestSetWeekday_CacheNilCreateNew exercises SetWeekday:
-// the cache holds a nil entry (explicit invalidate seeded nil) so GetSchedule
-// returns (nil, nil) → creates a new empty Climate.
-// We exercise this via the cache holding nil value (scheduleCache.put(addr, nil)).
+// TestSetWeekday_CacheNilCreateNew: a cached nil makes GetSchedule return
+// (nil, nil). SetWeekday then starts from an empty Climate and writes the one
+// weekday it was given.
 func TestSetWeekday_CacheNilCreateNew(t *testing.T) {
 	t.Parallel()
-	c, err := central.New(central.Config{Name: "ccu-b38-sw-nil"})
-	if err != nil {
-		t.Fatalf("central.New: %v", err)
-	}
-	reg := central.NewRegistry()
-	if err := reg.Register(c); err != nil {
-		t.Fatalf("reg.Register: %v", err)
-	}
-
-	b := &paramsetFakeOps{
-		putParamsetFn: func(_ context.Context, _ string, _ hmenum.ParamsetKey, _ map[string]any) error {
+	_, reg, w := buildScheduleEnvFull(t, "ccu-b38-sw-nil", "SWNILDEV38", nil)
+	var written map[string]any
+	w.Register("ccu-b38-sw-nil", "HmIP-RF", &paramsetFakeOps{
+		putParamsetFn: func(_ context.Context, _ string, _ hmenum.ParamsetKey, values map[string]any) error {
+			written = values
 			return nil
 		},
-	}
-	w := client.NewValueWriter()
-	w.Register("ccu-b38-sw-nil", "HmIP-RF", b)
+	})
 
 	s := NewSchedulesDomain(reg, w)
-
-	// Seed the cache with nil — GetSchedule returns (nil, nil).
 	s.climateCache().put("SWNILDEV38:1", nil)
 
-	// Build a valid weekday to pass Validate.
-	wd := schedule.ClimateWeekday{
-		BaseTemperature: 20.0,
-		Periods:         nil,
+	if err := s.SetWeekday(context.Background(), "SWNILDEV38", 1, "P1", schedule.WeekdayMonday, fullDayWeekday(20.0)); err != nil {
+		t.Fatalf("SetWeekday: %v", err)
 	}
-	// SetWeekday: GetSchedule hits cache → nil → creates new Climate → then SetSchedule.
-	// SetSchedule requires a backend for resolve — since we have no device in registry,
-	// resolve fails; the result is not checked.
-	_ = s.SetWeekday(context.Background(), "SWNILDEV38", 1, "P1", schedule.WeekdayMonday, wd)
+	if got := written["P1_TEMPERATURE_MONDAY_1"]; got != 20.0 {
+		t.Errorf("P1_TEMPERATURE_MONDAY_1 = %v, want 20", got)
+	}
+	if _, ok := written["P1_TEMPERATURE_TUESDAY_1"]; ok {
+		t.Error("a weekday that was not given must not be written")
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -10545,9 +10512,8 @@ func TestDeviceAdminAcceptInboxDevice_HubModelNilContinue(t *testing.T) {
 // health_wiring.go: component("") → "unknown"
 // ---------------------------------------------------------------------------
 
-// TestWireHealth_EmptyInterfaceIDComponent exercises health_wiring.go: a
-// ClientStateChangedEvent with InterfaceID=="" triggers record("", ...) →
-// component("") → returns "unknown".
+// TestWireHealth_EmptyInterfaceIDComponent: a ClientStateChangedEvent without
+// an interface ID is recorded on the "unknown" component.
 func TestWireHealth_EmptyInterfaceIDComponent(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b40-empty-iface"})
@@ -10557,15 +10523,18 @@ func TestWireHealth_EmptyInterfaceIDComponent(t *testing.T) {
 	closer := WireHealth(c)
 	defer closer()
 
-	// Fire a ClientStateChangedEvent with empty InterfaceID → record("", ...) →
-	// component("") → `if interfaceID == "" { return "unknown" }`.
 	c.EventBus.Publish(hmevent.ClientStateChangedEvent{
 		Base:        hmevent.NewBase(),
-		InterfaceID: "", // empty → "unknown" branch
+		InterfaceID: "",
 		To:          hmenum.ClientStateConnected,
 	})
-	// Just verify the function runs without panic; health component "unknown"
-	// may or may not be visible depending on timing and is not checked.
+	comp, ok := c.Health.Get("unknown")
+	if !ok {
+		t.Fatal(`no "unknown" component in the tracker`)
+	}
+	if comp.Status != health.StatusHealthy {
+		t.Errorf(`"unknown" component status = %v, want healthy`, comp.Status)
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -11312,9 +11281,9 @@ func TestSweepDevice_ObservedLoadableDP(t *testing.T) {
 // unobserved_sweep_job.go: StartUnobservedSweepLoop sweep==nil → noop body
 // ---------------------------------------------------------------------------
 
-// TestStartUnobservedSweepLoop_NilSweepNoopBodyCovered exercises
+// TestStartUnobservedSweepLoop_NilSweepNoop exercises
 // unobserved_sweep_job.go: sweep==nil → noop is returned and can be called.
-func TestStartUnobservedSweepLoop_NilSweepNoopBodyCovered(t *testing.T) {
+func TestStartUnobservedSweepLoop_NilSweepNoop(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	// sweep == nil → returns noop.
@@ -11343,21 +11312,6 @@ func TestAnyUpdateAdapter_OnAnyUpdate_NilInner(t *testing.T) {
 	}
 	// Call stop() to execute the empty function body.
 	stop()
-}
-
-// ---------------------------------------------------------------------------
-// device_availability.go: WireDeviceAvailability — nil unit
-// ---------------------------------------------------------------------------
-
-// TestWireDeviceAvailability_NilUnit_B47 exercises device_availability.go:
-// unit==nil → return func(){}.
-func TestWireDeviceAvailability_NilUnit_B47(t *testing.T) {
-	t.Parallel()
-	closer := WireDeviceAvailability(nil)
-	if closer == nil {
-		t.Fatal("expected non-nil closer from WireDeviceAvailability(nil)")
-	}
-	closer()
 }
 
 // ---------------------------------------------------------------------------
@@ -11826,17 +11780,23 @@ func TestHealthAdapterIsDegraded(t *testing.T) {
 	}
 }
 
-// TestHealthAdapterIsDegradedStatus calls IsDegraded with an empty central
-// tracker; it must not panic.
+// TestHealthAdapterIsDegradedStatus: an empty tracker is unknown, which is
+// not degraded, and one failed sample after a healthy one makes it degraded.
 func TestHealthAdapterIsDegradedStatus(t *testing.T) {
 	t.Parallel()
 	c, err := central.New(central.Config{Name: "ccu-b49-deg"})
 	if err != nil {
 		t.Fatalf("central.New: %v", err)
 	}
-	// The tracker is empty, so the overall status is unknown and not degraded.
 	a := NewHealthAdapter(central.NewRegistry(), c.Health)
-	_ = a.IsDegraded() // the result is not checked
+	if a.IsDegraded() {
+		t.Error("IsDegraded = true for an empty tracker")
+	}
+	c.Health.Record("HmIP-RF", health.Sample{Healthy: true})
+	c.Health.Record("HmIP-RF", health.Sample{Healthy: false})
+	if !a.IsDegraded() {
+		t.Errorf("IsDegraded = false after one failed sample, overall %v", a.Overall())
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -12368,7 +12328,7 @@ func jsonRPCOKResponse(result any) []byte {
 	return []byte(`{"version":"1.1","result":` + string(raw) + `}`)
 }
 
-func newBoost6JSONRPCServerAlwaysOK(t *testing.T, result any) *httptest.Server {
+func newJSONRPCServerAlwaysOK(t *testing.T, result any) *httptest.Server {
 	t.Helper()
 	resp := jsonRPCOKResponse(result)
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -12377,16 +12337,7 @@ func newBoost6JSONRPCServerAlwaysOK(t *testing.T, result any) *httptest.Server {
 	}))
 }
 
-func newBoost6JSONRPCClient(t *testing.T, serverURL string) *jsonrpc.Client {
-	t.Helper()
-	c, err := jsonrpc.NewClient(serverURL)
-	if err != nil {
-		t.Fatalf("jsonrpc.New: %v", err)
-	}
-	return c
-}
-
-func newBoost6RegaRunner(t *testing.T, jc *jsonrpc.Client) *rega.Runner {
+func newRegaRunner(t *testing.T, jc *jsonrpc.Client) *rega.Runner {
 	t.Helper()
 	r, err := rega.NewRunner(rega.Config{Client: jc})
 	if err != nil {
@@ -12401,10 +12352,10 @@ func newBoost6RegaRunner(t *testing.T, jc *jsonrpc.Client) *rega.Runner {
 
 func TestHubJSONRPCWriter_ExecuteProgram_Success(t *testing.T) {
 	t.Parallel()
-	srv := newBoost6JSONRPCServerAlwaysOK(t, nil)
+	srv := newJSONRPCServerAlwaysOK(t, nil)
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
+	jc := newJSONRPCClient(t, srv.URL)
 	w := &hubJSONRPCWriter{json: jc, rega: nil}
 	err := w.ExecuteProgram(context.Background(), "prog123")
 	if err != nil {
@@ -12418,10 +12369,10 @@ func TestHubJSONRPCWriter_ExecuteProgram_Success(t *testing.T) {
 
 func TestHubJSONRPCWriter_DeleteSysvar_Success(t *testing.T) {
 	t.Parallel()
-	srv := newBoost6JSONRPCServerAlwaysOK(t, nil)
+	srv := newJSONRPCServerAlwaysOK(t, nil)
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
+	jc := newJSONRPCClient(t, srv.URL)
 	w := &hubJSONRPCWriter{json: jc, rega: nil}
 	err := w.DeleteSysvar(context.Background(), "MyVar")
 	if err != nil {
@@ -12435,10 +12386,10 @@ func TestHubJSONRPCWriter_DeleteSysvar_Success(t *testing.T) {
 
 func TestHubJSONRPCWriter_CreateSysvar_BoolType_Success(t *testing.T) {
 	t.Parallel()
-	srv := newBoost6JSONRPCServerAlwaysOK(t, nil)
+	srv := newJSONRPCServerAlwaysOK(t, nil)
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
+	jc := newJSONRPCClient(t, srv.URL)
 	w := &hubJSONRPCWriter{json: jc, rega: nil}
 	err := w.CreateSysvar(context.Background(), hub.SysvarCreateSpec{Name: "myBool", ValueType: "BOOL"})
 	if err != nil {
@@ -12448,10 +12399,10 @@ func TestHubJSONRPCWriter_CreateSysvar_BoolType_Success(t *testing.T) {
 
 func TestHubJSONRPCWriter_CreateSysvar_FloatType_Success(t *testing.T) {
 	t.Parallel()
-	srv := newBoost6JSONRPCServerAlwaysOK(t, nil)
+	srv := newJSONRPCServerAlwaysOK(t, nil)
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
+	jc := newJSONRPCClient(t, srv.URL)
 	w := &hubJSONRPCWriter{json: jc, rega: nil}
 	err := w.CreateSysvar(context.Background(), hub.SysvarCreateSpec{Name: "myFloat", ValueType: "FLOAT", Min: "0", Max: "100"})
 	if err != nil {
@@ -12461,10 +12412,10 @@ func TestHubJSONRPCWriter_CreateSysvar_FloatType_Success(t *testing.T) {
 
 func TestHubJSONRPCWriter_CreateSysvar_EnumType_Success(t *testing.T) {
 	t.Parallel()
-	srv := newBoost6JSONRPCServerAlwaysOK(t, nil)
+	srv := newJSONRPCServerAlwaysOK(t, nil)
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
+	jc := newJSONRPCClient(t, srv.URL)
 	w := &hubJSONRPCWriter{json: jc, rega: nil}
 	err := w.CreateSysvar(context.Background(), hub.SysvarCreateSpec{Name: "myEnum", ValueType: "ENUM", ValueList: []string{"A", "B", "C"}})
 	if err != nil {
@@ -12479,11 +12430,11 @@ func TestHubJSONRPCWriter_CreateSysvar_EnumType_Success(t *testing.T) {
 func TestHubJSONRPCWriter_SetProgramEnabled_Success(t *testing.T) {
 	t.Parallel()
 	// rega.Run calls ReGa.runScript on the JSON-RPC endpoint.
-	srv := newBoost6JSONRPCServerAlwaysOK(t, "")
+	srv := newJSONRPCServerAlwaysOK(t, "")
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 	w := &hubJSONRPCWriter{json: jc, rega: r}
 	err := w.SetProgramEnabled(context.Background(), "prog123", true)
 	if err != nil {
@@ -12495,11 +12446,11 @@ func TestHubJSONRPCWriter_SetSysvar_Success(t *testing.T) {
 	t.Parallel()
 	// The string-typed Rega script echoes the written value on success;
 	// an empty result would (correctly) count as a declined write.
-	srv := newBoost6JSONRPCServerAlwaysOK(t, "hello")
+	srv := newJSONRPCServerAlwaysOK(t, "hello")
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 	w := &hubJSONRPCWriter{json: jc, rega: r}
 	err := w.SetSysvar(context.Background(), "MyVar", "hello")
 	if err != nil {
@@ -12511,11 +12462,11 @@ func TestHubJSONRPCWriter_UpdateSysvar_Success(t *testing.T) {
 	t.Parallel()
 	// The update script echoes "ok" once the metadata patch landed; the writer
 	// treats anything else as ErrSysvarNotFound.
-	srv := newBoost6JSONRPCServerAlwaysOK(t, "ok")
+	srv := newJSONRPCServerAlwaysOK(t, "ok")
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 	w := &hubJSONRPCWriter{json: jc, rega: r}
 	err := w.UpdateSysvar(context.Background(), hub.SysvarUpdateSpec{Name: "MyVar", Unit: "°C", Min: "0", Max: "100", Description: "desc"})
 	if err != nil {
@@ -12525,11 +12476,11 @@ func TestHubJSONRPCWriter_UpdateSysvar_Success(t *testing.T) {
 
 func TestHubJSONRPCWriter_SetDeviceRooms_Success(t *testing.T) {
 	t.Parallel()
-	srv := newBoost6JSONRPCServerAlwaysOK(t, "")
+	srv := newJSONRPCServerAlwaysOK(t, "")
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 	w := &hubJSONRPCWriter{json: jc, rega: r}
 	err := w.SetDeviceRooms(context.Background(), "DEV001:0", []string{"Wohnzimmer", "Küche"})
 	if err != nil {
@@ -12539,11 +12490,11 @@ func TestHubJSONRPCWriter_SetDeviceRooms_Success(t *testing.T) {
 
 func TestHubJSONRPCWriter_SetDeviceFunctions_Success(t *testing.T) {
 	t.Parallel()
-	srv := newBoost6JSONRPCServerAlwaysOK(t, "")
+	srv := newJSONRPCServerAlwaysOK(t, "")
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 	w := &hubJSONRPCWriter{json: jc, rega: r}
 	err := w.SetDeviceFunctions(context.Background(), "DEV001:0", []string{"Licht"})
 	if err != nil {
@@ -12553,11 +12504,11 @@ func TestHubJSONRPCWriter_SetDeviceFunctions_Success(t *testing.T) {
 
 func TestHubJSONRPCWriter_TriggerBackup_Success(t *testing.T) {
 	t.Parallel()
-	srv := newBoost6JSONRPCServerAlwaysOK(t, "")
+	srv := newJSONRPCServerAlwaysOK(t, "")
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 	w := &hubJSONRPCWriter{json: jc, rega: r}
 	err := w.TriggerBackup(context.Background())
 	if err != nil {
@@ -12567,11 +12518,11 @@ func TestHubJSONRPCWriter_TriggerBackup_Success(t *testing.T) {
 
 func TestHubJSONRPCWriter_BackupStatus_Success(t *testing.T) {
 	t.Parallel()
-	srv := newBoost6JSONRPCServerAlwaysOK(t, "done")
+	srv := newJSONRPCServerAlwaysOK(t, "done")
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 	w := &hubJSONRPCWriter{json: jc, rega: r}
 	status, err := w.BackupStatus(context.Background())
 	if err != nil {
@@ -12582,11 +12533,11 @@ func TestHubJSONRPCWriter_BackupStatus_Success(t *testing.T) {
 
 func TestHubJSONRPCWriter_AcceptDeviceInInbox_Success(t *testing.T) {
 	t.Parallel()
-	srv := newBoost6JSONRPCServerAlwaysOK(t, `{"success":true,"error":""}`)
+	srv := newJSONRPCServerAlwaysOK(t, `{"success":true,"error":""}`)
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 	w := &hubJSONRPCWriter{json: jc, rega: r}
 	err := w.AcceptDeviceInInbox(context.Background(), "DEV001")
 	if err != nil {
@@ -12598,11 +12549,11 @@ func TestHubJSONRPCWriter_AcceptDeviceInInbox_Success(t *testing.T) {
 // the writer treats the accept as idempotent (no error).
 func TestHubJSONRPCWriter_AcceptDeviceInInbox_AlreadyAccepted(t *testing.T) {
 	t.Parallel()
-	srv := newBoost6JSONRPCServerAlwaysOK(t, `{"success":true,"error":"Device already accepted"}`)
+	srv := newJSONRPCServerAlwaysOK(t, `{"success":true,"error":"Device already accepted"}`)
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 	w := &hubJSONRPCWriter{json: jc, rega: r}
 	if err := w.AcceptDeviceInInbox(context.Background(), "DEV001"); err != nil {
 		t.Fatalf("AcceptDeviceInInbox (already accepted): %v", err)
@@ -12613,11 +12564,11 @@ func TestHubJSONRPCWriter_AcceptDeviceInInbox_AlreadyAccepted(t *testing.T) {
 // found") maps to the ErrInboxDeviceNotFound sentinel so REST answers 404.
 func TestHubJSONRPCWriter_AcceptDeviceInInbox_NotFound(t *testing.T) {
 	t.Parallel()
-	srv := newBoost6JSONRPCServerAlwaysOK(t, `{"success":false,"error":"Device not found"}`)
+	srv := newJSONRPCServerAlwaysOK(t, `{"success":false,"error":"Device not found"}`)
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 	w := &hubJSONRPCWriter{json: jc, rega: r}
 	err := w.AcceptDeviceInInbox(context.Background(), "INT0000012")
 	if !errors.Is(err, interfaces.ErrInboxDeviceNotFound) {
@@ -12632,11 +12583,11 @@ func TestHubJSONRPCWriter_TriggerFirmwareUpdate_Success(t *testing.T) {
 	// transport ack — so the mock result must be that object, not an
 	// empty string. See TestHubJSONRPCWriter_TriggerFirmwareUpdate_ScriptUnavailable
 	// (hub_wiring_firmware_update_test.go) for the CCU-decline counterpart.
-	srv := newBoost6JSONRPCServerAlwaysOK(t, `{"success":true,"script_available":true,"message":"Firmware update triggered, system will reboot when ready"}`)
+	srv := newJSONRPCServerAlwaysOK(t, `{"success":true,"script_available":true,"message":"Firmware update triggered, system will reboot when ready"}`)
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 	w := &hubJSONRPCWriter{json: jc, rega: r}
 	err := w.TriggerFirmwareUpdate(context.Background())
 	if err != nil {
@@ -12652,11 +12603,11 @@ func TestHubJSONRPCWriter_CreateSysvar_StringType_UsesRega(t *testing.T) {
 	t.Parallel()
 	// The create script echoes the new object id on success; the writer
 	// treats an empty result as a failed create.
-	srv := newBoost6JSONRPCServerAlwaysOK(t, "12345")
+	srv := newJSONRPCServerAlwaysOK(t, "12345")
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 	w := &hubJSONRPCWriter{json: jc, rega: r}
 	// STRING type goes through the rega path.
 	err := w.CreateSysvar(context.Background(), hub.SysvarCreateSpec{Name: "myStr", ValueType: "STRING"})
@@ -12669,11 +12620,11 @@ func TestHubJSONRPCWriter_CreateSysvar_WithUnit_UsesRega(t *testing.T) {
 	t.Parallel()
 	// The create script echoes the new object id on success; the writer
 	// treats an empty result as a failed create.
-	srv := newBoost6JSONRPCServerAlwaysOK(t, "12345")
+	srv := newJSONRPCServerAlwaysOK(t, "12345")
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 	w := &hubJSONRPCWriter{json: jc, rega: r}
 	// Any type with a non-empty unit falls back to rega.
 	err := w.CreateSysvar(context.Background(), hub.SysvarCreateSpec{Name: "myTemp", ValueType: "FLOAT", Unit: "°C", Min: "0", Max: "100"})
@@ -12848,11 +12799,11 @@ func TestDevicePipeline_SeedValues_EmptyResponse(t *testing.T) {
 	// The JSON-RPC result must be a JSON-encoded string. An empty JSON
 	// object string "{}" is valid JSON that rega's RunJSON will then
 	// json.Unmarshal into the map[string]json.RawMessage target.
-	srv := newBoost6JSONRPCServerAlwaysOK(t, "{}")
+	srv := newJSONRPCServerAlwaysOK(t, "{}")
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 
 	f := buildBoost7Fixture(t)
 	p := NewDevicePipeline(f.unit)
@@ -12875,11 +12826,11 @@ func TestDevicePipeline_SeedValues_WithKnownDevice(t *testing.T) {
 		"HmIP-RF.UNKNOWN%3A0.UNREACH": true,
 		"BADFORMAT": null
 	}`
-	srv := newBoost6JSONRPCServerAlwaysOK(t, payload)
+	srv := newJSONRPCServerAlwaysOK(t, payload)
 	defer srv.Close()
 
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 
 	f := buildBoost7Fixture(t)
 	p := NewDevicePipeline(f.unit)
@@ -13140,7 +13091,7 @@ func (*configFakeOperations) SetMetadata(_ context.Context, _, _ string, _ any) 
 // shared helper — builds a fixture with a configurable fake
 // ---------------------------------------------------------------------------
 
-type boost8Fixture struct {
+type configFixture struct {
 	reg    *central.Registry
 	writer *client.ValueWriter
 	unit   *central.Unit
@@ -13148,7 +13099,7 @@ type boost8Fixture struct {
 	fake   *configFakeOperations
 }
 
-func buildBoost8Fixture(t *testing.T, paramsetData map[string]any, paramsetErr error) *boost8Fixture {
+func buildConfigFixture(t *testing.T, paramsetData map[string]any, paramsetErr error) *configFixture {
 	t.Helper()
 	c, err := central.New(central.Config{Name: "ccu-boost8"})
 	if err != nil {
@@ -13187,7 +13138,7 @@ func buildBoost8Fixture(t *testing.T, paramsetData map[string]any, paramsetErr e
 	w := client.NewValueWriter()
 	w.Register("ccu-boost8", "HmIP-RF", fake)
 
-	return &boost8Fixture{reg: reg, writer: w, unit: c, dev: dev, fake: fake}
+	return &configFixture{reg: reg, writer: w, unit: c, dev: dev, fake: fake}
 }
 
 // ---------------------------------------------------------------------------
@@ -13202,7 +13153,7 @@ func TestSchedulesDomain_GetClimateSchedule_ClimateParams(t *testing.T) {
 		"P1_ENDTIME_MONDAY_1":     480, // 08:00
 		"P1_TEMPERATURE_MONDAY_1": 21.0,
 	}
-	f := buildBoost8Fixture(t, params, nil)
+	f := buildConfigFixture(t, params, nil)
 	sd := NewSchedulesDomain(f.reg, f.writer)
 	sched, err := sd.GetClimateSchedule(context.Background(), "DEV003", 1)
 	if err != nil {
@@ -13219,7 +13170,7 @@ func TestSchedulesDomain_GetClimateSchedule_ClimateParams(t *testing.T) {
 
 func TestSchedulesDomain_GetClimateSchedule_BackendError(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, errors.New("backend error"))
+	f := buildConfigFixture(t, nil, errors.New("backend error"))
 	sd := NewSchedulesDomain(f.reg, f.writer)
 	_, err := sd.GetClimateSchedule(context.Background(), "DEV003", 1)
 	if err == nil {
@@ -13243,7 +13194,7 @@ func TestSchedulesDomain_GetClimateSchedule_SimpleParams(t *testing.T) {
 
 	t.Run("wp cells are a simple schedule", func(t *testing.T) {
 		t.Parallel()
-		f := buildBoost8Fixture(t, map[string]any{
+		f := buildConfigFixture(t, map[string]any{
 			"01_WP_WEEKDAY":      2,
 			"01_WP_FIXED_HOUR":   8,
 			"01_WP_FIXED_MINUTE": 0,
@@ -13267,7 +13218,7 @@ func TestSchedulesDomain_GetClimateSchedule_SimpleParams(t *testing.T) {
 
 	t.Run("neither grammar is no schedule", func(t *testing.T) {
 		t.Parallel()
-		f := buildBoost8Fixture(t, map[string]any{
+		f := buildConfigFixture(t, map[string]any{
 			"SLOT_1_WEEKDAY":    1,
 			"SLOT_1_FIXED_HOUR": 8,
 		}, nil)
@@ -13284,7 +13235,7 @@ func TestSchedulesDomain_GetClimateSchedule_SimpleParams(t *testing.T) {
 
 func TestSchedulesDomain_PutClimateSchedule_ClimateKind_HappyPath(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, nil)
+	f := buildConfigFixture(t, nil, nil)
 	sd := NewSchedulesDomain(f.reg, f.writer)
 	sched := &hmapi.ClimateSchedule{
 		Kind: "climate",
@@ -13313,7 +13264,7 @@ func TestSchedulesDomain_PutClimateSchedule_ClimateKind_HappyPath(t *testing.T) 
 
 func TestSchedulesDomain_PutClimateSchedule_SimpleKind_HappyPath(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, nil)
+	f := buildConfigFixture(t, nil, nil)
 	sd := NewSchedulesDomain(f.reg, f.writer)
 	sched := &hmapi.ClimateSchedule{
 		Kind:   "simple",
@@ -13339,7 +13290,7 @@ func TestSchedulesDomain_PutClimateSchedule_SimpleKind_HappyPath(t *testing.T) {
 
 func TestSchedulesDomain_PutClimateSchedule_EmptyKind_TreatedAsClimate(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, nil)
+	f := buildConfigFixture(t, nil, nil)
 	sd := NewSchedulesDomain(f.reg, f.writer)
 	// Empty Kind triggers the "climate","" branch in the switch.
 	// An empty Profiles map → serializeClimateSchedule returns empty map → "empty payload" error.
@@ -13359,7 +13310,7 @@ func TestSchedulesDomain_PutClimateSchedule_EmptyKind_TreatedAsClimate(t *testin
 
 func TestSchedulesDomain_PutClimateSchedule_BackendPutError(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, nil)
+	f := buildConfigFixture(t, nil, nil)
 	f.fake.putErr = errors.New("put failed")
 	sd := NewSchedulesDomain(f.reg, f.writer)
 	sched := &hmapi.ClimateSchedule{
@@ -13389,7 +13340,7 @@ func TestSchedulesDomain_PutClimateSchedule_BackendPutError(t *testing.T) {
 
 func TestSchedulesDomain_SetActiveProfile_InvalidProfile_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, nil)
+	f := buildConfigFixture(t, nil, nil)
 	sd := NewSchedulesDomain(f.reg, f.writer)
 	err := sd.SetActiveProfile(context.Background(), "DEV003", 1, "INVALID")
 	if err == nil {
@@ -13399,7 +13350,7 @@ func TestSchedulesDomain_SetActiveProfile_InvalidProfile_ReturnsErr(t *testing.T
 
 func TestSchedulesDomain_SetActiveProfile_ValidProfile_HappyPath(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, nil)
+	f := buildConfigFixture(t, nil, nil)
 	sd := NewSchedulesDomain(f.reg, f.writer)
 	// P1 is always valid (within default cap of 6).
 	err := sd.SetActiveProfile(context.Background(), "DEV003", 1, "P1")
@@ -13410,7 +13361,7 @@ func TestSchedulesDomain_SetActiveProfile_ValidProfile_HappyPath(t *testing.T) {
 
 func TestSchedulesDomain_SetActiveProfile_P6_AtCap(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, nil)
+	f := buildConfigFixture(t, nil, nil)
 	sd := NewSchedulesDomain(f.reg, f.writer)
 	// P6 is at the default cap.
 	err := sd.SetActiveProfile(context.Background(), "DEV003", 1, "P6")
@@ -13435,7 +13386,7 @@ func TestSchedulesDomain_GetClimateSchedule_ReadsActiveProfile(t *testing.T) {
 		"P1_TEMPERATURE_MONDAY_1": 21.0,
 		"ACTIVE_PROFILE":          2,
 	}
-	f := buildBoost8Fixture(t, params, nil)
+	f := buildConfigFixture(t, params, nil)
 	sd := NewSchedulesDomain(f.reg, f.writer)
 	sched, err := sd.GetClimateSchedule(context.Background(), "DEV003", 1)
 	if err != nil {
@@ -13452,7 +13403,7 @@ func TestSchedulesDomain_GetClimateSchedule_ReadsActiveProfile(t *testing.T) {
 
 func TestDeviceAdminDomain_UpdateFirmware_HappyPath(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, nil)
+	f := buildConfigFixture(t, nil, nil)
 	admin := NewDeviceAdminDomain(f.reg, f.writer)
 	err := admin.UpdateFirmware(context.Background(), "DEV003")
 	if err != nil {
@@ -13462,7 +13413,7 @@ func TestDeviceAdminDomain_UpdateFirmware_HappyPath(t *testing.T) {
 
 func TestDeviceAdminDomain_UpdateFirmware_UnknownDevice_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, nil)
+	f := buildConfigFixture(t, nil, nil)
 	admin := NewDeviceAdminDomain(f.reg, f.writer)
 	err := admin.UpdateFirmware(context.Background(), "UNKNOWN")
 	if err == nil {
@@ -13476,7 +13427,7 @@ func TestDeviceAdminDomain_UpdateFirmware_UnknownDevice_ReturnsErr(t *testing.T)
 
 func TestDeviceAdminDomain_SetInstallMode_HappyPath(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, nil)
+	f := buildConfigFixture(t, nil, nil)
 	admin := NewDeviceAdminDomain(f.reg, f.writer)
 	err := admin.SetInstallMode(context.Background(), "DEV003", 60)
 	if err != nil {
@@ -13486,7 +13437,7 @@ func TestDeviceAdminDomain_SetInstallMode_HappyPath(t *testing.T) {
 
 func TestDeviceAdminDomain_SetInstallMode_UnknownDevice_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, nil)
+	f := buildConfigFixture(t, nil, nil)
 	admin := NewDeviceAdminDomain(f.reg, f.writer)
 	err := admin.SetInstallMode(context.Background(), "UNKNOWN", 60)
 	if err == nil {
@@ -13533,7 +13484,7 @@ func TestDeviceAdminDomain_SetRooms_NilHubModel_ReturnsErr(t *testing.T) {
 
 func TestDeviceAdminDomain_SetRooms_UnknownDevice_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, nil)
+	f := buildConfigFixture(t, nil, nil)
 	admin := NewDeviceAdminDomain(f.reg, f.writer)
 	err := admin.SetRooms(context.Background(), "UNKNOWN", []string{"Room1"})
 	if err == nil {
@@ -13578,7 +13529,7 @@ func TestDeviceAdminDomain_SetFunctions_NilHubModel_ReturnsErr(t *testing.T) {
 
 func TestDeviceAdminDomain_SetFunctions_UnknownDevice_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, nil)
+	f := buildConfigFixture(t, nil, nil)
 	admin := NewDeviceAdminDomain(f.reg, f.writer)
 	err := admin.SetFunctions(context.Background(), "UNKNOWN", []string{"Licht"})
 	if err == nil {
@@ -13601,7 +13552,7 @@ func TestDeviceAdminDomain_AcceptInboxDevice_NilRegistry_ReturnsErr(t *testing.T
 
 func TestDeviceAdminDomain_AcceptInboxDevice_UnknownDevice_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, nil)
+	f := buildConfigFixture(t, nil, nil)
 	admin := NewDeviceAdminDomain(f.reg, f.writer)
 	// Device is not in the inbox (HubModel.AcceptInboxDeviceRemote requires InboxAccepter).
 	// Since InboxAccepter is nil, it returns ErrNoInboxAccepter.
@@ -13618,7 +13569,7 @@ func TestDeviceAdminDomain_AcceptInboxDevice_UnknownDevice_ReturnsErr(t *testing
 
 func TestDevicePipeline_SeedMasterValues_BackendError_NoLogger(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, errors.New("master error"))
+	f := buildConfigFixture(t, nil, errors.New("master error"))
 	p := NewDevicePipeline(f.unit)
 
 	ch := f.dev.Channel("DEV003:1")
@@ -13633,7 +13584,7 @@ func TestDevicePipeline_SeedMasterValues_BackendError_NoLogger(t *testing.T) {
 
 func TestDevicePipeline_SeedMasterValues_BackendError_WithLogger(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, errors.New("master error"))
+	f := buildConfigFixture(t, nil, errors.New("master error"))
 	p := NewDevicePipeline(f.unit)
 
 	ch := f.dev.Channel("DEV003:1")
@@ -13648,7 +13599,7 @@ func TestDevicePipeline_SeedMasterValues_BackendError_WithLogger(t *testing.T) {
 func TestDevicePipeline_SeedMasterValues_EmptyValues_WithLogger(t *testing.T) {
 	t.Parallel()
 	// GetParamset succeeds but returns empty map → applied=0.
-	f := buildBoost8Fixture(t, map[string]any{}, nil)
+	f := buildConfigFixture(t, map[string]any{}, nil)
 	p := NewDevicePipeline(f.unit)
 
 	ch := f.dev.Channel("DEV003:1")
@@ -13666,7 +13617,7 @@ func TestDevicePipeline_SeedMasterValues_EmptyValues_WithLogger(t *testing.T) {
 
 func TestSeedRelevantInitParameters_WithDevice_AndLogger_NoPanic(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, nil)
+	f := buildConfigFixture(t, nil, nil)
 	// logger != nil exercises the info log path.
 	seedRelevantInitParameters(context.Background(), f.unit, hmenum.InterfaceHmIPRF, slog.Default())
 }
@@ -13682,14 +13633,14 @@ func TestSeedReadableEvents_NilUnit_NoPanic(t *testing.T) {
 
 func TestSeedReadableEvents_WithUnit_NoReadableDPs_NoPanic(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, nil)
+	f := buildConfigFixture(t, nil, nil)
 	// No readable event DPs on the device → loops but logs nothing.
 	seedReadableEvents(context.Background(), f.unit, hmenum.InterfaceHmIPRF, slog.Default())
 }
 
 func TestSeedReadableEvents_WithUnit_NilLogger_NoPanic(t *testing.T) {
 	t.Parallel()
-	f := buildBoost8Fixture(t, nil, nil)
+	f := buildConfigFixture(t, nil, nil)
 	seedReadableEvents(context.Background(), f.unit, hmenum.InterfaceHmIPRF, nil)
 }
 
@@ -13709,7 +13660,7 @@ func (f *fakeInboxAccepter) AcceptDeviceInInbox(_ context.Context, _ string) err
 // AcceptInboxDevice — success path (InboxAccepter returns nil)
 // ---------------------------------------------------------------------------
 
-func buildBoost9Fixture(t *testing.T) (
+func buildDeviceAdminFixture(t *testing.T) (
 	*DeviceAdminDomain,
 	*central.Unit,
 	*device.Device,
@@ -13756,7 +13707,7 @@ func buildBoost9Fixture(t *testing.T) (
 
 func TestDeviceAdminDomain_AcceptInboxDevice_SuccessPath_NilWriter(t *testing.T) {
 	t.Parallel()
-	admin, c, _, _ := buildBoost9Fixture(t)
+	admin, c, _, _ := buildDeviceAdminFixture(t)
 	// Wire InboxAccepter on HubModel so AcceptInboxDeviceRemote succeeds.
 	c.HubModel.InboxAccepter = &fakeInboxAccepter{err: nil}
 	// Use nil writer so the early return at "writer == nil" fires.
@@ -13769,7 +13720,7 @@ func TestDeviceAdminDomain_AcceptInboxDevice_SuccessPath_NilWriter(t *testing.T)
 
 func TestDeviceAdminDomain_AcceptInboxDevice_SuccessPath_DeviceInRegistry(t *testing.T) {
 	t.Parallel()
-	admin, c, _, _ := buildBoost9Fixture(t)
+	admin, c, _, _ := buildDeviceAdminFixture(t)
 	c.HubModel.InboxAccepter = &fakeInboxAccepter{err: nil}
 	err := admin.AcceptInboxDevice(context.Background(), "DEV004", interfaces.AcceptInboxOptions{})
 	if err != nil {
@@ -13779,7 +13730,7 @@ func TestDeviceAdminDomain_AcceptInboxDevice_SuccessPath_DeviceInRegistry(t *tes
 
 func TestDeviceAdminDomain_AcceptInboxDevice_SuccessPath_DeviceNotInRegistry(t *testing.T) {
 	t.Parallel()
-	admin, c, _, _ := buildBoost9Fixture(t)
+	admin, c, _, _ := buildDeviceAdminFixture(t)
 	c.HubModel.InboxAccepter = &fakeInboxAccepter{err: nil}
 	// DEV999 is NOT in the model registry — exercises the "ok=false" branch.
 	err := admin.AcceptInboxDevice(context.Background(), "DEV999", interfaces.AcceptInboxOptions{})
@@ -13819,7 +13770,7 @@ func (c *captureRoomFuncMutator) SetDeviceFunctions(_ context.Context, _ string,
 // functions) against the accepting central.
 func TestDeviceAdminDomain_AcceptInboxDevice_AppliesInitialConfig(t *testing.T) {
 	t.Parallel()
-	admin, c, _, _ := buildBoost9Fixture(t)
+	admin, c, _, _ := buildDeviceAdminFixture(t)
 	c.HubModel.InboxAccepter = &fakeInboxAccepter{}
 	m := &captureRoomFuncMutator{}
 	c.HubModel.RoomMutator = m
@@ -13851,7 +13802,7 @@ func TestDeviceAdminDomain_AcceptInboxDevice_AppliesInitialConfig(t *testing.T) 
 // attempted.
 func TestDeviceAdminDomain_AcceptInboxDevice_ConfigError_WrapsIncomplete(t *testing.T) {
 	t.Parallel()
-	admin, c, _, _ := buildBoost9Fixture(t)
+	admin, c, _, _ := buildDeviceAdminFixture(t)
 	c.HubModel.InboxAccepter = &fakeInboxAccepter{}
 	m := &captureRoomFuncMutator{roomsErr: errors.New("ccu unreachable")}
 	c.HubModel.RoomMutator = m
@@ -13879,7 +13830,7 @@ func TestDeviceAdminDomain_AcceptInboxDevice_ConfigError_WrapsIncomplete(t *test
 // short-circuit the remaining rooms/functions steps.
 func TestDeviceAdminDomain_AcceptInboxDevice_RenameError_WrapsIncomplete_StillAppliesRoomsAndFunctions(t *testing.T) {
 	t.Parallel()
-	admin, c, _, _ := buildBoost9Fixture(t)
+	admin, c, _, _ := buildDeviceAdminFixture(t)
 	c.HubModel.InboxAccepter = &fakeInboxAccepter{}
 	c.SetRenameDeviceFn(func(context.Context, string, string) error {
 		return errors.New("ccu rejected rename")
@@ -13911,7 +13862,7 @@ func TestDeviceAdminDomain_AcceptInboxDevice_RenameError_WrapsIncomplete_StillAp
 // not prevent the rooms write from being attempted.
 func TestDeviceAdminDomain_AcceptInboxDevice_FunctionsError_RoomsStillApplied(t *testing.T) {
 	t.Parallel()
-	admin, c, _, _ := buildBoost9Fixture(t)
+	admin, c, _, _ := buildDeviceAdminFixture(t)
 	c.HubModel.InboxAccepter = &fakeInboxAccepter{}
 	m := &captureRoomFuncMutator{funcsErr: errors.New("ccu unreachable")}
 	c.HubModel.RoomMutator = m
@@ -13939,7 +13890,7 @@ func TestDeviceAdminDomain_AcceptInboxDevice_FunctionsError_RoomsStillApplied(t 
 // ErrAcceptConfigIncomplete-wrapped error.
 func TestDeviceAdminDomain_AcceptInboxDevice_BothRoomsAndFunctionsFail_JoinsBothErrors(t *testing.T) {
 	t.Parallel()
-	admin, c, _, _ := buildBoost9Fixture(t)
+	admin, c, _, _ := buildDeviceAdminFixture(t)
 	c.HubModel.InboxAccepter = &fakeInboxAccepter{}
 	roomsErr := errors.New("rooms ccu unreachable")
 	funcsErr := errors.New("functions ccu unreachable")
@@ -13968,7 +13919,7 @@ func TestDeviceAdminDomain_AcceptInboxDevice_BothRoomsAndFunctionsFail_JoinsBoth
 // wired, a zero-value opts (plain accept) must not invoke either of them.
 func TestDeviceAdminDomain_AcceptInboxDevice_ZeroValueOpts_MutatorsNotCalled(t *testing.T) {
 	t.Parallel()
-	admin, c, _, _ := buildBoost9Fixture(t)
+	admin, c, _, _ := buildDeviceAdminFixture(t)
 	c.HubModel.InboxAccepter = &fakeInboxAccepter{}
 	m := &captureRoomFuncMutator{}
 	c.HubModel.RoomMutator = m
@@ -13989,7 +13940,7 @@ func TestDeviceAdminDomain_AcceptInboxDevice_ZeroValueOpts_MutatorsNotCalled(t *
 // latter must still reach the hub write with a zero-length slice.
 func TestDeviceAdminDomain_AcceptInboxDevice_EmptyRoomsSlice_ClearsAssignment(t *testing.T) {
 	t.Parallel()
-	admin, c, _, _ := buildBoost9Fixture(t)
+	admin, c, _, _ := buildDeviceAdminFixture(t)
 	c.HubModel.InboxAccepter = &fakeInboxAccepter{}
 	m := &captureRoomFuncMutator{}
 	c.HubModel.RoomMutator = m
@@ -14016,7 +13967,7 @@ func TestDeviceAdminDomain_AcceptInboxDevice_EmptyRoomsSlice_ClearsAssignment(t 
 // cascade, not just the device itself.
 func TestDeviceAdminDomain_AcceptInboxDevice_IncludeChannels_RenamesChannelsToo(t *testing.T) {
 	t.Parallel()
-	admin, c, dev, _ := buildBoost9Fixture(t)
+	admin, c, dev, _ := buildDeviceAdminFixture(t)
 	c.HubModel.InboxAccepter = &fakeInboxAccepter{}
 
 	opts := interfaces.AcceptInboxOptions{Name: "Kitchen Switch", IncludeChannels: true}
@@ -14072,7 +14023,7 @@ func TestDevicesAdapter_RefreshDevices_WithWiredBackend(t *testing.T) {
 // CentralLinksDomain.runReport — via CreateCentralLinks
 // ---------------------------------------------------------------------------
 
-func buildCentralLinksBoost9Fixture(t *testing.T) *CentralLinksDomain {
+func buildCentralLinksFixture(t *testing.T) *CentralLinksDomain {
 	t.Helper()
 	c, err := central.New(central.Config{Name: "ccu-cl9"})
 	if err != nil {
@@ -14120,7 +14071,7 @@ func TestCentralLinksDomain_CreateCentralLinks_NilRegistry_ReturnsErr(t *testing
 
 func TestCentralLinksDomain_CreateCentralLinks_UnknownDevice_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	d := buildCentralLinksBoost9Fixture(t)
+	d := buildCentralLinksFixture(t)
 	_, err := d.CreateCentralLinks(context.Background(), "UNKNOWN", "")
 	if err == nil {
 		t.Error("expected error for unknown device in CreateCentralLinks")
@@ -14190,7 +14141,7 @@ func TestCentralLinksDomain_CreateCentralLinks_DeviceFound_NoBackend_ReturnsErr(
 
 func TestCentralLinksDomain_CreateCentralLinks_BackendNotCentralLinkBackend_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	d := buildCentralLinksBoost9Fixture(t)
+	d := buildCentralLinksFixture(t)
 	// DEV006 has HmIP-RF interface (eligible), fakeOperations implements
 	// ReportValueUsage (so it IS a centralLinkBackend). Channels have no
 	// PRESS_SHORT/PRESS_LONG DPs → all channels skipped → report.Skipped > 0
@@ -14205,7 +14156,7 @@ func TestCentralLinksDomain_CreateCentralLinks_BackendNotCentralLinkBackend_Retu
 
 func TestCentralLinksDomain_RemoveCentralLinks_HappyPath(t *testing.T) {
 	t.Parallel()
-	d := buildCentralLinksBoost9Fixture(t)
+	d := buildCentralLinksFixture(t)
 	report, err := d.RemoveCentralLinks(context.Background(), "DEV006", "")
 	if err != nil {
 		t.Fatalf("RemoveCentralLinks: %v", err)
@@ -14253,7 +14204,7 @@ func TestCentralLinksDomain_CentralLinksStatus_UnsupportedInterface(t *testing.T
 
 func TestCentralLinksDomain_CentralLinksStatus_EligibleDevice(t *testing.T) {
 	t.Parallel()
-	d := buildCentralLinksBoost9Fixture(t)
+	d := buildCentralLinksFixture(t)
 	status, err := d.CentralLinksStatus(context.Background(), "DEV006")
 	if err != nil {
 		t.Fatalf("CentralLinksStatus: %v", err)
@@ -14265,7 +14216,7 @@ func TestCentralLinksDomain_CentralLinksStatus_EligibleDevice(t *testing.T) {
 
 func TestCentralLinksDomain_CentralLinksStatus_UnknownDevice_ReturnsErr(t *testing.T) {
 	t.Parallel()
-	d := buildCentralLinksBoost9Fixture(t)
+	d := buildCentralLinksFixture(t)
 	_, err := d.CentralLinksStatus(context.Background(), "UNKNOWN")
 	if err == nil {
 		t.Error("expected error for unknown device in CentralLinksStatus")
@@ -14438,16 +14389,16 @@ func TestResolveValueLabel_WithTranslations_DoesNotPanic(t *testing.T) {
 	_ = ValueListLabel(a.translations, "de", "SWITCH", "STATE", "true", 1)
 }
 
-func TestResolveValueLabel_NilTranslations_Safe(t *testing.T) {
+// TestValueListLabel_NilTranslations: without a translation archive the raw
+// token is humanised and an empty value stays empty.
+func TestValueListLabel_NilTranslations(t *testing.T) {
 	t.Parallel()
-	a := &UISchemaAdapter{translations: nil}
-	// A panic is only logged, so this test does not fail on one.
-	defer func() {
-		if r := recover(); r != nil {
-			t.Logf("ValueListLabel panicked with nil translations: %v", r)
-		}
-	}()
-	_ = ValueListLabel(a.translations, "en", "T", "P", "V", 0)
+	if got := ValueListLabel(nil, "en", "T", "P", "SOME_VALUE", 0); got != "Some Value" {
+		t.Errorf("ValueListLabel(nil, SOME_VALUE) = %q, want %q", got, "Some Value")
+	}
+	if got := ValueListLabel(nil, "en", "T", "P", "", 0); got != "" {
+		t.Errorf("ValueListLabel(nil, empty) = %q, want empty", got)
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -15337,12 +15288,12 @@ func TestResolveDataPointSequenceOKReturnsNil(t *testing.T) {
 //
 // hydrateParamset raises a MASTER OPERATIONS=0 to 3 (Read+Write) before it
 // calls resolveDataPoint. The tests here work at the resolveDataPoint level:
-// with OPERATIONS=3 it returns a data point.
+// with OPERATIONS=3 it returns a writable data point.
 // ---------------------------------------------------------------------------
 
-// TestMasterOperationsZeroFixedBeforeResolve verifies that a MASTER parameter
-// gets a data point from resolveDataPoint once OPERATIONS is 3. What it
-// returns for OPERATIONS=0 is not checked.
+// TestMasterOperationsZeroFixedBeforeResolve: a MASTER FLOAT parameter
+// resolves to a read-only sensor with OPERATIONS=0 and to a writable float
+// once OPERATIONS is 3.
 func TestMasterOperationsZeroFixedBeforeResolve(t *testing.T) {
 	t.Parallel()
 	key, err := hmtypes.NewDataPointKey("iface", "DEV001:1", hmenum.ParamsetKeyMaster, "ARR_TIMEOUT")
@@ -15350,24 +15301,20 @@ func TestMasterOperationsZeroFixedBeforeResolve(t *testing.T) {
 		t.Fatalf("NewDataPointKey: %v", err)
 	}
 
-	// OPERATIONS=0: not writable, falls through to resolveReadonly.
-	pdBefore := hmproto.ParameterData{
+	before := resolveDataPointWithUnIgnore(generic.Spec{Key: key, Descriptor: hmproto.ParameterData{
 		Type:       hmenum.ParameterTypeFloat,
-		Operations: hmenum.OperationsNone, // 0
+		Operations: hmenum.OperationsNone,
+	}}, false)
+	if _, ok := before.(*generic.Sensor[float64]); !ok {
+		t.Errorf("OPERATIONS=0 resolved to %T, want *generic.Sensor[float64]", before)
 	}
-	cfgBefore := generic.Spec{Key: key, Descriptor: pdBefore}
-	dpBefore := resolveDataPointWithUnIgnore(cfgBefore, false)
-	_ = dpBefore // not checked
 
-	// OPERATIONS=Read+Write → writable, should produce a Float DP.
-	pdAfter := hmproto.ParameterData{
+	after := resolveDataPointWithUnIgnore(generic.Spec{Key: key, Descriptor: hmproto.ParameterData{
 		Type:       hmenum.ParameterTypeFloat,
-		Operations: hmenum.OperationsRead | hmenum.OperationsWrite, // 3
-	}
-	cfgAfter := generic.Spec{Key: key, Descriptor: pdAfter}
-	dpAfter := resolveDataPointWithUnIgnore(cfgAfter, false)
-	if dpAfter == nil {
-		t.Error("resolveDataPoint with OPERATIONS=3 (Read+Write) must return non-nil DP for FLOAT")
+		Operations: hmenum.OperationsRead | hmenum.OperationsWrite,
+	}}, false)
+	if _, ok := after.(*generic.Float); !ok {
+		t.Errorf("OPERATIONS=3 resolved to %T, want *generic.Float", after)
 	}
 }
 

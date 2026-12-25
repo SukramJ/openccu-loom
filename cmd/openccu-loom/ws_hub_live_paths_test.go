@@ -278,14 +278,15 @@ func buildHubQueryWithLiveHub(t *testing.T) (*wsHubQuery, *hubmodel.Hub) {
 // ── AcknowledgeAlarmMessage with live hub ─────────────────────────────────────
 
 // TestWSHubQuery_AcknowledgeAlarmMessage_LiveHub_ReturnsError exercises the
-// non-nil hub path. The hub's Messages acknowledger is nil by default so
-// Acknowledge returns an error, which this test does not check.
+// non-nil hub path. The hub has no acknowledger by default, and Acknowledge
+// says so.
 func TestWSHubQuery_AcknowledgeAlarmMessage_LiveHub_ReturnsError(t *testing.T) {
 	t.Parallel()
 	q, _ := buildHubQueryWithLiveHub(t)
-	// err is expected (nil acknowledger); the test goal is reaching the call site.
 	err := q.AcknowledgeAlarmMessage(context.Background(), "msg-1")
-	_ = err // error expected
+	if !errors.Is(err, hubmodel.ErrNoAlarmMessageAcknowledger) {
+		t.Errorf("error = %v, want ErrNoAlarmMessageAcknowledger", err)
+	}
 }
 
 // ── AcknowledgeServiceMessage with live hub ───────────────────────────────────
@@ -296,7 +297,9 @@ func TestWSHubQuery_AcknowledgeServiceMessage_LiveHub_ReturnsError(t *testing.T)
 	t.Parallel()
 	q, _ := buildHubQueryWithLiveHub(t)
 	err := q.AcknowledgeServiceMessage(context.Background(), "svc-1")
-	_ = err // error expected (nil acker)
+	if !errors.Is(err, hubmodel.ErrNoServiceMessageAcknowledger) {
+		t.Errorf("error = %v, want ErrNoServiceMessageAcknowledger", err)
+	}
 }
 
 // ── TriggerBackup with live hub ────────────────────────────────────────────────
@@ -633,7 +636,7 @@ func TestWSHubQuery_ListPrograms_LiveHub_WithExecutedProgram(t *testing.T) {
 
 // TestWSHubQuery_SetSysvar_LiveHub_NilSetterReturnsError exercises the s.Set path
 // by placing a sysvar in the hub. Sysvar.Set with a nil writer returns an
-// error, which this test does not check.
+// error.
 func TestWSHubQuery_SetSysvar_LiveHub_NilSetterReturnsError(t *testing.T) {
 	t.Parallel()
 	q, h := buildHubQueryWithLiveHub(t)
@@ -641,7 +644,9 @@ func TestWSHubQuery_SetSysvar_LiveHub_NilSetterReturnsError(t *testing.T) {
 	h.PutSysvar(hubmodel.NewSysvar("ccu-01", "sv-cov4", "", hmenum.HubValueTypeString, nil))
 
 	err := q.SetSysvar(context.Background(), "sv-cov4", "val")
-	_ = err // error expected from nil Writer
+	if err == nil {
+		t.Error("expected error when the sysvar has no writer")
+	}
 }
 
 // TestWSHubQuery_SetSysvar_LiveHub_UnsupportedValueType exercises the

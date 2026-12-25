@@ -408,13 +408,12 @@ func TestDevicePipelineProductGroupFromModel(t *testing.T) {
 	}
 }
 
-// ─── Item 3 — snapshot interface_id = string(d.ProductGroup) ─────────────────
+// ─── Snapshot interface_id = string(d.ProductGroup) ─────────────────
 
 // TestDevicePipelineProductGroupMatchesSnapshotInterfaceID verifies the
 // contract that Device.ProductGroup (not Device.Interface) is the correct
-// source for the snapshot's "interface_id" field, matching the Python
-// snapshot script's `str(device.product_group)`
-// (aiohomematic_snapshot.py:552).
+// source for the snapshot's "interface_id" field, which the reference snapshot
+// script (script/aiohomematic_snapshot.py) fills from the product group.
 //
 // For most devices Interface and ProductGroup carry the same string, but
 // when a device's model prefix overrides the group (e.g. HmIPW-xxx on
@@ -920,10 +919,10 @@ func TestDevicePipeline_SeedValues_DecodesURLEncodedStringValue(t *testing.T) {
 	const want = "192.0.2.40 room"
 	payload := `{"HmIP-RF.DEV002%3A0.IP_ADDRESS": "` + encoded + `"}`
 
-	srv := newBoost6JSONRPCServerAlwaysOK(t, payload)
+	srv := newJSONRPCServerAlwaysOK(t, payload)
 	defer srv.Close()
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 
 	if err := p.Reseed(context.Background(), "HmIP-RF", &ccuValueSeeder{runner: r}, SeedFull, slog.Default()); err != nil {
 		t.Fatalf("seedValues: %v", err)
@@ -975,10 +974,10 @@ func TestDevicePipeline_SeedValues_TranscodesLatin1StringValue(t *testing.T) {
 	const want = "Spüle"
 	payload := `{"HmIP-RF.DEV002%3A0.TEXT": "` + encoded + `"}`
 
-	srv := newBoost6JSONRPCServerAlwaysOK(t, payload)
+	srv := newJSONRPCServerAlwaysOK(t, payload)
 	defer srv.Close()
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 
 	if err := p.Reseed(context.Background(), "HmIP-RF", &ccuValueSeeder{runner: r}, SeedFull, slog.Default()); err != nil {
 		t.Fatalf("seedValues: %v", err)
@@ -1043,10 +1042,10 @@ func TestDevicePipeline_SeedValues_SkipsEdgeTriggerParameters(t *testing.T) {
 	ch.Put(state)
 
 	payload := `{"HmIP-RF.DEV002%3A0.PRESS_SHORT": true, "HmIP-RF.DEV002%3A0.STATE": true}`
-	srv := newBoost6JSONRPCServerAlwaysOK(t, payload)
+	srv := newJSONRPCServerAlwaysOK(t, payload)
 	defer srv.Close()
-	jc := newBoost6JSONRPCClient(t, srv.URL)
-	r := newBoost6RegaRunner(t, jc)
+	jc := newJSONRPCClient(t, srv.URL)
+	r := newRegaRunner(t, jc)
 
 	if err := p.Reseed(context.Background(), "HmIP-RF", &ccuValueSeeder{runner: r}, SeedFull, slog.Default()); err != nil {
 		t.Fatalf("seedValues: %v", err)

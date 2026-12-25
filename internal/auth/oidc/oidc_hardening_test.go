@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -548,9 +549,9 @@ func TestJWKSRefreshEmptyURL(t *testing.T) {
 	}
 }
 
-// TestNewNilHTTPClientFallback calls New with the test server's client and
-// without RoleClaim or Scopes. A nil client is not tested here.
-func TestNewNilHTTPClientFallback(t *testing.T) {
+// TestNewFillsRoleClaimAndScopeDefaults calls New without RoleClaim and
+// Scopes. The nil client is TestNewNilHTTPClientUsesBoundedClient.
+func TestNewFillsRoleClaimAndScopeDefaults(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/.well-known/openid-configuration" {
 			issuer := "http://" + r.Host
@@ -560,7 +561,6 @@ func TestNewNilHTTPClientFallback(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	// RoleClaim and Scopes are left out, so New fills in their defaults.
 	c, err := New(context.Background(), Config{
 		Issuer:      srv.URL,
 		ClientID:    "openccu-loom",
@@ -569,8 +569,11 @@ func TestNewNilHTTPClientFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new with srv client: %v", err)
 	}
-	if c == nil {
-		t.Fatal("expected non-nil client")
+	if c.cfg.RoleClaim != "role" {
+		t.Errorf("RoleClaim = %q, want role", c.cfg.RoleClaim)
+	}
+	if want := []string{"openid", "profile", "email"}; !slices.Equal(c.cfg.Scopes, want) {
+		t.Errorf("Scopes = %v, want %v", c.cfg.Scopes, want)
 	}
 }
 
