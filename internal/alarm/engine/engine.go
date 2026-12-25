@@ -819,7 +819,16 @@ func (e *Engine) Disarm(ctx context.Context, zoneID, by, source string) error {
 // duress it carries out the same disarm and reports it as forced, as a
 // duress code does.
 func (e *Engine) DisarmByKey(ctx context.Context, zoneID, by, source string, duress bool) error {
-	return e.disarmResolved(ctx, zoneID, by, source, "", duress)
+	return e.disarmResolved(ctx, zoneID, by, source, "", duress, true)
+}
+
+// DisarmByOperator is DisarmWithCode for a surface whose callers log in.
+// Personal says that a person did so just for this, and only such a disarm
+// ends a hidden panic: a token stored in a wall panel identifies the panel,
+// not whoever stands in front of it. Nothing else depends on it, so the
+// caller can not tell whether a panic was left running.
+func (e *Engine) DisarmByOperator(ctx context.Context, zoneID, by, source, code string, personal bool) error {
+	return e.disarm(ctx, zoneID, by, source, code, personal)
 }
 
 // DisarmWithCode is Disarm with an alarm code, honoring the zone's
@@ -836,7 +845,16 @@ func (e *Engine) DisarmByKey(ctx context.Context, zoneID, by, source string, dur
 // decides nothing, a wrong code must cost nothing either — no
 // rate-limit budget, no fault row. The fan-out is silent and the
 // verb's own outcome stays unchanged.
+//
+// It never ends a hidden panic; see [Engine.DisarmByOperator] and
+// [Engine.DisarmByKey].
 func (e *Engine) DisarmWithCode(ctx context.Context, zoneID, by, source, code string) error {
+	return e.disarm(ctx, zoneID, by, source, code, false)
+}
+
+// disarm resolves the code and disarms. With personal it ends a hidden
+// panic too, unless the code is a duress code.
+func (e *Engine) disarm(ctx context.Context, zoneID, by, source, code string, personal bool) error {
 	// Which resolution applies depends on the state, and the resolution
 	// itself runs without the lock (see [Engine.resolveCode]), so the
 	// state is read first and re-read afterwards.
@@ -846,7 +864,7 @@ func (e *Engine) DisarmWithCode(ctx context.Context, zoneID, by, source, code st
 	}
 	if state == hmenum.AlarmZoneStateDisarmed {
 		identity, duress := e.probeDuress(ctx, zoneID, CodeVerbDisarm, code, source)
-		if applied, err := e.disarmIdle(ctx, zoneID, by, source, identity, duress); applied {
+		if applied, err := e.disarmIdle(ctx, zoneID, by, source, identity, duress, personal); applied {
 			return err
 		}
 		// The zone was armed while the probe ran. A duress probe
@@ -861,7 +879,7 @@ func (e *Engine) DisarmWithCode(ctx context.Context, zoneID, by, source, code st
 	if cerr != nil {
 		return cerr
 	}
-	return e.disarmResolved(ctx, zoneID, by, source, identity, duress)
+	return e.disarmResolved(ctx, zoneID, by, source, identity, duress, personal)
 }
 
 // disarmIdle applies the no-op branch of a disarm to an already-disarmed
@@ -872,7 +890,7 @@ func (e *Engine) DisarmWithCode(ctx context.Context, zoneID, by, source, code st
 // It reports applied=false — without touching anything — when the zone
 // left the disarmed state while the code was being resolved, so the
 // caller can resolve the code properly instead of disarming on a probe.
-func (e *Engine) disarmIdle(ctx context.Context, zoneID, by, source, identity string, duress bool) (applied bool, err error) {
+func (e *Engine) disarmIdle(ctx context.Context, zoneID, by, source, identity string, duress, personal bool) (applied bool, err error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	a, ok := e.zones[zoneID]
@@ -888,20 +906,21 @@ func (e *Engine) disarmIdle(ctx context.Context, zoneID, by, source, identity st
 		}
 		e.fireDuress(ctx, a, CodeVerbDisarm, by, source)
 	}
-	e.endHiddenByDisarm(ctx, a, by, source, duress)
+	e.endHiddenByDisarm(ctx, a, by, source, duress, personal)
 	e.cancelPendingAutoRearmLocked(ctx, a, by, source)
 	return true, nil
 }
 
-// endHiddenByDisarm ends a hidden panic when the disarm comes from an
-// operator who logged in or from an enrolled key, and no duress code went
-// with it. A right code is not enough: the person the panic was raised
-// against can force somebody at the panel to enter it. Otherwise the panic
-// runs to its bound, and the caller gets the answer a
-// quiet zone gives. This is the only place that decides it, so every
-// disarm on request has to come through here. The caller holds e.mu.
-func (e *Engine) endHiddenByDisarm(ctx context.Context, a *zone, by, source string, duress bool) {
-	if duress || !isPreAuthenticatedSource(source) {
+// endHiddenByDisarm ends a hidden panic when the disarm is personal, which
+// is a person's own login or an enrolled key, and no duress mark went with
+// it. A right code is not enough: the person the panic was raised against
+// can force somebody at the panel to enter it. Otherwise the panic runs to
+// its bound, and the caller gets the answer a quiet zone gives. The source
+// is a label for the journal and decides nothing here. This is the only
+// place that ends a panic on request, so every disarm has to come through
+// here. The caller holds e.mu.
+func (e *Engine) endHiddenByDisarm(ctx context.Context, a *zone, by, source string, duress, personal bool) {
+	if duress || !personal {
 		return
 	}
 	e.endHidden(ctx, a, closeReasonDisarm, "disarmed", by, source)
@@ -926,7 +945,7 @@ func (e *Engine) cancelPendingAutoRearmLocked(ctx context.Context, a *zone, by, 
 // A zone that returned to disarmed while the code was being verified
 // takes the idempotent no-op branch, with the duress fan-out the resolved
 // code carries.
-func (e *Engine) disarmResolved(ctx context.Context, zoneID, by, source, identity string, duress bool) error {
+func (e *Engine) disarmResolved(ctx context.Context, zoneID, by, source, identity string, duress, personal bool) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	a, ok := e.zones[zoneID]
@@ -940,13 +959,13 @@ func (e *Engine) disarmResolved(ctx context.Context, zoneID, by, source, identit
 		e.fireDuress(ctx, a, CodeVerbDisarm, by, source)
 	}
 	if a.view().state == hmenum.AlarmZoneStateDisarmed {
-		e.endHiddenByDisarm(ctx, a, by, source, duress)
+		e.endHiddenByDisarm(ctx, a, by, source, duress, personal)
 		e.cancelPendingAutoRearmLocked(ctx, a, by, source)
 		return nil
 	}
 	prevPolicy := a.cfg.Modes[a.mode].Outputs
 	e.disarmLocked(ctx, a, by, source)
-	e.endHiddenByDisarm(ctx, a, by, source, duress)
+	e.endHiddenByDisarm(ctx, a, by, source, duress, personal)
 	e.refreshReadiness(a)
 	if prevPolicy.ArmDisarmChirps {
 		e.chirp(ctx, a, ChirpRequest{Kind: ChirpDisarmSquawk})

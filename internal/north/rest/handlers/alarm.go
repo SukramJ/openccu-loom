@@ -179,7 +179,8 @@ func DisarmAlarmZone(p AlarmPanel, rec audit.Recorder) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		if err := p.Engine().DisarmWithCode(r.Context(), id, identityFromCtx(r.Context()), alarmSourceREST, code); err != nil {
+		login, _ := auth.IdentityFrom(r.Context())
+		if err := p.Engine().DisarmByOperator(r.Context(), id, identityFromCtx(r.Context()), alarmSourceREST, code, login.Scheme.Personal()); err != nil {
 			writeAlarmVerbError(w, r, err, "Disarm failed")
 			return
 		}

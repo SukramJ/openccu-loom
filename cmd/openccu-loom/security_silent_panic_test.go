@@ -526,7 +526,7 @@ func TestSilentPanicStaysOffTheSecurityPlane(t *testing.T) {
 			// Releasing the button and disarming ends the episode, and its
 			// end must tell no more than its beginning did.
 			s.contact(panicChannel, false)
-			if err := s.alarmSvc.Engine().Disarm(context.Background(), panicZone, "op", engine.CodeSourceRESTOperator); err != nil {
+			if err := s.alarmSvc.Engine().DisarmByOperator(context.Background(), panicZone, "op", engine.CodeSourceRESTOperator, "", true); err != nil {
 				t.Fatalf("disarm: %v", err)
 			}
 			s.flushPlane()
@@ -697,7 +697,7 @@ func TestAShownPanicLastsAsLongAsItsAlarm(t *testing.T) {
 			s = newPanicStack(t, opts)
 			want("after the restart", true)
 			s.contact(motionChan, false)
-			if err := s.alarmSvc.Engine().Disarm(t.Context(), panicZone, "anna", engine.CodeSourceRESTOperator); err != nil {
+			if err := s.alarmSvc.Engine().DisarmByOperator(t.Context(), panicZone, "anna", engine.CodeSourceRESTOperator, "", true); err != nil {
 				t.Fatalf("disarm: %v", err)
 			}
 			want("after the alarm", false)
@@ -788,7 +788,7 @@ func TestAPanicKeyIsReportedDuringASmokeAlarm(t *testing.T) {
 			t.Fatalf("panic key: %v", err)
 		}
 	}
-	if err := eng.Disarm(t.Context(), panicZone, "anna", engine.CodeSourceRESTOperator); err != nil {
+	if err := eng.DisarmByOperator(t.Context(), panicZone, "anna", engine.CodeSourceRESTOperator, "", true); err != nil {
 		t.Fatalf("disarm: %v", err)
 	}
 	mu.Lock()

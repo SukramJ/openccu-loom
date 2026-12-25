@@ -233,7 +233,7 @@ func TestZoneWithAHiddenPanicLooksQuiet(t *testing.T) {
 			running(true)
 			result("disarm with a right code", h.eng.DisarmWithCode(h.ctx, "eg", "", "mqtt", "1234"))
 			running(true)
-			result("disarm", h.eng.Disarm(h.ctx, "eg", "anna", engine.CodeSourceRESTOperator))
+			result("disarm", h.eng.DisarmByOperator(h.ctx, "eg", "anna", engine.CodeSourceRESTOperator, "", true))
 			running(false)
 
 			raise("panic")
@@ -258,48 +258,61 @@ func TestZoneWithAHiddenPanicLooksQuiet(t *testing.T) {
 
 // TestWhoMayEndAHiddenPanic disarms a zone with a hidden panic in every
 // state it can show, from every kind of source and with every kind of
-// code. Only a person who logged in or uses an enrolled key ends the
-// panic. A code ends nothing, not even a right one: it is what somebody at
-// the panel can be forced to give away. When the panic goes on, the caller, the journal and the events must be the ones of a
-// zone without it, also across a restart, and the panic still ends at its
-// bound.
+// code. Only a person's own login or an enrolled key ends the panic. A code
+// ends nothing, not even a right one: it is what somebody at the panel can
+// be forced to give away. When the panic goes on, the caller, the journal
+// and the events must be the ones of a zone without it, also across a
+// restart, and the panic still ends at its bound.
 func TestWhoMayEndAHiddenPanic(t *testing.T) {
 	smoke := func(h *harness) { h.eng.HandleSensorEvent(h.ctx, "smoke", true) }
 	arm := func(h *harness) { h.armFull() }
-	quiet := map[string]string{
-		"mqtt": "", "": "",
-		engine.CodeSourceRESTOperator: "none valid wrong",
-		engine.CodeSourceWSOperator:   "none valid wrong",
-		engine.CodeSourceHmcli:        "none valid wrong",
-		engine.CodeSourceKeypad:       "none valid wrong",
-		engine.CodeSourceRemote:       "none valid wrong",
+	byCode := func(source string) func(*harness, string) error {
+		return func(h *harness, code string) error { return h.eng.DisarmWithCode(h.ctx, "eg", "", source, code) }
 	}
-	// Here a wrong code is refused, except from an operator, whose session
-	// is what identifies them.
-	busy := map[string]string{
-		"mqtt": "", "": "",
-		engine.CodeSourceRESTOperator: "none valid wrong",
-		engine.CodeSourceWSOperator:   "none valid wrong",
-		engine.CodeSourceHmcli:        "none valid wrong",
-		engine.CodeSourceKeypad:       "none valid",
-		engine.CodeSourceRemote:       "none valid",
+	byOperator := func(source string, personal bool) func(*harness, string) error {
+		return func(h *harness, code string) error {
+			return h.eng.DisarmByOperator(h.ctx, "eg", "", source, code, personal)
+		}
+	}
+	// A key sends no code. Its duress mark stands in for the duress code.
+	byKey := func(source string) func(*harness, string) error {
+		return func(h *harness, code string) error {
+			return h.eng.DisarmByKey(h.ctx, "eg", "Anna", source, code == "9999")
+		}
+	}
+	callers := []struct {
+		name   string
+		disarm func(h *harness, code string) error
+		ends   bool
+	}{
+		{"mqtt", byCode("mqtt"), false},
+		{"no source", byCode(""), false},
+		{"rest with a stored token", byOperator(engine.CodeSourceRESTOperator, false), false},
+		{"rest with a personal login", byOperator(engine.CodeSourceRESTOperator, true), true},
+		{"ws with a stored token", byOperator(engine.CodeSourceWSOperator, false), false},
+		{"ws with a personal login", byOperator(engine.CodeSourceWSOperator, true), true},
+		{"keypad slot", byKey(engine.CodeSourceKeypad), true},
+		{"remote key", byKey(engine.CodeSourceRemote), true},
+		// The name of a trusted source alone is worth nothing.
+		{"unproven rest", byCode(engine.CodeSourceRESTOperator), false},
+		{"unproven hmcli", byCode(engine.CodeSourceHmcli), false},
+		{"unproven keypad", byCode(engine.CodeSourceKeypad), false},
 	}
 	codes := map[string]string{"none": "", "valid": "1234", "wrong": "0000", "duress": "9999"}
 	for _, zone := range []struct {
 		name    string
 		prepare func(h *harness)
-		ends    map[string]string
 	}{
-		{"disarmed", func(*harness) {}, quiet},
-		{"armed", arm, busy},
-		{"smoke", smoke, busy},
-		{"armed with smoke", func(h *harness) { arm(h); smoke(h) }, busy},
-		{"intrusion", func(h *harness) { arm(h); h.eng.HandleSensorEvent(h.ctx, "window", true) }, busy},
+		{"disarmed", func(*harness) {}},
+		{"armed", arm},
+		{"smoke", smoke},
+		{"armed with smoke", func(h *harness) { arm(h); smoke(h) }},
+		{"intrusion", func(h *harness) { arm(h); h.eng.HandleSensorEvent(h.ctx, "window", true) }},
 	} {
-		for source, ending := range zone.ends {
+		for _, caller := range callers {
 			for code, digits := range codes {
-				ends := slices.Contains(strings.Fields(ending), code)
-				t.Run(fmt.Sprintf("%s/source %s/%s", zone.name, source, code), func(t *testing.T) {
+				ends := caller.ends && code != "duress"
+				t.Run(fmt.Sprintf("%s/%s/%s", zone.name, caller.name, code), func(t *testing.T) {
 					run := func(panicking bool) (seen []string) {
 						synctest.Test(t, func(t *testing.T) {
 							h := newHarness(t)
@@ -314,7 +327,7 @@ func TestWhoMayEndAHiddenPanic(t *testing.T) {
 							if panicking {
 								h.press("panic")
 							}
-							err := h.eng.DisarmWithCode(h.ctx, "eg", "", source, digits)
+							err := caller.disarm(h, digits)
 							seen = append(h.shown(), fmt.Sprintf("disarm: %v", err))
 							if err == nil {
 								h.wantState("eg", hmenum.AlarmZoneStateDisarmed)
@@ -473,7 +486,7 @@ func TestHiddenPanicDuringAnIntrusionAnnouncesNoStart(t *testing.T) {
 		h.eng.HandleSensorEvent(h.ctx, "window", true)
 		h.press("panic")
 		h.wantCovert("triggered -1 panic 1")
-		if err := h.eng.Disarm(h.ctx, "eg", "x", engine.CodeSourceWSOperator); err != nil {
+		if err := h.eng.DisarmByOperator(h.ctx, "eg", "x", engine.CodeSourceWSOperator, "", true); err != nil {
 			t.Fatalf("disarm: %v", err)
 		}
 		h.wantCovert("triggered -1 panic 1", "triggered>disarmed -1")
@@ -676,7 +689,7 @@ func TestHiddenPanicSurvivesAFailingDatabase(t *testing.T) {
 		h.journal.err = errors.New("disk full")
 		h.press("panic")
 		h.wantCalls("fire -1")
-		if err := h.eng.Disarm(h.ctx, "eg", "x", engine.CodeSourceHmcli); err != nil {
+		if err := h.eng.DisarmByOperator(h.ctx, "eg", "x", engine.CodeSourceHmcli, "", true); err != nil {
 			t.Fatalf("disarm: %v", err)
 		}
 		refuse("alarm_incidents")

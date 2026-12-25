@@ -691,7 +691,7 @@ func TestStateEventNamesTheEndedIncidents(t *testing.T) {
 		if h.openKinds()[1] != "" || h.openKinds()[2] == "" {
 			t.Fatalf("open incidents = %v, want the smoke alarm without the intrusion", h.openKinds())
 		}
-		if err := h.eng.Disarm(h.ctx, "eg", "x", engine.CodeSourceWSOperator); err != nil {
+		if err := h.eng.DisarmByOperator(h.ctx, "eg", "x", engine.CodeSourceWSOperator, "", true); err != nil {
 			t.Fatalf("disarm: %v", err)
 		}
 		// A later event has nothing left to name.

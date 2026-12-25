@@ -176,7 +176,7 @@ func runEntryAlarm(t *testing.T, sc planeScenario) planeLog {
 	step("alarm")
 	log.rest = s.restState("alarm")
 	s.contact(doorChan, false)
-	if err := eng.Disarm(context.Background(), panicZone, "op", engine.CodeSourceRESTOperator); err != nil {
+	if err := eng.DisarmByOperator(context.Background(), panicZone, "op", engine.CodeSourceRESTOperator, "", true); err != nil {
 		t.Fatalf("disarm: %v", err)
 	}
 	step("disarmed")

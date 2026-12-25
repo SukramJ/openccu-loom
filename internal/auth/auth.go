@@ -55,6 +55,21 @@ func (s Scheme) Federated() bool {
 // so a long-lived connection must ask the box again.
 func (s Scheme) BoxVouched() bool { return s == SchemeOcculite || s == SchemeOcculiteToken }
 
+// Personal reports whether a person logged in for this session or request,
+// as opposed to a credential that is stored in a program or a device and
+// works for whoever operates it. It lists what counts, so a scheme it does
+// not name, an unknown one and a missing login do not.
+func (s Scheme) Personal() bool {
+	switch s {
+	case SchemeBasic, SchemeSession, SchemeOIDC, SchemeIngress, SchemeOcculite:
+		return true
+	case SchemeBearer, SchemeOcculiteToken:
+		return false
+	default:
+		return false
+	}
+}
+
 // Role is the coarse-grained permission level.
 type Role string
 
