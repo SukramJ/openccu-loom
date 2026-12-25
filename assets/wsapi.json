@@ -1556,7 +1556,7 @@
   },
   {
    "category": "alarm_panel",
-   "description": "Disarm an alarm zone.",
+   "description": "Disarm an alarm zone. A silent panic that is hidden (alarm.duress_visibility below full) ends only on a connection with a personal login; with an API token the zone is disarmed and the panic runs on, with the same answer.",
    "name": "alarm_panel.disarm",
    "args": {
     "zone_id": "string",

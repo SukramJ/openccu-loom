@@ -430,11 +430,13 @@ Rules:
   webhook and the Security & Safety domain only (§13.4). Its incident and
   its journal rows have negative ids, so the visible numbers have no gap
   that would give it away.
-- **Ending a hidden panic.** A disarm ends it when it comes from a logged-in
-  operator (SPA, REST, WebSocket, `hmcli`) or from an enrolled keypad slot
-  or remote key, and carries no duress mark. A right code typed at a panel
-  is not enough: the person the panic was raised against can force somebody
-  to enter it. Otherwise the panic runs until its trigger window ends. The
+- **Ending a hidden panic.** A disarm ends it when it comes with a personal
+  login (password, session, single sign-on, HA ingress, box-shell session)
+  or from an enrolled keypad slot or remote key, and carries no duress mark.
+  An API token is not enough: it is stored in a program or a wall panel and
+  works for whoever stands in front of it. Neither is a right code typed at
+  a panel: the person the panic was raised against can force somebody to
+  enter it. Otherwise the panic runs until its trigger window ends. The
   caller gets the answer of a quiet zone either way.
 - Every transition is journaled, audited (with identity), and published as
   a bus event + WS broadcast + MQTT state/event message.

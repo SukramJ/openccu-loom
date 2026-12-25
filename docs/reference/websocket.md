@@ -129,7 +129,7 @@ argument list, a type ending in `?` marks an optional argument.
 | `alarm_panel.codes_delete` | `id: string` | Delete an alarm code (operator). |
 | `alarm_panel.codes_list` |  | List alarm codes (operator). Codes are security material, so even the list is operator-gated; the argon2id hash and cleartext PIN are never returned. |
 | `alarm_panel.codes_update` | `id: string, code: object` | Replace an alarm code (operator). An empty PIN keeps the stored hash. |
-| `alarm_panel.disarm` | `zone_id: string, code: string?` | Disarm an alarm zone. |
+| `alarm_panel.disarm` | `zone_id: string, code: string?` | Disarm an alarm zone. A silent panic that is hidden (alarm.duress_visibility below full) ends only on a connection with a personal login; with an API token the zone is disarmed and the panic runs on, with the same answer. |
 | `alarm_panel.journal` | `zone_id: string?, class: string?, from: string?, to: string?, limit: integer?` | Query the alarm engine's event journal, newest first. |
 | `alarm_panel.panels` |  | List the alarm-control-panel entity projections (HA-state view incl. the master panel). |
 | `alarm_panel.readiness` | `zone_id: string` | Return the per-mode arm-readiness of an alarm zone. |

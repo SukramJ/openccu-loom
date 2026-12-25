@@ -535,23 +535,30 @@ A silent panic that is hidden runs until the alarm duration of the zone's
 current mode is over (180 seconds by default, 600 at most). It ends earlier
 only when somebody disarms the zone who is
 
-- logged in — in the Config UI, over REST or WebSocket, or with `hmcli` —
-  or
+- logged in personally: with a user name and password, with single sign-on,
+  or through Home Assistant ingress. This is the normal case in the Config
+  UI; or
 - using a keypad slot or remote key enrolled on the Codes tab,
 
 and does not use a duress code.
 
-**The Homematic(IP) Local integration for Home Assistant counts as logged
-in.** It disarms over REST with its own login, so a disarm on its alarm
-panel ends the panic, with or without a PIN, for everybody who can operate
-that panel. Only a duress code entered there leaves the panic running. Keep
-this in mind for a wall tablet that shows the panel.
+**An API token does not count as a personal login.** It is stored in a
+program or a wall panel and works for everybody who can operate it. These
+disarm the zone, but do **not** end the panic, with or without a PIN:
 
-A correct PIN sent over MQTT, for example
-from the Home Assistant panel of the MQTT discovery, disarms the zone but
-does **not** end the panic: whoever the panic is about could force somebody
-to enter it. The panel gives no hint in either case. *Silence* does not end
-it either.
+- the alarm panel of the Homematic(IP) Local integration for Home Assistant,
+- `hmcli` and scripts with a token (`hmcli` with a user name and password
+  does end it),
+- the Config UI opened through the OpenCCU-Loom remote add-on, if that uses
+  a token from its options or from a pairing instead of your own login,
+- a PIN sent over MQTT, for example from the Home Assistant panel of the
+  MQTT discovery.
+
+The reason is the same for all of them: whoever the panic is about could
+force somebody to disarm there. The answer and the panel are the ones of a
+zone without a panic, so nobody on site gets a hint. *Silence* does not end
+the panic either. With the login switched off the daemon cannot tell who
+disarms, and only a keypad slot or remote key ends it.
 
 At `full` a silent panic is an ordinary alarm on the panel, and every valid
 disarm ends it.

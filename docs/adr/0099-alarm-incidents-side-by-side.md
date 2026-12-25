@@ -71,13 +71,20 @@ alarming" cannot express a smoke alarm in a zone that keeps protecting.
    The visible numbers continue without a gap, the sign says which kind a
    row is, and no migration is needed.
 
-7. **Who may end a hidden panic.** A disarm ends it when it comes from a
-   logged-in operator (Config UI, REST, WebSocket, `hmcli`) or from an
-   enrolled keypad slot or remote key, without a duress mark. A right code
-   alone, as sent over MQTT, does not: somebody at the panel can be forced to
-   enter it. Every other disarm works as in a quiet zone, gets the same
-   answer, and leaves the panic running until its trigger window ends. One
-   function decides this for every path.
+7. **Who may end a hidden panic.** A disarm ends it when it comes with a
+   personal login or from an enrolled keypad slot or remote key, without a
+   duress mark. Personal are a password, a session, single sign-on, Home
+   Assistant ingress and a box-shell session. The list says what counts, so
+   an API token, a box token, a scheme nobody has decided about and a daemon
+   without login do not. A token identifies the program or the wall panel it
+   is stored in, not the person in front of it: the alarm panel of the
+   Homematic(IP) Local integration and `hmcli` with a token disarm the zone
+   and leave the panic running. A right code alone, as sent over MQTT, does
+   not end it either: somebody at the panel can be forced to enter it. Every
+   such disarm works as in a quiet zone, gets the same answer, and the panic
+   runs until its trigger window ends. The REST and the WebSocket surface
+   hand the engine this one property next to the source label, and one
+   function decides for every path.
 
 8. **A restart restores each incident on its own.** The machine and the
    always-on incidents are restored by separate rules. A hidden incident

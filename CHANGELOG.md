@@ -17,11 +17,12 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `class: panic`) or the webhook (`alarm_panel.triggered`); at `hidden` only
   the webhook reports. The raw MQTT topic of the panic button still shows the
   press.
-- **A hidden silent panic is ended by a logged-in operator or by an enrolled
-  keypad slot or remote key only.** The Homematic(IP) Local integration counts
-  as logged in. A PIN sent over MQTT disarms the zone but
-  does not end the panic; it then runs until the alarm duration is over. A
-  duress code never ends it.
+- **A hidden silent panic is ended by a personal login or by an enrolled
+  keypad slot or remote key only.** The Config UI ends it, also through Home
+  Assistant ingress. A disarm with an API token, which is what the alarm panel
+  of the Homematic(IP) Local integration and `hmcli` with a token use, and a
+  PIN sent over MQTT disarm the zone but do not end the panic; it then runs
+  until the alarm duration is over. A duress code never ends it.
 - **An intrusion and a hazard or panic alarm are separate alarms.** Each has
   its own incident, trigger event and notification. The zone stays armed
   during a smoke alarm, so opening a window then is an intrusion: disarm

@@ -25273,7 +25273,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Optional disarm code. An absent body disarms code-free; an operator-session surface is permitted to do so even when a code policy is set (break-glass). */
+        /**
+         * @description Optional disarm code. An absent body disarms code-free; an operator-session surface is permitted to do so even when a code policy is set (break-glass).
+         *
+         *     A silent panic that is hidden (`alarm.duress_visibility` below `full`) ends only with a personal login: a password, a session, single sign-on or Home Assistant ingress. With an API token the zone is disarmed and the panic runs on; the answer is the same.
+         */
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["AlarmVerbRequest"];
