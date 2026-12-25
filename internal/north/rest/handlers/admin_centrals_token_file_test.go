@@ -77,3 +77,35 @@ func TestGetCentral_TokenFileHiddenFromViewer(t *testing.T) {
 		}
 	}
 }
+
+// TestUpdateCentral_NewTokenReplacesTheVariable pins that a token supplied
+// for a central that reads its token from an environment variable takes
+// effect: the variable wins where the token is read, so keeping its name
+// would leave the new token unused.
+func TestUpdateCentral_NewTokenReplacesTheVariable(t *testing.T) {
+	t.Parallel()
+	const lite = `{"host":"box.local","enabled":true,"interfaces":[{"name":"HmIP-RF"}]`
+	for name, tc := range map[string]struct{ body, want string }{
+		"omitted":      {lite + `}`, "BOX_TOKEN"},
+		"masked token": {lite + `,"api_token_plain":"***"}`, "BOX_TOKEN"},
+		"new token":    {lite + `,"api_token_plain":"` + testLiteToken + `"}`, ""},
+		"paired":       {lite + `,"pairing_id":"p1"}`, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			svc := tokenFileRowSvc()
+			row := svc.centrals["box"]
+			row.APITokenFile, row.APITokenEnv = "", "BOX_TOKEN"
+			svc.centrals["box"] = row
+			req := withChiParam(httptest.NewRequest(http.MethodPut, "/admin/centrals/box", strings.NewReader(tc.body)), "name", "box")
+			w := httptest.NewRecorder()
+			UpdateCentral(svc, nil, &pairedOnboarding{}).ServeHTTP(w, req)
+			if w.Code != http.StatusNoContent {
+				t.Fatalf("PUT = %d %s", w.Code, w.Body.String())
+			}
+			if got := svc.centrals["box"].APITokenEnv; got != tc.want {
+				t.Errorf("stored api_token_env = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

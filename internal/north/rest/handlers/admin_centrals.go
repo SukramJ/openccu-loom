@@ -507,15 +507,15 @@ func overlayOmittedCentralFields(row *sqlite.CentralRow, existing sqlite.Central
 	if !present["system_type"] {
 		row.SystemType = existing.SystemType
 	}
-	if !present["api_token_env"] {
+	// Where the token is read, the variable wins over the stored token and the
+	// file over both. A payload that supplies a token therefore moves the
+	// central off the variable, and one that supplies a token or names a new
+	// variable moves it off the file.
+	newToken := pairing || (row.APITokenPlain != "" && row.APITokenPlain != maskSentinel)
+	if !present["api_token_env"] && !newToken {
 		row.APITokenEnv = existing.APITokenEnv
 	}
-	// The file wins over the other token sources where the token is read. A
-	// payload that supplies a token or names a variable for it therefore moves
-	// the central off the file.
-	newTokenSource := pairing ||
-		(row.APITokenEnv != "" && row.APITokenEnv != existing.APITokenEnv) ||
-		(row.APITokenPlain != "" && row.APITokenPlain != maskSentinel)
+	newTokenSource := newToken || (row.APITokenEnv != "" && row.APITokenEnv != existing.APITokenEnv)
 	if !present["api_token_file"] && !newTokenSource {
 		row.APITokenFile = existing.APITokenFile
 	}
