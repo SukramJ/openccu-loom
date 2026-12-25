@@ -93,8 +93,9 @@
   // Markers a system variable may carry. HAHM is sysvar-only: it makes the
   // variable writable, and a program has no value to write — so the program
   // list below deliberately omits it. MQTT is omitted from both: it steers
-  // an MQTT hand-off the reference stack needs and this daemon does not,
-  // since its own bridge publishes every hub entity regardless.
+  // an MQTT hand-off the Home Assistant integration has and this daemon
+  // does not need, since its own bridge publishes every hub entity
+  // regardless.
   const SYSVAR_MARKERS: DescriptionMarker[] = ["HAHM", "HX", "INTERNAL"];
   const PROGRAM_MARKERS: DescriptionMarker[] = ["HX", "INTERNAL"];
   const NS_PER_SEC = 1_000_000_000;
@@ -438,10 +439,9 @@
     fBehavior = behaviorFromRow(row.behavior);
     showBehavior = false;
     // Re-build per-interface form rows by aligning the incoming
-    // row.interfaces against the catalogue. Catalogue order wins;
-    // unknown interface names from the server are appended below
-    // the catalogue so we never silently drop data we cannot
-    // render in the standard list.
+    // row.interfaces against the catalogue, in catalogue order. An
+    // interface name the catalogue does not know has no row here, and
+    // buildInterfaces leaves it out of the saved list.
     const incoming = new Map(row.interfaces.map((i) => [i.name, i]));
     fInterfaces = INTERFACE_CATALOGUE.map((slot) => {
       const found = incoming.get(slot.name);
@@ -777,7 +777,6 @@
   {/if}
 </div>
 
-<!-- Add / Edit modal -->
 <CentralLiteMoveDialog
   open={liteMoveCentral !== ""}
   central={liteMoveCentral}
@@ -787,6 +786,7 @@
   }}
 />
 
+<!-- Add / Edit modal -->
 {#if showModal}
   <div
     class="modal-safe-pad fixed inset-0 z-50 flex items-center justify-center"

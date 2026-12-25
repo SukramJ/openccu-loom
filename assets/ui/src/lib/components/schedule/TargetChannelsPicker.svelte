@@ -5,7 +5,8 @@
   // aiohomematic's ScheduleActorChannel layout: 8 actor channels,
   // each with 3 sub-functions (X_Y notation, X=1..8, Y=1..3). Real
   // CCU devices typically only expose a subset; we render all 24 and
-  // let the user pick. An empty selection → CCU default routing.
+  // let the user pick. An empty selection is written as an empty bitmask,
+  // except on a lock, where the daemon fills in a channel.
 
   type Props = {
     selected: string[];

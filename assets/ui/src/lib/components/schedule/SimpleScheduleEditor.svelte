@@ -27,10 +27,10 @@
 
   let { address, schedule, onReload, channelNo }: Props = $props();
 
-  // Domain dispatches widget choice. Mirrors aiohomematic's
-  // DataPointCategory mapping in week_profile.create_empty_schedule_group:
-  // SWITCH/LIGHT/COVER/LOCK/VALVE — each gets the fields it actually
-  // needs and nothing else.
+  // The device domain decides which level widget a row gets. For switch,
+  // light, cover and valve the split follows the per-category fields of
+  // aiohomematic's week_profile.create_empty_schedule_group; lock has no
+  // fields of its own there and gets its mode, action and permission here.
   const domain = $derived(
     (schedule.domain as
       | "switch"
@@ -154,9 +154,8 @@
   }
 
   // colorLabel renders a read-only category for a universal-light switch
-  // point. The packed color_value is opaque in this slice (its 20-bit
-  // layout is firmware-specific and unvalidated), so only the type is
-  // surfaced — the raw value round-trips verbatim without being decoded.
+  // point. The editor does not decode the packed color_value: only the
+  // type is shown, and the raw value is sent back as it was read.
   function colorLabel(type: number): string {
     if (type === 1) return t("schedule.color.temperature");
     if (type === 2) return t("schedule.color.effect");
@@ -405,8 +404,9 @@
             {:else if domain === "lock"}
               <!-- Lock devices: show mode + (action|permission). The
                    underlying level/duration/target_channels are
-                   recomputed by the backend on save (port of
-                   aiohomematic's _LOCK_ACTION_TO_RAW). -->
+                   set by the daemon on save, target_channels only when
+                   none is selected (applyLockEncoding in
+                   internal/central/adapter/schedules.go). -->
               <label class="flex flex-wrap items-center gap-2 text-xs">
                 <span class="text-slate-600 dark:text-slate-400">
                   {t("schedule.lock.mode")}

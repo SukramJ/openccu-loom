@@ -16,9 +16,10 @@
 
   // Per-logger log-level overrides. The global default level lives in
   // the Logs toolbar; this panel manages the path-scoped overrides
-  // (e.g. raise "openccu-loom.client" to debug for one CCU) that the
-  // backend's hmlog.LevelRegistry resolves hierarchically. GET is open;
-  // PUT/DELETE are admin-only, so mutation controls are gated on role.
+  // (e.g. "openccu-loom.client" at debug, which covers every logger below
+  // that path) that the backend's hmlog.LevelRegistry resolves
+  // hierarchically. PUT/DELETE are admin-only, so mutation controls are
+  // gated on role.
 
   const LEVELS = ["debug", "info", "warn", "error"] as const;
 
