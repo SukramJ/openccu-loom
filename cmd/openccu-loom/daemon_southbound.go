@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	gosql "database/sql"
 	"errors"
 	"log/slog"
 	"slices"
@@ -35,8 +36,11 @@ import (
 // the composition root (callback servers, shared stores, the EventBridge)
 // and threaded through unchanged.
 type southboundWiringDeps struct {
-	cfg                 *config.Config
-	reg                 *central.Registry
+	cfg *config.Config
+	reg *central.Registry
+	// db is the daemon database, which a removed central's rows are deleted
+	// from. Nil when it did not open.
+	db                  *gosql.DB
 	logger              *slog.Logger
 	valueWriter         *clientpkg.ValueWriter
 	translations        *ccudata.Translations

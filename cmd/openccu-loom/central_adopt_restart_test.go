@@ -92,9 +92,8 @@ func newRestartFixture(ctx context.Context, t *testing.T, dbName string) *restar
 	t.Cleanup(masterEvictor.Stop)
 
 	f.orch = buildLiveTestOrchestrator(ctx, t, f.reg, &config.Config{})
-	f.orch.channelFlagsStore = f.flags
+	f.orch.sbDeps.db = db
 	f.orch.channelFlagsOverlay = f.overlay
-	f.orch.recordingStore = f.recStore
 	f.orch.recordingOverrides = f.recording
 	f.orch.valuesCacheStore = f.values
 	f.orch.masterValuesStore = f.master

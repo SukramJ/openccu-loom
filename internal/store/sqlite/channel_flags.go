@@ -127,16 +127,3 @@ func (s *ChannelFlagsStore) DeleteDevice(ctx context.Context, centralName, devic
 	}
 	return nil
 }
-
-// DeleteForCentral removes every channel flag for a central. Called on live
-// central removal.
-func (s *ChannelFlagsStore) DeleteForCentral(ctx context.Context, centralName string) error {
-	if s == nil || s.db == nil {
-		return nil
-	}
-	if _, err := s.db.ExecContext(ctx,
-		`DELETE FROM channel_flags WHERE central_name = ?`, centralName); err != nil {
-		return fmt.Errorf("channel_flags.DeleteForCentral: %w", err)
-	}
-	return nil
-}

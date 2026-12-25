@@ -6,8 +6,11 @@ package main
 import (
 	"bytes"
 	"context"
+	gosql "database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -30,157 +33,159 @@ import (
 
 func discardTestLogger() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
-// buildPurgeTestStores opens a private main-schema SQLite DB and returns
-// every store purgeCentralState deletes from.
-func buildPurgeTestStores(t *testing.T) (
-	*sqlitestore.ValuesCacheStore,
-	*sqlitestore.MasterValuesStore,
-	*sqlitestore.RecordingOverrideStore,
-	*sqlitestore.VisibilityUnIgnoreStore,
-	*sqlitestore.ChannelFlagsStore,
-) {
-	t.Helper()
-	mainDB := openMigratedTestDB(t, "purge_test.db")
-	return sqlitestore.NewValuesCacheStore(mainDB),
-		sqlitestore.NewMasterValuesStore(mainDB),
-		sqlitestore.NewRecordingOverrideStore(mainDB),
-		sqlitestore.NewVisibilityUnIgnoreStore(mainDB),
-		sqlitestore.NewChannelFlagsStore(mainDB)
+// tablesKeptOnCentralRemoval names the tables with a central column that
+// purgeCentralState leaves alone, each with its reason.
+var tablesKeptOnCentralRemoval = map[string]string{
+	"audit_log":              "the history of who changed what outlives the CCU it was changed on",
+	"matter_exposures":       "removeCentral deletes them through the exposure store",
+	"room_areas":             "the operator's own layout of areas, edited as a whole in the area editor",
+	"alarm_sensors":          "the alarm service owns its zones; dropping a sensor silently would open a gap in one",
+	"alarm_outputs":          "as alarm_sensors",
+	"alarm_incident_sources": "the alarm service's incident history",
+	"security_sources":       "the operator's classification of sources, owned by the security domain",
+	"security_faults":        "the security domain closes a removed central's faults itself and keeps them as history",
 }
 
-// TestPurgeCentralStateDeletesOnlyTheNamedCentral seeds VALUES-cache,
-// MASTER-cache, recording-override, visibility-unignore and channel-flags rows for two
-// centrals sharing an interface name, purges one, and asserts the other
-// central's rows are untouched — the live-remove path must never bleed into
-// a peer central's persisted state.
+// centralColumns reads every table of db with a central column from the
+// schema, so a table a later migration adds takes part without being named.
+func centralColumns(t *testing.T, db *gosql.DB) map[string]string {
+	t.Helper()
+	rows, err := db.QueryContext(t.Context(), `
+		SELECT m.name, c.name FROM sqlite_master m JOIN pragma_table_info(m.name) c
+		 WHERE m.type = 'table' AND c.name IN ('central_name', 'central')`)
+	if err != nil {
+		t.Fatalf("read schema: %v", err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var table, column string
+		if err := rows.Scan(&table, &column); err != nil {
+			t.Fatalf("scan schema: %v", err)
+		}
+		out[table] = column
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read schema: %v", err)
+	}
+	return out
+}
+
+// seedCentralRow inserts one row of centralName into table, filling every
+// other column with a value of its declared type.
+func seedCentralRow(t *testing.T, conn *gosql.Conn, table, column, centralName string, n int) {
+	t.Helper()
+	rows, err := conn.QueryContext(t.Context(), `SELECT name, upper(type) FROM pragma_table_info(?)`, table)
+	if err != nil {
+		t.Fatalf("%s: read columns: %v", table, err)
+	}
+	defer rows.Close()
+	var cols, marks []string
+	var args []any
+	for rows.Next() {
+		var name, kind string
+		if err := rows.Scan(&name, &kind); err != nil {
+			t.Fatalf("%s: scan column: %v", table, err)
+		}
+		var v any = fmt.Sprintf("v%d", n)
+		switch {
+		case name == column:
+			v = centralName
+		case strings.HasPrefix(kind, "INT"):
+			v = n
+		}
+		cols, marks, args = append(cols, name), append(marks, "?"), append(args, v)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("%s: read columns: %v", table, err)
+	}
+	q := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", table, strings.Join(cols, ","), strings.Join(marks, ",")) //nolint:gosec // names from the schema of the test's own database
+	if _, err := conn.ExecContext(t.Context(), q, args...); err != nil {
+		t.Fatalf("%s: seed: %v", table, err)
+	}
+}
+
+// TestPurgeCentralStateDeletesOnlyTheNamedCentral puts one row of a removed
+// and one of a staying central into every table that carries a central, purges
+// the first and counts. What a table left out would keep comes back for the
+// next CCU adopted under the name.
 func TestPurgeCentralStateDeletesOnlyTheNamedCentral(t *testing.T) {
 	t.Parallel()
-	valuesStore, masterStore, recordingStore, visibilityStore, channelFlagsStore := buildPurgeTestStores(t)
-	ctx := context.Background()
-	now := time.Now()
-
-	const (
-		removedCentral  = "purge-central"
-		survivorCentral = "other-central"
-		ifaceName       = "HmIP-RF"
-		// The rows carry the canonical `<central>-<interface>` wire id the
-		// device pipeline stamps onto every device, while the config names the
-		// interface bare — purgeCentralState has to bridge the two or it
-		// deletes nothing at all.
-		removedIfaceID  = removedCentral + "-" + ifaceName
-		survivorIfaceID = survivorCentral + "-" + ifaceName
-	)
-
-	if err := valuesStore.SaveValue(ctx, removedCentral, removedIfaceID, "AAAA0001:1", "STATE", true, now, now); err != nil {
-		t.Fatalf("SaveValue(removed): %v", err)
-	}
-	if err := valuesStore.SaveValue(ctx, survivorCentral, survivorIfaceID, "BBBB0001:1", "STATE", true, now, now); err != nil {
-		t.Fatalf("SaveValue(survivor): %v", err)
-	}
-	if err := masterStore.SaveParameter(ctx, removedCentral, removedIfaceID, "AAAA0001:1", "MASTER_PARAM", 1); err != nil {
-		t.Fatalf("SaveParameter(removed): %v", err)
-	}
-	if err := masterStore.SaveParameter(ctx, survivorCentral, survivorIfaceID, "BBBB0001:1", "MASTER_PARAM", 1); err != nil {
-		t.Fatalf("SaveParameter(survivor): %v", err)
-	}
-	if err := recordingStore.Set(ctx, removedCentral, removedIfaceID, "AAAA0001:1", "POWER", true, "test"); err != nil {
-		t.Fatalf("recordingStore.Set(removed): %v", err)
-	}
-	if err := recordingStore.Set(ctx, survivorCentral, survivorIfaceID, "BBBB0001:1", "POWER", true, "test"); err != nil {
-		t.Fatalf("recordingStore.Set(survivor): %v", err)
-	}
-	if err := visibilityStore.Replace(ctx, removedCentral, []string{"ACTIVE"}, "test"); err != nil {
-		t.Fatalf("visibilityStore.Replace(removed): %v", err)
-	}
-	if err := visibilityStore.Replace(ctx, survivorCentral, []string{"LOWBAT"}, "test"); err != nil {
-		t.Fatalf("visibilityStore.Replace(survivor): %v", err)
-	}
-	if err := channelFlagsStore.Set(ctx, removedCentral, "AAAA0001:1", true, false, "test"); err != nil {
-		t.Fatalf("channelFlagsStore.Set(removed): %v", err)
-	}
-	if err := channelFlagsStore.Set(ctx, survivorCentral, "BBBB0001:1", true, false, "test"); err != nil {
-		t.Fatalf("channelFlagsStore.Set(survivor): %v", err)
-	}
-	overlay := channelflags.New()
-	overlay.Set(removedCentral, "AAAA0001:1", channelflags.Flags{Hidden: true})
-	overlay.Set(survivorCentral, "BBBB0001:1", channelflags.Flags{Hidden: true})
-
-	cc := config.CentralConfig{Name: removedCentral, Interfaces: []config.InterfaceSpec{{Name: ifaceName}}}
-	purgeCentralState(ctx, valuesStore, masterStore, recordingStore, nil,
-		visibilityStore, channelFlagsStore, overlay, cc, discardTestLogger())
-
-	if rows, err := valuesStore.LoadChannel(ctx, removedCentral, removedIfaceID, "AAAA0001:1"); err != nil {
-		t.Fatalf("LoadChannel(removed): %v", err)
-	} else if len(rows) != 0 {
-		t.Errorf("values_cache rows for %s survived purge: %d", removedCentral, len(rows))
-	}
-	if rows, err := valuesStore.LoadChannel(ctx, survivorCentral, survivorIfaceID, "BBBB0001:1"); err != nil {
-		t.Fatalf("LoadChannel(survivor): %v", err)
-	} else if len(rows) != 1 {
-		t.Errorf("values_cache rows for %s = %d, want 1 (untouched)", survivorCentral, len(rows))
-	}
-
-	if values, found, err := masterStore.LoadChannel(ctx, removedCentral, removedIfaceID, "AAAA0001:1"); err != nil {
-		t.Fatalf("master LoadChannel(removed): %v", err)
-	} else if found {
-		t.Errorf("master_values row for %s survived purge: %v", removedCentral, values)
-	}
-	if values, found, err := masterStore.LoadChannel(ctx, survivorCentral, survivorIfaceID, "BBBB0001:1"); err != nil {
-		t.Fatalf("master LoadChannel(survivor): %v", err)
-	} else if !found || len(values) != 1 {
-		t.Errorf("master_values row for %s = (found=%v, %v), want 1 value (untouched)", survivorCentral, found, values)
-	}
-
-	if overrides, err := recordingStore.List(ctx); err != nil {
-		t.Fatalf("recordingStore.List: %v", err)
-	} else if len(overrides) != 1 || overrides[0].CentralName != survivorCentral {
-		t.Errorf("recording overrides remaining = %+v, want only the survivor's", overrides)
-	}
-
-	if patterns, err := visibilityStore.Patterns(ctx, removedCentral); err != nil {
-		t.Fatalf("visibilityStore.Patterns(removed): %v", err)
-	} else if len(patterns) != 0 {
-		t.Errorf("visibility_unignore patterns for %s survived purge: %v", removedCentral, patterns)
-	}
-	if patterns, err := visibilityStore.Patterns(ctx, survivorCentral); err != nil {
-		t.Fatalf("visibilityStore.Patterns(survivor): %v", err)
-	} else if len(patterns) != 1 {
-		t.Errorf("visibility_unignore patterns for %s = %v, want 1 (untouched)", survivorCentral, patterns)
-	}
-
-	flags, err := channelFlagsStore.List(ctx)
-	if err != nil {
-		t.Fatalf("channelFlagsStore.List: %v", err)
-	}
-	for _, f := range flags {
-		if f.CentralName == removedCentral {
-			t.Errorf("channel_flags row for %s survived purge: %+v", removedCentral, f)
+	const removed, survivor = "purge-central", "other-central"
+	db := openMigratedTestDB(t, "purge_test.db")
+	tables := centralColumns(t, db)
+	for table := range tablesKeptOnCentralRemoval {
+		if _, ok := tables[table]; !ok {
+			t.Errorf("%s is listed as kept but the schema has no such table with a central column", table)
 		}
 	}
-	survivorFlagFound := false
-	for _, f := range flags {
-		if f.CentralName == survivorCentral {
-			survivorFlagFound = true
-		}
-	}
-	if !survivorFlagFound {
-		t.Errorf("channel_flags row for %s was deleted, want untouched", survivorCentral)
-	}
 
-	if got := overlay.Get(removedCentral, "AAAA0001:1"); got.Set() {
-		t.Errorf("in-memory channel-flags overlay for %s survived purge: %+v", removedCentral, got)
-	}
-	if got := overlay.Get(survivorCentral, "BBBB0001:1"); !got.Set() {
-		t.Errorf("in-memory channel-flags overlay for %s was cleared, want untouched", survivorCentral)
+	// The rows only have to be there: their values satisfy no CHECK and
+	// reference nothing. The pragmas are the connection's own.
+	func() {
+		conn, err := db.Conn(t.Context())
+		if err != nil {
+			t.Fatalf("conn: %v", err)
+		}
+		defer conn.Close()
+		for _, q := range []string{"PRAGMA ignore_check_constraints = ON", "PRAGMA foreign_keys = OFF"} {
+			if _, err := conn.ExecContext(t.Context(), q); err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+		}
+		for table, column := range tables {
+			seedCentralRow(t, conn, table, column, removed, 1)
+			seedCentralRow(t, conn, table, column, survivor, 2)
+		}
+	}()
+
+	purgeCentralState(t.Context(), db, nil, nil, removed, discardTestLogger())
+
+	for table, column := range tables {
+		for name, want := range map[string]int{removed: 0, survivor: 1} {
+			if tablesKeptOnCentralRemoval[table] != "" {
+				want = 1
+			}
+			var got int
+			q := fmt.Sprintf("SELECT count(*) FROM %s WHERE %s = ?", table, column) //nolint:gosec // as in seedCentralRow
+			if err := db.QueryRowContext(t.Context(), q, name).Scan(&got); err != nil {
+				t.Fatalf("%s: count: %v", table, err)
+			}
+			if got != want {
+				t.Errorf("%s holds %d rows of %s after the purge, want %d", table, got, name, want)
+			}
+		}
 	}
 }
 
-// TestPurgeCentralStateNilStoresAreSafe verifies purgeCentralState tolerates
-// every store being nil (e.g. persistence disabled) without panicking.
-func TestPurgeCentralStateNilStoresAreSafe(t *testing.T) {
+// TestDeletingACentralPurgesTheDaemonDatabase deletes a CCU of the real daemon
+// over REST and looks for its rows in the daemon's database.
+func TestDeletingACentralPurgesTheDaemonDatabase(t *testing.T) {
+	cfg := firstRunGateConfig(t)
+	cfg.North.REST.Auth.Users = map[string]string{"admin": "admin-pass"}
+	cfg.Centrals = []config.CentralConfig{{
+		Name: "leaving", Host: "127.0.0.1", JSONRPCPort: 1,
+		Interfaces: []config.InterfaceSpec{{Name: "HmIP-RF", Port: 1}},
+	}}
+	d := credentialsDaemon{t: t, addr: startDaemonForTest(t, cfg)}
+	db := openDaemonDB(t, cfg)
+	incidents := sqlitestore.NewIncidentStore(db)
+	if _, err := incidents.Record(t.Context(), sqlitestore.Incident{CentralName: "leaving", Message: "seeded"}); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	d.must(http.MethodDelete, "/api/v1/centrals/leaving", "", basicAs("admin", "admin-pass"))
+
+	if n, err := incidents.IncidentCount(t.Context(), "leaving"); err != nil || n != 0 {
+		t.Errorf("%d incidents of the deleted CCU are still stored (err %v), want 0", n, err)
+	}
+}
+
+// TestPurgeCentralStateWithoutADatabase verifies purgeCentralState tolerates
+// a daemon whose database did not open.
+func TestPurgeCentralStateWithoutADatabase(t *testing.T) {
 	t.Parallel()
-	cc := config.CentralConfig{Name: "x", Interfaces: []config.InterfaceSpec{{Name: "HmIP-RF"}}}
-	purgeCentralState(context.Background(), nil, nil, nil, nil, nil, nil, nil, cc, discardTestLogger())
+	purgeCentralState(t.Context(), nil, nil, nil, "x", discardTestLogger())
 }
 
 // TestPurgeCentralStateDropsRecordingOverridesOverlay pins the fix for a
@@ -214,8 +219,7 @@ func TestPurgeCentralStateDropsRecordingOverridesOverlay(t *testing.T) {
 		t.Fatal("precondition: removed central's override must force STATE off")
 	}
 
-	cc := config.CentralConfig{Name: removedCentral}
-	purgeCentralState(ctx, nil, nil, recStore, overlay, nil, nil, nil, cc, discardTestLogger())
+	purgeCentralState(ctx, db, overlay, nil, removedCentral, discardTestLogger())
 
 	// The removed central's override must no longer shadow the policy
 	// decision — this is the in-memory overlay Decide reads, so it proves
@@ -271,8 +275,7 @@ func TestPurgeCentralStateDropsChannelFlagsOverlay(t *testing.T) {
 		t.Fatal("precondition: removed central's channel must start flagged")
 	}
 
-	cc := config.CentralConfig{Name: removedCentral}
-	purgeCentralState(ctx, nil, nil, nil, nil, nil, store, overlay, cc, discardTestLogger())
+	purgeCentralState(ctx, db, nil, overlay, removedCentral, discardTestLogger())
 
 	if overlay.Get(removedCentral, "AAAA0001:1").Set() {
 		t.Error("removed central's channel flags survived purgeCentralState in the live overlay")
@@ -359,7 +362,7 @@ func TestEvictModelNilSafe(t *testing.T) {
 func TestNewCentralOrchestratorNilBringUpReturnsNil(t *testing.T) {
 	t.Parallel()
 	reg := central.NewRegistry()
-	orch := newCentralOrchestrator(reg, nil, southboundWiringDeps{reg: reg}, &config.Config{}, discardTestLogger(), "", nil, nil, nil, nil, nil, nil, nil)
+	orch := newCentralOrchestrator(reg, nil, southboundWiringDeps{reg: reg}, &config.Config{}, discardTestLogger(), "", nil, nil, nil, nil, nil)
 	if orch != nil {
 		t.Fatal("newCentralOrchestrator(bringUp=nil) returned a non-nil orchestrator")
 	}
@@ -395,7 +398,7 @@ func buildLiveTestOrchestrator(ctx context.Context, t *testing.T, reg *central.R
 		t.Fatalf("adapter.WireCentrals: %v", err)
 	}
 	t.Cleanup(mgr.Teardown)
-	orch := newCentralOrchestrator(reg, mgr, southboundWiringDeps{reg: reg, logger: logger}, cfg, logger, "", nil, nil, nil, nil, nil, nil, nil)
+	orch := newCentralOrchestrator(reg, mgr, southboundWiringDeps{reg: reg, logger: logger}, cfg, logger, "", nil, nil, nil, nil, nil)
 	if orch == nil {
 		t.Fatal("newCentralOrchestrator returned nil")
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	"github.com/SukramJ/openccu-loom/internal/config"
+	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
 
@@ -28,8 +29,9 @@ func TestRemovedDevicePurgesItsRecordingOverrides(t *testing.T) {
 	db := openMigratedTestDB(t, "recording_override_evict.db")
 	cfg := &config.Config{DataDir: t.TempDir()}
 	logger := discardTestLogger()
-	store, overlay := wireRecordingOverrides(ctx, cfg, db, logger)
-	if store == nil || overlay == nil {
+	overlay := wireRecordingOverrides(ctx, cfg, db, logger)
+	store := sqlitestore.NewRecordingOverrideStore(db)
+	if overlay == nil {
 		t.Fatal("wireRecordingOverrides returned nil with a database")
 	}
 

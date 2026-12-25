@@ -133,16 +133,3 @@ func (s *RecordingOverrideStore) DeleteDevice(
 	}
 	return nil
 }
-
-// DeleteForCentral removes every override for a central, across every
-// interface and device. Called on live central removal.
-func (s *RecordingOverrideStore) DeleteForCentral(ctx context.Context, centralName string) error {
-	if s == nil || s.db == nil {
-		return nil
-	}
-	if _, err := s.db.ExecContext(ctx,
-		`DELETE FROM measurement_recording_overrides WHERE central_name = ?`, centralName); err != nil {
-		return fmt.Errorf("recording_overrides.DeleteForCentral: %w", err)
-	}
-	return nil
-}

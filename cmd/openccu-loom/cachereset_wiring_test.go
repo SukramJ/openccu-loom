@@ -4,6 +4,7 @@
 package main
 
 import (
+	"database/sql"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -107,6 +108,20 @@ func TestCacheResetTopologyDeduplicatesInterfaces(t *testing.T) {
 	}
 }
 
+// openDaemonDB opens a second handle on the database of the daemon that runs
+// on cfg.
+func openDaemonDB(t *testing.T, cfg *config.Config) *sql.DB {
+	t.Helper()
+	gooseMigrateMu.Lock()
+	db, err := sqlitestore.Open(t.Context(), sqlitestore.FileDSN(filepath.Join(cfg.DataDir, "openccu-loom.db")))
+	gooseMigrateMu.Unlock()
+	if err != nil {
+		t.Fatalf("open the daemon's database: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
 // TestCacheClearReachesTheDurableAuditTrail clears the caches of the real
 // daemon over REST and reads the audit table of its database. GET /audit
 // answers from that table whenever the daemon has a database, so an entry
@@ -120,14 +135,7 @@ func TestCacheClearReachesTheDurableAuditTrail(t *testing.T) {
 		t.Fatalf("POST /admin/cache/clear = %d, want 200", got)
 	}
 
-	gooseMigrateMu.Lock()
-	db, err := sqlitestore.Open(t.Context(), sqlitestore.FileDSN(filepath.Join(cfg.DataDir, "openccu-loom.db")))
-	gooseMigrateMu.Unlock()
-	if err != nil {
-		t.Fatalf("open the daemon's database: %v", err)
-	}
-	defer db.Close()
-	rows, err := sqlitestore.NewAuditStore(db).List(t.Context(), "", 0)
+	rows, err := sqlitestore.NewAuditStore(openDaemonDB(t, cfg)).List(t.Context(), "", 0)
 	if err != nil {
 		t.Fatalf("read the audit table: %v", err)
 	}

@@ -104,23 +104,6 @@ func TestChannelFlags_DeleteDevicePrefixSafe(t *testing.T) {
 	}
 }
 
-func TestChannelFlags_DeleteForCentral(t *testing.T) {
-	t.Parallel()
-	s := freshChannelFlagsStore(t)
-	ctx := context.Background()
-
-	_ = s.Set(ctx, "ccuA", "ABC:1", true, false, "u")
-	_ = s.Set(ctx, "ccuB", "ABC:1", true, false, "u")
-
-	if err := s.DeleteForCentral(ctx, "ccuA"); err != nil {
-		t.Fatalf("DeleteForCentral: %v", err)
-	}
-	rows, _ := s.List(ctx)
-	if len(rows) != 1 || rows[0].CentralName != "ccuB" {
-		t.Errorf("DeleteForCentral must scope to one central, left: %+v", rows)
-	}
-}
-
 func TestChannelFlags_MultiCCUIndependent(t *testing.T) {
 	t.Parallel()
 	s := freshChannelFlagsStore(t)
@@ -148,14 +131,5 @@ func TestChannelFlags_MultiCCUIndependent(t *testing.T) {
 	}
 	if b := byCentral["ccuB"]; b.Hidden || !b.Locked {
 		t.Errorf("ccuB row = %+v, want hidden=false locked=true", b)
-	}
-
-	// Removing one central's row must not affect the other.
-	if err := s.DeleteForCentral(ctx, "ccuA"); err != nil {
-		t.Fatalf("DeleteForCentral: %v", err)
-	}
-	rows2, _ := s.List(ctx)
-	if len(rows2) != 1 || rows2[0].CentralName != "ccuB" {
-		t.Errorf("after DeleteForCentral(ccuA), List = %+v, want only ccuB", rows2)
 	}
 }

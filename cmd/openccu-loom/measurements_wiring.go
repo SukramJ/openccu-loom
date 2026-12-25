@@ -29,12 +29,11 @@ func legacyHistoryDBPath(cfg *config.Config) string {
 	return filepath.Join(dataDir, "history.db")
 }
 
-// wireRecordingOverrides builds the per-data-point recording overlay and
-// its store on the main database, and loads the sparse override set so the
-// forwarder's hot path never touches disk. Returns (nil, nil) without a
-// database.
+// wireRecordingOverrides builds the per-data-point recording overlay on the
+// main database and loads the sparse override set so the forwarder's hot path
+// never touches disk. Returns nil without a database.
 //
-// Both exist whether or not forwarding is switched on: the rows outlive the
+// The overlay exists whether or not forwarding is switched on: the rows outlive the
 // switch, and a device or central removal has to purge them either way.
 //
 // On the way it carries over the overrides of a history database a previous
@@ -43,9 +42,9 @@ func legacyHistoryDBPath(cfg *config.Config) string {
 // not know it is dead would keep backing it up.
 func wireRecordingOverrides(
 	ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Logger,
-) (*sqlite.RecordingOverrideStore, *measurements.RecordingOverrides) {
+) *measurements.RecordingOverrides {
 	if db == nil || cfg == nil {
-		return nil, nil
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -70,7 +69,7 @@ func wireRecordingOverrides(
 	if err := overlay.Load(ctx); err != nil {
 		logger.Warn("measurements.recording_overrides_load_failed", slog.String("err", err.Error()))
 	}
-	return store, overlay
+	return overlay
 }
 
 // wireMeasurementForwarder builds the measurement forwarder from config and

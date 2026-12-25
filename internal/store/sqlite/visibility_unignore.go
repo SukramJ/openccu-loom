@@ -23,7 +23,7 @@ import (
 // stored for one central therefore unhides the matching parameter
 // across the fleet. What the key does buy is per-central ownership:
 // the SPA edits one central's list at a time, and removing a central
-// takes its patterns with it (see [VisibilityUnIgnoreStore.DeleteForCentral]).
+// takes its patterns with it (see [DeleteCentralState]).
 // Pinned by TestUnIgnorePatternsApplyAcrossTheFleet.
 //
 // Reads happen at daemon start (one query per central) and after every
@@ -102,23 +102,6 @@ func (s *VisibilityUnIgnoreStore) Patterns(ctx context.Context, centralName stri
 		out = append(out, e.Pattern)
 	}
 	return out, nil
-}
-
-// DeleteForCentral removes every persisted un_ignore pattern for
-// centralName. Called on live central removal, so a re-adopted central
-// under the same name (or a different CCU later given that name) starts
-// from an empty pattern set instead of the previous incarnation's rows
-// silently reviving through the [central.Registry.OnRegister] observer
-// that replays whatever SQLite still holds.
-func (s *VisibilityUnIgnoreStore) DeleteForCentral(ctx context.Context, centralName string) error {
-	if s == nil || s.db == nil {
-		return nil
-	}
-	if _, err := s.db.ExecContext(ctx,
-		`DELETE FROM visibility_unignore WHERE central_name = ?`, centralName); err != nil {
-		return fmt.Errorf("visibility_unignore.DeleteForCentral: %w", err)
-	}
-	return nil
 }
 
 // Replace swaps the full pattern set for centralName atomically. Empty

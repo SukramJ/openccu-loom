@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	gosql "database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -96,9 +97,7 @@ type centralOrchestrator struct {
 
 	valuesCacheStore    *sqlite.ValuesCacheStore
 	masterValuesStore   *sqlite.MasterValuesStore
-	recordingStore      *sqlite.RecordingOverrideStore
 	recordingOverrides  *measurements.RecordingOverrides
-	channelFlagsStore   *sqlite.ChannelFlagsStore
 	channelFlagsOverlay *channelflags.Overlay
 
 	mu      sync.Mutex
@@ -473,9 +472,7 @@ func newCentralOrchestrator(
 	instanceName string,
 	valuesCacheStore *sqlite.ValuesCacheStore,
 	masterValuesStore *sqlite.MasterValuesStore,
-	recordingStore *sqlite.RecordingOverrideStore,
 	recordingOverrides *measurements.RecordingOverrides,
-	channelFlagsStore *sqlite.ChannelFlagsStore,
 	channelFlagsOverlay *channelflags.Overlay,
 	reports diagnosis.ReportSink,
 ) *centralOrchestrator {
@@ -491,9 +488,7 @@ func newCentralOrchestrator(
 		instanceName:        instanceName,
 		valuesCacheStore:    valuesCacheStore,
 		masterValuesStore:   masterValuesStore,
-		recordingStore:      recordingStore,
 		recordingOverrides:  recordingOverrides,
-		channelFlagsStore:   channelFlagsStore,
 		channelFlagsOverlay: channelFlagsOverlay,
 		reports:             reports,
 		handles:             make(map[string]*centralHandle),
@@ -693,14 +688,12 @@ func (o *centralOrchestrator) removeCentral(ctx context.Context, name string) er
 	lock.Lock()
 	defer lock.Unlock()
 
-	h, err := o.teardownCentralLocked(name, teardownRemove, nil) //nolint:contextcheck // the teardown runs to completion regardless of the caller's ctx; its hub retract publishes on the fan-out worker's own context
+	_, err := o.teardownCentralLocked(name, teardownRemove, nil) //nolint:contextcheck // the teardown runs to completion regardless of the caller's ctx; its hub retract publishes on the fan-out worker's own context
 	if err != nil {
 		return err
 	}
 
-	purgeCentralState(ctx, o.valuesCacheStore, o.masterValuesStore, o.recordingStore,
-		o.recordingOverrides, o.sbDeps.visibilityUnIgnoreStore, o.channelFlagsStore, o.channelFlagsOverlay,
-		h.cc, o.logger)
+	purgeCentralState(ctx, o.sbDeps.db, o.recordingOverrides, o.channelFlagsOverlay, name, o.logger)
 	if o.matterExposureStore != nil {
 		if err := o.matterExposureStore.DeleteForCentral(ctx, name); err != nil {
 			o.logger.Warn("central.remove.purge_matter_exposures",
@@ -881,8 +874,8 @@ func (o *centralOrchestrator) teardownCentralLocked(name string, mode teardownMo
 		// deletion real.
 		//
 		// Fall back to the registry, which is the authority on liveness, and
-		// recover the interface list from the boot config so purgeCentralState
-		// still has something to purge. The per-central subscriptions ride the
+		// recover the interface list from the boot config, which a restart
+		// compares with the new one. The per-central subscriptions ride the
 		// unit's EventBus and are dropped by Unit.Stop.
 		if h = o.bootHandle(name); h == nil {
 			return nil, fmt.Errorf("%w: %s", errCentralNotLive, name)
@@ -986,8 +979,8 @@ func (o *centralOrchestrator) teardownCentralLocked(name string, mode teardownMo
 // path registered. It returns nil when the name is not registered, which is
 // the only case that genuinely deserves [errCentralNotLive].
 //
-// The handle carries the boot config's interface list (what purgeCentralState
-// needs), the event-bridge detach — keyed by name and therefore reachable
+// The handle carries the boot config's interface list (what a restart
+// compares with the new one), the event-bridge detach — keyed by name and therefore reachable
 // without an adopt-time closure — and the same per-central domain teardown an
 // adopted central gets.
 //
@@ -1131,86 +1124,38 @@ func evictDevices(u *central.Unit, remove func(d *device.Device) bool) {
 	}
 }
 
-// purgeCentralState deletes a removed central's rows in the stores it is
-// given: the per-interface VALUES/MASTER cache rows, the recording
-// overrides, the visibility un-ignore patterns and the channel flags
-// (hidden/locked overrides), the overrides and flags in their in-memory
-// overlays too. Other tables keyed by central (pending_devices,
-// sysvar_values, diagnostic_reports) are not among them. Without the
-// un-ignore and channel-flag deletes, a central re-adopted under the same name
-// (or a different CCU later given that name) has the previous incarnation's
-// un-ignore patterns silently revived by the [central.Registry.OnRegister]
-// observer that replays whatever SQLite still holds, and keeps the old
-// hidden/locked channel overrides forever (the overlay is hydrated once at
-// boot and never purged per central). The `centrals` row itself is
-// deliberately NOT deleted here — the REST decorator's Delete calls the
-// underlying [handlers.CentralAdminService] (persistence) right after this
-// returns, so deleting it here would race / double-delete against that call.
+// purgeCentralState deletes what the daemon stored for a removed central
+// ([sqlite.DeleteCentralState]) and drops its entries from the in-memory
+// overlays. Without it a central adopted again under the name — or another
+// CCU later given that name — starts with the previous one's rows: un-ignore
+// patterns, hidden and locked channels, cached values, held-back devices.
+//
+// The overlays are loaded once at boot and read on the hot paths, so the
+// delete in the database alone does not reach them before the next start.
+//
+// The `centrals` row itself is not deleted here: the REST decorator's Delete
+// calls the underlying [handlers.CentralAdminService] right after this
+// returns.
 func purgeCentralState(
 	ctx context.Context,
-	valuesCacheStore *sqlite.ValuesCacheStore,
-	masterValuesStore *sqlite.MasterValuesStore,
-	recordingStore *sqlite.RecordingOverrideStore,
+	db *gosql.DB,
 	recordingOverrides *measurements.RecordingOverrides,
-	visibilityUnIgnoreStore *sqlite.VisibilityUnIgnoreStore,
-	channelFlagsStore *sqlite.ChannelFlagsStore,
 	channelFlagsOverlay *channelflags.Overlay,
-	cc config.CentralConfig,
+	name string,
 	logger *slog.Logger,
 ) {
-	for _, ifc := range cc.Interfaces {
-		// The cached rows are keyed by the canonical `<central>-<interface>`
-		// wire id the device pipeline stamps onto its devices, while the
-		// config names the interface bare — deleting under the bare name is
-		// an exact-match DELETE that matches nothing.
-		wireIface := cachereset.StoreInterfaceID(cc.Name, ifc.Name)
-		if valuesCacheStore != nil {
-			if _, err := valuesCacheStore.DeleteForInterface(ctx, cc.Name, wireIface); err != nil {
-				logger.Warn("central.remove.purge_values_cache",
-					slog.String("central", cc.Name), slog.String("interface", wireIface), slog.String("err", err.Error()))
-			}
-		}
-		if masterValuesStore != nil {
-			if _, err := masterValuesStore.DeleteForInterface(ctx, cc.Name, wireIface); err != nil {
-				logger.Warn("central.remove.purge_master_values",
-					slog.String("central", cc.Name), slog.String("interface", wireIface), slog.String("err", err.Error()))
-			}
-		}
+	if n, err := sqlite.DeleteCentralState(ctx, db, name); err != nil {
+		logger.Warn("central.remove.purge_state",
+			slog.String("central", name), slog.String("err", err.Error()))
+	} else {
+		logger.Info("central.remove.purge_state",
+			slog.String("central", name), slog.Int64("rows", n))
 	}
-	if recordingStore != nil {
-		if err := recordingStore.DeleteForCentral(ctx, cc.Name); err != nil {
-			logger.Warn("central.remove.purge_recording_overrides",
-				slog.String("central", cc.Name), slog.String("err", err.Error()))
-		}
-	}
-	// The durable delete above does not reach the in-memory overlay the
-	// forwarder consults on every value-changed event: RecordingOverrides is
-	// loaded once at wire time, so without this a central removed and
-	// re-adopted under the same name keeps serving the stale "never record"
-	// verdict from rows the store no longer has, until the daemon restarts.
-	if n := recordingOverrides.DeleteCentral(cc.Name); n > 0 {
+	if n := recordingOverrides.DeleteCentral(name); n > 0 {
 		logger.Info("central.remove.purge_recording_overrides_overlay",
-			slog.String("central", cc.Name), slog.Int("count", n))
+			slog.String("central", name), slog.Int("count", n))
 	}
-	if visibilityUnIgnoreStore != nil {
-		if err := visibilityUnIgnoreStore.DeleteForCentral(ctx, cc.Name); err != nil {
-			logger.Warn("central.remove.purge_visibility_unignore",
-				slog.String("central", cc.Name), slog.String("err", err.Error()))
-		}
-	}
-	if channelFlagsStore != nil {
-		if err := channelFlagsStore.DeleteForCentral(ctx, cc.Name); err != nil {
-			logger.Warn("central.remove.purge_channel_flags",
-				slog.String("central", cc.Name), slog.String("err", err.Error()))
-		}
-	}
-	// Replace(central, nil) drops the whole per-central sub-map from the
-	// overlay the ingest and control-write hot paths read — without this
-	// the durable delete above is invisible until restart, and a central
-	// removed and re-adopted under the same name comes back with its old
-	// channels silently hidden/locked from the previous incarnation's
-	// operator overrides.
-	channelFlagsOverlay.Replace(cc.Name, nil)
+	channelFlagsOverlay.Replace(name, nil)
 }
 
 // liveCentralAdmin wraps a persisted [handlers.CentralAdminService] (the

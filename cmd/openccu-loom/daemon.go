@@ -112,7 +112,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	}
 	// Per-data-point recording overrides of the measurement forwarder, in
 	// the main app DB; nil without one.
-	recordingStore, recordingOverrides := wireRecordingOverrides(ctx, cfg, auditDB, logger)
+	recordingOverrides := wireRecordingOverrides(ctx, cfg, auditDB, logger)
 	// Per-channel operator overrides (G12): visibility + operation lock, in
 	// the main app DB. The overlay is a save-through read cache the ingest and
 	// control-write paths consult; hydrated once here at boot.
@@ -554,6 +554,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// this boot-time call does.
 	sbDeps := southboundWiringDeps{
 		cfg:                     cfg,
+		db:                      auditDB,
 		reg:                     reg,
 		logger:                  logger,
 		valueWriter:             valueWriter,
@@ -622,8 +623,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// below then leaves the plain SQLite-backed service in place.
 	instanceName := cfg.North.Discovery.MDNS.ResolveInstanceName()
 	centralOrch := newCentralOrchestrator(reg, sb.bringUpManager, sbDeps, cfg, logger, instanceName,
-		valuesCacheStore, masterValuesStore, recordingStore, recordingOverrides,
-		channelFlagsStore, channelFlagsOverlay, reportSink(reports))
+		valuesCacheStore, masterValuesStore, recordingOverrides, channelFlagsOverlay, reportSink(reports))
 	// A runtime-adopted central must join the hub-discovery ready pipeline the
 	// same way boot-time centrals do, so its serial-gated hub discovery publishes
 	// once its bring-up resolves the serial.
