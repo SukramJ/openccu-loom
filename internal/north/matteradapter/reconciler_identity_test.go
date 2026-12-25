@@ -113,6 +113,39 @@ func TestReconcilerServesANewFirmwareAndRaisesTheConfigurationVersion(t *testing
 	}
 }
 
+// TestReconcilerRaisesTheConfigurationVersionOnceWhenTheModelAppears pins
+// that a product name and label the node starts or stops serving raise the
+// ConfigurationVersion once: the node counts the changed AttributeList, so
+// the reconciler must not count the same change again.
+func TestReconcilerRaisesTheConfigurationVersionOnceWhenTheModelAppears(t *testing.T) {
+	t.Parallel()
+	s := newPairedSite(t)
+	const addr = "SW0000103"
+	dev := switchDevice(addr, "Lamp")
+	dev.Firmware().Set(device.FirmwareInfo{Current: "1.0.0"})
+	s.sync(t, dev)
+	version := s.bridgedInfo(t, addr).ConfigurationVersion
+
+	longModel := strings.Repeat("M", 33) // beyond ProductName's 32 bytes, within ProductLabel's 64
+	for _, step := range []struct {
+		name, model, productName, productLabel string
+	}{
+		{"the model appears", "HmIP-PS", "HmIP-PS", "HmIP-PS"},
+		{"the product name disappears while the label moves", longModel, "", longModel},
+	} {
+		dev.Model = step.model
+		s.sync(t, dev)
+		got := s.bridgedInfo(t, addr)
+		if got.ProductName != step.productName || got.ProductLabel != step.productLabel {
+			t.Errorf("%s: ProductName=%q ProductLabel=%q", step.name, got.ProductName, got.ProductLabel)
+		}
+		if got.ConfigurationVersion != version+1 {
+			t.Errorf("%s: ConfigurationVersion %d -> %d, want a rise of exactly 1", step.name, version, got.ConfigurationVersion)
+		}
+		version = got.ConfigurationVersion
+	}
+}
+
 // TestBatteryPowerSourceServesUnspecifiedReplaceability pins what a
 // controller reads of the LOWBAT battery: the CCU does not say whether the
 // cell is replaceable, so BatReplaceability is Unspecified rather than the

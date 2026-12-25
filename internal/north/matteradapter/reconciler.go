@@ -152,21 +152,28 @@ func statedOf(spec endpoint.Spec) statedIdentity {
 	}
 }
 
-// valueChanged reports whether a stated string changed in a way the node
-// cannot see in the endpoint's surface, so the reconciler raises the
-// device's ConfigurationVersion itself. A serial number or software version
-// that appears or disappears changes the cluster's AttributeList, and the
-// node raises the version for that surface drift on its own; only a change
-// from one value to another is left to the reconciler. A product name or
-// label counts with every change, one that appears or disappears included,
-// although the node serves neither when the host does not state it
-// ([endpoint.Spec].BridgedBasicInformation).
+// valueChanged reports whether the reconciler raises the device's
+// ConfigurationVersion itself, because the change is one the node cannot see
+// in the endpoint's surface. Each of the four attributes is served only while
+// the host states it ([endpoint.Spec].BridgedBasicInformation), so one that
+// appears or disappears changes the cluster's AttributeList and the node
+// raises the version for that drift. A second raise for the same replace
+// would count one change twice; the reconciler therefore raises only when a
+// stated value moves to another one and the set of stated values stays.
 func (s statedIdentity) valueChanged(next statedIdentity) bool {
-	both := func(a, b string) bool { return a != "" && b != "" && a != b }
-	return both(s.serialNumber, next.serialNumber) ||
-		both(s.softwareVersion, next.softwareVersion) ||
-		s.productName != next.productName ||
-		s.productLabel != next.productLabel
+	moved := false
+	for _, v := range [...][2]string{
+		{s.serialNumber, next.serialNumber},
+		{s.productName, next.productName},
+		{s.productLabel, next.productLabel},
+		{s.softwareVersion, next.softwareVersion},
+	} {
+		if (v[0] == "") != (v[1] == "") {
+			return false
+		}
+		moved = moved || v[0] != v[1]
+	}
+	return moved
 }
 
 func identityOf(e Endpoint, spec endpoint.Spec) endpointIdentity {

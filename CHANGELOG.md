@@ -85,6 +85,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   channels 33 to 48 can be switched on and off. Not tested on a real device.
 - **MCP: `type_label` in the channel list is the translated name of the channel
   type** instead of the technical type.
+- **Matter: when a device's name or model becomes known, its configuration version
+  rises by one** instead of two.
 
 ## [0.123.0] - 2026-12-24
 
