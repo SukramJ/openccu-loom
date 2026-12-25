@@ -560,9 +560,6 @@ func (e *Engine) armPreconditionsLocked(zoneID string, mode hmenum.AlarmMode) (*
 // any code. It is shared by the public Arm verb and the auto-rearm
 // timer, and honors Force / Bypass exactly as Arm documents.
 func (e *Engine) beginArm(ctx context.Context, a *zone, req ArmRequest, mcfg ModeConfig) (ArmResult, error) {
-	// A fresh arm supersedes any pending auto-rearm.
-	a.cancelAutoRearm()
-
 	// A walk-test session is arm-less by definition (§12.4): an
 	// operator forgetting to stop it before an arm — human or
 	// AutoArm-scheduled — must never leave it consuming every future
@@ -620,6 +617,11 @@ func (e *Engine) beginArm(ctx context.Context, a *zone, req ArmRequest, mcfg Mod
 	for _, id := range remaining {
 		bypass[id] = true
 	}
+
+	// The arm goes ahead, so it supersedes a pending auto-rearm. A refused
+	// one must not: it arms nothing, and without the rearm the zone would
+	// stay off.
+	a.cancelAutoRearm()
 
 	from := a.view()
 	a.cancelTimers()

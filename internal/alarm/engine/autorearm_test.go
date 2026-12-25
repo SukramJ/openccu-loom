@@ -4,6 +4,7 @@
 package engine_test
 
 import (
+	"errors"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -242,4 +243,30 @@ func TestAutoRearm_RestoreElapsedWhileDownRearmsImmediately(t *testing.T) {
 		h.advance(30 * time.Second)
 		h.wantState("eg", hmenum.AlarmZoneStateArmed)
 	})
+}
+
+// TestAutoRearm_ARefusedArmKeepsAPendingRearm asks for an arm that a
+// tampered sensor refuses. Nothing was armed, so the house still depends on the
+// pending rearm, also after a restart.
+func TestAutoRearm_ARefusedArmKeepsAPendingRearm(t *testing.T) {
+	for _, restart := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			h := newHarness(t)
+			seedAutoRearmZone(h)
+			h.start()
+			triggerAndDisarm(h)
+
+			h.eng.SetSensorHealth(h.ctx, "window", engine.SensorHealth{Sabotage: true})
+			var refused *engine.NotReadyError
+			if _, err := h.eng.Arm(h.ctx, "eg", engine.ArmRequest{Mode: hmenum.AlarmModeFull, By: "tester"}); !errors.As(err, &refused) {
+				t.Fatalf("arm = %v, want it refused", err)
+			}
+			h.eng.SetSensorHealth(h.ctx, "window", engine.SensorHealth{})
+			if restart {
+				h.restart(time.Second)
+			}
+			h.advance(30 * time.Second)
+			h.wantState("eg", hmenum.AlarmZoneStateArming)
+		})
+	}
 }
