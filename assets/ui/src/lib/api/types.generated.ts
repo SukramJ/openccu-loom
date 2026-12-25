@@ -843,10 +843,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get the operator per-channel overrides (G12) */
+        /** Get the operator per-channel overrides */
         get: operations["getChannelFlags"];
         /**
-         * Set the operator per-channel overrides (G12)
+         * Set the operator per-channel overrides
          * @description Hide the channel from the operation surfaces (data-point list, MQTT,
          *     Matter) and/or lock it against control writes. An absent field keeps
          *     its current value.
@@ -9352,7 +9352,7 @@ export interface components {
             availability: components["schemas"]["DeviceAvailability"];
             channels: components["schemas"]["ChannelSummary"][];
         };
-        /** @description Operator per-channel overrides (G12). */
+        /** @description Operator per-channel overrides. */
         ChannelFlags: {
             /** @description Channel hidden from the operation surfaces. */
             hidden: boolean;
@@ -9360,7 +9360,7 @@ export interface components {
             locked: boolean;
         };
         /**
-         * @description Partial update of the operator per-channel overrides (G12). An absent
+         * @description Partial update of the operator per-channel overrides. An absent
          *     field keeps its current value.
          */
         ChannelFlagsRequest: {
@@ -9460,14 +9460,14 @@ export interface components {
              */
             is_custom_dp_primary?: boolean;
             /**
-             * @description Operator per-channel override (G12): when true the channel is
+             * @description Operator per-channel override: when true the channel is
              *     hidden from the operation surfaces (data-point list, MQTT, Matter).
              *     The channel stays in the device detail so it remains manageable.
              *     Omitted when false.
              */
             hidden?: boolean;
             /**
-             * @description Operator per-channel override (G12): when true control writes to
+             * @description Operator per-channel override: when true control writes to
              *     the channel's VALUES paramset are rejected (423). Reads and
              *     MASTER/config edits are unaffected. Omitted when false.
              */

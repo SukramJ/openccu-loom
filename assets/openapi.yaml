@@ -922,7 +922,7 @@ paths:
     get:
       operationId: getChannelFlags
       tags: [devices]
-      summary: Get the operator per-channel overrides (G12)
+      summary: Get the operator per-channel overrides
       parameters:
         - $ref: "#/components/parameters/Address"
         - $ref: "#/components/parameters/ChannelNo"
@@ -937,7 +937,7 @@ paths:
     put:
       operationId: putChannelFlags
       tags: [devices]
-      summary: Set the operator per-channel overrides (G12)
+      summary: Set the operator per-channel overrides
       description: |
         Hide the channel from the operation surfaces (data-point list, MQTT,
         Matter) and/or lock it against control writes. An absent field keeps
@@ -11722,7 +11722,7 @@ components:
               items: { $ref: "#/components/schemas/ChannelSummary" }
     ChannelFlags:
       type: object
-      description: Operator per-channel overrides (G12).
+      description: Operator per-channel overrides.
       required: [hidden, locked]
       properties:
         hidden:
@@ -11734,7 +11734,7 @@ components:
     ChannelFlagsRequest:
       type: object
       description: |
-        Partial update of the operator per-channel overrides (G12). An absent
+        Partial update of the operator per-channel overrides. An absent
         field keeps its current value.
       properties:
         hidden:
@@ -11845,14 +11845,14 @@ components:
         hidden:
           type: boolean
           description: |
-            Operator per-channel override (G12): when true the channel is
+            Operator per-channel override: when true the channel is
             hidden from the operation surfaces (data-point list, MQTT, Matter).
             The channel stays in the device detail so it remains manageable.
             Omitted when false.
         locked:
           type: boolean
           description: |
-            Operator per-channel override (G12): when true control writes to
+            Operator per-channel override: when true control writes to
             the channel's VALUES paramset are rejected (423). Reads and
             MASTER/config edits are unaffected. Omitted when false.
         event_groups:

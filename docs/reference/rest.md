@@ -203,8 +203,8 @@ Live config section read / write / delete + schema introspection
 | GET | `/devices/{addr}/channels/{no}/data-points/{param}` |  | viewer |
 | PUT | `/devices/{addr}/channels/{no}/data-points/{param}/value` | Set a data point value on the CCU | operator |
 | GET | `/devices/{addr}/channels/{no}/event-groups` | List per-Kind event groups for a channel | viewer |
-| GET | `/devices/{addr}/channels/{no}/flags` | Get the operator per-channel overrides (G12) | viewer |
-| PUT | `/devices/{addr}/channels/{no}/flags` | Set the operator per-channel overrides (G12) | operator |
+| GET | `/devices/{addr}/channels/{no}/flags` | Get the operator per-channel overrides | viewer |
+| PUT | `/devices/{addr}/channels/{no}/flags` | Set the operator per-channel overrides | operator |
 | GET | `/devices/{addr}/channels/{no}/linkable-channels` | Eligible link partners for the channel | viewer |
 | POST | `/devices/{addr}/channels/{no}/reload` | Re-pull a single channel's config from its CCU | operator |
 | PUT | `/devices/{addr}/channels/{no}/team` | Assign a channel to a team | operator |
