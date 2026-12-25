@@ -330,6 +330,9 @@ type Engine struct {
 	bootCount   int64
 	zones       map[string]*zone
 	sensorIndex map[string]string // sensor ID → zone ID
+	// unreadableSensors are the stored sensors the last load left out; see
+	// [Engine.UnreadableSensors].
+	unreadableSensors map[string]string // sensor ID → zone ID
 
 	// lifeCtx bounds timer-driven work. Timer fires outlive the
 	// request that scheduled them, so they deliberately detach from

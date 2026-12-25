@@ -74,6 +74,15 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   after the first one ended.
 - The sources of `security/alarm` and the active classes come in a fixed
   order, the most severe class first.
+- **A sensor whose stored configuration cannot be read shows as a fault.** It
+  does not protect. The journal said so, but the alarm health and the panel of
+  its zone did not. The log claimed that a default rule applied.
+- **A refused arm keeps the automatic re-arm.** Trying to arm with an open
+  window dropped it without a word, and the zone stayed disarmed.
+- A disarmed zone no longer shows as ready to arm while the CCU of its sensors
+  is not connected.
+- A damaged code hash in the database no longer stops the daemon when a code
+  is entered. It never matches, and the log names the code.
 
 ## [0.123.0] - 2026-12-24
 

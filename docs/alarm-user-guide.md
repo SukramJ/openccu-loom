@@ -263,7 +263,8 @@ matter what. *When the trigger phase ends* decides what happens next:
   mode.
 - **Disarm** — the zone disarms. With *Auto re-arm after (s)* it
   re-arms into the pre-incident mode after that many quiet seconds; any
-  sensor activity restarts the countdown.
+  sensor activity restarts the countdown. Arming by hand replaces the
+  automatic re-arm, unless the arm is refused.
 
 ### Schedules
 
@@ -450,7 +451,8 @@ Security & Safety device card publishes:
 - A **problem** flag (`binary_sensor`) — a fault-class condition is
   open on a relevant device.
 - An **engine health** flag — the alarm engine reports itself
-  unhealthy (an unreachable siren, a failed stop verification).
+  unhealthy (an unreachable siren, a failed stop verification, a sensor
+  or output whose stored configuration cannot be read).
 - Two **event entities** — one for alarms, one for faults — the
   automation primitive: they fire on every occurrence, including a
   second identical one, which a plain state sensor would not.

@@ -67,12 +67,12 @@ type Service struct {
 	stores   *Stores
 	log      *slog.Logger
 	health   outputs.HealthFunc
-	// outputHealth is the driver layer's fleet-wide health fan-out: the
-	// alarm bus and the daemon tracker still see every output failure,
-	// but — unlike health — it never triggers onPanelHealthEvent, so it
-	// cannot blanket-flip every panel's availability. The output
-	// manager's failures reach the panel projection exclusively through
-	// its zone-scoped ZoneHealth signal.
+	// outputHealth is the fleet-wide health fan-out for a fault that
+	// belongs to one zone, a failed output or an unreadable sensor: the
+	// alarm bus and the daemon tracker see it, but — unlike health — it
+	// never triggers onPanelHealthEvent, so it cannot blanket-flip every
+	// panel's availability. Such a fault reaches the panel projection
+	// exclusively through setPanelZoneHealth.
 	outputHealth outputs.HealthFunc
 
 	bus *events.Bus
@@ -91,6 +91,9 @@ type Service struct {
 	running atomic.Bool
 	// unhealthy is the last health announced; see [Service.Healthy].
 	unhealthy atomic.Bool
+	// faults keeps the outputs and the sensors from clearing each other's
+	// part of the health.
+	faults faults
 
 	mu      sync.Mutex
 	started bool
@@ -192,11 +195,11 @@ func NewService(deps Deps) (*Service, error) {
 		// live surface reporting a healthy alarm system while a siren is
 		// stuck on. outputHealth rather than health: see the field doc
 		// on Service.outputHealth for why the two must stay distinct.
-		Health: s.outputHealth,
+		Health: s.onOutputHealth,
 		// ZoneHealth drives the alarm-control-panel projection's
 		// per-zone availability: a failure scoped to one zone must
 		// not remove Home Assistant's disarm control from the others.
-		ZoneHealth:             s.onOutputZoneHealth,
+		ZoneHealth:             s.onOutputZone,
 		Logger:                 logger,
 		DefaultSirenDuration:   time.Duration(deps.Settings.DefaultSirenSeconds) * time.Second,
 		MaxAcousticPerIncident: time.Duration(deps.Settings.MaxAcousticPerIncidentSeconds) * time.Second,
@@ -420,6 +423,7 @@ func (s *Service) Reload(ctx context.Context) error {
 	if err := s.engine.Reload(ctx); err != nil {
 		return err
 	}
+	s.refreshSensorFaults()
 	s.seedPanels(ctx)
 	s.schedules.start(ctx) // recompute every schedule's daily-time chain
 	// Enrollment decides which data points the Security & Safety domain
@@ -500,6 +504,7 @@ func (s *Service) Start(ctx context.Context) error {
 	// the model here: a device deleted while the daemon was down is
 	// otherwise restored as available and never corrected.
 	s.refreshSensorPresence(ctx)
+	s.refreshSensorFaults()
 	s.seedPanels(ctx)
 	s.scheduleRetention()
 	s.schedules.start(ctx)

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"time"
@@ -112,6 +113,8 @@ func (e *Engine) loadConfig(ctx context.Context) error {
 	}
 	e.zones = map[string]*zone{}
 	e.sensorIndex = map[string]string{}
+	e.unreadableSensors = nil
+	unreadable := map[string]string{}
 	for i := range zoneRows {
 		row := &zoneRows[i]
 		cfg, err := ParseZoneConfig(row.ConfigJSON)
@@ -141,19 +144,40 @@ func (e *Engine) loadConfig(ctx context.Context) error {
 		}
 		cfg, err := LoadSensorConfig(row)
 		if err != nil {
-			e.log.Error("alarm sensor config unparseable — sensor skipped", "sensor", row.ID, "error", err)
-			if _, jerr := e.journal.Append(ctx, JournalEntry{
-				ZoneID: row.ZoneID, Class: hmenum.AlarmJournalClassFault,
-				Event: "sensor_config_unparseable", Details: map[string]any{"sensor_id": row.ID, "error": err.Error()},
-			}); jerr != nil {
-				e.log.Error("alarm journal append failed", "error", jerr)
-			}
+			unreadable[row.ID] = row.ZoneID
+			e.reportUnreadableSensor(ctx, row, err)
 			continue
 		}
 		a.sensors[row.ID] = newSensorState(row, cfg)
 		e.sensorIndex[row.ID] = row.ZoneID
 	}
+	e.unreadableSensors = unreadable
 	return nil
+}
+
+// reportUnreadableSensor logs and journals a stored sensor whose
+// configuration cannot be read, once until it is repaired. The caller holds
+// the lock.
+func (e *Engine) reportUnreadableSensor(ctx context.Context, row *sqlitestore.AlarmSensorRow, cause error) {
+	if _, known := e.unreadableSensors[row.ID]; known {
+		return
+	}
+	e.log.Error("alarm sensor config unparseable — the sensor does not protect until it is repaired",
+		"sensor", row.ID, "zone", row.ZoneID, "error", cause)
+	if _, err := e.journal.Append(ctx, JournalEntry{
+		ZoneID: row.ZoneID, Class: hmenum.AlarmJournalClassFault,
+		Event: "sensor_config_unparseable", Details: map[string]any{"sensor_id": row.ID, "error": cause.Error()},
+	}); err != nil {
+		e.log.Error("alarm journal append failed", "error", err)
+	}
+}
+
+// UnreadableSensors returns the enrolled sensors the engine leaves out
+// because their stored configuration cannot be read, with their zones.
+func (e *Engine) UnreadableSensors() map[string]string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return maps.Clone(e.unreadableSensors)
 }
 
 // restoreZone applies the §10.2 restore table to one persisted row.

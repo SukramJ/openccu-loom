@@ -122,6 +122,7 @@ func (e *Engine) Reload(ctx context.Context) error {
 func (e *Engine) reloadSensorsLocked(ctx context.Context, sensorRows []sqlitestore.AlarmSensorRow) {
 	newSensorsByZone := map[string]map[string]*sensorState{}
 	newIndex := map[string]string{}
+	unreadable := map[string]string{}
 	for i := range sensorRows {
 		row := &sensorRows[i]
 		a, ok := e.zones[row.ZoneID]
@@ -131,13 +132,8 @@ func (e *Engine) reloadSensorsLocked(ctx context.Context, sensorRows []sqlitesto
 		}
 		cfg, err := LoadSensorConfig(row)
 		if err != nil {
-			e.log.Error("alarm sensor config unparseable — sensor skipped", "sensor", row.ID, "error", err)
-			if _, jerr := e.journal.Append(ctx, JournalEntry{
-				ZoneID: row.ZoneID, Class: hmenum.AlarmJournalClassFault,
-				Event: "sensor_config_unparseable", Details: map[string]any{"sensor_id": row.ID, "error": err.Error()},
-			}); jerr != nil {
-				e.log.Error("alarm journal append failed", "error", jerr)
-			}
+			unreadable[row.ID] = row.ZoneID
+			e.reportUnreadableSensor(ctx, row, err)
 			continue
 		}
 		set := newSensorsByZone[row.ZoneID]
@@ -186,6 +182,7 @@ func (e *Engine) reloadSensorsLocked(ctx context.Context, sensorRows []sqlitesto
 		e.refreshReadiness(a)
 	}
 	e.sensorIndex = newIndex
+	e.unreadableSensors = unreadable
 }
 
 // disarmLocked is the disarm transition for callers that already hold

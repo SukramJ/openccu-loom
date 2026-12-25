@@ -31,13 +31,11 @@ func (s *Service) rebuildIndexes(ctx context.Context) error {
 	devIndex := map[string][]string{}
 	for i := range rows {
 		row := &rows[i]
-		// A malformed config leaves the row in the routing index with the
-		// default activation rule. The engine skips such a sensor on its
-		// own load and journals that, so the sensor does not protect.
 		cfg, err := engine.LoadSensorConfig(row)
 		if err != nil {
-			s.log.Error("alarm sensor config unparsable; falling back to the default activation rule",
-				"sensor", row.ID, "error", err)
+			// The engine leaves this sensor out and reports it, so there is
+			// nothing to route to it.
+			continue
 		}
 		dpIndex[dpKey(row.CentralName, row.InterfaceID, row.ChannelAddress, row.Parameter)] = sensorBinding{
 			id:             row.ID,
