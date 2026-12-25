@@ -21,7 +21,7 @@ const IdempotencyTTL = 5 * time.Minute
 
 const (
 	// idempotencyCacheCap bounds the number of live cache slots. The key
-	// is `METHOD path subject Idempotency-Key` and the header value is
+	// is `METHOD path query subject Idempotency-Key` and the header value is
 	// client-chosen, so a caller minting a fresh UUID per request would
 	// otherwise add one full cached response body per request for the
 	// lifetime of the process. The TTL alone governs replay freshness,
@@ -40,9 +40,11 @@ const (
 	idempotencyBodyLimit = 64 << 10
 )
 
-// Idempotency caches the last response per (method + path + resolved
-// identity + Idempotency-Key) tuple. Only mutating methods are
-// cached; GET falls through.
+// Idempotency caches the last response per (method + path + query +
+// resolved identity + Idempotency-Key) tuple. Only mutating methods are
+// cached; GET falls through. The query counts because it can name the
+// target, `?central=` above all; it is compared as sent, so another order
+// of its parameters is another request.
 //
 // The identity is folded into the cache key because the
 // Idempotency-Key header value is caller-chosen and not guaranteed
@@ -81,7 +83,7 @@ func idempotencyMiddleware(cache *idempotencyCache) func(http.Handler) http.Hand
 				next.ServeHTTP(w, r)
 				return
 			}
-			id := cacheKey(r.Method, r.URL.Path, identitySubject(r), key)
+			id := cacheKey(r.Method, r.URL.Path, r.URL.RawQuery, identitySubject(r), key)
 			entry, state := cache.reserve(id)
 			switch state {
 			case cacheStateHit:
@@ -155,8 +157,8 @@ func isMutating(method string) bool {
 
 // cacheKey joins the parts of a slot key. Each is quoted, because a path, a
 // user name and the header value may all contain the separator.
-func cacheKey(method, path, subject, key string) string {
-	return fmt.Sprintf("%q %q %q %q", method, path, subject, key)
+func cacheKey(method, path, query, subject, key string) string {
+	return fmt.Sprintf("%q %q %q %q %q", method, path, query, subject, key)
 }
 
 type idempotentEntry struct {

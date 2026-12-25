@@ -352,6 +352,31 @@ func TestIdempotency_DifferentUsersSameKeyDontLeak(t *testing.T) {
 	}
 }
 
+// TestIdempotency_QueryIsPartOfTheRequest pins that the same key sent for
+// another central runs, while a retry of the same URL replays.
+func TestIdempotency_QueryIsPartOfTheRequest(t *testing.T) {
+	t.Parallel()
+
+	handler := Idempotency()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(r.URL.Query().Get("central")))
+	}))
+	for _, c := range []struct {
+		central string
+		replay  bool
+	}{{"alpha", false}, {"beta", false}, {"alpha", true}} {
+		req := httptest.NewRequest(http.MethodPost, "/api/programs/1/execute?central="+c.central, http.NoBody)
+		req.Header.Set("Idempotency-Key", "k")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if got := rec.Body.String(); got != c.central {
+			t.Errorf("central %s was served the response of %s", c.central, got)
+		}
+		if got := rec.Header().Get("Idempotent-Replay") == "true"; got != c.replay {
+			t.Errorf("central %s: replay = %v, want %v", c.central, got, c.replay)
+		}
+	}
+}
+
 // TestIdempotency_SpacesDoNotJoinSubjectAndKey pins that a blank in a user
 // name and one in the Idempotency-Key cannot make two callers share a slot.
 func TestIdempotency_SpacesDoNotJoinSubjectAndKey(t *testing.T) {
