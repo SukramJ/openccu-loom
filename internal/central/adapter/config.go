@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -21,13 +21,11 @@ type ConfigAdapter struct {
 	registry *central.Registry
 
 	// effectiveXMLRPCPort / effectiveBINRPCPort hold the ports the callback
-	// listeners actually bound, once known. In the dynamic-port modes
-	// (`callback.port_range`, `bin_port: 0`) the configured value is not
-	// the bound one — applyDefaults rewrites an unset callback.port to
-	// 8120 regardless of port_range, and bin_port 0 means "let the OS
-	// choose". Zero means "not yet bound" (or a fixed-port deployment,
-	// where the configured value already is the effective one); the
-	// snapshot falls back to the configured value in that case.
+	// listeners actually bound, once known. With `rpc_callback.port_range`
+	// the bound XML-RPC port need not be the configured one: applyDefaults
+	// rewrites an unset port to 8120 regardless of the range. The BIN-RPC
+	// listener has no range. Zero means "not bound"; the snapshot then falls
+	// back to the configured value.
 	effectiveXMLRPCPort int
 	effectiveBINRPCPort int
 }
@@ -40,9 +38,8 @@ func NewConfigAdapter(source *config.Config, registry *central.Registry) *Config
 
 // SetEffectiveCallbackPorts records the ports the XML-RPC / BIN-RPC
 // callback listeners actually bound, so [ConfigAdapter.SanitizedConfig]
-// reports the port the CCU was actually told to push to — not the
-// configured value, which a dynamic-port mode (`callback.port_range`,
-// `bin_port: 0`) never equals. Call once the listeners have bound, with
+// reports the port the CCU was actually told to push to, which with
+// `rpc_callback.port_range` can differ from the configured value. Call once the listeners have bound, with
 // the same effective values re-advertised in every `init()` call. A zero
 // argument leaves the corresponding port unset (falls back to the
 // configured value).
@@ -76,9 +73,7 @@ func (a *ConfigAdapter) SanitizedConfig() hmapi.ConfigSnapshot {
 			"raw_topics":   a.source.North.MQTT.RawEnabled,
 			"ha_discovery": a.source.North.MQTT.DiscoveryEnabled,
 		}
-		// Static MVP policies. The daemon does not filter hub content
-		// today; marker-based filtering at the consumer side stays a
-		// client-side responsibility.
+		// Constant values: no setting feeds them.
 		snap.Policies = map[string]bool{
 			"hub.programs.include_all":   true,
 			"hub.sysvars.include_all":    true,

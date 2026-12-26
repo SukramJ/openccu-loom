@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -8,6 +8,7 @@ import (
 	gosql "database/sql"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/SukramJ/openccu-loom/internal/audit"
@@ -84,43 +85,135 @@ type restWiring struct {
 	authResolve func(next http.Handler) http.Handler
 }
 
-// seedLegacyAuthFromConfig performs the one-shot migration of config-file
-// (YAML) basic-auth users and API tokens into the SQLite user/token stores.
-// Now that credentials live only in SQLite (no longer round-tripped through
-// the north.rest config section), this migration is what preserves an
-// operator's YAML-pinned logins across an upgrade. It is idempotent: users
-// are seeded only while the users table is empty and tokens only while the
-// tokens table is empty, so a credential the operator later deletes via the
-// CRUD surface is never resurrected on the next boot. A nil store is skipped.
+// seedLegacyAuthFromConfig takes the config file's (YAML) basic-auth users
+// and API tokens over into the SQLite user/token stores, where credentials
+// live from then on (they no longer round-trip through the north.rest config
+// section).
+//
+// A credential the operator deletes through the CRUD surface is not
+// resurrected by a later boot. The users are taken over only while the table
+// holds no admin: the store never gives up its last one, so no admin means
+// that none was ever stored (see [sqlitestore.UserStore.HasAdmin]). The
+// tokens are taken over once per database, which the database records.
+//
+// Whatever it takes over, the config file's own copy stops being a way in:
+// [configFileUsers] closes it for the users, and the tokens are dropped from
+// fileTokens, which holds nothing else at this point of the boot. They stay
+// only when the database could not store them. A nil store is skipped.
 func seedLegacyAuthFromConfig(
 	ctx context.Context,
 	users *sqlitestore.UserStore,
 	tokens *sqlitestore.TokenStore,
+	fileTokens *auth.MemoryTokenStore,
 	cfg *config.Config,
 	logger *slog.Logger,
 ) {
 	if users != nil && len(cfg.North.REST.Auth.Users) > 0 {
-		if n, err := users.Count(ctx); err == nil && n == 0 {
-			for name, pass := range cfg.North.REST.Auth.Users {
-				if perr := users.Put(ctx, name, pass, auth.RoleAdmin); perr != nil {
-					logger.Warn("auth.seed.user", slog.String("subject", name), slog.String("err", perr.Error()))
-				}
-			}
+		if err := users.SeedAdmins(ctx, cfg.North.REST.Auth.Users); err != nil {
+			logger.Warn("auth.seed.user", slog.String("err", err.Error()))
 		}
+		if err := users.RepairHashedSeeds(ctx, cfg.North.REST.Auth.Users); err != nil {
+			logger.Warn("auth.seed.user.repair",
+				slog.String("err", err.Error()),
+				slog.String("effect", "users given as a bcrypt hash in the config file may be unable to sign in until the database can be written and the daemon is restarted"))
+		}
+		warnOnIgnoredConfigUsers(ctx, users, cfg.North.REST.Auth.Users, logger)
 	}
 	if tokens != nil && len(cfg.North.REST.Auth.Tokens) > 0 {
-		if n, err := tokens.Count(ctx); err == nil && n == 0 {
-			for secret, role := range cfg.North.REST.Auth.Tokens {
-				// Subject is a fixed non-secret label so the token secret never
-				// lands in a plaintext column; the exact bearer value is
-				// preserved (only its hash is stored) so existing API clients
-				// keep authenticating after the migration.
-				if _, perr := tokens.Import(ctx, secret, "config-token", auth.Role(role)); perr != nil {
-					logger.Warn("auth.seed.token", slog.String("err", perr.Error()))
+		taken, err := tokens.SeedFromConfig(ctx, cfg.North.REST.Auth.Tokens, configTokenSubject)
+		if err != nil {
+			logger.Warn("auth.seed.token", slog.String("err", err.Error()))
+		}
+		if taken {
+			if fileTokens != nil {
+				for _, t := range fileTokens.List() {
+					fileTokens.DeleteByID(t.ID)
 				}
 			}
+			warnOnIgnoredConfigTokens(ctx, tokens, cfg.North.REST.Auth.Tokens, logger)
 		}
 	}
+}
+
+// lockoutHelp names the published section on getting back in.
+const lockoutHelp = "docs/admin/troubleshooting.md, section Authentication lockout"
+
+// warnOnIgnoredConfigUsers names, on every boot, the users of the config file
+// that do not sign in as the file says because the database decides. Nothing
+// else tells the operator: from the outside it is a refused login.
+//
+// Whether the file or the web interface was changed last cannot be told, so
+// the database wins either way. That makes an edit of the file the case that
+// needs the hint most, an admin who meant to reset a password there above all.
+//
+// It costs one key derivation per user whose password stands in the file in
+// plain text, once per boot, as loading the file's users already does. Before
+// the database holds an admin the file is still the way in and there is
+// nothing to report.
+func warnOnIgnoredConfigUsers(ctx context.Context, users *sqlitestore.UserStore, file map[string]string, logger *slog.Logger) {
+	has, err := users.HasAdmin(ctx)
+	if err != nil {
+		logger.Warn("auth.config_users.check", slog.String("err", err.Error()))
+		return
+	}
+	if !has {
+		return
+	}
+	names := map[sqlitestore.ConfigUserState][]string{}
+	for name, password := range file {
+		state, err := users.ConfigUserState(ctx, name, password)
+		if err != nil {
+			logger.Warn("auth.config_users.check", slog.String("err", err.Error()))
+			return
+		}
+		names[state] = append(names[state], name)
+	}
+	for state, reason := range map[sqlitestore.ConfigUserState]string{
+		sqlitestore.ConfigUserMissing: "the database holds no such user: deleted there, or added to the file after its users were taken over",
+		sqlitestore.ConfigUserDiffers: "the database holds another password for the user: changed there, or edited in the file after its users were taken over (an entry given as a hash is compared as text, so its password may still be the right one)",
+	} {
+		ignored := names[state]
+		if len(ignored) == 0 {
+			continue
+		}
+		slices.Sort(ignored)
+		logger.Warn("auth.config_users.ignored",
+			slog.Any("users", ignored),
+			slog.String("reason", reason),
+			slog.String("effect", "the database decides who signs in, not the entry in the config file"),
+			slog.String("remedy", "change the user in the web interface and remove the entry from the config file; without a working admin login see "+lockoutHelp))
+	}
+}
+
+// warnOnIgnoredConfigTokens names, on every boot, the API tokens of the
+// config file that the token table does not hold. A token is named by its
+// fingerprint, never by its value.
+func warnOnIgnoredConfigTokens(ctx context.Context, tokens *sqlitestore.TokenStore, file map[string]string, logger *slog.Logger) {
+	rows, err := tokens.List(ctx)
+	if err != nil {
+		logger.Warn("auth.config_tokens.check", slog.String("err", err.Error()))
+		return
+	}
+	known := make(map[string]struct{}, len(rows))
+	for i := range rows {
+		known[rows[i].Fingerprint] = struct{}{}
+	}
+	ignored := make([]string, 0, len(file))
+	for secret := range file {
+		fp := sqlitestore.TokenFingerprint(secret)
+		if _, ok := known[fp]; !ok {
+			ignored = append(ignored, fp)
+		}
+	}
+	if len(ignored) == 0 {
+		return
+	}
+	slices.Sort(ignored)
+	logger.Warn("auth.config_tokens.ignored",
+		slog.Any("fingerprints", ignored),
+		slog.String("reason", "the database does not hold the token: deleted there, or added to the file when the database already held tokens"),
+		slog.String("effect", "requests with the token are refused"),
+		slog.String("remedy", "create a token in the web interface, use it in the client, and remove the entry from the config file"))
 }
 
 // wireREST performs the REST wiring phase of the composition root: it
@@ -130,9 +223,7 @@ func seedLegacyAuthFromConfig(
 // status metrics into the health tracker, and assembles the REST auth
 // deps + admin services.
 //
-// It is a behavior-preserving extraction: same operations, order and
-// nil-handling as the inline phase. There are no inline defers in the
-// phase, so it returns no teardown.
+// There are no inline defers in the phase, so it returns no teardown.
 //
 //nolint:funlen,gocognit // composition/wiring: REST handler + router assembly
 func wireREST(ctx context.Context, d restWiringDeps) restWiring {
@@ -152,6 +243,7 @@ func wireREST(ctx context.Context, d restWiringDeps) restWiring {
 	// CCU store maps every failure to "unauthenticated".
 	ccuStore := buildCCUAuthStore(cfg, d.reg, d.sqCentrals, logger)
 	ccuPrimary := ccuAuthPrimary(cfg.North.REST.Auth.CCU)
+	fileUsers := configFileUsers{database: d.sqUsers, file: d.users}
 
 	// The chain, not either store alone, is the set of stores a bearer
 	// token can authenticate against: the durable one plus the in-memory
@@ -167,13 +259,10 @@ func wireREST(ctx context.Context, d restWiringDeps) restWiring {
 	}
 
 	if d.auditDB != nil {
-		// One-shot migration: copy legacy config-file (YAML) basic-auth users
-		// and API tokens into the SQLite stores. Credentials no longer live in
-		// the north.rest config section, so this is what keeps an operator's
-		// YAML-pinned logins working across the upgrade. Idempotent — it seeds
-		// each table only while it is empty, so a later CRUD delete is not
-		// resurrected on the next boot.
-		seedLegacyAuthFromConfig(ctx, d.sqUsers, d.sqTokens, cfg, logger)
+		// Take the config file's (YAML) users and API tokens over into the
+		// SQLite stores. This is what keeps an operator's YAML-pinned logins
+		// working once credentials live in the database.
+		seedLegacyAuthFromConfig(ctx, d.sqUsers, d.sqTokens, d.tokens, cfg, logger)
 
 		// Same idempotent seed for the centrals table: if SQLite is
 		// empty AND the YAML lists at least one CCU, copy the list
@@ -218,10 +307,11 @@ func wireREST(ctx context.Context, d restWiringDeps) restWiring {
 			}
 		}
 
-		// Layer SQLite stores on top of the Memory stores for
-		// authentication so wizard-created users + YAML-pinned
-		// users both resolve. The chain prefers SQLite; falls back
-		// to Memory only on a clean "unauthenticated" miss.
+		// The SQLite stores answer first. The in-memory stores behind them
+		// are asked only on a clean "unauthenticated" miss: the config
+		// file's users while the database holds no admin (see
+		// [configFileUsers]), and the tokens the legacy POST /auth/tokens
+		// minted.
 		//
 		// The scheme gates apply here exactly as they do to the
 		// pre-swap middleware: SQLite is open on every normal boot, so
@@ -230,7 +320,7 @@ func wireREST(ctx context.Context, d restWiringDeps) restWiring {
 		// keep serving the scheme the operator switched off.
 		authMw = gatedAuthMiddleware(
 			cfg,
-			loginChainWithCCU(d.sqUsers, d.users, ccuStore, ccuPrimary),
+			loginChainWithCCU(d.sqUsers, fileUsers, ccuStore, ccuPrimary),
 			chainedTokens,
 		)
 		// The WebSocket hub resolves the in-band {op:"reauth"} token through
@@ -306,12 +396,11 @@ func wireREST(ctx context.Context, d restWiringDeps) restWiring {
 		AuditRecorder: auditRec,
 	}
 	// When SQLite-backed user persistence is available, route the
-	// /auth/login resolver through the chained store so
-	// wizard-created admins and YAML-pinned users both
-	// authenticate. The legacy /auth/users read path continues to
-	// hit the in-memory snapshot via AuthDeps.Users.
+	// /auth/login resolver through the same chain the header schemes use.
+	// The legacy /auth/users read path continues to hit the in-memory
+	// snapshot via AuthDeps.Users.
 	if d.sqUsers != nil {
-		restAuth.LoginUsers = loginChainWithCCU(d.sqUsers, d.users, ccuStore, ccuPrimary)
+		restAuth.LoginUsers = loginChainWithCCU(d.sqUsers, fileUsers, ccuStore, ccuPrimary)
 	}
 
 	// Admin services backed by the SQLite stores opened above. The user,
@@ -377,9 +466,7 @@ func keySerialForSeed(reg *central.Registry, cc *config.CentralConfig) string {
 // cookiesSecure reports whether the daemon's cookies carry the Secure flag:
 // the deployment terminates TLS itself (TLSEnabled), or the operator declared
 // a terminating proxy via csrf_secure, or public_url is https. One rule for
-// the session cookie and the CSRF double-submit cookie — the CSRF cookie used
-// to follow csrf_secure alone, so a TLS-terminating daemon with the knob
-// unset sent it without Secure while the session cookie next to it had it.
+// the session cookie and the CSRF double-submit cookie.
 func cookiesSecure(cfg *config.Config) bool {
 	return cfg.North.REST.TLSEnabled() ||
 		cfg.North.REST.CSRFSecure ||

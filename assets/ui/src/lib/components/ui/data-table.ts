@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Shared column descriptor for the DataTable design-system component.
 // Kept in a plain .ts module so views can import the type (Svelte
 // components cannot export generic types for use in markup).

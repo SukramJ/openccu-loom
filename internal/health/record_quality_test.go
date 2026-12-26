@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // record_quality_test.go — tests for RecordQuality, ServiceAvailability
 // ping/pong component exclusion, and PrimaryClientHealthy ping/pong skipping.

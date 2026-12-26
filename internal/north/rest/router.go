@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package rest
 
@@ -106,8 +106,9 @@ type Deps struct {
 	// CustomDPWriter drives POST .../cdps/{name}/{operation}.
 	// Nil disables the mutating endpoint (list/get remain available).
 	CustomDPWriter handlers.CustomDPWriter
-	// RefreshDevices triggers a fresh ListDevices sweep across every
-	// backend on demand. Optional — nil disables `POST /devices/refresh`.
+	// RefreshDevices re-reads the device list of every interface and brings
+	// in the devices the model misses. Optional — nil disables
+	// `POST /devices/refresh`.
 	RefreshDevices handlers.RefreshDevicesService
 	// Reloader re-pulls a single device's or channel's config from its
 	// CCU. Optional — nil disables `POST /devices/{addr}/reload` and
@@ -211,23 +212,23 @@ type Deps struct {
 	// forwarding is disabled (the default).
 	RecordingOverrides handlers.RecordingOverrideService
 	// ChannelFlags + ChannelFlagsOverlay back the per-channel operator
-	// override endpoints (G12): GET/PUT
+	// override endpoints: GET/PUT
 	// /api/v1/devices/{addr}/channels/{no}/flags. Both nil when there is no
 	// durable DB; the routes stay mounted and PUT answers 503.
 	ChannelFlags        handlers.ChannelFlagsWriter
 	ChannelFlagsOverlay *channelflags.Overlay
-	// Auth exposes login/logout/me endpoints at /api/v1/auth so the
-	// SPA can authenticate without the HTMX pages. Nil leaves the
-	// endpoints unmounted.
+	// Auth exposes login/logout/me endpoints at /api/v1/auth for the SPA. Nil
+	// leaves the endpoints unmounted.
 	Auth *handlers.AuthDeps
 
-	// ConfigAdmin backs the live-edit config endpoints
-	// (`GET /config/schema`, `GET|PUT|DELETE /config/{section}`).
-	// Nil leaves all of them unmounted; only GET /config/schema stays.
+	// ConfigAdmin backs the live-edit config endpoints (`GET|PUT|DELETE
+	// /config/sections/{section}`, `GET /config/effective`, `DELETE
+	// /config/fields/{path}`, `/ui/surfaces`). Nil leaves them unmounted; GET
+	// /config/schema stays.
 	ConfigAdmin handlers.ConfigAdminService
 	// SectionApplier hands a saved section to the subsystem it configures
 	// so the change takes effect without a restart. Nil means every save
-	// answers `applied: false` — honest, and the pre-existing behaviour.
+	// answers `applied: false`.
 	SectionApplier handlers.SectionApplier
 	// CentralCounter reports how many CCUs the daemon serves. Two shipped
 	// surface defaults depend on it: Home Assistant addresses one CCU per
@@ -277,6 +278,12 @@ type Deps struct {
 	// /auth/tokens/{id} — end the token's command plane too. Nil skips the
 	// teardown; wired to the *ws.Hub in production.
 	TokenSockets handlers.TokenSocketRevoker
+
+	// CredentialWatch ends the responses that stay open — the log tail and
+	// the event-bus tap — with the credential they were opened with. Nil
+	// leaves them running until the client hangs up; wired to the *ws.Hub in
+	// production.
+	CredentialWatch CredentialWatch
 
 	// Preferences backs per-user UI state (the start route) at
 	// /me/preferences/{key}. Nil disables those routes.
@@ -334,8 +341,7 @@ type Deps struct {
 	// (/about, the no-JS /health and /ui assets) on the SAME listener as the
 	// SPA, so SPA-down diagnosis works through one port / HA Ingress
 	// (ADR 0044). Login, onboarding and OIDC live in the SPA. Nil disables
-	// those routes. Folded in from the former
-	// stand-alone :8081 UI listener.
+	// those routes.
 	Bootstrap http.Handler
 	// Setup backs the first-run onboarding endpoints
 	// (`GET /api/v1/setup/status`, `POST /api/v1/setup`). Nil disables them
@@ -366,8 +372,8 @@ type Deps struct {
 	// (model and channel_type fields will be empty in the snapshot).
 	ConfigChannelMeta handlers.ChannelInfoReader
 	// EditSessions backs the per-resource edit-lock endpoints
-	// (`POST/DELETE /api/v1/sessions/edit`). Nil falls back to the
-	// previous, fully optimistic behaviour.
+	// (`POST/DELETE /api/v1/sessions/edit`). Nil leaves them unmounted, and
+	// writes are not checked for a lock.
 	EditSessions *handlers.EditSessions
 	WSHandler    http.Handler
 	AuthResolve  func(http.Handler) http.Handler
@@ -412,7 +418,7 @@ type Deps struct {
 	// listing (one entry per central; `?central=` scopes to one). Nil
 	// serves the route as 503.
 	Groups handlers.GroupsReader
-	// GroupsWriter backs heating-group administration (GR02): create / edit
+	// GroupsWriter backs heating-group administration: create / edit
 	// / delete plus the suitable-members and types read helpers, through the
 	// target central's heating-group port (a CCU's jpages proxy, an
 	// openccu-lite box's groups API). Nil serves those routes as 503.
@@ -484,9 +490,7 @@ type Deps struct {
 	NodeAllowHost func(*http.Request) bool
 	// MatterAuditRecorder is the write side of the audit ledger the
 	// visibility mutation handlers append to. Same buffer as the read-side
-	// [Deps.Audit] in production; nil = audit-disabled (test). The Matter
-	// exposure writes it was named for record through the exposure
-	// provider now (internal/north/matteradapter).
+	// [Deps.Audit] in production; nil = audit-disabled (test).
 	MatterAuditRecorder audit.Recorder
 
 	// VisibilityUnIgnoreStore backs the `/visibility/unignore*` REST
@@ -697,11 +701,9 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 	}
 
 	// Server-rendered diagnostic surface (/about + a no-JS /health for the
-	// case where the SPA bundle fails to load, plus its /ui/assets CSS),
-	// folded onto this listener from the former :8081 UI server so SPA-down
-	// diagnosis works through one port (HA Ingress). Login, onboarding, and
-	// OIDC now live in the SPA. None of these overlap with /api/v1, /app or
-	// the root /, and they run unauthenticated by design.
+	// case where the SPA bundle fails to load, plus its /ui/assets CSS). None
+	// of these overlap with /api/v1, /app or the root /, and they run
+	// unauthenticated by design.
 	if d.Bootstrap != nil {
 		for _, p := range []string{"/about", "/health", "/ui"} {
 			r.Handle(p, d.Bootstrap)
@@ -852,6 +854,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 		if admin == nil {
 			admin = func(h http.Handler) http.Handler { return h }
 		}
+		bound := endWithCredential(d.CredentialWatch, d.sessions(), d.AuthResolve, boxRecheckInterval)
 		// Every `/devices/{addr}` route takes the central binding; it runs
 		// after the role check so a caller without the role learns nothing
 		// about which CCU holds an address.
@@ -878,7 +881,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 		// (restart-required). These are real device writes / program runs.
 		if d.WebhookInboundEnabled {
 			inboundAuth := handlers.InboundWebhookAuth(d.WebhookInboundToken)
-			r.With(inboundAuth).Post("/webhook/value", handlers.WebhookInboundValue(d.DPWriter))
+			r.With(inboundAuth).Post("/webhook/value", handlers.WebhookInboundValue(d.DPWriter, d.DeviceCentrals))
 			r.With(inboundAuth).Post("/webhook/program", handlers.WebhookInboundProgram(d.Hub))
 		}
 
@@ -950,21 +953,21 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 				pr.With(dc).Get("/devices/{addr}/channels/{no}/data-points/{param}", handlers.GetDataPoint(d.Devices, d.Labels))
 				pr.With(op, dc).Put("/devices/{addr}/channels/{no}/data-points/{param}/value",
 					handlers.PutDataPointValue(d.Devices, d.DPWriter))
-				// Per-channel operator overrides (G12): hidden / locked. Always
+				// Per-channel operator overrides: hidden / locked. Always
 				// mounted; PutChannelFlags returns 503 when there is no durable
 				// store/overlay, GetChannelFlags reads the live channel.
 				pr.With(dc).Get("/devices/{addr}/channels/{no}/flags",
 					handlers.GetChannelFlags(d.Devices))
 				pr.With(op, dc).Put("/devices/{addr}/channels/{no}/flags",
 					handlers.PutChannelFlags(d.Devices, d.ChannelFlags, d.ChannelFlagsOverlay, d.AuditRecorder))
-				// Custom data points (Phase C).
+				// Custom data points.
 				pr.With(dc).Get("/devices/{addr}/cdps",
 					handlers.ListCustomDataPoints(d.Devices, d.Labels))
 				pr.With(dc).Get("/devices/{addr}/cdps/{name}",
 					handlers.GetCustomDataPoint(d.Devices))
 				pr.With(op, dc).Post("/devices/{addr}/cdps/{name}/{operation}",
 					handlers.InvokeCustomDataPoint(d.Devices, d.CustomDPWriter))
-				// Calculated data points (Phase C).
+				// Calculated data points.
 				pr.With(dc).Get("/devices/{addr}/channels/{no}/calc-dps",
 					handlers.ListCalculatedDataPoints(d.Devices, d.Labels))
 				pr.With(dc).Get("/devices/{addr}/channels/{no}/calc-dps/{name}",
@@ -1232,7 +1235,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			pr.With(op).Post("/system/addon-update/install", handlers.PostAddonUpdateInstall(d.AddonUpdate, d.AuditRecorder))
 			// Read-only heating-group listing (one entry per central).
 			pr.Get("/groups", handlers.ListGroups(d.Groups))
-			// Heating-group administration (GR02) through the central's
+			// Heating-group administration through the central's
 			// heating-group port.
 			// The type / suitable-member helpers are reads; create / edit /
 			// delete are admin-gated and audited.
@@ -1256,11 +1259,11 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			}
 			if d.LogFeed != nil {
 				pr.With(admin).Get("/diagnostics/logs", handlers.ListLogs(d.LogFeed))
-				pr.With(admin).Get("/diagnostics/logs/stream", handlers.StreamLogs(d.LogFeed))
+				pr.With(admin, bound).Get("/diagnostics/logs/stream", handlers.StreamLogs(d.LogFeed))
 			}
 			if d.Introspect != nil {
 				pr.With(admin).Get("/diagnostics/reliability", handlers.DiagnosticsReliability(d.Introspect))
-				pr.With(admin).Get("/diagnostics/eventbus/tap", handlers.DiagnosticsEventBusTap(d.Introspect))
+				pr.With(admin, bound).Get("/diagnostics/eventbus/tap", handlers.DiagnosticsEventBusTap(d.Introspect))
 			}
 			if d.RSSIInfo != nil {
 				pr.With(admin).Get("/diagnostics/rssi", handlers.DiagnosticsRSSI(d.RSSIInfo))
@@ -1317,7 +1320,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			// `persistence.values_cache.enabled: false` surfaces as the
 			// documented "cache feature disabled" response
 			// (assets/openapi.yaml) rather than as a 404 indistinguishable
-			// from a wrong URL. Same rationale as the Matter block below.
+			// from a wrong URL. Same rationale as the node routes below.
 			pr.With(admin).Get("/admin/values-cache/stats", handlers.GetValuesCacheStats(d.ValuesCache))
 			pr.With(admin).Post("/admin/values-cache/reset", handlers.ResetValuesCacheGlobal(d.ValuesCache))
 			pr.With(admin, dc).Post("/devices/{addr}/values-cache/reset", handlers.ResetValuesCacheDevice(d.ValuesCache, d.DeviceLookup))
@@ -1506,7 +1509,9 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 				pr.With(op).Delete("/sessions/edit", handlers.CloseEditSession(d.EditSessions))
 			}
 			if d.WSHandler != nil {
-				pr.Handle("/events", d.WSHandler)
+				// The connection asks the box about its credential itself, so
+				// the wrapper does not.
+				pr.With(endWithCredential(d.CredentialWatch, d.sessions(), d.AuthResolve, 0)).Handle("/events", d.WSHandler)
 			}
 		})
 	})
@@ -1523,11 +1528,15 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 // slow or throttled connection (mobile, HA Ingress). The exemption is
 // path-based like its siblings, so it also covers the plain (non-NDJSON)
 // JSON snapshot response on the same path — harmless, since a normal
-// response still completes on its own regardless of the deadline.
+// response still completes on its own regardless of the deadline. The
+// WebSocket route is the last of them: hijacking takes the connection off the
+// server's own timeouts, but the connection ends with the request context (see
+// [endWithCredential]) and so with a deadline on it.
 var streamingPaths = map[string]struct{}{
 	"/api/v1/diagnostics/logs/stream":  {},
 	"/api/v1/diagnostics/eventbus/tap": {},
 	"/api/v1/snapshot":                 {},
+	"/api/v1/events":                   {},
 }
 
 // unboundedSuffixes exempt whole route families whose path carries a
@@ -1564,8 +1573,7 @@ func isUnbounded(path string) bool {
 // cut a perfectly healthy live tail after d and left the browser's EventSource
 // reconnecting (and re-sending its original backfill cursor) on a loop. A
 // streaming response is bounded by the client hanging up, which still cancels
-// the request context; it is not a request that can be given a deadline. The
-// WebSocket route escapes the same deadline by hijacking the connection.
+// the request context; it is not a request that can be given a deadline.
 func timeoutExceptStreaming(d time.Duration) func(http.Handler) http.Handler {
 	timeout := middleware.Timeout(d)
 	return func(next http.Handler) http.Handler {

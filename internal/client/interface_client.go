@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package client orchestrates one reliable southbound channel per
 // (central, interface) pair: it composes go-hmrpc's transport-level
@@ -74,13 +74,9 @@ type Config struct {
 	// Interface is the logical interface (HmIP-RF, CUxD, …).
 	Interface hmenum.Interface
 
-	// Enabled, when set to false explicitly, marks the interface as
-	// administratively disabled. The client refuses to forward calls and
-	// [InterfaceClient.Enabled] returns false. The zero value (false) would
-	// disable all clients, so callers must set this to true or use
-	// [Config.WithEnabled] to construct a live config. Internally [New] treats
-	// an unset field as enabled to stay backwards-compatible — see the enabled
-	// field on [InterfaceClient].
+	// Enabled states the caller's intent only: [New] does not read it and
+	// always starts the client enabled. [InterfaceClient.Disable] is what
+	// takes an interface out of service.
 	Enabled bool
 
 	// Caller is the underlying transport.
@@ -102,15 +98,13 @@ type Config struct {
 
 	// BackendKind is the backend flavour the south-bound wiring took from
 	// the system's south profile. Defaults to [backends.KindCCU] when left
-	// zero. Used by [InterfaceClient.Model].
-	// Mirrors the implicit backend.model delegation.
-	// InterfaceClient.model property (client/interface_client.py:194).
+	// zero. [InterfaceClient.Model] reports it, and it decides the
+	// transport label the session-recorder hook gets.
 	BackendKind backends.Kind
 
-	// RegaRunner, when non-nil, enables [InterfaceClient.AcknowledgeMessage].
-	// Only meaningful on CCU interfaces that expose a JSON-RPC / ReGa
-	// endpoint (HmIP-RF, BidCos-RF, …); leave nil for CUxD / wired
-	// interfaces that don't have one.
+	// RegaRunner, when non-nil, makes [InterfaceClient.AcknowledgeMessage]
+	// run through it instead of the backend. Only a CCU with a ReGa runtime
+	// can serve it. The daemon does not set it.
 	RegaRunner *rega.Runner
 
 	// SessionRecorderHook, when non-nil, is called once for every call
@@ -226,8 +220,8 @@ func classifyRPCOutcome(ctx context.Context, err error) RPCOutcome {
 type InterfaceClient struct {
 	cfg Config
 
-	// ServiceRegistry implements the write-half of [payload.Source].
-	// Service methods are registered in [New].
+	// ServiceRegistry implements the write-half of [payload.Source]. The
+	// service methods are added to it from outside, not by [New].
 	payload.ServiceRegistry
 
 	mu          sync.Mutex
@@ -247,21 +241,18 @@ type InterfaceClient struct {
 	callbackMu     sync.Mutex
 	lastCallbackAt time.Time
 
-	// JSON-RPC session integration: the central wires
-	// `clear_json_rpc_session` to a hub-coordinator hook that
-	// re-issues Login on the next call. Stored as a function so the
-	// wiring stays decoupled from the actual transport.
+	// clearJSONSessionFn drops a cached JSON-RPC session; see
+	// [InterfaceClient.SetClearJSONRPCSessionHook].
 	clearJSONSessionFn func()
 
-	// commandTracker is the last_value_send_tracker: tracks recently sent
-	// command values for optimistic-update feedback. Constructed lazily on first
-	// access via [CommandTracker()].
+	// commandTracker records recently sent values until the CCU's echo
+	// clears them. Constructed on first access via
+	// [InterfaceClient.CommandTracker].
 	commandTracker *reliability.CommandTracker
 
-	// Atomic request counters mirroring
-	// counters surfaced on the metrics aggregator. They are
-	// incremented around every [Call] and read lock-free by the
-	// metrics provider in interface_client_metrics.go.
+	// Request counters for the metrics aggregator, incremented around
+	// every [Call] and read lock-free by the accessors in
+	// interface_client_metrics.go.
 	totalRequests   atomic.Int64
 	pendingRequests atomic.Int64
 
@@ -270,14 +261,12 @@ type InterfaceClient struct {
 	failureMu     sync.Mutex
 	lastFailureAt time.Time
 
-	// forcedAvailability stores the current forced-availability mode
-	// requested by MarkAllDevicesForced. Coordinators query this to decide
-	// what availability state to push to the device registry. Protected by mu.
+	// forcedAvailability is the mode last requested by
+	// [InterfaceClient.MarkAllDevicesForced]. Protected by mu.
 	forcedAvailability ForcedAvailability
 
-	// reconnectAttempts is incremented by the caller each time a reconnect
-	// attempt fails and reset to zero on success. exposed via
-	// ReconnectAttempts() / SetReconnectAttempts().
+	// reconnectAttempts is a counter the caller owns; see
+	// [InterfaceClient.SetReconnectAttempts].
 	reconnectAttempts int
 }
 
@@ -302,10 +291,8 @@ func New(cfg Config) (*InterfaceClient, error) {
 	if (cfg.Capabilities == backends.Capabilities{}) {
 		cfg.Capabilities = backends.CapabilityFor(backends.KindFor(cfg.Interface))
 	}
-	// New always starts the client enabled. Callers that want a disabled
-	// client call Disable() after construction. The Config.Enabled field
-	// documents intent but the runtime kill-switch is the enabled field
-	// on InterfaceClient.
+	// New always starts the client enabled, whatever Config.Enabled
+	// says; callers that want it disabled call Disable() afterwards.
 	c := &InterfaceClient{
 		cfg:           cfg,
 		enabled:       true,
@@ -571,19 +558,17 @@ func (c *InterfaceClient) IsCallbackAlive() bool {
 	return s != hmenum.ClientStateFailed && s != hmenum.ClientStateReconnecting
 }
 
-// SetClearJSONRPCSessionHook wires the function the central calls when
-// the JSON-RPC session must be invalidated (e.g. after a 401 from the
-// hub coordinator).
-// Pass nil to remove the hook.
+// SetClearJSONRPCSessionHook installs the function
+// [InterfaceClient.ClearJSONRPCSession] calls. Pass nil to remove it. No
+// production code installs one: go-hmrpc's JSON-RPC client keeps its own
+// session.
 func (c *InterfaceClient) SetClearJSONRPCSessionHook(fn func()) {
 	c.mu.Lock()
 	c.clearJSONSessionFn = fn
 	c.mu.Unlock()
 }
 
-// ClearJSONRPCSession invokes the registered hook (if any) so the
-// hub coordinator can drop the cached session ID and re-login on the
-// next request.
+// ClearJSONRPCSession invokes the installed hook, if any.
 func (c *InterfaceClient) ClearJSONRPCSession() {
 	c.mu.Lock()
 	fn := c.clearJSONSessionFn
@@ -649,7 +634,7 @@ func (c *InterfaceClient) IsStopped() bool {
 // and disagreed with both: it returned the interface tag "HmIP-RF" where the
 // firmware's HmIP virtual remote is addressed "HmIP-RCV-1", and it declared
 // the wired interfaces to have no virtual remote although hs485d builds one.
-// [TestHmCliClientHoldsNoVirtualRemoteAddressCopy] keeps it from returning.
+// [TestClientHoldsNoVirtualRemoteAddressCopy] keeps it from returning.
 
 // ---------------------------------------------------------------------------
 // FailureReason
@@ -686,8 +671,7 @@ func (c *InterfaceClient) Disable() {
 }
 
 // Enable marks the client as administratively active again after a
-// previous [Disable]. Safe to call concurrently. This is a openccu-loom
-// addition.
+// previous [Disable]. Safe to call concurrently.
 func (c *InterfaceClient) Enable() {
 	c.mu.Lock()
 	c.enabled = true
@@ -713,14 +697,14 @@ func (c *InterfaceClient) RPCServerType() hmenum.RPCServerType {
 // callbacks are not served by the XML-RPC listener the map models; the flag
 // that does model them is [hmenum.Interface.IsBINRPC], so it is consulted
 // first. CUxD speaking BIN-RPC natively — with our own BIN-RPC callback
-// server — is a deliberate divergence; see SPECIFICATION §8.5 and ADR 0002.
+// server — is a deliberate divergence; see SPECIFICATION.md §4.3.
 //
 // Keeping this derived rather than switching over interface tags is what
 // stops a second, silently drifting copy of the mapping from forming here.
 // The guard for that is structural, not numeric:
-// [TestW2CliRPCServerTypeKeepsNoLocalCopy] reads this function's AST and
+// [TestRPCServerTypeKeepsNoLocalCopy] reads this function's AST and
 // fails when it enumerates the interfaces itself.
-// [TestHmCliRPCServerTypeForInterfaceDerivesFromHmenum] cannot see that — a
+// [TestRPCServerTypeForInterfaceDerivesFromHmenum] cannot see that — a
 // local switch answers identically for every interface hmenum declares
 // today, so it stays green with either implementation; what it pins is the
 // value agreement with the two hmenum halves once they change.
@@ -746,14 +730,8 @@ func RPCServerTypeForInterface(iface hmenum.Interface) hmenum.RPCServerType {
 // Version / Model properties on InterfaceClient
 // ---------------------------------------------------------------------------
 
-// Model returns the backend model string for this client. This mirrors
-// the Python reference implementation's InterfaceClient.model
-// delegated property which reads backend.model (client/interface_client.py:194).
-//
-// The returned string matches the backend Kind string:
-// - KindCCU → "ccu"
-// - KindHomegear → "homegear"
-// - KindCUxD → "cuxd"
+// Model returns the backend flavour of this client as its
+// [backends.Kind] string.
 func (c *InterfaceClient) Model() string {
 	return c.cfg.BackendKind.String()
 }
@@ -762,17 +740,18 @@ func (c *InterfaceClient) Model() string {
 // ReconnectAttempts — counter owned by InterfaceClient
 // ---------------------------------------------------------------------------
 
-// ReconnectAttempts returns the number of failed reconnect attempts since
-// the last successful reconnect (or since construction).
+// ReconnectAttempts returns the value last stored by
+// [InterfaceClient.SetReconnectAttempts] or counted up by
+// [InterfaceClient.IncrementReconnectAttempts].
 func (c *InterfaceClient) ReconnectAttempts() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.reconnectAttempts
 }
 
-// SetReconnectAttempts updates the reconnect-attempt counter. The
-// coordinator increments this on each failed attempt and resets it to 0
-// on success.
+// SetReconnectAttempts stores the reconnect-attempt counter. No production
+// code calls it; the supervising connection counts its recovery attempts
+// itself.
 func (c *InterfaceClient) SetReconnectAttempts(n int) {
 	c.mu.Lock()
 	c.reconnectAttempts = n
@@ -780,8 +759,7 @@ func (c *InterfaceClient) SetReconnectAttempts(n int) {
 }
 
 // IncrementReconnectAttempts atomically increments the reconnect-attempt
-// counter and returns the new value. Convenience wrapper for the common
-// error path in the reconnect loop.
+// counter and returns the new value. No production code calls it.
 func (c *InterfaceClient) IncrementReconnectAttempts() int {
 	c.mu.Lock()
 	c.reconnectAttempts++

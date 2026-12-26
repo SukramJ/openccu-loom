@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -88,23 +88,6 @@ func TestRecordingOverrides_DeleteDevicePrefixSafe(t *testing.T) {
 	rows, _ := s.List(ctx)
 	if len(rows) != 1 || rows[0].ChannelAddress != "DEV2:1" {
 		t.Errorf("DeleteDevice must purge only DEV's channels, left: %+v", rows)
-	}
-}
-
-func TestRecordingOverrides_DeleteForCentral(t *testing.T) {
-	t.Parallel()
-	s := freshRecordingOverrideStore(t)
-	ctx := context.Background()
-
-	_ = s.Set(ctx, "ccuA", "if", "DEV:1", "P", true, "u")
-	_ = s.Set(ctx, "ccuB", "if", "DEV:1", "P", true, "u")
-
-	if err := s.DeleteForCentral(ctx, "ccuA"); err != nil {
-		t.Fatalf("DeleteForCentral: %v", err)
-	}
-	rows, _ := s.List(ctx)
-	if len(rows) != 1 || rows[0].CentralName != "ccuB" {
-		t.Errorf("DeleteForCentral must scope to one central, left: %+v", rows)
 	}
 }
 

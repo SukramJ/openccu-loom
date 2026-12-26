@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package coordinators
 
@@ -14,7 +14,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/observability"
 )
 
-// P0-1: every public coordinator entry point routes through
+// Every public coordinator entry point routes through
 // observability.Instrument so the operator gets per-method latency +
 // outcome counters. The recording fake below proves the wiring without
 // touching the metrics registry.

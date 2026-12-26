@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // datapoint.go — ProfileDataPoint: the device-level descriptor that
 // couples a week profile to its CCU metadata (schedule type, entry limits,
 // temperature bounds) and exposes a small API for querying and writing the
 // schedule.
 //
-// This is the Go port of the key non-infrastructure parts of
-// `WeekProfileDataPoint` and `ClimateWeekProfileDataPoint` from the
-// Python reference implementation. The HA- and BaseDataPoint-specific
-// wiring (unique_id, publish_data_point_updated_event, channels, event
-// bus, etc.) is intentionally omitted here — those concerns live in
-// the north/rest and central layers. What remains is the
-// schedule-domain logic: metadata, active-entry counting, schedule-enabled
-// state management, and profile-pointer tracking.
+// It is a port of the week-profile data points of the reference
+// implementation: one type serves both the climate and the non-climate
+// schedule. It holds the schedule-domain logic — metadata, active-entry
+// counting, schedule-enabled state management and profile-pointer tracking —
+// while identity and update events come from the embedded
+// [datapoint.BaseDataPointFields]. The entities the north-bound planes make of
+// it are theirs (internal/north/mqtt, internal/north/rest).
 
 package weekprofile
 
@@ -22,6 +21,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -31,17 +32,14 @@ import (
 )
 
 // profileKeyName is the canonical key segment used by
-// [ProfileDataPoint]'s promoted [datapoint.BaseDataPointFields.UniqueID].
-// Mirrors the `WEEKPROFILE` family identifier — the
-// daemon surfaces every device-level week profile under a stable,
-// family-prefixed token regardless of whether the underlying CCU
-// parameter set differs between IP and RF devices.
+// [ProfileDataPoint]'s promoted [datapoint.BaseDataPointFields.UniqueID]:
+// one token for every week profile, whatever paramset the device keeps it
+// in. The parameter segment of the entity a north plane publishes is another
+// one, [SensorParameter].
 const profileKeyName = "WEEKPROFILE"
 
 // ScheduleType identifies whether a ProfileDataPoint wraps a climate or
 // a non-climate schedule.
-//
-// Mirrors `ScheduleType`.
 type ScheduleType int
 
 // ScheduleType constants.
@@ -222,11 +220,9 @@ type ProfileDataPointConfig struct {
 
 // NewProfileDataPoint constructs a [ProfileDataPoint] from the supplied config.
 //
-// The constructor signature is unchanged for backwards compatibility —
-// the new identity-relevant fields ([ProfileDataPointConfig.CentralName],
-// [ProfileDataPointConfig.ChannelAddress]) are additive. Callers that
-// want a meaningful UniqueID set them; otherwise the embedded
-// [datapoint.BaseDataPointFields] renders `::WEEKPROFILE`.
+// [ProfileDataPointConfig.CentralName] and
+// [ProfileDataPointConfig.ChannelAddress] are not checked: without them the
+// embedded [datapoint.BaseDataPointFields] renders `::WEEKPROFILE`.
 func NewProfileDataPoint(cfg ProfileDataPointConfig) *ProfileDataPoint {
 	dp := &ProfileDataPoint{
 		BaseDataPointFields: datapoint.NewBaseDataPointFields(
@@ -247,11 +243,11 @@ func NewProfileDataPoint(cfg ProfileDataPointConfig) *ProfileDataPoint {
 			dp.currentProfile = "P1"
 		}
 	}
-	// Default-NoCreate: ProfileDataPoint surfaces are internal book-
-	// Keeping for the climate / simple schedule UI
-	// week-profile model never exposes them as standalone HA entities.
-	// Callers that want this DP visible (e.g. a future REST endpoint)
-	// must opt in via SetForcedUsage.
+	// NoCreate by default: the generic entity path makes nothing of this
+	// data point. The planes that publish the schedule do so from the
+	// week-profile itself (MQTT: internal/north/mqtt/discovery_schedule.go
+	// and discovery_week_profile.go). A caller that wants the data point
+	// visible opts in via SetForcedUsage.
 	dp.SetForcedUsage(hmenum.DataPointUsageNoCreate)
 	return dp
 }
@@ -318,11 +314,11 @@ func (dp *ProfileDataPoint) ApplyDeviceMetadata(meta DeviceMetadata) {
 	}
 }
 
-// Signature returns the stable cross-stack identifier for this data point in
-// the format "week_profile/{model}/WEEK_PROFILE". The model segment is always
-// empty on [ProfileDataPoint] because the struct does not hold a reference to
-// the parent device; callers that need the device-scoped form should derive it
-// from the parent device's model.
+// Signature returns a compact identifier in the form
+// "week_profile/<model>/<key>". The model segment is always empty and the key
+// is WEEKPROFILE, because the struct does not hold a reference to the parent
+// device; callers that need the device-scoped form derive it from the parent
+// device's model.
 func (dp *ProfileDataPoint) Signature() string {
 	return "week_profile//" + profileKeyName
 }
@@ -333,7 +329,7 @@ func (dp *ProfileDataPoint) ScheduleType() ScheduleType {
 }
 
 // scheduleDomains is the set of non-climate categories that support
-// schedule configuration. Mirrors SCHEDULE_DOMAINS in schedule_models.py.
+// schedule configuration.
 var scheduleDomains = map[hmenum.DataPointCategory]struct{}{
 	hmenum.DataPointCategorySwitch: {},
 	hmenum.DataPointCategoryLight:  {},
@@ -348,10 +344,6 @@ var scheduleDomains = map[hmenum.DataPointCategory]struct{}{
 // Climate devices and non-climate devices whose category is not one of
 // switch / light / cover / valve / lock return ("", false). Non-climate
 // devices with a schedule-capable category return (category, true).
-//
-// Mirrors the `schedule_domain` property on `WeekProfileDataPoint`:
-// returns None for climate and for categories outside SCHEDULE_DOMAINS;
-// returns the concrete category otherwise.
 func (dp *ProfileDataPoint) ScheduleDomain() (hmenum.DataPointCategory, bool) {
 	if dp.scheduleType == ScheduleTypeClimate {
 		return "", false
@@ -362,12 +354,10 @@ func (dp *ProfileDataPoint) ScheduleDomain() (hmenum.DataPointCategory, bool) {
 	return "", false
 }
 
-// SupportedScheduleFields returns the schedule fields that this device
-// exposes, derived from the device's MASTER paramset. The result is
-// cached on first call; subsequent calls return the cached slice.
-//
-// Mirrors `supported_schedule_fields` on `WeekProfileDataPoint`.
-// The underlying extraction logic lives in [ExtractSupportedScheduleFields].
+// SupportedScheduleFields returns the schedule fields last stored through
+// [SetSupportedScheduleFields], nil when none were. It derives nothing: the
+// extraction from a MASTER paramset is [ExtractSupportedScheduleFields], which
+// the schedule write path calls on its own.
 func (dp *ProfileDataPoint) SupportedScheduleFields() []hmenum.ScheduleField {
 	dp.mu.RLock()
 	cached := dp.supportedScheduleFields
@@ -376,7 +366,8 @@ func (dp *ProfileDataPoint) SupportedScheduleFields() []hmenum.ScheduleField {
 }
 
 // SetSupportedScheduleFields stores the supported schedule fields extracted
-// from the MASTER paramset. Nothing in production calls it. Subsequent calls to [SupportedScheduleFields] return this value.
+// from the MASTER paramset. Nothing in production calls it. Subsequent calls
+// to [SupportedScheduleFields] return this value.
 func (dp *ProfileDataPoint) SetSupportedScheduleFields(fields []hmenum.ScheduleField) {
 	dp.mu.Lock()
 	dp.supportedScheduleFields = fields
@@ -387,7 +378,6 @@ func (dp *ProfileDataPoint) SetSupportedScheduleFields(fields []hmenum.ScheduleF
 // active profile (climate) or across all entry groups (non-climate).
 // Returns 0 before the first schedule load.
 //
-// Mirrors `value` on `WeekProfileDataPoint` (returns the active slot count).
 // Uses the cached [Profile.Current] snapshot to avoid a CCU round-trip;
 // callers that need a live count should call [ReloadSchedule] first.
 func (dp *ProfileDataPoint) Value() int {
@@ -409,8 +399,6 @@ func (dp *ProfileDataPoint) Value() int {
 }
 
 // MaxEntries returns the maximum number of schedulable entries for this device.
-//
-// Mirrors `max_entries` on `WeekProfileDataPoint`.
 func (dp *ProfileDataPoint) MaxEntries() int {
 	if dp.scheduleType == ScheduleTypeClimate {
 		return maxClimateSlots
@@ -419,8 +407,6 @@ func (dp *ProfileDataPoint) MaxEntries() int {
 }
 
 // MinTemp returns the device's minimum temperature bound (climate only; 0 otherwise).
-//
-// Mirrors `min_temp` on `WeekProfileDataPoint`.
 func (dp *ProfileDataPoint) MinTemp() float64 {
 	dp.mu.RLock()
 	defer dp.mu.RUnlock()
@@ -428,18 +414,14 @@ func (dp *ProfileDataPoint) MinTemp() float64 {
 }
 
 // MaxTemp returns the device's maximum temperature bound (climate only; 0 otherwise).
-//
-// Mirrors `max_temp` on `WeekProfileDataPoint`.
 func (dp *ProfileDataPoint) MaxTemp() float64 {
 	dp.mu.RLock()
 	defer dp.mu.RUnlock()
 	return dp.maxTemp
 }
 
-// ProfileCount returns how many distinct profiles this device supports.
-// Always 1 for non-climate devices.
-//
-// Mirrors `schedule_profile_nos` on `ClimateWeekProfileDataPoint`.
+// ProfileCount returns how many distinct profiles this device supports, as
+// configured or as [ApplyDeviceMetadata] last set it; at least 1.
 func (dp *ProfileDataPoint) ProfileCount() int {
 	dp.mu.RLock()
 	defer dp.mu.RUnlock()
@@ -448,8 +430,6 @@ func (dp *ProfileDataPoint) ProfileCount() int {
 
 // AvailableProfiles returns the set of valid profile keys for this device
 // ("P1".."PN" where N == ProfileCount). Non-climate devices return nil.
-//
-// Mirrors `available_profiles` on `ClimateWeekProfileDataPoint`.
 func (dp *ProfileDataPoint) AvailableProfiles() []string {
 	dp.mu.RLock()
 	defer dp.mu.RUnlock()
@@ -465,8 +445,6 @@ func (dp *ProfileDataPoint) AvailableProfiles() []string {
 
 // CurrentProfile returns the active profile key. Returns "" for non-climate
 // devices.
-//
-// Mirrors `current_schedule_profile` on `ClimateWeekProfileDataPoint`.
 func (dp *ProfileDataPoint) CurrentProfile() string {
 	dp.mu.RLock()
 	defer dp.mu.RUnlock()
@@ -475,8 +453,6 @@ func (dp *ProfileDataPoint) CurrentProfile() string {
 
 // SetCurrentProfile sets the active profile key and fires change callbacks if
 // the value changed. Returns an error if the key is not in [AvailableProfiles].
-//
-// Mirrors `set_current_schedule_profile`.
 func (dp *ProfileDataPoint) SetCurrentProfile(key string) error {
 	dp.mu.Lock()
 	defer dp.mu.Unlock()
@@ -502,17 +478,16 @@ func (dp *ProfileDataPoint) SetCurrentProfile(key string) error {
 //   - ACTIVE_PROFILE (HmIP) is INTEGER with min 1, default 1 — 1-based, so 1
 //     is P1 (every HmIP paramset description in the descriptor corpus that
 //     declares it).
-//   - WEEK_PROGRAM_POINTER (RF) is an option type whose description carries
-//     MIN=0, MAX=len(options)-1 and VALUE_LIST[i]=options[i]
-//     (../OpenCCU-Base/src/libhsscomm/HSSLogicalTypeOption.cpp:96-112, with
-//     the three "WEEK PROGRAM n" options declared under `<ol start="0">` in
-//     ../OpenCCU-Base/src/devicetypes/rftypes/rf_tc_it_wm-w-eu.xml:381-401) —
-//     0-based, so 0 is P1.
+//   - WEEK_PROGRAM_POINTER (RF) is an enumeration, and rfd describes one by its
+//     list of labels and bounds that count from 0
+//     (../OpenCCU-Base/src/libhsscomm/HSSLogicalTypeOption.cpp:96-112). The
+//     three week programs are its labels, in order
+//     (../OpenCCU-Base/src/devicetypes/rftypes/rf_tc_it_wm-w-eu.xml:381-401),
+//     so 0 is P1.
 //
-// It is deliberately not the Go type of the value: the CCU hands out an
-// option-typed parameter as an INTEGER on the read path
-// (HSSParameter::GetValue runs PhysicalToLogical then EnforceConstraints,
-// whose option branch replaces any label with `(int)i` —
+// It is deliberately not the Go type of the value: on a read rfd turns
+// the label of an enumeration into its position in the list
+// (../OpenCCU-Base/src/libhsscomm/HSSParameter.cpp:220-250 and
 // HSSLogicalTypeOption.cpp:72-94), so an RF pointer arriving as an int is the
 // normal case rather than the IP case.
 //
@@ -559,9 +534,9 @@ func mapToProfileKey(param hmenum.Parameter, v any) string {
 }
 
 // profilePointerIndex reads the wire value as the whole number the parameter
-// carries. A numeric string is accepted because the description path for
-// virtual heating groups declares this parameter's bounds as strings, and
-// whether their VALUE arrives as one is unverified.
+// carries. A numeric string is accepted because the description of the
+// virtual heating group HM-CC-VG-1 states the bounds of WEEK_PROGRAM_POINTER
+// as strings; whether the value arrives as one is unverified.
 func profilePointerIndex(v any) (int, bool) {
 	switch val := v.(type) {
 	case int:
@@ -605,8 +580,6 @@ const scheduleWriteHoldWindow = 3 * time.Second
 
 // ScheduleEnabled returns the per-channel schedule-enabled map, or nil if the
 // feature is not supported by this device.
-//
-// Mirrors `schedule_enabled` on `WeekProfileDataPoint`.
 func (dp *ProfileDataPoint) ScheduleEnabled() map[string]bool {
 	dp.mu.RLock()
 	defer dp.mu.RUnlock()
@@ -622,7 +595,7 @@ func (dp *ProfileDataPoint) ScheduleEnabled() map[string]bool {
 // and dispatches a CCU write through the configured writer when one is
 // attached:
 //
-//   - Resolves channelKey → bitmask via [ProfileDataPoint.ChannelKeyBit].
+//   - Resolves channelKey → bitmask, the bit [TargetBitOrder] assigned.
 //   - Renders the COMBINED_PARAMETER value as
 //     "WPTCLS=<bit>,WPTCL=<0|2>".
 //   - Writes to `<scheduleChannelAddress>.COMBINED_PARAMETER` with the
@@ -631,9 +604,8 @@ func (dp *ProfileDataPoint) ScheduleEnabled() map[string]bool {
 //
 // Passing an empty channelKey ("") applies the change to every key
 // already registered in the in-memory map and writes the bitwise-OR of
-// every available bitmask in a single CCU call. This is the canonical
-// "enable/disable all channels at once" path; it is the Go equivalent
-// of calling the Python helper with no channel_key argument.
+// every available bitmask in a single CCU call: the path that enables or
+// disables all channels at once.
 //
 // The optimistic state is rolled back when the wire write fails: the
 // CCU value never changed, so it never pushes a correcting
@@ -683,7 +655,7 @@ func (dp *ProfileDataPoint) SetScheduleEnabled(
 	if writer == nil || sca == "" {
 		return nil
 	}
-	var bitmask uint32
+	var bitmask uint64
 	if channelKey == "" {
 		// Aggregate write: OR of every known key.
 		for k := range dp.ScheduleEnabled() {
@@ -730,8 +702,7 @@ func (dp *ProfileDataPoint) restoreScheduleEnabled(enabled map[string]bool, hold
 // Fires the change callbacks so subscribers (ChannelSwitch listeners,
 // MQTT state publishers) pick up the new state.
 //
-// Replaces the entire enabled map (mirrors the bitfield's all-channels
-// semantics). Keys not present in `state` keep their last value.
+// The state is merged: a key absent from it keeps its last value.
 func (dp *ProfileDataPoint) SyncScheduleEnabled(state map[string]bool) {
 	if state == nil {
 		return
@@ -767,30 +738,33 @@ func (dp *ProfileDataPoint) SyncScheduleEnabled(state map[string]bool) {
 	}
 }
 
-// SyncChannelLocksFromWire decodes the raw WEEK_PROGRAM_CHANNEL_LOCKS integer
-// value and applies the result to the in-memory schedule-enabled map.
+// SyncChannelLocksFromWire decodes the raw WEEK_PROGRAM_CHANNEL_LOCKS value and
+// applies the result to the in-memory schedule-enabled map.
 //
 // This is the boot-time and event-update path: the CCU delivers a bitmask
-// integer for the WEEK_PROGRAM_CHANNEL_LOCKS parameter (inverted: a SET bit
-// means LOCKED/disabled, a CLEAR bit means ENABLED). This method decodes the
+// for the WEEK_PROGRAM_CHANNEL_LOCKS parameter (inverted: a SET bit means
+// LOCKED/disabled, a CLEAR bit means ENABLED). This method decodes the
 // bitmask via [ParseChannelLocks] using the keys registered in
 // [AvailableTargetChannels], then delegates to [SyncScheduleEnabled].
 //
 // rawValue is the wire value as delivered by the CCU callback — typically
 // uint32, int, or float64 depending on the transport and HmIP generation.
+// HmIP-DRG-DALI declares the parameter as a STRING instead: a decimal mask of 48
+// bits (MAX "281474976710655"), one per light channel.
 //
 // Three inputs leave the state untouched rather than deriving a verdict from
 // them:
 //
-//   - an unrecognised type or nil, which carries no bitfield at all;
+//   - nil, an unrecognised type, or a string that is no unsigned decimal
+//     number;
 //   - a device with no registered target channels, because the enabled map is
 //     keyed by what the device advertises and a decode over synthetic keys
 //     would publish channels the device never claimed;
-//   - a negative value. The mask occupies bits 0..23 only, so the sign bit is
-//     never legitimately set; reinterpreting the bit pattern would report
-//     every channel locked and ignoring the sign would report every channel
-//     enabled, and both fabricate a full-scale verdict from an out-of-contract
-//     value.
+//   - a negative value. Every channel that declares the parameter as INTEGER
+//     bounds it to 0..16777215, bits 0..23, so the sign bit is never
+//     legitimately set; reinterpreting the bit pattern would report every
+//     channel locked and ignoring the sign would report every channel enabled,
+//     and both fabricate a full-scale verdict from an out-of-contract value.
 func (dp *ProfileDataPoint) SyncChannelLocksFromWire(rawValue any) {
 	dp.mu.RLock()
 	atc := dp.availableTargetChannels
@@ -801,30 +775,36 @@ func (dp *ProfileDataPoint) SyncChannelLocksFromWire(rawValue any) {
 	}
 	bits := TargetChannelBitsFrom(atc)
 
-	var locks uint32
+	var locks uint64
 	switch v := rawValue.(type) {
 	case uint32:
-		locks = v
+		locks = uint64(v)
+	case string:
+		mask, err := strconv.ParseUint(strings.TrimSpace(v), 10, 64)
+		if err != nil {
+			return
+		}
+		locks = mask
 	case int:
 		if v < 0 {
 			return
 		}
-		locks = uint32(v) //nolint:gosec // non-negative check above prevents overflow; see #20
+		locks = uint64(v) //nolint:gosec // non-negative check above
 	case int32:
 		if v < 0 {
 			return
 		}
-		locks = uint32(v) //nolint:gosec // non-negative check above prevents overflow; see #20
+		locks = uint64(v) //nolint:gosec // non-negative check above
 	case int64:
 		if v < 0 {
 			return
 		}
-		locks = uint32(v) //nolint:gosec // non-negative check above prevents overflow; see #20
+		locks = uint64(v) //nolint:gosec // non-negative check above
 	case float64:
 		if v < 0 {
 			return
 		}
-		locks = uint32(v)
+		locks = uint64(v)
 	default:
 		return
 	}
@@ -888,15 +868,16 @@ func (dp *ProfileDataPoint) AvailableTargetChannels() map[string]TargetChannelIn
 // bit mask for a registered channel key, as [TargetBitOrder] assigned it
 // to the key's channel. Returns (0, false) for a key that is not
 // registered or whose channel the device's own list does not carry — the
-// caller refuses the write rather than addressing a neighbour.
-func (dp *ProfileDataPoint) ChannelKeyBit(key string) (uint32, bool) {
+// caller refuses the write rather than addressing a neighbour. The mask is 64
+// bits wide because an HmIP-DRG-DALI has 48 target channels.
+func (dp *ProfileDataPoint) ChannelKeyBit(key string) (uint64, bool) {
 	dp.mu.RLock()
 	info, ok := dp.availableTargetChannels[key]
 	dp.mu.RUnlock()
-	if !ok || !info.BitKnown || info.Bit > 31 {
+	if !ok || !info.BitKnown || info.Bit > 63 {
 		return 0, false
 	}
-	return uint32(1) << info.Bit, true
+	return uint64(1) << info.Bit, true
 }
 
 // ScheduleChannelAddress returns the channel address used as the write
@@ -926,8 +907,6 @@ func (dp *ProfileDataPoint) RegisterChannel(channelKey string, initialEnabled bo
 
 // CountClimateEntries counts the total number of non-base-temperature period
 // entries across the supplied climate schedule.
-//
-// Mirrors `_count_climate_entries`.
 func CountClimateEntries(c *schedule.Climate) int {
 	if c == nil {
 		return 0
@@ -945,10 +924,7 @@ func CountClimateEntries(c *schedule.Climate) int {
 }
 
 // CountSimpleEntries counts the active groups in a simple schedule.
-// A group counts as active when it has at least one target channel,
-// which matches the Python criterion: `if entry.target_channels`.
-//
-// Mirrors `_count_simple_entries` in week_profile_data_point.py.
+// A group counts as active when it has at least one target channel.
 func CountSimpleEntries(s *schedule.Simple) int {
 	if s == nil {
 		return 0
@@ -1033,7 +1009,8 @@ func (dp *ProfileDataPoint) ReloadSchedule(ctx context.Context) error {
 }
 
 // notifyLocked fires all registered change callbacks. Must be called with mu
-// held for reading (we snapshot the slice while locked, then fire without lock).
+// held for writing: it snapshots the slice, releases mu while the callbacks
+// run, and takes it again before it returns.
 func (dp *ProfileDataPoint) notifyLocked() {
 	cbs := make([]func(), len(dp.changeCallbacks))
 	copy(cbs, dp.changeCallbacks)

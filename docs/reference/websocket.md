@@ -171,14 +171,14 @@ argument list, a type ending in `?` marks an optional argument.
 
 | Name | Arguments | Description |
 |---|---|---|
-| `ccu.cache_clear` | `central: string?, device: string?, interface: string?, kind: string?` | Clear CCU-derivable caches scoped by kind (global/central/interface/device) and trigger a re-pull. Omitting kind defaults to global. Mirrors Python ws_clear_cache (websocket_api.py:1885). |
-| `ccu.device_statistics` |  | Return per-interface device statistics: total, unreachable, and firmware-updatable counts plus grand totals. Mirrors Python ws_get_device_statistics (V8-N11). |
-| `ccu.get_hub_data` |  | Return service-message count and alarm-message count from hub data points. Mirrors Python ws_get_hub_data (websocket_api.py:2052). |
+| `ccu.cache_clear` | `central: string?, device: string?, interface: string?, kind: string?` | Clear CCU-derivable caches scoped by kind (global/central/interface/device) and trigger a re-pull. Omitting kind defaults to global. |
+| `ccu.device_statistics` |  | Return per-interface device statistics: total, unreachable, and firmware-updatable counts plus grand totals. |
+| `ccu.get_hub_data` |  | Return service-message count and alarm-message count from hub data points. |
 | `ccu.get_rssi_info` |  | Return per-device RF reception strength (RSSI_DEVICE / RSSI_PEER in dBm), battery state (battery_level, low_battery), and reachability, read from the device model's maintenance channel across every central. Works for HmIP and BidCos alike; only devices that report an RSSI reading are listed. |
-| `ccu.get_signal_quality` |  | Return RSSI, reachability, and low-battery state for every known device. Mirrors Python ws_get_signal_quality (websocket_api.py:2158). |
-| `ccu.reload_channel_config` | `channel_address: string` | Trigger a CCU-side channel-config reload for the addressed channel: re-pull paramset descriptions (VALUES/MASTER/LINK) + MASTER values and refresh the channel's data points. Mirrors Channel.reload_channel_config (model/device.py:1448). |
-| `ccu.reload_device_config` | `device_address: string` | Trigger a CCU-side device-config reload for the addressed device. Mirrors Python ws_panel_reload_device_config (websocket_api.py:2285). Closes parity_audit gap L-7002. |
-| `ccu.throttle_stats` |  | Return per-interface command-throttle diagnostics (in_flight, waiting, burst_downgrades, waited_for_burst_slot). Mirrors Python ws_get_command_throttle_stats (V8-N9). |
+| `ccu.get_signal_quality` |  | Return the signal strength, reachability and low-battery state of every known device: `{devices: [{address, name, model, interface_id, is_reachable, signal_strength, low_battery}]}`. `signal_strength` is RSSI_DEVICE in dBm; it and `low_battery` are null for a device that does not report them. |
+| `ccu.reload_channel_config` | `channel_address: string` | Trigger a CCU-side channel-config reload for the addressed channel: re-pull paramset descriptions (VALUES/MASTER/LINK) + MASTER values and refresh the channel's data points. |
+| `ccu.reload_device_config` | `device_address: string` | Trigger a CCU-side device-config reload for the addressed device. |
+| `ccu.throttle_stats` |  | Return per-interface command-throttle diagnostics (in_flight, waiting, burst_downgrades, waited_for_burst_slot). |
 
 ### `cdp` {#commands-cdp}
 
@@ -193,26 +193,26 @@ argument list, a type ending in `?` marks an optional argument.
 | Name | Arguments | Description |
 |---|---|---|
 | `central.connectivity` |  | Report per-interface connectivity details for all configured centrals. |
-| `central.create_links` | `address: string?, channel: string?, device_address: string?` | Enable CCU click-event forwarding. Without channel every press-event channel of the device is switched on; with channel (a channel address) only that single channel is touched. Mirrors Python create_central_links. |
+| `central.create_links` | `address: string?, channel: string?, device_address: string?` | Enable CCU click-event forwarding. Without channel every press-event channel of the device is switched on; with channel (a channel address) only that single channel is touched. |
 | `central.info` |  | Return identity and version information for the connected CCU. |
 | `central.links_status` | `address: string?, device_address: string?` | Report whether a device supports central links, how many channels are eligible, and which channels (address, number, eligible) can drive central click events. |
 | `central.reconcile` |  | Kick off an ad-hoc reconciliation pass against the CCU device registry. |
-| `central.remove_links` | `address: string?, channel: string?, device_address: string?` | Tear down CCU click-event forwarding. Without channel the whole device is switched off; with channel (a channel address) only that single channel is touched. Mirrors Python remove_central_links. |
+| `central.remove_links` | `address: string?, channel: string?, device_address: string?` | Tear down CCU click-event forwarding. Without channel the whole device is switched off; with channel (a channel address) only that single channel is touched. |
 | `central.system_health` |  | Return a combined system-health snapshot from the CCU's perspective. |
 
 ### `change_history` {#commands-change-history}
 
 | Name | Arguments | Description |
 |---|---|---|
-| `change_history.clear` |  | Clear (truncate) the persisted paramset-write history log. Mirrors Python ws_clear_change_history (V8-N16). |
+| `change_history.clear` |  | Clear (truncate) the persisted paramset-write history log. |
 | `change_history.list` | `limit: integer?, channel_address: string?` | List recent paramset-write history entries, optionally filtered by channel address. |
 
 ### `config` {#commands-config}
 
 | Name | Arguments | Description |
 |---|---|---|
-| `config.reload_channel_config` | `channel_address: string` | Trigger a CCU-side channel-config reload for the addressed channel: re-pull paramset descriptions (VALUES/MASTER/LINK) + MASTER values and refresh the channel's data points. Mirrors Channel.reload_channel_config (model/device.py:1448). |
-| `config.reload_device_config` | `device_address: string` | Trigger a CCU-side device-config reload for the addressed device. Mirrors Python ws_reload_device_config (websocket_api.py:1735). Closes parity_audit gap L-7002. |
+| `config.reload_channel_config` | `channel_address: string` | Trigger a CCU-side channel-config reload for the addressed channel: re-pull paramset descriptions (VALUES/MASTER/LINK) + MASTER values and refresh the channel's data points. |
+| `config.reload_device_config` | `device_address: string` | Trigger a CCU-side device-config reload for the addressed device. |
 | `config.session.changes` | `central_name: string?, channel_address: string, paramset_key: string` | Return the current pending changes for an open config session. `channel_address` and `paramset_key` identify the session, the same pair `config.session.open` was called with. |
 | `config.session.discard` | `central_name: string?, channel_address: string, paramset_key: string` | Discard all pending changes and close the config session. `channel_address` and `paramset_key` identify the session, the same pair `config.session.open` was called with. |
 | `config.session.open` | `central_name: string?, channel_address: string, paramset_key: string` | Open a config session for a channel/paramset pair and return its initial values. |
@@ -245,7 +245,7 @@ argument list, a type ending in `?` marks an optional argument.
 | Name | Arguments | Description |
 |---|---|---|
 | `firmware.info` | `central_name: string?` | Report the current and available firmware versions and pending update status. Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one. |
-| `firmware.refresh` |  | Force-refresh the firmware cache from the CCU (re-fetch available firmware metadata). Mirrors Python ws_refresh_firmware_data (V8-N13). |
+| `firmware.refresh` |  | Force-refresh the firmware cache from the CCU (re-fetch available firmware metadata). |
 | `firmware.update` | `central_name: string?` | Trigger the CCU firmware update and reboot sequence. Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one. |
 
 ### `groups` {#commands-groups}
@@ -272,7 +272,7 @@ argument list, a type ending in `?` marks an optional argument.
 |---|---|---|
 | `install_mode.disable` | `interface_id: string, central_name: string?` | Close the pairing window for the named interface. `interface_id` accepts either the bare interface type ("HmIP-RF") or the composite `<central>-<interface>` id other commands publish (e.g. devices.list, ccu.get_signal_quality); both resolve to the same pairing window. Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one. |
 | `install_mode.enable` | `interface_id: string, duration_seconds: integer, sgtin: string?, key: string?, central_name: string?` | Open the pairing window for the named interface for a given duration in seconds. Passing sgtin + key (together) requests the keyserver-less HmIP LOCAL teach-in restricted to that one device. `interface_id` accepts either the bare interface type ("HmIP-RF") or the composite `<central>-<interface>` id other commands publish (e.g. devices.list, ccu.get_signal_quality); both resolve to the same pairing window. Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one. |
-| `install_mode.search` | `interface_id: string, central_name: string?, central: string?` | Scan the wired bus (BidCos-Wired) for new devices; returns the count found (they join the inbox for acceptance). Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one. `central` is accepted as a deprecated alias for `central_name`. |
+| `install_mode.search` | `interface_id: string, central_name: string?, central: string?` | Scan the wired bus (BidCos-Wired) for new devices; returns the count found (they join the inbox for acceptance). `interface_id` accepts either the bare interface type ("BidCos-Wired") or the composite `<central>-<interface>` id other commands publish. Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one. `central` is accepted as a deprecated alias for `central_name`. |
 | `install_mode.status` | `central_name: string?` | Report the current pairing-mode state per interface. Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one. |
 
 ### `links` {#commands-links}
@@ -282,9 +282,9 @@ argument list, a type ending in `?` marks an optional argument.
 | `links.activate_paramset` | `receiver_channel_address: string, sender_channel_address: string, long_press: boolean` | Test a direct link at the device: trigger the receiver's LINK paramset for the sender (short or long keypress). Physically actuates the receiver. |
 | `links.add` | `sender: string, receiver: string, name: string?, description: string?` | Create a new direct link between a sender and a receiver channel. |
 | `links.apply_profile` | `interface_id: string?, sender_channel_address: string, receiver_channel_address: string, profile_id: integer, edit_token: string` | Write a link profile to the LINK paramset of (receiver_channel_address, sender_channel_address). The value set is the profile's fixed constraint values plus the declared defaults of its loose constraints; a loose constraint carrying no default is not written, so the device keeps its current value for it. One consequence is worth knowing before building on this: applying a profile does not guarantee that a later links.get_profiles reports it as the active one, because the parameters that distinguish sibling profiles are frequently loose without a default. This is a configuration write and requires the per-resource edit lock: pass edit_token issued by POST /sessions/edit with key channel:{receiver_channel_address}:LINK:{sender_channel_address}, or the write is rejected with a 'locked' command error. |
-| `links.get_form_schema` | `interface_id: string, sender_channel_address: string, receiver_channel_address: string` | Return the form schema (descriptions + current values) for a link paramset between sender and receiver. Mirrors Python ws_get_link_form_schema (websocket_api.py:1057). |
-| `links.get_paramset` | `address: string, peer_address: string` | Read the LINK paramset on the given channel keyed by the peer channel address. Mirrors Python ws_get_link_paramset (websocket_api.py:1313). Closes parity_audit gap G-03. |
-| `links.get_profiles` | `interface_id: string?, sender_channel_address: string, receiver_channel_address: string, locale: string?` | Return available easymode profiles for a link between sender and receiver channel types. Mirrors Python ws_get_link_profiles (websocket_api.py:1123). Stub until Phase-11. |
+| `links.get_form_schema` | `interface_id: string, sender_channel_address: string, receiver_channel_address: string` | Return the form schema (descriptions + current values) for a link paramset between sender and receiver. |
+| `links.get_paramset` | `address: string, peer_address: string` | Read the LINK paramset on the given channel keyed by the peer channel address. |
+| `links.get_profiles` | `interface_id: string?, sender_channel_address: string, receiver_channel_address: string, locale: string?` | Return available easymode profiles for a link between sender and receiver channel types. |
 | `links.linkable_channels` | `device_address: string` | Return the channels eligible to be linked against a given device. |
 | `links.list` | `device_address: string` | List all direct links a device participates in. |
 | `links.list_all` | `central: string?` | Global direct-link overview across all centrals (or one when 'central' is set). Each link carries its owning central_name and interface_id. |
@@ -296,10 +296,10 @@ argument list, a type ending in `?` marks an optional argument.
 
 | Name | Arguments | Description |
 |---|---|---|
-| `paramset.copy` | `source_channel_address: string, target_channel_address: string, paramset_key: string?` | Copy a paramset (VALUES or MASTER) from a source channel to a target channel by reading + writing the values. Distinct from links.copy (peer-to-peer link-entry copy). Mirrors Python ws_copy_paramset (websocket_api.py:916). Closes parity_audit gap L-7015. |
+| `paramset.copy` | `source_channel_address: string, target_channel_address: string, paramset_key: string?` | Copy a paramset (VALUES or MASTER) from a source channel to a target channel by reading + writing the values. Distinct from links.copy (peer-to-peer link-entry copy). |
 | `paramset.description` | `channel_address: string, paramset_key: string?, central_name: string?` | Return the parameter descriptors for a channel/paramset pair. |
-| `paramset.determine` | `interface_id: string, channel_address: string, parameter_id: string` | Auto-detect a parameter value from the device via determine_parameter. Mirrors Python ws_determine_parameter (websocket_api.py:2556). Stub until Phase-11. |
-| `paramset.form_schema` | `address: string, channel_no: integer, paramset: string?, locale: string?, peer: string?` | Return the form schema (descriptions + grouping) for a channel paramset. Mirrors Python ws_get_form_schema (websocket_api.py:252). Closes parity_audit gap G-27. |
+| `paramset.determine` | `interface_id: string, channel_address: string, parameter_id: string` | Auto-detect a parameter value from the device via determine_parameter. |
+| `paramset.form_schema` | `address: string, channel_no: integer, paramset: string?, locale: string?, peer: string?` | Return the form schema (descriptions + grouping) for a channel paramset. |
 | `paramset.get` | `central_name: string?, channel_address: string, paramset_key: string` | Return the current values for a channel/paramset pair. |
 | `paramset.put` | `channel_address: string, paramset_key: string, values: object, edit_token: string?` | Write a paramset directly to the CCU without a session (non-transactional from a daemon-session perspective, but atomic on the wire: forwarded as one setParamsetValues XML-RPC call so the CCU applies all values together or none). Returns {written: N} on success; for MASTER the daemon additionally re-reads the stored paramset and reports readback_divergences (every parameter whose stored value differs from the sent one) and readback_error (the post-write read failed; divergences unknown) — an interface process may answer ok and still drop, clamp or coerce a value, so an empty readback_divergences is the only trustworthy full acknowledgement. paramset_key accepts MASTER and VALUES only. LINK is refused here: a LINK paramset belongs to a channel PAIR and is addressed by its partner, which this command carries no argument for — use links.put_paramset with address and peer_address. MASTER writes are configuration changes gated behind the per-resource edit lock: pass edit_token (issued by POST /sessions/edit with key channel:{channel_address}:MASTER) or the write is rejected with a 'locked' command error. VALUES writes are ungated. |
 
@@ -315,24 +315,24 @@ argument list, a type ending in `?` marks an optional argument.
 
 | Name | Arguments | Description |
 |---|---|---|
-| `recording.start` |  | Start the diagnostic RPC session recorder across all centrals (clears prior data). Mirrors Python record_session (start). |
+| `recording.start` |  | Start the diagnostic RPC session recorder across all centrals (clears prior data). |
 | `recording.status` |  | Report whether the diagnostic RPC session recorder is currently capturing. |
-| `recording.stop` |  | Stop the diagnostic RPC session recorder across all centrals. Mirrors Python record_session (stop). |
+| `recording.stop` |  | Stop the diagnostic RPC session recorder across all centrals. |
 
 ### `schedules` {#commands-schedules}
 
 | Name | Arguments | Description |
 |---|---|---|
 | `schedules.active_profile.set` | `channel_address: string, profile_index: integer` | Select the active climate profile (P1..P6) on a thermostat channel. profile_index is 1-based here (P1 is 1); the REST field active_profile_index is 0-based, so add 1 when feeding one to the other. |
-| `schedules.climate.copy_profile` | `source_channel_address: string, source_profile: number, target_channel_address: string, target_profile: number` | Copy a single climate profile from a source channel/profile to a target channel/profile. Mirrors Python copy_schedule_profile. |
+| `schedules.climate.copy_profile` | `source_channel_address: string, source_profile: number, target_channel_address: string, target_profile: number` | Copy a single climate profile from a source channel/profile to a target channel/profile. |
 | `schedules.climate.get` | `channel_address: string` | Read the active climate week-program for a thermostat channel. |
 | `schedules.climate.set` | `channel_address: string, profile: object` | Write a climate week-program back to a thermostat channel. The result carries "corrections" only when the stored schedule differs from the submitted one: a time with an hour of 24 and a non-zero minute is stored as 23:55, matching the CCU's own climate editor. Each entry names profile, weekday, period (0-based), field (start_time\|end_time), requested and applied. |
-| `schedules.copy` | `source_device_address: string, target_device_address: string` | Copy the whole week schedule from a source device to a target device (channels auto-resolved). Mirrors Python copy_schedule. |
+| `schedules.copy` | `source_device_address: string, target_device_address: string` | Copy the whole week schedule from a source device to a target device (channels auto-resolved). |
 | `schedules.device.active_profile.set` | `device_address: string, profile: string` | Select the active climate profile by name (e.g. P1..P6) on the resolved schedule channel of a device. |
 | `schedules.device.get` | `device_address: string` | Read the unified schedule DTO for a device, resolving the correct channel automatically. |
 | `schedules.device.set` | `device_address: string, profile: object` | Write a schedule back to the resolved schedule channel of a device. Carries the same optional "corrections" list as schedules.climate.set. |
-| `schedules.list_devices` |  | List all devices that expose a weekly schedule (week-profile data point). Mirrors Python ws_list_schedule_devices (websocket_api.py:1491). |
-| `schedules.set_enabled` | `device_address: string, enabled: boolean, channel_key: string?` | Enable or disable the weekly program on a device. Mirrors Python ws_set_schedule_enabled (websocket_api.py:1698). Stub until Phase-11. |
+| `schedules.list_devices` |  | List all devices that expose a weekly schedule (week-profile data point). |
+| `schedules.set_enabled` | `device_address: string, enabled: boolean, channel_key: string?` | Enable or disable the weekly program on a device. |
 
 ### `system` {#commands-system}
 
@@ -342,13 +342,13 @@ argument list, a type ending in `?` marks an optional argument.
 | `addon_update.install` |  | Start the verified download + firmware install of the latest CCU add-on release (ADR 0057). Fire-and-forget: the daemon restarts on success; failures surface on addon_update.state_changed. Unregistered on platforms without the self-update capability. |
 | `system.commands` |  | Return the list of all registered WS command names (introspection endpoint). |
 | `system.health` |  | Return a health snapshot including overall status, score, and per-component details. |
-| `system.user_permissions` |  | Return the effective role and permissions for the authenticated user. Mirrors Python ws_get_user_permissions (websocket_api.py:2727). |
+| `system.user_permissions` |  | Return the effective role and permissions for the authenticated user. |
 
 ### `sysvars` {#commands-sysvars}
 
 | Name | Arguments | Description |
 |---|---|---|
-| `sysvars.fetch` | `central_name: string` | Force re-pull the CCU system-variable catalogue into the hub model. Optional central_name scopes the refresh to one CCU. Mirrors Python fetch_system_variables. |
+| `sysvars.fetch` | `central_name: string` | Force re-pull the CCU system-variable catalogue into the hub model. Optional central_name scopes the refresh to one CCU. |
 | `sysvars.list` | `central_name: string?` | List all CCU system variables. Each entry carries optional `channel` / `device_address` fields when the variable is associated with a device (explicit CCU channel assignment or a device identifier in the name); absent fields mean the entity belongs on the central hub card. Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one. |
 | `sysvars.set` | `name: string, value: any, central_name: string?` | Update the value of a CCU system variable by name. Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one. |
 | `sysvars.usage` | `name: string, central_name: string` | List the CCU programs that reference a system variable (native DPEnumUsagePrograms). Optional central_name disambiguates across CCUs. |

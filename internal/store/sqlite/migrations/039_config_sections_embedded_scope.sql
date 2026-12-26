@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- Repair `north.ui` section rows written before EmbeddedScope existed.
 --
 -- Through 0.55.x, `embedded: true` selected the reduced Config UI

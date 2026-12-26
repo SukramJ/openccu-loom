@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -50,10 +50,9 @@ func (b *BinarySensor) MatterPowerSourceSelection() contract.PowerSourceSelectio
 // Matter measurement class lookup used by both Sensor[T] and
 // BinarySensor. Returns [interfaces.MatterMeasurementNone] for
 // parameters that do not project onto a Matter cluster — those stay
-// MQTT-only per the ADR 0012 §6 generic-DP table.
+// MQTT-only per ADR 0012 §"Generic DPs".
 //
-// The classifier is name-driven (matches
-// routing), not signature-driven: a Float Sensor on
+// The classifier is name-driven, not signature-driven: a Float Sensor on
 // `ACTUAL_TEMPERATURE` and an Integer Sensor on `LEVEL` follow
 // different cluster paths regardless of T.
 func matterMeasurementForParameter(p hmenum.Parameter) interfaces.MatterMeasurementClass {
@@ -78,7 +77,7 @@ func matterMeasurementForParameter(p hmenum.Parameter) interfaces.MatterMeasurem
 	case hmenum.ParameterIllumination, hmenum.ParameterCurrentIllumination:
 		return interfaces.MatterMeasurementIlluminance
 
-	// Pressure → 0x0403 PressureMeasurement (P2).
+	// Pressure → 0x0403 PressureMeasurement.
 	case hmenum.ParameterAirPressure:
 		return interfaces.MatterMeasurementPressure
 
@@ -91,9 +90,9 @@ func matterMeasurementForParameter(p hmenum.Parameter) interfaces.MatterMeasurem
 	case hmenum.ParameterMassConcentrationPM10_24H:
 		return interfaces.MatterMeasurementPM10
 
-	// Power / energy on switching plug-ins → 0x0090 / 0x0091 (P2).
-	// The host endpoint is the OnOff plug; the bridge attaches these
-	// clusters to that endpoint rather than spawning a sensor endpoint.
+	// Power / energy on switching plug-ins → 0x0090 / 0x0091. The bridge
+	// serves both on one ElectricalSensor endpoint per channel, fed by an
+	// [ElectricalGroup], not on the plug's OnOff endpoint.
 	case hmenum.ParameterPower, hmenum.ParameterCurrent,
 		hmenum.ParameterVoltage, hmenum.ParameterFrequency:
 		return interfaces.MatterMeasurementPower
@@ -156,8 +155,8 @@ func (s *Sensor[T]) MatterMeasurementClass() interfaces.MatterMeasurementClass {
 // names still gets a Matter projection rather than being dropped.
 //
 // That last step is the point. Both tables are whitelists of parameter
-// names, so every boolean the CCU grows that nobody has classified yet
-// used to vanish from the Matter surface silently -- not refused, not
+// names, so without it every boolean nobody has classified yet would
+// vanish from the Matter surface silently -- not refused, not
 // logged, just absent, and indistinguishable from a device that has no
 // such state. A BinarySensor is boolean by construction, and a boolean
 // state is exactly what ContactSensor 0x0015 exists to carry through
@@ -225,12 +224,9 @@ func (s *Sensor[T]) MatterFloatValue(_ context.Context) (float64, bool) {
 		return 0, false
 	}
 	// T is one of the [SensorValue] kinds — float64 / int32 / int64 /
-	// string. Only the float64 path is meaningful for Matter
-	// measurement clusters; the others are rejected at compile time
-	// via the typed assertion above (only Sensor[float64] satisfies
-	// MatterFloatMeasurementSource), so the type switch only ever sees
-	// float64 in production. The defensive `default: 0,false` covers
-	// future SensorValue additions.
+	// string. The integer kinds are widened; a string carries no
+	// measurement and reports false, as would any future SensorValue
+	// addition.
 	switch f := any(v).(type) {
 	case float64:
 		return f, true
@@ -259,10 +255,11 @@ func (b *BinarySensor) MatterBoolValue(_ context.Context) (value, observed bool)
 // path dirty only when the CCU echoes an actual transition — optimistic
 // Apply / rollback transitions stay invisible to Apple's Subscribe.
 //
-// Mirrors matter.js's `events.measuredValue$Changed.on(...)` pattern
-// (see ThermostatServer.ts:481 in matter.js): fires on confirmed change,
-// not on every write or read. The wrapper discards the typed old/new
-// payload because the Matter dispatcher re-reads the current value via
+// matter.js servers react to the same kind of signal, the
+// `measuredValue$Changed` event (e.g.
+// packages/node/src/behaviors/thermostat/ThermostatServer.ts:955): it fires
+// on change, not on every write or read. The wrapper discards the typed
+// old/new payload because the Matter dispatcher re-reads the current value via
 // MatterFloatValue before encoding the report; the notification's job
 // is to wake the dirty bucket, not to carry the value.
 func (s *Sensor[T]) OnMatterValueChanged(cb func(context.Context)) func() {

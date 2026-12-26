@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { api, type CentralProbeResult, type CentralRow } from "$lib/api/client";
   import { t } from "$lib/i18n";

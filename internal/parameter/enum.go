@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package parameter
 
@@ -77,8 +77,9 @@ func enumIndex(raw any) (int, bool) {
 // heating group carries the same bounds as numeric strings (MIN "0", MAX "2"
 // on WEEK_PROGRAM_POINTER); those are indices too, as long as the string is
 // not itself a VALUE_LIST entry. A MIN that is a label marks the label-based
-// ENUMs of the HmIP family. Writing a label to the heating group breaks its
-// settings page in the CCU WebUI until a reboot.
+// ENUMs of the HmIP family. A label written to the heating group is reported
+// to break its settings page in the CCU WebUI until a reboot (unverified: no
+// capture is recorded here).
 func EnumValueIsIndex(desc hmproto.ParameterData) bool {
 	if desc.Type != hmenum.ParameterTypeEnum || len(desc.ValueList) == 0 {
 		return false

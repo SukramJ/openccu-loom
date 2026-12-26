@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -24,16 +24,11 @@ import (
 //
 // The returned [handlers.SystemStatusBuffer] feeds the REST SystemStatus
 // surface and is consumed later in the composition root. The returned
-// teardown runs every subscriber's Stop in the same LIFO order the inline
-// defers would have executed.
+// teardown stops every subscriber.
 //
 // Every registry-scoped subscriber below attaches through the registry
 // observer, so a CCU adopted at runtime reaches all of them without a second
-// registration anyone can forget. The shape before that was one hook the
-// composition root had to remember; the shape before THAT covered exactly the
-// hub-events subscriber and silently forgot the other five, and an adopted CCU
-// emitted no device.trigger / device lifecycle / optimistic-rollback /
-// system-status frame on any plane until the daemon was restarted.
+// registration.
 func wireSystemStatusSubscribers(
 	reg *central.Registry,
 	wsHub *ws.Hub,
@@ -51,7 +46,7 @@ func wireSystemStatusSubscribers(
 	stopRegistryWS := startRegistryWSSubscribers(reg, wsHub)
 
 	// The alarm_panel.* broadcast subscriber rides the daemon-level alarm
-	// event bus (areas are daemon-level, not per-central), so it binds to
+	// event bus (zones are daemon-level, not per-central), so it binds to
 	// alarmSvc.Bus() rather than fanning across the registry. Nil when the
 	// alarm service is disabled.
 	var wsAlarm *ws.AlarmPanelSubscriber
@@ -120,7 +115,8 @@ func wireSystemStatusSubscribers(
 	}
 
 	teardown = func() {
-		// LIFO: mirror the order the original inline defers would have run.
+		// The MQTT publishers stop before the WebSocket subscribers and the
+		// REST buffer.
 		if mqttSecurity != nil {
 			mqttSecurity.Stop()
 		}

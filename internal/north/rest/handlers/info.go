@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -18,7 +18,7 @@ import (
 // external clients must reason about — addition of capabilities is
 // a minor bump, removal or rename of an existing capability or
 // payload field is a major bump.
-const APIVersion = "21.16.0"
+const APIVersion = "21.17.0"
 
 // Capability values surfaced through [InfoResponse.Capabilities].
 // External clients gate functionality on the presence of these
@@ -103,7 +103,7 @@ const (
 	// write-capable tools are permitted (AllowWrites); a client reads
 	// the finer-grained token to decide whether to attempt a write tool.
 	CapabilityMCP = "mcp.v1"
-	//nolint:gosec // G101 false positive: a capability token, not a credential; see #20
+	//nolint:gosec // G101 false positive: a capability token, not a credential
 	CapabilityMCPWrite = "mcp.write.v1"
 	// CapabilityAlarm is surfaced when the daemon-level alarm service
 	// is mounted — the same condition that mounts the /alarm REST

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!-- The diagnostic reports of both report families, each read from its own
      source: the CCU reports the daemon keeps (GET /diagnostic-reports, ADR
      0098) and, while the Matter bridge is enabled, the Matter node's

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package middleware
 
@@ -14,9 +14,8 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 )
 
-// rateLimitStoreCap is the soft size threshold that triggers an
-// inline idle-sweep of the per-identity limiter table. n is bounded
-// by active identity count, typically single digits in HA setups.
+// rateLimitStoreCap is the most limiters the per-identity table holds;
+// see [keyedLimiterStore] for what goes first when it is full.
 const rateLimitStoreCap = 256
 
 // RateLimitConfig parameterises the per-identity token-bucket.

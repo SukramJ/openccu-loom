@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -16,17 +16,16 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
-// installModeNormal is rfd's INSTALL_NORMAL (rfd RFManager.h, enum
-// InstallModes). It governs the address-less broadcast below; the
-// per-device path sends an address, and rfd then selects
-// INSTALL_DEVICE_WHITELIST regardless of this value.
+// installModeNormal is the mode number for ordinary teach-in, as rfd counts the
+// modes (../OpenCCU-Base/src/rfd/RFManager.h:29-33). It governs the
+// address-less broadcast below. The per-device path sends an address instead,
+// and rfd then admits only the device with that serial and takes no mode number
+// (../OpenCCU-Base/src/rfd/XmlRpcMethods.cpp:636-638).
 //
-// Mode 2 is INSTALL_PUSH_DEFAULT_CONFIG, and it is deliberately not
-// exposed: rfd notes above that case body that it writes the device's
-// default configuration and, in the same breath, deletes every existing
-// link (rfd RFDevice.cpp, the INSTALL_PUSH_DEFAULT_CONFIG case).
-// Describing it as "ready for re-pairing" made a destructive operation
-// read like a harmless one.
+// Mode 2 is deliberately not exposed. It teaches a device in by overwriting its
+// configuration with the defaults, and it removes the links the device already
+// has (../OpenCCU-Base/src/rfd/RFDevice.cpp:385-405), so it must not be offered
+// as a harmless way to prepare a device for pairing.
 const installModeNormal = 1
 
 // installModeWriter resolves the per-interface backend at call time and
@@ -95,7 +94,7 @@ func (w *installModeWriter) SetInstallModeLocal(ctx context.Context, interfaceID
 // pairing-capable interface gets its own data point; the SPA and REST
 // surface them via GET/POST /install-mode/interfaces.
 //
-// Call this after [WireCentrals] has registered the interface clients, for
+// Call this after the bring-up has registered the interface clients, for
 // the same late-binding reason as [WireSysvarCreator]: the writer resolves
 // each backend lazily, but the interface set is read from the registered
 // clients here. Nil arguments are safe (no-op).

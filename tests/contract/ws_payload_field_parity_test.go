@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package contract
 
@@ -118,24 +118,6 @@ var wsPayloadsDeclaredElsewhere = map[string]string{
 	// TestNodeContractMatchesPinnedGoFabricUI, which compares the schema's
 	// properties here against that contract.
 	"DiagnosticReportSummary": "go-fabric-ui internal/api type, generated from its contract; properties held by TestNodeContractMatchesPinnedGoFabricUI",
-	// These three have no Go type at all: the publish sites assemble them
-	// as `map[string]any` literals (handlers/matter_exposures.go:397,428,
-	// handlers/matter_maintenance.go:111, cmd/openccu-loom/
-	// matter_event_publisher.go). There is nothing to reflect over, so the
-	// hole cannot be closed by registering a struct — it closes by giving
-	// the payload one, or by a guard that reads the literal's keys.
-	//
-	// The earlier reason said they were "built by the Matter north-bound
-	// adapter, not the ws package", which reads as a location problem and
-	// is not one.
-	"MatterCommissioningProgressPayload": "assembled as a map[string]any literal at the publish site; no struct exists to field-check",
-	// The schema component is named MatterFabric; no Go type of that name
-	// exists. Whatever the fabric-added broadcast publishes is assembled
-	// elsewhere, so the component describes a shape nothing in this tree
-	// declares — worth naming as that rather than as a package boundary.
-	"MatterFabric":                   "no Go type of this name exists; the component describes a shape assembled at the publish site",
-	"MatterEndpointAssembledPayload": "assembled as a map[string]any literal at the publish site; no struct exists to field-check",
-	"MatterFabricRemovedPayload":     "assembled as a map[string]any literal at the publish site; no struct exists to field-check",
 }
 
 // TestWSPayloadStructsMatchOpenAPISchemaFields pins every registered
@@ -222,13 +204,23 @@ func TestEveryBroadcastPayloadIsFieldChecked(t *testing.T) {
 // TestWSPayloadsDeclaredElsewhereStayUnreachable keeps the coverage-hole
 // list honest. A payload listed there that *is* reachable in the ws package
 // would silently skip the field check — the ratchet has to shrink when the
-// type moves, not sit there justifying a check that is now free.
+// type moves, not sit there justifying a check that is now free. An entry
+// for a payload no broadcast carries any more is dropped too.
 func TestWSPayloadsDeclaredElsewhereStayUnreachable(t *testing.T) {
 	t.Parallel()
 
+	broadcast := map[string]bool{}
+	for _, cmd := range loadWSSchema(t).Commands {
+		if cmd.Kind == "broadcast" {
+			broadcast[cmd.Payload] = true
+		}
+	}
 	for name := range wsPayloadsDeclaredElsewhere {
 		if _, ok := wsPayloadStructs[name]; ok {
 			t.Errorf("%s is registered in wsPayloadStructs and must be dropped from wsPayloadsDeclaredElsewhere", name)
+		}
+		if !broadcast[name] {
+			t.Errorf("%s is the payload of no broadcast in assets/wsapi.json and must be dropped from wsPayloadsDeclaredElsewhere", name)
 		}
 	}
 }

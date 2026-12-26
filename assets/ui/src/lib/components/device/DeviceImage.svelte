@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Device picture for the device detail header. Loads the model artwork
   from GET /devices/{addr}/icon (served from the daemon's embedded data

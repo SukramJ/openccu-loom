@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0. Portions derived from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 package cover
 
@@ -47,7 +47,7 @@ func TestMatterDeviceTypeIsWindowCovering(t *testing.T) {
 // device type (0x0230) rather than WindowCovering.
 //
 // The Closure device type requires ClosureControl and forbids
-// WindowCovering outright (matter.js closure-device.element.ts:20,
+// WindowCovering outright (matter.js closure-device.element.ts,
 // conformance "X"), which is what lets a garage drive name its
 // ventilation stop instead of encoding it as a lift percentage.
 func TestGarageMatterDeviceTypeIsClosure(t *testing.T) {
@@ -328,10 +328,10 @@ func TestOperationalStatusReflectsDirection(t *testing.T) {
 // --- OnMatterValueChanged (MatterChangeNotifier) ---
 //
 // Cover and Blind fan the LEVEL Float, the motion parameter (DIRECTION /
-// ACTIVITY_STATE), and (Blind) LEVEL_2 into one notifier; their coverage
-// lives in matter_target_position_test.go next to the inferred-target
-// behaviour. Garage carries its own DPs (DOOR_STATE / SECTION) and gets
-// dedicated coverage here.
+// ACTIVITY_STATE), and (Blind) LEVEL_2 into one notifier; their tests
+// are in matter_target_position_test.go next to the inferred-target
+// behaviour. Garage carries its own DPs (DOOR_STATE / SECTION) and is
+// tested here.
 
 // TestGarageOnMatterValueChangedFiresOnConfirmedDoorStateChange verifies
 // that a CCU-confirmed DOOR_STATE change (e.g. the door operated at the
@@ -590,7 +590,7 @@ func TestReportableAttributes(t *testing.T) {
 	// is heading. The list is go-fabric closure.ControlServer's: every
 	// served attribute without the Fixed quality (cluster/specserver
 	// Elements.MatterDescribe, Reportable). CurrentErrorList carries no Fixed
-	// quality in matter.js (closure-control.element.ts:42, "R V", M), so
+	// quality in matter.js (closure-control.element.ts, "R V", M), so
 	// it is reported like the others.
 	g, _, _ := newGarageRig(t, "HmIP-MOD-HO:1", &stubWriter{})
 	requireAttrs(t, "Garage", matterServers(t, g)[0].MatterDescribe().Reportable, []datatype.AttributeID{
@@ -603,7 +603,7 @@ func TestReportableAttributes(t *testing.T) {
 
 // TestGoToLiftPercentageAboveMaxIsRefused drives an out-of-range
 // Percent100ths through the production invoke path: the server refuses
-// it with CONSTRAINT_ERROR (window-covering-cluster.element.ts:72
+// it with CONSTRAINT_ERROR (window-covering-cluster.element.ts
 // constraint "max 10000"), the stored target keeps its value and
 // nothing reaches the wire.
 //
@@ -744,7 +744,7 @@ func awaitReported(t *testing.T, reported <-chan []datatype.AttributeID, attrID 
 // TestGarageMoveToBeforeTheFirstStateIsRefused: until the drive reported a
 // DOOR_STATE the server stays in its constructed SetupRequired, in which
 // ClosureControl answers MoveTo InvalidInState (connectedhomeip
-// ClosureControlCluster.cpp:599-605). The command must not reach the drive:
+// ClosureControlCluster.cpp). The command must not reach the drive:
 // nothing says where the door is.
 func TestGarageMoveToBeforeTheFirstStateIsRefused(t *testing.T) {
 	t.Parallel()

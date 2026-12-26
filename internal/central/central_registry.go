@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package central
 
@@ -59,12 +59,10 @@ type Registry struct {
 // It returns the teardown for whatever it attached, or nil when it attached
 // nothing.
 //
-// It exists because the daemon's second-largest defect class was a
-// collaborator that walked the registry once at boot and never learned about a
-// CCU adopted later — measurement history stayed empty, no webhook was ever
-// sent, WebSocket topics carried nothing. Every one of those is a boot walk
-// that should have been an observer, and the replay over the units already
-// present is what makes the two cases one case.
+// It exists because a collaborator that walks the registry once at boot never
+// learns about a CCU adopted later: no measurement history, no webhook, no
+// WebSocket topic for that central, and no error either. The replay over the
+// units already present makes the two cases one case.
 type Observer func(u *Unit) (unwire func())
 
 // centralObserver is one registered observer. It is tracked by pointer so a
@@ -90,10 +88,9 @@ func NewRegistry() *Registry {
 // It exists because the manifest has to outlive the registry's own
 // construction. The composition root wires several things before the
 // registry exists — the audit overlay's cipher and secret transform among
-// them — and a manifest created by [NewRegistry] could not hold their
-// seams, so the one place where a missing seam means credentials in
-// cleartext was the one place the manifest could not see. Building the
-// manifest first and handing it over closes that.
+// them — and a manifest created by [NewRegistry] cannot hold their
+// seams, although a missing one there means credentials in cleartext.
+// Building the manifest first and handing it over closes that.
 //
 // A nil manifest is replaced with a fresh one rather than accepted:
 // [wiring.Manifest] tolerates nil, but a registry that silently recorded
@@ -124,10 +121,9 @@ func (r *Registry) Manifest() *wiring.Manifest {
 //
 // Prefer it everywhere. Plain OnRegister wires just as correctly; what
 // it cannot do is leave a trace, and a seam that declares nothing can
-// only be looked for by name. Name matching is what let a whole
-// eviction subsystem — store method, overlay method, unit tests, a doc
-// comment naming its trigger — reach production with no line anywhere
-// calling it, and no guard able to see the gap (ADR 0065).
+// only be looked for by name, which does not find a subsystem that has a
+// store method, unit tests and a doc comment naming its trigger but no
+// line anywhere calling it (ADR 0065).
 //
 // The declaration happens first, so a seam whose observer panics on
 // some central still shows in the ledger as attempted rather than
@@ -180,7 +176,7 @@ func (r *Registry) attachLocked(entry *centralObserver, u *Unit) {
 }
 
 // removeObserver drops entry from the observer list and runs every unwire it
-// attached, newest central first so the teardown mirrors the attach.
+// attached: central by central in reverse name order.
 func (r *Registry) removeObserver(entry *centralObserver) {
 	r.wireMu.Lock()
 	defer r.wireMu.Unlock()
@@ -284,8 +280,8 @@ func (r *Registry) OpenDiagnoses(ctx context.Context, centralName string) []hmev
 
 // HoldsDevice reports whether a central named central is registered and
 // whether it holds the device behind address, which may be a device or a
-// channel address. It is the check the REST device-route guard runs before it
-// binds a request to that central.
+// channel address. It is the check the REST device-route guard and the MCP
+// device-config tools run before they bind a request to that central.
 //
 // A central holds a device in three places, and the device routes address
 // all of them: its model (a paired, released device), its inbox (a device the
@@ -329,8 +325,9 @@ func (r *Registry) HoldsDevice(central, address string) (known, holds bool) {
 
 // SerialSuffix returns the routing-key central-id discriminator for the
 // named central: the last-10 lower suffix ([routingkey.SerialSuffix]) of
-// its key anchor, which outlives a move to new hardware (ADR 0096). It feeds the canonical external
-// unique_id for hub / internal / virtual-remote addresses (normal
+// its key anchor, which outlives a move to new hardware (ADR 0096). It
+// feeds the canonical external unique_id for hub / internal /
+// virtual-remote addresses (normal
 // devices need no prefix). The serial is only known post-connect, so an
 // unknown or not-yet-connected central yields an empty suffix; callers
 // building hub-level keys must tolerate that (hub keys are themselves
@@ -353,24 +350,20 @@ func (r *Registry) SerialSuffix(name string) string {
 //
 // A bare device address is not a key across centrals, so every holder is
 // consulted and a single hold wins: a device withheld on one CCU is not
-// released, whatever a same-named device on another CCU says. Three of the
-// firmware's address spaces are minted per CCU rather than globally, so the
-// collision is structural and not a corner case — the BidCoS central device's
-// serial is the compile-time literal at
-// ../OpenCCU-Base/src/rfd/RFCentral.cpp:37 (`serial="BidCoS-RF";`, with
-// `type="HM-RCV-50";` at :36) and is identical in every rfd build; an HmIP
-// group's legacy device address is built from a per-CCU group-id counter;
-// and the HmIP server's legacy virtual remote counts its id from 1 per
-// instance, so HmIP-RCV-1 exists on every CCU. See interface_id.go for the same rule stated
-// at the point where wire IDs are scoped, and internal/routingkey/uniqueid.go
-// for the virtual-remote roots it already special-cases.
+// released, whatever a same-named device on another CCU says. The collision
+// is structural and not a corner case, because some addresses are minted per
+// CCU rather than globally: rfd gives its central device a fixed serial and
+// type (OpenCCU-Base/src/rfd/RFCentral.cpp:36-37), so several CCUs hold a
+// BidCoS-RF. internal/routingkey/uniqueid.go lists it with the other
+// virtual-remote roots, HmIP-RCV-1 among them; [WireInterfaceID] in
+// interface_id.go scopes the interface ids for the same reason.
 //
-// Returning the first match instead made the answer depend on
-// [Registry.List]'s name ordering, so renaming a central silently flipped the
+// Returning the first match instead would tie the answer to
+// [Registry.List]'s name ordering: renaming a central could then flip the
 // verdict for a device still in the onboarding wizard.
 //
-// VCU-prefixed HmIP device addresses are the one space that is device-borne
-// and does not collide, but the caller has only an address and cannot tell the
+// The address of a physical device belongs to that device and does not
+// collide, but the caller has only an address and cannot tell the
 // spaces apart, so the combining rule applies to all of them.
 //
 // A request bound to a central (see [Registry.Scoped]) is not in that

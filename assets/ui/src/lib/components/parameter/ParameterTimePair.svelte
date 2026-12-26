@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import Select from "$lib/components/ui/Select.svelte";
   import Badge from "$lib/components/ui/Badge.svelte";
@@ -126,8 +128,8 @@
 
   {#if customMode && writable}
     <!-- Two raw inputs for edge cases the preset list does not cover.
-         Matches the "Benutzerdefiniert" fallback from
-         config-form.ts:_renderCustomFields. -->
+         homematicip-local-frontend's config panel offers the same
+         fallback (config-form.ts, _renderCustomFields). -->
     <div class="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
       <ParameterField
         parameter={pair.unitParam}

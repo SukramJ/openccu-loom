@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 //go:build chiptool
 
@@ -20,8 +20,8 @@ import (
 // rather than equality — bridged endpoint count varies with the
 // godevccu fleet.
 //
-// Mirrors v9 capability report T3 + matter.js parts-behavior test
-// `packages/node/test/endpoints/BridgeTest.ts:35`.
+// matter.js checks the parts of a bridge in
+// packages/node/test/endpoints/BridgeTest.ts.
 func TestDescriptor_RootPartsList(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

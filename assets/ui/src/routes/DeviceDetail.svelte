@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. Portions derived from shadcn-svelte, Copyright 2023 Hunter Johnston, 2023 CokaKoala, 2023 shadcn, MIT. -->
 <script lang="ts">
   import { host } from "$lib/host/host";
   import { deepActiveElement } from "$lib/dom";
@@ -86,7 +88,7 @@
   // whether we render the schedule sub-tab in `configure`.
   let scheduleSupported = $state<boolean | null>(null);
 
-  // Measurement history: channel+parameter selector state.
+  // Recording switch: channel+parameter selector state.
   // Populated lazily when the user opens the history tab.
   let historyChannelNo = $state<number | null>(null);
   let historyParameter = $state<string | null>(null);
@@ -123,8 +125,8 @@
   // must never overwrite the newer channel's data points.
   let historyDPsGeneration = 0;
 
-  // Load data points for the history measurement chart when the
-  // history tab opens. We pick the first user channel with numeric DPs.
+  // Load the data points the recording switch can be set for when the
+  // history tab opens, beginning with the first user channel.
   async function loadHistoryDPs(channelNo: number) {
     if (!detail) return;
     const generation = ++historyDPsGeneration;
@@ -134,7 +136,7 @@
     try {
       const dps = await api.listDataPoints(detail.address, channelNo);
       if (generation !== historyDPsGeneration) return;
-      // Only numeric parameters (FLOAT / INTEGER) make sense to chart.
+      // Only numeric parameters (FLOAT / INTEGER) are offered for recording.
       historyDPs = dps.filter(
         (dp) => dp.type === "FLOAT" || dp.type === "INTEGER",
       );
@@ -172,7 +174,9 @@
   let renameValue = $state("");
   let renameBusy = $state(false);
   // Whether the device rename also cascades to every channel
-  // ("<name>:<channelNo>"). Default on, matching the CCU WebUI.
+  // ("<name>:<channelNo>"). Default on. The CCU WebUI offers this as a
+  // separate button in the device dialog, with a separator of the
+  // operator's choice (":" by default).
   let renameIncludeChannels = $state(true);
 
   // Per-channel rename workflow state. renameChannelNo is the channel
@@ -376,7 +380,7 @@
     });
   });
 
-  // Channels arrive sorted by string from the REST handler; resort
+  // Channels arrive sorted by address as a string; resort
   // numerically and strip channels that exist purely for week-profile
   // storage (the schedule sub-tab handles those device-scoped).
   const visibleChannels = $derived.by(() => {
@@ -387,7 +391,7 @@
   });
 
   // The "device-level" channel is the one without a colon in its
-  // address (port of HMIP-local-frontend's `deviceChannel` lookup).
+  // address.
   // It groups truly device-scoped MASTER parameters (e.g. global
   // pairing settings).
   const deviceChannel = $derived.by(() => {
@@ -1178,16 +1182,18 @@
               <Icon name="mdi:download" size={14} />
               {exportingDef ? "…" : t("device.export_definition")}
             </Button>
-            <Button
-              type="button"
-              variant="outline-destructive"
-              size="sm"
-              onclick={onDelete}
-              disabled={deleting}
-            >
-              <Icon name="mdi:trash-can" size={14} />
-              {t("device.remove")}
-            </Button>
+            {#if isAdmin}
+              <Button
+                type="button"
+                variant="outline-destructive"
+                size="sm"
+                onclick={onDelete}
+                disabled={deleting}
+              >
+                <Icon name="mdi:trash-can" size={14} />
+                {t("device.remove")}
+              </Button>
+            {/if}
           {/if}
         {/if}
       {/snippet}

@@ -244,7 +244,20 @@ or SPA.
 - API tokens and users are stored in the database (tokens/users are
   secret-classed). Use the REST admin endpoints or the SPA to repair
   them; the auth admin page (`docs/admin/auth.md`) covers recovery.
-- As a last resort you can re-seed configuration from a known-good
+- If no admin can sign in any more, set the accounts up again from the
+  config file: stop the daemon, enter a user under
+  `north.rest.auth.users`, empty the user table with
+  `sqlite3 <data_dir>/openccu-loom.db "DELETE FROM users;"` and start the
+  daemon. It takes the users of the file over as admins. All other local
+  accounts are gone after that. While the database holds an admin, users
+  and passwords in the file are ignored, also a password edited there
+  later. The log names the users and the reason at each start
+  (`auth.config_users.ignored`).
+- A client that is refused with a token from `north.rest.auth.tokens`:
+  if the log names its fingerprint under `auth.config_tokens.ignored`,
+  the database does not hold it. Create a token under
+  **Settings → API tokens** and enter it in the client.
+- You can re-seed configuration from a known-good
   export with `openccu-loom config import --replace` (note: user and
   token rows are intentionally skipped on import).
 

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Per-datapoint recording toggle. Shows whether the selected data
   point's live values are forwarded to the measurement target and lets an

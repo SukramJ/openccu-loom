@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Edge cases of the projection seam: the shapes a wire value can arrive
 // in, the state renderings that need clamping, and the guards that stop a

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package hmlog provides a contextual logger wrapper that enriches
 // [log/slog] output with request-scoped fields.
@@ -10,14 +10,8 @@
 // central name, interface, session ID, or any other call-site tag
 // without requiring callers to thread extra arguments.
 //
-// # Skipped items
-//
-// (full RequestContext cross-cutting with middleware
-// injection and HTTP context propagation) are explicitly skipped
-// here. That work requires the REST handler layer to be complete;
-// the types below provide the logging primitive that the future
-// middleware will wrap. When are implemented they
-// should embed or delegate to [ContextualLogger].
+// Nothing in the daemon constructs a [ContextualLogger] today. The fields of
+// a request reach the log through the context handler of pkg/hmreqctx.
 package hmlog
 
 import (

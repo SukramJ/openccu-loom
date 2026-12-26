@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 //
 // The default data points every custom data point marks for creation.
 // Hand-maintained — see ADR 0063.
@@ -10,8 +10,7 @@ import "github.com/SukramJ/openccu-loom/pkg/hmenum"
 
 // DefaultDataPoints is the per-channel-offset table of generic data
 // points every profile inherits unless
-// [ProfileConfig.IncludeDefaultDataPoints] is false. Tuple keys in the
-// source are expanded so each channel offset is its own map entry.
+// [ProfileConfig.IncludeDefaultDataPoints] is false.
 var DefaultDataPoints = map[int][]hmenum.Parameter{
 	0: {
 		hmenum.ParameterActualTemperature,

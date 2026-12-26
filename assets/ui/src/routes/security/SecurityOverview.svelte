@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { api, friendlyError } from "$lib/api/client";
@@ -15,7 +17,7 @@
   import ErrorState from "$lib/components/ui/ErrorState.svelte";
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
 
-  // Security & Safety overview (docs/security-safety-concept.md §7.8). Read
+  // Security & Safety overview (notes/concepts/security-safety-concept.md §7.8). Read
   // model only — every mutation for this domain lives on the Sources/Faults
   // tabs. The domain's broadcasts drive the refresh: the snapshot carries
   // the folded severity, the escalation order and the per-class known

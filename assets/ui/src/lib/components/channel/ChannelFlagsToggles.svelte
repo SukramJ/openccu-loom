@@ -1,5 +1,7 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
-  // Operator per-channel overrides (G12): hidden (drop the channel from the
+  // Operator per-channel overrides: hidden (drop the channel from the
   // operation surfaces — data-point list / MQTT / Matter) and locked (block
   // control writes). Mirrors SecureTransmission's toggle shape.
   import { untrack } from "svelte";

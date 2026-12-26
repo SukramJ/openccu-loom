@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -14,11 +14,11 @@ import (
 // defaultHost is the daemon REST base URL used when --host is not given.
 const defaultHost = "http://localhost:8119"
 
-// connFlags is the connection flag set shared by every REST-backed command
-// group (devices, sysvar, program, paramset). Centralising it here means the
+// connFlags is the connection flag set shared by the devices, sysvar,
+// program, paramset and alarm command groups. Centralising it here means the
 // off-argv credential fallback, custom-CA support, TLS opt-out, and the
-// plaintext-credential warning are wired once and behave identically across all
-// groups.
+// plaintext-credential warning behave identically across those groups; cache,
+// events and export-def define their own flag sets.
 type connFlags struct {
 	host     string
 	token    string

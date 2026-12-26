@@ -36,8 +36,8 @@ summary.
 
 | Scheme | How a client presents it | Backed by |
 |---|---|---|
-| Basic | `Authorization: Basic …` (the same accounts back the web UI login) | `north.rest.auth.users` map, constant-time password compare |
-| Bearer / API token | `Authorization: Bearer <token>` | in-memory token store; token ID = first 16 hex of the token's SHA-256 |
+| Basic | `Authorization: Basic …` (the same accounts back the web UI login) | user table in the database (bcrypt hashes); `north.rest.auth.users` is taken over into it once |
+| Bearer / API token | `Authorization: Bearer <token>` | token table in the database (SHA-256 of the token); `north.rest.auth.tokens` is taken over into it once |
 | Session | `openccu_loom_session` cookie issued after a successful login | SQLite-backed save-through session store (survives restart), 12-hour TTL |
 | OIDC | browser redirect to the IdP, authorization-code + PKCE | `north.rest.auth.oidc.*` |
 
@@ -136,8 +136,11 @@ the old key: keep it as long as you keep them.
   `north.rest.auth.session_idle_timeout` additionally ends a session
   that has not been used for that long, even while its 12 hours are
   still running — it caps how long a stolen but unused cookie stays
-  usable. The default `0` disables the idle check. A change takes
-  effect after a restart.
+  usable. The live connection and the live log view opened with the
+  session end with it; what arrives over them does not count as use, so
+  a page that only displays live values is signed out as well. The
+  default `0` disables the idle check. A change takes effect after a
+  restart.
 
 ## CSRF
 

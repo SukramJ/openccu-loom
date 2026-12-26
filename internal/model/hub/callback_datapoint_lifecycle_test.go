@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests that AlarmMessages, ServiceMessages, and Inbox embed BaseDataPointFields
 // and expose the CallbackDataPoint lifecycle surface (UniqueID, IsRegistered,

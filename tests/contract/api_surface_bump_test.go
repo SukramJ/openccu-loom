@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package contract
 
@@ -48,10 +48,11 @@ type apiSurface struct {
 // field stop meaning what my client assumed", asked by someone reading an old
 // integration years later.
 var valueSemanticsChanges = []string{
-	"21.16.0 AlarmZoneStatus.incident / AlarmStateChangedPayload.incident_id: meaning — an intrusion and a hazard or panic incident run beside each other, the intrusion is the one named, and the id can change while the zone stays `triggered`. Same key, same type, so no diff sees it",
-	"21.16.0 SecurityClassState.active for the class `panic`: meaning — it is active as long as the panic incident that is shown runs, with or without a source, where it followed the data point of the panic sensor",
-	"21.16.0 AlarmZoneStatus.state, AlarmTriggeredPayload, GET /alarm/incidents and GET /alarm/journal: meaning — a silent panic appears there only under `alarm.duress_visibility: full`; below, the zone answers as a quiet one, and the rows an admin reads with `include_hidden` carry negative ids",
-	"21.16.0 AlarmCodeRequest.duress: vocabulary — POST /alarm/codes and PUT /alarm/codes/{id} answer 422 when it is set for the kinds keypad_slot and remote_key, where it was stored without an effect",
+	"21.17.0 AlarmZoneStatus.incident / AlarmStateChangedPayload.incident_id: meaning — an intrusion and a hazard or panic incident run beside each other, the intrusion is the one named, and the id can change while the zone stays `triggered`. Same key, same type, so no diff sees it",
+	"21.17.0 SecurityClassState.active for the class `panic`: meaning — it is active as long as the panic incident that is shown runs, with or without a source, where it followed the data point of the panic sensor",
+	"21.17.0 AlarmZoneStatus.state, AlarmTriggeredPayload, GET /alarm/incidents and GET /alarm/journal: meaning — a silent panic appears there only under `alarm.duress_visibility: full`; below, the zone answers as a quiet one, and the rows an admin reads with `include_hidden` carry negative ids",
+	"21.17.0 AlarmCodeRequest.duress: vocabulary — POST /alarm/codes and PUT /alarm/codes/{id} answer 422 when it is set for the kinds keypad_slot and remote_key, where it was stored without an effect",
+	"21.16.0 POST /pairing, GET /pairing/{id}, POST /users and POST /setup: vocabulary — an ask without `application/json` answers 415 and one with an `Origin` header 403; a request whose nonce is not revealed within 30 s is `expired`; the subject of a paired token reads `paired:<app>@<instance>`; and a new local account whose name starts with `paired:` is refused with 400. Response statuses and the values of a string are not part of the surface this guard diffs, so no diff sees it; a client that sends JSON and polls right after its ask is unaffected",
 	"21.15.0 CCUReport.topology.listeners[].refused: vocabulary — a listener of a CCU report lists the peers the allowed callback sources refused on it in the report's window (peer, count, last), and the probe `callback-source-allowed` reports pass or fail where it was always probe-not-run. The listener object is inline in the report schema, which the surface inventory does not diff by property, so no diff sees it; the field is optional",
 	"21.11.0 CCUReport.trigger / CCUReportHead.trigger (CCUReportTrigger): vocabulary — `matter` joined the triggers: a `command` report the daemon cuts for the device behind a bridged Matter endpoint when the Matter bridge cuts its own command report, which refers to it. The trigger is an enum the surface inventory does not diff by value, so no diff sees it; a client that switched on the old set meets the new value",
 	"21.2.0 ProjectionEntry.kind/key/identity: vocabulary — the device's \"last seen\" time joined the subjects of GET /devices/{addr}/projection: kind `last_seen` on `ha_discovery`, key `last_seen` on `mqtt_raw`, and on `rest` the first device-level entry, kind `device` with key `last_seen` and the identity keys `path` and `field`. Kind, key and identity are open strings either way, so no diff sees it; a client that switched on the old sets meets the new values",

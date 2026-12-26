@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package measurements forwards numeric data-point values to an external
 // time-series store. The daemon keeps no measurement history of its own:

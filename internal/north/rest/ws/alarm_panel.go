@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
 
@@ -22,12 +22,12 @@ import (
 )
 
 // alarmSourceWS is the surface token attributed to every alarm-engine
-// verb invoked over the WebSocket transport. The `-operator` suffix marks
-// it as a strongly-authenticated operator session — the alarm_panel write
-// commands are operator-gated in Dispatch — which the engine's code
-// policy recognises as a break-glass surface that bypasses a required
+// verb invoked over the WebSocket transport. The `-operator` suffix marks it
+// as a strongly-authenticated operator session — the alarm_panel write
+// commands are operator-gated in Dispatch — which the engine's code policy
+// recognises as a break-glass surface that bypasses a required
 // arm/disarm/silence code while still surfacing duress
-// (notes/concepts/alarm-concept.md §11, S6).
+// (notes/concepts/alarm-concept.md §11).
 const alarmSourceWS = "ws-operator"
 
 // AlarmPanelQuery is the narrow facade the alarm_panel.* command family

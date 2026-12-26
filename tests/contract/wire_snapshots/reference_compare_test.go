@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build wire_reference
 
 // reference_compare_test.go compares Go Custom-DP setter wire calls
-// against the reference wire snapshots under reference_dir/.
+// against the reference wire snapshots under aiohomematic_reference/.
 //
-// These tests deliberately fail for every known wire drift until the
-// production code is corrected. They are the ground-truth detector:
-// a PASS means the Go wire matches the reference implementation; a FAIL
-// means a drift exists that must be fixed in the production code, not here.
+// A PASS means the Go wire matches the recorded reference; a FAIL means a
+// drift exists that must be fixed in the production code, not here.
 //
 // Run with:
 //
 //	go test -tags=wire_reference ./tests/contract/wire_snapshots/ -run TestReferenceCompare -v
 //
-// Do NOT skip or xfail failing cases in this file. The failing tests
-// ARE the drift list. Fix the production code, then re-run.
+// Do NOT skip or xfail failing cases in this file. A failing case is the
+// record of a drift. Fix the production code, then re-run.
 //
 // Build tag wire_reference keeps these tests out of the default
-// "make test" pipeline until all drifts are resolved.
+// "make test" pipeline; "make wire-compare" runs them.
 package wire_snapshots
 
 import (
@@ -88,13 +86,9 @@ func loadReferenceSnapshot(t *testing.T, dir, dpType, setter string) (ReferenceS
 }
 
 // ── fixture constructors (same as snapshot_pin_test.go) ──────────────────────
-// These are compiled only under the wire_reference build tag, so they
-// do not conflict with the pin-test fixtures in snapshot_pin_test.go
-// which are compiled under the !snapshot_gen tag. The wire_reference and
-// !snapshot_gen tags are mutually compatible, but we keep these fixtures
-// here to avoid an unintended duplicate-function compile error: when
-// both tags are active together, the compiler would see two copies of
-// e.g. newSwitchFixtureRef. The ref_ prefix avoids that.
+// This file is compiled only with the wire_reference tag, snapshot_pin_test.go
+// whenever snapshot_gen is absent, so both are in the package together. The
+// Ref suffix keeps the two sets of fixture functions from colliding.
 
 func newSwitchFixtureRef(t *testing.T, w *fakeWriter) *switchdev.Switch {
 	t.Helper()
@@ -356,7 +350,7 @@ func newSoundPlayerFixtureRef(t *testing.T, w *fakeWriter) *siren.SoundPlayer {
 		Key: hmtypes.DataPointKey{ChannelAddress: "MP3P0001:2", ParamsetKey: hmenum.ParamsetKeyValues, Parameter: string(hmenum.ParameterRepetitions)},
 		Descriptor: hmproto.ParameterData{
 			Type: hmenum.ParameterTypeEnum,
-			// Real device value_list — matches the 3-digit format from the reference implementation:
+			// Fixture list in the three-digit format the reference builds its labels in:
 			ValueList: []string{"NO_REPETITION", "REPETITIONS_001", "REPETITIONS_002", "REPETITIONS_003", "REPETITIONS_005", "INFINITE_REPETITIONS"},
 		},
 		Writer: w,
@@ -748,8 +742,8 @@ type refCase struct {
 // TestReferenceCompare runs every Go Custom-DP setter covered by a
 // reference wire snapshot and fails when the wire calls differ.
 //
-// Failing tests indicate production-code drift that must be corrected.
-// Passing tests confirm equivalence with the reference implementation.
+// A failing case is a drift of the production code from the recorded
+// reference; a passing one confirms that both write the same calls.
 func TestReferenceCompare(t *testing.T) {
 	t.Parallel()
 	refDir := refSnapshotsDir(t)
@@ -757,7 +751,7 @@ func TestReferenceCompare(t *testing.T) {
 	pri := hmenum.CommandPriorityHigh
 
 	cases := []refCase{
-		// ── known-equivalent (expected to PASS) ─────────────────────────────
+		// ── switch and lock ─────────────────────────────────────────────────
 		{
 			dpType: "Switch", setter: "TurnOn",
 			run: func(t *testing.T, w *fakeWriter) []WireCapture {
@@ -803,10 +797,10 @@ func TestReferenceCompare(t *testing.T) {
 				return []WireCapture{w.Capture()}
 			},
 		},
-		// ── drift cases (expected to FAIL until production code is fixed) ───
+		// ── effects, sounds, sirens, colours, combined writes ───────────────
 		//
-		// DRGDaliLight SetEffect: Go sends INT index; reference sends STRING for HmIP devices.
-		// Root cause: ActionSelect.TriggerLabel maps to integer index unconditionally.
+		// DRGDaliLight SetEffect: an HmIP device takes the effect as its label
+		// (STRING), not as the index in the value list.
 		{
 			dpType: "DRGDaliLight", setter: "SetEffect",
 			run: func(t *testing.T, w *fakeWriter) []WireCapture {
@@ -821,7 +815,7 @@ func TestReferenceCompare(t *testing.T) {
 				return out
 			},
 		},
-		// RGBWLight SetEffect: same ActionSelect INT vs STRING drift as DRGDaliLight.
+		// RGBWLight SetEffect: the label, as for DRGDaliLight.
 		{
 			dpType: "RGBWLight", setter: "SetEffect",
 			run: func(t *testing.T, w *fakeWriter) []WireCapture {
@@ -836,8 +830,7 @@ func TestReferenceCompare(t *testing.T) {
 				return out
 			},
 		},
-		// EffectLight SetEffect: PROGRAM parameter — HM integer index; equivalent to reference.
-		// This should PASS (HM device uses index encoding).
+		// EffectLight SetEffect: a BidCos device takes PROGRAM as the integer index.
 		{
 			dpType: "EffectLight", setter: "SetEffect",
 			run: func(t *testing.T, w *fakeWriter) []WireCapture {
@@ -852,7 +845,7 @@ func TestReferenceCompare(t *testing.T) {
 				return out
 			},
 		},
-		// SoundPlayer PlaySound: REPETITIONS format drift ("NO_REP" vs "NO_REPETITION" etc.).
+		// SoundPlayer PlaySound: REPETITIONS goes out as the label of the device's list.
 		{
 			dpType: "SoundPlayer", setter: "PlaySound",
 			run: func(t *testing.T, w *fakeWriter) []WireCapture {
@@ -871,7 +864,7 @@ func TestReferenceCompare(t *testing.T) {
 				return out
 			},
 		},
-		// Siren TurnOff: Go sends "" instead of DP-default string.
+		// Siren TurnOff: the alarm selections go out as the default label, never as "".
 		{
 			dpType: "Siren", setter: "TurnOff",
 			run: func(t *testing.T, w *fakeWriter) []WireCapture {
@@ -881,7 +874,7 @@ func TestReferenceCompare(t *testing.T) {
 				return []WireCapture{NormaliseCalls(w.Capture())}
 			},
 		},
-		// Siren TurnOn: Go misses DURATION in the paramset.
+		// Siren TurnOn: DURATION is part of the paramset.
 		{
 			dpType: "Siren", setter: "TurnOn",
 			run: func(t *testing.T, w *fakeWriter) []WireCapture {
@@ -894,7 +887,7 @@ func TestReferenceCompare(t *testing.T) {
 				return []WireCapture{NormaliseCalls(w.Capture())}
 			},
 		},
-		// ClimateRF SetProfile: Go sends 3 SetValues; reference sends 1 PutParamset (atomicity drift).
+		// ClimateRF SetProfile: the mode switch and BOOST_MODE go out in one PutParamset.
 		{
 			dpType: "ClimateRF", setter: "SetProfile",
 			run: func(t *testing.T, w *fakeWriter) []WireCapture {
@@ -909,7 +902,7 @@ func TestReferenceCompare(t *testing.T) {
 				return out
 			},
 		},
-		// ColorLight SetColor: Go sends 2 SetValues; reference sends 1 PutParamset (atomicity drift).
+		// ColorLight SetColor: one PutParamset, not one SetValue per parameter.
 		{
 			dpType: "ColorLight", setter: "SetColor",
 			run: func(t *testing.T, w *fakeWriter) []WireCapture {
@@ -927,7 +920,7 @@ func TestReferenceCompare(t *testing.T) {
 				return out
 			},
 		},
-		// RGBWLight SetColor: same atomicity drift (2 SetValues vs 1 PutParamset) as ColorLight SetColor.
+		// RGBWLight SetColor: one PutParamset, as for ColorLight.
 		{
 			dpType: "RGBWLight", setter: "SetColor",
 			run: func(t *testing.T, w *fakeWriter) []WireCapture {
@@ -945,7 +938,7 @@ func TestReferenceCompare(t *testing.T) {
 				return out
 			},
 		},
-		// Blind SetCombined: Go sends STOP unconditionally; reference omits it on first call.
+		// Blind SetCombined: no STOP while the blind is not moving.
 		{
 			dpType: "Blind", setter: "SetCombined",
 			run: func(t *testing.T, w *fakeWriter) []WireCapture {
@@ -955,7 +948,7 @@ func TestReferenceCompare(t *testing.T) {
 				return []WireCapture{NormaliseCalls(w.Capture())}
 			},
 		},
-		// Blind SetTilt: same STOP drift.
+		// Blind SetTilt: no STOP either.
 		{
 			dpType: "Blind", setter: "SetTilt",
 			run: func(t *testing.T, w *fakeWriter) []WireCapture {
@@ -973,7 +966,7 @@ func TestReferenceCompare(t *testing.T) {
 				return out
 			},
 		},
-		// TextDisplay WriteRows: Go sends 10 SetValues; reference sends per-row PutParamsets (atomicity drift).
+		// TextDisplay WriteRows: one PutParamset per row.
 		{
 			dpType: "TextDisplay", setter: "WriteRows",
 			run: func(t *testing.T, w *fakeWriter) []WireCapture {
@@ -988,7 +981,7 @@ func TestReferenceCompare(t *testing.T) {
 				return []WireCapture{w.Capture()}
 			},
 		},
-		// ── additional known-equivalent cases ───────────────────────────────
+		// ── the remaining setters ───────────────────────────────────────────
 		{
 			dpType: "Switch", setter: "TurnOff",
 			run: func(t *testing.T, w *fakeWriter) []WireCapture {
@@ -1290,21 +1283,14 @@ func TestReferenceCompare(t *testing.T) {
 		// ClimateIP SetProfile: KindIP writes 1-based ACTIVE_PROFILE as a single
 		// SetValue once the device already reports AUTO mode. The fixture seeds
 		// that with an OnSetPointMode(AUTO) event before calling SetProfile,
-		// mirroring the reference's own test_model_climate.py:1259-1266, which
-		// drives SET_POINT_MODE to AUTO via a data-point event before calling
-		// set_profile(profile=WEEK_PROGRAM_1) and asserts the single
-		// `set_value(parameter="ACTIVE_PROFILE", value=1)` this reference
-		// records.
+		// because the reference records the single ACTIVE_PROFILE write a
+		// thermostat in AUTO gets.
 		//
 		// A freshly-constructed fixture (no observed mode yet) exercises a
-		// different scenario: CustomDpIpThermostat.set_profile's
-		// `if self.mode != ClimateMode.AUTO` branch (climate.py:859-861) then
-		// also switches to AUTO and clears BOOST_MODE first, and — because
-		// CONTROL_MODE, BOOST_MODE and ACTIVE_PROFILE are all VALUES
-		// parameters on the same channel — @bind_collector batches all three
-		// into one put_paramset instead of one round-trip each
-		// (CallParameterCollector.add_data_point / _send_paramset,
-		// model/data_point.py:1648-1667,1724-1776). That scenario is covered
+		// different scenario: outside AUTO the setter also switches to AUTO and
+		// clears BOOST_MODE first, and — because CONTROL_MODE, BOOST_MODE and
+		// ACTIVE_PROFILE are all VALUES parameters on the same channel — all
+		// three go out in one PutParamset. That scenario is covered
 		// on the Go side by TestSetProfileWeekProgramIPSwitchesToAutoFirst in
 		// internal/model/custom/climate/climate_commands_test.go, not by this
 		// wire-reference case.
@@ -1324,12 +1310,8 @@ func TestReferenceCompare(t *testing.T) {
 			},
 		},
 		// ClimateIP SetAway: KindIP batches the away-mode fields into one
-		// PutParamset. Mirrors the reference implementation's
-		// CustomDpIpThermostat.enable_away_mode_by_calendar
-		// (model/custom/climate.py:811-822); confirmed by
-		// tests/test_model_climate.py:1253-1265, which asserts
-		// put_paramset(values={"SET_POINT_MODE": 2, "SET_POINT_TEMPERATURE": 17.0,
-		// "PARTY_TIME_START": ..., "PARTY_TIME_END": ...}).
+		// PutParamset: SET_POINT_MODE, SET_POINT_TEMPERATURE, PARTY_TIME_START
+		// and PARTY_TIME_END.
 		//
 		// PARTY_TIME_START/END are masked to fixed placeholders (see
 		// maskPartyTimes) for two different reasons: PARTY_TIME_START is

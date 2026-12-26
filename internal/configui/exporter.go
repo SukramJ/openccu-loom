@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package configui
 
@@ -37,9 +37,9 @@ type ParamsetWriter interface {
 }
 
 // ExportedConfiguration is a serialisable snapshot of one channel's
-// paramset. It mirrors the reference config panel's ExportedConfiguration
-// 1:1 in field semantics; the JSON tag names are kept identical so
-// payloads are interchangeable with the Python implementation.
+// paramset. The fields and their JSON names are those of the reference
+// config panel's ExportedConfiguration, plus `central_name`, which only
+// this daemon writes: a payload of the reference imports here without it.
 type ExportedConfiguration struct {
 	// Version identifies the serialisation format.  Always "1.0" for
 	// configurations produced by this package.
@@ -78,9 +78,9 @@ type ExportedConfiguration struct {
 }
 
 // Validate checks that all required fields are non-empty and that the
-// version string is supported.  It is a deliberate stand-in for
-// Pydantic's model validators: call it after unmarshalling untrusted
-// input.
+// version string is supported. Call it after unmarshalling untrusted
+// input. It is stricter than the reference config panel, whose model
+// checks the types of the fields and accepts an empty string.
 func (e *ExportedConfiguration) Validate() error {
 	if e.Version != ExportVersion {
 		return fmt.Errorf("configui/exporter: unsupported version %q (expected %q)", e.Version, ExportVersion)
@@ -163,9 +163,10 @@ func ExportConfiguration(ctx context.Context, in ExportInput) (*ExportedConfigur
 
 // ImportConfiguration parses a JSON string produced by
 // [ExportedConfiguration] (or the Python reference) and returns a
-// validated struct.  It mirrors the reference config panel's import_configuration
-// exactly: unknown versions are rejected, malformed JSON returns a
-// descriptive error.
+// validated struct. As in the reference config panel's
+// import_configuration, an unknown version is rejected and malformed JSON
+// returns a descriptive error; [ExportedConfiguration.Validate] rejects
+// empty required fields on top of that.
 func ImportConfiguration(jsonData []byte) (*ExportedConfiguration, error) {
 	// Decode to a map first so we can inspect the version field before
 	// paying the cost of struct validation.

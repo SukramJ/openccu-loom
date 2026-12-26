@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package problem implements RFC 9457 problem+json responses. Every
 // error the REST surface returns travels through [Write] so clients

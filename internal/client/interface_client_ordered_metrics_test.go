@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // interface_client_ordered_metrics_test.go — pins the meaning of the
 // ExecutedRequests counter on the CallOrdered path: one increment per

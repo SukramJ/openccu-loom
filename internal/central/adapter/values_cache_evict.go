@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -82,12 +82,11 @@ func (e *ValuesCacheEvictor) Stop() {
 
 // WireValuesCacheEviction subscribes every central's EventBus to
 // DeviceRemovedEvent and deletes the removed device's rows from the
-// persistent values cache. Without it, unpairing a device leaves its cached
-// rows behind indefinitely: nothing on the device-removal path
-// (coordinators/device.go) touches the SQLite store, which only ever
-// overwrites a row when the same address is re-paired and its current
-// channels are flushed again. Pass a nil store or registry to disable — the
-// returned handle is nil and every method on it is a no-op.
+// persistent values cache. The device-removal path itself
+// (coordinators/device.go) does not touch the SQLite store, so without this
+// the rows would stay until the flusher's garbage collection finds them dead.
+// Pass a nil store or registry to disable; the returned handle is nil and
+// every method on it is a no-op.
 func WireValuesCacheEviction(
 	reg *central.Registry,
 	store *sqlite.ValuesCacheStore,

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // registry_cache_test.go covers Registry.ClearMemoizationCaches,
-// Registry.InvalidateAllCaches, ParameterDecider.ShouldSkipParameter,
+// Registry.InvalidateAllCaches, ParameterDecider.IsParameterIgnored,
 // ParameterDecider.UnIgnoreEntries, ParameterDecider.ClearCache, and the
 // AcceptParameterOnlyOnChannel channel restriction.
 
@@ -22,9 +22,9 @@ func TestRegistryClearMemoizationCaches(t *testing.T) {
 	t.Parallel()
 	r := NewRegistry()
 
-	// Warm up the memoisation cache by calling IsAllowed a few times.
+	// Warm up the memoisation cache by calling IsAllowedForChannel a few times.
 	for range 5 {
-		_ = r.IsAllowed("HM-CC-RT-DN", "HEATING_CLIMATECONTROL_TRANSCEIVER",
+		_ = r.IsAllowedForChannel("HM-CC-RT-DN", "HEATING_CLIMATECONTROL_TRANSCEIVER", channelNoUnknown,
 			hmenum.ParamsetKeyValues, hmenum.ParameterSetTemperature)
 	}
 
@@ -51,7 +51,7 @@ func TestRegistryInvalidateAllCaches(t *testing.T) {
 
 	// Warm cache.
 	for range 3 {
-		_ = r.IsAllowed("HmIP-SWDO", "HAN-FUN_CONTACT_INTERFACE",
+		_ = r.IsAllowedForChannel("HmIP-SWDO", "HAN-FUN_CONTACT_INTERFACE", channelNoUnknown,
 			hmenum.ParamsetKeyValues, "STATE")
 	}
 	before := r.Len()
@@ -64,36 +64,36 @@ func TestRegistryInvalidateAllCaches(t *testing.T) {
 		t.Errorf("after InvalidateAllCaches cache len=%d want 0", after)
 	}
 
-	// Rules / un-ignore entries must be preserved — IsAllowed must still work.
-	result := r.IsAllowed("HmIP-SWDO", "HAN-FUN_CONTACT_INTERFACE",
+	// Rules / un-ignore entries must be preserved — IsAllowedForChannel must still work.
+	result := r.IsAllowedForChannel("HmIP-SWDO", "HAN-FUN_CONTACT_INTERFACE", channelNoUnknown,
 		hmenum.ParamsetKeyValues, "STATE")
 	_ = result // just verify it doesn't panic
 
-	// Cache should be non-empty again after calling IsAllowed.
+	// Cache should be non-empty again after calling IsAllowedForChannel.
 	if r.Len() == 0 && before > 0 {
-		t.Error("cache should have re-populated after calling IsAllowed post-invalidation")
+		t.Error("cache should have re-populated after calling IsAllowedForChannel post-invalidation")
 	}
 }
 
 // ---------------------------------------------------------------------------
-// ParameterDecider.ShouldSkipParameter
+// ParameterDecider.IsParameterIgnored
 // ---------------------------------------------------------------------------
 
-func TestParameterDeciderShouldSkipParameter(t *testing.T) {
+func TestParameterDeciderIsParameterIgnored(t *testing.T) {
 	t.Parallel()
 	d := NewParameterDecider(nil)
 
 	// A known-ignored parameter (e.g. AES_ACTIVE) must be skipped.
-	skipped := d.ShouldSkipParameter("HM-CC-RT-DN", "CLIMATECONTROL_RT_TRANSCEIVER",
+	skipped := d.IsParameterIgnored("HM-CC-RT-DN", "CLIMATECONTROL_RT_TRANSCEIVER",
 		channelNoUnknown, hmenum.ParamsetKeyValues, hmenum.Parameter("AES_ACTIVE"))
 	_ = skipped // result depends on rules data; just ensure it doesn't panic
 
 	// A genuinely exposed parameter (SET_TEMPERATURE) should not be skipped
 	// for the standard thermostat model.
-	notSkipped := d.ShouldSkipParameter("HM-CC-RT-DN", "HEATING_CLIMATECONTROL_TRANSCEIVER",
+	notSkipped := d.IsParameterIgnored("HM-CC-RT-DN", "HEATING_CLIMATECONTROL_TRANSCEIVER",
 		channelNoUnknown, hmenum.ParamsetKeyValues, hmenum.ParameterSetTemperature)
 	if notSkipped {
-		t.Error("ShouldSkipParameter: SET_TEMPERATURE on HM-CC-RT-DN should not be skipped")
+		t.Error("IsParameterIgnored: SET_TEMPERATURE on HM-CC-RT-DN should not be skipped")
 	}
 }
 
@@ -104,20 +104,20 @@ func TestParameterDeciderAcceptParameterOnlyOnChannel(t *testing.T) {
 	d := NewParameterDecider(nil)
 
 	// LOWBAT on channel 0 — allowed.
-	if got := d.ShouldSkipParameter("HmIP-PSM", "ANY", 0,
+	if got := d.IsParameterIgnored("HmIP-PSM", "ANY", 0,
 		hmenum.ParamsetKeyValues, hmenum.Parameter("LOWBAT")); got {
 		t.Error("LOWBAT on channel 0 must NOT be skipped")
 	}
 
 	// LOWBAT on channel 1 — must be skipped (off-channel).
-	if got := d.ShouldSkipParameter("HmIP-PSM", "ANY", 1,
+	if got := d.IsParameterIgnored("HmIP-PSM", "ANY", 1,
 		hmenum.ParamsetKeyValues, hmenum.Parameter("LOWBAT")); !got {
 		t.Error("LOWBAT on channel 1 must be skipped (acceptParameterOnlyOnChannel=0)")
 	}
 
 	// channelNoUnknown opts out: with no real channel context the
 	// restriction cannot be applied.
-	if got := d.ShouldSkipParameter("HmIP-PSM", "ANY", channelNoUnknown,
+	if got := d.IsParameterIgnored("HmIP-PSM", "ANY", channelNoUnknown,
 		hmenum.ParamsetKeyValues, hmenum.Parameter("LOWBAT")); got {
 		t.Error("LOWBAT with unknown channel number must NOT trigger the channel restriction")
 	}

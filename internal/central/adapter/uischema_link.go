@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -21,9 +21,6 @@ import (
 // **not** cached in the channel's data-point registry — the CCU
 // keeps one LINK paramset per connected peer, and there can be many
 // peers. We fetch description + values on-demand through the backend.
-//
-// Port of the LINK branch in
-// (form_schema.py:generate with paramset_key=LINK).
 func (a *UISchemaAdapter) buildLinkSchema( //nolint:funlen // single-purpose link schema assembly with many paramset branches
 	ctx context.Context,
 	dev *device.Device,
@@ -149,10 +146,8 @@ func (a *UISchemaAdapter) buildLinkSchema( //nolint:funlen // single-purpose lin
 	return schema, nil
 }
 
-// EnrichLinkParameter applies the link-metadata
-// classification to p and fills the Link* fields of the schema
-// parameter. Port of the enrich_link_metadata branch in
-// 's FormBuilder.
+// enrichLinkParameter applies the link-metadata classification to p and fills
+// the link fields of the schema parameter.
 func enrichLinkParameter(p *hmapi.UISchemaParameter, special json.RawMessage, locale string) {
 	meta := ClassifyLinkParameter(p.Name)
 	p.Category = string(meta.Category)
@@ -174,24 +169,22 @@ func enrichLinkParameter(p *hmapi.UISchemaParameter, special json.RawMessage, lo
 	}
 	// "Last known level" is declared, not inferred from the range.
 	//
-	// This used to read `MAX > 1.0`, on the claim that a device carrying the
-	// feature reports the extended bound. It does not: the firmware declares
-	// these parameters max="1.0" and carries the sentinel as a separate
-	// SPECIAL member — `<special_value id="OLD_LEVEL" value="1.005"/>`,
-	// src/devicetypes/rftypes/rf_d.xml:608 — which the paramset description
-	// exports as its own field. A write of 1.005 is accepted because the
-	// firmware widens an internal effective_max while leaving max alone, and
-	// that is the mechanism the old test mistook for a raised bound. Measured
-	// against the descriptor corpus: every dimmer offering the feature reports
-	// MAX 1.0 with SPECIAL {"OLD_LEVEL": 1.005}, so the branch never fired.
+	// The device description keeps the range at 1.0 and lists the "previous
+	// level" value 1.005 as a separate special value
+	// (../OpenCCU-Base/src/devicetypes/rftypes/rf_d.xml:607-609). That value
+	// is accepted because the special values extend the range a write is
+	// checked against, not the MAX the description reports
+	// (../OpenCCU-Base/src/libhsscomm/HSSLogicalTypeFloat.cpp:50-75). A test
+	// on MAX > 1.0 would therefore never match: in the simulator's device
+	// corpus every link parameter with OLD_LEVEL reports MAX 1.0.
 	//
-	// Nothing was missing in practice, because the classification already
-	// grants the feature to every level parameter (see LinkParamCategoryLevel).
-	// The declared SPECIAL is kept as a second, descriptor-driven route so a
-	// parameter the classification does not recognise is still served by what
-	// its own device says. It is deliberately not gated on DisplayAsPercent:
-	// a parameter declaring OLD_LEVEL is a level parameter by the device's own
-	// account, whatever our classification made of its name.
+	// The classification already grants the feature to every level parameter
+	// (see LinkParamCategoryLevel). The declared SPECIAL is kept as a second,
+	// descriptor-driven route so a parameter the classification does not
+	// recognise is still served by what its own device says. It is
+	// deliberately not gated on DisplayAsPercent: a parameter declaring
+	// OLD_LEVEL is a level parameter by the device's own account, whatever
+	// our classification made of its name.
 	p.HasLastValue = meta.HasLastValue || declaresSpecialValue(special, "OLD_LEVEL")
 	// Steer the keypress sub-group via GroupID so the SPA can render
 	// SHORT/LONG blocks without a second classification pass.
@@ -245,9 +238,9 @@ func buildKeypressGroups(locale string, params []hmapi.UISchemaParameter) []hmap
 	return out
 }
 
-// rawFloatGreaterThan reports whether the JSON-encoded `raw` decodes
-// to a float strictly greater than `threshold`. Non-numeric payloads
-// return false.
+// rawFloatGreaterThan reports whether the JSON-encoded `raw` decodes to a
+// float strictly greater than `threshold`. Non-numeric payloads return false.
+// No production code calls it.
 func rawFloatGreaterThan(raw []byte, threshold float64) bool {
 	if len(raw) == 0 {
 		return false
@@ -276,18 +269,26 @@ func (a *UISchemaAdapter) findCentralFor(ctx context.Context, deviceAddress stri
 // hmenum from this file.
 var _ = hmenum.ParamsetKeyLink
 
-// declaresSpecialValue reports whether a parameter's SPECIAL field carries the
-// named member. The CCU exports SPECIAL as an object keyed by the member's id
-// — {"OLD_LEVEL": 1.005} — so membership is a key lookup, and a parameter that
-// declares none is simply absent.
+// declaresSpecialValue reports whether a parameter's SPECIAL field carries
+// the named member. The field comes in two forms: the object keyed by the
+// member's id, {"OLD_LEVEL": 1.005}, and the list the CCU's interface
+// processes answer with, [{"ID": "OLD_LEVEL", "VALUE": 1.005}].
 func declaresSpecialValue(special json.RawMessage, id string) bool {
-	if len(special) == 0 {
+	var byID map[string]json.RawMessage
+	if json.Unmarshal(special, &byID) == nil {
+		_, ok := byID[id]
+		return ok
+	}
+	var list []struct {
+		ID string `json:"ID"`
+	}
+	if json.Unmarshal(special, &list) != nil {
 		return false
 	}
-	var members map[string]any
-	if err := json.Unmarshal(special, &members); err != nil {
-		return false
+	for _, member := range list {
+		if member.ID == id {
+			return true
+		}
 	}
-	_, ok := members[id]
-	return ok
+	return false
 }

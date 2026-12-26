@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package matteradapter_test
 
@@ -14,20 +14,15 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 )
 
-// TestAssemble_LargeFleet600Endpoints regresses against ADR 0012
-// §Risks #3 (endpoint topology > 256). The Matter spec assigns
-// endpoint IDs as uint16 (1..65534 for bridged endpoints) and a node
-// MAY surface more than 256. Bridge controllers (HA, Apple Home) cap
-// *display* at ~256 but the protocol surface itself does not. This
-// test exercises the assembly + lookup path at ~600 endpoints —
-// derived from a realistic CCU fleet (200 devices × 3 channels).
+// TestAssemble_LargeFleet600Endpoints assembles a fleet of 200 devices with
+// three channels each, the size ADR 0012 names as its endpoint topology risk.
+// Endpoint numbers are 16 bits wide, so a node can hold more than 256; the test
+// takes assembly and lookup past that number.
 //
-// The test fails on:
-//   - any endpoint ID overflow / wraparound in the assigner.
-//   - O(n^2) regression in the assembly (timeout under -short=false).
-//   - FindByID failure for high-ID endpoints (256, 500, 600).
-//   - ClusterServers() returning nil for any non-root endpoint that
-//     has a Source attached.
+// It fails on:
+//   - an endpoint missing, or a number given twice or out of order;
+//   - FindByID not finding a high number, or finding the root instead;
+//   - a bridged endpoint without its Source.
 func TestAssemble_LargeFleet600Endpoints(t *testing.T) {
 	if testing.Short() {
 		t.Skip("topology load test (skipped under -short)")
@@ -103,17 +98,11 @@ func TestAssemble_LargeFleet600Endpoints(t *testing.T) {
 	}
 }
 
-// TestAssemble_RejectEndpointIDOverflow guards the upper bound of the
-// uint16 endpoint ID space. The Matter spec reserves 0xFFFF; the
-// bridge must surface an explicit error rather than silently rolling
-// over when an extremely large fleet would push past 65534 bridged
-// endpoints.
-//
-// The test does NOT instantiate 65534 endpoints (too slow); instead
-// it primes the fakeStore with a high pre-assigned ID and verifies
-// the next assignment errors cleanly. This locks the boundary
-// behaviour without carrying the cost of the full sweep.
-func TestAssemble_RejectEndpointIDOverflow(t *testing.T) {
+// TestAssemble_LastEndpointNumber assembles one device with a store whose
+// next number is 0xFFFE, the last a bridged endpoint can have (0xFFFF is
+// reserved), and expects the endpoint to carry it. What a store does after it
+// is the store's own.
+func TestAssemble_LastEndpointNumber(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
@@ -130,20 +119,15 @@ func TestAssemble_RejectEndpointIDOverflow(t *testing.T) {
 	snap := matteradapter.DeviceSnapshot{CentralName: centralName, Devices: []*device.Device{dev}}
 
 	fs := newFakeStore()
-	fs.nextID = 0xFFFE // next assignment would land on 0xFFFE; the one after that overflows.
+	fs.nextID = 0xFFFE
 
 	a := matteradapter.New(validConfig(), nil)
 	top, err := assembleDevicesWith(ctx, a, fs, testEndpointConfig(), []matteradapter.DeviceSnapshot{snap})
 	if err != nil {
-		// Acceptable: the assigner refused to mint near the boundary.
-		// The goal is "no silent wraparound" — log and move on.
-		t.Logf("assignment near upper bound surfaced error (acceptable): %v", err)
-		return
+		t.Fatalf("assemble: %v", err)
 	}
-	// If the assigner did mint, the resulting ID must be non-zero and
-	// not 0xFFFF (Matter reserved). 0xFFFE is the legal last bridged ID.
-	// Endpoints[2] is the first bridged endpoint (root=0, aggregator=1, bridged=2).
-	if got := top.Endpoints[2].ID; got == 0 || got == 0xFFFF {
-		t.Fatalf("assigned endpoint ID=0x%04X; must not be 0 or 0xFFFF", got)
+	// Endpoints[0] is the root, [1] the Aggregator, [2] the bridged endpoint.
+	if got := top.Endpoints[2].ID; got != 0xFFFE {
+		t.Fatalf("bridged endpoint = 0x%04X, want 0xFFFE", got)
 	}
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -25,8 +25,7 @@ const incidentsReadTimeout = 5 * time.Second
 // IncidentsStoreReader is the live implementation of handlers.IncidentsReader.
 // It serves the incidents persisted by the SQLite incident store (the same
 // store the reliability layer records into) across every registered central,
-// replacing the former empty-list MVP stub. Without it, recorded incidents are
-// never surfaced by GET /api/v1/incidents or the diagnostics envelope.
+// for GET /api/v1/incidents, the diagnostics envelope and the MCP server.
 type IncidentsStoreReader struct {
 	store  *sqlite.IncidentStore
 	reg    *central.Registry

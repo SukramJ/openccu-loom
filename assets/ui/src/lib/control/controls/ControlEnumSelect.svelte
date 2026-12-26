@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Generic enum dropdown for CCU VALUE_LIST parameters. Renders a
   native <select> styled in HA's ha-select idiom — small footprint,

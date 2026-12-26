@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // This file exercises the real production naming methods on [device.Channel]
 // that decide the multi-channel name suffix — specifically the

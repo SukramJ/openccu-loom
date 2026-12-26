@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmenum
 
@@ -92,9 +92,9 @@ type Operations int
 // The CCU encodes a fourth, less-common bit next to READ/WRITE/EVENT:
 // DETERMINE (0x08). Firmware descriptors spell it out symbolically as
 // operations="read,write,determine"; the paramset-description wire form
-// carries it as bit 8. It marks a parameter whose live value can be read
-// straight from the device on demand (the WebUI's "Determine" button),
-// which is what backs the determineParameter operation.
+// carries it as bit 8. It marks a parameter whose value the device can
+// establish on demand (the WebUI's "Determine" button), which is what backs
+// the determineParameter operation.
 const (
 	OperationsNone      Operations = 0
 	OperationsRead      Operations = 1
@@ -125,12 +125,9 @@ func (o Operations) IsDeterminable() bool { return o.Has(OperationsDetermine) }
 // Every member is a single bit, ORed into one accumulator by the CCU and
 // emitted verbatim onto the XML-RPC paramset description
 // (../OpenCCU-Base/src/libhsscomm/HSSParameter.cpp:82 over the enum at
-// HSSParameter.h:65-69). STICKY is bit 4, and 0x10 is what the firmware
-// implements — not, as an earlier comment here had it, a documentation
-// bug to be worked around: decimal 10 is INTERNAL|SERVICE, not a bit,
-// and since [Flag.Has] is an all-bits test it made IsSticky() answer
-// false for every genuinely sticky parameter and true for a large class
-// of non-sticky ones.
+// HSSParameter.h:63-70). STICKY is 0x10, that is 16 and not decimal 10:
+// decimal 10 would be INTERNAL|SERVICE, and because [Flag.Has] tests for all
+// bits it would answer wrongly for sticky and non-sticky parameters alike.
 type Flag int
 
 // Flag values.

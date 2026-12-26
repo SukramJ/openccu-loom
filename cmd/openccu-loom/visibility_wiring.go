@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -97,9 +97,10 @@ func wireVisibilityUnIgnore(
 
 // applyVisibilityUnIgnore reads the per-central un_ignore list from
 // SQLite (seeding it from config.yaml on first start), then writes the
-// union into the shared visibility.Registry. Runs after the device pipeline
-// materialised a central so the suppression marks land on the built devices;
-// [wireVisibilityUnIgnore] is what re-runs it as the fleet changes.
+// union into the shared visibility.Registry and re-marks the devices that
+// already exist. A central whose bring-up has not built its devices yet has
+// none to re-mark; [wireVisibilityUnIgnore] is what re-runs this as the fleet
+// changes.
 //
 // Returns the count of centrals whose patterns were applied (zero is
 // not an error — empty lists are valid).
@@ -135,8 +136,8 @@ func applyVisibilityUnIgnore(
 	//    that are still persisted, on nothing worse than a transient
 	//    SQLite error (SQLITE_BUSY, a cancelled context). Abort the whole
 	//    apply instead and keep the registry's previous contents; the next
-	//    OnRegister run (the next adopt/remove, or the periodic re-apply
-	//    the caller may schedule) retries the full read.
+	//    observer run (the next adopt or removal of a central; no timer
+	//    repeats it) retries the full read.
 	var union []string
 	seen := make(map[string]struct{})
 	appliedCount := 0
@@ -183,9 +184,9 @@ func applyVisibilityUnIgnore(
 	}
 
 	// 3. Re-run the suppression-mark pass on every device of every
-	//    central. The pipeline already ran during start, but it used the
-	//    empty default un-ignore set; now we replay it so the per-DP
-	//    IsUnIgnored bits reflect the persisted rules.
+	//    central. A device built before this load was marked against the
+	//    previous un-ignore set, so its per-DP IsUnIgnored bits have to be
+	//    recomputed.
 	decider := visReg.Parameter()
 	deviceCount := 0
 	for _, u := range reg.List() {

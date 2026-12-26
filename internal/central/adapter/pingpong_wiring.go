@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -21,19 +21,15 @@ import (
 //
 //   - The metrics observer keyed by interface. [metrics.Aggregator.RPC] reads
 //     the `ping_pong.rtt` prefix back for the `avg_latency_ms` / `max_latency_ms`
-//     fields of the diagnostics `rpc` section, which had no producer at all
-//     and therefore reported a constant zero.
+//     fields of the diagnostics `rpc` section. This is their only producer.
 //   - The hub's central-wide connection-latency metric, which backs the sensor
 //     MQTT discovery declares, the hub data-point list enumerates and
-//     /system/ccu reports. It previously carried the duration of one JSON-RPC
-//     `Interface.listInterfaces` call — a different, one-way path measured on
-//     the reconciler's slow cadence.
+//     /system/ccu reports.
 //
 // The hub metric is central-wide by contract (one sensor per CCU, not one per
 // interface), so each interface's sample overwrites the last: the sensor reads
-// as the latency of the most recently confirmed round-trip. Every backend that
-// declares [backends.Capabilities.PingPong] contributes, so the reading spans
-// both transports rather than the JSON-RPC surface alone.
+// as the latency of the most recently confirmed round-trip, whichever
+// interface and transport it came from.
 func observePingPongRTT(unit *central.Unit, interfaceID string, rtt time.Duration) {
 	if unit == nil || rtt <= 0 {
 		return

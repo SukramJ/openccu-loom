@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package routingkey
 
@@ -25,9 +25,10 @@ const serialSuffixLen = 10
 // shorter than that are returned whole. Empty in, empty out.
 //
 // This is the single source of truth for "the per-CCU serial identity". Every
-// producer of a CCU serial — the ReGa `system.GetSerial` reader and SSDP/UPnP
-// discovery — funnels through here so a CCU's runtime identity and its
-// discovery identity are the same string (which is what lets discovery flag a
+// producer of a CCU serial — the ReGa `system.GetSerial` reader, the UPnP
+// description of an openccu-lite box and SSDP/UPnP discovery — funnels
+// through here so a CCU's runtime identity and its discovery identity are the
+// same string (which is what lets discovery flag a
 // configured central as already-configured by serial). Case is preserved so the
 // stored / displayed serial matches what the CCU's own UI shows; callers that
 // need a case-insensitive key (e.g. unique_id generation) use [SerialSuffix].

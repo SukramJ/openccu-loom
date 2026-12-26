@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build ignore
 
@@ -153,7 +153,7 @@ func collectAnnotations(repoRoot string) ([]annotatedItem, error) {
 	return items, err
 }
 
-// declIdentifier returns the primary exported identifier of a declaration.
+// declIdentifier returns the first exported identifier of a declaration.
 func declIdentifier(decl ast.Decl) string {
 	switch d := decl.(type) {
 	case *ast.FuncDecl:
@@ -180,14 +180,14 @@ func declIdentifier(decl ast.Decl) string {
 }
 
 // extractWhitelistComment looks for a `// loom:reachable:reason="..."` comment
-// immediately before the declaration (within 3 lines to handle doc-comment gaps).
+// immediately before the declaration (within 4 lines).
 func extractWhitelistComment(f *ast.File, fset *token.FileSet, decl ast.Decl) (string, bool) {
 	declLine := fset.Position(decl.Pos()).Line
 	for _, cg := range f.Comments {
 		for _, c := range cg.List {
 			commentLine := fset.Position(c.Pos()).Line
-			// Allow comment up to 3 lines before the declaration to handle
-			// multi-line doc comment blocks.
+			// decl.Pos of a documented declaration is its keyword, so the
+			// annotation may be a few doc lines above it.
 			if commentLine >= declLine-4 && commentLine < declLine {
 				text := strings.TrimSpace(strings.TrimPrefix(c.Text, "//"))
 				if strings.HasPrefix(text, "loom:reachable:reason=") {

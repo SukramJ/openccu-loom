@@ -1,4 +1,6 @@
 !# openccu-loom — get_serial
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Output: {"serial":"<board serial verbatim, or 'unknown'>"}
 !#
 !# Tries three filesystem locations in order and emits whichever yields a

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -149,12 +149,14 @@ type matterBridgeBundle struct {
 	// the exposure allowlist above all — lives on this side of the
 	// boundary and is reached through here. sync describes the model and
 	// applies the changes to the Aggregator (matteradapter.Reconciler);
-	// retire collects a removed central's endpoint numbers; forget queues a
-	// device the CCU deleted, so the next sync frees its numbers. All three
+	// retire collects a removed central's endpoint numbers; withdraw takes a
+	// disabled central's devices off the node and keeps them; forget queues a
+	// device the CCU deleted, so the next sync frees its numbers. All four
 	// reach the reconciler of the node that runs now (matterRuntime).
 	assembler *matteradapter.Assembler
 	sync      func(context.Context) error
 	retire    func(ctx context.Context, centralName string) error
+	withdraw  func(ctx context.Context, centralName string) error
 	forget    func(centralName, address string)
 	// events is go-fabric-ui's event source: the daemon publishes its own
 	// reassemblies into it, and the handler's SSE stream and the WebSocket
@@ -397,7 +399,7 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 	mc := cfg.North.Matter.WithDefaults()
 	if mc.DevRotateUniqueIDs {
 		// Dev-mode: rotate every bridged endpoint's UniqueID at boot so
-		// pair iteration cycles (chip-tool brief T11, Apple HMHome cache
+		// pair iteration cycles (chip-tool runs, Apple HMHome cache
 		// recovery) see a fresh identity each daemon start. Disabled by
 		// default — production Apple Home / Google Home accessory
 		// recognition expects a stable UniqueID across restarts. Each node
@@ -675,6 +677,7 @@ func startMatterBridge(ctx context.Context, cfg *config.Config, reg *central.Reg
 		assembler:               assembler,
 		sync:                    syncModel,
 		retire:                  rt.Retire,
+		withdraw:                rt.Withdraw,
 		forget:                  rt.QueueForget,
 		events:                  uiEvents,
 		configuredCommissioning: configured,
@@ -710,6 +713,9 @@ type matterWiring struct {
 	// (matteradapter.Reconciler.Retire); the live-remove orchestrator
 	// calls it after the central's rows are purged.
 	retire func(ctx context.Context, centralName string) error
+	// withdraw takes a disabled central's devices off the node and keeps
+	// their endpoint numbers (matteradapter.Reconciler.Withdraw).
+	withdraw func(ctx context.Context, centralName string) error
 	// forget queues a device whose endpoint numbers the next sync frees
 	// (matteradapter.Reconciler.QueueForget). The live-adopt orchestrator
 	// calls it for the devices of an interface a central restart drops:
@@ -1040,6 +1046,7 @@ func wireMatterRuntime(ctx context.Context, cfg *config.Config, reg *central.Reg
 	wiring.exposureStore = mids
 	wiring.projection = matteradapter.NewProjectionPlane(bundle.assembler, mids)
 	wiring.retire = bundle.retire
+	wiring.withdraw = bundle.withdraw
 	wiring.nodeLabel = bundle.nodeLabel
 	wiring.forget = bundle.forget
 
@@ -1238,13 +1245,13 @@ func (r matterHealthRecorder) RecordUnhealthy(name string, s node.HealthSample) 
 
 // matterHealthComponent is the tracker component the probe reports under,
 // the name the bridge's own probe uses (go-fabric
-// bridge/health_probe.go:17, HealthComponentName).
+// bridge.HealthComponentName).
 const matterHealthComponent = "matter"
 
 // onSample routes one verdict of the node's probe: an unhealthy one is a
 // condition the probe states rather than a sample, recorded at once past
 // the tracker's flap damping, as the bridge's probe recorded it
-// (bridge/health_probe.go:113-129).
+// (probeOnce in go-fabric's bridge/health_probe.go).
 func (r matterHealthRecorder) onSample(_ context.Context, s node.HealthSample) {
 	if s.Healthy {
 		r.Record(matterHealthComponent, s)

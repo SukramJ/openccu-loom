@@ -1,10 +1,14 @@
 !# openccu-loom — set_system_variable
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Params: ##name## (string), ##value## (string)
-!# Output: value emitted by .State() — empty on failure
+!# Output: what .State(value) returns; nothing when the variable does not
+!#         exist or is not of type string
 !#
-!# Writes a string-typed system variable. Non-string types are rejected
-!# silently (matches CCU WebUI behaviour; caller detects failure by the
-!# absence of output).
+!# Writes a string-typed system variable. The caller reads an empty output
+!# as a refused write. Boolean and numeric values take the CCU's JSON-RPC
+!# setters (SysVar.setBool, SysVar.setFloat) instead of this script; the
+!# CCU has none for strings.
 
 string sName = "##name##";
 string sValue = "##value##";

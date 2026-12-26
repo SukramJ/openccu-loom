@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   // The editor as the element mounts it: the SPA's own device page, link
   // profile page and link wizard, so the SPA routes and the component are

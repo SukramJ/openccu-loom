@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // @vitest-environment happy-dom
 //
 // A sysvar mirror writes a CCU system variable. An openccu-lite box has no

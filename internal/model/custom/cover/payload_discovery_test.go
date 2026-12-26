@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package cover
 
@@ -73,7 +73,7 @@ func TestCoverHADiscoveryPayload_Component(t *testing.T) {
 
 func TestCoverHADiscoveryPayload_RequiredKeys(t *testing.T) {
 	t.Parallel()
-	// SupportsPosition required for position_topic emission (Task #38).
+	// SupportsPosition required for position_topic emission.
 	c, _, _ := newRig(t, "HmIP-BROLL:3", &stubWriter{}, custom.CoverCapabilities{SupportsPosition: true})
 	_, body := haEntity(t, c.HADiscoveryEntity(), discoveryCtx{})
 
@@ -229,8 +229,8 @@ func TestBlindHADiscoveryPayload_Component(t *testing.T) {
 
 func TestBlindHADiscoveryPayload_TiltKeys(t *testing.T) {
 	t.Parallel()
-	// SupportsPosition required so the underlying Cover emits position_topic
-	// (Task #38). SupportsTilt unlocks the tilt_* keys this test asserts.
+	// SupportsPosition required so the underlying Cover emits position_topic.
+	// SupportsTilt unlocks the tilt_* keys this test asserts.
 	b := newBlindRig(t, "HmIP-BBL:3", &putWriter{}, custom.CoverCapabilities{SupportsPosition: true, SupportsTilt: true}, BlindKindHM)
 	ctx := discoveryCtx{}
 	_, body := haEntity(t, b.HADiscoveryEntity(), ctx)

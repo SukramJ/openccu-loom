@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -52,9 +52,8 @@ type LogLevelPutRequest struct {
 const maxLogLevelTTL = 24 * time.Hour
 
 // ListLogLevels returns a handler that emits the current default
-// level plus every configured override. Safe to call without auth in
-// development; production deployments should gate it behind the same
-// admin role that controls /backup.
+// level plus every configured override. Any authenticated role may read
+// it; the router gates the writes to admins.
 func ListLogLevels(svc LogLevelsService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
@@ -62,7 +61,7 @@ func ListLogLevels(svc LogLevelsService) http.HandlerFunc {
 				problem.New(problem.TypeServiceUnready, r, "log-levels service unwired", ""))
 			return
 		}
-		out := LogLevelsResponse{Default: hmlog.FormatLevel(svc.Default())}
+		out := LogLevelsResponse{Default: hmlog.FormatLevel(svc.Default()), Overrides: []LogLevelEntry{}}
 		for _, ov := range svc.Snapshot() {
 			entry := LogLevelEntry{
 				Path:      ov.Path,

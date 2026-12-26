@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -54,8 +54,7 @@ func (s *Select) Label() (string, bool) {
 // SetIndex sends the given 0-based index.
 //
 // An index-typed caller always puts the index on the wire, whichever domain
-// the descriptor declares — the reference implementation makes the same
-// allowance for a numeric argument (select.py:39-41).
+// the descriptor declares.
 func (s *Select) SetIndex(ctx context.Context, idx int32, priority hmenum.CommandPriority) error {
 	if !s.IsWritable() {
 		return ErrNotWritable

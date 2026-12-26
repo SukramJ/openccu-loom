@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers_test
 
@@ -120,6 +120,25 @@ func TestStartRPCRecording_CallsSvcWithBodyCentrals(t *testing.T) {
 	}
 	if len(svc.startCalled) != 2 || svc.startCalled[0] != "alpha" || svc.startCalled[1] != "beta" {
 		t.Errorf("Start called with wrong centrals: %v", svc.startCalled)
+	}
+}
+
+// TestStartRPCRecording_ChunkedBody covers a body sent without a length: its
+// scope must reach the service, and an empty one stays allowed.
+func TestStartRPCRecording_ChunkedBody(t *testing.T) {
+	t.Parallel()
+	for body, want := range map[string]int{`{"centrals":["alpha"]}`: 1, "": 0} {
+		svc := &fakeRPCRecorderService{}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/diagnostics/rpc-recording", strings.NewReader(body))
+		req.ContentLength = -1
+		w := httptest.NewRecorder()
+		newRPCRecorderRouter(svc).ServeHTTP(w, req)
+		if w.Code != http.StatusAccepted {
+			t.Fatalf("body %q: status %d, want 202: %s", body, w.Code, w.Body.String())
+		}
+		if len(svc.startCalled) != want {
+			t.Errorf("body %q: centrals %v, want %d", body, svc.startCalled, want)
+		}
 	}
 }
 

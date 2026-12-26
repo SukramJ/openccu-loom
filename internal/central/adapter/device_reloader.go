@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -36,10 +36,10 @@ func NewDeviceReloaderAdapter(r *central.Registry, w *clientpkg.ValueWriter) *De
 	return &DeviceReloaderAdapter{registry: r, writer: w}
 }
 
-// ReloadDeviceConfig re-fetches the device description from the CCU for
-// the interface that owns deviceAddress and recreates any missing
-// channels/data-points. Returns an error when the device is unknown or
-// no backend can be resolved.
+// ReloadDeviceConfig re-fetches the device descriptions of the interface that
+// owns deviceAddress into the description registries. It creates no channel
+// and no data point in the model. Returns an error when the device is unknown
+// or no backend can be resolved.
 func (a *DeviceReloaderAdapter) ReloadDeviceConfig(ctx context.Context, deviceAddress string) error {
 	if a.registry == nil || a.writer == nil {
 		return errors.New("device_reloader: adapter not fully wired")
@@ -76,21 +76,20 @@ func (a *DeviceReloaderAdapter) ReloadDeviceConfig(ctx context.Context, deviceAd
 }
 
 // ReloadChannelConfig re-pulls the paramset descriptions (VALUES, MASTER,
-// LINK) for a single channel into the description registries and creates
-// any channel or data point the model is missing. It locates the channel's
-// device by address across all registered centrals, resolves the backend,
-// re-pulls the channel's paramset config via
+// LINK) for a single channel into the description registries. It locates the
+// channel's device by address across all registered centrals, resolves the
+// backend, re-pulls the channel's paramset config via
 // DeviceCoordinator.ReloadChannelConfig, and runs the device-level
 // refresh path for the owning device.
 //
-// A data point that already exists keeps the descriptor it was built with:
-// the pipeline returns an existing device untouched on re-ingest, and
-// replacing live data points in place would change their identity under
-// every north-bound subscriber. A patched MIN/MAX therefore reaches an
-// existing data point on the next hydration (restart), not on this call.
+// The model itself is not rebuilt: no channel or data point is created, and an
+// existing data point keeps the descriptor it was built with. Replacing live
+// data points in place would change their identity under every north-bound
+// subscriber. A patched MIN/MAX therefore reaches a data point on the next
+// hydration (restart), not on this call.
 //
-// Mirrors Channel.reload_channel_config (model/device.py →
-// on_config_changed), scoped to one channel.
+// The reference's channel reload goes further: it also reloads the channel's
+// link peers and its data points.
 //
 // channelAddress is the "DDDDDDDDDD:n" form; the device address is derived by
 // stripping the ":n" suffix. Returns an error when the channel is unknown or
@@ -120,9 +119,8 @@ func (a *DeviceReloaderAdapter) ReloadChannelConfig(ctx context.Context, channel
 		if err := unit.Devices.ReloadChannelConfig(ctx, b, iface, channelAddress, dev.Model); err != nil {
 			return err
 		}
-		// Create whatever channel or data point the model is missing for
-		// the owning device. Existing data points are not rebuilt — see
-		// the method comment.
+		// Refresh the descriptions of the owning device as well. The model is
+		// not rebuilt — see the method comment.
 		fetcher := &backendDescFetcher{ops: b}
 		return unit.Devices.RefreshDeviceDescriptionsAndCreateMissingDevices(ctx, fetcher, iface)
 	}

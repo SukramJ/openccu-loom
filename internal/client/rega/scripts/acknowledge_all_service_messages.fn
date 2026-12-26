@@ -1,4 +1,6 @@
 !# openccu-loom — acknowledge_all_service_messages
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Output: {"acknowledged":<count>}
 !#
 !# Acknowledges every quittable service message (ID_SERVICES) in one

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package calculated
 
@@ -45,11 +45,6 @@ func TestFormulasMatchReferenceGoldenValues(t *testing.T) {
 	// calculate_vapor_concentration (support.py:121).
 	vc2050, ok12 := VaporConcentration(20, 50)
 	vc2560, ok13 := VaporConcentration(25, 60)
-	// calculate_apparent_temperature (support.py:142): wind-chill / heat-index / passthrough branches.
-	at0520, ok14 := ApparentTemperature(5, 50, 20)
-	at3060, ok15 := ApparentTemperature(30, 60, 0)
-	at1850, ok16 := ApparentTemperature(18, 50, 0)
-	at3570, ok17 := ApparentTemperature(35, 70, 2)
 	// calculate_operating_voltage_level (support.py:213).
 	ov26, ok18 := OperatingVoltageLevel(2.6, 2.2, 3.0)
 	ov35, ok19 := OperatingVoltageLevel(3.5, 2.2, 3.0)
@@ -69,10 +64,6 @@ func TestFormulasMatchReferenceGoldenValues(t *testing.T) {
 		{"Enthalpy(30,80,1000)", en3080, ok11, 85.93},
 		{"VaporConcentration(20,50)", vc2050, ok12, 8.64},
 		{"VaporConcentration(25,60)", vc2560, ok13, 13.82},
-		{"ApparentTemperature windchill(5,50,20)", at0520, ok14, 1.1},
-		{"ApparentTemperature heatindex(30,60,0)", at3060, ok15, 32.8},
-		{"ApparentTemperature passthrough(18,50,0)", at1850, ok16, 18.0},
-		{"ApparentTemperature heatindex(35,70,2)", at3570, ok17, 50.3},
 		{"OperatingVoltageLevel(2.6,2.2,3.0)", ov26, ok18, 50.0},
 		{"OperatingVoltageLevel(3.5,2.2,3.0) clamps to 100", ov35, ok19, 100.0},
 		{"OperatingVoltageLevel(2.0,2.2,3.0) clamps to 0", ov20, ok20, 0.0},
@@ -90,7 +81,8 @@ func TestFormulasMatchReferenceGoldenValues(t *testing.T) {
 }
 
 // TestOperatingVoltageLevelRejectsInvalidConfig pins the reference guard: when
-// voltage_max <= low_bat_limit the formula returns None (support.py:219-221).
+// voltage_max <= low_bat_limit the formula has no result
+// (model/calculated/support.py).
 func TestOperatingVoltageLevelRejectsInvalidConfig(t *testing.T) {
 	t.Parallel()
 

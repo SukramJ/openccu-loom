@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package matteradapter
 
@@ -61,10 +61,9 @@ func TestDeviceIdentityDropsAValueThatBreaksItsConstraint(t *testing.T) {
 
 // TestStatedIdentityValueChangedLeavesOnlySurfaceDriftToTheNode pins which
 // change of a stated string the reconciler raises the ConfigurationVersion
-// for. A serial number or software version that appears or disappears
-// changes the AttributeList, which the node raises for itself; a product name
-// or label stays listed through the address fallback, so any change of it is
-// invisible to the node and the reconciler must raise.
+// for: only one that leaves the set of stated strings as it is. A string that
+// appears or disappears changes the AttributeList, which the node raises for
+// itself, whatever else changed in the same sync.
 func TestStatedIdentityValueChangedLeavesOnlySurfaceDriftToTheNode(t *testing.T) {
 	t.Parallel()
 	full := statedIdentity{serialNumber: "0001ABCD", productName: "HmIP-PSM", productLabel: "HmIP-PSM", softwareVersion: "1.0.0"}
@@ -84,8 +83,10 @@ func TestStatedIdentityValueChangedLeavesOnlySurfaceDriftToTheNode(t *testing.T)
 		{"software version disappears", full, with(func(s *statedIdentity) { s.softwareVersion = "" }), false},
 		{"serial disappears", full, with(func(s *statedIdentity) { s.serialNumber = "" }), false},
 		{"product name moves", full, with(func(s *statedIdentity) { s.productName = "HmIP-PSM-2" }), true},
-		{"product name stated over the address fallback", with(func(s *statedIdentity) { s.productName = "" }), full, true},
-		{"product label falls back to the address", full, with(func(s *statedIdentity) { s.productLabel = "" }), true},
+		{"product label moves", full, with(func(s *statedIdentity) { s.productLabel = "HmIP-PSM-2" }), true},
+		{"product name appears", with(func(s *statedIdentity) { s.productName = "" }), full, false},
+		{"product label disappears", full, with(func(s *statedIdentity) { s.productLabel = "" }), false},
+		{"firmware moves while the product name disappears", full, with(func(s *statedIdentity) { s.softwareVersion, s.productName = "1.2.0", "" }), false},
 	}
 	for _, c := range cases {
 		if got := c.prev.valueChanged(c.next); got != c.want {

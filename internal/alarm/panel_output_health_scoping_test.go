@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package alarm
 
@@ -18,10 +18,10 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// TestOutputFailureScopesPanelAvailabilityToItsOwnZone: a siren enrolled
-// only in one zone must not remove Home Assistant's disarm control from
-// every other zone (or the whole house) at exactly the moment an alarm
-// needs it.
+// TestOutputFailureScopesPanelAvailabilityToItsOwnZone verifies the scope of an
+// output failure: a siren enrolled only in one zone must not remove Home
+// Assistant's disarm control from every other zone (or the whole house) at
+// exactly the moment an alarm needs it.
 //
 // Two armable zones share nothing but the master aggregate. Zone A's
 // only output points at a central that was never registered, so

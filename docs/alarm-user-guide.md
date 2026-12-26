@@ -461,7 +461,7 @@ Security & Safety device card publishes:
   leaves it out: it then protects nothing until you repair its
   configuration. It comes back in the state it was in — armed, if it was
   armed. A siren that still sounds in such a zone stops after its
-  configured time, and you can silence it.
+  configured time, and you can silence it without a code.
 - Two **event entities** — one for alarms, one for faults — the
   automation primitive: they fire on every occurrence, including a
   second identical one, which a plain state sensor would not.

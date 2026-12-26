@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package switchdev
 
@@ -11,7 +11,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// ─── L7: Switch.TurnOn / TurnOff gate + ResetTimerOnTime ─────────────────────
+// ─── Switch.TurnOn / TurnOff gate + ResetTimerOnTime ─────────────────────
 
 // TestSwitchTurnOnSkipsWhenAlreadyOn verifies that TurnOn does not issue
 // a wire write when the switch is already on.

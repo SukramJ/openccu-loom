@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
 
@@ -78,7 +78,7 @@ type DeviceAvailabilityChangedPayload struct {
 // alone and must be able to tell an availability flip from a creation.
 const broadcastDeviceAvailabilityChanged = "device.availability_changed"
 
-// DeviceLifecycleTopic returns the canonical topic for the create,
+// DeviceLifecycleTopic returns the canonical topic for the create, release,
 // remove and availability events on a single device. The envelope
 // `type` field disambiguates (`device.created` vs `device.removed` vs
 // `device.availability_changed`) so the subscriber sees every kind on
@@ -87,10 +87,10 @@ func DeviceLifecycleTopic(deviceAddr string) string {
 	return "device." + deviceAddr + ".lifecycle"
 }
 
-// DeviceLifecycleSubscriber bridges per-central
-// [hmevent.DeviceCreatedEvent], [hmevent.DeviceRemovedEvent] and the
-// availability sub-type of [hmevent.DeviceLifecycleEvent] from the
-// domain bus to the WebSocket [*Hub]. Mirrors
+// DeviceLifecycleSubscriber bridges per-central [hmevent.DeviceCreatedEvent],
+// [hmevent.DeviceReleasedEvent], [hmevent.DeviceRemovedEvent] and the
+// availability sub-type of [hmevent.DeviceLifecycleEvent] from the domain bus
+// to the WebSocket [*Hub]. Mirrors
 // [HubEventsSubscriber] in shape; runs alongside it so each event
 // family gets a focused subscriber and failure of one path cannot
 // starve the other.
@@ -125,10 +125,6 @@ func (s *DeviceLifecycleSubscriber) Start() {
 // StartCentral attaches this subscriber to a single central's event bus and
 // returns the unwire (nil when there was nothing to attach). It is the
 // observer the registry runs per central.
-//
-// Start used to walk the registry as it stood at boot, so a central
-// adopted at runtime emitted no `device.created` / `device.removed` frame for
-// any of its devices until the daemon was restarted.
 func (s *DeviceLifecycleSubscriber) StartCentral(u *central.Unit) func() {
 	if s == nil || s.hub == nil || u == nil {
 		return nil

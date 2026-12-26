@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 #
 # routing_key_parity.py — automatic Go↔Python routing-key parity gate.
 #
 # The Go contract test (tests/contract/routing_key_contract_test.go)
 # pins Go's routingkey.GenerateUniqueID / GenerateChannelUniqueID /
 # HubSlug bit-for-bit against the golden fixtures under
-# tests/contract/testdata/routing_key/. Those fixtures carry `expected`
-# values that were originally copied from aiohomematic BY HAND, so the
-# Go test alone cannot catch automatic drift between Go and the Python
-# source of truth.
+# tests/contract/testdata/routing_key/. Those fixtures are copies, so the
+# Go test alone cannot notice when the Python source of truth has moved
+# away from them.
 #
 # This script closes that gap from the Python side: it imports the
 # authoritative aiohomematic functions and replays every fixture case
@@ -40,7 +39,7 @@
 #   - the hub-slug rule is python-slugify's `slugify(name)` with default
 #     settings (dash separator, Unicode transliteration, lowercased).
 #     aiohomematic applies it to hub data-point names before building
-#     the unique_id — e.g. aiohomematic/model/hub/inbox.py:60
+#     the unique_id — e.g. aiohomematic/model/hub/inbox.py:58
 #     `parameter=slugify(INBOX_SENSOR_NAME)`. Go's routingkey.HubSlug
 #     mirrors that same `slugify(name)` (NOT generate_translation_key,
 #     which additionally folds "." and "-" to "_"). We therefore compare
@@ -48,9 +47,9 @@
 #
 # Exit code:
 #   0  — every case matches (parity holds)
-#   1  — at least one case mismatches (parity broken) OR aiohomematic
-#        could not be imported (treated as a hard failure, mirroring
-#        script/aiohomematic_snapshot.py's precedent of sys.exit(1) on a
+#   1  — at least one case mismatches (parity broken), a fixture carries
+#        no cases, OR aiohomematic could not be imported (treated as a
+#        hard failure, as script/aiohomematic_snapshot.py does for a
 #        missing reference stack). A CI lane without the aiohomematic
 #        venv should either provision it (see below) or gate this step
 #        behind venv availability.
@@ -59,18 +58,18 @@
 #   python3 script/routing_key_parity.py
 #   make routing-key-parity
 #
-# Run from the repository root (openccu-loom/). It uses whichever
-# Python3 is on PATH; if `aiohomematic` (and `slugify`) are not
-# importable, the script re-execs itself inside the sibling aiohomematic
-# venv when one is found (same discovery order as
+# The script finds the fixtures relative to its own location, so the
+# working directory does not matter; `make` needs the repository root.
+# If `aiohomematic` (and `slugify`) are not importable in the Python3
+# that runs it, the script re-execs itself inside the sibling
+# aiohomematic venv when one is found (same discovery order as
 # script/aiohomematic_snapshot.py).
 #
 # CI: the cross-stack-parity workflow
-# (.github/workflows/cross-stack-parity.yml) already provisions the
-# aiohomematic + openccu-data Python stack on a nightly
-# schedule; this script runs there as an extra step. It is intentionally
-# NOT on the per-PR lane because the reference venv is not provisioned
-# there.
+# (.github/workflows/cross-stack-parity.yml) provisions the
+# aiohomematic + openccu-data Python stack on a nightly schedule and
+# runs this script there. The pull-request workflow model-parity.yml
+# provisions the same stack, but compares the model snapshots only.
 
 from __future__ import annotations
 

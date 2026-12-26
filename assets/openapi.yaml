@@ -1,7 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors. Portions derived from Home Assistant, Copyright The Home Assistant Authors, Apache-2.0.
+
 openapi: 3.1.0
 info:
   title: openccu-loom REST API
-  version: 21.16.0
+  version: 21.17.0
   description: |
     North-bound REST + WebSocket surface of the openccu-loom daemon.
     Errors follow RFC 9457 problem+json.
@@ -87,11 +90,13 @@ paths:
                 type: object
                 description: CycloneDX 1.6 document; shape governed by the CycloneDX spec, not this contract.
                 additionalProperties: true
+        "304": { description: The copy named by If-None-Match is current. }
         "404":
           description: This build was produced without an SBOM.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /pairing:
     post:
@@ -111,6 +116,23 @@ paths:
         an administrator types it in the tokens panel to approve.
         Local-network callers only; the request expires after five
         minutes. Nothing becomes a credential without the typed code.
+
+        An app has one pending request per address: a second ask is
+        refused until the first is decided, withdrawn or expired, and
+        costs nothing of the hourly budget. At most three requests of
+        one address and five in all are pending, and an address may
+        start ten an hour. For these two counts an IPv6 /64 is one
+        address; the mute after a rejection and the one request per app
+        go by the full address.
+
+        The client has to reveal its nonce within 30 s, or the request
+        ends as expired; the first poll right after this answer does it.
+        `expires_in` holds for a revealed request.
+
+        The asking side is a program: a request with an `Origin` header
+        is refused, whatever the CORS settings allow.
+
+        The answer is never replayed for an `Idempotency-Key`.
       requestBody:
         required: true
         content:
@@ -123,17 +145,35 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PairingAnswer" }
         "400":
-          description: Invalid ask (role, commit, field shapes).
+          description: Invalid ask — malformed JSON, an unknown field, or an app, role or commit of the wrong shape.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "403":
-          description: Caller is not on a local network (`pairing_not_local`).
+          description: Caller is not on a local network (`pairing_not_local`), or the request carries an `Origin` header (`forbidden`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "413":
+          description: The body exceeds 16 KiB.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "415":
+          description: The body is not declared as `application/json`. A browser cannot send that type across sites without a preflight.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "429":
-          description: Protocol limits (`rate_limited`) — pending cap, per-hour cap, or a recent rejection's mute.
+          description: |
+            `rate_limited`. Either a protocol limit — this app already has
+            a pending request, the pending caps, the hourly cap, or the
+            mute after a rejection — or, with a `Retry-After` header, the
+            per-address limiter shared with the login.
+          headers:
+            Retry-After:
+              description: Seconds to wait; set by the shared limiter only.
+              schema: { type: integer }
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -162,6 +202,16 @@ paths:
         once — the request is gone afterwards, and a plain re-poll
         answers 404. Polling faster than the announced interval without
         waiting answers 429 `pairing_slow_down`.
+
+        One poll per request waits: a later poll makes an earlier one
+        answer `pending` at once. A decided request stays readable until
+        the expiry announced to the client, and for at least one minute.
+        A token not fetched by then is revoked. A request whose nonce is
+        not revealed within 30 s is `expired`.
+
+        The answer that carries the token is sent once. When the
+        connection dies under it, the token stays valid although nobody
+        has it: remove it in the tokens panel and ask again.
       parameters:
         - name: client_nonce
           in: query
@@ -170,13 +220,19 @@ paths:
         - name: wait
           in: query
           required: false
-          schema: { type: integer }
+          description: Seconds to wait for a change; more than 30 counts as 30.
+          schema: { type: integer, minimum: 0 }
       responses:
         "200":
           description: The current state; the token exactly once on approval.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PairingResult" }
+        "400":
+          description: "`client_nonce` is no hex of at least 16 bytes or does not match the commitment, or `wait` is no count of seconds. The request stays pending. A poll without `wait` that is refused for its nonce still counts for the poll interval."
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "401":
           description: Not this request's poll secret.
           content:
@@ -192,12 +248,19 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+        "503":
+          description: Pairing is switched off (`pairing_off`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
     delete:
       operationId: withdrawPairing
       tags: [auth]
       summary: Withdraw the pairing request
       security: []
-      description: The asking client gives up, authenticated by its poll secret.
+      description: |
+        The asking client gives up, authenticated by its poll secret. A
+        token approved but not fetched yet is revoked.
       responses:
         "204": { description: Withdrawn. }
         "401":
@@ -207,6 +270,11 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
         "404":
           description: Unknown request.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "503":
+          description: Pairing is switched off (`pairing_off`).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -247,6 +315,11 @@ paths:
         code rejects the request and mutes its (address, app) pair for
         ten minutes, because a mismatch means the administrator compared
         against a different request than the one asking.
+
+        When the token cannot be created, the answer is 500 and the
+        request is still pending, unless it expired meanwhile. When the
+        client withdrew meanwhile, the new token is revoked and the
+        answer is 404.
       parameters:
         - name: id
           in: path
@@ -259,6 +332,11 @@ paths:
             schema: { $ref: "#/components/schemas/PairingApproveRequest" }
       responses:
         "204": { description: Approved — the client's next poll carries its token. }
+        "400":
+          description: Malformed JSON or no code. The request stays pending.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "404":
           description: Unknown or no-longer-pending request.
           content:
@@ -266,6 +344,16 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
         "409":
           description: Wrong code (request now rejected), or the client has not revealed its half yet.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "413":
+          description: The body exceeds the accepted size.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "500":
+          description: The token could not be created, or one nobody will fetch could not be revoked; the title says which.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -343,6 +431,11 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
         "404":
           description: No active warning with this id.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "413":
+          description: The body exceeds 1 MiB.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -829,7 +922,7 @@ paths:
     get:
       operationId: getChannelFlags
       tags: [devices]
-      summary: Get the operator per-channel overrides (G12)
+      summary: Get the operator per-channel overrides
       parameters:
         - $ref: "#/components/parameters/Address"
         - $ref: "#/components/parameters/ChannelNo"
@@ -844,7 +937,7 @@ paths:
     put:
       operationId: putChannelFlags
       tags: [devices]
-      summary: Set the operator per-channel overrides (G12)
+      summary: Set the operator per-channel overrides
       description: |
         Hide the channel from the operation surfaces (data-point list, MQTT,
         Matter) and/or lock it against control writes. An absent field keeps
@@ -1449,6 +1542,11 @@ paths:
           in: path
           required: true
           schema: { type: string }
+        - name: central
+          in: query
+          required: false
+          schema: { type: string }
+          description: Scope to one central (required when several centrals are configured).
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: false
@@ -1597,6 +1695,13 @@ paths:
         in: path
         required: true
         schema: { type: string }
+      - name: central
+        in: query
+        required: false
+        schema: { type: string }
+        description: |
+          Scope to one central. A read needs it when several centrals hold
+          the name, a write whenever several centrals are configured.
     get:
       operationId: getSysvar
       tags: [hub]
@@ -1606,8 +1711,10 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SysvarSummary" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "404":
           $ref: "#/components/responses/NotFound"
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
     put:
       operationId: putSysvar
       summary: Set the sysvar runtime value. Idempotent — body carries {value} only.
@@ -1698,7 +1805,8 @@ paths:
         program registry (localized name, canonical unique id, internal
         flag, observed active state) when known. Consumed as a warning in
         the SPA's delete-confirmation. 503 when no CCU-side reader is
-        wired; 400 when the sysvar name is ambiguous across CCUs.
+        wired; 400 when the name is ambiguous across CCUs or
+        `central` is unknown.
       parameters:
         - name: name
           in: path
@@ -1934,6 +2042,11 @@ paths:
           description: Accepted
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "413":
+          description: The body exceeds 1 MiB.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "422":
           description: |
             The central does not offer the install (`feature_unavailable`):
@@ -2142,8 +2255,14 @@ paths:
       responses:
         "202":
           description: Reboot triggered
+        "400": { $ref: "#/components/responses/BadRequest" }
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          description: The system cannot be rebooted by the daemon.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "502": { $ref: "#/components/responses/BadGateway" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
@@ -2395,10 +2514,14 @@ paths:
           required: false
           schema: { type: boolean }
           description: |
-            Tokenise operator-assigned names (device / channel /
-            sub-device / sysvar / room / function labels and program
-            descriptions) with stable non-identifying hashes. Addresses
-            and values stay intact. `anonymise` is accepted as an alias.
+            Tokenise what an operator typed — the names of devices,
+            channels, sub-devices, programs, sysvars, rooms and
+            functions, taxonomy nodes, composed data-point names, sysvar
+            state labels, text values — and the host of an interface
+            with stable non-identifying hashes. Program and sysvar
+            descriptions and the program rule summaries are blanked.
+            Addresses, central names, numeric and enum values stay
+            intact. `anonymise` is accepted as an alias.
         - name: central
           in: query
           required: false
@@ -2965,7 +3088,14 @@ paths:
   /devices/refresh:
     post:
       operationId: refreshDevices
-      summary: Force CCU re-pull on every backend
+      summary: Re-read the device list of every CCU
+      description: |
+        Reads the device list and the names of every interface again and
+        adds the devices the daemon does not hold yet. With
+        `delay_new_device_creation` on, a new device is not added but waits
+        for acceptance; a device the CCU no longer lists stays.
+        502 when an interface did not answer; the others are refreshed all
+        the same.
       tags: [devices]
       security:
         - basicAuth: []
@@ -2973,7 +3103,7 @@ paths:
         - openIdConnect: [operator]
       responses:
         "202":
-          description: Refresh dispatched
+          description: Refresh done
         "502": { $ref: "#/components/responses/BadGateway" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /devices/{addr}/reload:
@@ -3568,6 +3698,11 @@ paths:
           description: Pairing window opened
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: The device's interface has no install mode.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "502": { $ref: "#/components/responses/BadGateway" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /devices/{addr}/channels/{no}/paramsets/{key}/determine:
@@ -3750,6 +3885,11 @@ paths:
           description: Import applied successfully
         "400":
           $ref: "#/components/responses/BadRequest"
+        "413":
+          description: The body exceeds 1 MiB.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "423":
           $ref: "#/components/responses/Locked"
         "500":
@@ -4786,6 +4926,13 @@ paths:
   /programs/{id}:
     parameters:
       - { in: path, name: id, required: true, schema: { type: string } }
+      - name: central
+        in: query
+        required: false
+        schema: { type: string }
+        description: |
+          Scope to one central. A read needs it when several centrals hold
+          the id, a write whenever several centrals are configured.
     get:
       operationId: getProgram
       summary: Fetch a single program by id
@@ -4832,8 +4979,6 @@ paths:
         - basicAuth: []
         - bearerAuth: []
         - openIdConnect: [admin]
-      parameters:
-        - { in: query, name: central, schema: { type: string } }
       responses:
         "204": { description: Deleted }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -6257,6 +6402,11 @@ paths:
       responses:
         "204": { description: Certificate replaced and reloaded }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "413":
+          description: The form is larger than two parts of 1 MiB need.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /admin/mqtt/reload:
     post:
@@ -7592,6 +7742,8 @@ paths:
         exists (compared case-insensitively — usernames are stored
         lower-cased); change an existing account through
         PATCH /users/{subject}, which also revokes its live sessions.
+        A name that starts with `paired:` is refused with 400: it is
+        reserved for the tokens of paired clients.
       tags: [user-admin]
       security:
         - basicAuth: []
@@ -8010,6 +8162,10 @@ paths:
     put:
       operationId: putCentral
       summary: Replace a central (admin)
+      description: >-
+        With `enabled: false` a running central is taken down and its
+        devices leave MQTT and Matter. Everything stored under its name
+        stays and applies again once it is enabled.
       tags: [central-admin]
       security:
         - basicAuth: []
@@ -8033,6 +8189,10 @@ paths:
     delete:
       operationId: deleteCentral
       summary: Delete a central (admin)
+      description: >-
+        Also deletes what is stored under its name, such as hidden and
+        locked channels, cached values and Matter exposures, whether or not
+        the central is enabled.
       tags: [central-admin]
       security:
         - basicAuth: []
@@ -9152,7 +9312,7 @@ components:
       description: |
         Optional client-supplied UUID for retry deduplication on
         mutating requests. The daemon caches the response per
-        `(method, path, key)` for 5 minutes; a retry with the same key
+        `(method, path, query, user, key)` for 5 minutes; a retry with the same key
         within that window replays the cached response and sets the
         `Idempotent-Replay: true` response header. Keys older than 5
         minutes (or evicted under memory pressure) flow through as
@@ -10199,24 +10359,30 @@ components:
     PairingAsk:
       type: object
       required: [app, role, commit]
+      description: |
+        Unknown fields are refused. `app_version`, `instance`, `name` and
+        `purpose` lose their non-printable characters, runs of white space
+        become one space, and what exceeds the stated length is cut.
       properties:
         app:
           type: string
           description: Short app id (letters, digits, `. _ -`, ≤48 chars).
-        app_version: { type: string }
+        app_version:
+          type: string
+          description: Cut after 32 characters.
         instance:
           type: string
-          description: Which installation of the app, e.g. a hostname.
+          description: Which installation of the app, e.g. a hostname. Cut after 64 characters.
         name:
           type: string
-          description: Human-readable name the admin card shows; defaults to app (+ instance).
+          description: Human-readable name the admin card shows; defaults to app (+ instance). Cut after 64 characters.
         role:
           type: string
           enum: [viewer, operator]
           description: The role the token shall carry. `admin` is never pairable.
         purpose:
           type: string
-          description: One sentence the administrator reads next to the request.
+          description: One sentence the administrator reads next to the request. Cut after 200 characters.
         commit:
           type: string
           description: Hex SHA-256 of the client's random nonce (≥16 bytes), revealed with the first poll.
@@ -11565,7 +11731,7 @@ components:
               items: { $ref: "#/components/schemas/ChannelSummary" }
     ChannelFlags:
       type: object
-      description: Operator per-channel overrides (G12).
+      description: Operator per-channel overrides.
       required: [hidden, locked]
       properties:
         hidden:
@@ -11577,7 +11743,7 @@ components:
     ChannelFlagsRequest:
       type: object
       description: |
-        Partial update of the operator per-channel overrides (G12). An absent
+        Partial update of the operator per-channel overrides. An absent
         field keeps its current value.
       properties:
         hidden:
@@ -11688,14 +11854,14 @@ components:
         hidden:
           type: boolean
           description: |
-            Operator per-channel override (G12): when true the channel is
+            Operator per-channel override: when true the channel is
             hidden from the operation surfaces (data-point list, MQTT, Matter).
             The channel stays in the device detail so it remains manageable.
             Omitted when false.
         locked:
           type: boolean
           description: |
-            Operator per-channel override (G12): when true control writes to
+            Operator per-channel override: when true control writes to
             the channel's VALUES paramset are rejected (423). Reads and
             MASTER/config edits are unaffected. Omitted when false.
         event_groups:
@@ -12033,9 +12199,10 @@ components:
         central:
           type: string
           description: |
-            Optional CCU name. Device addresses are globally unique, so the
-            writer resolves the owning CCU from `address`; `central` is
-            informational.
+            Optional CCU name. Without it the write goes to the first CCU
+            that holds `address`. With it the write goes to that CCU, and
+            400 is answered when the CCU is unknown or does not hold the
+            device.
         address:
           type: string
           description: Channel address, e.g. "0001D3C99C1234:1".

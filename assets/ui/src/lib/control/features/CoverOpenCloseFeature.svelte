@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Mirrors HA frontend's hui-cover-open-close-card-feature
   (frontend/src/panels/lovelace/card-features/hui-cover-open-close-card-feature.ts,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package light
 
@@ -33,9 +33,7 @@ const matterDispatchPriority = hmenum.CommandPriorityHigh
 // Compile-time assertion: Light participates in the Matter source
 // surface (ADR 0012). Light contributes the OnOff cluster always and
 // the LevelControl cluster when [custom.LightCapabilities.Dimmable] is
-// set; the cluster servers are exposed via [Light.MatterClusterServers]
-// rather than the Light type implementing [interfaces.MatterClusterServer]
-// directly because two clusters cannot share a single MatterDescribe().ID.
+// set, both as declarations of the device [Light.MatterDevice] builds.
 var (
 	_ interfaces.MatterDeviceSource = (*Light)(nil)
 	// Light inherits OnMatterValueChanged from the embedded *generic.Float
@@ -49,7 +47,7 @@ var (
 // ids, feature bits and revisions are not declared here: the clusters are
 // go-fabric's servers (onoff, levelcontrol, light), whose generated
 // definitions carry them. The OnOff half is pinned against the matter.js
-// snapshot by TestHmLgtLightOnOffMatchesMatterJS.
+// snapshot by TestLightOnOffMatchesMatterJS.
 const (
 	matterDeviceTypeOnOffLight    = fabricdevice.OnOffLightID
 	matterDeviceTypeDimmableLight = fabricdevice.DimmableLightID

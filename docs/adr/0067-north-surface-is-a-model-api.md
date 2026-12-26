@@ -56,9 +56,9 @@ that exist only because Home Assistant renders an entity.
 `enabled_by_default`, `suggested_display_precision` and `platform` each appear
 **0×** in the 14 384 lines of `assets/openapi.yaml`.
 
-The single entity-shaped schema, `AlarmPanelEntity` (openapi.yaml:10932-10963),
-has 10 fields and none of them is a descriptor. It is also the least
-generalisable case available: `alarm_control_panel` is the one platform whose
+The single entity-shaped schema, `AlarmPanelEntity` (operation
+`listAlarmPanels`), has 10 fields and none of them is a descriptor. It is
+also the least generalisable case available: `alarm_control_panel` is the one platform whose
 domain the daemon itself owns and which exists only on the loom backend. There
 is no CCU derivation step and no `aiohomematic` reference to reconcile — so it
 does not pose the problem the other 16 platforms pose.
@@ -107,7 +107,7 @@ The nearest thing to a ready-made case is the hub singleton set, and it is
 further away than it looks. The wire DTOs carry no `unique_id` at all:
 `HubCountDataPoint` is `required [legacy_name, value]`, `HubUpdateDataPoint` is
 `required [legacy_name, update_available, in_progress]` — no `category`, no
-`translation_key` (openapi.yaml:11309-11340).
+`translation_key` (operation `getHubDataPoints`).
 
 Worse, for those same entities the daemon already stamps a *different* key in
 the MQTT namespace: `hub_discovery.go:1074-1078` takes the numeric `ise_id`
@@ -154,8 +154,8 @@ identity over REST would put a third namespace beside the two that
 - `internal/north/mqtt/entity_descriptions_generated.go`,
   `category_component.go:66-75`, `hub_discovery.go:1074-1078`,
   `discovery_combined.go:62,94`
-- `assets/openapi.yaml:10932-10963` (`AlarmPanelEntity`), `:11309-11340` (hub
-  data-point DTOs)
+- `assets/openapi.yaml`: operations `listAlarmPanels` (`AlarmPanelEntity`) and
+  `getHubDataPoints` (hub data-point DTOs)
 - `docs/external-clients/ha-drop-in-identity-and-scoping.md`
 - `notes/parity/by_design.md` → "BD-Identity-RoutingKeyNamespaces"
 - ADR 0063 — Self-maintained device profiles

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, friendlyError } from "$lib/api/client";
@@ -28,11 +30,11 @@
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import ErrorState from "$lib/components/ui/ErrorState.svelte";
 
-  // Output picker (docs/alarm-concept.md §7 / §12.2). Manages the enrolled
+  // Output picker (notes/concepts/alarm-concept.md §7 / §12.2). Manages the enrolled
   // output set of one alarm zone as class cards. Each card carries the
-  // class Badge, per-mode assignment chips, loud/silent policy, outdoor +
-  // shared-with-CCU switches, and the duration/tone/pattern/level fields
-  // its class supports. Smoke-sounder and switched-siren classes render
+  // class Badge, per-mode assignment chips, outdoor + shared-with-CCU
+  // switches, and the duration/tone/pattern/level fields its class
+  // supports. Smoke-sounder and switched-siren classes render
   // their safety caveats prominently. A per-output test-fire sits behind a
   // confirm dialog — a real device activation, so confirmation IS wanted
   // here (the opposite of silence/disarm, which act on first tap).
@@ -91,8 +93,8 @@
   };
 
   // Device-backed classes enroll a real channel that must resolve to an
-  // output driver; notification and sysvar_mirror carry the channel
-  // address as identity only, so no candidate filtering applies.
+  // output driver; notification and sysvar_mirror have no channel, so no
+  // candidate filtering applies.
   const DEVICE_BACKED = new Set<AlarmOutputClass>([
     "acoustic_siren",
     "optical_siren",
@@ -102,10 +104,11 @@
     "chirp",
   ]);
 
-  // Fallback device heuristic for expert mode and the non-device-backed
-  // classes: sirens, switch actuators (plug-in sirens / alarm lights),
-  // smoke sounders. The default add flow uses the backend candidate
-  // list instead (capability ground truth from the live model, §12.2).
+  // Device heuristic of the plain device list (addCandidates) while expert
+  // mode is off: sirens, switch actuators (plug-in sirens / alarm lights),
+  // smoke sounders. The add flow shows that list only in expert mode, where
+  // the heuristic is not applied; otherwise it uses the backend candidate
+  // list (capability ground truth from the live model, §12.2).
   const OUTPUT_RE =
     /asir|sir|swsd|ps[m]?\b|psm|switch|schalt|dimmer|dim|light|licht|lamp|relay|relais|bsm|fsm|dr\b|mp3/i;
 
@@ -300,7 +303,7 @@
     return outStr(o, "acoustic_tone") || outStr(o, "tone");
   }
   // SOUNDFILE_NNN ↔ numeric soundfile_index round-trip (device wire
-  // labels are 1-based; unset falls back to the device default).
+  // labels are 1-based; unset, the output plays no soundfile).
   function soundfileLabel(idx: number | undefined): string {
     return idx && idx > 0 ? `SOUNDFILE_${String(idx).padStart(3, "0")}` : "";
   }

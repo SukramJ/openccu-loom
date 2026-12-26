@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package visibility
 
@@ -14,7 +14,7 @@ import (
 
 // HiddenReason names the rule that suppressed a parameter from the
 // user-visible surface. It exists so the un-ignore picker can group
-// several thousand candidate patterns into a handful of buckets an
+// the candidate patterns into a handful of buckets an
 // operator recognises ("diagnostic bits", "MASTER knobs") instead of
 // presenting one flat alphabetical list.
 //
@@ -65,14 +65,13 @@ const (
 	// and the parameter is not allow-listed.
 	ReasonInternalFlag HiddenReason = "internal_flag"
 	// ReasonReadOnly — neither EVENT nor WRITE in OPERATIONS: the CCU
-	// never pushes it and it cannot be set. The largest bucket in
-	// practice; ERR_* and STICKY_* diagnostic bits land here.
+	// never pushes it and it cannot be set.
 	ReasonReadOnly HiddenReason = "read_only"
 	// ReasonUnknown — no known rule matched. A candidate carrying this
 	// reason means the classifier has drifted from the suppression
 	// passes. Two checks fail on it: the
-	// `every_candidate_has_a_known_reason` subtest of
-	// TestVisibilityCandidateGroups (tests/integration), which needs
+	// `every_candidate_has_a_known_reason` subtest in
+	// tests/integration/visibility_candidate_groups_test.go, which needs
 	// `-tags=integration`, and TestClassifyExplainsEveryValuesSuppression
 	// in this package, which cross-multiplies a fixed model / channel /
 	// parameter corpus against [ParameterDecider.computeIgnoredValues] and
@@ -111,7 +110,7 @@ var reasonPrecedence = []HiddenReason{
 // schema so a reason the SPA does not recognise still renders instead of
 // being dropped.
 //
-// It is not the UI's single enumeration. Measured: the SPA keeps its own chip
+// It is not the UI's single enumeration: the SPA keeps its own chip
 // order (REASON_ORDER in assets/ui/src/lib/visibility/candidates.ts, which
 // puts master_gate before week_profile and hidden right after
 // device_specific, unlike the precedence order below), its own noise subset
@@ -148,7 +147,7 @@ type ClassifyInput struct {
 
 // Classify returns every rule that suppresses the given parameter, in
 // [reasonPrecedence] order. The slice is empty when no rule matches —
-// callers that need a badge should use [ClassifyPrimary], which folds
+// a caller that needs a badge can use [ClassifyPrimary], which folds
 // the empty case into [ReasonUnknown].
 //
 // Classify explains a suppression; it does not decide one. Whether a

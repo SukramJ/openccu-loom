@@ -1,4 +1,6 @@
 !# openccu-loom — acknowledge_all_alarm_messages
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Output: {"acknowledged":<count>}
 !#
 !# Acknowledges every active alarm message in one pass and returns the

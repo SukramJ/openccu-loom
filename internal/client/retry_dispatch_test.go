@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // retry_dispatch_test.go — countingBackend, a backends.Operations stub that
 // counts SetValue invocations, shared by the write-path tests.
@@ -113,7 +113,7 @@ func (b *countingBackend) CreateSystemVariableFloat(_ context.Context, _ string,
 	return nil, nil
 }
 
-func (b *countingBackend) DetermineParameter(_ context.Context, _, _ string) (any, error) {
+func (b *countingBackend) DetermineParameter(_ context.Context, _ string, _ hmenum.ParamsetKey, _ string) (any, error) {
 	return nil, nil
 }
 func (b *countingBackend) GetInstallMode(_ context.Context) (int, error) { return 0, nil }

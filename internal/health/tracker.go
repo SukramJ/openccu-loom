@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package health is the daemon-wide health tracker.
 //
@@ -8,9 +8,8 @@
 // overall status. REST, metrics, and the UI read through [Tracker.
 // Snapshot] to render the "system is healthy" indicators.
 //
-// The tracker keeps a per-component sample history so dashboards can
-// render a sparkline and so [WindowedScore] computes "healthy fraction
-// over the last N seconds". Samples older than the staleness window
+// The tracker keeps a per-component sample history ([Tracker.History]).
+// Samples older than the staleness window
 // set by [WithStaleAfter] (default [DefaultStaleAfter]) downgrade the
 // component to [StatusUnknown] — an interface that has gone silent
 // should not look healthy just because its last reading was OK.
@@ -72,16 +71,9 @@ type Component struct {
 	LastSample Sample
 }
 
-// DefaultHistorySize caps the per-component sample ring buffer. 200
-// samples hold the sparkline data and leave headroom for windowed-score
-// queries that look back further than the latest few. Older deployments that want the tighter 30-sample
-// ring can opt back via [WithHistorySize].
+// DefaultHistorySize caps the per-component sample ring buffer.
+// [WithHistorySize] sets another cap.
 const DefaultHistorySize = 200
-
-// DefaultEventFreshness is the cut-off used by [Tracker.CanReceiveEvents]
-// when the caller does not specify one. Five minutes, so a single CCU
-// hiccup does not flip the verdict.
-const DefaultEventFreshness = 5 * time.Minute
 
 // DefaultStaleAfter is the cut-off after which the latest sample is
 // considered stale and the component decays to [StatusUnknown]. Picks a value
@@ -179,7 +171,8 @@ func NewTracker(opts ...Option) *Tracker {
 //
 // The callback is invoked outside the tracker's internal write lock
 // so it may safely call read-only Tracker methods (Overall, Snapshot,
-// etc.) but must not call Record or Unregister (deadlock risk).
+// etc.). It must not call Record or RecordQuality: each of them invokes the
+// callback again, without end.
 func (t *Tracker) OnClientStateChange(fn func(overall Status)) {
 	t.onChangeMu.Lock()
 	t.onChangeFn = fn
@@ -380,9 +373,6 @@ func (t *Tracker) applyStaleLocked(c Component) Component {
 	if t.staleAfter <= 0 || c.LastSample.Sticky {
 		return c
 	}
-	if c.LastSample.Sticky {
-		return c
-	}
 	if c.LastSample.Timestamp.IsZero() {
 		return c
 	}
@@ -396,9 +386,8 @@ func (t *Tracker) applyStaleLocked(c Component) Component {
 // Returns [StatusUnknown] when no component has been recorded yet.
 //
 // Stale components count as [StatusUnknown] for the worst-of
-// computation: a fleet with one healthy and one stale component
-// Degrades to "unknown" overall
-// heartbeat → not healthy" semantics.
+// computation: a fleet with one healthy and one stale component is
+// "unknown" overall, so a missing heartbeat does not read as healthy.
 func (t *Tracker) Overall() Status {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
@@ -484,9 +473,9 @@ func ServiceAvailability(components []Component) Status {
 // often broadcast by a co-located daemon on the same CCU — is a quality signal,
 // not a "south-bound interface is down" signal. Keeping it off the interface
 // component prevents it from escalating that component to UNHEALTHY and tripping
-// the "every interface down → 503" rule in [ServiceAvailability]. Mirrors the
-// reference, which models this as a distinct `ping_pong_mismatch_{interface_id}`
-// issue rather than a connection state (const.py:1505-1509).
+// the "every interface down → 503" rule in [ServiceAvailability]. The Python
+// reference likewise reports it as a ping/pong mismatch issue of its own rather
+// than as a connection state.
 const PingPongComponentPrefix = "ping_pong/"
 
 // PingPongComponent returns the health-component name carrying the ping/pong
@@ -547,7 +536,7 @@ func isInterfaceComponent(name string) bool {
 	if strings.HasPrefix(name, PingPongComponentPrefix) {
 		return false
 	}
-	// Namespaced infrastructure entries ("startup.<central>", "hub.<central>")
+	// Namespaced infrastructure entries ("startup.<central>")
 	// borrow the central's name and therefore its hyphens. A wire interface id
 	// never carries a dot — central names are letters, digits, "-" and "_",
 	// and no interface token contains one — so the dot separates the two.
@@ -635,7 +624,7 @@ func (t *Tracker) CentralScore(centralName string) float64 {
 // centralName. Wiring produces three shapes, all matched on a boundary:
 //
 //   - "<central>/<component>"  — the unioned multi-CCU snapshot
-//   - "<namespace>.<central>"  — startup.<central>, hub.<central>
+//   - "<namespace>.<central>"  — startup.<central>
 //   - "<central>-<interface>"  — the canonical wire interface id, optionally
 //     behind the "ping_pong/" quality prefix
 //
@@ -694,37 +683,6 @@ func (t *Tracker) IsFailed() bool {
 	return t.Overall() == StatusUnhealthy
 }
 
-// CanReceiveEvents reports whether the named component has produced a
-// `event-received` sample within freshness. A freshness <= 0 falls
-// back to [DefaultEventFreshness]. Unknown components return false —
-// "we don't know" is treated as "no" so the diagnostics surface does
-// not mislead with optimistic defaults.
-//
-// Use this to gate UI affordances that only make sense while the CCU
-// is actually pushing events (e.g. live-status overlays, optimistic
-// state hints).
-func (t *Tracker) CanReceiveEvents(name string, freshness time.Duration) bool {
-	if freshness <= 0 {
-		freshness = DefaultEventFreshness
-	}
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	src := t.history[name]
-	if len(src) == 0 {
-		return false
-	}
-	cutoff := time.Now().Add(-freshness)
-	for _, s := range slices.Backward(src) {
-		if s.Timestamp.Before(cutoff) {
-			return false
-		}
-		if s.Note == "event-received" && s.Healthy {
-			return true
-		}
-	}
-	return false
-}
-
 // DegradedComponents returns the names of components whose latest status is
 // DEGRADED, sorted alphabetically.
 func (t *Tracker) DegradedComponents() []string {
@@ -769,40 +727,6 @@ func (t *Tracker) History(name string, limit int) []Sample {
 	return out
 }
 
-// WindowedScore returns the healthy fraction (0..1) of samples whose
-// timestamp falls within window from now for the named component.
-// Returns 0 when no sample is in window — callers that need to
-// distinguish "no data" from "all unhealthy" should check
-// [Tracker.History] separately.
-//
-// The window is a sliding view computed against the current time.
-func (t *Tracker) WindowedScore(name string, window time.Duration) float64 {
-	if window <= 0 {
-		return 0
-	}
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	src := t.history[name]
-	if len(src) == 0 {
-		return 0
-	}
-	cutoff := time.Now().Add(-window)
-	healthy, total := 0, 0
-	for _, s := range src {
-		if s.Timestamp.Before(cutoff) {
-			continue
-		}
-		total++
-		if s.Healthy {
-			healthy++
-		}
-	}
-	if total == 0 {
-		return 0
-	}
-	return float64(healthy) / float64(total)
-}
-
 // MetricsHealthSummaryView is the immutable view the metrics provider
 // returns. Field shape mirrors `metrics.HealthSummary` exactly so the
 // metrics-wiring adapter is a one-to-one copy. Defined here (instead
@@ -817,16 +741,16 @@ type MetricsHealthSummaryView struct {
 }
 
 // MetricsHealthSummary returns a snapshot of the tracker counts the
-// metrics aggregator surfaces in [HealthMetrics]. The returned view
+// metrics aggregator surfaces as its health metrics. The returned view
 // counts every registered component — there is no per-client
 // distinction in the tracker beyond "healthy / degraded / unhealthy".
 //
 // ReconnectAttempts is left at 0 here: the summary does not aggregate
 // the tracker's per-component counters (see [Tracker.RecordReconnectAttempt]
-// and [Tracker.ReconnectAttempts]). The metrics wiring layer combines
-// the providers into the final [HealthMetrics] snapshot.
+// and [Tracker.ReconnectAttempts]). The metrics wiring layer fills it with
+// the recovery attempts of the connection watcher.
 //
-// Multi-CCU safe: each [Unit] owns its own [Tracker]; the
+// Multi-CCU safe: each central unit owns its own [Tracker]; the
 // returned counts only reflect components recorded against that
 // tracker.
 func (t *Tracker) MetricsHealthSummary() MetricsHealthSummaryView {
@@ -856,7 +780,7 @@ func (t *Tracker) MetricsHealthSummary() MetricsHealthSummaryView {
 	return view
 }
 
-// RecordEventReceived registers a monotonic timestamp for the named
+// RecordEventReceived registers the current time for the named
 // component (typically an interfaceID). It is used by the health-wiring
 // adapter to track when the last push-event arrived from a client, so
 // the health UI can display "last event received N s ago". The timestamp
@@ -864,41 +788,35 @@ func (t *Tracker) MetricsHealthSummary() MetricsHealthSummaryView {
 // "event-received".
 func (t *Tracker) RecordEventReceived(name string) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	now := time.Now()
 	sample := Sample{Healthy: true, Note: "event-received", NoteKey: NoteKeyFor("event-received"), Timestamp: now}
-	// We only update the last-event note without flipping the status — the
-	// component may be degraded or unhealthy for other reasons and we do
-	// not want a received-event to reset that. Store as a separate sample so
-	// the history ring captures event-receive density.
+	// Event receipt alone does not make a broken client healthy: a degraded
+	// or unhealthy component keeps its status and only gets the new sample,
+	// so the history ring captures event-receive density.
 	prev, known := t.components[name]
-	status := statusFromSample(sample)
-	if known && !sample.Healthy && prev.Status == StatusHealthy {
-		status = StatusDegraded
-	}
-	if known {
-		// Preserve existing non-healthy status — event receipt alone does not
-		// make a broken client healthy.
-		if prev.Status == StatusUnhealthy || prev.Status == StatusDegraded {
-			status = prev.Status
-		}
+	status := StatusHealthy
+	if prev.Status == StatusUnhealthy || prev.Status == StatusDegraded {
+		status = prev.Status
 	}
 	t.components[name] = Component{Name: name, Status: status, LastSample: sample}
+	moved := !known || prev.Status != status
 	hist := t.history[name]
 	hist = append(hist, sample)
 	if len(hist) > t.historySize {
 		hist = hist[len(hist)-t.historySize:]
 	}
 	t.history[name] = hist
+	t.mu.Unlock()
+
+	if moved {
+		t.statusChanged()
+	}
 }
 
 // RecordReconnectAttempt increments the reconnect-attempt counter for
 // the named component (typically an interfaceID). The counter is
-// surfaced by the health REST endpoint and the SPA sparkline.
-//
-// The tracker maintains a per-component counter independent of any
-// per-client reconnect counters so the aggregate [MetricsHealthSummary]
-// view can include reconnect activity without coupling to client internals.
+// surfaced per interface through [ClientHealth.ReconnectAttempts], which the
+// REST diagnostics read; [Tracker.MetricsHealthSummary] does not carry it.
 func (t *Tracker) RecordReconnectAttempt(name string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -1007,8 +925,8 @@ func (t *Tracker) ClientDetail(name string) (ClientHealth, bool) {
 }
 
 // ClientScore returns the per-interface health score in [0, 1]
-// computed from the same 40 % state + 30 % circuit + 30 % recent
-// activity weighting (40 % state + 30 % circuit + 30 % activity). Unknown components return 0.
+// computed from a 40 % state + 30 % circuit + 30 % recent-activity
+// weighting. Unknown components return 0.
 func (t *Tracker) ClientScore(name string) float64 {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
@@ -1117,45 +1035,6 @@ func (t *Tracker) Unregister(name string) {
 	}
 }
 
-// OverallWindowedScore averages [WindowedScore] over every component.
-func (t *Tracker) OverallWindowedScore(window time.Duration) float64 {
-	if window <= 0 {
-		return 0
-	}
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	if len(t.history) == 0 {
-		return 0
-	}
-	cutoff := time.Now().Add(-window)
-	totalScore := 0.0
-	contributing := 0
-	for _, src := range t.history {
-		if len(src) == 0 {
-			continue
-		}
-		healthy, total := 0, 0
-		for _, s := range src {
-			if s.Timestamp.Before(cutoff) {
-				continue
-			}
-			total++
-			if s.Healthy {
-				healthy++
-			}
-		}
-		if total == 0 {
-			continue
-		}
-		totalScore += float64(healthy) / float64(total)
-		contributing++
-	}
-	if contributing == 0 {
-		return 0
-	}
-	return totalScore / float64(contributing)
-}
-
 // RegisterGauge installs a pull-based numeric gauge under the given
 // name. Subsequent calls overwrite. The gauge is read on demand via
 // [Tracker.Gauges]; callers expose it through admin / health
@@ -1193,7 +1072,7 @@ func (t *Tracker) Gauges() map[string]float64 {
 	return out
 }
 
-// SyncCentralStateFunc is the callback type used by [Tracker.OnClientStateChange].
+// SyncCentralStateFunc is the callback type of [Tracker.SyncCentralState].
 // It receives the current overall [Status] so the caller can drive a state
 // machine or publish a bus event in response.
 type SyncCentralStateFunc func(overall Status)

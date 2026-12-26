@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package configui
 
 import (
 	"sync"
 	"testing"
-
-	"github.com/SukramJ/openccu-loom/pkg/hmproto"
 )
 
 // TestSessionConcurrentAccess runs multiple goroutines in parallel on the
-// same session: Set / Undo / Redo / IsDirty / CurrentValue / ApplyPreset /
+// same session: Set / Undo / Redo / IsDirty / CurrentValue /
 // Discard. Run with -race to expose any lock gaps in the session
 // implementation.
 //
@@ -20,13 +18,8 @@ import (
 func TestSessionConcurrentAccess(t *testing.T) {
 	t.Parallel()
 
-	desc := map[string]hmproto.ParameterData{
-		"P1": {Type: "INTEGER"},
-		"P2": {Type: "BOOL"},
-		"P3": {Type: "INTEGER"},
-	}
 	initial := map[string]any{"P1": 0, "P2": false, "P3": 0}
-	s := NewSession(desc, initial)
+	s := NewSession(initial)
 
 	const goroutines = 16
 	const iterations = 200
@@ -52,7 +45,7 @@ func TestSessionConcurrentAccess(t *testing.T) {
 				case 5:
 					_ = s.Redo()
 				case 6:
-					s.ApplyPreset(map[string]any{"P3": j % 1000})
+					s.Set("P3", j%1000)
 				case 7:
 					_ = s.Changes()
 				}
@@ -64,7 +57,7 @@ func TestSessionConcurrentAccess(t *testing.T) {
 	// Sanity: no map-size inconsistency from a race-corrupted state.
 	changes := s.Changes()
 	for k := range changes {
-		if _, ok := desc[k]; !ok {
+		if _, ok := initial[k]; !ok {
 			t.Errorf("unknown parameter %q in changes — race corruption?", k)
 		}
 	}
@@ -76,10 +69,7 @@ func TestSessionConcurrentAccess(t *testing.T) {
 func TestSessionDiscardConcurrentWrites(t *testing.T) {
 	t.Parallel()
 
-	desc := map[string]hmproto.ParameterData{
-		"P": {Type: "INTEGER"},
-	}
-	s := NewSession(desc, map[string]any{"P": 0})
+	s := NewSession(map[string]any{"P": 0})
 
 	var wg sync.WaitGroup
 	const writers = 8

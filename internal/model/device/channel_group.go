@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package device
 
@@ -10,10 +10,8 @@ package device
 // as assigned by AddChannelToGroup). ChannelNumbers is the sorted set of
 // absolute channel numbers belonging to that group.
 //
-// This type is the Go equivalent of the profile-bound Python class of the
-// same name, reduced to the pure membership fields that the device model
-// tracks. North-bound adapters (MQTT sub-devices, REST topology) use it to
-// split a device into per-group sub-device representations.
+// It carries membership only; the profile-bound group configuration with its
+// fields and roles is custom.RebasedChannelGroupConfig.
 type RebasedChannelGroupConfig struct {
 	GroupNumber    int
 	ChannelNumbers []int

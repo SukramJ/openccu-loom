@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, cleanup, screen, waitFor, fireEvent, within } from "@testing-library/svelte";
@@ -908,6 +911,17 @@ describe("DeviceDetail — remove device options dialog", () => {
       expect(screen.getByText("device.delete.mode_label")).toBeInTheDocument();
     });
   }
+
+  // Removing a device is admin-only on the daemon (DELETE /devices/{addr}).
+  it("does not offer the removal to a non-admin", async () => {
+    authState.role = "operator";
+    mockGetDevice.mockResolvedValue(baseDevice());
+    render(DeviceDetail, { props: { address: "0001ABCD", locale: "en" } });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "device.export_definition" })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("button", { name: "device.remove" })).not.toBeInTheDocument();
+  });
 
   it("opens an options dialog and probes links + programs", async () => {
     await openDeleteDialog();

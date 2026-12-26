@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -175,7 +175,7 @@ func TestTriggerBackup_NoBody_CallsUnscopedTrigger(t *testing.T) {
 }
 
 // TestTriggerBackup_WithCentralName_CallsTriggerBackupForCentral is the
-// REST-side half of the B2 multi-CCU fix: a body carrying central_name
+// REST-side half of the per-central trigger: a body carrying central_name
 // must route to TriggerBackupForCentral with exactly that name, not the
 // unscoped (first-central) trigger.
 func TestTriggerBackup_WithCentralName_CallsTriggerBackupForCentral(t *testing.T) {

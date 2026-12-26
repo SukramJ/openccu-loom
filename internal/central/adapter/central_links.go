@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -39,17 +39,16 @@ func NewCentralLinksDomain(r *central.Registry, w *client.ValueWriter) *CentralL
 var ErrNoCentralLinkBackend = errors.New("central-links: no backend for device")
 
 // reportValueUsageValueID is the primary press value-id whose per-channel
-// counter gates central click-event forwarding; matches
-// `REPORT_VALUE_USAGE_VALUE_ID` in const.py.
+// counter gates central click-event forwarding.
 const reportValueUsageValueID = "PRESS_SHORT"
 
 // reportValueUsageLongValueID is the second value-id the teardown path
 // zeroes. Deactivating a central link must also drop the PRESS_LONG
 // ref-counter so the device-internal direct link is fully removed. The
-// CCU WebUI removeCentralLink zeroes PRESS_SHORT and PRESS_LONG, while
-// its createCentralLink only ever raises PRESS_SHORT — this deactivate
-// asymmetry is a deliberate divergence from the reference (which only
-// touches PRESS_SHORT on both paths); see notes/parity/by_design.md.
+// CCU WebUI does the same: its channel dialog raises PRESS_SHORT alone and
+// zeroes both (OpenCCU-Base
+// src/webui/www_source/webui/js/dialog/channelconfigdialog.js:213-231).
+// See notes/parity/by_design.md, BD-CCU-CentralLinkTeardownZeroesPressLong.
 const reportValueUsageLongValueID = "PRESS_LONG"
 
 // CreateCentralLinks enables click-event routing. When channelAddress
@@ -110,9 +109,8 @@ func (c *CentralLinksDomain) CentralLinksStatus(ctx context.Context, deviceAddre
 			Channels:         channels,
 		}
 		// Resolve the live active state from the CCU's report-value-usage
-		// metadata when the backend supports the read. A backend without a
-		// metadata path (or an unresolved backend) leaves ActiveStateKnown
-		// false so clients show eligibility only.
+		// metadata. An unresolved backend leaves ActiveStateKnown false so
+		// clients show eligibility only.
 		if reader, ok := c.metadataReaderFor(u, dev); ok {
 			status.ActiveStateKnown = true
 			for i := range status.Channels {
@@ -128,9 +126,11 @@ func (c *CentralLinksDomain) CentralLinksStatus(ctx context.Context, deviceAddre
 }
 
 // metadataReaderFor resolves the backend for a device and narrows it to the
-// metadata-read capability. Returns false when no writer is wired, the
-// backend cannot be resolved, or the backend has no metadata read path
-// (CUxD / Homegear) — all of which mean the live active state is unknown.
+// metadata read. Returns false when no writer is wired or the backend cannot
+// be resolved, which means the live active state is unknown. The narrowing
+// itself never fails: GetMetadata is part of backends.Operations, and a
+// backend that cannot serve it answers with an error, which [hasCentralLink]
+// reads as "not active".
 func (c *CentralLinksDomain) metadataReaderFor(u *central.Unit, dev *device.Device) (metadataReader, bool) {
 	if c.writer == nil {
 		return nil, false
@@ -202,10 +202,8 @@ func (c *CentralLinksDomain) runReport(ctx context.Context, deviceAddress, chann
 		if !ok {
 			return hmapi.CentralLinksReport{}, hmapi.ErrCentralLinksUnsupported
 		}
-		// Activation raises only PRESS_SHORT (matching both the CCU WebUI
-		// createCentralLink and the reference). Teardown zeroes PRESS_SHORT
-		// and PRESS_LONG per channel so the device-internal direct link is
-		// fully removed; see notes/parity/by_design.md.
+		// Activation raises only PRESS_SHORT, teardown zeroes PRESS_SHORT
+		// and PRESS_LONG per channel; see [reportValueUsageLongValueID].
 		valueIDs := []string{reportValueUsageValueID}
 		if refCounter == 0 {
 			valueIDs = append(valueIDs, reportValueUsageLongValueID)
@@ -267,8 +265,7 @@ type metadataReader interface {
 }
 
 // reportValueUsageDataID is the metadata data-id under which the CCU stores
-// the per-channel central click-event reference counters. Mirrors
-// `REPORT_VALUE_USAGE_DATA` in const.py.
+// the per-channel central click-event reference counters.
 const reportValueUsageDataID = "reportValueUsageData"
 
 // channelHasPressEvents reports whether the channel exposes PRESS_SHORT /

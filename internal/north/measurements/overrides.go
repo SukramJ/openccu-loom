@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package measurements
 
@@ -27,7 +27,7 @@ type overrideKey struct {
 // store and keeps the map in sync so the hot path never touches disk.
 //
 // All methods are safe on a nil receiver (the feature-off case), so the
-// forwarder can call [RecordingOverrides.Decide] unconditionally.
+// forwarder's policy step consults the overlay unconditionally.
 type RecordingOverrides struct {
 	store   *sqlite.RecordingOverrideStore
 	include []string
@@ -65,16 +65,6 @@ func (o *RecordingOverrides) Load(ctx context.Context) error {
 	o.m = m
 	o.mu.Unlock()
 	return nil
-}
-
-// Decide returns whether a sample should be recorded: a present override
-// wins, otherwise the caller's glob-policy decision stands. Runs on the
-// publisher goroutine — a single RLock + map lookup, no I/O.
-func (o *RecordingOverrides) Decide(central, iface, channel, parameter string, policyAllow bool) bool {
-	if v, ok := o.lookup(central, iface, channel, parameter); ok {
-		return v
-	}
-	return policyAllow
 }
 
 // lookup returns the override for one data point and whether one exists.

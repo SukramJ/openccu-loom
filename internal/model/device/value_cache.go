@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package device
 
@@ -19,10 +19,8 @@ import (
 // has no [ValueLoader] installed yet.
 var ErrNoValueLoader = errors.New("device: no value loader configured")
 
-// Cache TTLs — see the Python reference implementation's const.py:308
-// (MAX_CACHE_AGE = 10s). Different paramsets have very different
-// change frequencies, so we pick per-paramset defaults rather than a
-// single shared constant.
+// Cache TTLs. Different paramsets change at very different rates, so each has
+// its own TTL rather than a single shared constant.
 const (
 	// valuesCacheTTL is the TTL for VALUES-paramset entries. Zero means
 	// "no expiry" — VALUES are kept fresh by push events from the CCU,
@@ -283,7 +281,7 @@ func (d *Device) runLoadMaster(ctx context.Context, loader ValueLoader, cache *v
 // runLoadValuesParamset fetches the whole VALUES paramset for the channel in a
 // single GetParamset call and seeds the cache for every returned parameter —
 // not just the requested one. The CCU's bulk seed (fetch_all_device_data) only
-// ships data points that already carry a non-zero value, so the per-parameter
+// ships data points the CCU holds a timestamp for, so the per-parameter
 // fallback is the path that fills the rest; batching it warms every
 // not-yet-loaded sibling on the channel in one round-trip instead of one
 // GetValue each.
@@ -300,41 +298,38 @@ func (d *Device) runLoadMaster(ctx context.Context, loader ValueLoader, cache *v
 func (d *Device) runLoadValuesParamset(ctx context.Context, loader ValueLoader, cache *valueCache, dpk hmtypes.DataPointKey, direct bool) error {
 	// For these two interfaces a per-parameter GetParamset fallback during init
 	// cannot be trusted to return a device-fresh reading, so it is skipped
-	// entirely: the bulk seeder gates its data points on a valid
-	// LastTimestamp() and is the trustworthy source. The data point stays
-	// unobserved (sentinel) until a real value arrives via the event callback
-	// (#3228, #3260).
+	// entirely. The bulk seeder is the trustworthy source: it ships a data point
+	// only when the CCU holds a timestamp for it, and for VirtualDevices also a
+	// LastTimestamp(). The data point stays unobserved (sentinel) until a real
+	// value arrives via the event callback.
 	//
 	// What the CCU actually does, per interface:
 	//
 	//   - BidCos-RF: rfd answers a VALUES read from its own value store. It
 	//     sends a get-request frame to the device only when the parameter
-	//     declares one AND the device does not need waking — 282 `<get>`
-	//     frames across 65 of the 127 shipped RF device types
+	//     declares one AND the device does not need waking
 	//     (RFPhysicalDataInterfaceCommand.cpp:147-176, the empty-frame
 	//     return at :152 ahead of the RxNeedsWakeup branch at :168). For every
 	//     other parameter the read is answered from the store, and a store
 	//     miss is a hard failure, not a substituted value: HSSParamset::Get
 	//     aborts on the first unreadable parameter (HSSParamset.cpp:162-176)
 	//     and the call comes back as fault -1 "Failure"
-	//     (rfd/XmlRpcMethods.cpp:228-244). The paramset DEFAULT is used only
-	//     where the device XML sets use_default_on_failure, which in the
-	//     shipped rftypes is 65 empty-string parameters across 56 files
-	//     (HSSParameter.cpp:220-234, HSSLogicalType.cpp:25). So the risk here
+	//     (rfd/XmlRpcMethods.cpp:235-258, code default in
+	//     libXmlRpc/src/XmlRpcException.h:29). The paramset DEFAULT is used only
+	//     where the device XML sets use_default_on_failure
+	//     (HSSParameter.cpp:220-234, HSSLogicalType.cpp:43-44). So the risk here
 	//     is not a plausible-looking placeholder marked valid, and it is not
 	//     interface-wide either — this skip is broader than the firmware's own
 	//     condition, which is (declares a get frame) AND (mains-powered or
 	//     already stored).
-	//   - VirtualDevices (e.g. heating groups) have no physical device behind
-	//     them; their VALUES are aggregated by the CCU (e.g. 0 for a
-	//     not-yet-measured ACTUAL_TEMPERATURE right after a CCU restart). That
-	//     read path is served by the HmIP server's group stack, not by rfd,
-	//     and it is unverified against any source — this leg of the rule is
-	//     the reason to keep it, and the reason it cannot be narrowed yet.
+	//   - VirtualDevices (e.g. heating groups): the CCU aggregates their
+	//     VALUES. rfd does not serve this read, and what it returns for a
+	//     member that has not measured yet (0 for ACTUAL_TEMPERATURE after a
+	//     CCU restart is the reported case) is unverified against any source.
+	//     This leg is the reason to keep the rule, and the reason it cannot
+	//     be narrowed yet.
 	//
-	// An earlier version of this comment justified the skip with a CCU-internal
-	// placeholder "reported with *_STATUS = NORMAL so the status cannot be used
-	// to reject it". That convention is an HmIP one: the `*_STATUS` ids in the
+	// A `*_STATUS` parameter cannot replace the skip. The `*_STATUS` ids in the
 	// shipped RF device types are device-specific signals (LED_STATUS,
 	// BACKLIGHT_AT_STATUS and similar), none of them a per-parameter validity
 	// flag of the kind the HmIP paramsets carry.
@@ -429,21 +424,12 @@ func (d *Device) InvalidateCache(dpk hmtypes.DataPointKey) {
 }
 
 // LoadAllValues is a warm-up pass: it walks every channel of the device and,
-// for each readable VALUES DataPoint that has not yet observed a wire-level
-// value, issues a [Device.LoadValue] so the
-// CCU-side current state lands in the cache before any north-bound
-// subscriber (Matter Subscribe-Initial, MQTT discovery state, REST
-// snapshot) reads it. Without this pass a freshly-booted daemon ships
-// `null` for every DP whose CCU has not pushed an event since startup,
-// and Apple Home's HAP-Service mapper either renders the accessory as
-// "no value" or refuses to project it at all.
+// for each readable VALUES data point that has not yet observed a wire-level
+// value, issues a [Device.LoadValue] so the CCU-side state lands in the cache
+// before a north-bound subscriber reads it. No production code calls it.
 //
-// Calls are sequential per device — the underlying singleflight
-// already coalesces duplicate parameter loads on the same channel, and
-// the CCU's XML-RPC backend handles dozens of getValue calls in tight
-// succession without throttling. Callers run multiple devices in
-// parallel via [golang.org/x/sync/errgroup] if higher throughput is
-// needed.
+// Calls are sequential per device; the first load on a channel fetches the
+// channel's whole VALUES paramset, so its siblings come from that one call.
 //
 // `direct=false` so the cache short-circuits on a hit — already-loaded
 // DPs (from earlier sweeps or push events) cost nothing.
@@ -463,8 +449,7 @@ func (d *Device) LoadAllValues(ctx context.Context, src hmenum.CallSource) (load
 		if dp == nil {
 			continue
 		}
-		// Skip non-readable parameters; LoadValue would fault on the
-		// CCU side with "Unknown Parameter".
+		// Skip parameters whose descriptor does not declare READ.
 		if !dp.ParameterData().Operations.IsReadable() {
 			continue
 		}

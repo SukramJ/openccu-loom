@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // live_test.go exercises the WebSocket round-trip stack end-to-end:
 // Handler → client.readPump → client.handleCommand → Router.Dispatch →
@@ -1680,25 +1680,6 @@ func TestLiveSessionSaveBackendError(t *testing.T) {
 	})
 	if res.Error == nil || res.Error.Code != CommandErrorInternal {
 		t.Fatalf("want internal_error, got %+v", res.Error)
-	}
-}
-
-// TestLiveJoinStringsMultipleItems exercises joinStrings with >1 item
-// (the single-item case is covered; the sep branch needs 2+ items).
-func TestLiveJoinStringsMultipleItems(t *testing.T) {
-	// joinStrings is an unexported helper; exercise it indirectly via
-	// a session.save that hits validation_error with multiple issues.
-	// We do this by making a session.save error through a backend error
-	// which produces a multi-segment message when combined.
-	// The easiest path is to directly call the unexported function —
-	// since we're in the same package, that's fine.
-	got := joinStrings([]string{"a", "b", "c"}, "; ")
-	if got != "a; b; c" {
-		t.Fatalf("joinStrings = %q", got)
-	}
-	// Empty slice.
-	if joinStrings(nil, "; ") != "" {
-		t.Fatal("empty joinStrings must return empty string")
 	}
 }
 

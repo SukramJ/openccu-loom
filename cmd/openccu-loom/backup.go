@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -295,7 +295,7 @@ func backupCreate(args []string, stdout, stderr io.Writer) error { //nolint:goco
 
 	// Create the output 0600 — the archive holds secret material even when
 	// encrypted (and especially when the degraded plaintext path is taken).
-	outF, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) //nolint:gosec // operator-controlled destination path; see #20
+	outF, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) //nolint:gosec // operator-controlled destination path
 	if err != nil {
 		return fmt.Errorf("backup create: create output: %w", err)
 	}
@@ -477,8 +477,8 @@ func openForVacuum(ctx context.Context, path string) (*sql.DB, error) {
 	const busyTimeout = "_pragma=busy_timeout(5000)"
 	var firstErr error
 	for _, dsn := range []string{
-		"file:" + path + "?mode=ro&" + busyTimeout,
-		"file:" + path + "?mode=rw&" + busyTimeout,
+		sqlite.FileURI(path) + "?mode=ro&" + busyTimeout,
+		sqlite.FileURI(path) + "?mode=rw&" + busyTimeout,
 	} {
 		db, err := sql.Open(sqlite.DriverName, dsn)
 		if err == nil {
@@ -502,7 +502,7 @@ func openForVacuum(ctx context.Context, path string) (*sql.DB, error) {
 // addFileToTar adds the file at diskPath to tw with the given archivePath and
 // returns the hex-encoded sha256 of the file content.
 func addFileToTar(tw *tar.Writer, archivePath, diskPath string) (string, error) {
-	f, err := os.Open(diskPath) //nolint:gosec // caller-controlled paths; see #20
+	f, err := os.Open(diskPath) //nolint:gosec // caller-controlled paths
 	if err != nil {
 		return "", fmt.Errorf("open %s: %w", diskPath, err)
 	}
@@ -615,7 +615,7 @@ func backupRestore(args []string, stdout, stderr io.Writer) error { //nolint:goc
 		return fmt.Errorf("backup restore: mkdir data dir: %w", err)
 	}
 
-	f, err := os.Open(archivePath) //nolint:gosec // operator-supplied path; see #20
+	f, err := os.Open(archivePath) //nolint:gosec // operator-supplied path
 	if err != nil {
 		return fmt.Errorf("backup restore: open archive: %w", err)
 	}

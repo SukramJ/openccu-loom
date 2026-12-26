@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build e2e
 
@@ -18,7 +18,7 @@ import (
 // tests/integration/godevccu.go so existing fixtures stay
 // recognisable.
 var DefaultDevices = []string{
-	"HmIP-SWSD",  // Smoke detector — STATE channel
+	"HmIP-SWSD",  // Smoke detector — SMOKE_DETECTOR_ALARM_STATUS
 	"HmIP-BWTH",  // Wall thermostat — climate domain
 	"HmIP-BSM",   // Switch + power meter — switch + sensor channels
 	"HmIP-BROLL", // Roller shutter — cover domain

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -37,8 +37,7 @@ type Writer interface {
 // `put_paramset` call. Custom data points that aggregate multiple
 // wire parameters (Climate.SetAway, Light.TurnOnWith, Siren.TurnOn,
 // TextDisplay.WriteWithSound, …) prefer PutParamset when available so
-// The CCU applies the change atomically — mirrors
-// `bind_collector` decorator behaviour.
+// the CCU applies the change atomically.
 //
 // The contract: PutParamset writes the entire `values` map in one
 // CCU call; the CCU either accepts the whole batch or rejects it.
@@ -126,14 +125,14 @@ type Spec struct {
 	// setting it has no effect.
 	OptimisticBurstWindow time.Duration
 
-	// RetryableOverride sets the _retryable flag explicitly. The
+	// RetryableOverride sets the [DataPoint.IsRetryable] flag explicitly. The
 	// zero value (false) means "use the per-Kind default": true for
 	// all non-action kinds, false for Actions and Buttons. Set this to
 	// true only when a normally non-retryable DP should allow retries
 	// (uncommon).
 	RetryableOverride bool
 
-	// ValidateStateChangeOverride, when true, forces is_state_change
+	// ValidateStateChangeOverride, when true, keeps the [DataPoint.IsStateChange]
 	// validation even for Action kinds (normally skipped). The zero
 	// value uses the per-Kind default: true for all non-action kinds.
 	ValidateStateChangeOverride bool
@@ -154,7 +153,7 @@ type Spec struct {
 	// Descriptor.ValueList. Nil when the parameter has no VALUE_LIST.
 	ValueTranslations map[string]string
 
-	// IsHmtype marks this as a native HomeMatic-protocol data point one that
+	// IsHmtype marks this as a native HomeMatic-protocol data point: one that
 	// originated from a real CCU XML-RPC/BIN-RPC paramset rather than being
 	// synthesised by the daemon (calculated, combined, custom). Set to true by
 	// the device-ingest pipeline for all real protocol DPs; left false for hub /
@@ -185,18 +184,19 @@ type Spec struct {
 //
 // T is the concrete Go type of the parameter (bool, int32, float64,
 // string). Concrete types expose typed public methods that delegate
-// to [DataPoint.setValue] / [DataPoint.observe].
+// to [DataPoint.sendAndObserve]; CCU values enter through
+// [DataPoint.OnEvent].
 //
 // `comparable` is required because the optimistic tracker compares
 // applied vs. confirmed values for burst-skip and value-mismatch
 // detection. All wire types we care about (bool, int32, int64,
 // float64, string) satisfy comparable.
 //
-// DataPoint embeds [datapoint.BaseDataPointFields] so
-// the canonical [datapoint.BaseDataPointFields.UniqueID],
-// [datapoint.BaseDataPointFields.SetForcedUsage]
-// [datapoint.BaseDataPointFields.ForcedUsage], and
-// [datapoint.BaseDataPointFields.SetPublisher]
+// DataPoint embeds [datapoint.BaseDataPointFields], so the canonical
+// [datapoint.BaseDataPointFields.UniqueID],
+// [datapoint.BaseDataPointFields.SetForcedUsage],
+// [datapoint.BaseDataPointFields.ForcedUsage],
+// [datapoint.BaseDataPointFields.SetPublisher] and
 // [datapoint.BaseDataPointFields.PublishUpdate] surfaces are
 // promoted into every concrete generic data-point type. The
 // embedded struct's lock is independent of [DataPoint.mu]; both
@@ -232,7 +232,7 @@ type DataPoint[T comparable] struct {
 	// pointer means no unconfirmed value is pending; a non-nil pointer means an
 	// optimistic write has been staged. The base [Value] method returns the
 	// unconfirmed value when present. Reset when a CCU-confirmed value arrives
-	// (write_value path) or when the unconfirmed value is explicitly cleared.
+	// or when the unconfirmed value is explicitly cleared.
 	unconfirmedValue    *T
 	unconfirmedObserved bool
 
@@ -240,8 +240,7 @@ type DataPoint[T comparable] struct {
 	statusObserved bool
 
 	// status parameter auto-detection slots. These are populated by
-	// [SetStatusParameter] / [SetStatusParameterWithValueList] during device
-	// construction and reset on device removal.
+	// [SetStatusParameter] during device construction.
 	statusParameter string
 	statusParamSet  bool
 
@@ -264,37 +263,37 @@ type DataPoint[T comparable] struct {
 	// cached enum-value-is-index flag. True when the CCU expects integer indices
 	// for ENUM parameters (HM devices), false when it expects string values
 	// (HmIP devices). Set once at construction from
-	// [Spec.Descriptor.EnumValueIsIndex] and never mutated.
+	// the descriptor by [paramdesc.EnumValueIsIndex] and never mutated.
 	enumValueIsIndex bool
 
-	// cached ignore-on-initial-load flag. When true, load_data_point_value skips
-	// the RPC call on HM_INIT / HA_INIT call sources and only reads from cache —
-	// avoiding wake-ups of battery-powered devices. Set from
-	// [hmenum.CheckIgnoreParameterOnInitialLoad] during construction.
+	// cached ignore-on-initial-load flag. When true, the initial load must not
+	// fetch this parameter from the device, which avoids wake-ups of
+	// battery-powered devices. Set from [hmenum.Parameter.IgnoreOnInitialLoad]
+	// during construction.
 	ignoreOnInitialLoad bool
 
 	optimistic *optimistic.Tracker[T]
 
-	// _retryable flag. False means the caller should not retry a failed write
-	// for this data point. Applies to DpAction / DpButton where a repeated send
-	// could trigger the action twice. Set via [Spec.RetryableOverride];
-	// defaults to true for all other kinds.
+	// retryable is false when the caller should not retry a failed write for
+	// this data point: a repeated Action or Button send could trigger the
+	// action twice. Set via [Spec.RetryableOverride]; defaults to true for all
+	// other kinds.
 	retryable bool
 
-	// _validate_state_change flag. When false the is_state_change check is
-	// skipped before sending — used by Actions where every send must go through
+	// validateStateChange is false when the [IsStateChange] check is skipped
+	// before sending — used by Actions, where every send must go through
 	// even if the new value equals the old one.
 	validateStateChange bool
 
 	// enabledByChannelOperationMode is the tri-state gate written by the device
 	// pipeline's `applyChannelOperationModeGating` pass. Nil means "no
-	// CHANNEL_OPERATION_MODE constraint observed" False means the current
-	// operation mode excludes this parameter Usage returns NoCreate. True means
+	// CHANNEL_OPERATION_MODE constraint observed". False means the current
+	// operation mode excludes this parameter: Usage returns NoCreate. True means
 	// the mode explicitly includes it. Protected by mu.
 	enabledByChannelOperationMode *bool
 
-	// _state_uncertain initial-true invariant. A new DP is uncertain until at
-	// least one CCU-confirmed value arrives via [OnEvent] or [MarkRefreshed].
+	// stateUncertain starts true: a new DP is uncertain until at least one
+	// CCU-confirmed value arrives via [OnEvent] or [OnSeedValue].
 	// The field is distinct from optimistic.IsActive() which tracks
 	// write-in-flight uncertainty. [StateUncertain] ORs both: stateUncertain ||
 	// optimistic.IsActive(). Protected by mu.
@@ -340,7 +339,7 @@ type DataPoint[T comparable] struct {
 	confirmedUpdateCallbacks []func(old, next T)
 	// refreshedCallbacks fires exactly when [refreshedAt] moves: on every
 	// CCU-confirmed observation ([OnEventAt], whether or not the value
-	// changed) and on the CUxD post-send bump in [sendAndObserve]. It is
+	// changed) and on the post-send bump in [sendAndObserve]. It is
 	// the observation signal the per-device "last refreshed" aggregate
 	// rides on; [OnUpdate] cannot serve that role because it also fires
 	// on optimistic writes and on [TriggerUpdate], neither of which is a
@@ -355,9 +354,8 @@ type DataPoint[T comparable] struct {
 // `Central` from [Spec.CentralName], `Address` from
 // `Spec.Key.ChannelAddress`, `KeyName` from
 // [Spec.KeyNameOverride] when non-empty, else from
-// `Spec.Key.Parameter`. Constructor signature is unchanged for
-// backwards compatibility — callers that want a meaningful UniqueID
-// set [Spec.CentralName].
+// `Spec.Key.Parameter`. Callers that want a meaningful UniqueID set
+// [Spec.CentralName].
 func NewDataPoint[T comparable](cfg Spec) *DataPoint[T] {
 	keyName := cfg.Key.Parameter
 	if cfg.KeyNameOverride != "" {
@@ -405,8 +403,7 @@ func NewDataPoint[T comparable](cfg Spec) *DataPoint[T] {
 // without that parameter. The auto-generated method promotion would
 // otherwise dispatch into a nil receiver and crash the materializer
 // in [custom.lookupProfileForCustomDP]; the zero key falls through
-// that caller's "channelAddr == ”" early-return per its docstring
-// contract.
+// that caller's early return for an empty channel address.
 func (d *DataPoint[T]) DataPointKey() hmtypes.DataPointKey {
 	if d == nil {
 		return hmtypes.DataPointKey{}
@@ -442,9 +439,9 @@ func (d *DataPoint[T]) IsWritable() bool {
 }
 
 // UpdateDescriptor swaps the cached parameter descriptor in place.
-// Used after a firmware-driven paramset refresh
-// the equivalent `update_parameter_data` so widgets re-render with
-// new bounds / value-list / unit without recreating the data point.
+// It exists for a firmware-driven paramset refresh, so that widgets
+// re-render with new bounds / value-list / unit without recreating the
+// data point.
 // The previous descriptor is overwritten atomically — concurrent
 // callers see either the old or the new full descriptor, never a
 // half-written state.
@@ -494,11 +491,8 @@ func (d *DataPoint[T]) UpdateStatus(s hmenum.ParameterStatus) {
 // index — and routes to [UpdateStatus] after resolving the index via the
 // cached [statusValueList].
 //
-// if isinstance(status_value, int) and self._status_value_list: status_value
-// = self._status_value_list[status_value] if isinstance(status_value, str)
-// and status_value in ParameterStatus: new_status =
-// ParameterStatus(status_value)
-//
+// An index is looked up in the cached list; the resulting (or directly
+// supplied) string is taken only when it names a [hmenum.ParameterStatus].
 // Invalid indices and unrecognised string values are silently ignored.
 func (d *DataPoint[T]) UpdateStatusFromWire(rawValue any) {
 	d.mu.RLock()
@@ -570,15 +564,13 @@ func (d *DataPoint[T]) OnStatusChange(fn func(old, next hmenum.ParameterStatus))
 // WriteUnconfirmedValue stores v in the **separate** unconfirmed value slot,
 // leaving the CCU-confirmed value untouched.
 //
-// 1. Clears the previous unconfirmed value. 2. Computes old_value from the
-// blended `_value` property. 3. Stores the new value in `_unconfirmed_value`.
-// 4. Stamps the unconfirmed modified/refreshed timestamps (blend). 5.
-// Publishes an updated event with old/new payload.
+// Any previous unconfirmed value is replaced, the unconfirmed
+// modified/refreshed timestamps are stamped, and the update callbacks fire
+// with the previous and the new value.
 //
-// The change: the value is now stored in `unconfirmedValue` (a separate
-// pointer slot), NOT in `value`. [Value] returns the unconfirmed value when
-// present; [ConfirmedValue] always returns the CCU-confirmed value. [OnEvent]
-// resets the unconfirmed slot when a CCU confirmation arrives.
+// [Value] returns the unconfirmed value while one is present;
+// [ConfirmedValue] always returns the CCU-confirmed value. [OnEvent] resets
+// the unconfirmed slot when a CCU confirmation arrives.
 //
 // `writeAt` lets callers stamp the change with the time they actually issued
 // the wire write. Pass time.Time{} to use time.Now().
@@ -600,9 +592,8 @@ func (d *DataPoint[T]) WriteUnconfirmedValue(v T, writeAt time.Time) {
 	d.unconfirmedObserved = true
 	// When the optimistic value differs from the prior blended value the
 	// state is no longer authoritative until a CCU echo confirms it. Re-arm
-	// the uncertainty flag (Python `data_point.py:1241` sets the same field
-	// in the value-diff branch of `write_unconfirmed_value`). UI consumers
-	// gating on [StateUncertain] see the correct signal after a burst write.
+	// the uncertainty flag so UI consumers gating on [StateUncertain] see
+	// the correct signal after a burst write.
 	valueDiff := !hadOld || !valuesClose(old, v)
 	if valueDiff {
 		d.stateUncertain = true
@@ -641,42 +632,30 @@ func (d *DataPoint[T]) resetUnconfirmedValue() {
 
 // Usage returns the data point's classification for north-bound rendering.
 //
-// 1. `is_forced_sensor` / `is_un_ignored` → DATA_POINT (the
-// `_SWITCH_DP_TO_SENSOR` overlay PR-8/PR-10 promotes the DP to a read-only
-// sensor surface; the operator-un-ignore flag PR-12 overrides any
-// visibility-driven NoCreate). 2. Explicit forced-usage installed via
-// [SetForcedUsage] wins the materializer's `Visible(...)` / `Hidden(...)`
-// marks come in here, and so does the [SuppressUndefinedGenericDataPoints]
-// pass that promotes unmarked generic DPs on custom-DP devices to NoCreate
-// (PR-6). 3. Constructor-supplied [Spec.Usage] when set. 4. Default →
-// DATA_POINT.
+// In order of precedence:
 //
-// The two override flags before `ForcedUsage` mirror the Python `usage`
-// property's two-line head:
+//  1. A forced sensor (see [IsForceSensorParameter]) or an operator's
+//     un-ignore → DataPoint. Both have to win over the rules below:
+//     [SuppressUndefinedGenericDataPoints] would otherwise hide them.
+//  2. The CHANNEL_OPERATION_MODE gate, when one is set: included →
+//     DataPoint, excluded → NoCreate.
+//  3. A usage installed via [SetForcedUsage]: the materializer's visibility
+//     marks, and the NoCreate that [SuppressUndefinedGenericDataPoints] puts
+//     on unmarked generic DPs of custom-DP devices.
+//  4. Constructor-supplied [Spec.Usage] when set.
+//  5. Otherwise DataPoint.
 //
-// if self._is_forced_sensor or self._is_un_ignored: return
-// DataPointUsage.DATA_POINT
-//
-// Without that head, a force-sensor DP whose channel also matches
-// `_SWITCH_DP_TO_SENSOR` would be visible only by accident — the suppression
-// pass would later overwrite it with NoCreate.
-//
-// Implementation note: the duplicate `forcedUsage` field that lived directly
-// on DataPoint; the embedded [datapoint.BaseDataPointFields] is now the
-// single source of truth for the forced-usage state.
+// The forced-usage state lives in the embedded
+// [datapoint.BaseDataPointFields] only.
 func (d *DataPoint[T]) Usage() hmenum.DataPointUsage {
 	if d.IsForcedSensor() || d.IsUnIgnored() {
 		return hmenum.DataPointUsageDataPoint
 	}
-	// CHANNEL_OPERATION_MODE gate is consulted BEFORE the forced-usage
-	// override — matching Python `generic/data_point.py:69-71`, where
-	// `if force_enabled is None: return _get_data_point_usage()` only
-	// falls through to the forced-usage check when no op-mode gate is
-	// observed. When the gate IS set it wins outright: enabled →
-	// DataPoint, disabled → NoCreate, regardless of any forced_usage
-	// override the channel may also carry. Practical impact is rare
-	// (parameters with BOTH a forced_usage AND op-mode-gate are
-	// uncommon), but the order is semantically required for parity.
+	// The CHANNEL_OPERATION_MODE gate is consulted BEFORE the
+	// forced-usage override. When the gate is set it wins outright:
+	// enabled → DataPoint, disabled → NoCreate, whatever forced usage the
+	// data point also carries. The reference implementation uses the same
+	// order.
 	if enabled, ok := d.EnabledByChannelOperationMode(); ok {
 		if enabled {
 			return hmenum.DataPointUsageDataPoint
@@ -697,11 +676,8 @@ func (d *DataPoint[T]) Usage() hmenum.DataPointUsage {
 // forced to [hmenum.DataPointCategorySensor] regardless of the
 // resolver-assigned [Spec.Kind].
 //
-// return DataPointCategory.SENSOR if self._is_forced_sensor else
-// self._category
-//
-// Without this override an HmIP-eTRV.LEVEL marked via `_SWITCH_DP_TO_SENSOR`
-// would still classify as Number in north- bound adapters that ask the DP for
+// Without this override an HmIP-eTRV LEVEL (see [IsForceSensorParameter])
+// would still classify as Number in north-bound adapters that ask the DP for
 // its category.
 func (d *DataPoint[T]) Category() hmenum.DataPointCategory {
 	if d.IsForcedSensor() {
@@ -732,15 +708,14 @@ func (d *DataPoint[T]) EnabledByDefault() bool {
 
 // Visible reports whether the data point should be exposed by the
 // north-bound adapters. Equivalent to [EnabledByDefault] but kept as
-// A separate name to mirror
-// `enabled_default` (HA-level surface) and the materializer-driven
+// a separate name for the materializer-driven
 // "visibility" decision: a forced [hmenum.DataPointUsageNoCreate]
 // returns false (the DP stays in the channel for internal use but
 // never surfaces), a forced [hmenum.DataPointUsageCDPVisible]
 // returns true, and any other usage falls through to the default-
 // enabled rule.
 //
-// Shadows the promoted [datapoint.BaseDataPointFields.Visible]
+// Shadows the promoted [datapoint.BaseDataPointFields.Visible]:
 // generic data points use the EnabledByDefault chain (Config.Usage
 // fallback) rather than the foundation's "only NoCreate hides it"
 // rule, so a forced [hmenum.DataPointUsageCDPSecondary] correctly
@@ -751,8 +726,8 @@ func (d *DataPoint[T]) Visible() bool { return d.EnabledByDefault() }
 // or nil when the descriptor carries no DEFAULT (or when the raw DEFAULT
 // could not be coerced into T at construction time).
 //
-// Mirrors the Python `default` property on GenericDataPoint
-// (`model/data_point.py`).
+// The reference implementation falls back to MIN when no DEFAULT is
+// declared; this accessor reports nil.
 func (d *DataPoint[T]) Default() *T {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
@@ -760,8 +735,9 @@ func (d *DataPoint[T]) Default() *T {
 }
 
 // IsValueInRange reports whether v satisfies the parameter's declared
-// constraints (numeric MIN/MAX, enum index range). Bool / string / action /
-// dummy parameters have no range constraints and always return true.
+// constraints (numeric MIN/MAX, enum index range, VALUE_LIST membership of a
+// string). Parameters that declare no constraint, and bools, always return
+// true.
 //
 // Callers use this to short-circuit a write before sending garbage to the CCU
 // — the wire-level fault would otherwise come back as code -5 after a round
@@ -772,7 +748,7 @@ func (d *DataPoint[T]) IsValueInRange(v T) bool {
 
 // IsCurrentValueInRange is the read-only counterpart of
 // [IsValueInRange]. Returns true when no value has been observed yet
-// (mirrors the Python "value is None → vacuously valid" rule).
+// (there is nothing to check).
 func (d *DataPoint[T]) IsCurrentValueInRange() bool {
 	d.mu.RLock()
 	v, observed := d.value, d.observed
@@ -791,11 +767,6 @@ func (d *DataPoint[T]) IsCurrentValueInRange() bool {
 // 1. Optimistic value (if a pending send is in flight)
 // 2. Unconfirmed value (if [WriteUnconfirmedValue] was called)
 // 3. CCU-confirmed value
-//
-// This mirrors the Python reference implementation's data_point.py:807:
-//
-//	return self._unconfirmed_value if self._unconfirmed_refreshed_at >
-//	 self._refreshed_at else self._current_value
 func (d *DataPoint[T]) Value() (T, bool) {
 	if snap := d.optimistic.Snapshot(); snap.Active {
 		return snap.Value, true
@@ -839,9 +810,6 @@ func (d *DataPoint[T]) RawValue() (any, bool) {
 // with the unconfirmed modified timestamp. Returns the later of the two so
 // that an optimistic/unconfirmed write is reflected immediately in the
 // timestamp surface.
-//
-// if self._unconfirmed_modified_at > self._modified_at: return
-// self._unconfirmed_modified_at return self._modified_at
 func (d *DataPoint[T]) ModifiedAt() time.Time {
 	d.mu.RLock()
 	confirmed := d.modifiedAt
@@ -856,9 +824,6 @@ func (d *DataPoint[T]) ModifiedAt() time.Time {
 // RefreshedAt reports the timestamp of the most recent value observation,
 // blended with the unconfirmed refreshed timestamp. Returns the later of the
 // two.
-//
-// if self._unconfirmed_refreshed_at > self._refreshed_at: return
-// self._unconfirmed_refreshed_at return self._refreshed_at
 func (d *DataPoint[T]) RefreshedAt() time.Time {
 	d.mu.RLock()
 	confirmed := d.refreshedAt
@@ -887,13 +852,12 @@ func (d *DataPoint[T]) Source() hmenum.ValueSource {
 
 // LastSeenAt reports when the wire-side data point was last observed
 // (any push or fetch_all event, including cyclic info telegrams that
-// repeated an existing value) — this is the refreshed counterpart of
-// the modified-at / refreshed-at split.
+// repeated an existing value). Same value as [RefreshedAt].
 func (d *DataPoint[T]) LastSeenAt() time.Time { return d.RefreshedAt() }
 
 // LastChangedAt reports when the value actually changed last; cyclic
 // info telegrams that repeat the previous value do not bump this.
-// Mirrors the "modified_at" timestamp.
+// Same value as [ModifiedAt].
 func (d *DataPoint[T]) LastChangedAt() time.Time { return d.ModifiedAt() }
 
 // MarkStale flips the source token to [hmenum.ValueSourceStale]
@@ -1084,17 +1048,17 @@ func (d *DataPoint[T]) OnEvent(v T) {
 //
 // Optimistic-state interaction:
 //
-// - If a tracker is active and the incoming value is "close
-// enough" to the optimistic value, we decrement pendingSends.
-// On the final confirmation (count == 0) the tracker is
-// cleared and the data point's confirmed value is set to v.
-// - If a tracker is active and the value mismatches, we treat
-// the CCU as authoritative: the tracker is cleared (no
-// rollback event — the CCU's value already replaces the
-// optimistic one) and observers are notified that the value
-// changed from the optimistic guess to v. This.
-// - On a data point with [IgnoreOutdatedReports], a mismatch that is only
-// an outdated report leaves the optimistic value in place.
+//   - If a tracker is active and the incoming value is "close
+//     enough" to the optimistic value, we decrement pendingSends.
+//     On the final confirmation (count == 0) the tracker is
+//     cleared and the data point's confirmed value is set to v.
+//   - If a tracker is active and the value mismatches, we treat
+//     the CCU as authoritative: the tracker is cleared (no
+//     rollback event — the CCU's value already replaces the
+//     optimistic one) and observers are notified that the value
+//     changed from the optimistic guess to v.
+//   - On a data point with [IgnoreOutdatedReports], a mismatch that is only
+//     an outdated report leaves the optimistic value in place.
 func (d *DataPoint[T]) OnEventAt(v T, at time.Time) {
 	d.applyConfirmed(v, at, true)
 }
@@ -1124,9 +1088,8 @@ func (d *DataPoint[T]) applyConfirmed(v T, at time.Time, observation bool) {
 	if !hadValue || !valuesClose(old, v) {
 		d.modifiedAt = at
 		// Update the last-non-default slot only when v differs from the
-		// parameter's DEFAULT. This mirrors the reference condition
-		// `if new_value != self._default` which prevents the "restore last
-		// value" feature from ever restoring the factory default.
+		// parameter's DEFAULT, so that "restore last value" never restores
+		// the factory default.
 		if d.paramDefault == nil || !valuesClose(v, *d.paramDefault) {
 			d.lastNonDefaultValue = &v
 			d.lastNonDefaultObserved = true
@@ -1140,8 +1103,8 @@ func (d *DataPoint[T]) applyConfirmed(v T, at time.Time, observation bool) {
 	// Confirmed-only callbacks fire when the CCU echo represents an
 	// actual transition (first observation, or a value diff). A
 	// CCU echo that confirms an identical value does not mark the
-	// Matter cluster dirty — matches matter.js's `measuredValue$Changed`
-	// semantics (fires on change, not on every read).
+	// Matter cluster dirty, just as matter.js's `measuredValue$Changed`
+	// fires on change and not on every read.
 	var confirmedCallbacks []func(old, next T)
 	// Source transitions count as a confirmed event too — a wire-DP
 	// going cache→live or stale→live carries new freshness even
@@ -1166,8 +1129,6 @@ func (d *DataPoint[T]) applyConfirmed(v T, at time.Time, observation bool) {
 		// branch additionally clears the tracker when pending hits zero;
 		// the mismatch branch clears unconditionally because the CCU is
 		// authoritative and any in-flight optimistic state is now stale.
-		// Mirrors the reference event() flow which always decrements
-		// pending_sends, then clears on mismatch.
 		_ = d.optimistic.ConfirmOne()
 		matched := valuesClose(snap.Value, v)
 		settles := true
@@ -1214,13 +1175,13 @@ func (d *DataPoint[T]) applyConfirmed(v T, at time.Time, observation bool) {
 	}
 }
 
-// IgnoreOutdatedReports keeps a sent value when the CCU reports an outdated
-// one before confirming it: the value from before the command, or a target a
-// later command has replaced. The optimistic value then ends with its
-// confirmation, with any other reported value, or with the rollback timer,
-// which restores the value reported last.
+// IgnoreOutdatedReports makes the data point hold on to a sent value while
+// the CCU still reports an older one: the state the command started from, or
+// a target a later command has replaced. The sent value stays until the CCU
+// confirms it, reports anything else, or the rollback timer fires, which
+// restores the value reported last.
 //
-// It is for devices that report the previous value once more right after a
+// Some devices repeat their previous state right after accepting a
 // command. The price is that a command the device does not execute stays
 // visible until the timer fires.
 func (d *DataPoint[T]) IgnoreOutdatedReports() {
@@ -1251,7 +1212,7 @@ func isSupersededTarget[T comparable](snap optimistic.Snapshot[T], v T) bool {
 
 // OnRefreshed registers a handler that fires whenever [RefreshedAt]
 // moves — every CCU-confirmed observation, changed or not, plus the
-// CUxD post-send bump; a reseed ([OnSeedValue]) fires it only on a first
+// post-send bump; a reseed ([OnSeedValue]) fires it only on a first
 // observation. It receives the observation timestamp. Returns an
 // idempotent unsubscribe closure. Optimistic writes, rollbacks and
 // [TriggerUpdate] do not fire it: none of them is a reading from the CCU.
@@ -1319,11 +1280,12 @@ func (d *DataPoint[T]) OnUpdate(fn func(old, next T)) func() {
 // [MarkLive] also fire it, with old == next. Optimistic Apply, rollback,
 // and idempotent CCU echoes that change neither value nor source do NOT
 // trigger the handler, with one exception: a rollback that uncovers a report
-// [IgnoreOutdatedReports] had held back fires it with the restored value. Returns an idempotent unsubscribe closure.
+// [IgnoreOutdatedReports] had held back fires it with the restored value.
+// Returns an idempotent unsubscribe closure.
 //
 // The Matter Subscribe engine uses this hook so Apple Home's
-// ReportData stream only carries CCU-confirmed transitions — matches
-// matter.js's `events.measuredValue$Changed.on(...)` semantics.
+// ReportData stream only carries CCU-confirmed transitions, the way
+// matter.js reports on `measuredValue$Changed` rather than on every read.
 // MQTT / REST / UI continue to consume [OnUpdate] so they keep their
 // optimistic-update affordance.
 func (d *DataPoint[T]) OnConfirmedUpdate(fn func(old, next T)) func() {
@@ -1405,12 +1367,8 @@ func (d *DataPoint[T]) PendingSends() int {
 // even if the data point itself is write-only or has no real CCU
 // source. No production code calls it.
 //
-// Naming note: the method was formerly called ForceToSensor, which
-// clashed confusingly with the Python reference implementation's
-// `force_to_sensor()` (data_point.py:1074) — that method sets the
-// categorical `_is_forced_sensor=True` flag; the Go equivalent is
-// [datapoint.BaseDataPointFields.MarkForcedSensor]. The rename makes
-// the two distinct operations unambiguous.
+// It has nothing to do with the forced-sensor flag, which
+// [datapoint.BaseDataPointFields.MarkForcedSensor] sets.
 //
 // This is a deliberate side-channel — most callers should use
 // [OnEvent] / [OnWireValue] instead.
@@ -1423,8 +1381,7 @@ func (d *DataPoint[T]) InjectSyntheticValue(v T) { d.OnEvent(v) }
 // parent device's forced-availability flag changes and every DP must republish
 // so downstream entities reflect the new availability context.
 //
-// Mirrors `publish_data_point_updated_event()` (model/data_point.py) which
-// re-fires callbacks without changing the stored value.
+// The stored value does not change.
 //
 // The method is a no-op when no value has been observed yet.
 func (d *DataPoint[T]) TriggerUpdate() {
@@ -1453,10 +1410,12 @@ func (d *DataPoint[T]) AdditionalInformation() map[string]any { return nil }
 
 // StateUncertain reports whether the data point's value is uncertain.
 //
-// - True on newly-constructed DPs until the first CCU-confirmed value arrives
-// via [OnEvent] or [MarkRefreshed] - True while an optimistic write is
-// pending CCU confirmation. - False once a confirmed value has been received
-// and no write is in flight.
+//   - True on newly-constructed DPs until the first CCU-confirmed value
+//     arrives via [OnEvent] or [OnSeedValue], and again after an unconfirmed
+//     write that changes the value.
+//   - True while an optimistic write is pending CCU confirmation.
+//   - False once a confirmed value has been received and no write is in
+//     flight.
 //
 // A UI / MQTT bridge uses this to flag the displayed value as
 // not-yet-confirmed.
@@ -1469,9 +1428,6 @@ func (d *DataPoint[T]) StateUncertain() bool {
 
 // IsUnitFixed reports whether the parameter's raw CCU unit differs from the
 // cleaned-up unit that openccu-loom exposes.
-//
-// return self._raw_unit != self.unit
-//
 // A true return means the unit advertised to north-bound adapters is the
 // overridden/cleaned value, not whatever the CCU descriptor says verbatim.
 // No production code reads it; no endpoint surfaces the decision.
@@ -1482,18 +1438,10 @@ func (d *DataPoint[T]) IsUnitFixed() bool {
 // HasStatusParameter reports whether the data point has a paired
 // `<param>_STATUS` parameter registered via [SetStatusParameter].
 //
-// return self._status_parameter is not None
-//
 // The flag is set by [SetStatusParameter] (or auto-detection via
 // [DetectStatusParameter] at device-construction time) and reflects whether a
 // status-parameter *name* has been registered — not whether a status
-// observation has been received. This aligns with the Python semantics: the
-// method answers "is there a paired STATUS param?", not "has a STATUS value
-// arrived?".
-//
-// changed from returning statusObserved (event-driven) to statusParamSet
-// (name-set-driven). IsStatusValid still uses statusObserved so the
-// vacuous-pass behaviour for unregistered DPs is unaffected.
+// observation has been received; [IsStatusValid] looks at the latter.
 func (d *DataPoint[T]) HasStatusParameter() bool {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
@@ -1503,8 +1451,9 @@ func (d *DataPoint[T]) HasStatusParameter() bool {
 // IsStatusValid reports whether the paired `<param>_STATUS` parameter is in
 // an acceptable state.
 //
-// When no status observation has been recorded (HasStatusParameter() ==
-// false) the check passes vacuously — there is nothing to fail. Once observed
+// When no status observation has been recorded, whether or not a status
+// parameter is registered, the check passes vacuously — there is nothing to
+// fail. Once observed
 // the status must be NORMAL or UNKNOWN; the latter covers the init-phase
 // grace period before the CCU has reported a definitive quality reading.
 func (d *DataPoint[T]) IsStatusValid() bool {
@@ -1520,9 +1469,9 @@ func (d *DataPoint[T]) IsStatusValid() bool {
 // allowsNoneValue reports whether nil/zero is a valid "value" for this
 // parameter, meaning the DP may legitimately carry no observation.
 //
-// if self._type == ParameterType.ACTION: return True if self._parameter in
-// _OPTIONAL_PARAMETERS: return True return bool(self._special and
-// self._special.get("OPTIONAL"))
+// That holds for ACTION parameters, for the parameters
+// [hmenum.Parameter.IsOptional] names, and for a descriptor whose SPECIAL
+// carries an OPTIONAL marker.
 //
 // Used by [HasValidValueType] to let unobserved optional / action DPs pass
 // the validity check without requiring a prior CCU push.
@@ -1566,13 +1515,11 @@ func specialContains(s, sub string) bool {
 // HasValidValueType reports whether the data point's current value has the
 // expected Go type for the parameter's descriptor.
 //
-// return isinstance(self.value, self._type)
-//
 // For a generic DataPoint[T], the value is always of type T by construction —
 // the only case where the type could be "wrong" is when the data point has
 // never been observed (IsRefreshed() == false) and the zero value of T is
 // used as a stand-in. Returns false when the data point is un-refreshed,
-// UNLESS the parameter allows a None value (ACTION type, optional parameter,
+// UNLESS the parameter may carry no value (ACTION type, optional parameter,
 // or SPECIAL.OPTIONAL marker) in which case the unobserved state is valid.
 func (d *DataPoint[T]) HasValidValueType() bool {
 	if !d.RefreshedAt().IsZero() {
@@ -1585,11 +1532,11 @@ func (d *DataPoint[T]) HasValidValueType() bool {
 
 // IsValid reports whether the data point is in a fully valid state.
 //
-// 1. IsRefreshed() — at least one CCU observation received. 2.
-// IsStatusValid() — the paired _STATUS parameter, if any, is OK. 3.
-// HasValidValueType() — the current value has the expected type. 4.
-// IsCurrentValueInRange() — the current value is within declared bounds.
-// 5. The validity gate installed by [SetValidityGate], if any.
+//  1. [IsRefreshed] — at least one CCU observation received.
+//  2. [IsStatusValid] — the paired _STATUS parameter, if any, is OK.
+//  3. [HasValidValueType] — the current value has the expected type.
+//  4. [IsCurrentValueInRange] — the current value is within declared bounds.
+//  5. The validity gate installed by [SetValidityGate], if any.
 //
 // When all conditions hold the data point is considered valid for
 // north-bound exposure (REST, MQTT, UI). A false result should suppress
@@ -1664,8 +1611,6 @@ func (d *DataPoint[T]) RefreshedRecently() bool {
 // from the CCU. Shadows [datapoint.BaseDataPointFields.IsRefreshed] because
 // [DataPoint] carries its own `refreshedAt` field that the embedded base does
 // not see.
-//
-// return self._refreshed_at > INIT_DATETIME
 func (d *DataPoint[T]) IsRefreshed() bool {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
@@ -1724,7 +1669,7 @@ func (d *DataPoint[T]) SetSettleSink(fn func(matched bool)) {
 // WaitForConfirmation blocks until the active optimistic round trip
 // settles — either by a matching CCU confirmation event (final
 // confirm clears the tracker), a value-mismatch (CCU value is
-// authoritative, tracker also clears), or a rollback (timeout
+// authoritative, tracker also clears), or a rollback (timeout /
 // send error / explicit). Returns nil on settle, or ctx.Err() if
 // the wait is cancelled before settle.
 //
@@ -1755,13 +1700,11 @@ func (d *DataPoint[T]) WaitForConfirmation(ctx context.Context) error {
 // PutParamset roundtrip and for invoking the returned rollback
 // closure on wire failure. Returns nil when:
 //
-// - the data point has [Spec.OptimisticDisabled] set, or
-// - the parameter advertises no EVENT operation (Python's
-// `apply_optimistic_value` skips when `not has_events` — without
-// the CCU echo there is no signal that can confirm an optimistic
-// update, so the tracker would always roll back and spam warnings),
-// or
-// - the value cannot be coerced into T.
+//   - the data point has [Spec.OptimisticDisabled] set, or
+//   - the parameter advertises no EVENT operation (without the CCU echo
+//     there is no signal that can confirm an optimistic update, so the
+//     tracker would always roll back and spam warnings), or
+//   - the value cannot be coerced into T.
 //
 // Otherwise the closure undoes the optimistic state and fires the
 // rollback callbacks with [RollbackReasonSendError]. When the burst-skip
@@ -1778,9 +1721,7 @@ func (d *DataPoint[T]) ApplyOptimistic(value any) func() {
 	if !d.HasEvents() {
 		// Parameter has no EVENT-bit in OPERATIONS → no CCU echo will
 		// ever confirm an optimistic value. Skip to avoid spurious
-		// rollback warnings on every write (most relevant on CUxD /
-		// CCU-Jack interfaces that don't carry the same callback
-		// surface as XML-RPC HmIP-RF).
+		// rollback warnings on every write.
 		return nil
 	}
 	typed, ok := value.(T)
@@ -1795,11 +1736,11 @@ func (d *DataPoint[T]) ApplyOptimistic(value any) func() {
 	if snap := d.optimistic.Snapshot(); snap.Active && valuesClose(snap.Value, typed) {
 		// Burst-skip: the tracker already holds this value, so do NOT re-Apply
 		// (that would double-count PendingSends and provoke a spurious timeout
-		// rollback — issue #3049). But an optimistic value IS active, so the
-		// caller (e.g. a CallParameterCollector batching a write that was first
-		// staged via sendAndObserve) must still be able to roll it back when the
-		// batched send fails — otherwise the value lingers until the 30s timeout
-		// (#3238). Return a real send-error rollback, not a no-op. rollback is
+		// rollback). But an optimistic value IS active, so the caller (e.g. a
+		// CallParameterCollector batching a write that was first staged via
+		// sendAndObserve) must still be able to roll it back when the batched
+		// send fails — otherwise the value lingers until the rollback timer
+		// fires. Return a real send-error rollback, not a no-op. rollback is
 		// idempotent, so firing it more than once is safe.
 		return func() { d.rollback(RollbackReasonSendError) }
 	}
@@ -1878,25 +1819,24 @@ func (d *DataPoint[T]) rollback(reason RollbackReason) {
 // uses. It coordinates the optimistic tracker with the wire-level
 // SetValue:
 //
-// 1. Burst-skip — if a tracker is already active and holds the
-// Same `typed` value, we silently return.
-// issue #3049: the same value sent twice would otherwise drive
-// pendingSends to 2 with only one CCU confirm event arriving,
-// leading to a spurious rollback after the timeout.
-// 2. Apply optimistically — the tracker captures `previous`
-// (current confirmed value) on the first send, otherwise just
-// bumps pendingSends. The data point's `Value()` already
-// reports the optimistic value.
-// 3. Schedule a rollback timer — if the CCU never confirms within
-// OptimisticTimeout (default 30 s), the timer rolls back to
-// the captured previous value and fires OnRollback.
-// 4. Dispatch the wire call. On error, immediately roll back so
-// the user-visible state stays truthful.
+//  1. Burst-skip — if a tracker is already active and holds the same
+//     `typed` value, we silently return. The same value sent twice
+//     would otherwise drive pendingSends to 2 with only one CCU
+//     confirm event arriving, leading to a spurious rollback after
+//     the timeout.
+//  2. Apply optimistically — the tracker captures `previous`
+//     (current confirmed value) on the first send, otherwise just
+//     bumps pendingSends. The data point's `Value()` already
+//     reports the optimistic value.
+//  3. Schedule a rollback timer — if the CCU never confirms within
+//     OptimisticTimeout (default 30 s), the timer rolls back to
+//     the captured previous value and fires OnRollback.
+//  4. Dispatch the wire call. On error, immediately roll back so
+//     the user-visible state stays truthful.
 //
-// `OptimisticDisabled` short-circuits steps 1–3 — the wire send
-// runs and the cached value is updated synchronously without any
-// Tracker interaction. This matches
-// `rpc_callback == False` branch (CUxD / CCU-Jack channels).
+// `OptimisticDisabled`, which Button and the write-only action types set,
+// short-circuits steps 1–3 — the wire send runs and the cached value is
+// updated synchronously without any tracker interaction.
 func (d *DataPoint[T]) sendAndObserve(
 	ctx context.Context,
 	wireValue any,
@@ -1922,9 +1862,9 @@ func (d *DataPoint[T]) sendAndObserve(
 		d.value = typed
 		d.observed = true
 		d.modifiedAt = now
-		// CUxD/CCU-Jack channels: the CCU will not echo a confirmation back, so
-		// this synchronous post-send is our only chance to refresh — bump
-		// refreshedAt explicitly.
+		// No CCU confirmation is awaited on this path, so this synchronous
+		// post-send is the only chance to refresh — bump refreshedAt
+		// explicitly.
 		d.refreshedAt = now
 		refreshedCallbacks := make([]func(at time.Time), len(d.refreshedCallbacks))
 		copy(refreshedCallbacks, d.refreshedCallbacks)
@@ -1972,7 +1912,7 @@ func (d *DataPoint[T]) sendAndObserve(
 	// so multiple parameters targeting the same (channel, paramset) tuple are
 	// batched into one put_paramset call. The collector's Send is responsible for
 	// the actual wire dispatch; rollback on error is handled by the optimistic
-	// tracker that was already Armed above.
+	// tracker that was already armed above.
 	if coll := CollectorFromContext(ctx); coll != nil {
 		if err := coll.Add(d, wireValue, 0); err == nil {
 			return nil
@@ -2007,9 +1947,7 @@ func (d *DataPoint[T]) optimisticTimeout() time.Duration {
 // ─── Status parameter auto-detection ────────────────────
 
 // SetStatusParameter installs the paired status parameter name and
-// pre-populates the value-list cache. Mirrors the auto-detection
-// Performed
-// `BaseParameterDataPoint.__init__` (model/data_point.py:756). The
+// pre-populates the value-list cache. The
 // caller (device constructor) passes the status parameter name discovered
 // via [DetectStatusParameter] and the cached value list from the paramset
 // description.
@@ -2058,8 +1996,8 @@ func (d *DataPoint[T]) StatusValueList() []string {
 // value has been tracked yet.
 //
 // Used for "restore last value" scenarios (e.g. a dimmer that should restore
-// its last brightness level after a power cycle). The value is updated by
-// [OnEvent] whenever the confirmed value differs from the previous one.
+// its last brightness level after a power cycle). The value is updated when a
+// CCU-confirmed value changes and is not the parameter's DEFAULT.
 func (d *DataPoint[T]) LastNonDefaultValue() (T, bool) {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
@@ -2128,10 +2066,6 @@ func (d *DataPoint[T]) EnumValueIsIndex() bool {
 // with the numeric strings "0" and "2", which are indices.
 // [enumValueIsIndex] carries the classification, taken from MIN by
 // [paramdesc.EnumValueIsIndex].
-//
-// The reference implementation resolves a label-typed write the same way
-// (select.py:42-47, action_select.py:48-53, action.py:35-38, over the flag
-// derived in data_point.py:1404-1410).
 func (d *DataPoint[T]) EnumWireValue(label string, idx int32) any {
 	if d.enumValueIsIndex {
 		return idx
@@ -2148,7 +2082,7 @@ func (d *DataPoint[T]) IgnoreOnInitialLoad() bool {
 
 // ─── package-level helpers ───────────────────────────────────────────────────
 
-// enumValueIsIndexFromDescriptor computes the `_enum_value_is_index` flag
+// enumValueIsIndexFromDescriptor computes the [EnumValueIsIndex] flag
 // from the descriptor through the one rule every ENUM writer shares,
 // [paramdesc.EnumValueIsIndex].
 func enumValueIsIndexFromDescriptor(desc hmproto.ParameterData) bool {
@@ -2156,11 +2090,8 @@ func enumValueIsIndexFromDescriptor(desc hmproto.ParameterData) bool {
 }
 
 // DetectStatusParameter returns the name of the paired status parameter for
-// `parameter` if it exists in the provided paramset.
-//
-// status_param = f"{self._parameter}_STATUS" if
-// self._paramset_description_provider.has_parameter(...): return status_param
-// return None
+// `parameter`, i.e. `<parameter>_STATUS`, if it exists in the provided
+// paramset.
 //
 // Callers (device constructors) pass the paramset map for the channel and the
 // parameter name to auto-detect the paired STATUS parameter. The second
@@ -2178,8 +2109,6 @@ func DetectStatusParameter(parameter string, paramset map[string]struct{}) (stri
 // DataPointType returns the consumer-facing functional type for this data
 // point.
 //
-// return _CATEGORY_TO_DATA_POINT_TYPE.get(self._category)
-//
 // When the Kind is unknown or has no canonical type mapping the empty string
 // is returned.
 func (d *DataPoint[T]) DataPointType() hmenum.DataPointType {
@@ -2190,14 +2119,11 @@ func (d *DataPoint[T]) DataPointType() hmenum.DataPointType {
 
 // IsStateChange reports whether sending v to the CCU would represent an actual
 // state change — i.e. the new value differs from the current confirmed value,
-// or the data point is currently in an uncertain (optimistic) state.
-// (model/generic/data_point.py:125):
-//
-//	return value != self._value or self.state_uncertain
+// none has been observed yet, or the data point is in an uncertain
+// (optimistic) state.
 //
 // When [validateStateChange] is false (Actions, Buttons) every call returns
-// True so sends always proceed — mirroring
-// flag (data_point.py:38).
+// true so sends always proceed.
 func (d *DataPoint[T]) IsStateChange(v T) bool {
 	if !d.validateStateChange {
 		return true
@@ -2285,28 +2211,19 @@ func (d *DataPoint[T]) ValidatesStateChange() bool {
 // ─── GetCommandPriority ─────────────────────────────────────────────
 
 // GetCommandPriority returns the command priority this data point uses for
-// Southbound writes.
-// (model/data_point.py:1101):
-//
-//	return CommandPriority.HIGH
+// southbound writes.
 //
 // All generic parameter DPs use HIGH priority; callers that need CRITICAL
 // (e.g. Cover.Stop) set the priority explicitly at the call site rather than
-// Relying on per-DP override — that matches how
-// case.
+// relying on a per-DP override.
 func (d *DataPoint[T]) GetCommandPriority() hmenum.CommandPriority {
 	return hmenum.CommandPriorityHigh
 }
 
 // ─── GetEventData ────────────────────────────────────────────────────
 
-// EventData carries the structured fields that the event coordinator attaches
-// to a published event.
-//
-// @dataclass class EventData: channel_address: str parameter: str value: any
-//
-// The additional fields (interface_id, device_address, full_name) are
-// included for north-bound consumers (MQTT event payload, WS event payload).
+// EventData is a structured snapshot of a data point: its address, its
+// parameter and a value.
 type EventData struct {
 	InterfaceID    string
 	ChannelAddress string
@@ -2316,9 +2233,6 @@ type EventData struct {
 }
 
 // GetEventData constructs an [EventData] from the data point's current state.
-//
-// return EventData( channel_address=self._channel_address,
-// parameter=self._parameter, value=self.value, )
 //
 // Value is taken from [Value] (optimistic-aware), returning nil when the data
 // point has not been observed yet.
@@ -2334,9 +2248,8 @@ func (d *DataPoint[T]) GetEventData() EventData {
 // GetEventDataFor constructs an [EventData] using the explicitly supplied value
 // instead of reading from the DP's internal state.
 //
-// Mirrors (model/data_point.py:1128-1137) where `get_event_data` accepts an
-// optional `value` keyword argument so callers can inject a synthetic or
-// pre-coerced value into the event payload without mutating the DP.
+// This lets a caller inject a synthetic or pre-coerced value into the event
+// payload without mutating the DP.
 func (d *DataPoint[T]) GetEventDataFor(value any) EventData {
 	key := d.Key
 	return EventData{
@@ -2358,12 +2271,9 @@ func (d *DataPoint[T]) GetEventDataFor(value any) EventData {
 // visibility pipeline permits to surface in the model even though their Flags
 // field includes FLAG.INTERNAL.
 //
-// _ALLOWED_INTERNAL_PARAMETERS: Final[Mapping[Field, Parameter]] = {
-// Field.DIRECTION: Parameter.DIRECTION, Field.ON_TIME_LIST:
-// Parameter.ON_TIME_LIST_1, Field.REPETITIONS: Parameter.REPETITIONS, }
-//
-// CHANNEL_OPERATION_MODE is included on the Go side because the operation-
-// mode gating pipeline reads it directly to derive the effective channel
+// The reference implementation permits the last three.
+// CHANNEL_OPERATION_MODE is added here because the operation-mode gating
+// pipeline reads it directly to derive the effective channel
 // usage. Extend with care: every entry exposes an INTERNAL-flagged parameter
 // to north-bound adapters.
 var AllowedInternalParameters = map[string]struct{}{

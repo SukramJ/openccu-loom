@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, cleanup, waitFor, screen } from "@testing-library/svelte";
@@ -108,7 +111,7 @@ afterEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// Central picker visibility + trigger routing (B2 multi-CCU fix)
+// Central picker visibility + trigger routing (several centrals, ADR 0002)
 // ---------------------------------------------------------------------------
 
 describe("BackupList — trigger-target central picker", () => {
@@ -150,7 +153,7 @@ describe("BackupList — trigger-target central picker", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Storage location (#589)
+// Storage location
 // ---------------------------------------------------------------------------
 
 describe("BackupList — storage location", () => {
@@ -198,7 +201,7 @@ describe("BackupList — storage location", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Delete (#590)
+// Delete
 // ---------------------------------------------------------------------------
 
 const ONE_BACKUP = [

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -127,6 +127,47 @@ func TestSetScheduleEnabled_WritesEnabledCombinedParameter(t *testing.T) {
 	wantValue := "WPTCLS=1,WPTCL=2" // bitmask(1_1)=1, AUTO=2
 	if call.value != wantValue {
 		t.Fatalf("value = %q; want %q", call.value, wantValue)
+	}
+}
+
+// TestSetScheduleEnabledReachesTheChannelsAbove32 verifies the backend write
+// for a device with 48 target channels (HmIP-DRG-DALI): a channel above 32 is
+// addressed by its own bit, and "all channels" carries every bit.
+func TestSetScheduleEnabledReachesTheChannelsAbove32(t *testing.T) {
+	t.Parallel()
+	const address = "VCU7338277"
+	ops := &scheduleEnabledFakeOps{}
+	unit, _ := central.New(central.Config{Name: "ccu-01"})
+	reg := central.NewRegistry()
+	_ = reg.Register(unit)
+	dev := device.New(device.Config{
+		Address: address, Interface: hmenum.InterfaceHmIPRF, InterfaceID: "HmIP-RF", Model: "HmIP-DRG-DALI",
+	})
+	// The profile carries no schedule channel address, so the write takes
+	// the backend path.
+	profile := weekprofile.NewProfileDataPoint(weekprofile.ProfileDataPointConfig{CentralName: "ccu-01"})
+	profile.SetAvailableTargetChannels(map[string]weekprofile.TargetChannelInfo{
+		"1_1":  {ChannelNo: 1, ChannelType: "primary", Bit: 0, BitKnown: true},
+		"48_1": {ChannelNo: 48, ChannelType: "primary", Bit: 47, BitKnown: true},
+	})
+	dev.AddChannel(address+":49", 49, "UNIVERSAL_LIGHT_WEEK_PROFILE", hmenum.ParamsetKeyValues).AttachWeekProfile(profile)
+	unit.ModelRegistry.Put(dev)
+	writer := client.NewValueWriter()
+	writer.Register("ccu-01", "HmIP-RF", ops)
+	domain := NewSchedulesDomain(reg, writer)
+
+	for _, tc := range []struct{ key, want string }{
+		{"48_1", "WPTCLS=140737488355328,WPTCL=2"},
+		{"", "WPTCLS=140737488355329,WPTCL=2"},
+	} {
+		ops.setValueCalls = nil
+		if err := domain.SetScheduleEnabled(context.Background(), address, true, tc.key); err != nil {
+			t.Errorf("key %q: %v", tc.key, err)
+			continue
+		}
+		if len(ops.setValueCalls) != 1 || ops.setValueCalls[0].value != tc.want {
+			t.Errorf("key %q: writes = %+v, want one %q", tc.key, ops.setValueCalls, tc.want)
+		}
 	}
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package contract_test
 
@@ -19,14 +19,14 @@ import (
 //
 //   - HIDDEN_PARAMETERS pipeline sets forced_usage=NoCreate
 //     (`internal/store/visibility/decider.go::checkMasterParameterIgnored`)
-//   - ParameterDecider.ShouldSkipParameter makes the decision for
+//   - ParameterDecider.IsParameterIgnored makes the decision for
 //     MASTER paramsets
 //   - Internal-flag pipeline filters FLAGS_INTERNAL parameters
 //
 // This test is a structural proof that the three reader paths exist and are
 // consistently documented. A full bit-triple test would instrument the DP
 // factory directly — the visibility behaviour is already covered by
-// `internal/store/visibility/p2_registry_test.go::TestParameterDeciderShouldSkipParameter`.
+// `internal/store/visibility/registry_cache_test.go::TestParameterDeciderIsParameterIgnored`.
 //
 // If a refactor renames `checkMasterParameterIgnored` or inverts the
 // default-branch logic, this test will fail and surface the regression.
@@ -44,7 +44,7 @@ func TestVisibilityReadOnlyDPSkipDocumented(t *testing.T) {
 
 	requirements := map[string]string{
 		"checkMasterParameterIgnored": "MASTER paramset default branch",
-		"ShouldSkipParameter":         "compound skip decision",
+		"IsParameterIgnored":          "compound skip decision",
 		"hiddenParameters":            "HIDDEN_PARAMETERS pipeline reader",
 		"ignoredParameters":           "ignored-parameter table reader",
 	}

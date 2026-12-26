@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package codes is the domain facade over the alarm_codes store
 // (notes/concepts/alarm-concept.md §11, migration 028): argon2id PIN hashing,

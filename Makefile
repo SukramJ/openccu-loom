@@ -1,7 +1,7 @@
-# openccu-loom — developer makefile
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
 #
-# Phase 0 skeleton: real behaviour is filled in as later phases land.
-# Targets print a TODO marker where the backing config is not yet written.
+# openccu-loom — developer makefile
 
 SHELL := /usr/bin/env bash
 .SHELLFLAGS := -euo pipefail -c
@@ -56,8 +56,8 @@ GO_BUILD_FLAGS := -trimpath -ldflags="$(LDFLAGS)"
 #
 # WHEN THIS TRIPS, DO NOT RAISE IT REFLEXIVELY. `go test` prints a full
 # goroutine dump on timeout and names whichever test happened to be *running*,
-# which is usually not the culprit — see #829, where a wedged broker shutdown
-# in a cleanup presented for weeks as "some unrelated test hangs". Read the
+# which is usually not the culprit: a wedged broker shutdown
+# in a cleanup once presented for weeks as "some unrelated test hangs". Read the
 # dump: a goroutine parked for minutes on a lock or a channel is a deadlock and
 # the number is not the problem. Raising the ceiling is only ever correct when
 # the dump shows every goroutine still making progress, and then the new value
@@ -107,14 +107,6 @@ LOGO_PNG_DIR  := $(LOGO_SRC)/png
 LOGO_SPA_DST  := $(UI_DIR)/public
 LOGO_HTMX_DST := internal/north/ui/assets/logo
 FAVICON_SIZES := 16 32 48 64 192 512
-
-.PHONY: assets-wordmark-paths
-assets-wordmark-paths: ## convert wordmark <text> to vector <path> (needs SPA npm deps)
-	@if [ ! -d $(UI_DIR)/node_modules/opentype.js ]; then \
-		echo "opentype.js not installed — run: cd $(UI_DIR) && npm install --save-dev opentype.js @fontsource/inter"; \
-		exit 1; \
-	fi
-	@node script/wordmark_to_paths.mjs
 
 .PHONY: assets-logo-png
 assets-logo-png: ## regenerate PNGs from assets/logo/*.svg (needs rsvg-convert)
@@ -234,7 +226,7 @@ wire-reference: ## regenerate aiohomematic reference wire snapshots (requires ai
 	python3 script/aiohomematic_wire_snapshots.py
 
 .PHONY: wire-compare
-wire-compare: ## compare Go wire calls against aiohomematic reference (fails for every known drift)
+wire-compare: ## compare Go wire calls against aiohomematic reference (compares every registered setter with its reference)
 	$(GO) test -tags=wire_reference ./tests/contract/wire_snapshots/ -run TestReferenceCompare -v
 
 .PHONY: scenarios
@@ -533,6 +525,11 @@ qa-pillars: reachability wire-compare ## run all four structural-parity pillars 
 	$(GO) test -timeout=$(GO_TEST_TIMEOUT) ./tests/contract/wiring_pins/...
 	@echo "All local pillars passed. Run 'make e2e' separately (requires build tag + binaries)."
 
+.PHONY: spectext-check
+spectext-check: ## compare the tracked text with the Matter specification (MATTER_SPEC_TEXT names its text files)
+	@test -n "$$MATTER_SPEC_TEXT" || { echo "MATTER_SPEC_TEXT names no directory" >&2; exit 1; }
+	$(GO) test -count=1 -timeout=$(GO_TEST_TIMEOUT) -run 'TestSpecificationText' ./script/headercheck
+
 .PHONY: vet
 vet: ## go vet
 	$(GO) vet ./...
@@ -579,6 +576,10 @@ generate: ## run all code generators
 .PHONY: docs-reference
 docs-reference: ## regenerate docs/reference/{configuration,websocket,rest}.md from the config schema, wsapi.json and openapi.yaml
 	$(GO) run ./script/gen_docs_reference.go
+
+.PHONY: third-party-licenses
+third-party-licenses: ## regenerate licenses/THIRD-PARTY-LICENSES.txt from the linked Go modules and the bundled npm packages (needs assets/ui/node_modules)
+	$(GO) run ./script/gen_third_party_licenses.go
 
 .PHONY: docker
 docker: ## build the amd64 Docker image (requires buildx)

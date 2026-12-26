@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -66,9 +66,9 @@ type BackupStorageLocator interface {
 	Location() string
 }
 
-// BackupRestorer uploads a backup payload back to the CCU. The
-// implementation is responsible for the HTTP-multipart POST against
-// the CCU's `cp_security.cgi` (or equivalent) endpoint.
+// BackupRestorer hands a backup payload back to the system it came from:
+// [HTTPBackupRestorer] uploads it to a CCU, an openccu-lite box takes it
+// through its own API.
 //
 // Returning [ErrRestoreUnsupported] keeps the adapter degraded —
 // operators still see the trigger / list / download paths, but the
@@ -103,9 +103,8 @@ func restoresEncrypted(r BackupRestorer) bool {
 }
 
 // ErrRestoreUnsupported is returned by [BackupAdapter.Restore] when no
-// concrete [BackupRestorer] has been wired. The handler surfaces a
-// 502/501 with this error's message so the SPA can render a clear
-// status.
+// concrete [BackupRestorer] has been wired. The REST handler answers 501,
+// so a caller can tell it from a refusal by the CCU.
 var ErrRestoreUnsupported = hmerr.ErrRestoreUnsupported
 
 // FilesystemBackupStorage reads `.sbk` files from a directory. The
@@ -122,10 +121,13 @@ type FilesystemBackupStorage struct {
 const backupTempPattern = ".partial-*.tmp"
 
 // NoBackupTagName is the marker file that excludes a directory's contents
-// from a CCU backup. Both archive producers on the CCU side — the WebUI's
-// `create_backup` CGI and `/bin/createBackup.sh` — tar `/usr/local` with
-// GNU tar's `--exclude-tag=.nobackup`, which drops the contents of every
-// directory holding this file while keeping the directory itself.
+// from a CCU backup. The CCU archives `/usr/local` with GNU tar's
+// `--exclude-tag=.nobackup`, which drops the contents of every directory
+// holding this file while keeping the directory itself. In OpenCCU
+// `/bin/createBackup.sh` does it
+// (buildroot-external/overlay/base-openccu/bin/createBackup.sh:75-81), and
+// the WebUI calls that script
+// (../OpenCCU-Base/src/webui/www/config/backup.tcl:32-33).
 //
 // It matters when the daemon runs as a CCU add-on: its data directory then
 // lives under `/usr/local/addons/`, so without the marker every CCU backup
@@ -135,7 +137,7 @@ const backupTempPattern = ".partial-*.tmp"
 // the at-rest key — still travels in the CCU backup, which is what an
 // operator restoring a CCU wants.
 //
-// Off a CCU the file is inert.
+// The daemon's own backup command skips a directory that holds the file, too.
 const NoBackupTagName = ".nobackup"
 
 // NewFilesystemBackupStorage constructs the storage and ensures the
@@ -407,11 +409,12 @@ func (a *BackupAdapter) SetStorage(s BackupStorage) *BackupAdapter {
 	return a
 }
 
-// SetRestorer swaps the legacy fallback restore client, used only when
-// a restore's owning central cannot be resolved from the backup id (see
-// [BackupAdapter.resolveRestorer]). Default is no restorer; calls to
-// [BackupAdapter.Restore] for an unresolvable id then return
-// [ErrRestoreUnsupported]. Returns the receiver for chaining.
+// SetRestorer installs a single restorer for restores whose owning central
+// cannot be resolved from the backup id, ahead of the choice
+// [BackupAdapter.resolveRestorer] makes from the per-central ones. No
+// production code calls it: the daemon wires
+// [BackupAdapter.SetRestorerForCentral] only. Returns the receiver for
+// chaining.
 func (a *BackupAdapter) SetRestorer(r BackupRestorer) *BackupAdapter {
 	a.restorersMu.Lock()
 	defer a.restorersMu.Unlock()
@@ -438,9 +441,8 @@ func (a *BackupAdapter) SetRestorerForCentral(centralName string, r BackupRestor
 	return a
 }
 
-// Restorer returns the currently wired legacy fallback restorer, or
-// nil. The wiring path consults this to decide whether the fallback has
-// already been installed.
+// Restorer returns the restorer [BackupAdapter.SetRestorer] installed, or
+// nil. No production code calls it.
 func (a *BackupAdapter) Restorer() BackupRestorer {
 	if a == nil {
 		return nil
@@ -463,11 +465,11 @@ func (a *BackupAdapter) RestorerForCentral(centralName string) BackupRestorer {
 }
 
 // AcceptsEncryptedBackups reports whether any wired restorer — one per
-// central, or the legacy fallback — takes an encrypted archive. The upload
-// endpoint consults it so an encrypted archive is only imported when it
-// could ever be restored somewhere; storing one with no openccu-lite
-// central configured would offer the operator a backup that every restore
-// refuses.
+// central, or the one [BackupAdapter.SetRestorer] installed — takes an
+// encrypted archive. The upload endpoint consults it so an encrypted archive
+// is only imported when it could ever be restored somewhere; storing one with
+// no openccu-lite central configured would offer the operator a backup that
+// every restore refuses.
 func (a *BackupAdapter) AcceptsEncryptedBackups() bool {
 	if a == nil {
 		return false

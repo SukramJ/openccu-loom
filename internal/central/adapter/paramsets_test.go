@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -132,7 +132,7 @@ func (f *paramsetFakeOps) CreateSystemVariableFloat(_ context.Context, _ string,
 	return nil, nil
 }
 
-func (f *paramsetFakeOps) DetermineParameter(_ context.Context, _, _ string) (any, error) {
+func (f *paramsetFakeOps) DetermineParameter(_ context.Context, _ string, _ hmenum.ParamsetKey, _ string) (any, error) {
 	return nil, nil
 }
 

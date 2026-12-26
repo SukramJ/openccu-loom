@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
 
@@ -81,11 +81,6 @@ func (s *SystemStatusSubscriber) Start() {
 // StartCentral attaches this subscriber to a single central's event bus and
 // returns the unwire (nil when there was nothing to attach). It is the
 // observer the registry runs per central.
-//
-// Start used to walk the registry as it stood at boot, so a central adopted at
-// runtime emitted no `system.<central>.status` frame at all: its interface
-// up/down transitions never reached a WebSocket client until the daemon was
-// restarted.
 func (s *SystemStatusSubscriber) StartCentral(u *central.Unit) func() {
 	if s == nil || s.hub == nil || u == nil {
 		return nil

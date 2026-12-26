@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package payload
 
@@ -19,17 +19,10 @@ import (
 // own vocabulary — and the bridge renders that through
 // [hadiscovery.RenderComponent].
 //
-// It replaces [HADiscoveryComponentBuilder] on the channel-aggregate plane.
-// The predecessor returned the finished component and the bridge stamped the
-// frame (unique_id, availability, device, origin, name) onto it afterwards,
-// which meant every one of those five keys was spelled by hand at a point
-// where nothing could check it. Home Assistant's discovery schemas are
-// extra=REMOVE_EXTRA, so a key it does not declare is dropped with no error
-// on the wire and no line in any log; and it keys the entity registry on
-// unique_id and the device registry on identifiers, neither of which has a
-// migration path. Rendering the frame from a [hamodel.Device] and a
-// [hamodel.Description] is what puts those keys under the model's control
-// instead of the builder's.
+// The frame (unique_id, availability, device, origin, name) is rendered from
+// a [hamodel.Device] and a [hamodel.Description] rather than spelled by the
+// builder: Home Assistant drops a key it does not declare with no error on
+// the wire and no line in any log.
 //
 // A builder returns nil to decline — a data point with no Home Assistant
 // surface at all. It must be a literal nil and not a typed nil pointer, or

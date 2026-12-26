@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build snapshot_gen
 
@@ -252,10 +252,9 @@ func newSirenFixture(t *testing.T, w *fakeWriter) *siren.Siren {
 	}
 	// The alarm-selection parameters are write-only ENUMs on the wire
 	// (OPERATIONS=2) with their own VALUE_LIST and a string-labelled
-	// DEFAULT, so the resolver builds an ActionSelect for each. The
-	// previous fixture modelled them as readable string sensors sharing
-	// the acoustic value list, which is why the recorded snapshot showed
-	// the acoustic disable label being written to the optical parameter.
+	// DEFAULT, so the resolver builds an ActionSelect for each. Each needs
+	// its own list: with a shared one the optical parameter would get the
+	// acoustic disable label.
 	for _, sel := range []struct {
 		param  hmenum.Parameter
 		values []string

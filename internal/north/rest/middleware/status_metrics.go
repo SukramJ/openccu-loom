@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package middleware
 
@@ -38,9 +38,8 @@ func (m *StatusMetrics) ServerErrors() uint64 { return m.serverErrors.Load() }
 func (m *StatusMetrics) ClientErrors() uint64 { return m.clientErrors.Load() }
 
 // TotalRequests returns the cumulative count of every served
-// request, regardless of status. Useful for rate-style readouts in
-// future revisions; the diagnostics endpoint currently only emits
-// the error counters.
+// request, regardless of status. The daemon registers it as the health
+// gauge rest.requests_total.
 func (m *StatusMetrics) TotalRequests() uint64 { return m.totalRequests.Load() }
 
 // StatusCounter is a Chi-compatible middleware that classifies every

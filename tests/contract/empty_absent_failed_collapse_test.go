@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package contract
 
@@ -175,11 +175,10 @@ func scanForCollapseHits(t *testing.T, root string, dirs []string) []collapseHit
 	return hits
 }
 
-// TestReadFunctionsDoNotCollapseFailureIntoEmpty guards against the
-// defect class the round-4 audit found 34 times: a Get*/Load*/Fetch*/
-// List*/Read*/Query* function that fetches from a source outside the
-// process (the CCU, SQLite, the broker) answering an error branch with
-// the zero value and a nil error, so a caller cannot tell "there is
+// TestReadFunctionsDoNotCollapseFailureIntoEmpty guards against one defect
+// class: a Get*/Load*/Fetch*/ List*/Read*/Query* function that fetches from a
+// source outside the process (the CCU, SQLite, the broker) answering an error
+// branch with the zero value and a nil error, so a caller cannot tell "there is
 // nothing" from "I could not find out". The cost lands downstream, in a
 // destructive sweep that reads the collapsed answer as "safe to delete".
 //

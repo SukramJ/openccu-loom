@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -34,7 +34,7 @@ import (
 // The add-on's wire shape is lite-addon-logic internal/rpciface at 0581dfb:
 // addresses var-<key> and prg-<key>, values on channel :1, the visible and
 // internal flags as that channel's FLAGS, the import origin as LOGIC_*
-// fields of the device description (devices.go:34-62,161-269).
+// fields of the device description (internal/rpciface/devices.go:34-62,161-269).
 
 // logicInterface is the interface name the Logic add-on declares.
 const logicInterface hmenum.Interface = "Logic"
@@ -64,8 +64,9 @@ const (
 	// logicParamValueKnown tells whether a system value's VALUE is known;
 	// only system values carry it (lite-addon-logic v1.0.0-beta.8
 	// internal/rpciface/devices.go:221). getValue answers it as whether the
-	// value is set (server.go:801), and a change reaches the subscriber as
-	// VALUE then VALUE_KNOWN in one multicall (server.go:290-293).
+	// value is set (internal/rpciface/server.go:801), and a change
+	// reaches the subscriber as VALUE then VALUE_KNOWN in one multicall
+	// (internal/rpciface/server.go:290-293).
 	logicParamValueKnown = "VALUE_KNOWN"
 )
 
@@ -553,7 +554,7 @@ func logicValueType(t hmenum.ParameterType, alarm bool) hmenum.HubValueType {
 }
 
 // logicLabel is a bool's own text for false (0) or true (1): a BOOL VALUE
-// carries them as a list of two (devices.go:188-191).
+// carries them as a list of two (internal/rpciface/devices.go:188-191).
 func logicLabel(vt hmenum.HubValueType, list []string, i int) string {
 	if vt != hmenum.HubValueTypeLogic && vt != hmenum.HubValueTypeAlarm {
 		return ""

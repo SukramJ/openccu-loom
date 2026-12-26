@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package bridge defines the uniform lifecycle contract for north-bound
-// adapters (MQTT, Matter, MCP, REST, webhook, …). MQTT, webhook, Matter
-// and REST register here and are driven by Registry.StartAll, so they
-// share one start/stop shape and shutdown is ordered and best-effort.
+// adapters. MQTT, webhook, the alarm and security planes, Matter and REST
+// register here and are driven by Registry.StartPhase and
+// Registry.StartAll, so they share one start/stop shape and shutdown is ordered and best-effort.
 //
 // This is a daemon-internal wiring contract, not a cross-package wire
 // protocol, so it lives in the consumer-side package rather than
@@ -29,22 +29,13 @@ type Service interface {
 	Stop(ctx context.Context) error
 }
 
-// HealthReporter is an optional capability a Service may implement so the
-// Registry can roll its liveness into the daemon health surface. A Service
-// that does not implement it is treated as always-healthy by the Registry.
-type HealthReporter interface {
-	// Healthy reports whether the Service is currently operating. detail is
-	// a short human-readable reason, surfaced when ok is false.
-	Healthy() (ok bool, detail string)
-}
-
 // Phase groups Services by when in the daemon boot sequence they must start.
 // The north-bound surfaces do not all start at one point: the MQTT bridge
 // must be live BEFORE southbound hydration (so the boot-time initial snapshot
 // of retained CCU state reaches the broker), whereas Matter and the REST HTTP
 // server start AFTER hydration. The registry starts phase-by-phase so this
 // real, non-uniform dependency graph is honoured explicitly instead of being
-// implicit in defer placement. See ADR 0047 §2.
+// implicit in defer placement. See ADR 0047 decision 2.
 type Phase int
 
 const (

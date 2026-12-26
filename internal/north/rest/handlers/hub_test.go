@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -282,9 +282,9 @@ func TestListInbox_NilHub_ReturnsEmptyArray(t *testing.T) {
 	}
 }
 
-// ── H-032 ProgramSummary.last_executed ─────────────────────────────────────
+// ── ProgramSummary.last_executed ─────────────────────────────────────
 
-// TestListPrograms_LastExecuted pins H-032: a program that has been executed
+// TestListPrograms_LastExecuted pins that a program that has been executed
 // must expose its last_executed field as an RFC3339 timestamp.
 func TestListPrograms_LastExecuted(t *testing.T) {
 	t.Parallel()
@@ -309,11 +309,11 @@ func TestListPrograms_LastExecuted(t *testing.T) {
 		t.Fatalf("expected 1 program, got %d", len(body))
 	}
 	if body[0].LastExecuted == "" {
-		t.Error("last_executed must be non-empty after OnExecution (H-032)")
+		t.Error("last_executed must be non-empty after OnExecution")
 	}
 }
 
-// TestListPrograms_NoExecution_LastExecutedOmitted pins H-032: a program that
+// TestListPrograms_NoExecution_LastExecutedOmitted pins that a program that
 // has never been executed must omit last_executed from the JSON.
 func TestListPrograms_NoExecution_LastExecutedOmitted(t *testing.T) {
 	t.Parallel()
@@ -336,7 +336,7 @@ func TestListPrograms_NoExecution_LastExecutedOmitted(t *testing.T) {
 		t.Fatalf("expected 1 program, got %d", len(raw))
 	}
 	if _, present := raw[0]["last_executed"]; present {
-		t.Error("last_executed must be omitted when no execution observed (H-032)")
+		t.Error("last_executed must be omitted when no execution observed")
 	}
 }
 
@@ -402,9 +402,9 @@ func TestListPrograms_NoRuleSummary_Omitted(t *testing.T) {
 	}
 }
 
-// ── H-033 SysvarSummary.min / max ──────────────────────────────────────────
+// ── SysvarSummary.min / max ──────────────────────────────────────────
 
-// TestListSysvars_MinMaxExposed pins H-033: a sysvar with declared bounds
+// TestListSysvars_MinMaxExposed pins that a sysvar with declared bounds
 // must expose min and max in the summary.
 func TestListSysvars_MinMaxExposed(t *testing.T) {
 	t.Parallel()
@@ -433,10 +433,10 @@ func TestListSysvars_MinMaxExposed(t *testing.T) {
 	}
 	s := body[0]
 	if s.Min == nil || *s.Min != 10.0 {
-		t.Errorf("min=%v want 10.0 (H-033)", s.Min)
+		t.Errorf("min=%v want 10.0", s.Min)
 	}
 	if s.Max == nil || *s.Max != 30.0 {
-		t.Errorf("max=%v want 30.0 (H-033)", s.Max)
+		t.Errorf("max=%v want 30.0", s.Max)
 	}
 }
 
@@ -478,7 +478,7 @@ func TestListSysvars_IntegerBoundsExposed(t *testing.T) {
 	}
 }
 
-// TestListSysvars_NoMinMax_Omitted pins H-033: a sysvar without bounds must
+// TestListSysvars_NoMinMax_Omitted pins that a sysvar without bounds must
 // omit min and max from the JSON.
 func TestListSysvars_NoMinMax_Omitted(t *testing.T) {
 	t.Parallel()
@@ -501,10 +501,10 @@ func TestListSysvars_NoMinMax_Omitted(t *testing.T) {
 		t.Fatalf("expected 1 sysvar, got %d", len(raw))
 	}
 	if _, present := raw[0]["min"]; present {
-		t.Error("min must be omitted when no bounds declared (H-033)")
+		t.Error("min must be omitted when no bounds declared")
 	}
 	if _, present := raw[0]["max"]; present {
-		t.Error("max must be omitted when no bounds declared (H-033)")
+		t.Error("max must be omitted when no bounds declared")
 	}
 }
 

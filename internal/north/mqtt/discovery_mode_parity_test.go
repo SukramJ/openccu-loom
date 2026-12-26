@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -187,8 +187,8 @@ func collectBundles(t *testing.T, calls []discoveryCall) map[string]entityView {
 	return out
 }
 
-// TestBothDiscoveryModesDescribeTheSameEntities is the invariant the whole of
-// step 13 rests on, and the one the operator was promised: switching the mode
+// TestBothDiscoveryModesDescribeTheSameEntities is the invariant device-bundle
+// discovery (ADR 0070) rests on: switching the mode
 // changes which topics carry the entities, and nothing about the entities.
 //
 // It compares what Home Assistant ends up holding — platform, unique id and

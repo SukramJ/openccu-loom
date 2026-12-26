@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package config
 
@@ -66,7 +66,7 @@ func fieldPaths(fields []FieldDescriptor) []string {
 // tree turns every present-on-the-other-side field into a mismatch: an
 // asymmetric marshal failure between the two configs would then report a
 // stray superset of changes, and a symmetric failure (both sides caught
-// on the very same undialable field) would hide every genuine change
+// on the very same unmarshalable field) would hide every genuine change
 // behind an all-nil-vs-nil comparison. Callers must react to a returned
 // error rather than silently comparing against a nil tree.
 func configTree(c *Config) (map[string]any, error) {

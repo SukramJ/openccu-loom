@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -17,8 +17,7 @@ import (
 // connectivity and install-mode) into the coordinator shape a client builds
 // its singleton entities from. The same values are also reachable through the
 // dedicated list endpoints; this endpoint exists so a hub coordinator can be
-// constructed from a single fetch without orchestrating six requests. Mirrors
-// the reference stack's hub data-point set.
+// constructed from a single fetch.
 type HubDataPoints struct {
 	Central         string             `json:"central,omitempty"`
 	AlarmMessages   HubCountDataPoint  `json:"alarm_messages"`
@@ -35,8 +34,8 @@ type HubDataPoints struct {
 }
 
 // HubCountDataPoint is a count-valued hub singleton (alarm / service messages,
-// inbox). LegacyName matches the reference stack's sensor name so the client
-// derives a stable unique id the same way it does for sysvars / programs.
+// inbox). LegacyName is the stable name a client derives its unique id from,
+// the same way it does for sysvars / programs.
 type HubCountDataPoint struct {
 	LegacyName string `json:"legacy_name"`
 	Value      int    `json:"value"`
@@ -131,11 +130,9 @@ func hubDataPoints(central string, h *hub.Hub) HubDataPoints {
 		AlarmMessages:   HubCountDataPoint{LegacyName: hub.AlarmMessagesKey},
 		ServiceMessages: HubCountDataPoint{LegacyName: hub.ServiceMessagesKey},
 		Inbox:           HubCountDataPoint{LegacyName: hub.InboxKey},
-		// These two have no model object to name them: the update and the
-		// daemon-connection data points are assembled by this handler alone,
-		// so the literal is the only source there is rather than a copy of
-		// one. Stated rather than hidden — if either grows a model twin, its
-		// key belongs there and this line follows it.
+		// The hub model names neither of these two. MQTT discovery spells
+		// "system_update" itself (hub_discovery.go), so a rename has to
+		// change both.
 		Update: HubUpdateDataPoint{LegacyName: "system_update"},
 		// True by construction: the response exists, so the daemon does.
 		DaemonConnection: HubDaemonConnectionDataPoint{LegacyName: "daemon_connection", Connected: true},

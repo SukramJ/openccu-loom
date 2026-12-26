@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package payload
 
@@ -26,15 +26,13 @@ const (
 // CombinedProjection is the north-bound contract a combined data point
 // exposes so adapters can surface it without knowing its concrete type.
 //
-// It exists because the alternative does not survive a new combined DP.
-// The event bridge used to type-switch over `*combined.Timer`,
-// `*combined.LevelCombined` and `*combined.HSColor` with no default
-// branch, so a fourth combined type compiled, attached to its channel,
-// published nothing, and looked exactly like a working one. The Matter
-// assembler already dispatches combined DPs through a capability
-// interface ([contract.EndpointSource]); this is the same seam
-// for the MQTT plane, and [TestCombinedProjectionCoversEveryCombinedType]
-// is what keeps a new type from silently missing it.
+// It exists because the alternative does not survive a new combined DP: with
+// a type switch over the concrete types in the event bridge, a further
+// combined type would compile, attach to its channel, publish nothing, and
+// look exactly like a working one. The Matter assembler probes combined DPs
+// for its own projection interfaces in the same way; this is the seam for the
+// MQTT plane, and TestCombinedProjectionCoversEveryCombinedType keeps a new
+// type from silently missing it.
 //
 // A projection describes only the data-point-specific half of the
 // discovery body. The bridge owns the frame every combined entity
@@ -72,8 +70,9 @@ type CombinedProjection interface {
 }
 
 // CombinedWritable is the optional write half of a projection. A
-// combined DP that omits it is read-only, and the command subscriber
-// rejects writes to its topic rather than dropping them silently.
+// combined DP that omits it is read-only, and the MQTT command sink
+// answers a write to its topic with an error rather than dropping it
+// silently.
 //
 // raw is the MQTT payload verbatim. The implementation parses and
 // validates it — a malformed payload is the implementation's error to

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package custom
 
@@ -28,18 +28,14 @@ const readWriteEvent = hmenum.OperationsRead | hmenum.OperationsWrite | hmenum.O
 // ParamsetWriter is re-exported for ergonomic use by `custom/*` sub-packages.
 type ParamsetWriter = generic.ParamsetWriter
 
-// PutOrSet writes `values` to `address` using the writer's PutParamset
-// When the implementation supports it (mirrors
-// `bind_collector` choosing put_paramset for multi-param sets), and
-// falls back to per-parameter SetValue calls otherwise. Order of
-// SetValue calls is the iteration order of `values` — callers that
-// require a specific dispatch order should set parameters one at a
-// Time.
-// strategy at the per-method level.
+// PutOrSet writes `values` to `address`. Several parameters go out as one
+// PutParamset when the writer supports it; a single parameter, or a writer
+// without PutParamset, goes out through SetValue. The SetValue calls are
+// issued in the alphabetical order of the parameter names — callers that
+// require a specific dispatch order should set the parameters one at a time.
 //
 // Returns the first error encountered; on PutParamset failure the
-// CCU's state is authoritative and no rollback is performed (same
-// behaviour as the inner CallParameterCollector).
+// CCU's state is authoritative and no rollback is performed.
 func PutOrSet(
 	ctx context.Context,
 	w Writer,
@@ -51,8 +47,7 @@ func PutOrSet(
 	if len(values) == 0 {
 		return nil
 	}
-	// Single parameter → SetValue (matches CallParameterCollector
-	// `len(paramset) == 1` short-circuit).
+	// Single parameter → SetValue.
 	if len(values) == 1 {
 		for p, v := range values {
 			return w.SetValue(EnsureContext(ctx), address, p, v, priority)
@@ -88,37 +83,24 @@ func PutOrSet(
 }
 
 // PutParamsetForce writes `values` through PutParamset whenever the
-// writer supports it — even when `len(values) == 1`. The single-slot
-// case still resolves to a put_paramset envelope so collector-scoped
-// callers see uniform wire shape.
+// writer supports it — even when `len(values) == 1`, where [PutOrSet] would
+// use SetValue.
 //
-// The asymmetry that makes this worth having is unconditional, not a
-// firmware-variant lottery. On the CCU's HmIP legacy XML-RPC surface,
-// setValue checks that a set of required keys arrives together and, when
-// that guard rejects the write, returns false without sending a frame or
-// raising a fault; putParamset has no such check and goes straight to the
-// send. The guard
-// depends only on the channel type, so the outcome is a pure function
-// of (channel type, key set) — deterministic, and identical on every build of
-// that surface. A refused single-key setValue is the worst failure shape
-// there is: no error reaches the caller.
+// A MASTER parameter needs this: setValue carries no paramset key and
+// reaches VALUES only, so a single MASTER parameter sent through it never
+// arrives.
 //
-// The keys it refuses alone are the ones the guard requires as a set:
-// DURATION_UNIT with DURATION_VALUE and RAMP_TIME_UNIT with RAMP_TIME_VALUE
-// on any channel type; SET_POINT_MODE with SET_POINT_TEMPERATURE on
-// HEATING_CLIMATECONTROL_TRANSCEIVER; STATE on the switch virtual receivers;
-// LEVEL on the servo / dimmer / blind virtual receivers; the COLOR /
-// COLOR_BEHAVIOUR pair; the DISPLAY_DATA_* set on ACOUSTIC_DISPLAY_RECEIVER;
-// and, on ALARM_SWITCH_VIRTUAL_RECEIVER, all four of DURATION_UNIT,
-// DURATION_VALUE, OPTICAL_ALARM_SELECTION and ACOUSTIC_ALARM_SELECTION as
-// soon as any one of them is present — so a bare setValue of
-// ACOUSTIC_ALARM_SELECTION is dropped in silence, which is the case closest
-// to this repo's siren paths.
+// On a VALUES paramset the envelope matters for the HmIP parameters that
+// belong together. The paramset descriptions carry them as pairs or groups:
+// DURATION_UNIT with DURATION_VALUE, RAMP_TIME_UNIT with RAMP_TIME_VALUE, the
+// DISPLAY_DATA_* set of an acoustic display receiver, and on an HmIP-ASIR the
+// two alarm selections with the duration pair. That the CCU drops a setValue
+// of one such parameter alone without reporting an error, and for which
+// parameters and channel types, is unverified in this repository: no test or
+// capture pins it.
 //
-// CONTROL_MODE is not one of them: on HEATING_CLIMATECONTROL_TRANSCEIVER the
-// required set is {SET_POINT_TEMPERATURE} and the guard lets any
-// key outside the set through, so a bare setValue(CONTROL_MODE, 0) is
-// dispatched normally. Using this helper there is safe but not load-bearing.
+// CONTROL_MODE is written through this helper as well; that a bare setValue
+// of it works on HEATING_CLIMATECONTROL_TRANSCEIVER is equally unverified.
 //
 // Falls back to PutOrSet (per-parameter SetValue) when the writer
 // does not implement ParamsetWriter.
@@ -150,9 +132,8 @@ func PutParamsetForce(
 // from 10MS to S, from S to M and from M to H.
 //
 // The number is the device's own: DURATION_VALUE is declared INTEGER with
-// MIN 0 / MAX 16343 across the descriptor corpus. Promoting only once the
-// value would exceed the declared maximum is therefore the field's rule, not
-// a convention inherited from the port.
+// MIN 0 / MAX 16343 across the descriptor corpus. Moving on only once the
+// value would exceed the declared maximum follows from that range.
 //
 // DURATION_VALUE / DURATION_UNIT is a different encoding from the
 // (DURATION_BASE, DURATION_FACTOR) pair the schedule layer uses: its unit list
@@ -168,19 +149,21 @@ const timeUnitThreshold = 16343
 // a value/unit pair carries it as (31, H), the CCU's own "permanently on"
 // (see [DurationUnits.Encode]).
 //
-// It is deliberately out of band rather than a range maximum: across the
-// device corpus the parameters carrying it declare MAX 108000.0, so 111600.0
-// is unreachable as a real duration. (The identical number also appears as an
-// inclusive range end in the CCU's own easymode profiles — a different
+// It is deliberately out of band rather than a range maximum: the parameters
+// of the device corpus whose descriptor names it declare a MAX below it
+// (108000.0 on most, 65535.0 and 900.0 on the rest), so 111600.0 is
+// unreachable there as a real duration. (The identical number also appears as
+// an inclusive range end in the CCU's own easymode profiles — a different
 // surface, and not the reason this constant exists.)
 //
 // It is not a universal CCU constant: the authoritative per-parameter source
 // is the parameter descriptor's SPECIAL entry with ID NOT_USED, and other
-// parameters carry other values there — the wired HMW-* family declares
-// 16383000.0 for SHORT_/LONG_ON_TIME and SHORT_/LONG_OFF_TIME. Those are LINK
-// paramset parameters that no current path encodes, so a writer reaching them
-// must read SPECIAL.NOT_USED instead of reusing this constant. It is declared
-// once so the encoder and the combined-timer write path cannot drift apart.
+// parameters carry other values there. The wired HMW-* and HBW-* devices
+// declare 16383000.0 for SHORT_/LONG_ON_TIME and SHORT_/LONG_OFF_TIME on the
+// LINK paramset, and HBW-LC4-IN4-DR and HBW-LC-RGBWW-IN6-DR declare it for
+// ON_TIME on VALUES too, with a MAX of 982980.0, so a writer of a bare seconds
+// timer asks [TimerNotUsedOf]. The constant is declared once so the encoder and the combined-timer write path cannot drift
+// apart.
 const TimerNotUsed = 111600.0
 
 // RepetitionsNone and RepetitionsInfinite are the two boundary labels of the
@@ -193,7 +176,7 @@ const TimerNotUsed = 111600.0
 // the zero-padded three-digit grammar RepetitionsLabel formats. On the
 // VALUES paramset the list has sixteen slots, so the numbered run stops at
 // REPETITIONS_014 (every occurrence in the descriptor corpus; see
-// w2Cst_repetitions_ceiling_test.go).
+// repetitions_ceiling_test.go).
 //
 // Sixteen, not more, is what every writer in this repo faces: all of them
 // stage REPETITIONS into the VALUES paramset. The 256-slot list ending at
@@ -328,17 +311,10 @@ func (t *StateChangeTimer) Cancel() {
 	}
 }
 
-// IsTimerStateChange reports whether the timer is currently scheduled
-// (armed). Returns true when a pending debounce callback has been
-// registered via [Schedule] and not yet fired or cancelled. This is
-// The Go equivalent of is_timer_state_change
-// (model/custom/mixins.py:is_timer_state_change):
-//
-//	return self.timer_on_time_running is True or self.timer_on_time is not None
-//
-// used by light/dimmer set-paths to decide whether to emit an
-// event even when the brightness value has not changed, because the
-// on-time timer means the device will change state shortly.
+// IsTimerStateChange reports whether the timer is currently scheduled:
+// a callback was registered via [Schedule] and has neither fired nor been
+// cancelled. While it is, the device's state is about to change, so a command
+// counts as a state change even when the current value already matches.
 func (t *StateChangeTimer) IsTimerStateChange() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -347,10 +323,10 @@ func (t *StateChangeTimer) IsTimerStateChange() bool {
 
 // IsStateChangeForOnOff reports whether a turn-on / turn-off command should
 // be considered a state change, taking the debounce timer into account.
-// Returns true when: - the timer is currently scheduled
-// ([IsTimerStateChange]), or - turnOn is true and the current value is not
-// already true, or - turnOff is true and the current value is not already
-// false.
+// Returns true when
+//   - the timer is currently scheduled ([IsTimerStateChange]), or
+//   - turnOn is true and the current value is not already true, or
+//   - turnOff is true and the current value is not already false.
 //
 // currentValue is a pointer so callers can pass nil when the current value
 // has never been observed; a nil pointer is treated as "neither on nor off"
@@ -371,8 +347,8 @@ func (t *StateChangeTimer) IsStateChangeForOnOff(turnOn, turnOff bool, currentVa
 // ---------- GroupState ----------
 
 // GroupState aggregates per-member boolean states into a group verdict
-// ("all on", "any on", "none on"). Used by group-aware custom types
-// (light groups, siren groups).
+// ("all on", "any on", "none on"). The switch and the irrigation valve each
+// hold one.
 type GroupState struct {
 	mu      sync.RWMutex
 	members map[string]bool
@@ -380,17 +356,11 @@ type GroupState struct {
 
 // ---------- GroupState — GroupValue ----------------------------------------
 
-// GroupValue returns true when every member in the group is on (AllOn),
-// and false otherwise (including the empty-group case). This is the
-// unified single-bool view that mirrors
-// GroupStateMixin.group_value (model/custom/mixins.py:group_value):
-//
-//	return self._dp_group_state.value
-//
-// In the Go model, GroupState carries the member map; GroupValue collapses
-// it to AllOn semantics: the group is "on" only when all members are on.
-// Callers that need the AnyOn or AllOn views can use those methods
-// directly.
+// GroupValue returns true when every member in the group is on, and false
+// otherwise (including the empty-group case): [AllOn] under the name of the
+// single-bool view. Callers that need another view use AnyOn or AllOn
+// directly. It is not the state the CCU reports for a group; that is a data
+// point of its own (see [ResolveGroupFieldSlot]).
 func (g *GroupState) GroupValue() bool {
 	return g.AllOn()
 }
@@ -462,9 +432,8 @@ func (b Brightness) Byte() uint8 { return uint8(b.level * 255) }
 // Pct returns the brightness as a 0–100 integer percentage, by the same
 // rule [Position.OpenFraction] applies.
 //
-// Note: unlike [Byte] (which uses 255 as the ceiling), Pct uses 100 so that
-// the HA brightness_pct entity field receives an integer in the [0, 100]
-// range without any float-to-byte rounding.
+// Unlike [Byte], whose ceiling is 255, Pct counts to 100, so a percentage
+// consumer gets its integer without a detour over the byte value.
 func (b Brightness) Pct() int { return levelToPercent(b.level) }
 
 // IsOn reports whether brightness is above zero.
@@ -519,11 +488,9 @@ func (g *GroupState) AnyOn() bool {
 // ---------- Capability markers ----------
 
 // ClimateCapabilities, CoverCapabilities, LightCapabilities,
-// LockCapabilities, and SirenCapabilities are marker structs that
-// concrete custom types embed to expose a uniform capability surface
-// to north-bound adapters. Each capability names what the device is
-// guaranteed to support — the adapters don't need to introspect the
-// struct itself.
+// LockCapabilities, and SirenCapabilities are plain flag structs that the
+// concrete custom types carry in a Capabilities field. They give the
+// north-bound adapters one place to read what a device supports.
 type (
 	// ClimateCapabilities signals the device exposes a climate
 	// interface with set-temperature, modes and profiles.
@@ -598,10 +565,9 @@ type (
 		SupportsAcoustic bool
 		SupportsOptical  bool
 		SupportsDuration bool
-		// SupportsSoundfiles reports that the device carries a SOUND_PLAYER
-		// preset list, so a recorded sound file can be selected rather than
-		// only an alarm tone. The discovery builder in siren/payload.go turns
-		// this into the available-tones list.
+		// SupportsSoundfiles reports that the device carries a SOUNDFILE
+		// list, so a recorded sound file can be selected rather than only an
+		// alarm tone. The list itself is [siren.SoundPlayer.AvailableSoundfiles].
 		SupportsSoundfiles bool
 		// SupportsVolumeSet reports that the siren has a settable volume. The
 		// discovery builder in siren/payload.go turns this into the
@@ -624,17 +590,15 @@ func EnsureContext(ctx context.Context) context.Context {
 
 // ---------- BaseDP — observability fields ----------
 
-// BaseDP carries the three observability timestamps / counters that
+// BaseDP carries three observability fields of a custom data point:
 //
-// - modified_at — wall time of the last local write (command sent to CCU).
-// - refreshed_at — wall time of the last confirmed value received from CCU.
-// - unconfirmed_last_values_send — number of in-flight writes that have
-// not yet been confirmed by a CCU event. A non-zero value means the
-// device may still be in transition.
+//   - modifiedAt — wall time of the last local write (command sent to CCU).
+//   - refreshedAt — wall time of the last confirmed value received from CCU.
+//   - unconfirmedLastValuesSend — number of in-flight writes that have
+//     not yet been confirmed by a CCU event. A non-zero value means the
+//     device may still be in transition.
 //
-// (model/custom/data_point.py:modified_at, refreshed_at,
-// unconfirmed_last_values_send). Embed BaseDP into concrete custom types
-// that need these observability signals.
+// They move only through [BaseDP.MarkModified] and [BaseDP.MarkRefreshed].
 type BaseDP struct {
 	mu                        sync.Mutex
 	modifiedAt                time.Time

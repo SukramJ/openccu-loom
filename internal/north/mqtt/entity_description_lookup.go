@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -83,9 +83,8 @@ func lookupRulesByDeviceAndParam(
 	return HARegistryDescription{}, false
 }
 
-// LookupSensorRule routes a sensor lookup through the
-// the upstream HA-integration reference rule tables. Returns the merged description when
-// any tier produces a hit.
+// LookupSensorRule routes a sensor lookup through the sensor rule tables.
+// Returns the merged description when any tier produces a hit.
 func LookupSensorRule(deviceModel, parameter string) (HARegistryDescription, bool) {
 	return lookupRulesByDeviceAndParam(
 		sensorRulesByDeviceAndParam,
@@ -115,7 +114,7 @@ func LookupNumberRule(deviceModel, parameter string) (HARegistryDescription, boo
 // LookupSwitchRule — see [LookupSensorRule].
 func LookupSwitchRule(deviceModel, parameter string) (HARegistryDescription, bool) {
 	return lookupRulesByDeviceAndParam(
-		switchRulesByDeviceAndParam,
+		nil,
 		switchRulesByParam,
 		deviceModel, parameter,
 	)
@@ -168,13 +167,12 @@ func LookupSelectRule(deviceModel, parameter string) (HARegistryDescription, boo
 	)
 }
 
-// LookupRulesForComponent dispatches to the right per-domain
-// helper based on the HA component. Returns the merged description and
-// true if the the upstream HA-integration reference tables carry an override for this
-// (component, deviceModel, parameter) tuple. Components without
-// the upstream HA-integration reference rules (climate, light, update, text, event,
-// text_display) return false — the discovery payload falls through to
-// the descriptor / classifier defaults.
+// LookupRulesForComponent dispatches to the right per-domain helper based on
+// the HA component. Returns the merged description and true if the rule
+// tables carry an override for this (component, deviceModel, parameter)
+// tuple. Components without a rule table (climate, light, update, text,
+// event) return false — the discovery payload falls through to the descriptor
+// / classifier defaults.
 func LookupRulesForComponent(comp HAComponent, deviceModel, parameter string) (HARegistryDescription, bool) {
 	switch comp { //nolint:exhaustive // climate / light / event / update / text return descriptor defaults — explicit fallthrough at the end
 

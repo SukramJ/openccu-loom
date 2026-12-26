@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -327,11 +327,11 @@ func TestImportChannelConfig_WriteError_Returns500(t *testing.T) {
 	}
 }
 
-// TestImportChannelConfig_OversizedBody_Returns400 verifies that a body
+// TestImportChannelConfig_OversizedBody_Returns413 verifies that a body
 // larger than maxRequestBodyBytes is rejected via the http.MaxBytesReader
 // wrapping instead of being read into memory in full (which would let an
 // oversized POST pin a goroutine allocating unbounded heap).
-func TestImportChannelConfig_OversizedBody_Returns400(t *testing.T) {
+func TestImportChannelConfig_OversizedBody_Returns413(t *testing.T) {
 	t.Parallel()
 
 	svc := &stubConfigExportService{}
@@ -343,8 +343,8 @@ func TestImportChannelConfig_OversizedBody_Returns400(t *testing.T) {
 	w := httptest.NewRecorder()
 	ImportChannelConfig(svc, nil).ServeHTTP(w, req)
 
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 for oversized body, got %d body=%s", w.Code, w.Body.String())
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413 for oversized body, got %d body=%s", w.Code, w.Body.String())
 	}
 }
 

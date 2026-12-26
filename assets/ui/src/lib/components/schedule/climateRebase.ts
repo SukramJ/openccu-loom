@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 import type {
   ClimatePeriod,
@@ -7,17 +7,16 @@ import type {
   ClimateWeekday,
 } from "$lib/api/types";
 
-// The daemon's simple week profile takes the temperature that runs for the
-// most minutes as the day's base (schedule.IdentifyBaseTemperatureFromSegments,
-// kept identical to the reference wire). Once a comfort phase is longer than
-// the setback hours, that rule turns the day inside out: the comfort
-// temperature becomes the base and the setback hours become the periods.
+// The daemon reports as a day's base the temperature with the largest total
+// duration (schedule.IdentifyBaseTemperatureFromSegments). On a day with more
+// comfort than setback time that is the comfort temperature, and the setback
+// hours arrive as the periods.
 //
-// The display re-bases every day on its lowest temperature, as the Home
-// Assistant frontend does (homematicip-local-frontend
-// packages/schedule-core/src/utils/converters.ts, parseSimpleWeekdaySchedule).
-// The simple format always describes the full day, so the re-based form is
-// the same schedule on the device; the daemon's write path accepts any base.
+// The display uses the day's lowest temperature as the base instead, the same
+// choice as parseSimpleWeekdaySchedule in homematicip-local-frontend
+// (packages/schedule-core/src/utils/converters.ts). Base and periods together
+// cover all 24 hours, so both forms describe one schedule, and the daemon
+// accepts either on write.
 
 const DAY_MINUTES = 1440;
 

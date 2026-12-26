@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -71,7 +71,7 @@ func countSecurityPublishes(mp *mockPublisher, topic string) int {
 	return n
 }
 
-// TestSecurityFaultTopicHasExactlyOneProducer pins the M5 MQTT fix.
+// TestSecurityFaultTopicHasExactlyOneProducer pins the producer of the fault topic.
 //
 // The fault event topic (`<base>/security/fault`) must have exactly one
 // producer: onNotification, rendering the domain's own report. Before

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -12,11 +12,10 @@ import (
 // tear down the whole program: the stack trace is logged at slog.LevelError
 // and the goroutine exits cleanly.
 //
-// Used by the adapter's background tasks — the auto-refresh loop, the
-// central bring-up, the event bridge and the per-CCU ReGa liveness poller —
-// which would otherwise run as bare `go func()` calls with no panic
-// recovery.
-// The wrapper centralises goroutine lifetime hygiene.
+// Used by the adapter's background tasks — among them the central bring-up,
+// the refresh after CONFIG_PENDING, the event bridge's schedule loads, the
+// liveness poll and the openccu-lite metadata stream. The caller owns the
+// goroutine's lifetime; SafeGo only recovers and logs.
 //
 // `name` identifies the goroutine in the log and should be a static
 // identifier (e.g. the function name or a job tag).

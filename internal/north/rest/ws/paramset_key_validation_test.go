@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
 
@@ -237,21 +237,21 @@ func TestSessionMutateCommandsValidateKey(t *testing.T) {
 		"discard": sessionDiscardHandler,
 		"changes": sessionChangesHandler,
 		"save": func(s *configui.SessionStore) CommandHandler {
-			return sessionSaveHandler(s, &keyRecordingBackend{}, nil, nil)
+			return sessionSaveHandler(s, &keyRecordingBackend{}, nil)
 		},
 	}
 	masterKey := configui.SessionKey{ChannelAddress: "ABC0001:1", ParamsetKey: hmenum.ParamsetKeyMaster}
 	for name, h := range mk {
 		for _, k := range unrecognisedKeys {
 			store := configui.NewSessionStore()
-			store.Put(masterKey, configui.NewSession(nil, map[string]any{"P": 1}))
+			store.Put(masterKey, configui.NewSession(map[string]any{"P": 1}))
 			_, err := h(store)(context.Background(), rawArgs(t, map[string]any{
 				"channel_address": "ABC0001:1", "paramset_key": k, "parameter": "P", "value": 2,
 			}))
 			wantBadRequestNamingKeys(t, err)
 		}
 		store := configui.NewSessionStore()
-		store.Put(masterKey, configui.NewSession(nil, map[string]any{"P": 1}))
+		store.Put(masterKey, configui.NewSession(map[string]any{"P": 1}))
 		if _, err := h(store)(context.Background(), rawArgs(t, map[string]any{
 			"channel_address": "ABC0001:1", "parameter": "P", "value": 2,
 		})); err != nil {

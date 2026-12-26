@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmreqctx
 
@@ -17,9 +17,11 @@ type centralScopeKey struct{}
 // CUxD devices repeat verbatim on every CCU — so a request that names its
 // CCU must resolve every address on that CCU alone.
 //
-// Only a caller that has already checked that the central exists and holds
-// the address it serves sets the scope; the REST device-route guard is that
-// caller. An empty name leaves ctx unscoped.
+// A caller that serves one address checks first that the central exists and
+// holds it: the REST device-route guard and the binding of the MCP device
+// tools do. The two device lists (REST and MCP) set the scope for a named
+// central and then ask it about every device. An empty name leaves ctx
+// unscoped.
 func WithCentralScope(ctx context.Context, central string) context.Context {
 	if central == "" {
 		return ctx

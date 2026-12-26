@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // incidents_a4_l17_test.go — end-to-end tests for the parity item:
 // IncidentStore.RecordIncident satisfies reliability.IncidentRecorder and

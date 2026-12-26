@@ -53,13 +53,19 @@ Prerequisites:
 - New user-visible behaviour has an entry in `CHANGELOG.md`.
 - Protocol / capability boundaries have a contract test (see
   `tests/contract/`).
-- Every new `.go` file starts with the Apache-2.0 SPDX header
-  (`TestLicenseHeaderOnEveryGoFile` enforces both lines):
+- Every new source file starts with the two lines of the head, in the
+  comment form of its language
+  ([`script/headercheck`](./script/headercheck/headercheck_test.go)
+  enforces both):
 
   ```go
   // SPDX-License-Identifier: Apache-2.0
-  // Copyright (C) 2026 SukramJ.
+  // Copyright (C) 2026 The openccu-loom Authors.
   ```
+
+  Add your name to [`AUTHORS`](./AUTHORS) with your first contribution. A
+  file with a portion of another project names it on the second line:
+  [`provenance.md`](./notes/contributor/provenance.md).
 
 ## Contract-surface traps
 

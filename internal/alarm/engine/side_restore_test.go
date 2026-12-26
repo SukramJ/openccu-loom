@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package engine_test
 
@@ -463,7 +463,7 @@ func TestRowOfAnInterruptedStateMachine(t *testing.T) {
 						t.Errorf("%s left of the exit delay, want %s", snap.TimerRemaining, tc.left)
 					}
 					row, _, err := h.states.Get(h.ctx, "eg")
-					if err != nil || hmAlmDecodePreTriggerState(t, row.ContextJSON) != "" {
+					if err != nil || decodePreTriggerState(t, row.ContextJSON) != "" {
 						t.Errorf("context = %s (%v), want no interrupted state in it", row.ContextJSON, err)
 					}
 				})

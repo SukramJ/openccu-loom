@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmtypes
 
@@ -17,7 +17,7 @@ import "strings"
 // agree on any input and neither is derived from the other.
 //
 // The reachability claim in the paragraph above is measured, not asserted, by
-// TestW2PkgHmtypesPathDataHasNoDaemonConsumer in tests/contract: wire this
+// TestHmtypesPathDataHasNoDaemonConsumer in tests/contract: wire this
 // type into the daemon and that guard requires this comment to be updated.
 // script/reachability cannot report it, because it auto-whitelists every
 // symbol under pkg/hmtypes.

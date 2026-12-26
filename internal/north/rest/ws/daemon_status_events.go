@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
 
@@ -55,11 +55,9 @@ func DaemonStatusTopic() string { return daemonStatusTopic }
 // It is the WebSocket counterpart of the MQTT bridge's AnnounceOffline.
 // On the MQTT plane a broker holds the daemon's last will, so a client
 // learns about a stopped daemon whether the stop was graceful or not.
-// A WebSocket client has no such third party: all it observes is a
-// socket that stopped answering, which is indistinguishable from its own
-// network dropping — the state reported in #591, where a CCU reboot
-// showed up only as reconnect warnings in a log while every entity
-// stayed available.
+// A WebSocket client has no such third party: all it observes is a socket
+// that stopped answering, which is indistinguishable from its own network
+// dropping.
 //
 // This closes the graceful half of that gap: an add-on stop, a
 // `systemctl stop`, a CCU reboot that shuts services down in order. The

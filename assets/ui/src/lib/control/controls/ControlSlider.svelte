@@ -1,9 +1,10 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Mirrors HA frontend's ha-control-slider
   (frontend/src/components/ha-control-slider.ts, Apache-2.0). Same
   visual rhythm: 40 px-thick track, rounded-md radius, 20 % opacity
-  background, fill driven by a brand/state colour. Reimplemented in
-  Svelte 5 — no Lit code reproduced.
+  background, fill driven by a brand/state colour.
 -->
 <script lang="ts">
   import { cn } from "$lib/utils";

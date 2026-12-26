@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package lock
 
@@ -41,9 +41,8 @@ func (w *priorityWriter) priorities() []hmenum.CommandPriority {
 // TestMatterLockCommandsReachTheWriterAtHighPriority pins the southbound
 // urgency of a bridged lock operation.
 //
-// The DoorLock cluster server used to hand the priority down as an
-// argument on its StateSource. It no longer does — the cluster
-// contract names no host enum at all — so the value is decided here, by
+// The DoorLock cluster server hands no priority down: its contract names
+// no host enum. The value is decided here, by
 // matterDispatchPriority, and only a test that drives MatterInvoke and
 // reads the writer can still observe it.
 //

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package security holds the projection types of the Security & Safety
 // domain: the shapes REST, WebSocket and MQTT render.

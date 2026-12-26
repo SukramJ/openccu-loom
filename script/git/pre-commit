@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 #
 # pre-commit — runs format + build + vet + lint + fast tests against the
 # staged Go changes. Installed by `make setup` into .git/hooks/pre-commit.

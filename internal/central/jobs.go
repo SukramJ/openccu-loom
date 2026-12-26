@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package central
 
@@ -21,16 +21,13 @@ import (
 // callback is nil — that way callers register only the jobs whose
 // dependencies are wired (e.g. Hub connectivity needs the JSON-RPC
 // session to be up first).
-//
-// where the Python daemon ships ~13 concrete refresh tasks.
 type StandardJobs struct {
 	// HealthHeartbeatInterval is how often the central records a
-	// heartbeat sample on the health tracker. Matches Python's
-	// `HEALTH_CHECK_INTERVAL` (60 s).
+	// heartbeat sample on the health tracker.
 	HealthHeartbeatInterval time.Duration
 
-	// HubConnectivityRefresh runs `Hub.fetch_connectivity_data` on the
-	// configured cadence. Nil disables.
+	// HubConnectivityRefresh refreshes the per-interface connectivity data
+	// points on the configured cadence. Nil disables.
 	HubConnectivityRefresh  func(ctx context.Context) error
 	HubConnectivityInterval time.Duration
 
@@ -62,38 +59,33 @@ type StandardJobs struct {
 	FirmwareDeliveringCheckInterval time.Duration
 
 	// FirmwareUpdatingCheck polls for firmware updates currently
-	// being applied. Mirrors `_fetch_device_firmware_update_data_in_update`.
+	// being applied.
 	FirmwareUpdatingCheck         func(ctx context.Context) error
 	FirmwareUpdatingCheckInterval time.Duration
 
-	// ProgramRefresh refreshes the CCU's program list. Mirrors
-	// `_refresh_program_data`.
+	// ProgramRefresh refreshes the CCU's program list.
 	ProgramRefresh         func(ctx context.Context) error
 	ProgramRefreshInterval time.Duration
 
-	// SysvarRefresh refreshes the CCU's system-variable list. Mirrors
-	// `_refresh_sysvar_data`.
+	// SysvarRefresh refreshes the CCU's system-variable list.
 	SysvarRefresh         func(ctx context.Context) error
 	SysvarRefreshInterval time.Duration
 
 	// InboxRefresh refreshes the CCU's inbox (devices waiting to be
-	// accepted). Mirrors `_refresh_inbox_data`.
+	// accepted).
 	InboxRefresh         func(ctx context.Context) error
 	InboxRefreshInterval time.Duration
 
 	// ServiceMessagesRefresh refreshes the CCU's service-messages
-	// (low-battery, sticky-unreach, …). Mirrors
-	// `_refresh_service_messages_data`.
+	// (low-battery, sticky-unreach, …).
 	ServiceMessagesRefresh         func(ctx context.Context) error
 	ServiceMessagesRefreshInterval time.Duration
 
 	// AlarmMessagesRefresh refreshes the CCU's alarm-messages.
-	// Mirrors `_refresh_alarm_messages_data`.
 	AlarmMessagesRefresh         func(ctx context.Context) error
 	AlarmMessagesRefreshInterval time.Duration
 
 	// SystemUpdateRefresh polls the CCU's system-firmware update info.
-	// Mirrors `_refresh_system_update_data`.
 	SystemUpdateRefresh         func(ctx context.Context) error
 	SystemUpdateRefreshInterval time.Duration
 
@@ -105,7 +97,8 @@ type StandardJobs struct {
 	InstallModeRefreshInterval time.Duration
 
 	// RefreshClientData performs a periodic full VALUES paramset sweep by
-	// re-fetching all cached data-point values from the CCU. Nil disables.
+	// re-fetching all cached data-point values from the CCU. Nil selects
+	// the default sweep over [Unit.LoadAndRefreshDataPointData].
 	RefreshClientData         func(ctx context.Context) error
 	RefreshClientDataInterval time.Duration
 
@@ -128,36 +121,12 @@ type StandardJobs struct {
 
 // Default intervals for the background scheduler jobs.
 //
-// "Intervall-Konstanten dokumentieren und als
-// Konfigurationsparameter exponieren — identisch zu Python."
-//
-// Go defaults vs. Python ScheduleTimerConfig
-//
-//	Go constant Go default Python field Python default Note
-//	─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-//	defaultHealthHeartbeat 60 s (no direct Python peer) — Go-only; health tracker heartbeat
-//	defaultRefreshClientDataSlot 5 min periodic_refresh_interval 15 s BY DESIGN: push architecture means a
-//	 full sweep is a recovery mechanism,
-//	 not the primary data source; 5 min
-//	 reduces CCU load without sacrificing
-//	 correctness.
-//	defaultProgramRefreshSlot 30 s sys_scan_interval 30 s Exact match ✓ — a hub entry added on
-//	defaultSysvarRefreshSlot 30 s sys_scan_interval 30 s the CCU appears within half a minute.
-//	defaultInboxRefreshSlot 5 min sys_scan_interval 30 s Go uses per-job intervals where Python
-//	defaultServiceMessagesSlot 5 min sys_scan_interval 30 s reuses one shared `sys_scan_interval`;
-//	defaultAlarmMessagesSlot 5 min sys_scan_interval 30 s these three stay conservative.
-//	defaultHubMetrics 5 min metrics_refresh_interval 60 s Slight divergence; non-critical.
-//	defaultHubConnectivity 2 min metrics_refresh_interval 60 s Python reuses metrics interval for
-//	 connectivity; Go separates them.
-//	defaultFirmwareCheckSlot 60 min device_firmware_check_interval 6 h Go is more eager; acceptable as the
-//	 CCU call is cheap.
-//	defaultFirmwareDeliverySlot 1 h device_firmware_delivering_check 1 h Exact match ✓
-//	defaultFirmwareUpdatingSlot 30 s device_firmware_updating_check 5 min BY DESIGN: active firmware flash is
-//	 time-sensitive; 30 s gives fast UI
-//	 feedback during the update window.
-//	defaultSystemUpdateSlot 60 min system_update_check_interval 4 h Go is more eager; non-critical.
-//	defaultInstallModeSlot 30 s (no Python peer; Python uses events) — Go-only; polls install-mode drift.
-//	defaultReconcileSlot 5 min (no Python peer) — Go-only; hybrid reconciliation pass.
+// The CCU pushes its value changes, so the sweeps are recovery and drift
+// checks rather than the primary data source, and most run every few minutes.
+// The shorter ones have a reason of their own: a program or system variable
+// added on the CCU appears within half a minute, a running device firmware
+// update shows its progress, and a pairing window opened on the CCU is
+// noticed while it is still open.
 //
 // Override any default by setting the corresponding *Interval field on
 // [StandardJobs] before calling [RegisterStandardJobs]. A zero or
@@ -185,8 +154,9 @@ const (
 // defaultRefreshClientData returns a default RefreshClientData implementation
 // that delegates to [Unit.LoadAndRefreshDataPointData] and wraps the
 // call with [hmevent.DataRefreshTriggeredEvent] / [hmevent.DataRefreshCompletedEvent]
-// bookends. Returns nil when the central has no load-refresh function wired,
-// so the slot stays nil-by-default and is not registered.
+// bookends. Returns nil for a nil unit. A central without a load-refresh
+// function still gets the job; each run then reports the missing function as
+// its error.
 func defaultRefreshClientData(unit *Unit) func(ctx context.Context) error {
 	if unit == nil {
 		return nil
@@ -291,13 +261,10 @@ func reconcileRun(unit *Unit, reconcile, notReady func(context.Context) error) f
 }
 
 // gatedRunWithDevicesCreatedGate is like [gatedRun] but adds an additional
-// condition: the job only executes after at least one DeviceCreatedEvent has
-// been observed (i.e. [Unit.IsDevicesCreated] returns true).
-//
-// This mirrors
-// `central/scheduler.py` which defers hub jobs (sysvar/program/alarm
-// refresh) until the device creation phase completes. Use this wrapper
-// for hub-level periodic jobs when device presence is a prerequisite.
+// condition: the job only executes once [Unit.IsDevicesCreated] returns true,
+// i.e. a DeviceCreatedEvent has been observed or the domain model already
+// holds devices. Use this wrapper for hub-level periodic jobs (sysvar,
+// program, alarm refresh) when device presence is a prerequisite.
 //
 // When [Unit.WireDevicesCreatedGate] has not been called, this
 // behaves identically to [gatedRun] (gate is a no-op).
@@ -322,13 +289,12 @@ func gatedRunWithDevicesCreatedGate(unit *Unit, skipOnConnectionIssue bool, fn f
 // separately from [RegisterStandardJobs] because the daemon builds their
 // hooks — which resolve CCU backends through the ValueWriter — after the
 // standard jobs are registered, so they arrive in a second registration
-// pass. Same lifecycle constraint: the scheduler must not have been
-// started yet. The slow check hydrates the per-device firmware data and
+// pass. The slow check hydrates the per-device firmware data and
 // therefore runs behind the devices-created gate; the delivery/updating
 // checks track CCU-side update transactions and only need the
-// operational gate. Unlike [RegisterStandardJobs] this may also run
-// after the scheduler started — a post-start Add launches the job
-// runner immediately (same pattern as the scheduled-backup job).
+// operational gate. This may run after the scheduler started — a
+// post-start Add launches the job runner immediately (same pattern as the
+// scheduled-backup job).
 func RegisterFirmwareJobs(unit *Unit, cfg StandardJobs) ([]string, error) {
 	if unit == nil {
 		return nil, errors.New("central: nil unit")
@@ -380,9 +346,9 @@ func RegisterFirmwareJobs(unit *Unit, cfg StandardJobs) ([]string, error) {
 }
 
 // RegisterStandardJobs wires the configured jobs onto the central's
-// scheduler. Returns the names of registered jobs for diagnostics. The
-// scheduler must not have been started yet — same lifecycle constraint
-// as [scheduler.Scheduler.Add].
+// scheduler. Returns the names of registered jobs for diagnostics. A job
+// registered after the scheduler started runs from then on, see
+// [scheduler.Scheduler.Add].
 func RegisterStandardJobs(unit *Unit, cfg StandardJobs) ([]string, error) { //nolint:gocognit,gocyclo,funlen // composition/wiring: long sequential setup
 	if unit == nil {
 		return nil, errors.New("central: nil unit")
@@ -469,9 +435,10 @@ func RegisterStandardJobs(unit *Unit, cfg StandardJobs) ([]string, error) { //no
 	// go-hmrpc connection that pings it, judges its PONG and callback
 	// freshness, and publishes the loss and the recovery itself (ADR 0094).
 
-	// All jobs below are gated: they only run while the central is
-	// operational (see [isOperational]) and when there is no connection
-	// issue.
+	// The jobs below are gated on the central being operational (see
+	// [isOperational]); the reconcile job then runs its not-ready branch
+	// instead. Whether a job also skips while an interface has a connection
+	// issue is set per job.
 
 	if cfg.HubConnectivityRefresh != nil {
 		interval := cfg.HubConnectivityInterval
@@ -591,15 +558,13 @@ func RegisterStandardJobs(unit *Unit, cfg StandardJobs) ([]string, error) { //no
 
 	// RefreshClientData: periodic full VALUES paramset sweep — re-fetches
 	// all data-point values from the CCU to catch any push events that
-	// Were missed.
-	// (central/scheduler.py).
+	// were missed.
 	//
 	// Provide a default implementation when the caller leaves this
 	// slot nil so that the sweep always runs even without custom wiring.
 	// The default delegates to [Unit.LoadAndRefreshDataPointData]
 	// and wraps it in DataRefreshTriggeredEvent / DataRefreshCompletedEvent
-	// Bookends
-	// (central/scheduler.py:693).
+	// bookends.
 	if cfg.RefreshClientData == nil {
 		cfg.RefreshClientData = defaultRefreshClientData(unit)
 	}

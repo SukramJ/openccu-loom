@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package light
 
@@ -17,10 +17,9 @@ import (
 // exposes the standard dimmer surface (LEVEL) plus the optional
 // COLOR_TEMPERATURE and EFFECT inputs DALI fixtures may surface.
 //
-// Functionally a DALI light is RGBWLight minus HUE/SATURATION (DALI does
-// not carry RGB). To keep the API focussed and the type hierarchy shallow we
-// compose [ColorTempLight] directly and re-use its KELVIN handling; effects
-// are layered on top via the optional EFFECT parameter.
+// It composes [ColorTempLight] and re-uses its KELVIN handling; effects are
+// layered on top via the optional EFFECT parameter. HUE and SATURATION are
+// read ([DRGDaliLight.HSColor]) but not offered as a colour mode.
 type DRGDaliLight struct {
 	*ColorTempLight
 
@@ -29,13 +28,9 @@ type DRGDaliLight struct {
 	// channel's VALUE_LIST. nil when the channel does not carry EFFECT.
 	effect *generic.ActionSelect
 
-	// hue / saturation are the optional HUE / SATURATION data points. Most
-	// DALI ballasts are colour-temperature only, but the IPDRGDALI schema
-	// maps both fields, and the CCU's UNIVERSAL_LIGHT_RECEIVER channel type
-	// carries them on RGB-capable DALI fixtures — mirrors the reference
-	// CustomDpIpDrgDaliLight, which resolves the same pair (hue_field /
-	// saturation_field on CombinedHsColorField). nil on a channel that
-	// carries neither.
+	// hue / saturation are the optional HUE / SATURATION data points, which
+	// the IPDRGDALI schema maps: the UNIVERSAL_LIGHT_RECEIVER channels of the
+	// HmIP-DRG-DALI describe both. nil on a channel that carries neither.
 	hue        *generic.Integer
 	saturation *generic.Float
 }
@@ -72,7 +67,7 @@ func (l *DRGDaliLight) HSColor() (hue int32, saturation float64, ok bool) {
 // NamePostfix reports the entity-name suffix ("color_temp").
 func (l *DRGDaliLight) NamePostfix() string { return "color_temp" }
 
-// SetEffect sends an effect by its String label (e.g. "Off", "Flash") to the
+// SetEffect sends an effect by its String label (e.g. "NO_EFFECT") to the
 // DALI channel. Returns nil without writing when the channel carries no EFFECT
 // parameter — older DALI fixtures without software effect support.
 func (l *DRGDaliLight) SetEffect(ctx context.Context, label string, priority hmenum.CommandPriority) error {

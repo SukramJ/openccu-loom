@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- Areas: operator-defined room groupings above CCU rooms (a floor, a
 -- shed, a terrace roof). CCU rooms are flat and per-central; an area
 -- collects (central, room) pairs so views can filter one level higher.

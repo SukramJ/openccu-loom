@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package cover
 
@@ -24,7 +24,7 @@ func (w *countWriter) SetValue(_ context.Context, _ string, _ hmenum.Parameter, 
 	return nil
 }
 
-// ─── L3: Cover.Open / Close / SetPosition gates ───────────────────────────────
+// ─── Cover.Open / Close / SetPosition gates ───────────────────────────────
 
 func TestCoverOpenSkipsWhenAlreadyOpen(t *testing.T) {
 	t.Parallel()
@@ -106,7 +106,7 @@ func TestCoverSetPositionPassesWhenChanged(t *testing.T) {
 	}
 }
 
-// ─── L4: Blind.SetPosition / SetTilt / OpenTilt / CloseTilt gates ────────────
+// ─── Blind.SetPosition / SetTilt / OpenTilt / CloseTilt gates ────────────
 
 func TestBlindSetPositionSkipsWhenUnchanged(t *testing.T) {
 	t.Parallel()
@@ -194,7 +194,7 @@ func TestBlindCloseTiltSkipsWhenAlreadyClosed(t *testing.T) {
 	}
 }
 
-// ─── L5: Garage.Open / Close / Vent gates ────────────────────────────────────
+// ─── Garage.Open / Close / Vent gates ────────────────────────────────────
 
 type garageCountWriter struct{ count int }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package siren
 
@@ -19,7 +19,7 @@ import (
 // key, same device, two wire values, and no error on either path.
 //
 // Seconds is the unit, because that is what Home Assistant's MQTT siren sends
-// back for `duration` and what the service handler has always done. The
+// back for `duration` and what the siren's service handler read before. The
 // canonical key is `seconds`, the shape every other timed operation uses; the
 // two aliases are kept so existing clients keep working.
 //

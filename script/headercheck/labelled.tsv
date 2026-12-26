@@ -1,0 +1,6 @@
+# path	reason
+notes/	the working documents themselves
+docs/adr/	decisions, which number their questions
+CHANGELOG.md	the entries of released versions
+script/headercheck/headercheck_test.go	the labels it refuses
+tests/contract/doc_purity_test.go	the tags it refuses

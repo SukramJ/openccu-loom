@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmenum
 
 // DeviceProfile is the name of a custom device profile
-// ("IPSwitch", "RfCover", …). Concrete constants land alongside the
-// auto-generated registry entries in internal/model/custom.
+// ("IPSwitch", "RfCover", …). The profiles themselves are
+// maintained by hand in internal/model/custom (ADR 0063).
 type DeviceProfile string
 
 // String returns the wire representation.
 func (p DeviceProfile) String() string { return string(p) }
 
-// DeviceProfile constants mirror the Python DeviceProfile StrEnum
-// Values are the exact
-// string forms used as registry keys. Only the profiles needed by the
-// registered constructors are declared here; the full enum is added
-// incrementally alongside each sub-package's init block.
+// DeviceProfile constants. The values are the exact strings used as registry
+// keys. Not every registered profile has a constant here: a constructor may
+// also be registered under a literal name (internal/model/custom/light does).
 const (
 	// Climate profiles.
 	DeviceProfileIPThermostat       DeviceProfile = "IPThermostat"

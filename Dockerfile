@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
+#
 # Multi-stage build for openccu-loom. Pure-Go (CGO disabled) so the
 # final image can be distroless-based and statically linked. The Config UI
 # (Svelte SPA) is built from source in its own stage and embedded into the
@@ -53,6 +55,8 @@ FROM gcr.io/distroless/static-debian12:nonroot
 WORKDIR /app
 COPY --from=builder /out/openccu-loom /app/openccu-loom
 COPY --from=builder /src/assets/openapi.yaml /app/assets/openapi.yaml
+COPY --from=builder /src/LICENSE /src/NOTICE /src/THIRD-PARTY-NOTICES.md /app/
+COPY --from=builder /src/licenses /app/licenses/
 USER nonroot:nonroot
 
 # REST API + Config UI (SPA) + first-run /setup + bootstrap

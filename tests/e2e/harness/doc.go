@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package harness runs a complete openccu-loom daemon as a child
 // process for end-to-end black-box tests under tests/e2e/.

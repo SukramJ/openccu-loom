@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package golden hosts session-replay tests: recorded CCU
 // interactions are fed into the daemon and the emitted events are

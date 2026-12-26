@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package lock implements the lock custom data point.
 //
@@ -42,11 +42,10 @@ type UnlockEvent struct {
 // Writer is an alias for [generic.Writer].
 type Writer = generic.Writer
 
-// State enumerates the high-level lock state. Values.
-// MQTT-Discovery `state_locked: "LOCKED"` etc. mappings match the
-// `value_template`-extracted JSON values 1:1. HA's MQTT-Lock
-// platform compares strings case-sensitively; emitting lowercase
-// here would render every lock entity as `unknown` in HA.
+// State enumerates the high-level lock state. The values are the strings
+// the MQTT discovery payload names as `state_locked` and `state_unlocked`.
+// Home Assistant's MQTT lock compares them case-sensitively, so lowercase
+// here would render every lock entity as `unknown`.
 type State string
 
 // State values.
@@ -56,7 +55,7 @@ const (
 	StateUnlocked State = "UNLOCKED"
 )
 
-// Direction reports whether the motor is currently moving. Values
+// Direction reports whether the motor is currently moving.
 type Direction string
 
 // Direction values. The CCU DIRECTION parameter uses "DOWN" for a
@@ -71,9 +70,7 @@ const (
 )
 
 // LockError enumerates the error states the CCU reports on the ERROR_JAMMED /
-// ERROR parameter for locks. The type is exported (unlike Python's private
-// underscore prefix) because Go consumers need it for per-error
-// classification.
+// ERROR parameter for locks: the VALUE_LIST of ERROR on an HM-Sec-Key.
 type LockError string //nolint:revive // "Error" would shadow the built-in error interface in this package
 
 // LockError values.
@@ -126,12 +123,11 @@ type Lock struct {
 
 	// openMu guards openMovement.
 	openMu sync.Mutex
-	// openMovement is true while an HmIP lock pulls its latch. The device
-	// reports no open state, only the motor direction (ACTIVITY_STATE) and
-	// the bolt position (LOCK_STATE): opening moves UP while the bolt is
-	// already UNLOCKED and returns DOWN to the unlocked position. That DOWN
-	// is not a locking movement, so the movement is remembered from the UP
-	// until the motor reports STABLE (or UNKNOWN) again.
+	// openMovement is true while an HmIP lock pulls its latch. No parameter
+	// says so; it follows from two others. An UP of ACTIVITY_STATE with
+	// LOCK_STATE already UNLOCKED can only be the latch, and the DOWN after
+	// it brings the motor back rather than locking the door. The flag spans
+	// both, from the UP to the next STABLE or UNKNOWN.
 	openMovement bool
 
 	// IP-locks expose LOCK_STATE and DIRECTION as read-only ENUM
@@ -333,15 +329,14 @@ func (l *Lock) SubDataPointKeys() []hmtypes.DataPointKey {
 // --- state accessors ---
 
 // LockState returns the current lock state. IP locks read LOCK_STATE
-// (string enum); RF / Button locks invert the bool STATE wire
-// Value (false → locked, true → unlocked).
+// (string enum); RF locks read the bool STATE, where false is locked and
+// true unlocked; button locks read their bool the other way round.
 //
-// The inversion is the firmware's, not an artefact of the port. OpenCCU-Base
-// src/webui/www_source/ise/js/iseButtonsKeyMatic.js lights the "open" button
-// on `opts.stState == 1` and the "closed" one otherwise, and its handlers
-// write the same way round — `onClickClose` sends STATE 0, `onClickOpen`
-// sends 1. The device descriptor cannot settle this: STATE is declared a bare
-// BOOL with no VALUE_LIST on every HM-Sec-Key variant.
+// The polarity of STATE is the one the CCU's WebUI uses
+// (../OpenCCU-Base/src/webui/www_source/ise/js/iseButtonsKeyMatic.js): it
+// marks the lock open while STATE is 1 (:43), and its close button writes 0
+// (:62), its open button 1 (:73). The device descriptor cannot settle this:
+// STATE is a bare BOOL with no VALUE_LIST on every HM-Sec-Key variant.
 func (l *Lock) LockState() (State, bool) {
 	if l.boolStateDp != nil {
 		v, ok := l.boolStateDp.Value()
@@ -462,10 +457,8 @@ func (l *Lock) updateOpenMovement() {
 
 // NamePostfix returns the suffix appended to a lock's data-point name.
 // The default Lock has no postfix; ButtonLock (Kind=KindButton) returns
-// "BUTTON_LOCK" (uppercase, matching the wire parameter name). HA's
-// unique_id hash is case-sensitive, so a lowercase postfix would produce
-// a different entity slug than the Python reference and re-register the
-// entity under a new ID across stacks.
+// "BUTTON_LOCK" in upper case, the parameter name its data-point key
+// carries. Changing the spelling would change the entity's identity.
 func (l *Lock) NamePostfix() string {
 	if l.Kind == KindButton {
 		return "BUTTON_LOCK"
@@ -577,8 +570,8 @@ func (l *Lock) send(ctx context.Context, cmd command, priority hmenum.CommandPri
 
 // IP locks use LOCK_TARGET_LEVEL with the ENUM string labels below.
 // The CCU XML-RPC interface accepts both integer indices and string labels
-// for ENUM parameters. String labels are used here for parity with the
-// reference implementation and for clarity in CCU logs.
+// for ENUM parameters. String labels are used here because they do not depend
+// on the VALUE_LIST order and are readable in CCU logs.
 //
 // These three constants are the single definition of "which
 // LOCK_TARGET_LEVEL value performs which lock operation": both
@@ -600,17 +593,14 @@ const (
 // echo, and [Lock.HADiscoveryEntity] republishes it as the payload_lock /
 // payload_unlock strings Home Assistant publishes onto the STATE command
 // topic. Any one of the four drifting alone unlocks a door the other three
-// believe is locked; tests/contract/w2Cst_lock_rf_state_parity_test.go crosses
+// believe is locked; tests/contract/lock_rf_state_parity_test.go crosses
 // them.
 //
 // Authority: the KEYMATIC channel declares STATE as a logical boolean whose
-// physical value is the motor's LEVEL byte
-// (../OpenCCU-Base/firmware/rftypes/rf_keymatic.xml:1, paramset_def
-// "keymatic_valueset"), so false is the zero-LEVEL end — locked — and true
-// the driven end. The description carries no explicit boolean-to-LEVEL
-// conversion element, so the direction itself is inherited from the port and
-// unverified against the firmware description; what these constants remove is
-// the drift between the four sites, not that uncertainty.
+// physical value is LEVEL (../OpenCCU-Base/firmware/rftypes/rf_keymatic.xml:1,
+// paramset_def "keymatic_valueset") and states no conversion between the
+// two. Which end is locked is therefore taken from the CCU's WebUI, see
+// [Lock.LockState].
 const (
 	rfStateLocked   = false
 	rfStateUnlocked = true
@@ -708,12 +698,9 @@ func (l *Lock) writeButtonParam(ctx context.Context, value bool, priority hmenum
 func (l *Lock) observeCommand(cmd command) {
 	// Optimistic echo: synthesise LOCK_STATE / STATE immediately after a
 	// write so [State] / [IsLocked] reflect the desired post-write value
-	// before the CCU push-callback arrives. The Python reference does not do
-	// this — it relies solely on the CCU push for state updates. The
-	// optimistic path here improves responsiveness for callers (e.g. the
-	// MQTT bridge) that poll State right after a write command; it is
-	// harmless because the next CCU push overwrites the synthesised value.
-	// Documented as a deliberate divergence in notes/parity/by_design.md.
+	// before the CCU push-callback arrives, for callers that read State
+	// right after a write command. The next CCU push overwrites the
+	// synthesised value (notes/parity/by_design.md, A2-D20).
 	if l.stateDp != nil {
 		var label string
 		switch cmd {

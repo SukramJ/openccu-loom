@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package audit
 
@@ -26,19 +26,19 @@ type ChangeEntry struct {
 }
 
 // ParamChange holds the before/after values for a single parameter
-// within a ChangeEntry. Mirrors the inner dict {"old": ..., "new": ...}
+// within a ChangeEntry; it serialises as {"old": ..., "new": ...}.
 type ParamChange struct {
 	Old any `json:"old,omitempty"`
 	New any `json:"new,omitempty"`
 }
 
 // ChangeLog is a session-scoped, in-memory FIFO of ChangeEntry slices.
-// Concurrent-safe. Sessions are identified by an opaque string key
-// (typically a UUID from the UI/REST layer); the key corresponds to
-// Entry_id in 's ConfigChangeLog.
+// Concurrent-safe. Sessions are identified by an opaque string key; the
+// one production writer, the config.session.save WebSocket command, passes
+// the edit session's ID. Nothing in the daemon reads the log back.
 //
-// The optional MaxEntries field caps each session's slice to prevent
-// unbounded growth; oldest entries are dropped when the cap is hit.
+// maxEntries caps each session's slice to prevent unbounded growth; oldest
+// entries are dropped when the cap is hit.
 type ChangeLog struct {
 	mu         sync.RWMutex
 	sessions   map[string][]ChangeEntry
@@ -82,9 +82,8 @@ func (l *ChangeLog) Add(sessionID string, e ChangeEntry) ChangeEntry {
 
 // GetEntries returns entries for sessionID, optionally filtered by
 // channelAddress prefix (empty = no filter), most-recent-first, up to
-// limit entries. Also returns the total number of matching entries
-// Before the limit is applied (mirrors 's
-// get_entries return signature).
+// limit entries (limit <= 0 means all). Also returns the total number of
+// matching entries before the limit is applied.
 //
 // An unknown sessionID returns (nil, 0, false).
 func (l *ChangeLog) GetEntries(sessionID, channelAddress string, limit int) ([]ChangeEntry, int, bool) {
@@ -119,8 +118,7 @@ func (l *ChangeLog) GetEntries(sessionID, channelAddress string, limit int) ([]C
 }
 
 // ClearByEntryID removes all entries whose EntryID equals entryID from
-// SessionID's slice. It mirrors 's
-// clear_by_entry_id. Returns the number of entries removed.
+// sessionID's slice and returns the number of entries removed.
 func (l *ChangeLog) ClearByEntryID(sessionID, entryID string) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()

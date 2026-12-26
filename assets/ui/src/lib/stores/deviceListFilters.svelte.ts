@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Device-list filter state. Held at module scope so it survives the route
 // component unmounting/remounting, and persisted to localStorage so the
 // operator's search term, filters and grouping survive a full page reload.
@@ -42,7 +45,7 @@ function load(): DeviceListFilters {
 
 export const deviceListFilters = $state<DeviceListFilters>(load());
 
-// Persist the current filter/sort state. Call after mutating the store (the
+// Persist the current filter state. Call after mutating the store (the
 // DeviceList view does so from its sync effect). Best-effort; ignores a
 // disabled or full localStorage.
 export function persistDeviceListFilters(): void {

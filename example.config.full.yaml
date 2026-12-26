@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
 #
 # openccu-loom — COMPLETE annotated reference configuration
 #
@@ -412,7 +413,7 @@ north:
     # channel only). Matter-only.
     expose_secondary_channels: false
 
-    # IANA vendor ID. 0xFFF1 = developer / test block.
+    # Matter vendor ID, allocated by the CSA. 0xFFF1 = test vendor.
     # NEVER use 0xFFF1 in production.  [default: 0xFFF1]
     vendor_id: 0xFFF1
 
@@ -443,7 +444,7 @@ north:
     # [default: empty]
     mdns_interfaces: []
 
-    # Intentional UniqueID rotation on every boot (for T11 chip-tool test).
+    # Intentional UniqueID rotation on every boot (for controller tests).
     # false = stable UniqueID across restarts (production: Apple Home / Google Home).
     # true = breaks accessory recognition after daemon restart (dev/test only).
     # [default: false]

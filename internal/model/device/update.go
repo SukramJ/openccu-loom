@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package device
 
@@ -36,9 +36,8 @@ var (
 	_ payload.HADiscoveryComponentBuilder = (*Update)(nil)
 )
 
-// Update is the per-device firmware-update surface — the MVP port of
-// It is created automatically
-// when [Config.Updatable] is true.
+// Update is the per-device firmware-update surface. It is created
+// automatically when [Config.Updatable] is true.
 type Update struct {
 	device    *Device
 	updater   FirmwareUpdater
@@ -50,7 +49,8 @@ type Update struct {
 	// mu guards isRegistered.
 	mu sync.RWMutex
 	// isRegistered tracks whether this update entity has been registered with a
-	// north-bound adapter (e.g. MQTT Discovery). Set by Register Unregister.
+	// north-bound adapter. Set by Register, cleared by Unregister; no
+	// production code calls either.
 	isRegistered bool
 }
 
@@ -126,7 +126,7 @@ func (u *Update) Config() payload.ConfigPayload {
 	}
 }
 
-// State returns the four live firmware-state fields mirroring
+// State returns the four live firmware-state fields:
 //
 //	{
 //	 "firmware": "<installed>",
@@ -203,24 +203,17 @@ func (u *Update) HADiscoveryComponent(ctx payload.HADiscoveryContext) hadiscover
 
 // TranslationKey returns the i18n lookup key for this update entity.
 //
-// return "device_update"
-//
-// North-bound adapters (HA UpdatePlatform, WS push) use this string as the
-// entity's display-name translation key.
+// No production code reads it.
 func (u *Update) TranslationKey() string { return "device_update" }
 
 // ─── Name ─────────────────────────────────────────────────────────────
 
 // Name returns the entity name for this update data point.
-//
-// def name(self) -> str: return "Update"
 func (u *Update) Name() string { return "Update" }
 
 // ─── FullName ─────────────────────────────────────────────────────────
 
 // FullName returns the device-prefixed full name for this update entity.
-//
-// def full_name(self) -> str: return f"{self._device.name} Update"
 func (u *Update) FullName() string {
 	if u == nil || u.device == nil {
 		return "Update"
@@ -236,8 +229,6 @@ func (u *Update) FullName() string {
 
 // Register marks this update entity as registered with the north-bound
 // adapter (e.g. MQTT Discovery).
-//
-// def register(self) -> None: self._is_registered = True
 func (u *Update) Register() {
 	if u == nil {
 		return
@@ -248,8 +239,6 @@ func (u *Update) Register() {
 }
 
 // Unregister marks this update entity as no longer registered.
-//
-// def unregister(self) -> None: self._is_registered = False
 func (u *Update) Unregister() {
 	if u == nil {
 		return
@@ -274,9 +263,9 @@ func (u *Update) IsRegistered() bool {
 // Start dispatches the firmware update. When refreshDelays is
 // non-empty and a [FirmwareRefresher] is configured, the caller
 // receives a channel that closes once every scheduled refresh has
-// fired — this lets the domain layer retry data reads at the intervals
-// the CCU typically settles at (mirrors
-// `update_firmware(refresh_after_update_intervals=...)`).
+// fired, so a caller can have the firmware data re-read while the CCU
+// settles. Without an attached updater it returns an error, which is the
+// case in a running daemon (see [Device.AttachUpdate]).
 func (u *Update) Start(ctx context.Context, refreshDelays []time.Duration) (<-chan struct{}, error) {
 	if u.updater == nil {
 		return nil, errors.New("device/update: no firmware updater configured")

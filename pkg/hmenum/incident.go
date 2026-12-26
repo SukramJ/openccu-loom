@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmenum
 
@@ -49,7 +49,9 @@ const (
 // String returns the wire representation.
 func (t DeviceTriggerEventType) String() string { return string(t) }
 
-// ServiceMessageType mirrors the CCU's AlType numeric classification.
+// ServiceMessageType is the numeric type the CCU gives an alarm object, as
+// the get_service_messages script reads it. What each number means is not
+// stated in the open part of the firmware; the names are unverified.
 type ServiceMessageType int
 
 // ServiceMessageType values.

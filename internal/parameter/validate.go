@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package parameter
 
@@ -48,9 +48,9 @@ type ValidateOptions struct {
 	AllowSpecialValues bool
 
 	// StrictPrecision, when true, rejects float values that have a
-	// fractional part when the descriptor's Unit implies integer steps
-	// (i.e. Unit == "%" or Unit == "s" and Min/Max are integer-valued).
-	// When false, fractional floats are accepted silently.
+	// fractional part when the descriptor's Min and Max are both
+	// integer-valued. The descriptor's Unit is not looked at. When false,
+	// fractional floats are accepted silently.
 	StrictPrecision bool
 }
 
@@ -79,22 +79,19 @@ func Validate(desc hmproto.ParameterData, v hmtypes.ParamValue) error {
 // parameters like HmIP-eTRV.LEVEL to read-only sensors regardless of the
 // wire descriptor — is respected.
 //
-// dp must not be nil. If dp does not implement [WritabilityReporter] the
-// function falls back to the descriptor-only path (same as [Validate]).
+// dp must not be nil.
 //
-// Callers: REST PUT /value handlers, MQTT command subscriber, WS dp-write
-// handlers — any path that has a live data-point reference.
+// Its caller is the validation of the channel's Set and SetMany
+// (internal/model/device/channel_set.go), which falls back to [Validate] for
+// a data point that does not report its own writability.
 func ValidateWithDP(dp WritabilityReporter, desc hmproto.ParameterData, v hmtypes.ParamValue, opts ValidateOptions) error {
 	// Override the descriptor-level writability check with the DP's own
 	// IsWritable() which incorporates the IsForcedSensor overlay.
 	if !dp.IsWritable() {
 		return ErrNotWritable
 	}
-	// Delegate to ValidateWithOptions but skip its redundant writable check
-	// by temporarily masking it: we pass a desc clone that has WRITE set so
-	// the gate inside ValidateWithOptions becomes a no-op. We achieve this
-	// more cleanly by extracting the type/range/enum checks into a separate
-	// helper and calling it directly.
+	// The type, range and enum checks are shared with ValidateWithOptions;
+	// its check of the descriptor's OPERATIONS mask is left out here.
 	return validateValue(desc, v, opts)
 }
 
@@ -221,9 +218,8 @@ func validateValue(desc hmproto.ParameterData, v hmtypes.ParamValue, opts Valida
 //
 // Only numeric sentinel values participate; non-numeric markers such as
 // {"OPTIONAL": true} are ignored. Bypassing MIN/MAX for a declared special
-// value matches the CCU server's own clamp behaviour (the reference CCU
-// simulator ccu.py _clamp_numeric_value keeps declared special values
-// unclamped) and the write-side special handling in the reference
+// value matches the simulated CCU (godevccu internal/ccu/rpcfunctions.go,
+// clampNumeric, returns a declared special value unclamped) and the write-side special handling in the reference
 // (model/generic/number.py _prepare_number_for_sending, which accepts a
 // declared special where the plain MIN/MAX check would reject it).
 // loom:reachable:reason="single source of truth for the SPECIAL MIN/MAX-bypass rule; called by the write-coerce path (coerce.go), the validation path (validate.go), and the runtime read path (internal/model/generic bounds.go) — the reachability heuristic does not resolve the delegated cross-package call"
@@ -257,20 +253,57 @@ func MatchesSpecialValue(desc hmproto.ParameterData, fv float64) bool {
 	return false
 }
 
+// SpecialValue returns the numeric SPECIAL value the descriptor declares under
+// id, in either of the shapes [MatchesSpecialValue] reads.
+func SpecialValue(desc hmproto.ParameterData, id string) (float64, bool) {
+	raw := bytes.TrimSpace(desc.Special)
+	if len(raw) == 0 {
+		return 0, false
+	}
+	switch raw[0] {
+	case '[':
+		var list []struct {
+			ID    string          `json:"ID"`
+			Value json.RawMessage `json:"VALUE"`
+		}
+		if json.Unmarshal(raw, &list) != nil {
+			return 0, false
+		}
+		for _, e := range list {
+			if e.ID == id {
+				return numberOf(e.Value)
+			}
+		}
+	case '{':
+		var obj map[string]json.RawMessage
+		if json.Unmarshal(raw, &obj) != nil {
+			return 0, false
+		}
+		return numberOf(obj[id])
+	}
+	return 0, false
+}
+
 // numberEquals reports whether raw decodes to a JSON number equal to fv.
 // A non-numeric value (missing key, string, nested object) yields false so a
 // mixed SPECIAL blob such as {"NOT_USED": 0.0, "OPTIONAL": {...}} still
 // matches its numeric sentinels without tripping on the marker entry.
 func numberEquals(raw json.RawMessage, fv float64) bool {
+	f, ok := numberOf(raw)
+	return ok && f == fv
+}
+
+// numberOf decodes raw as a JSON number.
+func numberOf(raw json.RawMessage) (float64, bool) {
 	if len(raw) == 0 {
-		return false
+		return 0, false
 	}
 	var n json.Number
 	if json.Unmarshal(raw, &n) != nil {
-		return false
+		return 0, false
 	}
 	f, err := n.Float64()
-	return err == nil && f == fv
+	return f, err == nil
 }
 
 // checkFloatPrecision rejects a float value that has a fractional part when

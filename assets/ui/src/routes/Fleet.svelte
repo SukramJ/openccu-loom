@@ -1,15 +1,17 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
-  Read-only cross-CCU overview (roadmap "Operations & multi-CCU").
+  Read-only cross-CCU overview.
   Additive lens over data the SPA already fetches elsewhere:
 
     - GET /api/v1/system/ccu (`api.getSystemCCUs()`) — per-central
       name/host/availability/model/version/config-URL/configured
       interfaces. Already reflects runtime-added CCUs live.
-    - `deviceStore` (the same store DeviceList/Overview use) — device
+    - `deviceStore` (the same store DeviceList uses) — device
       counts are derived client-side by filtering `DeviceSummary.central`
       against each CCU's name; no new endpoint needed.
 
-  Rooms/functions stay per-CCU by design (see docs/roadmap.md) — this
+  Rooms and functions stay per CCU — this
   route only surfaces fleet-level identity + reachability + device
   counts, never mutates anything.
 -->
@@ -74,10 +76,10 @@
     return deviceStore.items.filter((d) => d.central === central).length;
   }
 
-  // An interface the CCU reports but the daemon is not configured for (or
-  // the reverse) is the signal worth surfacing — the lists are matched on
-  // the interface identifier the CCU uses in callbacks, which is the same
-  // token `configured_interfaces` carries.
+  // True for an interface the CCU reports but the daemon is not configured
+  // for; the reverse is not flagged. Matched on the reported `address`
+  // against the configured interface names. On openccu-lite the daemon fills
+  // `address` with the name; that a CCU reports the name there is unverified.
   function unmanaged(ccu: SystemCCUEntry, address: string): boolean {
     return !ccu.configured_interfaces.includes(address);
   }

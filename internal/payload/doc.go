@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package payload partitions a struct's fields into three
 // categorical maps — info, config, state — driven by struct tags.
-// It is the Go adaptation.
-// `@info_property` / `@config_property` / `@state_property`
-// decorators.
 //
 // Tag syntax:
 //
@@ -20,16 +17,11 @@
 //
 // Default behaviour:
 //   - untagged fields are ignored (opt-in)
-//   - `alt=NAME` overrides the map key (JSON-tag-style fallback: we
-//     use it when the call site asks for `UseAltNames`)
+//   - `alt=NAME` overrides the map key when the call site asks for
+//     `UseAltNames`
 //   - values that are zero, nil-pointer, nil-slice, or nil-map are
 //     omitted by default
 //
-// Consumers:
-//   - the MQTT HA-Discovery builder pulls [KindInfo] for the HA
-//     device descriptor and [KindConfig] for the entity config
-//   - the REST adapter can expose [KindInfo] + [KindState] via
-//     `GET /api/v1/devices/{addr}` without hand-maintaining a DTO
-//
-// Reflection cost is paid once per type via an internal cache.
+// The consumer is the MQTT HA-Discovery builder, which reads [KindInfo]
+// for the HA device descriptor.
 package payload

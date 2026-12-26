@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // dispatcher_converters_test.go covers toFloat64, toInt32, paramTime,
 // dispatchLight set_level branches, and dispatchSiren / dispatchTextDisplay.

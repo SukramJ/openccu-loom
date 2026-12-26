@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -11,11 +11,12 @@ import (
 // deviceClassDisagreements records every parameter the adapter's fallback
 // table classifies differently from the domain.
 //
-// The two are consulted in sequence (discovery.go:559): the domain answers for
-// sensor, binary_sensor and switch components, and this table answers for
-// everything else — number, light, cover, lock, select, event, text — where
-// componentDeviceClass returns "" by construction. So the entries are not dead
-// weight, and deleting them would drop device_class on those components.
+// The two are consulted in sequence (DefaultDiscoveryBuilder.decide): the
+// domain answers for sensor, binary_sensor and switch components, and this
+// table answers for everything else — number, light, cover, lock, select,
+// event, text — where componentDeviceClass returns "" by construction. So the
+// entries are not dead weight, and deleting them would drop device_class on
+// those components.
 //
 // What the disagreements mean is that ONE parameter is classified two ways
 // depending on which component it lands on. Resolving them is a payload change

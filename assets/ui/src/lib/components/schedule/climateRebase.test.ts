@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // The daemon names the longest-running temperature the day's base. With a
 // comfort phase longer than the setback hours that puts the setback hours in
 // the periods, and the UI highlights them. The display re-bases each day on

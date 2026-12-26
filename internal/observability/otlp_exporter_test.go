@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package observability_test
 
@@ -595,4 +595,22 @@ func TestExporting_FollowsTheInstalledExporter(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	_ = exp.Shutdown(ctx)
+}
+
+type countingExporter struct{ spans int }
+
+func (c *countingExporter) ExportSpan(*observability.Span) { c.spans++ }
+
+func (c *countingExporter) Shutdown(context.Context) error { return nil }
+
+func TestEnd_Twice_ExportsOnce(t *testing.T) {
+	exp := &countingExporter{}
+	prev := observability.SetSpanExporter(exp)
+	defer observability.SetSpanExporter(prev)
+	sp, _ := observability.StartSpan(context.Background(), "twice", nil)
+	sp.End()
+	sp.End()
+	if exp.spans != 1 {
+		t.Errorf("exported %d times, want 1", exp.spans)
+	}
 }

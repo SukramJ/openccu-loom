@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   BooleanReadout — true/false value as icon + localised label.
   ENUMs with value_list of length 2 (e.g. SHUTTER_CONTACT

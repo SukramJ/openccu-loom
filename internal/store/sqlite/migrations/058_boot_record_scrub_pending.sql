@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- Copyright (C) 2026 SukramJ.
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 
 -- scrub_pending is 1 when an erase of the Matter node removed its rows but

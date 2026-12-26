@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package backends
 
@@ -92,7 +92,7 @@ func (p *MasterPoller) SchedulePoll(address string, key hmenum.ParamsetKey) {
 	// cancel is invoked via entry.cancel() either by a deduplicating
 	// SchedulePoll call or by the deferred cleanup in run() — the
 	// gosec G118 lint can't see the indirection so we annotate.
-	ctx, cancel := context.WithCancel(context.Background()) //nolint:gosec // cancel called via entry.cancel in run()/SchedulePoll; see #20
+	ctx, cancel := context.WithCancel(context.Background()) //nolint:gosec // cancel called via entry.cancel in run()/SchedulePoll
 	entry := &pollEntry{cancel: cancel}
 	p.scheduled[pk] = entry
 	interval := p.Interval

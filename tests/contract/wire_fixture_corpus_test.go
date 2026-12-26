@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package contract
 
@@ -130,6 +130,9 @@ func TestWireFixtureCorpusMatchesHandlers(t *testing.T) {
 				reqBody = strings.NewReader(fx.body)
 			}
 			req := httptest.NewRequest(fx.method, "/api/v1"+fx.path, reqBody)
+			if fx.body != "" {
+				req.Header.Set("Content-Type", "application/json")
+			}
 			req.RemoteAddr = "192.168.9.9:40000"
 			if fx.auth {
 				req.Header.Set("Authorization", "Bearer corpus-token")

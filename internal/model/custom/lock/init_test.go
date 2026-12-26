@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package lock_test
 
@@ -279,10 +279,11 @@ func TestRFButtonLockConstructorDataPointKeyIsSet(t *testing.T) {
 	}
 }
 
-// TestLockCapabilityPresets verifies that the named lock capability preset
-// Vars carry the correct flags — mirrors
-// IP_LOCK_CAPABILITIES / BUTTON_LOCK_CAPABILITIES / SMART_DOOR_LOCK_CAPABILITIES
-// (capabilities/lock.py:40-42).
+// TestLockCapabilityPresets verifies the flags of the presets IPLockCaps,
+// ButtonLockCaps and SmartDoorLockCaps. The reference's
+// IP_LOCK_CAPABILITIES, BUTTON_LOCK_CAPABILITIES and
+// SMART_DOOR_LOCK_CAPABILITIES (model/custom/capabilities/lock.py) set the
+// same ones.
 func TestLockCapabilityPresets(t *testing.T) {
 	t.Parallel()
 

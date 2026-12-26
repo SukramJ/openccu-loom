@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Pure parsing helpers for the Licenses page (#/licenses). Turns the
 // embedded CycloneDX 1.6 document (GET /api/v1/sbom) into flat rows the
 // DataTable component can render. CycloneDX makes almost every field on a
@@ -125,23 +128,4 @@ export function parseSBOM(doc: unknown): SbomRow[] {
       links: externalLinks(c.externalReferences),
     };
   });
-}
-
-/**
- * Case-insensitive substring match over name / version / license / author —
- * the columns the Licenses table renders. Matches
- * `DataTable`'s own search semantics (see `makeTextMatcher` in `./utils`)
- * without depending on it, so this stays a pure function the page's search
- * box (or DataTable's built-in one) can both rely on.
- */
-export function searchRows(rows: SbomRow[], query: string): SbomRow[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return rows;
-  return rows.filter(
-    (r) =>
-      r.name.toLowerCase().includes(q) ||
-      r.version.toLowerCase().includes(q) ||
-      r.license.toLowerCase().includes(q) ||
-      r.author.toLowerCase().includes(q),
-  );
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package reliability
 
@@ -11,12 +11,11 @@ import (
 
 // InFlightTracker records values that are currently being sent to the CCU but
 // for which no confirmation callback has arrived yet. It is distinct from
-// [CommandTracker] (which records values after the send completes) so that a
-// concurrent callback echo during the wire call still has a fallback reader.
+// [CommandTracker], which records values after the send completes.
 //
-// The dedup guarantee: if a second concurrent write arrives for the same key
-// while a first write is in-flight, Stage returns the previously staged value
-// and ok=true so the caller can optionally skip the duplicate wire call.
+// If a second write arrives for the same key while a first is in flight, Stage
+// reports the previously staged value. The writers do not act on that: both
+// writes go out.
 //
 // Thread-safe: all methods are protected by a mutex.
 type InFlightTracker struct {

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Post-link "pending wakeup" hint.
 //
 // The CCU only transfers a direct link or its LINK/MASTER paramset to a
@@ -8,9 +11,11 @@
 // mode and, if so, replaces the plain success toast with an info toast that
 // reminds the operator the change is queued until the device wakes up.
 //
-// Mirrors the CCU WebUI's config/ic_ifacecmd.cgi `cmd_ShowConfigPendingMsg`,
-// which pops a "configuration data ready for transmission" dialog for the
-// sender and receiver after an add-link.
+// The CCU WebUI has the same hint (config/ic_ifacecmd.cgi,
+// `cmd_ShowConfigPendingMsg`), decided differently: after adding or removing
+// a link it reads CONFIG_PENDING on channel 0 of the sender's and the
+// receiver's device and shows both states in a dialog. Here the rx mode
+// decides, so the hint needs no read of the pending flag.
 import type { RxMode } from "$lib/api/types";
 import { api } from "$lib/api/client";
 import { toastStore } from "$lib/stores/toast.svelte";

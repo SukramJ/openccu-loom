@@ -1,0 +1,31 @@
+# path	work	reason
+notes/parity/matter/matter-schema-snapshot.json	matter.js	JSON has no comments; its data model, as go-fabric carries it
+*.json	-	JSON has no comments
+*.webmanifest	-	JSON has no comments
+*.md	-	a page has no head
+*.png	-	an image
+*.svg	-	an image
+*.html	-	a page whose first lines the browser or the template reads
+*/testdata/*	-	compared byte for byte
+.editorconfig	-	configuration of a tool
+.dockerignore	-	a list of patterns
+.gitattributes	-	a list of patterns
+.gitignore	-	a list of patterns
+.gitkeep	-	an empty file that keeps the directory
+.github/	-	configuration of a service
+.gitleaks.toml	-	configuration of a tool
+.idea/	-	configuration of an editor
+.npmrc	-	configuration of a tool
+AUTHORS	-	the list the heads name
+LICENSE	-	the licence text
+NOTICE	-	the notice
+go.mod	-	written by the go command
+go.sum	-	written by the go command
+licenses/	-	licence texts and notices of others, verbatim
+packaging/ha-addon/*/rootfs/etc/s6-overlay/s6-rc.d/*/type	-	one word s6 reads
+packaging/ha-addon/*/rootfs/etc/s6-overlay/s6-rc.d/user/contents.d/*	-	an empty file s6 reads the name of
+requirements_docs.txt	-	a list of packages
+script/headercheck/*.tsv	-	a list a check reads
+script/requirements/reference-stack.txt	-	a list of packages
+tests/e2e/openapi_skip.txt	-	a list a check reads
+tests/e2e/wsapi_skip.txt	-	a list a check reads

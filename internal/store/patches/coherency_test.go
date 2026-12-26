@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests for ordering and cache-coherency invariants of the patch Registry:
 // patches must widen Min/Max before parameter.Validate reads them, and

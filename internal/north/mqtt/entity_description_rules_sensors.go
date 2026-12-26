@@ -1,39 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
-// sensorRulesByDeviceAndParam holds per-(device-prefix, parameter)
-// EntityDescription overrides ported from the the upstream HA-integration reference Python project
-// (custom_components/sensors/).
+// sensorRulesByDeviceAndParam holds the per-(device-prefix, parameter)
+// sensor overrides: one entry per device and parameter of the Home Assistant
+// integration's sensor rules that name devices.
 //
-// Each Python EntityDescriptionRule with a non-empty `devices` tuple and
-// priority=10 produces one map entry per (device-prefix × parameter) pair here.
-//
-// Source files converted:
-//   - temperature.py  (_TEMPERATURE_DIAGNOSTIC_DEVICES × ACTUAL_TEMPERATURE)
-//   - level.py        (_THERMOSTAT_DEVICES, _COVER_DEVICES, _LIGHT_DEVICES,
-//     _BLIND_DEVICES × LEVEL/LEVEL_2/COLOR, VALVE_STATE)
-//   - energy.py       (HMW-IO-12-Sw14-DR × FREQUENCY)
-//   - misc.py         (HmIP-WKP × CODE_STATE, STATE tri-state devices,
-//     HM-Sec-Key × DIRECTION/ERROR,
-//     HM-Sec-WDS × STATE,
-//     HM-Sec-Win × STATUS/DIRECTION/ERROR,
-//     HmIP-SWSD × TIME_OF_OPERATION)
-//
-// Notes on special cases:
-//   - Python's `multiplier` field has no counterpart in HARegistryDescription —
-//     level.py entries use multiplier=100 internally but the field is omitted.
-//   - `translation_key` is a HA-specific concept with no equivalent field here;
-//     omitted from all entries.
-//   - `device_class=ENUM` (enum_sensor) maps to DeviceClass: "enum".
-//   - `device_class=DURATION` maps to DeviceClass: "duration".
-//   - `state_class=TOTAL_INCREASING` maps to StateClass: "total_increasing".
-//   - diagnostic_sensor default: EnabledByDefault=false, EntityCategory=diagnostic,
-//     StateClass="measurement" — unless overridden by the rule's enabled_default.
-//   - simple_sensor / enum_sensor: no StateClass.
-//   - HmSensorEntityDescription entries (level.py) that use
-//     entity_registry_enabled_default=False are mapped to EnabledByDefault: false.
+// The section headings name the integration's rule file of each group
+// (temperature.py, level.py, energy.py, misc.py), and the names in
+// parentheses are its translation keys. This table carries neither
+// multipliers nor translation keys; [EntityDescriptionFor]'s caller reads
+// both from [HARegistryDescriptionLookup], which is applied afterwards and
+// wins where it has a rule.
 var sensorRulesByDeviceAndParam = map[devParam]HARegistryDescription{
 	// -------------------------------------------------------------------------
 	// temperature.py — ACTUAL_TEMPERATURE as diagnostic on switch devices
@@ -99,7 +78,7 @@ var sensorRulesByDeviceAndParam = map[devParam]HARegistryDescription{
 	{"HM-CC-VD", "VALVE_STATE"}:    {Key: "VALVE_STATE", StateClass: "measurement", UnitOfMeasurement: "%"},
 
 	// -------------------------------------------------------------------------
-	// energy.py — HMW-IO-12-Sw14-DR uses mHz for FREQUENCY (no state_class)
+	// energy.py — FREQUENCY of HMW-IO-12-Sw14-DR: unit mHz, no state class
 	// -------------------------------------------------------------------------
 	{"HMW-IO-12-Sw14-DR", "FREQUENCY"}: {Key: "FREQUENCY", UnitOfMeasurement: "mHz"},
 
@@ -113,7 +92,7 @@ var sensorRulesByDeviceAndParam = map[devParam]HARegistryDescription{
 	{"HmIP-STV", "STATE"}:   {Key: "TRI_STATE", DeviceClass: "enum"},
 	{"HM-Sec-RHS", "STATE"}: {Key: "TRI_STATE", DeviceClass: "enum"},
 	{"HM-Sec-xx", "STATE"}:  {Key: "TRI_STATE", DeviceClass: "enum"},
-	// Note: "ZEL STG RM FDK" has a space in the device name; kept as-is from Python source.
+	// The model name "ZEL STG RM FDK" contains spaces.
 	{"ZEL STG RM FDK", "STATE"}: {Key: "TRI_STATE", DeviceClass: "enum"},
 
 	// misc.py — HM-Sec-Key DIRECTION and ERROR (enum)
@@ -129,34 +108,18 @@ var sensorRulesByDeviceAndParam = map[devParam]HARegistryDescription{
 	{"HM-Sec-Win", "ERROR"}:     {Key: "SEC-WIN_ERROR", DeviceClass: "enum"},
 
 	// misc.py — HmIP-SWSD TIME_OF_OPERATION
-	// Python: multiplier=1/86400 to convert seconds→days; multiplier omitted here.
+	// The wire value is in seconds; the multiplier 1/86400 to days is in the
+	// rule of haRegistryDescriptionRules.
 	{"HmIP-SWSD", "TIME_OF_OPERATION"}: {Key: "TIME_OF_OPERATION", DeviceClass: "duration", StateClass: "total_increasing", UnitOfMeasurement: "d", EntityCategory: EntityCategoryDiagnostic, EnabledByDefault: new(false)},
 }
 
-// sensorRulesByParam holds generic per-parameter HARegistryDescription
-// overrides ported from the the upstream HA-integration reference Python project for rules without
-// a `devices` constraint (priority < 10 or no priority, treated as generic).
+// sensorRulesByParam holds the per-parameter sensor overrides that name no
+// device. An entry of sensorRulesByDeviceAndParam that matches the device
+// takes precedence.
 //
-// Source files:
-//   - air_quality.py  — CO2, humidity, vapor, enthalpy, PM1/2.5/10 mass+number,
-//     typical particle size, air pressure, dirt level, smoke level
-//   - battery.py      — BATTERY_STATE/OPERATING_VOLTAGE, OPERATING_VOLTAGE_LEVEL
-//   - energy.py       — power, IEC power, energy counter, IEC energy, voltage,
-//     current, frequency, gas energy/flow/power/volume,
-//     water flow/volume/volume_since_open
-//   - fallback.py     — unit-based fallback rules (very low priority, kept as
-//     generic param rules)
-//   - level.py        — generic LEVEL/LEVEL_2, FILLING_LEVEL
-//   - misc.py         — RSSI, carrier sense, duty cycle, IP address, CODE_ID,
-//     ACTIVITY_STATE/DIRECTION, DOOR_STATE, LOCK_STATE,
-//     LOCK_STATE_REASON, SMOKE_DETECTOR_ALARM_STATUS, VALUE
-//   - temperature.py  — ACTUAL_TEMPERATURE/TEMPERATURE, DEWPOINT/DEW_POINT,
-//     DEW_POINT_SPREAD, APPARENT_TEMPERATURE/FROST_POINT
-//   - weather.py      — BRIGHTNESS, illumination, wind direction, wind speed,
-//     rain counter, sunshine duration
-//
-// When a Python rule has multiple parameters, each parameter gets its own entry.
-// The Key field is set to the canonical key from the Python description.
+// A rule of the integration for several parameters is one entry per
+// parameter here, and Key is the key the rule has for all of them. The
+// section headings name the integration's rule file of each group.
 var sensorRulesByParam = map[string]HARegistryDescription{
 	// -------------------------------------------------------------------------
 	// air_quality.py
@@ -242,7 +205,7 @@ var sensorRulesByParam = map[string]HARegistryDescription{
 	// Gas sensors
 	"GAS_ENERGY_COUNTER": {Key: "GAS_ENERGY_COUNTER", DeviceClass: "gas", StateClass: "total_increasing", UnitOfMeasurement: "m³"},
 	"GAS_FLOW":           {Key: "GAS_FLOW", DeviceClass: "volume_flow_rate", StateClass: "measurement", UnitOfMeasurement: "m³/h"},
-	// GAS_POWER: simple_sensor with unit=m³ — no state_class
+	// GAS_POWER: unit m³, no state_class
 	"GAS_POWER":  {Key: "GAS_POWER", UnitOfMeasurement: "m³"},
 	"GAS_VOLUME": {Key: "GAS_VOLUME", DeviceClass: "gas", StateClass: "total_increasing", UnitOfMeasurement: "m³"},
 
@@ -251,20 +214,9 @@ var sensorRulesByParam = map[string]HARegistryDescription{
 	"WATER_VOLUME":            {Key: "WATER_VOLUME", DeviceClass: "water", StateClass: "total_increasing", UnitOfMeasurement: "L"},
 	"WATER_VOLUME_SINCE_OPEN": {Key: "WATER_VOLUME_SINCE_OPEN", DeviceClass: "water", StateClass: "total", UnitOfMeasurement: "L"},
 
-	// -------------------------------------------------------------------------
-	// fallback.py — very low priority unit-based fallbacks (kept as param rules)
-	// -------------------------------------------------------------------------
-
-	// Note: fallback.py rules match by unit, not parameter name, and have
-	// priority=-100. They are included here as catch-all parameter entries for
-	// parameters not covered by more-specific rules. Lookup callers should treat
-	// these as last-resort defaults.
-	//
-	// The fallback key names ("PERCENTAGE_FALLBACK", etc.) are kept from Python
-	// to make provenance clear. The BAR pressure fallback is omitted here since
-	// its key ("PRESSURE_BAR_FALLBACK") has no real parameter name to key on.
-	// The absolute humidity fallback ("CONCENTRATION_FALLBACK") also has no
-	// concrete parameter; it is omitted.
+	// The integration's fallback rules match a unit, not a parameter, so they
+	// have no entry here; they are the priority -100 rules of
+	// haRegistryDescriptionRules.
 
 	// -------------------------------------------------------------------------
 	// level.py — generic LEVEL/LEVEL_2 and FILLING_LEVEL
@@ -285,16 +237,16 @@ var sensorRulesByParam = map[string]HARegistryDescription{
 	"RSSI_DEVICE": {Key: "RSSI", DeviceClass: "signal_strength", StateClass: "measurement", UnitOfMeasurement: "dBm", EntityCategory: EntityCategoryDiagnostic, EnabledByDefault: new(false)},
 	"RSSI_PEER":   {Key: "RSSI", DeviceClass: "signal_strength", StateClass: "measurement", UnitOfMeasurement: "dBm", EntityCategory: EntityCategoryDiagnostic, EnabledByDefault: new(false)},
 
-	// Carrier sense level (%, diagnostic, enabled by default per Python enabled_default=True)
+	// Carrier sense level (%, diagnostic, enabled by default)
 	"CARRIER_SENSE_LEVEL": {Key: "CARRIER_SENSE_LEVEL", StateClass: "measurement", UnitOfMeasurement: "%", EntityCategory: EntityCategoryDiagnostic, Icon: "mdi:radio-tower"},
 
 	// Duty cycle level (%, diagnostic, enabled by default)
 	"DUTY_CYCLE_LEVEL": {Key: "DUTY_CYCLE_LEVEL", StateClass: "measurement", UnitOfMeasurement: "%", EntityCategory: EntityCategoryDiagnostic, Icon: "mdi:radio-tower"},
 
-	// IP Address (simple_sensor, diagnostic, no state_class)
+	// IP address (diagnostic, no state_class)
 	"IP_ADDRESS": {Key: "IP_ADDRESS", EntityCategory: EntityCategoryDiagnostic, Icon: "mdi:ip-network"},
 
-	// Code ID (simple_sensor, no special attributes)
+	// Code ID (no attributes)
 	"CODE_ID": {Key: "CODE_ID"},
 
 	// Activity state / direction (enum)

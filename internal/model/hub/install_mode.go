@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hub
 
@@ -171,14 +171,14 @@ const defaultInstallModeDuration = DefaultInstallModeDuration
 // here, because every path puts an explicit `time` on the wire, and the
 // firmware defaults are not one number anyway. rfd's XML-RPC setInstallMode
 // substitutes 60 s when `seconds` is omitted
-// (../OpenCCU-Base/src/rfd/XmlRpcMethods.cpp:608-609, matching the method's
-// own doc comment at :594-595, which states a maximum of 600 and a default
-// of 60), and the CCU's own BidCos teach-in relies on exactly that by
-// passing no seconds argument
-// (../OpenCCU-Base/www/config/cp_add_device.cgi:903). The
-// JSON-RPC Interface.setInstallModeHMIP surface carries its own default,
-// which is not in the trees read here — unverified. 60 s is a defensible
-// choice of ours that happens to agree with rfd; it is not derived from it.
+// (../OpenCCU-Base/src/rfd/XmlRpcMethods.cpp:623-624), and the CCU's own
+// BidCos teach-in relies on that by passing no seconds argument
+// (../OpenCCU-Base/src/webui/www/config/cp_add_device.cgi:1283). The
+// JSON-RPC method Interface.setInstallModeHMIP substitutes 30 s for an
+// empty `time`
+// (../OpenCCU-Base/src/webui/www/api/methods/interface/setinstallmodehmip.tcl:38-42).
+// 60 s is a choice of this daemon that agrees with rfd's; it is not derived
+// from it.
 const DefaultInstallModeDuration = 60 * time.Second
 
 // EnableForDevice enables install mode and restricts pairing to the given
@@ -243,18 +243,17 @@ func (m *InstallMode) EnableLocal(ctx context.Context, duration time.Duration, s
 }
 
 // IsActive reports whether install mode is currently enabled and the
-// countdown has not yet elapsed. Convenience wrapper around [State]
-// That mirrors.
+// countdown has not yet elapsed. Convenience wrapper around
+// [InstallMode.InstallState].
 func (m *InstallMode) IsActive() bool {
 	enabled, remaining, _ := m.InstallState()
 	return enabled && remaining > 0
 }
 
 // Remaining returns the time-to-expiry of the current install-mode
-// window, or zero when none is active. Mirrors the countdown
-// Behaviour
-// the value is computed from `expiresAt` so consumers always see the
-// live remaining duration without a background timer goroutine.
+// window, or zero when none is active. The value is computed from
+// `expiresAt`, so consumers always see the live remaining duration without
+// a background timer goroutine.
 func (m *InstallMode) Remaining() time.Duration {
 	_, remaining, _ := m.InstallState()
 	return remaining

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests for the HmIP-LSC colorTempCombined branch of RGBWLight: hs colour
 // and colour temperature are both wired at once (no DEVICE_OPERATION_MODE),
@@ -37,7 +37,7 @@ func newLSCLightRig(t *testing.T, w Writer) *RGBWLight {
 	// declares (VCU7603954:1 VALUES COLOR_TEMPERATURE MIN 1000 / MAX
 	// 10200), so the rig cannot agree with a hard-coded range by
 	// declaring nothing.
-	hmLgtPutDeclaredColorTemperature(ch, address, w)
+	putDeclaredColorTemperature(ch, address, w)
 	putWritableIntegerWithValueList(ch, address, hmenum.ParameterEffect, w, []string{"OFF", "EFFECT1", "EFFECT2"})
 	r := NewRGBWLight(Config{Channel: ch, Writer: w, Capabilities: custom.LightCapabilities{Dimmable: true, SupportsColor: true, SupportsColorTemp: true}})
 	unsub := r.Subscribe(ch)
@@ -125,9 +125,8 @@ func TestLSCHADiscoveryAdvertisesColorTempAndHs(t *testing.T) {
 		t.Errorf("supported_color_modes = %v, want [color_temp hs]", modes)
 	}
 	// `hs` is deliberately absent. Home Assistant's json light schema
-	// declares no such key — colour support is announced through
-	// supported_color_modes alone — so the daemon's old `hs: true` was
-	// dropped on receipt and never reached anything.
+	// declares no such key: colour support is announced through
+	// supported_color_modes alone, and an unknown key is dropped on receipt.
 	if _, present := body["hs"]; present {
 		t.Error("hs is not a key the json light schema declares")
 	}
@@ -140,11 +139,11 @@ func TestLSCHADiscoveryAdvertisesColorTempAndHs(t *testing.T) {
 	if v := haNum(t, body, "max_kelvin"); v != float64(r.MaxKelvin) {
 		t.Errorf("max_kelvin = %v, want %v", v, r.MaxKelvin)
 	}
-	if r.MinKelvin != hmLgtDeclaredMinKelvin {
-		t.Errorf("MinKelvin = %v, want %v (the descriptor's MIN)", r.MinKelvin, hmLgtDeclaredMinKelvin)
+	if r.MinKelvin != declaredMinKelvin {
+		t.Errorf("MinKelvin = %v, want %v (the descriptor's MIN)", r.MinKelvin, declaredMinKelvin)
 	}
-	if r.MaxKelvin != hmLgtDeclaredMaxKelvin {
-		t.Errorf("MaxKelvin = %v, want %v (the descriptor's MAX)", r.MaxKelvin, hmLgtDeclaredMaxKelvin)
+	if r.MaxKelvin != declaredMaxKelvin {
+		t.Errorf("MaxKelvin = %v, want %v (the descriptor's MAX)", r.MaxKelvin, declaredMaxKelvin)
 	}
 }
 

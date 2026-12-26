@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -62,10 +62,10 @@ type centralBringUp struct {
 	// closers are per-generation: installed during a bring-up and run on every
 	// teardown (including a re-init), then re-installed by the next bring-up.
 	closers []func()
-	// permanent closers outlive a re-init — e.g. the local callback routing,
-	// which is registered once and must stay routed across re-inits (the
-	// gated bring-up re-announces to the CCU but does not re-register the
-	// local route). They run only on final shutdown.
+	// permanent closers outlive a re-init and run only on final shutdown: the
+	// callback handler's Stop, and for a placeholder the cancel of its
+	// system-type probe. The callback routes are not among them; each
+	// generation's connection registers and removes its own.
 	permanent []func()
 	cancel    context.CancelFunc
 	wg        sync.WaitGroup
@@ -111,9 +111,10 @@ func (b *centralBringUp) addCloser(c func()) {
 	b.mu.Unlock()
 }
 
-// start launches the gated bring-up for the current generation. The goroutine
-// waits for CCU readiness, then runs the full south-bound bring-up once and
-// signals the north-bound adapters. Non-blocking: returns immediately.
+// start launches the bring-up of a new generation. The goroutine starts the
+// generation's connection, which waits for the system's readiness, brings the
+// south-bound side up and signals the north-bound adapters on goroutines of
+// its own. Non-blocking: returns immediately.
 func (b *centralBringUp) start() {
 	if b.closed.Load() {
 		return
@@ -174,7 +175,7 @@ func (b *centralBringUp) teardown() {
 }
 
 // shutdown is the final teardown: it cycles the current generation down and
-// then runs the permanent closers (callback routing). The handle is not
+// then runs the permanent closers. The handle is not
 // expected to be reused afterwards.
 func (b *centralBringUp) shutdown() {
 	b.reinitMu.Lock()
@@ -254,12 +255,10 @@ func (b *centralBringUp) reinit(ctx context.Context) {
 // plane holds its configs until the re-pull's first complete snapshot
 // (eventbridge_hold.go) and then retracts only what the CCU no longer reports.
 //
-// Suppressing the event altogether was the earlier shape, and it was wrong in
-// the one case that matters: a device the CCU has genuinely dropped is not
-// re-created by the re-pull, so nothing ever told MQTT to retract its
+// The event must not be suppressed instead: a device the CCU has dropped is
+// not re-created by the re-pull, so nothing else tells MQTT to retract its
 // discovery config, the WebSocket to report the deletion, or the event bridge
-// to release its live subscriptions. The stale entity survived until the next
-// daemon boot's orphan sweep.
+// to release its live subscriptions.
 func (b *centralBringUp) clearModel() {
 	if b.unit == nil || b.unit.ModelRegistry == nil {
 		return
@@ -294,7 +293,7 @@ func (b *centralBringUp) clearModel() {
 // BringUpManager holds every central's restartable bring-up handle and is the
 // surface the daemon hands to the cachereset service so a named central can be
 // re-initialized mid-life. It also carries the aggregate teardown for daemon
-// shutdown, preserving the original WireCentrals teardown semantics.
+// shutdown.
 type BringUpManager struct {
 	mu        sync.Mutex
 	byCentral map[string]*centralBringUp
@@ -422,8 +421,8 @@ func (m *BringUpManager) add(b *centralBringUp) {
 }
 
 // buildAndStart constructs a single central's bring-up handle — hydrates the
-// descriptor caches, registers the (local, no-I/O) callback routes and
-// launches the readiness-gated southbound bring-up — and returns it WITHOUT
+// descriptor caches, creates the callback handler and launches the
+// readiness-gated southbound bring-up — and returns it WITHOUT
 // adding it to the manager (the caller adds it, so this never re-enters m.mu).
 // Shared by WireCentrals (boot) and AddCentral (runtime); uses the manager's
 // captured parentCtx/cfg/deps/logger. The Unit must already be registered in
@@ -485,8 +484,8 @@ func (m *BringUpManager) buildAndStart(cc *config.CentralConfig, unit *central.U
 }
 
 // AddCentral brings up a single central's southbound wiring at runtime,
-// mirroring what WireCentrals does per boot central: it registers the callback
-// routes and launches the readiness-gated bring-up. The Unit must already be
+// as WireCentrals does per boot central: it builds the handle and launches the
+// readiness-gated bring-up. The Unit must already be
 // registered in the shared registry; the caller (composition root) owns the
 // north-bound hooks (wireCentralNorthbound) and per-central scheduler jobs.
 // Returns false if a handle for cc.Name already exists.
@@ -527,8 +526,8 @@ func (m *BringUpManager) LifecycleContext() context.Context {
 
 // RemoveCentral tears down a single central's southbound wiring at runtime: it
 // drops the handle from the manager, then shuts it down — draining the gated
-// bring-up + InterfaceClient goroutines and deregistering the callback routes
-// (the handle's permanent closers). Ordering is safe for a live remove: the
+// bring-up + InterfaceClient goroutines and closing the generation's
+// connection, which deregisters its callback routes. Ordering is safe for a live remove: the
 // Unit stays alive through the drain (the caller stops it AFTER this returns),
 // so a callback arriving in the drain window publishes a harmless event rather
 // than hitting a torn-down bus; once shutdown returns the routes are gone, so
@@ -575,7 +574,7 @@ func (m *BringUpManager) Centrals() []string {
 
 // Teardown tears down every managed central (reverse wiring order), draining
 // each handle's goroutine and running its closers. This is the daemon-shutdown
-// path and replaces the bare teardown func WireCentrals used to return.
+// path.
 func (m *BringUpManager) Teardown() {
 	// Snapshot both the order slice and the handle map under the lock. Aliasing
 	// m.byCentral and then reading it after the unlock would race a concurrent

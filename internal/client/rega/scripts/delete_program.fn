@@ -1,4 +1,6 @@
 !# openccu-loom — delete_program
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Params: ##id## (program ID)
 !# Output: 1 on success, 0 when the id does not resolve to a program.
 !#

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { api, ApiError, friendlyError } from "$lib/api/client";
 import type { Link } from "$lib/api/types";
 import { confirmStore } from "$lib/stores/confirm.svelte";

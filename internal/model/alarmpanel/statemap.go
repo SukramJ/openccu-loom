@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from Home Assistant, Copyright The Home Assistant Authors, Apache-2.0.
 
 package alarmpanel
 
@@ -10,8 +10,10 @@ import (
 )
 
 // HA alarm_control_panel state tokens. These are the strings the retained
-// `<base>/status/alarm/<zone>/panel` item carries as its `val` and that Home
-// Assistant's alarm_control_panel entity renders 1:1. Wire-stable.
+// `<base>/status/alarm/<zone>/panel` item carries as its `val`, spelled as Home
+// Assistant's AlarmControlPanelState spells them
+// (homeassistant/components/alarm_control_panel/const.py). Its `disarming` has
+// no zone state here. Wire-stable.
 const (
 	HAAlarmStateDisarmed          = "disarmed"
 	HAAlarmStateArming            = "arming"
@@ -25,8 +27,9 @@ const (
 )
 
 // HA alarm_control_panel command payloads. Home Assistant publishes one
-// of these bare strings (or the JSON `{"action":"…"}` form) to the
-// `<base>/set/alarm/<zone>/panel` command item.
+// of these bare strings to the `<base>/set/alarm/<zone>/panel` command item,
+// or, for a zone that needs a code, the JSON envelope
+// `{"action":"…","code":"…"}` the discovery's command template builds.
 //
 //nolint:gosec // HA command vocabulary tokens, not credentials
 const (
@@ -163,8 +166,8 @@ func MasterStateToken(tokens []string) string {
 }
 
 // SupportedFeatures maps the configured protection modes onto the HA
-// alarm_control_panel supported-feature tokens, emitted in the canonical
-// arm-button order so the panel layout stays stable across republishes.
+// alarm_control_panel supported-feature tokens, emitted in one fixed
+// order so the panel layout stays stable across republishes.
 func SupportedFeatures(modes []hmenum.AlarmMode) []string {
 	present := make(map[hmenum.AlarmMode]bool, len(modes))
 	for _, m := range modes {

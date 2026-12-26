@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
+#
 # version MUST equal the release tag and is bumped in the release commit
 # (same rule as the main add-on; release.yml guards both).
 name: OpenCCU-Loom Remote

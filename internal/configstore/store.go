@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package configstore
 
@@ -636,7 +636,7 @@ func MarshalSection(sec Section, cfg *config.Config) (raw []byte, ok bool, err e
 func marshalSection(sec Section, cfg *config.Config) (raw []byte, ok bool, err error) {
 	switch sec {
 	case SectionMQTT:
-		//nolint:gosec // G117: value is sealed by the section store transform before persistence (ADR 0027); see #20
+		//nolint:gosec // G117: value is sealed by the section store transform before persistence (ADR 0027)
 		raw, err = json.Marshal(cfg.North.MQTT)
 	case SectionMatter:
 		raw, err = json.Marshal(cfg.North.Matter)
@@ -647,14 +647,14 @@ func marshalSection(sec Section, cfg *config.Config) (raw []byte, ok bool, err e
 	case SectionDiscovery:
 		raw, err = json.Marshal(cfg.North.Discovery)
 	case SectionWebhook:
-		//nolint:gosec // G117: value is sealed by the section store transform before persistence (ADR 0027); see #20
+		//nolint:gosec // G117: value is sealed by the section store transform before persistence (ADR 0027)
 		raw, err = json.Marshal(cfg.North.Webhook)
 	case SectionMeasurements:
 		raw, err = json.Marshal(cfg.North.Measurements)
 	case SectionREST:
 		raw, err = json.Marshal(cfg.North.REST)
 	case SectionOIDC:
-		//nolint:gosec // G117: value is sealed by the section store transform before persistence (ADR 0027); see #20
+		//nolint:gosec // G117: value is sealed by the section store transform before persistence (ADR 0027)
 		raw, err = json.Marshal(cfg.North.REST.Auth.OIDC)
 	case SectionCCUAuth:
 		raw, err = json.Marshal(cfg.North.REST.Auth.CCU)
@@ -879,7 +879,7 @@ func tokenFromEnv(r sqlite.CentralRow, envLookup func(string) string) bool {
 // adding it here.
 //
 // Per-central passwords: looked up via the password_env column;
-// the SectionLoader path already populates `Password` with the
+// [RowToCentralConfig] already populates `Password` with the
 // plaintext fallback, env value (when set) takes precedence.
 func (s *Store) resolveEnvSecrets(cfg *config.Config, srcs map[string]FieldSource) {
 	// MQTT password env-resolver — convention: env var name

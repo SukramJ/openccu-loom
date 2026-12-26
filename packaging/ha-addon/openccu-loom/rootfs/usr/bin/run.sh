@@ -1,4 +1,7 @@
 #!/command/with-contenv bashio
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
+#
 # shellcheck shell=bash
 # Entrypoint for the openccu-loom daemon inside the HA add-on.
 # with-contenv injects the supervisor environment so bashio::config works.

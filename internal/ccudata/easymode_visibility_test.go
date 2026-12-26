@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ccudata
 
@@ -10,7 +10,7 @@ import "testing"
 // for the channel/sender combinations we rely on. If the extractor
 // regresses to emitting empty visibility lists, the form-schema
 // would surface every parameter unconditionally — which is exactly
-// the UX regression P2-4 protects against.
+// the unfiltered form this test guards against.
 func TestEasymodeEmbeddedHasVisibilityRules(t *testing.T) {
 	em, err := LoadEasymodeEmbedded()
 	if err != nil {

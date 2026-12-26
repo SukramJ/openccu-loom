@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package health
 
@@ -14,7 +14,7 @@ import (
 //
 // The fields are populated by [Tracker.RecordRequest],
 // [Tracker.SetRecoveryFlag], [Tracker.RecordReconnectAttempt],
-// [Tracker.ResetReconnects], plus the existing [Tracker.Record] flow.
+// [Tracker.ResetReconnects] and [Tracker.RecordEventReceived].
 //
 // Time fields use the Go-native [time.Time] returned by
 // [time.Now]; Go's runtime carries a monotonic reading on every `Time` value
@@ -23,17 +23,16 @@ import (
 // needed).
 type ClientHealth struct {
 	// LastSuccessfulRequest is the timestamp of the most recent RPC
-	// that completed without error. Zero when no successful request
-	// has been observed yet.
+	// recorded as a success: one that completed without error, or one
+	// the CCU answered with a fault that is not retryable (unknown
+	// parameter, rejected value). Zero when none has been observed yet.
 	LastSuccessfulRequest time.Time
-	// LastFailedRequest is the timestamp of the most recent RPC that
-	// returned a transport-level error. Semantic faults (unknown
-	// parameter, validation rejections) are reported separately by
-	// the reliability layer and do NOT advance this field — only
-	// errors the circuit breaker would consider count here.
+	// LastFailedRequest is the timestamp of the most recent RPC
+	// recorded as a failure: a transport error or a retryable CCU
+	// fault. Faults that are not retryable do not advance this field.
 	LastFailedRequest time.Time
-	// LastEventReceived is the timestamp of the most recent push
-	// event the callback server received from this interface.
+	// LastEventReceived is the timestamp of the most recent value event
+	// this interface pushed, over a callback or an event stream.
 	LastEventReceived time.Time
 	// ConsecutiveFailures counts RPC failures since the last success.
 	// Reset to zero on the next successful call.

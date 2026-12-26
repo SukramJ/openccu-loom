@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -24,9 +24,9 @@ import (
 
 // DeviceAdminDomain is the live implementation of handlers.DeviceAdmin.
 // It walks the central registry, locates the device's owning central
-// and dispatches the operation. Most calls are XML-RPC bound; the
-// renaming path persists through the central's JSON-RPC rename hook
-// (Device.setName / Channel.setName) installed via SetRenameDeviceFn.
+// and dispatches the operation. Most calls go to the interface's backend;
+// the renaming path persists through the central's rename hook installed via
+// SetRenameDeviceFn (on a CCU: JSON-RPC Device.setName / Channel.setName).
 type DeviceAdminDomain struct {
 	registry *central.Registry
 	writer   *client.ValueWriter
@@ -83,10 +83,8 @@ func (a *DeviceAdminDomain) resolveWithDevice(ctx context.Context, deviceAddress
 //
 // On success the in-memory caches (paramset, description, model
 // registry) drop the device so the SPA does not see a stale entry
-// while the CCU's `deleteDevices` callback catches up. Several
-// backends do not expose unpair (CUxD, JSON-only) — they surface
-// ErrUnsupported through the underlying Operations contract; the
-// handler returns 422 in that case.
+// while the CCU's `deleteDevices` callback catches up. CUxD does not
+// expose unpair and answers ErrUnsupported, which the handler maps to 422.
 func (a *DeviceAdminDomain) UnpairDevice(ctx context.Context, address string, reset, force bool) error {
 	if a.registry == nil || a.writer == nil {
 		return ErrNoDeviceBackend
@@ -137,7 +135,7 @@ func (a *DeviceAdminDomain) UnpairDevice(ctx context.Context, address string, re
 }
 
 // RenameDevice updates the device name and persists it to the CCU via
-// the central's rename hook (JSON-RPC `Device.setName`). When
+// the central's rename hook (on a CCU JSON-RPC `Device.setName`). When
 // includeChannels is true every channel is renamed along with the
 // "<name>:<channelNo>" pattern. The persistent call's error is
 // propagated — a failed CCU rename is not silently swallowed.
@@ -155,7 +153,7 @@ func (a *DeviceAdminDomain) RenameDevice(ctx context.Context, address, name stri
 }
 
 // RenameChannel updates a single channel name and persists it to the
-// CCU via the central's rename hook (JSON-RPC `Channel.setName`). The
+// CCU via the central's rename hook (on a CCU JSON-RPC `Channel.setName`). The
 // channel address is resolved as deviceAddr + ":" + channelNo. The
 // persistent call's error is propagated.
 func (a *DeviceAdminDomain) RenameChannel(ctx context.Context, deviceAddr string, channelNo int, name string) error {
@@ -177,10 +175,8 @@ func (a *DeviceAdminDomain) RenameChannel(ctx context.Context, deviceAddr string
 // both as one inbox entry, so the accept handles both:
 //
 //   - The CCU's own inbox: the Rega script flips the device's
-//     `ReadyConfig` flag; the periodic ListDevices sweep picks the new
-//     pairing up afterwards. We additionally call ListDevices once here
-//     so the SPA sees the registry update without having to wait for
-//     the sweep.
+//     `ReadyConfig` flag. For a device the model already holds,
+//     ListDevices is called once afterwards; its answer is not used.
 //   - The daemon's deferred-creation queue (`delay_new_device_creation`):
 //     the announced descriptions are parked until this call materialises
 //     them. Accepting only on the CCU left such a device without a
@@ -236,9 +232,8 @@ func (a *DeviceAdminDomain) AcceptInboxDevice(
 			// Try the next central — the inbox may live on another CCU.
 			continue
 		}
-		// Refresh device list on the matching central. Best-effort:
-		// errors here are non-fatal because the periodic sweep will
-		// eventually pick up the new device anyway.
+		// Best-effort: neither the answer nor an error of this read is
+		// used.
 		if a.writer != nil {
 			if dev, ok := u.ModelRegistry.Get(address); ok {
 				if backend, ok := a.writer.Backend(u.Name(), hmtypes.ParseWireInterfaceID(dev.InterfaceID)); ok {
@@ -368,9 +363,9 @@ func applyInitialConfig(
 	return errors.Join(errs...)
 }
 
-// UpdateFirmware triggers an OTA update on the CCU. Maps to
-// `Interface.updateFirmware` (XML-RPC). The CCU runs the transfer
-// asynchronously; this call returns once the request was accepted.
+// UpdateFirmware triggers a device firmware update. On a CCU the backend
+// calls the interface process's XML-RPC `installFirmware` and falls back to
+// `updateFirmware` when that answers with a fault.
 //
 // Interfaces outside [hmenum.InterfacesSupportingFirmwareUpdates] answer
 // [backends.ErrUnsupported] before a wire call is made, as every sibling admin
@@ -389,8 +384,8 @@ func (a *DeviceAdminDomain) UpdateFirmware(ctx context.Context, address string) 
 
 // RestoreDeviceConfig re-transmits the centrally stored configuration
 // (MASTER paramsets of every channel plus link peerings) to the device
-// via `restoreConfigToDevice` (XML-RPC). Only rfd (BidCos-RF)
-// serves the method (the HmIP process lists it but faults); devices on
+// via `restoreConfigToDevice` (XML-RPC). It is offered on BidCos-RF only
+// ([hmenum.Interface.SupportsConfigRestore] gives the reasons); devices on
 // any other interface answer [backends.ErrUnsupported] before a wire call is
 // made. The CCU runs the transfer asynchronously (CONFIG_PENDING).
 func (a *DeviceAdminDomain) RestoreDeviceConfig(ctx context.Context, address string) error {
@@ -414,9 +409,10 @@ func (a *DeviceAdminDomain) RestoreDeviceConfig(ctx context.Context, address str
 	return fmt.Errorf("%w: %s", interfaces.ErrDeviceNotFound, address)
 }
 
-// ClearConfigCache asks the device's interface process to discard its
-// cached configuration via `clearConfigCache` (XML-RPC), so the next
-// configuration read or transfer rebuilds it. Only rfd (BidCos-RF) and
+// ClearConfigCache asks the device's interface process to discard the
+// configuration it holds for the device via `clearConfigCache` (XML-RPC;
+// OpenCCU-Base src/rfd/XmlRpcMethods.cpp:524, src/hs485d/XmlRpcMethods.cpp:430).
+// Only rfd (BidCos-RF) and
 // hs485d (BidCos-Wired) expose the method; devices on any other interface
 // answer [backends.ErrUnsupported] before a wire call is made.
 func (a *DeviceAdminDomain) ClearConfigCache(ctx context.Context, address string) error {
@@ -505,7 +501,7 @@ func (a *DeviceAdminDomain) InterfaceDutyCycle(ctx context.Context, address stri
 // sends three arguments and the third is a string, which rfd reads as a
 // whitelist serial and answers with INSTALL_DEVICE_WHITELIST; an integer
 // third argument is accepted only in 0..2 and cannot name that mode at
-// all (rfd XmlRpcMethods.cpp, the setInstallMode method's execute). So
+// all (OpenCCU-Base src/rfd/XmlRpcMethods.cpp:618-650). So
 // the constant keeps the two call sites aligned in the source, and
 // TestBothInstallModePathsSendTheSameFlavour pins that alignment at the
 // argument — not at the wire, where only the broadcast path carries it.

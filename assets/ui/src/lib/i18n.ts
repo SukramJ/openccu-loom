@@ -1,9 +1,13 @@
-// Minimal i18n helper for the SPA. The Backend already ships
-// translation catalogues at `internal/i18n/catalogs/{de,en}.json`
-// for parameter / channel-type / message labels — this layer
-// covers the strings the SPA itself owns (button labels, banners,
-// nav items). Two-locale dictionary is held in memory; locale is
-// driven by the existing `prefs.locale` store.
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from OpenCCU-Base (src/webui), Apache-2.0.
+
+// Minimal i18n helper for the SPA. The daemon has catalogues of its
+// own at `internal/i18n/catalogs/{de,en}.json` for the strings it
+// renders itself (MQTT discovery names, service-message texts, the
+// Security & Safety classes); parameter and channel-type labels it
+// resolves from the openccu-data archive. This layer covers the
+// strings the SPA owns (button labels, banners, nav items). Both
+// locales are held in memory; the active one is `prefs.locale`.
 //
 // Usage:
 //   import { t } from "$lib/i18n";
@@ -11,14 +15,15 @@
 //   t("messages.ack", { name: msg.name })  // {name} placeholder
 //
 // Keys missing from the active locale fall back to the English
-// string; a missing key in BOTH dictionaries returns the key
-// itself so usability stays acceptable during migration.
+// string; a key missing from BOTH dictionaries is returned as is,
+// which callers use to detect a token without a label.
 //
 // --- Two valid patterns for locale access in components ---
 //
 // Pattern A — display-only text (the common case):
 //   Call `t(key)` directly; it reads `prefs.locale` reactively.
-//   For JS date formatting read `prefs.locale` directly from this module.
+//   For JS date formatting read `prefs.locale` from
+//   `$lib/stores/preferences.svelte`; this module does not export it.
 //   Do NOT thread a `locale` prop just for rendering strings.
 //
 // Pattern B — server-side label resolution (the narrow exception):
@@ -26,10 +31,10 @@
 //   CCU-side labels in the right language (e.g. `api.uiSchema`,
 //   `api.listLinks`, `api.linkableChannels`). Components that make
 //   these calls DO need a `locale` prop so the caller can pass the
-//   current value reactively. Keep the prop at the ChannelPanel,
-//   DeviceLinks, LinkEditor level where it feeds an API call,
-//   and let App.svelte derive it from `prefs.locale` once for the
-//   whole tree.
+//   current value reactively. Keep the prop on the components that
+//   feed it into an API call (ChannelPanel, DeviceLinks, LinkEditor,
+//   LinkWizard, …) and on the route that passes it down, and let
+//   App.svelte derive it from `prefs.locale` once for the whole tree.
 
 import { prefs } from "./stores/preferences.svelte";
 
@@ -232,7 +237,7 @@ const EN: Catalog = {
   "alarm.outputs.candidates.load_failed": "Loading output candidates failed",
   "alarm.outputs.soundfile": "Soundfile",
   "alarm.outputs.soundfile.hint":
-    "MP3 soundfile played for chirps. Empty uses the device default.",
+    "MP3 soundfile played for chirps. Without a selection this output plays no chirps.",
   "alarm.outputs.sysvar.central": "Central",
   "alarm.outputs.sysvar.central.hint":
     "CCU the variable lives on — the mirror writes (and, for managed variables, creates) it there.",
@@ -348,7 +353,8 @@ const EN: Catalog = {
   "alarm.journal_event.code_missing": "Code required",
   "alarm.journal_event.code_permission_denied":
     "Code not permitted for this action",
-  "alarm.journal_event.cross_zone_first_hit": "First cross-zone hit",
+  "alarm.journal_event.cross_zone_first_hit":
+    "First sensor of the group triggered, waiting for a second",
   "alarm.journal_event.disarmed": "Disarmed",
   "alarm.journal_event.disarmed_post_trigger": "Disarmed after an alarm",
   "alarm.journal_event.duress": "Duress code entered",
@@ -536,7 +542,7 @@ const EN: Catalog = {
   "alarm.codes.disabled": "Disabled",
   "alarm.codes.duress.badge": "Duress",
   "alarm.codes.duress.warning":
-    "A duress code disarms the zone exactly like a normal code — nothing changes on the panel — but silently raises a duress event to the configured notification targets instead. Nothing appears in the visible journal until the incident is resolved; the full audit trail is kept internally. Never hand out a duress code casually.",
+    "A duress code disarms the zone exactly like a normal code — nothing changes on the panel — but silently raises a duress event to the configured notification targets. The visible journal does not show it; administrators can read the entry through the API. Never hand out a duress code casually.",
   "alarm.codes.edit": "Edit code",
   "alarm.codes.empty": "No codes yet",
   "alarm.codes.empty.description":
@@ -634,7 +640,7 @@ const EN: Catalog = {
   "alarm.policies.code.require_disarm.never": "Never",
   "alarm.policies.code.require_silence": "Require code to silence",
   "alarm.policies.code.require_silence.hint":
-    "Applies to anonymous input surfaces only — MQTT, keypad and remote key. Authenticated operator sessions always bypass this check.",
+    "Applies to MQTT only. Keypads and remote keys are already authenticated by their binding; operator sessions always bypass this check.",
   "alarm.policies.code.source.keypad": "Keypad",
   "alarm.policies.code.source.mqtt": "MQTT",
   "alarm.policies.code.source.remote": "Remote key",
@@ -669,7 +675,7 @@ const EN: Catalog = {
   "alarm.policies.schedules.time": "Time",
   "alarm.policies.section.codes": "Codes",
   "alarm.policies.section.codes.hint":
-    "Alarm codes are managed on the Codes tab and are independent of login accounts. These switches decide when a code must be entered; they only apply to anonymous surfaces such as MQTT, keypads and remote keys.",
+    "Alarm codes are managed on the Codes tab and are independent of login accounts. These switches decide when a code must be entered. They apply to anonymous surfaces such as MQTT, not to keypads, remote keys or operator sessions.",
   "alarm.policies.section.hazard": "Hazard outputs",
   "alarm.policies.section.hazard.hint":
     "Always-on output policy for hazard-class triggers (smoke, water, gas) — these sensors fire around the clock, independent of the armed mode.",
@@ -769,7 +775,7 @@ const EN: Catalog = {
   "audit.action.diagnostics.capture_stop": "Diagnostic capture stopped",
   "audit.action.system.restart_requested": "Daemon restart requested",
   "audit.action.cache_clear": "Cache cleared",
-  "audit.action.un_ignore_update": "Update un-ignored",
+  "audit.action.un_ignore_update": "List of un-ignored parameters changed",
   "audit.action.user_create": "User created",
   "audit.action.user_delete": "User deleted",
   "audit.action.user_update": "User changed",
@@ -951,7 +957,8 @@ const EN: Catalog = {
   "signal.matrix.empty": "No reception data for this central.",
   "signal.proposal.open": "Best receiver…",
   "signal.proposal.title": "Best receiver per device",
-  "signal.proposal.hint": "For each BidCos-RF device the interface that hears it best. A switch is proposed only when that interface is at least the margin stronger than the assigned one. Nothing is written until you apply.",
+  "signal.proposal.hint":
+    "The table names the interface with the strongest signal for each BidCos-RF device. A device is marked for a change when that interface leads the assigned one by the margin or more. The button carries the changes out.",
   "signal.proposal.margin": "Margin (dB)",
   "signal.proposal.recalculate": "Recalculate",
   "signal.proposal.col.apply": "Switch",
@@ -1182,7 +1189,7 @@ const EN: Catalog = {
   "about.centrals.update_available": "Update {version} available",
   "about.section.license": "License & links",
   "about.license.text":
-    "OpenCCU-Loom is open source under the Apache License 2.0. The binary embeds CCU metadata extracts covered by the eQ-3 HomeMatic Software License (non-commercial).",
+    "OpenCCU-Loom is open source under the Apache License 2.0. The binary embeds CCU metadata extracts covered by the eQ-3 HomeMatic Software License 2.0.",
   "about.links.github": "GitHub",
   "about.links.releases": "Releases & changelog",
   "about.links.notices": "Third-party notices",
@@ -1321,8 +1328,6 @@ const EN: Catalog = {
   "settings.prefs.density.comfortable": "Comfortable",
   "settings.expert_mode_hint":
     "Reveal deep-tuning fields (reliability, callback ports, Matter internals), untranslated device parameters and the raw CCU parameter names. Off by default.",
-  "settings.live_edit_disabled":
-    "Live edit is disabled — the data directory is read-only. Pflege Settings via config.yaml + restart.",
   "settings.restart_required":
     "This change applies after the next daemon restart.",
   "settings.save": "Save",
@@ -1561,8 +1566,9 @@ const EN: Catalog = {
   "config.field.addon_update.include_prereleases": "Include pre-releases",
   // Inline help — shown beneath the field label. Same key
   // namespace as the labels above, but with `.help.` instead of
-  // `.field.`. A missing help row is fine; the editor just
-  // suppresses the hint line.
+  // `.field.`. The editor drops the hint line when the text is
+  // missing, so nothing shows the gap on screen;
+  // TestConfigFieldsHaveLabelsAndHelp requires both, in both locales.
   "config.help.locale":
     "Default UI language for the very first SPA load. Operators can flip per-user via the Settings tab.",
   "config.help.data_dir":
@@ -1584,7 +1590,7 @@ const EN: Catalog = {
   "config.help.north.mqtt.username":
     "Broker username for authenticated brokers. Leave empty for anonymous brokers.",
   "config.help.north.mqtt.password":
-    "Broker password — stored encrypted-at-rest by the OS, redacted from backups. Prefer setting via OPENCCU_LOOM_MQTT_PASSWORD env var.",
+    "Broker password. The daemon stores it in its database, encrypted with its master key; without a key it is stored in clear text. Alternatively set the OPENCCU_LOOM_MQTT_PASSWORD environment variable.",
   "config.help.north.mqtt.topic_base":
     "Prefix every raw-plane and Discovery topic with this string. Change it when running multiple daemons against one broker.",
   "config.help.north.mqtt.raw_enabled":
@@ -1614,7 +1620,7 @@ const EN: Catalog = {
   "config.help.north.matter.listen":
     "UDP bind address for the Matter listener. :5540 is the IANA-assigned default; :0 lets the OS pick (useful in tests). Amazon Alexa can only commission bridges on port 5540.",
   "config.help.north.matter.vendor_id":
-    "IANA-assigned vendor identifier. 0xFFF1 is the test / development vendor block — never ship that value to production.",
+    "Matter vendor ID assigned by the CSA. 0xFFF1 is a test ID and not meant for products.",
   "config.help.north.matter.product_id":
     "Vendor-assigned product identifier. Defaults to 0x8000.",
   "config.help.north.matter.node_label":
@@ -1644,7 +1650,7 @@ const EN: Catalog = {
   "config.help.north.matter.dev_rotate_unique_ids":
     "Development-only: mix a per-boot 16-byte random salt into every bridged endpoint's Matter UniqueID. Apple Home / Google Home need a STABLE UniqueID across restarts to recognise accessories — leave this off in production.",
   "config.help.north.matter.commissioning.passcode":
-    "27-bit Matter setup code (Spec §5.1.6.4) — between 00000001 and 99999998. Required to accept commissioner pairings; 0 leaves the PASE acceptor dormant.",
+    "Fixed Matter setup code between 00000001 and 99999998. With 0 the bridge uses a random code that nobody is shown; pair it through a window with its own code on the Matter pairing page.",
   "config.help.north.matter.commissioning.iterations":
     "PBKDF2 iteration count (1000..100000 per Spec §3.10). Default 1000. Higher = more CPU at pairing time, harder to brute-force a captured transcript.",
   "config.help.north.matter.commissioning.concurrent_pairings":
@@ -1662,7 +1668,7 @@ const EN: Catalog = {
   "config.help.north.matter.attestation.dac_key_path":
     "Filesystem path to the DAC's P-256 private key (PEM or DER, PKCS#8 or SEC1). MUST match the public key embedded in the DAC certificate; on a mismatch the bridge refuses new pairings.",
   "config.help.north.matter.attestation.pai_path":
-    "Filesystem path to the Product Attestation Intermediate certificate. Provided by the CSA along with the DAC.",
+    "Path to the certificate of the Product Attestation Intermediate that issued the DAC.",
   "config.help.north.matter.attestation.cd_path":
     "Filesystem path to the CSA-signed Certification Declaration (a CMS / PKCS#7 message). The CD pins the vendor + product as a certified Matter device.",
   "settings.section.intro.north.matter":
@@ -1750,9 +1756,9 @@ const EN: Catalog = {
   "config.help.north.rest.rate_limit.requests_per_second":
     "Steady-state token-refill rate per identity. 10 is a sensible starting point.",
   "config.help.north.rest.rate_limit.burst":
-    "Token-bucket size — maximum concurrent requests per identity before the limiter gates.",
+    "Token-bucket size: how many requests one identity can send in a row after a pause before the limiter applies. Default 30.",
   "config.help.north.ui.enabled":
-    "Bootstrap UI surface (login, /setup wizard, /health). The SPA itself lives on the REST listener.",
+    "Plain pages without JavaScript (/health, /about) for diagnosis when the web interface does not load. Sign-in and first-run setup belong to the web interface and do not depend on this.",
   "config.help.north.ui.box_notices":
     "Show this daemon's warnings on the Status page of the openccu-lite box it runs on, as the add-on's notices: an unhealthy component, failed operations, a pairing request that waits. The box's administrators silence them there like any warning of the box. On by default in the openccu-lite add-on and without effect anywhere else. The service messages of the box itself are left out; the box lists them already.",
   "config.help.north.ui.embedded":
@@ -1764,7 +1770,7 @@ const EN: Catalog = {
   "config.help.callback.host":
     "Local interface the XML-RPC + BIN-RPC callback listeners bind to. Lock down via firewall, not via bind address.",
   "config.help.callback.port":
-    "XML-RPC callback listener port. 0 lets the OS pick an ephemeral port; the daemon re-advertises it on every CCU reconnect.",
+    "XML-RPC callback listener port. 0 means the default 8120, not a port chosen by the OS. A dynamic port exists only through the port range; the daemon reports the effective port to the CCU on every connect.",
   "config.help.callback.bin_port":
     "BIN-RPC callback listener port (CUxD). 0 resolves to the 8129 default, not an OS-assigned port — unlike the XML-RPC port above, this listener has no port-range escape valve, so two daemons on one host each need an explicit, distinct value here.",
   "config.help.callback.port_range":
@@ -1786,7 +1792,7 @@ const EN: Catalog = {
   "config.help.north.rest.auth.oidc.client_secret":
     "Confidential client secret registered with the IdP. Leave empty for public clients (PKCE-only). Prefer setting via environment variable.",
   "config.help.north.rest.auth.oidc.role_claim":
-    'JWT claim name the daemon reads to determine the user role (admin / user). Defaults to "role".',
+    "Claim the daemon reads the role from (admin, operator; anything else becomes viewer). Nested paths such as realm_access.roles are possible. Default: \"role\".",
   "config.help.north.rest.auth.ccu.enabled":
     "Delegate login to the named CCU's user database. Users sign in with their CCU accounts; local users remain as a break-glass fallback. Restart required.",
   "config.help.north.rest.auth.ccu.primary":
@@ -1836,7 +1842,7 @@ const EN: Catalog = {
   "config.help.alarm.stop_verify_seconds":
     "How long, in seconds, an unverified siren-stop command is retried before it is escalated to a health incident.",
   "config.help.alarm.journal_retention_days":
-    "How many days alarm-journal entries are kept before being pruned. Zero disables retention (entries are kept forever).",
+    "How many days alarm-journal entries are kept before being pruned. Zero means the default of 90 days; a negative number turns the pruning off, so entries are kept forever.",
   "config.help.alarm.restart_loop_breaker":
     "Caps how many times a restore-driven output may re-fire within one incident before the engine degrades to optical signalling and notifications only.",
   "config.help.alarm.duress_visibility":
@@ -1921,9 +1927,9 @@ const EN: Catalog = {
   "settings.section.intro.persistence":
     "Local on-disk cache of CCU data-point values. The cache lets the daemon survive restarts without re-reading every paramset from the CCU. By default it is ON with a 60-second flush interval — leave it alone unless you are debugging cache behaviour.",
   "settings.section.intro.reliability":
-    "Knobs for the southbound transport stack (XML-RPC / BIN-RPC retry, throttle, circuit breaker). Defaults match aiohomematic's behaviour; touch only when the CCU shows duty-cycle errors or you are chasing a latency regression.",
+    "Fine tuning of the commands sent to the CCU: the wait before the first retry and the minimum gap between two commands. Change them only when the CCU shows duty-cycle errors or commands arrive too slowly.",
   "settings.section.intro.callback":
-    "XML-RPC and BIN-RPC callback listeners that the CCU pushes state-change events into. Defaults bind on 0.0.0.0 and let the OS pick ports; override only when the daemon sits behind NAT or a narrow firewall.",
+    "XML-RPC and BIN-RPC callback listeners the CCU sends its events to. Defaults are 0.0.0.0 with the fixed ports 8120 and 8129; change them when a port is taken or the daemon sits behind NAT or a narrow firewall.",
   "settings.interface": "Interface",
   "settings.language": "Language",
   "settings.start_route": "Start page",
@@ -1952,13 +1958,14 @@ const EN: Catalog = {
   "settings.show_raw": "Show raw JSON",
   "settings.system": "System",
   "settings.enabled": "Enabled",
+  "settings.disabled": "Disabled",
   "settings.startup_capture": "Bootstrap capture",
   "settings.startup_capture_help":
     "Open a diagnostics capture as the very first boot step so the wire / paramset / callback init lands in the archive. Effective on the next daemon restart.",
   "settings.startup_capture_saved": "Saved. Takes effect on next restart.",
   "settings.mqtt.reload_title": "Apply MQTT changes",
   "settings.mqtt.reload_description":
-    "After saving the section above the new values land in the configuration store, but the running MQTT stack keeps using the previous broker connection. Click reload to tear down + rebuild the stack without a daemon restart. The new connection is established before the old one is dropped — on failure the previous stack continues unchanged.",
+    "Saving the section above already rebuilds the MQTT connection with the new values. This button repeats it without a daemon restart, for example when the broker was unreachable while saving. If the new connection fails, the previous one keeps running.",
   "settings.mqtt.reload": "Reload MQTT now",
   "settings.mqtt.reload_running": "Reloading…",
   "settings.mqtt.reload_success": "MQTT reloaded ({ms} ms).",
@@ -1988,7 +1995,7 @@ const EN: Catalog = {
   "admin.cache_clear.button": "Clear CCU cache",
   "admin.cache_clear.title": "Clear CCU cache",
   "admin.cache_clear.body":
-    "Discards all CCU-derived in-memory and on-disk caches (device data, paramsets, values, master profiles). The daemon re-pulls everything from the CCU on next access. Config, visibility settings, auth sessions and Matter state are NOT affected.",
+    "Discards all CCU-derived in-memory and on-disk caches (device data, paramsets, values, master profiles). The daemon then re-pulls everything from the CCU at once. Config, visibility settings, auth sessions and Matter state are NOT affected.",
   "admin.cache_clear.confirm": "Clear cache",
   "admin.cache_clear.success":
     "Cache cleared — {devices} devices, {paramsets} paramsets, {values} values, {centrals} centrals re-initialised.",
@@ -1998,12 +2005,6 @@ const EN: Catalog = {
     "Removes all CCU-derived caches without restarting. Useful after importing data or when the daemon's view diverges from the CCU.",
   "settings.callback_ports": "Callback ports",
   "settings.feature_off": "off",
-  "settings.live_edit_pending":
-    "Live editing arrives in Phase 11 — until then daemon values are read from config.yaml and shown here read-only.",
-  "settings.users_managed_yaml":
-    "Users + API tokens are managed via config.yaml today. Live editing arrives in Phase 11.",
-  "settings.tokens_secret":
-    "Token values are never exposed; only the last six characters are shown as a fingerprint.",
   "settings.rooms_help":
     "Derived from CCU device metadata. Rooms and functions are assigned per device from the detail header.",
   // --- Settings sidebar groups ---
@@ -2162,7 +2163,7 @@ const EN: Catalog = {
   "navviews.warn.alarm_armed":
     "While the alarm system is armed, a hidden panel leaves no way to disarm it from this UI — MQTT, REST and the Home Assistant integration keep working.",
   "navviews.warn.security_faults":
-    "Security & Safety faults can only be acknowledged on this view.",
+    "Security & Safety faults can only be acknowledged in this view.",
   "navviews.warn.last_ccu_editor":
     "New CCUs can then only be added by editing the config file or calling the REST API.",
   "navviews.why.core": "the device list is what this UI is for.",
@@ -2171,7 +2172,7 @@ const EN: Catalog = {
   "navviews.why.editor":
     "this editor would only be repairable through YAML or the REST API.",
   "navviews.why.about":
-    "the only in-app statement of version and build — every support request starts there.",
+    "shows version and build together; every support request needs them.",
   "navviews.why.identity":
     "in standalone, this is the only place to rotate a password or a token.",
   "navviews.gate.matter": "the Matter bridge is switched off.",
@@ -2367,8 +2368,7 @@ const EN: Catalog = {
     "Bridge Homematic devices to Apple Home, Google Home or Alexa.",
   "surface.desc.nav.firmware":
     "Available device firmware updates and their rollout state.",
-  "surface.desc.nav.backups":
-    "CCU and daemon backups — create, download, restore.",
+  "surface.desc.nav.backups": "CCU backups: create, download, restore.",
   "surface.desc.nav.settings": "Everything in this section.",
   "surface.desc.nav.about": "Version, build, add-on stamp and licence information.",
   "surface.desc.nav.licenses": "Every shipped component with its license, from the build's SBOM.",
@@ -2396,7 +2396,7 @@ const EN: Catalog = {
   "surface.desc.settings.oidc":
     "Single sign-on through an external identity provider.",
   "surface.desc.settings.ccu_auth":
-    "Credentials this daemon uses against the CCU.",
+    "Lets users sign in with their CCU accounts.",
   "surface.desc.settings.users": "Local user accounts and their roles.",
   "surface.desc.settings.groups":
     "The CCU's rooms and functions, and which channels belong to them.",
@@ -2619,6 +2619,7 @@ const EN: Catalog = {
   "centrals.field.tls_insecure_warn":
     "Disables certificate chain + hostname checks. Use only against CCUs with self-signed certificates on a trusted network.",
   "centrals.error.no_interface": "Pick at least one interface.",
+  "centrals.error.invalid_port": "A port must be a number from 1 to 65535.",
   "centrals.error.invalid_name": "The name may only contain letters, digits, - and _.",
   "sysvars.title": "System variables",
   "sysvars.empty": "No variables.",
@@ -2941,7 +2942,8 @@ const EN: Catalog = {
   "schedule.cond.latest_of_fixed_and_astro": "Latest of fixed and astro",
   "schedule.viz.aria": "Weekly schedule preview",
   "schedule.entry.level": "Level",
-  "schedule.targets.all_default": "All (CCU default)",
+  "schedule.targets.automatic": "Selected automatically",
+  "schedule.targets.none_selected": "No channel selected: this time switches nothing",
   "schedule.targets.selected": "{count} selected",
   "schedule.targets.all": "All",
   "schedule.targets.none": "None",
@@ -3239,7 +3241,7 @@ const EN: Catalog = {
   "app.theme.toggle": "Toggle theme",
   "sidebar.cluster.overview": "Overview",
   "sidebar.cluster.automation": "Automation",
-  "sidebar.cluster.diagnose": "Status & Diagnose",
+  "sidebar.cluster.diagnose": "Status & diagnostics",
   "sidebar.cluster.system": "System",
   "sidebar.install_mode_active": "Pairing mode active",
   "sidebar.pending_messages": "{count} pending message(s)",
@@ -3427,8 +3429,10 @@ const EN: Catalog = {
   "device.maintenance.config_pending": "Config pending",
   "device.maintenance.update_pending": "Update pending",
   "device.config_pending": "Scheduled",
-  "device.config_pending.hint_reliable": "The configuration could not be transferred to the device yet. If CONFIG_PENDING stays set, the stored configuration may be broken — Repair config is the recovery.",
-  "device.config_pending.hint_queued": "The configuration is queued until the device wakes up. Battery devices pick it up on their next wake-up — nothing to do.",
+  "device.config_pending.hint_reliable":
+    "The device has not taken over the stored settings yet. If this notice stays, the stored values may be faulty; use Repair config then.",
+  "device.config_pending.hint_queued":
+    "New settings are ready and are sent as soon as the device reports in. This is normal for battery devices.",
   "device.repair_config": "Repair config",
   "device.repair_config.tooltip": "Rebuild the stored channel configuration from the device's own parameter descriptions",
   "device.repair_config.title": "Repair configuration of \"{name}\"",
@@ -3446,7 +3450,8 @@ const EN: Catalog = {
   "device.repair_config.col.stored": "Stored",
   "device.repair_config.col.corrected": "Corrected",
   "device.repair_config.col.reason": "Reason",
-  "device.repair_config.foreign": "Stored entries the description does not know: {names}. No configuration write removes them; the channel may keep rejecting writes until the device is deleted and paired again.",
+  "device.repair_config.foreign":
+    "There is no description for these stored entries: {names}. The repair cannot delete them. If the channel keeps refusing changes, delete the device and pair it again.",
   "device.repair_config.confirm": "Repair {count} channels",
   "device.repair_config.running": "Repairing…",
   "device.repair_config.done": "Configuration repaired.",
@@ -3481,7 +3486,7 @@ const EN: Catalog = {
     "Expose channels to Apple Home, Google Home and other Matter controllers.",
   "sidebar.cluster.bridges": "Bridges",
   "matter.status.disabled":
-    "Matter bridge is not enabled. Set matter.enabled = true in config.yaml to activate.",
+    "The Matter bridge is switched off. Switch it on in Settings, Matter section, then restart the daemon.",
   "sensor_actor.toggle_failed": "Could not toggle {name}",
   "sensor_actor.action_failed": "Action {name} failed",
   "sensor_actor.numeric_invalid": "Invalid value for {name}",
@@ -3621,14 +3626,15 @@ const EN: Catalog = {
   "diagnostics.recordings.col_action": "Action",
   "diagnostics.recordings.empty": "No recordings yet.",
   "diagnostics.recordings.anonymise_hint":
-    "Anonymise hashes operator-identifying fields (login subject, username) — interface names, device addresses and host IPs remain visible.",
+    "Debug log: replaces user names and remote addresses; device addresses and interface names stay readable. RPC traffic: replaces device addresses; everything else stays readable.",
   "diagnostics.recordings.retention_hint":
     "Debug-log captures use a rolling RAM buffer for the configured duration. RPC recordings keep the full session in memory until stopped and survive daemon restarts.",
   "diagnostics.recordings.format_map": "Map",
   "diagnostics.recordings.format_golden": "Golden",
   "diagnostics.recordings.until": "until {time}",
   "diagnostics.recordings.anonymised": "anonymised",
-  "diagnostics.recordings.duration_open_hint": "0 = open (server cap 60 min)",
+  "diagnostics.recordings.duration_open_hint":
+    "0 = default: debug log 5 min (at most 30), RPC traffic 60 min (at most 60)",
   "app.not_found": "Not found",
   "app.unknown_path": "Unknown path",
   "app.route_load_failed":
@@ -3669,7 +3675,8 @@ const EN: Catalog = {
   "cdp.cover.state_unknown": "Unknown",
   "cdp.cover.state_ventilating": "Ventilating",
   // Generic ENUM value tokens (sensor/actor readouts). Looked up as
-  // `enum.<TOKEN>`; unknown tokens fall back to a title-cased form.
+  // `enum.<TOKEN>`; other tokens take the daemon's label from the data
+  // point's `value_translations`, then a title-cased form of the token.
   "enum.CLOSED": "Closed",
   "enum.OPEN": "Open",
   "enum.TILTED": "Tilted",
@@ -3762,6 +3769,7 @@ const EN: Catalog = {
   "common.select_placeholder": "— select —",
   "control.active": "Active",
   "control.alarm_active": "Alarm active",
+  "control.authorized": "Authorized",
   "control.brightness": "Brightness",
   "control.color": "Color",
   "control.color_temp": "Color temperature",
@@ -3772,6 +3780,7 @@ const EN: Catalog = {
   "control.hue": "Hue",
   "control.idle": "Idle",
   "control.locked": "Locked",
+  "control.not_authorized": "Not authorized",
   "control.number.decrement": "Decrease",
   "control.number.increment": "Increase",
   "control.power": "Power",
@@ -3813,8 +3822,8 @@ const EN: Catalog = {
   "add_device.acceptable_title": "Waiting to be accepted",
   "add_device.more_options": "Heating group: accept under New devices",
   "add_device.awaiting_release": "Waiting to be released ({count})",
-  "add_device.nothing_joined":
-    "The pairing window has closed and no device joined. A device that is still paired to another central has to be reset to its factory settings before it can be taught in here.",
+  "add_device.window_empty":
+    "No new device reported in. A device that is already paired must be reset before it can be paired here.",
   "devicelist.clear_selection": "Clear selection",
   "devicelist.col.address": "Address",
   "devicelist.col.model": "Model",
@@ -4177,12 +4186,12 @@ const EN: Catalog = {
   "fleet.field.https_redirect.hint":
     "Whether the CCU redirects plain HTTP to HTTPS. Also shows as “off” when the CCU firmware does not answer the query.",
   "fleet.open_webui": "Open CCU WebUI",
-  // --- Heating groups (read-only, GR01) ---
+  // --- Heating groups (roster, editor and delete) ---
   "groups.title": "Heating groups",
   "groups.count": "{count} groups",
   "groups.empty": "No heating groups configured yet.",
   "groups.empty.description":
-    "Heating groups are created and edited on the CCU itself; this view only mirrors the current roster.",
+    "A heating group combines the thermostats and sensors of a room. Create one here if the CCU offers it, or in the CCU WebUI.",
   "groups.field.id": "ID",
   "groups.type": "Type",
   "groups.new": "New group",
@@ -4253,9 +4262,11 @@ const EN: Catalog = {
     "Every classified data point the domain knows about — filter it, and correct a wrong classification.",
   "security.intro.faults":
     "Standing faults, oldest first. Acknowledging records that you have seen it — it does not clear the condition.",
-  // Hazard/fault classes, in escalation order. A class entity reports a
-  // detection, not a verdict, so the names follow a verb pattern: a noun
-  // reads as a finding ("Intrusion"), a verb as an observation. Kept
+  // Hazard/fault classes. The escalation order the views use is
+  // SECURITY_CLASSES in lib/security/classes.ts, not the order here. A
+  // class entity reports a detection, not a verdict, so the detection
+  // classes follow a verb pattern: a noun reads as a finding
+  // ("Intrusion"), a verb as an observation. Kept
   // word-identical to security.entity.class.* in internal/i18n/catalogs,
   // which names the same classes on MQTT and for the client — pinned by
   // TestSPASecurityClassLabelsMatchDaemonCatalogues.
@@ -4580,7 +4591,7 @@ const DE: Catalog = {
     "Laden der Ausgangs-Kandidaten fehlgeschlagen",
   "alarm.outputs.soundfile": "Sounddatei",
   "alarm.outputs.soundfile.hint":
-    "MP3-Sounddatei für Signaltöne. Leer nutzt den Geräte-Standard.",
+    "MP3-Sounddatei für Signaltöne. Ohne Auswahl spielt dieser Ausgang keine Signaltöne.",
   "alarm.outputs.sysvar.central": "Zentrale",
   "alarm.outputs.sysvar.central.hint":
     "CCU, auf der die Variable liegt — der Spiegel schreibt sie dort (und legt verwaltete Variablen dort an).",
@@ -4702,7 +4713,7 @@ const DE: Catalog = {
   "alarm.journal_event.code_permission_denied":
     "Code für diese Aktion nicht berechtigt",
   "alarm.journal_event.cross_zone_first_hit":
-    "Erste Auslösung über Bereichsgrenze",
+    "Erster Sensor der Gruppe ausgelöst, zweiter steht aus",
   "alarm.journal_event.disarmed": "Unscharf geschaltet",
   "alarm.journal_event.disarmed_post_trigger":
     "Nach einem Alarm unscharf geschaltet",
@@ -4906,7 +4917,7 @@ const DE: Catalog = {
   "alarm.codes.disabled": "Deaktiviert",
   "alarm.codes.duress.badge": "Duress",
   "alarm.codes.duress.warning":
-    "Ein Zwangs-Code (Duress) schaltet die Zone wie ein normaler Code unscharf – am Panel ist kein Unterschied sichtbar –, löst aber im Hintergrund still ein Duress-Ereignis an die konfigurierten Benachrichtigungsziele aus. Im sichtbaren Journal erscheint bis zur Klärung nichts; das vollständige Audit-Protokoll wird intern weitergeführt. Diesen Code niemals leichtfertig weitergeben.",
+    "Ein Zwangs-Code (Duress) schaltet die Zone wie ein normaler Code unscharf – am Panel ist kein Unterschied sichtbar –, löst aber im Hintergrund still ein Duress-Ereignis an die konfigurierten Benachrichtigungsziele aus. Das sichtbare Journal zeigt es nicht; der Eintrag bleibt für Administratoren über die API abrufbar. Diesen Code niemals leichtfertig weitergeben.",
   "alarm.codes.edit": "Code bearbeiten",
   "alarm.codes.empty": "Noch keine Codes",
   "alarm.codes.empty.description":
@@ -5007,7 +5018,7 @@ const DE: Catalog = {
   "alarm.policies.code.require_disarm.never": "Nie",
   "alarm.policies.code.require_silence": "Code zum Stummschalten erforderlich",
   "alarm.policies.code.require_silence.hint":
-    "Gilt nur für anonyme Eingabewege — MQTT, Codetastatur und Funkschlüssel. Authentifizierte Operator-Sitzungen umgehen diese Prüfung immer.",
+    "Gilt nur für MQTT. Codetastatur und Funkschlüssel sind bereits über ihre Bindung authentifiziert; Operator-Sitzungen umgehen die Prüfung immer.",
   "alarm.policies.code.source.keypad": "Codetastatur",
   "alarm.policies.code.source.mqtt": "MQTT",
   "alarm.policies.code.source.remote": "Funkschlüssel",
@@ -5042,7 +5053,7 @@ const DE: Catalog = {
   "alarm.policies.schedules.time": "Uhrzeit",
   "alarm.policies.section.codes": "Codes",
   "alarm.policies.section.codes.hint":
-    "Alarm-Codes werden im Reiter Codes verwaltet und sind unabhängig von Login-Konten. Diese Schalter legen fest, wann ein Code eingegeben werden muss; sie wirken nur auf anonyme Eingabewege wie MQTT, Codetastatur und Funkschlüssel.",
+    "Alarm-Codes werden im Reiter Codes verwaltet und sind unabhängig von Login-Konten. Diese Schalter legen fest, wann ein Code eingegeben werden muss. Sie wirken nur auf anonyme Eingabewege wie MQTT, nicht auf Codetastatur, Funkschlüssel und Operator-Sitzungen.",
   "alarm.policies.section.hazard": "Gefahrenausgänge",
   "alarm.policies.section.hazard.hint":
     "Immer aktive Ausgangs-Richtlinie für Gefahren-Auslöser (Rauch, Wasser, Gas) — diese Sensoren feuern rund um die Uhr, unabhängig vom Scharf-Modus.",
@@ -5143,7 +5154,7 @@ const DE: Catalog = {
   "audit.action.diagnostics.capture_stop": "Diagnose-Aufzeichnung gestoppt",
   "audit.action.system.restart_requested": "Daemon-Neustart angefordert",
   "audit.action.cache_clear": "Cache geleert",
-  "audit.action.un_ignore_update": "Update nicht mehr ignoriert",
+  "audit.action.un_ignore_update": "Liste freigegebener Parameter geändert",
   "audit.action.user_create": "Benutzer angelegt",
   "audit.action.user_delete": "Benutzer gelöscht",
   "audit.action.user_update": "Benutzer geändert",
@@ -5326,7 +5337,8 @@ const DE: Catalog = {
   "signal.matrix.empty": "Keine Empfangsdaten für diese Zentrale.",
   "signal.proposal.open": "Bester Empfänger…",
   "signal.proposal.title": "Bester Empfänger je Gerät",
-  "signal.proposal.hint": "Für jedes BidCos-RF-Gerät die Schnittstelle, die es am besten hört. Ein Wechsel wird nur vorgeschlagen, wenn diese Schnittstelle mindestens um die Schwelle stärker ist als die zugewiesene. Geschrieben wird erst beim Anwenden.",
+  "signal.proposal.hint":
+    "Die Tabelle nennt je BidCos-RF-Gerät die Schnittstelle mit dem stärksten Signal. Liegt sie um mindestens die Schwelle vor der zugewiesenen, ist das Gerät zum Umstellen vorgemerkt. Umgestellt wird erst mit der Schaltfläche.",
   "signal.proposal.margin": "Schwelle (dB)",
   "signal.proposal.recalculate": "Neu berechnen",
   "signal.proposal.col.apply": "Wechseln",
@@ -5442,7 +5454,7 @@ const DE: Catalog = {
   "diagnostics.recordings.col_action": "Aktion",
   "diagnostics.recordings.empty": "Noch keine Aufzeichnungen.",
   "diagnostics.recordings.anonymise_hint":
-    "Anonymisieren ersetzt operator-spezifische Felder (Login-Subject, Benutzername) — Interface-Namen, Geräteadressen und Host-IPs bleiben sichtbar.",
+    "Debug-Log: ersetzt Benutzernamen und Absenderadressen, Geräteadressen und Interface-Namen bleiben lesbar. RPC-Verkehr: ersetzt Geräteadressen, alles andere bleibt lesbar.",
   "diagnostics.recordings.retention_hint":
     "Debug-Log-Aufzeichnungen nutzen einen rollierenden RAM-Puffer für die eingestellte Dauer. RPC-Aufzeichnungen behalten die gesamte Sitzung im Speicher bis zum Beenden und überstehen Daemon-Neustarts.",
   "diagnostics.recordings.format_map": "Map",
@@ -5450,7 +5462,7 @@ const DE: Catalog = {
   "diagnostics.recordings.until": "läuft bis {time}",
   "diagnostics.recordings.anonymised": "anonymisiert",
   "diagnostics.recordings.duration_open_hint":
-    "0 = offen (Server-Limit 60 min)",
+    "0 = Standard: Debug-Log 5 min (höchstens 30), RPC-Verkehr 60 min (höchstens 60)",
   "inbox.title": "Neue Geräte",
   "inbox.subtitle":
     "Neu angelernte Geräte warten hier, bis du sie übernimmst (dann werden sie angelegt und lassen sich einrichten) und freigibst (dann erreichen sie Home Assistant, Matter und Webhooks). Auf einer CCU erscheinen auch die Geräte aus ihrem eigenen Posteingang.",
@@ -5579,7 +5591,7 @@ const DE: Catalog = {
   "about.centrals.update_available": "Update {version} verfügbar",
   "about.section.license": "Lizenz & Links",
   "about.license.text":
-    "OpenCCU-Loom ist Open-Source-Software unter der Apache License 2.0. Das Binary bettet CCU-Metadaten-Extrakte ein, die der eQ-3 HomeMatic Software License (nicht-kommerziell) unterliegen.",
+    "OpenCCU-Loom ist Open-Source-Software unter der Apache License 2.0. Das Binary bettet CCU-Metadaten-Extrakte ein, die der eQ-3 HomeMatic Software License 2.0 unterliegen.",
   "about.links.github": "GitHub",
   "about.links.releases": "Releases & Changelog",
   "about.links.notices": "Third-Party-Hinweise",
@@ -5716,8 +5728,6 @@ const DE: Catalog = {
   "settings.prefs.density.comfortable": "Komfortabel",
   "settings.expert_mode_hint":
     "Tiefe Tuning-Felder (Reliability, Callback-Ports, Matter-Internals), unübersetzte Geräteparameter und die CCU-Rohnamen der Parameter einblenden. Standard: aus.",
-  "settings.live_edit_disabled":
-    "Live-Bearbeitung deaktiviert — das Daten-Verzeichnis ist read-only. Settings via config.yaml + Neustart pflegen.",
   "settings.restart_required":
     "Diese Änderung greift erst nach dem nächsten Daemon-Neustart.",
   "settings.save": "Speichern",
@@ -5982,7 +5992,7 @@ const DE: Catalog = {
   "config.help.north.mqtt.username":
     "Broker-Benutzer für authentifizierte Broker. Leer für anonyme Broker.",
   "config.help.north.mqtt.password":
-    "Broker-Passwort — verschlüsselt at-rest im SQLite-File, in Backups redaktiert. Bevorzugt via OPENCCU_LOOM_MQTT_PASSWORD-Env-Variable setzen.",
+    "Broker-Passwort. Der Daemon legt es mit seinem Hauptschlüssel verschlüsselt in der Datenbank ab; ohne Schlüssel im Klartext. Alternativ über die Umgebungsvariable OPENCCU_LOOM_MQTT_PASSWORD setzen.",
   "config.help.north.mqtt.topic_base":
     "Präfix für jedes Raw- und Discovery-Topic. Ändern, wenn mehrere Daemons gegen denselben Broker laufen.",
   "config.help.north.mqtt.raw_enabled":
@@ -6012,7 +6022,7 @@ const DE: Catalog = {
   "config.help.north.matter.listen":
     "UDP-Bind-Adresse des Matter-Listeners. :5540 ist die IANA-Default; :0 lässt das OS wählen (für Tests). Amazon Alexa kann Bridges nur auf Port 5540 koppeln.",
   "config.help.north.matter.vendor_id":
-    "IANA-vergebene Vendor-ID. 0xFFF1 ist der Test-/Dev-Block — niemals in Produktion ausliefern.",
+    "Von der CSA vergebene Matter-Hersteller-ID. 0xFFF1 ist eine Test-ID und nicht für Produkte gedacht.",
   "config.help.north.matter.product_id":
     "Vendor-vergebene Produkt-ID. Default 0x8000.",
   "config.help.north.matter.node_label":
@@ -6042,7 +6052,7 @@ const DE: Catalog = {
   "config.help.north.matter.dev_rotate_unique_ids":
     "Nur für Entwicklung: mischt einen pro-Boot 16-Byte-Random-Salt in die Matter UniqueID jedes Bridged-Endpoints. Apple Home / Google Home brauchen eine STABILE UniqueID über Restarts hinweg, um Geräte wiederzuerkennen — in Produktion AUS lassen.",
   "config.help.north.matter.commissioning.passcode":
-    "27-bit Matter-Setup-Code (Spec §5.1.6.4) — zwischen 00000001 und 99999998. Pflicht, damit Commissioner-Pairings akzeptiert werden; 0 lässt den PASE-Acceptor inaktiv.",
+    "Fester Matter-Setup-Code zwischen 00000001 und 99999998. Bei 0 nutzt die Bridge einen Zufallscode, den niemand angezeigt bekommt; koppeln lässt sie sich dann über ein Fenster mit eigenem Code auf der Matter-Pairing-Seite.",
   "config.help.north.matter.commissioning.iterations":
     "PBKDF2-Iterationszahl (1000..100000 gemäß Spec §3.10). Default 1000. Höher = mehr CPU beim Pairing, härter gegen Brute-Force-Angriffe auf abgehörte Transcripts.",
   "config.help.north.matter.commissioning.concurrent_pairings":
@@ -6060,7 +6070,7 @@ const DE: Catalog = {
   "config.help.north.matter.attestation.dac_key_path":
     "Pfad zum P-256-Privatschlüssel des DAC (PEM oder DER, PKCS#8 oder SEC1). MUSS zum Public-Key im DAC-Zertifikat passen; passt er nicht, verweigert die Bridge neue Kopplungen.",
   "config.help.north.matter.attestation.pai_path":
-    "Pfad zum Product Attestation Intermediate-Zertifikat. Wird von der CSA zusammen mit dem DAC ausgeliefert.",
+    "Pfad zum Zertifikat der Product Attestation Intermediate, die das DAC ausgestellt hat.",
   "config.help.north.matter.attestation.cd_path":
     "Pfad zur CSA-signierten Certification Declaration (CMS-/PKCS#7-Nachricht). Die CD pinnt Vendor + Produkt als zertifiziertes Matter-Gerät.",
   "settings.section.intro.north.matter":
@@ -6148,9 +6158,9 @@ const DE: Catalog = {
   "config.help.north.rest.rate_limit.requests_per_second":
     "Steady-State-Token-Refill-Rate pro Identity. 10 ist ein sinnvoller Startwert.",
   "config.help.north.rest.rate_limit.burst":
-    "Token-Bucket-Größe — maximale gleichzeitige Requests pro Identity vor Drosselung.",
+    "Größe des Token-Buckets: so viele Anfragen kann eine Identität nach einer Pause unmittelbar nacheinander stellen, bevor die Drosselung greift. Standard 30.",
   "config.help.north.ui.enabled":
-    "Bootstrap-UI-Oberfläche (Login, /setup-Wizard, /health). Die SPA selbst läuft auf dem REST-Listener.",
+    "Einfache Seiten ohne JavaScript (/health, /about) für die Diagnose, wenn die Oberfläche nicht lädt. Anmeldung und Ersteinrichtung gehören zur Oberfläche und hängen nicht davon ab.",
   "config.help.north.ui.box_notices":
     "Die Warnungen dieses Daemons auf der Statusseite der openccu-lite-Box anzeigen, auf der er läuft, als Hinweise der Zusatzsoftware: eine gestörte Komponente, fehlgeschlagene Vorgänge, eine wartende Pairing-Anfrage. Die Administratoren der Box schalten sie dort stumm wie jede Warnung der Box. Im openccu-lite-Add-on standardmäßig an, überall sonst ohne Wirkung. Die Servicemeldungen der Box selbst bleiben außen vor; die Box führt sie bereits auf.",
   "config.help.north.ui.embedded":
@@ -6162,7 +6172,7 @@ const DE: Catalog = {
   "config.help.callback.host":
     "Lokales Interface, auf dem die XML-RPC- + BIN-RPC-Callback-Listener binden. Einschränken via Firewall, nicht via Bind-Adresse.",
   "config.help.callback.port":
-    "Port des XML-RPC-Callback-Listeners. 0 = OS wählt ephemeren Port; der Daemon meldet ihn bei jedem CCU-Reconnect neu.",
+    "XML-RPC-Callback-Port. 0 bedeutet den Standard 8120, nicht einen vom Betriebssystem gewählten Port. Einen dynamischen Port gibt es nur über den Port-Bereich; der Daemon meldet den tatsächlichen Port bei jedem Verbinden an die CCU.",
   "config.help.callback.bin_port":
     "Port des BIN-RPC-Callback-Listeners (CUxD). 0 führt zum Standardwert 8129, nicht zu einem vom Betriebssystem vergebenen Port — anders als beim XML-RPC-Port oben gibt es für diesen Listener keinen Port-Bereich als Ausweg, daher braucht jeder Daemon auf demselben Host hier einen eigenen, expliziten Wert.",
   "config.help.callback.port_range":
@@ -6184,7 +6194,7 @@ const DE: Catalog = {
   "config.help.north.rest.auth.oidc.client_secret":
     "Vertrauliches Client-Secret des IdP. Leer für Public Clients (PKCE-only). Bevorzugt per Umgebungsvariable setzen.",
   "config.help.north.rest.auth.oidc.role_claim":
-    'JWT-Claim-Name, aus dem der Daemon die Benutzerrolle (admin / user) liest. Default "role".',
+    "Claim, aus dem der Daemon die Rolle liest (admin, operator; alles andere wird viewer). Verschachtelte Pfade wie realm_access.roles sind möglich. Standard: \"role\".",
   "config.help.north.rest.auth.ccu.enabled":
     "Anmeldung an die Benutzerdatenbank der genannten CCU delegieren. Nutzer melden sich mit ihren CCU-Konten an; lokale Nutzer bleiben als Break-Glass-Fallback. Neustart erforderlich.",
   "config.help.north.rest.auth.ccu.primary":
@@ -6238,7 +6248,7 @@ const DE: Catalog = {
   "config.help.alarm.stop_verify_seconds":
     "Wie lange, in Sekunden, ein unbestätigter Sirenenstopp-Befehl wiederholt wird, bevor er zu einem Health-Incident eskaliert.",
   "config.help.alarm.journal_retention_days":
-    "Wie viele Tage Alarm-Journal-Einträge aufbewahrt werden, bevor sie bereinigt werden. Null deaktiviert die Aufbewahrungsbegrenzung (Einträge bleiben dauerhaft erhalten).",
+    "Wie viele Tage Alarm-Journal-Einträge aufbewahrt werden, bevor sie bereinigt werden. Null bedeutet den Standard von 90 Tagen; eine negative Zahl schaltet die Bereinigung ab, die Einträge bleiben dann dauerhaft erhalten.",
   "config.help.alarm.restart_loop_breaker":
     "Begrenzt, wie oft ein wiederherstellungsgetriebener Ausgang innerhalb eines Vorfalls erneut auslösen darf, bevor die Anlage auf reine optische Signalisierung und Benachrichtigungen zurückstuft.",
   "config.help.alarm.duress_visibility":
@@ -6319,9 +6329,9 @@ const DE: Catalog = {
   "settings.section.intro.persistence":
     "Lokaler Disk-Cache der CCU-Datenpunkt-Werte. Erlaubt dem Daemon, Neustarts ohne kompletten Paramset-Re-Read zu überstehen. Standardmäßig AN mit 60-Sekunden-Flush — nur anfassen, wenn man Cache-Verhalten debuggt.",
   "settings.section.intro.reliability":
-    "Knöpfe für den Southbound-Transport-Stack (XML-RPC/BIN-RPC Retry, Throttle, Circuit Breaker). Defaults spiegeln aiohomematic; nur anfassen wenn die CCU Duty-Cycle-Fehler zeigt oder bei einer Latenz-Regression.",
+    "Feineinstellung der Befehle an die CCU: Wartezeit vor der ersten Wiederholung und Mindestabstand zwischen zwei Befehlen. Nur ändern, wenn die CCU Duty-Cycle-Fehler zeigt oder Befehle zu langsam ankommen.",
   "settings.section.intro.callback":
-    "XML-RPC- und BIN-RPC-Callback-Listener, in die die CCU State-Change-Events pusht. Defaults binden auf 0.0.0.0 mit OS-gewählten Ports; nur überschreiben wenn der Daemon hinter NAT oder einer engen Firewall sitzt.",
+    "XML-RPC- und BIN-RPC-Callback-Listener, an die die CCU ihre Ereignisse sendet. Standard ist 0.0.0.0 mit den festen Ports 8120 und 8129; ändern, wenn ein Port belegt ist oder der Daemon hinter NAT oder einer engen Firewall sitzt.",
   "settings.interface": "Oberfläche",
   "settings.language": "Sprache",
   "settings.start_route": "Startseite",
@@ -6350,6 +6360,7 @@ const DE: Catalog = {
   "settings.show_raw": "Roh-JSON anzeigen",
   "settings.system": "System",
   "settings.enabled": "Aktiv",
+  "settings.disabled": "Deaktiviert",
   "settings.startup_capture": "Aufzeichnung beim Start",
   "settings.startup_capture_help":
     "Öffnet eine Diagnose-Aufzeichnung als erstem Boot-Schritt, damit Wire-/Paramset-/Callback-Init im Archiv landen. Wirkt beim nächsten Neustart.",
@@ -6357,7 +6368,7 @@ const DE: Catalog = {
     "Gespeichert. Wirkt beim nächsten Neustart.",
   "settings.mqtt.reload_title": "MQTT-Änderungen anwenden",
   "settings.mqtt.reload_description":
-    "Nach dem Speichern oben sind die neuen Werte zwar im Konfigurationsspeicher, aber der laufende MQTT-Stack nutzt weiter die alte Broker-Verbindung. Mit dieser Schaltfläche wird der Stack ohne Daemon-Neustart neu aufgebaut. Die neue Verbindung wird aufgebaut, bevor die alte getrennt wird — schlägt sie fehl, läuft der alte Stack unverändert weiter.",
+    "Beim Speichern oben wird die MQTT-Verbindung bereits mit den neuen Werten neu aufgebaut. Mit dieser Schaltfläche wiederholst du das ohne Daemon-Neustart, zum Beispiel wenn der Broker beim Speichern nicht erreichbar war. Schlägt die neue Verbindung fehl, läuft die bisherige weiter.",
   "settings.mqtt.reload": "MQTT jetzt neu laden",
   "settings.mqtt.reload_running": "Lädt neu …",
   "settings.mqtt.reload_success": "MQTT neu geladen ({ms} ms).",
@@ -6389,7 +6400,7 @@ const DE: Catalog = {
   "admin.cache_clear.button": "CCU-Cache leeren",
   "admin.cache_clear.title": "CCU-Cache leeren",
   "admin.cache_clear.body":
-    "Verwirft alle CCU-abgeleiteten In-Memory- und On-Disk-Caches (Gerätedaten, Paramsets, Values, Master-Profile). Der Daemon lädt alles beim nächsten Zugriff neu von der CCU. Konfiguration, Sichtbarkeitseinstellungen, Auth-Sessions und Matter-Zustand bleiben unverändert.",
+    "Verwirft alle CCU-abgeleiteten In-Memory- und On-Disk-Caches (Gerätedaten, Paramsets, Values, Master-Profile). Der Daemon lädt danach sofort alles neu von der CCU. Konfiguration, Sichtbarkeitseinstellungen, Auth-Sessions und Matter-Zustand bleiben unverändert.",
   "admin.cache_clear.confirm": "Cache leeren",
   "admin.cache_clear.success":
     "Cache geleert — {devices} Geräte, {paramsets} Paramsets, {values} Values, {centrals} Centrals neu initialisiert.",
@@ -6399,12 +6410,6 @@ const DE: Catalog = {
     "Entfernt alle CCU-abgeleiteten Caches ohne Neustart. Nützlich nach dem Import von Daten oder wenn der Daemon vom CCU-Zustand abweicht.",
   "settings.callback_ports": "Callback-Ports",
   "settings.feature_off": "aus",
-  "settings.live_edit_pending":
-    "Live-Bearbeitung folgt in Phase 11 — bis dahin werden Daemon-Werte aus config.yaml gelesen und sind hier nur sichtbar.",
-  "settings.users_managed_yaml":
-    "Benutzer + API-Tokens werden derzeit ausschließlich über die config.yaml gepflegt. Live-Edit folgt in Phase 11.",
-  "settings.tokens_secret":
-    "Token-Werte werden niemals offengelegt; angezeigt werden nur die letzten sechs Zeichen als Fingerprint.",
   "settings.rooms_help":
     "Aus den Geräte-Metadaten der CCU abgeleitet. Räume und Gewerke werden pro Gerät im Detail-Header zugewiesen.",
   // --- Settings-Sidebar-Gruppen ---
@@ -6567,7 +6572,7 @@ const DE: Catalog = {
   "navviews.warn.alarm_armed":
     "Solange das Alarmsystem scharf ist, gibt es mit ausgeblendetem Panel keinen Weg mehr, es in dieser Oberfläche zu entschärfen — MQTT, REST und die Home-Assistant-Integration funktionieren weiter.",
   "navviews.warn.security_faults":
-    "Meldungen aus Sicherheit & Gefahrenmelder können nur in dieser Ansicht quittiert werden.",
+    "Störungen aus Sicherheit & Sicherheitstechnik lassen sich nur in dieser Ansicht quittieren.",
   "navviews.warn.last_ccu_editor":
     "Neue CCUs lassen sich dann nur noch über die Konfigurationsdatei oder die REST-API hinzufügen.",
   "navviews.why.core": "die Geräteliste ist der Zweck dieser Oberfläche.",
@@ -6576,7 +6581,7 @@ const DE: Catalog = {
   "navviews.why.editor":
     "dieser Editor wäre dann nur noch per YAML oder REST-API reparierbar.",
   "navviews.why.about":
-    "die einzige Stelle in der App, die Version und Build nennt — dort beginnt jede Support-Anfrage.",
+    "zeigt Version und Build zusammen; diese Angaben gehören in jede Support-Anfrage.",
   "navviews.why.identity":
     "im eigenständigen Betrieb ist das die einzige Stelle, um Passwort oder Token zu wechseln.",
   "navviews.gate.matter": "die Matter-Bridge ist ausgeschaltet.",
@@ -6769,7 +6774,7 @@ const DE: Catalog = {
   "surface.desc.nav.firmware":
     "Verfügbare Geräte-Firmware-Updates und ihr Rollout-Zustand.",
   "surface.desc.nav.backups":
-    "CCU- und Daemon-Sicherungen erstellen, herunterladen, zurückspielen.",
+    "CCU-Sicherungen anlegen, herunterladen und zurückspielen.",
   "surface.desc.nav.settings": "Alles in diesem Bereich.",
   "surface.desc.nav.about":
     "Version, Build, Add-on-Stempel und Lizenzangaben.",
@@ -6801,7 +6806,7 @@ const DE: Catalog = {
   "surface.desc.settings.oidc":
     "Single Sign-on über einen externen Identitätsanbieter.",
   "surface.desc.settings.ccu_auth":
-    "Zugangsdaten, mit denen sich dieser Daemon an der CCU anmeldet.",
+    "Anmeldung der Benutzer mit ihren CCU-Konten.",
   "surface.desc.settings.users": "Lokale Benutzerkonten und ihre Rollen.",
   "surface.desc.settings.groups":
     "Die Räume und Gewerke der CCU und die Kanäle, die dazugehören.",
@@ -7028,6 +7033,7 @@ const DE: Catalog = {
   "centrals.field.tls_insecure_warn":
     "Deaktiviert Zertifikatsketten- und Hostnamen-Prüfung. Nur bei CCUs mit selbst-signierten Zertifikaten in vertrauenswürdigen Netzen einsetzen.",
   "centrals.error.no_interface": "Mindestens eine Schnittstelle auswählen.",
+  "centrals.error.invalid_port": "Ein Port muss eine Zahl von 1 bis 65535 sein.",
   "centrals.error.invalid_name": "Der Name darf nur Buchstaben, Ziffern, - und _ enthalten.",
   "sysvars.title": "Systemvariablen",
   "sysvars.empty": "Keine Variablen.",
@@ -7327,9 +7333,9 @@ const DE: Catalog = {
   "schedule.lock.permission": "Berechtigung",
   "schedule.lock.door_lock": "Türschloss",
   "schedule.lock.user_permission": "Berechtigung",
-  "schedule.lock.action.lock_autorelock_end": "Abschließen + Ende",
-  "schedule.lock.action.lock_autorelock_start": "Abschließen + Start",
-  "schedule.lock.action.unlock_autorelock_end": "Aufschließen + Ende",
+  "schedule.lock.action.lock_autorelock_end": "Verriegeln + Auto-Relock-Ende",
+  "schedule.lock.action.lock_autorelock_start": "Verriegeln + Auto-Relock-Beginn",
+  "schedule.lock.action.unlock_autorelock_end": "Entriegeln + Auto-Relock-Ende",
   "schedule.lock.action.autorelock_end": "Auto-Relock-Ende",
   "schedule.lock.granted": "Erlaubt",
   "schedule.lock.not_granted": "Verweigert",
@@ -7347,7 +7353,8 @@ const DE: Catalog = {
   "schedule.cond.latest_of_fixed_and_astro": "Spätester Termin",
   "schedule.viz.aria": "Wochenplan-Visualisierung",
   "schedule.entry.level": "Stufe",
-  "schedule.targets.all_default": "Alle (CCU-Standard)",
+  "schedule.targets.automatic": "Wird automatisch gewählt",
+  "schedule.targets.none_selected": "Kein Kanal gewählt: Diese Schaltzeit schaltet nichts",
   "schedule.targets.selected": "{count} ausgewählt",
   "schedule.targets.all": "Alle",
   "schedule.targets.none": "Keine",
@@ -7835,8 +7842,10 @@ const DE: Catalog = {
   "device.maintenance.config_pending": "Konfiguration ausstehend",
   "device.maintenance.update_pending": "Update ausstehend",
   "device.config_pending": "Geplant",
-  "device.config_pending.hint_reliable": "Die Konfiguration konnte noch nicht zum Gerät übertragen werden. Bleibt CONFIG_PENDING gesetzt, ist die gespeicherte Konfiguration möglicherweise defekt — Konfiguration reparieren ist der Weg zurück.",
-  "device.config_pending.hint_queued": "Die Konfiguration wartet, bis das Gerät aufwacht. Batteriegeräte übernehmen sie beim nächsten Aufwachen — nichts zu tun.",
+  "device.config_pending.hint_reliable":
+    "Das Gerät hat die gespeicherten Einstellungen noch nicht übernommen. Bleibt der Hinweis bestehen, können die gespeicherten Werte fehlerhaft sein; dann hilft „Konfiguration reparieren“.",
+  "device.config_pending.hint_queued":
+    "Neue Einstellungen liegen bereit und werden übertragen, sobald sich das Gerät meldet. Bei Batteriegeräten ist das normal.",
   "device.repair_config": "Konfiguration reparieren",
   "device.repair_config.tooltip": "Die gespeicherte Kanalkonfiguration aus den Parameterbeschreibungen des Geräts neu aufbauen",
   "device.repair_config.title": "Konfiguration von „{name}“ reparieren",
@@ -7854,7 +7863,8 @@ const DE: Catalog = {
   "device.repair_config.col.stored": "Gespeichert",
   "device.repair_config.col.corrected": "Korrigiert",
   "device.repair_config.col.reason": "Grund",
-  "device.repair_config.foreign": "Gespeicherte Einträge, die die Beschreibung nicht kennt: {names}. Kein Konfigurationsschreiben entfernt sie; der Kanal kann Schreibzugriffe weiter ablehnen, bis das Gerät gelöscht und neu angelernt ist.",
+  "device.repair_config.foreign":
+    "Für diese gespeicherten Einträge gibt es keine Beschreibung: {names}. Die Reparatur kann sie nicht löschen. Lehnt der Kanal weiter Änderungen ab, das Gerät löschen und neu anlernen.",
   "device.repair_config.confirm": "{count} Kanäle reparieren",
   "device.repair_config.running": "Wird repariert…",
   "device.repair_config.done": "Konfiguration repariert.",
@@ -7889,7 +7899,7 @@ const DE: Catalog = {
     "Kanäle für Apple Home, Google Home und andere Matter-Controller bereitstellen.",
   "sidebar.cluster.bridges": "Bridges",
   "matter.status.disabled":
-    "Matter-Bridge ist nicht aktiviert. Setze matter.enabled = true in config.yaml.",
+    "Die Matter-Bridge ist ausgeschaltet. Einschalten unter Einstellungen, Bereich Matter; danach den Daemon neu starten.",
   "sensor_actor.toggle_failed": "{name} konnte nicht umgeschaltet werden",
   "sensor_actor.action_failed": "Aktion {name} fehlgeschlagen",
   "sensor_actor.numeric_invalid": "Ungültiger Wert für {name}",
@@ -8051,7 +8061,8 @@ const DE: Catalog = {
   "cdp.cover.state_unknown": "Unbekannt",
   "cdp.cover.state_ventilating": "Lüftet",
   // Generische ENUM-Wert-Tokens (Sensor/Aktor-Anzeige). Lookup als
-  // `enum.<TOKEN>`; unbekannte Tokens fallen auf Title-Case zurück.
+  // `enum.<TOKEN>`; andere Tokens nehmen das Label des Daemons aus den
+  // `value_translations` des Datenpunkts, danach das Token in Title-Case.
   "enum.CLOSED": "Geschlossen",
   "enum.OPEN": "Offen",
   "enum.TILTED": "Gekippt",
@@ -8144,6 +8155,7 @@ const DE: Catalog = {
   "common.select_placeholder": "— wählen —",
   "control.active": "Aktiv",
   "control.alarm_active": "Alarm aktiv",
+  "control.authorized": "Berechtigt",
   "control.brightness": "Helligkeit",
   "control.color": "Farbe",
   "control.color_temp": "Farbtemperatur",
@@ -8154,6 +8166,7 @@ const DE: Catalog = {
   "control.hue": "Farbton",
   "control.idle": "Ruhe",
   "control.locked": "Verriegelt",
+  "control.not_authorized": "Nicht berechtigt",
   "control.number.decrement": "Verringern",
   "control.number.increment": "Erhöhen",
   "control.power": "Leistung",
@@ -8196,8 +8209,8 @@ const DE: Catalog = {
   "add_device.acceptable_title": "Wartet auf Übernahme",
   "add_device.more_options": "Heizungsgruppe: unter Neue Geräte übernehmen",
   "add_device.awaiting_release": "Wartet auf Freigabe ({count})",
-  "add_device.nothing_joined":
-    "Das Anlernfenster ist geschlossen, und kein Gerät hat sich gemeldet. Ein Gerät, das noch an eine andere Zentrale angelernt ist, muss zuerst auf Werkseinstellungen zurückgesetzt werden, bevor es hier angelernt werden kann.",
+  "add_device.window_empty":
+    "Kein neues Gerät hat sich gemeldet. Ein bereits angelerntes Gerät muss zuerst zurückgesetzt werden, bevor es sich hier anlernen lässt.",
   "devicelist.clear_selection": "Auswahl leeren",
   "devicelist.col.address": "Adresse",
   "devicelist.col.model": "Modell",
@@ -8566,12 +8579,12 @@ const DE: Catalog = {
   "fleet.field.https_redirect.hint":
     "Ob die CCU einfaches HTTP auf HTTPS weiterleitet. Wird auch als „aus“ angezeigt, wenn die CCU-Firmware die Abfrage nicht beantwortet.",
   "fleet.open_webui": "CCU-WebUI öffnen",
-  // --- Heizungsgruppen (schreibgeschützt, GR01) ---
+  // --- Heizungsgruppen (Bestand, Editor und Löschen) ---
   "groups.title": "Heizungsgruppen",
   "groups.count": "{count} Gruppen",
   "groups.empty": "Noch keine Heizungsgruppen konfiguriert.",
   "groups.empty.description":
-    "Heizungsgruppen werden auf der CCU selbst angelegt und bearbeitet; diese Ansicht spiegelt nur den aktuellen Bestand.",
+    "Eine Heizungsgruppe fasst Thermostate und Sensoren eines Raums zusammen. Lege hier eine an, sofern die CCU es anbietet, oder in der CCU-WebUI.",
   "groups.field.id": "ID",
   "groups.type": "Typ",
   "groups.new": "Neue Gruppe",
@@ -8644,7 +8657,8 @@ const DE: Catalog = {
     "Jeder klassifizierte Datenpunkt, den die Domäne kennt — filtern und eine falsche Klassifizierung korrigieren.",
   "security.intro.faults":
     "Offene Störungen, älteste zuerst. Quittieren vermerkt nur, dass du es gesehen hast — es behebt die Störung nicht.",
-  // Gefahren-/Störungsklassen, in Eskalationsreihenfolge.
+  // Gefahren-/Störungsklassen. Die Eskalationsreihenfolge der Ansichten
+  // steht in lib/security/classes.ts (SECURITY_CLASSES), nicht hier.
   "security.class.smoke": "Rauch erkannt",
   "security.class.water": "Wasser erkannt",
   "security.class.gas": "Gas erkannt",
@@ -8792,8 +8806,8 @@ export function t(key: string, vars?: Record<string, string | number>): string {
  *
  * `t()` cannot answer "does this locale have the key?" — its fallback
  * chain returns the English string for a missing German entry, so an
- * assertion phrased against `t()` passes on a catalogue gap. This is the
- * only surface that sees one catalogue on its own.
+ * assertion phrased against `t()` passes on a catalogue gap. The
+ * catalogue tests compare the two locales through this instead.
  */
 export function catalogKeys(locale: string): readonly string[] {
   return Object.keys(catalogs[locale] ?? {});

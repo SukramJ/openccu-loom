@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Visibility / un_ignore REST DTOs. Hand-written mirror of the
 // openapi.yaml shapes for the /visibility/unignore* endpoints.
 // See notes/concepts/ui/unignore-concept.md.

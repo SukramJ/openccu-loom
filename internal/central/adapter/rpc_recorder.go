@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -314,7 +314,7 @@ func (a *RPCRecorderAdapter) refreshMarker() {
 var hmAddressPattern = regexp.MustCompile(`\b([0-9A-Fa-f]{12,14}|[A-Z]{2,4}\d{6,8})(:\d{1,2})?\b`)
 
 // anonymiseExport walks an exported trace and hashes Homematic-address-shaped
-// tokens (mirrors [hmlog.AnonymiseToken]) so a recording can be shared without
+// tokens with [hmlog.AnonymiseToken] so a recording can be shared without
 // leaking the operator's device fleet. Best-effort: it targets address-shaped
 // values, not free-form payloads.
 func anonymiseExport(data any) any {

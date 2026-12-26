@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -36,7 +36,7 @@ func TestSeedLegacyAuthFromConfig(t *testing.T) {
 	cfg.North.REST.Auth.Users = map[string]string{"admin": "s3cr3t-pass"}
 	cfg.North.REST.Auth.Tokens = map[string]string{"legacy-bearer-token": "operator"}
 
-	seedLegacyAuthFromConfig(ctx, users, tokens, cfg, logger)
+	seedLegacyAuthFromConfig(ctx, users, tokens, nil, cfg, logger)
 
 	// The YAML user must authenticate with its configured password.
 	if _, err := users.AuthenticateBasic(ctx, "admin", "s3cr3t-pass"); err != nil {
@@ -55,7 +55,7 @@ func TestSeedLegacyAuthFromConfig(t *testing.T) {
 	// is duplicated, and (critically) an operator deletion is not resurrected.
 	uBefore, _ := users.Count(ctx)
 	tBefore, _ := tokens.Count(ctx)
-	seedLegacyAuthFromConfig(ctx, users, tokens, cfg, logger)
+	seedLegacyAuthFromConfig(ctx, users, tokens, nil, cfg, logger)
 	uAfter, _ := users.Count(ctx)
 	tAfter, _ := tokens.Count(ctx)
 	if uAfter != uBefore || tAfter != tBefore {
@@ -77,7 +77,7 @@ func TestSeedLegacyAuthFromConfig_NoConfigUsers(t *testing.T) {
 	tokens := sqlite.NewTokenStore(db)
 	logger := slog.New(slog.DiscardHandler)
 
-	seedLegacyAuthFromConfig(ctx, users, tokens, config.Default(), logger)
+	seedLegacyAuthFromConfig(ctx, users, tokens, nil, config.Default(), logger)
 
 	if n, _ := users.Count(ctx); n != 0 {
 		t.Errorf("no YAML users → users table should stay empty, got %d", n)

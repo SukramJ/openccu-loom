@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -44,13 +44,12 @@ type ResolveInput struct {
 	Descriptor hmproto.ParameterData
 
 	// IsClickEvent indicates whether the parameter belongs to the
-	// click-events family (PRESS_SHORT, PRESS_LONG, …). Mirrors
-	// `parameter in CLICK_EVENTS` in Python.
+	// click-events family (PRESS_SHORT, PRESS_LONG, …).
 	IsClickEvent bool
 
 	// IsButtonAction indicates whether a write-only ACTION should be
 	// rendered as a Button (RESET_MOTION, RESET_PRESENCE, virtual-
-	// remote channels). Mirrors `_BUTTON_ACTIONS` in Python.
+	// remote channels).
 	IsButtonAction bool
 
 	// IsBinarySensor indicates that the parameter should be wrapped
@@ -182,6 +181,7 @@ func resolveAction(in ResolveInput) ResolvedKind {
 	if in.IsClickEvent {
 		return KindButton
 	}
-	// Read+Write ACTION is treated like a switch in Python.
+	// Read+Write ACTION resolves to a switch, as in the reference
+	// implementation.
 	return KindSwitch
 }

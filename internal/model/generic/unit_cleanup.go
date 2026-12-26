@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -16,9 +16,10 @@ import (
 // escape hatch, keyed the same way: `getUnit` overrides the declared
 // unit for METER_CONSTANT_VOLUME, METER_CONSTANT_ENERGY and ALTITUDE by
 // parameter name
-// (../OpenCCU-Base/www/config/easymodes/etc/uiElements.tcl:205-215).
-// The individual entries below are ours, from the Python port, and are
-// unverified against the firmware except where noted.
+// (../OpenCCU-Base/src/webui/www/config/easymodes/etc/uiElements.tcl:215-225).
+// The individual entries below are ours, shared with the reference
+// implementation, and are unverified against the firmware except where
+// noted.
 var fixUnitByParam = map[hmenum.Parameter]string{
 	hmenum.ParameterActualTemperature:       "°C",
 	"CURRENT_ILLUMINATION":                  "lx",
@@ -33,11 +34,9 @@ var fixUnitByParam = map[hmenum.Parameter]string{
 	hmenum.ParameterRSSIPeer:                "dBm",
 	"SUNSHINE_DURATION":                     "min",
 	// The CCU counts seconds; multiplierByParam converts to days, so the
-	// unit has to say days. Without this the parameter reported a factor
-	// that lands in one unit next to a label naming another, and every
-	// consumer that applied the factor mislabelled the reading. The MQTT
-	// entity description already declared `d` for it, which is why only
-	// the REST-facing pair was wrong.
+	// unit has to say days: a factor that lands in one unit next to a
+	// label naming another mislabels the reading for every consumer that
+	// applies it.
 	hmenum.ParameterTimeOfOperation: "d",
 	"SUNSHINEDURATION":              "min",
 	"WIND_DIRECTION":                "°",
@@ -49,25 +48,26 @@ var fixUnitByParam = map[hmenum.Parameter]string{
 //
 // Whole-string is the CCU's own rule, not a simplification of ours: its
 // unit normaliser is a chain of equality tests with no substring or glob
-// anywhere — ../OpenCCU-Base/www/config/easymodes/etc/uiElements.tcl:174-216
+// anywhere — ../OpenCCU-Base/src/webui/www/config/easymodes/etc/uiElements.tcl:184-227
 // (`proc getUnit`, `==` and `string equal` only) and
-// ../OpenCCU-Base/www/rega/esp/programs.fn:606-614. Matching on a
-// substring instead cost the suffix of every compound unit the corpus
+// ../OpenCCU-Base/src/webui/rega/www/esp/programs.fn:652-660. Matching on a
+// substring instead would cost the suffix of every compound unit the corpus
 // declares: `m3/Imp.` on METER_CONSTANT_GAS
 // (../OpenCCU-Base/src/devicetypes/rftypes/rf_es_tx_wm.xml:282, also
 // rf_es_tx_wm_le_v1_0.xml:171) and `m3/h` on
 // ENERGIE_METER_TRANSMITTER.GAS_FLOW
-// (../OpenCCU-Base/opt/HmIP/legacy-parameter-definition.config:352) both came
-// out as a plain `m³`. The CCU normalises neither, so they now pass
+// (../OpenCCU-Base/opt/HmIP/legacy-parameter-definition.config:352) would both
+// come out as a plain `m³`. The CCU normalises neither, so they pass
 // through verbatim.
 //
-// `degree` is an angle: programs.fn:611-614 maps it to `&deg;` and
+// `degree` is an angle: programs.fn:657-660 maps it to `&deg;` and
 // getUnit maps HmIP's `_Grad_` to `&#176;`. The only parameters that
 // declare it are WIND_DIRECTION and WIND_DIRECTION_RANGE
 // (rf_hm-wds100-c6-o-2.xml:155,163 and rf_ks550.xml:148,156).
 //
-// `Lux` → `lx`, `m3` → `m³` and `% rF` → `%` are ours, from the Python
-// port: the CCU renders all three verbatim (`% rF` is declared on eight
+// `Lux` → `lx`, `m3` → `m³` and `% rF` → `%` are ours, shared with the
+// reference implementation: the CCU renders all three verbatim (`% rF` is
+// declared on eight
 // HmIP humidity parameters and matches no getUnit branch). They are
 // canonicalisations for HA, not CCU rules, and are unverified against
 // the firmware.
@@ -90,7 +90,7 @@ var fixUnitReplace = map[string]string{
 // multiplierUnit converts a fractional wire value into the unit its
 // label claims. A CCU unit of `100%` means the value is a fraction
 // 0.0..1.0 that has to be scaled by 100 — which is the CCU's own rule,
-// not an inference: ../OpenCCU-Base/www/rega/esp/programs.fn:606-610
+// not an inference: ../OpenCCU-Base/src/webui/rega/www/esp/programs.fn:652-656
 // does `value = value * 100` and rewrites the unit to `%` in the same
 // branch.
 var multiplierUnit = map[string]float64{

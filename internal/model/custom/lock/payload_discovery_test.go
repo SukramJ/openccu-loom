@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package lock
 
@@ -189,9 +189,9 @@ func TestLockHADiscoveryPayload_PayloadOpenOnlyForIP(t *testing.T) {
 
 // TestLockHADiscoveryPayload_LockUnlockPayloads pins that an IP lock
 // advertises the LOCK_TARGET_LEVEL ENUM labels, i.e. exactly the tokens
-// [Lock.sendIP] writes. It previously pinned the positional indices
-// "0"/"1", which restated the VALUE_LIST order that neither the payload
-// builder nor the discovery context can read.
+// [Lock.sendIP] writes. Positional indices ("0"/"1") would restate the
+// VALUE_LIST order, which neither the payload builder nor the discovery
+// context can read.
 func TestLockHADiscoveryPayload_LockUnlockPayloads(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "HmIP-DLD:1", KindIP, &stubWriter{}, custom.LockCapabilities{SupportsOpen: true})

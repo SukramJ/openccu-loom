@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
-// Package definitionexport reproduces the Python reference's
-// `Device.export_device_definition`: it fetches a device's raw description and
-// the descriptions of all its channels plus their non-LINK paramset
-// descriptions, anonymises the addresses behind a single random "VCU" id, and
-// packs the result into a zip whose two JSON members are byte-for-byte
-// identical to the Python reference's output. The archive is consumed verbatim as a
-// godevccu device fixture, so the wire member order and the orjson
-// number/string formatting must match exactly — see [orderedjson].
+// Package definitionexport exports a device definition: it fetches a device's
+// raw description and the descriptions of all its channels plus their non-LINK
+// paramset descriptions, anonymises the addresses behind a single random "VCU"
+// id, and packs the result into a zip with two JSON members. The archive is
+// consumed verbatim as a godevccu device fixture, so the wire member order and
+// the number and string formatting must match the golden files under testdata
+// exactly — see [orderedjson].
 package definitionexport
 
 import (
@@ -70,8 +69,6 @@ type Result struct {
 //
 //	device_descriptions/{model}.json   — JSON list of device descriptions
 //	paramset_descriptions/{model}.json — JSON map address→paramset→param→data
-//
-// Mirrors the Python reference `model/device.py:_DefinitionExporter.export_data`.
 func Export(ctx context.Context, rpc OrderedRPC, deviceAddress string, randomID RandomIDFunc) (*Result, error) {
 	descriptions, err := fetchDescriptions(ctx, rpc, deviceAddress)
 	if err != nil {
@@ -113,7 +110,7 @@ func Export(ctx context.Context, rpc OrderedRPC, deviceAddress string, randomID 
 
 // fetchDescriptions returns the device description first, then each channel
 // description in CHILDREN order. Empty CHILDREN entries (observed on
-// HmIP-RCV-50) are skipped, matching the Python reference's get_device_with_channels.
+// HmIP-RCV-50) are skipped.
 func fetchDescriptions(ctx context.Context, rpc OrderedRPC, deviceAddress string) ([]*orderedjson.Object, error) {
 	dev, err := callDeviceDescription(ctx, rpc, deviceAddress)
 	if err != nil {
@@ -135,9 +132,7 @@ func fetchDescriptions(ctx context.Context, rpc OrderedRPC, deviceAddress string
 
 // fetchParamsets fetches every non-LINK paramset description for each
 // description. The outer key for an address is always present (even with no
-// paramsets); a per-paramset transport error skips that key only, mirroring
-// the Python reference's get_paramset_descriptions (which drops a paramset whose fetch
-// returns None but keeps an empty {} result).
+// paramsets); a per-paramset transport error skips that key only.
 func fetchParamsets(ctx context.Context, rpc OrderedRPC, descriptions []*orderedjson.Object) *orderedjson.Object {
 	out := orderedjson.NewObject(len(descriptions))
 	for _, desc := range descriptions {
@@ -172,9 +167,9 @@ func callDeviceDescription(ctx context.Context, rpc OrderedRPC, address string) 
 	return obj, nil
 }
 
-// anonymiseDescriptions rewrites ADDRESS on every description, and — exactly as
-// the Python reference does — PARENT on channels (to the anonymised device id) or
-// CHILDREN on the device (each child anonymised). All addresses share the one
+// anonymiseDescriptions rewrites ADDRESS on every description, PARENT where it
+// is set (to the anonymised device id) and CHILDREN otherwise. All addresses
+// share the one
 // vcu id, so the cross-references stay internally consistent.
 func anonymiseDescriptions(descriptions []*orderedjson.Object, vcu string) {
 	for _, desc := range descriptions {
@@ -248,8 +243,8 @@ func buildZip(model string, deviceJSON, paramsetJSON []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// DefaultRandomID mirrors the Python reference's `f"VCU{secrets.randbelow(9000000) +
-// 1000000}"`: a uniformly random 7-digit id in [1000000, 9999999].
+// DefaultRandomID returns "VCU" plus a uniformly random 7-digit number in
+// [1000000, 9999999].
 func DefaultRandomID() (string, error) {
 	n, err := rand.Int(rand.Reader, big.NewInt(9000000))
 	if err != nil {

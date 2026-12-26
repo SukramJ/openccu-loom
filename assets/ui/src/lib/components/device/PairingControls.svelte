@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { api, ApiError } from "$lib/api/client";
@@ -107,7 +109,7 @@
   });
 
   // Targeted teach-in by serial / device address. Opens a pairing
-  // window for exactly one device (CCU WebUI "Gerät per Seriennummer
+  // window for exactly one device (CCU WebUI "Gerät mit Seriennummer
   // anlernen"). The pairing tick surfaces the device once it reports in.
   let serial = $state("");
   let pairBusy = $state(false);

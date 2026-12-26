@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package payload
 
@@ -10,11 +10,10 @@ import hadiscovery "sukramj.dev/go-hamqtt/discovery"
 // [hadiscovery.Component] itself and the bridge stamps the frame — `name`,
 // `unique_id`, `availability`, `device`, `origin` — onto it afterwards.
 //
-// The channel-aggregate plane no longer uses it. What remains is the
-// device-level firmware updater, whose own plane renders through the shared
-// model and keeps this only as the marker that a device has a firmware
-// surface at all (see [internal/north/mqtt.UpdateEvent]). It goes when that
-// last implementation does.
+// The one implementation left is the device-level firmware updater, whose
+// own plane renders through the shared model and keeps this only as the
+// marker that a device has a firmware surface at all (UpdateEvent in
+// internal/north/mqtt). It goes when that implementation does.
 //
 // The keys are typed because Home Assistant's discovery schema is
 // extra=REMOVE_EXTRA: a key a platform does not declare is dropped on receipt
@@ -27,8 +26,7 @@ type HADiscoveryComponentBuilder interface {
 // HADiscoveryContext carries the per-channel topic builders the
 // custom-DP needs to assemble its HA-Discovery payload.
 //
-// The bridge constructs and passes a context per buildX call; the
-// model layer uses the helpers without knowing the central name,
+// The model layer uses the helpers without knowing the central name,
 // interface, address, or channel number.
 type HADiscoveryContext interface {
 	// CustomDPStateTopic is the channel's custom-DP slot state topic
@@ -36,12 +34,6 @@ type HADiscoveryContext interface {
 	// [Source.StatePayload] JSON — the canonical read surface for
 	// HA-Discovery `*_state_topic` references with a
 	// `value_template: "{{ value_json.<field> }}"` filter.
-	//
-	// Replaces the retired `<addr>/<ch>/state` channel-aggregate
-	// form; both used to coexist and carry identical content, which
-	// doubled broker traffic and split state and config across two
-	// sub-trees. The slot-style topic puts state and its `…/config`
-	// companion under the same `/custom/<kind>/` prefix.
 	CustomDPStateTopic() string
 
 	// ServiceMethodCommandTopic returns the topic HA should write to

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { api, ApiError } from "$lib/api/client";
@@ -69,7 +71,7 @@
   // with a note saying so, rather than an error banner over an empty page.
   let valuesRestricted = $state(false);
 
-  // System section state (carried over from read-only phase).
+  // System section state.
   let startupCaptureEnabled = $state(false);
   let startupCaptureDuration = $state(600);
   let startupCaptureAnonymise = $state(true);
@@ -207,10 +209,10 @@
     }
   }
 
-  // MQTT reload — triggers an atomic broker reconnect against the
-  // current config. Saving the section above only persists the
-  // values; this button makes them take effect without waiting for
-  // the file-watcher poll or a full daemon restart.
+  // MQTT reload: rebuilds the broker connection from the current config.
+  // Saving the section above already does the same (section_apply.go);
+  // the button repeats it on demand, for example after a save whose
+  // reconnect failed and left the values stored but not applied.
   let mqttReloading = $state(false);
 
   async function reloadMQTT() {

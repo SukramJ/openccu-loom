@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -40,9 +40,9 @@ type profilePointer struct {
 // is authoritative), then, per channel, VALUES over MASTER. The device-root
 // pseudo-channel is searched last so a real channel always wins.
 //
-// Mirrors the custom-DP resolver `resolveWeekProgramPointer`
-// (internal/model/custom/climate/climate.go), which already walks both
-// paramsets and the device root; the schedule surfaces shared none of it.
+// The custom-DP resolver `resolveWeekProgramPointer`
+// (internal/model/custom/climate/climate.go) searches the same places for
+// the climate data point; this lookup serves the schedule surfaces.
 func findProfilePointer(d *device.Device) (profilePointer, bool) {
 	if d == nil {
 		return profilePointer{}, false

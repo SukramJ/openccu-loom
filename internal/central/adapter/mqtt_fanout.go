@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -14,8 +14,8 @@ import (
 // mqttFanoutQueueDepth is the soft bound on the per-broker publish queue. A
 // slow or half-open broker cannot grow it without limit as long as evictable
 // work is pending: once the depth is reached the oldest *evictable* publish is
-// dropped and counted, mirroring the WebSocket hub's drop-on-full backpressure
-// in internal/north/rest/ws/client.go.
+// dropped and counted. A full WebSocket client buffer gives way the same way,
+// by its oldest events (internal/north/rest/ws/client.go).
 const mqttFanoutQueueDepth = 4096
 
 // fanoutJob is one queued broker interaction plus the drop policy that applies
@@ -207,16 +207,13 @@ func (f *mqttFanout) recordDrop() {
 // run() returns on a cancelled context without draining, by design, because
 // every remaining publish would fail fast under that same context anyway.
 //
-// "AND EVERY DURABLE JOB IS RE-ISSUED FROM SCRATCH BY THE NEXT START" USED TO
-// STAND HERE, AND IT IS FALSE FOR ONE CLASS OF JOB. A RETRACTION is not
-// re-issued by the next Start — the next Start publishes the DECLARE instead,
-// which is the opposite write. So a generation swap landing between
-// [HubMQTTPublisher.RetractCentral]'s enqueue and the worker's drain discards
-// the retract for good, and the removed CCU's retained discovery configs and
-// gate topic stay on the broker forever (the orphan sweep is scoped to
-// REGISTERED centrals, so nothing ever reaches them again). Reproduced in
-// TestAQueuedRetractSurvivesABrokerReconnect. Callers that can be holding a
-// retraction must use [mqttFanout.stopDraining].
+// The next Start re-issues the durable jobs, with one exception: a
+// retraction. A generation swap between [HubMQTTPublisher.RetractCentral]'s
+// enqueue and the worker's drain would discard the retract for good, and the
+// removed CCU's retained discovery configs and gate topic would stay on the
+// broker (the orphan sweep covers registered centrals only). Callers that can
+// be holding a retraction must use [mqttFanout.stopDraining]; the case is
+// pinned by TestAQueuedRetractSurvivesABrokerReconnect.
 func (f *mqttFanout) stop() {
 	if f.cancel != nil {
 		f.cancel()
@@ -227,7 +224,7 @@ func (f *mqttFanout) stop() {
 // fanoutStopGrace bounds how long a generation swap waits for the durable
 // remainder of the retiring queue before it cancels anyway.
 //
-// SHORT ON PURPOSE. It covers the case that actually loses a retract — the
+// It is short on purpose. It covers the case that loses a retract — the
 // worker mid-publish against a broker that is answering, which is what a
 // reconnect implies in the first place, and which takes milliseconds — and it
 // does NOT try to outlast a broker that accepts bytes and never acknowledges.
@@ -239,7 +236,7 @@ func (f *mqttFanout) stop() {
 const fanoutStopGrace = 500 * time.Millisecond
 
 // stopDraining is [mqttFanout.stop] with a bounded chance for the queued
-// DURABLE jobs to run first. Use it wherever the queue may hold a write that
+// durable jobs to run first. Use it wherever the queue may hold a write that
 // the next generation will not re-issue — a retraction above all.
 //
 // Evictable jobs are dropped rather than waited for: they are self-healing
@@ -247,7 +244,7 @@ const fanoutStopGrace = 500 * time.Millisecond
 // a backlog of them would put a full hub-plane republish in front of the
 // on-connect re-wire that triggered the swap.
 //
-// A context that is ALREADY cancelled means the parent is going away (daemon
+// A context that is already cancelled means the parent is going away (daemon
 // shutdown), so there is nothing to drain into and no grace is spent.
 func (f *mqttFanout) stopDraining(grace time.Duration) {
 	if f.ctx == nil || f.ctx.Err() != nil {

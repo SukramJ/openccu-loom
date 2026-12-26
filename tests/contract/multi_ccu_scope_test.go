@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package contract
 
 // multi_ccu_scope_test.go — ADR 0002 tripwire
 //
-// Enforces the Multi-CCU invariant from ADR 0002 and audit §11/11:
+// Enforces the Multi-CCU invariant from ADR 0002:
 // every coordinator / store method must carry centralName plumbing;
 // no static singletons may hold a single-CCU assumption.
 //
@@ -347,7 +347,6 @@ func TestNoPackageLevelMutableSingletons(t *testing.T) {
 		"central:ErrAlreadyRegistered": "reason: immutable sentinel error",
 		"sqlite:ErrParamsetNotFound":   "reason: immutable sentinel error",
 		"sqlite:ErrDeviceNotFound":     "reason: immutable sentinel error",
-		"sqlite:ErrMigrationFailed":    "reason: immutable sentinel error",
 		"sqlite:migrationsFS":          "reason: go:embed FS is read-only at runtime",
 	}
 
@@ -506,6 +505,7 @@ func TestStoreMethodsHaveCentralNameAsFirstNonCtxParam(t *testing.T) {
 		// authority per daemon; centrals reach into the runtime config
 		// via [config.Config.Centrals]. See Wave-B SQL migration 017.
 		"UserStore:Delete":            "reason: users table is daemon-global; subject is the natural key",
+		"UserStore:Update":            "reason: users table is daemon-global; subject is the natural key",
 		"TokenStore:Delete":           "reason: tokens table is daemon-global; fingerprint is the natural key",
 		"TokenStore:DeleteBySubject":  "reason: tokens table is daemon-global; subject is the natural key, not a CCU",
 		"DiagnosticReportsStore:Get":  "reason: a report id is unique across centrals and the row carries its central; the id is the natural key",

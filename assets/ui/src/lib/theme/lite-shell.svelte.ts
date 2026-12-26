@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // openccu-lite shell embedding. On a lite box the shell shows the SPA in a
 // same-origin iframe and hands it the shell's look three ways (the shell's
 // "Embedding contract for addon pages", occulited docs/system-api.md):

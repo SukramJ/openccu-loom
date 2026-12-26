@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package engine implements the alarm-panel arm-state machine: one
 // machine per alarm zone, driven by normalized sensor activations and

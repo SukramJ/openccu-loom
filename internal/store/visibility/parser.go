@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package visibility
 
@@ -92,7 +92,9 @@ type ParsedUnIgnoreLine struct {
 //   - Simple: PARAMETER — global un-ignore for VALUES paramset, any model/channel.
 //   - Complex: PARAMETER:PARAMSET_KEY@MODEL:CHANNEL_NO — fully-qualified entry.
 //
-// Mirrors parse_un_ignore_line in store/visibility/parser.py.
+// The grammar is that of parse_un_ignore_line in the Python reference
+// (store/visibility/parser.py); inline comments and tolerated blank lines are
+// additions of this parser.
 func ParseUnIgnoreLine(line string) ParsedUnIgnoreLine {
 	result := ParsedUnIgnoreLine{OriginalLine: line}
 	trimmed := strings.TrimSpace(line)
@@ -211,8 +213,6 @@ func isNumericString(s string) bool {
 }
 
 // ParseUnIgnore parses an `un_ignore` file.
-// Mirrors parse_un_ignore_line (store/visibility/parser.py) and
-// the UnIgnoreRuleParser (store/visibility/parser_handler.py).
 //
 // Lines that begin with `#` are skipped. Inline comments start at the
 // first `#` and are attached to the returned entry's Comment field.
@@ -221,30 +221,12 @@ func isNumericString(s string) bool {
 // linter to surface them. Returning a parser error per line would
 // make the file fragile in the face of CCU firmware churn.
 func ParseUnIgnore(r io.Reader) ([]UnIgnoreEntry, error) {
-	rules, err := ParseUnIgnoreRules(r)
-	return rules.Entries, err
-}
-
-// ParseUnIgnoreRules parses an `un_ignore` file and
-// returns a [ParsedUnIgnoreRules] that includes both the successfully parsed
-// Entries and a count of skipped lines.
-// Mirrors UnIgnoreRuleParser.parse_entries (store/visibility/parser_handler.py).
-func ParseUnIgnoreRules(r io.Reader) (ParsedUnIgnoreRules, error) {
-	var result ParsedUnIgnoreRules
+	var entries []UnIgnoreEntry
 	scanner := bufio.NewScanner(r)
 	for scanner.Scan() {
-		line := scanner.Text()
-		parsed := ParseUnIgnoreLine(line)
-		switch {
-		case parsed.Entry != nil:
-			result.Entries = append(result.Entries, *parsed.Entry)
-		case parsed.Err != "":
-			result.SkippedLines++
+		if parsed := ParseUnIgnoreLine(scanner.Text()); parsed.Entry != nil {
+			entries = append(entries, *parsed.Entry)
 		}
-		// blank / comment lines: neither entry nor error — skip silently
 	}
-	if err := scanner.Err(); err != nil {
-		return result, err
-	}
-	return result, nil
+	return entries, scanner.Err()
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package config
 
@@ -40,7 +40,7 @@ func LoadEnvFile(path string) error {
 	if path == "" {
 		return nil
 	}
-	f, err := os.Open(path) //nolint:gosec // operator-supplied path; see #20
+	f, err := os.Open(path) //nolint:gosec // operator-supplied path
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil

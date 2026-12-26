@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package secret provides at-rest encryption for secret-classed config
 // values stored in the database. See ADR 0027.
@@ -216,7 +216,7 @@ func loadOrCreateKeyFile(dataDir string) ([]byte, error) {
 		return nil, errors.New("no data_dir for key file")
 	}
 	path := filepath.Join(dataDir, KeyFileName)
-	//nolint:gosec // path is data_dir (operator-controlled config) + a constant filename; see #20
+	//nolint:gosec // path is data_dir (operator-controlled config) + a constant filename
 	raw, err := os.ReadFile(path)
 	switch {
 	case err == nil:
@@ -247,7 +247,7 @@ func loadOrCreateKeyFile(dataDir string) ([]byte, error) {
 // already-sealed value is returned unchanged (idempotent); an unavailable
 // Cipher returns the plaintext unchanged (resilient fallback).
 func (c *Cipher) Seal(plaintext string) (string, error) {
-	if plaintext == "" || strings.HasPrefix(plaintext, encPrefix) || !c.Available() {
+	if plaintext == "" || !c.Available() || c.isEnvelope(plaintext) {
 		return plaintext, nil
 	}
 	nonce := make([]byte, c.aead.NonceSize())
@@ -256,6 +256,19 @@ func (c *Cipher) Seal(plaintext string) (string, error) {
 	}
 	sealed := c.aead.Seal(nonce, nonce, []byte(plaintext), nil)
 	return encPrefix + base64.StdEncoding.EncodeToString(sealed), nil
+}
+
+// isEnvelope reports whether s has the form Seal produces: the prefix and a
+// base64 body long enough for the nonce and the authentication tag. The
+// prefix alone may begin a secret somebody chose. Whether this key opens the
+// envelope is not asked: one sealed under another key must stay as it is.
+func (c *Cipher) isEnvelope(s string) bool {
+	body, ok := strings.CutPrefix(s, encPrefix)
+	if !ok {
+		return false
+	}
+	raw, err := base64.StdEncoding.DecodeString(body)
+	return err == nil && len(raw) >= c.aead.NonceSize()+c.aead.Overhead()
 }
 
 // Open decrypts an enc:v1: envelope. A value without the prefix is

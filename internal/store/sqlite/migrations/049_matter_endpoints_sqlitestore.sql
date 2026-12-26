@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- The bridged-endpoint identity moves onto go-fabric's endpoint/sqlitestore,
 -- whose queries are written against its own schema (sqlitestore.Schema()):

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from Home Assistant, Copyright The Home Assistant Authors, Apache-2.0.
 
 package mqtt
 
@@ -9,8 +9,8 @@ import (
 )
 
 // HA `device_class` mappings keyed on [hmenum.Quantity]. The discovery
-// builder consults these instead of the older parameter-name-only
-// heuristic, so one quantity classification feeds every plane.
+// builder consults these before its table of parameter names
+// ([deviceClassFor]), so one quantity classification feeds every plane.
 
 var quantityToSensorDeviceClass = map[hmenum.Quantity]string{
 	hmenum.QuantityCO2:            "carbon_dioxide",
@@ -62,8 +62,8 @@ var quantityToSwitchDeviceClass = map[hmenum.Quantity]string{
 //     voltage, RSSI, …)
 //   - "total_increasing" — monotonically growing counter that may reset to
 //     zero (energy meters)
-//   - "total"            — value can decrease (e.g. cumulative water
-//     storage); not produced by HomeMatic at present.
+//   - "total"            — cumulative value that can also decrease; the
+//     domain's parameter table classifies no parameter this way.
 //
 // suggested_display_precision is deliberately not derived here — it comes
 // from the HA entity registry (HARegistryDescription).
@@ -74,8 +74,8 @@ var valueBehaviorToStateClass = map[hmenum.ValueBehavior]string{
 }
 
 // resolveSensorDeviceClass returns the HA `device_class` for a given
-// (deviceModel, parameter, unit) tuple. Resolution order matches the
-// fallback → empty.
+// (deviceModel, parameter, unit) tuple: the class of the quantity the
+// domain assigns ([parameter.MetadataFor]), empty when it assigns none.
 func resolveSensorDeviceClass(deviceModel, param, unit string) string {
 	md := parameter.MetadataFor(deviceModel, param, unit)
 	if md.Quantity == hmenum.QuantityNone {
@@ -106,9 +106,10 @@ func resolveBinarySensorDeviceClass(deviceModel, param string) string {
 	return quantityToBinarySensorDeviceClass[q]
 }
 
-// resolveSwitchDeviceClass — currently driven by the outlet/switch
-// quantity classification only (mirrors A2M). Returns empty when no
-// classification applies.
+// resolveSwitchDeviceClass returns the HA switch `device_class` of the
+// outlet and switch quantities. The domain's parameter tables assign neither
+// quantity, so the result is empty today and the class of a switch comes
+// from [HARegistryDescriptionLookup].
 func resolveSwitchDeviceClass(deviceModel, param string) string {
 	md := parameter.MetadataFor(deviceModel, param, "")
 	if md.Quantity == hmenum.QuantityNone {

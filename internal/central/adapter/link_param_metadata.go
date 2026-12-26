@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from OpenCCU-Base (src/webui), Apache-2.0.
 
 package adapter
 
@@ -12,9 +12,8 @@ import (
 // parameter.
 type LinkParamCategory string
 
-// Functional categories for LINK paramset parameters. These are a
-// Straight port of 's enum — same string values so
-// the SPA can reuse classification logic verbatim.
+// Functional categories for LINK paramset parameters. The string values are
+// those of the Python reference's enum of the same name.
 const (
 	LinkParamCategoryTime       LinkParamCategory = "time"
 	LinkParamCategoryLevel      LinkParamCategory = "level"
@@ -41,8 +40,8 @@ const (
 // *_TIME_BASE / *_TIME_FACTOR pairs.
 type TimeSelectorType string
 
-// Preset-list kinds. Names mirror for cross-lang
-// SPA compatibility (camelCase strings, not snake_case).
+// Preset-list kinds. The values are the Python reference's: camelCase
+// strings, not snake_case.
 const (
 	TimeSelectorTimeOnOff TimeSelectorType = "timeOnOff"
 	TimeSelectorDelay     TimeSelectorType = "delay"
@@ -82,6 +81,10 @@ var timeBaseSeconds = map[int]float64{
 	7: 3600.0,
 }
 
+// The preset lists below offer the durations of the CCU WebUI's own link
+// editor (../OpenCCU-Base/src/webui/www/config/easymodes/etc/options.tcl:
+// DELAY at 48, LENGTH_OF_STAY at 62, RAMPTIME at 328). The on/off list
+// adds "Not active", 100 ms and 3 s to the WebUI's.
 var timeOnOffPresets = []TimePreset{
 	{0, 0, "Not active", "Nicht aktiv"},
 	{0, 1, "100 ms", "100 ms"},
@@ -180,7 +183,7 @@ func stripKeypressPrefix(paramUpper string) (group KeypressGroup, remainder stri
 
 // ClassifyLinkParameter returns metadata for a LINK paramset
 // parameter. Pure function; safe to call from any goroutine. Port of
-// Classify_link_parameter in.
+// the Python reference's classify_link_parameter.
 func ClassifyLinkParameter(parameterID string) LinkParamMeta {
 	upper := strings.ToUpper(parameterID)
 	group, suffix := stripKeypressPrefix(upper)

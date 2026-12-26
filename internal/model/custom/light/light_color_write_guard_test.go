@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
-// Tests for the color/kelvin/effect write-guard logic (suppressing redundant
-// writes when the commanded state matches the current state), for
+// Tests for the color/kelvin/effect write guard (a changed value is written,
+// and a repeated one as well, because the commanded-* accessors hold no
+// state), for
 // kelvinBoundsFromChannel reading MIN/MAX from the COLOR_TEMPERATURE
 // descriptor, and for the baseDP timestamp delegation methods on Light.
 
@@ -27,9 +28,8 @@ import (
 // write-guard actually does with a repeated command: nothing. The check it
 // runs (IsStateChangeFull) consults a commanded-colour accessor that holds
 // no state, so the second write goes out even after the CCU has reported
-// the commanded colour back. The name and body used to claim suppression
-// and assert nothing; the property is pinned in
-// TestHmLgtColourStateChangeFullAlwaysReportsAChange.
+// the commanded colour back. The property itself is pinned in
+// TestColourStateChangeFullAlwaysReportsAChange.
 func TestSetColorRepeatStillWritesAfterObservation(t *testing.T) {
 	t.Parallel()
 
@@ -90,8 +90,8 @@ func TestSetColorGuardAllowsChange(t *testing.T) {
 
 // TestSetKelvinRepeatStillWritesAfterObservation is the colour-temperature
 // counterpart: the commanded-kelvin accessor holds no state, so a repeat of
-// an already-observed value is written again. The old body asserted only
-// that the FIRST call wrote, which no suppression rule can fail.
+// an already-observed value is written again. The second write is what is
+// asserted: every suppression rule lets the first one through.
 func TestSetKelvinRepeatStillWritesAfterObservation(t *testing.T) {
 	t.Parallel()
 
@@ -141,36 +141,32 @@ func TestSetKelvinGuardAllowsChange(t *testing.T) {
 
 // ─── SetEffect write-guard ───────────────────────────────────────────────────
 
-// TestSetEffectRepeatWithNoEffectList verifies the one effect path that
-// does stop early: with no PROGRAM value list the label is "" for every
-// index, and the write goes out at most once per call. It is NOT evidence
-// of suppression — the commanded-effect accessor holds no state (see the
-// hook block in light.go).
+// TestSetEffectRepeatWithNoEffectList verifies that with no PROGRAM value
+// list a repeated effect index is written again once the CCU confirmed the
+// first: the light holds no commanded effect it could compare with (see the
+// hook block in light.go). While the first write is in flight the PROGRAM
+// data point collapses the repeat.
 func TestSetEffectRepeatWithNoEffectList(t *testing.T) {
 	t.Parallel()
 
 	w := &colorStubWriter{}
 	ch := newEffectRig(t, "x", w, custom.LightCapabilities{SupportsEffects: true, Dimmable: true})
 
-	// Inject some effect labels.
-	if dp := ch.Parameter(hmenum.ParameterProgram); dp != nil {
-		// We cannot set ValueList after construction; effects come from the
-		// constructor's ValueList reading. Build the EffectLight with a
-		// separate channel that carries a PROGRAM DP with ValueList.
-		_ = dp
-	}
 	l := NewEffectLight(Config{Channel: ch, Writer: w, Capabilities: custom.LightCapabilities{SupportsEffects: true, Dimmable: true}})
 
-	// Without effects registered the SetEffect path short-circuits with no
-	// write (empty effects list → effectLabel = "" → guard fires). Verify at
-	// least that no write occurs on repeat calls.
-	_ = l.SetEffect(context.Background(), 0, hmenum.CommandPriorityHigh)
-	before := len(w.calls)
-	_ = l.SetEffect(context.Background(), 0, hmenum.CommandPriorityHigh)
-	// Second call must not have produced MORE writes than the first.
-	if len(w.calls) > before+1 {
-		t.Error("SetEffect must not write more than once for the same effect")
+	set := func(wantWrites int) {
+		t.Helper()
+		if err := l.SetEffect(context.Background(), 0, hmenum.CommandPriorityHigh); err != nil {
+			t.Fatalf("SetEffect: %v", err)
+		}
+		if len(w.calls) != wantWrites {
+			t.Fatalf("%d writes, want %d: %+v", len(w.calls), wantWrites, w.calls)
+		}
 	}
+	set(1)
+	set(1) // the first write is still unconfirmed
+	l.program.OnEvent(0)
+	set(2)
 }
 
 // TestSetEffectGuardAllowsChange verifies that switching to a different effect

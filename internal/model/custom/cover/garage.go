@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package cover
 
@@ -62,11 +62,10 @@ const (
 const GarageDoorModeKind = "door_mode"
 
 // parameterDoorMode is the synthetic parameter naming the door-mode
-// combined data point. DOOR_MODE is not a CCU parameter: the mode is
-// read from DOOR_STATE and written to DOOR_COMMAND. Naming it after
-// either source would mislabel the control — "Door State" on something
-// writable — and collide with that parameter's own identity on the
-// channel.
+// combined data point. The CCU has no DOOR_MODE. The data point reads
+// DOOR_STATE and writes DOOR_COMMAND, and has a name of its own because
+// both of those already identify a data point on the channel, and "Door
+// State" would be the wrong label for something writable.
 const parameterDoorMode hmenum.Parameter = "DOOR_MODE"
 
 // Garage is a garage-door drive (HmIP-MOD-HO, HmIP-MOD-TM, …).
@@ -217,7 +216,7 @@ func (g *Garage) Position() (custom.Position, bool) {
 	return custom.Position{}, false
 }
 
-// IsClosed mirrors.
+// IsClosed reports whether DOOR_STATE is CLOSED, false while unobserved.
 func (g *Garage) IsClosed() bool {
 	st, ok := g.DoorState()
 	return ok && st == DoorStateClosed
@@ -269,11 +268,9 @@ func (g *Garage) Vent(ctx context.Context, priority hmenum.CommandPriority) erro
 	return g.command(ctx, DoorCommandPartialOpen, priority)
 }
 
-// SetPosition maps a target position 0..1 onto a DOOR_COMMAND.
-// Thresholds mirror the Python reference (cover.py):
-//
-//	_COVER_VENT_MAX_POSITION = 50, _CoverPosition.VENT = 10 (scale 0-100)
-//	→ normalised to 0-1: > 0.50 → OPEN, 0.10 < x ≤ 0.50 → VENT, ≤ 0.10 → CLOSE.
+// SetPosition maps a target position 0..1 onto a DOOR_COMMAND, with the
+// thresholds of the Python reference: above 0.50 the door opens, above 0.10
+// it goes to ventilation, otherwise it closes.
 func (g *Garage) SetPosition(ctx context.Context, target float64, priority hmenum.CommandPriority) error {
 	switch {
 	case target > 0.50:
@@ -317,8 +314,6 @@ func (g *Garage) IsStateChange(target float64) bool {
 // IsStateChangeArgs reports whether any of the kwarg-equivalents in
 // args would amount to a door-state change. Garage doors recognise
 // Open / Close / Vent / Position (the parent Cover axes plus Vent).
-//
-// Mirrors `CustomDpGarage.is_state_change(**kwargs)` (cover.py:640-650).
 func (g *Garage) IsStateChangeArgs(args StateChangeArgs) bool {
 	pos, observed := g.Position()
 	if !observed {
@@ -407,12 +402,6 @@ func (g *Garage) OnState(s DoorState) {
 
 // OnSection records a CCU-emitted SECTION update.
 //
-// A moving→stopped transition snaps the stored Matter target back to
-// mirroring the current position — the matter.js handleStopMovement
-// semantics (WindowCoveringServer.ts:485-493) applied to a stop the
-// drive reports on its own (wall button, end position reached) rather
-// than a Matter StopMotion command.
-//
 // The Matter side needs no target bookkeeping here: ClosureControl drops
 // its target when the drive reports a named stop, which arrives on
 // DOOR_STATE rather than on SECTION. See [Garage.OnState].
@@ -431,13 +420,13 @@ func (g *Garage) OnSection(v int32) {
 func toInt32(v any) (int32, bool) {
 	switch x := v.(type) {
 	case int:
-		return int32(x), true //nolint:gosec // G115: CCU door-state values are small integers well within int32 range; see #20
+		return int32(x), true //nolint:gosec // G115: CCU door-state values are small integers well within int32 range
 	case int32:
 		return x, true
 	case int64:
-		return int32(x), true //nolint:gosec // G115: CCU door-state values are small integers well within int32 range; see #20
+		return int32(x), true //nolint:gosec // G115: CCU door-state values are small integers well within int32 range
 	case float64:
-		return int32(x), true //nolint:gosec // G115: CCU door-state values are small integers well within int32 range; see #20
+		return int32(x), true //nolint:gosec // G115: CCU door-state values are small integers well within int32 range
 	}
 	return 0, false
 }

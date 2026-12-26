@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -13,13 +13,12 @@ import (
 
 // TestUsageOverrideForcedSensor pins the head-of-chain rule: a DP flagged via
 // [BaseDataPointFields.MarkForcedSensor] reports `Usage() == DataPoint`
-// regardless of any subsequent forced-usage or Config.Usage value.
+// regardless of any subsequent forced-usage or Config.Usage value. The
+// reference checks its forced-sensor and un-ignore flags first as well (usage
+// in model/generic/data_point.py).
 //
-// if self._is_forced_sensor or self._is_un_ignored: return
-// DataPointUsage.DATA_POINT
-//
-// Without this override an HmIP-eTRV.LEVEL DP that was both
-// `_SWITCH_DP_TO_SENSOR`-marked and reached by the custom-DP suppression pass
+// Without this override an HmIP-eTRV.LEVEL DP that was both forced to a
+// sensor and reached by the custom-DP suppression pass
 // (which forces NoCreate) would render as hidden in HA — exactly the opposite
 // of the intended outcome.
 func TestUsageOverrideForcedSensor(t *testing.T) {
@@ -107,8 +106,9 @@ func makeUsageTestDP(t *testing.T) *DataPoint[bool] {
 
 // TestNewDataPointHasStateUncertainTrueUntilRefreshed verifies that
 // a freshly constructed DataPoint must be uncertain (initial-true) and
-// must clear that flag once a CCU-confirmed value arrives via OnEvent.
-// and the `self._state_uncertain = False` reset (data_point.py:1305).
+// must clear that flag once a CCU-confirmed value arrives via OnEvent. The
+// reference starts uncertain and clears the flag when it writes a confirmed
+// value (write_value in model/data_point.py).
 func TestNewDataPointHasStateUncertainTrueUntilRefreshed(t *testing.T) {
 	t.Parallel()
 	dp := makeUsageTestDP(t)
@@ -182,7 +182,7 @@ func TestUsageGateDoesNotOverrideForcedSensor(t *testing.T) {
 // --- HasValidValueType with OPTIONAL/ACTION parameters ---
 
 // TestHasValidValueTypeAllowsNoneForOptionalParameter verifies that
-// an unobserved DP whose parameter is in _OPTIONAL_PARAMETERS must pass
+// an unobserved DP whose parameter is in hmenum.OptionalParameters must pass
 // HasValidValueType() even before any CCU event arrives.
 func TestHasValidValueTypeAllowsNoneForOptionalParameter(t *testing.T) {
 	t.Parallel()

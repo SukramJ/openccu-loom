@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package visibility
 
@@ -100,10 +100,10 @@ func TestModelValidatorRelevantMasterPrefixes(t *testing.T) {
 func TestRegistryIsAllowedRespectsModelAndParameter(t *testing.T) {
 	r := NewRegistry()
 	r.Model().IgnoreModel("HmIP-Internal")
-	if r.IsAllowed("HmIP-Internal", "X", hmenum.ParamsetKeyValues, hmenum.ParameterLevel) {
+	if r.IsAllowedForChannel("HmIP-Internal", "X", channelNoUnknown, hmenum.ParamsetKeyValues, hmenum.ParameterLevel) {
 		t.Fatal("ignored model must not be allowed")
 	}
-	if !r.IsAllowed("HmIP-eTRV", "TRANSCEIVER", hmenum.ParamsetKeyValues, hmenum.ParameterLevel) {
+	if !r.IsAllowedForChannel("HmIP-eTRV", "TRANSCEIVER", channelNoUnknown, hmenum.ParamsetKeyValues, hmenum.ParameterLevel) {
 		t.Fatal("regular VALUES parameter must be allowed")
 	}
 }

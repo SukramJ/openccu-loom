@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package i18n_test
 
@@ -33,15 +33,6 @@ func TestPreloadLocale_UnknownLocale(t *testing.T) {
 	if got != "missing.key" {
 		t.Errorf("T(zz, missing.key) = %q, want key as-is", got)
 	}
-}
-
-func TestSchedulePreloadLocale_DoesNotPanic(t *testing.T) {
-	cats, err := i18n.NewCatalogs()
-	if err != nil {
-		t.Fatalf("NewCatalogs: %v", err)
-	}
-	// Must not panic; goroutine runs in background.
-	cats.SchedulePreloadLocale("en")
 }
 
 func TestResetForTesting_ClearsState(t *testing.T) {

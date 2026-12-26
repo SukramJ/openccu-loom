@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -28,20 +28,17 @@ import (
 // Consequence, stated plainly: on stock firmware every entry this probe
 // returns reads Reachable=true, so a dead interface process — still listed,
 // because the listing is configuration — looks healthy. The `connected` decode
-// below is defensive only: no firmware in the OpenCCU source or its
-// distribution patch set emits that member, so it has never been observed to
-// fire.
+// below is defensive only: the script does not emit that member.
 //
 // The one down signal this probe does feed is ABSENCE, and it is not produced
 // here. [coordinators.Reconciler] diffs each probe result against the previous
 // one and publishes ConnectivityChangedEvent{Reachable: false} plus a
 // DriftCorrectedEvent for every interface id that vanished
-// (coordinators/reconciler.go:278-305, which also holds the tracker entry at
+// (reconcileVanishedInterfaces, which also holds the tracker entry at
 // Reachable=false rather than dropping it, so the interface shows as down and
 // not as never-seen). Because the list is a configuration listing, an id
 // vanishes when the interface is de-configured, not when its process dies —
-// and the diff is skipped entirely for an empty result
-// (coordinators/reconciler.go:274), so a listing that goes wholly dark
+// and the diff is skipped entirely for an empty result, so a listing that goes wholly dark
 // produces no transition either. That is the gap: process-level liveness has
 // no path to an unreachable transition through this probe.
 //
@@ -65,7 +62,7 @@ func NewJSONRPCConnectivityProbe(client *jsonrpc.Client) *JSONRPCConnectivityPro
 // Probe issues `Interface.listInterfaces` and decodes the response into
 // a list of interface-reachability tuples. The firmware's response shape is
 // `[{"name":…,"port":…,"info":…}, …]` — only `name` is inspected, plus a
-// `connected` boolean no shipped firmware sends. The round-trip duration is
+// `connected` boolean the script above does not send. The round-trip duration is
 // measured and reported in [coordinators.InterfaceReachability.LatencyMs]
 // so the Reconciler can forward it via [hmevent.ConnectivityChangedEvent].
 //

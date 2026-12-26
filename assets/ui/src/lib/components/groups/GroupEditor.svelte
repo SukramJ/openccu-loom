@@ -1,6 +1,8 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { deepActiveElement } from "$lib/dom";
-  // Create / edit a heating group (GR02+). Type picker → grouped member picker
+  // Create / edit a heating group. Type picker → grouped member picker
   // → name + "operate only via group" toggle. Backed by the CCU jpages proxy
   // through the REST API; the create path is fire-and-poll on the daemon side,
   // so a save can take a moment.

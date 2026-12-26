@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package climate implements the thermostat custom data point.
 //
@@ -40,11 +40,11 @@ type HeatingValveType string
 
 // HeatingValveType values.
 const (
-	// HeatingValveTypeNormallyClose is the default wiring: valve is closed
-	// when power is off (active cooling when drive signal is absent).
+	// HeatingValveTypeNormallyClose is a valve that is closed while its
+	// output is off, so an active STATE means flow.
 	HeatingValveTypeNormallyClose HeatingValveType = "NORMALLY_CLOSE"
-	// HeatingValveTypeNormallyOpen: valve is open when power is off
-	// (active heating when drive signal is absent).
+	// HeatingValveTypeNormallyOpen is a valve that is open while its
+	// output is off, so an inactive STATE means flow.
 	HeatingValveTypeNormallyOpen HeatingValveType = "NORMALLY_OPEN"
 )
 
@@ -180,9 +180,9 @@ type Climate struct {
 	setpoint          *generic.Float
 	actualTemperature *generic.Sensor[float64]
 	humidity          *generic.Sensor[float64]
-	// humidityInt is the slot every known thermostat resolves into: all
-	// 47 HUMIDITY descriptions in the reference fixtures (HmIP and
-	// BidCos alike) type the parameter INTEGER. The float slot above
+	// humidityInt is the slot every known thermostat resolves into: every
+	// HUMIDITY description in the captured descriptor corpus (HmIP and
+	// BidCos alike) types the parameter INTEGER. The float slot above
 	// stays for a description that declares it FLOAT; none is known.
 	humidityInt        *generic.Sensor[int32]
 	temperatureMinimum *generic.Float // TEMPERATURE_MINIMUM operator override
@@ -247,9 +247,7 @@ type Climate struct {
 	// whether away/party mode is currently in effect on the device. It is
 	// redundant with SET_POINT_MODE==2 for the domain Mode/Profile the
 	// thermostat already derives, so it stays a bespoke field rather than
-	// feeding SetMode/SetProfile; the Python reference likewise wraps
-	// it as a plain sensor field (climate.py:668, DpBinarySensor) with no
-	// further logic attached. Guarded by mu.
+	// feeding SetMode/SetProfile. Guarded by mu.
 	partyMode    bool
 	hasPartyMode bool
 
@@ -445,11 +443,10 @@ func (c *Climate) Setpoint() (float64, bool) {
 // Mode returns the current operation mode.
 //
 // The simple RF family (HM-CC-TC) has no mode parameter at all, so its
-// mode is always HEAT (climate.py BaseCustomDpClimate.mode). For the RF
-// and IP families the OFF sentinel wins over the wire mode: a target
-// temperature at or below [offTemperature] means the thermostat is off,
-// whatever CONTROL_MODE / SET_POINT_MODE echoed (climate.py
-// CustomDpRfThermostat.mode, CustomDpIpThermostat.mode). Without this
+// mode is always HEAT. For the RF and IP families the OFF sentinel wins
+// over the wire mode: a target temperature at or below [offTemperature]
+// means the thermostat is off, whatever CONTROL_MODE / SET_POINT_MODE
+// echoed. Without this
 // rule an OFF write followed by the CCU's MANU echo would report HEAT,
 // and SetMode(HEAT) would then be swallowed by [Climate.IsStateChange].
 func (c *Climate) Mode() (Mode, bool) {
@@ -499,11 +496,9 @@ func (c *Climate) HasHumidity() bool {
 	return c.humidity != nil || c.humidityInt != nil
 }
 
-// Modes returns the list of modes this climate device supports,
-// Derived from the capability flags.
-// state-property (climate.py:511, :755) which the UI layer reads to
-// Build the mode dropdown. Order matches
-// canonical order: AUTO, HEAT, COOL, OFF.
+// Modes returns the modes this climate device supports, derived from the
+// capability flags alone and always in the order AUTO, HEAT, COOL, OFF.
+// UIs build their mode selector from it.
 func (c *Climate) Modes() []Mode {
 	modes := make([]Mode, 0, 4)
 	if c.Capabilities.SupportsAuto {
@@ -521,67 +516,43 @@ func (c *Climate) Modes() []Mode {
 	return modes
 }
 
-// Profiles returns the list of profiles this climate device exposes.
-// The default set is the six week-program slots
-// surfaces (profile_names property in climate.py:471, :679); BOOST and
-// AWAY are appended when the capability flags advertise them.
-// `_profiles` calculation.
+// Profiles returns the profiles that can be selected right now: NONE,
+// then BOOST, COMFORT and ECO as far as the capability flags advertise
+// them, then the week-program slots. AWAY is never listed, because it
+// needs an end time and is entered through [Climate.SetAway].
 //
-// **Mode-aware (ADR 0011):** week-program slots are only
-// surfaced when the thermostat is currently in AUTO mode —.
-//
-//	control_modes = [ClimateProfile.BOOST, ClimateProfile.NONE]
-//	if self.mode == ClimateMode.AUTO:
-//	 control_modes.extend(self._profile_names)
+// **Mode-aware (ADR 0011):** the week-program slots are listed only while
+// the thermostat is in AUTO; in every other mode the list is the rest, so
+// HA's preset selector shows no option that has no effect.
 //
 // HA's MQTT Climate platform takes preset_modes statically in the
-// discovery config; the bridge therefore re-renders + re-publishes
-// the discovery whenever this list changes (driven by the
-// [DiscoveryTriggers] CONTROL_MODE / HEATING_COOLING / ACTIVE_PROFILE).
-// Until Mode() returns AUTO the list shrinks to just BOOST + capability
-// flags so HA's preset selector doesn't show invalid options.
+// discovery config; the bridge renders the discovery again on every
+// observed change and publishes it when the result differs, which carries
+// a change of this list to HA.
 func (c *Climate) Profiles() []Profile {
 	if !c.Capabilities.SupportsProfile {
 		return nil
 	}
 	out := make([]Profile, 0, 9)
 	out = append(out, ProfileNone)
-	// BOOST is in every preset list
-	// IP and RF thermostats.
+	// BOOST exists on IP and RF thermostats.
 	if c.Capabilities.SupportsBoost {
 		out = append(out, ProfileBoost)
 	}
-	// COMFORT + ECO are RF-only
-	// `CustomDpRfThermostat.profiles` always includes them.
-	// IP-thermostats omit them.
+	// COMFORT and ECO exist on RF thermostats only.
 	if c.Capabilities.SupportsComfort {
 		out = append(out, ProfileComfort)
 	}
 	if c.Capabilities.SupportsEco {
 		out = append(out, ProfileEco)
 	}
-	// Week-programs are mode-aware
-	// `mode == ClimateMode.AUTO` (climate.py:530-535 / :776-781). HA's
-	// MQTT-Climate platform refreshes preset_modes from discovery, so
-	// openccu-loom re-publishes the discovery payload via
-	// [DiscoveryTriggers] when CONTROL_MODE / HEATING_COOLING
-	// ACTIVE_PROFILE flips.
-	//
-	// Count is kind-dependent (mirrors
-	// `_dp_week_program_pointer` descriptor range — IP devices ship
-	// six pointer slots, RF devices three).
-	//
-	// Discovery-time bootstrap (no event observed yet)
-	// `mode` getter reads the wire DP whose descriptor `DEFAULT`
-	// resolves to AUTO for IP/RF thermostats — at first discovery the
-	// device IS treated as AUTO. Match that by treating "no observed
-	// mode" as AUTO when the device supports the auto mode at all.
+	// Week programs follow in AUTO only. How many there are is the
+	// pointer descriptor's range, see [Climate.numWeekPrograms].
 	mode, ok := c.Mode()
-	// Discovery-time bootstrap
-	// the wire DP whose descriptor DEFAULT resolves to AUTO for both
-	// IP- and RF-thermostat families when the CCU has not been
-	// reconfigured. SimpleRF lacks the dedicated CONTROL_MODE DP, so
-	// it is not bootstrapped.
+	// At the first discovery the CCU may not have reported a mode yet. An
+	// IP or RF thermostat without one is taken as AUTO, so its week
+	// programs are not missing until the first mode event. SimpleRF has
+	// no mode parameter and no week-program pointer.
 	bootstrapAuto := !ok && c.Capabilities.SupportsAuto &&
 		(c.Kind == KindIP || c.Kind == KindRF)
 	if (ok && mode == ModeAuto) || bootstrapAuto {
@@ -602,9 +573,8 @@ func (c *Climate) Profiles() []Profile {
 	return out
 }
 
-// MinTemp returns the effective minimum setpoint temperature applying
-// The three-step resolution chain.
-// `BaseCustomDpClimate.min_temp` (model/custom/climate.py:110-119):
+// MinTemp returns the effective minimum setpoint temperature. The first
+// of these that has a value wins:
 //
 // 1. Operator-configured TEMPERATURE_MINIMUM observed value (when present).
 // 2. SET_POINT_TEMPERATURE descriptor MIN (when set by CCU).
@@ -639,18 +609,15 @@ func (c *Climate) MinTemp() float64 {
 	return v
 }
 
-// MaxTemp returns the effective maximum setpoint temperature applying
-// The three-step resolution chain.
-// `CustomDpIpThermostat.max_temp`:
+// MaxTemp returns the effective maximum setpoint temperature. The first
+// of these that has a value wins:
 //
 // 1. Operator-configured TEMPERATURE_MAXIMUM observed value (when present).
 // 2. SET_POINT_TEMPERATURE descriptor MAX (when set by CCU).
 // 3. [custom.ClimateCapabilities].MaxTemperature fallback.
 func (c *Climate) MaxTemp() float64 {
-	// Step 1: operator-configured TEMPERATURE_MAXIMUM. Same
-	// whitelist-gating as [MinTemp] — only models in
-	// `RELEVANT_MASTER_PARAMSETS_BY_DEVICE` actually surface the DP
-	// In; off-list models get a DpDummy.
+	// Step 1: operator-configured TEMPERATURE_MAXIMUM, gated as in
+	// [Climate.MinTemp]: see [Climate.crossChannelTemperatureBound].
 	if dp := c.crossChannelTemperatureBound(hmenum.ParameterTemperatureMaximum); dp != nil {
 		if v, ok := dp.Value(); ok {
 			return v
@@ -690,7 +657,7 @@ func (c *Climate) TemperatureStep() float64 {
 // as a normal setpoint, and [Climate.temperatureForHeatMode] treats any
 // setpoint at or below it as "no usable value". Moving one alone makes the
 // daemon write an OFF value it simultaneously advertises as a selectable
-// minimum; w2Cst_off_sentinel_test.go crosses the three.
+// minimum; off_sentinel_test.go crosses the three.
 //
 // Deliberately NOT folded in: [custom.ClimateCapabilities].MinTemperature and
 // the HM-CC-VG-1 descriptor patch in internal/store/patches, which carry 4.5
@@ -882,7 +849,7 @@ func (c *Climate) HasActivitySource() bool {
 // mapped activity-state channels ([Config.ActivityStateChannels])
 // against the device at call time, so pipeline ordering (channels
 // hydrated after Climate construction) does not matter. Channels that
-// do not exist on the device — the profile schema lists offsets for
+// the device lacks — the profile schema lists offsets for
 // the whole family, e.g. the HmIP-WGTC config channel — are skipped.
 func (c *Climate) activityStateDPs() []device.ParameterDataPoint {
 	ch := c.channelRef
@@ -944,18 +911,14 @@ func (c *Climate) OnProfile(p Profile) {
 
 // OnActiveProfile records a CCU-emitted week-program-pointer value (the wire
 // `ACTIVE_PROFILE` for IP thermostats, `WEEK_PROGRAM_POINTER` for classic-HM
-// RF thermostats). The integer is the operator-selected week-program slot —
-// typically 1..6 for IP, 0..5 for RF.
+// RF thermostats). The integer is the operator-selected week-program slot,
+// counted from 1 on IP and from 0 on RF; the descriptor bounds it per model
+// (1..6 on HmIP-BWTH, 1..3 on HmIP-eTRV-B-2, 0..2 on HM-TC-IT-WM-W-EU).
 //
-// The method:
-//
-// 1. Caches the value on the Climate so a later SET_POINT_MODE→AUTO
-// transition can recover the week-program selection without waiting for the
-// next push. 2. Updates `c.profile` to ProfileWeekProgram<idx> when the
-// thermostat is currently in AUTO mode and not in boost.
-//
-// if boost: return BOOST if set_point_mode == AWAY: return AWAY if mode ==
-// AUTO: return week_program_<active_profile> else: return NONE
+// The value is cached so that a later switch to AUTO finds the selected
+// week program without waiting for the next push. It becomes the current
+// profile at once only in AUTO and with neither boost nor away active;
+// those two outrank the week program.
 //
 // `idxBase0` is the wire-side base — true when the wire delivers 0-based
 // indices (RF WEEK_PROGRAM_POINTER), false when it delivers 1-based indices
@@ -1100,20 +1063,16 @@ func (c *Climate) SetMode(ctx context.Context, m Mode, priority hmenum.CommandPr
 // comfort, eco) that carry no pointer index and are dispatched to their
 // own wire parameter by [Climate.setModeProfile].
 //
-// For a week program the wire parameter differs by Kind
-// `set_profile` overrides (model/custom/climate.py):
+// For a week program the wire parameter differs by Kind:
 //
 // - **KindIP** (HmIP-BWTH / -eTRV / -STH / -WTH / …): write
-// `ACTIVE_PROFILE` (TYPE=INTEGER, range 1..6) — the IP
-// thermostat exposes the schedule selector as an integer index.
-// `_dp_active_profile.send_value(profile_idx)` at climate.py:849.
+// `ACTIVE_PROFILE`, an INTEGER counted from 1 whose range the
+// descriptor states per model.
 //
 // - **KindRF** (HM-CC-RT-DN / HM-TC-IT-WM-W-EU / …): write
 // `WEEK_PROGRAM_POINTER` (TYPE=ENUM) by its 0-based index, unless
 // the descriptor's bounds are labels — see
 // [weekProgramPointerWireValue].
-// `_dp_week_program_pointer.send_value(value=profile_idx)` at
-// climate.py:630.
 //
 // Sending the wrong shape (e.g. WEEK_PROGRAM_POINTER on an IP
 // thermostat that only carries ACTIVE_PROFILE) triggers XML-RPC
@@ -1158,17 +1117,10 @@ func (c *Climate) SetProfile(ctx context.Context, p Profile, priority hmenum.Com
 		switchingToAuto := false
 		if mode, ok := c.Mode(); !ok || mode != ModeAuto {
 			// CONTROL_MODE, BOOST_MODE and ACTIVE_PROFILE are all VALUES
-			// parameters on the same climate channel, so the Python
-			// reference's
-			// @bind_collector groups every send_value call set_profile makes
-			// here into one put_paramset instead of one round-trip each —
-			// CallParameterCollector.add_data_point buckets by
-			// (paramset_key, collector_order, channel_address) and
-			// _send_paramset sends the whole bucket as a single put_paramset
-			// once it holds more than one parameter (climate.py:859-863;
-			// data_point.py:1648-1667, 1724-1776). Splitting the write into
-			// separate calls would let a mid-sequence failure leave the
-			// device in AUTO with the old profile still active.
+			// parameters on the same climate channel, so they go out in one
+			// put_paramset. Splitting the write into separate calls would
+			// let a mid-sequence failure leave the device in AUTO with the
+			// old profile still active.
 			switchingToAuto = true
 			params[hmenum.ParameterControlMode] = int32(0) // AUTO
 			params[hmenum.ParameterBoostMode] = false
@@ -1235,12 +1187,9 @@ func (c *Climate) SetProfile(ctx context.Context, p Profile, priority hmenum.Com
 func (c *Climate) setModeProfile(ctx context.Context, p Profile, priority hmenum.CommandPriority) (handled bool, err error) {
 	if p == ProfileNone {
 		// Only HmIP thermostats give "none" an explicit wire action: it
-		// cancels an active boost — CustomDpIpThermostat.set_profile's
-		// NONE branch sends BOOST_MODE=False (climate.py:856-857). The
-		// classic RF set_profile has no NONE branch at all — selecting
-		// "none" there is a silent no-op, not an error, and SimpleRF's
-		// base set_profile is a no-op for every profile — so both kinds
-		// simply report the profile handled without a wire write.
+		// cancels an active boost with BOOST_MODE=false. On classic RF and
+		// SimpleRF thermostats selecting "none" is a no-op, not an error,
+		// so both kinds report the profile handled without a wire write.
 		if c.Kind != KindIP || !c.Capabilities.SupportsBoost {
 			return true, nil
 		}
@@ -1341,9 +1290,8 @@ func (c *Climate) SetAway(
 		if c.writer == nil {
 			return ErrModeNotSupported
 		}
-		// The away window applies atomically through one PutParamset,
-		// mirroring the reference model/custom/climate.py
-		// enable_away_mode_by_calendar: SET_POINT_MODE=AWAY (2),
+		// The away window applies atomically through one PutParamset:
+		// SET_POINT_MODE=AWAY (2),
 		// SET_POINT_TEMPERATURE (the held temperature), and the
 		// PARTY_TIME_START/END window.
 		params := map[hmenum.Parameter]any{
@@ -1411,9 +1359,10 @@ func (c *Climate) DisableAway(ctx context.Context, priority hmenum.CommandPriori
 		// evaluates an expired window and returns to its schedule at once.
 		// Writing SET_POINT_MODE=0 with PARTY_TIME_END=now while leaving
 		// PARTY_TIME_START untouched was a path no other authority takes:
-		// the reference (disable_away_mode) and the WebUI end a party
-		// through an expired window or CONTROL_MODE, never through
-		// SET_POINT_MODE alone, and a still-future start with an end of
+		// the reference ends a party through an expired window, the WebUI
+		// by writing CONTROL_MODE (OpenCCU-Base
+		// src/webui/www_source/ise/js/iseThermostat.js:798-805), neither
+		// through SET_POINT_MODE alone, and a still-future start with an end of
 		// "now" is an inverted window whose firmware handling is unknown.
 		params := map[hmenum.Parameter]any{
 			hmenum.ParameterPartyTimeStart: partyInitDate,
@@ -1432,8 +1381,8 @@ func (c *Climate) DisableAway(ctx context.Context, priority hmenum.CommandPriori
 		// firmware to evaluate, so it leaves an active party running.
 		// Cancelling a running party requires submitting a fully-formed
 		// code whose window already lies in the past, exactly as SetAway
-		// does for a future one — mirrors disable_away_mode's RF override,
-		// which submits a code from 11h ago to 10h ago.
+		// does for a future one. The window from 11 h ago to 10 h ago and
+		// the 12.0 °C are the reference's.
 		now := time.Now()
 		code := partyModeCode(now.Add(-11*time.Hour), now.Add(-10*time.Hour), 12.0)
 		if err := c.writer.SetValue(ctx, c.Address, hmenum.ParameterPartyModeSubmit, code, priority); err != nil {
@@ -1462,9 +1411,18 @@ func (c *Climate) AwayUntil() (time.Time, bool) {
 	return c.awayUntil, true
 }
 
+// partyInitDate is the firmware's initial value of PARTY_TIME_START and
+// PARTY_TIME_END (their DEFAULT in the HmIP-eTRV VALUES paramset). A window
+// at this date is already over, which is how the reference stack ends an
+// away period.
+const partyInitDate = "2000_01_01 00:00"
+
+// setPointModeAway is the HmIP SET_POINT_MODE value for an away/party
+// window (0 = AUTO, 1 = MANU, 2 = AWAY).
+const setPointModeAway = 2
+
 // encodePartyTime renders a timestamp in the CCU PARTY_TIME format
-// `yyyy_mm_dd hh:mm`, mirroring the reference model/custom/climate.py
-// _PARTY_DATE_FORMAT = "%Y_%m_%d %H:%M" used for PARTY_TIME_START/END.
+// `yyyy_mm_dd hh:mm`, the form of PARTY_TIME_START's declared DEFAULT.
 //
 // PARTY_TIME_START/END carry no zone, so the CCU reads them as its own
 // local wall clock — which is the daemon's zone, the one `time.Now()`
@@ -1475,17 +1433,6 @@ func (c *Climate) AwayUntil() (time.Time, bool) {
 // end that was one UTC offset earlier than requested — and, past the
 // offset, earlier than the start, which the CCU rejects as an inverted
 // window without reporting anything back.
-// partyInitDate is the firmware's initial value of PARTY_TIME_START and
-// PARTY_TIME_END (their DEFAULT in the HmIP-eTRV VALUES paramset). A window
-// at this date is already over, which is how the reference stack ends an
-// away period.
-const partyInitDate = "2000_01_01 00:00"
-
-// setPointModeAway is the HmIP SET_POINT_MODE value for an away/party
-// window (0 = AUTO, 1 = MANU, 2 = AWAY), as the reference stack numbers
-// _ModeHmIP.AWAY.
-const setPointModeAway = 2
-
 func encodePartyTime(t time.Time) string {
 	return t.Local().Format("2006_01_02 15:04")
 }
@@ -1608,9 +1555,10 @@ func (c *Climate) setRFMode(ctx context.Context, m Mode, priority hmenum.Command
 		// to max on every HEAT selection.
 		return c.writer.SetValue(ctx, c.Address, hmenum.ParameterManuMode, c.temperatureForHeatMode(), priority)
 	case ModeOff:
-		// MANU_MODE + SET_TEMPERATURE atomic — mirrors
-		// `set_mode(OFF)` (`put_paramset({"MANU_MODE": MIN,
-		// "SET_TEMPERATURE": MIN})`).
+		// MANU_MODE and SET_TEMPERATURE in one put_paramset, both at the
+		// capability minimum. The reference stack pairs the same two but
+		// sends the current target in MANU_MODE and 4.5 °C in
+		// SET_TEMPERATURE.
 		return custom.PutOrSet(ctx, c.writer, c.Address, hmenum.ParamsetKeyValues, map[hmenum.Parameter]any{
 			hmenum.ParameterManuMode:       c.Capabilities.MinTemperature,
 			hmenum.ParameterSetTemperature: c.Capabilities.MinTemperature,
@@ -1620,9 +1568,9 @@ func (c *Climate) setRFMode(ctx context.Context, m Mode, priority hmenum.Command
 	}
 }
 
-// setSimpleRFMode mirrors the reference's empty set_mode for the HM-CC-TC
-// family (climate.py BaseCustomDpClimate.set_mode): the regulator channel
-// carries only SETPOINT, so there is no mode to enter and HEAT is a no-op.
+// setSimpleRFMode writes nothing for the HM-CC-TC family: the regulator
+// channel carries SETPOINT but no mode parameter, so there is no mode to
+// enter and HEAT is a no-op.
 // Every other mode is not advertised by [simpleRfCapabilities] and is
 // rejected rather than translated into a setpoint jump.
 func (c *Climate) setSimpleRFMode(_ context.Context, m Mode, _ hmenum.CommandPriority) error {
@@ -1640,14 +1588,13 @@ func (c *Climate) setSimpleRFMode(_ context.Context, m Mode, _ hmenum.CommandPri
 // The CCU sends either the string label or its numeric index; both are
 // supported here.
 //
-// Mapping mirrors
-// properties in CustomDpRfThermostat (climate.py:502-527):
+// Mapping:
 //
-//	CONTROL_MODE Mode Profile
-//	"AUTO-MODE" AUTO (kept — may be week-program from WEEK_PROGRAM_POINTER)
-//	"MANU-MODE" HEAT NONE
-//	"PARTY-MODE" AUTO AWAY
-//	"BOOST-MODE" AUTO BOOST
+//	CONTROL_MODE  Mode  Profile
+//	"AUTO-MODE"   AUTO  week program from WEEK_PROGRAM_POINTER, once known
+//	"MANU-MODE"   HEAT  NONE
+//	"PARTY-MODE"  AUTO  AWAY
+//	"BOOST-MODE"  AUTO  BOOST
 //
 // The OFF mode check (setpoint ≤ 4.5 °C) is intentionally NOT applied
 // here — [Climate.Mode] derives it from the setpoint DP, which is a
@@ -1725,10 +1672,9 @@ func rfControlModeLabel(idx int) string {
 // OnSetPointMode maps a wire SET_POINT_MODE integer value (IP thermostats
 // only) to the domain Mode and Profile.
 //
-// SET_POINT_MODE values mirror _ModeHmIP IntEnum.
-// climate.py:76-82:
+// SET_POINT_MODE values:
 //
-//	0 = AUTO → ModeAuto, Profile unchanged
+//	0 = AUTO → ModeAuto, Profile the week program from ACTIVE_PROFILE, once known
 //	1 = MANU → ModeHeat (or ModeCool when heating_cooling == "COOLING")
 //	2 = AWAY → ModeAuto, ProfileAway
 //
@@ -1838,9 +1784,8 @@ func (c *Climate) Subscribe(ch *device.Channel) func() { //nolint:gocognit,gocyc
 	}
 	var unsubs []func()
 	// runningActivity picks HEAT vs. COOL when the channel is currently active
-	// (LEVEL > 0 / VALVE_STATE > 0 / STATE = true). HmIP thermostats honour
-	// `_is_heating_mode` derived from HEATING_COOLING; RF / SimpleRF thermostats
-	// are heat-only.
+	// (LEVEL > 0 / VALVE_STATE > 0 / STATE = true). HmIP thermostats take the
+	// direction from HEATING_COOLING; RF / SimpleRF thermostats are heat-only.
 	runningActivity := func() Activity {
 		if c.Kind == KindIP && c.heatingMode() == "COOLING" {
 			return ActivityCooling
@@ -2061,12 +2006,12 @@ func (c *Climate) Subscribe(ch *device.Channel) func() { //nolint:gocognit,gocyc
 
 	}
 	// Track the last manually-set temperature while the thermostat is in MANU
-	// (HEAT) mode — applies to all thermostat kinds (IP, RF, SimpleRF).
+	// (HEAT) mode. SimpleRF thermostats never report a mode, so nothing is
+	// tracked for them.
 	// When the operator later restores HEAT mode via set_mode,
 	// temperatureForHeatMode() returns this cached value instead of the
 	// current setpoint (which could be the OFF sentinel 4.5 °C or a
-	// week-program value). Mirrors _manu_temp_changed / _old_manu_setpoint
-	// (climate.py:855-858).
+	// week-program value).
 	setpointParam := paramForSetpoint(c.Kind)
 	if dp := ch.Parameter(setpointParam); dp != nil {
 		unsubs = append(unsubs, dp.OnAnyUpdate(func(_, next any) {
@@ -2138,7 +2083,7 @@ func (c *Climate) ScheduleProfileNos() int {
 
 // OptimumStartStop returns the current state of the OPTIMUM_START_STOP
 // parameter and whether it has been observed. This feature is exclusive to IP
-// thermostats (CustomDpIpThermostat) and controls whether the device starts
+// thermostats and controls whether the device starts
 // heating slightly earlier to reach the target temperature at the scheduled
 // time.
 //
@@ -2224,20 +2169,17 @@ func paramForSetpoint(k Kind) hmenum.Parameter {
 	return hmenum.ParameterSetTemperature
 }
 
-// crossChannelTemperatureBound resolves a TEMPERATURE_MINIMUM
+// crossChannelTemperatureBound resolves a TEMPERATURE_MINIMUM or
 // TEMPERATURE_MAXIMUM operator-config DP. The lookup walks both the
 // climate channel and the device-root channel because some classic
 // HM thermostats (HM-CC-RT-DN-BoM, HM-CC-VG-1, HM-TC-IT-WM-W-EU)
-// expose the bounds on the device-root MASTER paramset rather than
-// The climate channel itself
-// pins these to `channel_fields={None: ...}`.
+// expose the bounds on the device-root MASTER paramset rather than on
+// the climate channel itself.
 //
-// Result is gated by the `RELEVANT_MASTER_PARAMSETS_BY_DEVICE`
-// Whitelist
-// that whitelist (HmIPW-WTH / HmIPW-SCTHD are deliberately off-list,
-// so their `_dp_temperature_*` bindings are DpDummy with value=None
-// → max_temp falls back to setpoint.descriptor.max). openccu-loom
-// emulates the same behaviour.
+// The result is gated by the per-model MASTER whitelist
+// ([visibility.IsRelevantMasterParameter]): a model that is not on it
+// yields nil, and the caller falls back to the setpoint descriptor's
+// bound.
 //
 // The test-rig path (no [device.Device.Model] set) bypasses the
 // whitelist gate so unit tests that pre-attach a temperature DP keep
@@ -2265,9 +2207,8 @@ func (c *Climate) crossChannelTemperatureBound(p hmenum.Parameter) *generic.Floa
 		// Test-rig path — keep the rig-attached DP authoritative.
 		return directDP()
 	}
-	// Whitelist gate — mirrors
-	// `RELEVANT_MASTER_PARAMSETS_BY_DEVICE` semantics. We accept the
-	// model on the climate channel **or** on the synthetic device-root
+	// Whitelist gate. The model is accepted on the climate channel **or**
+	// on the synthetic device-root
 	// pseudo-channel (channel-no `ChannelNumberDevice`).
 	channelNo := c.channelRef.Number
 	if !visibility.IsRelevantMasterParameter(model, channelNo, p) &&
@@ -2387,14 +2328,13 @@ func resolveWeekProgramPointer(ch *device.Channel, k Kind) device.ParameterDataP
 }
 
 // numWeekPrograms returns the count of week-program slots advertised
-// by the wire descriptor on the week-program-pointer DP.
-// count = max-min+1.
+// by the wire descriptor on the week-program-pointer DP: max-min+1.
 //
 // When the device does not carry a week-program-pointer DP at all
 // (typical for HM-CC-RT-DN — no WEEK_PROGRAM_POINTER in the paramset
 // description), the count is 0 and `Profiles()` emits no week
-// program slots. The IP family ships six pointer slots on every
-// channel; the RF family ranges from three (HM-CC-VG-1) to zero
+// program slots. The IP family ranges from six pointer slots (HmIP-BWTH)
+// to three (HmIP-eTRV-B-2), the RF family from three (HM-CC-VG-1) to zero
 // (HM-CC-RT-DN). A static per-family default would be wrong on some
 // member of every family, so the wire descriptor's MIN/MAX is the
 // only authoritative source.
@@ -2416,8 +2356,7 @@ func (c *Climate) numWeekPrograms() int {
 }
 
 // parseFloat extracts a float64 from a wire descriptor's RawMessage.
-// Local copy of internal/model/generic.parseFloat — kept here because
-// the climate package can't import generic's unexported helper.
+// The generic package has an unexported helper of the same name.
 func parseFloat(rm json.RawMessage) (float64, bool) {
 	if len(rm) == 0 {
 		return 0, false
@@ -2469,9 +2408,9 @@ func profileWeekIndex(p Profile) (int32, bool) {
 // IsStateChange reports whether the proposed climate change would alter the
 // device state. Returns true when any of the following conditions hold:
 //
-// - temperature differs from the current setpoint - mode differs from the
-// current mode (when mode has been observed) - profile differs from the
-// current profile (when profile has been observed)
+//   - temperature differs from the current setpoint
+//   - mode differs from the current mode
+//   - profile differs from the current profile
 //
 // Returns true when no current value has been observed (first command always
 // goes through), or when the state is uncertain. Thread-safe.
@@ -2500,14 +2439,14 @@ func (c *Climate) IsStateChange(temperature *float64, mode *Mode, profile *Profi
 	return false
 }
 
-// RefreshLinkPeerActivitySources re-subscribes the Climate to any linked
+// RefreshLinkPeerActivitySources subscribes the Climate to its linked
 // valve/switch peer channels so that heating activity can be inferred from
 // them.
 //
-// In the Go model, the adapter's link-peer refresh calls this
-// (internal/central/adapter/climate_link_peer_refresh.go) after a device's LINK paramset
-// changes — it passes the set of peer channels; the Climate unsubscribes from
-// previous peers, then subscribes to LEVEL / STATE on the new set. Each valid
+// The adapter's link-peer refresh calls this
+// (internal/central/adapter/climate_link_peer_refresh.go) after a link peer
+// change and after a connection recovery, with the current set of peer
+// channels, and invokes the cancel function of the previous call first. Each valid
 // peer channel that exposes LEVEL (valve-style) or STATE (switch-style)
 // contributes an activity inference subscription.
 //
@@ -2516,7 +2455,7 @@ func (c *Climate) IsStateChange(temperature *float64, mode *Mode, profile *Profi
 // changes again or the Climate is torn down.
 func (c *Climate) RefreshLinkPeerActivitySources(peerChannels []*device.Channel) func() {
 	var unsubs []func()
-	// Peer-sourced activity must honour `_is_heating_mode` so that HmIP
+	// Peer-sourced activity must honour HEATING_COOLING so that HmIP
 	// thermostats linked to a valve actuator (e.g. HmIP-WTH-1 + HmIP-FALMOT-C12)
 	// report COOL while HEATING_COOLING == "COOLING".
 	runningActivity := func() Activity {

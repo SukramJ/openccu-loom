@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // uischema_expand_lookup_test.go covers the success paths in
 // UISchemaAdapter.expandPresets (preset found with options) and

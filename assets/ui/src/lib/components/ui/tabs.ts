@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Shared tab descriptor for the Tabs design-system component. Kept in a plain
 // .ts module because a Svelte component cannot export a type for use in markup
 // — the same reason `data-table.ts` sits beside `DataTable.svelte`.

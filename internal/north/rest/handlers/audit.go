@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -37,7 +37,7 @@ type AuditQuerier interface {
 type auditFilter struct {
 	device      string    // device address prefix (case-insensitive)
 	deviceExact string    // exactly this device and its channels (device route)
-	op          string    // action/source substring match (case-insensitive)
+	op          string    // action substring match (case-insensitive)
 	centralName string    // exact CCU match (best-effort; empty = all)
 	since       time.Time // inclusive lower bound (zero = no bound)
 	until       time.Time // exclusive upper bound (zero = no bound)
@@ -163,7 +163,7 @@ func applyAuditFilter(entries []audit.Entry, f auditFilter, centralOf func(addre
 // Supported query parameters:
 //
 //	?device=<prefix>          filter by device address prefix (case-insensitive)
-//	?op=<substring>           filter by action/source tag substring (case-insensitive)
+//	?op=<substring>           filter by action substring (case-insensitive)
 //	?since=<RFC3339>          only entries at-or-after the timestamp
 //	?until=<RFC3339>          only entries strictly before the timestamp
 //	?central=<name>           only entries belonging to the named CCU
@@ -234,7 +234,8 @@ func listAudit(svc AuditService, idx DeviceIndex, scope func(*http.Request, *aud
 		if querier, ok := svc.(AuditQuerier); ok {
 			// Durable path: SQL applies device / since / until / limit /
 			// offset; the in-memory pass then layers the op + central
-			// filters (not first-class SQL columns) without re-capping.
+			// filters without re-capping: op is a substring match, and a
+			// row stored without a central gets one only here.
 			entries, err := querier.Query(r.Context(), audit.Query{
 				Device:      f.device,
 				DeviceExact: f.deviceExact,
@@ -321,14 +322,10 @@ func writeAuditCSV(w http.ResponseWriter, entries []AuditEntryDTO) {
 // csvCell neutralises a cell a spreadsheet would otherwise evaluate as a
 // formula on open. Excel and LibreOffice key on the first character:
 // `=`, `+`, `-`, `@` and the two whitespace forms that lead into them all
-// start a formula. Audit cells carry text this daemon never authored — a
-// link name an operator supplies reaches the note verbatim, device and
-// room names come from the CCU — and the export is downloaded by an
-// admin, so an unescaped cell executes on the one workstation that holds
-// every credential. The leading apostrophe is the OWASP-recommended
-// escape: spreadsheets treat the rest of the cell as literal text and
-// strip the quote on display, and a CSV reader sees one extra character
-// rather than a different field structure.
+// start a formula. Audit cells carry text this daemon never authored (an
+// operator's link or room name reaches the note verbatim), and an admin
+// opens the export. The leading apostrophe makes the cell literal text; a
+// CSV reader sees one extra character.
 func csvCell(v string) string {
 	if v == "" {
 		return v

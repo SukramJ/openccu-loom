@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package contract
 
@@ -26,11 +26,10 @@ import (
 // the set is smaller than it is. Both failures are silent: the endpoint
 // answers 200 either way and no test changes colour.
 //
-// Round 7 found four surfaces with no token at all — the MQTT raw plane,
-// the inbound webhook endpoints, diagrams, and the persistence-backed admin
-// routes. A client could not discover any of them, and the SPA had started
-// gating its diagram panel on history.v1 as a stand-in, which breaks the
-// moment an operator turns recording off while keeping their diagrams.
+// A surface with no token at all cannot be discovered by a client, which
+// then gates on another token as a stand-in: a diagram panel gated on
+// history.v1 breaks the moment an operator turns recording off while keeping
+// their diagrams.
 func TestEveryCapabilityTokenIsEmittedAndDocumented(t *testing.T) {
 	t.Parallel()
 
@@ -85,8 +84,8 @@ func TestEveryCapabilityTokenIsEmittedAndDocumented(t *testing.T) {
 // The two questions have different answers and different homes: a broker
 // that is briefly unreachable is not a missing capability, and a token that
 // came and went with connectivity would make every client re-derive its
-// feature set on each poll. Liveness is /health's job, and after round 7
-// the components are there for it.
+// feature set on each poll. Liveness is /health's job, whose
+// components report it.
 //
 // Enforced structurally, because prose alone did not hold: the detector
 // carries plain bool fields captured once at construction, so a runtime

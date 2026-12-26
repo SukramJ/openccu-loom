@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
+#
 # bench_gate.sh — ADR 0007's payload-build performance gate.
 #
 # ADR 0007 §Mitigations puts a ceiling on one operation: "the per-type cached
@@ -70,7 +73,7 @@
 # BenchmarkDiscoveryBuildPerEntity is the ceiling that replaced the ADR's
 # bound, and it is the one worth watching: at ~12 entities per device it is
 # what turns into ~1.1 s of discovery build on a 1 000-device boot, and into
-# proportionally more on the 32-bit ARMv7 CCU3 this daemon ships to.
+# proportionally more on slower hardware.
 #
 # VERIFIED TO FAIL
 #
@@ -114,11 +117,11 @@ BENCHTIME="${BENCH_GATE_BENCHTIME:-300ms}"
 #
 # WHY THERE ARE NOW TWO CEILINGS PER BENCHMARK, AND WHICH ONE IS THE GATE
 #
-# The ns/op ceilings armed by #814 were calibrated on one CI leg and went RED
+# The ns/op ceilings were calibrated on one CI leg and went RED
 # on an unchanged tree the third time this gate ran. Three consecutive runs of
 # identical code drew three different CPUs:
 #
-#   AMD EPYC 9V45      1343 / 829  ns/op   (the leg #814 calibrated on)
+#   AMD EPYC 9V45      1343 / 829  ns/op   (the leg they were calibrated on)
 #   Intel Xeon 8573C   1870 / 1167 ns/op   (+40 %)
 #   AMD EPYC 7763      2717 / 1578 ns/op   (+102 %, and 2717 > the 2700 ceiling)
 #
@@ -144,7 +147,7 @@ BENCHTIME="${BENCH_GATE_BENCHTIME:-300ms}"
 # instructive one: an adversarial table that agrees with its own conclusion
 # because every row holds one variable that hides the effect.
 #
-# What #816 measured. BenchmarkDiscoveryBuildPerEntity reports 811 or 812
+# What was measured. BenchmarkDiscoveryBuildPerEntity reports 811 or 812
 # allocs/op on one machine and one unchanged tree as a function of nothing but
 # garbage-collector configuration:
 #
@@ -213,7 +216,7 @@ BENCHTIME="${BENCH_GATE_BENCHTIME:-300ms}"
 #
 # The remaining +1 of headroom over the 811 an unconstrained runner measures is
 # for the one pool miss that a normal, unconstrained collection can cause —
-# the mechanism #816 isolated correctly, kept for the reason it was armed.
+# the mechanism isolated correctly, kept for the reason it was armed.
 #
 # The two ForWith ceilings are NOT loosened. 26 and 19 held across every
 # configuration in both tables above, memory-limited runs included — those
@@ -230,7 +233,7 @@ BENCHTIME="${BENCH_GATE_BENCHTIME:-300ms}"
 # inside the rest of the discovery build now needs +2 to show here.
 #
 # The mutation proofs this gate has been put through are otherwise unaffected:
-# #814's 40-extra-allocs mutation showed 66 and 59, the triple-render mutation
+# the 40-extra-allocations mutation showed 66 and 59, the triple-render mutation
 # that armed the discovery ceiling showed 2434, and the one-extra-allocation
 # mutation still reds at 27 vs 26 and 20 vs 19 (it no longer reds the discovery
 # row, which is exactly the cost described above — ADR 0007 records the
@@ -298,8 +301,8 @@ CEILINGS=(
     # The whole per-entity HA-Discovery build, of which the two above are
     # 1.2 % of the time and 2.3 % of the allocations. THIS is the figure worth
     # watching: at ~12 entities per device it is what turns into ~1.1 s of
-    # discovery build on a 1000-device boot, and proportionally more on the
-    # 32-bit ARMv7 CCU3 this daemon ships to. See ADR 0007's second
+    # discovery build on a 1000-device boot, and proportionally more on
+    # slower hardware. See ADR 0007's second
     # 2026-09-13 amendment. ns: 95 082 on the Xeon leg and 123 899 on the
     # slower EPYC 7763 leg; the latter x1.5, rounded. The ForWith share holds
     # at 1.2 % on BOTH legs (1174/95082 and 1552/123899), which is the

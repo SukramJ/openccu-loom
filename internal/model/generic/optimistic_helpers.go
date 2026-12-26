@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package-level helpers that support the optimistic-update logic in
-// DataPoint[T]. These were previously bundled with the inline
-// optimisticTracker[T] implementation; they are kept here so the
-// generic package's public surface (RollbackReason, valuesClose,
-// OptimisticDefaultTimeout) remains stable after the tracker was
-// consolidated into internal/model/optimistic.
+// DataPoint[T]. The tracker itself lives in internal/model/optimistic; the
+// names here (RollbackReason, valuesClose, OptimisticDefaultTimeout) are the
+// generic package's own surface over it.
 
 package generic
 
@@ -33,10 +31,10 @@ const (
 	// visible state stays truthful.
 	RollbackReasonSendError RollbackReason = "send_error"
 	// RollbackReasonValueMismatch — a confirmation event arrived but
-	// carried a different value (CCU rounded / clamped / refused).
-	// Emitted as DEBUG only by the canonical reference; we keep it
-	// for telemetry parity even though the rollback is logical only
-	// (the CCU value is authoritative).
+	// carried a different value (CCU rounded / clamped / refused). The
+	// data point does not roll back in that case: the CCU's value
+	// replaces the optimistic one through the regular update callbacks,
+	// so no rollback carries this reason today.
 	RollbackReasonValueMismatch RollbackReason = "mismatch"
 )
 

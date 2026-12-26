@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package rega
 
@@ -260,7 +260,7 @@ func (r *Runner) ExecuteProgramConditional(ctx context.Context, pid string) (boo
 }
 
 // SystemUpdateInfo holds the result of [Runner.GetSystemUpdateInfo].
-// Fields mirror py:2149).
+// Fields mirror the JSON object get_system_update_info.fn writes.
 type SystemUpdateInfo struct {
 	CurrentFirmware      string `json:"current_firmware"`
 	AvailableFirmware    string `json:"available_firmware"`

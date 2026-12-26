@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package light
 
@@ -67,9 +67,8 @@ func newFixedColorLightRigWithOnTimeUnit(t *testing.T, address string, w *putWri
 // TestRGBWLightPlainTurnOnDoesNotSendOnTime verifies that a plain TurnOn (no
 // explicit on-time / timer) on a channel that carries ON_TIME_UNIT emits only
 // a LEVEL write and does not send any put_paramset containing ON_TIME or
-// DURATION parameters. This is the regression guard for bug #3210: before the
-// fix, RGBW lights included the TimerNotUsed sentinel in every plain TurnOn,
-// which made the device switch off again immediately.
+// DURATION parameters. An RGBW light that sends the TimerNotUsed
+// sentinel with a plain TurnOn switches off again immediately.
 func TestRGBWLightPlainTurnOnDoesNotSendOnTime(t *testing.T) {
 	w := &putWriter{}
 	r := newRGBWLightRigWithOnTimeUnit(t, "RGBW0002:1", w)

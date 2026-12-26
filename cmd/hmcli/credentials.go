@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -73,16 +73,12 @@ func isTerminal(in io.Reader) bool {
 	return info.Mode()&os.ModeCharDevice != 0
 }
 
-// promptLine writes prompt to stderr and reads a single line from in, trimming
-// the trailing newline. When in is a terminal, the line is read with echo
-// suppressed via golang.org/x/term (BSD-3-Clause; already pulled into the
-// module graph transitively by golang.org/x/crypto and golang.org/x/net, so
-// depending on it directly adds no new module to the build, only a real use
-// of one already resolved) — a plaintext password otherwise stays in the
-// terminal scrollback for as long as the session's history is kept. Callers
-// that hand in a non-terminal reader (tests, or a redirected/piped stdin)
-// fall back to a plain buffered line read, which keeps promptLine testable
-// without a pty.
+// promptLine writes prompt to stderr and reads a single line from in,
+// trimming the trailing newline. When in is a terminal, the line is read with
+// echo suppressed via golang.org/x/term, so a password does not stay in the
+// terminal scrollback. Callers that hand in a non-terminal reader (tests, or
+// a redirected/piped stdin) fall back to a plain buffered line read, which
+// keeps promptLine testable without a pty.
 func promptLine(in io.Reader, stderr io.Writer, prompt string) string {
 	_, _ = fmt.Fprint(stderr, prompt)
 	if f, ok := in.(*os.File); ok && isTerminal(f) {

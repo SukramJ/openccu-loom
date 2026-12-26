@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
-// Command openccu-loom is the daemon entrypoint.
-// It recognises `version`, `run --version`, and `run`.
+// Command openccu-loom is the daemon entrypoint and its offline tools; see
+// printUsage for the subcommands.
 package main
 
 import (
@@ -69,10 +69,10 @@ func runDaemon(args []string, stdout, stderr io.Writer) error {
 		printVersion(stdout)
 		return nil
 	}
-	// Resolve the effective config path: an explicit --config wins; with
-	// no flag the daemon auto-discovers a config file at conventional
-	// locations (see config.ConfigSearchPaths). When nothing is found it
-	// runs on built-in defaults.
+	// Resolve the effective config path: an explicit --config wins; with no
+	// flag the daemon auto-discovers a config file at conventional locations
+	// (see config.DiscoverConfigPath). When nothing is found it runs on
+	// built-in defaults.
 	effectiveConfig := *configPath
 	autoDiscovered := false
 	if effectiveConfig == "" {
@@ -146,10 +146,9 @@ func runDaemon(args []string, stdout, stderr io.Writer) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	// Pass the config path so the daemon can install a [config.Watcher]
-	// for hot-reload of the subset of fields documented in
-	// [daemon.hotReloadHandler]. Empty path → no watcher (defaults
-	// or test mode).
+	// Pass the config path so the daemon can install a [config.Watcher] for
+	// the hot-reloadable fields [daemonServeWithReload] documents. Empty path
+	// → no watcher (defaults or test mode).
 	return daemonServeWithReload(ctx, cfg, effectiveConfig, stdout, stderr)
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -19,27 +19,20 @@ import (
 //	writable read+write → Switch / Select / Float / Integer / Text
 //	readonly → BinarySensor / Button (click events) / (typed) Sensor
 //
-// It returns nil in exactly three cases: an impulse event (SEQUENCE_OK —
-// see [ImpulseEvents]), a DEVICE_ERROR-prefixed parameter the visibility
-// decider has not un-ignored, and a descriptor whose TYPE is DUMMY or
-// empty. Click events are NOT dropped — they resolve to a Button in
-// [resolveReadonly], because dropping them left HmIP-BSM / HmIP-WRC buttons
-// with no data point at all. A read-only ENUM resolves to an integer sensor
-// whether or not it carries a VALUE_LIST.
+// It returns nil for
 //
-// It is the un-ignore-aware entry point. When the
-// caller already knows from the visibility decider that an ERROR-prefixed
-// parameter is un-ignored for this device model (e.g. HM-Sec-Key HM-Sec-Win
-// ERROR or HmIP-DLD / HmIP-DLP ERROR_JAMMED — see
-// `unIgnoreParametersByDevice` in `internal/store/visibility/rules.go`), the
-// DEVICE_ERROR suppression is bypassed and the DP is created.
+//   - an impulse event (SEQUENCE_OK, see [ImpulseEvents]), un-ignored or not;
+//   - a device-error parameter ([isDeviceErrorEvent]) unless
+//     parameterIsUnIgnored says the visibility decider un-ignored it for this
+//     device model, e.g. ERROR_JAMMED on HmIP-DLD and HmIP-DLP
+//     (`unIgnoreParametersByDevice` in `internal/store/visibility/rules.go`);
+//   - a readable parameter whose TYPE no constructor covers: DUMMY, empty,
+//     and a read-only ACTION that is no click event.
 //
-// if parameter not in IMPULSE_EVENTS and ( not
-// parameter.startswith(DEVICE_ERROR_EVENTS) or parameter_is_un_ignored ):
-// create_data_point_and_append_to_channel(...)
-//
-// IMPULSE_EVENTS (SEQUENCE_OK) is suppressed regardless because it has no DP
-// equivalent on either side.
+// Click events are not dropped: they resolve to a Button in
+// [resolveReadonly]. A read-only ENUM resolves to an integer sensor whether
+// or not it carries a VALUE_LIST, unless its two values are one of
+// [binarySensorValueLists].
 func resolveDataPointWithUnIgnore(cfg generic.Spec, parameterIsUnIgnored bool) device.ParameterDataPoint {
 	pd := cfg.Descriptor
 	param := hmenum.Parameter(cfg.Key.Parameter)
@@ -47,13 +40,8 @@ func resolveDataPointWithUnIgnore(cfg generic.Spec, parameterIsUnIgnored bool) d
 	if isImpulseEvent(string(param)) {
 		return nil
 	}
-	// DEVICE_ERROR_EVENTS prefix gate — mirrors
-	// `model/__init__.py:163` filter: ERROR/SENSOR_ERROR parameters
-	// are NOT created as standalone data points unless the visibility
-	// decider has un-ignored them for this device model. Without the
-	// un-ignore exception 4 lock-family devices lose their
-	// ERROR/ERROR_JAMMED DP — measured against
-	// snapshot baseline ( only_py finding).
+	// Without the un-ignore exception the lock devices would have no
+	// ERROR / ERROR_JAMMED data point.
 	if isDeviceErrorEvent(string(param)) && !parameterIsUnIgnored {
 		return nil
 	}
@@ -69,8 +57,7 @@ func resolveDataPointWithUnIgnore(cfg generic.Spec, parameterIsUnIgnored bool) d
 // surface as device-level events instead.
 //
 // Derived from [modevent.Sources], not restated: the membership belongs to
-// the classifier that also has to emit the event. Restating it here meant
-// SEQUENCE_OK was declared twice, and the two copies were free to drift —
+// the classifier that also has to emit the event. Two copies could drift:
 // a name added on this side alone suppresses a data point for an event
 // nothing emits, and one added on the classifier's side alone emits an event
 // beside a data point that should not exist.
@@ -120,8 +107,8 @@ var buttonActionParameters = map[hmenum.Parameter]struct{}{
 	hmenum.ParameterResetPresence: {},
 }
 
-// binarySensorValueLists enumerates the VALUE_LIST shapes that
-// The paired string is the "true" value.
+// binarySensorValueLists enumerates the two-value VALUE_LISTs that make a
+// read-only parameter a binary sensor. The mapped string is the "true" value.
 var binarySensorValueLists = map[[2]string]string{
 	{"CLOSED", "OPEN"}:       "OPEN",
 	{"DRY", "RAIN"}:          "RAIN",
@@ -207,11 +194,10 @@ func resolveAction(cfg generic.Spec, param hmenum.Parameter, pd hmproto.Paramete
 
 func resolveReadonly(cfg generic.Spec, param hmenum.Parameter, pd hmproto.ParameterData) device.ParameterDataPoint {
 	if param.IsClickEvent() {
-		// Click-event parameters (PRESS_SHORT / PRESS_LONG / …) are EVENT-only on
-		// the wire (OPERATIONS bit 4, no READ, no WRITE). Returning nil here meant
-		// no DP was attached to the channel, so [ChannelInspector.HasParameter]
-		// reported false and the HA `event` discovery never fired HmIP-BSM /
-		// HmIP-WRC / HmIP-MOD-RC8 buttons never showed up as entities.
+		// Click-event parameters (PRESS_SHORT / PRESS_LONG / …) that are
+		// EVENT-only on the wire (OPERATIONS = 4) still need a data point: the
+		// HA `event` discovery asks the channel for the parameter, and without
+		// one the buttons of a wall switch or remote have no entity.
 		return generic.NewButton(withKind(cfg, generic.KindButton))
 	}
 	if isBinarySensor(pd) {

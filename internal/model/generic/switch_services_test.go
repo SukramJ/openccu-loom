@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -211,8 +211,8 @@ func (w *failingParamsetWriter) PutParamset(_ context.Context, _ string, _ hmenu
 }
 
 // TestSwitchTurnOnWithTimerRollsBackOptimisticOnPutParamsetError pins the
-// #3238 fix on the switch side: the atomic ON_TIME+STATE put_paramset stages
-// STATE optimistically, so when the CCU rejects the write (e.g. RESPONSE_NAK
+// rollback of a refused timed switch-on: the atomic ON_TIME+STATE put_paramset
+// stages STATE optimistically, so when the CCU rejects the write (e.g. RESPONSE_NAK
 // after retries are exhausted) the optimistic value must roll back immediately
 // — not linger until the 30s optimistic-update timeout.
 func TestSwitchTurnOnWithTimerRollsBackOptimisticOnPutParamsetError(t *testing.T) {
@@ -230,7 +230,7 @@ func TestSwitchTurnOnWithTimerRollsBackOptimisticOnPutParamsetError(t *testing.T
 		t.Fatal("expected wire error from PutParamset")
 	}
 	if s.IsOptimistic() {
-		t.Fatal("optimistic STATE must roll back immediately on PutParamset error (#3238), not linger until timeout")
+		t.Fatal("optimistic STATE must roll back immediately on PutParamset error, not linger until timeout")
 	}
 	if v, _ := s.Value(); v != false {
 		t.Fatalf("value must revert to last confirmed false, got %v", v)

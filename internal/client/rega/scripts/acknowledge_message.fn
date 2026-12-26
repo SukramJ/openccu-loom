@@ -1,4 +1,6 @@
 !# openccu-loom — acknowledge_message
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Params: ##message_id##
 !# Output: {"success":<bool>,"error":"<reason>"}
 !#

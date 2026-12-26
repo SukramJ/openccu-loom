@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -12,14 +12,14 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/payload"
 )
 
-// The per-parameter discovery plane on the shared model (ADR 0070). It is
-// the last and the largest of the eleven, and the only one whose payload is
-// not finished when the render is: the Quantity tables, the HA registry
-// rules and [dropForeignDeviceClass] all run afterwards and all of them read
-// each other's verdicts, so the render produces the FRAME — device, origin,
-// unique_id, name, the two topics, the availability list, the json-attribute
-// pair and the envelope's value template — and the decoration chain in
-// [DefaultDiscoveryBuilder.Build] finishes the body.
+// The per-parameter discovery plane on the shared model (ADR 0070). It is the
+// only one whose payload is not finished when the render is: the Quantity
+// tables, the HA registry rules and [dropForeignDeviceClass] all run
+// afterwards and all of them read each other's verdicts, so the render
+// produces the FRAME — device, origin, unique_id, name, the two topics, the
+// availability list, the json-attribute pair and the status object's value
+// template — and the decoration chain in [DefaultDiscoveryBuilder.Build]
+// finishes the body.
 //
 // What can be declared before the render is declared here, in
 // [perDatapointVocabulary]. What is left in Build's own switch is exactly
@@ -116,18 +116,12 @@ type perDatapointEntity struct {
 // covers exactly one key on exactly one platform, and only because the
 // projection rule and the Home Assistant schema disagree about it.
 //
-// `climate` declares `value_template` (go-ha-catalog v0.2.1, Home Assistant
-// 2026.9.1) but declares no `state_topic` — it names a topic per role
-// instead. The render pipeline projects `value_template` only inside the
-// branch that projects `state_topic`, so a platform with the one key and not
-// the other never receives it. Home Assistant would accept and keep the key,
-// which makes dropping it a change an installed instance can see, so it is
-// stamped back rather than lost to a projection rule it does not share.
-//
-// The three keys that used to be restamped alongside it — `state_topic` on
-// climate, `value_template` on light and on siren — were the opposite case:
-// undeclared on those platforms, dropped on receipt with no error on the
-// wire and no log line, and so removed.
+// `climate` declares `value_template` but no `state_topic` — it names a topic
+// per role instead. The render pipeline projects `value_template` only inside
+// the branch that projects `state_topic`, so a platform with the one key and
+// not the other never receives it. Home Assistant would accept and keep the
+// key, which makes dropping it a change an installed instance can see, so it
+// is stamped back rather than lost to a projection rule it does not share.
 func (e *perDatapointEntity) BuildDiscovery(_ hadiscovery.Context, comp *hadiscovery.Component) error {
 	if e.fields != nil {
 		comp.Fields = e.fields
@@ -180,8 +174,7 @@ func perDatapointBinds(slot hamodel.Slot, writable bool) []hamodel.Binding {
 }
 
 // perDatapointDeclaration is everything one component declares about itself
-// before the decoration chain runs — the half of the old per-component switch
-// that reads nothing the chain produces.
+// before the decoration chain runs, reading nothing the chain produces.
 type perDatapointDeclaration struct {
 	// fields is the platform's own vocabulary, carried through the Builder.
 	fields any
@@ -225,11 +218,11 @@ func perDatapointVocabulary(ev Event, comp HAComponent) perDatapointDeclaration 
 		// read-only and `command_topic` / `state_on` / `state_off` are
 		// switch-only fields.
 		//
-		// The PerDPState envelope carries the value as a JSON boolean
-		// (`{"value":true,...}`). Jinja renders a Python boolean as
-		// `True`/`False`, which would never match `state_on`/`state_off`
-		// ("true"/"false") and would leave every switch stuck in `unknown`;
-		// [jsonValueTemplate] pipes it through `| lower` for exactly that.
+		// The status object carries the value as a JSON boolean in `val`.
+		// Jinja renders a Python boolean as `True`/`False`, which would never
+		// match `state_on`/`state_off` ("true"/"false") and would leave every
+		// switch stuck in `unknown`; [jsonValueTemplate] pipes it through
+		// `| lower` for exactly that.
 		decl.writable = true
 		decl.fields = hadiscovery.SwitchFields{
 			PayloadOn: "true", PayloadOff: "false",
@@ -247,7 +240,7 @@ func perDatapointVocabulary(ev Event, comp HAComponent) perDatapointDeclaration 
 		// custom-DP aggregated lock path so the per-parameter and aggregated
 		// discovery surfaces emit the same shape.
 		//
-		// Wire mapping for `LOCK_TARGET_LEVEL` matches `CustomDpLock`
+		// Wire mapping for `LOCK_TARGET_LEVEL` matches the custom lock's
 		// semantics: `0.0` = locked, `1.0` = unlocked. `LOCK_STATE` is a
 		// numeric enum (0=unknown, 1=locked, 2=unlocked) surfaced verbatim.
 		decl.writable = true
@@ -270,14 +263,14 @@ func perDatapointVocabulary(ev Event, comp HAComponent) perDatapointDeclaration 
 		//
 		// NOTE on expire_after: deliberately NOT set. Availability is
 		// governed by the reachability model — the per-device UNREACH topic
-		// ([EventBridge.markAvailability]) plus each DP's `available` flag in
-		// the slot-state envelope — not by value freshness. Many sensors
-		// update far less than hourly (battery devices, OPERATING_VOLTAGE)
-		// and a not-yet-observed sensor publishes
-		// `{"value":null,"available":true}` and never receives a value until
-		// the CCU pushes one; an `expire_after=3600` would falsely mark all
-		// of those `unavailable` after an hour of inactivity even though the
-		// device is perfectly reachable. This mirrors the binary_sensor case.
+		// ([EventBridge.markAvailability]) plus each DP's `hm.available` flag
+		// in the status object — not by value freshness. Many sensors update
+		// far less than hourly (battery devices, OPERATING_VOLTAGE) and a
+		// not-yet-observed sensor publishes `val` null and never receives a
+		// value until the CCU pushes one; an `expire_after=3600` would
+		// falsely mark all of those `unavailable` after an hour of inactivity
+		// even though the device is perfectly reachable. This mirrors the
+		// binary_sensor case.
 		decl.fields = hadiscovery.SensorFields{ForceUpdate: new(true)}
 	case HAComponentLight, HAComponentCover:
 		decl.writable = true
@@ -339,8 +332,7 @@ func perDatapointVocabulary(ev Event, comp HAComponent) perDatapointDeclaration 
 		// press, which the CCU rejects.
 		//
 		// A button is stateless, and HA's mqtt.button declares neither
-		// `state_topic` nor `value_template`. The render pipeline drops both
-		// on its own now, which is what this plane used to clear by hand.
+		// `state_topic` nor `value_template`; the render pipeline drops both.
 		decl.writable = true
 		decl.fields = hadiscovery.ButtonFields{PayloadPress: "PRESS"}
 	case HAComponentText:
@@ -360,8 +352,7 @@ func perDatapointVocabulary(ev Event, comp HAComponent) perDatapointDeclaration 
 		}
 	case HAComponentEvent:
 		// Press-type event entities: HA requires `event_types` listing all
-		// press variants the channel can fire. The state topic receives
-		// `{"event_type":"press_short"}` payloads when the button fires.
+		// press variants the channel can fire.
 		//
 		// HA's mqtt.event component parses the *post-value_template* payload
 		// as JSON and reads `event_type` from it. The status object carries

@@ -1,8 +1,11 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- +goose StatementBegin
 
 -- matter_fabrics records the operational fabrics the bridge participates
--- in. Mirrors the Fabric Descriptor from Matter Core Spec §11.18.5.
+-- in, with the fields of the FabricDescriptorStruct of the Operational
+-- Credentials cluster.
 -- fabric_index is the stack-assigned 1..254 identifier used as foreign
 -- key by every per-fabric child table.
 CREATE TABLE matter_fabrics (
@@ -17,8 +20,8 @@ CREATE TABLE matter_fabrics (
     updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- (fabric_id, root_public_key) is unique per Matter §11.18.5: the same
--- root MAY NOT add the same fabric twice.
+-- (fabric_id, root_public_key) identifies a fabric: the same root may not
+-- add the same fabric twice.
 CREATE UNIQUE INDEX matter_fabrics_id_root
     ON matter_fabrics(fabric_id, root_public_key);
 
@@ -37,7 +40,8 @@ CREATE TABLE matter_node_identities (
 );
 
 -- matter_group_keys persists the EpochKey triples per
--- (fabric, group_key_set_id) per Matter §11.2.10. epoch_key_1 and
+-- (fabric, group_key_set_id), the GroupKeySetStruct of the Group Key
+-- Management cluster. epoch_key_1 and
 -- epoch_key_2 are optional (nullable) — the active key may rotate
 -- without filling all three slots.
 CREATE TABLE matter_group_keys (
@@ -55,7 +59,7 @@ CREATE TABLE matter_group_keys (
 );
 
 -- matter_group_key_map binds GroupID → GroupKeySetID per fabric
--- (Matter §11.2.10.4 GroupKeyMap attribute).
+-- (the GroupKeyMap attribute of the Group Key Management cluster).
 CREATE TABLE matter_group_key_map (
     fabric_index        INTEGER NOT NULL,
     group_id            INTEGER NOT NULL CHECK(group_id BETWEEN 0 AND 65535),
@@ -67,11 +71,10 @@ CREATE TABLE matter_group_key_map (
 );
 
 -- matter_acl_entries persists the per-fabric AccessControl list
--- (Matter §11.2.12). Subjects + Targets are JSON-encoded inline because
+-- (the ACL attribute). Subjects + Targets are JSON-encoded inline because
 -- they are short list-of-records and the access path is always
 -- "load whole ACL for fabric" — relational normalisation buys nothing
--- here. position orders entries; the Matter spec evaluates ACEs in
--- list order.
+-- here. position keeps the order in which the entries were written.
 CREATE TABLE matter_acl_entries (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     fabric_index    INTEGER NOT NULL,

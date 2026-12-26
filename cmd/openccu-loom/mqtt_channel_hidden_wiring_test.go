@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -16,7 +16,7 @@ import (
 )
 
 // TestBootBuiltMQTTBridgeHonoursHiddenChannels pins the operator-hidden-channel
-// gate (G12) through the composition root rather than through a hand-built
+// gate through the composition root rather than through a hand-built
 // BridgeConfig.
 //
 // The bridge reads its gate once, at build time. The gate used to be installed

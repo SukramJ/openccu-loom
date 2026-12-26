@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // The projection as a matrix: one row per subject of a channel, one column
 // per plane. The daemon answers per plane, each in its own vocabulary of

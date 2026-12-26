@@ -1,24 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // init.go registers Constructor functions for every siren
-// DeviceProfile in the process-wide custom registry ( D.12).
+// DeviceProfile in the process-wide custom registry.
 //
 // Three profiles are covered here:
 //
-// - IPSiren → [Siren] (HmIP-ASIR; acoustic + optical + duration)
-// - IPSirenSmoke → [SmokeSiren] (HmIP-SWSD; smoke-command only, no config)
-// - IPSoundPlayer → [SoundPlayer] (HmIP-MP3P channel 2; soundfile + volume)
+//   - IPSiren → [Siren] (HmIP-ASIR; acoustic + optical + duration)
+//   - IPSirenSmoke → [SmokeSiren] (HmIP-SWSD; smoke-command only, no config)
+//   - IPSoundPlayer → [SoundPlayer] (HmIP-MP3P channel 2; soundfile + volume)
 //
 // IPSoundPlayerLed (HmIP-MP3P channel 6) is registered in the light package
 // because it is categorised as DataPointCategoryLight — it controls the device's
 // RGB LED strip, not the acoustic siren.
-// CustomDpSoundPlayerLed in model/custom/light.py
-//
-// Capabilities mirror
-// - IP siren: acoustic + optical + duration (BASIC_SIREN_CAPABILITIES).
-// - Smoke siren: no configurable options (SMOKE_SENSOR_SIREN_CAPABILITIES).
-// - Sound player: duration + tones (SOUND_PLAYER_CAPABILITIES).
 
 package siren
 
@@ -37,9 +31,9 @@ func init() {
 	// IPSoundPlayerLed is registered in the light package (category=light).
 }
 
-// Predefined capability presets mirror
-// capabilities/siren.py — exported so north-bound adapters and tests can
-// reference them by name rather than reconstructing the struct literal.
+// Named capability sets for the three siren kinds. The constructors below do
+// not read them: ipSirenConstructor passes ipSirenCapabilities, and
+// [NewSoundPlayer] sets its own.
 
 // BasicSirenCaps is the standard IP siren capability set: acoustic alarm,
 // optical alarm, and configurable duration.
@@ -62,17 +56,16 @@ var SoundPlayerCaps = custom.SirenCapabilities{
 	SupportsSoundfiles: true,
 }
 
-// Python-exact sentinel names — exported aliases matching
-// module-level constant names for parity and north-bound adapter use.
+// Upper-case aliases of the three sets above.
 
-// BASIC_SIREN_CAPABILITIES is the Python-parity alias for [BasicSirenCaps].
-var BASIC_SIREN_CAPABILITIES = BasicSirenCaps //nolint:revive // Python-exact name required for parity
+// BASIC_SIREN_CAPABILITIES is an alias for [BasicSirenCaps].
+var BASIC_SIREN_CAPABILITIES = BasicSirenCaps //nolint:revive // upper-case alias, exported under this name
 
-// SMOKE_SENSOR_SIREN_CAPABILITIES is the Python-parity alias for [SmokeSensorSirenCaps].
-var SMOKE_SENSOR_SIREN_CAPABILITIES = SmokeSensorSirenCaps //nolint:revive // Python-exact name required for parity
+// SMOKE_SENSOR_SIREN_CAPABILITIES is an alias for [SmokeSensorSirenCaps].
+var SMOKE_SENSOR_SIREN_CAPABILITIES = SmokeSensorSirenCaps //nolint:revive // upper-case alias, exported under this name
 
-// SOUND_PLAYER_CAPABILITIES is the Python-parity alias for [SoundPlayerCaps].
-var SOUND_PLAYER_CAPABILITIES = SoundPlayerCaps //nolint:revive // Python-exact name required for parity
+// SOUND_PLAYER_CAPABILITIES is an alias for [SoundPlayerCaps].
+var SOUND_PLAYER_CAPABILITIES = SoundPlayerCaps //nolint:revive // upper-case alias, exported under this name
 
 // ipSirenCapabilities describes acoustic alarm, optical alarm, and
 // configurable duration support.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package boxnotice mirrors the daemon's operator warnings onto the
 // openccu-lite box the daemon runs on, as the add-on's notices on the

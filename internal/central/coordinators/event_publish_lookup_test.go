@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // event_publish_lookup_test.go covers EventCoordinator publish and lookup
 // scenarios not exercised by event_deep_test.go or coordinators_test.go.

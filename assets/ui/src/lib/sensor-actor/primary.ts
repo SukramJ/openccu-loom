@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
 //
-// Primary-DP lookup table for the sensor + actor tile. For every CCU
-// channel type that has a well-known "headline" parameter, the table
-// names that parameter so the tile can render it as the big top-row
-// value. Tile composition rules live in
+// Primary-DP lookup table for the sensor + actor tile. For a CCU channel
+// type with a well-known "headline" parameter, the table names that
+// parameter so the tile can render it as the big top-row value. Tile composition rules live in
 // notes/concepts/ui/auto-tile-concept.md.
 //
 // The table is small on purpose. Adding a row when the upstream
@@ -56,7 +56,8 @@ const PRIMARY_DP_BY_CHANNEL_TYPE: Record<string, string> = {
  *  1. PRIMARY_DP_BY_CHANNEL_TYPE entry, when present and the parameter
  *     exists in `dps`.
  *  2. First DP that is readable + emits events (a "live state" DP).
- *  3. First DP overall.
+ *  3. First readable DP.
+ *  4. First DP overall.
  *
  * Returns `undefined` only for the empty-list edge case.
  */

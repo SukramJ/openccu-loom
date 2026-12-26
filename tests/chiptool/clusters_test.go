@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build chiptool
 
@@ -62,8 +62,6 @@ func discoverEndpointsWith(t *testing.T, b interface {
 // TestCluster_OnOff_Read finds the first endpoint advertising the
 // OnOff cluster (0x0006), reads OnOff.OnOff, and asserts the read
 // returned a Boolean value.
-//
-// Mirrors v9 capability report T5.
 func TestCluster_OnOff_Read(t *testing.T) {
 	b := requireBridge(t)
 	eps := discoverEndpointsWith(t, b, 0x0006, 1)
@@ -82,8 +80,8 @@ func TestCluster_OnOff_Read(t *testing.T) {
 	}
 }
 
-// TestCluster_OnOff_GlobalAttributes reads the four mandatory
-// global attributes (FeatureMap, ClusterRevision, AttributeList,
+// TestCluster_OnOff_GlobalAttributes reads four of the global
+// attributes (FeatureMap, ClusterRevision, AttributeList,
 // AcceptedCommandList) on the first OnOff endpoint.
 func TestCluster_OnOff_GlobalAttributes(t *testing.T) {
 	b := requireBridge(t)
@@ -132,8 +130,8 @@ func TestCluster_TemperatureMeasurement_Read(t *testing.T) {
 }
 
 // TestCluster_BooleanState_Read finds the first endpoint
-// advertising BooleanState (0x0045) and reads StateValue. HmIP-SWSD
-// (smoke detector) maps onto this cluster.
+// advertising BooleanState (0x0045) and reads StateValue. The contact
+// and tamper parameters of HmIP-SWDO and HmIP-SMI map onto this cluster.
 func TestCluster_BooleanState_Read(t *testing.T) {
 	b := requireBridge(t)
 	eps := discoverEndpointsWith(t, b, 0x0045, 1)

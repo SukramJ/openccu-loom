@@ -51,8 +51,29 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   now need that option**, called *Allow disarm and mode change via variable* on
   the sysvar-mirror output. Arming a disarmed zone works as before. Writing the
   mode that is already running no longer starts the exit delay again.
-- REST API 21.16.0: the descriptions name the behaviour above, no schema
+- REST API 21.17.0: the descriptions name the behaviour above, no schema
   changes.
+- **Client pairing: tighter limits.** An address has at most three requests
+  pending at a time, besides the five in all. The hourly budget and the
+  pending limit count an IPv6 /64 as one address. A client has to reveal its
+  nonce within 30 seconds of the ask, otherwise its request expires; the first
+  poll right after the ask does it. A second ask of the same app from the same
+  address answers 429 while the first is pending.
+- **Client pairing: `POST /api/v1/pairing` takes `application/json` only** and
+  answers any other or a missing content type with 415. A request with an
+  `Origin` header is refused with 403: a web page cannot ask for a token.
+- **The subject of a paired token reads `paired:<app>@<instance>`**, or
+  `paired:<app>` without an instance. A new local user, in the setup wizard as
+  well, cannot take a name that starts with `paired:`; existing accounts keep
+  working. REST API 21.16.0.
+- **The apparent temperature follows the published formulas of the US National
+  Weather Service.** The wind chill and the heat index are the ones of its
+  charts. Between 26.7 and 28 °C the value can differ from before by up to
+  0.3 K; elsewhere it stays within rounding.
+- **The packages carry the licence texts of the third-party parts they
+  contain.** Release archives, container images, the Home Assistant add-ons and
+  the CCU add-on hold `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES.md` and
+  `licenses/`.
 
 ### Fixed
 
@@ -99,6 +120,164 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   is not connected.
 - A damaged code hash in the database no longer stops the daemon when a code
   is entered. It never matches, and the log names the code.
+- **Turning a siren off over MQTT turns it off.** Home Assistant's MQTT siren
+  sends `{"state":"off"}`, which was not read as "off": an HmIP-ASIR sounded
+  the last tone again and an HmIP-MP3P began to play. Both now stop, and a
+  `state` other than on or off is refused. An HmIP-SWSD took neither on nor
+  off from Home Assistant; its discovery payload now names a command template,
+  and both reach the detector.
+- **The answer to a pairing ask is no longer replayed for a repeated
+  `Idempotency-Key`.** It holds the poll secret, and another client that sent
+  the same key within five minutes could receive it.
+- **Logging out of an OIDC account leaves a local account of the same name
+  signed in.** The logout also ended the sessions and live connections of the
+  local account. A logout now goes by the account and the kind of sign-in, not
+  by the name alone. Logging out of a local account, changing its password or
+  role, or deleting it no longer cuts the live connections of an OIDC user of
+  the same name.
+- **HmIP-DRG-DALI: the switches that turn a channel's schedule on and off show
+  the device's state.** They never received it, and channels 33 to 48 could not
+  be switched.
+- **HM-CC-RT-DN and HM-TC-IT-WM-W-EU: the battery level sensor has a value.**
+- **Access points: a running firmware update is shown as "installing"** and no
+  longer as an available update.
+- **Heating groups (HM-CC-VG-1): if the CCU sends no usable temperature range,
+  4.5 to 30.5 °C applies** instead of 5 to 30 °C.
+- **Link profiles: names and descriptions show umlauts** instead of text such as
+  "Bet%E4tigung".
+- **CCU firmware check: if the CCU cannot reach the update server, the check
+  counts as failed** instead of reporting that no update is available.
+- **Fill level values have their own icon** instead of the one for a general
+  level.
+- **The Licenses page names the daemon's license, Apache-2.0** and no longer MIT.
+- **Settings: several help texts described something else than the daemon does**,
+  among them the callback ports, the Matter setup code, the OIDC role claim and
+  the MQTT password.
+- **Alarm: the entry delay of a single sensor takes effect.** The editor stored
+  it under a name the alarm engine does not read, so the zone's delay applied. A
+  value entered earlier has to be entered again.
+- **Locks and door openers without a device profile: the generic tile showed and
+  sent the opposite.** Its lock button unlocked a radio lock and opened the door
+  on a door opener. A lock now shows and sends the right state, and a door opener
+  has the open button alone. The tile of a recognised lock was not affected.
+- **BidCos devices: letting the device determine a parameter value** (for example
+  the load error calibration of a dimmer) sends the call in the form the CCU
+  requires. Before, the CCU rejected it. Not tested on a real device.
+- **CCU firmware download: the error for a failed download** no longer names a
+  path the CCU does not use.
+- **openccu-lite: creating, changing or deleting a system variable while the Logic
+  add-on runs** is answered with "not available" (HTTP 422). Before, it reported
+  success and did nothing.
+- **A number system variable can be created without a minimum or maximum.** Before,
+  the CCU rejected it.
+- **Device settings: a label without a translation falls back to English** instead
+  of showing its key, and links offer "last level" on more devices.
+- **Schedules of HmIP-DRG-DALI, HmIP-RGBW and HmIP-LSC: the target channels are
+  written in the type the device declares,** and on HmIP-DRG-DALI the schedule of
+  channels 33 to 48 can be switched on and off. Not tested on a real device.
+- **MCP: `type_label` in the channel list is the translated name of the channel
+  type** instead of the technical type.
+- **Matter: when a device's name or model becomes known, its configuration version
+  rises by one** instead of two.
+- **Health: a component that reports for the first time shows its status at once.**
+- **MQTT: level sensors in percent carry a state class,** so Home Assistant keeps
+  statistics for them.
+- **MQTT: the cleanup of old discovery entries uses its own broker connection** and
+  no longer the one for commands.
+- **Control tiles without a device profile show the actual state** of motion, rain,
+  water, smoke, battery, access and lock channels instead of a dash. The tile of
+  an HmIP thermostat marks the mode the device reports, not always "Auto". Colour
+  temperature sliders cover the range of the lamp, HM-LC-DW-WM has a slider for
+  its white tone, and the RGBW tile has a button for white.
+- **Editing a CCU keeps interface settings the form does not show** and rejects
+  invalid ports instead of dropping them.
+- **The schedule editor says that a time without a channel switches nothing;** it
+  used to say "All (CCU default)". The German names of the door lock actions
+  mention Auto-Relock again.
+- **"Remove device" and "Replace" are shown to administrators only,** as the daemon
+  accepts them from nobody else.
+- **A stored CCU filter can always be cleared,** also when only one CCU is left in
+  the list.
+- **Switching quickly between links or schedules no longer shows the data of the
+  previous one.**
+- **Settings: the help for the retention of the alarm journal says that 0 means 90
+  days** and that a negative number keeps the entries forever.
+- **An event the webhook endpoint refuses is reported.** An answer other
+  than success, for example 401 or 404, ended the delivery without a trace.
+  It now counts as failed and the log names the status. Only a
+  network error or a 5xx answer is tried again, as before.
+- **Starting or stopping an RPC recording or a diagnostics capture honours a
+  body sent without a length.** Such a body was ignored, so a recording meant
+  for one CCU covered all of them.
+- **The version page names the Apache-2.0 licence** of the source; it still
+  said MIT.
+- **The software bill of materials is served correctly to every client.** One
+  that rules out gzip gets the plain document, the two forms no longer share
+  a validator, and a page reloaded after an update shows the new release. A
+  damaged archive is reported as an error.
+- Deleting or demoting a user no longer fails now and then with a server error
+  while another request writes to the database.
+
+- A data directory whose name contains `#`, `?` or `%` works. The database used
+  to be opened at the path cut off at that character. If you run with such a
+  directory, move the database from there before the upgrade.
+
+- **"Reload from CCU" adds missing devices.** It asked for the device list and
+  threw the answer away. It now answers 502 if an interface did not respond.
+  With `delay_new_device_creation` on, new devices wait for acceptance.
+- **Updating an openccu-lite central without repeating `api_token_file` is no
+  longer refused.** The stored path stays unless another token is given, and
+  only administrators see it. A new token replaces a stored file or variable,
+  which would otherwise keep winning over it.
+- `POST /webhook/value` honours `central`. The write goes to that CCU, or is
+  refused with 400 if the CCU is unknown or does not hold the device.
+- The programs in `GET /snapshot` carry the same fields as `GET /programs`.
+- A retried write with an `Idempotency-Key` and another `?central=` is no
+  longer answered with the first central's response.
+- `GET /snapshot?released_only=true` no longer lists the channels of devices
+  that are still being set up.
+- Rebooting or pairing on a system that cannot do it answers 422 instead of
+  502, an unknown program or system variable 404 instead of 400, and an
+  oversized body 413. The firmware download accepts an empty body.
+- `install_mode.search` accepts the interface id in the form other commands
+  publish.
+- A mistyped value in `OPENCCU_LOOM_REST_OPENAPI_VALIDATE` or
+  `OPENCCU_LOOM_UI_EMBEDDED` stops the start with an error. It was ignored.
+- Clearing a cache stays in the audit log across a restart.
+- Removing a CCU also deletes its stored system variable values, devices
+  waiting for acceptance, diagnostic reports, incidents, session recordings
+  and device descriptions. They came back with the next CCU of the same name.
+- Disabling a CCU no longer deletes its hidden and locked channels, un-ignore
+  patterns, recording exceptions, cached values, Matter exposures and Matter
+  endpoint numbers. They apply again when it is enabled. Deleting the CCU
+  still removes them, also while it is disabled.
+- A ramp on HBW-LC4-IN4-DR and HBW-LC-RGBWW-IN6-DR no longer starts a timer
+  that switches the light off after 31 hours.
+- If an MQTT reload that keeps the client id fails to connect, the previous
+  configuration comes back. MQTT stayed off.
+
+### Security
+
+- **Before upgrading, make sure you know an admin password that is stored in
+  the database.** Users and API tokens in the config file
+  (`north.rest.auth.users`, `north.rest.auth.tokens`) used to work next to
+  those in the database, even after they were deleted or changed in the web
+  interface. They are now only taken over once. If you changed a password in
+  the file later, only the password in the database counts. A token added to
+  the file later is refused: create it in the web interface. The log names
+  every ignored entry at each start; the way back in is under "Authentication
+  lockout" in the troubleshooting guide.
+- A deleted or demoted account no longer comes back through a password change
+  at the same moment.
+- Logging out with an API token no longer signs the account of the same name
+  out.
+- The live log and live connections end together with their session, also after
+  the idle timeout.
+- The anonymised snapshot no longer contains rooms, functions, texts of system
+  variables, program summaries and host names.
+- If the API tokens of the config file cannot be stored in the database, the
+  daemon still accepts them, but no longer shows and logs the token itself as
+  the name of the caller.
 
 ## [0.123.0] - 2026-12-24
 

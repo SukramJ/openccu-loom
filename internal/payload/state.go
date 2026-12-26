@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package payload
 
 // This file holds the typed [StatePayload] structs every Source
-// implementation returns from [Source.State]. The structs
-// mirror the historic `map[string]any` shapes the source-pipeline
-// already produced — JSON marshalling yields the same wire bytes —
-// but the fields are now compile-time-checked.
+// implementation returns from [Source.State]. Their JSON tags are the wire
+// shape consumers read.
 //
 // Pointer fields signal "field absent unless observed" — Go's
 // json encoder elides them via `omitempty` when nil. Always-present
@@ -33,7 +31,7 @@ type ColorHS struct {
 // source (display-only devices like HmIP-STHD) — the discovery payload
 // skips the action_topic for those, so no template ever reads the key.
 //
-// Layer-Trennung: identity fields (Address, UniqueID) live in
+// Layer split: identity fields (Address, UniqueID) live in
 // [ClimateInfo]. The HA-Discovery json_attributes_template derives
 // the `value_state` UI label from `state_uncertain` directly.
 type ClimateState struct {
@@ -212,8 +210,9 @@ type ProgramState struct {
 	StateUncertain bool  `json:"state_uncertain"`
 	IsActive       *bool `json:"is_active,omitempty"`
 	// ExecuteAvailable reports whether running the program would do
-	// anything: a program the CCU has deactivated ignores its triggers and
-	// refuses a manual run.
+	// anything. It is false for a deactivated program, which the model
+	// treats as not runnable (hub.ProgramExecuteAvailable); how the CCU
+	// answers a manual run of one is unverified here.
 	//
 	// The daemon answers this rather than leaving each consumer to derive
 	// it, because it is CCU semantics, not a presentation choice — and the
@@ -323,8 +322,7 @@ type ConnectivityState struct {
 
 // InboxDeviceRow is one device entry inside the inbox aggregate.
 // FirstSeen is the Unix-epoch second the device first appeared in
-// the inbox — emitted as a JSON number to match the historic wire
-// shape (consumers parse it numerically).
+// the inbox, emitted as a JSON number.
 type InboxDeviceRow struct {
 	Address      string `json:"address"`
 	Model        string `json:"model"`
@@ -351,7 +349,8 @@ type MetricsSample struct {
 }
 
 // MetricsState is the live hub-metrics snapshot. Keyed by metric kind
-// (`callbacks`, `events`, …); each entry carries the most recent sample.
+// (`system_health`, `connection_latency_ms`, `last_event_age_seconds`); each
+// entry carries the most recent sample.
 type MetricsState map[string]MetricsSample
 
 // HubState is the live hub-root snapshot.
@@ -373,9 +372,8 @@ type CentralState struct {
 }
 
 // InterfaceClientState is the live state of one interface client.
-// Aggregated counters (`total_requests`, `executed_requests`,
-// `pending_requests`) let the MQTT bridge publish one connectivity
-// topic per interface without crossing the metrics layer.
+// Its reader is the reliability snapshot of the diagnostics surface
+// (adapter.IntrospectAdapter); it is not published over MQTT.
 type InterfaceClientState struct {
 	State            string `json:"state"`
 	Closed           bool   `json:"closed"`

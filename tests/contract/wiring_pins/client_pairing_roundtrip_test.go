@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package wiring_pins
 
@@ -30,6 +30,10 @@ func (m pinMinter) MintPairedToken(ctx context.Context, subject string, role aut
 	return res.Token, res.Fingerprint, nil
 }
 
+func (m pinMinter) RevokePairedToken(ctx context.Context, _, fingerprint string) error {
+	return m.tokens.Delete(ctx, fingerprint)
+}
+
 // TestClientPairingRoundTripMintsAUsableToken drives the whole ADR 0076
 // collaboration the way production wires it: the anonymous ask through
 // the router, the reveal, the admin card's code, the typed approval, the
@@ -46,12 +50,11 @@ func TestClientPairingRoundTripMintsAUsableToken(t *testing.T) {
 
 	fingerprint := bytes.Repeat([]byte{0xA5}, 32)
 	changes := 0
-	mgr := &pairing.Manager{
-		Minter:      pinMinter{tokens: tokens},
-		Local:       pairing.LocalHost,
+	mgr := pairing.NewManager(pairing.Config{
+		Tokens:      pinMinter{tokens: tokens},
 		Fingerprint: func() []byte { return fingerprint },
-		OnChange:    func() { changes++ },
-	}
+		OnChange:    func(int) { changes++ },
+	})
 
 	adminTokens := auth.NewMemoryTokenStore(map[string]auth.Identity{
 		"tok-admin": {Subject: "markus", Scheme: auth.SchemeBearer, Role: auth.RoleAdmin},
@@ -77,6 +80,9 @@ func TestClientPairingRoundTripMintsAUsableToken(t *testing.T) {
 		t.Helper()
 		req := httptest.NewRequest(method, path, bytes.NewReader(body))
 		req.RemoteAddr = "192.168.7.7:41234"
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
 		if bearer != "" {
 			req.Header.Set("Authorization", "Bearer "+bearer)
 		}

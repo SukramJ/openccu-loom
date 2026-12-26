@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, cleanup, fireEvent, waitFor } from "@testing-library/svelte";
@@ -91,11 +94,6 @@ vi.mock("$lib/stores/areas.svelte", () => ({
 
 vi.mock("$lib/stores/confirm.svelte", () => ({
   confirmStore: { ask: vi.fn().mockResolvedValue(false) },
-}));
-
-// DeviceCard internally uses maintenanceStore and Icon; stub them out.
-vi.mock("$lib/stores/maintenance.svelte", () => ({
-  maintenanceStore: { bind: vi.fn(), all: () => ({}) },
 }));
 
 vi.mock("$lib/components/ui/Icon.svelte", () => ({

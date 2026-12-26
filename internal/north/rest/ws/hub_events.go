@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
 
@@ -98,9 +98,9 @@ type ProgramExecutedPayload struct {
 // changes — the operator toggled it in the CCU WebUI, or a client wrote it.
 //
 // A CCU program is two controls: the activity flag decides whether it reacts
-// at all, and the execution runs it once. A deactivated program refuses the
-// execution, so a client offering "run now" needs the transition to render
-// that control unavailable. `execute_available` carries the daemon's answer
+// at all, and the execution runs it once. The model treats a deactivated
+// program as not runnable ([hubmodel.ProgramExecuteAvailable]), so a client
+// offering "run now" needs the transition to render that control unavailable. `execute_available` carries the daemon's answer
 // so the rule is not re-derived per consumer — the same field the REST
 // ProgramSummary and the MQTT availability topic carry.
 type ProgramChangedPayload struct {
@@ -108,8 +108,8 @@ type ProgramChangedPayload struct {
 	ProgramID string `json:"program_id"`
 	// UniqueID is the canonical loom-namespaced routing key for this
 	// program. Optional for the same reason as on
-	// [ProgramExecutedPayload]: it keys on the program *name*, resolved
-	// from the hub model, and is empty for a program not yet loaded.
+	// [ProgramExecutedPayload]: it is resolved through the hub model and is
+	// empty for a program not yet loaded.
 	UniqueID string `json:"unique_id,omitempty"`
 	// Active is the program's activity flag as the CCU reports it.
 	Active bool `json:"active"`
@@ -129,7 +129,8 @@ func SysvarTopic(centralName, name string) string {
 	return "hub." + centralName + ".sysvars." + name
 }
 
-// ProgramTopic returns the canonical topic for a program-execution event:
+// ProgramTopic returns the canonical topic for a program-execution or
+// program-change event:
 //
 //	hub.<central>.programs.<id>
 func ProgramTopic(centralName, programID string) string {
@@ -137,9 +138,9 @@ func ProgramTopic(centralName, programID string) string {
 }
 
 // programUniqueID builds the canonical loom routing key for a program.
-// The routing key keys on the program *name* slug, but the execution
-// event carries only the program id, so the name is resolved from the
-// central's hub model. Returns "" when the central or program is not
+// The rule is the model's ([hubmodel.Program.CanonicalUniqueID]: the program
+// id, or the name slug while the id is unresolved), so the program is looked
+// up in the central's hub model. Returns "" when the central or program is not
 // known yet (the field is optional). See
 // docs/external-clients/ha-unique-id-migration.md.
 func programUniqueID(reg *central.Registry, centralName, programID string) string {
@@ -161,14 +162,14 @@ func programUniqueID(reg *central.Registry, centralName, programID string) strin
 // hub model, so the WebSocket frame carries the same identity REST and the
 // model itself publish.
 //
-// The frame used to stamp the name slug unconditionally. That is only the
-// model's fallback: [hub.Sysvar.CanonicalUniqueID] keys on the CCU's vid as
-// soon as a hub scan has resolved one, precisely because a name is editable
-// and an id is not. A client seeding its registry from these events bound
-// its entities to a key that changed when an operator renamed the variable,
-// and that disagreed with the same variable's id over REST.
+// The name slug is only the model's fallback:
+// [hubmodel.Sysvar.CanonicalUniqueID] keys on the CCU's vid as soon as a hub
+// scan has resolved one, precisely because a name is editable and an id is
+// not. A frame keyed on the name alone would change its key when an operator
+// renames the variable, and would disagree with the same variable's id over
+// REST.
 //
-// Returns "" only when the central is unknown; a sysvar the model has not
+// Returns "" when the central or its serial is unknown; a sysvar the model has not
 // seen yet still gets the model's name-keyed fallback, so the field never
 // silently disappears mid-scan. See
 // docs/external-clients/ha-unique-id-migration.md.
@@ -246,11 +247,12 @@ func programDeviceLink(reg *central.Registry, centralName, programID string) (ch
 	return p.Channel(), p.DeviceAddress()
 }
 
-// HubEventsSubscriber bridges per-central [hmevent.SysvarChangedEvent]
-// and [hmevent.ProgramExecutedEvent] from the domain bus to the
-// WebSocket [*Hub]. Mirrors [SystemStatusSubscriber] in shape; runs
-// alongside it so each event type gets its own focused subscriber and
-// failure of one path cannot starve the other.
+// HubEventsSubscriber bridges the hub-level events of every central from the
+// domain bus to the WebSocket [*Hub]: sysvar changes, program executions and
+// changes, install mode and per-interface connectivity. The hub singletons
+// that have no bus event (messages, inbox, metrics, firmware update) reach it
+// through the hub model's change hooks. It has the shape of
+// [SystemStatusSubscriber] and runs alongside it.
 type HubEventsSubscriber struct {
 	reg *central.Registry
 	hub *Hub
@@ -277,7 +279,7 @@ func (s *HubEventsSubscriber) Start() {
 	}
 	s.remove = s.reg.OnRegisterDeclared(wiring.Seam{
 		Name:         "ws.hub_events",
-		Collaborator: "*ws.HubEventSubscriber",
+		Collaborator: "*ws.HubEventsSubscriber",
 		Phase:        wiring.PhasePerCentral,
 		Why:          "sysvar, program and service-message changes are never broadcast, so the SPA's hub views only update on a manual reload",
 	}, s.StartCentral)
@@ -287,13 +289,10 @@ func (s *HubEventsSubscriber) Start() {
 // subscriptions to a single central and returns an unwire func that
 // detaches them again (nil when there was nothing to attach).
 //
-// It exists because Start only ever walked the registry as it stood at
-// boot: a central adopted at runtime got no subscriptions at all, so none
-// of its hub singletons — alarm and service message counts, inbox,
-// connectivity — ever reached a WebSocket client. That was invisible while
-// nothing consumed the broadcasts; the sidebar's message badge made it a
-// visible defect, because the adopted central's counter would sit at its
-// seed value forever.
+// The registry runs it for every central it holds and for every one it
+// adopts later. A central adopted at runtime without these subscriptions
+// would never push its message counts, inbox or connectivity, and a client's
+// message badge would keep its seed value.
 func (s *HubEventsSubscriber) StartCentral(u *central.Unit) func() {
 	if s == nil || s.reg == nil || s.hub == nil || u == nil {
 		return nil
@@ -302,7 +301,7 @@ func (s *HubEventsSubscriber) StartCentral(u *central.Unit) func() {
 	{
 		centralName := u.Name()
 		// Hub singletons (alarm / service messages, inbox, metrics,
-		// connectivity) reach the WebSocket via the hub model's own change
+		// firmware update) reach the WebSocket via the hub model's own change
 		// hooks — the same OnUpdate surface the MQTT publisher fans on — so
 		// clients can drop their hub-refresh poll loop. This path does not
 		// depend on the event bus, so it runs before the bus guard below.
@@ -382,10 +381,10 @@ func (s *HubEventsSubscriber) StartCentral(u *central.Unit) func() {
 				},
 			})
 		})
-		// Per-interface reachability: pushed by the reconciler and the CCU
-		// callback path as ConnectivityChangedEvent. Bus-driven (not a model
-		// hook) because the connectivity tracker is attached lazily — see
-		// subscribeHubModel.
+		// Per-interface reachability: published by the reconciler as
+		// ConnectivityChangedEvent. Bus-driven (not a model hook) because the
+		// connectivity tracker is attached lazily — see
+		// hubModelSubscriptions.
 		unsubConn := bus.Subscribe(func(e hmevent.ConnectivityChangedEvent) {
 			hub.Publish(Event{
 				Topic: ConnectivityTopic(centralName, e.InterfaceID),
@@ -419,7 +418,7 @@ func unwireAll(unsubs []func()) func() {
 	}
 }
 
-// Envelope Type labels for the hub-singleton singletons that have no event-bus
+// Envelope Type labels for the hub singletons that have no event-bus
 // counterpart. The alarm / service / connectivity flavours reuse the catalogued
 // [hmevent.EventType] strings; inbox, metrics, and system-update are model-only.
 const (

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 #
 # check_api_version_bump — CI guard for the north-bound contract
 # version (ADR 0028). When any contract asset (openapi.yaml,

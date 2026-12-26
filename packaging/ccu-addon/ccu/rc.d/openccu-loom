@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 #
 # CCU / OpenCCU rc.d service script for OpenCCU-Loom. Started by
 # the CCU at boot via `init`, supervised by monit (see
@@ -16,7 +16,7 @@
 
 ADDON_ID=openccu-loom
 ADDON_NAME="OpenCCU-Loom"
-ADDON_COPYRIGHT="(c) 2026 SukramJ"
+ADDON_COPYRIGHT="(c) 2026 The openccu-loom Authors"
 ADDON_WWW='<a href="https://github.com/SukramJ/openccu-loom" target="_blank">https://github.com/SukramJ/openccu-loom</a>'
 
 # The LOOM_RC_* overrides exist for tests/contract/ccu_addon_rc_script_test.go

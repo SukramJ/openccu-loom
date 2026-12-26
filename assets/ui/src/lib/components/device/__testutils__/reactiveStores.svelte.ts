@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Test-only stand-ins for the device and install-mode stores, backed by
 // runes so a test can change them after render and watch the component
 // follow — a plain-object mock is read once and never re-renders.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // link_profiles_adapter.go — bridges the linkprofile.Store onto the
 // ws.LinkProfilesProvider interface declared in

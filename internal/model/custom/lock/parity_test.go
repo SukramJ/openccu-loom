@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Parity tests for the Lock custom data point.
 // Each test function maps to one semantic from the Python reference.
@@ -19,9 +19,9 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
-// TestParityRFLockUnlockWritesStateTrue verifies RF unlock writes STATE=true.
+// TestRFLockUnlockWritesStateTrue verifies RF unlock writes STATE=true.
 // Mirrors test_rf_lock_functionality → "unlock() → STATE=True".
-func TestParityRFLockUnlockWritesStateTrue(t *testing.T) {
+func TestRFLockUnlockWritesStateTrue(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}
@@ -34,9 +34,9 @@ func TestParityRFLockUnlockWritesStateTrue(t *testing.T) {
 	}
 }
 
-// TestParityRFLockLockWritesStateFalse verifies RF lock writes STATE=false.
+// TestRFLockLockWritesStateFalse verifies RF lock writes STATE=false.
 // Mirrors test_rf_lock_functionality → "lock() → STATE=False".
-func TestParityRFLockLockWritesStateFalse(t *testing.T) {
+func TestRFLockLockWritesStateFalse(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}
@@ -49,10 +49,10 @@ func TestParityRFLockLockWritesStateFalse(t *testing.T) {
 	}
 }
 
-// TestParityRFLockOpenUsesOpenParameter verifies RF open writes OPEN=true
+// TestRFLockOpenUsesOpenParameter verifies RF open writes OPEN=true
 // when the capability allows it. Mirrors test_rf_lock_functionality →
 // "open() → OPEN=True".
-func TestParityRFLockOpenUsesOpenParameter(t *testing.T) {
+func TestRFLockOpenUsesOpenParameter(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}
@@ -65,9 +65,9 @@ func TestParityRFLockOpenUsesOpenParameter(t *testing.T) {
 	}
 }
 
-// TestParityRFLockOpenGated verifies that Open returns ErrNotSupported when
-// the capability is absent. Mirrors test_rf_lock → "open without capability".
-func TestParityRFLockOpenGated(t *testing.T) {
+// TestRFLockOpenGated verifies that Open returns ErrNotSupported when
+// the capability is absent.
+func TestRFLockOpenGated(t *testing.T) {
 	t.Parallel()
 
 	r := newRig(t, "x", KindRF, &stubWriter{}, custom.LockCapabilities{})
@@ -76,10 +76,10 @@ func TestParityRFLockOpenGated(t *testing.T) {
 	}
 }
 
-// TestParityIPLockLockWritesTargetLevelLocked verifies IP lock writes the
+// TestIPLockLockWritesTargetLevelLocked verifies IP lock writes the
 // correct LOCK_TARGET_LEVEL for the locked state. Mirrors
-// test_ip_lock_functionality → "lock() → LOCK_TARGET_LEVEL=ipTargetLocked".
-func TestParityIPLockLockWritesTargetLevelLocked(t *testing.T) {
+// test_ip_lock_functionality → "lock() → LOCK_TARGET_LEVEL=LOCKED".
+func TestIPLockLockWritesTargetLevelLocked(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}
@@ -92,9 +92,9 @@ func TestParityIPLockLockWritesTargetLevelLocked(t *testing.T) {
 	}
 }
 
-// TestParityIPLockUnlockWritesTargetLevelUnlocked verifies IP unlock writes
-// LOCK_TARGET_LEVEL=ipTargetUnlocked. Mirrors test_ip_lock → unlock.
-func TestParityIPLockUnlockWritesTargetLevelUnlocked(t *testing.T) {
+// TestIPLockUnlockWritesTargetLevelUnlocked verifies IP unlock writes
+// LOCK_TARGET_LEVEL=ipTargetUnlocked. Mirrors test_ip_lock_functionality → unlock.
+func TestIPLockUnlockWritesTargetLevelUnlocked(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}
@@ -107,9 +107,9 @@ func TestParityIPLockUnlockWritesTargetLevelUnlocked(t *testing.T) {
 	}
 }
 
-// TestParityIPLockOpenWritesTargetLevelOpen verifies IP open writes
-// LOCK_TARGET_LEVEL=ipTargetOpen. Mirrors test_ip_lock → open.
-func TestParityIPLockOpenWritesTargetLevelOpen(t *testing.T) {
+// TestIPLockOpenWritesTargetLevelOpen verifies IP open writes
+// LOCK_TARGET_LEVEL=ipTargetOpen. Mirrors test_ip_lock_functionality → open.
+func TestIPLockOpenWritesTargetLevelOpen(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}
@@ -122,9 +122,10 @@ func TestParityIPLockOpenWritesTargetLevelOpen(t *testing.T) {
 	}
 }
 
-// TestParityLockIsLockedAfterStateLocked verifies that OnEvent on the state
-// sensor updates IsLocked correctly. Mirrors test_rf_lock → is_locked checks.
-func TestParityLockIsLockedAfterStateLocked(t *testing.T) {
+// TestLockIsLockedAfterStateLocked verifies that OnEvent on the state
+// sensor updates IsLocked correctly. Mirrors test_ip_lock_functionality
+// → the is_locked checks after LOCK_STATE.
+func TestLockIsLockedAfterStateLocked(t *testing.T) {
 	t.Parallel()
 
 	r := newRig(t, "VCU0000146:1", KindIP, &stubWriter{}, custom.LockCapabilities{})
@@ -138,9 +139,10 @@ func TestParityLockIsLockedAfterStateLocked(t *testing.T) {
 	}
 }
 
-// TestParityLockIsLockingFromDirection verifies the locking/unlocking
-// direction detection. Mirrors test_rf_lock → is_locking / is_unlocking.
-func TestParityLockIsLockingFromDirection(t *testing.T) {
+// TestLockIsLockingFromDirection verifies the locking/unlocking
+// direction detection. Mirrors test_ip_lock_functionality → is_locking /
+// is_unlocking.
+func TestLockIsLockingFromDirection(t *testing.T) {
 	t.Parallel()
 
 	r := newRig(t, "x", KindIP, &stubWriter{}, custom.LockCapabilities{})
@@ -167,9 +169,9 @@ func TestParityLockIsLockingFromDirection(t *testing.T) {
 	}
 }
 
-// TestParityLockIsJammed verifies that ERROR_JAMMED events propagate.
-// Mirrors test_rf_lock → is_jammed check.
-func TestParityLockIsJammed(t *testing.T) {
+// TestLockIsJammed verifies that ERROR_JAMMED events propagate.
+// Mirrors test_rf_lock_functionality → is_jammed after ERROR.
+func TestLockIsJammed(t *testing.T) {
 	t.Parallel()
 
 	r := newRig(t, "x", KindIP, &stubWriter{}, custom.LockCapabilities{})
@@ -186,12 +188,12 @@ func TestParityLockIsJammed(t *testing.T) {
 	}
 }
 
-// TestParityLockIsRefreshed verifies IsRefreshed returns false before and
+// TestLockIsRefreshed verifies IsRefreshed returns false before and
 // true after a wire event.
 //
 // Pins the availability gate to its primary state carrier (LOCK_STATE for
 // the IP variant); see notes/parity/by_design.md.
-func TestParityLockIsRefreshed(t *testing.T) {
+func TestLockIsRefreshed(t *testing.T) {
 	t.Parallel()
 
 	r := newRig(t, "x", KindIP, &stubWriter{}, custom.LockCapabilities{})
@@ -204,9 +206,9 @@ func TestParityLockIsRefreshed(t *testing.T) {
 	}
 }
 
-// TestParityLockRFStateFromBoolDP verifies the RF lock's bool-STATE
+// TestLockRFStateFromBoolDP verifies the RF lock's bool-STATE
 // inversion: after Lock(), State()=locked; after Unlock(), State()=unlocked.
-func TestParityLockRFStateFromBoolDP(t *testing.T) {
+func TestLockRFStateFromBoolDP(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}

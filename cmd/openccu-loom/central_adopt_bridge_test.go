@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -39,7 +39,7 @@ func buildBridgeTestOrchestrator(
 	t.Cleanup(bridge.Stop)
 
 	deps := southboundWiringDeps{reg: reg, logger: logger, bridge: bridge}
-	orch := newCentralOrchestrator(reg, mgr, deps, cfg, logger, "", nil, nil, nil, nil, nil, nil, nil)
+	orch := newCentralOrchestrator(reg, mgr, deps, cfg, logger, "", nil, nil, nil, nil, nil)
 	if orch == nil {
 		t.Fatal("newCentralOrchestrator returned nil")
 	}

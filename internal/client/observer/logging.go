@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package observer collects concrete [interfaces.TransportObserver]
 // implementations and a small fan-out helper for composing several
@@ -93,12 +93,11 @@ func (o *Logging) Start(ctx context.Context, info interfaces.RequestInfo) interf
 // argument (e.g. nil from a buggy caller) is a no-op so the transport
 // can never deadlock on a stuck closer.
 //
-// Semantic CCU faults (non-retryable XMLRPC, e.g. `Unknown Parameter`
-// when polling a write-only data point) are treated as successful
-// from the wire's perspective — they describe the device, not the
-// transport. Counting them as errors would flood the log with
-// Error-level records the operator cannot act on. Mirrors the same
-// predicate the circuit breaker and the Health observer use.
+// A CCU fault that is not retryable (e.g. `Unknown Parameter` when polling a
+// write-only data point) counts as success here: it describes the device,
+// not the transport, and an Error record for it would be one the operator
+// cannot act on. The Health observer applies the same predicate; the circuit
+// breaker goes further and counts no fault the remote answered with.
 func (o *Logging) End(span interfaces.RequestSpan, result interfaces.RequestResult) {
 	ls, ok := span.(*loggingSpan)
 	if !ok || ls == nil {

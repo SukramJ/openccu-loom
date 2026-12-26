@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package filter_test
 
@@ -10,46 +10,6 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/store/visibility"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
-
-// TestAdapterNilRegistryAllowsAll verifies that a nil underlying registry
-// makes Visible return true for every input (no filter = everything visible).
-func TestAdapterNilRegistryAllowsAll(t *testing.T) {
-	t.Parallel()
-	a := filter.NewAdapter(nil)
-	if !a.Visible("HmIP-STH", "TRANSCEIVER", hmenum.ParamsetKeyValues, hmenum.ParameterState) {
-		t.Error("nil registry must make Visible return true (no filter)")
-	}
-}
-
-// TestAdapterNilReceiverAllowsAll verifies that a nil *Adapter receiver also
-// returns true so callers do not have to nil-check before calling Visible.
-func TestAdapterNilReceiverAllowsAll(t *testing.T) {
-	t.Parallel()
-	var a *filter.Adapter // nil receiver
-	if !a.Visible("any", "any", hmenum.ParamsetKeyValues, hmenum.ParameterLevel) {
-		t.Error("nil receiver must make Visible return true")
-	}
-}
-
-// TestAdapterDelegatesIsAllowedToRegistry verifies that a non-nil registry
-// is consulted and that globally-hidden parameters return false while
-// visible ones return true.
-func TestAdapterDelegatesIsAllowedToRegistry(t *testing.T) {
-	t.Parallel()
-	reg := visibility.NewRegistry()
-	// ON_TIME_LIST_1 is a built-in globally hidden parameter.
-	hiddenParam := hmenum.ParameterOnTimeList1
-	visibleParam := hmenum.ParameterState
-
-	a := filter.NewAdapter(reg)
-
-	if a.Visible("HmIP-BS2", "SWITCH", hmenum.ParamsetKeyValues, hiddenParam) {
-		t.Errorf("globally hidden parameter %q must return false from Visible", hiddenParam)
-	}
-	if !a.Visible("HmIP-BS2", "SWITCH", hmenum.ParamsetKeyValues, visibleParam) {
-		t.Errorf("visible parameter %q must return true from Visible", visibleParam)
-	}
-}
 
 // TestAdapterVisibleForChannelNilRegistryAllowsAll verifies that a nil
 // registry makes VisibleForChannel return true.
@@ -89,7 +49,7 @@ func TestAdapterVisibleForChannelDelegatesRegistry(t *testing.T) {
 }
 
 // TestAdapterUnIgnoreExtendsVisibleSet verifies that an UnIgnore entry for a
-// globally hidden parameter makes Visible return true for the matching model
+// globally hidden parameter makes VisibleForChannel return true for the matching model
 // after loading the override.
 func TestAdapterUnIgnoreExtendsVisibleSet(t *testing.T) {
 	t.Parallel()
@@ -99,7 +59,7 @@ func TestAdapterUnIgnoreExtendsVisibleSet(t *testing.T) {
 	a := filter.NewAdapter(reg)
 
 	// Before un-ignore: hidden.
-	if a.Visible("HmIP-BS2", "SWITCH", hmenum.ParamsetKeyValues, p) {
+	if a.VisibleForChannel("HmIP-BS2", "SWITCH", 1, hmenum.ParamsetKeyValues, p) {
 		t.Fatal("parameter must be hidden before un-ignore")
 	}
 
@@ -109,11 +69,11 @@ func TestAdapterUnIgnoreExtendsVisibleSet(t *testing.T) {
 	})
 
 	// After un-ignore: visible for the specified model.
-	if !a.Visible("HmIP-BS2", "SWITCH", hmenum.ParamsetKeyValues, p) {
+	if !a.VisibleForChannel("HmIP-BS2", "SWITCH", 1, hmenum.ParamsetKeyValues, p) {
 		t.Error("un-ignored parameter must be visible after LoadUnIgnore")
 	}
 	// Other models still hidden.
-	if a.Visible("HmIP-RGBW", "SWITCH", hmenum.ParamsetKeyValues, p) {
+	if a.VisibleForChannel("HmIP-RGBW", "SWITCH", 1, hmenum.ParamsetKeyValues, p) {
 		t.Error("un-ignore must not leak to other models")
 	}
 }

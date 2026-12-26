@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -242,7 +242,7 @@ func putEnumDP(ch *device.Channel, param string, valueList []string, wire any) {
 //
 // Pinned rows worth naming:
 //
-//   - **F1**, row `values/f1-unchanged-value-keeps-lc`. This was a pinned
+//   - Row `values/f1-unchanged-value-keeps-lc`. This was a pinned
 //     defect under the old envelope: `modified_at` advanced on every
 //     re-report of an unchanged value. Under the status object the bridge
 //     tracks `lc` per topic, so the second of two emissions of an UNCHANGED
@@ -437,27 +437,27 @@ func TestPerDPStatePayloadsArePinned(t *testing.T) {
 			goldenObservedAt, valuesKey("OPERATING_VOLTAGE"), 2.9, ch))
 	}
 
-	// --- F1. Two emissions of an UNCHANGED value at two different instants.
-	// The pinned row is the SECOND one; see the finding note on this test. ---
+	// --- Two emissions of an UNCHANGED value at two different instants.
+	// The pinned row is the SECOND one. ---
 	{
 		f := newPerDPGoldenFixture(t)
 		ch := f.dev.AddChannel("0001ABCD:1", 1, "TEST", hmenum.ParamsetKeyValues)
 		putSwitchDP(ch, "STATE", true)
-		first := f.publish(t, "F1 first", goldenObservedAt, valuesKey("STATE"), true, ch)
-		second := f.publish(t, "F1 second", goldenRestampAt, valuesKey("STATE"), true, ch)
+		first := f.publish(t, "first", goldenObservedAt, valuesKey("STATE"), true, ch)
+		second := f.publish(t, "second", goldenRestampAt, valuesKey("STATE"), true, ch)
 
 		// The fix, asserted rather than only pinned, so it is legible in the
 		// failure message and not only in the golden diff.
 		if first.Payload["val"] != second.Payload["val"] {
-			t.Fatalf("F1: the two emissions do not carry the same value (%v vs %v) — "+
+			t.Fatalf("the two emissions do not carry the same value (%v vs %v) — "+
 				"the fixture no longer exercises an unchanged reading",
 				first.Payload["val"], second.Payload["val"])
 		}
 		if first.Payload["ts"] == second.Payload["ts"] {
-			t.Errorf("F1: ts did not advance across two observations at two instants (%v)", second.Payload["ts"])
+			t.Errorf("ts did not advance across two observations at two instants (%v)", second.Payload["ts"])
 		}
 		if second.Payload["lc"] != first.Payload["lc"] {
-			t.Errorf("F1: lc moved from %v to %v across two emissions of an UNCHANGED value; "+
+			t.Errorf("lc moved from %v to %v across two emissions of an UNCHANGED value; "+
 				"lc is the time the value last changed", first.Payload["lc"], second.Payload["lc"])
 		}
 		record("values/f1-unchanged-value-keeps-lc", second)

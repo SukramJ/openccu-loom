@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package calculated
 
@@ -19,9 +19,7 @@ import (
 //
 // The inner [generic.Sensor] carries the canonical
 // `<central>:<channelAddress>:CALCULATED/OPERATING_VOLTAGE_LEVEL`
-// UniqueID via [generic.Spec.KeyNameOverride]; no outer
-// BaseDataPointFields embed (V2 fix, PR-32 — see
-// [DewPointSensor] for the rationale).
+// UniqueID via [generic.Spec.KeyNameOverride]; see [DewPointSensor].
 //
 // [StateUncertain] aggregates over registered source DPs via the
 // embedded [sourceSink].
@@ -186,9 +184,7 @@ func (s *OperatingVoltageLevelSensor) CalculatedParameter() hmenum.CalculatedPar
 // computed level.
 func (s *OperatingVoltageLevelSensor) IsRefreshed() bool { return s.emit.refreshed() }
 
-// AdditionalInformation key constants are OpenCCU-Loom's own
-// `additional_information` object keys, not a schema any consumer
-// defines for us.
+// Keys of the `additional_information` object.
 //
 // They are published verbatim on two planes — MQTT via
 // payload.Wrapper.AdditionalInformation and REST via the
@@ -204,10 +200,8 @@ const (
 
 // AdditionalInformation returns enriched battery metadata as a
 // map[string]any when the sensor has resolved a battery configuration.
-// Returns nil when the model is not in the battery table (unknown cell
-// Type). The map keys exactly mirror
-// `OperatingVoltageLevel.additional_information` dict
-// (operating_voltage_level.py:100–114):
+// Returns nil when the model is not in the battery table or its cell type is
+// unknown.
 //
 //	"Battery Qty" → int (cell quantity)
 //	"Battery Type" → string (cell chemistry label)

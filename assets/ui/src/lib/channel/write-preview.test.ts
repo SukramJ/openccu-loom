@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { describe, it, expect, afterEach } from "vitest";
 import { buildPreview, previewBody, readBackDiff } from "./write-preview";
 import { prefs } from "$lib/stores/preferences.svelte";

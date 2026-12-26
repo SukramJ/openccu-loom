@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package calculated
 
@@ -15,13 +15,9 @@ import (
 // across its inputs. Every *generic.DataPoint[T] satisfies this interface
 // automatically.
 //
-// is_refreshed    = all(dp.is_refreshed    for dp in relevant_dps)
-// state_uncertain = any(dp.state_uncertain for dp in relevant_dps)
-//
-// In Go, `is_refreshed` maps to `RawValue() ok == true` (the data point has
-// been observed at least once) and `state_uncertain` maps to
-// `StateUncertain()` (an optimistic write is in flight waiting for CCU
-// confirmation).
+// A source counts as refreshed when RawValue returns ok, i.e. it has been
+// observed at least once, and as uncertain while an optimistic write waits
+// for the CCU's confirmation.
 type SourceDP interface {
 	// RawValue returns the current value and whether it has ever been
 	// observed. `ok == false` means no CCU event has arrived yet.
@@ -97,21 +93,10 @@ func (ss *sourceSink) RegisterSource(dp SourceDP) {
 //
 // Returns true when:
 //   - No source DPs have been registered yet (no information at all).
-//   - Any registered source DP has never been observed
-//
-// (RawValue ok == false → equivalent
-//
-//	  `not dp.is_refreshed` → is_refreshed = false ⇒ uncertain).
-//	- Any registered source DP is in optimistic state
-//	  (StateUncertain() == true).
-//
-// State_uncertain
-//
-//	return any(dp.state_uncertain for dp in self._relevant_data_points)
-//
-// with the additional invariant that an unobserved DP also makes the
-// Calculated value uncertain (consistent
-// `is_refreshed` guard in `_should_publish_data_point_updated_callback`).
+//   - Any registered source DP has never been observed: there is no value to
+//     be certain of.
+//   - Any registered source DP holds an unconfirmed write
+//     (StateUncertain() == true).
 func (ss *sourceSink) StateUncertain() bool {
 	srcs := ss.snapshotSources()
 
@@ -191,8 +176,6 @@ type dataPointKeyProvider interface {
 // LoadDataPointValue triggers a CCU-side value refresh for all registered
 // source DPs that implement [dataPointKeyProvider]. For each such DP, loader
 // is called with (channelAddress, parameterName). A nil loader is a no-op.
-//
-// for dp in self._readable_data_points: await dp.load_data_point_value(...)
 func (ss *sourceSink) LoadDataPointValue(loader func(channelAddress, parameter string)) {
 	if loader == nil {
 		return
@@ -257,10 +240,8 @@ func (ss *sourceSink) aggregateRefreshedAt() time.Time {
 	return latest
 }
 
-// IsRefreshed reports whether ALL registered source DPs have been observed at
-// least once.
-//
-// is_refreshed = all(dp.is_refreshed for dp in relevant_dps)
+// IsRefreshedFromSources reports whether ALL registered source DPs have been
+// observed at least once.
 //
 // Returns false when no sources are registered (no information yet).
 func (ss *sourceSink) IsRefreshedFromSources() bool {
@@ -284,24 +265,23 @@ func (ss *sourceSink) IsRefreshedFromSources() bool {
 // burst has already been accounted for and this callback would emit the
 // same number twice.
 //
-// The reference contract is the other way round — publish once
-// `all(dp.published_event_recently ...)` holds, so an intermediate value
-// computed from one fresh and one previous-cycle input never reaches a
-// consumer. **Do not "correct" the direction here in isolation.** That
-// contract only works when the source data points stamp a publish
-// timestamp, and in this stack no wire data point installs a publisher,
+// The other direction — publish only once every source has published
+// recently — would keep an intermediate value, computed from one fresh and
+// one previous-cycle input, from reaching a consumer. **Do not turn the
+// comparison round in isolation.** It only works when the source data points
+// stamp a publish timestamp, and in this stack no wire data point installs a
+// publisher (the week profile is the only data point that does),
 // so PublishedEventRecently() is permanently false for every source.
 // Flipping the comparison therefore turns the guard into an
 // unconditional suppression and silences DewPoint, FrostPoint,
-// Enthalpy, VaporConcentration and ApparentTemperature completely
-// (measured: nine sensor tests stop emitting). Reaching the reference
-// behaviour means wiring the publish stamping onto generic data points
-// first, and flipping this comparison in the same change.
+// Enthalpy, VaporConcentration and ApparentTemperature completely. The
+// publish stamping has to be wired onto generic data points first, and the
+// comparison flipped in the same change.
 //
 // With ≤1 source there is no burst and the guard always allows.
 //
-// Callers check the sensor-level published_event_recently separately before
-// calling this helper (the sensor-level guard lives in feedSink).
+// [emitState.feed] checks the sensor's own PublishedEventRecently before it
+// calls this helper.
 func shouldPublishCalcUpdate(sources []SourceDP) bool {
 	if len(sources) <= 1 {
 		return true

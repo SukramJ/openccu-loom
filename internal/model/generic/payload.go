@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -13,7 +13,7 @@ import (
 
 // Compile-time guarantees that the concrete generic data-point types
 // satisfy the universal Source contract through method promotion from
-// the embedded *DataPoint[T]. ADR 0007 step 3.
+// the embedded *DataPoint[T]. ADR 0007.
 var (
 	_ payload.Source = (*Switch)(nil)
 	_ payload.Source = (*BinarySensor)(nil)
@@ -35,8 +35,7 @@ var (
 // A data point forced to a read-only sensor (the HmIP-eTRV / HmIP-HEATING
 // LEVEL surface, see [IsForceSensorParameter]) carries the same "_sensor"
 // disambiguation suffix the internal [datapoint.BaseDataPointFields.UniqueID]
-// applies, mirroring the reference's
-// `f"{unique_id}_{DataPointCategory.SENSOR}"` (model/data_point.py:1023).
+// applies; the reference implementation appends the same suffix.
 // Without it the external key collides with the writable surface the same
 // wire parameter would otherwise produce, and a consumer that keys its
 // entity registry on this string — the Home Assistant drop-in above all —
@@ -200,6 +199,6 @@ func (d *DataPoint[T]) State() payload.StatePayload {
 // daemon-wide one. The two re-parse to the same instant; only a consumer that
 // string-compares or assumes a fixed width can tell them apart.
 //
-// TestW2GenTimestampLayoutIsFixedWidth pins the padding against a silent
+// TestTimestampLayoutIsFixedWidth pins the padding against a silent
 // swap to time.RFC3339Nano.
 const timestampLayout = "2006-01-02T15:04:05.000000000Z07:00"

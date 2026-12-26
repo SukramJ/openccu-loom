@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   // Tri-light health indicator strip — one dot each for CCU,
   // MQTT, Matter. Polls /api/v1/health every 10 s (the endpoint

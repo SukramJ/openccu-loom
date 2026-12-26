@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { describe, expect, it } from "vitest";
 import type { EventEnvelope } from "./types";
 import { streamFromFrames } from "./ws";

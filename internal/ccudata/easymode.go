@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ccudata
 
@@ -13,19 +13,17 @@ import (
 
 // Easymode holds the parsed easymode_extract archive.
 //
-// The shape mirrors: channel
-// metadata keyed by channel type, option presets keyed by preset id,
-// and cross-validation rules for conditional visibility.
+// The shape is the archive's: channel metadata keyed by channel type,
+// option presets keyed by preset id, and the rules that compare
+// parameters with each other.
 type Easymode struct {
 	ChannelMetadata  map[string]ChannelMetadata `json:"channel_metadata"`
 	OptionPresets    map[string]OptionPreset    `json:"option_presets"`
 	CrossValidations CrossValidationSet         `json:"cross_validations"`
 }
 
-// CrossValidationSet wraps the set of cross-parameter rules. The OCCU
-// extractor emits it as a JSON object with a single `rules` field so
-// it can carry future top-level metadata (version, generator hash)
-// alongside the actual rule list.
+// CrossValidationSet wraps the set of cross-parameter rules, which the
+// archive holds as a JSON object with the single field `rules`.
 type CrossValidationSet struct {
 	Rules []CrossValidation `json:"rules"`
 }
@@ -40,16 +38,16 @@ type ChannelMetadata struct {
 }
 
 // SenderTypeMetadata covers the per-sender-type projection of a
-// channel: parameter groups + presets + ordering. Field shape mirrors
-// the OCCU easymode extractor output.
+// channel: parameter groups + presets + ordering, in the archive's field
+// shape. MASTER metadata sits under a sender type of its own.
 type SenderTypeMetadata struct {
 	ParameterOrder        []string                `json:"parameter_order,omitempty"`
 	ParameterGroups       []ParameterGroupDef     `json:"parameter_groups,omitempty"`
 	ConditionalVisibility []ConditionalVisibility `json:"conditional_visibility,omitempty"`
 	// OptionPresets maps a parameter name onto the id of a preset in
-	// [Easymode.OptionPresets]. Some firmwares use inline preset ids
-	// prefixed with `_INLINE_...`; those are present in the same
-	// OptionPresets map keyed by that inline id.
+	// [Easymode.OptionPresets]. A preset that belongs to one channel
+	// type's parameter has an id of the form `_INLINE_<channel>_<parameter>`
+	// and is found in the same map.
 	OptionPresets  map[string]string `json:"option_presets,omitempty"`
 	SubsetGroupIDs map[string]string `json:"subset_group_ids,omitempty"`
 	// Subsets are easymode "scene"-style multi-parameter selections — one user
@@ -59,18 +57,21 @@ type SenderTypeMetadata struct {
 	// [Easymode.CrossValidations]) that apply to this sender type. When
 	// empty, no cross-validation rules are emitted for the schema — only
 	// the IDs listed here are relevant for the channel/paramset combination.
+	// The archive of data release 2026.12.7 carries the list for no sender type.
 	CrossValidationRuleIDs []string `json:"cross_validation_rule_ids,omitempty"`
 }
 
 // SubsetDef bundles several parameters into one combined selector.
-// Each subset option carries a fixed value per member parameter; the
-// SPA picker writes them all in a single patch.
+// It carries a fixed value per member parameter; the SPA picker writes
+// them all in a single patch.
 type SubsetDef struct {
 	ID           int      `json:"id"`
 	NameKey      string   `json:"name_key"`
 	MemberParams []string `json:"member_params"`
-	// Values is the master option (legacy single-option form). Newer
-	// extracts populate Options[] instead.
+	// Values holds the member values of a definition that is one option,
+	// which is the form the archive uses: several SubsetDefs over the same
+	// MemberParams make up the choices of one selector. Options serves a
+	// definition that lists its choices itself.
 	Values      map[string]any `json:"values,omitempty"`
 	OptionValue any            `json:"option_value,omitempty"`
 	Options     []SubsetOption `json:"options,omitempty"`
@@ -87,7 +88,8 @@ type SubsetOption struct {
 // ConditionalVisibility makes one or more parameters conditionally
 // rendered. When Trigger equals TriggerValue, Show-listed parameters
 // become visible and Hide-listed parameters become invisible.
-// OCCU allows TriggerValue to be a scalar or a list.
+// TriggerValue is passed on as decoded; the archive of data release
+// 2026.12.7 holds strings only.
 type ConditionalVisibility struct {
 	Show         []string `json:"show"`
 	Hide         []string `json:"hide,omitempty"`
@@ -98,11 +100,9 @@ type ConditionalVisibility struct {
 // ParameterGroupDef describes one semantic parameter group (e.g.
 // "Auto-Mode" on a thermostat).
 //
-// Label carries an optional inline locale→label map from the embedded
-// easymode archive. It is a Stage-2/3 fallback for the group title:
-// when LabelKey resolves to nothing via the UILabel translation table,
-// Label[locale] (then Label["en"]) is tried before the generic
-// "Other Settings" fallback.
+// Label is an optional inline locale→label map, the fallback for the
+// group title when LabelKey resolves to nothing via the UILabel
+// translation table. The archive of data release 2026.12.7 carries none.
 type ParameterGroupDef struct {
 	ID         string            `json:"id"`
 	LabelKey   string            `json:"label_key"`
@@ -111,7 +111,7 @@ type ParameterGroupDef struct {
 }
 
 // OptionPreset is a named, reusable option list.
-// AllowCustom mirrors the upstream allow_custom flag: when true the SPA
+// AllowCustom is the archive's allow_custom flag: when true the SPA
 // renders a free-text input in addition to the preset chips, letting the
 // user enter values outside the preset list.
 type OptionPreset struct {
@@ -124,7 +124,7 @@ type OptionPreset struct {
 //
 // LabelKey carries the i18n translation key from the easymode archive.
 // When non-empty it is resolved via the UILabel lookup chain before
-// falling back to the inline Label string (locale → "en" → Label).
+// falling back to the inline Label string.
 type OptionPresetVal struct {
 	Value    any    `json:"value"`
 	Label    string `json:"label"`
@@ -153,10 +153,9 @@ type ProfileParamConstraint struct {
 }
 
 // CrossValidation is a cross-parameter rule ("parameter A must be
-// >= parameter B" etc.). The field set mirrors the OCCU extractor's
-// output: a stable rule id, the pair of parameters the rule compares,
-// the scope of parameters the rule affects, the comparator, and a
-// translation key for the error message.
+// >= parameter B" etc.) with its id, the parameters it compares, the
+// parameters it applies to, the comparator, and the key of its error
+// message.
 //
 // Param is used for single-parameter rules (e.g. "gte" / "lte" with one
 // reference). MinParam and MaxParam are used for "between" rules that
@@ -183,7 +182,7 @@ func LoadEasymode(path string) (*Easymode, error) {
 	if path == "" {
 		return nil, ErrNoEasymode
 	}
-	f, err := os.Open(path) //nolint:gosec // operator-supplied path; see #20
+	f, err := os.Open(path) //nolint:gosec // operator-supplied path
 	if err != nil {
 		return nil, fmt.Errorf("ccudata: open %s: %w", path, err)
 	}

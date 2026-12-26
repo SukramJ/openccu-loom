@@ -1,45 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // init.go registers Constructor functions for every switch
-// DeviceProfile in the process-wide custom registry ( D.12).
+// DeviceProfile in the process-wide custom registry.
 //
-// Two profiles are covered:
+// Three profiles are covered:
 //
-// - IPSwitch → [Switch] (HmIP family: HmIP-PS, HmIP-BS2, HmIP-DRSI4, …)
-// - RfSwitch → [Switch] (HM-LC-Sw1-* family and related BidCos-RF switches)
+//   - IPSwitch → [Switch] (HmIP family: HmIP-PS, HmIP-BS2, HmIP-DRSI4, …)
+//   - IPAccessPermission → [AccessPermission] (the access-permission channels
+//     of HmIP-DLD and HmIP-FWI)
+//   - RfSwitch → [Switch] (classic RF switches; see below)
 //
-// Both profiles share the same [CustomDpSwitch] data point type
-// Because the wire parameters
-// (STATE, ON_TIME) are identical across HmIP and classic RF switches.
+// IPSwitch and RfSwitch share one data point type because the wire
+// parameters (STATE, ON_TIME) are the same on HmIP and classic RF switches.
 //
 // *Switch satisfies [device.AttachableDataPoint] via its embedded
 // *generic.Switch (which carries DataPointKey() backed by
 // STATE / VALUES).
 //
-// # Architecture divergence — RfSwitch (WX-F2 investigation)
+// # RfSwitch has a schema and a constructor, but no device
 //
-// In, DeviceProfile.RF_SWITCH exists in PROFILE_CONFIGS
-// And in the PROFILE_CONFIGS
-// catalogue (line 931), but *no* device model is ever registered for it
-// in DeviceProfileRegistry._configs. Classic BidCos-RF switches such as
-// HM-LC-Sw1-Pl, HM-LC-Sw1-FM, HM-LC-Sw2-FM, HM-LC-Sw4-DR etc. fall
-// Through to generic data points — their STATE parameter
-// is exposed as a plain DpSwitch, not as a custom data point.
+// The catalogue holds an RfSwitch schema (profile_configs.go), yet
+// profiles.go registers no device type for it. A classic BidCos-RF switch
+// (HM-LC-Sw1-Pl, HM-LC-Sw1-FM, HM-LC-Sw2-FM, HM-LC-Sw4-DR, …) therefore gets
+// no custom data point: its STATE surfaces as a plain generic switch. The
+// contract test over the catalogue lists the schema as unused on purpose
+// (tests/contract/device_profile_catalogue_test.go).
 //
-// Consequently, generated_profiles.go contains no RfSwitch entries:
-// the generator faithfully mirrors DeviceProfileRegistry._configs, and
-// that registry has zero RF_SWITCH rows. This is correct behaviour — no
-// generator bug, no conversion bug (Option A, not B or C).
-//
-// The rfSwitchConstructor registration below is therefore future-facing:
-// It pre-wires the constructor so that if a future
-// adds HM-LC-Sw* device registrations for RF_SWITCH, the re-generated
-// generated_profiles.go will work immediately without touching this file.
-// It is NOT dead code — it is a forward-compatible hook. The constructor
-// itself is cheap (no allocation until a matching profile appears in the
-// registry) and does not affect runtime for devices that have no
-// RfSwitch profile row.
+// The constructor is registered all the same, so a registration added to
+// profiles.go for a switch that does need composition works without a change
+// here. Until then nothing calls it.
 
 package switchdev
 

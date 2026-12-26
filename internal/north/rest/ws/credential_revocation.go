@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
+
+import "github.com/SukramJ/openccu-loom/internal/auth"
 
 // SessionRevoking is the HTTP half of a credential revocation: the
 // server-side sessions a subject holds. *auth.SessionStore satisfies it,
@@ -14,22 +16,24 @@ type SessionRevoking interface {
 	// RevokeBySubjectExcept is RevokeBySubject but preserves keepSID — the
 	// self-service password change keeps the caller's own session.
 	RevokeBySubjectExcept(subject, keepSID string) int
+	// RevokeFederated drops every session of the principal scheme's
+	// provider knows as subject; the other two concern the local account.
+	RevokeFederated(scheme auth.Scheme, subject string) int
 }
 
 // socketCloser is the WebSocket half. [*Hub] satisfies it.
 type socketCloser interface {
 	CloseBySubject(subject string) int
+	CloseFederated(scheme auth.Scheme, subject string) int
 }
 
 // RevokeWithSockets returns a revoker that performs the session
 // revocation and then closes the subject's open WebSocket connections.
 //
-// Revocation used to stop at the HTTP boundary: sessions and bearer
-// tokens were invalidated while an already-open socket kept dispatching
-// commands under the identity it captured at upgrade, so a demoted or
-// deleted principal retained admin-tier writes for the life of that
-// connection. The two halves belong to one operation, which is why they
-// are composed here rather than left to each call site to remember.
+// An open socket keeps dispatching commands under the identity it captured at
+// upgrade, so a demoted or deleted principal would retain its writes for the
+// life of that connection. The two halves belong to one operation, which is
+// why they are composed here rather than left to each call site to remember.
 //
 // A nil hub returns sessions unchanged, so a daemon without a live
 // WebSocket surface keeps the plain session behaviour.
@@ -56,6 +60,17 @@ func (r sessionAndSocketRevoker) RevokeBySubject(subject string) int {
 		n = r.sessions.RevokeBySubject(subject)
 	}
 	r.sockets.CloseBySubject(subject)
+	return n
+}
+
+// RevokeFederated is RevokeBySubject for the principal scheme's provider
+// knows as subject.
+func (r sessionAndSocketRevoker) RevokeFederated(scheme auth.Scheme, subject string) int {
+	n := 0
+	if r.sessions != nil {
+		n = r.sessions.RevokeFederated(scheme, subject)
+	}
+	r.sockets.CloseFederated(scheme, subject)
 	return n
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package event
 
@@ -18,13 +18,12 @@ import (
 // once and receive every individual parameter's event.
 //
 // Group embeds [datapoint.BaseDataPointFields] so it satisfies
-// [datapoint.BaseDataPoint] — mirroring
-// which inherits from CallbackDataPoint (model/event.py:179). The
-// promoted [datapoint.BaseDataPointFields.UniqueID]
-// [datapoint.BaseDataPointFields.MarkRegistered]
+// [datapoint.BaseDataPoint]. The promoted
+// [datapoint.BaseDataPointFields.UniqueID],
+// [datapoint.BaseDataPointFields.MarkRegistered] and
 // [datapoint.BaseDataPointFields.IsRegistered] surfaces are therefore
 // available directly on Group. The canonical UniqueID shape is
-// `<central>:<channelAddress>:event_group/<kind.Short>`.
+// `<central>:<channelAddress>:event_group/<kind>`.
 type Group struct {
 	datapoint.BaseDataPointFields
 
@@ -80,12 +79,10 @@ func (g *Group) Category() hmenum.DataPointCategory {
 // north boundary and lands inside the channel slot for the address families
 // that need it, not in front of the whole key.
 //
-// This is the reference layout, deliberately. The key used to be built from
-// the internal key name — `loom_<channel>_event_group/homematic.keypress`,
-// with a slash and the unshortened kind — which no consumer could use: the
-// Python client recomputed the reference spelling itself rather than read the
-// value this method feeds into `EventGroupSummary.unique_id`. A field that
-// invites use and is wrong when used is worse than an absent one.
+// This is the layout the reference implementation uses, so that a consumer
+// can take `EventGroupSummary.unique_id` as it is. It is not built from the
+// internal key name: `event_group/homematic.keypress` carries a slash and
+// the unshortened kind, which no external key may have.
 //
 // Returns "" for a nil group or an unresolved serial.
 func (g *Group) CanonicalUniqueID(serialSuffix string) string {
@@ -147,9 +144,6 @@ func (g *Group) Add(s *Source) bool {
 // SetAvailableFunc installs an availability delegate called by
 // [Group.Available]. When nil, [Available] always returns true. Typically
 // installed by the device pipeline to delegate to [device.Device.Available].
-//
-// available: Final =
-// DelegatedProperty[bool](path="_channel.device.available")
 func (g *Group) SetAvailableFunc(fn func() bool) {
 	g.mu.Lock()
 	g.availableFn = fn
@@ -171,9 +165,6 @@ func (g *Group) Available() bool {
 
 // LastTriggeredEvent returns the last Source that fired an event in this
 // group, or nil when no event has been received yet.
-//
-// last_triggered_event: Final =
-// DelegatedProperty[...](path="_last_triggered_event")
 func (g *Group) LastTriggeredEvent() *Source {
 	g.mu.RLock()
 	s := g.lastSource
@@ -197,8 +188,6 @@ func (g *Group) Parameters() []hmenum.Parameter {
 // EventTypes returns the lowercased parameter names of all registered sources
 // in sorted order.
 //
-// This mirrors the `event_types` DelegatedProperty on ChannelEventGroup
-// (model/event.py:257): `tuple(event.parameter.lower() for event in events)`.
 // Home-Assistant consumers use this list as the canonical set of event type
 // identifiers for an EventEntity.
 func (g *Group) EventTypes() []string {
@@ -223,9 +212,6 @@ func (g *Group) EventTypes() []string {
 
 // Sources returns all registered [Source] values in this group, sorted by
 // parameter name.
-//
-// events: Final = DelegatedProperty[tuple[GenericEventProtocolAny,
-// ...]](path="_events")
 //
 // Returns nil when the group has no sources.
 func (g *Group) Sources() []*Source {

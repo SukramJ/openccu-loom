@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // The two onboarding steps as the operator surfaces run them. Shared by the
 // new-devices view and the add-device dialog, so both accept, release and

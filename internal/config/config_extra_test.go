@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Extra coverage tests for config.go targeting zero/low-coverage paths:
 //   - Validate: invalid logging.format, callback.port out of range,

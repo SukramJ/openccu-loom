@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Wire-shape tests for the JSON-RPC calls in ccu_extended.go whose argument
 // names and reply keys are fixed by the CCU firmware's method table

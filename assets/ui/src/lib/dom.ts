@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 /**
  * The element that holds keyboard focus, followed into shadow roots.
  *

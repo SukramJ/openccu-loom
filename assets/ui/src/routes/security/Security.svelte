@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { t } from "$lib/i18n";
   import PageHeader from "$lib/components/ui/PageHeader.svelte";
@@ -7,11 +9,12 @@
   import PageShell from "$lib/components/ui/PageShell.svelte";
   import Tabs from "$lib/components/ui/Tabs.svelte";
   // Section shell for the Security & Safety domain
-  // (docs/security-safety-concept.md §7.8). Runs independently of the
+  // (notes/concepts/security-safety-concept.md §7.8). Runs independently of the
   // alarm engine — a smoke/water/gas-only installation still gets the
   // hazard classes and the fault ledger, it just never has zones. Owns
   // the tab sub-router only; each tab fetches its own data (there is no
-  // WS push for this domain yet, so no shared store like alarmPanelStore).
+  // shared store like alarmPanelStore). Overview fetches again on every
+  // `security.*` broadcast, Faults on `security.fault_changed`.
 
   type Tab = "overview" | "sources" | "faults";
 

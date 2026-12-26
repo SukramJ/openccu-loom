@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   StringReadout — text-typed DPs (IP_ADDRESS, FIRMWARE_VERSION, …)
   rendered as a mono-styled label-value pair.

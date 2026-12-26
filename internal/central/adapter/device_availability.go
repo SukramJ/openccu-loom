@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -14,8 +14,8 @@ import (
 // propagates the connection state of an InterfaceClient onto every device
 // that lives on that interface.
 //
-// Without this wiring HmIP / BidCos / CUxD devices that the CCU has silently
-// dropped continue to render as `online` in HA, REST and the SPA. The override
+// Without this wiring the devices of an interface whose connection is lost
+// continue to render as `online` in HA, REST and the SPA. The override
 // is a hard third state (NotSet / ForceTrue / ForceFalse) that wins over the
 // regular UNREACH / STICKY_UNREACH gating; clearing it on reconnect (NotSet)
 // restores the wire-truth path.
@@ -25,9 +25,8 @@ import (
 // [hmenum.DeviceLifecycleSubtypeAvailabilityChanged] is published so
 // north-bound adapters (MQTT, REST) can react without polling.
 //
-// Returns a closer that drops the subscription and clears the matching
-// `MarkAllDevicesForced` flag on every InterfaceClient — safe to call during
-// shutdown so a restart starts from a clean slate.
+// Returns a closer that drops the subscription. Overrides already applied
+// stay in place.
 func WireDeviceAvailability(unit *central.Unit) func() {
 	if unit == nil || unit.EventBus == nil || unit.ModelRegistry == nil {
 		return func() {}
@@ -55,8 +54,8 @@ func WireDeviceAvailability(unit *central.Unit) func() {
 				})
 			}
 		}
-		// Mirror the override on the InterfaceClient so coordinators
-		// querying ForcedAvailabilityMode see the same state.
+		// Mirror the override on the InterfaceClient; no production code
+		// reads it back.
 		if unit.Clients != nil {
 			if entry, ok := unit.Clients.Get(interfaceID); ok && entry.Client != nil {
 				entry.Client.MarkAllDevicesForced(clientMode)

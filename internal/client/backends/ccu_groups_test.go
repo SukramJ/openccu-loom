@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests for the heating-group jpages proxy in ccu_groups.go:
 // CreateHeatingGroupDraft, SaveHeatingGroup, DeleteHeatingGroup,

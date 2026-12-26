@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 #
 # Clears retained MQTT topics published by openccu-loom in two
 # scopes:
@@ -58,12 +58,9 @@
 #                     other phase.
 #       --state-only  only clear openccu-loom state topics; skip every
 #                     other phase.
-#       --legacy-only only clear the retired-topology topics (legacy
-#                     channel-aggregate `<addr>/<ch>/state`,
-#                     bucket-less `<addr>/<ch>/<PARAM>`, and the
-#                     `<addr>/channels/...` subtree) without
-#                     touching the new canonical topics or HA
-#                     Discovery configs.
+#       --legacy-only only clear the retired-topology topics: every
+#                     topic under the base whose first level is not a
+#                     topic function (see is_legacy_shape).
 #   -w SECS           sub collection window (default: 3)
 #   -y                execute deletes (default is dry-run)
 #       --help        show this help
@@ -114,10 +111,11 @@ Options:
       --all         skip origin filter on HA-Discovery phase
       --ha-only     only clear HA-Discovery configs
       --state-only  only clear openccu-loom state topics
-      --legacy-only only clear retired-topology topics (legacy
-                    channel-aggregate `<addr>/<ch>/state`,
-                    bucket-less `<addr>/<ch>/<PARAM>`,
-                    `<addr>/channels/...` subtree)
+      --legacy-only only clear retired-topology topics: EVERY topic
+                    under the base whose first level is not one of
+                    connected, status, set, get, info, meta or
+                    maintenance. Use it only when no other instance
+                    publishes under that base.
   -w SECS           sub collection window (default: 3)
   -y                execute deletes (default is dry-run)
       --help        show this help
@@ -260,11 +258,8 @@ fi
 #   per-entity  `<prefix>/<component>/<node_id>/<object_id>/config`  5 levels
 #   device doc  `<prefix>/device/<node_id>/config`                   4 levels
 #
-# Until 2026-09-13 only the five-level pattern was subscribed, so a
-# deployment that had ever run with `north.mqtt.discovery_bundles` on could
-# not clear its device documents with this script at all — and a retained
-# device document is exactly what makes Home Assistant refuse the per-entity
-# configs of a rollback boot (ADR 0070, amendment of 2026-09-10).
+# A retained device document makes Home Assistant refuse the per-entity
+# configs of a daemon that publishes those (ADR 0070).
 #
 # `-t` may be repeated, so both are subscribed in one pass; an explicit
 # `-t` on the command line replaces both.
@@ -503,10 +498,9 @@ is_legacy_shape() {
   return 0
 }
 
-# Phase 3 — retired-topology cleanup. Mirrors the daemon-side
-# RunRetainCleanupOnce so operators can run the same eviction
-# manually (e.g. when the daemon's boot-time cleanup window was too
-# short on a busy broker).
+# Phase 3 — retired-topology cleanup by hand, e.g. when the daemon's
+# boot-time cleanup window was too short on a busy broker. It clears more
+# than the daemon does; see is_legacy_shape.
 phase_legacy_topology() {
   echo "=== Legacy topology (${STATE_PATTERN}) ==="
   local records topics total matched base_prefix

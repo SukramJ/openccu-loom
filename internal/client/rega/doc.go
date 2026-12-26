@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package rega runs HomeMatic Script (.fn) snippets on the CCU through
 // the ReGa.runScript JSON-RPC method.
@@ -30,17 +30,17 @@
 // that must not be skipped.
 //
 // Which fields those are is decided by UriEncode(), and the scripts do not
-// apply it everywhere: 7 of the 37 embedded scripts call it at all, at 16
+// apply it everywhere: 7 of the 37 embedded scripts call it at all, at 17
 // call sites (counted by reading each .fn as bytes). They encode the fields
-// that can carry non-ASCII — names, descriptions, room and function labels
-// — plus the assigned channel address in
+// that can carry non-ASCII — names, descriptions, room and function labels,
+// string values — plus the assigned channel address in
 // get_system_variable_descriptions.fn. Everything else is written raw:
 // object IDs, device addresses, timestamps, the serial, the firmware
 // version, the hostname. url.QueryUnescape over a raw field is not a
 // harmless no-op either — it turns a literal '+' into a space and rejects a
 // bare '%'. The rule is therefore per field, not per package: each Runner
 // method's doc comment names the fields its script encodes, and
-// TestW2CliRegaEncodedFieldsAreDocumented derives that list from the
+// TestRegaEncodedFieldsAreDocumented derives that list from the
 // scripts instead of trusting the prose.
 //
 // The canonical decoder is decodeRegaField in internal/central/adapter:
@@ -49,5 +49,5 @@
 // so a consumer in another package cannot delegate to it and has to perform
 // both steps itself — doing only the unescape is the failure this note
 // exists to prevent. Every doc comment in this package that names
-// url.QueryUnescape says so; TestHmCliRegaDocsCarryTheLatin1Half enforces it.
+// url.QueryUnescape says so; TestRegaDocsCarryTheLatin1Half enforces it.
 package rega

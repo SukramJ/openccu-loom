@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package calculated
 
@@ -61,9 +61,9 @@ func (es *emitState) refreshed() bool {
 // different from the previous emission. Dedup lives here so subscribers of
 // generic.Sensor.OnUpdate don't receive no-op events.
 //
-// If the sensor itself has published within the last 500 ms, suppress the
-// call so rapid CCU bursts don't produce intermediate values. The
-// sources-level guard ([shouldPublishCalcUpdate]) is evaluated from the
+// A sensor whose own PublishedEventRecently is true suppresses the call. No
+// calculated sensor has a publisher installed, and only a publish stamps that
+// time, so this guard never applies in the running daemon. The sources-level guard ([shouldPublishCalcUpdate]) is evaluated from the
 // snapshot the calling sensor passes in.
 //
 // Only the dedup compare-and-set runs under the lock: sink.OnEvent fans out to
@@ -140,9 +140,9 @@ func (st *climateState) setPressure(v float64) climateInputs {
 // [generic.Spec.KeyNameOverride] = `CALCULATED/DEW_POINT`. The promoted
 // [datapoint.BaseDataPointFields.UniqueID] therefore renders as
 // `<central>:<channelAddress>:CALCULATED/DEW_POINT` directly from the inner
-// sensor — no outer BaseDataPointFields embed (V2 fix: removed in PR-32 to
-// avoid the dual-embed pattern where the outer MarkForcedSensor had no effect
-// on the inner Usage / Category).
+// sensor. The type embeds no second BaseDataPointFields of its own: a
+// MarkForcedSensor on the outer one would not reach the inner Usage and
+// Category.
 //
 // [StateUncertain] aggregates over registered source DPs (temperature and
 // humidity) via the embedded [sourceSink].
@@ -195,8 +195,7 @@ func (s *DewPointSensor) recompute(in climateInputs) {
 //
 // The inner [generic.Sensor] carries the canonical
 // `<central>:<channelAddress>:CALCULATED/DEW_POINT_SPREAD` UniqueID
-// via [generic.Spec.KeyNameOverride]; no outer BaseDataPointFields
-// embed (V2 fix, PR-32).
+// via [generic.Spec.KeyNameOverride]; see [DewPointSensor].
 //
 // [StateUncertain] aggregates over registered source DPs via the
 // embedded [sourceSink].
@@ -247,8 +246,7 @@ func (s *DewPointSpreadSensor) recompute(in climateInputs) {
 //
 // The inner [generic.Sensor] carries the canonical
 // `<central>:<channelAddress>:CALCULATED/FROST_POINT` UniqueID via
-// [generic.Spec.KeyNameOverride]; no outer BaseDataPointFields
-// embed (V2 fix, PR-32).
+// [generic.Spec.KeyNameOverride]; see [DewPointSensor].
 //
 // [StateUncertain] aggregates over registered source DPs via the
 // embedded [sourceSink].
@@ -299,8 +297,7 @@ func (s *FrostPointSensor) recompute(in climateInputs) {
 //
 // The inner [generic.Sensor] carries the canonical
 // `<central>:<channelAddress>:CALCULATED/VAPOR_CONCENTRATION`
-// UniqueID via [generic.Spec.KeyNameOverride]; no outer
-// BaseDataPointFields embed (V2 fix, PR-32).
+// UniqueID via [generic.Spec.KeyNameOverride]; see [DewPointSensor].
 //
 // [StateUncertain] aggregates over registered source DPs via the
 // embedded [sourceSink].
@@ -351,8 +348,7 @@ func (s *VaporConcentrationSensor) recompute(in climateInputs) {
 //
 // The inner [generic.Sensor] carries the canonical
 // `<central>:<channelAddress>:CALCULATED/ENTHALPY` UniqueID via
-// [generic.Spec.KeyNameOverride]; no outer BaseDataPointFields
-// embed (V2 fix, PR-32).
+// [generic.Spec.KeyNameOverride]; see [DewPointSensor].
 //
 // [StateUncertain] aggregates over registered source DPs via the
 // embedded [sourceSink]. Pressure is optional and also registered
@@ -409,12 +405,12 @@ func (s *EnthalpySensor) recompute(in climateInputs) {
 
 // --- ApparentTemperature sensor ---
 
-// ApparentTemperatureSensor emits the NOAA "feels-like" temperature.
+// ApparentTemperatureSensor emits the "feels-like" temperature; the formula and
+// its ranges are in [ApparentTemperature].
 //
 // The inner [generic.Sensor] carries the canonical
 // `<central>:<channelAddress>:CALCULATED/APPARENT_TEMPERATURE`
-// UniqueID via [generic.Spec.KeyNameOverride]; no outer
-// BaseDataPointFields embed (V2 fix, PR-32).
+// UniqueID via [generic.Spec.KeyNameOverride]; see [DewPointSensor].
 //
 // [StateUncertain] aggregates over registered source DPs via the
 // embedded [sourceSink].
@@ -464,9 +460,8 @@ func (s *ApparentTemperatureSensor) recompute(in climateInputs) {
 	s.emit.feed(s.Sensor, v, ok, s.snapshotSources())
 }
 
-// DerivedFloatSensorUnit returns the canonical unit
-// reports for each calculated climate parameter. Mirrors the
-// per-class `_unit` overrides in
+// derivedFloatSensorUnit returns the unit each calculated float parameter is
+// published in, or "" for a parameter that has none.
 func derivedFloatSensorUnit(p hmenum.CalculatedParameter) string {
 	switch p { //nolint:exhaustive // only float-bearing parameters have a unit; others return ""
 	case hmenum.CalculatedParameterDewPoint,
@@ -497,9 +492,8 @@ func derivedFloatSensorUnit(p hmenum.CalculatedParameter) string {
 // BaseDataPointFields embed needed on the calculated sensor type.
 //
 // The descriptor's Unit carries the canonical unit so HA Discovery
-// emits a matching `unit_of_measurement` and accepts the entity's
-// `device_class` (without the unit, HA logs a `device_class …
-// expected one of […]` warning per entity).
+// carries the `unit_of_measurement` that belongs to the entity's
+// `device_class`.
 func newDerivedFloatSensor(p hmenum.CalculatedParameter, centralName, channelAddress string) *generic.Sensor[float64] {
 	return generic.NewFloatSensor(generic.Spec{
 		Key: hmtypes.DataPointKey{
@@ -509,11 +503,8 @@ func newDerivedFloatSensor(p hmenum.CalculatedParameter, centralName, channelAdd
 		CentralName:     centralName,
 		KeyNameOverride: calculatedKeyName(p),
 		// Stamp KindSensor so (*DataPoint).Category() returns the
-		// proper DataPointCategory.SENSOR — without it the resolver-
-		// internal kind defaults to Unknown and the calculated DP
-		// surfaces as `category: undefined` instead of `sensor`,
-		// breaking the snapshot diff and any downstream MQTT
-		// classification.
+		// sensor category; the zero kind is Unknown, whose category is
+		// `undefined`.
 		Kind: generic.KindSensor,
 		Descriptor: hmproto.ParameterData{
 			Type:       hmenum.ParameterTypeFloat,

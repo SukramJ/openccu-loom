@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -342,7 +342,7 @@ func TestCCUAuthCentralResolverNoStoreFallback(t *testing.T) {
 }
 
 // TestCCUAuthCentralResolverStoreBackedRuntimeAdopted verifies the
-// headline PR4 behaviour: a central that exists ONLY in the SQLite
+// store-backed lookup: a central that exists ONLY in the SQLite
 // centrals store (simulating a runtime adopt that never touched
 // cfg.Centrals) resolves successfully by name.
 func TestCCUAuthCentralResolverStoreBackedRuntimeAdopted(t *testing.T) {

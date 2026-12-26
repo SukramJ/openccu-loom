@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Mirrors HA frontend's ha-tile-info
   (frontend/src/components/tile/ha-tile-info.ts, Apache-2.0). Two

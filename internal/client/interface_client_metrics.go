@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package client
 
@@ -12,8 +12,7 @@ import (
 
 // MetricsTotalRequests returns the total number of [InterfaceClient.Call]
 // invocations observed on this client. Lock-free; safe to call from any
-// Goroutine. Mirrors the `total_requests` counter
-// on `Client.statistics`.
+// goroutine.
 func (c *InterfaceClient) MetricsTotalRequests() int {
 	return int(c.totalRequests.Load())
 }
@@ -30,9 +29,8 @@ func (c *InterfaceClient) MetricsExecutedRequests() int {
 	return int(c.executedRequests())
 }
 
-// MetricsCircuitState returns 0=closed, 1=open, 2=half-open. Mirrors
-// The numeric encoding
-// `MetricsAggregator.rpc()`.
+// MetricsCircuitState returns the breaker state as a number for the metrics
+// aggregator: 0=closed, 1=open, 2=half-open.
 func (c *InterfaceClient) MetricsCircuitState() int {
 	switch c.CircuitState() {
 	case hmenum.CircuitStateOpen:

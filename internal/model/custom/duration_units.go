@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package custom
 
@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/model/device"
+	"github.com/SukramJ/openccu-loom/internal/parameter"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -83,6 +84,20 @@ func DurationUnitsOf(ch *device.Channel, unitParam hmenum.Parameter) DurationUni
 	return DurationUnitsFromList(dp.ParameterData().ValueList)
 }
 
+// TimerNotUsedOf returns the value that marks the bare seconds timer
+// valueParam as not used on ch: the one its descriptor names NOT_USED, and
+// [TimerNotUsed] when it names none.
+func TimerNotUsedOf(ch *device.Channel, valueParam hmenum.Parameter) time.Duration {
+	if ch != nil && valueParam != "" {
+		if dp := ch.Parameter(valueParam); dp != nil {
+			if v, ok := parameter.SpecialValue(dp.ParameterData(), "NOT_USED"); ok {
+				return time.Duration(v * float64(time.Second))
+			}
+		}
+	}
+	return timerNotUsedDuration
+}
+
 // OffersTenMilliseconds reports whether the channel declares the 10MS unit.
 func (u DurationUnits) OffersTenMilliseconds() bool {
 	return slices.Contains(u.list, unitLabel10ms)
@@ -123,8 +138,8 @@ func (u DurationUnits) ordinal(s durationStep, decoding bool) (int32, bool) {
 // the CCU's own dialogs write for "permanently on" when the time limit is
 // unchecked (OpenCCU-Base
 // src/webui/www_source/webui/js/dialog/dimmerCombinedParamDialog.js:571-572;
-// the help text, www/webui/js/lang/en/translate.lang.help.js:117, reads "A
-// value of 31 hours means 'permanently on'"). Sent as the seconds count with
+// the help text at src/webui/www/webui/js/lang/en/translate.lang.help.js:117
+// gives 31 hours the same meaning). Sent as the seconds count with
 // the hour unit, 111600 h, it is past DURATION_VALUE's MAX of 16343 and kept
 // a signal light dark (notes/parity/by_design.md, A2-BD10).
 //

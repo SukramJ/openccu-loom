@@ -1,11 +1,13 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CONTROL widget for the ACOUSTIC_SIGNAL_* / OPTICAL_SIGNAL_* /
   ALARM_SWITCH_VIRTUAL_RECEIVER families. Tile with a pulsing
   alarm-coloured icon + a Test/Off button-group on the dominant
-  write slot. Lacking full VALUE_LIST awareness (waiting on the
-  REST DTO extension), the toggle flips the first writable
-  acoustic/optical-alarm selection between 0 (silent) and 1
-  (test alarm).
+  write slot. The buttons write the values 0 (silent) and 1 (test
+  alarm) to the first writable slot of ACOUSTIC_ALARM_SELECTION,
+  OPTICAL_ALARM_SELECTION and LEVEL; the data point's `value_list`,
+  which names further signals, is not offered here.
 -->
 <script lang="ts">
   import type { DataPointSummary } from "$lib/api/types";

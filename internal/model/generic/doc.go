@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package generic implements Level 4 of the data-point hierarchy from
 // SPECIFICATION §6.1: one concrete Go type per functional parameter

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package parameter
 
@@ -13,16 +13,15 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// ConvertableParameters is the set of parameter names whose values
-// may carry datetime / duration encodings (combined-parameter strings)
-// that require conversion before they are safe to pass to the CCU.
+// ConvertableParameters is the set of parameter names whose values are
+// combined-parameter strings, i.e. several values packed into one.
 var ConvertableParameters = map[hmenum.Parameter]struct{}{
 	hmenum.ParameterCombinedParameter: {},
 	hmenum.ParameterLevelCombined:     {},
 }
 
-// IsConvertable reports whether p is a parameter whose values may
-// require special conversion via [ConvertHMLevelToCPV].
+// IsConvertable reports whether p is one of [ConvertableParameters]. No
+// non-test .go file calls it.
 func IsConvertable(p hmenum.Parameter) bool {
 	_, ok := ConvertableParameters[p]
 	return ok
@@ -30,7 +29,7 @@ func IsConvertable(p hmenum.Parameter) bool {
 
 // ToHomematicValue converts a Go value to a Homematic-compatible wire
 // value. The conversion rules mirror the Python reference
-// implementation's `to_homematic` singledispatch (converter.py):
+// implementation's `to_homematic_value` (converter.py):
 //
 // - bool → int (1 / 0)
 // - float64 → float64 rounded to 6 decimal places
@@ -45,16 +44,12 @@ func IsConvertable(p hmenum.Parameter) bool {
 //
 // The six-decimal round is not a rule of the transports this daemon writes
 // through — those serialise the float64 they are handed — but of the CCU's
-// own encoders, and it is exact for two of the three: rfd's XML-RPC and
-// ReGa/tclrpc both render a double with "%f", i.e. six decimals
-// (../OpenCCU-Base/src/libXmlRpc/src/XmlRpcValue.cpp:65 with :591-594 and
-// :659-664, and ../OpenCCU-Base/src/tclrpc/tclrpc.cpp:222). Rounding here
-// pre-empts a difference the CCU would introduce anyway on those two
-// surfaces. It is NOT exact for HmIP legacy XML-RPC, whose serialiser
-// preserves the full binary64 value (see the transport survey on
-// [FloatTolerance]), so this is a lossy step for an HmIP float that declares
-// more than six decimals — the boundary runs at the interface, not at the
-// parameter.
+// own encoders: the XML-RPC library rfd links and the Tcl RPC extension both
+// print a double with six decimals (lines on [FloatTolerance]), so rounding
+// here pre-empts a difference the CCU introduces on those two surfaces. For
+// the HmIP server's XML-RPC no such limit is known, so this may be a lossy
+// step for an HmIP float with more than six decimals (unverified on the
+// wire).
 //
 // Measured against the tree, no non-test .go file calls this function: the
 // outgoing value of a write is serialised by the transport, not here.
@@ -96,11 +91,13 @@ func ToHomematicValue(value any) any {
 }
 
 // FromHomematicValue converts a Homematic wire value to the idiomatic Go type
-// indicated by targetType. When targetType is nil the value is returned
-// unchanged.
+// indicated by targetType. When targetType is empty the value is returned
+// unchanged. No non-test .go file calls it.
 //
-// - int with targetType "bool" → bool - string with targetType "time.Time" →
-// time.Time (RFC 3339 / ISO) - anything else → value unchanged
+//   - int or float64 with targetType "bool" → bool
+//   - string with targetType "time.Time" → time.Time (RFC 3339, or ISO 8601
+//     without a zone)
+//   - anything else → value unchanged
 func FromHomematicValue(value any, targetType string) (any, error) {
 	if targetType == "" {
 		return value, nil
@@ -138,18 +135,19 @@ func FromHomematicValue(value any, targetType string) (any, error) {
 
 // ConvertReadValue casts a raw wire value returned by GetValue to the
 // canonical Go type for the given parameter type. It mirrors the reference
-// wire→typed conversion — model/support.py convert_value (support.py:565-581)
-// wrapped by the empty-string guard in model/data_point.py _convert_value
-// (data_point.py:1449):
+// wire→typed conversion: convert_value (model/support.py) behind the
+// empty-string guard of _convert_value (model/data_point.py). Only tests call
+// it: the parity golden in internal/model/generic measures the conversion
+// rules through it. The daemon's read path coerces in internal/model/generic.
 //
 //   - FLOAT → float64; a numeric string is parsed (Python `float(value)`);
 //     an empty string yields nil (LEVEL_2 with no slats → None)
 //   - INTEGER → int; a numeric string is parsed (Python `int(float(value))`);
 //     an empty string yields nil
-//   - ENUM → value unchanged (convert_value leaves ENUM untouched: an int
-//     index stays int, a label string stays string)
+//   - ENUM → an int index stays int (a float is narrowed to one), a label
+//     string stays string
 //   - BOOL → bool; a string is coerced via the to_bool truth set
-//     (support/__init__.py:129)
+//     (support/__init__.py)
 //   - STRING → string
 //
 // Values that are already the correct Go type pass through unchanged.
@@ -220,9 +218,9 @@ func ConvertReadValue(paramType hmenum.ParameterType, raw any) any {
 }
 
 // parseReadFloat mirrors the FLOAT branch of the reference _convert_value:
-// an empty string maps to None (model/data_point.py:1449), any other string
-// is cast via `float(value)` (model/support.py:575). An unparseable non-empty
-// string maps to nil — the reference catches the ValueError and returns None.
+// an empty string maps to None, any other string is cast via `float(value)`.
+// An unparseable non-empty string maps to nil — the reference catches the
+// ValueError and returns None.
 func parseReadFloat(s string) any {
 	if s == "" {
 		return nil
@@ -234,9 +232,9 @@ func parseReadFloat(s string) any {
 }
 
 // parseReadInt mirrors the INTEGER branch of the reference _convert_value:
-// an empty string maps to None (model/data_point.py:1449), any other string
-// is cast via `int(float(value))` (model/support.py:577) so "255" and "12.0"
-// both yield an int. An unparseable non-empty string maps to nil.
+// an empty string maps to None, any other string is cast via
+// `int(float(value))`, so "255" and "12.0" both yield an int. An unparseable
+// non-empty string maps to nil.
 func parseReadInt(s string) any {
 	if s == "" {
 		return nil
@@ -247,31 +245,28 @@ func parseReadInt(s string) any {
 	return nil
 }
 
-// isBoolTrueString is the READ-path cast for a CCU-reported boolean carried
-// as a string: the trimmed, lower-cased value is true only when it is one of
+// isBoolTrueString is [ConvertReadValue]'s cast for a boolean carried as a
+// string: the trimmed, lower-cased value is true only when it is one of
 // y, yes, t, true, on or 1; every other string (including the empty string)
 // is false, without an error. It is intentionally more permissive than the
 // strict write-coerce asBool in coerce.go, which rejects an unrecognised
 // token rather than silently treating it as false.
 //
-// The six-token set is wider than any CCU decoder and rests on the Python
-// port (to_bool, support/__init__.py:129); it is unverified against the
-// firmware. What the firmware does carry is the two textual boolean readers,
-// and both are narrower: `<boolean>` accepts only the decimal 0 or 1 and
-// rejects everything else (../OpenCCU-Base/src/libXmlRpc/src/XmlRpcValue.cpp:425-437,
-// `strtol` followed by `ivalue != 0 && ivalue != 1`), and the text form
-// accepts exactly `true` / `false`, length-checked and case-sensitive
-// (:470-488). Neither ever emits `y`, `t` or `on`, so the extra tokens cost
-// nothing and are kept for the JSON-RPC / ReGa string path.
+// The six tokens are those of the reference's to_bool
+// (support/__init__.py); as a whole they are unverified against the firmware,
+// whose two textual boolean readers are narrower: the XML one takes the
+// decimal 0 or 1 and nothing else
+// (../OpenCCU-Base/src/libXmlRpc/src/XmlRpcValue.cpp:462-474), and the plain
+// text one takes the lower-case words true and false (:507-526). The matching
+// writers produce no other spelling (:476-484, :528-531).
 //
-// The TrimSpace is not decoration: the firmware's own `<boolean>` reader
-// parses the digit with `strtol` (:429), which skips leading whitespace, so
-// trimming before the token match is at most as strict as the CCU.
+// The value is trimmed first because the XML reader also skips whitespace in
+// front of the digit.
 //
 // pkg/hmtypes.ToBool carries the same six tokens on the published pkg/
 // surface for external consumers; it has no caller inside the daemon and
 // does NOT trim, so ` true ` is true here and false there. The two token
-// sets are pinned against each other by TestW2ParBoolTruthSetsAgree in
+// sets are pinned against each other by TestBoolTruthSetsAgree in
 // tests/contract/; widening one alone fails that guard.
 func isBoolTrueString(s string) bool {
 	switch strings.ToLower(strings.TrimSpace(s)) {

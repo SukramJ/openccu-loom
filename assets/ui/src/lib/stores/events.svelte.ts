@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Shared WebSocket pump. Lazily opens the daemon event stream the
 // first time someone calls `subscribe(...)`, multicasts every
 // envelope to all registered handlers and cleans up on the last

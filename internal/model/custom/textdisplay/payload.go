@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package textdisplay
 
@@ -13,13 +13,12 @@ import (
 )
 
 // Compile-time guarantee that *TextDisplay satisfies the universal
-// Source contract. ADR-0007 step 5.
+// Source contract.
 //
 // It does NOT implement [payload.HADiscoveryEntityBuilder], and it is the
 // only custom data point that does not. A text display has no Home
-// Assistant entity of its own to describe: the reference stack's notify.py
-// spawns one HmipTextDisplayNotifyEntity per CustomDpTextDisplay and
-// registers no `text` entity, so the channel aggregate suppresses this
+// Assistant entity of its own to describe: Home Assistant sends to it through
+// a notify entity, so the channel aggregate suppresses this
 // source and the bridge publishes the notify companion instead
 // (DefaultDiscoveryBuilder.BuildTextDisplayNotify). There is nothing for a
 // self-description to reach: [TextDisplay.State] publishes the device's
@@ -60,9 +59,7 @@ func (t *TextDisplay) Config() payload.ConfigPayload {
 // The available_* lists are static device-capability VALUE_LISTs included
 // so that consumers (Home Assistant automations, the notify entity's
 // per-option pickers) know which values the device accepts without a
-// separate capability query. Mirrors the `_hm_payload_state` property.
-// (platforms/text_display.py: `state["available_icons"]` /
-// `state["available_sounds"]`).
+// separate capability query.
 func (t *TextDisplay) State() payload.StatePayload {
 	if t == nil {
 		return nil
@@ -93,8 +90,7 @@ func stringsToAny(in []string) []any {
 }
 
 // registerTextDisplayServices wires the text display write operations
-// onto the embedded ServiceRegistry. Service-method names mirror
-// (write, write_with_sound).
+// (write, write_with_sound) onto the embedded ServiceRegistry.
 func (t *TextDisplay) registerTextDisplayServices() {
 	t.RegisterService("write", func(ctx context.Context, params map[string]any, priority hmenum.CommandPriority) error {
 		id, err := payload.ParamInt32(params, "id")

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package outputs
 
@@ -75,9 +75,10 @@ type OutputConfig struct {
 	// maintains.
 	SysvarName string `json:"sysvar_name,omitempty"`
 	// SysvarAllowDisarm lets an operator disarm the zone, or change the
-	// mode it is armed in, by writing the mirrored variable; SysvarExisting marks a pre-existing
-	// operator-owned ALARM (bool) variable the mirror must never create
-	// or retype. Both are read by the sysvar mirror in package alarm.
+	// mode it is armed in, by writing the mirrored variable; SysvarExisting
+	// marks a pre-existing operator-owned ALARM (bool) variable the mirror
+	// must never create or retype. Both are read by the sysvar mirror in
+	// package alarm.
 	SysvarAllowDisarm bool `json:"sysvar_allow_disarm,omitempty"`
 	SysvarExisting    bool `json:"sysvar_existing,omitempty"`
 	// NotifyMQTT / NotifyWebhook select the delivery planes of a

@@ -1,8 +1,11 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
-  Heating-groups view (GR01 read + GR02 admin). Groups (HmIP / BidCos)
-  are read from the CCU's groups.gson via `CCU.getHeatingGroupList`;
-  create / edit / delete run through the CCU jpages proxy (ADR 0055)
-  behind the New / Edit / Delete controls. Admin-gated on the server.
+  Heating-groups view (read and admin) over `GET /groups` and its write
+  routes. On a CCU the daemon reads the groups (HmIP / BidCos) with
+  `CCU.getHeatingGroupList` and writes them through the jpages proxy
+  (ADR 0055); on openccu-lite both go through the box's groups API. The
+  server lets only an admin create, edit or delete.
 -->
 <script lang="ts">
   import { centralStore } from "$lib/stores/centrals.svelte";
@@ -23,6 +26,7 @@
   import GroupEditor from "$lib/components/groups/GroupEditor.svelte";
   import { confirmStore } from "$lib/stores/confirm.svelte";
   import { toastStore } from "$lib/stores/toast.svelte";
+  import { withStoredChoice } from "$lib/stored-filter";
   import { t } from "$lib/i18n";
   import { loadLS, saveLS } from "$lib/utils";
 
@@ -63,7 +67,7 @@
     entries.reduce((sum, e) => sum + e.groups.length, 0),
   );
 
-  // --- create / edit / delete (GR02) -----------------------------------
+  // --- create / edit / delete ------------------------------------------
   let editorOpen = $state(false);
   let editorCentral = $state("");
   let editorGroup = $state<GroupEntry | undefined>(undefined);
@@ -130,14 +134,14 @@
     subtitle={loading ? t("common.loading") : t("groups.count", { count: totalGroups })}
   >
     {#snippet actions()}
-      {#if centrals.length > 1}
+      {#if centrals.length > 1 || centralFilter}
         <Select
           class="w-auto"
           bind:value={centralFilter}
           ariaLabel={t("filter.central_aria")}
           options={[
             { value: "", label: t("common.all_ccus") },
-            ...centrals.map((c) => ({ value: c, label: c })),
+            ...withStoredChoice(centrals, centralFilter).map((c) => ({ value: c, label: c })),
           ]}
         />
       {/if}

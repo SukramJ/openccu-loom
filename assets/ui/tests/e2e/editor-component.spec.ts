@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { test, expect, type Page } from './helpers/fixtures';
 import { fixture, mockAllApis } from './helpers/mock-api';
 import { DEVICE_ADDRESS, EDIT_TOKEN, applyDeviceMocks } from './helpers/thermostat-device';
@@ -147,7 +150,7 @@ test.describe('Device editor web component — embedding contract', () => {
     const trigger = page.getByRole('combobox').filter({ hasText: 'Living Room Thermostat (1)' });
     await expect(trigger).toBeVisible();
     // Tailwind's border utilities read a variable whose value only an
-    // `@property` rule on the document supplies (#1067 step 2a).
+    // `@property` rule on the document supplies (#1067).
     await expect(trigger).toHaveCSS('border-top-width', '1px');
     await trigger.click();
     const listbox = page.getByRole('listbox');

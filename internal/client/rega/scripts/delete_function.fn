@@ -1,4 +1,6 @@
 !# openccu-loom — delete_function
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Params: ##name## (function / Gewerk name to delete)
 !# Output: 1 on success, 0 when the function was not found.
 !#

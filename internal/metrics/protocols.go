@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package metrics
 
@@ -14,7 +14,7 @@ import "time"
 // ClientForMetrics is the minimal interface needed to collect RPC metrics
 // from an interface client.
 type ClientForMetrics interface {
-	// Clients returns all connected interface clients.
+	// Clients returns every registered interface client, connected or not.
 	Clients() []InterfaceClientMetrics
 }
 
@@ -32,7 +32,7 @@ type InterfaceClientMetrics interface {
 	CircuitState() int
 	// LastFailureTime returns the wall time of the most recent failure; nil
 	// if no failure has occurred.
-	LastFailureTime() *any //nolint:gocritic // *time.Time boxed as *interface{} to avoid import cycle; callers cast
+	LastFailureTime() *any //nolint:gocritic // a time.Time boxed as any; the aggregator casts it back
 	// CommandTrackerSize returns the number of entries currently held in
 	// this client's optimistic-update command tracker.
 	CommandTrackerSize() int
@@ -90,7 +90,7 @@ type RecoveryProviderForMetrics interface {
 
 // RecoveryStateMetrics exposes per-interface recovery state data.
 type RecoveryStateMetrics interface {
-	// AttemptCount returns total recovery attempts.
+	// AttemptCount returns the number of finished recovery attempts.
 	AttemptCount() int
 	// ConsecutiveFailures returns the current consecutive failure streak.
 	ConsecutiveFailures() int
@@ -102,11 +102,10 @@ type RecoveryStateMetrics interface {
 // state source that can date its last recovery attempt implements it, and
 // Aggregator.Recovery then reports the newest one as LastRecoveryTime.
 //
-// It is separate from RecoveryStateMetrics because the counter half is
-// satisfied by a plain value snapshot, while the timestamp has to be read
-// from the live coordinator — the adapter in internal/metrics/wiring joins
-// the two. Without this the aggregator declared a LastRecoveryTime it had no
-// way to fill, so "when did recovery last run" answered nothing forever.
+// It is separate from RecoveryStateMetrics so that a source that only counts
+// attempts still satisfies that interface; the adapter in
+// internal/metrics/wiring implements both. Without a source that implements
+// this one, LastRecoveryTime stays unset.
 type RecoveryStateTimestamps interface {
 	// LastAttempt returns the wall time of the most recent recovery attempt.
 	// The zero value means no attempt has been recorded.
@@ -121,9 +120,9 @@ type EventBusForMetrics interface {
 	// TotalSubscriptionCount returns the number of active subscriptions.
 	TotalSubscriptionCount() int
 	// HandlerStats returns a per-event-type snapshot of handler execution
-	// counters (matches/calls). Duration and error fields are populated by
-	// adapter implementations that have access to observer data; the bus
-	// itself only surfaces Executed counts.
+	// counters (matches/calls). The bus itself surfaces Executed counts
+	// only, and the daemon's adapter leaves the duration and error fields
+	// zero.
 	HandlerStats() map[string]HandlerStatSnapshot
 }
 
@@ -135,13 +134,13 @@ type HandlerStatSnapshot struct {
 	// were actually invoked (i.e. passed the key filter).
 	Executed int
 	// Errors is the total number of handler invocations that returned an
-	// error or panicked. Populated from observer data where available.
+	// error or panicked. Zero when the source does not count them.
 	Errors int
 	// AvgDurationMs is the rolling average handler execution time in
-	// milliseconds. Populated from observer data where available.
+	// milliseconds. Zero when the source does not measure it.
 	AvgDurationMs float64
 	// MaxDurationMs is the maximum handler execution time in milliseconds
-	// seen so far. Populated from observer data where available.
+	// seen so far. Zero when the source does not measure it.
 	MaxDurationMs float64
 }
 

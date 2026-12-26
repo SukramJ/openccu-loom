@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
-// translations_parity_test.go covers the i18n / CCU-translation parity
-// Items drawn
-// functions). All tests use the in-process translationsFromRaw helper so
+// Tests of the lookup methods of Translations: channel types, device models,
+// parameters, values, icons and UI labels. All tests use the in-process translationsFromRaw helper so
 // they run without the OCCU archive on disk.
 
 package ccudata
@@ -83,11 +82,9 @@ func minimalTx() *Translations {
 // Locale fallback / normalisation
 // ─────────────────────────────────────────────────────────────────────────────
 
-// TestLocaleFallbackUnknownLocale mirrors
-// test_ccu_translations.py::TestGetLocale::test_unsupported_locale_falls_back_to_english
-// The Go API does NOT auto-normalise locales; callers are responsible.
-// What we verify: the fallback is to return the raw key, not panic.
-func TestParityLocaleUnknownReturnsKey(t *testing.T) {
+// TestLocaleUnknownReturnsKey verifies that a lookup in an unknown locale
+// returns the raw key. The locale is not normalised; callers are responsible.
+func TestLocaleUnknownReturnsKey(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.ChannelType("fr", "DIMMER")
@@ -96,7 +93,7 @@ func TestParityLocaleUnknownReturnsKey(t *testing.T) {
 	}
 }
 
-func TestParityLocaleDEAndENBothPresent(t *testing.T) {
+func TestLocaleDEAndENBothPresent(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	de := tx.Parameter("de", "LEVEL")
@@ -113,9 +110,9 @@ func TestParityLocaleDEAndENBothPresent(t *testing.T) {
 // ChannelType — case-insensitive lookup
 // ─────────────────────────────────────────────────────────────────────────────
 
-// TestParityChannelTypeCaseInsensitive mirrors
-// TestGetChannelTypeTranslation::test_case_insensitive
-func TestParityChannelTypeCaseInsensitive(t *testing.T) {
+// TestChannelTypeCaseInsensitive verifies that the channel
+// type is looked up without regard to case.
+func TestChannelTypeCaseInsensitive(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	upper := tx.ChannelType("en", "DIMMER")
@@ -125,7 +122,7 @@ func TestParityChannelTypeCaseInsensitive(t *testing.T) {
 	}
 }
 
-func TestParityChannelTypeKnown(t *testing.T) {
+func TestChannelTypeKnown(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.ChannelType("en", "DIMMER")
@@ -134,7 +131,7 @@ func TestParityChannelTypeKnown(t *testing.T) {
 	}
 }
 
-func TestParityChannelTypeUnknownReturnsKey(t *testing.T) {
+func TestChannelTypeUnknownReturnsKey(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.ChannelType("en", "NONEXISTENT_TYPE_XYZ")
@@ -147,9 +144,9 @@ func TestParityChannelTypeUnknownReturnsKey(t *testing.T) {
 // DeviceModelLabel — model + sub-model fallback
 // ─────────────────────────────────────────────────────────────────────────────
 
-// TestParityDeviceModelCaseInsensitive mirrors
-// TestGetDeviceModelDescription::test_case_insensitive
-func TestParityDeviceModelCaseInsensitive(t *testing.T) {
+// TestDeviceModelCaseInsensitive verifies that the model is
+// looked up without regard to case.
+func TestDeviceModelCaseInsensitive(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	upper := tx.DeviceModelLabel("en", "HmIP-SWDO", "")
@@ -159,7 +156,7 @@ func TestParityDeviceModelCaseInsensitive(t *testing.T) {
 	}
 }
 
-func TestParityDeviceModelKnown(t *testing.T) {
+func TestDeviceModelKnown(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.DeviceModelLabel("en", "HmIP-SWDO", "")
@@ -168,9 +165,9 @@ func TestParityDeviceModelKnown(t *testing.T) {
 	}
 }
 
-// TestParityDeviceModelSubModelFallback mirrors
-// TestGetDeviceModelDescription::test_sub_model_fallback
-func TestParityDeviceModelSubModelFallback(t *testing.T) {
+// TestDeviceModelSubModelFallback verifies that the sub-model
+// label is used when the model has none.
+func TestDeviceModelSubModelFallback(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	// "PS" is registered under device_models_en as sub-model.
@@ -180,9 +177,9 @@ func TestParityDeviceModelSubModelFallback(t *testing.T) {
 	}
 }
 
-// TestParityDeviceModelSubModelNotUsedWhenModelFound mirrors
-// test_sub_model_not_used_when_model_found
-func TestParityDeviceModelSubModelNotUsedWhenModelFound(t *testing.T) {
+// TestDeviceModelSubModelNotUsedWhenModelFound verifies that the
+// model label wins over the sub-model label.
+func TestDeviceModelSubModelNotUsedWhenModelFound(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	withSub := tx.DeviceModelLabel("en", "HmIP-SWDO", "PS")
@@ -192,7 +189,7 @@ func TestParityDeviceModelSubModelNotUsedWhenModelFound(t *testing.T) {
 	}
 }
 
-func TestParityDeviceModelUnknownReturnsEmpty(t *testing.T) {
+func TestDeviceModelUnknownReturnsEmpty(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.DeviceModelLabel("en", "NONEXISTENT_MODEL_XYZ", "")
@@ -205,9 +202,9 @@ func TestParityDeviceModelUnknownReturnsEmpty(t *testing.T) {
 // ParameterLabel — channel-type override + fallback chain
 // ─────────────────────────────────────────────────────────────────────────────
 
-// TestParityParameterLabelCaseInsensitive mirrors
-// TestGetParameterTranslation::test_case_insensitive
-func TestParityParameterLabelCaseInsensitive(t *testing.T) {
+// TestParameterLabelCaseInsensitive verifies that the
+// parameter is looked up without regard to case.
+func TestParameterLabelCaseInsensitive(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	upper := tx.ParameterLabel("en", "", "ON_LEVEL")
@@ -217,9 +214,9 @@ func TestParityParameterLabelCaseInsensitive(t *testing.T) {
 	}
 }
 
-// TestParityParameterLabelChannelTypeOverridesGlobal mirrors
-// test_channel_specific_overrides_global — channel-scoped entry wins.
-func TestParityParameterLabelChannelTypeOverridesGlobal(t *testing.T) {
+// TestParameterLabelChannelTypeOverridesGlobal verifies that
+// the channel-scoped entry wins over the bare one.
+func TestParameterLabelChannelTypeOverridesGlobal(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	global := tx.ParameterLabel("de", "", "LOW_BAT")
@@ -233,9 +230,9 @@ func TestParityParameterLabelChannelTypeOverridesGlobal(t *testing.T) {
 	}
 }
 
-// TestParityParameterLabelChannelTypeCaseInsensitive mirrors
-// test_channel_type_case_insensitive
-func TestParityParameterLabelChannelTypeCaseInsensitive(t *testing.T) {
+// TestParameterLabelChannelTypeCaseInsensitive verifies that
+// the channel type of a scoped entry is matched without regard to case.
+func TestParameterLabelChannelTypeCaseInsensitive(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	upper := tx.ParameterLabel("en", "MAINTENANCE", "LOW_BAT")
@@ -245,9 +242,9 @@ func TestParityParameterLabelChannelTypeCaseInsensitive(t *testing.T) {
 	}
 }
 
-// TestParityParameterLabelMaintenanceLowBatDE mirrors
-// test_maintenance_low_bat_custom_override
-func TestParityParameterLabelMaintenanceLowBatDE(t *testing.T) {
+// TestParameterLabelMaintenanceLowBatDE verifies the scoped label of
+// LOW_BAT on the maintenance channel.
+func TestParameterLabelMaintenanceLowBatDE(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	de := tx.ParameterLabel("de", "MAINTENANCE", "LOW_BAT")
@@ -260,7 +257,7 @@ func TestParityParameterLabelMaintenanceLowBatDE(t *testing.T) {
 	}
 }
 
-func TestParityParameterLabelUnknownReturnsEmpty(t *testing.T) {
+func TestParameterLabelUnknownReturnsEmpty(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.ParameterLabel("en", "", "TOTALLY_UNKNOWN_PARAM_XYZ")
@@ -273,8 +270,8 @@ func TestParityParameterLabelUnknownReturnsEmpty(t *testing.T) {
 // LINK prefix stripping (SHORT_ / LONG_)
 // ─────────────────────────────────────────────────────────────────────────────
 
-// TestParityStripLinkPrefixShort mirrors _match_link_prefix::test_short_prefix
-func TestParityStripLinkPrefixShort(t *testing.T) {
+// TestStripLinkPrefixShort verifies that SHORT_ is split off.
+func TestStripLinkPrefixShort(t *testing.T) {
 	t.Parallel()
 	base, ok := stripLinkPrefix("SHORT_ON_LEVEL")
 	if !ok || base != "ON_LEVEL" {
@@ -282,7 +279,7 @@ func TestParityStripLinkPrefixShort(t *testing.T) {
 	}
 }
 
-func TestParityStripLinkPrefixLong(t *testing.T) {
+func TestStripLinkPrefixLong(t *testing.T) {
 	t.Parallel()
 	base, ok := stripLinkPrefix("LONG_RAMPON_TIME")
 	if !ok || base != "RAMPON_TIME" {
@@ -290,7 +287,7 @@ func TestParityStripLinkPrefixLong(t *testing.T) {
 	}
 }
 
-func TestParityStripLinkPrefixNone(t *testing.T) {
+func TestStripLinkPrefixNone(t *testing.T) {
 	t.Parallel()
 	_, ok := stripLinkPrefix("ON_LEVEL")
 	if ok {
@@ -298,7 +295,7 @@ func TestParityStripLinkPrefixNone(t *testing.T) {
 	}
 }
 
-func TestParityStripLinkPrefixUnknown(t *testing.T) {
+func TestStripLinkPrefixUnknown(t *testing.T) {
 	t.Parallel()
 	_, ok := stripLinkPrefix("MEDIUM_ON_LEVEL")
 	if ok {
@@ -306,8 +303,8 @@ func TestParityStripLinkPrefixUnknown(t *testing.T) {
 	}
 }
 
-// TestParityLinkPrefixSuffixDE mirrors the German suffix table.
-func TestParityLinkPrefixSuffixDE(t *testing.T) {
+// TestLinkPrefixSuffixDE pins the German suffixes.
+func TestLinkPrefixSuffixDE(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		param, want string
@@ -323,7 +320,7 @@ func TestParityLinkPrefixSuffixDE(t *testing.T) {
 	}
 }
 
-func TestParityLinkPrefixSuffixEN(t *testing.T) {
+func TestLinkPrefixSuffixEN(t *testing.T) {
 	t.Parallel()
 	if got := linkPrefixSuffix("SHORT_X", "en"); got != "short" {
 		t.Fatalf("linkPrefixSuffix SHORT en = %q, want short", got)
@@ -333,9 +330,9 @@ func TestParityLinkPrefixSuffixEN(t *testing.T) {
 	}
 }
 
-// TestParityParameterLabelShortFallbackDE mirrors
-// TestGetParameterTranslationLinkPrefix::test_short_suffix_fallback_de
-func TestParityParameterLabelShortFallbackDE(t *testing.T) {
+// TestParameterLabelShortFallbackDE verifies the base label with
+// the German suffix for a SHORT_ parameter.
+func TestParameterLabelShortFallbackDE(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.ParameterLabel("de", "", "SHORT_ON_LEVEL")
@@ -344,9 +341,9 @@ func TestParityParameterLabelShortFallbackDE(t *testing.T) {
 	}
 }
 
-// TestParityParameterLabelLongFallbackDE mirrors
-// test_long_suffix_fallback_de
-func TestParityParameterLabelLongFallbackDE(t *testing.T) {
+// TestParameterLabelLongFallbackDE verifies the base label with
+// the German suffix for a LONG_ parameter.
+func TestParameterLabelLongFallbackDE(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.ParameterLabel("de", "", "LONG_ON_LEVEL")
@@ -355,9 +352,9 @@ func TestParityParameterLabelLongFallbackDE(t *testing.T) {
 	}
 }
 
-// TestParityParameterLabelShortFallbackEN mirrors
-// test_short_suffix_fallback_en
-func TestParityParameterLabelShortFallbackEN(t *testing.T) {
+// TestParameterLabelShortFallbackEN verifies the base label with
+// the English suffix for a SHORT_ parameter.
+func TestParameterLabelShortFallbackEN(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	base := tx.ParameterLabel("en", "", "ON_LEVEL")
@@ -370,9 +367,9 @@ func TestParityParameterLabelShortFallbackEN(t *testing.T) {
 	}
 }
 
-// TestParityParameterLabelShortAndLongDifferOnlySuffix mirrors
-// test_short_and_long_differ_only_by_suffix
-func TestParityParameterLabelShortAndLongDifferOnlySuffix(t *testing.T) {
+// TestParameterLabelShortAndLongDifferOnlySuffix verifies that the
+// two labels share the base label.
+func TestParameterLabelShortAndLongDifferOnlySuffix(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	short := tx.ParameterLabel("de", "", "SHORT_ON_LEVEL")
@@ -388,7 +385,7 @@ func TestParityParameterLabelShortAndLongDifferOnlySuffix(t *testing.T) {
 	}
 }
 
-func TestParityParameterLabelShortUnknownBaseReturnsEmpty(t *testing.T) {
+func TestParameterLabelShortUnknownBaseReturnsEmpty(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.ParameterLabel("en", "", "SHORT_NONEXISTENT_XYZ")
@@ -397,7 +394,7 @@ func TestParityParameterLabelShortUnknownBaseReturnsEmpty(t *testing.T) {
 	}
 }
 
-func TestParityParameterLabelLongUnknownBaseReturnsEmpty(t *testing.T) {
+func TestParameterLabelLongUnknownBaseReturnsEmpty(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.ParameterLabel("en", "", "LONG_NONEXISTENT_XYZ")
@@ -410,7 +407,7 @@ func TestParityParameterLabelLongUnknownBaseReturnsEmpty(t *testing.T) {
 // ParameterHelpText
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestParityParameterHelpTextKnown(t *testing.T) {
+func TestParameterHelpTextKnown(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.ParameterHelpText("de", "LEVEL")
@@ -419,7 +416,7 @@ func TestParityParameterHelpTextKnown(t *testing.T) {
 	}
 }
 
-func TestParityParameterHelpTextUnknownReturnsEmpty(t *testing.T) {
+func TestParameterHelpTextUnknownReturnsEmpty(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.ParameterHelpText("de", "TOTALLY_UNKNOWN_XYZ")
@@ -428,7 +425,7 @@ func TestParityParameterHelpTextUnknownReturnsEmpty(t *testing.T) {
 	}
 }
 
-func TestParityParameterHelpTextLinkPrefixStripped(t *testing.T) {
+func TestParameterHelpTextLinkPrefixStripped(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	direct := tx.ParameterHelpText("de", "LEVEL")
@@ -448,7 +445,7 @@ func TestParityParameterHelpTextLinkPrefixStripped(t *testing.T) {
 // ParameterValue — value translation + LINK prefix stripping
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestParityParameterValueDirectLookup(t *testing.T) {
+func TestParameterValueDirectLookup(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.ParameterValue("en", "", "ACOUSTIC_ALARM_ACTIVE", "TRUE")
@@ -457,7 +454,7 @@ func TestParityParameterValueDirectLookup(t *testing.T) {
 	}
 }
 
-func TestParityParameterValueLinkPrefixLong(t *testing.T) {
+func TestParameterValueLinkPrefixLong(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	direct := tx.ParameterValue("en", "", "ACOUSTIC_ALARM_ACTIVE", "FALSE")
@@ -470,7 +467,7 @@ func TestParityParameterValueLinkPrefixLong(t *testing.T) {
 	}
 }
 
-func TestParityParameterValueLinkPrefixShort(t *testing.T) {
+func TestParameterValueLinkPrefixShort(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	direct := tx.ParameterValue("en", "", "ACOUSTIC_ALARM_ACTIVE", "TRUE")
@@ -483,7 +480,7 @@ func TestParityParameterValueLinkPrefixShort(t *testing.T) {
 	}
 }
 
-func TestParityParameterValueUnknownReturnsValue(t *testing.T) {
+func TestParameterValueUnknownReturnsValue(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.ParameterValue("en", "", "NONEXISTENT_PARAM_XYZ", "NONEXISTENT_VALUE_XYZ")
@@ -496,7 +493,7 @@ func TestParityParameterValueUnknownReturnsValue(t *testing.T) {
 // DeviceModelIcon
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestParityDeviceIconTypeSubtype(t *testing.T) {
+func TestDeviceIconTypeSubtype(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.DeviceIcon("263 130")
@@ -505,7 +502,7 @@ func TestParityDeviceIconTypeSubtype(t *testing.T) {
 	}
 }
 
-func TestParityDeviceIconModelKey(t *testing.T) {
+func TestDeviceIconModelKey(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	// DeviceModelIcon uses lowercase lookup.
@@ -515,7 +512,7 @@ func TestParityDeviceIconModelKey(t *testing.T) {
 	}
 }
 
-func TestParityDeviceIconUnknownReturnsEmpty(t *testing.T) {
+func TestDeviceIconUnknownReturnsEmpty(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.DeviceIcon("999 999")
@@ -528,7 +525,7 @@ func TestParityDeviceIconUnknownReturnsEmpty(t *testing.T) {
 // UILabel / Stringtable
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestParityUILabelKnown(t *testing.T) {
+func TestUILabelKnown(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	if got := tx.UILabel("de", "btn.cancel"); got != "Abbrechen" {
@@ -539,7 +536,7 @@ func TestParityUILabelKnown(t *testing.T) {
 	}
 }
 
-func TestParityUILabelCaseInsensitive(t *testing.T) {
+func TestUILabelCaseInsensitive(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	lower := tx.UILabel("de", "btn.ok")
@@ -549,7 +546,7 @@ func TestParityUILabelCaseInsensitive(t *testing.T) {
 	}
 }
 
-func TestParityUILabelMissingReturnsKey(t *testing.T) {
+func TestUILabelMissingReturnsKey(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.UILabel("de", "nonexistent.key")
@@ -562,9 +559,9 @@ func TestParityUILabelMissingReturnsKey(t *testing.T) {
 // ResolveChannelType — HmIP prefix resolver
 // ─────────────────────────────────────────────────────────────────────────────
 
-// TestParityResolveChannelTypeNonHmIP mirrors resolve_channel_type when
-// isHmIP=false — the type must pass through unchanged.
-func TestParityResolveChannelTypeNonHmIP(t *testing.T) {
+// TestResolveChannelTypeNonHmIP verifies that with isHmIP=false
+// the type passes through unchanged.
+func TestResolveChannelTypeNonHmIP(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	got := tx.ResolveChannelType("DIMMER", false)
@@ -573,10 +570,10 @@ func TestParityResolveChannelTypeNonHmIP(t *testing.T) {
 	}
 }
 
-// TestParityResolveChannelTypeHmIPNoMatch verifies that when no
+// TestResolveChannelTypeHmIPNoMatch verifies that when no
 // CHANNEL_TYPE_HMIP key exists in the parameters table the original type
 // is returned.
-func TestParityResolveChannelTypeHmIPNoMatch(t *testing.T) {
+func TestResolveChannelTypeHmIPNoMatch(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx() // no "_hmip|" keys in minimalTx
 	got := tx.ResolveChannelType("DIMMER", true)
@@ -585,10 +582,10 @@ func TestParityResolveChannelTypeHmIPNoMatch(t *testing.T) {
 	}
 }
 
-// TestParityResolveChannelTypeHmIPWithMatch verifies the _HMIP suffix
+// TestResolveChannelTypeHmIPWithMatch verifies the _HMIP suffix
 // lookup: when a "CHANNEL_TYPE_HMIP|param" entry exists, the candidate
 // (CHANNEL_TYPE_HMIP) is returned.
-func TestParityResolveChannelTypeHmIPWithMatch(t *testing.T) {
+func TestResolveChannelTypeHmIPWithMatch(t *testing.T) {
 	t.Parallel()
 	tx := buildTx(map[string]map[string]string{
 		"parameters_en": {
@@ -605,7 +602,7 @@ func TestParityResolveChannelTypeHmIPWithMatch(t *testing.T) {
 // Empty-Translations / nil-safety
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestParityEmptyTranslationsMapsAllocated(t *testing.T) {
+func TestEmptyTranslationsMapsAllocated(t *testing.T) {
 	t.Parallel()
 	e := Empty()
 	if e.Parameters == nil || e.DeviceIcons == nil || e.UILabels == nil {
@@ -613,7 +610,7 @@ func TestParityEmptyTranslationsMapsAllocated(t *testing.T) {
 	}
 }
 
-func TestParityNilTranslationsDoNotPanic(t *testing.T) {
+func TestNilTranslationsDoNotPanic(t *testing.T) {
 	t.Parallel()
 	var tx *Translations
 	// Only methods that have explicit nil-receiver guards in translations.go
@@ -634,7 +631,7 @@ func TestParityNilTranslationsDoNotPanic(t *testing.T) {
 // Custom-overlay / translationsFromRaw round-trip
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestParityTranslationsFromRawSplitsAllBuckets(t *testing.T) {
+func TestTranslationsFromRawSplitsAllBuckets(t *testing.T) {
 	t.Parallel()
 	raw := map[string]map[string]string{
 		"parameters_de":       {"level": "Niveau"},
@@ -667,7 +664,7 @@ func TestParityTranslationsFromRawSplitsAllBuckets(t *testing.T) {
 	}
 }
 
-func TestParityLocalesUnionCoversAllBuckets(t *testing.T) {
+func TestLocalesUnionCoversAllBuckets(t *testing.T) {
 	t.Parallel()
 	tx := minimalTx()
 	ls := tx.Locales()

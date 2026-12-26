@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package netroute reads what the host's routing says about a peer: the
 // local address the kernel picks toward it, and the host's own addresses.

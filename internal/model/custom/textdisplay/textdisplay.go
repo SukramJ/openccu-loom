@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package textdisplay implements the text-display custom data point.
 //
@@ -71,21 +71,19 @@ var ErrInvalidInterval = errors.New("textdisplay: invalid interval value")
 // declaration for channel :3 — DISPLAY_DATA_ID {MIN 1, MAX 5} and
 // DISPLAY_DATA_STRING {MAX "[0x20-0x7E]{16}"}.
 //
-// Neither number generalises, which is why they are not fleet-wide rules:
-// the HmIP server declares DISPLAY_DATA_ID with three different ranges —
-// (1,2), (1,5) and (0,7) — and DISPLAY_DATA_STRING with four different
-// max-value patterns, depending on the device. A profile serving a second
-// display model must read the
-// bounds from that device's descriptor rather than reuse these.
+// Both numbers belong to that one device. No other captured paramset
+// description carries DISPLAY_DATA_ID or DISPLAY_DATA_STRING, so whether they
+// hold for another display model is unverified. A profile serving a second
+// model has to read the bounds from that device's descriptor rather than reuse
+// these.
 //
 // Two things the declaration says that these constants do not carry. Its MAX
 // for a STRING parameter is a constraint pattern, not a number, so nothing
 // can read a length out of it numerically. And it counts characters over the
 // alphabet 0x20..0x7E, while [Row.Validate] counts bytes — the two coincide
 // inside that alphabet, so a UTF-8 row outside it is measured by a rule the
-// device did not state. What the device does with an over-long row is
-// unverified: no truncation and no length check on the HmIP server's
-// put_paramset path is known.
+// device did not state. How the CCU or the device treats an over-long row is
+// unverified.
 const (
 	maxDisplayID = 5
 
@@ -95,8 +93,8 @@ const (
 // defaultIcons is the static fallback icon list for HmIP-WRCD when no
 // runtime paramset is available. Sourced from the DISPLAY_DATA_ICON
 // VALUE_LIST on the HmIP-WRCD ACOUSTIC_DISPLAY_RECEIVER channel's VALUES
-// paramset (channel :3) — the only channel in the fleet that carries this
-// parameter.
+// paramset (channel :3) — the only channel among the captured paramset
+// descriptions that carries this parameter.
 var defaultIcons = []string{
 	"NO_ICON",
 	"LAMP_OFF",
@@ -152,24 +150,23 @@ type Writer interface {
 	SetValue(ctx context.Context, address string, parameter hmenum.Parameter, value any, priority hmenum.CommandPriority) error
 }
 
-// Alignment label constants for DISPLAY_DATA_ALIGNMENT. The CCU VALUE_LIST
-// uses these string labels; the device firmware maps them to its internal
-// enum positions.
+// Alignment labels of the DISPLAY_DATA_ALIGNMENT VALUE_LIST.
 const (
 	AlignLeft   = "LEFT"
 	AlignCenter = "CENTER"
 	AlignRight  = "RIGHT"
 )
 
-// Row captures one line on the display. Any zero-valued field is left
-// at the display's current value (no wire write).
+// Row captures one line on the display. An unset field does not keep what the
+// display currently shows: a nil alignment or colour and an empty icon are sent
+// as the defaults of [applyRowDefaults], and an empty Text clears the row.
 type Row struct {
 	ID              int32 // DISPLAY_DATA_ID — required, 1-based
 	Text            string
 	Icon            string
 	Alignment       *string // DISPLAY_DATA_ALIGNMENT label (e.g. "LEFT", "CENTER", "RIGHT")
-	TextColor       *string // DISPLAY_DATA_TEXT_COLOR label (e.g. "BLACK", "WHITE", "RED")
-	BackgroundColor *string // DISPLAY_DATA_BG_COLOR label (e.g. "WHITE", "BLACK", "BLUE")
+	TextColor       *string // DISPLAY_DATA_TEXT_COLOR label ("WHITE" or "BLACK")
+	BackgroundColor *string // DISPLAY_DATA_BACKGROUND_COLOR label ("WHITE" or "BLACK")
 }
 
 // Validate reports whether the row is well-formed.
@@ -193,9 +190,9 @@ type TextDisplay struct {
 	payload.ServiceRegistry
 
 	// key is the composite data-point key used by [DataPointKey] to
-	// satisfy [device.AttachableDataPoint]. Populated by the D.12
-	// constructor via init.go; zero for instances created by [New]
-	// directly (e.g. in unit tests).
+	// satisfy [device.AttachableDataPoint]. Set by the profile constructor in
+	// init.go; zero for instances created by [New] directly (e.g. in unit
+	// tests).
 	key hmtypes.DataPointKey
 
 	// availableIcons holds the DISPLAY_DATA_ICON VALUE_LIST captured from the
@@ -221,7 +218,7 @@ type TextDisplay struct {
 	// [WriteWithSound] validate Row.Alignment against this list.
 	availableAlignments []string
 
-	// availableBackgroundColors holds the DISPLAY_DATA_BG_COLOR VALUE_LIST
+	// availableBackgroundColors holds the DISPLAY_DATA_BACKGROUND_COLOR VALUE_LIST
 	// captured at construction time.
 	availableBackgroundColors []string
 
@@ -237,8 +234,7 @@ type TextDisplay struct {
 
 	// burstLimitWarningDP is the optional BURST_LIMIT_WARNING binary-sensor
 	// data point. When present and true, [Write] / [WriteWithSound] emit a
-	// warning log entry before dispatching the wire write — mirroring the
-	// Python reference's `send_text` guard.
+	// warning log entry before dispatching the wire write.
 	burstLimitWarningDP *generic.BinarySensor
 }
 
@@ -246,11 +242,10 @@ type TextDisplay struct {
 // display accepts alongside a row write.
 type SoundOptions struct {
 	// Sound is the ACOUSTIC_NOTIFICATION_SELECTION label (e.g.
-	// "DISABLE_ACOUSTIC_SIGNAL", "SOUND_SHORT", "SOUND_LONG"). Empty
-	// means "leave at default".
+	// "LOW_BATTERY", "EVENT"). Empty means "leave at default".
 	Sound string
-	// Repetitions is the REPETITIONS label ("NO_REP", "REPETITIONS_2",
-	// "INFINITE", …).
+	// Repetitions is the REPETITIONS label: "NO_REPETITION",
+	// "REPETITIONS_001" to "REPETITIONS_014", or "INFINITE_REPETITIONS".
 	Repetitions string
 	// Interval is the INTERVAL value controlling the time between
 	// repetitions, as the decimal string of an integer 1..15 — the
@@ -429,9 +424,9 @@ func (t *TextDisplay) checkBurstLimit() {
 
 // validateIcon checks that the icon label appears in availableIcons when the
 // runtime device list has been set via [SetAvailableIcons]. Validation is
-// skipped for the static fallback list populated by [New] because the fallback
-// is incomplete — device firmware may expose icons not present in the static
-// set. Empty icon string is always accepted (means "leave unchanged").
+// skipped for the static fallback list populated by [New], because a device may
+// declare other labels than the ones captured there. An empty icon string always
+// passes; the write path sends [noIcon] for it.
 func (t *TextDisplay) validateIcon(icon string) error {
 	if icon == "" || !t.iconsFromDevice || len(t.availableIcons) == 0 {
 		return nil
@@ -456,8 +451,9 @@ func (t *TextDisplay) validateSound(sound string) error {
 }
 
 // validateBackgroundColor checks that the background-color label appears in
-// availableBackgroundColors when the list is populated. Empty string or nil
-// pointer means "leave unchanged" and always passes.
+// availableBackgroundColors when the list is populated. A nil pointer has been
+// replaced by the default before this runs; an empty string passes and is not
+// sent.
 func (t *TextDisplay) validateBackgroundColor(label *string) error {
 	if label == nil || *label == "" || len(t.availableBackgroundColors) == 0 {
 		return nil
@@ -469,8 +465,9 @@ func (t *TextDisplay) validateBackgroundColor(label *string) error {
 }
 
 // validateTextColor checks that the text-color label appears in
-// availableTextColors when the list is populated. Empty string or nil pointer
-// means "leave unchanged" and always passes.
+// availableTextColors when the list is populated. A nil pointer has been
+// replaced by the default before this runs; an empty string passes and is not
+// sent.
 func (t *TextDisplay) validateTextColor(label *string) error {
 	if label == nil || *label == "" || len(t.availableTextColors) == 0 {
 		return nil
@@ -482,8 +479,9 @@ func (t *TextDisplay) validateTextColor(label *string) error {
 }
 
 // validateAlignment checks that the alignment label appears in
-// availableAlignments when the list is populated. Empty string or nil pointer
-// means "leave unchanged" and always passes.
+// availableAlignments when the list is populated. A nil pointer has been
+// replaced by the default before this runs; an empty string passes and is not
+// sent.
 func (t *TextDisplay) validateAlignment(a *string) error {
 	if a == nil || *a == "" || len(t.availableAlignments) == 0 {
 		return nil
@@ -496,7 +494,7 @@ func (t *TextDisplay) validateAlignment(a *string) error {
 
 // minInterval / maxInterval are the descriptor bounds of the HmIP-WRCD's
 // INTERVAL parameter (VCU4243444:3 VALUES.INTERVAL: TYPE INTEGER, MIN 1,
-// MAX 15), mirroring text_display.py's _MIN_INTERVAL / _MAX_INTERVAL.
+// MAX 15).
 const (
 	minInterval = 1
 	maxInterval = 15
@@ -519,27 +517,24 @@ func (t *TextDisplay) parseInterval(interval string) (value int32, ok bool, err 
 	return int32(n), true, nil
 }
 
-// Default string values for optional Row fields. These match the Python
-// reference (text_display.py): WHITE background, BLACK text, CENTER alignment.
+// Defaults for the optional Row fields: WHITE background, BLACK text, CENTER
+// alignment.
 const (
 	defaultAlignment       = AlignCenter
 	defaultTextColor       = "BLACK"
 	defaultBackgroundColor = "WHITE"
 )
 
-// applyRowDefaults fills in nil optional Row string fields with the standard
-// defaults. This ensures every Write call sends a complete wire bundle (as
-// the Python send_text always does) rather than leaving fields at whatever
-// the device's current value happens to be.
-//
-// Callers that want to preserve the device's current value for a specific
-// field must pass an explicit non-empty *string, not nil.
-// noIcon is the sentinel value sent when no explicit icon is requested.
-// Matches the first entry in the device's DISPLAY_DATA_ICON VALUE_LIST which
-// the reference uses as the no-icon default (conventionally "NO_ICON" or the
-// first available icon label).
+// noIcon is the label sent when a row names no icon: the first entry of the
+// HmIP-WRCD's DISPLAY_DATA_ICON VALUE_LIST.
 const noIcon = "NO_ICON"
 
+// applyRowDefaults fills in the nil optional Row fields with the standard
+// defaults and an empty icon with [noIcon], so every write sends a complete
+// bundle and no field depends on what the display happens to show.
+//
+// A nil field therefore never means "keep the current value"; a caller that
+// wants a particular colour or alignment passes it explicitly.
 func applyRowDefaults(r Row) Row {
 	if r.Alignment == nil {
 		v := defaultAlignment
@@ -558,7 +553,6 @@ func applyRowDefaults(r Row) Row {
 
 // Write lays out r on the display and commits the change in a single atomic
 // put_paramset (every populated row field plus DISPLAY_DATA_COMMIT=true).
-// DISPLAY_DATA_ID, DISPLAY_DATA_STRING, ..., DISPLAY_DATA_COMMIT: True})`).
 // Validation: ID must be within 1..[maxDisplayID] and the row text within
 // [MaxRowLength].
 //
@@ -623,8 +617,8 @@ func (t *TextDisplay) Clear(ctx context.Context, id int32, priority hmenum.Comma
 // WriteRows writes a sequence of rows, one row per call to [TextDisplay.Write].
 //
 // There is exactly one physical display channel per device — HmIP-WRCD, the
-// only text-display model, carries every DISPLAY_DATA_* parameter on a single
-// channel and nowhere else
+// only model this profile is registered for, carries every DISPLAY_DATA_*
+// parameter on a single channel and nowhere else
 // (../godevccu/internal/embed/data/paramset_descriptions/HmIP-WRCD.json).
 // DISPLAY_DATA_ID selects which row a write applies to, so every row goes to
 // t.Address with its own ID; the id addresses the row, not the channel.
@@ -633,10 +627,8 @@ func (t *TextDisplay) Clear(ctx context.Context, id int32, priority hmenum.Comma
 // keeps the two in step: Write applies the row defaults, validates icon,
 // colours and alignment against what the device actually offers, and carries
 // DISPLAY_DATA_COMMIT inside the row's own paramset so the row lands
-// atomically. A second implementation drifted from all four — it skipped the
-// defaults, so a row arrived without the colours the device expects, and it
-// deferred a single trailing commit, so a failure midway left some rows
-// applied and others staged.
+// atomically. A separate write path with one trailing commit would leave some
+// rows applied and others staged when a write fails midway.
 func (t *TextDisplay) WriteRows(ctx context.Context, rows []Row, priority hmenum.CommandPriority) error {
 	if len(rows) == 0 {
 		return nil
@@ -803,7 +795,7 @@ func (t *TextDisplay) rowParamset(r Row) map[string]any {
 }
 
 // writeRowFields writes every populated wire field of `r` without
-// committing. Shared by [Write], [WriteRows] and [WriteWithSound].
+// committing. Shared by [Write] and [WriteWithSound].
 func (t *TextDisplay) writeRowFields(ctx context.Context, r Row, priority hmenum.CommandPriority) error {
 	if err := t.Writer.SetValue(ctx, t.Address, hmenum.ParameterDisplayDataID, r.ID, priority); err != nil {
 		return fmt.Errorf("textdisplay: ID: %w", err)

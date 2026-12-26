@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -267,7 +267,7 @@ func TestHotReloadHandler_MQTT_StructuralDiff_TriggersSwap(t *testing.T) {
 	}
 	t.Cleanup(func() { sup.Shutdown(ctx) })
 
-	bridgeBefore := sup.CurrentBridge()
+	bridgeBefore := currentBridge(sup)
 
 	deps := newReloadDeps()
 	deps.SetMQTTSupervisor(sup)
@@ -298,12 +298,12 @@ func TestHotReloadHandler_MQTT_StructuralDiff_TriggersSwap(t *testing.T) {
 	}
 
 	// Confirm Swap ran: the active bridge must be a new object.
-	bridgeAfter := sup.CurrentBridge()
+	bridgeAfter := currentBridge(sup)
 	if bridgeAfter == nil {
-		t.Fatal("CurrentBridge() is nil after Swap — stack torn down unexpectedly")
+		t.Fatal("currentBridge() is nil after Swap — stack torn down unexpectedly")
 	}
 	if bridgeAfter == bridgeBefore {
-		t.Fatal("CurrentBridge() pointer unchanged after Swap — Swap did not rebuild the stack")
+		t.Fatal("currentBridge() pointer unchanged after Swap — Swap did not rebuild the stack")
 	}
 }
 
@@ -608,7 +608,7 @@ func TestHotReloadHandlerMQTTSwapRebuildsFromTheAssembledConfig(t *testing.T) {
 		t.Fatalf("handler: %v", err)
 	}
 
-	bridge := sup.CurrentBridge()
+	bridge := currentBridge(sup)
 	if bridge == nil {
 		t.Fatal("no MQTT stack after the reload")
 	}
@@ -658,7 +658,7 @@ func TestHotReloadHandler_MQTT_RefusedBrokerURLIsNotReportedAsSwapped(t *testing
 	if strings.Contains(out, "p@ss") || strings.Contains(out, "ss@broker") {
 		t.Errorf("the logs carry the password:\n%s", out)
 	}
-	if sup.CurrentBridge() != nil {
+	if currentBridge(sup) != nil {
 		t.Error("the bridge is still up after a reload to a refused broker URL")
 	}
 }

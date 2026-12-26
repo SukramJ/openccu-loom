@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
-// Support utilities ported from the Python reference implementation.
-// Each function is annotated with its Python source location.
+// Small helpers without a type of their own: value coercion, cache ages,
+// IP and port checks, RX modes and wildcard matching.
 
 package hmtypes
 
@@ -26,24 +26,14 @@ import (
 // or either bound is outside the valid port range.
 var ErrPortRangeInvalid = errors.New("hmtypes: invalid port range")
 
-// MaxCacheAge is the default maximum age for cached values, mirroring
-// the Python reference implementation's MAX_CACHE_AGE constant (const.py:308).
+// MaxCacheAge is the default maximum age for cached values.
 const MaxCacheAge = 10 * time.Second
 
-// InitTime is the zero-value sentinel for "never updated", mirroring
-// the Python reference implementation's INIT_DATETIME sentinel
-// (01.1970 00:00:00, const.py:288).
+// InitTime is the sentinel for "never updated": the Unix epoch in UTC.
 var InitTime = time.Unix(0, 0).UTC()
 
-// Hostname and IP validation patterns — mirror the Python reference
-// implementation's HOSTNAME_PATTERN, IPV4_PATTERN, IPV6_PATTERN constants.
-//
-// htmlTagPattern strips HTML tags and entities, mirroring the Python
-// reference implementation's HTMLTAG_PATTERN.
-//
-// The host-validation patterns that stood beside it went with ValidateHost /
-// IsHost: nothing outside their own tests used them, and config's host
-// grammar — the one place that validates a host — is deliberately its own.
+// htmlTagPattern matches HTML tags and entities. There is no pattern for
+// host names here: config validates a host with a grammar of its own.
 var htmlTagPattern = regexp.MustCompile(`<.*?>|&([a-z0-9]+|#\d{1,6}|#x[0-9a-f]{1,6});`)
 
 // ToBool converts a bool or string to a bool.
@@ -76,12 +66,12 @@ func ChangedWithinSeconds(lastChange time.Time, maxAge time.Duration) bool {
 	return time.Since(lastChange) < maxAge
 }
 
-// ErrHostEmpty is returned by [ValidateHost] when the host string is
-// empty or blank.
+// ErrHostEmpty names an empty or blank host string. Nothing in this module
+// returns it.
 var ErrHostEmpty = errors.New("hmtypes: host must not be empty")
 
-// ErrHostInvalid is returned by [ValidateHost] when the host string
-// does not match a valid hostname or IP address.
+// ErrHostInvalid names a host string that is neither a valid hostname nor
+// an IP address. Nothing in this module returns it.
 var ErrHostInvalid = errors.New("hmtypes: host has invalid format")
 
 // IsIPv4Address reports whether address is a valid IPv4 address string.
@@ -127,7 +117,8 @@ func SupportsRxMode(commandRxMode hmenum.CommandRxMode, rxModes []hmenum.RxMode)
 
 // HashSHA256 returns a stable base64-encoded SHA-256 hash of value.
 // The value is first serialised to JSON with sorted keys; if that fails
-// the Go fmt.Sprintf("%v") representation is used as fallback.
+// the fmt.Sprintf("%v") form of [makeValueHashable] is used, which is not
+// stable for a map with more than one key.
 func HashSHA256(value any) string {
 	var data []byte
 	b, err := json.Marshal(value)
@@ -140,7 +131,8 @@ func HashSHA256(value any) string {
 	return base64.StdEncoding.EncodeToString(h[:])
 }
 
-// makeValueHashable converts arbitrary values to a comparable form,
+// makeValueHashable converts maps and slices to a comparable string and
+// returns every other value as it is. Map entries come in iteration order.
 func makeValueHashable(value any) any {
 	if value == nil {
 		return nil
@@ -163,33 +155,26 @@ func makeValueHashable(value any) any {
 	}
 }
 
-// DebugEnabled reports whether the process is likely running under a
-// debugger. In Go, the equivalent heuristic is to check whether the
-// binary was compiled with the race detector (runtime.WithRaceEnabled)
-// or to inspect environment variables. For production parity the
-// function always returns false; tests can override by wrapping it.
-//
-// The Python implementation inspects sys.gettrace(); Go has no
-// equivalent — this is a documented PFAD-ASYMMETRIE
+// DebugEnabled always returns false: Go has no call that tells a process it
+// runs under a debugger.
 func DebugEnabled() bool {
 	return false
 }
 
 // CreateRandomDeviceAddresses returns a mapping from each element of
-// addresses to a randomly generated "VCU<7-digit>" string. The mapping
-// is deterministic across calls only when the same seed is used.
+// addresses to a "VCU<7-digit>" string. Despite the name nothing is random:
+// the numbers count up from 1000000 in the order of addresses.
 func CreateRandomDeviceAddresses(addresses []string) map[string]string {
 	result := make(map[string]string, len(addresses))
 	for i, addr := range addresses {
-		// Simple deterministic replacement for test reproducibility.
-		// Production code that needs real randomness should pass
-		// pre-generated random addresses.
+		// Counted, not random, so that a test sees the same addresses
+		// every time.
 		result[addr] = fmt.Sprintf("VCU%07d", 1000000+i)
 	}
 	return result
 }
 
-// IsPort reports whether port is a valid TCP/UDP port number (0–65535).
+// IsPort reports whether port lies in the range 0–65535. 0 is accepted.
 func IsPort(port int) bool {
 	return port >= 0 && port <= 65535
 }
@@ -197,8 +182,7 @@ func IsPort(port int) bool {
 // GetRxModes decodes a raw RX-mode bitmask integer into the set of
 // [hmenum.RxMode] values it represents. Returns nil when mode is nil.
 //
-// The bitmask is decoded in the same priority order as the Python
-// reference: LAZY_CONFIG → WAKEUP → CONFIG → BURST → ALWAYS.
+// The modes are returned in the order LAZY_CONFIG → WAKEUP → CONFIG → BURST → ALWAYS.
 func GetRxModes(mode *int) []hmenum.RxMode {
 	if mode == nil {
 		return nil
@@ -226,15 +210,10 @@ func GetRxModes(mode *int) []hmenum.RxMode {
 // ElementMatchesKey reports whether any element in searchElements matches
 // compareWith using the specified wildcard rules.
 //
-// The default behaviour (ignoreCase=true, rightWildcard=true) mirrors the
-//
 // When leftWildcard and rightWildcard are both true the element is a
 // substring match. When only leftWildcard is true the element must be a
 // suffix. When only rightWildcard is true the element must be a prefix.
 // When neither flag is set the element must be an exact match.
-//
-// Py:318
-// A7v4-08).
 func ElementMatchesKey(searchElements []string, compareWith string, ignoreCase, leftWildcard, rightWildcard bool) bool {
 	if compareWith == "" || len(searchElements) == 0 {
 		return false
@@ -271,9 +250,8 @@ func ElementMatchesKey(searchElements []string, compareWith string, ignoreCase, 
 // is returned (OS choice). The returned port is guaranteed to be bindable at
 // the moment of the call but may be taken before the caller uses it.
 //
-// The Python version always lets the OS pick; this version supports an
-// optional range for the callback port-range mode documented in SPECIFICATION
-// §4.2.
+// The range serves the callback port-range mode documented in SPECIFICATION
+// §4.3.
 func FindFreePort(rangeLo, rangeHi int) (int, error) {
 	if rangeLo == 0 && rangeHi == 0 {
 		// OS-assigned ephemeral port.

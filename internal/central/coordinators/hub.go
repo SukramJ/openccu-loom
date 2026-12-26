@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package coordinators
 
@@ -296,12 +296,12 @@ type RefreshHooks struct {
 	// install-mode data points and publishes the updated values via
 	// [HubCoordinator.PublishInstallModeRefreshed].
 	InstallMode func(ctx context.Context) error
-	// Metrics fetches CCU performance metrics and populates the metrics
-	// data points on the hub model. Wired when the JSON-RPC session
-	// supports the metrics endpoint.
+	// Metrics is the hook behind [HubCoordinator.RefreshMetrics]. No
+	// production wiring sets it: both hub metrics are observed elsewhere
+	// (cmd/openccu-loom/daemon_jobs.go).
 	Metrics func(ctx context.Context) error
 	// Connectivity refreshes the binary-sensor connectivity data points
-	// for all registered interfaces. Mirrors hub.fetch_connectivity_data.
+	// for all registered interfaces.
 	Connectivity func(ctx context.Context) error
 	// BidcosInterfaces polls the CCU's listBidcosInterfaces method for
 	// every BidCos radio interface and refreshes the per-interface
@@ -782,9 +782,9 @@ func (h *HubCoordinator) SetSystemVariable(ctx context.Context, name string, val
 }
 
 // HasSysvarValueWriter reports whether a south-bound sysvar write path is
-// wired. The daemon checks it once at start-up so an operator learns
-// about a missing wire from a log line rather than from a CCU program
-// that never fires.
+// wired. The CCU bring-up checks it once per central, after the
+// south-bound side is ready, so an operator learns about a missing wire
+// from a log line rather than from a CCU program that never fires.
 func (h *HubCoordinator) HasSysvarValueWriter() bool {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
@@ -825,8 +825,8 @@ func (h *HubCoordinator) SetServiceMessageReader(r ServiceMessageReader) *HubCoo
 	return h
 }
 
-// GetHubDataPoints returns all hub data points (programs + sysvars). Pass an
-// empty category to return all categories.
+// GetHubDataPoints returns all hub data points, programs first, then
+// system variables.
 func (h *HubCoordinator) GetHubDataPoints() []any {
 	progs := h.ProgramDataPoints()
 	svars := h.SysvarDataPoints()
@@ -853,8 +853,8 @@ func (h *HubCoordinator) GetProgramDataPoint(pid string) *hub.Program {
 	return p
 }
 
-// GetSysvarDataPoint returns the [*hub.Sysvar] whose name (legacy_name)
-// matches name, or nil when not found.
+// GetSysvarDataPoint returns the [*hub.Sysvar] whose name matches name, or
+// nil when not found.
 func (h *HubCoordinator) GetSysvarDataPoint(name string) *hub.Sysvar {
 	h.mu.RLock()
 	m := h.hubModel
@@ -910,7 +910,7 @@ type SysvarCreator interface {
 }
 
 // SetSysvarCreator wires the south-bound sysvar creator. Nil disables
-// remote creation (methods return an "not wired" error). Returns the
+// remote creation (methods return a "not wired" error). Returns the
 // receiver for chaining.
 func (h *HubCoordinator) SetSysvarCreator(c SysvarCreator) *HubCoordinator {
 	h.mu.Lock()

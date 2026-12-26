@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package config
 
@@ -59,24 +59,33 @@ func TestOverlayFromEnv(t *testing.T) {
 	}
 }
 
-// TestOverlayFromEnvIgnoresEmptyAndInvalid verifies the no-op paths
-// — empty strings and malformed booleans stay silent no-ops. Malformed
-// integers are a hard error (see [TestOverlayFromEnvInvalidIntReturnsError]);
-// they are deliberately absent from the getenv map here.
-func TestOverlayFromEnvIgnoresEmptyAndInvalid(t *testing.T) {
+// TestOverlayFromEnvInvalidSwitchReturnsError verifies that a typo in either
+// tri-state switch is reported with the variable's name.
+func TestOverlayFromEnvInvalidSwitchReturnsError(t *testing.T) {
+	for _, key := range []string{"OPENCCU_LOOM_REST_OPENAPI_VALIDATE", "OPENCCU_LOOM_UI_EMBEDDED"} {
+		cfg := Default()
+		if err := cfg.OverlayFromEnv(mapEnv{key: "ture"}.Get); err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("%s=ture: error %v, want one naming the variable", key, err)
+		}
+	}
+}
+
+// TestOverlayFromEnvIgnoresEmpty verifies that an empty or blank value leaves
+// the configured one in place.
+func TestOverlayFromEnvIgnoresEmpty(t *testing.T) {
 	cfg := Default()
 	off := false
 	cfg.North.REST.OpenAPIValidate = &off
 
 	if err := cfg.OverlayFromEnv(mapEnv{
-		"OPENCCU_LOOM_REST_OPENAPI_VALIDATE": "maybe",
+		"OPENCCU_LOOM_REST_OPENAPI_VALIDATE": "",
 		"OPENCCU_LOOM_LOCALE":                "   ", // whitespace-only → skip
 	}.Get); err != nil {
 		t.Fatalf("OverlayFromEnv returned unexpected error: %v", err)
 	}
 
 	if cfg.North.REST.OpenAPIValidateEnabled() {
-		t.Error("OpenAPIValidate must stay false on garbage input")
+		t.Error("OpenAPIValidate must stay false on an empty value")
 	}
 	if cfg.Locale != "en" {
 		t.Errorf("Locale=%q want en (whitespace-only must be skipped)", cfg.Locale)

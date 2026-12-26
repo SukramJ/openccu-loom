@@ -1,44 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // DeviceCoordinator edge-case tests covering manual add-device guards,
 // firmware-state-driven refresh, and the factory-reset scenario where a
 // device's parent description is known but its channel descriptions are
 // missing.
-//   - TestRefreshFirmwareDataByStateNilStateReaderIsNoop
-//     (test_refresh_firmware_data_specific_device — Python calls
-//     refresh_firmware_data(device_address=...); Go exposes
-//     RefreshFirmwareDataByState with a stateReader. The nil-stateReader
-//     early-return covers the "no capability" skip-path.)
-//   - TestRefreshFirmwareDataByStateFetcherUpdatesDescriptions
-//     (test_refresh_firmware_data_updates_cache_for_existing_devices)
-//   - TestHandleNewDevicesMissingParentIsStored
-//     (test_device_entry_without_parent — Python _identify_missing checks
-//     entries without PARENT; Go HandleNewDevices stores all entries
-//     including top-level devices without Parent.)
-//   - TestStoreDelayedDescriptionsParentKnownChannelsMissing
-//     (test_parent_known_but_channels_missing_factory_reset_scenario —
-//     StoreDelayedDeviceDescriptions keys channel entries by Parent so
-//     they are retrievable even when the parent is already in the
-//     description registry.)
-//
-// Skipped / shape-mismatch:
-//   - test_create_central_links — Python DeviceCoordinator has
-//     create_central_links() iterating Device.create_central_links().
-//     Go's DeviceCoordinator tracks registry entries (Address+Model),
-//     not rich Device objects; link logic lives in the adapter layer
-//     (internal/central/adapter/central_links.go). No equivalent method
-//     on DeviceCoordinator to test.
-//   - test_remove_central_links — same as above.
-//   - test_device_without_paramsets_field — Python
-//     _identify_devices_missing_paramsets() does not exist in Go's
-//     DeviceCoordinator (paramset-completeness check is separate).
-//   - test_parent_known_but_channels_missing (identify_missing vs
-//     identify_new) — Python distinguishes these two private methods;
-//     Go has no direct equivalent private method.
-//   - test_refresh_firmware_data_specific_device (exact Python shape) —
-//     Go RefreshFirmwareDataByState takes a stateReader + state set rather
-//     than a device address; covered by the nil-stateReader noop test.
 
 package coordinators
 
@@ -120,11 +86,7 @@ func TestAcceptingOneDeviceLeavesTheOtherPending(t *testing.T) {
 
 // TestRefreshFirmwareDataByStateNilStateReaderIsNoop verifies that when
 // stateReader is nil RefreshFirmwareDataByState returns nil without calling
-// the fetcher. This covers the "no firmware capability" skip-path analogous
-// to Python's refresh_firmware_data skipping when the device is not
-// updatable or the backend capability is absent.
-//
-// Mirrors: test_refresh_firmware_data_specific_device (skip-path aspect).
+// the fetcher.
 func TestRefreshFirmwareDataByStateNilStateReaderIsNoop(t *testing.T) {
 	t.Parallel()
 	dc, _, devs, descs, _ := newDCFull(t)
@@ -170,8 +132,6 @@ func TestRefreshFirmwareDataByStateNilStateReaderIsNoop(t *testing.T) {
 // TestRefreshFirmwareDataByStateFetcherUpdatesDescriptions verifies that
 // when a device's firmware state matches one of the requested states, the
 // fetcher is called and new descriptions are stored.
-//
-// Mirrors: test_refresh_firmware_data_updates_cache_for_existing_devices.
 func TestRefreshFirmwareDataByStateFetcherUpdatesDescriptions(t *testing.T) {
 	t.Parallel()
 	dc, _, devs, descs, _ := newDCFull(t)
@@ -231,9 +191,7 @@ func TestRefreshFirmwareDataByStateFetcherUpdatesDescriptions(t *testing.T) {
 // description without a Parent field is correctly stored in both the
 // description registry and the device registry.
 //
-// Mirrors: test_device_entry_without_parent — Python
-// _identify_missing_device_descriptions also checks entries without PARENT;
-// Go's HandleNewDevices stores them unconditionally as top-level devices.
+// HandleNewDevices stores an entry without PARENT as a top-level device.
 func TestHandleNewDevicesMissingParentIsStored(t *testing.T) {
 	t.Parallel()
 	dc, bus, devs, descs, _ := newDCFull(t)
@@ -269,8 +227,6 @@ func TestHandleNewDevicesMissingParentIsStored(t *testing.T) {
 // descriptions arrive via newDevices, StoreDelayedDeviceDescriptions keys
 // them by Parent so the accept flow can retrieve them later under the
 // parent address.
-//
-// Mirrors: test_parent_known_but_channels_missing_factory_reset_scenario.
 func TestStoreDelayedDescriptionsParentKnownChannelsMissing(t *testing.T) {
 	t.Parallel()
 	dc, _, devs, descs, _ := newDCFull(t)

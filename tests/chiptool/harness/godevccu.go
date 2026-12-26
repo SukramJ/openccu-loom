@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build chiptool
 
@@ -13,45 +13,19 @@ import (
 )
 
 // DefaultDevices is the device fleet the chip-tool suite uses by
-// default. The choice is deliberately diverse: each entry exposes a
-// different Matter cluster so the cluster-read sweep has something
-// non-trivial to talk to on every front:
-//
-//   - HmIP-SWSD   — Smoke detector → BooleanState
-//   - HmIP-BWTH   — Wall thermostat → Thermostat (limited subset),
-//     TemperatureMeasurement, RelativeHumidity
-//   - HmIP-BSM    — Switch + power meter → OnOff, ElectricalMeasurement
-//   - HmIP-BROLL  — Roller shutter → WindowCovering
-//   - HmIP-PS     — Plug-in switch → OnOff (mirrors the sanctioned
-//     write target on the real CCU)
-//   - HmIP-BDT    — Brand-recessed dimmer → OnOff + LevelControl
-//   - HmIP-DLD    — Door lock drive → DoorLock
-//   - HmIP-LSC    — Light strip / combined light → ColorControl
-//     (hue/saturation + colour temperature simultaneously)
-//   - HmIP-FBL    — Tilting blind → WindowCovering (tilt variant)
-//   - HmIP-MOD-HO — Garage door module → WindowCovering with
-//     Type=RollerShade + EndProductType=RollerShade (the Matter enum
-//     has no garage code)
-//   - HmIP-SMI    — Motion detector → OccupancySensing
-//   - HmIP-SWDO   — Shutter contact (window/door sensor) →
-//     BooleanState (second fixture on this cluster, distinct wire
-//     shape from HmIP-SWSD)
-//   - HmIP-STHO   — Outdoor temperature/humidity sensor →
-//     TemperatureMeasurement, RelativeHumidity
-//   - HmIP-SCTH230 — CO2 + temperature + humidity sensor →
-//     CarbonDioxideConcentrationMeasurement, TemperatureMeasurement,
-//     RelativeHumidity
+// default. Each entry adds a Matter cluster or a wire shape, so the
+// cluster reads have something to talk to; the line comments name it.
 //
 // The shared bridge keeps a MODERATE fleet on purpose: cluster/endpoint
 // discovery reads one wildcard `descriptor server-list 0xFFFF`, whose report
 // truncates once the bridged-endpoint count grows large, hiding later
 // endpoints from every discoverEndpointsWith caller. HmIP-LSC (ColorControl),
-// HmIP-FBL (tilt blind), HmIP-MOD-HO (garage) and HmIP-SCTH230 (CO2 +
-// temperature + humidity) are high-endpoint-footprint / not-yet-fixtured
-// devices; they are deferred to a follow-up that pairs each with a per-endpoint
-// discovery that survives a large fleet (see the send/receive matrix).
+// HmIP-FBL (tilt blind), HmIP-MOD-HO (garage), HmIP-STHO (temperature +
+// humidity) and HmIP-SCTH230 (CO2 + temperature + humidity) are therefore not
+// in it, and the tests that need one of them skip on the shared bridge (see
+// notes/contributor/chiptool-send-receive-matrix.md).
 var DefaultDevices = []string{
-	"HmIP-SWSD",  // Smoke detector    → SmokeCOAlarm / BooleanState / PowerSource
+	"HmIP-SWSD",  // Smoke detector    → SmokeCOAlarm + PowerSource
 	"HmIP-BWTH",  // Wall thermostat   → Thermostat + TemperatureMeasurement + RelativeHumidity
 	"HmIP-BSM",   // Switch + meter    → OnOff + ElectricalPower/Energy
 	"HmIP-BROLL", // Roller shutter   → WindowCovering (lift)
@@ -94,7 +68,7 @@ func (m *MockCCU) JSONRPCPort() int {
 }
 
 // Stop releases the simulator's listeners. The harness wires this
-// into a t.Cleanup; tests do not normally invoke it directly.
+// into its cleanup; tests do not normally invoke it directly.
 func (m *MockCCU) Stop() error {
 	if m == nil || m.v == nil {
 		return nil

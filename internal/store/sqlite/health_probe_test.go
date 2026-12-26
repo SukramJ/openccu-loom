@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -53,7 +53,7 @@ func TestProbeOnce_HealthyReportsHealthy(t *testing.T) {
 }
 
 // TestProbeOnce_ElevatedLatencyStaysDegradedAcrossRepeatedProbes is the
-// regression guard for the audit finding: two consecutive probes that only
+// regression guard for the flap damping: two consecutive probes that only
 // exceed the HEALTHY (not the DEGRADED) budget must never escalate the
 // critical "sqlite" component past DEGRADED. Before the fix, probeOnce used
 // the strict Record path for this case, whose flap-damp rule turns a second

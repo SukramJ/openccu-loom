@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package siren
 
@@ -68,10 +68,9 @@ func (s *SmokeSiren) Category() hmenum.DataPointCategory { return hmenum.DataPoi
 // no hot-path aggregate cache to hydrate — Status() / IsActive() /
 // IsPrimaryAlarm() etc. read directly from the embedded wire DPs,
 // and the EventBridge's publishCustomDPState path fires the
-// aggregate snapshot on every wire-side change. Returns a no-op
-// closure so the SubscribingDataPoint contract is satisfied and the
-// channel records an OnAnyUpdate hook for the bridge to re-fire on
-// wire updates.
+// aggregate snapshot on every wire-side change. The callbacks it
+// registers are therefore empty: they only make the channel record an
+// OnAnyUpdate hook. Returns the closure that removes them.
 func (s *SmokeSiren) Subscribe(ch *device.Channel) func() {
 	if ch == nil {
 		return func() {}
@@ -194,8 +193,9 @@ func (s *SmokeSiren) AvailableLights() []string { return nil }
 // acoustic tone selection; it fires its built-in alarm unconditionally.
 func (s *SmokeSiren) AvailableTones() []string { return nil }
 
-// TurnOn sets SMOKE_DETECTOR_COMMAND = INTRUSION_ALARM, triggering the
-// secondary alarm pattern across all peer devices.
+// TurnOn sets SMOKE_DETECTOR_COMMAND = INTRUSION_ALARM, which sounds the
+// detector as a burglar-alarm siren. Whether the other detectors of its group
+// join in is unverified (notes/reference/alarm-assumptions.md).
 func (s *SmokeSiren) TurnOn(ctx context.Context, priority hmenum.CommandPriority) error {
 	if s.writer == nil {
 		return errors.New("smokesiren: writer required")
@@ -206,8 +206,8 @@ func (s *SmokeSiren) TurnOn(ctx context.Context, priority hmenum.CommandPriority
 	return nil
 }
 
-// TurnOff sets SMOKE_DETECTOR_COMMAND = INTRUSION_ALARM_OFF, clearing the
-// secondary alarm pattern.
+// TurnOff sets SMOKE_DETECTOR_COMMAND = INTRUSION_ALARM_OFF, which ends the
+// commanded alarm.
 func (s *SmokeSiren) TurnOff(ctx context.Context, priority hmenum.CommandPriority) error {
 	if s.writer == nil {
 		return errors.New("smokesiren: writer required")

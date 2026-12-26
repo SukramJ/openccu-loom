@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -19,12 +19,12 @@ var (
 	// Descriptor.Min / Descriptor.Max.
 	ErrOutOfRange = errors.New("generic: value out of range")
 
-	// ErrUnknownLabel is returned when a [Select.SetByLabel] call
-	// references a value not in Descriptor.ValueList.
+	// ErrUnknownLabel is returned when a label-typed write (e.g.
+	// [Select.SetLabel]) names a value not in Descriptor.ValueList.
 	ErrUnknownLabel = errors.New("generic: unknown ENUM label")
 
-	// ErrIndexOutOfBounds is returned when a [Select.SetByIndex] call
-	// uses an index outside the ValueList.
+	// ErrIndexOutOfBounds is returned when an index-typed write (e.g.
+	// [Select.SetIndex]) uses an index outside the ValueList.
 	ErrIndexOutOfBounds = errors.New("generic: ENUM index out of bounds")
 
 	// ErrEmptyValueList is returned when a select/enum data point has

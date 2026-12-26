@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmenum
 
@@ -9,9 +9,7 @@ package hmenum
 // internal/client/rega/scripts.
 type RegaScript string
 
-// Known ReGa scripts. The MVP ships only the subset relevant to v1.0
-// hub entities; post-MVP additions (inbox, backup, firmware upgrade)
-// will land alongside the coordinators that use them.
+// Known ReGa scripts.
 const (
 	RegaScriptAcknowledgeMessage            RegaScript = "acknowledge_message"
 	RegaScriptAcknowledgeAllServiceMessages RegaScript = "acknowledge_all_service_messages"
@@ -28,10 +26,8 @@ const (
 	RegaScriptExecuteProgramConditional     RegaScript = "execute_program_conditional"
 	RegaScriptDeleteProgram                 RegaScript = "delete_program"
 	RegaScriptSetSystemVariable             RegaScript = "set_system_variable"
-	// Lifecycle scripts. Names match
-	// Reference where one exists
-	// openccu-loom-only additions (sysvar CRUD, room assignment) carry
-	// their own filenames.
+	// Scripts that change hub objects (system variables, rooms, functions)
+	// or start an action on the CCU.
 	RegaScriptCreateSystemVariable  RegaScript = "create_system_variable"
 	RegaScriptUpdateSystemVariable  RegaScript = "update_system_variable"
 	RegaScriptSetDeviceRooms        RegaScript = "set_device_rooms"

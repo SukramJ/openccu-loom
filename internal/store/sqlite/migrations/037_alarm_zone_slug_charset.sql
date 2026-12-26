@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- Repair alarm-zone slugs the 034 backfill left outside the identifier
 -- charset every consumer expects.
 --

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package rega
 
@@ -9,8 +9,8 @@ import "github.com/SukramJ/openccu-loom/pkg/hmenum"
 // lost reply. Each entry is judged on the script's body under
 // scripts/, never on its name: they only walk ReGa
 // objects and Write() the result, and their system.Exec calls only read
-// (get_backend_info: version file, hostname, environment; get_serial:
-// board serial files).
+// (get_backend_info: version file, time configuration, hostname,
+// environment; get_serial: board serial files).
 //
 // Not listed although named like reads: get_system_update_info runs
 // /bin/checkFirmwareUpdate.sh, and create_backup_status removes the

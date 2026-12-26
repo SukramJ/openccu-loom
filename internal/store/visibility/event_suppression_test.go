@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // event_suppression_test.go covers event-suppression and channel-restriction
 // behaviour: IsParameterIgnoredForDataPointEvent, IgnoreDevicesForDataPointEventsLower,
 // IsAcceptedOnlyOnChannel, AcceptParameterOnlyOnChannelMap, and
-// ModelValidator.IsRelevantParamsetForChannel.  Also verifies no-op behaviour of
-// InvalidatePrefixCache on Registry, ModelValidator, and ParameterDecider.
+// ModelValidator.IsRelevantParamsetForChannel.
 
 package visibility
 
@@ -291,13 +290,15 @@ func TestIsRelevantParamsetBackwardsCompatible(t *testing.T) {
 // NOT consulted.
 func TestIsUnIgnoredCustomOnlyTrueSkipsBuiltInDeviceEntries(t *testing.T) {
 	t.Parallel()
+	// HmIP-DLP/ERROR_JAMMED is in the built-in table; no user entry is loaded.
+	const model = "HmIP-DLP"
 	d := NewParameterDecider(nil)
-	// No user-provided un-ignore entries loaded.
-	// With customOnly=true, built-in device un-ignores must be skipped.
-	got := d.IsUnIgnoredCustomOnly("HM-CC-RT-DN", "", hmenum.ParamsetKeyValues, "CONFIG_PENDING", true)
-	// The result depends on the built-in data; the key invariant is that
-	// the function does not panic and returns a consistent bool.
-	_ = got
+	if !d.IsUnIgnoredCustomOnly(model, "", hmenum.ParamsetKeyValues, hmenum.ParameterErrorJammed, false) {
+		t.Fatalf("%s/ERROR_JAMMED has no built-in un-ignore entry, so this test proves nothing", model)
+	}
+	if d.IsUnIgnoredCustomOnly(model, "", hmenum.ParamsetKeyValues, hmenum.ParameterErrorJammed, true) {
+		t.Error("customOnly=true must not consult the built-in device un-ignore entries")
+	}
 }
 
 // TestIsUnIgnoredCustomOnlyFalseWithUserEntry verifies that with
@@ -329,42 +330,5 @@ func TestIsUnIgnoredCustomOnlyTrueNoEntry(t *testing.T) {
 	got := d.IsUnIgnoredCustomOnly("HM-CC-RT-DN", "", hmenum.ParamsetKeyValues, "AES_ACTIVE", true)
 	if got {
 		t.Error("IsUnIgnoredCustomOnly(customOnly=true) with no user entries must return false")
-	}
-}
-
-// ---------------------------------------------------------------------------
-// InvalidatePrefixCache no-op verification (Registry, ModelValidator, ParameterDecider)
-// ---------------------------------------------------------------------------
-
-func TestRegistryInvalidatePrefixCacheIsNoOp(t *testing.T) {
-	t.Parallel()
-	r := NewRegistry()
-	// Must not panic and must not affect allowed decisions.
-	r.InvalidatePrefixCache()
-	// Verify registry is still functional after call.
-	if r.Len() < 0 {
-		t.Error("Registry.Len() must return non-negative after InvalidatePrefixCache")
-	}
-}
-
-func TestModelValidatorInvalidatePrefixCacheIsNoOp(t *testing.T) {
-	t.Parallel()
-	v := NewModelValidator()
-	v.IgnoreModel("HM-DUMMY")
-	v.InvalidatePrefixCache() // must not panic or reset state
-	if !v.IsModelIgnored("HM-DUMMY") {
-		t.Error("InvalidatePrefixCache must not reset ignored-model state")
-	}
-}
-
-func TestParameterDeciderInvalidatePrefixCacheIsNoOp(t *testing.T) {
-	t.Parallel()
-	d := NewParameterDecider(nil)
-	entries := []UnIgnoreEntry{{Parameter: "AES_ACTIVE", Model: "HM-CC-RT-DN"}}
-	d.LoadUnIgnore(entries)
-	d.InvalidatePrefixCache() // must not panic or affect un-ignore entries
-	// un-ignore entries must still be effective.
-	if !d.IsUnIgnored("HM-CC-RT-DN", "", hmenum.ParamsetKeyValues, "AES_ACTIVE") {
-		t.Error("InvalidatePrefixCache must not remove un-ignore entries")
 	}
 }

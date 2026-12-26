@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package valve implements the valve custom data point.
 //
@@ -7,8 +7,8 @@
 //   - [Irrigation] — a STATE-switched on/off valve with an optional
 //     ON_TIME duration for garden / drip systems; composes
 //     [*generic.Switch].
-//   - [Modulating] — a LEVEL-based 0–1 proportional valve (radiator
-//     thermostat wrap); composes [*generic.Float].
+//   - [Modulating] — a LEVEL-based 0–1 proportional valve; composes
+//     [*generic.Float]. No profile registers it: only tests construct one.
 package valve
 
 import (
@@ -33,11 +33,11 @@ type Writer = custom.Writer
 // The IPIrrigationValve profile maps [hmenum.FieldGroupState] to STATE
 // on the channel one below the valve's own (ChannelFields[-1]) — a
 // status transmitter that mirrors the valve for HA / MQTT / REST
-// without being the valve's own STATE. That companion parameter's wire
-// shape differs by model: most report it read-only (OPERATIONS lacks
-// WRITE, resolving to a [*generic.BinarySensor]), while a few keep it
-// writable (a [*generic.Switch]). Naming the capability instead of a
-// shape is what keeps both reachable.
+// without being the valve's own STATE. The captured ELV-SH-WSM declares
+// that STATE read-only on channel 3 (OPERATIONS lacks WRITE, resolving to
+// a [*generic.BinarySensor]); a model that declares it writable would
+// resolve to a [*generic.Switch], a form no captured description shows.
+// Naming the capability instead of a shape keeps both reachable.
 type GroupStateDataPoint interface {
 	Value() (bool, bool)
 	Parameter() hmenum.Parameter
@@ -181,7 +181,7 @@ func (v *Irrigation) OnState(open bool) { v.OnEvent(open) }
 // pair. Without duration the call collapses to a single SetValue.
 //
 // When duration > 0 a [generic.CallParameterCollector] is attached to
-// ctx for forward-compatible batching of the timer + STATE. Mirrors
+// ctx, which batches the timer and STATE into that bundle.
 func (v *Irrigation) Open(ctx context.Context, duration time.Duration, priority hmenum.CommandPriority) error {
 	ctx = custom.EnsureContext(ctx)
 	if duration > 0 {
@@ -223,9 +223,9 @@ func (v *Irrigation) stageDurationOpen(coll *generic.CallParameterCollector, dur
 	return nil
 }
 
-// Close closes the valve immediately. Any pending ON_TIME deferred by a
-// prior Open(duration) call is cancelled first so the timer does not
-// re-open the valve after the close write lands on the wire.
+// Close closes the valve immediately. A pending on-time and the local
+// end-time of a running one are dropped first, so neither carries over to
+// a later open.
 func (v *Irrigation) Close(ctx context.Context, priority hmenum.CommandPriority) error {
 	if !v.IsStateChange(false) {
 		return nil
@@ -236,8 +236,7 @@ func (v *Irrigation) Close(ctx context.Context, priority hmenum.CommandPriority)
 
 // --- Modulating valve ---
 
-// Modulating is a 0–1 position-valued valve (radiator thermostat
-// wrap).
+// Modulating is a 0–1 position-valued valve.
 type Modulating struct {
 	*generic.Float
 	custom.BaseDP

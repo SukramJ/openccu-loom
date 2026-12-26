@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -112,8 +112,8 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	}
 	// Per-data-point recording overrides of the measurement forwarder, in
 	// the main app DB; nil without one.
-	recordingStore, recordingOverrides := wireRecordingOverrides(ctx, cfg, auditDB, logger)
-	// Per-channel operator overrides (G12): visibility + operation lock, in
+	recordingOverrides := wireRecordingOverrides(ctx, cfg, auditDB, logger)
+	// Per-channel operator overrides: visibility + operation lock, in
 	// the main app DB. The overlay is a save-through read cache the ingest and
 	// control-write paths consult; hydrated once here at boot.
 	var channelFlagsStore *sqlitestore.ChannelFlagsStore
@@ -539,6 +539,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// this boot-time call does.
 	sbDeps := southboundWiringDeps{
 		cfg:                     cfg,
+		db:                      auditDB,
 		reg:                     reg,
 		logger:                  logger,
 		valueWriter:             valueWriter,
@@ -580,7 +581,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// can re-apply the settings that are otherwise read only during
 	// wiring — see reloadDeps.bringUp.
 	deps.SetBringUpManager(sb.bringUpManager)
-	cacheResetSvc := buildCacheResetService(cfg, reg, valuesCacheStore, masterValuesStore, si.descriptorStores, sb.bringUpManager, auditBuf, logger)
+	cacheResetSvc := buildCacheResetService(cfg, reg, valuesCacheStore, masterValuesStore, si.descriptorStores, sb.bringUpManager, auditRec, logger)
 	// A restore replaces the CCU's whole configuration, so the caches
 	// derived from the old one have to go with it. Without this the
 	// persisted MASTER values — read cache-first — outlive the CCU's own
@@ -607,8 +608,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// below then leaves the plain SQLite-backed service in place.
 	instanceName := cfg.North.Discovery.MDNS.ResolveInstanceName()
 	centralOrch := newCentralOrchestrator(reg, sb.bringUpManager, sbDeps, cfg, logger, instanceName,
-		valuesCacheStore, masterValuesStore, recordingStore, recordingOverrides,
-		channelFlagsStore, channelFlagsOverlay, reportSink(reports))
+		valuesCacheStore, masterValuesStore, recordingOverrides, channelFlagsOverlay, reportSink(reports))
 	// A runtime-adopted central must join the hub-discovery ready pipeline the
 	// same way boot-time centrals do, so its serial-gated hub discovery publishes
 	// once its bring-up resolves the serial.
@@ -631,18 +631,14 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	configAdapter.SetEffectiveCallbackPorts(cb.xmlrpcPort(), cb.binrpcPort())
 	healthAdapter := adapter.NewHealthAdapter(reg, healthTracker)
 
-	// Auth stores — a minimal in-memory state fed from
-	// cfg.North.REST.Auth.Users. The SQLite-backed stores are added below as
-	// the primary authentication source when persistence is available; the
-	// Memory store remains as the secondary fallback so YAML-pinned legacy
-	// users keep working.
-	// Build the in-memory auth stores (users/tokens/sessions) + the chained
-	// token/session resolvers. Extracted into buildAuthStores
-	// (daemon_north.go). The SQLite-backed stores are layered on top inside
-	// wireREST below; these stay as the secondary fallback so YAML-pinned
-	// legacy users keep working. The session store is durable (save-through
-	// SQLite) when the DB opened — a typed-nil store must be passed as a
-	// genuine nil interface so the in-memory fallback path is taken.
+	// Auth stores — the in-memory users and tokens of the config file, the
+	// sessions, and the chained token/session resolvers (buildAuthStores,
+	// daemon_north.go). wireREST below puts the SQLite-backed stores in front
+	// when the database opened, and closes the config file's copy as a way in
+	// once the database holds its credentials. The session store is durable
+	// (save-through SQLite) when the DB opened — a typed-nil store must be
+	// passed as a genuine nil interface so the in-memory fallback path is
+	// taken.
 	var sessionPersist auth.SessionPersistence
 	if ov.authSessions != nil {
 		sessionPersist = ov.authSessions
@@ -768,6 +764,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	deps.SetMatterNodeLabeler(matter.nodeLabel)
 	centralOrch.setMatterExposureStore(matter.exposureStore)
 	centralOrch.setMatterPartitionRetirer(matter.retire)
+	centralOrch.setMatterCentralWithdrawer(matter.withdraw)
 	centralOrch.setMatterDeviceForgetter(matter.forget)
 	centralOrch.setAlarmCentralHook(alarmCentralHook(alarmSvc))
 	centralOrch.setSecurityCentralHook(securityCentralHook(securitySvc))
@@ -812,7 +809,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// wireValueWriterHooks (daemon_wiring.go).
 	wireValueWriterHooks(reg, valueWriter, linksDomain, logger)
 
-	// --- WS-Commands wiring (Task #35 — KRITISCH) ------------- Bridges the
+	// --- WS-Commands wiring ------------- Bridges the
 	// REST domain adapters onto the narrower WS-specific interfaces (LinkQuery,
 	// ScheduleQuery, HubQuery, …). Without this the wsHub.Router() is empty and
 	// every {"op":"call"} frame returns unknown_command — the entire SPA WS

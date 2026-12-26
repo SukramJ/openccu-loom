@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { describe, it, expect, vi } from "vitest";
 import { createPairing, type PairingApi } from "./pairing.svelte";
 import type { CentralPairingStatus } from "$lib/api/client";

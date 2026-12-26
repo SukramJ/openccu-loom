@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -126,7 +126,7 @@ func TestSanitizeDispositionFilenameNeverProducesAnUnsafeSegment(t *testing.T) {
 	}
 }
 
-// The canonical exploit from the audit: a "../" prefix must be stripped down
+// A path traversal in the server's filename: a "../" prefix must be stripped down
 // to the trailing safe segment, not rejected into a different (also
 // server-influenced) name.
 func TestSanitizeDispositionFilenameStripsTraversalPrefix(t *testing.T) {

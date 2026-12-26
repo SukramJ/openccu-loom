@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { describe, expect, it, vi } from "vitest";
 import type { EventEnvelope } from "$lib/api/types";
 import { matterRoutes, nodeEventFromEnvelope, nodeSubscription } from "./fabric-node.svelte";

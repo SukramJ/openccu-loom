@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -23,10 +23,10 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
 
-// DefaultReceiverMarginDB is the minimum advantage in dB another RF gateway
-// must show over the current one before a switch is proposed. Consecutive
-// readings of the same radio pair routinely differ by a few dB; a smaller
-// margin would propose moving a device back and forth on noise alone.
+// DefaultReceiverMarginDB is the advantage in dB from which on the proposal
+// recommends another RF gateway, for a caller that names no margin. A device
+// between two gateways of about equal reception would otherwise get a new
+// recommendation with every read of the matrix.
 const DefaultReceiverMarginDB = 6
 
 // RSSIMatrixDomain is the live implementation of
@@ -311,10 +311,11 @@ func receiverVerdict(
 // rssiReading maps one matrix value to the service shape. The daemon's
 // no-information marker (65536) is nil, and every other value passes
 // through the shared RSSI normalisation: the BidCos-RF daemon fills the
-// matrix with the negated unsigned frame byte, so a strong signal
-// arrives re-wrapped below -128 (a true -66 dBm as -190) and a frame
-// byte of zero arrives as 0 — [generic.FixRSSI] folds the wrapped band
-// back into dBm and rejects the markers. A rejected reading is nil, so
+// matrix with the negated unsigned frame byte
+// (../OpenCCU-Base/src/rfd/RFCommMessage.cpp:174), so a value can lie below
+// -128 and a frame byte of zero arrives as 0. [generic.FixRSSI] folds that
+// band back into dBm (-190 becomes -66), rejects the markers, and says what
+// each band rests on. A rejected reading is nil, so
 // neither the matrix display nor the best-gateway ranking ever compares
 // raw wire encodings.
 func rssiReading(v int) *int {

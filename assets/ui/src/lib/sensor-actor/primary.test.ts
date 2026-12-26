@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { describe, it, expect } from "vitest";
 import type { DataPointSummary } from "$lib/api/types";
 import { findPrimaryDP } from "./primary";

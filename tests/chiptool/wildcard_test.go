@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build chiptool
 
@@ -14,13 +14,10 @@ import (
 	"github.com/SukramJ/openccu-loom/tests/chiptool/harness"
 )
 
-// TestWildcard_DescriptorOnAllEndpoints performs a wildcard read of
-// Descriptor.* across every endpoint by issuing
-// `descriptor read parts-list 0x1234 0xFFFF`. The wildcard endpoint
-// `0xFFFF` per Matter Core §8.9.2.3 means "every endpoint matching
-// the cluster filter".
-//
-// Mirrors v9 capability report T8.
+// TestWildcard_DescriptorOnAllEndpoints reads Descriptor.PartsList of every
+// endpoint with one `descriptor read parts-list 0x1234 0xFFFF`: chip-tool
+// sends the endpoint 0xFFFF as a path without an endpoint, a wildcard path
+// (Matter Core §8.2.1.4).
 func TestWildcard_DescriptorOnAllEndpoints(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -45,8 +42,8 @@ func TestWildcard_DescriptorOnAllEndpoints(t *testing.T) {
 // TestWildcard_BDBI_OnAggregatorChildren issues a wildcard
 // BDBI.NodeLabel read scoped to the aggregator's children. With
 // chip-tool the cluster + attribute pair is fixed and endpoint
-// 0xFFFF expands to every matching one — the bridge must emit one
-// AttributeReportIB per bridged endpoint.
+// 0xFFFF expands to every matching one. The check is that the answer
+// holds a NodeLabel; it does not count them.
 //
 // SKIPs when no bridged endpoints are present (exposures not
 // enabled) — the per-endpoint wildcard expansion only makes sense
@@ -77,8 +74,8 @@ func TestWildcard_BDBI_OnAggregatorChildren(t *testing.T) {
 }
 
 // TestWildcard_ServerListSpansBridge issues a wildcard ServerList
-// read; the response must contain at least the root + aggregator
-// ServerList plus every bridged endpoint's.
+// read; the response must contain at least two lists, those of root and
+// aggregator.
 func TestWildcard_ServerListSpansBridge(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package contract
 
@@ -57,6 +57,7 @@ var routerDepsLeftNil = map[string]string{
 	"ConfigUIURL":                 "passed by value into a middleware or handler; it is a parameter, not a collaborator whose absence stops a feature",
 	"Deployment":                  "passed by value into the info handler; it is a parameter, not a collaborator whose absence stops a feature",
 	"DataPointVis":                "an optional service facade: the route mounts regardless and the handler decides what an absent facade means, so nothing the guards walk changes shape",
+	"CredentialWatch":             "wraps the log tail, the event-bus tap and the WebSocket upgrade so they end with their credential; nil mounts the same routes unwrapped, so nothing the guards walk changes shape",
 	"DefinitionExport":            "an optional service facade: the route mounts regardless and the handler decides what an absent facade means, so nothing the guards walk changes shape",
 	"DeviceIcons":                 "an optional service facade: the route mounts regardless and the handler decides what an absent facade means, so nothing the guards walk changes shape",
 	"EntityNames":                 "an optional service facade: the route mounts regardless and the handler decides what an absent facade means, so nothing the guards walk changes shape",

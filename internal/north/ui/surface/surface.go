@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package surface holds the registry of addressable Config-UI surfaces
 // and resolves which of them a given configuration serves.
@@ -20,7 +20,7 @@ import "github.com/SukramJ/openccu-loom/internal/config"
 type ID string
 
 // Group buckets surfaces for the editor and mirrors the navigation
-// clusters the SPA already renders.
+// clusters the SPA renders.
 //
 // loom:reachable:reason="carried by Surface.Group into the REST payload the editor buckets by; a method-less string alias the analyzer's type heuristic cannot see used"
 type Group string
@@ -215,10 +215,9 @@ func hostOwned() map[string]bool { return visibility(false, false) }
 // renders, which mirrors the SPA navigation.
 //
 // Every navigation item, settings tab and device-detail tab must appear
-// here — TestEverySurfaceIsRegistered fails the build on a view that
-// lands without a classification, because an unclassified view is
-// either a leaked duplicate or a lost capability the moment the
-// embedded profile goes live.
+// here — TestEverySurfaceIsRegistered fails on a view that lands without
+// a classification, because an unclassified view is either a leaked
+// duplicate or a lost capability in the embedded profile.
 var registry = []Surface{
 	// --- navigation: overview -------------------------------------
 	{ID: "nav.devices", Group: GroupOverview, Defaults: everywhere(), Floor: FloorAlways},
@@ -296,15 +295,14 @@ var registry = []Surface{
 
 	// --- device-detail tabs ---------------------------------------
 	{ID: "device.overview", Group: GroupDevice, Defaults: everywhere()},
-	// The device editor is visible in every profile. Home Assistant does
-	// not provide it for a CCU this daemon serves: the integration
-	// registers no configuration panel of its own for such an entry, so
-	// this is the only place its users can edit a paramset, a link or a
-	// schedule.
+	// The device editor is visible in every profile. For a CCU this daemon
+	// serves, Home Assistant has no editor of its own: the integration's
+	// panel hosts this daemon's editor component there, and only while the
+	// panel is enabled for an entry.
 	{ID: "device.configure", Group: GroupDevice, Defaults: everywhere()},
-	// The device and channel parameters on one page, as the CCU WebUI's
-	// "Geräte-/Kanalparameter". A stored override for the former
-	// device.configure.device-config sub-tab is reported as Ignored.
+	// The device and channel parameters on one page, as the CCU WebUI has
+	// them. A stored override for an id the registry does not know, such as
+	// device.configure.device-config, is reported as Ignored.
 	{ID: "device.configure.channels", Group: GroupDevice, Defaults: everywhere(), Parent: "device.configure"},
 	{ID: "device.configure.links", Group: GroupDevice, Defaults: everywhere(), Parent: "device.configure"},
 	{ID: "device.configure.schedule", Group: GroupDevice, Defaults: everywhere(), Parent: "device.configure"},

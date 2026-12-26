@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package routingkey is the Go side of the cross-backend routing-key
 // contract: the algorithm that turns a (central, address, parameter)
 // triple into the stable value-change routing key north-bound consumers
 // route on.
 //
-// Multiple backends rebuild this key independently and MUST produce
-// bit-identical output, otherwise events route to the wrong entity (or no
-// entity). A consumer that keys its entity registry on it loses every
+// Every backend that serves such a consumer computes the key on its own, so
+// the results have to agree byte for byte; where they differ, an update
+// reaches another entity or none at all. A consumer that keys its entity registry on it loses every
 // entity's history on cutover; the Home Assistant drop-in is the instance
-// that makes this load-bearing. The canonical artefact is the golden fixture set the
-// contract test under tests/contract/ replays against these functions;
-// see docs/external-clients/ha-drop-in-identity-and-scoping.md for the
+// that makes this load-bearing. The canonical artefact is the golden
+// fixture set the contract test under tests/contract/ replays against these
+// functions; see docs/external-clients/ha-drop-in-identity-and-scoping.md for the
 // background and the owner split.
 //
-// This package is deliberately a faithful, dependency-light port: it
-// is the algorithm-of-record on the Go side, not a convenience wrapper
+// This package is a dependency-light port of the Python reference's two
+// key builders (model/support.py: generate_unique_id and
+// generate_channel_unique_id): it is the algorithm-of-record on the Go side, not a convenience wrapper
 // around the daemon's internal data-point identity.
 package routingkey
 
@@ -27,13 +28,12 @@ import "strings"
 // two CCUs do not collide.
 const internalAddressPrefix = "INT000"
 
-// cuxdAddressPrefix marks CUxD device addresses (e.g. CUX2801001). CUxD hands
-// out the same synthetic addresses on every CCU it runs on, so — like the
-// internal and virtual-remote families — their key is namespaced by the central.
-// This is a deliberate multi-CCU divergence from the single-per-central Python
-// reference (which does not scope CUxD): two CCUs bridged into one Home
-// Assistant would otherwise declare identical CUxD unique_ids and HA would drop
-// one CCU's entities, permanently once the payload is retained.
+// cuxdAddressPrefix marks CUxD device addresses (e.g. CUX2801001). They are
+// chosen on the CCU, not burned into a device, so the same address can exist
+// on several CCUs; the central in the key keeps them apart. Without it one
+// Home Assistant fed by two CCUs would see the same unique_id twice, and the
+// retained discovery payload would make the lost entity permanent. The Python
+// reference scopes CUxD addresses in the same way.
 const cuxdAddressPrefix = "CUX"
 
 // virtualRemoteRoots are the address roots whose channels are derived
@@ -127,12 +127,13 @@ func needsCentralPrefix(address string) bool {
 //
 //	<folded-address>[_<parameter>]                  (normal device)
 //	<prefix>_<folded-address>[_<parameter>]         (events, buttons)
-//	<central>_<prefix?>_<folded-address>[_<param>]  (hub / internal / virtual remote)
+//	<central>_<prefix?>_<folded-address>[_<param>]  (hub / internal / virtual remote / CUxD)
 //
 // The address separators ":" and "-" fold to "_"; an optional parameter
 // is appended verbatim (its own "-" survives); an optional prefix is
 // prepended; the central prefix is prepended last for hub-level,
-// internal, and virtual-remote addresses; the whole result is lowercased.
+// internal, virtual-remote, and CUxD addresses; the whole result is
+// lowercased.
 func GenerateUniqueID(centralID, address, parameter, prefix string) string {
 	uid := foldAddress(address)
 	if parameter != "" {
@@ -149,8 +150,8 @@ func GenerateUniqueID(centralID, address, parameter, prefix string) string {
 
 // GenerateChannelUniqueID builds the channel/device-level routing key.
 // It carries no parameter and, unlike [GenerateUniqueID], prepends the
-// central only for virtual-remote addresses — not for hub-level or
-// internal ones.
+// central only for virtual-remote addresses — not for hub-level,
+// internal, or CUxD ones.
 func GenerateChannelUniqueID(centralID, address string) string {
 	uid := foldAddress(address)
 	if _, ok := virtualRemoteRoots[addressRoot(address)]; ok {

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Runed store for the visibility / un_ignore feature. Manages the
 // per-central pattern lists, the candidate set for the multi-select
 // picker, and pending edits.

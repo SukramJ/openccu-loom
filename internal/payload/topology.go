@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package payload
 
@@ -16,11 +16,9 @@ import (
 //
 // The strings are stable wire identifiers — they appear verbatim in
 // MQTT topic paths consumers depend on.
-// Bucket says which paramset a data point belongs to. It is an alias for the
-// shared model's type rather than a second declaration of the same four
-// values, and it is now the daemon's only one: internal/model/naming carried a
-// second alias of the same shared type, kept in step by a comment, until ADR
-// 0070's "the two Bucket enums become one" was finished.
+//
+// It is an alias for the shared model's type, not a second declaration of the
+// same values, and the daemon's only alias of it (ADR 0070).
 type Bucket = model.Bucket
 
 // Bucket values. The rendered string is the topic-segment name.
@@ -62,8 +60,8 @@ const (
 // Sources never see the broker base, central name, or interface id —
 // those are bridge-side prefixes. Mirrors ADR 0011 §"Source surface".
 type TopicSlot struct {
-	// Address is the CCU device address (12-character hex,
-	// e.g. "000C9709AEF157"). Unchanged by the bridge.
+	// Address is the CCU device address, e.g. "000C9709AEF157".
+	// Unchanged by the bridge.
 	Address string
 
 	// Channel is the device channel number (0..N). Unchanged by
@@ -84,9 +82,10 @@ type TopicSlot struct {
 }
 
 // HAEntity is implemented by sources that surface as a Home Assistant
-// MQTT-Discovery entity. A source returning the empty string opts out
-// of HA discovery — useful for diagnostic-only sources or those
-// whose state lands at the wire-parameter level only.
+// MQTT-Discovery entity. Its production reader is the channel naming in
+// internal/model/device, which compares the component of sibling custom data
+// points; the MQTT bridge does not read it and decides by
+// [HADiscoveryEntityBuilder] whether a source has an entity.
 //
 // The string is the HA component name verbatim ("sensor",
 // "binary_sensor", "climate", "lock", "cover", "light", "switch",
@@ -95,8 +94,7 @@ type TopicSlot struct {
 // Sources that implement this typically also implement
 // [HADiscoveryEntityBuilder] so the bridge has an entity to render.
 type HAEntity interface {
-	// HAComponent returns the HA MQTT-Discovery component name. An
-	// empty return opts the source out of HA discovery.
+	// HAComponent returns the HA MQTT-Discovery component name.
 	HAComponent() string
 }
 
@@ -122,15 +120,11 @@ type Slotted interface {
 // re-renders on every observed data-point change regardless of
 // parameter, and suppresses the publish when the rendered JSON matches
 // the cached previous one. The list documents which parameters
-// actually move the payload. It re-renders via
-// [HADiscoveryEntityBuilder] and re-publishes the retained discovery
-// topic when the rendered JSON differs from the cached previous
-// version. HA picks up the change automatically (retained discovery
-// → entity reconfiguration).
+// actually move the payload. HA applies a changed retained discovery
+// payload by reconfiguring the entity.
 //
-// Sources without dynamic capabilities simply omit this interface;
-// their discovery is then published once after first
-// [HAEntity.HAComponent] hit and re-published on full daemon restart.
+// Sources without dynamic capabilities omit this interface; the bridge
+// treats them the same way.
 type DiscoveryDynamic interface {
 	// DiscoveryTriggers returns the wire parameters whose value
 	// change can flip the discovery shape. An empty slice means

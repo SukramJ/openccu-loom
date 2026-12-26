@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package siren
 
@@ -15,8 +15,8 @@ import (
 // repetitions index PlaySound cannot write is an error, not a silent skip.
 // A dropped REPETITIONS leaves the device's previous setting in place, so
 // the player plays with a repeat count nobody asked for while the call
-// reports success. Home Assistant's play_sound offers indices the device
-// has no slot for, so these values do reach the daemon.
+// reports success. The daemon's own services accept any integer, so
+// such values do reach this setter.
 func TestPlaySoundRefusesARepetitionsIndexOutsideTheRange(t *testing.T) {
 	t.Parallel()
 
@@ -90,8 +90,7 @@ func TestPlaySoundStillWritesEveryRepetitionsIndexItCanTake(t *testing.T) {
 }
 
 // TestPlaySoundServiceRefusesARepetitionsIndexOutsideTheRange drives the
-// same refusal through the play service, the path Home Assistant's
-// play_sound takes.
+// same refusal through the turn_on service, the path of every client.
 func TestPlaySoundServiceRefusesARepetitionsIndexOutsideTheRange(t *testing.T) {
 	t.Parallel()
 

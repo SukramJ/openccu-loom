@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach } from "vitest";
 import { t } from "$lib/i18n";
@@ -247,5 +250,32 @@ describe("daemon enum vocabularies have labels in both locales", () => {
 
   it("labels every incident severity", () => {
     expectAllResolve("diagnostics.incident_severity.", INCIDENT_SEVERITIES);
+  });
+});
+
+// The four door-lock actions of a schedule differ only in what they do with
+// the lock and with auto-relock, so a caption has to name auto-relock.
+describe("door-lock schedule actions", () => {
+  afterEach(() => {
+    prefs.locale = "en";
+  });
+
+  it.each(["en", "de"] as const)("name auto-relock in %s", (locale) => {
+    prefs.locale = locale;
+    for (const action of [
+      "lock_autorelock_start",
+      "lock_autorelock_end",
+      "unlock_autorelock_end",
+      "autorelock_end",
+    ]) {
+      expect(t(`schedule.lock.action.${action}`), action).toMatch(/auto-relock/i);
+    }
+  });
+});
+
+describe("sidebar cluster captions", () => {
+  it("are English in the English interface", () => {
+    prefs.locale = "en";
+    expect(t("sidebar.cluster.diagnose")).toBe("Status & diagnostics");
   });
 });

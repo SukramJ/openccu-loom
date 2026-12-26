@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -72,7 +72,7 @@ func addonUpdateChannelResolver(cfg *config.Config, ov *auditOverlay, logger *sl
 }
 
 // startAddonUpdatePeriodicCheck launches the boot-delayed, jittered
-// recurring release check (ADR 0057 §4) and returns its stop func.
+// recurring release check (ADR 0057 decision 4) and returns its stop func.
 // A nil updater yields a no-op stopper.
 func startAddonUpdatePeriodicCheck(ctx context.Context, updater *addonupdate.Updater, cfg *config.Config, logger *slog.Logger) func() {
 	if updater == nil {
@@ -101,9 +101,7 @@ func wireAddonUpdateWS(m *wiring.Manifest, updater *addonupdate.Updater, hub *ws
 		return func() {}
 	}
 	// A plain listener registration on the updater, not an observer that
-	// declares itself — which is why the exemption that used to cover
-	// this function claimed a mechanism it does not have. Nothing else
-	// carries the seam, so it is declared here.
+	// declares itself, so the seam is declared here.
 	var unsub func()
 	m.Attach(wiring.Seam{
 		Name:         "ws.addon_update_status",

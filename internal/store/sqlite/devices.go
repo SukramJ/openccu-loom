@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -39,7 +39,7 @@ type DeviceStore struct {
 
 // NewDeviceStore returns a store backed by db.
 //
-// loom:reachable:reason="constructed in daemon.go central wiring alongside other SQLite stores; device persistence for warm-boot cache"
+// loom:reachable:reason="constructed by cmd/openccu-loom's descriptor-store wiring and by hmcli's cache command"
 func NewDeviceStore(db *sql.DB) *DeviceStore { return &DeviceStore{db: db} }
 
 // Upsert writes or replaces rec.
@@ -129,7 +129,7 @@ func (s *DeviceStore) FindDeviceDescription(ctx context.Context, centralName, if
 	rec, err := s.Get(ctx, centralName, ifaceID, address)
 	if err != nil {
 		if errors.Is(err, ErrDeviceNotFound) {
-			return nil, nil //nolint:nilnil // intentional: None-return parity with Python
+			return nil, nil //nolint:nilnil // absent is a valid, distinct answer
 		}
 		return nil, err
 	}

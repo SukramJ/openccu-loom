@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package connwatch
 
@@ -35,9 +35,8 @@ type waiter struct {
 // the request count: a Connected still queued from before cannot answer
 // it. The name is matched without regard to case, as the connection looks
 // it up. An openccu-lite interface the box reports down reports nothing
-// until the box brings it back, so the request then waits for ctx; so does
-// a request whose watcher is closed meanwhile, which is answered with
-// ccu.ErrClosed.
+// until the box brings it back, so the request then waits for ctx. When the
+// watcher is closed the request is answered with ccu.ErrClosed.
 func (w *Watcher) Reconnect(ctx context.Context, conn Reconnecter, name string) error {
 	wt, ok := w.addWaiter(name)
 	if !ok {

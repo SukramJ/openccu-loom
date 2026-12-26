@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package light
 
@@ -131,13 +131,10 @@ func (w *recWriter) writes() ([]float64, []hmenum.CommandPriority) {
 	return append([]float64(nil), w.values...), append([]hmenum.CommandPriority(nil), w.prios...)
 }
 
-// levelServer returns the LevelControl cluster server for a dimmable
-// light — go-fabric's [levelcontrol.Server], built once per light.
 // levelChanges counts the attribute changes the light's LevelControl
 // server commits — CurrentLevel whoever moved it, Options, OnLevel — from
 // now on. A committed change is what the bridge advances the endpoint's
-// DataVersion for; the server's own counter is no longer read by anyone,
-// so the tests observe the change itself.
+// DataVersion for; the tests observe the change itself.
 func levelChanges(t *testing.T, srv *levelcontrol.Server) func() int {
 	t.Helper()
 	var (
@@ -156,6 +153,8 @@ func levelChanges(t *testing.T, srv *levelcontrol.Server) func() int {
 	}
 }
 
+// levelServer returns the LevelControl cluster server for a dimmable
+// light — go-fabric's [levelcontrol.Server], built once per light.
 func levelServer(t *testing.T, l *Light) *levelcontrol.Server {
 	t.Helper()
 	for _, s := range matterServers(t, l) {
@@ -183,7 +182,7 @@ func TestOnOffReadUnobserved(t *testing.T) {
 
 // TestOnOffFeatureMapAdvertisesLighting verifies the OnOff cluster
 // advertises exactly the LT (Lighting) feature — mandatory on
-// OnOffLight / DimmableLight. matter.js on-off.element.ts:24.
+// OnOffLight / DimmableLight. matter.js on-off.element.ts.
 func TestOnOffFeatureMapAdvertisesLighting(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	srv := onOffServer(t, l)
@@ -406,7 +405,7 @@ func TestLevelWithOnOffCommandsDriveTheOnOffAttribute(t *testing.T) {
 
 // TestLevelFeatureMapAdvertisesOnOffAndLighting verifies LevelControl
 // advertises OO (bit 0) | LT (bit 1) = 0x03. DimmableLight mandates LT
-// on LevelControl. matter.js level-control.element.ts:24-25.
+// on LevelControl. matter.js level-control.element.ts.
 func TestLevelFeatureMapAdvertisesOnOffAndLighting(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	srv := levelServer(t, l)
@@ -421,7 +420,7 @@ func TestLevelFeatureMapAdvertisesOnOffAndLighting(t *testing.T) {
 
 // TestLevelLightingGatedAttributes verifies the two LT-mandatory
 // LevelControl attributes read with matter.js defaults: RemainingTime=0,
-// StartUpCurrentLevel=null. matter.js level-control.element.ts:33,67.
+// StartUpCurrentLevel=null. matter.js level-control.element.ts.
 func TestLevelLightingGatedAttributes(t *testing.T) {
 	l, _ := newLightRig(t, "HmIP-BDT:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	srv := levelServer(t, l)
@@ -520,7 +519,7 @@ func TestLevelReadCurrentLevelHalf(t *testing.T) {
 // SetLevel path applies.
 // The plain MoveToLevel variant (0x00, no OnOff coupling) is gated on the
 // effective ExecuteIfOff option while the light is off (matter.js
-// LevelControlServer.ts:596 #optionsAllowExecution); with no options set it
+// LevelControlServer.ts #optionsAllowExecution); with no options set it
 // is a silent no-op on an off/unobserved light (see
 // TestLevelInvokeMoveToLevelWhileOffIsNoOp). The rig is therefore primed
 // with l.OnLevel before invoking so this test exercises the executed path.
@@ -543,8 +542,8 @@ func TestLevelInvokeMoveToLevel(t *testing.T) {
 // MoveToLevel (0x00) and MoveToLevelWithOnOff (0x04) is delegated to
 // the device as one atomic put_paramset carrying LEVEL + RAMP_TIME
 // (30 tenths → 3.0 s) + the ON_TIME=TimerNotUsed sentinel, mirroring how
-// matter.js LevelControlServer.ts:297-303 (moveToLevelLogic) derives a
-// transition rate from a truthy transition time.
+// matter.js LevelControlServer.ts (moveToLevelLogic) derives a transition
+// rate from a transition time above zero.
 func TestLevelInvokeMoveToLevelTransitionMapsToRampTime(t *testing.T) {
 	tt := spec.ValueOf(uint16(30))
 	for _, c := range []struct {
@@ -597,7 +596,7 @@ func TestLevelInvokeMoveToLevelTransitionMapsToRampTime(t *testing.T) {
 // TestLevelInvokeMoveToLevelWithOnOffTransitionToMinRampsOff verifies
 // that MoveToLevelWithOnOff to MinLevel with a positive TransitionTime
 // ramps the light off: the MinLevel→Off coupling (matter.js
-// LevelControlServer.ts:500 couple) projects to LEVEL=0 on the single
+// LevelControlServer.ts couple) projects to LEVEL=0 on the single
 // HM LEVEL knob, and the transition rides along as RAMP_TIME in the
 // same atomic put_paramset.
 func TestLevelInvokeMoveToLevelWithOnOffTransitionToMinRampsOff(t *testing.T) {
@@ -627,8 +626,8 @@ func TestLevelInvokeMoveToLevelWithOnOffTransitionToMinRampsOff(t *testing.T) {
 // TestLevelInvokeMoveToLevelNilTransitionIsInstant verifies that a
 // null/absent TransitionTime keeps the instant SetLevel path (no
 // put_paramset, no RAMP_TIME) even on a ramp-capable device — matter.js
-// LevelControlServer.ts:297 substitutes onOffTransitionTime ?? null and
-// only builds a rate for a truthy value.
+// LevelControlServer.ts falls back to onOffTransitionTime there, null when
+// that is not set either, and derives a rate only from a time above zero.
 func TestLevelInvokeMoveToLevelNilTransitionIsInstant(t *testing.T) {
 	w := &putWriter{}
 	l, _ := newLightRigPut(t, "HmIP-BDT:4", w, custom.LightCapabilities{Dimmable: true, Transition: true})
@@ -648,10 +647,9 @@ func TestLevelInvokeMoveToLevelNilTransitionIsInstant(t *testing.T) {
 
 // TestLevelInvokeMoveToLevelZeroTransitionIsInstant verifies that
 // TransitionTime=0 means "move as fast as able", i.e. the instant
-// SetLevel path — matter.js LevelControlServer.ts:459 documents the
-// transition rate contract as "0 or nullish means transition
-// instantly", and moveToLevelLogic (LevelControlServer.ts:300) skips
-// rate derivation for a zero transition time.
+// SetLevel path — matter.js LevelControlServer.ts treats a rate of zero as an
+// instant change, and moveToLevelLogic derives no rate from a transition time
+// of zero.
 func TestLevelInvokeMoveToLevelZeroTransitionIsInstant(t *testing.T) {
 	w := &putWriter{}
 	l, _ := newLightRigPut(t, "HmIP-BDT:4", w, custom.LightCapabilities{Dimmable: true, Transition: true})
@@ -714,8 +712,8 @@ func TestLevelInvokeStepUpAndDown(t *testing.T) {
 
 // TestLevelInvokeStepDownFloor verifies that a plain Step-Down (0x02) that
 // would go below MinLevel clamps to MinLevel (1), not 0 — a plain Step can
-// never turn the device off, mirroring matter.js Transitions.ts:139's
-// min/max property clamp against [MinLevel, MaxLevel] = [1, 254].
+// never turn the device off, as matter.js Transitions.ts holds a
+// target to the property's minimum and maximum, here [MinLevel, MaxLevel] = [1, 254].
 func TestLevelInvokeStepDownFloor(t *testing.T) {
 	w := &stubWriter{}
 	l, _ := newLightRig(t, "HmIP-BDT:4", w, custom.LightCapabilities{Dimmable: true})

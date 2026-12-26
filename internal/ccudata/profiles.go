@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ccudata
 
@@ -14,13 +14,14 @@ import (
 )
 
 // ProfileStore holds the receiver-profile catalogue extracted from the
-// OCCU easymode TCL files by Every
-// receiver type has its own `.json.gz` artifact; `_receiver_type_aliases.json`
-// maps alternative receiver names onto canonical ones.
+// WebUI's easymode TCL files. Every receiver type
+// has its own `.json.gz` artifact; `_receiver_type_aliases.json` maps
+// alternative receiver names onto canonical ones.
 //
-// The payload per receiver type is kept as raw JSON so the UI can
-// Consume the exact shape
-// schema mirror that would drift on every upstream refresh.
+// The payload per receiver type is kept as raw JSON, so no Go type has to
+// follow the document's shape. The UI-schema adapter takes a receiver's document
+// through [ProfileStore.Resolve] for the profile block of a link schema; the
+// link-profile store decodes the same archives from [ProfilesFS] on its own.
 type ProfileStore struct {
 	// Receivers maps `<RECEIVER_TYPE>` → raw JSON of that receiver's
 	// profile document (one entry per `.json.gz` file in the embedded
@@ -47,65 +48,12 @@ func (s *ProfileStore) Resolve(receiverType string) (json.RawMessage, bool) {
 	return raw, ok
 }
 
-// ResolvedProfile holds the locale-resolved name and description for a single
-// profile entry.
-type ResolvedProfile struct {
-	ID          int
-	Name        string
-	Description string
-}
-
-// ResolvedProfile returns the profile at id for the given receiver type,
-// resolved against locale. Falls back to "en" when the locale has no
-// translation, and to a generic name ("Profile <id>") when neither
-// locale nor "en" provides a value.
-func (s *ProfileStore) ResolvedProfile(receiverType string, id int, locale string) (ResolvedProfile, bool) {
-	raw, ok := s.Resolve(receiverType)
-	if !ok {
-		return ResolvedProfile{}, false
-	}
-
-	// The profile JSON is a map of receiver-type → {profiles: [...]}
-	// with each entry carrying id, name{locale:str}, description{locale:str}.
-	var outer map[string]struct {
-		Profiles []struct {
-			ID          int               `json:"id"`
-			Name        map[string]string `json:"name"`
-			Description map[string]string `json:"description"`
-		} `json:"profiles"`
-	}
-	if err := json.Unmarshal(raw, &outer); err != nil {
-		return ResolvedProfile{}, false
-	}
-
-	for _, doc := range outer {
-		for _, p := range doc.Profiles {
-			if p.ID != id {
-				continue
-			}
-			name := p.Name[locale]
-			if name == "" {
-				name = p.Name["en"]
-			}
-			if name == "" {
-				name = fmt.Sprintf("Profile %d", id)
-			}
-			desc := p.Description[locale]
-			if desc == "" {
-				desc = p.Description["en"]
-			}
-			return ResolvedProfile{ID: id, Name: name, Description: desc}, true
-		}
-	}
-	return ResolvedProfile{}, false
-}
-
 // LoadProfilesEmbedded walks the embedded `profiles/` directory and
 // decodes every `<name>.json.gz` into the store. The sibling
-// `_receiver_type_aliases.json` is parsed into the alias table. A
-// missing or corrupt file logs at the error boundary (returned as
-// fmt error) but never aborts — the store ships whatever loaded
-// successfully so the UI degrades gracefully.
+// `_receiver_type_aliases.json` is parsed into the alias table; a missing
+// one leaves the table empty. The first file that cannot be read or decoded
+// ends the walk with an error, together with the store as far as it was
+// loaded, so the caller can go on with that part.
 func LoadProfilesEmbedded() (*ProfileStore, error) {
 	store := emptyProfileStore()
 
@@ -128,9 +76,8 @@ func LoadProfilesEmbedded() (*ProfileStore, error) {
 		if err != nil {
 			return store, fmt.Errorf("ccudata: decode profile %s: %w", name, err)
 		}
-		// The archive stores display strings as the CCU WebUI's HTML
-		// fragments. This document is handed to the UI verbatim, so the
-		// references are decoded once here — see [unescapeUITextJSON].
+		// Display strings may carry the WebUI's HTML references and
+		// percent sequences; they are decoded once here — see [unescapeUITextJSON].
 		plain, err := unescapeUITextJSON(raw)
 		if err != nil {
 			return store, fmt.Errorf("ccudata: unescape profile %s: %w", name, err)
@@ -142,8 +89,7 @@ func LoadProfilesEmbedded() (*ProfileStore, error) {
 }
 
 // decodeEmbeddedGzip reads a gzipped JSON file from the embed and
-// returns the raw JSON body. Shared by the profile and (future)
-// translation loaders.
+// returns the raw JSON body.
 func decodeEmbeddedGzip(name string) (json.RawMessage, error) {
 	compressed, err := openccudata.ReadFile(name)
 	if err != nil {

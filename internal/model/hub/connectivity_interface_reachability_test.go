@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests for InterfaceReachability field semantics and the Connectivity
 // state-machine contract that maps ClientState transitions to reachable/unreachable.

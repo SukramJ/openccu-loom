@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -64,8 +64,9 @@ func (s *CentralsStore) SetPlaintextSecretPolicy(allowed func(context.Context) b
 	s.plaintextAllowed = allowed
 }
 
-// sealPlain encrypts a CCU password for the password_plain column, or refuses
-// the write when it would land in the clear against the operator's wish. An
+// sealPlain encrypts a CCU password or an API token for its plain
+// column, or refuses the write when it would land in the clear against the
+// operator's wish. An
 // unavailable cipher (no master key resolved) passes the value through — that
 // is ADR 0027's resilient fallback — and is exactly the case the security
 // flag governs.

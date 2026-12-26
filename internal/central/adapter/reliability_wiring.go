@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -86,9 +86,8 @@ func unitObserver(unit *central.Unit) *metrics.Observer {
 }
 
 // reliabilityPolicy is the policy of one interface's reliability stack:
-// go-hmrpc's defaults, which are the values this daemon has always run
-// with, plus the operator's two overrides. A non-positive override keeps
-// the default.
+// go-hmrpc's defaults plus the operator's two overrides. A non-positive
+// override keeps the default.
 //
 // The policy is built from [rpcrel.DefaultPolicy] as a whole and changed
 // field by field, never assembled from a partial one: the stack fills only

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package cover
 
@@ -235,7 +235,7 @@ func (p *putWriter) stopCount() int {
 	return n
 }
 
-// BlindKindIP SetCombined must use "L2=<tilt_pct>,L=<level_pct>" format with
+// TestBlindIPCombinedFormat: BlindKindIP SetCombined must use "L2=<tilt_pct>,L=<level_pct>" format with
 // integer 0..100 values (tilt first).
 func TestBlindIPCombinedFormat(t *testing.T) {
 	w := &putWriter{}

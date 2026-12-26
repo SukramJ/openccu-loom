@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package alarm
 
@@ -83,8 +83,9 @@ type CodeRow struct {
 }
 
 // CodeSource supplies the parsed alarm-code rows to the intent router.
-// The codes facade (internal/alarm/codes) implements it; until it is
-// wired a nil source keeps hardware-code intent routing inert.
+// [NewService] installs an adapter over the codes facade
+// (internal/alarm/codes); a nil source keeps hardware-code intent routing
+// inert.
 type CodeSource interface {
 	Rows(ctx context.Context) ([]CodeRow, error)
 }
@@ -129,9 +130,9 @@ func newIntentRouter(svc *Service) *intentRouter {
 	return &intentRouter{svc: svc, wkp: map[string]*wkpCodeContext{}}
 }
 
-// onEvent routes one data-point change. It is a no-op until a code
-// source is wired: with no codes configured there is no identity a
-// keypad or remote press could resolve to.
+// onEvent routes one data-point change. It is a no-op without a code
+// source: there is then no identity a keypad or remote press could
+// resolve to.
 func (r *intentRouter) onEvent(ctx context.Context, centralName string, e hmevent.DataPointValueChangedEvent) {
 	if r.svc.codeSourceRef() == nil {
 		return
@@ -241,22 +242,21 @@ func (r *intentRouter) handleKeypadPress(ctx context.Context, centralName string
 	now := time.Now()
 	// codeID == pairIdx is an UNVERIFIED assumption about the keypad's own
 	// behaviour: that the device raises the press on the channel pair whose
-	// index equals the CODE_ID of the PIN just accepted. No CCU source
-	// settles it — the CCU only relays the two events, and nothing in its
-	// tree binds a CODE_ID to a channel. What the CCU does show is that both
-	// numbers live in one "User N" namespace, N in 1..8: it labels channel
-	// pair (chNumber+1)/2 "Access Control N" (see [wkpPairIndex]) and renders
-	// CODE_STATE=1 as "<user>: <CODE_ID>"
-	// (../OpenCCU-Base/www/rega/esp/controls/maintenanceWKP.fn) — consistent
-	// with the predicate, not proof of it. Settling it needs a live trace
-	// (notes/reference/alarm-assumptions.md Q4, "still needs live
-	// verification"). If it is wrong, no press ever correlates and every
-	// keypad arm/disarm lands in journalKeypadUnmatched, which records both
-	// numbers so a trace can tell that case from an ordinary miss.
+	// index equals the CODE_ID of the PIN just accepted. What the CCU's
+	// WebUI shows is that both numbers run from 1: it titles the channels of
+	// pair N "Access Control N" (see [wkpPairIndex]) and, while CODE_STATE
+	// is 1, shows CODE_ID as the user's number
+	// (../OpenCCU-Base/src/webui/rega/www/esp/controls/maintenanceWKP.fn:87-92)
+	// — consistent with the predicate, not proof of it. Settling it needs a
+	// live trace; notes/reference/alarm-assumptions.md Q4 lists it as the
+	// implementation assumption. If it is wrong, no press ever correlates and
+	// every keypad arm/disarm lands in journalKeypadUnmatched, which records
+	// both numbers so a trace can tell that case from an ordinary miss.
 	//
 	// The 1..8 bound is the device's declared CODE_ID MIN/MAX, matching
-	// USER_AUTHORIZATION_01..08 on channel :0; the keypad is known to report
-	// out-of-range sentinels on idle, which this rejects.
+	// USER_AUTHORIZATION_01..08 on channel :0. The keypad is reported to send
+	// values outside it while idle (same note, marked likely), which this
+	// rejects.
 	correlated := c != nil && known && codeID >= 1 && codeID <= 8 &&
 		codeID == pairIdx && now.Sub(at) <= wkpCorrelationWindow
 	if !correlated {
@@ -485,20 +485,19 @@ func (r *intentRouter) append(ctx context.Context, entry engine.JournalEntry) {
 // 1-based user-slot pair index. Channels alternate lock (odd) / unlock
 // (even), so pair n is channels (2n-1, 2n).
 //
-// The layout is the CCU's, not ours. ReGa labels a WKP channel with
-// `integer tmpChn = (chNumber + 1) / 2` — the same expression, on the
-// same 1-based index, guarded on exactly HmIP-WKP, while the sibling
-// HmIP-FWI is labelled with a plain chNumber
-// (../OpenCCU-Base/www/rega/pages/tabs/control/function.fn:159-170). The
-// config dialog states the other half from the other direction: a WKP
-// channel that carries no NUMERIC_PIN_CODE — the even, unlock member —
-// is told it uses the PIN of channel `[expr $chn / 2]`
-// (../OpenCCU-Base/www/config/easymodes/etc/hmipChannelConfigDialogs.tcl:7205-7207).
-// The device declares the rest: :1..:16 are ACCESS_TRANSCEIVER, VALUES
-// carry PRESS_LOCK on every odd channel and PRESS_UNLOCK on every even
-// one, and MASTER NUMERIC_PIN_CODE exists only on the odd ones
-// (HmIP-WKP's own device description and paramset descriptions; the
-// project's descriptor corpus carries both verbatim).
+// The CCU's WebUI numbers the channels the same way: for an HmIP-WKP it
+// titles channels 2n-1 and 2n with n, while the sibling HmIP-FWI gets its
+// plain channel number
+// (../OpenCCU-Base/src/webui/rega/www/pages/tabs/control/function.fn:159-170).
+// Its channel dialog tells a WKP channel without NUMERIC_PIN_CODE — the
+// even, unlock member — that the PIN of access channel n applies, n being
+// half its channel number
+// (../OpenCCU-Base/src/webui/www/config/easymodes/etc/hmipChannelConfigDialogs.tcl:7205-7210).
+// The device declares the rest: :1..:16 are ACCESS_TRANSCEIVER, VALUES carry
+// PRESS_LOCK on every odd channel and PRESS_UNLOCK on every even one, and
+// MASTER NUMERIC_PIN_CODE exists only on the odd ones (HmIP-WKP's own device
+// description and paramset descriptions; the project's descriptor corpus
+// carries both verbatim).
 //
 // The 1..16 bound is that declared channel span written as a constant
 // rather than read from the device: [intentRouter.onEvent] routes on the

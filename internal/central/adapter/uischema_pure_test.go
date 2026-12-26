@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // uischema_pure_test.go covers the pure-logic helpers in
 // uischema_adapter.go and uischema_link.go that need no registry or

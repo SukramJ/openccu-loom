@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// ChannelFlag is one operator-set per-channel override (G12). 'Hidden'
+// ChannelFlag is one operator-set per-channel override. 'Hidden'
 // removes the channel from operation lists / MQTT discovery / Matter
 // exposure (guest views) without touching the CCU; 'Locked' blocks control
 // writes (the VALUES paramset) to the channel while leaving reads intact.
@@ -124,19 +124,6 @@ func (s *ChannelFlagsStore) DeleteDevice(ctx context.Context, centralName, devic
     `, centralName, deviceAddress, prefix)
 	if err != nil {
 		return fmt.Errorf("channel_flags.DeleteDevice: %w", err)
-	}
-	return nil
-}
-
-// DeleteForCentral removes every channel flag for a central. Called on live
-// central removal.
-func (s *ChannelFlagsStore) DeleteForCentral(ctx context.Context, centralName string) error {
-	if s == nil || s.db == nil {
-		return nil
-	}
-	if _, err := s.db.ExecContext(ctx,
-		`DELETE FROM channel_flags WHERE central_name = ?`, centralName); err != nil {
-		return fmt.Errorf("channel_flags.DeleteForCentral: %w", err)
 	}
 	return nil
 }

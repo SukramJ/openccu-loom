@@ -143,8 +143,10 @@ parameter. OpenCCU-Loom **deliberately splits "hidden" into two usages**:
   (Custom / Combined / Week-Profile); never a standalone entity.
 - `Ignored` — a DP suppressed by the visibility gate's static rules
   (`IGNORED_PARAMETERS`, `HIDDEN_PARAMETERS`, wildcards, channel-operation-mode
-  mask) that is **user-toggleable through the un-ignore feature (ADR 0015)** —
-  a capability aiohomematic does not have, so it has no need for the distinction.
+  mask) that is **user-toggleable through the un-ignore feature (ADR 0015)**.
+  aiohomematic has the feature too (`un_ignore_list` in `central/config.py`,
+  `get_un_ignore_candidates` in `central/query_facade.py`) but no usage value
+  that marks the candidates.
 
 **Snapshot consequence:** ~2093 generic DPs (e.g. `CONFIG_PENDING`, `UNREACH`,
 `STICKY_UNREACH`, `SECTION`, `UPDATE_PENDING`, `ACTIVITY_STATE`, `DIRECTION`,
@@ -155,9 +157,9 @@ where aiohomematic emits `usage="no_create"` (no `forced_usage`).
 (`internal/model/datapoint/base.go`) returns `false` for both `Ignored` and
 `NoCreate` — neither is surfaced north-bound. The only consumer that
 distinguishes them is the un-ignore candidate list
-(`QueryFacade.GetUnIgnoreCandidates`, `internal/central/queryfacade.go`), an
-OpenCCU-Loom-only feature. Forcing these DPs to `NoCreate` to match
-aiohomematic would delete the un-ignore capability — so this is by design, not
+(`QueryFacade.GetUnIgnoreCandidates`, `internal/central/queryfacade.go`).
+Forcing these DPs to `NoCreate` to match
+aiohomematic would leave that list empty — so this is by design, not
 a bug.
 
 **Snapshot tolerance:** `script/model_snapshot_diff.py` (`canon_hidden_usage`)
@@ -1563,8 +1565,8 @@ These are deliberate caller-responsibility divergences, not missing features.
 | Item | Go value | Python value | Rationale |
 |---|---|---|---|
 | VALUES paramset TTL | no-expiry (push-invalidated) | `MAX_CACHE_AGE = 10 s` | Go receives VALUES updates via push events (XML-RPC/BIN-RPC callbacks); no polling needed. A push event is the authoritative invalidation signal; the cache holds the last-known value indefinitely until the next push arrives. Python polls and therefore needs a short global TTL as a stale-read guard. |
-| MASTER paramset TTL | 30 min | `MAX_CACHE_AGE = 10 s` | MASTER reads are expensive CCU radio operations (one XML-RPC `getParamset` per channel). 30 min reflects the fact that MASTER changes are operator-driven and rare; shorter TTL would produce unnecessary radio load on large installations. |
-| Sentinel paramset TTL | 5 min | `MAX_CACHE_AGE = 10 s` | Sentinel (placeholder) entries are created on cache-miss to prevent hammering the CCU on repeated requests for the same missing key. 5 min is a safety window that balances retry frequency against radio cost. |
+| MASTER paramset TTL | 30 min | `MAX_CACHE_AGE = 10 s` | MASTER changes are operator-driven and rare, and a refresh costs one XML-RPC `getParamset` per channel. The cost is calls to the interface process, not airtime: rfd answers MASTER from memory and asks the device only for a part of the configuration it has never read (`OpenCCU-Base/src/rfd/RFLogicalInstance.cpp:35-45`). Whether the HmIP service ever asks the device is unverified. |
+| Sentinel paramset TTL | 5 min | `MAX_CACHE_AGE = 10 s` | Sentinel (placeholder) entries are created on cache-miss to prevent hammering the CCU on repeated requests for the same missing key. 5 min is a safety window that balances retry frequency against the number of calls. |
 
 These three TTLs are intentional design choices, not an omission of Python's global constant. The Python `MAX_CACHE_AGE` works as a single safety net because Python's aiohomematic polls all paramsets; Go differentiates because push-based VALUES delivery makes an expiry clock redundant for that tier, while keeping MASTER/sentinel TTLs conservative.
 

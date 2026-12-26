@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package contract_test
 
@@ -17,10 +17,10 @@ import (
 //
 // The tables are:
 //
-// - hiddenParameters (visibility/rules.go:176) - ignoredParameters
-// (visibility/rules.go:204) - ignoredParametersEndPattern
-// (visibility/rules.go:284) - ignoredParametersStartPattern
-// (visibility/rules.go:289)
+//   - hiddenParameters
+//   - ignoredParameters
+//   - ignoredParametersEndPattern
+//   - ignoredParametersStartPattern
 func TestSuppressionTablesHaveReaders(t *testing.T) {
 	t.Parallel()
 

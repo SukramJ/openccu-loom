@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -297,13 +299,12 @@ func Login(d *AuthDeps) http.HandlerFunc {
 				problem.New(problem.TypeBadRequest, r, "Invalid JSON", err.Error()))
 			return
 		}
-		id, err := resolver.AuthenticateBasic(r.Context(), req.Username, req.Password)
-		if err != nil {
+		sess, err := signIn(r.Context(), d.Sessions, resolver, req.Username, req.Password)
+		if errors.Is(err, errLoginRefused) {
 			problem.Write(w, http.StatusUnauthorized,
 				problem.New(problem.TypeUnauthorized, r, "Invalid credentials", "login refused"))
 			return
 		}
-		sess, err := d.Sessions.Issue(id) //nolint:contextcheck // session persist detaches from the request ctx by design (best-effort durability); see ADR 0041
 		if err != nil {
 			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Session issue failed", err)
 			return
@@ -316,30 +317,66 @@ func Login(d *AuthDeps) http.HandlerFunc {
 		// session it just received never expires.
 		exp := sess.Expires.UTC()
 		JSON(w, http.StatusOK, meResponse{
-			Subject:   id.Subject,
-			Role:      string(id.Role),
-			Scheme:    string(id.Scheme),
+			Subject:   sess.Identity.Subject,
+			Role:      string(sess.Identity.Role),
+			Scheme:    string(sess.Identity.Scheme),
 			ExpiresAt: &exp,
 		})
 	}
 }
 
-// Logout revokes the caller's sessions, tears down their open WebSocket
-// connections, and clears the cookie.
+// errLoginRefused marks a login whose credentials do not hold.
+var errLoginRefused = errors.New("login refused")
+
+// loginAttempts bounds how often [signIn] checks the credentials again after
+// the account was revoked during the check.
+const loginAttempts = 3
+
+// signIn checks the credentials and issues a session for what they are worth
+// at that moment. When the account was changed or deleted while they were
+// being checked, it checks them again: a deleted account or a replaced
+// password is refused then, and a changed role comes out as the new one.
+func signIn(ctx context.Context, sessions *auth.SessionStore, users auth.UserStore, username, password string) (*auth.Session, error) {
+	for range loginAttempts {
+		mark := sessions.RevocationMark()
+		id, err := users.AuthenticateBasic(ctx, username, password)
+		if err != nil {
+			return nil, errLoginRefused
+		}
+		sess, err := sessions.IssueSince(mark, id) //nolint:contextcheck // session persist detaches from the request ctx by design (best-effort durability); see ADR 0041
+		if !errors.Is(err, auth.ErrAccountRevoked) {
+			return sess, err
+		}
+	}
+	return nil, errLoginRefused
+}
+
+// Logout ends the session it is presented with and, for a login, the
+// principal's other sessions and open WebSocket connections, and clears the
+// cookie.
 //
 // The presented session is always revoked by its own id. A by-subject sweep
-// cannot stand in for that: [auth.SessionStore.RevokeBySubject] deliberately
-// spares federated principals, so for a principal an external provider
-// vouched for it evicts nothing and the cookie value stays a valid
-// credential for the remainder of its TTL — while the browser is already on
-// the login screen and the operator has no other way to end the session.
+// cannot stand in for that: it follows the identity the request resolved to,
+// and a bearer token wins over the cookie. A cookie of another principal
+// would stay a valid credential for the remainder of its TTL — while the
+// browser is already on the login screen and the operator has no other way
+// to end the session.
 //
-// The by-subject sweep runs in addition: it drops the subject's other
+// The by-subject sweep runs in addition: it drops the principal's other
 // server-side sessions and — via the composed socket-aware revoker — closes
-// its open WebSocket connections. That teardown is what stops an already-open
-// /api/v1/events socket from dispatching commands under the identity it
-// captured at upgrade. Dropping the subject's other tabs is the intended,
-// acceptable consequence of an explicit logout.
+// its open WebSocket connections. The principal is the subject together with
+// the provider that knows it, or the local account. That teardown is what
+// stops an already-open /api/v1/events socket from dispatching commands under
+// the identity it captured at upgrade. Dropping the principal's other tabs is
+// the intended, acceptable consequence of an explicit logout.
+//
+// An API token does not get the sweep. It is a credential of its own, with a
+// role that may be lower than the account's, and it is ended by revoking it.
+// With the sweep, whoever holds a viewer token could sign the admin it is
+// named after out, as often as they like. A cookie sent along with the token
+// still ends its own session, whoever that belongs to. The other way round,
+// the sweep of a login also closes the connections that tokens of the same
+// name hold open; the tokens stay valid and their clients connect again.
 //
 // A nil revoker (test fixtures, a daemon without a live WebSocket surface)
 // leaves the cookie-id revocation as the whole operation.
@@ -349,8 +386,15 @@ func Logout(d *AuthDeps, revoker SessionRevoker) http.HandlerFunc {
 			d != nil && d.Sessions != nil {
 			d.Sessions.Revoke(c.Value) //nolint:contextcheck // session persist detaches from the request ctx by design (best-effort durability); see ADR 0041
 		}
-		if id, ok := auth.IdentityFrom(r.Context()); ok && revoker != nil && id.Subject != "" {
-			revoker.RevokeBySubject(id.Subject)
+		if id, ok := auth.IdentityFrom(r.Context()); ok && revoker != nil && id.Subject != "" && !id.Scheme.Token() {
+			// A federated principal and a local account can share a name
+			// without being the same person, so each logout reaches its own
+			// kind only.
+			if id.Scheme.Federated() {
+				revoker.RevokeFederated(id.Scheme, id.Subject)
+			} else {
+				revoker.RevokeBySubject(id.Subject)
+			}
 		}
 		auth.ClearSessionCookie(w)
 		w.WriteHeader(http.StatusNoContent)

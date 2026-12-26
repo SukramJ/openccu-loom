@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -87,11 +87,11 @@ func (s *climateChannelSaver) Save(ctx context.Context, c *schedule.Climate) err
 // using ch's installed refresher / writer, so `wp.Climate().Load(ctx)`
 // routes directly through ch without going through SchedulesDomain.
 //
-// Only the read half is taken today: the auto-refresh pass is the sole
-// production caller and it calls Load. Nothing in production calls
-// `wp.Climate().Save`, and until something does, the schedule write
-// path is [SchedulesDomain.PutClimateSchedule] — which the saver below
-// is NOT equivalent to, because it emits the P<n>_-prefixed key form
+// Only the read half has production callers: the auto-refresh pass, the
+// MQTT event bridge and the Matter schedule reader call Load. Nothing in
+// production calls `wp.Climate().Save`; the schedule write path is
+// [SchedulesDomain.PutClimateSchedule], which the saver below is NOT
+// equivalent to, because it emits the P<n>_-prefixed key form
 // unconditionally and applies neither the bare-schema branch nor the
 // destination descriptor filter that path relies on. Wiring a caller to
 // Save therefore needs that gap closed first.
@@ -108,17 +108,6 @@ func bindClimateScheduleIO(ch *device.Channel, wp *weekprofile.ProfileDataPoint)
 	wp.AttachClimateProfile(profile)
 }
 
-// defaultChannelLoader implements [weekprofile.Loader[*schedule.Simple]]
-// against a [device.Channel]. Reads the channel's MASTER paramset via the
-// installed refresher and parses the `<NN>_WP_<FIELD>` keys into a
-// [schedule.Simple].
-//
-// domain is the resolved schedule bucket (see [resolveScheduleDomain]). It is
-// only load-bearing for "lock": [weekprofile.ParseSimpleRawParamset] surfaces
-// the raw LEVEL / DURATION / TARGET_CHANNELS values, but a lock device encodes
-// lock_mode / lock_action / permission as combinations of those, so the loader
-// has to decode them explicitly for the read surfaces (MQTT Zeitplan attrs) to
-// show the real lock action rather than three permanent nulls.
 // targetChannelBits resolves the TARGET_CHANNELS bit positions for a schedule
 // channel from the device's own channel numbers.
 //
@@ -141,9 +130,10 @@ func targetChannelBits(ch *device.Channel) weekprofile.TargetChannelBits {
 // astroOffsetLimits reads the ASTRO_OFFSET bounds the channel declares.
 //
 // The CCU's own weekly-program editor holds no constant for this: it reads
-// ASTRO_OFFSET_MIN / ASTRO_OFFSET_MAX out of the paramset description and
-// clamps its input to them. Slot 1 is representative — a device declares the
-// same range on every slot.
+// the bounds of 01_WP_ASTRO_OFFSET out of the paramset description
+// (OpenCCU-Base/src/webui/www/config/easymodes/etc/hmipWeeklyProgramDevice.tcl:40-46)
+// and clamps its input to them. Slot 1 stands for the channel there as it
+// does here.
 func astroOffsetLimits(ch *device.Channel) weekprofile.AstroOffsetLimits {
 	if ch == nil {
 		return weekprofile.AstroOffsetLimits{}
@@ -155,6 +145,17 @@ func astroOffsetLimits(ch *device.Channel) weekprofile.AstroOffsetLimits {
 	return weekprofile.AstroOffsetLimits{Min: lo, Max: hi, Declared: true}
 }
 
+// defaultChannelLoader implements [weekprofile.Loader[*schedule.Simple]]
+// against a [device.Channel]. Reads the channel's MASTER paramset via the
+// installed refresher and parses the `<NN>_WP_<FIELD>` keys into a
+// [schedule.Simple].
+//
+// domain is the resolved schedule bucket (see [resolveScheduleDomain]). It is
+// only load-bearing for "lock": [weekprofile.ParseSimpleRawParamset] surfaces
+// the raw LEVEL / DURATION / TARGET_CHANNELS values, but a lock device encodes
+// lock_mode / lock_action / permission as combinations of those, so the loader
+// has to decode them explicitly for the read surfaces (MQTT Zeitplan attrs) to
+// show the real lock action rather than three permanent nulls.
 type defaultChannelLoader struct {
 	ch     *device.Channel
 	domain string
@@ -241,7 +242,7 @@ func (sv *defaultChannelSaver) Save(ctx context.Context, s *schedule.Simple) err
 // [weekprofile.BuildSimpleRawParamset].
 //
 // The count is read from the device rather than assumed: channels carry
-// 69 or 75 groups depending on model and firmware, and writing to one
+// 69 or 75 groups depending on the device, and writing to one
 // that does not exist fails the whole paramset with fault -5. A read
 // that fails yields 0, which skips the sweep — the active groups are
 // still written, so a save degrades to "does not clear deleted entries"
@@ -263,9 +264,9 @@ func (sv *defaultChannelSaver) declaredGroups(ctx context.Context) int {
 // writer, so `wp.Simple().Load(ctx)` routes directly through ch.
 //
 // As with [bindClimateScheduleIO], only Load has a production caller.
-// The saver below skips the supported-field filter and the lock
-// encoding the REST write path applies, so it is not yet an equivalent
-// write route.
+// The saver below skips the supported-field filter, the lock encoding and
+// the declared type of the target channels, all of which the REST write
+// path applies, so it is not yet an equivalent write route.
 //
 // domain is the resolved schedule bucket (see [resolveScheduleDomain]); the
 // loader uses it to decode lock-specific fields on the read path.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Global "unsaved changes" counter. Editors register/unregister on
 // mount/unmount and update their flag while editing. The App attaches
 // a single beforeunload listener that warns if any registered editor

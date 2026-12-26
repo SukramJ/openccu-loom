@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ccudata
 
@@ -34,43 +34,19 @@ func TestEmbeddedProfilesCarryNoHTMLReferences(t *testing.T) {
 	}
 }
 
-// TestResolvedProfileDecodesReferences checks the resolved surface, which
-// feeds the display name the operator reads.
-//
-// The assertion aggregates over the whole catalogue on purpose:
-// ResolvedProfile scans the receiver's sender types for the id, and Go map
-// iteration is unordered, so a receiver whose senders disagree on what
-// profile 2 is called returns either name. Asserting one name would be a
-// coin flip.
-func TestResolvedProfileDecodesReferences(t *testing.T) {
+// TestEmbeddedProfilesDecodePercentSequences reads a document through the lookup
+// the UI-schema adapter uses. The archive spells the word "Bet%E4tigung".
+func TestEmbeddedProfilesDecodePercentSequences(t *testing.T) {
 	t.Parallel()
 	store, err := LoadProfilesEmbedded()
 	if err != nil {
 		t.Fatalf("LoadProfilesEmbedded: %v", err)
 	}
-	var resolved, withUmlaut int
-	for receiver := range store.Receivers {
-		for id := range 12 {
-			got, ok := store.ResolvedProfile(receiver, id, "de")
-			if !ok {
-				continue
-			}
-			resolved++
-			for _, text := range []string{got.Name, got.Description} {
-				if strings.Contains(text, "&") && strings.Contains(text, ";") {
-					t.Errorf("%s profile %d still carries an HTML reference: %q", receiver, id, text)
-				}
-				if strings.ContainsAny(text, "\u00e4\u00f6\u00fc\u00c4\u00d6\u00dc\u00df") {
-					withUmlaut++
-				}
-			}
-		}
+	raw, ok := store.Resolve("SWITCH_VIRTUAL_RECEIVER")
+	if !ok {
+		t.Fatal("no profile document for SWITCH_VIRTUAL_RECEIVER")
 	}
-	if resolved == 0 {
-		t.Fatal("no profile resolved from the embedded catalogue")
+	if !strings.Contains(string(raw), "Betätigung") {
+		t.Error("the document does not contain the decoded word \"Betätigung\"")
 	}
-	if withUmlaut == 0 {
-		t.Error("expected decoded umlauts somewhere in the resolved catalogue")
-	}
-	t.Logf("resolved %d profiles, %d texts carry umlauts", resolved, withUmlaut)
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package sbom carries the software bill of materials the release build
 // embeds into the binary. `make sbom` writes gen/sbom.cdx.json.gz (the Go

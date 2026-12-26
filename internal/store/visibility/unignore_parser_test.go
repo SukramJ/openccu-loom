@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
-// unignore_parser_test.go tests the ParseUnIgnoreLine / ParseUnIgnoreRules
-// parsing surface, the UnIgnoreEntry.ChannelNo field, the exported
-// IgnoreCacheKey / UnIgnoreCacheKey types, the ParsedUnIgnoreLine /
-// ParsedUnIgnoreRules types, IsUnIgnoredCustomOnly, and
+// unignore_parser_test.go tests the ParseUnIgnoreLine / ParseUnIgnore
+// parsing surface, the UnIgnoreEntry.ChannelNo field, the
+// ParsedUnIgnoreLine type, IsUnIgnoredCustomOnly, and
 // Registry.CheckIgnoreParametersIsClean.
 
 package visibility
@@ -256,10 +255,10 @@ func TestParseUnIgnoreLineOriginalLine(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ParseUnIgnoreRules function
+// ParseUnIgnore function
 // ---------------------------------------------------------------------------
 
-func TestParseUnIgnoreRulesBasic(t *testing.T) {
+func TestParseUnIgnoreBasic(t *testing.T) {
 	t.Parallel()
 	input := strings.NewReader(`
 # comment line
@@ -267,88 +266,23 @@ func TestParseUnIgnoreRulesBasic(t *testing.T) {
 AES_ACTIVE
 AES_ACTIVE:VALUES@HM-CC-RT-DN:
 `)
-	rules, err := ParseUnIgnoreRules(input)
-	if err != nil {
-		t.Fatalf("ParseUnIgnoreRules: %v", err)
-	}
-	if len(rules.Entries) != 2 {
-		t.Errorf("Entries len=%d want 2", len(rules.Entries))
-	}
-	if rules.SkippedLines != 0 {
-		t.Errorf("SkippedLines=%d want 0 for valid input", rules.SkippedLines)
-	}
-}
-
-func TestParseUnIgnoreRulesEmptyInput(t *testing.T) {
-	t.Parallel()
-	rules, err := ParseUnIgnoreRules(strings.NewReader(""))
-	if err != nil {
-		t.Fatalf("ParseUnIgnoreRules empty: %v", err)
-	}
-	if len(rules.Entries) != 0 {
-		t.Errorf("Entries len=%d want 0 for empty input", len(rules.Entries))
-	}
-	if rules.SkippedLines != 0 {
-		t.Errorf("SkippedLines=%d want 0 for empty input", rules.SkippedLines)
-	}
-}
-
-func TestParseUnIgnoreRulesParseUnIgnoreCompatibility(t *testing.T) {
-	t.Parallel()
-	input := `AES_ACTIVE
-AES_ACTIVE:VALUES@HM-CC-RT-DN:1`
-	entries1, err := ParseUnIgnore(strings.NewReader(input))
+	entries, err := ParseUnIgnore(input)
 	if err != nil {
 		t.Fatalf("ParseUnIgnore: %v", err)
 	}
-	rules, err := ParseUnIgnoreRules(strings.NewReader(input))
+	if len(entries) != 2 {
+		t.Errorf("Entries len=%d want 2", len(entries))
+	}
+}
+
+func TestParseUnIgnoreEmptyInput(t *testing.T) {
+	t.Parallel()
+	entries, err := ParseUnIgnore(strings.NewReader(""))
 	if err != nil {
-		t.Fatalf("ParseUnIgnoreRules: %v", err)
+		t.Fatalf("ParseUnIgnore empty: %v", err)
 	}
-	if len(entries1) != len(rules.Entries) {
-		t.Errorf("ParseUnIgnore returned %d entries, ParseUnIgnoreRules returned %d — must be equal",
-			len(entries1), len(rules.Entries))
-	}
-}
-
-// ---------------------------------------------------------------------------
-// IgnoreCacheKey / UnIgnoreCacheKey exported types
-// ---------------------------------------------------------------------------
-
-func TestIgnoreCacheKeyFields(t *testing.T) {
-	t.Parallel()
-	k := IgnoreCacheKey{
-		Model:       "HM-CC-RT-DN",
-		ChannelType: "CLIMATECONTROL_RT_TRANSCEIVER",
-		ChannelNo:   1,
-		ParamsetKey: hmenum.ParamsetKeyValues,
-		Parameter:   hmenum.ParameterSetTemperature,
-	}
-	if k.Model != "HM-CC-RT-DN" {
-		t.Errorf("Model=%q want HM-CC-RT-DN", k.Model)
-	}
-	if k.ChannelNo != 1 {
-		t.Errorf("ChannelNo=%d want 1", k.ChannelNo)
-	}
-	if k.ParamsetKey != hmenum.ParamsetKeyValues {
-		t.Errorf("ParamsetKey=%q want VALUES", k.ParamsetKey)
-	}
-}
-
-func TestUnIgnoreCacheKeyFields(t *testing.T) {
-	t.Parallel()
-	k := UnIgnoreCacheKey{
-		Model:       "HM-CC-RT-DN",
-		ChannelType: "CLIMATECONTROL_RT_TRANSCEIVER",
-		ParamsetKey: hmenum.ParamsetKeyValues,
-		Parameter:   hmenum.ParameterSetTemperature,
-		CustomOnly:  true,
-	}
-	if !k.CustomOnly {
-		t.Error("CustomOnly must be settable to true")
-	}
-	if k.Parameter != hmenum.ParameterSetTemperature {
-		t.Errorf("Parameter=%q want SET_TEMPERATURE", k.Parameter)
+	if len(entries) != 0 {
+		t.Errorf("Entries len=%d want 0 for empty input", len(entries))
 	}
 }
 
@@ -457,7 +391,7 @@ func TestParseUnIgnoreLineInvalidParamset(t *testing.T) {
 
 func TestDeciderUnIgnoreLeadingGuardBypassesAllBranches(t *testing.T) {
 	t.Parallel()
-	// V2-02: un-ignore check fires BEFORE static IGNORED_PARAMETERS and
+	// The un-ignore check fires BEFORE static IGNORED_PARAMETERS and
 	// ignoreParametersByDevice. A simple un-ignore entry must bypass all
 	// branches, not just branch 1 and 3.
 	d := NewParameterDecider(nil)
@@ -470,24 +404,6 @@ func TestDeciderUnIgnoreLeadingGuardBypassesAllBranches(t *testing.T) {
 	// IsSimple=true → matches any VALUES paramset on any model/channel.
 	if d.IsParameterIgnored("HmIP-eTRV", "TRANSCEIVER", channelNoUnknown,
 		hmenum.ParamsetKeyValues, hmenum.ParameterPartyTemperature) {
-		t.Fatal("simple un-ignore must bypass all ignore branches (V2-02 leading guard)")
-	}
-}
-
-// ---------------------------------------------------------------------------
-// ParsedUnIgnoreRules type
-// ---------------------------------------------------------------------------
-
-func TestParsedUnIgnoreRulesType(t *testing.T) {
-	t.Parallel()
-	r := ParsedUnIgnoreRules{
-		Entries:      []UnIgnoreEntry{{Parameter: "AES_ACTIVE"}},
-		SkippedLines: 2,
-	}
-	if len(r.Entries) != 1 {
-		t.Errorf("Entries len=%d want 1", len(r.Entries))
-	}
-	if r.SkippedLines != 2 {
-		t.Errorf("SkippedLines=%d want 2", r.SkippedLines)
+		t.Fatal("simple un-ignore must bypass all ignore branches")
 	}
 }

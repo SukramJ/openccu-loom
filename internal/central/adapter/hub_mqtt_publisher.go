@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -199,24 +199,24 @@ func (p *HubMQTTPublisher) RetractCentral(u *central.Unit, connectivityInterface
 	if p == nil || u == nil || p.wiring == nil {
 		return
 	}
-	// FIRST, and before anything is queued: end this CCU's ReGa poller and
-	// wait for it. It is the only source that keeps publishing on a timer
-	// rather than on an event, so it is the only one that can enqueue a fold
-	// AFTER the retract below and leave a retained `online` on the gate topic
-	// of a CCU that is gone. Done ahead of the bridge check too: the poller
-	// has to go even when there is nowhere to publish the retract.
+	// FIRST, and before anything is queued: drop the subscription to this
+	// CCU's ReGa liveness. The poll behind it runs on a timer and belongs to
+	// the connection, not to this publisher, so a result could otherwise
+	// enqueue a fold AFTER the retract below and leave a retained `online` on
+	// the gate topic of a CCU that is gone. Done ahead of the bridge check
+	// too: the subscription has to go even when there is nowhere to publish
+	// the retract.
 	//
-	// WHAT THE FIFO FAN-OUT DOES AND DOES NOT GUARANTEE. Stopping the poller
-	// first orders the retract after everything that poller queued, and the
+	// WHAT THE FIFO FAN-OUT DOES AND DOES NOT GUARANTEE. Unsubscribing first
+	// orders the retract after everything the subscription queued, and the
 	// single FIFO worker keeps that order — WITHIN ONE WIRING GENERATION. The
 	// generation is not a given: [HubMQTTPublisher.Start] begins with
 	// [HubMQTTPublisher.Stop], and Start is what the broker supervisor's
 	// on-connect hook calls, so a reconnect landing between this enqueue and
-	// the worker's drain retires the queue the retract is sitting in. That
-	// used to discard it outright — a retract is the one job the next Start
-	// does not re-issue, since the next Start publishes the DECLARE instead —
-	// which is why Stop now drains the durable remainder before cancelling
-	// ([mqttFanout.stopDraining]). Reproduced, and pinned, by
+	// the worker's drain retires the queue the retract is sitting in. A
+	// retract is the one job the next Start does not re-issue, since the next
+	// Start publishes the DECLARE instead, so Stop drains the durable
+	// remainder before cancelling ([mqttFanout.stopDraining]). Pinned by
 	// TestAQueuedRetractSurvivesABrokerReconnect.
 	//
 	// One exposure of that shape is NOT closed here and is stated rather than
@@ -434,8 +434,8 @@ func (p *HubMQTTPublisher) wireOneCentral(ctx context.Context, u *central.Unit) 
 	// gate depend on: sysvars, programs, the system scores and the message
 	// aggregates all come from ReGa. A ReGaHss that dies or hangs while
 	// `rfd`/`HMIPServer` keep serving leaves every interface reachable and
-	// every one of those values frozen. The poller is what gives that case an
-	// edge to publish; it is gated on the serial for the same reason the seed
+	// every one of those values frozen. This subscription is what gives that
+	// case an edge to publish; it is gated on the serial for the same reason the seed
 	// is, and it feeds the SAME debounce rather than one of its own.
 	p.subscribeRegaLiveness(ctx, b, u, hi.Serial, hubModel)
 
@@ -488,8 +488,8 @@ func (p *HubMQTTPublisher) wireOneCentral(ctx context.Context, u *central.Unit) 
 	p.wireHubFeatureGate(ctx, u, b, centralName, disco)
 
 	// --- AlarmMessages ---
-	// PublishAlarmMessages is on the Bridge (the Wiring wrapper is not yet
-	// generated); call through w.Bridge() so we keep the same error-
+	// PublishAlarmMessages is on the Bridge; the Wiring wraps only Publish,
+	// PublishProgramState and PublishSysvar. Call through w.Bridge() so we keep the same error-
 	// suppression contract as the other Wiring helpers.
 	publishAlarm := func(msgs []hub.AlarmMessage) {
 		p.publish(func() {
@@ -853,8 +853,8 @@ func (p *HubMQTTPublisher) wireInstallMode(
 }
 
 // seedConnectivityDiscovery publishes the connectivity binary_sensor
-// discovery for every registered interface of the central. It runs as the
-// first queued job of the wiring pass, on the fan-out worker — the
+// discovery for every registered interface of the central. It is queued
+// before the live event subscription attaches and runs on the fan-out worker — the
 // `connectivityDiscovered` map it fills is shared with the live event
 // subscription, which touches it from the same worker, so each interface is
 // announced at most once without a lock. Reference
@@ -1160,16 +1160,6 @@ func sysvarDiscoveryItem(centralName string, sv *hub.Sysvar, hubModel *hub.Hub, 
 	return item
 }
 
-// connectivityTopicProvider returns the connectivity aggregate the bridge
-// should render topics from: the unit's own — the object the reconciler
-// writes — rather than a shared throw-away one, so the topic provider is
-// the state holder whenever there is one.
-//
-// MQTTTopicsForInterface reads no field of its receiver today, so a central
-// whose aggregate is not wired yet is served by a stand-in of the same type
-// and gets the same topic. That fallback is the only reason an unwired
-// aggregate is not an error here.
-
 // queueCCUReachabilitySeed queues the per-CCU gate's seeding write, unless
 // this central's serial has not resolved yet.
 //
@@ -1286,10 +1276,10 @@ func regaLivenessStateName(s regaLivenessState) string {
 // publishCCUReachability folds this CCU's interface states into the per-CCU
 // availability gate and hands the result to the bridge, which debounces it.
 //
-// Both callers go through here — the seed queued ahead of the hub discovery
-// builds, and the re-fold on every ConnectivityChangedEvent — so the byte
-// that seeds the topic and the byte that updates it can never be computed by
-// two different folds.
+// Every caller goes through here — the seed queued ahead of the hub discovery
+// builds, the re-fold on every ConnectivityChangedEvent and the one on every
+// ReGa liveness change — so the byte that seeds the topic and the byte that
+// updates it can never be computed by two different folds.
 func (p *HubMQTTPublisher) publishCCUReachability(
 	ctx context.Context, b *mqtt.Bridge, centralName string, hubModel *hub.Hub,
 ) {
@@ -1404,6 +1394,15 @@ func ccuReachable(hubModel *hub.Hub, rega regaLivenessState) bool {
 	return interfacesUp && rega != regaLivenessDown
 }
 
+// connectivityTopicProvider returns the connectivity aggregate the bridge
+// should render topics from: the unit's own — the object the reconciler
+// writes — rather than a shared throw-away one, so the topic provider is
+// the state holder whenever there is one.
+//
+// MQTTTopicsForInterface reads no field of its receiver today, so a central
+// whose aggregate is not wired yet is served by a stand-in of the same type
+// and gets the same topic. That fallback is the only reason an unwired
+// aggregate is not an error here.
 func connectivityTopicProvider(hubModel *hub.Hub) *hub.Connectivity {
 	if hubModel != nil {
 		if conn := hubModel.ConnectivityDataPoints(); conn != nil {

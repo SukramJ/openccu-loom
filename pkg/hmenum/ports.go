@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmenum
 
 // Default port constants.
 //
-// The callback ports are also named in SPECIFICATION.md §5 (the
-// south-bound transport table, `:8120` and `:8129`); the CCU-side ports
-// below are not stated there at all. The citation this comment used to
-// carry pointed at §7.2, which is the risk register.
+// The callback ports are also named in SPECIFICATION.md §4.3 (callback
+// servers); the CCU-side ports below are not stated there.
 const (
 	// DefaultJSONRPCPort is the HTTP port for CCU JSON-RPC (/api/homematic.cgi).
 	DefaultJSONRPCPort = 80
@@ -33,7 +31,7 @@ type DetectionPort struct {
 	TLS   int // 0 = no TLS variant
 }
 
-// DetectionPorts maps each MVP interface to its canonical probe ports.
+// DetectionPorts maps each interface to its canonical probe ports.
 // The HmIP-RF entry covers HmIP-Wired devices too: the CCU exposes a
 // single HmIP service on port 2010/42010 for both RF and Wired
 // flavours.

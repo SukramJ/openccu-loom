@@ -1,33 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
-// Per-domain entity-description tables ported from
-//
-// (numbers.py, switches.py, covers.py, locks.py, sirens.py, valves.py,
-// buttons.py, selects.py). Each domain has two maps:
+// Entity-description tables of the number, switch, cover, lock, siren,
+// valve, button and select domains, with the rules of the Home Assistant
+// integration for those domains. A domain has up to two maps; an empty one
+// is omitted:
 //
 //   - <domain>RulesByDeviceAndParam — keyed by (device-prefix,
-//     parameter); only entries that carry a devices= constraint in Python.
-//   - <domain>RulesByParam — keyed by parameter name only; entries
-//     without a devices= constraint.
+//     parameter): the rules that name devices.
+//   - <domain>RulesByParam — keyed by parameter name only: the rules
+//     that name none.
 //
-// Maps that would be empty are omitted.
-//
-// Lookup priority mirrors the upstream HA-integration reference's EntityDescriptionRule priority
-// field: device-and-param entries shadow param-only entries for the same
-// parameter when the device prefix matches. The lookups in
+// An entry of the first map that matches the device takes precedence over
+// one of the second for the same parameter, as the higher priority of a
+// device-specific rule has it in the integration. The lookups in
 // entity_description_lookup.go consult these tables.
 
 // ---------------------------------------------------------------------------
 // Number
 // ---------------------------------------------------------------------------
 
-// numberRulesByDeviceAndParam holds per-device Number overrides from
-// numbers.py.
+// numberRulesByDeviceAndParam holds the per-device Number overrides:
 //
-// Source rules (priority > 0, i.e. device-specific):
 //   - HMW-IO-12-Sw14-DR / FREQUENCY → mHz unit (non-standard)
 //   - HmIP-eTRV / LEVEL → disabled percentage (pipe-level semantics)
 //   - HmIP-HEATING / LEVEL → same as eTRV
@@ -48,13 +44,14 @@ var numberRulesByDeviceAndParam = map[devParam]HARegistryDescription{
 	},
 }
 
-// numberRulesByParam holds generic Number overrides from numbers.py.
+// numberRulesByParam holds the Number overrides that name no device:
 //
-// Source rules (no devices= constraint): - FREQUENCY → Hz (frequency
-// device-class) - LEVEL     → % (percentage) - LEVEL_2   → % (percentage,
-// second axis e.g. slat angle) - Timer-style writable parameters →
-// enabled_by_default=false (ON_TIME, RAMP_TIME, BOOST_TIME, …). Mirrors the
-// hidden-by-default behaviour.
+//   - FREQUENCY → Hz, frequency device-class
+//   - LEVEL     → %
+//   - LEVEL_2   → %, the second axis, e.g. the slat angle
+//   - the time parameters (ON_TIME, RAMP_TIME, BOOST_TIME_PERIOD, …) →
+//     CONFIG, disabled. These are this daemon's own; the integration has no
+//     number rule for them.
 var numberRulesByParam = map[string]HARegistryDescription{
 	"FREQUENCY": {
 		Key:               "FREQUENCY",
@@ -105,27 +102,9 @@ var numberRulesByParam = map[string]HARegistryDescription{
 // Switch
 // ---------------------------------------------------------------------------
 
-// switchRulesByDeviceAndParam holds per-device Switch overrides from
-// switches.py.
+// switchRulesByParam holds the Switch overrides. They name no device; the
+// outlet class of an HmIP-PS comes from [HARegistryDescriptionLookup]:
 //
-// Source rule:
-//   - HmIP-PS → outlet device-class (OUTLET key)
-var switchRulesByDeviceAndParam = map[devParam]HARegistryDescription{
-	// HmIP-PS: the switched socket is classified as an outlet.
-	// The Python rule carries category=DataPointCategory.SWITCH with
-	// devices=("HmIP-PS",) and no parameter constraint; the parameter
-	// dimension is represented as the empty string here so callers can
-	// match on device alone.
-	{"HmIP-PS", ""}: {
-		Key:         "OUTLET",
-		DeviceClass: "outlet",
-	},
-}
-
-// switchRulesByParam holds generic Switch overrides from
-// switches.py.
-//
-// Source rules (no devices= constraint):
 //   - SCHEDULE_SWITCH           → CONFIG, disabled
 //   - INHIBIT                   → disabled
 //   - MOTION_DETECTION_ACTIVE   → CONFIG, disabled
@@ -174,11 +153,9 @@ var switchRulesByParam = map[string]HARegistryDescription{
 // Cover
 // ---------------------------------------------------------------------------
 
-// coverRulesByDeviceAndParam holds per-device Cover overrides from
-// covers.py.
-// All COVER_RULES carry devices= constraints, so there is no param-only map.
+// coverRulesByDeviceAndParam holds the per-device Cover overrides. Every
+// cover rule names devices, so there is no param-only map.
 //
-// Source rules:
 //   - HmIP-BBL, HmIP-FBL, HmIP-DRBLI4, HmIPW-DRBL4 → blind
 //   - HmIP-BROLL, HmIP-FROLL, HM-LC-Bl1PBU-FM        → shutter
 //   - HmIP-HDM1                                        → shade
@@ -205,15 +182,13 @@ var coverRulesByDeviceAndParam = map[devParam]HARegistryDescription{
 // Lock
 // ---------------------------------------------------------------------------
 
-// lockRulesByParam holds generic Lock overrides from
-// locks.py.
+// lockRulesByParam holds the Lock override:
 //
-// Source rule:
 //   - BUTTON_LOCK postfix → CONFIG, disabled
 //
-// The Python rule uses postfix= rather than parameters=; the key here is
-// the postfix string so callers use the same postfix-lookup pattern as
-// [LookupLockByPostfix].
+// The key is a data point's name postfix, not a parameter, so
+// [LookupLockRule] finds it only when it is asked with the postfix. The
+// lookup by postfix proper is [HARegistryDescriptionLookup].
 var lockRulesByParam = map[string]HARegistryDescription{
 	"BUTTON_LOCK": {
 		Key:              "BUTTON_LOCK",
@@ -226,11 +201,9 @@ var lockRulesByParam = map[string]HARegistryDescription{
 // Siren
 // ---------------------------------------------------------------------------
 
-// sirenRulesByDeviceAndParam holds per-device Siren overrides from
-// sirens.py.
+// sirenRulesByDeviceAndParam holds the per-device Siren override:
 //
-// Source rule:
-//   - HmIP-SWSD → disabled (smoke-detector siren; only activate on alarm)
+//   - HmIP-SWSD → disabled (the siren of the smoke detector)
 var sirenRulesByDeviceAndParam = map[devParam]HARegistryDescription{
 	{"HmIP-SWSD", ""}: {Key: "SWSD", EnabledByDefault: new(false)},
 }
@@ -239,16 +212,12 @@ var sirenRulesByDeviceAndParam = map[devParam]HARegistryDescription{
 // Valve
 // ---------------------------------------------------------------------------
 
-// valveRulesByDeviceAndParam holds per-device Valve overrides from
-// valves.py.
+// valveRulesByDeviceAndParam holds the per-device Valve overrides:
 //
-// Source rule:
-//   - ELV-SH-WSM (note: trailing space in Python is intentional prefix)
-//   - HmIP-WSM → water device-class (irrigation valve)
+//   - ELV-SH-WSM, HmIP-WSM → water device-class (irrigation valve)
 //
-// The Python entry uses devices=("ELV-SH-WSM ", "HmIP-WSM"). The trailing
-// space on "ELV-SH-WSM " is preserved as a key; callers using
-// [hasModelPrefix] will strip that via prefix matching anyway.
+// The integration spells the first model with a trailing space. The key here
+// has none, so it matches the model name itself.
 var valveRulesByDeviceAndParam = map[devParam]HARegistryDescription{
 	{"ELV-SH-WSM", ""}: {Key: "WSM", DeviceClass: "water"},
 	{"HmIP-WSM", ""}:   {Key: "WSM", DeviceClass: "water"},
@@ -258,17 +227,12 @@ var valveRulesByDeviceAndParam = map[devParam]HARegistryDescription{
 // Button
 // ---------------------------------------------------------------------------
 
-// buttonRulesByParam holds generic Button overrides from
-// buttons.py.
+// buttonRulesByParam holds the Button overrides:
 //
-// Source rules (no devices= constraint):
-//   - RESET_MOTION    → CONFIG, disabled  (config_button factory)
-//   - RESET_PRESENCE  → CONFIG, disabled  (config_button factory)
-//   - PRESS_LONG      → disabled, no category (button factory; default enabled=false)
-//   - PRESS_SHORT     → disabled, no category (button factory; default enabled=false)
-//
-// Note: factories.button() defaults enabled_default=False, no entity_category.
-// factories.config_button() adds entity_category=CONFIG.
+//   - RESET_MOTION    → CONFIG, disabled
+//   - RESET_PRESENCE  → CONFIG, disabled
+//   - PRESS_LONG      → disabled, no category
+//   - PRESS_SHORT     → disabled, no category
 var buttonRulesByParam = map[string]HARegistryDescription{
 	"RESET_MOTION": {
 		Key:              "RESET_MOTION",
@@ -294,10 +258,8 @@ var buttonRulesByParam = map[string]HARegistryDescription{
 // Select
 // ---------------------------------------------------------------------------
 
-// selectRulesByParam holds generic Select overrides from
-// selects.py.
+// selectRulesByParam holds the Select override:
 //
-// Source rule:
 //   - HEATING_COOLING → CONFIG, disabled
 var selectRulesByParam = map[string]HARegistryDescription{
 	"HEATING_COOLING": {

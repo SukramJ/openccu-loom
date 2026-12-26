@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmenum
 
@@ -49,7 +49,7 @@ func TestFlagBitmask(t *testing.T) {
 func TestFlagStickyIsASingleBit(t *testing.T) {
 	// FLAGS is an OR of single bits, so every member must be a power of
 	// two. The value this test used to lock (decimal 10) was not one:
-	// it is INTERNAL|SERVICE. See TestHmEnumFlagStickyIsFirmwareBit4 for
+	// it is INTERNAL|SERVICE. See TestFlagStickyIsFirmwareBit4 for
 	// the firmware citation and the two descriptor values that a
 	// non-bit constant misclassifies.
 	for _, f := range []Flag{FlagVisible, FlagInternal, FlagTransform, FlagService, FlagSticky} {
