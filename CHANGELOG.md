@@ -11,6 +11,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **go-fabric v0.47.0 → v0.48.0.** A controller's write of an access
   control entry whose fabric index is no number is refused; the index was
   replaced before. The schema snapshot and the store schema are unchanged.
+- **go-fabric-ui v0.32.0 → v0.33.0** (Go module and npm package), built with
+  newer versions of its libraries.
 - **A silent panic only notifies, and by default the panel does not show it**
   (ADR 0099). It switches on no siren, no flash and no alarm light, also
   after a restart. Unless `alarm.duress_visibility` is `full`, the zone state,
