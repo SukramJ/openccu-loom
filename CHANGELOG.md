@@ -30,6 +30,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   on it. The add-device dialog uses it, so it also offers the search on a CCU
   whose only interface is BidCos-Wired. The MCP tool `list_interfaces` carries
   it too.
+- REST API 21.19.0: `GET /interfaces` with `pairing`, and the refusal of the
+  pairing window for BidCos-Wired.
 - **go-fabric v0.47.0 → v0.48.0.** A controller's write of an access
   control entry whose fabric index is no number is refused; the index was
   replaced before. The schema snapshot and the store schema are unchanged.
@@ -86,8 +88,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   is. Disarm first, or switch that option on. Arming a disarmed zone, a login,
   an API token, a keypad slot, a remote key and the arm schedule are not
   affected.
-- REST API 21.17.0: the descriptions name the behaviour above, and
-  `GET /interfaces` says how a device is paired (see BidCos-Wired).
+- REST API 21.17.0: the descriptions name the behaviour above, no schema
+  changes.
 - **Client pairing: tighter limits.** An address has at most three requests
   pending at a time, besides the five in all. The hourly budget and the
   pending limit count an IPv6 /64 as one address. A client has to reveal its
