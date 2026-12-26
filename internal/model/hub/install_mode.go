@@ -24,6 +24,23 @@ var ErrInstallModeInvalidDuration = errors.New("install mode: duration must be p
 // surface).
 var ErrLocalInstallModeUnsupported = errors.New("install mode: local teach-in not supported on this interface")
 
+// ErrPairingBySearch is returned when a pairing window is asked for on an
+// interface whose devices are found with the bus search. Its text names the
+// way that works, because every surface shows it to the operator.
+var ErrPairingBySearch = errors.New("no pairing window on this interface, start the bus search to find new devices")
+
+// RequirePairingWindow returns [ErrPairingBySearch] for an interface whose
+// devices join by the bus search, and nil for every other one. Each surface
+// that opens or closes a pairing window calls it before the lookup: such an
+// interface has no install-mode data point, and "not found" would send the
+// operator looking for a missing interface.
+func RequirePairingWindow(interfaceID string) error {
+	if hmenum.Interface(interfaceID).PairingMethod() == hmenum.PairingMethodSearch {
+		return fmt.Errorf("install mode: %s: %w", interfaceID, ErrPairingBySearch)
+	}
+	return nil
+}
+
 // ErrInstallModeInvalidLocalInput wraps SGTIN / device-key normalisation
 // failures so the REST/WS surfaces can answer 422 instead of a generic
 // upstream error.

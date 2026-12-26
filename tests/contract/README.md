@@ -18,7 +18,7 @@ GOMAXPROCS=2 go test -p 2 -run TestContractCatalogueIsComplete ./tests/contract/
 build when this file drifts from the guard functions actually present on
 disk, in either direction.
 
-Guards without a doc comment: 8 of 578.
+Guards without a doc comment: 8 of 579.
 
 | Guard | File | Holds |
 |---|---|---|
@@ -171,8 +171,9 @@ Guards without a doc comment: 8 of 578.
 | TestConfigRestoreClassification | hmenum_constants_test.go | TestConfigRestoreClassification pins the exact set of interfaces that expose `restoreConfigToDevice`: HmIP-RF and BidCos-RF, because rfd and HMIPServer implement the method while hs485d (BidCos-Wired) does not. |
 | TestDataPointCategoryClassificationIsExhaustive | hmenum_constants_test.go | TestDataPointCategoryClassificationIsExhaustive drives [hmenum.ValidateStartup] from the enum itself. |
 | TestDeviceSearchClassification | hmenum_constants_test.go | TestDeviceSearchClassification pins InterfacesSupportingDeviceSearch to exactly {BidCos-Wired}: only hs485d implements the wired-bus scan `searchDevices`. |
-| TestInstallModeClassification | hmenum_constants_test.go | TestInstallModeClassification pins the exact set of interfaces that support install (pairing) mode: HmIP-RF, BidCos-RF, and BidCos-Wired. |
+| TestInstallModeClassification | hmenum_constants_test.go | TestInstallModeClassification pins the exact set of interfaces that support install (pairing) mode: HmIP-RF and BidCos-RF. |
 | TestInterfaceWireStrings | hmenum_constants_test.go | TestInterfaceWireStrings locks the exact wire tokens every CCU interface uses. |
+| TestPairingMethodPerInterface | hmenum_constants_test.go | TestPairingMethodPerInterface pins how a device joins each interface and that no interface is in both sets behind [hmenum.Interface.PairingMethod]: one in both would be offered a window its daemon has no method for. |
 | TestReplaceClassification | hmenum_constants_test.go | TestReplaceClassification pins the exact set of interfaces whose daemon exposes `listReplaceableDevices` / `replaceDevice`: BidCos-RF and BidCos-Wired, because rfd and hs485d implement the guided device-replace swap while HMIPServer (HmIP-RF) throws NotImplementedException. |
 | TestTeamsClassification | hmenum_constants_test.go | TestTeamsClassification pins the team-assignment interface set: rfd (BidCos-RF) and HMIPServer (HmIP-RF) implement setTeam/listTeams; BidCos-Wired, CUxD and VirtualDevices do not. |
 | TestHmtypesPathDataHasNoDaemonConsumer | hmtypes_pathdata_consumers_test.go | hmtypes.PathData used to document itself as the type that "drives MQTT topic generation, REST URL routing, and UI breadcrumbs". |

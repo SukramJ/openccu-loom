@@ -6,6 +6,7 @@ package adapter
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/central"
@@ -67,7 +68,7 @@ func buildAdminFixture(t *testing.T, iface hmenum.Interface, addr string) *admin
 //
 // The gate is a property of the backend call, not only of the data-point
 // wiring: hmenum documents setInstallMode as meaningful for HmIP-RF and
-// BidCos-* but not for VirtualDevices (aggregated groups, no radio) or CUxD
+// BidCos-RF but not for BidCos-Wired (the refusal names the bus search), VirtualDevices (aggregated groups, no radio) or CUxD
 // (synchronous, returns ErrUnsupported). Without the gate a VirtualDevices
 // address put a real setInstallMode on the wire against a radio-less daemon.
 func TestInstallModeConsultsTheInterfaceCapability(t *testing.T) {
@@ -79,6 +80,7 @@ func TestInstallModeConsultsTheInterfaceCapability(t *testing.T) {
 	}{
 		{hmenum.InterfaceHmIPRF, false},
 		{hmenum.InterfaceBidCosRF, false},
+		{hmenum.InterfaceBidCosWired, true},
 		{hmenum.InterfaceVirtualDevices, true},
 		{hmenum.InterfaceCUxD, true},
 	} {
@@ -89,6 +91,10 @@ func TestInstallModeConsultsTheInterfaceCapability(t *testing.T) {
 		if refused != tc.wantRefused {
 			t.Fatalf("SetInstallMode on %s: refused=%v (err=%v), want refused=%v",
 				tc.iface, refused, err, tc.wantRefused)
+		}
+		namesSearch := err != nil && strings.Contains(err.Error(), "bus search")
+		if want := tc.iface.SupportsDeviceSearch(); namesSearch != want {
+			t.Fatalf("SetInstallMode on %s: err=%v, names the bus search=%v, want %v", tc.iface, err, namesSearch, want)
 		}
 	}
 }

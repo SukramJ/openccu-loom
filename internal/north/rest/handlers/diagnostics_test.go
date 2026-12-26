@@ -23,9 +23,9 @@ type stubInterfaceIndex struct{ states []hmapi.InterfaceState }
 func (s *stubInterfaceIndex) Interfaces() []hmapi.InterfaceState { return s.states }
 
 func (s *stubInterfaceIndex) Interface(id string) (hmapi.InterfaceState, bool) {
-	for _, st := range s.states {
-		if st.ID == id {
-			return st, true
+	for n := range s.states {
+		if s.states[n].ID == id {
+			return s.states[n], true
 		}
 	}
 	return hmapi.InterfaceState{}, false

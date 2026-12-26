@@ -4,6 +4,7 @@
 package central_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -122,6 +123,20 @@ func TestQueryFacadeGetInstallModeUnknownInterface(t *testing.T) {
 	_, err := facade.GetInstallMode(hmenum.InterfaceBidCosRF)
 	if err == nil {
 		t.Error("expected error for unregistered interface, got nil")
+	}
+}
+
+// TestQueryFacadeGetInstallModeRefusesTheWiredBus verifies that the wired bus
+// is answered with the bus search and not with "not registered", even where a
+// data point for it exists.
+func TestQueryFacadeGetInstallModeRefusesTheWiredBus(t *testing.T) {
+	im := hub.NewInstallMode("BidCos-Wired", nil)
+	im.OnState(true, 30*time.Second)
+	facade := central.NewQueryFacade("test", nil, nil, nil)
+	facade.SetInstallModeProvider(&fakeInstallModeProvider{dps: []*hub.InstallMode{im}})
+
+	if _, err := facade.GetInstallMode(hmenum.InterfaceBidCosWired); !errors.Is(err, hub.ErrPairingBySearch) {
+		t.Errorf("err = %v, want hub.ErrPairingBySearch", err)
 	}
 }
 

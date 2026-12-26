@@ -1190,9 +1190,9 @@ type testFullInterfaceIndex struct {
 
 func (f *testFullInterfaceIndex) Interfaces() []InterfaceState { return f.ifaces }
 func (f *testFullInterfaceIndex) Interface(id string) (InterfaceState, bool) {
-	for _, i := range f.ifaces {
-		if i.ID == id {
-			return i, true
+	for n := range f.ifaces {
+		if f.ifaces[n].ID == id {
+			return f.ifaces[n], true
 		}
 	}
 	return InterfaceState{}, false

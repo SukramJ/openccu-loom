@@ -70,6 +70,40 @@ func TestInterfacesAdapterSurfacesDutyCycle(t *testing.T) {
 	}
 }
 
+// TestInterfacesAdapterSaysHowDevicesArePaired verifies that every interface
+// a device can be paired on names its way, and that the others name none.
+func TestInterfacesAdapterSaysHowDevicesArePaired(t *testing.T) {
+	c, err := central.New(central.Config{Name: "ccu-01"})
+	if err != nil {
+		t.Fatalf("central: %v", err)
+	}
+	want := map[hmenum.Interface]string{
+		hmenum.InterfaceHmIPRF:         "window",
+		hmenum.InterfaceBidCosRF:       "window",
+		hmenum.InterfaceBidCosWired:    "search",
+		hmenum.InterfaceVirtualDevices: "",
+		hmenum.InterfaceCUxD:           "",
+	}
+	for iface := range want {
+		if err := c.Clients.Register(&coordinators.ClientEntry{InterfaceID: string(iface), Interface: iface}); err != nil {
+			t.Fatalf("register %s: %v", iface, err)
+		}
+	}
+	reg := central.NewRegistry()
+	if err := reg.Register(c); err != nil {
+		t.Fatalf("register central: %v", err)
+	}
+	got := NewInterfacesAdapter(reg, nil).Interfaces()
+	if len(got) != len(want) {
+		t.Fatalf("%d interfaces, want %d", len(got), len(want))
+	}
+	for _, s := range got {
+		if s.Pairing != want[hmenum.Interface(s.Interface)] {
+			t.Errorf("%s: pairing = %q, want %q", s.Interface, s.Pairing, want[hmenum.Interface(s.Interface)])
+		}
+	}
+}
+
 // TestInterfacesAdapterSurfacesCarrierSenseWhenPresent verifies that a
 // present (non-negative) CarrierSense value is surfaced as carrier_sense —
 // the counterpart to TestInterfacesAdapterSurfacesDutyCycle, which only

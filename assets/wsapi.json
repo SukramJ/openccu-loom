@@ -423,7 +423,7 @@
   },
   {
    "category": "devices",
-   "description": "Put a single device into pairing install-mode for a given duration.",
+   "description": "Put a single device into pairing install-mode for a given duration. A device on BidCos-Wired answers bad_request: that bus has no pairing window, use install_mode.search.",
    "name": "device.install_mode",
    "args": {
     "address": "string",
@@ -866,7 +866,7 @@
   },
   {
    "category": "install_mode",
-   "description": "Close the pairing window for the named interface. `interface_id` accepts either the bare interface type (\"HmIP-RF\") or the composite `<central>-<interface>` id other commands publish (e.g. devices.list, ccu.get_signal_quality); both resolve to the same pairing window. Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one.",
+   "description": "Close the pairing window for the named interface. `interface_id` accepts either the bare interface type (\"HmIP-RF\") or the composite `<central>-<interface>` id other commands publish (e.g. devices.list, ccu.get_signal_quality); both resolve to the same pairing window. BidCos-Wired answers bad_request: it has no pairing window, use install_mode.search. Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one.",
    "name": "install_mode.disable",
    "args": {
     "interface_id": "string",
@@ -893,7 +893,7 @@
   },
   {
    "category": "install_mode",
-   "description": "Open the pairing window for the named interface for a given duration in seconds. Passing sgtin + key (together) requests the keyserver-less HmIP LOCAL teach-in restricted to that one device. `interface_id` accepts either the bare interface type (\"HmIP-RF\") or the composite `<central>-<interface>` id other commands publish (e.g. devices.list, ccu.get_signal_quality); both resolve to the same pairing window. Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one.",
+   "description": "Open the pairing window for the named interface for a given duration in seconds. Passing sgtin + key (together) requests the keyserver-less HmIP LOCAL teach-in restricted to that one device. `interface_id` accepts either the bare interface type (\"HmIP-RF\") or the composite `<central>-<interface>` id other commands publish (e.g. devices.list, ccu.get_signal_quality); both resolve to the same pairing window. BidCos-Wired answers bad_request: it has no pairing window, use install_mode.search. Targets one CCU: `central_name` selects it, and may be omitted only when a single central is configured — with several the command is rejected rather than resolved against an arbitrary one.",
    "name": "install_mode.enable",
    "args": {
     "interface_id": "string",

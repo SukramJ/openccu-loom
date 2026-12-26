@@ -290,7 +290,7 @@ Live config section read / write / delete + schema introspection
 | GET | `/hub/data-points` | Aggregated hub-singleton snapshot (one entry per central) | viewer |
 | GET | `/inbox` | Pending pairing candidates | viewer |
 | GET | `/install-mode/interfaces` | Per-interface install-mode state. One entry per install-mode data | viewer |
-| POST | `/install-mode/interfaces` |  | operator |
+| POST | `/install-mode/interfaces` | Opens or closes the pairing window of one interface. An interface | operator |
 | POST | `/install-mode/search` | Scan the wired bus for new devices (BidCos-Wired) | operator |
 | GET | `/programs` |  | viewer |
 | GET | `/programs/{id}` | Fetch a single program by id | viewer |

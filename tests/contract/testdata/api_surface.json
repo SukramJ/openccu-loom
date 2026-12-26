@@ -1869,6 +1869,7 @@
   "InstallSystemUpdateRequest": [
    "backup_first:boolean"
   ],
+  "InterfacePairing": [],
   "InterfaceSpec": [
    "name:string",
    "port:integer",
@@ -1884,7 +1885,8 @@
    "id:string",
    "interface:string",
    "name:string",
-   "note:string"
+   "note:string",
+   "pairing:$ref:InterfacePairing"
   ],
   "Item": [
    "enabled:boolean",

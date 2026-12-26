@@ -11,6 +11,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/audit"
@@ -1138,13 +1139,38 @@ func TestInstallModeEnableDisableAcceptCompositeInterfaceID(t *testing.T) {
 		t.Fatalf("result interface_id=%v, want the caller's original composite id echoed back", res.Data)
 	}
 
-	disableArgs, _ := json.Marshal(map[string]any{"interface_id": "ccu-01-BidCos-Wired"})
+	disableArgs, _ := json.Marshal(map[string]any{"interface_id": "ccu-01-BidCos-RF"})
 	res = r.Dispatch(opCtx(), "install_mode.disable", disableArgs)
 	if res.Error != nil {
 		t.Fatalf("disable err: %+v", res.Error)
 	}
-	if hub.installDisabledID != "BidCos-Wired" {
-		t.Fatalf("disable saw ifaceID=%q, want the bare form BidCos-Wired", hub.installDisabledID)
+	if hub.installDisabledID != "BidCos-RF" {
+		t.Fatalf("disable saw ifaceID=%q, want the bare form BidCos-RF", hub.installDisabledID)
+	}
+}
+
+// TestInstallModeRefusesTheWiredBus pins that no pairing window opens or
+// closes on BidCos-Wired: the refusal names the bus search, and the hub is
+// not asked for a data point it does not have.
+func TestInstallModeRefusesTheWiredBus(t *testing.T) {
+	for _, id := range []string{"BidCos-Wired", "ccu-01-BidCos-Wired"} {
+		for command, args := range map[string]map[string]any{
+			"install_mode.enable":  {"interface_id": id, "duration_seconds": 60},
+			"install_mode.disable": {"interface_id": id},
+		} {
+			hub := &stubHub{}
+			r := NewRouter()
+			RegisterDefaultCommands(r, DefaultCommandsConfig{Hub: hub})
+			raw, _ := json.Marshal(args)
+			res := r.Dispatch(opCtx(), command, raw)
+			if res.Error == nil || res.Error.Code != CommandErrorBadRequest ||
+				!strings.Contains(res.Error.Message, "bus search") {
+				t.Errorf("%s %s: error = %+v, want bad_request naming the bus search", command, id, res.Error)
+			}
+			if hub.installEnabledID != "" || hub.installDisabledID != "" {
+				t.Errorf("%s %s reached the hub", command, id)
+			}
+		}
 	}
 }
 

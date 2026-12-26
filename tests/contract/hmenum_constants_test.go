@@ -84,24 +84,26 @@ func TestCUxDIsBINRPCOnly(t *testing.T) {
 }
 
 // TestInstallModeClassification pins the exact set of interfaces that support
-// install (pairing) mode: HmIP-RF, BidCos-RF, and BidCos-Wired. VirtualDevices
-// and CUxD must not be members — they cannot pair physical devices.
+// install (pairing) mode: HmIP-RF and BidCos-RF. VirtualDevices and CUxD must
+// not be members — they cannot pair physical devices — and neither must
+// BidCos-Wired, whose devices are found with the bus scan: hs485d has no
+// setInstallMode.
 func TestInstallModeClassification(t *testing.T) {
 	t.Parallel()
 
 	wantTrue := []hmenum.Interface{
 		hmenum.InterfaceHmIPRF,
 		hmenum.InterfaceBidCosRF,
-		hmenum.InterfaceBidCosWired,
 	}
 	wantFalse := []hmenum.Interface{
+		hmenum.InterfaceBidCosWired,
 		hmenum.InterfaceVirtualDevices,
 		hmenum.InterfaceCUxD,
 	}
 
-	// The set must contain exactly the three pairing-capable radios.
-	if got := len(hmenum.InterfacesSupportingInstallMode); got != 3 {
-		t.Fatalf("InterfacesSupportingInstallMode len=%d, want 3", got)
+	// The set must contain exactly the two pairing-capable radios.
+	if got := len(hmenum.InterfacesSupportingInstallMode); got != 2 {
+		t.Fatalf("InterfacesSupportingInstallMode len=%d, want 2", got)
 	}
 
 	for _, iface := range wantTrue {
@@ -246,6 +248,30 @@ func TestReplaceClassification(t *testing.T) {
 		}
 		if iface.SupportsReplace() {
 			t.Errorf("%s.SupportsReplace() = true, want false", iface)
+		}
+	}
+}
+
+// TestPairingMethodPerInterface pins how a device joins each interface and
+// that no interface is in both sets behind [hmenum.Interface.PairingMethod]:
+// one in both would be offered a window its daemon has no method for.
+func TestPairingMethodPerInterface(t *testing.T) {
+	t.Parallel()
+
+	for iface, want := range map[hmenum.Interface]hmenum.PairingMethod{
+		hmenum.InterfaceHmIPRF:         "window",
+		hmenum.InterfaceBidCosRF:       "window",
+		hmenum.InterfaceBidCosWired:    "search",
+		hmenum.InterfaceVirtualDevices: "",
+		hmenum.InterfaceCUxD:           "",
+	} {
+		if got := iface.PairingMethod(); got != want {
+			t.Errorf("%s.PairingMethod() = %q, want %q", iface, got, want)
+		}
+	}
+	for iface := range hmenum.InterfacesSupportingInstallMode {
+		if _, both := hmenum.InterfacesSupportingDeviceSearch[iface]; both {
+			t.Errorf("%s is in InterfacesSupportingInstallMode and InterfacesSupportingDeviceSearch", iface)
 		}
 	}
 }

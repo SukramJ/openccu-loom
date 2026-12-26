@@ -1501,10 +1501,18 @@ export interface paths {
         /**
          * @description Per-interface install-mode state. One entry per install-mode data
          *     point; external clients mirror the reference stack's per-interface
-         *     install-mode sensor and button from it.
+         *     install-mode sensor and button from it. Only interfaces with a
+         *     pairing window are listed (`pairing: window` in `GET /interfaces`);
+         *     the devices of BidCos-Wired are found with
+         *     `POST /install-mode/search`.
          */
         get: operations["listInstallModeInterfaces"];
         put?: never;
+        /**
+         * @description Opens or closes the pairing window of one interface. An interface
+         *     without a pairing window answers 422: the devices of BidCos-Wired
+         *     are found with `POST /install-mode/search`.
+         */
         post: operations["setInstallModeInterface"];
         delete?: never;
         options?: never;
@@ -3305,7 +3313,9 @@ export interface paths {
          * Open a targeted pairing window for one device
          * @description Opens install mode bound to a single device address (serial),
          *     mirroring the CCU WebUI's serial-targeted teach-in. The owning
-         *     backend is resolved by address.
+         *     backend is resolved by address. A device on an interface without a
+         *     pairing window answers 422, BidCos-Wired included, whose devices
+         *     are found with `POST /install-mode/search`.
          */
         post: operations["deviceInstallMode"];
         delete?: never;
@@ -10291,6 +10301,14 @@ export interface components {
             /** @description Include (true) / exclude (false) the channel from the week-program schedule. */
             enabled: boolean;
         };
+        /**
+         * @description How a new device joins an interface. `window`: a pairing window is
+         *     opened for a time (`POST /install-mode/interfaces`). `search`: the
+         *     wired bus is searched once (`POST /install-mode/search`). Absent on
+         *     an interface no device can be paired on.
+         * @enum {string}
+         */
+        InterfacePairing: "window" | "search";
         InterfaceState: {
             id: string;
             name: string;
@@ -10299,6 +10317,7 @@ export interface components {
             central_id?: string;
             host?: string;
             note?: string;
+            pairing?: components["schemas"]["InterfacePairing"];
             /**
              * @description Transmit duty cycle in percent (0..100) for BidCos radio
              *     interfaces, sourced from the CCU's listBidcosInterfaces poll.

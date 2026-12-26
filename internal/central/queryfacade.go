@@ -483,9 +483,13 @@ type InstallModeInfo struct {
 
 // GetInstallMode returns the install-mode state for the interface identified
 // by iface. Returns a non-nil error when the interface is not known to the
-// wired [InstallModeProvider]. Returns (InstallModeInfo{}, nil) with
+// wired [InstallModeProvider], and [hub.ErrPairingBySearch] for one whose
+// devices are found with the bus search. Returns (InstallModeInfo{}, nil) with
 // Active=false when the interface is known but not in install mode.
 func (q *QueryFacade) GetInstallMode(iface hmenum.Interface) (InstallModeInfo, error) {
+	if err := hub.RequirePairingWindow(string(iface)); err != nil {
+		return InstallModeInfo{}, err
+	}
 	if q.installMode == nil {
 		return InstallModeInfo{}, fmt.Errorf("install mode: no provider wired for interface %q", iface)
 	}

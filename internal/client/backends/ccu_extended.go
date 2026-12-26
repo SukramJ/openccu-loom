@@ -79,9 +79,10 @@ func (b *CcuBackend) GetInstallMode(ctx context.Context) (int, error) {
 // SetInstallMode implements Operations. Enables or disables CCU pairing mode.
 //
 // HmIP-RF uses Interface.setInstallModeHMIP via JSON-RPC (named params).
-// BidCos-RF and BidCos-Wired use setInstallMode via XML-RPC with positional
-// arguments: (on, time, deviceAddress) when a device address is given, or
-// (on, time, mode) otherwise.
+// BidCos-RF uses setInstallMode via XML-RPC with positional arguments:
+// (on, time, deviceAddress) when a device address is given, or
+// (on, time, mode) otherwise. BidCos-Wired never gets here: its daemon has no
+// such method and its devices are found with SearchDevices.
 func (b *CcuBackend) SetInstallMode(ctx context.Context, on bool, duration, mode int, deviceAddress string) error {
 	if b.ifaceType == hmenum.InterfaceHmIPRF {
 		if b.json == nil {
