@@ -1,6 +1,6 @@
 {
-  "generated": "bbf32fd3a",
-  "head": "bbf32fd3a",
+  "generated": "e08d60136",
+  "head": "e08d60136",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
@@ -4110,7 +4110,7 @@
       "identifier": "AstroOffsetFallbackLimit",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/schedule/simple.go",
-      "line": 161
+      "line": 160
     },
     {
       "package": "internal/model/schedule",
@@ -4271,7 +4271,7 @@
       "identifier": "EmptySimpleEntry",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/schedule/simple.go",
-      "line": 350
+      "line": 349
     },
     {
       "package": "internal/model/schedule",
@@ -4397,14 +4397,14 @@
       "identifier": "LockPermissionAllowed",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/schedule/simple.go",
-      "line": 109
+      "line": 108
     },
     {
       "package": "internal/model/schedule",
       "identifier": "LockPermissionDenied",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/schedule/simple.go",
-      "line": 110
+      "line": 109
     },
     {
       "package": "internal/model/schedule",
@@ -4439,7 +4439,7 @@
       "identifier": "NewSimple",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/schedule/simple.go",
-      "line": 388
+      "line": 387
     },
     {
       "package": "internal/model/schedule",
@@ -4488,21 +4488,21 @@
       "identifier": "Simple",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/schedule/simple.go",
-      "line": 383
+      "line": 382
     },
     {
       "package": "internal/model/schedule",
       "identifier": "SimpleEntry",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/schedule/simple.go",
-      "line": 114
+      "line": 113
     },
     {
       "package": "internal/model/schedule",
       "identifier": "SimpleMaxSlot",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/schedule/simple.go",
-      "line": 379
+      "line": 378
     },
     {
       "package": "internal/model/schedule",
@@ -4516,7 +4516,7 @@
       "identifier": "UnsupportedFieldsFor",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/model/schedule/simple.go",
-      "line": 265
+      "line": 264
     },
     {
       "package": "internal/model/schedule",
@@ -10382,7 +10382,7 @@
       "identifier": "Logger",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/north/rest/middleware/middleware.go",
-      "line": 79
+      "line": 80
     },
     {
       "package": "internal/north/rest/middleware",
@@ -10459,7 +10459,7 @@
       "identifier": "Recover",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/north/rest/middleware/middleware.go",
-      "line": 149
+      "line": 150
     },
     {
       "package": "internal/north/rest/middleware",
@@ -10480,21 +10480,21 @@
       "identifier": "RequestID",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/north/rest/middleware/middleware.go",
-      "line": 33
+      "line": 34
     },
     {
       "package": "internal/north/rest/middleware",
       "identifier": "RequestIDFrom",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/north/rest/middleware/middleware.go",
-      "line": 64
+      "line": 65
     },
     {
       "package": "internal/north/rest/middleware",
       "identifier": "SecurityHeaders",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/north/rest/middleware/middleware.go",
-      "line": 52
+      "line": 53
     },
     {
       "package": "internal/north/rest/middleware",
@@ -10522,7 +10522,7 @@
       "identifier": "Timeout",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/north/rest/middleware/middleware.go",
-      "line": 172
+      "line": 173
     },
     {
       "package": "internal/north/rest/ws",
