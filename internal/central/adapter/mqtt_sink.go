@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/north/mqtt"
@@ -36,6 +37,14 @@ type MQTTCommandSink struct {
 	// leaves every command untouched, which is the pre-localisation
 	// behaviour and always correct.
 	labels mqtt.ValueListLabeler
+	audit  audit.Recorder
+}
+
+// SetAuditRecorder wires the audit sink for the change this sink writes to
+// the model itself, the schedule switch. Returns the receiver.
+func (s *MQTTCommandSink) SetAuditRecorder(rec audit.Recorder) *MQTTCommandSink {
+	s.audit = rec
+	return s
 }
 
 // WithSelectionLabeler installs the labeler used to turn a localised
@@ -417,7 +426,11 @@ func (s *MQTTCommandSink) SetScheduleSwitch(
 	if wp == nil {
 		return fmt.Errorf("mqtt_sink: no WeekProfile on channel %s", chAddr)
 	}
-	return wp.SetScheduleEnabled(ctx, key, enabled, priority)
+	if err := wp.SetScheduleEnabled(ctx, key, enabled, priority); err != nil {
+		return err
+	}
+	audit.RecordFrom(ctx, s.audit, audit.ScheduleEnabledEntry(ctx, centralName, deviceAddress, key, enabled))
+	return nil
 }
 
 // SetCombinedValue implements [mqtt.CombinedDPSink]. It resolves the

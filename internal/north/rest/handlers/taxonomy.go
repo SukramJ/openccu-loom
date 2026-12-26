@@ -12,7 +12,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/internal/model/taxonomy"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
@@ -165,7 +164,7 @@ type TaxonomyNodeUpdateRequest struct {
 }
 
 // CreateTaxonomyNode adds a node.
-func CreateTaxonomyNode(admin TaxonomyNodeAdmin, rec audit.Recorder) http.HandlerFunc {
+func CreateTaxonomyNode(admin TaxonomyNodeAdmin) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if admin == nil {
 			problem.Write(w, http.StatusServiceUnavailable, problem.New(problem.TypeServiceUnready, r, "Taxonomy admin unavailable", ""))
@@ -186,13 +185,12 @@ func CreateTaxonomyNode(admin TaxonomyNodeAdmin, rec audit.Recorder) http.Handle
 			writeTaxonomyError(w, r, err)
 			return
 		}
-		groupAudit(rec, r, "taxonomy.create "+central+" "+enum+"/"+path)
 		JSON(w, http.StatusCreated, TaxonomyNodeCreated{Path: path})
 	}
 }
 
 // UpdateTaxonomyNode renames and/or moves a node.
-func UpdateTaxonomyNode(admin TaxonomyNodeAdmin, rec audit.Recorder) http.HandlerFunc {
+func UpdateTaxonomyNode(admin TaxonomyNodeAdmin) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if admin == nil {
 			problem.Write(w, http.StatusServiceUnavailable, problem.New(problem.TypeServiceUnready, r, "Taxonomy admin unavailable", ""))
@@ -220,14 +218,13 @@ func UpdateTaxonomyNode(admin TaxonomyNodeAdmin, rec audit.Recorder) http.Handle
 			writeTaxonomyError(w, r, err)
 			return
 		}
-		groupAudit(rec, r, "taxonomy.update "+central+" "+enum+"/"+path)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
 // DeleteTaxonomyNode removes a node and its subtree; the addresses
 // assigned to them lose the assignment and keep existing.
-func DeleteTaxonomyNode(admin TaxonomyNodeAdmin, rec audit.Recorder) http.HandlerFunc {
+func DeleteTaxonomyNode(admin TaxonomyNodeAdmin) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if admin == nil {
 			problem.Write(w, http.StatusServiceUnavailable, problem.New(problem.TypeServiceUnready, r, "Taxonomy admin unavailable", ""))
@@ -242,7 +239,6 @@ func DeleteTaxonomyNode(admin TaxonomyNodeAdmin, rec audit.Recorder) http.Handle
 			writeTaxonomyError(w, r, err)
 			return
 		}
-		groupAudit(rec, r, "taxonomy.delete "+central+" "+enum+"/"+path)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

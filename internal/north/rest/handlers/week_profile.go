@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/model/weekprofile"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
@@ -195,7 +196,7 @@ type ChannelLockRequest struct {
 // switch entities through it.
 //
 // Route: PUT /api/v1/devices/{addr}/channels/{no}/week_profile/channel-locks/{key}
-func PutWeekProfileChannelLock(idx DeviceIndex) http.HandlerFunc {
+func PutWeekProfileChannelLock(idx DeviceIndex, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ch, err := lookupChannel(idx, r)
 		if err != nil {
@@ -224,6 +225,9 @@ func PutWeekProfileChannelLock(idx DeviceIndex) http.HandlerFunc {
 			writeServerError(w, r, http.StatusBadGateway, problem.TypeUpstreamUnavailable, "Channel lock write failed", err)
 			return
 		}
+		addr := chi.URLParam(r, "addr")
+		audit.RecordFrom(r.Context(), rec,
+			audit.ScheduleEnabledEntry(r.Context(), centralOfRequest(r.Context(), idx, addr), addr, key, req.Enabled))
 		w.WriteHeader(http.StatusAccepted)
 	}
 }

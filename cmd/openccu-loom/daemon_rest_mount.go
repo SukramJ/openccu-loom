@@ -408,7 +408,7 @@ func mountRESTServer(ctx context.Context, cfg *config.Config, logger *slog.Logge
 		Preferences:       d.prefSvc,
 		Areas:             d.areaSvc,
 		RoomFunctionAdmin: d.roomFunctionAdmin,
-		TaxonomyAdmin:     adapter.NewTaxonomyAdmin(d.reg),
+		TaxonomyAdmin:     adapter.NewTaxonomyAdmin(d.reg).SetAuditRecorder(d.auditRec),
 		TLSCert:           tlsCertSvc,
 		TokenAdmin:        d.tokenSvc,
 		CentralAdmin:      d.centSvc,

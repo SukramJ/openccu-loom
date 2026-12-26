@@ -978,7 +978,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 				// Write half of the schedule_enabled map: toggle one target
 				// channel's week-program participation.
 				pr.With(op, dc).Put("/devices/{addr}/channels/{no}/week_profile/channel-locks/{key}",
-					handlers.PutWeekProfileChannelLock(d.Devices))
+					handlers.PutWeekProfileChannelLock(d.Devices, d.AuditRecorder))
 			}
 			if d.ParameterDeterminer != nil {
 				// Read one parameter's live value from the device (the MASTER
@@ -1099,9 +1099,9 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 				pr.With(op).Delete("/functions/{name}", handlers.DeleteFunction(d.RoomFunctionAdmin, d.AuditRecorder))
 			}
 			if d.TaxonomyAdmin != nil {
-				pr.With(op).Post("/taxonomy/{central}/{enum}/nodes", handlers.CreateTaxonomyNode(d.TaxonomyAdmin, d.AuditRecorder))
-				pr.With(op).Patch("/taxonomy/{central}/{enum}/nodes", handlers.UpdateTaxonomyNode(d.TaxonomyAdmin, d.AuditRecorder))
-				pr.With(op).Delete("/taxonomy/{central}/{enum}/nodes", handlers.DeleteTaxonomyNode(d.TaxonomyAdmin, d.AuditRecorder))
+				pr.With(op).Post("/taxonomy/{central}/{enum}/nodes", handlers.CreateTaxonomyNode(d.TaxonomyAdmin))
+				pr.With(op).Patch("/taxonomy/{central}/{enum}/nodes", handlers.UpdateTaxonomyNode(d.TaxonomyAdmin))
+				pr.With(op).Delete("/taxonomy/{central}/{enum}/nodes", handlers.DeleteTaxonomyNode(d.TaxonomyAdmin))
 			}
 			// Area (room grouping) entity CRUD + room-assignment replace.
 			// Local SQLite writes, so operator-gated; the read-only GET
@@ -1241,9 +1241,9 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			// delete are admin-gated and audited.
 			pr.Get("/groups/types", handlers.ListGroupTypes(d.GroupsWriter))
 			pr.Get("/groups/suitable-members", handlers.ListSuitableMembers(d.GroupsWriter))
-			pr.With(admin).Post("/groups", handlers.CreateGroup(d.GroupsWriter, d.AuditRecorder))
-			pr.With(admin).Put("/groups/{id}", handlers.UpdateGroup(d.GroupsWriter, d.AuditRecorder))
-			pr.With(admin).Delete("/groups/{id}", handlers.DeleteGroup(d.GroupsWriter, d.AuditRecorder))
+			pr.With(admin).Post("/groups", handlers.CreateGroup(d.GroupsWriter))
+			pr.With(admin).Put("/groups/{id}", handlers.UpdateGroup(d.GroupsWriter))
+			pr.With(admin).Delete("/groups/{id}", handlers.DeleteGroup(d.GroupsWriter))
 			// Persistent "restart required" status for the SPA banner.
 			pr.Get("/system/restart-pending", handlers.GetRestartPending(d.RestartPending))
 			// Config fields changed since the daemon started.

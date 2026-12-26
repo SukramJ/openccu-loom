@@ -5,6 +5,7 @@ package audit
 
 import (
 	"context"
+	"strconv"
 	"strings"
 
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -53,6 +54,17 @@ func SourceNote(ctx context.Context, note string) string {
 		return note
 	}
 	return strings.TrimSpace(note + " source=" + surface.String())
+}
+
+// ScheduleEnabledEntry is the entry of a week program switched on or off for
+// one channel key of a device, or for all of them when the key is empty. The
+// surfaces reach that switch over three paths, and it reads the same from
+// each.
+func ScheduleEnabledEntry(ctx context.Context, centralName, deviceAddress, channelKey string, enabled bool) Entry {
+	return Entry{
+		Action: ActionScheduleEnabled, Central: centralName, DeviceAddress: deviceAddress, Parameter: channelKey,
+		Note: SourceNote(ctx, "enabled="+strconv.FormatBool(enabled)),
+	}
 }
 
 // RecordFrom stamps entry with the actor of ctx and records it. A User the

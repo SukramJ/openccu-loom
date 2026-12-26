@@ -432,7 +432,7 @@ func TestGroupsDomainWriterForSingleCentralResolves(t *testing.T) {
 	registerCentralWithClient(t, reg, w, "ccu-only", fb)
 
 	d := NewGroupsDomain(reg)
-	got, err := d.portFor("")
+	got, _, err := d.portFor("")
 	if err != nil {
 		t.Fatalf("portFor: %v", err)
 	}

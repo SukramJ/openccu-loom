@@ -569,6 +569,9 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	defer southboundTeardown()
 	reg.Manifest().Mark(wiring.MarkSouthboundWired)
 	backupAdapter := sb.backupAdapter
+	if backupAdapter != nil {
+		backupAdapter.SetAuditRecorder(auditRec)
+	}
 	// Automatic scheduled CCU backups (opt-in via cfg.Backup.Schedule). Wired
 	// here, after the storage-backed backupAdapter exists; the scheduler is
 	// already running, so the first backup fires one interval in, not at boot.
@@ -740,7 +743,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// every Swap (hot-reload) so birth sync + command subscriber
 	// follow the new broker without manual re-attachment.
 	mqttSup.SetSubscriberBuilder(makeMQTTSubscriberBuilder(ctx, reg, valueWriter, schedulesDomain, mqttCollector, alarmMQTTSink, addonUpdater,
-		adapter.NewMqttParameterLabelAdapter(parameterLabels), logger))
+		adapter.NewMqttParameterLabelAdapter(parameterLabels), auditRec, logger))
 	if err := mqttSup.AttachSubscribers(ctx); err != nil {
 		logger.Warn("mqtt.subscribers.attach", slog.String("err", err.Error()))
 	}
@@ -777,11 +780,11 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 		northBridges.Register(newMatterService(matterStop))
 	}
 	availClosers = append(availClosers, matterAvailClosers...)
-	centralLinksDomain := adapter.NewCentralLinksDomain(reg, valueWriter)
+	centralLinksDomain := adapter.NewCentralLinksDomain(reg, valueWriter).SetAuditRecorder(auditRec)
 	definitionExportDomain := adapter.NewDefinitionExportDomain(reg)
 	deviceAdminDomain := adapter.NewDeviceAdminDomain(reg, valueWriter).SetAuditRecorder(auditRec)
 	ccuMaintenanceDomain := adapter.NewCCUMaintenanceDomain(reg)
-	groupsDomain := adapter.NewGroupsDomain(reg)
+	groupsDomain := adapter.NewGroupsDomain(reg).SetAuditRecorder(auditRec)
 	dpWriterAdapter := adapter.NewDataPointWriterAdapter(reg, valueWriter)
 	customDPDispatcher := adapter.NewCustomDPDispatcher(reg).SetAuditRecorder(auditRec)
 	roomFunctionAdmin := adapter.NewRoomFunctionAdminDomain(reg)

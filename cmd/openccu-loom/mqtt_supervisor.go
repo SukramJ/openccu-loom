@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/openccu-loom/internal/addonupdate"
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/central/adapter"
 	clientpkg "github.com/SukramJ/openccu-loom/internal/client"
@@ -1009,6 +1010,7 @@ func makeMQTTSubscriberBuilder(
 	alarmSink *alarmMQTTSink,
 	addonUpdater *addonupdate.Updater,
 	selectionLabels mqtt.ValueListLabeler,
+	auditRec audit.Recorder,
 	logger *slog.Logger,
 ) SubscriberBuilder {
 	return func(ctx context.Context, client mqtt.Client, bridge *mqtt.Bridge) (func(), error) {
@@ -1034,7 +1036,7 @@ func makeMQTTSubscriberBuilder(
 		// The labeler turns a localised siren tone or light effect the
 		// operator picked in HA back into the wire token the device
 		// speaks; without it those commands resolve to nothing.
-		sink := adapter.NewMQTTCommandSink(reg, valueWriter).WithSelectionLabeler(selectionLabels)
+		sink := adapter.NewMQTTCommandSink(reg, valueWriter).WithSelectionLabeler(selectionLabels).SetAuditRecorder(auditRec)
 		wpAdapter := scheduleWeekProfileSink{sd: schedulesDomain}
 		cmdSub := mqtt.NewCommandSubscriber(sub, bridge.Topics(), sink, logger).
 			WithCDPSink(sink).

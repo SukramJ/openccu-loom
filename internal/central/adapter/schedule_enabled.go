@@ -22,6 +22,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/model/weekprofile"
@@ -98,6 +99,7 @@ func (s *SchedulesDomain) SetScheduleEnabled(
 		if err := wp.SetScheduleEnabled(ctx, channelKey, enabled, hmenum.CommandPriorityHigh); err != nil {
 			return fmt.Errorf("schedules.SetScheduleEnabled: %w", err)
 		}
+		s.recordScheduleEnabled(ctx, deviceAddress, channelKey, enabled)
 		return nil
 	}
 
@@ -133,8 +135,21 @@ func (s *SchedulesDomain) SetScheduleEnabled(
 	// callback. Best-effort: if the channel or data point is not yet
 	// wired we skip silently.
 	s.applyScheduleEnabledToModel(ctx, deviceAddress, channelKey, enabled)
+	s.recordScheduleEnabled(ctx, deviceAddress, channelKey, enabled)
 
 	return nil
+}
+
+// recordScheduleEnabled writes the entry of a schedule switched on or off.
+func (s *SchedulesDomain) recordScheduleEnabled(ctx context.Context, deviceAddress, channelKey string, enabled bool) {
+	var centralName string
+	for _, u := range s.registry.Scoped(ctx) {
+		if _, ok := u.ModelRegistry.Get(deviceAddress); ok {
+			centralName = u.Name()
+			break
+		}
+	}
+	audit.RecordFrom(ctx, s.audit, audit.ScheduleEnabledEntry(ctx, centralName, deviceAddress, channelKey, enabled))
 }
 
 // channelKeyBitmask computes the WPTCLS bitmask for the given channel key,

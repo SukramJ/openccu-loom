@@ -28,10 +28,19 @@ const (
 	// asked to trigger the receiver as if the sender fired (short/long
 	// keypress). It physically actuates the device. DeviceAddress = the
 	// receiver device, Peer = the sender channel, Note = short|long.
-	ActionLinkActivate   Action = "link_activate"
-	ActionScheduleWrite  Action = "schedule_write"
-	ActionActiveProfile  Action = "active_profile"
-	ActionDataPointWrite Action = "data_point_write"
+	ActionLinkActivate  Action = "link_activate"
+	ActionScheduleWrite Action = "schedule_write"
+	// ActionScheduleEnabled records a channel taken into or out of its
+	// device's week program. The Entry's Parameter carries the channel key,
+	// empty for every channel of the device; the Note the new state.
+	ActionScheduleEnabled Action = "schedule_enabled"
+	// ActionCentralLinkAdd and ActionCentralLinkRemove record the click
+	// events of a device's keys switched on or off at the system. The Note
+	// counts the channels.
+	ActionCentralLinkAdd    Action = "central_link_add"
+	ActionCentralLinkRemove Action = "central_link_remove"
+	ActionActiveProfile     Action = "active_profile"
+	ActionDataPointWrite    Action = "data_point_write"
 
 	// ActionDeviceInstallMode records a targeted pairing window opened
 	// for one device. The Entry's DeviceAddress carries the target.
@@ -133,6 +142,19 @@ const (
 	// taken into the daemon's store. Audited because that archive can
 	// later overwrite a CCU's entire configuration.
 	ActionBackupUpload Action = "backup_upload"
+
+	// ActionBackupCreate records a CCU backup somebody asked for, once the
+	// archive is there. The Note carries the archive's id where the daemon
+	// keeps it.
+	ActionBackupCreate Action = "backup_create"
+
+	// ActionBackupRestore records a stored archive sent to a CCU, which
+	// overwrites that CCU's whole configuration.
+	ActionBackupRestore Action = "backup_restore"
+
+	// ActionBackupDownload records a stored archive leaving the daemon in
+	// full. The archive holds every credential of the CCU it came from.
+	ActionBackupDownload Action = "backup_download"
 
 	// ActionBackupPreUpdate records the safety backup taken before a CCU
 	// firmware update, so the archive can be tied to the update that
