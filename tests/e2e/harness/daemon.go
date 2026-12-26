@@ -669,8 +669,11 @@ func (b *syncBuffer) String() string {
 
 // restListenFor returns the value to configure as north.rest.listen.
 //
-// ":0" is the rule: the daemon binds its own port and reports it, so nothing
-// can take the port between a probe unbinding it and the daemon binding it.
+// "127.0.0.1:0" is the rule: the daemon binds its own port and reports it, so
+// nothing can take the port between a probe unbinding it and the daemon binding
+// it. The loopback address belongs to it: macOS can give a listener on all
+// addresses a port that another program already holds on 127.0.0.1, and the
+// requests of the test then reach that program.
 // The OIDC runs are the exception, and only because of the redirect_uri: it
 // has to name the port the callback route is served on, and it is written
 // into the config the daemon reads before it binds anything. Templating ":0"
@@ -679,7 +682,7 @@ func (b *syncBuffer) String() string {
 func restListenFor(t *testing.T, mode AuthMode) string {
 	t.Helper()
 	if mode != AuthOIDC {
-		return ":0"
+		return "127.0.0.1:0"
 	}
 	ln, port := pickFreeListener(t)
 	if err := ln.Close(); err != nil {

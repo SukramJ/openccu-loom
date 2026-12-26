@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
@@ -50,6 +51,8 @@ type SetupService struct {
 	// Onboarding resolves the wizard's pairing id to the token an approved
 	// pairing yields. Nil refuses a payload that names a pairing.
 	Onboarding CentralOnboarding
+	// Audit records the finished setup. Nil records nothing.
+	Audit audit.Recorder
 
 	// mu serialises the first-run probe and the finalize that follows it.
 	// The probe is a live user count and finalize is an upsert behind a
@@ -229,9 +232,25 @@ func Setup(s *SetupService) http.HandlerFunc {
 		if req.CCU != nil && req.CCU.PairingID != "" {
 			s.Onboarding.ForgetPairing(req.CCU.PairingID)
 		}
+		recordSetup(r.Context(), s.Audit, &req)
 		slog.InfoContext(r.Context(), "setup.complete", slog.String("subject", req.Admin.Username))
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// recordSetup writes the entry of the finished first setup: the first admin,
+// and which of the optional parts came with it. There is no identity yet, so
+// the entry carries the account that was made.
+func recordSetup(ctx context.Context, rec audit.Recorder, req *setupRequest) {
+	entry := audit.Entry{User: req.Admin.Username, Action: audit.ActionSetupComplete, Note: "admin=" + req.Admin.Username}
+	if req.CCU != nil {
+		entry.Central = req.CCU.Name
+		entry.Note += " ccu=" + req.CCU.Name
+	}
+	if req.MQTT != nil {
+		entry.Note += " mqtt=on"
+	}
+	audit.RecordFrom(ctx, rec, entry)
 }
 
 // setupRequired is the nil-safe first-run probe. A SetupService without a

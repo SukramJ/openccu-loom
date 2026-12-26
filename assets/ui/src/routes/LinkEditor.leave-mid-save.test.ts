@@ -19,6 +19,7 @@ const { mockUiSchema, mockPutLinkParamset, mockToastError, LINK } = vi.hoisted((
   } as Link,
 }));
 
+vi.mock("$lib/stores/auth.svelte", () => ({ authStore: { identity: null } }));
 vi.mock("$lib/api/client", () => ({
   api: {
     listLinks: vi.fn().mockResolvedValue([LINK]),

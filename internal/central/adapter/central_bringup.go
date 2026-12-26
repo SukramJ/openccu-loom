@@ -205,15 +205,23 @@ func (b *centralBringUp) shutdown() {
 // responsibility (the cachereset service) and must happen BEFORE reinit so the
 // re-pull starts from a clean slate. reinit only cycles the bring-up itself.
 //
-// ctx bounds the teardown/clear work; the subsequent re-pull runs on the
-// handle's own teardown-bounded context (it may wait indefinitely for a
-// co-booting CCU, exactly as at first boot).
-func (b *centralBringUp) reinit(ctx context.Context) {
+// A ctx that has ended stops it before the teardown only. ctx belongs to a
+// request, and nothing but reinit itself starts the central again: giving up
+// after the teardown would leave it disconnected until the daemon restarts.
+// The re-pull runs on the handle's own teardown-bounded context (it may wait
+// indefinitely for a co-booting CCU, exactly as at first boot).
+//
+// It reports whether the central was cycled.
+func (b *centralBringUp) reinit(ctx context.Context) bool {
 	b.reinitMu.Lock()
 	defer b.reinitMu.Unlock()
 	if b.closed.Load() {
 		b.logger.Info("central.reinit.skipped_removed", slog.String("central", b.cc.Name))
-		return
+		return false
+	}
+	if ctx.Err() != nil {
+		b.logger.Warn("central.reinit.cancelled", slog.String("central", b.cc.Name))
+		return false
 	}
 	b.logger.Info("central.reinit.begin", slog.String("central", b.cc.Name))
 	b.teardown()
@@ -226,13 +234,10 @@ func (b *centralBringUp) reinit(ctx context.Context) {
 		b.unit.BeginModelTeardown()
 	}
 	b.clearModel()
-	if ctx.Err() != nil {
-		b.logger.Warn("central.reinit.cancelled", slog.String("central", b.cc.Name))
-		return
-	}
 	//nolint:contextcheck // the re-pull runs on the handle's teardown-bounded parent ctx, not the short-lived reinit ctx
 	b.start()
 	b.logger.Info("central.reinit.repull_started", slog.String("central", b.cc.Name))
+	return true
 }
 
 // clearModel removes every device from the unit's model registry — channel
@@ -551,8 +556,9 @@ func (m *BringUpManager) RemoveCentral(name string) bool {
 }
 
 // ReinitCentral re-initializes the named central's south-bound (teardown →
-// clear model → readiness-gated re-pull). Returns false if no such central is
-// managed. Concurrency across centrals is independent; per-central calls are
+// clear model → readiness-gated re-pull). Returns false, with the central left
+// as it was, if no such central is managed or ctx had already ended.
+// Concurrency across centrals is independent; per-central calls are
 // serialized by the handle's own lock.
 func (m *BringUpManager) ReinitCentral(ctx context.Context, centralName string) bool {
 	m.mu.Lock()
@@ -561,8 +567,7 @@ func (m *BringUpManager) ReinitCentral(ctx context.Context, centralName string) 
 	if !ok {
 		return false
 	}
-	b.reinit(ctx)
-	return true
+	return b.reinit(ctx)
 }
 
 // Centrals returns the managed central names in wiring order.

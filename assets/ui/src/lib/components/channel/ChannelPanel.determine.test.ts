@@ -13,7 +13,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, cleanup, waitFor, fireEvent } from "@testing-library/svelte";
 import type { UISchema } from "$lib/api/types";
 
-const { mockUiSchema, mockOpenEditSession, mockDetermineParameter } = vi.hoisted(() => ({
+const { mockUiSchema, mockOpenEditSession, mockDetermineParameter, mockAuth } = vi.hoisted(() => ({
+  mockAuth: { identity: { role: "operator" } },
   mockUiSchema: vi.fn(),
   mockOpenEditSession: vi.fn(),
   mockDetermineParameter: vi.fn(),
@@ -70,6 +71,8 @@ vi.mock("$lib/stores/events.svelte", () => ({
   subscribe: () => () => {},
 }));
 
+vi.mock("$lib/stores/auth.svelte", () => ({ authStore: mockAuth }));
+
 import ChannelPanel from "./ChannelPanel.svelte";
 
 function masterSchemaWithDeterminableTemperature(): UISchema {
@@ -112,8 +115,9 @@ function numberInput(container: HTMLElement): HTMLInputElement {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockAuth.identity.role = "operator";
   // Sessions not wired in these fixtures — the panel falls through and
-  // keeps working optimistically, exactly as the determine read (which
+  // keeps working optimistically, exactly as the determine call (which
   // needs no edit-lock token) expects.
   mockOpenEditSession.mockRejectedValue(new Error("sessions not wired"));
 });
@@ -186,6 +190,22 @@ describe("ChannelPanel — Determine wiring", () => {
       ),
     );
     expect(numberInput(container).value).toBe("20");
+  });
+
+  it("does not render a Determine button for a viewer, whom the daemon refuses", async () => {
+    mockAuth.identity.role = "viewer";
+    mockUiSchema.mockResolvedValue(masterSchemaWithDeterminableTemperature());
+
+    const { container } = render(ChannelPanel, {
+      props: { address: "0001ABCD", channel: 1, paramset: "MASTER", locale: "en" },
+    });
+
+    // The field itself is there, so the button had its chance to mount.
+    await waitFor(() => expect(numberInput(container).value).toBe("20"));
+    const btn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("parameter.determine"),
+    );
+    expect(btn).toBeUndefined();
   });
 
   it("does not render a Determine button on a VALUES panel (paramset-gating edge case)", async () => {

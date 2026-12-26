@@ -32,6 +32,8 @@ type AuthDeps struct {
 	// the daemon's composition root wires the same Recorder as
 	// every other admin-grade mutation surface.
 	AuditRecorder audit.Recorder
+	// Logins records the logins and logouts. Nil records none.
+	Logins *audit.LoginLog
 	// LoginUsers, when non-nil, overrides the concrete Users
 	// store for the [Login] handler. Wired by the daemon to the
 	// chained SQLite+Memory store so wizard-created
@@ -301,6 +303,7 @@ func Login(d *AuthDeps) http.HandlerFunc {
 		}
 		sess, err := signIn(r.Context(), d.Sessions, resolver, req.Username, req.Password)
 		if errors.Is(err, errLoginRefused) {
+			d.Logins.Failed(r.Context(), req.Username, audit.LoginForm)
 			problem.Write(w, http.StatusUnauthorized,
 				problem.New(problem.TypeUnauthorized, r, "Invalid credentials", "login refused"))
 			return
@@ -309,6 +312,7 @@ func Login(d *AuthDeps) http.HandlerFunc {
 			writeServerError(w, r, http.StatusInternalServerError, problem.TypeInternal, "Session issue failed", err)
 			return
 		}
+		d.Logins.Succeeded(r.Context(), sess.Identity.Subject, audit.LoginForm)
 		auth.WriteSessionCookie(w, sess, d.Secure)
 		// Report the deadline of the session just issued, not the one on
 		// the identity the user store returned: AuthenticateBasic resolves
@@ -382,11 +386,22 @@ func signIn(ctx context.Context, sessions *auth.SessionStore, users auth.UserSto
 // leaves the cookie-id revocation as the whole operation.
 func Logout(d *AuthDeps, revoker SessionRevoker) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Whose session ends: the one of the cookie, or else the one the
+		// request was resolved from. A credential sent with every request
+		// (HTTP Basic, ingress, the box, a token) has none.
+		var ended auth.Identity
 		if c, err := r.Cookie(auth.SessionCookieName); err == nil && c.Value != "" &&
 			d != nil && d.Sessions != nil {
+			if sess := d.Sessions.Lookup(c.Value); sess != nil { //nolint:contextcheck // as the revoke below
+				ended = sess.Identity
+			}
 			d.Sessions.Revoke(c.Value) //nolint:contextcheck // session persist detaches from the request ctx by design (best-effort durability); see ADR 0041
 		}
-		if id, ok := auth.IdentityFrom(r.Context()); ok && revoker != nil && id.Subject != "" && !id.Scheme.Token() {
+		id, ok := auth.IdentityFrom(r.Context())
+		if _, session := auth.SessionIDFrom(r.Context()); ok && session && ended.Subject == "" {
+			ended = id
+		}
+		if ok && revoker != nil && id.Subject != "" && !id.Scheme.Token() {
 			// A federated principal and a local account can share a name
 			// without being the same person, so each logout reaches its own
 			// kind only.
@@ -395,6 +410,9 @@ func Logout(d *AuthDeps, revoker SessionRevoker) http.HandlerFunc {
 			} else {
 				revoker.RevokeBySubject(id.Subject)
 			}
+		}
+		if d != nil && ended.Subject != "" {
+			d.Logins.LoggedOut(r.Context(), ended.Subject)
 		}
 		auth.ClearSessionCookie(w)
 		w.WriteHeader(http.StatusNoContent)

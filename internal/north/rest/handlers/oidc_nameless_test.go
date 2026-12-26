@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/auth/oidc"
 )
@@ -72,7 +73,8 @@ func TestOIDCCallbackIssuesNoSessionForANamelessPrincipal(t *testing.T) {
 			if err != nil {
 				t.Fatalf("oidc.New: %v", err)
 			}
-			d := NewOIDCDeps(client, &AuthDeps{Sessions: auth.NewSessionStore()}, nil)
+			buf := audit.NewBuffer(4)
+			d := NewOIDCDeps(client, &AuthDeps{Sessions: auth.NewSessionStore(), Logins: audit.NewLoginLog(buf, nil)}, nil)
 			state, err := d.putState("verifier-1", "nonce-1")
 			if err != nil {
 				t.Fatalf("putState: %v", err)
@@ -89,6 +91,13 @@ func TestOIDCCallbackIssuesNoSessionForANamelessPrincipal(t *testing.T) {
 			location := rr.Header().Get("Location")
 			if signedIn != tc.signsIn || strings.Contains(location, "error=id_token_invalid") == tc.signsIn {
 				t.Errorf("session cookie = %v, redirect %q; want signed in = %v", signedIn, location, tc.signsIn)
+			}
+			want := audit.Entry{User: "alice", Action: audit.ActionLogin, Note: "method=oidc"}
+			if !tc.signsIn {
+				want = audit.Entry{Action: audit.ActionLoginFailed, Note: "unknown account, method=oidc"}
+			}
+			if rows := buf.List(4); len(rows) != 1 || rows[0].User != want.User || rows[0].Action != want.Action || rows[0].Note != want.Note {
+				t.Errorf("entries = %+v, want %+v", rows, want)
 			}
 		})
 	}

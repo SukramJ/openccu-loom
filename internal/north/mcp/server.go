@@ -440,9 +440,16 @@ func Handler(d Deps) http.Handler {
 	))
 }
 
-// stampMCPSurface marks every request as entering through the MCP surface.
+// stampMCPSurface marks every request as entering through the MCP surface
+// and names the caller for the change log: the mount sits beside the REST
+// router, whose middleware does that for every other request, so a change a
+// domain records for a tool would otherwise carry no user.
 func stampMCPSurface(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.ServeHTTP(w, r.WithContext(hmreqctx.WithSurface(r.Context(), hmenum.SurfaceMCP)))
+		ctx := hmreqctx.WithSurface(r.Context(), hmenum.SurfaceMCP)
+		if subject := callerSubject(ctx); subject != "" {
+			ctx = audit.WithActor(ctx, audit.Actor{User: subject})
+		}
+		h.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

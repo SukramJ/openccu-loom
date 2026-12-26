@@ -73,7 +73,7 @@ func TestWarningSilenceStoreUnsilence(t *testing.T) {
 	if err := s.Set(ctx, "alice", "warn-1", now.Add(time.Hour), now); err != nil {
 		t.Fatalf("silence: %v", err)
 	}
-	if err := s.Delete(ctx, "alice", "warn-1"); err != nil {
+	if removed, err := s.Delete(ctx, "alice", "warn-1"); err != nil || !removed {
 		t.Fatalf("unsilence: %v", err)
 	}
 	got, err := s.Silences(ctx, "alice")
@@ -85,7 +85,7 @@ func TestWarningSilenceStoreUnsilence(t *testing.T) {
 	}
 
 	// Deleting a non-existent row is not an error.
-	if err := s.Delete(ctx, "alice", "does-not-exist"); err != nil {
+	if removed, err := s.Delete(ctx, "alice", "does-not-exist"); err != nil || removed {
 		t.Fatalf("unsilence missing: %v", err)
 	}
 }
@@ -184,7 +184,7 @@ func TestWarningSilenceStoreIsolatesUsers(t *testing.T) {
 		t.Fatalf("silence bob: %v", err)
 	}
 
-	if err := s.Delete(ctx, "alice", "warn-1"); err != nil {
+	if removed, err := s.Delete(ctx, "alice", "warn-1"); err != nil || !removed {
 		t.Fatalf("unsilence alice: %v", err)
 	}
 

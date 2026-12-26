@@ -73,7 +73,7 @@ func TestBodyDecodersCapTheRequestBody(t *testing.T) {
 	}{
 		{
 			name:    "PUT /groups/{id}",
-			handler: UpdateGroup(groups, nil),
+			handler: UpdateGroup(groups),
 			body:    oversizedJSONBody(`"name":"g",`),
 			params:  map[string]string{"id": "7"},
 		},

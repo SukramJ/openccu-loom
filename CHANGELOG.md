@@ -68,6 +68,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   affected.
 - REST API 21.17.0: the descriptions name the behaviour above, no schema
   changes.
+- REST API 21.18.0: `POST …/paramsets/{key}/determine` and the WebSocket
+  command `paramset.determine` need the operator role; no schema changes.
 - **Client pairing: tighter limits.** An address has at most three requests
   pending at a time, besides the five in all. The hourly budget and the
   pending limit count an IPv6 /64 as one address. A client has to reveal its
@@ -248,6 +250,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **"Reload from CCU" adds missing devices.** It asked for the device list and
   threw the answer away. It now answers 502 if an interface did not respond.
   With `delay_new_device_creation` on, new devices wait for acceptance.
+- **Clearing the cache no longer leaves a CCU disconnected.** If the browser
+  tab was closed or the request ended while the CCU was being reloaded, the
+  connection stayed down until the daemon restarted. A clear that has begun
+  now finishes, for every CCU it covers.
 - **Updating an openccu-lite central without repeating `api_token_file` is no
   longer refused.** The stored path stays unless another token is given, and
   only administrators see it. A new token replaces a stored file or variable,
@@ -281,6 +287,29 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **The audit log records logins, failed logins and logouts.** A failed login
+  names the account only if it exists and never contains what was typed.
+  Failures are gathered per hour, so nobody can flood the log from outside.
+  A visit over HTTP Basic or through a home-automation or box shell is
+  recorded too, on the REST and the MCP path alike.
+- **The audit log records every change that lasts**, also over WebSocket and
+  MCP. New are: backups (create, download, restore), deleted, accepted,
+  released and renamed devices, device firmware, system variables, the active
+  flag of programs, acknowledged and disabled messages, button events of the
+  CCU, the switches of a schedule, the first setup, the pairing window and the
+  resets of the Matter bridge, silenced warnings, ignored systems, diagnostic
+  reports, calibration runs and taken-over edit sessions. What is recorded and
+  what is not is described under "Audit log" in the authentication guide.
+- **The settings no longer show a login in the broker URL.** An older version
+  could store `user:password@` in `north.mqtt.broker_url`. The configuration
+  answers and `config export` without `--include-secrets` now show `***@`.
+  Saving the page unchanged keeps the stored value; another URL with `***@` in
+  it is refused.
+- **"Determine" in the device settings needs the operator role.** It can start
+  a calibration on the device, and a viewer could do that until now, also with
+  `POST /devices/{addr}/channels/{no}/paramsets/{key}/determine` and the
+  WebSocket command `paramset.determine`. The Config UI hides the button for a
+  viewer.
 - **Before upgrading, make sure you know an admin password that is stored in
   the database.** Users and API tokens in the config file
   (`north.rest.auth.users`, `north.rest.auth.tokens`) used to work next to

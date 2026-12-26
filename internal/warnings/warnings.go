@@ -112,7 +112,7 @@ type LiteMoveSource interface {
 type SilenceStore interface {
 	Silences(ctx context.Context, username string) (map[string]time.Time, error)
 	Set(ctx context.Context, username, warningID string, until, now time.Time) error
-	Delete(ctx context.Context, username, warningID string) error
+	Delete(ctx context.Context, username, warningID string) (removed bool, err error)
 	DeleteExpired(ctx context.Context, now time.Time) error
 	DeleteOtherThan(ctx context.Context, username string, activeIDs []string) error
 }
@@ -309,10 +309,11 @@ func (a *Aggregator) SilenceWarning(ctx context.Context, username, warningID str
 	return ErrUnknownWarning
 }
 
-// UnsilenceWarning removes the user's silence for one warning.
-func (a *Aggregator) UnsilenceWarning(ctx context.Context, username, warningID string) error {
+// UnsilenceWarning removes the user's silence for one warning and reports
+// whether there was one.
+func (a *Aggregator) UnsilenceWarning(ctx context.Context, username, warningID string) (bool, error) {
 	if a.silences == nil {
-		return errors.New("warnings: no silence store wired")
+		return false, errors.New("warnings: no silence store wired")
 	}
 	return a.silences.Delete(ctx, username, warningID)
 }

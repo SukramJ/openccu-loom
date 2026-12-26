@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 )
@@ -53,6 +54,9 @@ type ReportsConfig struct {
 	// Recorder returns the recorder of a central, for an on-demand cut.
 	Recorder func(central string) (*Recorder, bool)
 	Logger   *slog.Logger
+	// Audit records a report somebody asked for. The cuts the recorders make
+	// themselves leave no entry. Nil records nothing.
+	Audit audit.Recorder
 }
 
 // Reports is the daemon's report service: it renders the recorders' cuts
@@ -193,7 +197,15 @@ func (s *Reports) CutNow(ctx context.Context, req *hmapi.DiagnosticReportCutRequ
 		}
 		return hmapi.DiagnosticReport{}, ErrUnknownCentral
 	}
-	return s.store(ctx, &c)
+	rep, err := s.store(ctx, &c)
+	if err != nil {
+		return rep, err
+	}
+	audit.RecordFrom(ctx, s.cfg.Audit, audit.Entry{
+		Action: audit.ActionDiagnosticReport, Central: req.Central, DeviceAddress: req.Address,
+		Note: audit.SourceNote(ctx, "kind="+kind+" id="+rep.ID),
+	})
+	return rep, nil
 }
 
 // CutCommandSpan cuts a report of kind command for the device or channel

@@ -36,7 +36,7 @@ func buildTestMQTTSubscribers(t *testing.T, client mqtt.Client) (teardown func()
 	writer := clientpkg.NewValueWriter()
 	writer.Register(centralName, "HmIP-RF", ops)
 
-	build := makeMQTTSubscriberBuilder(ctx, reg, writer, nil, nil, nil, nil, nil, supervisorLogger())
+	build := makeMQTTSubscriberBuilder(ctx, reg, writer, nil, nil, nil, nil, nil, nil, supervisorLogger())
 	bridge := mqtt.NewBridge(mqtt.BridgeConfig{
 		Base: "openccu-loom", CentralName: centralName, RawEnabled: true,
 	}, client)

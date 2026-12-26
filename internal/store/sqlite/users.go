@@ -413,6 +413,16 @@ func (s *UserStore) verify(ctx context.Context, username, password string) (id a
 	return auth.Identity{Subject: subject, Scheme: auth.SchemeBasic, Role: auth.Role(role)}, hash, nil
 }
 
+// Has reports whether username has an account, and how its row spells it.
+func (s *UserStore) Has(ctx context.Context, username string) (subject string, ok bool, err error) {
+	subject = auth.CanonicalSubject(username)
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE subject = ?`, subject).Scan(&n); err != nil {
+		return "", false, fmt.Errorf("sqlite: users has: %w", err)
+	}
+	return subject, n > 0, nil
+}
+
 // HasAdmin reports whether the table holds at least one admin.
 //
 // Once it does, it always will: [UserStore.Delete], [UserStore.Put] and

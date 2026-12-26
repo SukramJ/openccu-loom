@@ -176,8 +176,8 @@ export type UISchemaParameter = {
   max?: unknown;
   default?: unknown;
   value_list?: UISchemaValueListEntry[];
-  // `determine` (OPERATIONS bit 0x08) marks a parameter whose live value
-  // can be read from the device on demand; the MASTER editor renders a
+  // `determine` (OPERATIONS bit 0x08) marks a parameter the device can
+  // determine itself on demand; the MASTER editor renders a
   // "Determine" button for it. Omitted (falsey) when the bit is unset.
   operations: {
     read: boolean;

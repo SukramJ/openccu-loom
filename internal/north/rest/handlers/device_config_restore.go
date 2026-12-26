@@ -10,7 +10,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 )
@@ -29,7 +28,7 @@ type DeviceConfigRestorePort interface {
 // endpoint returns 202; the SPA watches the CONFIG_PENDING badge for
 // progress. Interfaces without the capability (everything except BidCos-RF,
 // see hmenum.InterfacesSupportingConfigRestore) answer 422.
-func RestoreDeviceConfig(svc DeviceConfigRestorePort, rec audit.Recorder) http.HandlerFunc {
+func RestoreDeviceConfig(svc DeviceConfigRestorePort) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -54,14 +53,6 @@ func RestoreDeviceConfig(svc DeviceConfigRestorePort, rec audit.Recorder) http.H
 			writeServerError(w, r, http.StatusBadGateway, problem.TypeUpstreamUnavailable, "Config restore failed", err)
 			return
 		}
-		if rec != nil {
-			audit.RecordFrom(r.Context(), rec, audit.Entry{
-				User:          identityFromCtx(r.Context()),
-				Action:        audit.ActionDeviceConfigRestore,
-				DeviceAddress: addr,
-				Note:          "restore stored config to device",
-			})
-		}
 		w.WriteHeader(http.StatusAccepted)
 	}
 }
@@ -79,7 +70,7 @@ type DeviceConfigCachePort interface {
 // of the device so the next configuration read or transfer rebuilds it.
 // The call completes synchronously, so success answers 204. Interfaces
 // without the method (HmIP-RF, CUxD, VirtualDevices) answer 422.
-func ClearDeviceConfigCache(svc DeviceConfigCachePort, rec audit.Recorder) http.HandlerFunc {
+func ClearDeviceConfigCache(svc DeviceConfigCachePort) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -103,13 +94,6 @@ func ClearDeviceConfigCache(svc DeviceConfigCachePort, rec audit.Recorder) http.
 			}
 			writeServerError(w, r, http.StatusBadGateway, problem.TypeUpstreamUnavailable, "Config cache clear failed", err)
 			return
-		}
-		if rec != nil {
-			audit.RecordFrom(r.Context(), rec, audit.Entry{
-				User:          identityFromCtx(r.Context()),
-				Action:        audit.ActionDeviceConfigCacheClear,
-				DeviceAddress: addr,
-			})
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}

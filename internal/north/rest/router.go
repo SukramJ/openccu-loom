@@ -129,8 +129,8 @@ type Deps struct {
 	ConfigRepair handlers.DeviceConfigRepairService
 	// ParameterDeterminer backs
 	// POST /devices/{addr}/channels/{no}/paramsets/{key}/determine — the
-	// MASTER editor's "Determine" button, which reads one parameter's live
-	// value straight from the device. Nil disables the route (404); shares
+	// MASTER editor's "Determine" button, which has the device establish one
+	// parameter itself (a calibration run) and needs the operator role. Nil disables the route (404); shares
 	// the domain call with the WS `paramset.determine` command.
 	ParameterDeterminer handlers.ParameterDeterminer
 	// WebhookInboundEnabled mounts the inbound webhook routes
@@ -656,6 +656,9 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 	// After the identity resolver, before any handler: every change-log row a
 	// request writes names its principal and the X-On-Behalf-Of assertion.
 	r.Use(middleware.AuditActor(d.Logger))
+	if d.Auth != nil && d.Auth.Logins != nil {
+		r.Use(middleware.AuditVisits(d.Auth.Logins))
+	}
 	if d.Idempotent {
 		// Mounted after AuthResolve so the cache key can incorporate the
 		// resolved identity (see middleware.Idempotency doc comment) —
@@ -899,8 +902,8 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			// Operator warnings + per-user silences. Mounts regardless;
 			// a nil service degrades as the field's doc comment says.
 			pr.Get("/warnings", handlers.ListWarnings(d.Warnings))
-			pr.Put("/warnings/{id}/silence", handlers.SilenceWarning(d.Warnings))
-			pr.Delete("/warnings/{id}/silence", handlers.UnsilenceWarning(d.Warnings))
+			pr.Put("/warnings/{id}/silence", handlers.SilenceWarning(d.Warnings, d.AuditRecorder))
+			pr.Delete("/warnings/{id}/silence", handlers.UnsilenceWarning(d.Warnings, d.AuditRecorder))
 			// Device-type icon proxy. The artwork itself is not sensitive,
 			// but the route answers differently for a known and an unknown
 			// address, so serving it pre-auth turned it into an
@@ -978,13 +981,14 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 				// Write half of the schedule_enabled map: toggle one target
 				// channel's week-program participation.
 				pr.With(op, dc).Put("/devices/{addr}/channels/{no}/week_profile/channel-locks/{key}",
-					handlers.PutWeekProfileChannelLock(d.Devices))
+					handlers.PutWeekProfileChannelLock(d.Devices, d.AuditRecorder))
 			}
 			if d.ParameterDeterminer != nil {
-				// Read one parameter's live value from the device (the MASTER
-				// editor's "Determine" button). A read, so no edit-lock token —
-				// but it triggers a device round-trip all the same.
-				pr.With(dc).Post("/devices/{addr}/channels/{no}/paramsets/{key}/determine",
+				// Have the device establish one parameter itself (the MASTER
+				// editor's "Determine" button). It starts a calibration run,
+				// so it takes the role of a paramset write; it sends no value,
+				// so it takes no edit-lock token.
+				pr.With(op, dc).Post("/devices/{addr}/channels/{no}/paramsets/{key}/determine",
 					handlers.DetermineParameter(d.ParameterDeterminer))
 			}
 			if d.UISchema != nil {
@@ -1053,14 +1057,14 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			}
 			if d.DeviceAdmin != nil {
 				pr.With(admin, dc).Delete("/devices/{addr}", handlers.DeleteDevice(d.DeviceAdmin))
-				pr.With(op, dc).Patch("/devices/{addr}", handlers.PatchDevice(d.DeviceAdmin, d.AuditRecorder))
-				pr.With(op, dc).Patch("/devices/{addr}/channels/{no}", handlers.PatchChannel(d.DeviceAdmin, d.AuditRecorder))
+				pr.With(op, dc).Patch("/devices/{addr}", handlers.PatchDevice(d.DeviceAdmin))
+				pr.With(op, dc).Patch("/devices/{addr}/channels/{no}", handlers.PatchChannel(d.DeviceAdmin))
 				pr.With(op, dc).Post("/devices/{addr}/accept", handlers.AcceptInboxDevice(d.DeviceAdmin))
 				pr.With(op, dc).Post("/devices/{addr}/release", handlers.ReleaseDevice(d.DeviceAdmin))
 				pr.With(op, dc).Post("/devices/{addr}/firmware/update", handlers.UpdateDeviceFirmware(d.DeviceAdmin))
-				pr.With(admin, dc).Post("/devices/{addr}/config/restore", handlers.RestoreDeviceConfig(d.DeviceAdmin, d.AuditRecorder))
-				pr.With(admin, dc).Post("/devices/{addr}/config/cache-clear", handlers.ClearDeviceConfigCache(d.DeviceAdmin, d.AuditRecorder))
-				pr.With(admin, dc).Post("/devices/{addr}/rf-interface", handlers.AssignRFInterface(d.DeviceAdmin, d.AuditRecorder))
+				pr.With(admin, dc).Post("/devices/{addr}/config/restore", handlers.RestoreDeviceConfig(d.DeviceAdmin))
+				pr.With(admin, dc).Post("/devices/{addr}/config/cache-clear", handlers.ClearDeviceConfigCache(d.DeviceAdmin))
+				pr.With(admin, dc).Post("/devices/{addr}/rf-interface", handlers.AssignRFInterface(d.DeviceAdmin))
 			}
 			// Mounted on its own dep, not DeviceAdmin: the handler answers
 			// 503 for a nil service, and gating it on an unrelated facade
@@ -1068,20 +1072,20 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			pr.With(admin, dc).Post("/devices/{addr}/config/repair", handlers.RepairDeviceConfig(d.ConfigRepair))
 			if d.DeviceReplacer != nil {
 				pr.With(dc).Get("/devices/{addr}/replace-candidates", handlers.GetDeviceReplaceCandidates(d.DeviceReplacer))
-				pr.With(admin, dc).Post("/devices/{addr}/replace", handlers.PostDeviceReplace(d.DeviceReplacer, d.AuditRecorder))
+				pr.With(admin, dc).Post("/devices/{addr}/replace", handlers.PostDeviceReplace(d.DeviceReplacer))
 			}
 			if d.DeviceCommunicationTest != nil {
-				pr.With(op, dc).Post("/devices/{addr}/test", handlers.TestDeviceCommunication(d.DeviceCommunicationTest, d.AuditRecorder))
+				pr.With(op, dc).Post("/devices/{addr}/test", handlers.TestDeviceCommunication(d.DeviceCommunicationTest))
 			}
 			if d.DeviceTeam != nil {
 				pr.With(dc).Get("/devices/{addr}/channels/{no}/team-candidates", handlers.GetDeviceTeamCandidates(d.DeviceTeam))
-				pr.With(op, dc).Put("/devices/{addr}/channels/{no}/team", handlers.SetDeviceChannelTeam(d.DeviceTeam, d.AuditRecorder))
+				pr.With(op, dc).Put("/devices/{addr}/channels/{no}/team", handlers.SetDeviceChannelTeam(d.DeviceTeam))
 			}
 			if d.FirmwareRefresher != nil {
 				pr.With(op).Post("/devices/firmware/refresh", handlers.RefreshFirmwareData(d.FirmwareRefresher))
 			}
 			if d.DeviceInstallMode != nil {
-				pr.With(op, dc).Post("/devices/{addr}/install-mode", handlers.PostDeviceInstallMode(d.DeviceInstallMode, d.AuditRecorder))
+				pr.With(op, dc).Post("/devices/{addr}/install-mode", handlers.PostDeviceInstallMode(d.DeviceInstallMode))
 			}
 			// Always mounted (admin): when TLS is not configured the
 			// handler returns the documented 503 "TLS not enabled" via its
@@ -1099,9 +1103,9 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 				pr.With(op).Delete("/functions/{name}", handlers.DeleteFunction(d.RoomFunctionAdmin, d.AuditRecorder))
 			}
 			if d.TaxonomyAdmin != nil {
-				pr.With(op).Post("/taxonomy/{central}/{enum}/nodes", handlers.CreateTaxonomyNode(d.TaxonomyAdmin, d.AuditRecorder))
-				pr.With(op).Patch("/taxonomy/{central}/{enum}/nodes", handlers.UpdateTaxonomyNode(d.TaxonomyAdmin, d.AuditRecorder))
-				pr.With(op).Delete("/taxonomy/{central}/{enum}/nodes", handlers.DeleteTaxonomyNode(d.TaxonomyAdmin, d.AuditRecorder))
+				pr.With(op).Post("/taxonomy/{central}/{enum}/nodes", handlers.CreateTaxonomyNode(d.TaxonomyAdmin))
+				pr.With(op).Patch("/taxonomy/{central}/{enum}/nodes", handlers.UpdateTaxonomyNode(d.TaxonomyAdmin))
+				pr.With(op).Delete("/taxonomy/{central}/{enum}/nodes", handlers.DeleteTaxonomyNode(d.TaxonomyAdmin))
 			}
 			// Area (room grouping) entity CRUD + room-assignment replace.
 			// Local SQLite writes, so operator-gated; the read-only GET
@@ -1241,9 +1245,9 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			// delete are admin-gated and audited.
 			pr.Get("/groups/types", handlers.ListGroupTypes(d.GroupsWriter))
 			pr.Get("/groups/suitable-members", handlers.ListSuitableMembers(d.GroupsWriter))
-			pr.With(admin).Post("/groups", handlers.CreateGroup(d.GroupsWriter, d.AuditRecorder))
-			pr.With(admin).Put("/groups/{id}", handlers.UpdateGroup(d.GroupsWriter, d.AuditRecorder))
-			pr.With(admin).Delete("/groups/{id}", handlers.DeleteGroup(d.GroupsWriter, d.AuditRecorder))
+			pr.With(admin).Post("/groups", handlers.CreateGroup(d.GroupsWriter))
+			pr.With(admin).Put("/groups/{id}", handlers.UpdateGroup(d.GroupsWriter))
+			pr.With(admin).Delete("/groups/{id}", handlers.DeleteGroup(d.GroupsWriter))
 			// Persistent "restart required" status for the SPA banner.
 			pr.Get("/system/restart-pending", handlers.GetRestartPending(d.RestartPending))
 			// Config fields changed since the daemon started.
@@ -1379,7 +1383,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 				pr.Get("/programs/{id}", handlers.GetProgram(d.Hub))
 				pr.With(op).Post("/programs/{id}/execute", handlers.ExecuteProgram(d.Hub))
 				pr.With(op).Patch("/programs/{id}", handlers.SetProgramEnabled(d.Hub))
-				pr.With(admin).Delete("/programs/{id}", handlers.DeleteProgram(d.Hub, d.AuditRecorder))
+				pr.With(admin).Delete("/programs/{id}", handlers.DeleteProgram(d.Hub))
 				pr.Get("/sysvars", handlers.ListSysvars(d.Hub))
 				pr.With(op).Post("/sysvars", handlers.CreateSysvar(d.Hub))
 				pr.Get("/sysvars/{name}", handlers.GetSysvar(d.Hub))
@@ -1417,8 +1421,8 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 				pr.With(admin).Post("/system/update/install", handlers.PostSystemUpdateInstall(d.Hub, d.PreUpdateBackup, d.AuditRecorder))
 				pr.Get("/system/metrics", handlers.GetHubMetrics(d.Hub))
 				pr.Get("/install-mode/interfaces", handlers.GetInstallModeInterfaces(d.Hub))
-				pr.With(op).Post("/install-mode/interfaces", handlers.PostInstallModeInterface(d.Hub, d.AuditRecorder))
-				pr.With(op).Post("/install-mode/search", handlers.PostInstallModeSearch(d.InstallModeSearch, d.AuditRecorder))
+				pr.With(op).Post("/install-mode/interfaces", handlers.PostInstallModeInterface(d.Hub))
+				pr.With(op).Post("/install-mode/search", handlers.PostInstallModeSearch(d.InstallModeSearch))
 			}
 			if d.Interfaces != nil {
 				pr.Get("/interfaces", handlers.ListInterfaces(d.Interfaces))
@@ -1505,7 +1509,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			if d.EditSessions != nil {
 				pr.With(op).Post("/sessions/edit", handlers.OpenEditSession(d.EditSessions))
 				pr.With(op).Post("/sessions/edit/heartbeat", handlers.HeartbeatEditSession(d.EditSessions))
-				pr.With(op).Post("/sessions/edit/take-over", handlers.ForceCloseEditSession(d.EditSessions))
+				pr.With(op).Post("/sessions/edit/take-over", handlers.ForceCloseEditSession(d.EditSessions, d.AuditRecorder))
 				pr.With(op).Delete("/sessions/edit", handlers.CloseEditSession(d.EditSessions))
 			}
 			if d.WSHandler != nil {
@@ -1677,7 +1681,7 @@ func nodeUIHandler(d Deps) http.Handler {
 	if err != nil {
 		panic(err)
 	}
-	return forwardedHost(h)
+	return forwardedHost(auditNodeWrites(d.AuditRecorder, h))
 }
 
 // forwardedHost hands go-fabric-ui the host the browser addressed when a

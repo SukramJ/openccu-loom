@@ -69,7 +69,7 @@
     /**
      * Present only when the parent wants a "Determine" button for
      * determine-capable parameters (OPERATIONS 0x08). Invoked on click;
-     * the parent reads the device's live value and stages it through the
+     * the parent has the device determine it and stages the value through the
      * editor's dirty tracking, then this component clears its spinner.
      * The button is shown only when the parameter is determine-capable
      * and the field is interactive. Mirrors the CCU WebUI's "Determine"
@@ -548,10 +548,10 @@
   {/if}
 
   {#if canDetermine}
-    <!-- Determine helper: reads the parameter's current live value from
-         the device and stages it into the editor (dirty-tracked) via the
-         parent handler. Mirrors the CCU WebUI's "Determine" button
-         (config/ic_ifacecmd.cgi cmd_determineParameter). -->
+    <!-- Determine helper: the device determines the parameter itself, which
+         can be a calibration run, and the parent handler stages the value
+         into the editor (dirty-tracked). Mirrors the CCU WebUI's "Determine"
+         button (config/ic_ifacecmd.cgi cmd_determineParameter). -->
     <div>
       <Button
         type="button"

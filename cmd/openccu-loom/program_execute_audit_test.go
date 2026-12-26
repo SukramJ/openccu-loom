@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -109,4 +110,42 @@ func TestWireProgramExecuteAuditNilInputs(t *testing.T) {
 	t.Parallel()
 	wireProgramExecuteAudit(nil, audit.NewBuffer(1), nil)()
 	wireProgramExecuteAudit(central.NewRegistry(), nil, nil)()
+}
+
+// TestHubChangeAuditReachesALaterCentral pins the wiring, not the setter: a
+// CCU adopted while the daemon runs must record like one present at boot.
+func TestHubChangeAuditReachesALaterCentral(t *testing.T) {
+	t.Parallel()
+	reg := central.NewRegistry()
+	buf := audit.NewBuffer(4)
+	teardown := wireHubChangeAudit(reg, buf)
+	u, err := central.New(central.Config{Name: "later"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Register(u); err != nil {
+		t.Fatal(err)
+	}
+	u.HubModel.BackupTrigger = auditBackupTrigger{}
+	if err := u.HubModel.TriggerBackupRemote(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	rows := buf.List(0)
+	if len(rows) != 1 || rows[0].Action != audit.ActionBackupCreate || rows[0].Central != "later" {
+		t.Fatalf("entries = %+v, want one backup_create of central later", rows)
+	}
+	teardown()
+	if err := u.HubModel.TriggerBackupRemote(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := buf.Len(); n != 1 {
+		t.Errorf("%d entries after the teardown, want 1", n)
+	}
+}
+
+type auditBackupTrigger struct{}
+
+func (auditBackupTrigger) TriggerBackup(context.Context) error { return nil }
+func (auditBackupTrigger) BackupStatus(context.Context) (string, error) {
+	return "", nil
 }

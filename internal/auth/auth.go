@@ -359,6 +359,13 @@ func (s *MemoryUserStore) Put(username, password string, role Role) {
 	s.users[CanonicalSubject(username)] = userRecord{password: password, role: role}
 }
 
+// Has reports whether username is registered, and its canonical spelling.
+func (s *MemoryUserStore) Has(username string) (subject string, ok bool) {
+	subject = CanonicalSubject(username)
+	_, ok = s.users[subject]
+	return subject, ok
+}
+
 // ProductionBcryptCost is the work factor every password hash the shipped
 // daemon writes is generated at, here and in the persistent SQLite user store
 // (internal/store/sqlite/users.go), so hash strength is uniform across the

@@ -28,10 +28,19 @@ const (
 	// asked to trigger the receiver as if the sender fired (short/long
 	// keypress). It physically actuates the device. DeviceAddress = the
 	// receiver device, Peer = the sender channel, Note = short|long.
-	ActionLinkActivate   Action = "link_activate"
-	ActionScheduleWrite  Action = "schedule_write"
-	ActionActiveProfile  Action = "active_profile"
-	ActionDataPointWrite Action = "data_point_write"
+	ActionLinkActivate  Action = "link_activate"
+	ActionScheduleWrite Action = "schedule_write"
+	// ActionScheduleEnabled records a channel taken into or out of its
+	// device's week program. The Entry's Parameter carries the channel key,
+	// empty for every channel of the device; the Note the new state.
+	ActionScheduleEnabled Action = "schedule_enabled"
+	// ActionCentralLinkAdd and ActionCentralLinkRemove record the click
+	// events of a device's keys switched on or off at the system. The Note
+	// counts the channels.
+	ActionCentralLinkAdd    Action = "central_link_add"
+	ActionCentralLinkRemove Action = "central_link_remove"
+	ActionActiveProfile     Action = "active_profile"
+	ActionDataPointWrite    Action = "data_point_write"
 
 	// ActionDeviceInstallMode records a targeted pairing window opened
 	// for one device. The Entry's DeviceAddress carries the target.
@@ -52,6 +61,28 @@ const (
 	// teach-in (one-device SGTIN whitelist). DeviceAddress carries the
 	// SGTIN; the device key is credential material and never recorded.
 	ActionInstallModeLocal Action = "install_mode_local"
+
+	// ActionDeviceDelete records a device removed from a system. The
+	// Entry's DeviceAddress carries the device; the Note whether it was
+	// reset and whether the removal was forced.
+	ActionDeviceDelete Action = "device_delete"
+
+	// ActionDeviceAccept records a device taken out of the inbox. The
+	// Entry's DeviceAddress carries the device; the Note the first-time
+	// configuration (name, rooms, functions) that came with it.
+	ActionDeviceAccept Action = "device_accept"
+
+	// ActionDeviceRelease records the end of a device's onboarding: the
+	// daemon publishes it from then on.
+	ActionDeviceRelease Action = "device_release"
+
+	// ActionDeviceRename records a new name for a device or a channel.
+	// The Entry's DeviceAddress carries the device or channel address.
+	ActionDeviceRename Action = "device_rename"
+
+	// ActionDeviceFirmwareUpdate records a firmware update ordered for
+	// one device.
+	ActionDeviceFirmwareUpdate Action = "device_firmware_update"
 
 	// ActionDeviceConfigRestore records a re-transmit of the centrally
 	// stored configuration to a device after a factory reset. The
@@ -112,6 +143,19 @@ const (
 	// later overwrite a CCU's entire configuration.
 	ActionBackupUpload Action = "backup_upload"
 
+	// ActionBackupCreate records a CCU backup somebody asked for, once the
+	// archive is there. The Note carries the archive's id where the daemon
+	// keeps it.
+	ActionBackupCreate Action = "backup_create"
+
+	// ActionBackupRestore records a stored archive sent to a CCU, which
+	// overwrites that CCU's whole configuration.
+	ActionBackupRestore Action = "backup_restore"
+
+	// ActionBackupDownload records a stored archive leaving the daemon in
+	// full. The archive holds every credential of the CCU it came from.
+	ActionBackupDownload Action = "backup_download"
+
 	// ActionBackupPreUpdate records the safety backup taken before a CCU
 	// firmware update, so the archive can be tied to the update that
 	// prompted it.
@@ -129,6 +173,10 @@ const (
 	ActionSystemCCUPoweroff     Action = "system_ccu_poweroff"
 	ActionSystemCCUSafeMode     Action = "system_ccu_safe_mode"
 	ActionSystemCCURecoveryMode Action = "system_ccu_recovery_mode"
+
+	// ActionSystemFirmwareUpdate records the firmware update of a CCU being
+	// started, which reboots it.
+	ActionSystemFirmwareUpdate Action = "system_firmware_update"
 
 	// ActionSystemFirmwareDownload records an operator-triggered CCU
 	// firmware download: the CCU fetches a firmware image from a URL onto
@@ -160,6 +208,53 @@ const (
 	// the central, and the group name/id.
 	ActionGroupAdmin Action = "group_admin"
 
+	// ActionSysvarCreate, ActionSysvarUpdate and ActionSysvarDelete record a
+	// system variable made, described anew or removed on the CCU. The Entry's
+	// Parameter carries its name; the update's Note the fields that were sent.
+	ActionSysvarCreate Action = "sysvar_create"
+	ActionSysvarUpdate Action = "sysvar_update"
+	ActionSysvarDelete Action = "sysvar_delete"
+
+	// ActionSysvarWrite records a system variable's value set over the API.
+	// The Changes carry it before and after. A value set over MQTT leaves no
+	// entry: the broker names no person, and automations write there all day.
+	ActionSysvarWrite Action = "sysvar_write"
+
+	// ActionProgramActive records a CCU program switched active or inactive.
+	ActionProgramActive Action = "program_active"
+
+	// ActionMessageAcknowledge records an alarm or service message of the
+	// CCU acknowledged, one or all of them at once; the Note says which.
+	ActionMessageAcknowledge Action = "message_acknowledge"
+
+	// ActionMessageSuppress records a channel's service messages switched
+	// off for good, or on again.
+	ActionMessageSuppress Action = "message_suppress"
+
+	// ActionSetupComplete records the first setup: the first admin account,
+	// and the CCU and broker that came with it.
+	ActionSetupComplete Action = "setup_complete"
+
+	// ActionWarningSilence records a standing warning silenced for one user,
+	// or shown to them again.
+	ActionWarningSilence Action = "warning_silence"
+
+	// ActionEditSessionTakeOver records somebody taking the edit lock away
+	// from another session, whose unsaved work is lost with it.
+	ActionEditSessionTakeOver Action = "edit_session_take_over"
+
+	// ActionDiscoveryIgnore records a discovered CCU hidden from the list of
+	// new ones, or shown there again.
+	ActionDiscoveryIgnore Action = "discovery_ignore"
+
+	// ActionDiagnosticReport records a diagnostic report somebody asked for;
+	// keeping it can push the oldest one out.
+	ActionDiagnosticReport Action = "diagnostic_report"
+
+	// ActionParameterDetermine records a device told to work out one of its
+	// configuration parameters itself (a calibration run).
+	ActionParameterDetermine Action = "parameter_determine"
+
 	// ActionProgramDelete records deletion of a CCU program. The Note
 	// carries the program name and id.
 	ActionProgramDelete Action = "program_delete"
@@ -179,21 +274,24 @@ const (
 	ActionTLSCertUpload Action = "tls_cert_upload"
 
 	// Matter bridge mutations (per notes/concepts/matter-ui-concept.md §6).
-	// The daemon writes the bulk, fabric-revoke and force-sync actions.
-	// Nothing writes the single exposure update, factory reset,
-	// commissioning or share action; the constants name those values for
-	// rows a log already holds.
-	ActionMatterExposureUpdate Action = "matter_exposure_update"
-	ActionMatterExposureBulk   Action = "matter_exposure_bulk"
-	ActionMatterFabricRevoke   Action = "matter_fabric_revoke"
+	ActionMatterExposureBulk Action = "matter_exposure_bulk"
+	ActionMatterFabricRevoke Action = "matter_fabric_revoke"
 	// ActionMatterForceSync records a re-assembly of the exposed
 	// topology. Not destructive, but it changes what controllers see.
 	ActionMatterForceSync Action = "matter_force_sync"
-	// ActionMatterFactoryReset names the removal of every fabric: each
-	// paired controller loses the bridge and there is no undo.
-	ActionMatterFactoryReset  Action = "matter_factory_reset"
+	// ActionMatterFactoryReset records the removal of every fabric: each
+	// paired controller loses the bridge and there is no undo. It is written
+	// also when there was no fabric to remove.
+	ActionMatterFactoryReset Action = "matter_factory_reset"
+	// ActionMatterErase records the bridge's whole Matter storage erased and
+	// the node started anew.
+	ActionMatterErase Action = "matter_erase"
+	// ActionMatterCommissioning records a controller that joined the bridge.
+	// The node reports it, so the entry names no person.
 	ActionMatterCommissioning Action = "matter_commissioning"
-	ActionMatterShare         Action = "matter_share"
+	// ActionMatterShare records the pairing window opened or closed by an
+	// operator. The window the node opens for itself leaves no entry.
+	ActionMatterShare Action = "matter_share"
 
 	// Visibility surface mutations (notes/concepts/ui/unignore-concept.md).
 	ActionUnIgnoreUpdate Action = "un_ignore_update"
@@ -287,6 +385,12 @@ const (
 	// next reads go to the CCU, so it explains a burst of radio traffic
 	// that has no other cause in the trail.
 	ActionCacheClear Action = "cache_clear"
+
+	// The logins, written by [LoginLog] only. ActionLoginFailed names an
+	// account only if it exists, and one entry can stand for many attempts.
+	ActionLogin       Action = "login"
+	ActionLoginFailed Action = "login_failed"
+	ActionLogout      Action = "logout"
 )
 
 // Entry is one recorded change. The producer (adapter / handler) fills it;

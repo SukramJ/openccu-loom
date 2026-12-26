@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
@@ -39,6 +40,9 @@ func (a *DeviceAdminDomain) SearchWiredDevices(ctx context.Context, centralName,
 	if err != nil {
 		return 0, err
 	}
+	audit.RecordFrom(ctx, a.audit, audit.Entry{
+		Action: audit.ActionDeviceSearch, Central: unit.Name(), Note: audit.SourceNote(ctx, "wired bus scan on "+interfaceID),
+	})
 	if unit.Hub != nil {
 		// Best-effort: surface the freshly-found (not-yet-accepted)
 		// devices in the inbox without waiting for the periodic sweep.

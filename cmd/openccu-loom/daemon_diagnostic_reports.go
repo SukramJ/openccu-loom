@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/build"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/config"
@@ -131,7 +132,7 @@ func inContainer() bool {
 // database. It returns nil when there is no database or the shared rules
 // do not load: the recorders then cut no report, and the diagnoses carry
 // no report id.
-func wireDiagnosticReports(ctx context.Context, db *sql.DB, env *reportEnv, logger *slog.Logger) *diagnosis.Reports {
+func wireDiagnosticReports(ctx context.Context, db *sql.DB, env *reportEnv, auditRec audit.Recorder, logger *slog.Logger) *diagnosis.Reports {
 	if db == nil {
 		return nil
 	}
@@ -152,6 +153,7 @@ func wireDiagnosticReports(ctx context.Context, db *sql.DB, env *reportEnv, logg
 		Env:      env.env,
 		Recorder: env.recorder,
 		Logger:   logger,
+		Audit:    auditRec,
 	})
 	if err != nil {
 		logger.Error("diagnosis.reports.start", slog.String("err", err.Error()))

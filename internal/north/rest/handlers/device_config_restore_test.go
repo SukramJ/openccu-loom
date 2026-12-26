@@ -9,41 +9,25 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 )
 
-// TestRestoreDeviceConfig_HappyPath_Returns202AndRecordsAudit verifies a
+// TestRestoreDeviceConfig_HappyPath_Returns202 verifies a
 // successful restore returns 202 Accepted (the CCU runs the re-transmit
-// asynchronously) and records exactly one audit entry tagged
-// audit.ActionDeviceConfigRestore against the device address.
-func TestRestoreDeviceConfig_HappyPath_Returns202AndRecordsAudit(t *testing.T) {
+// asynchronously).
+func TestRestoreDeviceConfig_HappyPath_Returns202(t *testing.T) {
 	t.Parallel()
 	svc := &stubDeviceAdmin{}
-	rec := &captureRecorder{}
 	req := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "0001ABCD"}))
 	w := httptest.NewRecorder()
-	RestoreDeviceConfig(svc, rec).ServeHTTP(w, req)
+	RestoreDeviceConfig(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
 	}
 	if svc.lastAddress != "0001ABCD" {
 		t.Fatalf("expected lastAddress=0001ABCD, got %q", svc.lastAddress)
-	}
-	if len(rec.entries) != 1 {
-		t.Fatalf("expected exactly 1 audit entry, got %d: %+v", len(rec.entries), rec.entries)
-	}
-	e := rec.entries[0]
-	if e.Action != audit.ActionDeviceConfigRestore {
-		t.Errorf("expected action=%q, got %q", audit.ActionDeviceConfigRestore, e.Action)
-	}
-	if e.DeviceAddress != "0001ABCD" {
-		t.Errorf("expected device_address=%q, got %q", "0001ABCD", e.DeviceAddress)
-	}
-	if e.Note != "restore stored config to device" {
-		t.Errorf("expected note=%q, got %q", "restore stored config to device", e.Note)
 	}
 }
 
@@ -57,7 +41,7 @@ func TestRestoreDeviceConfig_Unsupported_Returns422(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "0001ABCD"}))
 	w := httptest.NewRecorder()
-	RestoreDeviceConfig(svc, nil).ServeHTTP(w, req)
+	RestoreDeviceConfig(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422, got %d body=%s", w.Code, w.Body.String())
@@ -72,7 +56,7 @@ func TestRestoreDeviceConfig_ServiceError_Returns502(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "0001ABCD"}))
 	w := httptest.NewRecorder()
-	RestoreDeviceConfig(svc, nil).ServeHTTP(w, req)
+	RestoreDeviceConfig(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502, got %d body=%s", w.Code, w.Body.String())
@@ -87,7 +71,7 @@ func TestRestoreDeviceConfig_NilService_Returns503(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "0001ABCD"}))
 	w := httptest.NewRecorder()
-	RestoreDeviceConfig(nil, nil).ServeHTTP(w, req)
+	RestoreDeviceConfig(nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d body=%s", w.Code, w.Body.String())
@@ -102,7 +86,7 @@ func TestRestoreDeviceConfig_MissingAddr_Returns400(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": ""}))
 	w := httptest.NewRecorder()
-	RestoreDeviceConfig(svc, nil).ServeHTTP(w, req)
+	RestoreDeviceConfig(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d body=%s", w.Code, w.Body.String())
@@ -112,17 +96,15 @@ func TestRestoreDeviceConfig_MissingAddr_Returns400(t *testing.T) {
 	}
 }
 
-// TestClearDeviceConfigCache_HappyPath_Returns204AndRecordsAudit verifies a
-// successful cache clear answers 204 and records one audit row whose note
-// tells it apart from a config re-transmit.
-func TestClearDeviceConfigCache_HappyPath_Returns204AndRecordsAudit(t *testing.T) {
+// TestClearDeviceConfigCache_HappyPath_Returns204 verifies a
+// successful cache clear answers 204.
+func TestClearDeviceConfigCache_HappyPath_Returns204(t *testing.T) {
 	t.Parallel()
 	svc := &stubDeviceAdmin{}
-	rec := &captureRecorder{}
 	req := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "0001ABCD"}))
 	w := httptest.NewRecorder()
-	ClearDeviceConfigCache(svc, rec).ServeHTTP(w, req)
+	ClearDeviceConfigCache(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d body=%s", w.Code, w.Body.String())
@@ -130,17 +112,11 @@ func TestClearDeviceConfigCache_HappyPath_Returns204AndRecordsAudit(t *testing.T
 	if svc.lastAddress != "0001ABCD" {
 		t.Fatalf("expected lastAddress=0001ABCD, got %q", svc.lastAddress)
 	}
-	if len(rec.entries) != 1 {
-		t.Fatalf("expected exactly 1 audit entry, got %d: %+v", len(rec.entries), rec.entries)
-	}
-	if e := rec.entries[0]; e.DeviceAddress != "0001ABCD" || e.Action != audit.ActionDeviceConfigCacheClear {
-		t.Errorf("audit entry=%+v, want device 0001ABCD with the cache-clear action", e)
-	}
 }
 
 // TestClearDeviceConfigCache_ErrorMapping verifies the status mapping:
 // unsupported interface 422, upstream fault 502, unwired 503, missing
-// address 400 — none of them audited.
+// address 400.
 func TestClearDeviceConfigCache_ErrorMapping(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -157,16 +133,12 @@ func TestClearDeviceConfigCache_ErrorMapping(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			rec := &captureRecorder{}
 			req := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
 			req = req.WithContext(chiContext(req, map[string]string{"addr": tc.addr}))
 			w := httptest.NewRecorder()
-			ClearDeviceConfigCache(tc.svc, rec).ServeHTTP(w, req)
+			ClearDeviceConfigCache(tc.svc).ServeHTTP(w, req)
 			if w.Code != tc.want {
 				t.Fatalf("expected %d, got %d body=%s", tc.want, w.Code, w.Body.String())
-			}
-			if len(rec.entries) != 0 {
-				t.Errorf("a failed clear was audited: %+v", rec.entries)
 			}
 		})
 	}

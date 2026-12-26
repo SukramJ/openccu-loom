@@ -6,9 +6,12 @@ package hub
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/model/naming"
 	"github.com/SukramJ/openccu-loom/internal/payload"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -61,6 +64,10 @@ type Program struct {
 	activitySummary  string
 	callbacks        []func(event ProgramEvent)
 	removedHandlers  []func()
+
+	// changes records the changes made through this object; nil until a hub
+	// holds it.
+	changes atomic.Pointer[changeLog]
 }
 
 // NewProgram constructs a [Program] with a fully initialised
@@ -458,6 +465,10 @@ func (p *Program) SetEnabled(ctx context.Context, enabled bool) error {
 		return err
 	}
 	p.OnActive(enabled)
+	p.changes.Load().record(ctx, audit.Entry{
+		Action: audit.ActionProgramActive,
+		Note:   "program " + p.LegacyName() + " (" + p.ID + ") active=" + strconv.FormatBool(enabled),
+	})
 	return nil
 }
 

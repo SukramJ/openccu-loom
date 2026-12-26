@@ -486,11 +486,11 @@ type ParamsetWriteReport struct {
 }
 
 // ParameterDeterminer backs `POST /devices/{addr}/channels/{no}/paramsets/{key}/determine`.
-// It reads ("determines") the current live value of a single parameter
-// straight from the device via the CCU's determineParameter operation,
-// which auto-selects the paramset. This is a read, not a configuration
-// write — the MASTER editor's "Determine" button uses it to pull the
-// device's current value into an editable field.
+// It has the device establish ("determine") a single parameter itself via the
+// CCU's determineParameter operation. That starts a run on the device, such as
+// the load calibration of a dimmer, so both surfaces ask for the operator
+// role. The MASTER editor's "Determine" button uses it and puts the value, if
+// the CCU answers with one, into an editable field.
 //
 // The interfaceID argument is resolved from the central registry by the
 // implementation ([central/adapter.ParameterDeterminerAdapter], which

@@ -696,3 +696,88 @@ func TestMaskSecrets_MasksCentralsAPIToken(t *testing.T) {
 		t.Errorf("centrals[0].system_type = %v, must pass through", central["system_type"])
 	}
 }
+
+// brokerURLWithLogin is a broker_url an older daemon stored; a save refuses
+// one while MQTT is on.
+const brokerURLWithLogin = "tcp://anna:br0ker-pass@broker.example:1883"
+
+const maskedBrokerURL = "tcp://***@broker.example:1883"
+
+func brokerLoginConfig(enabled bool) *config.Config {
+	cfg := mqttSectionConfig()
+	cfg.North.MQTT.Enabled = enabled
+	cfg.North.MQTT.BrokerURL = brokerURLWithLogin
+	return cfg
+}
+
+// TestBrokerURLLoginIsMasked reads both answers that carry the section and
+// looks for the user name and the password of its broker_url.
+func TestBrokerURLLoginIsMasked(t *testing.T) {
+	t.Parallel()
+	cfg := brokerLoginConfig(true)
+	row, err := json.Marshal(cfg.North.MQTT)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeConfigAdminSvc{
+		getSectionRow:   sqlitestore.SectionRow{Section: "north.mqtt", ValueJSON: row},
+		effectiveResult: &configstore.EffectiveResult{Config: cfg},
+	}
+	effective := httptest.NewRecorder()
+	GetEffectiveConfig(fake).ServeHTTP(effective, httptest.NewRequest(http.MethodGet, "/api/v1/config/effective", http.NoBody))
+	for name, w := range map[string]*httptest.ResponseRecorder{"effective": effective, "section": getSection(fake, "north.mqtt")} {
+		body := w.Body.String()
+		if w.Code != http.StatusOK || !strings.Contains(body, maskedBrokerURL) {
+			t.Errorf("%s = %d, want %s in it: %s", name, w.Code, maskedBrokerURL, body)
+		}
+		if strings.Contains(body, "anna") || strings.Contains(body, "br0ker-pass") {
+			t.Errorf("%s shows the login of the broker URL: %s", name, body)
+		}
+	}
+	if cfg.North.MQTT.BrokerURL != brokerURLWithLogin {
+		t.Errorf("masking changed the configuration itself: %s", cfg.North.MQTT.BrokerURL)
+	}
+}
+
+// TestPutConfigSection_MaskedBrokerURL sends the masked URL back.
+func TestPutConfigSection_MaskedBrokerURL(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		enabled   bool
+		body      string
+		wantSaved string // "" when the save is refused
+	}{
+		"unchanged keeps the stored one": {
+			body: `{"broker_url":"` + maskedBrokerURL + `","client_id":"new"}`, wantSaved: brokerURLWithLogin,
+		},
+		"another host cannot take the login over": {body: `{"broker_url":"tcp://***@other.example:1883"}`},
+		"the placeholder of a URL that does not parse": {
+			body: `{"broker_url":"<unparsable broker_url>"}`,
+		},
+		"a clean URL replaces it": {
+			body: `{"broker_url":"tcp://broker.example:1883"}`, wantSaved: "tcp://broker.example:1883",
+		},
+		"while MQTT is on it is refused as before": {
+			enabled: true, body: `{"broker_url":"` + maskedBrokerURL + `"}`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fake := &fakeConfigAdminSvc{effectiveResult: &configstore.EffectiveResult{Config: brokerLoginConfig(tc.enabled)}}
+			w := putSection(fake, "north.mqtt", tc.body)
+			if tc.wantSaved == "" {
+				if w.Code != http.StatusBadRequest || fake.putCalled {
+					t.Errorf("save = %d, stored %s; want it refused", w.Code, fake.putJSON)
+				}
+				return
+			}
+			var saved config.NorthMQTT
+			if err := json.Unmarshal(fake.putJSON, &saved); err != nil {
+				t.Fatalf("save = %d %s, stored %q: %v", w.Code, w.Body.String(), fake.putJSON, err)
+			}
+			if saved.BrokerURL != tc.wantSaved {
+				t.Errorf("stored broker_url = %q, want %q", saved.BrokerURL, tc.wantSaved)
+			}
+		})
+	}
+}

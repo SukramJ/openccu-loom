@@ -1,15 +1,15 @@
 # Dead-Code Summary
 
-Generated: f04514ddd
-HEAD: f04514ddd
+Generated: e0a721ec4
+HEAD: e0a721ec4
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6170 |
-| Reachable | 4172 |
-| Whitelisted | 1944 |
+| Total Exported | 6214 |
+| Reachable | 4212 |
+| Whitelisted | 1948 |
 | **Unreachable** | **54** |
 
 ## What these numbers cannot see

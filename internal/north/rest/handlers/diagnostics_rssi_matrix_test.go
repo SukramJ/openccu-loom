@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
 )
@@ -183,38 +182,32 @@ func (s *stubRFAssign) AssignRFInterface(_ context.Context, addr, iface string, 
 	return s.err
 }
 
-func postRFAssign(t *testing.T, svc DeviceRFInterfacePort, rec audit.Recorder, addr, body string) *httptest.ResponseRecorder {
+func postRFAssign(t *testing.T, svc DeviceRFInterfacePort, addr, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
 	req = req.WithContext(chiContext(req, map[string]string{"addr": addr}))
 	w := httptest.NewRecorder()
-	AssignRFInterface(svc, rec).ServeHTTP(w, req)
+	AssignRFInterface(svc).ServeHTTP(w, req)
 	return w
 }
 
-// TestAssignRFInterface_HappyPath_Returns204AndRecordsAudit verifies the
-// body reaches the service field for field and one audit row is written.
-func TestAssignRFInterface_HappyPath_Returns204AndRecordsAudit(t *testing.T) {
+// TestAssignRFInterface_HappyPath_Returns204 verifies the
+// body reaches the service field for field.
+func TestAssignRFInterface_HappyPath_Returns204(t *testing.T) {
 	t.Parallel()
 	svc := &stubRFAssign{}
-	rec := &captureRecorder{}
-	w := postRFAssign(t, svc, rec, "DEV", `{"interface_address":"GW2","roaming":true}`)
+	w := postRFAssign(t, svc, "DEV", `{"interface_address":"GW2","roaming":true}`)
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
 	}
 	if svc.addr != "DEV" || svc.iface != "GW2" || !svc.roaming {
 		t.Errorf("service saw %+v", svc)
 	}
-	if len(rec.entries) != 1 || rec.entries[0].Action != audit.ActionDeviceRFInterfaceAssign ||
-		rec.entries[0].DeviceAddress != "DEV" || rec.entries[0].Note != "interface GW2, roaming true" {
-		t.Errorf("audit = %+v", rec.entries)
-	}
 }
 
 // TestAssignRFInterface_ErrorMapping verifies 400 on an empty interface,
 // a missing roaming flag or malformed JSON (service untouched), 422 for an
-// unsupported interface, 502 for an upstream fault and 503 unwired — none
-// of them audited.
+// unsupported interface, 502 for an upstream fault and 503 unwired.
 func TestAssignRFInterface_ErrorMapping(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -232,19 +225,15 @@ func TestAssignRFInterface_ErrorMapping(t *testing.T) {
 		{"upstream", errors.New("fault"), `{"interface_address":"GW1","roaming":false}`, http.StatusBadGateway, true},
 	} {
 		svc := &stubRFAssign{err: tc.err}
-		rec := &captureRecorder{}
-		w := postRFAssign(t, svc, rec, "DEV", tc.body)
+		w := postRFAssign(t, svc, "DEV", tc.body)
 		if w.Code != tc.code {
 			t.Errorf("%s: status = %d, want %d body=%s", tc.name, w.Code, tc.code, w.Body.String())
 		}
 		if svc.called != tc.wantCalled {
 			t.Errorf("%s: called = %v, want %v", tc.name, svc.called, tc.wantCalled)
 		}
-		if len(rec.entries) != 0 {
-			t.Errorf("%s: audited %+v", tc.name, rec.entries)
-		}
 	}
-	if w := postRFAssign(t, nil, nil, "DEV", `{}`); w.Code != http.StatusServiceUnavailable {
+	if w := postRFAssign(t, nil, "DEV", `{}`); w.Code != http.StatusServiceUnavailable {
 		t.Errorf("unwired: status = %d", w.Code)
 	}
 }

@@ -40,7 +40,7 @@
     onParamChange: (name: string, value: unknown) => void;
     onAction?: (name: string) => void;
     /**
-     * Determine one parameter's live value from the device. When set, a
+     * Have the device determine one parameter itself. When set, a
      * "Determine" button is rendered for determine-capable parameters.
      * Wired only in the MASTER editor; omitted elsewhere.
      */
