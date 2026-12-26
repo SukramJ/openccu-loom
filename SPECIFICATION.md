@@ -33,7 +33,7 @@ For implementation truth, consult the authoritative sources:
 | Build, packaging, release | `Makefile`, `.goreleaser.yaml`, `Dockerfile`, `CONTRIBUTING.md` |
 | Test strategy | `CLAUDE.md`, `notes/testplans/testplan.md` |
 | Release history | `CHANGELOG.md` |
-| Architecture audit findings + risk follow-ups | `notes/audits/deep-audit-backlog.md` |
+| Open work + risk follow-ups | `notes/plans/roadmap.md` |
 | Regression gate against the aiohomematic reference model | `notes/parity/by_design.md` + the cross-stack model-snapshot pipeline (`script/model_snapshot_diff.py`) |
 
 If a topic is not in the table above and not in this document, the
@@ -617,7 +617,7 @@ the REST surface, the configuration and the persistence of endpoint
 identity. ADR 0012's decision for a pure-Go implementation is unchanged;
 only the location is. The reasoning, the decisions and the phased plan
 are in
-[`notes/plans/matter-library-extraction.md`](notes/plans/matter-library-extraction.md).
+[`notes/plans/matter-library-extraction.md`](https://github.com/SukramJ/openccu-loom/blob/7dcfa385494154598f2c0f0a784fa8b3da09f520/notes/plans/matter-library-extraction.md).
 
 The bridge is wired behind `cfg.North.Matter.Enabled` (default off;
 operator opt-in via config), and the module is required at a

@@ -364,7 +364,7 @@ The decision above ends with a sentence that reads as three package moves:
 *"`internal/payload`, `internal/model/naming`, `internal/routingkey` and the
 bridge mechanics … move up"*. That half of the sentence is **superseded**. The
 packages were measured symbol by symbol before anything moved —
-`notes/adr0070-moveup-inventory.md`, 262 exported symbols classified, every
+[`notes/adr0070-moveup-inventory.md`](https://github.com/SukramJ/openccu-loom/blob/7dcfa385494154598f2c0f0a784fa8b3da09f520/notes/adr0070-moveup-inventory.md), 262 exported symbols classified, every
 "unused" claim counted — and the measurement disagrees with the decision on two
 of the three packages. None of the three moves whole.
 
@@ -792,7 +792,7 @@ Recorded so a reader can calibrate the frozen sections rather than trust them:
   entity projection; unaffected
 - [ADR 0068](./0068-unique-id-stability-per-plane.md) — the identity guarantee
   this ADR knowingly breaks once
-- `notes/adr0070-moveup-inventory.md` — the symbol-level measurement of the
+- [`notes/adr0070-moveup-inventory.md`](https://github.com/SukramJ/openccu-loom/blob/7dcfa385494154598f2c0f0a784fa8b3da09f520/notes/adr0070-moveup-inventory.md) — the symbol-level measurement of the
   three move-up packages that this ADR's third amendment rests on
 - `notes/concepts/shared-ha-discovery-model.md` — the full design
 - The five phase measurements, each authoritative for its own phase:

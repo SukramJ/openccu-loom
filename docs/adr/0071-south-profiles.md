@@ -24,7 +24,7 @@ Supporting it by `if lite` at each of those places would scatter the second
 system through the adapter package and leave no place that says what a
 system type decides. The full inventory of the hard-wired places, with
 anchors, is in the
-[implementation plan](https://github.com/SukramJ/openccu-loom/blob/main/notes/plans/openccu-lite-backend.md) §2.1.
+[implementation plan](https://github.com/SukramJ/openccu-loom/blob/7dcfa385494154598f2c0f0a784fa8b3da09f520/notes/plans/openccu-lite-backend.md) §2.1.
 
 ## Decision
 
