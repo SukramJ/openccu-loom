@@ -5471,8 +5471,8 @@ with the rest of the code.
 "Homematic" and "HomematicIP" are trademarks of eQ-3 AG. This project is not
 affiliated with or endorsed by eQ-3 AG.
 
-######## thingfabric.dev/go-fabric v0.47.0
-Source:  https://pkg.go.dev/thingfabric.dev/go-fabric@v0.47.0
+######## thingfabric.dev/go-fabric v0.48.0
+Source:  https://pkg.go.dev/thingfabric.dev/go-fabric@v0.48.0
 Licence: Apache-2.0 AND BSD-3-Clause AND MIT
 
 -------- LICENSE
