@@ -1379,7 +1379,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 				pr.Get("/programs/{id}", handlers.GetProgram(d.Hub))
 				pr.With(op).Post("/programs/{id}/execute", handlers.ExecuteProgram(d.Hub))
 				pr.With(op).Patch("/programs/{id}", handlers.SetProgramEnabled(d.Hub))
-				pr.With(admin).Delete("/programs/{id}", handlers.DeleteProgram(d.Hub, d.AuditRecorder))
+				pr.With(admin).Delete("/programs/{id}", handlers.DeleteProgram(d.Hub))
 				pr.Get("/sysvars", handlers.ListSysvars(d.Hub))
 				pr.With(op).Post("/sysvars", handlers.CreateSysvar(d.Hub))
 				pr.Get("/sysvars/{name}", handlers.GetSysvar(d.Hub))
@@ -1417,7 +1417,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 				pr.With(admin).Post("/system/update/install", handlers.PostSystemUpdateInstall(d.Hub, d.PreUpdateBackup, d.AuditRecorder))
 				pr.Get("/system/metrics", handlers.GetHubMetrics(d.Hub))
 				pr.Get("/install-mode/interfaces", handlers.GetInstallModeInterfaces(d.Hub))
-				pr.With(op).Post("/install-mode/interfaces", handlers.PostInstallModeInterface(d.Hub, d.AuditRecorder))
+				pr.With(op).Post("/install-mode/interfaces", handlers.PostInstallModeInterface(d.Hub))
 				pr.With(op).Post("/install-mode/search", handlers.PostInstallModeSearch(d.InstallModeSearch))
 			}
 			if d.Interfaces != nil {

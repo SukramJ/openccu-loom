@@ -8,9 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/model/datapoint"
 	"github.com/SukramJ/openccu-loom/internal/model/naming"
 	"github.com/SukramJ/openccu-loom/internal/payload"
@@ -76,6 +79,10 @@ type AlarmMessages struct {
 	messages  map[string]AlarmMessage
 	observed  bool
 	callbacks []func(messages []AlarmMessage)
+
+	// changes records the changes made through this object; nil until a hub
+	// holds it.
+	changes atomic.Pointer[changeLog]
 }
 
 // NewAlarmMessages constructs an AlarmMessages aggregate with no central
@@ -209,6 +216,7 @@ func (a *AlarmMessages) Acknowledge(ctx context.Context, id string) error {
 	if err := ack.AcknowledgeMessage(ctx, id); err != nil {
 		return err
 	}
+	a.changes.Load().record(ctx, audit.Entry{Action: audit.ActionMessageAcknowledge, Note: "alarm message id=" + id})
 	a.mu.Lock()
 	_, existed := a.messages[id]
 	delete(a.messages, id)
@@ -239,6 +247,11 @@ func (a *AlarmMessages) AcknowledgeAll(ctx context.Context) (int, error) {
 	n, err := bulk.AcknowledgeAllAlarmMessages(ctx)
 	if err != nil {
 		return 0, err
+	}
+	if n > 0 {
+		a.changes.Load().record(ctx, audit.Entry{
+			Action: audit.ActionMessageAcknowledge, Note: "all alarm messages count=" + strconv.Itoa(n),
+		})
 	}
 	a.mu.Lock()
 	changed := len(a.messages) > 0
@@ -360,6 +373,10 @@ type ServiceMessages struct {
 	// parameter). It seeds the management view exposed via [Suppressed]
 	// so an operator can later clear the suppression.
 	suppressed map[string]SuppressedServiceMessage
+
+	// changes records the changes made through this object; nil until a hub
+	// holds it.
+	changes atomic.Pointer[changeLog]
 }
 
 // SuppressedServiceMessage is one durably-suppressed channel parameter.
@@ -500,6 +517,7 @@ func (s *ServiceMessages) Acknowledge(ctx context.Context, id string) error {
 	if err := ack.AcknowledgeMessage(ctx, id); err != nil {
 		return err
 	}
+	s.changes.Load().record(ctx, audit.Entry{Action: audit.ActionMessageAcknowledge, Note: "service message id=" + id})
 	s.mu.Lock()
 	_, existed := s.messages[id]
 	delete(s.messages, id)
@@ -531,6 +549,11 @@ func (s *ServiceMessages) AcknowledgeAll(ctx context.Context) (int, error) {
 	n, err := bulk.AcknowledgeAllServiceMessages(ctx)
 	if err != nil {
 		return 0, err
+	}
+	if n > 0 {
+		s.changes.Load().record(ctx, audit.Entry{
+			Action: audit.ActionMessageAcknowledge, Note: "all service messages count=" + strconv.Itoa(n),
+		})
 	}
 	s.mu.Lock()
 	changed := false
@@ -591,6 +614,9 @@ func (s *ServiceMessages) Disable(ctx context.Context, id string) error {
 	if err := sup.SuppressServiceMessage(ctx, msg.InterfaceID, msg.Address, msg.Parameter, true); err != nil {
 		return err
 	}
+	s.changes.Load().record(ctx, audit.Entry{
+		Action: audit.ActionMessageSuppress, DeviceAddress: msg.Address, Parameter: msg.Parameter, Note: "suppressed=true",
+	})
 	s.mu.Lock()
 	s.suppressed[suppressKey(msg.InterfaceID, msg.Address, msg.Parameter)] = SuppressedServiceMessage{
 		InterfaceID: msg.InterfaceID,
@@ -641,6 +667,9 @@ func (s *ServiceMessages) Unsuppress(ctx context.Context, interfaceID, channel, 
 	if err := sup.SuppressServiceMessage(ctx, interfaceID, channel, parameter, false); err != nil {
 		return err
 	}
+	s.changes.Load().record(ctx, audit.Entry{
+		Action: audit.ActionMessageSuppress, DeviceAddress: channel, Parameter: parameter, Note: "suppressed=false",
+	})
 	s.mu.Lock()
 	delete(s.suppressed, suppressKey(interfaceID, channel, parameter))
 	s.mu.Unlock()

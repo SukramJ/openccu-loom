@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/payload"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmproto"
@@ -47,6 +49,10 @@ type InstallMode struct {
 	expiresAt time.Time
 	observed  bool
 	callbacks []func(enabled bool, remaining time.Duration)
+
+	// changes records the changes made through this object; nil until a hub
+	// holds it.
+	changes atomic.Pointer[changeLog]
 }
 
 // NewInstallMode constructs an InstallMode for interfaceID.
@@ -114,6 +120,7 @@ func (m *InstallMode) Enable(ctx context.Context, duration time.Duration) error 
 		return err
 	}
 	m.OnState(true, duration)
+	m.recordWindow(ctx, duration, "")
 	return nil
 }
 
@@ -126,7 +133,17 @@ func (m *InstallMode) Disable(ctx context.Context) error {
 		return err
 	}
 	m.OnState(false, 0)
+	m.changes.Load().record(ctx, audit.Entry{Action: audit.ActionInstallMode, Note: "disable interface=" + m.InterfaceID})
 	return nil
+}
+
+// recordWindow writes the entry of an opened pairing window; deviceAddress
+// names the one device it is limited to, if any.
+func (m *InstallMode) recordWindow(ctx context.Context, duration time.Duration, deviceAddress string) {
+	m.changes.Load().record(ctx, audit.Entry{
+		Action: audit.ActionInstallMode, DeviceAddress: deviceAddress,
+		Note: fmt.Sprintf("enable interface=%s seconds=%d", m.InterfaceID, int(duration.Seconds())),
+	})
 }
 
 // OnUpdate registers a subscription.
@@ -202,6 +219,7 @@ func (m *InstallMode) EnableForDevice(ctx context.Context, duration time.Duratio
 			return err
 		}
 		m.OnState(true, duration)
+		m.recordWindow(ctx, duration, deviceAddress)
 		return nil
 	}
 	// Writer does not support targeted pairing — fall back to broadcast.
@@ -239,6 +257,11 @@ func (m *InstallMode) EnableLocal(ctx context.Context, duration time.Duration, s
 		return err
 	}
 	m.OnState(true, duration)
+	// The device key lets anyone pair the device; it stays out of the entry.
+	m.changes.Load().record(ctx, audit.Entry{
+		Action: audit.ActionInstallModeLocal, DeviceAddress: normalizedSGTIN,
+		Note: "local teach-in (SGTIN whitelist) interface=" + m.InterfaceID,
+	})
 	return nil
 }
 

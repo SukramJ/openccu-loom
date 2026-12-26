@@ -11,8 +11,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/model/naming"
 	"github.com/SukramJ/openccu-loom/internal/payload"
 	"github.com/SukramJ/openccu-loom/internal/routingkey"
@@ -129,6 +131,10 @@ type Sysvar struct {
 	// the southbound assignment pass with explicit-first precedence — is
 	// what SetChannel stores. Empty when no explicit assignment exists.
 	explicitChannel string
+
+	// changes records the changes made through this object; nil until a hub
+	// holds it.
+	changes atomic.Pointer[changeLog]
 }
 
 // NewSysvar constructs a [Sysvar] with a fully initialised
@@ -761,11 +767,21 @@ func (s *Sysvar) Set(ctx context.Context, v hmtypes.ParamValue) error {
 	if err != nil {
 		return err
 	}
+	before, known := s.Value()
 	if err := writer.SetSysvar(ctx, name, wireValue); err != nil {
 		return err
 	}
 	// Apply optimistic value only after a successful backend write.
 	s.WriteUnconfirmedValue(v)
+	if isPersonal(ctx) {
+		change := audit.Change{Parameter: name, After: v.Unwrap()}
+		if known {
+			change.Before = before.Unwrap()
+		}
+		s.changes.Load().record(ctx, audit.Entry{
+			Action: audit.ActionSysvarWrite, Parameter: name, Changes: []audit.Change{change},
+		})
+	}
 	return nil
 }
 

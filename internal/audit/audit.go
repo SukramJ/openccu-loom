@@ -174,6 +174,10 @@ const (
 	ActionSystemCCUSafeMode     Action = "system_ccu_safe_mode"
 	ActionSystemCCURecoveryMode Action = "system_ccu_recovery_mode"
 
+	// ActionSystemFirmwareUpdate records the firmware update of a CCU being
+	// started, which reboots it.
+	ActionSystemFirmwareUpdate Action = "system_firmware_update"
+
 	// ActionSystemFirmwareDownload records an operator-triggered CCU
 	// firmware download: the CCU fetches a firmware image from a URL onto
 	// the central so it can be staged for installation. The Entry's Note
@@ -203,6 +207,29 @@ const (
 	// through the CCU jpages proxy. The Note carries the operation,
 	// the central, and the group name/id.
 	ActionGroupAdmin Action = "group_admin"
+
+	// ActionSysvarCreate, ActionSysvarUpdate and ActionSysvarDelete record a
+	// system variable made, described anew or removed on the CCU. The Entry's
+	// Parameter carries its name; the update's Note the fields that were sent.
+	ActionSysvarCreate Action = "sysvar_create"
+	ActionSysvarUpdate Action = "sysvar_update"
+	ActionSysvarDelete Action = "sysvar_delete"
+
+	// ActionSysvarWrite records a system variable's value set over the API.
+	// The Changes carry it before and after. A value set over MQTT leaves no
+	// entry: the broker names no person, and automations write there all day.
+	ActionSysvarWrite Action = "sysvar_write"
+
+	// ActionProgramActive records a CCU program switched active or inactive.
+	ActionProgramActive Action = "program_active"
+
+	// ActionMessageAcknowledge records an alarm or service message of the
+	// CCU acknowledged, one or all of them at once; the Note says which.
+	ActionMessageAcknowledge Action = "message_acknowledge"
+
+	// ActionMessageSuppress records a channel's service messages switched
+	// off for good, or on again.
+	ActionMessageSuppress Action = "message_suppress"
 
 	// ActionProgramDelete records deletion of a CCU program. The Note
 	// carries the program name and id.

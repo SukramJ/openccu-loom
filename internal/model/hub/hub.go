@@ -8,9 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/model/naming"
 	"github.com/SukramJ/openccu-loom/internal/model/taxonomy"
 	"github.com/SukramJ/openccu-loom/internal/payload"
@@ -151,6 +154,34 @@ type SysvarUpdateSpec struct {
 	// ("ADDR:idx") assigns it. The adapter resolves the address to the
 	// channel's ReGa ise id before it reaches the CCU.
 	Channel *string
+}
+
+// changedFields names the fields the update carries, for its audit entry.
+func (s *SysvarUpdateSpec) changedFields() string {
+	var fields []string
+	if s.NewName != "" && s.NewName != s.Name {
+		fields = append(fields, "name="+strconv.Quote(s.NewName))
+	}
+	for _, f := range []struct {
+		name string
+		set  bool
+	}{
+		{"unit", s.Unit != ""},
+		{"min", s.Min != ""},
+		{"max", s.Max != ""},
+		{"description", s.Description != ""},
+		{"value_list", len(s.ValueList) > 0},
+		{"value_name_0", s.ValueName0 != ""},
+		{"value_name_1", s.ValueName1 != ""},
+		{"visible", s.Visible != nil},
+		{"logged", s.Logged != nil},
+		{"channel", s.Channel != nil},
+	} {
+		if f.set {
+			fields = append(fields, f.name)
+		}
+	}
+	return strings.Join(fields, " ")
 }
 
 // SysvarMutator is the optional CCU-side write-path for sysvars.
@@ -313,6 +344,9 @@ type Hub struct {
 	// InboxAccepter promotes an inbox device.
 	InboxAccepter InboxAccepter
 
+	// changes is the audit side of every write below; see [changeLog].
+	changes *changeLog
+
 	// sysvarUsageReader is an optional CCU-side reader for the programs
 	// that reference a sysvar. Wired opportunistically by SetMutator when
 	// the mutator also implements [SysvarUsageReader]; nil leaves
@@ -361,7 +395,8 @@ type Hub struct {
 // initialised empty; callers wire acknowledgers by assigning
 // `Messages.Ack` / `ServiceMessages.Ack` after construction.
 func NewHub(centralName string) *Hub {
-	return &Hub{
+	h := &Hub{
+		changes:         &changeLog{centralName: centralName},
 		CentralName:     centralName,
 		Messages:        NewAlarmMessages(nil),
 		ServiceMessages: NewServiceMessages(nil),
@@ -372,6 +407,10 @@ func NewHub(centralName string) *Hub {
 		sysvars:         make(map[string]*Sysvar),
 		installModeDPs:  make(map[string]*InstallMode),
 	}
+	h.Messages.changes.Store(h.changes)
+	h.ServiceMessages.changes.Store(h.changes)
+	h.Update.changes.Store(h.changes)
+	return h
 }
 
 // SetIncludeInternalProgramsDefault records the per-central northbound
@@ -398,6 +437,7 @@ func (h *Hub) PutProgram(p *Program) {
 	if p == nil || p.ID == "" {
 		return
 	}
+	p.changes.Store(h.changes)
 	h.mu.Lock()
 	h.programs[p.ID] = p
 	observers := append([]func(*Program){}, h.programObservers...)
@@ -513,7 +553,11 @@ func (h *Hub) DeleteProgramRemote(ctx context.Context, id string) error {
 	if err := p.Delete(ctx); err != nil {
 		return err
 	}
+	name := p.LegacyName()
 	h.RemoveProgram(id)
+	h.changes.record(ctx, audit.Entry{
+		Action: audit.ActionProgramDelete, Note: "delete program " + name + " (" + id + ")",
+	})
 	return nil
 }
 
@@ -527,6 +571,7 @@ func (h *Hub) PutSysvar(s *Sysvar) {
 	if s == nil {
 		return
 	}
+	s.changes.Store(h.changes)
 	// The map key is the current name, read through the data point's own
 	// lock — a rename may be rewriting it from another goroutine.
 	name := s.LegacyName()
@@ -822,7 +867,13 @@ func (h *Hub) CreateSysvarRemote(ctx context.Context, spec SysvarCreateSpec) err
 	if _, exists := h.Sysvar(spec.Name); exists {
 		return fmt.Errorf("create sysvar %q: %w", spec.Name, ErrSysvarExists)
 	}
-	return m.CreateSysvar(ctx, spec)
+	if err := m.CreateSysvar(ctx, spec); err != nil {
+		return err
+	}
+	h.changes.record(ctx, audit.Entry{
+		Action: audit.ActionSysvarCreate, Parameter: spec.Name, Note: "type=" + spec.ValueType,
+	})
+	return nil
 }
 
 // DeleteSysvarRemote removes a sysvar on the CCU and drops it from
@@ -836,6 +887,7 @@ func (h *Hub) DeleteSysvarRemote(ctx context.Context, name string) error {
 		return err
 	}
 	h.RemoveSysvar(name)
+	h.changes.record(ctx, audit.Entry{Action: audit.ActionSysvarDelete, Parameter: name})
 	return nil
 }
 
@@ -857,6 +909,9 @@ func (h *Hub) UpdateSysvarRemote(ctx context.Context, spec SysvarUpdateSpec) err
 	if spec.NewName != "" && spec.NewName != spec.Name {
 		h.RenameSysvar(spec.Name, spec.NewName)
 	}
+	h.changes.record(ctx, audit.Entry{
+		Action: audit.ActionSysvarUpdate, Parameter: spec.Name, Note: spec.changedFields(),
+	})
 	return nil
 }
 
@@ -975,7 +1030,11 @@ func (h *Hub) TriggerBackupRemote(ctx context.Context) error {
 	if m == nil {
 		return ErrNoBackupTrigger
 	}
-	return m.TriggerBackup(ctx)
+	if err := m.TriggerBackup(ctx); err != nil {
+		return err
+	}
+	h.changes.record(ctx, audit.Entry{Action: audit.ActionBackupCreate, Note: "kept on the system"})
+	return nil
 }
 
 // BackupStatusRemote polls the CCU backup script status.
@@ -994,7 +1053,11 @@ func (h *Hub) TriggerFirmwareUpdateRemote(ctx context.Context) error {
 	if m == nil {
 		return ErrNoFirmwareUpdater
 	}
-	return m.TriggerFirmwareUpdate(ctx)
+	if err := m.TriggerFirmwareUpdate(ctx); err != nil {
+		return err
+	}
+	h.changes.record(ctx, audit.Entry{Action: audit.ActionSystemFirmwareUpdate})
+	return nil
 }
 
 // AcceptInboxDeviceRemote flips the device's ReadyConfig flag.
@@ -1016,6 +1079,7 @@ func (h *Hub) PutInstallMode(m *InstallMode) {
 	if m == nil || m.InterfaceID == "" {
 		return
 	}
+	m.changes.Store(h.changes)
 	h.mu.Lock()
 	h.installModeDPs[m.InterfaceID] = m
 	h.mu.Unlock()

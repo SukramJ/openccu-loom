@@ -12,7 +12,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 	"github.com/SukramJ/openccu-loom/internal/restapi"
@@ -832,31 +831,22 @@ func ExecuteProgram(idx HubIndex) http.HandlerFunc {
 // DeleteProgram removes a program from the CCU and drops the local mirror
 // once the call lands. Admin-gated (parity with DELETE /devices) because
 // deletion is irreversible. Returns 404 when the program is unknown, 204
-// on success. Records an audit entry on success.
-func DeleteProgram(idx HubIndex, rec audit.Recorder) http.HandlerFunc {
+// on success.
+func DeleteProgram(idx HubIndex) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		h, ok := requireMutationHub(w, r, idx)
 		if !ok {
 			return
 		}
 		id := chi.URLParam(r, "id")
-		p, ok := h.Program(id)
-		if !ok {
+		if _, ok := h.Program(id); !ok {
 			problem.Write(w, http.StatusNotFound,
 				problem.New(problem.TypeNotFound, r, "Program not found", id))
 			return
 		}
-		name := p.LegacyName()
 		if err := h.DeleteProgramRemote(r.Context(), id); err != nil {
 			writeProgramDeleteError(w, r, err)
 			return
-		}
-		if rec != nil {
-			audit.RecordFrom(r.Context(), rec, audit.Entry{
-				User:   identityFromCtx(r.Context()),
-				Action: audit.ActionProgramDelete,
-				Note:   "delete program " + name + " (" + id + ")",
-			})
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}

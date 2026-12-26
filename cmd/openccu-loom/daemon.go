@@ -251,6 +251,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	// running twice can be attributed to the daemon or ruled out.
 	programAuditTeardown := wireProgramExecuteAudit(reg, auditRec, logger) //nolint:contextcheck // a bus subscriber records with no request: a program run carries no REST actor
 	defer programAuditTeardown()
+	defer wireHubChangeAudit(reg, auditRec)()
 
 	// Seed every central's health tracker (synthetic "started" sample,
 	// primary-interface pin, event-bus / audit / scheduler gauges) and wire
