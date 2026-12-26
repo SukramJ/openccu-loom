@@ -124,6 +124,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   schedules stopped. Security shows an alarm that resumes
   with the repair and does not report it again. A duress code entered to
   disarm or silence a zone that is left out is reported on the hidden way.
+- **Home Assistant can arm a zone over MQTT that has a code.** Without an
+  entered code it sent the text `None`, which counted as a wrong code: the arm
+  was refused, and repeated tries locked MQTT out of disarming.
 - The alarm health no longer shows healthy when an output fails while the
   recovery of another fault is being reported.
 - **A pre-alarm sounds on the chirp outputs.** It stayed quiet, although the

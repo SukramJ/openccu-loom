@@ -195,7 +195,7 @@
       "code_arm_required": true,
       "code_disarm_required": false,
       "code_trigger_required": false,
-      "command_template": "{\"action\":\"{{ action }}\",\"code\":\"{{ code }}\"}",
+      "command_template": "{\"action\":\"{{ action }}\",\"code\":\"{{ code or '' }}\"}",
       "command_topic": "gh/set/alarm/7f3a1c2e-9b4d-4e51-8a6f-2d0c5b8e1a33/panel",
       "default_entity_id": "alarm_control_panel.gh_openccu-loom_alarm_7f3a1c2e-9b4d-4e51-8a6f-2d0c5b8e1a33",
       "device": {
@@ -246,7 +246,7 @@
       "code_arm_required": false,
       "code_disarm_required": true,
       "code_trigger_required": false,
-      "command_template": "{\"action\":\"{{ action }}\",\"code\":\"{{ code }}\"}",
+      "command_template": "{\"action\":\"{{ action }}\",\"code\":\"{{ code or '' }}\"}",
       "command_topic": "gh/set/alarm/7f3a1c2e-9b4d-4e51-8a6f-2d0c5b8e1a33/panel",
       "default_entity_id": "alarm_control_panel.gh_openccu-loom_alarm_7f3a1c2e-9b4d-4e51-8a6f-2d0c5b8e1a33",
       "device": {
