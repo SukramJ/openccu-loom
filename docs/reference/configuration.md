@@ -277,7 +277,7 @@ and API tokens, navigation profiles) are not part of this list.
 | `north.webhook.parameter_glob` | `string` |  | expert | yes | Optional glob (e.g. \*TEMPERATURE\*) restricting datapoint events to matching parameter names. Empty applies no parameter filter; other event types are unaffected. |
 | `north.webhook.secret` | `string` |  | secret | yes | Shared key for the HMAC-SHA256 body signature sent in the X-OpenCCU-Signature header. Empty means no signature is sent (the receiver cannot verify authenticity). |
 | `north.webhook.timeout_ms` | `int` |  | expert | yes | Per-delivery HTTP timeout in milliseconds. Zero or negative uses the 10000 ms default. |
-| `north.webhook.url` | `string` |  | basic | yes | Absolute http(s) endpoint each event is POSTed to. Empty disables delivery even while enabled. |
+| `north.webhook.url` | `string` |  | basic | yes | Absolute http(s) endpoint each event is POSTed to. Empty disables delivery even while enabled. A user name and password in it (https://user:password@host/...) are sent as Basic authentication and shown here as \*\*\*@. Enter them again when you change the URL. |
 
 ## `persistence` {#persistence}
 

@@ -141,6 +141,27 @@ func TestValidateChecksTheWebhookEndpoint(t *testing.T) {
 		}
 	})
 
+	t.Run("an error does not quote the URL", func(t *testing.T) {
+		t.Parallel()
+		for _, raw := range []string{
+			"https://anna:h00k%zz@h/path-token",
+			"ftp://anna:h00k@h/path-token",
+			"anna:h00k@h/path-token",
+			"https://anna:h00k@/path-token",
+		} {
+			cfg := Default()
+			cfg.Centrals = []CentralConfig{validCentral()}
+			cfg.North.Webhook.URL = raw
+			err := cfg.Validate()
+			assertRejected(t, err, "north.webhook.url")
+			for _, secret := range []string{"anna", "h00k", "path-token", "%zz"} {
+				if err != nil && strings.Contains(err.Error(), secret) {
+					t.Errorf("the error for %q shows %q: %v", raw, secret, err)
+				}
+			}
+		}
+	})
+
 	t.Run("timeout_ms", func(t *testing.T) {
 		t.Parallel()
 		cases := []struct {

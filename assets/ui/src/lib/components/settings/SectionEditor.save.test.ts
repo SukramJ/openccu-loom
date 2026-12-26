@@ -656,6 +656,23 @@ async function renderAndSave(
 }
 
 describe("SectionEditor.save — secret payload contract", () => {
+  it("sends a URL with a masked login back exactly as it was read", async () => {
+    // The daemon keeps the stored login only for the masked form it sent.
+    const masked = "https://***@hook.example/in/abc?to=me@home";
+    mockGetConfigSectionResult = { public_url: "https://old.example.com", hook_url: masked };
+    mockGetConfigSection.mockResolvedValue(mockGetConfigSectionResult);
+
+    const payload = await renderAndSave(
+      [PUBLIC_URL_FIELD, { path: "north.rest.hook_url", class: "basic", go_type: "string" }],
+      async (container) => {
+        const urlInput = container.querySelector('input[type="text"]') as HTMLInputElement;
+        await fireEvent.input(urlInput, { target: { value: "https://new.example.com" } });
+      },
+    );
+
+    expect(payload).toEqual({ public_url: "https://new.example.com", hook_url: masked });
+  });
+
   it("omits an untouched secret so the stored credential survives the save", async () => {
     mockGetConfigSectionResult = {
       public_url: "https://old.example.com",

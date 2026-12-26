@@ -4,6 +4,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"net"
@@ -101,17 +102,19 @@ func validateCallbackPortRange(raw string) error {
 //
 // URL is validated whenever it is set — not only while the bridge is
 // enabled — so an operator who prepares the endpoint before flipping the
-// toggle learns about a typo at the save rather than at the next boot.
+// toggle learns about a typo at the save rather than at the next boot. No
+// error quotes the URL: it can carry a login or a token, and the daemon logs
+// the error at boot.
 func validateWebhook(w *NorthWebhook) error {
 	if w.URL != "" {
 		u, err := url.Parse(w.URL)
 		switch {
 		case err != nil:
-			return fmt.Errorf("config: north.webhook.url: invalid URL %q: %w", w.URL, err)
+			return urlParseError(webhookURLPath, w.URL, err)
 		case u.Scheme != "http" && u.Scheme != "https":
-			return fmt.Errorf("config: north.webhook.url: scheme must be http or https, got %q", w.URL)
+			return errors.New("config: north.webhook.url: scheme must be http or https")
 		case u.Host == "":
-			return fmt.Errorf("config: north.webhook.url: missing host in %q", w.URL)
+			return errors.New("config: north.webhook.url: missing host")
 		}
 	}
 	if w.TimeoutMs < 0 {

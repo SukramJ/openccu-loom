@@ -1730,7 +1730,7 @@ const EN: Catalog = {
   "config.help.north.webhook.enabled":
     "Master switch for the outbound webhook. When on, the daemon POSTs a signed JSON payload to the configured URL on datapoint, system-status and incident events. Off by default. Takes effect after a daemon restart.",
   "config.help.north.webhook.url":
-    "Absolute http(s) endpoint each event is POSTed to. Empty disables delivery even while enabled.",
+    "Absolute http(s) endpoint each event is POSTed to. Empty disables delivery even while enabled. A user name and password in it (https://user:password@host/...) are sent as Basic authentication and shown here as ***@. Enter them again when you change the URL.",
   "config.help.north.webhook.secret":
     "Shared key for the HMAC-SHA256 body signature sent in the X-OpenCCU-Signature header. Empty means no signature is sent (the receiver cannot verify authenticity).",
   "config.help.north.webhook.events":
@@ -6160,7 +6160,7 @@ const DE: Catalog = {
   "config.help.north.webhook.enabled":
     "Hauptschalter für den ausgehenden Webhook. Aktiv sendet der Daemon bei Datenpunkt-, System-Status- und Incident-Ereignissen eine signierte JSON-Nutzlast per POST an die konfigurierte URL. Standardmäßig aus. Greift erst nach einem Daemon-Neustart.",
   "config.help.north.webhook.url":
-    "Absolute http(s)-Adresse, an die jedes Ereignis per POST gesendet wird. Leer deaktiviert die Zustellung auch bei aktivem Schalter.",
+    "Absolute http(s)-Adresse, an die jedes Ereignis per POST gesendet wird. Leer deaktiviert die Zustellung auch bei aktivem Schalter. Benutzername und Passwort darin (https://benutzer:passwort@host/...) werden als Basic-Authentifizierung gesendet und hier als ***@ angezeigt. Gib sie erneut ein, wenn du die URL änderst.",
   "config.help.north.webhook.secret":
     "Gemeinsamer Schlüssel für die HMAC-SHA256-Signatur des Bodys im Header X-OpenCCU-Signature. Leer = keine Signatur (der Empfänger kann die Echtheit nicht prüfen).",
   "config.help.north.webhook.events":

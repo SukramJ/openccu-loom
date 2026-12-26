@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"strings"
 
 	"github.com/SukramJ/openccu-loom/internal/config"
@@ -925,12 +926,13 @@ func RedactSectionSecrets(sec Section, raw []byte) []byte {
 			redacted = true
 		}
 	}
-	// The broker URL stays readable; only a login an older daemon stored in it
-	// is withheld. An import refuses the masked URL as it refuses the login.
-	if raw, ok := tree["broker_url"].(string); ok && sec == SectionMQTT {
-		if masked := config.RedactBrokerURL(raw); masked != raw {
-			tree["broker_url"] = masked
-			redacted = true
+	// These URLs stay readable; only a login in them is withheld.
+	for path, rel := range sectionLoginURLs(sec) {
+		if raw, ok := tree[rel].(string); ok {
+			if masked := config.RedactURL(path, raw); masked != raw {
+				tree[rel] = masked
+				redacted = true
+			}
 		}
 	}
 	if !redacted {
@@ -943,6 +945,20 @@ func RedactSectionSecrets(sec Section, raw []byte) []byte {
 	return out
 }
 
+// sectionLoginURLs yields the [config.LoginURLPaths] that are fields of
+// section sec, each with its key inside the section.
+func sectionLoginURLs(sec Section) iter.Seq2[string, string] {
+	return func(yield func(path, rel string) bool) {
+		for _, path := range config.LoginURLPaths() {
+			if rel, ok := strings.CutPrefix(path, string(sec)+"."); ok && !strings.Contains(rel, ".") {
+				if !yield(path, rel) {
+					return
+				}
+			}
+		}
+	}
+}
+
 // RestoreRedactedSecrets returns incoming with every cfg:"secret" leaf of
 // section sec that arrives as JSON null replaced by the value the same leaf
 // carries in stored — or dropped entirely when stored has none.
@@ -950,7 +966,9 @@ func RedactSectionSecrets(sec Section, raw []byte) []byte {
 // It is the inverse of [RedactSectionSecrets] and the reason a redacted export
 // can be imported at all: the document a redacted export produces carries null
 // where the credential was, and writing that back verbatim replaces the
-// operator's live MQTT / OIDC / Matter credentials with null. The merge is per
+// operator's live MQTT / OIDC / Matter credentials with null. A URL that
+// arrives as the masked form of just the stored one is replaced by it; any
+// other masked URL stays for the caller to refuse. The merge is per
 // leaf, so everything the operator did edit in the exported file still wins —
 // only the leaves the export refused to disclose fall back to the database.
 //
@@ -978,6 +996,14 @@ func RestoreRedactedSecrets(sec Section, incoming, stored []byte) []byte {
 			continue
 		}
 		if restorePath(tree, storedTree, rel) {
+			restored = true
+		}
+	}
+	for path, rel := range sectionLoginURLs(sec) {
+		masked, _ := tree[rel].(string)
+		raw, _ := storedTree[rel].(string)
+		if masked != raw && masked == config.RedactURL(path, raw) {
+			tree[rel] = raw
 			restored = true
 		}
 	}

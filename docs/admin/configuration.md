@@ -528,6 +528,14 @@ Both directions are wired once at boot — toggling is restart-required.
 
 Fields: see [`north.webhook` in the configuration reference](../reference/configuration.md#north-webhook). Defaults not shown in the reference: `north.webhook.events` all; `north.webhook.centrals` all; `north.webhook.timeout_ms` `10000`.
 
+A user name and a password in `url` (`https://user:password@host/hook`)
+are sent as Basic authentication. The Config UI, the REST API and a
+redacted `config export` show them as `***@`; the path and the query stay
+readable for administrators. Saving the section with the URL unchanged
+keeps the stored login. To change the URL, enter the login again: another
+URL that still carries `***` is refused. The log names only the scheme and
+the host of the URL.
+
 `secret` is the shared key for the `X-OpenCCU-Signature` HMAC-SHA256
 body signature (empty = no signature header). `events` and `centrals`
 are allowlists (empty = all); `parameter_glob` further filters

@@ -7,12 +7,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/auth"
+	"github.com/SukramJ/openccu-loom/internal/config"
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 )
 
@@ -284,6 +286,73 @@ func TestConfigImportRefusesCredentialsInTheBrokerURL(t *testing.T) {
 	defer func() { _ = db.Close() }()
 	if _, gerr := sqlite.NewConfigSectionStore(db).Get(ctx, "north.mqtt"); gerr == nil {
 		t.Error("the refused section was written")
+	}
+}
+
+// TestConfigWebhookURLLoginRoundTrip exports a webhook URL with a login and
+// imports the file again. The export withholds the login, the import of the
+// unchanged file keeps the stored one, and a file that points the mask at
+// another host is refused before --replace deletes anything.
+func TestConfigWebhookURLLoginRoundTrip(t *testing.T) {
+	const section = "north.webhook"
+	const url = "https://anna:h00k-pass@hook.example/in"
+	dir := t.TempDir()
+	cfgFile := makeConfigDB(t, dir)
+	db, err := sqlite.Open(t.Context(), filepath.Join(dir, "openccu-loom.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	store := sqlite.NewConfigSectionStore(db)
+	wireConfigStoreCrypto(store, sqlite.NewCentralsStore(db), dir)
+	if _, err := store.Put(t.Context(), section, []byte(`{"enabled":true,"url":"`+url+`"}`), "test"); err != nil {
+		t.Fatal(err)
+	}
+	storedURL := func() string {
+		t.Helper()
+		row, err := store.Get(t.Context(), section)
+		if err != nil {
+			t.Fatalf("read the stored section: %v", err)
+		}
+		var w config.NorthWebhook
+		if err := json.Unmarshal(row.ValueJSON, &w); err != nil {
+			t.Fatal(err)
+		}
+		return w.URL
+	}
+	importDoc := func(doc string) error {
+		t.Helper()
+		file := filepath.Join(t.TempDir(), "import.json")
+		if err := os.WriteFile(file, []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return runConfigCLI([]string{"import", "--config", cfgFile, "--replace", file}, io.Discard, io.Discard)
+	}
+
+	var exported bytes.Buffer
+	if err := runConfigCLI([]string{"export", "--config", cfgFile}, &exported, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	doc := exported.String()
+	if strings.Contains(doc, "h00k-pass") || !strings.Contains(doc, "https://***@hook.example/in") {
+		t.Fatalf("the export does not mask the login: %s", doc)
+	}
+	if err := importDoc(doc); err != nil {
+		t.Fatalf("import of the unchanged export: %v", err)
+	}
+	if got := storedURL(); got != url {
+		t.Errorf("url after the import = %q, want %q", got, url)
+	}
+	for name, edited := range map[string]string{
+		"redacted document":     strings.ReplaceAll(doc, "***@hook.example", "***@other.example"),
+		"document with secrets": `{"sections":{"north.webhook":{"url":"https://***@hook.example/in"}}}`,
+	} {
+		if err := importDoc(edited); err == nil {
+			t.Errorf("%s: a URL that carries the mask was imported", name)
+		}
+		if got := storedURL(); got != url {
+			t.Errorf("%s: url after the refused import = %q, want %q", name, got, url)
+		}
 	}
 }
 

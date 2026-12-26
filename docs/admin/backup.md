@@ -245,6 +245,12 @@ each central — and the document is stamped `"redacted": true`. Pass
 carries live credentials and belongs in a secrets store, not in a chat
 window.
 
+The user name and password in `north.mqtt.broker_url` and
+`north.webhook.url` are replaced by `***@`; the rest of the URL stays
+readable. The import takes the unchanged webhook URL back as the stored one.
+Any other URL that still carries `***@` is refused and nothing is imported:
+enter the login again, or remove `***@` from the URL.
+
 Importing a redacted document **keeps the credentials already stored in
 the target database**. The import reads the stored values first and
 merges them into every withheld leaf, so re-importing your own export

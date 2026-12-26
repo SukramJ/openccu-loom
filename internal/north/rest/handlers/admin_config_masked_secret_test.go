@@ -781,3 +781,109 @@ func TestPutConfigSection_MaskedBrokerURL(t *testing.T) {
 		})
 	}
 }
+
+// webhookURLWithLogin carries a login, which the bridge sends as Basic
+// authentication, and an `@` behind the host.
+const webhookURLWithLogin = "https://anna:h00k-pass@hook.example/in/abc?to=me@home"
+
+const maskedWebhookURL = "https://***@hook.example/in/abc?to=me@home"
+
+func webhookLoginConfig() *config.Config {
+	cfg := mqttSectionConfig()
+	cfg.North.Webhook = config.NorthWebhook{Enabled: true, URL: webhookURLWithLogin}
+	return cfg
+}
+
+func webhookLoginService(t *testing.T) *fakeConfigAdminSvc {
+	t.Helper()
+	cfg := webhookLoginConfig()
+	row, err := json.Marshal(cfg.North.Webhook)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &fakeConfigAdminSvc{
+		getSectionRow:   sqlitestore.SectionRow{Section: "north.webhook", ValueJSON: row},
+		effectiveResult: &configstore.EffectiveResult{Config: cfg},
+	}
+}
+
+// TestWebhookURLLoginIsMasked reads both answers that carry the section. The
+// rest of the URL stays readable.
+func TestWebhookURLLoginIsMasked(t *testing.T) {
+	t.Parallel()
+	fake := webhookLoginService(t)
+	effective := httptest.NewRecorder()
+	GetEffectiveConfig(fake).ServeHTTP(effective, httptest.NewRequest(http.MethodGet, "/api/v1/config/effective", http.NoBody))
+	for name, w := range map[string]*httptest.ResponseRecorder{"effective": effective, "section": getSection(fake, "north.webhook")} {
+		body := w.Body.String()
+		if w.Code != http.StatusOK || !strings.Contains(body, maskedWebhookURL) {
+			t.Errorf("%s = %d, want %s in it: %s", name, w.Code, maskedWebhookURL, body)
+		}
+		if strings.Contains(body, "anna") || strings.Contains(body, "h00k-pass") {
+			t.Errorf("%s shows the login of the webhook URL: %s", name, body)
+		}
+	}
+}
+
+// TestWebhookSectionRoundTripKeepsTheLogin sends the section back as it was
+// read with one other field changed, which is what the settings page does.
+func TestWebhookSectionRoundTripKeepsTheLogin(t *testing.T) {
+	t.Parallel()
+	fake := webhookLoginService(t)
+	var section map[string]any
+	if err := json.Unmarshal(getSection(fake, "north.webhook").Body.Bytes(), &section); err != nil {
+		t.Fatal(err)
+	}
+	if section["url"] != maskedWebhookURL {
+		t.Fatalf("section shows %v, want %s", section["url"], maskedWebhookURL)
+	}
+	section["timeout_ms"] = 2500
+	body, err := json.Marshal(section)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := putSection(fake, "north.webhook", string(body))
+	var saved config.NorthWebhook
+	if err := json.Unmarshal(fake.putJSON, &saved); err != nil {
+		t.Fatalf("save = %d %s: %v", w.Code, w.Body.String(), err)
+	}
+	if saved.URL != webhookURLWithLogin || saved.TimeoutMs != 2500 {
+		t.Errorf("stored %+v, want the stored URL and the new timeout", saved)
+	}
+}
+
+// TestPutConfigSection_WebhookURL saves webhook URLs with and without the mask.
+func TestPutConfigSection_WebhookURL(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		url     string
+		refused bool
+	}{
+		"another host cannot take the login over":      {url: "https://***@other.example/in/abc", refused: true},
+		"another path neither":                         {url: "https://***@hook.example/in/x?to=me@home", refused: true},
+		"a new password behind the mask":               {url: "https://***:new@hook.example/in/abc", refused: true},
+		"a mask in place of the password":              {url: "https://anna:***@hook.example/in/abc", refused: true},
+		"the placeholder of a URL that does not parse": {url: "<unparsable url>", refused: true},
+		"a new login is allowed":                       {url: "https://bert:n3w-pass@hook.example/in/abc"},
+		"a URL without a login":                        {url: "https://hook.example/in/abc?to=me@home"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fake := webhookLoginService(t)
+			w := putSection(fake, "north.webhook", `{"enabled":false,"url":"`+tc.url+`"}`)
+			if tc.refused {
+				if w.Code != http.StatusBadRequest || fake.putCalled {
+					t.Errorf("save = %d, stored %s; want it refused", w.Code, fake.putJSON)
+				}
+				return
+			}
+			var saved config.NorthWebhook
+			if err := json.Unmarshal(fake.putJSON, &saved); err != nil {
+				t.Fatalf("save = %d %s: %v", w.Code, w.Body.String(), err)
+			}
+			if saved.URL != tc.url {
+				t.Errorf("stored url = %q, want %q", saved.URL, tc.url)
+			}
+		})
+	}
+}
