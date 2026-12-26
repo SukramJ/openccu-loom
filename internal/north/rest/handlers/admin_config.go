@@ -248,7 +248,30 @@ func maskSecrets(cfg *config.Config) map[string]any {
 	_ = json.Unmarshal(raw, &out)
 	secretPaths := secretPathSet()
 	maskPath(out, "", secretPaths)
+	maskBrokerURL(out, brokerURLPath)
 	return out
+}
+
+// brokerURLPath is no secret as a whole, but a row an older daemon stored can
+// carry a user name and a password in it.
+const brokerURLPath = "north.mqtt.broker_url"
+
+// maskBrokerURL masks the login in the broker URL at path of tree.
+func maskBrokerURL(tree map[string]any, path string) {
+	if raw, ok := getDeepAny(tree, path).(string); ok {
+		setDeepAny(tree, path, config.RedactBrokerURL(raw))
+	}
+}
+
+// restoreMaskedBrokerURL puts the stored broker URL back into payload when it
+// carries the masked form of just that URL.
+func restoreMaskedBrokerURL(payload map[string]any, rel, stored string) bool {
+	sent, _ := getDeepAny(payload, rel).(string)
+	if sent == stored || sent != config.RedactBrokerURL(stored) {
+		return false
+	}
+	setDeepAny(payload, rel, stored)
+	return true
 }
 
 func secretPathSet() map[string]struct{} {
@@ -357,6 +380,9 @@ func maskSectionSecrets(section configstore.Section, valueJSON []byte) []byte {
 		return valueJSON
 	}
 	maskPath(m, "", rel)
+	if r, ok := strings.CutPrefix(brokerURLPath, prefix); ok {
+		maskBrokerURL(m, r)
+	}
 	out, err := json.Marshal(m)
 	if err != nil {
 		return valueJSON
@@ -383,6 +409,10 @@ const maskSentinel = "***"
 //     is only ever its "no value" placeholder. Persisting it verbatim would
 //     fail the strict unmarshal with a 400.
 //   - anything else → an operator-supplied new secret, left untouched.
+//
+// The broker URL is shown with its login masked. Its masked form means
+// unchanged too; [PutConfigSection] refuses any other URL that still carries
+// the mask, because the login belongs to the stored one.
 //
 // Treating an absent key as "unchanged" also means a REST client that omits a
 // secret field keeps the stored one instead of silently wiping it.
@@ -427,6 +457,11 @@ func restoreMaskedSecrets(current *config.Config, section configstore.Section, r
 		}
 		setDeepAny(payload, rel, getDeepAny(curMap, full))
 		changed = true
+	}
+	if rel, ok := strings.CutPrefix(brokerURLPath, prefix); ok && owningSection(brokerURLPath) == section {
+		if restoreMaskedBrokerURL(payload, rel, current.North.MQTT.BrokerURL) {
+			changed = true
+		}
 	}
 	if !changed {
 		return raw
@@ -738,14 +773,10 @@ func PutConfigSection(svc ConfigAdminService, rec audit.Recorder, applier Sectio
 				problem.New(problem.TypeValidation, r, "Section validation failed", err.Error()))
 			return
 		}
-		// The save-only checks: refused here, tolerated (with the bridge
-		// off) when a daemon loads them.
-		if section == configstore.SectionMQTT {
-			if err := candidate.North.MQTT.ValidateForSave(); err != nil {
-				problem.Write(w, http.StatusBadRequest,
-					problem.New(problem.TypeValidation, r, "Section validation failed", err.Error()))
-				return
-			}
+		if err := validateBrokerURLForSave(section, candidate); err != nil {
+			problem.Write(w, http.StatusBadRequest,
+				problem.New(problem.TypeValidation, r, "Section validation failed", err.Error()))
+			return
 		}
 		restartRequired := len(config.RestartRequiredDiff(base, candidate)) > 0
 		// Persist what was validated. PutSection replaces the row, so
@@ -801,6 +832,20 @@ func PutConfigSection(svc ConfigAdminService, rec audit.Recorder, applier Sectio
 		}
 		JSON(w, http.StatusOK, out)
 	}
+}
+
+// validateBrokerURLForSave holds the save-only checks: refused here, tolerated
+// (with the bridge off) when a daemon loads them. A URL that still carries the
+// mask of a withheld login is refused with MQTT off too, since storing it
+// would replace the login with the mask.
+func validateBrokerURLForSave(section configstore.Section, candidate *config.Config) error {
+	if section != configstore.SectionMQTT {
+		return nil
+	}
+	if config.BrokerURLIsRedacted(candidate.North.MQTT.BrokerURL) {
+		return config.ErrMQTTBrokerURLCredentials
+	}
+	return candidate.North.MQTT.ValidateForSave()
 }
 
 // errEffectiveConfigEmpty stands in when the config service answers

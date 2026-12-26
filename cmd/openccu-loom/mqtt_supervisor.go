@@ -8,8 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
-	"strings"
 	"sync"
 	"time"
 
@@ -411,7 +409,7 @@ func (s *mqttSupervisor) Start(ctx context.Context, cfg *config.Config) error {
 		}
 	}
 	s.logger.Info("mqtt.supervisor.started",
-		slog.String("broker", redactBrokerURL(cfg.North.MQTT.BrokerURL)),
+		slog.String("broker", config.RedactBrokerURL(cfg.North.MQTT.BrokerURL)),
 		slog.String("client_id", cfg.North.MQTT.ClientID),
 		slog.String("topic_base", cfg.North.MQTT.TopicBase))
 	return nil
@@ -495,7 +493,7 @@ func (s *mqttSupervisor) retryOnce(ctx, retryCtx context.Context, cfg *config.Co
 		return false // the connect failure is logged where it happens
 	}
 	s.logger.Info("mqtt.supervisor.connect.recovered",
-		slog.String("broker", redactBrokerURL(cfg.North.MQTT.BrokerURL)))
+		slog.String("broker", config.RedactBrokerURL(cfg.North.MQTT.BrokerURL)))
 	return true
 }
 
@@ -594,7 +592,7 @@ func (s *mqttSupervisor) swapLocked(ctx context.Context, newCfg *config.Config) 
 	s.commit(ctx, newSwap, oldSwap)
 
 	s.logger.Info("mqtt.supervisor.swap.completed",
-		slog.String("broker", redactBrokerURL(newCfg.North.MQTT.BrokerURL)),
+		slog.String("broker", config.RedactBrokerURL(newCfg.North.MQTT.BrokerURL)),
 		slog.Duration("took", time.Since(start)))
 	return nil
 }
@@ -620,7 +618,7 @@ func (s *mqttSupervisor) restore(ctx context.Context, stopped *mqttSwap) {
 	}
 	s.commit(runCtx, sw, nil) //nolint:contextcheck // as above
 	s.logger.Warn("mqtt.supervisor.swap.fell_back",
-		slog.String("broker", redactBrokerURL(prev.North.MQTT.BrokerURL)),
+		slog.String("broker", config.RedactBrokerURL(prev.North.MQTT.BrokerURL)),
 		slog.String("effect", "the new configuration did not connect; the previous one runs again"))
 }
 
@@ -1147,42 +1145,12 @@ func logConnectFailure(logger *slog.Logger, cfg config.NorthMQTT, err error) {
 	}
 	logger.Error("mqtt.connect.failed",
 		slog.String("err", err.Error()),
-		slog.String("broker", redactBrokerURL(cfg.BrokerURL)),
+		slog.String("broker", config.RedactBrokerURL(cfg.BrokerURL)),
 		slog.String("client_id", cfg.ClientID),
 		slog.String("protocol_version", protocol),
 		slog.Bool("username_set", cfg.Username != ""),
 		slog.Bool("password_set", cfg.Password != ""),
 		slog.Int("password_len", len(cfg.Password)))
-}
-
-// redactBrokerURL renders a broker URL for a log line without its
-// credentials.
-//
-// The userinfo is split off as [url.Parse] splits it, at the LAST `@` before
-// the host, so a password with an `@` in it (`user:p@ss@broker`) is masked
-// whole rather than cut at its own `@`. A URL without a scheme
-// (`user:pass@host:1883`) parses with the user name as its scheme and the
-// rest as an opaque part; everything up to its last `@` is masked. A URL
-// that does not parse is not logged at all: there is no telling which part
-// of it is the secret.
-func redactBrokerURL(rawURL string) string {
-	if rawURL == "" {
-		return ""
-	}
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return "<unparsable broker_url>"
-	}
-	if u.User == nil {
-		if i := strings.LastIndex(rawURL, "@"); i >= 0 && strings.Contains(u.Opaque, "@") {
-			return "***@" + rawURL[i+1:]
-		}
-		return rawURL
-	}
-	u.User = nil
-	rest := u.String()
-	scheme := u.Scheme + "://"
-	return scheme + "***@" + strings.TrimPrefix(rest, scheme)
 }
 
 // PublishLatency summarises how long the live broker connection is taking to

@@ -296,6 +296,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   resets of the Matter bridge, silenced warnings, ignored systems, diagnostic
   reports, calibration runs and taken-over edit sessions. What is recorded and
   what is not is described under "Audit log" in the authentication guide.
+- **The settings no longer show a login in the broker URL.** An older version
+  could store `user:password@` in `north.mqtt.broker_url`. The configuration
+  answers and `config export` without `--include-secrets` now show `***@`.
+  Saving the page unchanged keeps the stored value; another URL with `***@` in
+  it is refused.
 - **"Determine" in the device settings needs the operator role.** It can start
   a calibration on the device, and a viewer could do that until now, also with
   `POST /devices/{addr}/channels/{no}/paramsets/{key}/determine` and the
