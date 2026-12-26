@@ -1,4 +1,3 @@
 # path	reason
 licenses/	licence texts of others, verbatim
 pkg/interfaces/matter_test.go	the names of the device types, in the order of their ids
-notes/audits/2026-09-03-south-core-code-findings.json	quotes the description of an attribute from matter.js

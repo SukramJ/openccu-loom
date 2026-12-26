@@ -16,7 +16,7 @@ they "encode Loom's multi-CCU and operator decisions; another consumer makes
 different ones."
 
 An inventory of Loom's connection code (the
-[go-hmrpc connection inventory](https://github.com/SukramJ/openccu-loom/blob/main/notes/plans/go-hmrpc-connection-inventory.md))
+[go-hmrpc connection inventory](https://github.com/SukramJ/openccu-loom/blob/7dcfa385494154598f2c0f0a784fa8b3da09f520/notes/plans/go-hmrpc-connection-inventory.md))
 shows that most of it is not a decision but protocol knowledge:
 - the readiness marker `checkrega.cgi`;
 - registration with `deinit` then `init`, on BIN-RPC for CUxD;

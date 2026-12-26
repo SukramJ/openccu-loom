@@ -425,8 +425,7 @@ func TestWSCommandCatalogParity(t *testing.T) {
 // at all, and 82 of those 104 have a handler that returns a payload —
 // only the 82 are a mismatch, the other 22 are ack-only commands whose
 // silence is correct. TestWSCommandResultsMatchTheirHandlers holds the 82
-// as a declared backlog; the reasoning is in
-// notes/plans/round-6-audit-strategy.md rather than closed here.
+// as a declared backlog.
 func TestWSSchemaArgsResultUseTypedVocabulary(t *testing.T) {
 	t.Parallel()
 

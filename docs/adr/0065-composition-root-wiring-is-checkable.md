@@ -269,9 +269,9 @@ checking a *fact*.
 
 ## References
 
-- [`notes/plans/round-5-audit-strategy.md`](https://github.com/SukramJ/openccu-loom/blob/main/notes/plans/round-5-audit-strategy.md)
+- [`notes/plans/round-5-audit-strategy.md`](https://github.com/SukramJ/openccu-loom/blob/7dcfa385494154598f2c0f0a784fa8b3da09f520/notes/plans/round-5-audit-strategy.md)
   — measure M6, and the density figures above
-- [`notes/audits/2026-08-23-m1-guard-mutation-report.md`](https://github.com/SukramJ/openccu-loom/blob/main/notes/audits/2026-08-23-m1-guard-mutation-report.md)
+- [`notes/audits/2026-08-23-m1-guard-mutation-report.md`](https://github.com/SukramJ/openccu-loom/blob/7dcfa385494154598f2c0f0a784fa8b3da09f520/notes/audits/2026-08-23-m1-guard-mutation-report.md)
   — what mutation-testing all 359 contract guards found
 - [ADR 0002](./0002-multi-ccu-first-class.md) — multi-CCU, the source of most
   ordering constraints

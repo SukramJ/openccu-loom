@@ -23,7 +23,7 @@ import (
 var bridgeServicesWithoutHealthComponent = map[string]string{
 	"rest": "its verdict cannot travel. rest.Service reports unhealthy only while the REST surface is not serving, which is also the state in which /health cannot be fetched — see the note on bridge.Registry.Health, which has no caller for the same reason",
 
-	"webhook": "still open. webhook.Outbound carries dropped/failed counters and no health component, so an endpoint that stops accepting deliveries is visible only in the log. Recorded in notes/plans/round-7-audit-strategy.md rather than closed here, because deciding what counts as unhealthy for a fire-and-forget sender is a product question",
+	"webhook": "still open. webhook.Outbound carries dropped/failed counters and no health component, so an endpoint that stops accepting deliveries is visible only in the log. Not closed here, because deciding what counts as unhealthy for a fire-and-forget sender is a product question",
 }
 
 // TestEveryBridgeServiceReportsHealth pins that a subsystem the daemon

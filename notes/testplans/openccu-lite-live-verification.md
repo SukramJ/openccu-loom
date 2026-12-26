@@ -8,7 +8,7 @@ first; this list waits until a box is provided). Phases A–D and the docs
 (F1) are merged; everything below was only exercised against the MIT test
 double `tests/harness/litefake` (since 2026-09-29: godevccu's `pkg/litefake`).
 
-Source of the checks: [implementation plan](../plans/openccu-lite-backend.md)
+Source of the checks: [implementation plan](https://github.com/SukramJ/openccu-loom/blob/7dcfa385494154598f2c0f0a784fa8b3da09f520/notes/plans/openccu-lite-backend.md)
 §9 Phase F / F2.
 
 ## Rules
