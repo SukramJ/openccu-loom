@@ -6,8 +6,10 @@ package rest
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -81,11 +83,7 @@ type fakeInterfaceIndex struct {
 }
 
 func (f *fakeInterfaceIndex) Interfaces() []handlers.InterfaceState {
-	out := make([]handlers.InterfaceState, 0, len(f.states))
-	for _, s := range f.states {
-		out = append(out, s)
-	}
-	return out
+	return slices.Collect(maps.Values(f.states))
 }
 
 func (f *fakeInterfaceIndex) Interface(id string) (handlers.InterfaceState, bool) {
