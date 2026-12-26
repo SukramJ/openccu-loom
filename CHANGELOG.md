@@ -246,6 +246,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **"Reload from CCU" adds missing devices.** It asked for the device list and
   threw the answer away. It now answers 502 if an interface did not respond.
   With `delay_new_device_creation` on, new devices wait for acceptance.
+- **Clearing the cache no longer leaves a CCU disconnected.** If the browser
+  tab was closed or the request ended while the CCU was being reloaded, the
+  connection stayed down until the daemon restarted. A clear that has begun
+  now finishes, for every CCU it covers.
 - **Updating an openccu-lite central without repeating `api_token_file` is no
   longer refused.** The stored path stays unless another token is given, and
   only administrators see it. A new token replaces a stored file or variable,

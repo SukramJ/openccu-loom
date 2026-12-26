@@ -216,11 +216,21 @@ type Report struct {
 // the report (the operation continues, clearing what it can) and also returned
 // as a single joined error when any occurred, so a caller can both report the
 // partial result and signal failure.
+//
+// A ctx that has ended before the clear begins stops it. After that the clear
+// does not follow ctx any more: a client that leaves in the middle must not
+// leave some centrals cleared and the others not, or a central with its rows
+// deleted and no re-pull.
 func (s *Service) Clear(ctx context.Context, scope Scope) (Report, error) {
 	rep := Report{Scope: scope, Devices: 0, Paramsets: 0, Values: 0, Master: 0}
 	if err := scope.Validate(); err != nil {
 		return rep, err
 	}
+
+	if err := ctx.Err(); err != nil {
+		return rep, fmt.Errorf("cachereset %s: %w", scope.String(), err)
+	}
+	ctx = context.WithoutCancel(ctx)
 
 	units := s.expand(scope)
 	s.logger.Info("cachereset.begin",
