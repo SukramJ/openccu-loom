@@ -48,8 +48,8 @@ func TestStartupDeadlineDefaults(t *testing.T) {
 // listener would advertise 127.0.0.1:0 — an address nothing can be redirected
 // to — while the daemon serves the callback somewhere else entirely.
 func TestRESTListenForOIDCCarriesAConcretePort(t *testing.T) {
-	if got := restListenFor(t, AuthBasic); got != ":0" {
-		t.Errorf("non-OIDC listen = %q, want the dynamic \":0\"", got)
+	if got := restListenFor(t, AuthBasic); got != "127.0.0.1:0" {
+		t.Errorf("non-OIDC listen = %q, want the dynamic \"127.0.0.1:0\"", got)
 	}
 
 	listen := restListenFor(t, AuthOIDC)
