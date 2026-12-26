@@ -805,7 +805,7 @@ func TestSerializeSimpleScheduleLockAutorelockEnd(t *testing.T) {
 // This test previously asserted the opposite, on two grounds that measurement
 // has since refuted. It said put_paramset rejects factor > 30 with fault -5:
 // writing 31 to a live CCU succeeds, and so does 32
-// (notes/audits/2026-09-01-duration-factor-write-measurement.md). And it said
+// (the write measurement of #683). And it said
 // hiding the value made the encoder write (0, 0): BuildSimpleRawParamset
 // emits no DURATION_* keys at all for an empty string, so the pair survived
 // by not being written — an accident of the sparse write, not a decision, and

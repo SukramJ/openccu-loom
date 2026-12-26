@@ -5,7 +5,7 @@
 - **Related**:
   `internal/central/coordinators/hub.go`,
   the analysis item Area 1 (HubCoordinator) in
-  `notes/audits/architecture-analysis-2026-06-15.md`
+  [`notes/audits/architecture-analysis-2026-06-15.md`](https://github.com/SukramJ/openccu-loom/blob/7dcfa385494154598f2c0f0a784fa8b3da09f520/notes/audits/architecture-analysis-2026-06-15.md)
 
 ## Context
 
