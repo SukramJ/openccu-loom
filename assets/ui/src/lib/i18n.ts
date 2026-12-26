@@ -259,7 +259,7 @@ const EN: Catalog = {
   "alarm.outputs.sysvar.load_failed": "Loading system variables failed",
   "alarm.outputs.sysvar.allow_disarm": "Allow disarm and mode change via variable",
   "alarm.outputs.sysvar.allow_disarm.hint":
-    "Off (default): a CCU write can only arm a disarmed zone — it can neither disarm it nor change the mode it is armed in. CCU programs that switch between modes need this option. Enable only if you trust every CCU program that can write this variable.",
+    "Off (default): a CCU write can only arm a disarmed zone — it can neither disarm it nor change the mode it is armed in. CCU programs that switch between modes need this option. A variable carries no code: in a zone that needs one to disarm, both stay refused. Enable only if you trust every CCU program that can write this variable.",
   "alarm.outputs.notification.note":
     "Emits a notification event to the enrolled planes when the zone alarms — no device involved. Configure the planes on the output card after adding.",
   "alarm.outputs.notify.mqtt": "MQTT event",
@@ -636,7 +636,7 @@ const EN: Catalog = {
   "alarm.policies.code.require_disarm.default":
     "Automatic (on when codes exist)",
   "alarm.policies.code.require_disarm.hint":
-    "Automatic requires a code as soon as this zone has an enabled code. A zone without codes never demands one, so a disarm can never lock you out.",
+    "Automatic requires a code as soon as this zone has an enabled code. A zone without codes never demands one, so a disarm can never lock you out. The rule also holds for changing the mode of an armed zone. Home Assistant asks for a code there over MQTT only if a code is required to arm; otherwise disarm first.",
   "alarm.policies.code.require_disarm.never": "Never",
   "alarm.policies.code.require_silence": "Require code to silence",
   "alarm.policies.code.require_silence.hint":
@@ -4615,7 +4615,7 @@ const DE: Catalog = {
     "Laden der Systemvariablen fehlgeschlagen",
   "alarm.outputs.sysvar.allow_disarm": "Unscharf und Moduswechsel über Variable erlauben",
   "alarm.outputs.sysvar.allow_disarm.hint":
-    "Aus (Standard): Ein CCU-Schreibzugriff kann nur eine unscharfe Zone scharf schalten — weder unscharf schalten noch den scharfen Modus wechseln. CCU-Programme, die zwischen Modi umschalten, brauchen diese Option. Nur aktivieren, wenn jedes CCU-Programm mit Schreibzugriff vertrauenswürdig ist.",
+    "Aus (Standard): Ein CCU-Schreibzugriff kann nur eine unscharfe Zone scharf schalten — weder unscharf schalten noch den scharfen Modus wechseln. CCU-Programme, die zwischen Modi umschalten, brauchen diese Option. Eine Variable kann keinen Code mitgeben: In einer Zone, die zum Unscharfschalten einen verlangt, bleibt beides abgelehnt. Nur aktivieren, wenn jedes CCU-Programm mit Schreibzugriff vertrauenswürdig ist.",
   "alarm.outputs.notification.note":
     "Sendet bei Alarm ein Benachrichtigungs-Ereignis an die gewählten Kanäle — ohne Gerät. Die Kanäle werden nach dem Hinzufügen auf der Karte konfiguriert.",
   "alarm.outputs.notify.mqtt": "MQTT-Ereignis",
@@ -5014,7 +5014,7 @@ const DE: Catalog = {
   "alarm.policies.code.require_disarm.default":
     "Automatisch (an, sobald Codes existieren)",
   "alarm.policies.code.require_disarm.hint":
-    "Automatisch verlangt einen Code, sobald für diese Zone ein aktiver Code existiert. Eine Zone ohne Codes verlangt nie einen — ein Aussperren ist damit ausgeschlossen.",
+    "Automatisch verlangt einen Code, sobald für diese Zone ein aktiver Code existiert. Eine Zone ohne Codes verlangt nie einen — ein Aussperren ist damit ausgeschlossen. Die Regel gilt auch für den Moduswechsel einer scharfen Zone. Home Assistant fragt dabei über MQTT nur dann nach einem Code, wenn auch das Scharfschalten einen verlangt; sonst zuerst unscharf schalten.",
   "alarm.policies.code.require_disarm.never": "Nie",
   "alarm.policies.code.require_silence": "Code zum Stummschalten erforderlich",
   "alarm.policies.code.require_silence.hint":

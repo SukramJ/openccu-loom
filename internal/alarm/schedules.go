@@ -23,7 +23,7 @@ import (
 
 // alarmSourceSchedule tags journal entries and Arm calls the schedule
 // chain issues (notes/concepts/alarm-concept.md §15 row 19).
-const alarmSourceSchedule = "schedule"
+const alarmSourceSchedule = engine.CodeSourceSchedule
 
 // scheduleEngine is the narrow slice of the engine the schedule
 // runner needs: the current zone snapshot (to decide "already in

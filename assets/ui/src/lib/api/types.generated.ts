@@ -11010,10 +11010,15 @@ export interface components {
              *     exactly the requirement the daemon enforces, so a client
              *     prompts for a code precisely when one is needed. The master
              *     aggregate carries `true` when any member zone requires one.
+             *     It speaks of a disarmed zone. Changing the mode of a zone that
+             *     is not disarmed needs what `code_disarm_required` says as well,
+             *     for a source without a login of its own (MQTT, a CCU system
+             *     variable, the MCP server).
              */
             code_arm_required: boolean;
             /**
-             * @description Effective per-zone code requirement for disarming; same
+             * @description Effective per-zone code requirement for disarming, and for
+             *     changing the mode of a zone that is not disarmed; same
              *     derivation and master aggregation as `code_arm_required`.
              */
             code_disarm_required: boolean;

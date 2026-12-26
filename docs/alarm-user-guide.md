@@ -221,19 +221,33 @@ Save writes the whole set.
 ### Codes
 
 When a code must be entered. These switches apply to anonymous surfaces
-only (MQTT, keypad, remote key) — logged-in operator sessions and
-host-local `hmcli` always pass, which is the documented break-glass
-path.
+only (MQTT, a CCU system variable, the MCP server) — logged-in operator
+sessions, API tokens and host-local `hmcli` always pass, which is the
+documented break-glass path, and so do an enrolled keypad slot and remote
+key.
 
 - **Require code to arm** — off by default; arming is the safe
   direction.
 - **Require code to disarm** — *Automatic* (default) requires a code as
   soon as the zone has an enabled code; a zone without codes never
   demands one, so you cannot lock yourself out. *Always* / *Never*
-  override in either direction.
+  override in either direction. The rule also holds for **changing the mode
+  of a zone that is not disarmed**, for example from full to perimeter,
+  because that can take protection away; the code then needs the arm and the
+  disarm permission. Arming a disarmed zone and the arm schedules do not need
+  it.
 - **Require code to silence** — per source (MQTT / keypad / remote
   key), off by default: silencing a siren must never be gated harder
   than necessary.
+
+Over MQTT, Home Assistant asks for a code when arming only if *Require code
+to arm* is on. If it is off, a change of mode there is sent without a code
+and refused: the zone and its panel stay in the mode they were in, and the
+journal shows *Code required*. Either disarm first and arm again in the other
+mode, or switch *Require code to arm* on. The master panel never sends a code,
+so it cannot change the mode of such a zone either. A CCU system variable
+cannot carry a code at all: the write is refused and set back even if the
+variable is allowed to disarm.
 
 ### Hazard outputs / Panic outputs
 

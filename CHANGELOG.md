@@ -51,6 +51,16 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   now need that option**, called *Allow disarm and mode change via variable* on
   the sysvar-mirror output. Arming a disarmed zone works as before. Writing the
   mode that is already running no longer starts the exit delay again.
+- **Changing the mode of an armed zone needs the code of a disarm.** Whoever
+  has no login of their own (MQTT, a CCU system variable, the MCP server) could
+  switch from full to perimeter without a code and so turn the interior
+  protection off. The rule is the one for disarming, *Automatic* included, on
+  top of the one for arming, and the code needs both permissions. **Home
+  Assistant does not ask for a code for this over MQTT** unless *Require code
+  to arm* is on: the change is refused and journaled, and the zone stays as it
+  is. Disarm first, or switch that option on. Arming a disarmed zone, a login,
+  an API token, a keypad slot, a remote key and the arm schedule are not
+  affected.
 - REST API 21.17.0: the descriptions name the behaviour above, no schema
   changes.
 - **Client pairing: tighter limits.** An address has at most three requests
@@ -108,9 +118,10 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a restart it was missing without a health report. A siren still on in it
   could stay on and could not be silenced, and repairing the configuration
   brought the zone back disarmed. Now the health names the zone, the siren
-  stops (also a smoke detector whose state is not known yet), and the repaired zone resumes the state it was in. A running zone kept
-  its protection before as well, but its panel lost the modes and the code
-  requirement, and its schedules stopped. Security shows an alarm that resumes
+  stops (also a smoke detector whose state is not known yet), and the repaired
+  zone resumes the state it was in. A running zone kept its protection before
+  as well, but its panel lost the modes and the code requirement, and its
+  schedules stopped. Security shows an alarm that resumes
   with the repair and does not report it again. A duress code entered to
   disarm or silence a zone that is left out is reported on the hidden way.
 - The alarm health no longer shows healthy when an output fails while the

@@ -100,7 +100,8 @@ type CodePolicy struct {
 	// the default: require a disarm code when the zone has an enabled
 	// code (the CodeValidator resolves the "codes exist" half — an
 	// empty code against an zone with no codes is permitted, so the
-	// requirement can never lock everyone out).
+	// requirement can never lock everyone out). It gates a change of the
+	// mode of a zone that is not disarmed as well; see [Engine.Arm].
 	RequireDisarm *bool `json:"require_disarm,omitempty"`
 	// RequireSilence gates silence per source surface (default off per
 	// S3; keyed by the source string, e.g. "mqtt").

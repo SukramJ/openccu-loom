@@ -134,6 +134,11 @@ func IsPreAuthenticatedSource(source string) bool {
 // isPreAuthenticatedSource keeps the package-internal call sites terse.
 func isPreAuthenticatedSource(source string) bool { return IsPreAuthenticatedSource(source) }
 
+// CodeSourceSchedule is the source of an arm schedule of the zone. It carries
+// no login and no code, so the policy still applies to it, except for the
+// change of mode; see [changesModeWithoutCode].
+const CodeSourceSchedule = "schedule"
+
 // NotReadyError reports a refused arm together with the blocking
 // sensors, so surfaces can render the bypass sheet.
 // loom:reachable:reason="matched with errors.As in the REST arm handler so a refused arm renders its blockers; RTA scores call edges, so a type used only structurally is invisible to it"
@@ -503,7 +508,8 @@ type ArmResult struct {
 
 // Arm starts arming zoneID into req.Mode. It fails with
 // *NotReadyError when blockers remain and Force is not set; pending
-// and triggered zones must be disarmed first.
+// and triggered zones must be disarmed first. Another mode than the one the
+// zone is armed in, or is arming to, needs the code of a disarm too.
 func (e *Engine) Arm(ctx context.Context, zoneID string, req ArmRequest) (ArmResult, error) {
 	// The preconditions are checked first so their errors keep precedence
 	// over a code refusal, then the code is resolved without the lock,
@@ -517,19 +523,63 @@ func (e *Engine) Arm(ctx context.Context, zoneID string, req ArmRequest) (ArmRes
 	if cerr != nil {
 		return ArmResult{}, cerr
 	}
+	if identity != "" && req.By == "" {
+		req.By = identity
+	}
+	mayChangeMode := changesModeWithoutCode(req.Source)
+	res, policy, needed, err := e.armResolved(ctx, zoneID, req, duress, mayChangeMode)
+	if !needed {
+		return res, err
+	}
+	// The zone runs in another mode, and a change can take protection away
+	// as a disarm does. So the code has to be good for a disarm as well.
+	if _, _, cerr := e.resolveCode(ctx, zoneID, policy, CodeVerbDisarm, req.Code, req.Source); cerr != nil {
+		if duress {
+			// The code is known to be a duress code already. That it may
+			// not change the mode is no reason to keep the call for help
+			// back.
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			if a, ok := e.zones[zoneID]; ok {
+				e.fireDuress(ctx, a, CodeVerbArm, req.By, req.Source)
+			}
+		}
+		return ArmResult{}, cerr
+	}
+	res, _, _, err = e.armResolved(ctx, zoneID, req, duress, true)
+	return res, err
+}
+
+// changesModeWithoutCode reports whether source changes the mode of an armed
+// zone without the code of a disarm: every source that disarms without one,
+// and the arm schedule, which the operator has set up and nobody can enter a
+// code for.
+func changesModeWithoutCode(source string) bool {
+	return isPreAuthenticatedSource(source) || source == CodeSourceSchedule
+}
+
+// armResolved carries out an arm whose code is good for one. When it would
+// change the mode of a zone that is not disarmed and mayChangeMode is not
+// set, it does nothing and reports that a disarm code is needed, with the
+// policy that decides about it. The look at the state and the arm share one
+// hold of the lock, so a zone armed while the code was checked counts.
+func (e *Engine) armResolved(
+	ctx context.Context, zoneID string, req ArmRequest, duress, mayChangeMode bool,
+) (res ArmResult, policy CodePolicy, disarmCodeNeeded bool, err error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	a, mcfg, err := e.armPreconditionsLocked(zoneID, req)
 	if err != nil {
-		return ArmResult{}, err
+		return ArmResult{}, CodePolicy{}, false, err
 	}
-	if identity != "" && req.By == "" {
-		req.By = identity
+	if !mayChangeMode && a.state != hmenum.AlarmZoneStateDisarmed && a.mode != req.Mode {
+		return ArmResult{}, a.cfg.CodePolicy, true, nil
 	}
 	if duress {
 		e.fireDuress(ctx, a, CodeVerbArm, req.By, req.Source)
 	}
-	return e.beginArm(ctx, a, req, mcfg)
+	res, err = e.beginArm(ctx, a, req, mcfg)
+	return res, CodePolicy{}, false, err
 }
 
 // armPreflight runs the arm preconditions and returns the zone's code

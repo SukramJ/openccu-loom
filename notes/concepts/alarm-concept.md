@@ -849,7 +849,13 @@ goes on under it.
   window (guest codes), enabled flag.
 - **Policy toggles** per zone: code required for arming (default off),
   code required for disarming (default on when codes exist), code required
-  for silence (default **off** — S3; configurable per surface, §16).
+  for silence (default **off** — S3; configurable per surface, §16). An arm
+  that changes the mode of a zone that is not disarmed can take protection
+  away, so it needs the code of a disarm on top of that of an arm, with both
+  permissions. Whether it is such a change is decided when the arm is carried
+  out, not when the code is checked: another surface may arm in between. The
+  arm schedule is exempt, because the operator set it up and nobody could
+  enter a code; the auto-rearm only starts from disarmed.
 - **Duress code** (optional, off by default): disarms normally in the UI
   but emits a silent `duress` event to notification targets. No local
   trace in the visible journal until resolved (attacker-visible screens
@@ -1136,10 +1142,11 @@ PIN and the CCU's auth model is far weaker than loom's:
   entry delay and triggered included): a change of mode can take
   protection away as well. Writing the mode that already runs changes
   nothing. A refused write is journaled and the variable is set back.
-  Disarm-via-sysvar, which allows the change of mode too, can only be enabled for zones whose
-  operator has explicitly disabled the disarm-code requirement *and*
-  acknowledged a warning that anything able to write a ReGa sysvar
-  (CCU WebUI, CCU programs, LAN XML-RPC clients) could then disarm the
+  Disarm-via-sysvar allows the change of mode too, but a variable carries no
+  code, so neither works in a zone that needs one to disarm. It can only be
+  enabled for zones whose operator has explicitly disabled the disarm-code
+  requirement *and* acknowledged a warning that anything able to write a
+  ReGa sysvar (CCU WebUI, CCU programs, LAN XML-RPC clients) could then disarm the
   alarm. "A sysvar write cannot disarm a code-protected zone" is pinned
   by a contract test (§17).
 

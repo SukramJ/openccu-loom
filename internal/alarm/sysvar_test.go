@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -494,6 +495,7 @@ func TestSysvarMirrorOnInbound_ModeChangeNeedsTheDisarmOption(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		allow     bool
+		code      bool // the zone has a code, so a disarm needs it
 		before    func(h *sysvarHarness)
 		write     int
 		wantState hmenum.AlarmZoneState
@@ -508,6 +510,8 @@ func TestSysvarMirrorOnInbound_ModeChangeNeedsTheDisarmOption(t *testing.T) {
 		{name: "triggered", before: activate("window"), write: perimeter, wantState: hmenum.AlarmZoneStateTriggered, wantMode: hmenum.AlarmModeFull, wantFault: "sysvar_mode_change_refused", wantValue: sysvarAlarmIndex},
 		{name: "to more protection", before: arm(hmenum.AlarmModePerimeter, true), write: full, wantState: hmenum.AlarmZoneStateArmed, wantMode: hmenum.AlarmModePerimeter, wantFault: "sysvar_mode_change_refused", wantValue: perimeter},
 		{name: "allowed", allow: true, before: arm(hmenum.AlarmModeFull, true), write: perimeter, wantState: hmenum.AlarmZoneStateArmed, wantMode: hmenum.AlarmModePerimeter, wantValue: perimeter},
+		{name: "allowed, but a code is needed", allow: true, code: true, before: arm(hmenum.AlarmModeFull, true), write: perimeter, wantState: hmenum.AlarmZoneStateArmed, wantMode: hmenum.AlarmModeFull, wantFault: "sysvar_arm_failed", wantValue: full},
+		{name: "from disarmed, a code to disarm", code: true, write: perimeter, wantState: hmenum.AlarmZoneStateArmed, wantMode: hmenum.AlarmModePerimeter, wantValue: perimeter},
 		{name: "allowed, triggered", allow: true, before: activate("window"), write: perimeter, wantState: hmenum.AlarmZoneStateTriggered, wantMode: hmenum.AlarmModeFull, wantFault: "sysvar_arm_failed", wantValue: sysvarAlarmIndex},
 		{name: "from disarmed", write: perimeter, wantState: hmenum.AlarmZoneStateArmed, wantMode: hmenum.AlarmModePerimeter, wantValue: perimeter},
 		{name: "same mode, armed", before: arm(hmenum.AlarmModeFull, true), write: full, wantState: hmenum.AlarmZoneStateArmed, wantMode: hmenum.AlarmModeFull, wantValue: -1},
@@ -533,6 +537,13 @@ func TestSysvarMirrorOnInbound_ModeChangeNeedsTheDisarmOption(t *testing.T) {
 				}
 			}
 			h.seedOutput("mirror", "eg", "ccu1", outputs.OutputConfig{SysvarName: "AlarmMode", SysvarAllowDisarm: tc.allow})
+			if tc.code {
+				if err := h.svc.Stores().Codes.Upsert(h.ctx, sqlitestore.AlarmCodeRow{
+					ID: "pin", Name: "pin", Kind: "pin", Hash: "$argon2id$x", Enabled: true, PermsJSON: `{"arm":true,"disarm":true}`,
+				}); err != nil {
+					t.Fatalf("seed code: %v", err)
+				}
+			}
 			h.start()
 			if tc.before != nil {
 				tc.before(h)
@@ -567,12 +578,12 @@ func TestSysvarMirrorOnInbound_ModeChangeNeedsTheDisarmOption(t *testing.T) {
 			if err != nil {
 				t.Fatalf("journal: %v", err)
 			}
-			var fault string
+			faults := make([]string, 0, len(entries))
 			for i := range entries {
-				fault = entries[i].Event
+				faults = append(faults, entries[i].Event)
 			}
-			if fault != tc.wantFault {
-				t.Errorf("fault = %q, want %q", fault, tc.wantFault)
+			if slices.Contains(faults, tc.wantFault) != (tc.wantFault != "") || (tc.wantFault == "") != (len(faults) == 0) {
+				t.Errorf("faults = %q, want %q", faults, tc.wantFault)
 			}
 		})
 	}
