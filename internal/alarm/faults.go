@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/SukramJ/openccu-loom/internal/alarm/engine"
+	"github.com/SukramJ/openccu-loom/internal/alarm/outputs"
 	sqlitestore "github.com/SukramJ/openccu-loom/internal/store/sqlite"
 )
 
@@ -21,25 +22,31 @@ type faults struct {
 	outputs bool                             // an output has failed
 	sensors map[string]string                // unreadable sensor ID → zone ID
 	zones   map[string]engine.UnreadableZone // unreadable zones by ID
+
+	// reports keeps the announcements in the order the faults came and went.
+	reports outputs.Outbox
 }
 
-// setOutputs takes the health of the output drivers and reports whether it
+// setOutputs takes the health of the output drivers and announces it when it
 // is the health of the whole system: an output that works again does not make
 // up for a zone or sensor that does not protect.
-func (f *faults) setOutputs(healthy bool) (announce bool) {
+func (f *faults) setOutputs(healthy bool, note string, announce outputs.HealthFunc) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.outputs = !healthy
-	return !healthy || len(f.sensors)+len(f.zones) == 0
+	if !healthy || len(f.sensors)+len(f.zones) == 0 {
+		f.reports.Put(func() { announce(healthy, note) })
+	}
+	f.mu.Unlock()
+	f.reports.Send()
 }
 
-// setConfig takes the unreadable zones and sensors. It returns what to call
-// the ones not known yet, and whether the last fault of the system went away.
+// setConfig takes the unreadable zones and sensors, and announces the ones
+// not known yet, or that the last fault of the system went away.
 func (f *faults) setConfig(
-	unreadable map[string]engine.UnreadableZone, sensors map[string]string,
-) (added []string, recovered bool) {
+	unreadable map[string]engine.UnreadableZone, sensors map[string]string, announce outputs.HealthFunc,
+) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
+	var added []string
 	beforeZones, beforeSensors := f.zones, f.sensors
 	f.zones, f.sensors = unreadable, sensors
 	for id, z := range unreadable {
@@ -54,7 +61,14 @@ func (f *faults) setConfig(
 	}
 	slices.Sort(added)
 	had := len(beforeZones)+len(beforeSensors) > 0
-	return added, had && len(unreadable)+len(sensors) == 0 && !f.outputs
+	switch {
+	case len(added) > 0:
+		f.reports.Put(func() { announce(false, "alarm configuration unreadable: "+strings.Join(added, ", ")) })
+	case had && len(unreadable)+len(sensors) == 0 && !f.outputs:
+		f.reports.Put(func() { announce(true, "alarm configuration readable again") })
+	}
+	f.mu.Unlock()
+	f.reports.Send()
 }
 
 // runningConfig returns the configuration the engine goes on with for a zone
@@ -67,9 +81,7 @@ func (f *faults) runningConfig(zoneID string) *engine.ZoneConfig {
 
 // onOutputHealth takes the health the output manager reports for the system.
 func (s *Service) onOutputHealth(healthy bool, note string) {
-	if s.faults.setOutputs(healthy) {
-		s.outputHealth(healthy, note)
-	}
+	s.faults.setOutputs(healthy, note, s.outputHealth)
 }
 
 // refreshConfigFaults shows a zone or sensor with an unreadable
@@ -79,13 +91,7 @@ func (s *Service) onOutputHealth(healthy bool, note string) {
 // available, because the zone still protects, and a surface that shows it
 // unavailable can neither disarm nor silence it.
 func (s *Service) refreshConfigFaults() {
-	added, recovered := s.faults.setConfig(s.engine.UnreadableZones(), s.engine.UnreadableSensors())
-	switch {
-	case len(added) > 0:
-		s.outputHealth(false, "alarm configuration unreadable: "+strings.Join(added, ", "))
-	case recovered:
-		s.outputHealth(true, "alarm configuration readable again")
-	}
+	s.faults.setConfig(s.engine.UnreadableZones(), s.engine.UnreadableSensors(), s.outputHealth)
 }
 
 // zoneConfig reads the configuration of a stored zone. When it cannot be

@@ -111,6 +111,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stops, and the repaired zone resumes the state it was in. A running zone kept
   its protection before as well, but its panel lost the modes and the code
   requirement, and its schedules stopped.
+- The alarm health no longer shows healthy when an output fails while the
+  recovery of another fault is being reported.
 - **A pre-alarm sounds on the chirp outputs.** It stayed quiet, although the
   guide and the settings promise a tone. It uses the tick tone, once, and not
   in a silent mode; an output without a tick tone stays quiet.

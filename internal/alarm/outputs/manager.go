@@ -88,8 +88,11 @@ type Manager struct {
 	rows       OutputRowSource
 	health     HealthFunc
 	zoneHealth ZoneHealthFunc
-	notify     NotificationSink
-	log        *slog.Logger
+	// reports keeps the calls of health and zoneHealth in the order the
+	// failures began and ended.
+	reports Outbox
+	notify  NotificationSink
+	log     *slog.Logger
 
 	defaultSiren     time.Duration
 	maxPerIncident   time.Duration
@@ -748,12 +751,24 @@ func (m *Manager) zoneStillFailedLocked(zoneID string) bool {
 func (m *Manager) noteFailure(outputID, zoneID, note string) {
 	m.mu.Lock()
 	m.failed[outputID] = zoneID
+	m.putHealthLocked(false, note)
+	m.putZoneHealthLocked(zoneID, false)
 	m.mu.Unlock()
+	m.reports.Send()
+}
+
+// putHealthLocked queues a health report for the system. The caller holds
+// m.mu and calls m.reports.Send after releasing it.
+func (m *Manager) putHealthLocked(healthy bool, note string) {
 	if m.health != nil {
-		m.health(false, note)
+		m.reports.Put(func() { m.health(healthy, note) })
 	}
+}
+
+// putZoneHealthLocked is putHealthLocked for one zone.
+func (m *Manager) putZoneHealthLocked(zoneID string, healthy bool) {
 	if m.zoneHealth != nil {
-		m.zoneHealth(zoneID, false)
+		m.reports.Put(func() { m.zoneHealth(zoneID, healthy) })
 	}
 }
 
@@ -769,15 +784,14 @@ func (m *Manager) noteFailure(outputID, zoneID, note string) {
 func (m *Manager) resolveFailure(outputID, zoneID string) {
 	m.mu.Lock()
 	delete(m.failed, outputID)
-	recovered := len(m.failed) == 0
-	zoneRecovered := !m.zoneStillFailedLocked(zoneID)
+	if len(m.failed) == 0 {
+		m.putHealthLocked(true, "alarm output stop verified")
+	}
+	if !m.zoneStillFailedLocked(zoneID) {
+		m.putZoneHealthLocked(zoneID, true)
+	}
 	m.mu.Unlock()
-	if recovered && m.health != nil {
-		m.health(true, "alarm output stop verified")
-	}
-	if zoneRecovered && m.zoneHealth != nil {
-		m.zoneHealth(zoneID, true)
-	}
+	m.reports.Send()
 }
 
 // pruneFailed drops outstanding failures whose enrolled row no longer
@@ -804,22 +818,16 @@ func (m *Manager) pruneFailed(rowIDs map[string]struct{}) {
 			prunedZones[zoneID] = true
 		}
 	}
-	recovered := pruned && len(m.failed) == 0
-	var zonesRecovered []string
+	if pruned && len(m.failed) == 0 {
+		m.putHealthLocked(true, "alarm output removed while degraded")
+	}
 	for zoneID := range prunedZones {
 		if !m.zoneStillFailedLocked(zoneID) {
-			zonesRecovered = append(zonesRecovered, zoneID)
+			m.putZoneHealthLocked(zoneID, true)
 		}
 	}
 	m.mu.Unlock()
-	if recovered && m.health != nil {
-		m.health(true, "alarm output removed while degraded")
-	}
-	if m.zoneHealth != nil {
-		for _, zoneID := range zonesRecovered {
-			m.zoneHealth(zoneID, true)
-		}
-	}
+	m.reports.Send()
 }
 
 // noopJournal drops entries (unwired manager in tests).
