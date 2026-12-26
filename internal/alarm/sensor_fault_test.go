@@ -15,9 +15,9 @@ import (
 )
 
 // TestAnUnreadableSensorShowsAsAFault stores a sensor nobody can read beside
-// a readable one. It protects nothing, so the health, the panel of its zone
-// and the journal have to say so until it is repaired or removed, whatever
-// the outputs report in the meantime.
+// a readable one. It protects nothing, so the health and the journal have to
+// say so until it is repaired or removed, whatever the outputs report in the
+// meantime. The panel stays available: an unavailable one cannot be disarmed.
 func TestAnUnreadableSensorShowsAsAFault(t *testing.T) {
 	t.Parallel()
 	const good, broken = `{"modes":["full"]}`, `{"modes":`
@@ -72,8 +72,8 @@ func TestAnUnreadableSensorShowsAsAFault(t *testing.T) {
 				if svc.Healthy() != ok || len(healthy) == 0 || healthy[len(healthy)-1] != ok {
 					t.Errorf("%s: healthy = %v (announced %v), want %v", when, svc.Healthy(), healthy, ok)
 				}
-				if panelAvailable(t, svc, "eg") != ok || !panelAvailable(t, svc, "og") {
-					t.Errorf("%s: panels = %+v, want only the zone of the sensor to follow", when, svc.Panels())
+				if !panelAvailable(t, svc, "eg") || !panelAvailable(t, svc, "og") {
+					t.Errorf("%s: panels = %+v, want both zones available", when, svc.Panels())
 				}
 			}
 
@@ -88,10 +88,8 @@ func TestAnUnreadableSensorShowsAsAFault(t *testing.T) {
 				t.Errorf("faults = %+v (%v), want the sensor once", entries, err)
 			}
 			svc.onOutputHealth(false, "test")
-			svc.onOutputZone("eg", false)
 			if end != "output still failed" {
 				svc.onOutputHealth(true, "test")
-				svc.onOutputZone("eg", true)
 			}
 			want("after an output came back", false)
 
@@ -106,7 +104,6 @@ func TestAnUnreadableSensorShowsAsAFault(t *testing.T) {
 			if end == "output still failed" {
 				want("sensor repaired, output not", false)
 				svc.onOutputHealth(true, "test")
-				svc.onOutputZone("eg", true)
 			}
 			want("in the end", true)
 		})

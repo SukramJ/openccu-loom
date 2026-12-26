@@ -130,10 +130,10 @@ func TestAnUnreadableZoneShowsAsAFault(t *testing.T) {
 			}
 
 			f.svc.onOutputHealth(false, "test")
-			f.svc.onOutputZone("eg", false)
+			f.svc.setPanelZoneHealth("eg", false)
 			if end != "output still failed" {
 				f.svc.onOutputHealth(true, "test")
-				f.svc.onOutputZone("eg", true)
+				f.svc.setPanelZoneHealth("eg", true)
 			}
 			f.wantHealth("after an output came back", false)
 			f.sensor(unreadableZone)
@@ -159,7 +159,7 @@ func TestAnUnreadableZoneShowsAsAFault(t *testing.T) {
 			case "output still failed":
 				f.wantHealth("zone repaired, output not", false)
 				f.svc.onOutputHealth(true, "test")
-				f.svc.onOutputZone("eg", true)
+				f.svc.setPanelZoneHealth("eg", true)
 			case "sensor still unreadable":
 				f.wantHealth("zone repaired, sensor not", false)
 				if n := f.notes[len(f.notes)-1]; !strings.Contains(n, "window") {
@@ -177,8 +177,10 @@ func TestAnUnreadableZoneShowsAsAFault(t *testing.T) {
 }
 
 // TestARunningZoneKeepsWhatItOffersWhenItsConfigurationBreaks breaks the
-// configuration of a zone the engine runs. The zone shows the fault, and the
-// modes, the code requirement and the schedules stay those it runs with.
+// configuration of a zone the engine runs. The health shows the fault, and the
+// modes, the code requirement and the schedules stay those it runs with. The
+// panel stays available, or nobody could disarm or silence the zone there;
+// only a failed output takes it away.
 func TestARunningZoneKeepsWhatItOffersWhenItsConfigurationBreaks(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -212,9 +214,14 @@ func TestARunningZoneKeepsWhatItOffersWhenItsConfigurationBreaks(t *testing.T) {
 		t.Errorf("announced %d times, want once", n)
 	}
 	modes, code, available := panel()
-	if !slices.Equal(modes, []hmenum.AlarmMode{hmenum.AlarmModeFull}) || !code || available {
-		t.Errorf("panel: modes = %v, code required = %v, available = %v; want the running zone, shown as faulty", modes, code, available)
+	if !slices.Equal(modes, []hmenum.AlarmMode{hmenum.AlarmModeFull}) || !code || !available {
+		t.Errorf("panel: modes = %v, code required = %v, available = %v; want those of the running zone", modes, code, available)
 	}
+	f.svc.setPanelZoneHealth("eg", false)
+	if _, _, available := panel(); available {
+		t.Error("the panel is available although an output failed")
+	}
+	f.svc.setPanelZoneHealth("eg", true)
 	entries, err := f.svc.schedules.loadEntries(ctx)
 	if err != nil || len(entries) != 2 {
 		t.Errorf("schedules = %+v (%v), want those of both zones", entries, err)

@@ -71,8 +71,8 @@ type Service struct {
 	// belongs to one zone, a failed output or an unreadable sensor: the
 	// alarm bus and the daemon tracker see it, but — unlike health — it
 	// never triggers onPanelHealthEvent, so it cannot blanket-flip every
-	// panel's availability. Such a fault reaches the panel projection
-	// exclusively through setPanelZoneHealth.
+	// panel's availability. A failed output reaches the panel of its zone
+	// through setPanelZoneHealth, an unreadable sensor reaches no panel.
 	outputHealth outputs.HealthFunc
 
 	bus *events.Bus
@@ -199,7 +199,7 @@ func NewService(deps Deps) (*Service, error) {
 		// ZoneHealth drives the alarm-control-panel projection's
 		// per-zone availability: a failure scoped to one zone must
 		// not remove Home Assistant's disarm control from the others.
-		ZoneHealth:             s.onOutputZone,
+		ZoneHealth:             s.setPanelZoneHealth,
 		Logger:                 logger,
 		DefaultSirenDuration:   time.Duration(deps.Settings.DefaultSirenSeconds) * time.Second,
 		MaxAcousticPerIncident: time.Duration(deps.Settings.MaxAcousticPerIncidentSeconds) * time.Second,

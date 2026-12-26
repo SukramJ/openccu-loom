@@ -194,8 +194,7 @@ func (s *Service) onPanelHealthEvent(e hmevent.AlarmHealthChangedEvent) {
 }
 
 // setPanelZoneHealth applies a zone-scoped health to exactly one zone panel:
-// that of the zone with the failing (or recovered) output or the unreadable
-// configuration. It never touches another zone's panel or the master
+// that of the zone with the failing (or recovered) output. It never touches another zone's panel or the master
 // aggregate: an output enrolled in one zone must not take away the ability
 // to disarm the other zones, or the whole house, at the exact moment an
 // alarm needs that control.

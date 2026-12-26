@@ -102,8 +102,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The sources of `security/alarm` and the active classes come in a fixed
   order, the most severe class first.
 - **A sensor whose stored configuration cannot be read shows as a fault.** It
-  does not protect. The journal said so, but the alarm health and the panel of
-  its zone did not. The log claimed that a default rule applied.
+  does not protect. The journal said so, but the alarm health did not. The log
+  claimed that a default rule applied.
 - **A zone whose stored configuration cannot be read shows as a fault.** After
   a restart it was missing without a health report. A siren still on in it
   could stay on and could not be silenced, and repairing the configuration
