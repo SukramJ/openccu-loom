@@ -428,8 +428,9 @@ checked and not recorded.
 Failed logins are gathered, so that nobody can flood the log from outside.
 Within one hour the first failure of an account is written at once. The
 others are counted and written as one entry (`repeated=12`) at the account's
-next login, or at the next login attempt of anybody after the hour is over.
-All unknown accounts share one such count.
+next login, at the next login attempt of anybody after the hour is over, or
+when the daemon stops. If the daemon is killed or loses power, the counts
+that are still open are lost; the first failure is not. All unknown accounts share one such count.
 
 Operating a device (light, cover, thermostat, lock) from the Config UI
 leaves an entry `data_point_write` that names the operation, not the value.
@@ -443,7 +444,10 @@ arrive for a system variable over MQTT are not recorded either: the broker
 does not say who sent them. Alarm operations from a keypad, a remote key or
 MQTT are in the alarm journal instead.
 
-An entry never contains a password, a token, an alarm code or a session id.
+The daemon never writes its own passwords, tokens, alarm codes or session ids
+into an entry. The value of a system variable is a different matter: it is
+recorded before and after a change, whatever it is. If you keep a PIN in a
+system variable, the PIN is in the audit log.
 
 ## CSRF for browser vs API clients
 

@@ -683,6 +683,9 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	})
 	restStatusMetrics := rw.statusMetrics
 	restAuth := rw.auth
+	// Runs after every surface that takes a login has stopped, and before
+	// auditOverlayTeardown closes the change log.
+	defer restAuth.Logins.WriteOpenCounts(context.Background()) //nolint:contextcheck // the daemon ctx is cancelled by then
 	configAdminSvc := rw.configAdmin
 	userAdminSvc := rw.userAdmin
 	// Self-service password change needs the concrete SQLite store

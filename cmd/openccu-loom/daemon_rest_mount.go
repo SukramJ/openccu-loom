@@ -891,6 +891,11 @@ func mountMCP(cfg *config.Config, d restMountDeps, router http.Handler, loginLim
 	if loginLimiter != nil {
 		mcpInner = auth.GuardBasicAuth(loginLimiter)(mcpInner)
 	}
+	// The router's own login record does not see this path either. The log is
+	// the router's, so one visit over both is one login.
+	if d.restAuth != nil && d.restAuth.Logins != nil {
+		mcpInner = middleware.AuditVisits(d.restAuth.Logins)(mcpInner)
+	}
 	mcpHandler := d.restResolve(mcpInner)
 	path := cfg.North.MCP.MountPath()
 	mux := http.NewServeMux()

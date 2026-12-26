@@ -386,8 +386,9 @@ func signIn(ctx context.Context, sessions *auth.SessionStore, users auth.UserSto
 // leaves the cookie-id revocation as the whole operation.
 func Logout(d *AuthDeps, revoker SessionRevoker) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Whose login ends: the one the cookie stands for, or else the one the
-		// request itself carries. Without either nothing ended.
+		// Whose session ends: the one of the cookie, or else the one the
+		// request was resolved from. A credential sent with every request
+		// (HTTP Basic, ingress, the box, a token) has none.
 		var ended auth.Identity
 		if c, err := r.Cookie(auth.SessionCookieName); err == nil && c.Value != "" &&
 			d != nil && d.Sessions != nil {
@@ -397,7 +398,7 @@ func Logout(d *AuthDeps, revoker SessionRevoker) http.HandlerFunc {
 			d.Sessions.Revoke(c.Value) //nolint:contextcheck // session persist detaches from the request ctx by design (best-effort durability); see ADR 0041
 		}
 		id, ok := auth.IdentityFrom(r.Context())
-		if ok && ended.Subject == "" && !id.Scheme.Token() {
+		if _, session := auth.SessionIDFrom(r.Context()); ok && session && ended.Subject == "" {
 			ended = id
 		}
 		if ok && revoker != nil && id.Subject != "" && !id.Scheme.Token() {

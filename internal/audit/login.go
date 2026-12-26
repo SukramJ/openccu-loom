@@ -37,8 +37,8 @@ const (
 // failures are not written one by one. The first one of an account and method
 // is written at once; the ones that follow within [loginWindow] are counted,
 // and the count is written as one entry when the window is over and the next
-// login of anybody happens. That makes at most two entries per window, method
-// and existing account, plus the same for all unknown accounts together,
+// login of anybody happens or the daemon stops. That makes at most two entries
+// per window, method and existing account, plus the same for all unknown accounts together,
 // however many attempts, names and addresses there are.
 //
 // A failure names the account only if it exists. The typed text of any other
@@ -132,6 +132,16 @@ func (l *LoginLog) Seen(ctx context.Context, account string, method LoginMethod)
 	if !known || now.Sub(last) >= loginWindow {
 		l.Succeeded(ctx, account, method)
 	}
+}
+
+// WriteOpenCounts writes the failures counted in the windows still open. The
+// daemon calls it when it stops, after the last request and before the
+// recorder closes: the counts are kept in memory only.
+func (l *LoginLog) WriteOpenCounts(ctx context.Context) {
+	if l == nil {
+		return
+	}
+	l.write(ctx, l.dueCounts(func(loginKey) bool { return true })...)
 }
 
 // dueCounts closes every window that is over, and those early selects, and

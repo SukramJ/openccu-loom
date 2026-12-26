@@ -282,6 +282,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The audit log records logins, failed logins and logouts.** A failed login
   names the account only if it exists and never contains what was typed.
   Failures are gathered per hour, so nobody can flood the log from outside.
+  A visit over HTTP Basic or through a home-automation or box shell is
+  recorded too, on the REST and the MCP path alike.
 - **The audit log records every change that lasts**, also over WebSocket and
   MCP. New are: backups (create, download, restore), deleted, accepted,
   released and renamed devices, device firmware, system variables, the active

@@ -120,3 +120,22 @@ func TestSeenRecordsAVisitNotEveryRequest(t *testing.T) {
 		t.Errorf("%d entries, want one more for the return and one for the other account", n)
 	}
 }
+
+// TestOpenCountsAreWrittenOnce writes what is still counted when the daemon
+// stops: the count, and nothing for a window with only its first failure.
+func TestOpenCountsAreWrittenOnce(t *testing.T) {
+	t.Parallel()
+	l, buf, _ := newTestLoginLog("anna", "bert")
+	for range 3 {
+		l.Failed(t.Context(), "anna", LoginForm)
+	}
+	l.Failed(t.Context(), "bert", LoginForm)
+	l.WriteOpenCounts(t.Context())
+	l.WriteOpenCounts(t.Context())
+	rows := buf.List(10)
+	if len(rows) != 3 || rows[0].User != "anna" || !strings.Contains(rows[0].Note, "repeated=2") {
+		t.Errorf("entries = %+v, want the two first failures and one count for anna", rows)
+	}
+	var none *LoginLog
+	none.WriteOpenCounts(t.Context()) // a daemon without a recorder
+}

@@ -4,10 +4,13 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -123,6 +126,138 @@ func TestTheDaemonRecordsLogins(t *testing.T) {
 		h.ServeHTTP(httptest.NewRecorder(), req)
 	}
 	next(audit.Entry{User: "anna", Action: audit.ActionLogout})
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", http.NoBody)
+	req.SetBasicAuth("anna", "anna-pass")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("logout over HTTP Basic = %d: %s", rr.Code, rr.Body.String())
+	}
+	next() // HTTP Basic has no session that could end
+}
+
+// TestAccountLookupOutlivesTheRequest looks an account up for a client that
+// is already gone: the failed login is still one of that account.
+func TestAccountLookupOutlivesTheRequest(t *testing.T) {
+	users := sqlitestore.NewUserStore(openMigratedTestDB(t, "users.db"))
+	if err := users.Put(t.Context(), "anna", "anna-pass", auth.RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+	lookup := accountLookup(users, nil, discardTestLogger())
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	if account, ok := lookup(gone, "Anna"); !ok || account != "anna" {
+		t.Errorf("lookup after the client left = %q, %v; want anna, true", account, ok)
+	}
+	if _, ok := lookup(gone, "nobody"); ok {
+		t.Error("an account that does not exist was found")
+	}
+}
+
+// TestTheRunningDaemonKeepsTheLoginsOfEveryMount runs the daemon, visits it
+// over REST and over the MCP mount, and fails a login three times. After the
+// daemon stopped, the database holds one login for the visit and the count of
+// the failures, which was still open when the shutdown began.
+func TestTheRunningDaemonKeepsTheLoginsOfEveryMount(t *testing.T) {
+	cfg := config.Default()
+	cfg.DataDir = t.TempDir()
+	cfg.North.REST.Enabled = new(true)
+	cfg.North.REST.Listen = freeLoopbackAddr(t)
+	cfg.North.REST.Auth.BasicEnabled = new(true)
+	cfg.North.REST.Auth.Users = map[string]string{"anna": "anna-pass", "bert": "bert-pass"}
+	cfg.North.Discovery.MDNS.Enabled = new(false)
+	cfg.North.MCP.Enabled = true
+	cfg.Callback.Port, cfg.Callback.BinPort = 0, 0
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- daemonServe(ctx, cfg, &syncBuffer{}, &syncBuffer{}) }()
+
+	base := "http://" + cfg.North.REST.Listen
+	send := func(method, path, user, password, body string) int {
+		req, err := http.NewRequestWithContext(ctx, method, base+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		if user != "" {
+			req.SetBasicAuth(user, password)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return 0
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	for deadline := time.Now().Add(30 * time.Second); send(http.MethodGet, "/api/v1/health", "", "", "") == 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the daemon does not answer")
+		}
+	}
+	mcpPath := cfg.North.MCP.MountPath()
+	const initialize = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":` +
+		`{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}`
+	if code := send(http.MethodPost, mcpPath, "anna", "anna-pass", initialize); code != http.StatusOK {
+		t.Fatalf("the MCP mount answers %d", code)
+	}
+	if code := send(http.MethodGet, "/api/v1/auth/me", "anna", "anna-pass", ""); code != http.StatusOK {
+		t.Fatalf("/auth/me answers %d", code)
+	}
+	if code := send(http.MethodPost, mcpPath, "bert", "bert-pass", initialize); code != http.StatusOK {
+		t.Fatalf("the MCP mount answers %d", code)
+	}
+	for range 3 {
+		if code := send(http.MethodPost, mcpPath, "anna", "wrong", initialize); code != http.StatusUnauthorized {
+			t.Fatalf("a wrong password answers %d", code)
+		}
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("daemon: %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the daemon did not stop")
+	}
+
+	db, err := openLoomDB(cfg, discardTestLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	rows, err := sqlitestore.NewAuditStore(db).List(t.Context(), "", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range slices.Backward(rows) {
+		if e.Action == audit.ActionLogin || e.Action == audit.ActionLoginFailed {
+			note, _, _ := strings.Cut(e.Note, " since=")
+			got = append(got, e.User+" "+string(e.Action)+" "+note)
+		}
+	}
+	want := []string{
+		"anna login method=basic", "bert login method=basic",
+		"anna login_failed method=basic", "anna login_failed method=basic repeated=2",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("logins in the database:\n got %q\nwant %q", got, want)
+	}
+}
+
+func freeLoopbackAddr(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0") //nolint:noctx // closed again at once
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	return l.Addr().String()
 }
 
 // TestLoginSweepFromManyAddresses is what the per-address throttle lets
