@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- sysvar_values keeps the last value of every system variable together with
 -- the time the daemon saw it change and the time it last saw it at all. The

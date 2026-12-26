@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -42,12 +42,10 @@ func (c *sweepConnector) counts() (connects, disconnects int) {
 	return c.connects, c.disconnect
 }
 
-// replayingClient models the one go-mqtt behaviour finding 4 turns on:
-// `TCPClient.Unsubscribe` returns early on `ErrNotConnected` or an ack
-// timeout WITHOUT removing the local registration (publish.go:313-335), and
-// `replaySubscriptions` (adapter_tcp.go:505,670) then re-installs every
-// registration on every reconnect. A filter whose teardown failed once is
-// therefore on the wire for the rest of the process.
+// replayingClient models the worst case of a failed teardown: the broker
+// refuses the UNSUBSCRIBE, go-mqtt's `TCPClient.Unsubscribe` keeps the local
+// registration, and every reconnect re-installs it. On that client the filter
+// is on the wire for the rest of the process.
 type replayingClient struct {
 	*fanoutClient
 	unsubErr error
@@ -59,13 +57,13 @@ func newReplayingClient(unsubErr error) *replayingClient {
 
 func (c *replayingClient) Unsubscribe(ctx context.Context, filter string) error {
 	if c.unsubErr != nil {
-		// Registration kept, exactly as go-mqtt keeps it.
+		// Registration kept, as go-mqtt keeps it after a refusal.
 		return c.unsubErr
 	}
 	return c.fanoutClient.Unsubscribe(ctx, filter)
 }
 
-// TestSweepsDoNotDoubleInboundCommands is the pin on finding 3, and the
+// TestSweepsDoNotDoubleInboundCommands pins that a command arrives once, the
 // reason [SweepSubscriber] exists.
 //
 // The defect: the retain-cleanup sweep installed `<base>/#` on the SAME
@@ -186,7 +184,8 @@ func TestSweepConnectionClosesWhenTheWindowDoes(t *testing.T) {
 	}
 }
 
-// TestAFailedUnsubscribeDropsTheSweepConnection is the pin on finding 4.
+// TestAFailedUnsubscribeDropsTheSweepConnection pins that the
+// connection goes with a subscription that could not be ended.
 //
 // go-mqtt returns early from `Unsubscribe` on `ErrNotConnected` or an ack
 // timeout without removing the local registration, and replays every
@@ -339,6 +338,49 @@ func TestTheBirthWatchDoesNotRideTheSweepConnection(t *testing.T) {
 	}
 	if got := longLived.Filters(); len(got) != 1 {
 		t.Fatalf("the sweep filter landed on the long-lived client too: %v", got)
+	}
+}
+
+// TestTheDiscoverySweepRidesTheSweepConnection pins that the snapshot the
+// shared runtime takes for the discovery orphan sweep is subscribed on the
+// sweep connection, like the bridge's own sweeps, while the birth watch the
+// same runtime holds stays on the long-lived client.
+func TestTheDiscoverySweepRidesTheSweepConnection(t *testing.T) {
+	t.Parallel()
+
+	longLived := newFanoutClient()
+	sweepClient := newFanoutClient()
+	conn := &sweepConnector{}
+	sweep := NewSweepSubscriber(func() (Client, Connector) { return sweepClient, conn }, nil)
+	bridge := NewBridge(BridgeConfig{
+		Base: "gh", CentralName: "ccu-01", RawEnabled: true, HADiscoveryEnabled: true, BirthTopic: "ha/status",
+	}, newFanoutClient()).WithSubscriber(longLived).WithSweepSubscriber(sweep)
+	if err := NewBirthSync(longLived, bridge, nil).Start(context.Background()); err != nil {
+		t.Fatalf("birth sync start: %v", err)
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := bridge.RunDiscoveryOrphanCleanupOnce(context.Background(), "ccu-01", 300*time.Millisecond)
+		done <- err
+	}()
+	waitFor(t, "the discovery sweep's window to open", func() bool {
+		return len(sweepClient.Filters()) > 0 || len(longLived.Filters()) > 1
+	})
+	if got := longLived.Filters(); len(got) != 1 || got[0] != "ha/status" {
+		t.Errorf("the long-lived client holds %v during the sweep, want just the birth topic", got)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("discovery orphan cleanup: %v", err)
+	}
+	if got := sweepClient.Filters(); len(got) != 0 {
+		t.Errorf("the sweep left %v subscribed", got)
+	}
+	if connects, disconnects := conn.counts(); connects != 1 || disconnects != 1 {
+		t.Errorf("sweep connection: %d connects, %d disconnects, want one each", connects, disconnects)
+	}
+	if got := longLived.Filters(); len(got) != 1 {
+		t.Errorf("the birth watch did not survive the sweep: %v", got)
 	}
 }
 

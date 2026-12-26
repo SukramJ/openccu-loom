@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package uicatalog reads the SPA's translation catalogues out of
 // assets/ui/src/lib/i18n.ts. It is the one parser the contract tests and

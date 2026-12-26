@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // infra_nil_guards_test.go covers nil-guard branches and pure-logic
 // helpers in eventbridge.go, interfaces.go, links.go, mqtt_sink.go,

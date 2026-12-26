@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // install_mode_local_test.go — tests for InstallMode.EnableLocal: the
 // keyserver-less HmIP LOCAL teach-in (SGTIN + device-key whitelist).

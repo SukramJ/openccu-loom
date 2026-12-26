@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // eventbridge_status_availability_test.go covers the republishBaseForStatusPair
 // helper and the end-to-end event-bus path that calls it when a _STATUS

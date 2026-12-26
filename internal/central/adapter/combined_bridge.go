@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -13,20 +13,12 @@ import (
 )
 
 // CombinedDataPoint is the narrow contract a combined data point
-// (HSColor, Timer, LevelCombined, WeekProfile, …) must satisfy so
-// the EventBridge can fan its updates out as
+// must satisfy so [BridgeCombinedDataPoint] can publish its updates as
 // [hmevent.DataPointValueChangedEvent] on the central event bus.
+// combined.HSColor and combined.LevelCombined satisfy it.
 //
-// Each concrete combined type already exposes a typed
-// `OnUpdate(fn func(old, next T)) func()` method; the bridge
-// erases the type via the `OnAnyUpdate` convention (`func(old,
-// next any)`) so a single implementation handles every variant.
-//
-// Combined types that do not yet expose `OnAnyUpdate` can be
-// wired through [BridgeCombinedDataPoint] via a typed adapter
-// closure that converts the typed callback into the `any`-typed
-// shape — see [BridgeHSColor] / [BridgeTimer] / [BridgeWeekProfile]
-// in the same file.
+// A combined type with only a typed `OnUpdate(fn func(old, next T))
+// func()` fits through [AnyUpdateAdapter].
 type CombinedDataPoint interface {
 	OnAnyUpdate(fn func(old, next any)) func()
 }
@@ -34,8 +26,7 @@ type CombinedDataPoint interface {
 // BridgeCombinedDataPoint registers an OnAnyUpdate listener on the
 // combined data point and translates each emission into a
 // [hmevent.DataPointValueChangedEvent] on bus. The event reuses
-// the synthetic parameter id (e.g. `HS_COLOR`, `TIMER`,
-// `WEEK_PROFILE`) as the wire `Parameter` so MQTT topics render
+// the synthetic parameter id (e.g. `HS_COLOR`) as the wire `Parameter` so MQTT topics render
 // uniformly with regular data point topics under the channel
 // address.
 //
@@ -72,10 +63,9 @@ func BridgeCombinedDataPoint(
 				InterfaceID:    interfaceID,
 				ChannelAddress: channelAddress,
 				// Combined data points sit on a synthetic paramset
-				// distinct from the wire VALUES paramset.
-				// on `CombinedDataPoint.dpk`. Adapters that route by
-				// paramset can therefore distinguish derived
-				// aggregates from raw wire values.
+				// distinct from the wire VALUES paramset, so adapters
+				// that route by paramset can tell derived aggregates
+				// from raw wire values.
 				ParamsetKey: hmenum.ParamsetKeyCombined,
 				Parameter:   parameter,
 			},
@@ -85,11 +75,9 @@ func BridgeCombinedDataPoint(
 	})
 }
 
-// TypedCombinedSubscriber is the typed flavour of [CombinedDataPoint]
-// for the four concrete combined types in `internal/model/combined`.
-// Each one exposes `OnUpdate(fn func(old, next T)) func()`; the
-// adapter closures below convert the typed callback into the
-// `any`-typed signature [BridgeCombinedDataPoint] expects.
+// TypedCombinedSubscriber is the typed flavour of [CombinedDataPoint].
+// [AnyUpdateAdapter] converts its callback into the `any`-typed signature
+// [BridgeCombinedDataPoint] expects.
 type TypedCombinedSubscriber[T any] interface {
 	OnUpdate(fn func(old, next T)) func()
 }
@@ -98,7 +86,7 @@ type TypedCombinedSubscriber[T any] interface {
 // [CombinedDataPoint]. The wrapper allocates a small closure on
 // each `OnAnyUpdate` call so the typed combined DP keeps its
 // strongly-typed `OnUpdate` signature while fitting into the
-// adapter's `any`-keyed bus-bridge plumbing.
+// adapter's `any`-keyed bus-bridge plumbing. Only tests use it.
 type AnyUpdateAdapter[T any] struct {
 	Inner TypedCombinedSubscriber[T]
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -39,17 +39,15 @@ import (
 // name is new and never touched. The pass is idempotent — clearing an
 // already-empty topic is a no-op.
 //
-// The pass is gated behind an explicit opt-in to avoid surprise
-// data loss during the migration window. Callers enable it via
-// [Bridge.RunRetainCleanupOnce] when they have audited the legacy
-// patterns appropriate for their deployment.
+// The daemon runs the pass itself, through [Bridge.RunRetainCleanupOnce], once
+// per process on the first bridge that is live. The operator has one switch:
+// it does not run while the raw plane is off.
 type RetainCleanup struct {
 	bridge *Bridge
 
-	// retiredMetrics holds the exact retained topics of the retired
-	// metric spelling (see [retiredMetricTopics]). A set of literal
-	// topics rather than a matcher, because whether one of them is an
-	// orphan or a live topic depends on the configured central names,
+	// retiredMetrics holds the exact retained topics of the retired metric
+	// spelling (see [retiredMetricTopics]). A set of literal topics rather than
+	// a matcher, because the spelling depends on the configured central names,
 	// which are resolved once when the pass is constructed.
 	retiredMetrics map[string]bool
 
@@ -87,19 +85,16 @@ func NewRetainCleanup(b *Bridge) *RetainCleanup {
 // retiredMetricTopics returns the central-wide metric topics that no
 // publisher writes any more, for the given set of configured centrals.
 //
-// The three metric sensors used to put a lower-cased central into their
-// topic while every other topic on the plane escapes it through
-// [naming.TopicSafe]. The two spellings are the identical string for a
-// plain lower-case ASCII CCU name and differ for every other one, so the
-// old topics are orphans only in the deployments the change actually
-// moved. Comparing per central is what makes the sweep safe: for a CCU
-// named `ccu1` the "old" topic IS the live one, and clearing it would
-// blank a value the daemon publishes.
+// The retired spelling is `<base>/<lower-cased central>/system/<metric>`.
+// Every current metric topic carries the function level first
+// (`<base>/status/<central>/system/<metric>`, see [TopicBuilder.systemTopic])
+// and escapes the central through [naming.TopicSafe], so a retired spelling
+// and a current topic differ in their number of levels.
 //
-// The same collision exists across centrals — one CCU's retired spelling
-// can be another CCU's live topic — which is why every candidate is
-// checked against the live topics of ALL configured centrals, not only
-// against its own.
+// Every candidate is still checked against the current topics of ALL
+// configured centrals. The check holds nothing back with the layout above; it
+// is there so a later change of the topic shape cannot turn the sweep onto a
+// value the daemon publishes.
 func retiredMetricTopics(topics *TopicBuilder, centralNames []string) []string {
 	if topics == nil || len(centralNames) == 0 {
 		return nil
@@ -133,7 +128,7 @@ func retiredMetricTopics(topics *TopicBuilder, centralNames []string) []string {
 
 // RetiredMetricTopics returns the metric topics [Bridge.RunRetainCleanupOnce]
 // would clear if the broker still held them: the retired spelling of every
-// configured central, minus every spelling that is some central's live topic.
+// configured central, minus every spelling that is a current topic.
 //
 // Exported so the composition root can pin that the bridge it builds knows
 // the whole set of configured centrals. With only the default central
@@ -146,10 +141,10 @@ func (b *Bridge) RetiredMetricTopics() []string {
 	return retiredMetricTopics(b.topics, b.cleanupCentralNames())
 }
 
-// retiredMetricSpelling rewrites one current metric topic into the shape
-// the earlier build wrote: same base, same metric leaf, central segment
-// lower-cased instead of escaped. The leaf is taken from the live topic
-// so this cannot name a metric the builder does not publish, and stays
+// retiredMetricSpelling rewrites one current metric topic into the retired
+// shape: same base, same metric leaf, no function level, and the central
+// segment lower-cased instead of escaped. The leaf is taken from the current
+// topic so this cannot name a metric the builder does not publish, and stays
 // correct when a fourth metric joins the group.
 func retiredMetricSpelling(base, centralName, liveTopic string) string {
 	_, leaf, found := strings.CutLast(liveTopic, "/")
@@ -160,16 +155,17 @@ func retiredMetricSpelling(base, centralName, liveTopic string) string {
 }
 
 // LegacyAggregateStateMatcher reports whether topic matches the
-// legacy aggregate-state shape (the topology phase 1b retired):
+// legacy aggregate-state shape of a channel:
 //
 //	<topic_base>/<central>/<iface>/<address>/<channelNo>/state
 //
 // where channelNo is a small non-negative integer.
 //
-// The shape is retired: no current publisher writes it — the
-// channel-aggregate moved to the per-source `<addr>/<ch>/custom/
-// <kind>` slot. The matcher exists so a broker still holding
-// retained payloads from the retired schema is cleaned at boot.
+// No current publisher writes it: the aggregate of a channel is published per
+// source under
+// `<topic_base>/status/<central>/<iface>/<address>/<channelNo>/custom/<kind>`.
+// The matcher exists so a broker still holding retained payloads of the old
+// shape is cleaned at boot.
 //
 // A future publisher must therefore not reuse this shape without
 // removing the matcher first, or its retained state is wiped on the
@@ -191,10 +187,11 @@ func LegacyAggregateStateMatcher(topicBase, topic string) bool {
 	if len(parts) != 5 || parts[4] != "state" {
 		return false
 	}
-	// The reserved hub subtree (`<central>/hub/...`) is not a device
-	// channel: `hub/programs/<numeric-id>/state` and a numeric-named
-	// `hub/sysvars/<n>/state` would otherwise pass the numeric-channel
-	// check and get their live retained state wiped on every boot.
+	// The reserved hub subtree (`<central>/hub/...`) is not a device channel:
+	// `hub/programs/<numeric-id>/state` and a numeric-named
+	// `hub/sysvars/<n>/state` would otherwise pass the numeric-channel check.
+	// Those topics belong to the retired layout as well and are matched by
+	// [LegacyLayoutMatcher], not here.
 	if parts[1] == "hub" {
 		return false
 	}
@@ -216,14 +213,13 @@ func LegacyAggregateStateMatcher(topicBase, topic string) bool {
 //
 //	<topic_base>/<central>/<iface>/<address>/<channelNo>/<PARAM>
 //
-// The new canonical shape always carries an explicit bucket:
+// The current shape carries the function level and an explicit bucket:
 //
-//	<topic_base>/<central>/<iface>/<address>/<channelNo>/<bucket>/<PARAM>
+//	<topic_base>/status/<central>/<iface>/<address>/<channelNo>/<bucket>/<PARAM>
 //
-// where `<bucket>` is `values` / `master` / `calculated`. So a
-// retained topic with exactly 6 segments where the 5th is a numeric
-// channel id and the 6th is the wire-parameter name is a legacy
-// candidate.
+// where `<bucket>` is `values` / `master` / `calculated`. So a retained topic
+// with exactly 5 segments below the base, where the 4th is a numeric channel
+// id and the 5th is the wire-parameter name, is a legacy candidate.
 //
 // Conservative on the parameter side: only match topics where the
 // last segment is upper-case (CCU wire parameters are uppercase by
@@ -240,8 +236,7 @@ func LegacyDataPointStateMatcher(topicBase, topic string) bool {
 	tail := strings.TrimPrefix(topic, topicBase+"/")
 	parts := strings.Split(tail, "/")
 	// Must be exactly 5 segments after base — `<central>/<iface>/
-	// <address>/<channel>/<PARAM>`. The new shape adds a bucket
-	// segment and would have 6 parts.
+	// <address>/<channel>/<PARAM>`. The current shape has more.
 	if len(parts) != 5 {
 		return false
 	}
@@ -282,8 +277,7 @@ func LegacyDataPointStateMatcher(topicBase, topic string) bool {
 }
 
 // LegacySlotStateMatcher reports whether topic lives under the
-// retired `channels/`-infix subtree. The previous build's per-DP
-// topology used:
+// retired `channels/`-infix subtree, which carried these topics:
 //
 //	<topic_base>/<central>/<iface>/<address>/channels/<ch>/<bucket>/<PARAM>/state
 //	<topic_base>/<central>/<iface>/<address>/channels/<ch>/<bucket>/<PARAM>/config
@@ -292,10 +286,9 @@ func LegacyDataPointStateMatcher(topicBase, topic string) bool {
 //	<topic_base>/<central>/<iface>/<address>/channels/<ch>/custom/<kind>/config
 //	<topic_base>/<central>/<iface>/<address>/channels/<ch>/custom/<kind>/set/<method>
 //
-// The new shape drops the `channels/` infix and the `/state` suffix
-// — `<addr>/<ch>/<bucket>/<PARAM>` is canonical. Operators that ran
-// a previous build still see retained content under the old path; the
-// cleanup pass evicts every retained topic with `parts[3] ==
+// The current shape has neither the `channels/` infix nor the `/state` suffix.
+// A broker that served a build with the old shape still holds retained content
+// under it; the cleanup pass evicts every retained topic with `parts[3] ==
 // "channels"` regardless of the trailing structure.
 //
 // Trailing-segment-tolerant: matches any topic whose 4th segment is
@@ -366,12 +359,11 @@ func ProgramTriggerMirrorMatcher(topicBase, topic string) bool {
 // topic shape.
 //
 // Matches the pre-ADR-0083 layout ([LegacyLayoutMatcher]) and three older
-// shapes retired by the Option-B topology migration:
-//   - bucket-less DataPointState (`<addr>/<ch>/<PARAM>`)
-//   - verbose SlotState (`<addr>/channels/<ch>/<bucket>/<PARAM>/state`)
-//   - aggregated channel state where the StatePayload schema changed
-//     between builds (custom DP roll-ups; retain when JSON shape no
-//     longer parses)
+// shapes:
+//
+//   - bucket-less data point (`<addr>/<ch>/<PARAM>`, [LegacyDataPointStateMatcher])
+//   - `channels/` infix (`<addr>/channels/<ch>/…`, [LegacySlotStateMatcher])
+//   - channel aggregate (`<addr>/<ch>/state`, [LegacyAggregateStateMatcher])
 //
 // plus the retired program-trigger state mirror (see
 // [ProgramTriggerMirrorMatcher]) and the retired lower-cased spelling of
@@ -423,14 +415,12 @@ func (c *RetainCleanup) Worklist() []string {
 // Idempotent and safe to call multiple times: a second pass simply
 // finds nothing to clear (the first one already published empties).
 //
-// Gated behind explicit invocation so a fresh build doesn't wipe
-// retained state without the operator's consent. Returns the number
-// of topics evicted.
+// The daemon calls it itself, once per process on the first live bridge, when
+// the raw plane is on. Returns the number of topics evicted.
 //
-// Requires the bridge's underlying client to satisfy the [Client]
-// interface (publish + subscribe). The default [Publisher] interface
-// is narrower; production wiring uses the [Client] alias of the shared
-// go-mqtt client.
+// It rides on [Bridge.cleanupSubscriber] and returns
+// [ErrCleanupNeedsSubscriber] when the bridge has no client that can
+// subscribe.
 func (b *Bridge) RunRetainCleanupOnce(ctx context.Context, snapshotWindow time.Duration) (int, error) {
 	if !b.cfg.RawEnabled {
 		return 0, nil
@@ -468,14 +458,13 @@ func (b *Bridge) RunRetainCleanupOnce(ctx context.Context, snapshotWindow time.D
 // takes the subscription down again on every exit path — a cancelled
 // context and a broker that refuses the UNSUBSCRIBE included.
 //
-// Both halves matter, and both used to be missing. The sweeps are
-// one-shot boot passes over broad wildcards (`<base>/#`,
-// `homeassistant/#`) whose handler closes over a growing worklist, so a
-// subscription left installed keeps that worklist alive and keeps
-// running on the daemon's own publishes for the rest of the process —
-// and go-mqtt replays its subscriptions on reconnect, so it survives the
-// very broker restart that stranded it. The collect gate bounds the
-// damage in the case the teardown itself fails: the handler stays
+// Both halves matter. The sweeps are one-shot boot passes over wildcards (the
+// old layout's trees, a central's raw-plane subtrees, `homeassistant/#`) whose
+// handler closes over a growing worklist, so a subscription left installed
+// keeps that worklist alive and keeps running on the daemon's own publishes
+// for the rest of the process — and go-mqtt replays its subscriptions on
+// reconnect, so it survives a broker restart. The collect gate bounds the
+// damage in the case the teardown itself fails: the handler may stay
 // registered, but it stops accumulating once its window has closed.
 func (b *Bridge) snapshotRetained(
 	ctx context.Context,
@@ -501,13 +490,12 @@ func (b *Bridge) snapshotRetainedFilters(
 	window time.Duration,
 	collect func(topic string, payload []byte, retained bool),
 ) error {
-	// One snapshot window at a time per bridge. Every sweep rides the same
-	// subscribe client, which keys its subscriptions by filter: two
-	// concurrent windows on the same filter — the per-central discovery
-	// sweeps and the unscoped pass all use `homeassistant/#` — leave the
-	// second handler installed over the first, and the first teardown
-	// unsubscribes the filter for both. Both sweeps then report nothing
-	// and the orphaned configs they exist to evict survive.
+	// One snapshot window at a time per bridge. The passes that come through
+	// here ride the same subscribe client, which keys its subscriptions by
+	// filter: two concurrent windows on the same filter — two runs of one pass
+	// — would leave the second handler installed over the first, and the first
+	// teardown would unsubscribe the filter for both. Both passes would then
+	// report nothing and the orphans they exist to evict would survive.
 	//
 	// The sweeps are one-shot boot passes of a couple of seconds each, so
 	// serialising them costs boot time, not correctness. Waiting is
@@ -555,13 +543,12 @@ func (b *Bridge) snapshotRetainedFilters(
 			// the case where the subscription would otherwise be stranded.
 			//
 			// The error is logged and not acted on HERE because acting on it is
-			// the subscriber's job: go-mqtt keeps the local registration when an
-			// UNSUBSCRIBE fails on `ErrNotConnected` or an ack timeout, and
-			// replays it on every reconnect for the rest of the process — so a
-			// retry on this connection would be answered by the same dead link.
-			// [SweepSubscriber] drops the whole connection instead, which is
-			// what makes the next sweep start from an empty filter set. The
-			// collect gate above has already made this handler inert either way.
+			// the subscriber's job: a failed UNSUBSCRIBE leaves open what the
+			// broker still holds for this connection, and a retry on the same
+			// connection would meet the same dead link. [SweepSubscriber] drops
+			// the whole connection instead, which is what makes the next sweep
+			// start from an empty filter set. The collect gate above has already
+			// made this handler inert either way.
 			if err := subClient.Unsubscribe(context.WithoutCancel(ctx), filter); err != nil {
 				slog.Default().Warn("mqtt.retain_cleanup.unsubscribe",
 					slog.String("filter", filter), slog.String("err", err.Error()))
@@ -585,17 +572,17 @@ func (b *Bridge) snapshotRetainedFilters(
 }
 
 // cleanupSubscriber returns the subscribe-capable client the cleanup
-// passes ride on: the explicitly wired [Bridge.WithSubscriber] client
-// (production — a [SweepSubscriber] on its OWN broker connection), or the
-// publish client itself when it happens to satisfy [Client] (tests and the
-// no-broker NoopClient wiring).
+// passes ride on: the explicitly wired [Bridge.WithSweepSubscriber] client
+// (production — a [SweepSubscriber] on its OWN broker connection), or what
+// [Bridge.subscribeClient] answers without one (tests and the no-broker
+// NoopClient wiring).
 //
-// The separate connection is not an implementation detail. Every filter
-// installed here is a broad wildcard that overlaps the command plane's
-// filters, and two overlapping filters on one client make a broker send one
-// copy per matching subscription which go-mqtt then re-matches against every
-// filter — so a shared client runs every inbound command handler twice for
-// the length of a window. See [SweepSubscriber].
+// The separate connection is not an implementation detail. Two overlapping
+// filters on one client make a broker send one copy per matching subscription,
+// which go-mqtt then re-matches against every filter, so a sweep filter that
+// overlapped a command filter on a shared client would run that command
+// handler twice for the length of a window. On its own connection no filter of
+// a sweep can do that, whatever trees it covers. See [SweepSubscriber].
 func (b *Bridge) cleanupSubscriber() (Subscriber, bool) {
 	if b.sweepSub != nil {
 		return b.sweepSub, true
@@ -940,15 +927,15 @@ func discoveryNodeIDBelongsTo(nodeID string, prefixes []string) bool {
 // restart and re-creates the phantom entity. Operators previously had to run
 // `script/clean-mqtt-discovery.sh` by hand.
 //
-// The pass itself — the snapshot window over `homeassistant/#`, the
+// The pass itself — the snapshot window over the discovery config topics, the
 // comparison against what this process has claimed, the re-check of every
 // candidate immediately before its retraction — is
-// [hapublisher.Runtime.Sweep] now. What this daemon keeps is the part that
-// is Homematic: which node ids are its own, and which of its planes have
-// published enough to be judged. That becomes the ownership predicate the
-// sweep refuses to run without.
+// [hapublisher.Runtime.Sweep]. What this daemon adds is the part that is
+// Homematic: which node ids are its own, and which of its planes have
+// published enough to be judged. That is the ownership predicate the sweep
+// refuses to run without.
 //
-// Ordering is unchanged and still load-bearing. Run it AFTER
+// The order is load-bearing. Run it AFTER
 // [EventBridge.PublishInitialSnapshot] has populated the claim set with
 // every entity the current build still drives — anything not in there is a
 // leftover from a previous build (different MASTER-paramset gating, retired
@@ -983,12 +970,10 @@ func (b *Bridge) RunDiscoveryOrphanCleanupOnce(ctx context.Context, centralName 
 	}
 
 	// The runtime serialises its own snapshot windows, but this bridge runs
-	// three other passes over broad wildcards on the same subscribe client
-	// — the legacy-state scrub, the raw-plane sweep and the unscoped-id
-	// scrub, two of them on this very filter. They share the bridge's slot,
-	// so this pass takes it too: two windows on `homeassistant/#` leave the
-	// second handler installed over the first, and the first teardown
-	// unsubscribes for both.
+	// further passes that open windows of their own: the scrub of the old
+	// layout, the raw-plane sweep, the unscoped-id scrub and the bundle
+	// rollback. They take the bridge's slot one after the other, and this pass
+	// takes it too, so no two of them read the retained store at the same time.
 	if !b.acquireSweepSlot(ctx) {
 		return 0, fmt.Errorf("%w: %w", ErrSweepSlotBusy, ctx.Err())
 	}
@@ -1234,8 +1219,8 @@ func (b *Bridge) RunRawOrphanCleanupOnce(ctx context.Context, centralName string
 	if err := b.snapshotRetainedFilters(ctx, subClient, filters, b.cfg.QoS.State, snapshotWindow, handler); err != nil {
 		return 0, err
 	}
-	// Copy under the same lock the deliveries append under — see the
-	// identical note in [Bridge.RunDiscoveryOrphanCleanupOnce].
+	// Copy under the same lock the deliveries append under: a delivery that
+	// passed the collect gate before it closed can still be appending.
 	mu.Lock()
 	topics := append([]string(nil), orphans...)
 	mu.Unlock()
@@ -1273,11 +1258,15 @@ const cuxdIDSegment = "cux"
 // next restart, adds a second one under the new key while the first stays
 // registered and permanently unavailable.
 //
-// The two shapes below are the only ones the discovery builders ever
-// produced for a CUxD data point — every call site passes an empty family
-// prefix except the calculated branch — so the match is exact rather than
-// heuristic. The scoped spelling puts the serial discriminator in the
-// segment they occupy, so a current payload never matches.
+// The two shapes below are the ones the discovery builders produced for a CUxD
+// data point — their call sites pass an empty family prefix, except the
+// calculated branch — so the match is exact rather than heuristic. The scoped
+// spelling puts the serial discriminator in the segment they occupy, so a
+// current payload never matches. The event-group family
+// ([routingkey.EventGroupUniqueID]) needs no shape of its own: the builders
+// took it up after CUxD ids were scoped, so an unscoped id of that family was
+// never published; an event entity's id before that opened with the address
+// and is the first shape.
 func carriesLegacyUnscopedCUxDID(uniqueID string) bool {
 	for _, marker := range [...]string{
 		loomNamespacePrefix + cuxdIDSegment,
@@ -1328,14 +1317,13 @@ func carriesLegacyUnscopedCUxDID(uniqueID string) bool {
 // daemon, and a CUxD address is synthetic and repeats across CCUs by
 // construction. So an origin-plus-marker predicate run over the whole
 // `homeassistant/#` tree claimed a SIBLING daemon's configs at a wholly
-// foreign node id, on every boot, and this comment used to call that
-// acceptable because the sibling "republishes them correctly on its own next
-// snapshot". It does not: Home Assistant deletes the entity the moment the
-// retained config is cleared, a device-registry row goes with its last
-// entity, and `identifiers` has no migration path — so even the republish
-// that does eventually come re-creates entities stripped of every registry
-// customisation, and the operator's dashboards and automations stay broken.
-// Nor is the window a boot: the sibling republishes only when IT restarts.
+// foreign node id, on every boot. The sibling's next snapshot does not repair
+// that: Home Assistant deletes the entity the moment the retained config is
+// cleared, a device-registry row goes with its last entity, and `identifiers`
+// has no migration path — so the republish re-creates entities stripped of
+// every registry customisation, and the operator's dashboards and automations
+// stay broken. Nor is the gap one boot of this daemon: the sibling republishes
+// only when IT restarts.
 //
 // So the candidate set is scoped to this daemon's own node-id namespace
 // first ([discoveryNodePrefixes] over [Bridge.cleanupCentralNames]), exactly

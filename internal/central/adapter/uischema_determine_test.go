@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // uischema_determine_test.go covers the OPERATIONS DETERMINE bit
 // (hmenum.OperationsDetermine) making it through to

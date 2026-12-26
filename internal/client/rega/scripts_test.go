@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package rega
 
 import (
 	"io/fs"
+	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -325,5 +326,27 @@ func TestBackupStatusPidCheckIsWordAnchored(t *testing.T) {
 	}
 	if !strings.Contains(status, "ps -o pid | grep -w ") {
 		t.Fatal("create_backup_status matches the backup PID unanchored; a substring match reports a dead backup as running")
+	}
+}
+
+// TestSystemUpdateInfoTreatsExitCodesAboveThreeAsFailure pins how the script
+// reads the exit code of OpenCCU's update check. That script documents 0 to 3 as
+// results and everything above 3 as an error, and it exits with 4 when the
+// update server cannot be reached
+// (../OpenCCU/buildroot-external/overlay/base-openccu/bin/checkFirmwareUpdate.sh:35-40).
+//
+// ReGa code does not run here, so the check reads the comparison from the text.
+func TestSystemUpdateInfoTreatsExitCodesAboveThreeAsFailure(t *testing.T) {
+	t.Parallel()
+	body, err := loadScript(hmenum.RegaScriptGetSystemUpdateInfo)
+	if err != nil {
+		t.Fatalf("loadScript: %v", err)
+	}
+	m := regexp.MustCompile(`if \(iExit < (\d+)\) \{\s*bCheckScriptAvailable = true;`).FindAllStringSubmatch(body, -1)
+	if len(m) != 1 {
+		t.Fatalf("found %d exit-code comparisons guarding check_script_available, want 1", len(m))
+	}
+	if m[0][1] != "4" {
+		t.Errorf("exit codes below %s count as a working check, want below 4", m[0][1])
 	}
 }

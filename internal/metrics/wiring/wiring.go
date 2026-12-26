@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package wiring connects the production providers in `internal/client`,
-// `internal/central/coordinators`, `internal/health`, and the bus in
-// `internal/central/events` to the aggregator and observer in
-// `internal/metrics`.
+// `internal/health` and below `internal/central` (coordinators, connwatch,
+// registry, events) to the aggregator in `internal/metrics`.
 //
 // The wiring lives in its own package to avoid import cycles: the
 // metrics aggregator only depends on the small, pure provider
 // interfaces in `internal/metrics/protocols.go`; concrete adapters
 // that import both metrics and the production packages live here.
 //
-// This package has no exported types beyond the adapter functions —
-// callers wire it up at central-construction time and never reference
-// the adapters again.
+// The daemon constructs one adapter of each kind per central when it builds
+// the central's metrics aggregator (cmd/openccu-loom/daemon_wiring.go).
 package wiring
 
 import (
@@ -247,7 +245,7 @@ func (p *EventBusProvider) HandlerStats() map[string]metrics.HandlerStatSnapshot
 		// hs.Matches is uint64; cap at math.MaxInt32 to avoid overflow on
 		// 32-bit targets. In practice match counts never approach this limit.
 		matches := min(hs.Matches, 1<<31-1)
-		snap.Executed += int(matches) //nolint:gosec // overflow guarded above; see #20
+		snap.Executed += int(matches) //nolint:gosec // overflow guarded above
 		out[key] = snap
 	}
 	return out
@@ -255,8 +253,8 @@ func (p *EventBusProvider) HandlerStats() map[string]metrics.HandlerStatSnapshot
 
 // HealthProvider adapts a *health.Tracker to the
 // metrics.HealthTrackerForMetrics protocol. Optionally combines the
-// tracker's view with a recovery-attempt counter so the resulting
-// HealthSummary reports the same data
+// tracker's view with the recovery attempts, which the tracker does not
+// count.
 type HealthProvider struct {
 	src      *health.Tracker
 	recovery *connwatch.Recovery

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // schedule_enabled.go — SetScheduleEnabled on SchedulesDomain.
 //
 // Enables or disables the weekly program on a device by writing the
 // COMBINED_PARAMETER VALUES data point on the device's schedule channel.
 //
-// The Go version does not use an async event model; it calls SetValue
-// synchronously and then reads WEEK_PROGRAM_CHANNEL_LOCKS to refresh the
-// in-model state.
+// The write is synchronous. The in-model state is set to what was written;
+// the device's own answer arrives later as a WEEK_PROGRAM_CHANNEL_LOCKS
+// event.
 //
 // The COMBINED_PARAMETER payload and the channel-key bit table are wire
 // semantics of the week-profile domain object: this file renders neither
@@ -44,7 +44,7 @@ const scheduleFallbackChannelKey = "1_1"
 // position 0: that is the first checkbox of any editor page, and the only
 // key this path resolves. Which key to fall back to is wiring policy and
 // stays here; what bit it carries comes from the device's own channel list.
-func scheduleFallbackBitmask(dev *device.Device) (uint32, error) {
+func scheduleFallbackBitmask(dev *device.Device) (uint64, error) {
 	if dev == nil {
 		return 1, nil
 	}
@@ -58,10 +58,10 @@ func scheduleFallbackBitmask(dev *device.Device) (uint32, error) {
 			lowest, first = bit, false
 		}
 	}
-	if lowest > 31 {
+	if lowest > 63 {
 		return 0, fmt.Errorf("unknown channel key %q: bit %d out of range", scheduleFallbackChannelKey, lowest)
 	}
-	return uint32(1) << lowest, nil
+	return uint64(1) << lowest, nil
 }
 
 // SetScheduleEnabled enables or disables the weekly program on the
@@ -90,11 +90,9 @@ func (s *SchedulesDomain) SetScheduleEnabled(
 	// exact CCU write: it renders the same `WPTCLS=<bits>,WPTCL=<0|2>` value,
 	// targets the same schedule channel, and additionally arms the echo hold
 	// window and rolls its optimistic state back when the CCU rejects the
-	// write. Writing here as well sent the identical frame to the device twice
-	// per operator click — double radio and duty-cycle cost — and left the
-	// model reverting a write the CCU had already taken. Delegate instead; the
-	// backend path below stays for devices whose schedule is not modelled or
-	// whose writer the pipeline has not attached.
+	// write. Writing here as well would send the identical frame to the device
+	// twice. The backend path below serves devices whose schedule is not
+	// modelled or whose writer the pipeline has not attached.
 	if wp := s.scheduleProfileFor(ctx, deviceAddress); wp != nil && wp.ScheduleChannelAddress() != "" &&
 		(channelKey != "" || len(wp.ScheduleEnabled()) > 0) {
 		if err := wp.SetScheduleEnabled(ctx, channelKey, enabled, hmenum.CommandPriorityHigh); err != nil {
@@ -150,7 +148,7 @@ func (s *SchedulesDomain) SetScheduleEnabled(
 // found in the model only [scheduleFallbackChannelKey] resolves, to the
 // lowest bit of the device's own schedule-relevant channel list, the shape
 // of the most common single-channel device.
-func (s *SchedulesDomain) channelKeyBitmask(ctx context.Context, deviceAddress, channelKey string) (uint32, error) {
+func (s *SchedulesDomain) channelKeyBitmask(ctx context.Context, deviceAddress, channelKey string) (uint64, error) {
 	_ = ctx // reserved for future use
 
 	var dev *device.Device
@@ -189,7 +187,7 @@ func (s *SchedulesDomain) channelKeyBitmask(ctx context.Context, deviceAddress, 
 
 	// Empty channelKey → all channels registered on the week profile.
 	if wp != nil {
-		var bitmask uint32
+		var bitmask uint64
 		for key := range wp.ScheduleEnabled() {
 			if b, ok := wp.ChannelKeyBit(key); ok {
 				bitmask |= b
@@ -226,8 +224,8 @@ func (s *SchedulesDomain) scheduleProfileFor(ctx context.Context, deviceAddress 
 
 // applyScheduleEnabledToModel updates the in-model ProfileDataPoint for
 // the device so the SPA sees the change without waiting for a CCU event.
-// Only reached on the backend-write fallback, where the data point holds no
-// writer of its own — so this stays an in-memory update.
+// Reached on the backend-write fallback only. A data point without a schedule
+// channel address does not write, so this stays an in-memory update.
 // Best-effort: silently returns when the device or channel cannot be found.
 func (s *SchedulesDomain) applyScheduleEnabledToModel(ctx context.Context, deviceAddress, channelKey string, enabled bool) {
 	if wp := s.scheduleProfileFor(ctx, deviceAddress); wp != nil {

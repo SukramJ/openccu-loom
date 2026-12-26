@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -13,8 +13,8 @@ import (
 	"github.com/rogpeppe/go-internal/lockedfile"
 )
 
-// TestMigrate_CrossProcessLockBlocksSecondOpener is the regression guard for
-// the second audit finding: migrateMu only serialises callers inside one
+// TestMigrate_CrossProcessLockBlocksSecondOpener pins the
+// cross-process lock: migrateMu only serialises callers inside one
 // process, so two daemons (or hmcli + the daemon) opening the same data dir
 // could both run a pending migration and the second would abort. Migrate must
 // therefore block on a cross-process advisory file lock. Simulating the "other

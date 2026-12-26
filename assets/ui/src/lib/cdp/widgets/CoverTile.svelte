@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CDP-aware cover tile. Covers `cover`, `cover_blind`, `cover_garage`
   via the same widget; capability flags + kind drive which controls

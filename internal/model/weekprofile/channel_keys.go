@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from OpenCCU-Base (src/webui), Apache-2.0.
 
 package weekprofile
 
@@ -23,7 +23,7 @@ type TypedChannel struct {
 // channel list. Both firmware editors carry the same set:
 // ../OpenCCU-Base/src/webui/www_source/ise/js/iseHmIPWeeklyProgram.js:517-555
 // (getRelevantChannels) and
-// ../OpenCCU-Base/www/config/easymodes/js/HmIPWeeklyProgram.js:200-236
+// ../OpenCCU-Base/src/webui/www/config/easymodes/js/HmIPWeeklyProgram.js:200-236
 // (getWPVirtualChannels); the first also lists UNIVERSAL_LIGHT_RECEIVER,
 // which the second reaches through a per-device override.
 var scheduleRelevantChannelTypeTokens = []string{
@@ -49,12 +49,12 @@ var scheduleRelevantChannelTypeTokens = []string{
 // rather than from any device: the bit is the channel's POSITION in the
 // device's schedule-relevant channel list, taken in channel order —
 //
-//	valCheckBox = Math.pow(2, index)
-//	    HmIPWeeklyProgram.js:2899 (expert view) and :2926, over
-//	    getWPVirtualChannels (:200-236); iseHmIPWeeklyProgram.js:357 over
-//	    getRelevantChannels (:517-555); the read-back at
-//	    HmIPWeeklyProgram.js:360-366 tests isBitSet(val, index) over the same
-//	    list.
+//   - HmIPWeeklyProgram.js:2899 (expert view) and :2926 give the checkbox at
+//     position n the value 2^n, over getWPVirtualChannels (:200-236);
+//   - iseHmIPWeeklyProgram.js:357 does the same over getRelevantChannels
+//     (:517-555);
+//   - the read-back at HmIPWeeklyProgram.js:360-366 tests the bit at the
+//     position in the same list.
 //
 // The list is every channel whose CHANNEL_TYPE carries one of
 // [scheduleRelevantChannelTypeTokens], ascending by channel number, except
@@ -74,8 +74,8 @@ var scheduleRelevantChannelTypeTokens = []string{
 //     device-page editor folds HmIP-LSC into the same branch (:292-295).
 //   - HmIP-FWI: positions 0..7 (the eight access-control channels) take bits
 //     3..10 and positions 8..10 (the three switch receivers) take bits 0..2
-//     — `valHmIP_FWI = [8,16,...,1024,1,2,4]` at HmIPWeeklyProgram.js:2893
-//     and the index remap at iseHmIPWeeklyProgram.js:327-345.
+//     — the value table at HmIPWeeklyProgram.js:2893 and the index remap at
+//     iseHmIPWeeklyProgram.js:327-345.
 //
 // "Channel number minus one" was applied to every device here once, and
 // was wrong for every ordinary one: an HmIP-BSL slot aimed at channel 4
@@ -145,12 +145,11 @@ func isScheduleRelevantChannelType(channelType string) bool {
 
 // editorTargetChannels returns the target-channel list both weekly-program
 // editors write out by hand for a model, or nil where they derive it. The bit
-// is the position in this list, as for a derived one (valCheckBox =
-// Math.pow(2, index), HmIPWeeklyProgram.js:2899 and :2926,
-// iseHmIPWeeklyProgram.js:357).
+// is the position in this list, as for a derived one
+// (HmIPWeeklyProgram.js:2899 and :2926, iseHmIPWeeklyProgram.js:357).
 //
 // The lists, the same in the device-page editor
-// (../OpenCCU-Base/www/config/easymodes/js/HmIPWeeklyProgram.js:405-430) and
+// (../OpenCCU-Base/src/webui/www/config/easymodes/js/HmIPWeeklyProgram.js:405-430) and
 // in the WebUI editor (../OpenCCU-Base/src/webui/www_source/ise/js/iseHmIPWeeklyProgram.js:56-87):
 //
 //   - HmIP-WKP [1,3,5,...,15], HmIP-MOD-WD-VK [2] and the four HmIP(W)-SMO230
@@ -161,7 +160,7 @@ func isScheduleRelevantChannelType(channelType string) bool {
 //
 // These are the expert lists. The simplified view of the WebUI editor shows a
 // shorter list ([7,9] for HmIP-WGS, [2,4] for HmIP-WGT) and computes its bits
-// as if every list held triples of one actor (tmpVal << 3, :358-364), which
+// as if every list held triples of one actor (:358-364), which
 // contradicts the expert view for these families; the expert view agrees with
 // the device-page editor and with the read-back, so it is the one taken.
 //
@@ -170,6 +169,9 @@ func isScheduleRelevantChannelType(channelType string) bool {
 // later the derivation yields the editor's list. In the operating mode
 // modeBWTH an HmIP-WGT addresses channel 2 only (:76-83); the bit of channel 2
 // is 0 in both modes, the switch receivers are simply no targets there.
+// HmIP-RGBW is left to the derivation too: the editors shorten its list to
+// the channels the operating mode uses (HmIPWeeklyProgram.js:433-451), always
+// a run from channel 1, so a channel keeps its position.
 func editorTargetChannels(model string) []int {
 	switch model {
 	case "HmIP-WKP":
@@ -196,14 +198,13 @@ func isDALIUniversalLightModel(model string) bool {
 	return model == "HmIP-DRG-DALI" || model == "HmIP-LSC"
 }
 
-// ParseChannelLocks decodes the raw WEEK_PROGRAM_CHANNEL_LOCKS integer
-// value into a per-key enabled/disabled map. Only keys carried by
-// `known` — each with the bit [TargetBitOrder] assigned its channel —
-// are populated.
+// ParseChannelLocks decodes the WEEK_PROGRAM_CHANNEL_LOCKS mask into a
+// per-key enabled/disabled map. Only keys carried by `known` — each with
+// the bit [TargetBitOrder] assigned its channel — are populated.
 //
 // Inverted bit logic: a SET bit means LOCKED (returned as `false`);
 // a CLEAR bit means ENABLED (returned as `true`).
-func ParseChannelLocks(locksValue uint32, known TargetChannelBits) map[string]bool {
+func ParseChannelLocks(locksValue uint64, known TargetChannelBits) map[string]bool {
 	out := make(map[string]bool, len(known))
 	for key, bit := range known {
 		out[key] = locksValue&(1<<bit) == 0
@@ -224,7 +225,7 @@ const scheduleKeyPrefix = "_WP_"
 // `01_WP_LEVEL`). This function extracts every unique FIELDNAME that matches
 // a known [hmenum.ScheduleField] value and returns them as a slice.
 // Unknown field names and keys that do not match the pattern are silently
-// skipped, matching the Python `_extract_supported_schedule_fields` logic.
+// skipped.
 //
 // The returned slice is sorted for determinism.
 func ExtractSupportedScheduleFields(masterParamset map[string]struct{}) []hmenum.ScheduleField {
@@ -289,7 +290,8 @@ func allDigits(s string) bool {
 
 // sortScheduleFields sorts a slice of ScheduleField values in-place.
 func sortScheduleFields(fields []hmenum.ScheduleField) {
-	// Simple insertion sort — the slice is almost always tiny (≤13 elements).
+	// Simple insertion sort — the slice holds at most one entry per
+	// [hmenum.ScheduleField].
 	for i := 1; i < len(fields); i++ {
 		key := fields[i]
 		j := i - 1
@@ -308,11 +310,11 @@ func sortScheduleFields(fields []hmenum.ScheduleField) {
 // When supported is nil or empty the raw map is returned unmodified
 // because an absent description is not a reason to strip valid data.
 //
-// Mirrors `_filter_raw_schedule_by_supported_fields` from
-// week_profile.py. Call this before writing a simple-schedule paramset
-// to devices like HmIP-DLD that advertise only a subset of WP_* fields;
-// sending unsupported fields causes the CCU to silently reject the
-// write and leave CONFIG_PENDING set.
+// Call this before writing a simple-schedule paramset: a device like
+// HmIP-DLD advertises only a subset of the WP_* fields. According to the
+// reference implementation the CCU drops a whole write that names a field
+// the device lacks, without an error, and CONFIG_PENDING stays set; that
+// failure has not been measured here.
 func FilterRawScheduleByFields(raw map[string]any, supported []hmenum.ScheduleField) map[string]any {
 	if len(supported) == 0 || len(raw) == 0 {
 		return raw
@@ -355,23 +357,27 @@ func FilterRawScheduleByFields(raw map[string]any, supported []hmenum.ScheduleFi
 // WEEK_PROGRAM_TARGET_CHANNEL_LOCK declares
 // ["MANU_MODE", "AUTO_MODE_WITH_RESET", "AUTO_MODE_WITHOUT_RESET"] on every
 // device that carries it, so index 1 is inside the declared range. It is
-// skipped deliberately: the CCU's own weekly-program editor comments that
-// option out of its select, and the firmware's own label for it reads
-// "Wochenprogramm: Auto mit Reset (Reset ohne Funktion)" / "week program:
-// Auto with reset (reset without function)". The vendor states the reset
-// does nothing, which makes index 1 a no-op variant of index 2 rather than a
-// third behaviour an operator could choose between.
+// skipped deliberately: the CCU's own weekly-program editor does not offer
+// it (the option is commented out, iseHmIPWeeklyProgram.js:432), and the
+// WebUI's label for it says that the reset has no function
+// (stringTableWeekProgramTargetChannelLockAutoReset in
+// ../OpenCCU-Base/src/webui/www/webui/js/lang/en/translate.lang.stringtable.js:1237).
+// That makes index 1 a variant of index 2 without an effect of its own
+// rather than a third behaviour an operator could choose between.
 //
-// Bound on the firmware evidence for the format itself: this
-// `WPTCLS=…,WPTCL=…` string appears in the CCU tree exactly once, in a
-// getConfigString() helper that nothing calls, and not at all in the
-// deployed www/ tree; the firmware's own live write is an
-// Interface.putParamset on VALUES carrying the mode NAME as a string
-// alongside WEEK_PROGRAM_TARGET_CHANNEL_LOCKS as an int. The format is kept
-// because it was verified on real hardware — WPTCL=0 selected MANU and
-// WPTCL=2 selected AUTO on two devices — which outranks a reading of the
-// CCU's web UI about what a device accepts.
-func BuildCombinedParameterValue(bitmask uint32, enabled bool) string {
+// The format is the one the CCU's program editor stores: its dialog for a
+// week-program channel builds the string from the selected channels and the
+// index of the mode (iseHmIPWeeklyProgram.js:634-637) and writes it into the
+// program's COMBINED_PARAMETER value
+// (../OpenCCU-Base/src/webui/rega/www/pages/tabs/admin/views/programs.htm:697-706).
+// The device page writes the same choice another way: a VALUES putParamset
+// with the mode's name in WEEK_PROGRAM_TARGET_CHANNEL_LOCK and the channels in
+// WEEK_PROGRAM_TARGET_CHANNEL_LOCKS (iseHmIPWeeklyProgram.js:198-206). On two
+// real devices WPTCL=0 selected MANU and WPTCL=2 selected AUTO.
+//
+// The mask is a decimal number of up to 48 bits on HmIP-DRG-DALI, whose editor
+// row sums 2^(channel-1) into the same string (iseHmIPWeeklyProgram.js:347).
+func BuildCombinedParameterValue(bitmask uint64, enabled bool) string {
 	mode := 0
 	if enabled {
 		mode = 2

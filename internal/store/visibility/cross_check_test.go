@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package visibility
 
@@ -223,7 +223,7 @@ func TestDeciderConcurrentReadsAreSafe(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Cluster C — Cross-check: visibility gate wired into write path (F1)
+// Cross-check: visibility gate wired into the write path
 // ---------------------------------------------------------------------------
 
 // TestVisibilityGateIsWiredIntoWritePath documents and asserts that the
@@ -231,7 +231,7 @@ func TestDeciderConcurrentReadsAreSafe(t *testing.T) {
 //
 // The gate lives in internal/central/adapter.ParamsetsDomain (VisibilityGate
 // interface). This test verifies:
-// 1. Registry.IsAllowed correctly rejects a globally hidden parameter.
+// 1. Registry.IsAllowedForChannel correctly rejects a globally hidden parameter.
 // 2. A non-hidden parameter is allowed through the same gate.
 // 3. The sentinel error is pkg/hmerr.ErrParameterHidden.
 //
@@ -249,13 +249,13 @@ func TestVisibilityGateIsWiredIntoWritePath(t *testing.T) {
 	reg.Rules().HideGlobal(hiddenParam)
 
 	// Hidden parameter must be rejected.
-	if reg.IsAllowed("HmIP-STH", "TRANSCEIVER", hmenum.ParamsetKeyValues, hiddenParam) {
-		t.Error("hidden parameter must be rejected by IsAllowed — write-path gate would pass it incorrectly")
+	if reg.IsAllowedForChannel("HmIP-STH", "TRANSCEIVER", channelNoUnknown, hmenum.ParamsetKeyValues, hiddenParam) {
+		t.Error("hidden parameter must be rejected by IsAllowedForChannel — write-path gate would pass it incorrectly")
 	}
 
 	// Visible parameter must be allowed.
-	if !reg.IsAllowed("HmIP-STH", "TRANSCEIVER", hmenum.ParamsetKeyValues, hmenum.ParameterState) {
-		t.Error("visible parameter STATE must be allowed by IsAllowed — write-path gate would block it incorrectly")
+	if !reg.IsAllowedForChannel("HmIP-STH", "TRANSCEIVER", channelNoUnknown, hmenum.ParamsetKeyValues, hmenum.ParameterState) {
+		t.Error("visible parameter STATE must be allowed by IsAllowedForChannel — write-path gate would block it incorrectly")
 	}
 
 	// Document the sentinel error that the adapter layer surfaces.
@@ -284,7 +284,7 @@ func TestPersistedParameterMustBeVisibleByDefault(t *testing.T) {
 	for _, p := range writableValueParams {
 		t.Run(string(p), func(t *testing.T) {
 			t.Parallel()
-			if !reg.IsAllowed("HmIP-eTRV", "TRANSCEIVER", hmenum.ParamsetKeyValues, p) {
+			if !reg.IsAllowedForChannel("HmIP-eTRV", "TRANSCEIVER", channelNoUnknown, hmenum.ParamsetKeyValues, p) {
 				t.Errorf("writable VALUES parameter %q must be allowed by default Registry — "+
 					"hiding it creates persistent-but-not-visible data", p)
 			}
@@ -309,7 +309,7 @@ func TestVisibleButNotPersistentIsAllowed(t *testing.T) {
 	for _, p := range readOnlyParams {
 		t.Run(string(p), func(t *testing.T) {
 			t.Parallel()
-			if !reg.IsAllowed("HmIP-STH", "CLIMATE_TRANSCEIVER", hmenum.ParamsetKeyValues, p) {
+			if !reg.IsAllowedForChannel("HmIP-STH", "CLIMATE_TRANSCEIVER", channelNoUnknown, hmenum.ParamsetKeyValues, p) {
 				t.Errorf("read-only parameter %q must be visible (allowed) even if never written", p)
 			}
 		})
@@ -331,15 +331,15 @@ func TestVisibilityFilterAppliedAtMQTTOutbound(t *testing.T) {
 	reg := NewRegistry()
 	// ParameterOnTimeList1 is in builtInGlobalHides.
 	p := hmenum.ParameterOnTimeList1
-	// IsAllowed is the question the MQTT bridge asks via filter.Adapter.Visible.
-	if reg.IsAllowed("HmIP-BS2", "SWITCH", hmenum.ParamsetKeyValues, p) {
+	// IsAllowedForChannel is the question the MQTT bridge asks via filter.Adapter.VisibleForChannel.
+	if reg.IsAllowedForChannel("HmIP-BS2", "SWITCH", channelNoUnknown, hmenum.ParamsetKeyValues, p) {
 		t.Error("globally hidden parameter must not pass the outbound filter — MQTT would publish noise")
 	}
 }
 
 // TestVisibilityFilterAppliedAtRESTListDPs documents that the visibility
 // filter is the outbound REST gate for data-point listings (ADR 0007). Pins
-// that a globally-hidden parameter is excluded by IsAllowed, which
+// that a globally-hidden parameter is excluded by IsAllowedForChannel, which
 // filter.Adapter.Visible delegates to.
 //
 // The full end-to-end behaviour (?include=all bypass, nil-safe pass-through)
@@ -348,17 +348,17 @@ func TestVisibilityFilterAppliedAtRESTListDPs(t *testing.T) {
 	t.Parallel()
 	reg := NewRegistry()
 	// LEVEL is visible by default — REST must include it in the default list.
-	if !reg.IsAllowed("HmIP-eTRV", "TRANSCEIVER", hmenum.ParamsetKeyValues, hmenum.ParameterLevel) {
+	if !reg.IsAllowedForChannel("HmIP-eTRV", "TRANSCEIVER", channelNoUnknown, hmenum.ParamsetKeyValues, hmenum.ParameterLevel) {
 		t.Error("visible parameter LEVEL must pass the outbound REST filter (default list)")
 	}
 	// ON_TIME_LIST_1 is globally hidden — REST default list must exclude it.
-	if reg.IsAllowed("HmIP-eTRV", "TRANSCEIVER", hmenum.ParamsetKeyValues, hmenum.ParameterOnTimeList1) {
+	if reg.IsAllowedForChannel("HmIP-eTRV", "TRANSCEIVER", channelNoUnknown, hmenum.ParamsetKeyValues, hmenum.ParameterOnTimeList1) {
 		t.Error("globally hidden parameter ON_TIME_LIST_1 must be blocked from the REST default list")
 	}
 }
 
 // TestRegistryIsAllowedAggregatesRulesAndDecider verifies that
-// Registry.IsAllowed correctly ANDs the model-level, paramset-level and
+// Registry.IsAllowedForChannel correctly ANDs the model-level, paramset-level and
 // parameter-level checks:
 //
 // - (allowed by rules, not ignored by decider) → true
@@ -370,30 +370,30 @@ func TestRegistryIsAllowedAggregatesRulesAndDecider(t *testing.T) {
 
 	// Baseline: a fresh registry allows a normal VALUES parameter.
 	reg := NewRegistry()
-	if !reg.IsAllowed("HmIP-eTRV", "TRANSCEIVER", hmenum.ParamsetKeyValues, hmenum.ParameterLevel) {
+	if !reg.IsAllowedForChannel("HmIP-eTRV", "TRANSCEIVER", channelNoUnknown, hmenum.ParamsetKeyValues, hmenum.ParameterLevel) {
 		t.Error("baseline (allowed, allowed) must return true")
 	}
 
 	// Hidden by rules (globally): must return false.
 	reg.Rules().HideGlobal(hmenum.ParameterTemperatureOffset)
-	if reg.IsAllowed("HmIP-eTRV", "TRANSCEIVER", hmenum.ParamsetKeyValues, hmenum.ParameterTemperatureOffset) {
+	if reg.IsAllowedForChannel("HmIP-eTRV", "TRANSCEIVER", channelNoUnknown, hmenum.ParamsetKeyValues, hmenum.ParameterTemperatureOffset) {
 		t.Error("(hidden by rules, allowed by decider) must return false")
 	}
 
 	// Ignored model: every parameter under that model returns false.
 	reg.Model().IgnoreModel("HmIP-Internal-Device")
-	if reg.IsAllowed("HmIP-Internal-Device", "X", hmenum.ParamsetKeyValues, hmenum.ParameterLevel) {
+	if reg.IsAllowedForChannel("HmIP-Internal-Device", "X", channelNoUnknown, hmenum.ParamsetKeyValues, hmenum.ParameterLevel) {
 		t.Error("(allowed by rules, ignored model) must return false")
 	}
 
 	// Both hidden and model ignored: still false.
-	if reg.IsAllowed("HmIP-Internal-Device", "X", hmenum.ParamsetKeyValues, hmenum.ParameterTemperatureOffset) {
+	if reg.IsAllowedForChannel("HmIP-Internal-Device", "X", channelNoUnknown, hmenum.ParamsetKeyValues, hmenum.ParameterTemperatureOffset) {
 		t.Error("(hidden by rules, ignored model) must return false")
 	}
 
 	// MASTER paramset restricted to specific prefix: non-matching model → false.
 	reg.Model().SetRelevantMasterPrefixes([]string{"HmIP-eTRV"})
-	if reg.IsAllowed("HmIP-RGBW", "X", hmenum.ParamsetKeyMaster, hmenum.ParameterLevel) {
+	if reg.IsAllowedForChannel("HmIP-RGBW", "X", channelNoUnknown, hmenum.ParamsetKeyMaster, hmenum.ParameterLevel) {
 		t.Error("(MASTER paramset, non-matching prefix model) must return false")
 	}
 	// Matching prefix + channel 1 + whitelisted climate param → allowed.

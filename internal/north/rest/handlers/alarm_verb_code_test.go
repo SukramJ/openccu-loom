@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -29,7 +29,7 @@ import (
 // with a stub CodeValidator — the codes facade itself is exercised by
 // internal/alarm/codes's own test suite. Every /alarm write route
 // attributes the fixed alarmSourceREST ("rest-operator") source, which
-// the engine's CodePolicy treats as a break-glass surface (S6): a
+// the engine's CodePolicy treats as a break-glass surface: a
 // required code is never enforced, and even a code that fails to
 // authenticate is swallowed rather than refused. What DOES still fire
 // unconditionally whenever a code is supplied is duress detection —
@@ -193,7 +193,7 @@ func (f *alarmVerbCodeFixture) hiddenJournalEvents(zoneID string) []sqlitestore.
 // --- disarm ---
 
 // TestDisarmAlarmZone_UnrecognizedCode_StillSucceeds_OperatorBypass pins
-// the S6 break-glass rule at the REST surface: even with RequireDisarm
+// the break-glass rule at the REST surface: even with RequireDisarm
 // forced on and a code supplied that the validator refuses, the
 // operator-attributed rest-operator source is never blocked.
 func TestDisarmAlarmZone_UnrecognizedCode_StillSucceeds_OperatorBypass(t *testing.T) {
@@ -347,8 +347,8 @@ func TestArmAlarmZone_DuressCode_Returns200AndFiresDuressEvent(t *testing.T) {
 // --- silence ---
 
 // TestSilenceAlarmZone_DuressCode_FiresDuressEvent covers the silence
-// verb's own code field: even though silence is code-free by default
-// (S3), a supplied duress code still fires the fan-out.
+// verb's own code field: even though silence is code-free by
+// default, a supplied duress code still fires the fan-out.
 func TestSilenceAlarmZone_DuressCode_FiresDuressEvent(t *testing.T) {
 	t.Parallel()
 	validator := &fakeVerbCodeValidator{codes: map[string]fakeVerbCodeEntry{

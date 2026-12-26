@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package light
 
@@ -18,14 +18,12 @@ import (
 
 // lscModel is the device model whose RGBW hardware carries no
 // DEVICE_OPERATION_MODE and runs hs colour + colour temperature at once.
-// The reference keys this variant by model
-// (light.py: models="HmIP-LSC" → CustomDpIpRGBWColorTempLight); we mirror that
-// model key rather than the descriptor-absence rationale, which is not reliably
-// modelled in synthetic channels.
+// The variant is keyed by model rather than by the missing parameter, because
+// a channel built without its device's channel 0 misses it too.
 const lscModel = "HmIP-LSC"
 
-// RGBWMode enumerates the operating modes a HmIP-RGBW (and friends) channel
-// can run in. The DEVICE_OPERATION_MODE parameter selects which sub-set of
+// RGBWMode enumerates the operating modes an HmIP-RGBW channel can run
+// in. The DEVICE_OPERATION_MODE parameter selects which sub-set of
 // inputs is honoured.
 type RGBWMode int
 
@@ -39,30 +37,28 @@ const (
 )
 
 // RGBWUsage discriminates how a [RGBWLight] channel should be treated by
-// north-bound adapters (MQTT discovery, REST). It mirrors the Python
-// `DataPointUsage` values that `CustomDpIpRGBWLight.usage` returns
-// (model/custom/light.py:531-542):
+// north-bound adapters (MQTT discovery, REST):
 //
-// - RGBWUsagePrimary — the channel is active for its current mode and
-// should be exposed as a full device entity.
-// - RGBWUsageSecondary — the channel carries a secondary function in
-// the current mode (e.g. channels 2-4 in RGB/RGBW mode or channels
-// 3-4 in tunable-white mode) and should be hidden from discovery.
-// - RGBWUsageUnknown — operating mode has not yet been observed; the
-// caller must re-check after the first Subscribe callback.
+//   - RGBWUsagePrimary — the channel is active for its current mode and
+//     should be exposed as a full device entity.
+//   - RGBWUsageSecondary — the mode uses the channel's output for the
+//     primary channel's light (channels 2-4 in RGB/RGBW mode, channels
+//     3-4 in tunable-white mode), so it is hidden from discovery.
+//   - RGBWUsageUnknown — the zero value; [RGBWLight.Usage] never returns
+//     it.
 type RGBWUsage int
 
 // RGBWUsage values.
 const (
 	RGBWUsageUnknown   RGBWUsage = iota
-	RGBWUsagePrimary             // CDP_PRIMARY — expose as entity
-	RGBWUsageSecondary           // NO_CREATE  — hide from discovery
+	RGBWUsagePrimary             // expose as entity
+	RGBWUsageSecondary           // hide from discovery
 )
 
-// RGBWLight is a HmIP-RGBW / HmIP-LSC / HmIP-DRDI3 multi-mode light.
-// It composes [ColorLight] (HUE + SATURATION) and [ColorTempLight]
-// (KELVIN) under a Mode-aware façade: TurnOn / SetColor / SetKelvin
-// / SetEffect dispatch on the current Mode.
+// RGBWLight is an HmIP-RGBW or HmIP-LSC light. It composes [ColorLight]
+// (HUE + SATURATION) with a colour temperature and an effect of its own;
+// SetColor, SetKelvin and SetEffect refuse what the current Mode does not
+// honour.
 type RGBWLight struct {
 	*ColorLight
 
@@ -84,8 +80,8 @@ type RGBWLight struct {
 	MaxKelvin int32
 
 	// channelNo is the integer channel number from device.Channel.Number,
-	// stored at construction time so Usage() can apply the Python
-	// suppression logic without holding a live channel reference.
+	// stored at construction time so Usage() can decide by channel number
+	// without holding a live channel reference.
 	channelNo int
 
 	muMode  sync.RWMutex
@@ -95,16 +91,15 @@ type RGBWLight struct {
 	// colorTempCombined marks an RGBW-hardware light that has NO
 	// DEVICE_OPERATION_MODE parameter (the HmIP-LSC): it exposes hs colour AND
 	// colour temperature at once and the active HA colour mode is derived from
-	// which wire value is currently non-empty. Mirrors the reference
-	// CustomDpIpRGBWColorTempLight (light.py:662).
+	// which wire value is currently non-empty.
 	colorTempCombined bool
 
 	effects []string
 }
 
 // NewRGBWLight constructs an RGBW light. Mode is "unknown" until the
-// CCU emits a DEVICE_OPERATION_MODE update — TurnOn before that point
-// behaves as if PWM mode were active (LEVEL only).
+// CCU reports DEVICE_OPERATION_MODE; until then every capability is the RGBW
+// mode's (see [RGBWLight.effectiveMode]).
 func NewRGBWLight(cfg Config) *RGBWLight {
 	cl := NewColorLight(cfg)
 	chNo := 0
@@ -142,7 +137,7 @@ func NewRGBWLight(cfg Config) *RGBWLight {
 		r.registerRGBWLightServices()
 	}
 	// The HmIP-LSC runs hs colour and colour temperature simultaneously (no
-	// DEVICE_OPERATION_MODE); keyed by model to match the reference registry.
+	// DEVICE_OPERATION_MODE); keyed by model, see [lscModel].
 	if cfg.Channel != nil && cfg.Channel.Device() != nil {
 		r.colorTempCombined = strings.EqualFold(cfg.Channel.Device().Model, lscModel)
 	}
@@ -152,8 +147,7 @@ func NewRGBWLight(cfg Config) *RGBWLight {
 // colorTempKelvinActive reports whether the colour-temperature axis currently
 // carries a real value. On a combined light (HmIP-LSC) the inactive axis reports
 // an empty wire value, so a present, non-zero KELVIN means colour temperature is
-// the active colour mode. Mirrors the reference `color_temp_kelvin is not None`
-// (light.py:604 — empty value coerces to None).
+// the active colour mode.
 func (r *RGBWLight) colorTempKelvinActive() bool {
 	k, ok := r.Kelvin()
 	return ok && k != 0
@@ -167,11 +161,10 @@ func (r *RGBWLight) ActivityState() (string, bool) {
 	return custom.EnumLabelValue(r.direction)
 }
 
-// NamePostfix returns the suffix appended in
-// pipeline. RGBW lights surface as "hs" / "color_temp" / "effect"
-// depending on the current operating mode (light.py:531-542). When
-// the mode is not yet known, returns an empty postfix so the base
-// device name passes through.
+// NamePostfix returns the suffix of the light's data-point name: "hs" in
+// the RGB and RGBW modes, "color_temp" in the tunable-white mode. In the PWM
+// mode, and while the mode is not yet known, it is empty and the base name
+// passes through.
 func (r *RGBWLight) NamePostfix() string {
 	switch r.Mode() {
 	case RGBWModeRGB, RGBWModeRGBW:
@@ -203,9 +196,8 @@ func (r *RGBWLight) HasMode() bool {
 
 // effectiveMode returns the operating mode used for capability and usage
 // decisions, defaulting to RGBW when DEVICE_OPERATION_MODE has not been
-// observed yet. Mirrors the reference CustomDpIpRGBWLight._device_operation_mode,
-// which falls back to RGBW on an unset/unexpected value so the light advertises
-// its richest surface from boot rather than collapsing to brightness-only.
+// observed yet or carries an unknown label, so the light advertises its
+// richest surface from boot rather than collapsing to brightness-only.
 func (r *RGBWLight) effectiveMode() RGBWMode {
 	if m := r.Mode(); m != RGBWModeUnknown {
 		return m
@@ -215,17 +207,15 @@ func (r *RGBWLight) effectiveMode() RGBWMode {
 
 // Usage returns the [RGBWUsage] discriminator that north-bound adapters
 // (MQTT discovery, REST) should use to decide whether to expose this
-// Channel as an entity. It mirrors
-// `CustomDpIpRGBWLight.usage` property (light.py:531-542):
+// channel as an entity:
 //
-// - RGB / RGBW mode: channels 2, 3, 4 return [RGBWUsageSecondary].
-// - TunableWhite mode: channels 3, 4 return [RGBWUsageSecondary].
-// - All other channels / modes return [RGBWUsagePrimary].
+//   - RGB / RGBW mode: channels 2, 3, 4 return [RGBWUsageSecondary].
+//   - TunableWhite mode: channels 3, 4 return [RGBWUsageSecondary].
+//   - All other channels / modes return [RGBWUsagePrimary].
 //
-// Uses [effectiveMode] (RGBW fallback when unobserved), mirroring the
-// reference usage property, which reads _device_operation_mode (defaults
-// RGBW) — so secondary channels are folded away from boot rather than
-// surfacing until the mode is first observed.
+// Uses [effectiveMode] (RGBW fallback when unobserved), so secondary
+// channels are folded away from boot rather than surfacing until the mode
+// is first observed.
 func (r *RGBWLight) Usage() RGBWUsage {
 	m := r.effectiveMode()
 	no := r.channelNo
@@ -240,8 +230,7 @@ func (r *RGBWLight) Usage() RGBWUsage {
 
 // HiddenByOperationMode reports whether this channel is a secondary channel in
 // the current operating mode and must not surface as a standalone light entity.
-// Mirrors the NO_CREATE branch of the reference CustomDpIpRGBWLight.usage:
-// channels 2-4 (RGB/RGBW) and 3-4 (TUNABLE_WHITE) are folded into the primary
+// Channels 2-4 (RGB/RGBW) and 3-4 (TUNABLE_WHITE) are folded into the primary
 // channel's aggregate, so north-bound adapters skip them.
 func (r *RGBWLight) HiddenByOperationMode() bool {
 	return r.Usage() == RGBWUsageSecondary
@@ -296,10 +285,9 @@ func (r *RGBWLight) setMode(s string) {
 	r.muMode.Lock()
 	defer r.muMode.Unlock()
 	r.hasMode = true
-	// The wire labels are what the CCU reports and what the reference
-	// implementation matches on (model/custom/light.py,
-	// _DeviceOperationMode): "4_PWM" and "2_TUNABLE_WHITE" carry a
-	// channel-count prefix. Matching the bare words recognised neither.
+	// The labels are the VALUE_LIST of DEVICE_OPERATION_MODE (HmIP-RGBW,
+	// channel 0, MASTER): "4_PWM" and "2_TUNABLE_WHITE" carry a
+	// channel-count prefix, "RGB" and "RGBW" carry none.
 	switch s {
 	case "4_PWM":
 		r.current = RGBWModePWM
@@ -331,12 +319,6 @@ func (r *RGBWLight) HasHsColor() bool { return r.HasColor() }
 // channel's HUE and SATURATION wire data points, and whether both have been
 // observed. Returns (0, 0, false) when the current mode does not support HS
 // colour ([HasHsColor] == false) or when either DP has not been observed yet.
-//
-// @state_property def hs_color(self) -> tuple[float, float] | None: return
-// self._dp_hs_color.value
-//
-// The underlying wire fields are the HUE and SATURATION DPs held by the
-// embedded [ColorLight]. Audit
 func (r *RGBWLight) CurrentHsColor() (hue int32, sat float64, ok bool) {
 	if !r.HasHsColor() {
 		return 0, 0, false
@@ -359,10 +341,9 @@ func (r *RGBWLight) HasColorTemperature() bool {
 }
 
 // HasColorTempColorMode reports whether the light advertises colour
-// temperature as its HA colour mode. Mirrors the reference
-// CustomDpIpRGBWLight.has_color_temperature: only TUNABLE_WHITE — HA colour
-// modes are mutually exclusive, so RGBW mode advertises hs colour even though
-// the wire profile also carries a KELVIN field.
+// temperature as its HA colour mode: only in TUNABLE_WHITE. HA colour modes
+// are mutually exclusive, so RGBW mode advertises hs colour even though the
+// channel also carries a COLOR_TEMPERATURE.
 func (r *RGBWLight) HasColorTempColorMode() bool {
 	if r.colorTempCombined {
 		// HmIP-LSC: hs and colour temperature are both wired; the active HA
@@ -414,9 +395,8 @@ func (r *RGBWLight) Effects() []string {
 	return append([]string(nil), r.effects...)
 }
 
-// SetEffect selects an effect by its string label (e.g. "BLINKING_SLOW").
-// The label is sent directly to the CCU — the wire type is DpActionSelect
-// which expects the string value for HmIP devices.
+// SetEffect selects an effect by its string label, one of [Effects] (e.g.
+// "NO_EFFECT"). The label itself is what goes to the CCU.
 // Returns an error when the current mode does not support effects or the
 // label is not in the available effects list.
 func (r *RGBWLight) SetEffect(ctx context.Context, label string, priority hmenum.CommandPriority) error {

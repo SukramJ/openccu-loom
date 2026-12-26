@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from chi, Copyright 2015-present Peter Kieltyka, Google Inc., MIT.
 
 // Package middleware collects the cross-cutting chi middlewares
 // applied by the REST router: request ID, structured logging,

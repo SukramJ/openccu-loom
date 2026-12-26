@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package deployment names where the daemon process runs. It is a
 // property of the process, not of the systems it talks to: a standalone

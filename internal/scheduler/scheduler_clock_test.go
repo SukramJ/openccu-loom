@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tick-cycle tests for the scheduler. Every test runs inside a synctest
 // bubble, so virtual time advances only once every goroutine is blocked

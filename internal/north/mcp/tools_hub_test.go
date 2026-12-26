@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mcp_test
 
@@ -101,8 +101,8 @@ func TestListPrograms_FilterInternalPrograms(t *testing.T) {
 	}
 }
 
-// TestListPrograms_UnknownCentralReturnsError pins the fix for
-// A central_name that names no configured central must
+// TestListPrograms_UnknownCentralReturnsError pins that a
+// central_name that names no configured central must
 // surface as an error, not a well-formed empty result an agent would
 // report as "you have no programs" — indistinguishable from a central
 // that genuinely has none. Mirrors the WS ErrCentralUnknown path.
@@ -312,9 +312,9 @@ func TestListSysvars_MultiCCU_ScopedToOne(t *testing.T) {
 
 // TestListServiceMessages_PopulatedHub verifies the MCP tool surfaces a
 // service message's identity, timing and location fields — including
-// Rooms/Functions with more than one entry each, the shape that used to
-// break JSON deserialization further upstream when the ReGa script
-// joined them with a raw tab (see get_service_messages.fn).
+// Rooms/Functions with more than one entry each, a shape that
+// breaks JSON deserialization further upstream if the ReGa script
+// joins them with a raw tab (see get_service_messages.fn).
 func TestListServiceMessages_PopulatedHub(t *testing.T) {
 	h := hub.NewHub("alpha")
 	ts := time.Now().Truncate(time.Second)
@@ -765,7 +765,7 @@ func TestListChannels_UnknownAddress(t *testing.T) {
 // TestGetDeviceSchedule_ClimateChannel pins that a thermostat channel's
 // attached week-profile projects to schedule_type=climate with its
 // profile set, current profile and temperature bounds — the read
-// surface this tool exists to close (D2-ws-mcp-surface-2): MCP had no
+// surface this tool exists for: MCP has no other
 // way to answer "does this device have a schedule" at all.
 func TestGetDeviceSchedule_ClimateChannel(t *testing.T) {
 	devs := newFakeDevices()
@@ -1098,10 +1098,10 @@ func TestListFunctions_CentralScoping(t *testing.T) {
 	}
 }
 
-// TestListRoomsAndFunctions_UnknownCentralReturnsError pins the fix for
-// list_rooms and list_functions reach the model through
-// countGroups rather than centralsToScan, so they had not inherited the
-// unknown-central check the sibling tools got. A central_name that names
+// TestListRoomsAndFunctions_UnknownCentralReturnsError pins the
+// unknown-central check of list_rooms and list_functions. They reach the
+// model through countGroups rather than centralsToScan, so the check of the
+// sibling tools does not cover them. A central_name that names
 // no configured central must surface as an error, not a well-formed empty
 // list an agent would report as "this CCU has no rooms" — indistinguishable
 // from a central that genuinely has none.

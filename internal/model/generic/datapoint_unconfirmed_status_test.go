@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -11,7 +11,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// ─── _unconfirmed_value separate slot ────────────────────────────────────────
+// ─── Unconfirmed value in a slot of its own ────────────────────────────────────────
 
 // TestUnconfirmedValueSlotSeparateFromConfirmed verifies that
 // WriteUnconfirmedValue stores the value in the unconfirmed slot and does NOT
@@ -43,7 +43,7 @@ func TestUnconfirmedValueSlotSeparateFromConfirmed(t *testing.T) {
 	}
 }
 
-// TestUnconfirmedValueClearedOnConfirmedEvent verifies that a CCU- confirmed
+// TestUnconfirmedValueClearedOnConfirmedEvent verifies that a CCU-confirmed
 // event (OnEvent) clears the unconfirmed slot.
 func TestUnconfirmedValueClearedOnConfirmedEvent(t *testing.T) {
 	t.Parallel()
@@ -78,7 +78,7 @@ func TestUnconfirmedValueFreshDPHasNone(t *testing.T) {
 	}
 }
 
-// ─── write_unconfirmed_value writes to unconfirmed slot only ─────────────────
+// ─── WriteUnconfirmedValue writes to the unconfirmed slot only ─────────────────
 
 // TestWriteUnconfirmedValueDoesNotEngageOptimistic verifies that
 // WriteUnconfirmedValue does NOT engage the optimistic tracker.
@@ -113,7 +113,7 @@ func TestWriteUnconfirmedValueFiresCallbacks(t *testing.T) {
 	}
 }
 
-// ─── modified_at / refreshed_at blend on DataPoint ───────────────────────────
+// ─── ModifiedAt / RefreshedAt blend on DataPoint ───────────────────────────
 
 // TestDataPointModifiedAtBlendsUnconfirmed verifies that DataPoint.ModifiedAt
 // returns the unconfirmed modified timestamp when it is more recent
@@ -136,7 +136,7 @@ func TestDataPointModifiedAtBlendsUnconfirmed(t *testing.T) {
 	}
 }
 
-// TestDataPointModifiedAtReturnsZeroAfterConfirmedEventClearsUnconfirmed
+// TestDataPointModifiedAtReturnsConfirmedAfterReset
 // verifies that after OnEvent (which resets the unconfirmed slot), ModifiedAt
 // reflects the confirmed modifiedAt (confirmed takes over).
 func TestDataPointModifiedAtReturnsConfirmedAfterReset(t *testing.T) {
@@ -153,7 +153,7 @@ func TestDataPointModifiedAtReturnsConfirmedAfterReset(t *testing.T) {
 	}
 
 	// A CCU-confirmed event clears the unconfirmed slot. modifiedAt is
-	// now set to time.Now() which is >= future (future is in the past).
+	// now set to time.Now(), which is later than the date in future.
 	before := time.Now()
 	dp.OnEvent(0.5)
 	after := time.Now()
@@ -179,7 +179,7 @@ func TestWriteUnconfirmedValueModifiedAtBlended(t *testing.T) {
 	}
 }
 
-// ─── last_non_default_value ───────────────────────────────────────────────────
+// ─── LastNonDefaultValue ───────────────────────────────────────────────────
 
 // TestLastNonDefaultValueTrackedByOnEvent verifies that OnEvent
 // updates the lastNonDefaultValue slot when a CCU event arrives.
@@ -361,7 +361,7 @@ func TestDetectStatusParameterEmptyParamset(t *testing.T) {
 	}
 }
 
-// ─── _enum_value_is_index cached at construction ─────────────────────────────
+// ─── EnumValueIsIndex cached at construction ─────────────────────────────
 
 // TestEnumValueIsIndexTrueForIntMinEnum verifies that EnumValueIsIndex()
 // returns true when the descriptor is an ENUM with a ValueList and an
@@ -416,7 +416,7 @@ func TestEnumValueIsIndexFalseForEnumWithoutValueList(t *testing.T) {
 	}
 }
 
-// ─── _ignore_on_initial_load slot cached at construction ─────────────────────
+// ─── Ignore-on-initial-load flag cached at construction ─────────────────────
 
 // TestIgnoreOnInitialLoadTrueForLowBat verifies that a LOWBAT parameter is
 // marked as ignore-on-initial-load.

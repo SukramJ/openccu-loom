@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -263,10 +263,11 @@ func renderAlarmItem(base string, e hamodel.Entity, objectID string) DiscoveryIt
 // alarmCommandTemplate is the HA command template used when a panel
 // requires a code: it wraps the plain HA action and the entered code into
 // the JSON envelope the raw command plane parses
-// (`{"action":"ARM_AWAY","code":"1234"}`). Verified against the HA
-// alarm_control_panel.mqtt docs (notes/reference/alarm-assumptions.md, Alarmo/HA-app
-// section). Paired with code:"REMOTE_CODE" so HA prompts for a free-form
-// code rather than a fixed on-device PIN.
+// (`{"action":"ARM_AWAY","code":"1234"}`). Home Assistant renders the
+// template with the variables `action` and `code`
+// (homeassistant/components/mqtt/alarm_control_panel.py at core 2026.12.3).
+// Paired with code:"REMOTE_CODE", for which HA shows its numeric code pad
+// and passes the entered code on without comparing it.
 const alarmCommandTemplate = `{"action":"{{ action }}","code":"{{ code }}"}`
 
 // alarmRemoteCode is HA's sentinel for "the code is validated remotely
@@ -373,15 +374,11 @@ func BuildAlarmMotionResetDiscovery(base, zoneID, zoneName, label string, master
 		Description: hamodel.Description{
 			Name: hamodel.L(zoneName + " — " + label),
 			Icon: "mdi:motion-sensor-off",
-			// No Category on purpose. Home Assistant files `config`
-			// entities away in a collapsed section of the device page and
-			// keeps them out of dashboards and the entity picker's default
-			// view — right for a knob that tunes behaviour, wrong for
-			// something an operator presses during an incident. This is a
-			// control belonging to the panel's main purpose, like the panel
-			// entity itself, which carries no category either. The
-			// latched-detector count next to it stays `diagnostic`; that one
-			// really is a readout.
+			// No Category on purpose. Home Assistant leaves every entity
+			// that has a category out of the dashboards it generates, and
+			// an operator needs this button there during an incident. The
+			// panel entity carries no category either. The latched-detector
+			// count next to it is a readout and stays `diagnostic`.
 		},
 		Binds: []hamodel.Binding{
 			{Role: hamodel.RoleCommand, Slot: alarmSlot(zone, alarmSlotCommand), Mode: hamodel.Write},

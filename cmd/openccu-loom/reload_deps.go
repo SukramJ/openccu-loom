@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -65,7 +65,7 @@ type reloadDeps struct {
 	// onNorthBridges is a test-only observation hook invoked once during
 	// boot, after every north-bound surface has been registered on the
 	// registry and before the late StartAll. It lets a wiring test assert
-	// the registration-completeness + reverse-stop order (ADR 0047 §7)
+	// the registration-completeness + reverse-stop order (ADR 0047 decisions 2 and 6)
 	// without exposing the registry through the production return path. Nil
 	// in production (set only by the guard test). Read once on the boot
 	// goroutine, so it needs no atomic.
@@ -88,11 +88,9 @@ type configAssembler struct {
 	fn func(context.Context) (*config.Config, error)
 }
 
-// mqttReseedHook re-publishes the full MQTT snapshot (Discovery
-// configs + availability + per-DP slot state) for every known
-// device. It wraps [adapter.EventBridge.PublishInitialSnapshot] so
-// the reload handler can re-seed a freshly-swapped bridge without
-// importing the adapter package. Boxed in a struct because
+// mqttReseedHook re-publishes the full MQTT snapshot (Discovery configs +
+// availability + per-DP slot state) for every known device, through
+// [adapter.EventBridge.PublishInitialSnapshot]. Boxed in a struct because
 // [atomic.Pointer] needs a pointer element type.
 type mqttReseedHook struct {
 	fn func(context.Context)

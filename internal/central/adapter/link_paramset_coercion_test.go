@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -159,7 +159,7 @@ func buildLinkCoercionFixture(t *testing.T, be *linkCoercionFakeBackend) (
 	return reg, w
 }
 
-// A1: ParamsetsDomain.PutLinkParamset coerces float64-in-JSON values
+// ParamsetsDomain.PutLinkParamset coerces float64-in-JSON values
 // against the LINK descriptor before forwarding to the backend.
 func TestParamsetsDomainPutLinkParamsetCoercesValues(t *testing.T) {
 	t.Parallel()
@@ -178,7 +178,7 @@ func TestParamsetsDomainPutLinkParamsetCoercesValues(t *testing.T) {
 	assertLinkParamsetCoerced(t, be.putValues)
 }
 
-// A3: when the descriptor fetch fails, the write is refused — nothing
+// When the descriptor fetch fails, the write is refused — nothing
 // unvalidated reaches the backend, and the refusal is an upstream failure
 // rather than a validation error.
 func TestPutLinkParamsetRefusedOnDescriptorError(t *testing.T) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -39,8 +39,8 @@ func northSweepTestConfig() *config.Config {
 // delivers one copy of every inbound command per matching subscription and
 // go-mqtt re-matches each copy against the whole local filter list: every
 // command handler runs twice. A doubled `PRESS_SHORT`, a doubled program
-// trigger, a doubled alarm arm, none of it in any log. That is the defect
-// #812 exists to fix, measured against Mosquitto.
+// trigger, a doubled alarm arm, none of it in any log. Measured against
+// Mosquitto.
 //
 // The effect itself — one handler call per inbound command while a window is
 // open — is pinned in-package by TestSweepsDoNotDoubleInboundCommands against

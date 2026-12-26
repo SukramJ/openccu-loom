@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -30,7 +30,7 @@ type LogFeedService interface {
 	LastSeq() uint64
 }
 
-// LogDefaultLevelService backs the log-viewer level dropdown (R1). It
+// LogDefaultLevelService backs the log-viewer level dropdown. It
 // changes the global default level without touching per-subsystem
 // overrides. *hmlog.LevelRegistry satisfies it.
 type LogDefaultLevelService interface {
@@ -118,8 +118,10 @@ func ListLogs(svc LogFeedService) http.HandlerFunc {
 // Resume is supported via the `since=<seq>` query parameter or the
 // `Last-Event-ID` header (the query wins when both are present). The
 // `min_level` query filters server-side. Each event carries the record
-// Seq as its id so a reconnecting EventSource resumes without gaps or
-// duplicates.
+// Seq as its id so a reconnecting EventSource resumes after the last one it
+// got. Records that have left the ring by then are missing, and so are records
+// dropped for a client that reads too slowly. The stream ends when the request
+// context does, which the router ties to the caller's credential.
 func StreamLogs(svc LogFeedService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
@@ -169,6 +171,9 @@ func StreamLogs(svc LogFeedService) http.HandlerFunc {
 			case rec, open := <-ch:
 				if !open {
 					return
+				}
+				if ctx.Err() != nil {
+					return // select picks at random when both are ready
 				}
 				if rec.Seq <= lastSent {
 					continue // already delivered via backfill
@@ -229,8 +234,8 @@ func GetDefaultLogLevel(svc LogDefaultLevelService) http.HandlerFunc {
 	}
 }
 
-// PutDefaultLogLevel changes the global default log level (R1, the
-// log-viewer level dropdown). Per-subsystem overrides are untouched.
+// PutDefaultLogLevel changes the global default log level (the log-viewer
+// level dropdown). Per-subsystem overrides are untouched.
 func PutDefaultLogLevel(svc LogDefaultLevelService, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {

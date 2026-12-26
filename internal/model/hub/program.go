@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hub
 
@@ -217,9 +217,7 @@ func (p *Program) LastExecution() (time.Time, bool) {
 // LastExecuteTimeString returns the timestamp of the most recent
 // execution as an RFC 3339 string, or an empty string when no
 // execution has been recorded yet. This is the consistent string
-// representation expected by north-bound adapters (MQTT / REST / WS)
-// and mirrors ProgramDpSwitch (hub/switch.py) which returns an
-// ISO-format string.
+// representation for north-bound consumers.
 func (p *Program) LastExecuteTimeString() string {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -380,7 +378,7 @@ func (p *Program) SeedLastExecution(ts time.Time) {
 }
 
 // OnExecution records an execution event emitted by the hub
-// coordinator. Fires subscribers. Clears [HubDataPoint.StateUncertain]
+// coordinator. Fires subscribers. Clears [HubDataPoint.StateUncertain].
 func (p *Program) OnExecution(success bool, trigger hmenum.ProgramTrigger) {
 	now := time.Now()
 	p.mu.Lock()

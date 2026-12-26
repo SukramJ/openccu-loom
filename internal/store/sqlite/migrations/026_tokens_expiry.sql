@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- expires_at bounds an API token's lifetime. NULL means "never expires"
 -- so every pre-existing token keeps its current unlimited validity; a

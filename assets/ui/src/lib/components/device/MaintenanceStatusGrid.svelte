@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
   import { api, ApiError } from "$lib/api/client";
@@ -27,9 +29,9 @@
     /**
      * The device's interface pushes CONFIG_PENDING reliably (HmIP). It
      * decides what a set CONFIG_PENDING means: on those interfaces a flag
-     * that stays set is a transfer that is not getting through — possibly
-     * a broken stored configuration — while elsewhere (BidCos) it is the
-     * normal queue for a battery device waiting for its next wake-up.
+     * that stays set points to a transfer that fails, perhaps because the
+     * stored configuration is broken. Elsewhere (BidCos) it is no fault: a
+     * battery device takes its configuration when it next wakes up.
      */
     pushesConfigPending?: boolean;
   };

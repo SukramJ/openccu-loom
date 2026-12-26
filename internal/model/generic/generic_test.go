@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -672,7 +672,7 @@ func TestButtonAndActionsForceOptimisticDisabled(t *testing.T) {
 	}
 }
 
-// --- ForcedUsage (Wave-X D.11) ------------------------------------
+// --- ForcedUsage --------------------------------------------------
 
 func TestSetForcedUsageVisible(t *testing.T) {
 	dp := NewDataPoint[bool](baseCfg(hmenum.ParameterState, hmenum.ParameterTypeBool, hmenum.OperationsRead))

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -24,20 +24,12 @@ func newBlockingVisSet(params ...string) *stubVisibilitySet {
 	return &stubVisibilitySet{blocked: m}
 }
 
-func (s *stubVisibilitySet) Visible(_, _ string, _ hmenum.ParamsetKey, p hmenum.Parameter) bool {
-	return !s.blocked[string(p)]
-}
-
 func (s *stubVisibilitySet) VisibleForChannel(_, _ string, _ int, _ hmenum.ParamsetKey, p hmenum.Parameter) bool {
 	return !s.blocked[string(p)]
 }
 
 // allowAllVisSet is a stub that always returns true (visible).
 type allowAllVisSet struct{}
-
-func (allowAllVisSet) Visible(_, _ string, _ hmenum.ParamsetKey, _ hmenum.Parameter) bool {
-	return true
-}
 
 func (allowAllVisSet) VisibleForChannel(_, _ string, _ int, _ hmenum.ParamsetKey, _ hmenum.Parameter) bool {
 	return true

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // interface_client_session_hook_test.go — Config.SessionRecorderHook is
 // reported to from InterfaceClient.Call: once per successful logical call,

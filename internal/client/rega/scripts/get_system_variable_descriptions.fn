@@ -1,4 +1,6 @@
 !# openccu-loom — get_system_variable_descriptions
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Output: [{"id":"<sysvar-id>","description":"<uri-encoded info>","channel_address":"<uri-encoded addr or empty>","alarm_state":"<0|1|empty>","last_write_age_seconds":<int>}...]
 !#
 !# alarm_state carries the triggered flag of an ALARM variable: "1" when

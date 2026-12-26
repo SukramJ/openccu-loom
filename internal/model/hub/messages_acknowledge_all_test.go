@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // messages_acknowledge_all_test.go covers ServiceMessages.AcknowledgeAll,
 // AlarmMessages.AcknowledgeAll and the shared SetAcknowledgers wiring.

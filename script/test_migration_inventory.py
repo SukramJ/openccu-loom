@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 """
-test_migration_inventory.py — cross-stack test-migration tracking tool.
+test_migration_inventory.py — list Python tests beside similarly named Go tests.
 
-Scans Python tests across three sibling repos (aiohomematic, aiohomematic-config,
-homematicip_local), classifies each file into the L14/L15 parity-audit clusters,
-attempts heuristic matching against openccu-loom Go tests, and emits a CSV to
-stdout.  A per-cluster summary is printed to stderr so it does not pollute the
+This is a tool, not a test, in spite of its file name.
+
+Scans the Python tests of three sibling repos (aiohomematic, aiohomematic-config,
+homematicip_local), groups each file by subject from its name (CLUSTER_PATTERNS),
+looks for openccu-loom Go tests with similar file names, and emits a CSV to
+stdout. Only file names are compared: a high score says that the names share
+words, not that the Go test covers the same cases.  A per-cluster summary is printed to stderr so it does not pollute the
 CSV pipe.
 
 Usage:
     python3 script/test_migration_inventory.py | head -20
     python3 script/test_migration_inventory.py > inventory.csv
 
-All paths are resolved relative to the openccu-loom repo root which is inferred
-as the directory two levels above this script file.
+The sibling repos are looked up beside the openccu-loom checkout, which is the
+parent of the directory this script is in. A repo that is not there is skipped
+with a warning on stderr.
 """
 
 import csv
@@ -25,7 +29,8 @@ from pathlib import Path
 
 # ---------------------------------------------------------------------------
 # Cluster definitions
-# Each key is the cluster label; the value is a regex applied to the *stem*
+# Each key is the cluster label. Its L14 or L15 prefix only sorts the clusters
+# into two groups (connection, events and JSON-RPC; the rest). The value is a regex applied to the *stem*
 # of the Python test filename (i.e. the filename without directory and without
 # the .py extension).  A file may match multiple clusters.
 # ---------------------------------------------------------------------------

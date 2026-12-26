@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package alarm
 
@@ -423,7 +423,7 @@ func alarmFwChannel(
 
 // alarmFwPutEnumSensor attaches a read-only ENUM parameter in the shape the
 // model's own resolver builds for one: an integer sensor carrying the declared
-// VALUE_LIST (internal/central/adapter/datapoint_resolver.go:195 maps ENUM and
+// VALUE_LIST (internal/central/adapter/datapoint_resolver.go maps ENUM and
 // INTEGER onto the same read-only sensor).
 func alarmFwPutEnumSensor(ch *device.Channel, p hmenum.Parameter, valueList ...string) {
 	ch.Put(generic.NewIntegerSensor(generic.Spec{

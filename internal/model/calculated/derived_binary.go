@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package calculated
 
@@ -16,14 +16,12 @@ import (
 // parameter. A value is "on" when it matches one of [OnValues]; when
 // [OffValues] is empty, everything not in OnValues counts as off.
 //
-// This covers the WINDOW_OPEN / SMOKE_ALARM / INTRUSION_ALARM
-// calculated parameters from SPECIFICATION §7.3 as well as any
-// future derived-binary mapping the profile generator produces.
+// It carries the WINDOW_OPEN, SMOKE_ALARM and INTRUSION_ALARM calculated
+// parameters; the mappings are the rows of derivedBinaryRegistry.
 //
 // The inner [generic.BinarySensor] carries the canonical
 // `<central>:<channelAddress>:CALCULATED/<calcParam>` UniqueID via
-// [generic.Spec.KeyNameOverride]; no outer BaseDataPointFields
-// embed (V2 fix, PR-32 — see [DewPointSensor] for the rationale).
+// [generic.Spec.KeyNameOverride]; see [DewPointSensor].
 // [SourceParameter] is the wire parameter the
 // [DerivedBinarySensor.Subscribe] hook subscribes to.
 //
@@ -40,9 +38,8 @@ type DerivedBinarySensor struct {
 	calcParam hmenum.CalculatedParameter
 
 	// mu guards the dedup slots below. OnLabel runs on whichever goroutine
-	// delivered the upstream enum update — a device that relays a peer's alarm
-	// can deliver two labels at once — while IsRefreshed is read from
-	// north-bound payload assembly.
+	// delivered the upstream enum update, while IsRefreshed may be read from
+	// another one.
 	mu      sync.Mutex
 	last    bool
 	hasLast bool
@@ -112,15 +109,10 @@ type DerivedBinaryMapping struct {
 	Models []string
 	// SourceParameter is the wire parameter the mapping subscribes to.
 	SourceParameter hmenum.Parameter
-	// SourceChannelNo restricts the mapping to a specific channel number on the
-	// device. -1 (the default zero value's negation shape; we use 0 here)
-	// accepts every channel that exposes SourceParameter — historic registry
-	// behaviour preserved for the existing mappings.
-	//
-	// 0 in the underlying CCU paramset is a *real* channel number (the
-	// maintenance channel); we therefore use a pointer-style "negative-zero is
-	// opt-out" convention via [SourceChannelNoOpen] — see
-	// [DerivedBinaryMapping.AppliesToChannel].
+	// SourceChannelNo restricts the mapping to one channel number of the
+	// device. The zero value names channel 0, the maintenance channel, so a
+	// mapping for every channel that exposes SourceParameter has to say
+	// [SourceChannelNoOpen]; no row of the registry does today.
 	SourceChannelNo int
 	// CalculatedParameter is the synthetic parameter id the derived
 	// sensor exposes.
@@ -146,7 +138,7 @@ func (m DerivedBinaryMapping) AppliesToChannel(chNo int) bool {
 	return m.SourceChannelNo == chNo
 }
 
-// derivedBinaryRegistry is the per-CalculatedParameter mapping table.
+// derivedBinaryRegistry is the mapping table, one row per calculated parameter.
 var derivedBinaryRegistry = []DerivedBinaryMapping{
 	{
 		Models:          []string{"HmIP-SRH", "HM-Sec-RHS"},
@@ -173,9 +165,8 @@ var derivedBinaryRegistry = []DerivedBinaryMapping{
 		// Spelled through the enum, not as literals: both halves of a row
 		// state the same vocabulary, and a hand-written label that no
 		// VALUE_LIST carries is invisible until the device sends something
-		// neither half names. This set carried "IDLE_ON", which
-		// SMOKE_DETECTOR_ALARM_STATUS does not declare on any device in the
-		// corpus.
+		// neither half names. The descriptor corpus declares four labels for
+		// SMOKE_DETECTOR_ALARM_STATUS, all of them named by this row.
 		OffValues: []string{
 			string(hmenum.SmokeDetectorAlarmStatusIdleOff),
 			string(hmenum.SmokeDetectorAlarmStatusIntrusionAlarm),
@@ -295,9 +286,7 @@ func toSet(values []string) map[string]struct{} {
 // `central` + `channelAddress` scope the embedded
 // [datapoint.BaseDataPointFields.UniqueID]; the keyName is fixed to
 // `CALCULATED/<param>` via [generic.Spec.KeyNameOverride] so the
-// inner DataPoint produces the family-prefixed UniqueID directly
-// no outer BaseDataPointFields embed needed on the calculated
-// sensor type.
+// inner DataPoint produces the family-prefixed UniqueID itself.
 func newDerivedBinarySensor(p hmenum.CalculatedParameter, centralName, channelAddress string) *generic.BinarySensor {
 	return generic.NewBinarySensor(generic.Spec{
 		Key: hmtypes.DataPointKey{
@@ -306,10 +295,9 @@ func newDerivedBinarySensor(p hmenum.CalculatedParameter, centralName, channelAd
 		},
 		CentralName:     centralName,
 		KeyNameOverride: calculatedKeyName(p),
-		// Stamp KindBinarySensor so (*DataPoint).Category() returns
-		// DataPointCategory.BINARY_SENSOR. Same fix as the
-		// resolveDataPoint pipeline; without it the calculated
-		// derived-binary surfaces as `category: undefined`.
+		// Stamp KindBinarySensor so (*DataPoint).Category() returns the
+		// binary-sensor category; the zero kind is Unknown, whose category
+		// is `undefined`.
 		Kind:       generic.KindBinarySensor,
 		Descriptor: hmproto.ParameterData{Type: hmenum.ParameterTypeBool, Operations: hmenum.OperationsRead | hmenum.OperationsEvent},
 	})

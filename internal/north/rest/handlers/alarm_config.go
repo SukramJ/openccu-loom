@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -452,9 +452,8 @@ func PutAlarmZoneOutputs(p AlarmPanel, rec audit.Recorder) http.HandlerFunc {
 // this zone keep their identity, and a client may choose fresh ids)
 // UNLESS it already belongs to ANOTHER zone's row or repeats within
 // the payload — those get a fresh UUID instead of failing the whole
-// replace on the PRIMARY KEY. Clients have derived ids from the
-// channel key, so enrolling the same channel in a second zone collided
-// with the first zone's row and 500ed opaquely.
+// replace on the PRIMARY KEY. Clients derive ids from the channel key,
+// so the same channel enrolled in two zones arrives with one id.
 func resolveRowID(foreignIDs, seen map[string]struct{}, id string) string {
 	if id != "" {
 		_, foreign := foreignIDs[id]
@@ -469,7 +468,7 @@ func resolveRowID(foreignIDs, seen map[string]struct{}, id string) string {
 	return fresh
 }
 
-// alarmZoneExists reports whether an zone id is persisted.
+// alarmZoneExists reports whether a zone id is persisted.
 func alarmZoneExists(p AlarmPanel, r *http.Request, id string) (bool, error) {
 	_, ok, err := p.Stores().Zones.Get(r.Context(), id)
 	return ok, err
@@ -529,9 +528,7 @@ func uniqueZoneSlug(name string, existing []sqlitestore.AlarmZoneRow) string {
 		// reset, or a row that has never been read through the security
 		// domain's refreshZoneSlugs) still resolves to an effective slug at
 		// read time, so it must reserve that slug here too — including the
-		// stem, for a name that slugs to nothing. Reserving only the
-		// non-blank derivations left the stem free and handed a new zone the
-		// identity an emoji-named one already answered to.
+		// stem, for a name that slugs to nothing.
 		taken[routingkey.EffectiveSlug(existing[i].Slug, existing[i].Name, routingkey.ZoneSlugStem)] = true
 	}
 	return routingkey.UniqueSlug(name, routingkey.ZoneSlugStem, taken)

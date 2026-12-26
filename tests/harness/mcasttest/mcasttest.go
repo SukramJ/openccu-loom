@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package mcasttest provides lightweight helpers for unit tests that need to
 // exercise UDP-multicast send/receive paths without requiring raw-socket

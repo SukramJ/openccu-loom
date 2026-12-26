@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package matteradapter_test
 
@@ -36,8 +36,8 @@ func (f *fakeClusterServer) MatterRead(context.Context, datatype.AttributeID) (a
 }
 
 // genericParamDP is a minimal ParameterDataPoint implementation that also
-// implements MatterEndpointSource so it surfaces as Mappable via the
-// generic-DP path (ch.DataPoints() / genericDPKey).
+// implements contract.EndpointSource so it surfaces as Mappable via the
+// generic-DP path (ch.DataPoints()).
 type genericParamDP struct {
 	key     hmtypes.DataPointKey
 	devType datatype.DeviceTypeID
@@ -61,7 +61,7 @@ func (g *genericParamDP) MatterClusterServers() []contract.ClusterServer {
 
 // ---- minimal AttachableDataPoint fakes ----
 
-// dpWithKey implements device.AttachableDataPoint and
+// mappableDP implements device.AttachableDataPoint and
 // contract.EndpointSource so it shows up as Mappable.
 type mappableDP struct {
 	key     hmtypes.DataPointKey
@@ -75,9 +75,8 @@ func (d *mappableDP) MatterClusterServers() []contract.ClusterServer {
 	return []contract.ClusterServer{&fakeClusterServer{clusterID: d.cluster}}
 }
 
-// opaqueDP implements only device.AttachableDataPoint — no Matter
-// projection → collectChannelCandidates skips it (Unmappable with
-// reason "no Matter projection on source type").
+// opaqueDP implements only device.AttachableDataPoint: it has no Matter
+// projection, so collectChannelCandidates skips it.
 type opaqueDP struct {
 	key hmtypes.DataPointKey
 }
@@ -135,7 +134,7 @@ func TestCollectCandidates_DeviceWithEmptyChannel(t *testing.T) {
 }
 
 // TestCollectCandidates_CustomDP_Mappable verifies that a custom DP
-// that implements MatterEndpointSource is collected as a Mappable
+// that implements contract.EndpointSource is collected as a Mappable
 // candidate.
 func TestCollectCandidates_CustomDP_Mappable(t *testing.T) {
 	t.Parallel()
@@ -303,8 +302,8 @@ func TestCollectCandidates_UnknownDPKey(t *testing.T) {
 }
 
 // TestCollectCandidates_GenericDP_Mappable verifies that a generic DP
-// (from the VALUES paramset, added via ch.Put) is collected and uses
-// genericDPKey for its key (covering the genericDPKey code path).
+// (from the VALUES paramset, added via ch.Put) is collected under its
+// parameter name.
 func TestCollectCandidates_GenericDP_Mappable(t *testing.T) {
 	t.Parallel()
 	d := device.New(device.Config{
@@ -328,18 +327,6 @@ func TestCollectCandidates_GenericDP_Mappable(t *testing.T) {
 	}
 	if got[0].Verdict.State != contract.EligibilityMappable {
 		t.Errorf("state = %v, want Mappable", got[0].Verdict.State)
-	}
-}
-
-// TestCollectCandidates_NilChannel verifies that a nil channel is silently skipped.
-func TestCollectCandidates_NilChannel(t *testing.T) {
-	t.Parallel()
-	// device.New doesn't expose a way to inject a nil channel directly;
-	// use a device with no channels (already covered) and verify no panic.
-	d := device.New(device.Config{Address: "I1:0"})
-	got := matteradapter.New(matteradapter.Config{}, nil).CollectCandidates(t.Context(), "c", []*device.Device{d})
-	if len(got) != 0 {
-		t.Errorf("expected 0 candidates, got %d", len(got))
 	}
 }
 

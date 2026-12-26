@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package matteradapter
 
@@ -152,20 +152,28 @@ func statedOf(spec endpoint.Spec) statedIdentity {
 	}
 }
 
-// valueChanged reports whether a stated string changed in a way the node
-// cannot see in the endpoint's surface, so the reconciler raises the
-// device's ConfigurationVersion itself. A serial number or software version
-// that appears or disappears changes the cluster's AttributeList, and the
-// node raises the version for that surface drift on its own; only a change
-// from one value to another is left to the reconciler. A product name or
-// label the host does not state falls back to the device address and stays
-// listed, so every change of it, stated or not, is a value change.
+// valueChanged reports whether the reconciler raises the device's
+// ConfigurationVersion itself, because the change is one the node cannot see
+// in the endpoint's surface. Each of the four attributes is served only while
+// the host states it ([endpoint.Spec].BridgedBasicInformation), so one that
+// appears or disappears changes the cluster's AttributeList and the node
+// raises the version for that drift. A second raise for the same replace
+// would count one change twice; the reconciler therefore raises only when a
+// stated value moves to another one and the set of stated values stays.
 func (s statedIdentity) valueChanged(next statedIdentity) bool {
-	both := func(a, b string) bool { return a != "" && b != "" && a != b }
-	return both(s.serialNumber, next.serialNumber) ||
-		both(s.softwareVersion, next.softwareVersion) ||
-		s.productName != next.productName ||
-		s.productLabel != next.productLabel
+	moved := false
+	for _, v := range [...][2]string{
+		{s.serialNumber, next.serialNumber},
+		{s.productName, next.productName},
+		{s.productLabel, next.productLabel},
+		{s.softwareVersion, next.softwareVersion},
+	} {
+		if (v[0] == "") != (v[1] == "") {
+			return false
+		}
+		moved = moved || v[0] != v[1]
+	}
+	return moved
 }
 
 func identityOf(e Endpoint, spec endpoint.Spec) endpointIdentity {
@@ -497,11 +505,12 @@ func (r *Reconciler) forgetSuperseded(ctx context.Context, d Described) error {
 // syncCentral applies one central's described devices to its partition.
 // A device the node is about to bind is first stated the model's
 // availability ([Reconciler.seed]); from the seed until the index names
-// the devices the node serves, reachMu holds every flip back. A device replaced because a stated
-// device value changed (a firmware update) raises its device's
-// ConfigurationVersion once the batch is applied, as matter.js leaves it
-// to the bridge to decide which change is a configuration change
-// (BridgedDeviceBasicInformationServer increaseConfigurationVersion). A
+// the devices the node serves, reachMu holds every flip back. A device
+// replaced because a stated device value changed (a firmware update) raises
+// its device's ConfigurationVersion once the batch is applied: which change
+// is a configuration change is the bridge's decision, as in matter.js, which
+// raises nothing by itself (packages/node/src/behaviors/
+// bridged-device-basic-information/BridgedDeviceBasicInformationServer.ts:22-26). A
 // changed name is stated on the held device after the batch. r.mu is held.
 func (r *Reconciler) syncCentral(ctx context.Context, d Described) error {
 	held := r.held[d.Scope]
@@ -652,6 +661,14 @@ func (r *Reconciler) resettle(scope string, err error, before map[string]*heldEn
 		_, u := undone[k.String()]
 		return u
 	})
+}
+
+// Withdraw drops every endpoint of the central scope and keeps the stored
+// numbers: the central is switched off, and its devices come back under the
+// same numbers once it is on again. No walk names the scope in between, so
+// nothing else would take them off the node.
+func (r *Reconciler) Withdraw(ctx context.Context, scope string) error {
+	return r.Sync(ctx, []DeviceSnapshot{{CentralName: scope}})
 }
 
 // Retire drops every endpoint of the central scope and retires its

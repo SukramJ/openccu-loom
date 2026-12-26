@@ -1,4 +1,6 @@
 !# openccu-loom — start_com_test
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Params: ##address## (device or channel address)
 !# Output: JSON { "success": bool, "started": "<Y-m-d H:M:S>", "error": "..." }
 !#

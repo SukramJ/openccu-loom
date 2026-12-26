@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // system_hub.go — hub-singleton endpoints: CCU system-update info,
-// hub metrics, and per-interface install-mode state. They expose the
-// hub model objects external clients need to mirror the reference
-// stack's hub singletons (system-update entity, system-health /
-// connection-latency / last-event-age sensors, per-interface
-// install-mode sensor + button).
+// hub metrics, and per-interface install-mode state, for external clients
+// that build an entity from each.
 
 package handlers
 
@@ -75,9 +72,9 @@ type PreUpdateBackupPort interface {
 }
 
 // preUpdateBackupTimeout budgets the backup-then-install sequence a
-// `backup_first` install runs. A CCU backup is a poll loop measured in
-// minutes, so this sits above the backend's own poll ceiling; the router's
-// request deadline (tens of seconds) never could.
+// `backup_first` install runs. A CCU backup takes minutes; this equals the
+// backup adapter's own bound (backupRunTimeout), far beyond the router's
+// request deadline (tens of seconds).
 const preUpdateBackupTimeout = 6 * time.Minute
 
 // systemUpdateInstallRequest is the optional body of the install call.
@@ -110,7 +107,7 @@ func PostSystemUpdateInstall(idx HubIndex, backup PreUpdateBackupPort, rec audit
 		}
 		var req systemUpdateInstallRequest
 		if err := decodeOptionalJSON(r, &req); err != nil {
-			problem.Write(w, http.StatusBadRequest,
+			problem.Write(w, DecodeJSONStatus(err),
 				problem.New(problem.TypeBadRequest, r, "Invalid JSON body", err.Error()))
 			return
 		}
@@ -251,7 +248,7 @@ type InstallModeInterfaceRequest struct {
 	Seconds int `json:"seconds,omitempty"`
 	// Central disambiguates the CCU when several centrals expose the
 	// same interface name. Empty matches the first interface entry
-	// across all centrals (the historical behaviour).
+	// across all centrals.
 	Central string `json:"central,omitempty"`
 	// DeviceAddress restricts pairing to one already-known device
 	// address (targeted teach-in / re-pairing by serial). Only

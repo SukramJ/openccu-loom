@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -18,8 +18,8 @@ import (
 // published as a single retained document.
 //
 // It exists because the two forms of Home Assistant discovery need opposite
-// shapes of the same information. The per-entity form is a stream: eight
-// planes in this package — device datapoints, combined projections, channel
+// shapes of the same information. The per-entity form is a stream: the planes
+// in this package — device datapoints, combined projections, channel
 // aggregates, schedules, week profiles, the hub, the alarm panel, security —
 // each emit one entity at a time as events arrive, and each publish is
 // complete in itself. A device bundle is a document: every component of a
@@ -73,17 +73,13 @@ func newDiscoveryBundleStore() *discoveryBundleStore {
 // Put records one component under its node, from the exact bytes the
 // per-entity form would have published for it.
 //
-// It takes the marshalled body rather than a typed
-// [hadiscovery.Component] — which is what #758 chose — and the reason is
-// arithmetic. The producers build a typed component and marshal it; there
-// are 54 such construction sites across 11 files, and threading the typed
-// value down to the publish would touch every one. Taking the body converts
-// the whole fan-in at the single point they already funnel through.
+// It takes the marshalled body rather than a typed [hadiscovery.Component]
+// because the body is what every producer hands to the single point they
+// funnel through.
 //
-// It is also the stronger contract. A component inside a bundle then carries
-// byte-for-byte the keys and values the per-entity config carried, so the
-// migration cannot quietly change an entity while re-shaping the document
-// around it — which is the property the whole of step 13 has to preserve.
+// A component inside a bundle therefore carries
+// the keys and values the per-entity config carried, so switching between the
+// two forms cannot quietly change an entity.
 //
 // The one cost is a JSON round-trip: an integer comes back as a float64 and
 // is re-encoded from one. That is exact below 2^53, and no discovery key

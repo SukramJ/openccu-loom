@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -307,8 +307,8 @@ func (s *IncidentStore) RecordIncidentCtx(ctx context.Context, centralName, inte
 // Default retention limits (DefaultMaxAgeDays / DefaultMaxPerType) are
 // enforced on every insert path via RecordWithLimits.
 //
-// Errors are returned to the caller but are treated as best-effort by every
-// caller in the reliability stack (they log and discard).
+// Errors are returned to the caller. The writer of the incident timeline
+// (internal/central/adapter/diagnosis_timeline.go) logs them and drops the row.
 func (s *IncidentStore) RecordIncident(ctx context.Context, inc reliability.IncidentRecord) error {
 	row := Incident{
 		CentralName: inc.CentralName,
@@ -321,8 +321,8 @@ func (s *IncidentStore) RecordIncident(ctx context.Context, inc reliability.Inci
 		ReportID:    inc.ReportID,
 	}
 	// Try deduplication first — within a 5-minute window the same
-	// (central, interface, type, severity, message) tuple is merged into
-	// the existing row rather than generating a new one.
+	// (central, interface, type, severity, message, code, report id) tuple is
+	// merged into the existing row rather than generating a new one.
 	bumped, err := s.BumpIfRecent(ctx, row, 5*time.Minute)
 	if err != nil {
 		return fmt.Errorf("sqlite: RecordIncident bump: %w", err)

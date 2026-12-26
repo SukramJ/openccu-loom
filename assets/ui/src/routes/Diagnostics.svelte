@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, ApiError } from "$lib/api/client";
@@ -225,11 +227,9 @@
       captures = caps;
       rpcRecordings = recs;
       // Pull the numeric score + per-client detail via the
-      // diagnostics dump. anonymize=0 keeps interface names and
-      // device addresses in clear text — the operator viewing
-      // their own daemon needs the real names to correlate; the
-      // anonymised variant is reserved for the "share with
-      // support" download button.
+      // diagnostics dump, not anonymised: the operator viewing
+      // their own daemon needs the real interface names and
+      // device addresses to correlate.
       try {
         const diag = await api.diagnostics(false);
         healthScore = diag.health?.score ?? null;
@@ -274,11 +274,10 @@
     }
   }
 
-  // Diagnose-Dump-Download. anonymise=true hashes operator-
-  // identifying fields (login subject, username) where they appear;
-  // interface names, device addresses, and host IPs stay in clear
-  // text either way — those are operations data the operator needs
-  // to make sense of their own daemon.
+  // Diagnostics dump download. anonymise=true has the daemon replace
+  // central names, hosts, interface ids and device serials with tokens
+  // (anonymiseDiagnostics in the REST handlers). The button on this page
+  // asks for the clear text.
   async function downloadDiagnostics(anonymise: boolean) {
     try {
       const dump = await api.diagnostics(anonymise);
@@ -537,8 +536,8 @@
     [...incidents].sort((a, b) => b.when.localeCompare(a.when)),
   );
 
-  // Gauge-Gruppierung: dot-prefix bestimmt die Sektion (rest, scheduler,
-  // ws, audit, event_bus, …). Innerhalb einer Sektion alphabetisch.
+  // Gauge grouping: the part before the first dot names the section (rest,
+  // scheduler, ws, audit, event_bus, …). Alphabetical within a section.
   type GaugeGroup = { prefix: string; entries: { key: string; value: number }[] };
   const gaugeGroups = $derived.by<GaugeGroup[]>(() => {
     const groups = new Map<string, { key: string; value: number }[]>();
@@ -568,9 +567,9 @@
     return "muted";
   }
 
-  // Radio-utilisation thresholds: yellow from 60 %, red from 80 %.
-  // A higher duty cycle means the interface is closer to its legal
-  // transmit budget, so the scale runs green → yellow → red as load rises.
+  // Radio-utilisation thresholds: yellow from 60 %, red from 80 %, for the
+  // duty cycle (how much of its transmit budget an interface has used) and
+  // for carrier sense (how busy the channel is) alike.
   function utilisationVariant(pct: number): "success" | "warning" | "danger" {
     if (pct >= 80) return "danger";
     if (pct >= 60) return "warning";
@@ -586,7 +585,7 @@
     return v.toFixed(2);
   }
 
-  // Column definitions for the three DataTable subtables.
+  // Column definitions for the four DataTable subtables.
 
   const interfaceCols: DataColumn<InterfaceInfo>[] = $derived([
     { key: "id", label: t("diagnostics.col.interface"), sortable: true, title: true, get: (i) => i.id },

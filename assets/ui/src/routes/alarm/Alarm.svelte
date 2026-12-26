@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
   import { alarmPanelStore } from "$lib/stores/alarmPanel.svelte";
@@ -9,7 +11,7 @@
 
   import PageShell from "$lib/components/ui/PageShell.svelte";
   import Tabs from "$lib/components/ui/Tabs.svelte";
-  // Section shell for the alarm panel (docs/alarm-concept.md §12). Owns
+  // Section shell for the alarm panel (notes/concepts/alarm-concept.md §12). Owns
   // the store lifecycle (WS stream + 1 s countdown ticker + initial
   // fetch) and the tab sub-router; each tab's view is code-split and
   // reads the shared alarmPanelStore. The Setup wizard is not a tab —
@@ -43,8 +45,7 @@
     return "overview";
   });
 
-  // Code-split each view so the alarm subtree stays lean and the view
-  // agents can fill them independently.
+  // Each view is a chunk of its own, loaded when its tab is opened.
   const loadOverview = () => import("./AlarmOverview.svelte");
   const loadSensors = () => import("./AlarmSensors.svelte");
   const loadOutputs = () => import("./AlarmOutputs.svelte");

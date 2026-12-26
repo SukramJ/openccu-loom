@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ccudata
 
@@ -351,26 +351,6 @@ func TestDeviceIconTypePrefixFallback(t *testing.T) {
 	// No space in key → also no match (unless exact hit).
 	if got := tr.DeviceIcon("999"); got != "" {
 		t.Fatalf("DeviceIcon no space no match = %q, want empty", got)
-	}
-}
-
-// TestProfileLabelNilStoreAndNotFound exercises ProfileLabel nil-store
-// and not-found paths.
-func TestProfileLabelNilStoreAndNotFound(t *testing.T) {
-	tr := translationsFromRaw(map[string]map[string]string{})
-
-	// nil store → empty.
-	if got := tr.ProfileLabel(nil, "RCVTYPE", 1, "de"); got != "" {
-		t.Fatalf("ProfileLabel nil store = %q, want empty", got)
-	}
-
-	// non-nil store but receiver not found → empty.
-	s := &ProfileStore{
-		Receivers: map[string]json.RawMessage{},
-		Aliases:   map[string]string{},
-	}
-	if got := tr.ProfileLabel(s, "UNKNOWN", 1, "de"); got != "" {
-		t.Fatalf("ProfileLabel not found = %q, want empty", got)
 	}
 }
 

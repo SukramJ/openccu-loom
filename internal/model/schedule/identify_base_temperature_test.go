@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package schedule identify_base_temperature_test.go covers
 // IdentifyBaseTemperature.
@@ -64,9 +64,8 @@ func TestIdentifyBaseTemperatureMixed18Dominates(t *testing.T) {
 }
 
 // TestIdentifyBaseTemperatureEmpty verifies that an empty weekday
-// (no periods at all) returns the default fill temperature 18.0,
-// exactly as Python's `if not weekday_data: return
-// DEFAULT_CLIMATE_FILL_TEMPERATURE` (week_profile.py:1737).
+// (no periods at all) returns the default fill temperature 18.0, the
+// reference's DEFAULT_CLIMATE_FILL_TEMPERATURE (model/week_profile.py).
 func TestIdentifyBaseTemperatureEmpty(t *testing.T) {
 	t.Parallel()
 	got := IdentifyBaseTemperature(ClimateWeekday{})

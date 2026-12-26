@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package event
 
@@ -35,8 +35,8 @@ type Event struct {
 	ReceivedAt     time.Time
 }
 
-// isDeviceErrorParam reports whether p matches a device-error prefix via a
-// tuple prefix-search.
+// isDeviceErrorParam reports whether p is one of [errorPrefixes] or starts
+// with one followed by "_".
 func isDeviceErrorParam(p hmenum.Parameter) bool {
 	s := string(p)
 	for _, pfx := range errorPrefixes {
@@ -53,9 +53,8 @@ func isDeviceErrorParam(p hmenum.Parameter) bool {
 // Classify returns the Kind a parameter name maps to, plus true when
 // the parameter is a known event-bearing parameter.
 //
-// Device-error parameters are matched by prefix (M27a), so ERROR,
-// SENSOR_ERROR, ERROR_OVERHEAT, ERROR_REDUCED, etc. all resolve to
-// [KindDeviceError] — mirroring
+// Device-error parameters are matched by prefix, so ERROR, SENSOR_ERROR,
+// ERROR_OVERHEAT, ERROR_REDUCED, etc. all resolve to [KindDeviceError].
 func Classify(p hmenum.Parameter) (Kind, bool) {
 	if _, ok := clickParams[p]; ok {
 		return KindKeypress, true
@@ -113,12 +112,11 @@ func Sources(k Kind) []hmenum.Parameter {
 // consumer learns the fault cleared. See [deviceErrorActive].
 //
 // [enabledByChannelOperationMode] carries the tri-state gate set by the
-// device pipeline's `applyChannelOperationModeGating` pass. Nil means
-// "no CHANNEL_OPERATION_MODE constraint observed" (mirrors
-// `if cop is None: return None` branch). False means the current operation
-// mode excludes this parameter — [Usage] returns [hmenum.DataPointUsageNoCreate]
-// in that case. True means the mode explicitly includes it — [Usage] returns
-// [hmenum.DataPointUsageEvent].
+// device pipeline's `applyChannelOperationModeGating` pass. Nil means no
+// CHANNEL_OPERATION_MODE constraint applies. False means the current
+// operation mode excludes this parameter: [Usage] returns
+// [hmenum.DataPointUsageIgnored]. True means the mode includes it: [Usage]
+// returns [hmenum.DataPointUsageEvent].
 type Source struct {
 	ChannelAddress string
 	Parameter      hmenum.Parameter
@@ -135,9 +133,9 @@ type Source struct {
 	enabledByChannelOperationMode *bool
 }
 
-// NewSource constructs a Source after classifying parameter p. Panics
-// when p is not a known event parameter — callers should use
-// [Classify] first.
+// NewSource constructs a Source after classifying parameter p. It returns
+// nil when p is not a known event parameter — callers should use [Classify]
+// first.
 func NewSource(channelAddress string, p hmenum.Parameter) *Source {
 	kind, ok := Classify(p)
 	if !ok {
@@ -238,14 +236,14 @@ func (s *Source) OnFire(fn func(Event)) func() {
 // boot-time flood of "no error" reports stays silent. Once a value has been
 // seen, ANY change fires — including active → inactive. That direction is
 // not an oversight: a consumer that only ever heard about faults appearing
-// would show one forever after it cleared. Mirrors the reference
-// DeviceErrorEvent.event (`model/event.py`), whose publish condition is
-// likewise `old_value != new_value` once old_value exists.
+// would show one forever after it cleared. The reference implementation
+// gates device errors the same way: an active first report, then every
+// change.
 //
-// A value that is neither bool nor an integer never fires. The reference
-// draws the same line (`isinstance(new_value, int)`), and no CCU fault
-// parameter is float- or string-typed; the case is listed here so a future
-// reader knows the silence is a decision rather than a missing branch.
+// A value that is neither bool nor an integer never fires; the reference
+// implementation accepts the same two types. The case is listed here so a
+// future reader knows the silence is a decision rather than a missing
+// branch.
 //
 // The comparison is against the last value that FIRED, not the last one
 // observed, because [FireAt] only records on a successful fire. For the
@@ -303,12 +301,9 @@ var impulseParams = map[hmenum.Parameter]struct{}{
 }
 
 // errorPrefixes holds the string prefixes that identify device-error
-// parameters. openccu-loom previously used an exact-match set (`errorParams`)
-// which missed parameters like `ERROR_OVERHEAT`, `ERROR_REDUCED`, and other
-// CCU-model-specific error suffixes.
-//
-// Legacy exact-match entries (`ERROR`, `SENSOR_ERROR`) are preserved as
-// prefixes so they continue to match without a trailing underscore.
+// parameters. Prefixes rather than exact names, because the CCU suffixes
+// them per model (ERROR_OVERHEAT, ERROR_REDUCED, …). A parameter that is
+// just the prefix (ERROR, SENSOR_ERROR) matches too.
 var errorPrefixes = []string{
 	"ERROR",
 	"SENSOR_ERROR",
@@ -316,8 +311,8 @@ var errorPrefixes = []string{
 
 // SetOperationModeAllowed records the tri-state gate value set by the device
 // pipeline's `applyChannelOperationModeGating` pass. Passing true marks the
-// source as explicitly enabled by the current CHANNEL_OPERATION_MODE; false
-// marks it as excluded (Usage returns NoCreate).
+// source as included by the current CHANNEL_OPERATION_MODE; false marks it as
+// excluded (Usage returns Ignored).
 func (s *Source) SetOperationModeAllowed(allowed bool) {
 	s.mu.Lock()
 	s.enabledByChannelOperationMode = &allowed
@@ -326,8 +321,9 @@ func (s *Source) SetOperationModeAllowed(allowed bool) {
 
 // Usage returns the canonical [hmenum.DataPointUsage] for an event source.
 //
-// - When `_enabled_by_channel_operation_mode` is None (nil) → EVENT
-// - When true → EVENT - When false → IGNORED
+//   - no CHANNEL_OPERATION_MODE constraint, or the mode includes the
+//     parameter → Event
+//   - the mode excludes the parameter → Ignored
 //
 // The channel-operation-mode mask is a visibility-gate path; ADR 0015
 // pins those onto Ignored so the un-ignore feature can offer the
@@ -344,13 +340,8 @@ func (s *Source) Usage() hmenum.DataPointUsage {
 	return hmenum.DataPointUsageEvent
 }
 
-// EnabledByDefault reports whether the event source should be
-// surfaced in default UI listings. Mirrors
-// `BaseDataPoint.enabled_default` for `EVENT`-usage:
-//
-//	return self.usage in (CDP_PRIMARY, CDP_VISIBLE, DATA_POINT, EVENT)
-//
-// EVENT is in that set, so the answer is always true for a Source.
+// EnabledByDefault reports whether the event source should be surfaced in
+// default UI listings. Event sources always are.
 func (s *Source) EnabledByDefault() bool { return true }
 
 // Visible reports whether the event surface should be exposed by
@@ -364,8 +355,6 @@ func (s *Source) Category() hmenum.DataPointCategory { return hmenum.DataPointCa
 
 // TranslationKey returns the slugified translation key for this event source.
 //
-// return generate_translation_key(self.event_type)
-//
 // The key is derived by lower-casing the Kind string and replacing the
 // "homematic." prefix with an empty string, leaving only the event-type name
 // (e.g. "keypress", "impulse", "device_error"). North-bound adapters (HA
@@ -376,12 +365,9 @@ func (s *Source) TranslationKey() string {
 }
 
 // GenerateTranslationKey returns the slugified i18n key for a given event
-// Kind.
-//
-// return event_type.value.removeprefix("homematic.").replace(".", "_")
-//
-// "homematic.keypress" → "keypress" "homematic.impulse" → "impulse"
-// "homematic.device_error" → "device_error"
+// Kind: the "homematic." prefix is dropped and remaining dots become
+// underscores. "homematic.keypress" → "keypress", "homematic.device_error" →
+// "device_error".
 func GenerateTranslationKey(k Kind) string {
 	s := string(k)
 	const prefix = "homematic."

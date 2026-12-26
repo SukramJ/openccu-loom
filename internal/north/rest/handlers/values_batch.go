@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -21,8 +21,7 @@ type ValuesBatchQuery struct {
 
 // ValuesBatchRequest is the body of `POST /api/v1/devices/values:batch`.
 // The endpoint exists so external clients can avoid one round-trip
-// per data point during initial sync — a fleet of ~80k data points
-// would otherwise dominate the cold-start latency budget.
+// per data point during initial sync.
 type ValuesBatchRequest struct {
 	Queries []ValuesBatchQuery `json:"queries"`
 }
@@ -45,10 +44,8 @@ type ValuesBatchResponse struct {
 	Results []ValuesBatchResult `json:"results"`
 }
 
-// ValuesBatchMaxQueries caps the queries per request so a misbehaving
-// client cannot DoS the daemon with an unbounded payload. The cap is
-// generous — most legitimate initial-sync use cases want a few
-// hundred to a few thousand reads.
+// ValuesBatchMaxQueries caps the queries per request; a client with more
+// data points to read splits its batch.
 const ValuesBatchMaxQueries = 1000
 
 // ValuesBatch reads multiple data-point values in one round trip.

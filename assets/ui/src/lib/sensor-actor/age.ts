@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
 //
 // Relative-age stamp for data-point readouts ("3 min ago").
 // Shared by every readout so all of them pick the same unit

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package rest
 
@@ -11,7 +11,7 @@ import (
 )
 
 // bindSettle is how long Start waits to catch a fast listener-bind failure
-// before reporting success. Mirrors the previous serverGroup.startAll settle.
+// before reporting success.
 const bindSettle = 20 * time.Millisecond
 
 // Service adapts the blocking [*Server] to the north-bound bridge.Service
@@ -84,22 +84,4 @@ func (s *Service) Stop(ctx context.Context) error {
 	s.started = false
 	s.mu.Unlock()
 	return s.srv.Shutdown(ctx)
-}
-
-// Healthy implements bridge.HealthReporter: the REST surface is healthy while
-// it is started (bound and serving).
-//
-// Nothing reads it. bridge.Registry.Health is its only consumer and has no
-// caller, and the verdict could not travel anyway: the one state it reports as
-// unhealthy is "not serving", which is also the state in which /health cannot
-// be fetched. Kept as the interface's reference implementation, not as a live
-// health source — the daemon's REST liveness is what the request you are
-// answering already demonstrates.
-func (s *Service) Healthy() (ok bool, detail string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.started {
-		return true, ""
-	}
-	return false, "rest server not serving"
 }

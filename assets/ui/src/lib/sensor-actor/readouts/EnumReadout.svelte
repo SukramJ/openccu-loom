@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   EnumReadout — ENUM-typed value, displayed as the value_list entry
   at the numeric index. value_list tokens are localised via

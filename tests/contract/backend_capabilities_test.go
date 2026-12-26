@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package contract
 
@@ -96,7 +96,7 @@ func TestOpenCCULiteBackendCapabilities(t *testing.T) {
 		"InstallMode": caps.InstallMode, "InstallModeLocal": caps.InstallModeLocal,
 		"LinkOperations":         caps.LinkOperations,
 		"SuppressServiceMessage": caps.SuppressServiceMessage, "ValueListRead": caps.ValueListRead,
-		"VirtualKey": caps.VirtualKey, "Metadata": caps.Metadata,
+		"VirtualKey": caps.VirtualKey,
 	}
 	absent := map[string]bool{
 		"GetAllPrograms": caps.GetAllPrograms, "GetAllSysvars": caps.GetAllSysvars,

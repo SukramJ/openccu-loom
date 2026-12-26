@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -39,10 +39,9 @@ var errUnexpectedBindingTrailer = errors.New("unexpected trailing data after bin
 
 // AlarmCodeAdmin is the narrow facade the /alarm/codes handlers drive: a
 // CRUD surface over the alarm-code store that owns the argon2id hashing
-// (notes/concepts/alarm-concept.md §11). It is satisfied structurally by the codes
-// facade — the composition root wires the concrete value, or leaves the
-// router dependency nil to serve the routes as 503 (the alarm-code
-// subsystem is not available). The facade NEVER returns a cleartext PIN
+// (notes/concepts/alarm-concept.md §11). [AlarmCodeStoreAdmin] implements it;
+// the composition root leaves the router dependency nil when the alarm
+// subsystem is not available. The facade NEVER returns a cleartext PIN
 // or hash on the [hmapi.AlarmCode] projection; the write-only PIN travels
 // one way through [hmapi.AlarmCodeRequest].
 type AlarmCodeAdmin interface {
@@ -450,10 +449,9 @@ func validRemoteKeyAction(action string) bool {
 }
 
 // decodeStrictBinding decodes raw into a codes.Binding, rejecting a
-// malformed document, unknown fields, and any trailing data — the
-// three shapes review found being silently accepted and stored inert.
-// An empty/missing binding is reported as io.EOF via the decoder so
-// its caller's error message stays uniform.
+// malformed document, unknown fields, and any trailing data: each would
+// otherwise be stored and never fire. An empty/missing binding is
+// reported as the decoder's io.EOF.
 func decodeStrictBinding(raw json.RawMessage) (codes.Binding, error) {
 	var b codes.Binding
 	dec := json.NewDecoder(bytes.NewReader(raw))

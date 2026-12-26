@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -19,11 +19,9 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
-// DefaultValuesCacheFlushInterval is the periodic-flush cadence used
-// when the operator did not override it in config.yaml. 60 s keeps
-// SQLite write load low (typically tens of inserts per tick on a
-// 1000-DP installation) while bounding crash data loss to roughly
-// the same window the daemon's other periodic jobs already use.
+// DefaultValuesCacheFlushInterval is the periodic-flush cadence used when the
+// operator did not override it in config.yaml. 60 s keeps the SQLite write
+// load low while bounding what a crash can lose to the last minute.
 const DefaultValuesCacheFlushInterval = 60 * time.Second
 
 // valuesCacheGCMultiplier is how many flush ticks separate one GC tick.
@@ -51,8 +49,8 @@ func gcTickInterval(flushInterval time.Duration) time.Duration {
 	return flushInterval * valuesCacheGCMultiplier
 }
 
-// sourcedDP is the subset of methods [values_cache_flush] needs from
-// each wire data point. The generic.DataPoint satisfies it.
+// sourcedDP is the subset of methods the flusher needs from each wire data
+// point. The generic.DataPoint satisfies it.
 type sourcedDP interface {
 	Source() hmenum.ValueSource
 	LastSeenAt() time.Time
@@ -329,10 +327,10 @@ func (f *ValuesCacheFlusher) Stop() {
 // nothing to store.
 //
 // Tick cost: each central subscribes its own EventBus for
-// DataPointValueChangedEvent + DataPointSourceChangedEvent and
-// marks itself dirty when one fires (see [ValuesCacheFlusher.StartCentral]).
-// The flusher walks only the dirty centrals, claims their flag via SwapClean,
-// and skips the rest. Quiet daemons therefore pay only the per-tick noop cost.
+// DataPointValueChangedEvent + DataPointSourceChangedEvent and marks itself
+// dirty when one fires (see [ValuesCacheFlusher.StartCentral]). The flusher
+// walks only the dirty centrals, takes their claim via SwapClean, and skips
+// the rest. A quiet daemon therefore pays only the per-tick check.
 //
 // The same goroutine also drives the dead-row garbage collector on a
 // much lower-frequency second ticker (see [gcTickInterval]): every GC
@@ -545,11 +543,10 @@ func collectKeyEntry(centralName string, unit *central.Unit, key dirtyKey, out *
 	appendPersistableEntry(centralName, ch.Device().InterfaceID, dp, out)
 }
 
-// collectChannelEntries appends one SaveEntry per persistable DP of ch. A
-// DP is persistable when its source is `live` or `stale` and the concrete
-// value can be coerced into `any` via UntypedValue. Other states (cache /
-// unobserved) hold either re-restored data with no new information, or no
-// data at all.
+// collectChannelEntries appends one SaveEntry per persistable DP of ch. A DP
+// is persistable when its source is `live` or `stale` and RawValue reports a
+// value. Other states (cache / unobserved) hold either re-restored data with
+// no new information, or no data at all.
 func collectChannelEntries(
 	centralName, interfaceID string,
 	ch *device.Channel,

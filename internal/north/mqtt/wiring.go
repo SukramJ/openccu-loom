@@ -1,26 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
 import (
 	"context"
 	"log/slog"
-	"sync"
 	"sync/atomic"
 
 	"github.com/SukramJ/openccu-loom/internal/payload"
 )
 
-// Wiring bridges domain-level value-change events into the MQTT
-// bridge. The implementation is deliberately Hub-agnostic: callers
-// hand individual [Event] values to [Publish]; the central-layer
-// coordinator translates its own DataPointValueChanged events into
-// these calls.
-//
-// Wiring also owns the tiny drift-detection record set — the
-// `mqtt_discovery_state` table (see ADR 0011). In the MVP it
-// lives in memory; the SQLite backing is a planned future improvement.
+// Wiring forwards domain-level value-change events to the MQTT bridge.
+// Callers hand individual [Event] values to [Wiring.Publish].
 //
 // The wrapped [*Bridge] sits behind an [atomic.Pointer] so an external
 // supervisor can swap the bridge (and the underlying transport
@@ -30,9 +22,6 @@ import (
 type Wiring struct {
 	bridge atomic.Pointer[Bridge]
 	logger *slog.Logger
-
-	mu             sync.Mutex
-	lastDiscovered map[string]string // objectID → sha hash of config
 }
 
 // NewWiring constructs a Wiring bound to b.
@@ -40,7 +29,7 @@ func NewWiring(b *Bridge, logger *slog.Logger) *Wiring {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	w := &Wiring{logger: logger, lastDiscovered: make(map[string]string)}
+	w := &Wiring{logger: logger}
 	w.bridge.Store(b)
 	return w
 }
@@ -53,19 +42,15 @@ func (w *Wiring) Bridge() *Bridge { return w.bridge.Load() }
 
 // SwapBridge atomically replaces the bridge. After this call every
 // subsequent [Publish] / [PublishProgramState] / [PublishSysvar]
-// routes through newBridge. The discovery hash cache is reset so
-// the next value-change re-emits the discovery payload against the
-// new broker.
+// routes through newBridge. A fresh bridge starts with an empty discovery
+// cache, so the next value-change re-emits the discovery payload against
+// the new broker.
 //
 // Returns the previous bridge so the supervisor can run any
 // bridge-scoped teardown (currently a no-op — Bridge has no
 // reservable resources of its own).
 func (w *Wiring) SwapBridge(newBridge *Bridge) *Bridge {
-	prev := w.bridge.Swap(newBridge)
-	w.mu.Lock()
-	w.lastDiscovered = make(map[string]string)
-	w.mu.Unlock()
-	return prev
+	return w.bridge.Swap(newBridge)
 }
 
 // Publish forwards ev. Errors are logged at warn level but not
@@ -108,25 +93,4 @@ func (w *Wiring) PublishSysvar(ctx context.Context, centralName string, sv paylo
 		w.logger.Warn("mqtt.publish_sysvar",
 			slog.String("err", err.Error()))
 	}
-}
-
-// MarkDiscovered records that a discovery payload has been sent for
-// objectID with payloadHash. Returns true when the hash differed
-// from the cached one (i.e. the payload genuinely changed).
-func (w *Wiring) MarkDiscovered(objectID, payloadHash string) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	prev, ok := w.lastDiscovered[objectID]
-	if ok && prev == payloadHash {
-		return false
-	}
-	w.lastDiscovered[objectID] = payloadHash
-	return true
-}
-
-// DiscoveryCount reports how many discovery entries are tracked.
-func (w *Wiring) DiscoveryCount() int {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return len(w.lastDiscovered)
 }

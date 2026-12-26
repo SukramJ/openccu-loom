@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package weekprofile
 
@@ -93,12 +93,10 @@ func TestProfileDataPointUniqueID(t *testing.T) {
 }
 
 // TestProfileDataPointSatisfiesBaseDataPoint exercises the promotion at
-// runtime: when treated as a [datapoint.BaseDataPoint], the
-// ProfileDataPoint exposes a non-empty UniqueID. After PR-30 the
-// constructor force-marks NoCreate so Visible / EnabledByDefault
-// Default to false (mirrors
-// CombinedDataPoint(visible=False) default — week profiles are
-// internal-only DPs unless explicitly opted in).
+// runtime: when treated as a [datapoint.BaseDataPoint], the ProfileDataPoint
+// exposes a non-empty UniqueID. The constructor force-marks NoCreate so Visible
+// / EnabledByDefault Default to false (mirrors CombinedDataPoint(visible=False)
+// default — week profiles are internal-only DPs unless explicitly opted in).
 func TestProfileDataPointSatisfiesBaseDataPoint(t *testing.T) {
 	t.Parallel()
 	var iface datapoint.BaseDataPoint = NewProfileDataPoint(ProfileDataPointConfig{
@@ -121,7 +119,7 @@ func TestProfileDataPointSatisfiesBaseDataPoint(t *testing.T) {
 }
 
 // TestProfileDataPointSetForcedUsage verifies that the promoted
-// SetForcedUsage flips Visible and EnabledByDefault. After PR-30 the
+// SetForcedUsage flips Visible and EnabledByDefault. The
 // constructor defaults to NoCreate; opting in to a visible usage
 // must promote the DP back to Visible/EnabledByDefault=true.
 func TestProfileDataPointSetForcedUsage(t *testing.T) {

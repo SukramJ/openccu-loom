@@ -1,10 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, cleanup, waitFor, screen, fireEvent } from "@testing-library/svelte";
 
 // ---------------------------------------------------------------------------
 // Mutable mock fns — this spec only exercises the reliability +
-// values-cache admin panel (U4); everything else on the page gets a
+// values-cache admin panel; everything else on the page gets a
 // minimal, non-throwing default so the component mounts cleanly.
 // ---------------------------------------------------------------------------
 

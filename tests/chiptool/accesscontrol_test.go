@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build chiptool
 
@@ -7,18 +7,16 @@ package chiptool
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/SukramJ/openccu-loom/tests/chiptool/harness"
 )
 
-// TestAccessControl_ACL_HasShareController reads
-// AccessControl.ACL on endpoint 0. After commissioning the ACL must
-// contain at least one entry that grants the shared controller
-// Administer privilege on the bridge.
-func TestAccessControl_ACL_HasShareController(t *testing.T) {
+// TestAccessControl_ACL_HasEntry reads AccessControl.ACL on endpoint 0.
+// After commissioning the ACL must contain at least one entry. The check
+// stops there: it looks at neither the entry's privilege nor its subject.
+func TestAccessControl_ACL_HasEntry(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -30,13 +28,14 @@ func TestAccessControl_ACL_HasShareController(t *testing.T) {
 	if !harness.AttrReadOK(out) {
 		t.Errorf("acl read did not succeed:\n%s", out)
 	}
-	if !strings.Contains(out, "Privilege") {
-		t.Errorf("ACL output missing Privilege marker:\n%s", out)
+	if n, ok := harness.FindAttrUint(out, "ACL"); !ok || n < 1 {
+		t.Errorf("ACL entries = %d (parsed %t), want at least 1:\n%s", n, ok, out)
 	}
 }
 
 // TestAccessControl_SubjectsPerEntry reads
-// SubjectsPerAccessControlEntry. Matter §9.10.4.3 mandates ≥ 4.
+// SubjectsPerAccessControlEntry. The minimum is 4
+// (Matter Core §9.10.6.5).
 func TestAccessControl_SubjectsPerEntry(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -56,7 +55,8 @@ func TestAccessControl_SubjectsPerEntry(t *testing.T) {
 }
 
 // TestAccessControl_TargetsPerEntry reads
-// TargetsPerAccessControlEntry. Matter §9.10.4.4 mandates ≥ 3.
+// TargetsPerAccessControlEntry. The minimum is 3
+// (Matter Core §9.10.6.6).
 func TestAccessControl_TargetsPerEntry(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -76,7 +76,8 @@ func TestAccessControl_TargetsPerEntry(t *testing.T) {
 }
 
 // TestAccessControl_AccessControlEntriesPerFabric reads
-// AccessControlEntriesPerFabric. Matter §9.10.4.5 mandates ≥ 4.
+// AccessControlEntriesPerFabric. The minimum is 4
+// (Matter Core §9.10.6.7).
 func TestAccessControl_AccessControlEntriesPerFabric(t *testing.T) {
 	b := requireBridge(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

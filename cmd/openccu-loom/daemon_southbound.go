@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
 import (
 	"context"
+	gosql "database/sql"
 	"errors"
 	"log/slog"
 	"slices"
@@ -35,8 +36,11 @@ import (
 // the composition root (callback servers, shared stores, the EventBridge)
 // and threaded through unchanged.
 type southboundWiringDeps struct {
-	cfg                 *config.Config
-	reg                 *central.Registry
+	cfg *config.Config
+	reg *central.Registry
+	// db is the daemon database, which a removed central's rows are deleted
+	// from. Nil when it did not open.
+	db                  *gosql.DB
 	logger              *slog.Logger
 	valueWriter         *clientpkg.ValueWriter
 	translations        *ccudata.Translations
@@ -155,26 +159,20 @@ func systemTypePersister(store *sqlite.CentralsStore, logger *slog.Logger) func(
 	}
 }
 
-// wireCentralNorthbound runs the per-central north-bound hooks that must fire
-// AFTER a central's southbound bring-up (WireCentrals) has populated its
-// InterfaceClient registry and SystemInformation: health subscriptions +
-// state re-evaluation, the registry-cleanup on-stop hook, device-availability
-// propagation, climate link-peer refresh, and the MQTT hub-info stamp. It
-// returns the device-availability and climate closers so the caller can chain
-// them into teardown (nil when the corresponding wiring is inactive).
-//
-// Factored out of wireSouthbound's inline per-central loops so the same wiring
-// can be run for a single central added at runtime — the foundation for live
-// CCU adopt. The per-central hooks are
-// independent across centrals, so running them one-central-at-a-time is
-// equivalent to the previous hook-at-a-time loops.
+// wireCentralNorthbound runs one central's north-bound hooks after
+// WireCentrals has launched its bring-up: health subscriptions + state
+// re-evaluation, the registry-cleanup on-stop hook, device-availability
+// propagation, climate link-peer refresh, and the MQTT hub-info stamp. The
+// bring-up runs in the background, so the InterfaceClient registry and
+// SystemInformation may still be empty here. It returns the
+// device-availability and climate closers so the caller can chain them into
+// teardown (nil when the corresponding wiring is inactive). The live-adopt
+// path runs it for a central added at runtime.
 func wireCentralNorthbound(d southboundWiringDeps, u *central.Unit) (availCloser, climateCloser func()) {
-	// Health subscriptions must be live before the state re-evaluation:
-	// WireCentrals connected the interfaces before this ran, so the startup
-	// ClientStateChanged transitions fired with no health subscriber and the
-	// central kept the FAILED evaluation taken at boot (before any interface
-	// connected) — surfacing as a permanently "degraded" CCU. Re-evaluate now
-	// that the InterfaceClient registry reflects the connected clients.
+	// The health subscription records the ClientStateChanged transitions from
+	// here on; the re-evaluation covers any transition the background
+	// bring-up fired before it, which would otherwise leave the central on
+	// the evaluation taken at boot, before any interface connected.
 	_ = adapter.WireHealth(u)
 	u.EvaluateCentralState("post_wire", true)
 
@@ -407,12 +405,13 @@ func wireSouthbound(ctx context.Context, d southboundWiringDeps, availClosers *[
 		teardowns = append(teardowns, bringUpMgr.Teardown)
 	}
 
-	// Wire the per-central north-bound hooks AFTER WireCentrals so the
-	// InterfaceClient registry + SystemInformation are populated. Each central
-	// is wired independently via wireCentralNorthbound (also used by the
-	// live-adopt path); the device-availability + climate closers are chained
-	// into teardown. Availability closers go through the caller-owned
-	// *availClosers pointer so the later Matter-phase appends are included.
+	// Wire the per-central north-bound hooks. WireCentrals has launched the
+	// bring-ups but not waited for them, so nothing here may rely on a
+	// populated central. Each central is wired independently via
+	// wireCentralNorthbound (also used by the live-adopt path); the
+	// device-availability + climate closers are chained into teardown.
+	// Availability closers go through the caller-owned *availClosers pointer
+	// so the later Matter-phase appends are included.
 	var climateClosers []func()
 	for _, u := range reg.List() {
 		availCloser, climateCloser := wireCentralNorthbound(d, u) //nolint:contextcheck // the climate's hooks run on CCU events, not under the wiring ctx (generic.CCUEventContext)
@@ -423,16 +422,14 @@ func wireSouthbound(ctx context.Context, d southboundWiringDeps, availClosers *[
 			climateClosers = append(climateClosers, climateCloser)
 		}
 	}
-	// Appended in this order so shutdown (LIFO) drains climate closers before
-	// availability closers — matching the original two inline defers.
+	// Shutdown runs these in reverse order: the un_ignore observer, then the
+	// climate closers, then the availability closers.
 	//
-	// The un_ignore observer joins the same list: it applies the per-central
-	// patterns from SQLite (seeded from config.yaml when the table is empty)
-	// onto the shared visibility registry. Registered here, after
-	// WireCentrals, so every central's ModelRegistry is populated with
-	// materialised devices that the suppression-mark pass can flip; it
-	// re-applies for every CCU adopted or removed afterwards. See
-	// notes/concepts/ui/unignore-concept.md and visibility_wiring.go.
+	// The un_ignore observer applies the per-central patterns from SQLite
+	// (seeded from config.yaml when the table is empty) onto the shared
+	// visibility registry, and re-applies them for every CCU adopted or
+	// removed afterwards. See notes/concepts/ui/unignore-concept.md and
+	// visibility_wiring.go.
 	teardowns = append(
 		teardowns,
 		func() {
@@ -700,7 +697,7 @@ func wireRetainedOrphanSweeps(ctx context.Context, d southboundWiringDeps, cfg *
 	}
 	d.reg.Manifest().Attach(wiring.Seam{
 		Name:         "mqtt.retained_orphan_sweep",
-		Collaborator: "post-central-snapshot hook on *mqtt.Bridge",
+		Collaborator: "post-central-snapshot hook on *adapter.EventBridge",
 		Phase:        wiring.PhaseOnce,
 		Why:          "the post-snapshot sweeps never run: retained discovery configs for devices this build no longer publishes stay on the broker, so Home Assistant keeps entities the daemon has forgotten, and the raw plane keeps its retired MASTER paramsets, suppressed VALUES parameters and dropped calculated data points too. The boot scrubs cover neither class",
 	}, func() { wireRetainedOrphanSweepHook(ctx, d, cfg, logger) })

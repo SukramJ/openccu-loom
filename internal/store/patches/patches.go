@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package patches
 
@@ -16,11 +16,10 @@ import (
 )
 
 // Patch is one idempotent modification applied to a parameter
-// descriptor. The [Apply] function mutates the data in place and
-// returns true when it actually changed something.
-//
-// ChannelNo (optional) and Reason fields added to mirror the Python
-// reference implementation's channel_no + reason fields.
+// descriptor. The Apply function mutates the data in place and
+// returns true when it actually changed something. The shape — an optional
+// channel number, a reason, a ticket — is that of the Python reference
+// (store/patches/paramset_patches.py).
 type Patch struct {
 	Model     string // "" = any model
 	Parameter hmenum.Parameter
@@ -30,8 +29,8 @@ type Patch struct {
 	ChannelNo *int
 	// Reason is an optional human-readable justification for the patch.
 	Reason string
-	// Ticket is an optional reference to the upstream issue or PR that motivated
-	// the patch (e.g. For audit purposes only; not used at runtime.
+	// Ticket is an optional reference to the issue or pull request that
+	// motivated the patch. Documentation only; nothing reads it at runtime.
 	Ticket string
 	Apply  func(pd *hmproto.ParameterData) bool
 }
@@ -56,11 +55,10 @@ func (r *Registry) Register(p Patch) {
 	r.mu.Unlock()
 }
 
-// ApplyTo runs every matching patch against pd for the given channel address.
-// The channelAddress is used to extract the channel number for ChannelNo-scoped patches.
-// Returns the number of patches that actually modified the descriptor.
-//
-// channel-no matching added; device_type pre-filter by Model.
+// ApplyTo runs the most specific matching patch against pd. It takes no
+// channel address, so a patch scoped to a ChannelNo never matches here; use
+// [Registry.ApplyParamset] for those. Returns 1 when the patch modified the
+// descriptor, 0 otherwise.
 func (r *Registry) ApplyTo(model string, paramset hmenum.ParamsetKey, parameter hmenum.Parameter, pd *hmproto.ParameterData) int {
 	return r.applyToWithChannel(model, paramset, parameter, pd, -1)
 }
@@ -68,13 +66,16 @@ func (r *Registry) ApplyTo(model string, paramset hmenum.ParamsetKey, parameter 
 // applyToWithChannel is the internal implementation that accepts a channel
 // number. channelNo == -1 means "no channel / don't filter by channel".
 //
-// first-match (most-specific-first) semantics. Exact match: channel_no +
-// paramset + parameter 2. Any channel: nil channel_no + paramset + parameter
-// 3. Any paramset: channel_no + nil paramset + parameter 4. Any channel &
-// paramset: nil + nil + parameter
+// The patch that names most wins. The tiers, tried in this order:
 //
-// Each probe returns the first matching patch in registration order; once a
-// probe tier finds a match no lower tier is consulted.
+//  1. channel number and paramset both given
+//  2. paramset given, any channel
+//  3. channel number given, any paramset
+//  4. neither given
+//
+// Within a tier the first match in registration order is used; once a tier
+// has a match, no lower tier is consulted. The order is that of the Python
+// reference (store/patches/matcher.py).
 func (r *Registry) applyToWithChannel(model string, paramset hmenum.ParamsetKey, parameter hmenum.Parameter, pd *hmproto.ParameterData, channelNo int) int {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -155,13 +156,10 @@ func (r *Registry) applyToWithChannel(model string, paramset hmenum.ParamsetKey,
 	return 0
 }
 
-// ApplyParamset applies all matching patches to every parameter in ps for the
-// given channel address. This is the ingestion-time entry point called by
-// ParamsetRegistry.Add. Returns the total number of field changes across all
-// parameters.
-//
-// _address_parameter_cache pre-filtering by device_type is handled here via
-// the Model field on each Patch.
+// ApplyParamset applies the most specific matching patch to each parameter in
+// ps for the given channel address. This is the ingestion-time entry point
+// called by ParamsetRegistry.Add. Returns the number of parameters a patch
+// changed. A model no patch names is answered without walking the paramset.
 func (r *Registry) ApplyParamset(model, channelAddress string, paramset hmenum.ParamsetKey, ps hmproto.Paramset) int {
 	if len(ps) == 0 {
 		return 0
@@ -208,11 +206,10 @@ func (r *Registry) HasPatches() bool {
 }
 
 // powerMeterSwitchModels lists every device id that shares one
-// ENERGY_COUNTER declaration. They are the nine ids in the
-// <supported_types> block of
-// ../OpenCCU-Base/src/devicetypes/rftypes/rf_es_pmsw.xml (:9-40); the file
-// declares ENERGY_COUNTER once (:194-203) and every id inherits it, so a
-// patch keyed on one id would repair one device out of nine.
+// ENERGY_COUNTER declaration. They are the nine ids
+// ../OpenCCU-Base/src/devicetypes/rftypes/rf_es_pmsw.xml covers (:8-46); the
+// file declares the counter once for all of them (:194-203), so a patch keyed
+// on one id would repair one device out of nine.
 var powerMeterSwitchModels = []string{
 	"HM-ES-PMSw1-Pl",
 	"HM-ES-PMSw1-Pl-DN-R1",
@@ -225,64 +222,53 @@ var powerMeterSwitchModels = []string{
 	"HM-ES-PMSwX",
 }
 
-// Virtual-heating-group setpoint bounds, as the CCU declares them.
+// Virtual-heating-group setpoint bounds, used only when the descriptor
+// carries no usable range of its own.
 //
-// ../OpenCCU-Base/opt/HMServer/groups/groupdefinitions.xml:504 carries
-// `<status_parameter … control="HEATING_CONTROL.SETPOINT" default="20.0"
-// max="30.0" min="5.0" name="SET_TEMPERATURE" operations="7" type="FLOAT"
-// unit="°C">` inside `<channel id="1" type="CLIMATECONTROL_RT_TRANSCEIVER">`
-// of the file's single group, whose `<virtual_device_type>` is HM-CC-VG-1
-// (:8113).
-//
-// The group is deliberately narrower than the devices it aggregates:
-// HM-CC-RT-DN's own SET_TEMPERATURE is min="4.5" max="30.5"
-// (../OpenCCU-Base/src/devicetypes/rftypes/rf_cc_rt_dn.xml:2395). Writing
-// the member device's range onto the group widens the accepted setpoint by
-// half a kelvin at each end.
+// 4.5 to 30.5 °C is what the group definition declares for channel 1 of
+// HM-CC-VG-1 since OpenCCU 3.89.12
+// (../OpenCCU-Base/opt/HMServer/groups/groupdefinitions.xml:504-505), and the
+// range of the member device HM-CC-RT-DN
+// (../OpenCCU-Base/src/devicetypes/rftypes/rf_cc_rt_dn.xml:2395). Up to 3.89.11
+// the definition declared 5 to 30 °C, which the recorded description of the
+// model carries; a CCU that sends that range keeps it.
 var (
-	heatingGroupSetpointMin = json.RawMessage(`5.0`)
-	heatingGroupSetpointMax = json.RawMessage(`30.0`)
+	heatingGroupSetpointMin = json.RawMessage(`4.5`)
+	heatingGroupSetpointMax = json.RawMessage(`30.5`)
 )
 
-// codeIDWireCeiling is the largest value the CODE_ID wire field can carry.
-// The HmIP server decodes the CODE_STATUS byte with CODE_STATE in the top
-// three bits and CODE_ID in the low five, so CODE_ID spans 0..31 whatever
-// the descriptor declares.
+// codeIDWireCeiling is the MAX the CODE_ID patch installs. A device has been
+// reported with CODE_ID 31 while no code was active, above the MAX of 21 its
+// description declares; that 31 is also the highest value the field can take
+// is unverified.
 const codeIDWireCeiling = 31
 
 // builtIns returns the factory-shipped patches.
 //
-// There is deliberately no patch for HmIP-RGBW SATURATION. The HmIP server
-// registers SATURATION exactly once, with read|write|event, and the legacy
-// XML-RPC path copies that OPERATIONS byte into the parameter description
-// verbatim; the single override file that can rewrite a description sets
-// only TabOrder, Unit, Control and Disabled, and a disabled parameter is
-// dropped from the description rather than served with reduced operations.
-// The two shapes a current CCU can produce for SATURATION are therefore
-// "present with OPERATIONS=7" and "absent" — restoring an EVENT bit that
-// is never missing would only mask a descriptor read that raced device
-// bring-up.
+// There is deliberately no patch for HmIP-RGBW SATURATION. Every recorded
+// description that declares the parameter (HmIP-RGBW, HmIP-LSC,
+// HmIP-DRG-DALI) carries it with read, write and event, so there is no
+// missing EVENT bit to restore. Whether a CCU ever serves it without that bit
+// is unverified; a patch would hide such a case rather than show it.
 func builtIns() []Patch {
 	ch0 := 0
 	ch1 := 1
 	out := make([]Patch, 0, len(powerMeterSwitchModels)+2)
 
-	// ENERGY_COUNTER carries unit="Wh" in the shipped device XML
-	// (../OpenCCU-Base/src/devicetypes/rftypes/rf_es_pmsw.xml:196), and the
-	// 10x factor lives in the conversion, so the logical value delivered
-	// over XML-RPC is already in Wh. The unit is a per-parameter fact, not
-	// a device-wide one: the sibling counters on the same channel declare
-	// W, mA, V and Hz, and the same channel type on HM-ES-TX-WM carries
-	// Wh, kWh and m3 counters side by side.
+	// The shipped device XML declares ENERGY_COUNTER in watt-hours
+	// (../OpenCCU-Base/src/devicetypes/rftypes/rf_es_pmsw.xml:194-203) and
+	// scales the raw value by ten in the conversion, so what arrives over
+	// XML-RPC is already in Wh. The unit belongs to the parameter, not to
+	// the device: the neighbouring measurements of the same channel are in
+	// W, mA, V and Hz, and HM-ES-TX-WM has counters in Wh, kWh and m3.
 	//
 	// The trigger condition is a defensive guard, and its premise is
-	// unverified for the shipped stack: HSSLogicalType::GetDescription
-	// (../OpenCCU-Base/src/libhsscomm/HSSLogicalType.cpp:56) writes UNIT
-	// into every parameter description unconditionally, and it is the only
-	// UNIT assignment in that library, so a current rfd cannot serve this
-	// parameter without a unit. The guard remains for fronts that present
-	// the device themselves rather than through rfd; it is a no-op
-	// whenever a UNIT arrives.
+	// unverified for the shipped stack: rfd fills the unit into every
+	// parameter description it builds
+	// (../OpenCCU-Base/src/libhsscomm/HSSLogicalType.cpp:56), so a current
+	// rfd does not serve this parameter without one. The guard remains for
+	// systems that present the device by other means than rfd; it is a
+	// no-op whenever a UNIT arrives.
 	for _, model := range powerMeterSwitchModels {
 		out = append(out, Patch{
 			Model:     model,
@@ -301,11 +287,12 @@ func builtIns() []Patch {
 
 	// HM-CC-VG-1 virtual heating group, channel 1 SET_TEMPERATURE.
 	//
-	// What this patch repairs is the *type*, not the range. The CCU's
-	// virtual-device service copies the group parameter's min/max into the
-	// paramset description as strings, so MIN and MAX reach us as XML-RPC
-	// strings ("5.0") rather than doubles, and every consumer that expects a
-	// JSON number sees a string.
+	// What this patch repairs is the *type*, not the range. The recorded
+	// description of the virtual group carries MIN and MAX as strings
+	// ("5.0") rather than doubles, and every consumer that expects a JSON
+	// number sees a string. The Python reference patches the same parameter
+	// by setting 4.5 and 30.5 outright; this one keeps what the CCU sent and
+	// uses those two only when the CCU sent no usable range.
 	//
 	// Three rules, in order:
 	//
@@ -314,13 +301,11 @@ func builtIns() []Patch {
 	//     narrowing them here would substitute our opinion for its answer.
 	//   - a bound that arrives as a quoted number is coerced to that same
 	//     number. The value the CCU sent is preserved.
-	//   - a missing or unusable range falls back to the group definition
-	//     above. "Unusable" covers the 0/0 range the original patch was
+	//   - a missing or unusable range falls back to the group bounds
+	//     above. "Unusable" covers the 0/0 range the reference's patch was
 	//     written for: a setpoint whose MIN equals its MAX constrains
-	//     nothing. That 0/0 observation is itself unverified — no path in
-	//     the group definition or in the description-building code
-	//     produces it — so the fallback value is read from the firmware
-	//     rather than chosen.
+	//     nothing. That 0/0 observation is itself unverified; the recorded
+	//     description does not show it.
 	//nolint:gocritic // appendCombine: each patch carries its own multi-paragraph
 	// derivation above it; folding the two calls into one argument list would
 	// put those blocks inside an expression and separate each from its patch.
@@ -353,33 +338,29 @@ func builtIns() []Patch {
 
 	// HmIP-FWI fingerprint reader, MAINTENANCE channel CODE_ID.
 	//
-	// The CCU's MAX=21 is deliberate and device-specific: the HmIP server
-	// declares CODE_ID with three ranges — generic (0, 30), keypad (1, 8),
-	// and the FWI variant (1, 21) — and the CCU's own FWI maintenance
-	// control renders CODE_ID == 21 as
-	// the bell button
-	// (../OpenCCU-Base/www/rega/esp/controls/maintenanceFWI.fn:82-84), i.e.
-	// 1..20 are the finger codes and 21 is the doorbell.
+	// The declared range is per device: the recorded description of HmIP-FWI
+	// says 1..21, that of the keypad HmIP-WKP 1..8. On the FWI the CCU's own
+	// maintenance control shows CODE_ID 21 as the bell button
+	// (../OpenCCU-Base/src/webui/rega/www/esp/controls/maintenanceFWI.fn:80-84),
+	// which leaves 1..20 for the finger codes.
 	//
-	// What justifies raising MAX anyway is the wire, not the descriptor:
-	// CODE_ID is the low five bits of the CODE_STATUS byte and the event
-	// path applies no range check, so a raw value above the declared MAX
-	// is observable. Our read-path validity gate compares the observed
-	// value against MIN/MAX and suppresses the entity when it falls
-	// outside, which is how an out-of-range observation makes the sensor
-	// go unavailable.
+	// What justifies raising MAX anyway is an observation, not the
+	// descriptor: the referenced issue reports a device that delivers
+	// CODE_ID 31 while idle. Our read-path validity gate compares the
+	// observed value against MIN/MAX and suppresses the entity when it
+	// falls outside, which is how such a value makes the sensor go
+	// unavailable.
 	//
-	// What 31 *means* is unverified in those words. The firmware assigns
-	// it no meaning; its idle indicator is a different parameter,
-	// CODE_STATE = 0, and the CCU's own control reads
-	// CODE_ID only while CODE_STATE == 1. Reading "31 = no active code"
-	// out of the wire width is our convention, not the CCU's rule.
+	// What 31 *means* is unverified. The CCU's control takes the idle state
+	// from a different parameter, CODE_STATE = 0, and evaluates CODE_ID only
+	// while CODE_STATE is 1. Reading "31 = no active code" is our
+	// convention, not the CCU's rule.
 	//
 	// The cost of the raise is that MIN/MAX also gates writes, so values
-	// 22..codeIDWireCeiling now pass our check and are then rejected by
-	// the CCU. Driving the entity off CODE_STATE — what the CCU's own
-	// surface does — would settle both halves; that lives with the data
-	// point, not here.
+	// 22..codeIDWireCeiling now pass our check; what a CCU does with such a
+	// write is unverified. Driving the entity off CODE_STATE — what the
+	// CCU's own surface does — would settle both halves; that lives with
+	// the data point, not here.
 	//
 	// The raise never lowers a declared MAX and never writes one where the
 	// CCU declared none.

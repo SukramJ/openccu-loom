@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
 //
 // Device → type-glyph mapping. The real eQ-3 device picture comes from
 // GET /devices/{addr}/icon (see DeviceImage.svelte); this glyph is its

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { test, expect } from './helpers/fixtures';
 import { mockAllApis, mockHiddenSurfaces, addStylesForStableScreenshots } from './helpers/mock-api';
 import { DEVICE_URL, RECEIVER, SENDER, mockDeviceLinkEditor } from './helpers/link-device';

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build chiptool
 
@@ -7,6 +7,7 @@ package chiptool
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -133,12 +134,6 @@ func TestNegative_UnmappableDeviceClasses(t *testing.T) {
 		if !harness.PairingSuccess(out) {
 			t.Fatalf("pairing did not report success:\n%s", out)
 		}
-		// [Bridge.ResolveCCUAddress] reads through b.SharedCtl; this
-		// isolated bridge has none until we wire the controller we
-		// just commissioned with — same assignment [requireBridge]
-		// performs for the shared suite bridge.
-		b.SharedCtl = ctl
-
 		aggOut, err := ctl.ReadAttr(ctx, t, "descriptor", "parts-list", 1)
 		if err != nil {
 			t.Fatalf("aggregator parts-list: %v", err)
@@ -150,7 +145,7 @@ func TestNegative_UnmappableDeviceClasses(t *testing.T) {
 
 		for _, ep := range eps {
 			addr, dpKey, ok := b.ResolveCCUAddress(ctx, t, ep, 0)
-			if !ok || addr != unmappableTextDisplayAddr {
+			if !ok || !strings.HasPrefix(addr, unmappableTextDisplayAddr+":") {
 				continue
 			}
 			if negativeDisplayParamKeys[dpKey] {

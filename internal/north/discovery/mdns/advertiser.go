@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package mdns advertises the daemon's REST surface on the local
 // network so zeroconf-aware clients (Home Assistant, mDNS browsers,

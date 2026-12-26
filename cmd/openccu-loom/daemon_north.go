@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -37,14 +37,13 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmevent"
 )
 
-// The REST/HTTP server lifecycle is owned by the north-bound bridge.Registry
-// as a PhaseLate rest.Service (ADR 0047); the former serverGroup helper was
-// retired when REST moved onto the registry.
+// The REST/HTTP server is a PhaseLate rest.Service on the north-bound
+// bridge.Registry (ADR 0047).
 
 // authStores bundles the in-memory auth state the composition root builds
-// before the REST phase. The SQLite-backed stores are layered on top inside
-// wireREST; these remain as the secondary fallback so YAML-pinned legacy users
-// keep working.
+// before the REST phase. Without a database they are the only stores. With one,
+// wireREST takes their credentials over and puts the SQLite-backed stores in
+// front.
 type authStores struct {
 	users          *auth.MemoryUserStore
 	tokens         *auth.MemoryTokenStore
@@ -54,19 +53,6 @@ type authStores struct {
 	restResolve    func(http.Handler) http.Handler
 }
 
-// buildAuthStores constructs the in-memory user/token/session stores from
-// cfg.Users, registers the token store on the WS hub, and chains the token +
-// session resolvers. The SPA authenticates via the session cookie the HTMX
-// login page sets; since the browser sends cookies across ports to the same
-// hostname, both tokens (Bearer, Basic) AND sessions must resolve on the REST
-// listener, so the two resolvers are chained.
-//
-// When sessionPersist is non-nil the session store is durable
-// (SQLite-backed, save-through): it hydrates active sessions on boot and
-// mirrors Issue/Revoke so a daemon restart no longer logs every browser
-// out. A nil persistence (no DB — tests, dev-loopback) keeps the
-// historical in-memory-only behaviour, and a hydration failure falls
-// back to in-memory rather than crashing boot.
 // gatedAuthMiddleware builds the header-auth middleware from the two stores,
 // honouring the tri-state scheme gates: the middleware only receives the store
 // whose scheme is enabled, and a nil store disables that scheme (see
@@ -90,6 +76,16 @@ func gatedAuthMiddleware(cfg *config.Config, users auth.UserStore, tokens auth.T
 	return auth.NewMiddleware(mwUsers, mwTokens)
 }
 
+// buildAuthStores constructs the in-memory user/token/session stores from
+// cfg.North.REST.Auth, registers the token store on the WS hub, and chains
+// the token + session resolvers. The SPA authenticates via the session cookie
+// POST /auth/login sets, API clients via Bearer or Basic, so both resolvers
+// run on the REST listener.
+//
+// When sessionPersist is non-nil the session store is durable (SQLite-backed,
+// save-through): it hydrates active sessions on boot and mirrors
+// Issue/Revoke. Without it, or when hydration fails, sessions live in memory
+// only.
 func buildAuthStores(cfg *config.Config, wsHub *ws.Hub, sessionPersist auth.SessionPersistence, logger *slog.Logger) authStores {
 	users := auth.NewMemoryUserStore()
 	for name, pass := range cfg.North.REST.Auth.Users {
@@ -255,6 +251,13 @@ func warnOnDormantOnboarding(ctx context.Context, cfg *config.Config, sqUsers *s
 			slog.String("remedy", "set north.rest.auth.bearer_enabled: true in the config file (or seed a local admin) and restart"))
 		return
 	}
+	if len(sources) == 1 && sources[0] == authSourceAPIToken && !hasPersistedToken(ctx, sqTokens) {
+		logger.Warn("auth.config_tokens.dormant",
+			slog.String("reason", "the config file's API tokens are the only configured credential, and the database holds none: they were deleted there, or could not be stored (see auth.seed.token)"),
+			slog.String("effect", "after a deletion nobody can log in, and onboarding stays closed because a configured credential must not open anonymous admin creation"),
+			slog.String("remedy", "add a user under north.rest.auth.users in the config file and restart, or remove north.rest.auth.tokens to open onboarding"))
+		return
+	}
 	if cfg.Bootstrap.FirstRunSetupAllowed() || len(sources) > 0 {
 		return
 	}
@@ -413,7 +416,7 @@ func awaitShutdown(ctx context.Context, logger *slog.Logger, northBridges *north
 	// AnnounceOffline: on MQTT a broker holds the last will, so a client
 	// learns about a stopped daemon either way, while a WebSocket client
 	// sees only a socket that stopped answering — indistinguishable from
-	// its own network dropping (#591). The announcement is bounded and
+	// its own network dropping. The announcement is bounded and
 	// best-effort; a SIGKILL cannot send it, and detecting that stays the
 	// client's job.
 	if wsHub != nil {
@@ -430,8 +433,8 @@ func awaitShutdown(ctx context.Context, logger *slog.Logger, northBridges *north
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	// Reverse-order StopAll: the REST/HTTP surface (registered last) stops
-	// first — a graceful drain before the rest of the daemon tears down,
-	// matching the old serverGroup.stopAll placement — then the webhook.
+	// first — a graceful drain before the rest of the daemon tears down —
+	// then the webhook.
 	northBridges.StopAll(shutdownCtx) //nolint:contextcheck // shutdown path: shutdownCtx intentionally not derived from daemon ctx
 }
 
@@ -442,10 +445,15 @@ func awaitShutdown(ctx context.Context, logger *slog.Logger, northBridges *north
 // shutdown a supervisor is already timing.
 const wsShutdownAnnounceTimeout = 500 * time.Millisecond
 
+// configTokenSubject is the name the config file's API tokens act under. The
+// file gives them none, and the token itself must not be it: the subject is
+// shown, logged and audited.
+const configTokenSubject = "config-token"
+
 func buildTokenMap(cfg *config.Config) map[string]auth.Identity {
 	out := make(map[string]auth.Identity, len(cfg.North.REST.Auth.Tokens))
 	for token, role := range cfg.North.REST.Auth.Tokens {
-		out[token] = auth.Identity{Subject: token, Role: auth.Role(role)}
+		out[token] = auth.Identity{Subject: configTokenSubject, Role: auth.Role(role)}
 	}
 	return out
 }
@@ -489,15 +497,13 @@ type mqttStack struct {
 // northTCPConfig is the CONNECT this daemon dials the north-bound broker
 // with, including its last will.
 //
-// Extracted from [buildMQTT] so the will can be READ rather than
-// reconstructed. It is built here and not by the bridge because it belongs to
-// CONNECT and the client is constructed before a bridge exists — the shape
-// that drifted in the reference family, where two bridges configure a will
-// whose topic no published entity references and a third writes its
-// availability marker inside Home Assistant's own birth tree. A test that
-// hand-rebuilds `mqtt.Will{Topic: buildLWTTopic(cfg), …}` agrees with a
-// second copy of itself and sees none of that;
-// TestConfiguredLastWillMatchesTheBridgePolicy reads this function's output.
+// Extracted from [buildMQTT] so the will can be READ rather than reconstructed.
+// It is built here and not by the bridge because it belongs to CONNECT and the
+// client is constructed before a bridge exists — so its topic can drift from
+// the one the published entities reference. A test that hand-rebuilds
+// `mqtt.Will{Topic: buildLWTTopic(cfg), …}` agrees with a second copy of itself
+// and sees none of that; TestConfiguredLastWillMatchesTheBridgePolicy reads
+// this function's output.
 //
 // It also carries the broker TLS configuration (see [mqttTLSConfig]); the
 // error is that function's.
@@ -641,8 +647,7 @@ func sweepClientID(configured string) string {
 // [mqtt.WeekProfileSink] contract. The schedules domain resolves the
 // device through the central registry passed at construction time, so
 // the central + iface arguments from the MQTT topic are intentionally
-// dropped here. Priority is also dropped: SchedulesDomain enforces the
-// canonical per-DP priority via PutParamset.
+// dropped here. Priority is also dropped: SchedulesDomain sets its own.
 type scheduleWeekProfileSink struct {
 	sd *adapter.SchedulesDomain
 }
@@ -710,7 +715,7 @@ func (s *alarmMQTTSink) Panic(ctx context.Context, zoneID string) error {
 	return s.svc.Engine().PanicTrigger(ctx, zoneID, false, "", alarmSourceMQTT)
 }
 
-// MasterArm arms every zone best-effort. An zone that does not configure
+// MasterArm arms every zone best-effort. A zone that does not configure
 // the requested mode is skipped silently (not a failure); any other arm
 // error is collected and surfaces a FAILED_TO_ARM event with the blocking
 // sensors.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmproto
 
@@ -9,18 +9,17 @@ package hmproto
 // maintains its own LINK paramset that parameterises the triggered
 // behaviour.
 //
-// The canonical upstream field shape is:
+// The fields of an entry are:
 //
 //	SENDER      — sender channel address
 //	RECEIVER    — receiver channel address
 //	NAME        — display name of the link
 //	DESCRIPTION — free-form description
-//	FLAGS       — CCU-internal flags (bitmask; typically 0)
+//	FLAGS       — CCU-internal flags (bitmask)
 //
-// Mirrors the contents of `DeviceLink`.
-// `central/coordinators/link.py`, minus the frontend-oriented
-// enrichment (device/channel names, direction, translations) which
-// the REST adapter composes on top.
+// Device and channel names, the direction and the translations a frontend
+// needs are not part of the entry; the links adapter in
+// internal/central/adapter adds them.
 type LinkDescription struct {
 	Sender      string `json:"SENDER"`
 	Receiver    string `json:"RECEIVER"`

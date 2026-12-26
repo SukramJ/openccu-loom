@@ -159,7 +159,7 @@ jobs:
   # that put the largest package at ~83 % of a hard ceiling, and crossing it
   # does not report "slow suite": `go test` panics, dumps every goroutine, and
   # names whichever test was *running* at that instant — which is very often a
-  # bystander. #829 is exactly that story: a wedged mochi-mqtt broker shutdown
+  # bystander. It has happened here: a wedged mochi-mqtt broker shutdown
   # inside a cleanup presented for weeks as "this unrelated test hangs", and
   # unrelated diffs "reproduced" it.
   #
@@ -453,8 +453,24 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: assets/ui/package-lock.json
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
       - name: install dependencies
         run: npm ci
+      # Which packages are in the bundle is the bundler's answer, so only a
+      # job with node_modules can give it. The Go tests hold the file to
+      # go.mod and package-lock.json; this one writes it again and compares.
+      - name: third-party licence texts are fresh
+        working-directory: .
+        run: |
+          make third-party-licenses
+          if ! git diff --quiet -- licenses/THIRD-PARTY-LICENSES.txt; then
+            echo "::error::licenses/THIRD-PARTY-LICENSES.txt is stale — run 'make third-party-licenses' and commit the result."
+            git --no-pager diff --stat -- licenses/THIRD-PARTY-LICENSES.txt
+            exit 1
+          fi
       # JS supply-chain gate, mirroring govulncheck on the Go side. It audits
       # what the SPA bundle ships (the runtime dependencies); build and test
       # tooling (vite, vitest) runs only on our own inputs, and an advisory

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package middleware
 
@@ -12,11 +12,10 @@ import (
 )
 
 // TestKeyedLimiterStoreBoundsFreshKeys pins the table's hard ceiling. A
-// stream of distinct keys arriving inside the idle window used to grow
-// the map without limit — the idle sweep found nothing to delete and the
-// new bucket was inserted anyway — so the login limiter's per-IP table
-// was an unauthenticated memory sink for anyone rotating source
-// addresses.
+// stream of distinct keys arriving inside the idle window must not grow
+// the map without limit: the idle sweep has nothing to delete then, and an
+// unbounded per-IP table of the login limiter is an unauthenticated memory
+// sink for anyone rotating source addresses.
 func TestKeyedLimiterStoreBoundsFreshKeys(t *testing.T) {
 	t.Parallel()
 	const capacity = 64

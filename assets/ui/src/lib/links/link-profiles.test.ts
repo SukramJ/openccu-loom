@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { describe, it, expect } from "vitest";
 import type { UISchemaProfile } from "$lib/api/types";
 import { activeVariant, profilePatch, profileVariants } from "./link-profiles";

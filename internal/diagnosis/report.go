@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package diagnosis
 
@@ -21,7 +21,8 @@ import (
 // named in the report's truncated list.
 const MaxReportBytes = 2 << 20
 
-// The probes of kind ccu-reachability (concept §2.2).
+// The probes of kind ccu-reachability (§2.2 of
+// notes/concepts/diagnostic-reports-concept.md; ADR 0098).
 const (
 	ProbeReGaReady             = "rega-ready"
 	ProbeListenersBound        = "callback-listeners-bound"

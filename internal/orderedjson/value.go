@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package orderedjson models a JSON value whose object member order is
 // preserved, and serialises it byte-for-byte the way Python's orjson

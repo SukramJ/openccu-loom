@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -18,9 +18,7 @@ import (
 //
 // When a change to a persisted config struct makes an existing row decode into
 // something other than what the daemon that wrote it meant, one of two repairs
-// is mandatory — the third option, doing nothing, is what let a stored
-// `basic_enabled: false` silently reject every HTTP Basic and Bearer request
-// after those switches became tri-state gates:
+// is mandatory:
 //
 //   - Bump this constant when the payload can no longer be decoded at all, or
 //     when no evidence in the row distinguishes an old value from a deliberate
@@ -43,8 +41,7 @@ import (
 const ConfigSectionSchemaVersion = 1
 
 // ConfigSectionStore persists typed JSON snapshots of runtime
-// config sections (north.mqtt, north.matter, callback, etc.). Each
-// section is one row; the SPA's section-aware editor maps 1:1.
+// config sections (north.mqtt, north.matter, etc.), one row per section.
 type ConfigSectionStore struct {
 	db *sql.DB
 
@@ -203,8 +200,8 @@ func (s *ConfigSectionStore) List(ctx context.Context) ([]SectionRow, error) {
 // WipeOutdatedSections removes every config_sections row whose
 // schema_version differs from [ConfigSectionSchemaVersion]. Called on
 // boot before the config-load path so stale rows are never used. The
-// operator re-saves affected sections via the SPA on next start; until
-// then the daemon falls back to compiled-in defaults.
+// operator re-saves affected sections via the SPA; until then the daemon
+// falls back to the YAML and compiled-in values.
 func (s *ConfigSectionStore) WipeOutdatedSections(ctx context.Context) (int64, error) {
 	res, err := s.db.ExecContext(ctx,
 		`DELETE FROM config_sections WHERE schema_version != ?`,

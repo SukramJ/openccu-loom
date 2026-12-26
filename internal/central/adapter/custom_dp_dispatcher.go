@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package adapter provides the concrete CustomDPDispatcher that bridges
 // the abstract (device address, name, operation, params) tuple from the
@@ -180,8 +180,8 @@ func (d *CustomDPDispatcher) resolveCustomDP(
 //	FixedColorLight → Light
 //	ColorLight → Light
 //
-// More specific types must be matched first because Go's type switches
-// match only the declared receiver type, not embedded fields.
+// A type assertion to a concrete pointer matches that type alone, never a
+// type that embeds it, so every subtype needs a case of its own.
 func (d *CustomDPDispatcher) dispatch(
 	ctx context.Context,
 	dp device.AttachableDataPoint,
@@ -240,8 +240,8 @@ func (d *CustomDPDispatcher) dispatch(
 		return d.dispatchClimate(ctx, c.ClimateDP(), operation, params, priority)
 	}
 
-	// --- Cover family (Blind / Garage before Cover — both embed Cover
-	// for some Methods but are concrete types themselves) ---
+	// --- Cover family (Blind embeds Cover, Garage does not; each is a
+	// concrete type with a case of its own) ---
 	if b, ok := dp.(*cover.Blind); ok {
 		return d.dispatchBlind(ctx, b, operation, params, priority)
 	}
@@ -1021,11 +1021,8 @@ func paramString(params map[string]any, key string) (string, error) {
 
 // paramStringOptional reads an optional string parameter. Returns
 // (value, true) when the key is present AND the value is a string;
-// (zero, false) when missing or wrong type. Useful for HA-Discovery
-// JSON payloads where the same command_topic accepts several
-// shapes (e.g. mqtt-light schema=json: {state, brightness} OR just
-// {brightness}).
-func paramStringOptional(params map[string]any, key string) (string, bool) { //nolint:unparam // key is designed for multiple call sites; currently only "state" is used but the function is intentionally generic
+// (zero, false) when missing or wrong type.
+func paramStringOptional(params map[string]any, key string) (string, bool) { //nolint:unparam // key is designed for multiple call sites; currently only "label" is used but the function is intentionally generic
 	v, ok := params[key]
 	if !ok {
 		return "", false
@@ -1173,27 +1170,27 @@ func toFloat64(v any) (float64, error) {
 func toInt32(v any) (int32, error) {
 	switch x := v.(type) {
 	case float64:
-		return int32(x), nil //nolint:gosec // deliberate narrowing from JSON number; see #20
+		return int32(x), nil //nolint:gosec // deliberate narrowing from JSON number
 	case float32:
-		return int32(x), nil //nolint:gosec // deliberate narrowing; caller validates range; see #20
+		return int32(x), nil //nolint:gosec // deliberate narrowing; caller validates range
 	case int:
-		return int32(x), nil //nolint:gosec // deliberate narrowing; caller validates range; see #20
+		return int32(x), nil //nolint:gosec // deliberate narrowing; caller validates range
 	case int32:
 		return x, nil
 	case int64:
-		return int32(x), nil //nolint:gosec // deliberate narrowing; caller validates range; see #20
+		return int32(x), nil //nolint:gosec // deliberate narrowing; caller validates range
 	case json.Number:
 		n, err := x.Int64()
 		if err != nil {
 			return 0, fmt.Errorf("cannot parse %q as int", x)
 		}
-		return int32(n), nil //nolint:gosec // deliberate narrowing; caller validates range; see #20
+		return int32(n), nil //nolint:gosec // deliberate narrowing; caller validates range
 	case string:
 		n, err := strconv.ParseInt(x, 10, 32)
 		if err != nil {
 			return 0, fmt.Errorf("cannot parse %q as int", x)
 		}
-		return int32(n), nil //nolint:gosec // ParseInt bit size 32 guarantees the range; see #20
+		return int32(n), nil //nolint:gosec // ParseInt bit size 32 guarantees the range
 	}
 	return 0, fmt.Errorf("unsupported type %T for int conversion", v)
 }

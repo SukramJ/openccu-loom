@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -44,9 +44,8 @@ func centralScopedValuesCache(deps WireDeps, centralName string) *sqlite.ValuesC
 
 // connectionCheckerInterval is the longest a CCU interface's keep-alive
 // waits between pings (go-hmrpc's ccu.Connection detects the loss and
-// recovers it). 15s is the established upstream value: short enough that
-// a CCU reboot is noticed within a scheduler tick, long enough that the
-// CCU's RPC surface is not hammered.
+// recovers it). 15s is a compromise between noticing a CCU reboot soon and
+// adding little load to the CCU's RPC services.
 const connectionCheckerInterval = 15 * time.Second
 
 // WireDeps bundles the shared infrastructure [WireCentrals] needs
@@ -110,7 +109,7 @@ type WireDeps struct {
 	MasterValues *sqlite.MasterValuesStore
 
 	// ChannelFlags, when non-nil, is the operator per-channel override
-	// overlay (G12) re-applied onto every rebuilt channel by each
+	// overlay re-applied onto every rebuilt channel by each
 	// per-central [DevicePipeline] via [DevicePipeline.WithChannelFlags].
 	ChannelFlags *channelflags.Overlay
 
@@ -171,11 +170,11 @@ type WireDeps struct {
 	PendingDevices PendingDeviceStores
 }
 
-// WireCentrals performs the full southbound bootstrap: per central it
-// wires the hub (JSON-RPC), every configured interface (XML-RPC +
-// backend + ingest + value seeding), and — when [WireDeps.CallbackServer]
-// is set — registers the callback handler + announces the daemon's
-// callback URL to the CCU so live events start flowing.
+// WireCentrals starts the southbound bring-up of every configured central
+// and returns the manager that holds them. Per central, [runCCUConnection]
+// wires the hub, every configured interface (client, backend, ingest, value
+// seeding) and the event path: callbacks through [WireDeps.CallbackReceiver]
+// on a CCU, the event stream on an openccu-lite box.
 func WireCentrals(
 	ctx context.Context,
 	cfg *config.Config,
@@ -187,8 +186,8 @@ func WireCentrals(
 		logger = slog.Default()
 	}
 
-	// Each central's southbound bring-up runs in its own background goroutine,
-	// gated on CCU readiness (checkrega.cgi == OK). WireCentrals returns
+	// Each central's southbound bring-up runs in the background, gated on the
+	// system's readiness (on a CCU: checkrega.cgi == OK). WireCentrals returns
 	// immediately so the daemon's north-bound surface (REST/SPA/health) is up
 	// while a co-booting CCU is still warming — the central then brings itself
 	// up, fully and once, the moment its CCU is ready (so devices are created
@@ -207,11 +206,10 @@ func WireCentrals(
 	mgr.deps = deps
 	mgr.logger = logger
 
-	// Callback-handler routing is local (no CCU I/O), registered synchronously up
-	// front inside buildAndStart; the actual init()/announce to the CCU happens
-	// inside the gated bring-up when the interface backends come up. The routing
-	// is permanent for the central's life — it survives a re-init (only the gated
-	// bring-up generation is cycled).
+	// buildAndStart creates the central's callback handler, which survives a
+	// re-init. The callback routes and the init() calls belong to the bring-up
+	// generation: its connection registers the routes when it starts and
+	// removes them when it closes.
 	for i := range cfg.Centrals {
 		cc := &cfg.Centrals[i]
 		unit, ok := reg.Get(cc.Name)
@@ -301,9 +299,9 @@ func recordCentralReadiness(unit *central.Unit, phase hmenum.ReadinessPhase, loa
 
 // countLoadedInterfaces reports how many of cc's configured interfaces
 // currently carry at least one device in the model, from live registry
-// state. Mirrors the count [bringUpCentral] produces at boot, so a
-// recovery-triggered recompute agrees with the tally the bring-up path
-// would have reported had the interface ingested on the first attempt.
+// state. The bring-up counts the interfaces whose ingest succeeded
+// ([ccuGeneration.settle]) instead; the two differ for an interface that
+// lists no device.
 func countLoadedInterfaces(unit *central.Unit, cc config.CentralConfig) int {
 	if unit == nil || unit.DeviceRegistry == nil {
 		return 0
@@ -320,15 +318,12 @@ func countLoadedInterfaces(unit *central.Unit, cc config.CentralConfig) int {
 }
 
 // WireReadinessRecompute keeps the central's queryable readiness tally
-// truthful for the life of the daemon, not just at the moment bring-up
-// finishes. [bringUpCentral] latches "interfaces loaded" once, at the end of
-// the readiness-gated bring-up; an interface whose boot ingest exhausted its
-// retries is deliberately left DISCONNECTED for the recovery to repair, and
-// the recovery does repair it — but nothing updated the tally afterwards, so
-// a central that reached Ready at N-1/N reported exactly that for the rest
-// of the daemon's life even once every interface recovered.
+// truthful after the bring-up has finished. [ccuGeneration.settle] updates
+// "interfaces loaded" on the outcome of an interface's first ingest, which
+// goes on retrying after the central was announced ready; devices that enter
+// the registry any other way do not reach that tally.
 //
-// Recomputes and republishes the tally from live registry state whenever a
+// It recomputes and republishes the tally from live registry state whenever a
 // recovery completes, but only once the central has reached Ready (the
 // bring-up path owns the tally before that) and only when the count
 // actually changed, so a recovery on an interface that was already carrying
@@ -420,8 +415,8 @@ func callbackRouteOptions(deps WireDeps, centralName string) []receiver.RouteOpt
 
 // ingestBackoff is the boot-time ingest retry schedule: a handful of short
 // waits that cover the window in which the interface is still starting up
-// behind a CCU that already reports ready. Read-only — the activation
-// runners take their schedule as a parameter, so tests inject their own.
+// behind a CCU that already reports ready. Once it is spent, the ingest
+// goes on at the last wait. Read-only.
 var ingestBackoff = []time.Duration{
 	1 * time.Second, 2 * time.Second, 5 * time.Second, 10 * time.Second, 15 * time.Second,
 }
@@ -437,10 +432,10 @@ var ingestBackoff = []time.Duration{
 // shipped `level: error` — and every slow bring-up call shipped a
 // warning that resolved itself a few seconds later.
 //
-// The final attempt (attempt == retries) deliberately drops the retry
-// marker: nothing follows it, so an interface that never comes up still
-// reports its failure as one. Slowness stays tolerated either way — the
-// peer is still booting whether or not this attempt is the last.
+// Once the backoff is spent (attempt >= retries) the retry marker is
+// dropped: the ingest goes on at the last wait, but an interface that never
+// comes up reports its failures as such. Slowness stays tolerated either
+// way.
 func ingestAttemptContext(ctx context.Context, attempt, retries int) context.Context {
 	ctx = hmlog.WithExpectedSlowness(ctx)
 	if attempt < retries {
@@ -515,7 +510,7 @@ func interfaceRemotePathOverride(cc config.CentralConfig, iface hmenum.Interface
 }
 
 // interfaceURL composes the XML-RPC endpoint for (central, interface)
-// using the SPECIFICATION §7.2 detection ports. CUxD is BIN-RPC only
+// using the ports of [hmenum.DetectionPorts]. CUxD is BIN-RPC only
 // and therefore rejected here — callers that want CUxD must wire the
 // BIN-RPC caller separately.
 func interfaceURL(cc config.CentralConfig, iface hmenum.Interface) (string, error) {
@@ -528,10 +523,10 @@ func interfaceURL(cc config.CentralConfig, iface hmenum.Interface) (string, erro
 		scheme = "https"
 	}
 	// Path mirrors the CCU's XML-RPC routing: /RPC2 is the default
-	// endpoint, /groups is the VirtualDevices variant. POSTing to the
-	// bare "/" path causes the CCU's putParamset handler to crash
-	// internally (Vert.x NPE or fault -5) while reads still succeed —
-	// keep paths explicit.
+	// endpoint, /groups is the VirtualDevices variant. The path is always
+	// explicit: with the bare "/" a putParamset is reported to fail on the
+	// CCU while reads still succeed (unverified, no recording of it is in
+	// this repository).
 	path := "/RPC2"
 	if iface == hmenum.InterfaceVirtualDevices {
 		path = "/groups"
@@ -546,7 +541,7 @@ func interfaceURL(cc config.CentralConfig, iface hmenum.Interface) (string, erro
 }
 
 // interfacePort resolves the TCP port for (central, interface): the
-// SPECIFICATION §7.2 detection port, its TLS variant when the central
+// port of [hmenum.DetectionPorts], its TLS variant when the central
 // speaks TLS, and finally the per-interface operator override. CUxD is
 // BIN-RPC only and is rejected here, like [interfaceURL].
 func interfacePort(cc config.CentralConfig, iface hmenum.Interface) (int, error) {

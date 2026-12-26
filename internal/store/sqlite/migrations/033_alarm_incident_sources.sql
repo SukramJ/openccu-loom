@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- Incident source ledger: every data point that contributed to an
 -- incident, not just the one that opened it.
 --
@@ -7,9 +9,10 @@
 -- left no trace anywhere. That is precisely the information needed to
 -- answer "which detectors fired?" after the fact.
 --
--- No FK on incident_id: consistent with the other alarm tables, the
--- store cascades. The row is written asynchronously off the engine
--- goroutine, so a slow disk can never delay a siren.
+-- No FK on incident_id, consistent with the other alarm tables: the
+-- retention purge drops rows whose incident is gone. The row is written
+-- asynchronously off the engine goroutine, so a slow disk can never delay
+-- a siren.
 
 -- +goose Up
 CREATE TABLE alarm_incident_sources (
@@ -36,7 +39,7 @@ CREATE TABLE alarm_incident_sources (
 CREATE UNIQUE INDEX alarm_incident_sources_unique
     ON alarm_incident_sources(incident_id, ref);
 
--- Retention purges by incident; the detail view reads by incident.
+-- Reads are by incident.
 CREATE INDEX alarm_incident_sources_by_incident
     ON alarm_incident_sources(incident_id, at_ms);
 

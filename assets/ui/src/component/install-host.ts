@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 /**
  * Installs the component host. The entry module imports this first: the
  * stores read their host while their modules evaluate (the preferences

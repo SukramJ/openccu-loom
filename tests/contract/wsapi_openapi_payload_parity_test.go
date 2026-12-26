@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package contract
 
@@ -14,7 +14,7 @@ package contract
 // breaks outright (gen_ws cannot resolve the class) and the daemon ships
 // a field clients can't consume.
 //
-// This is exactly the drift that slipped through in 0.9.0: the D1
+// This is exactly the drift that slipped through in 0.9.0: the
 // `hub.system_update_changed` broadcast referenced
 // `HubSystemUpdateChangedPayload` in wsapi.json, but the schema was never
 // added to openapi.yaml — so the types regeneration failed in CI and the

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package hmreqctx provides cross-cutting request context propagation.
 //
@@ -15,12 +15,8 @@
 // request as it flows from north-bound adapters (REST, WS) through the domain
 // core to the south-bound CCU transports.
 //
-// - [RequestContext] dataclass - [NewContext] / [WithRequestContext]
-// (request_context CM) - [FromContext] (get_request_context) -
-// [RequestIDFromContext] (get_request_id) - [IsInService] (is_in_service)
-//
-// The Go equivalent does not use Python's ContextVar mechanism; it stores the
-// [RequestContext] inside a standard context.Context value instead.
+// The [RequestContext] travels as a value of a standard context.Context:
+// [WithRequestContext] stores it, [FromContext] reads it back.
 package hmreqctx
 
 import (

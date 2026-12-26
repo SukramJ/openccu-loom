@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build chiptool
 
@@ -18,9 +18,8 @@ import (
 )
 
 // sharedBridge is the per-suite bridge handle. Tests reach for it via
-// [requireBridge]; [TestMain] populates it once and the cleanup hook
-// registered after `m.Run()` tears it down when the test binary
-// exits.
+// [requireBridge], which populates it once; [TestMain] tears it down after
+// `m.Run()`.
 var (
 	sharedBridge        *harness.Bridge
 	sharedBridgeOnce    sync.Once
@@ -28,15 +27,14 @@ var (
 	sharedBridgeCleanup func()
 )
 
-// TestMain brings up the daemon + godevccu + chip-tool fabric for
-// the entire suite. The bridge's storage dirs (daemon SQLite,
+// TestMain runs the suite and then tears down what [requireBridge] brought
+// up: daemon, godevccu and chip-tool fabric. The bridge's storage dirs (daemon SQLite,
 // chip-tool KVS, godevccu listeners) live for the lifetime of the
 // `go test` binary so per-test cleanup hooks cannot tear them out
 // from under another test.
 //
-// When chip-tool is unreachable, TestMain still runs m.Run() so
-// individual tests can emit SKIP markers via [requireBridge] — the
-// canonical Go-test UX for "missing prerequisite".
+// Without chip-tool nothing is brought up and every test skips in
+// [requireBridge].
 func TestMain(m *testing.M) {
 	code := m.Run()
 	if sharedBridgeCleanup != nil {

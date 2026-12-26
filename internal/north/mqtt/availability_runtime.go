@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -24,8 +24,7 @@ import (
 //
 // # QoS 1, on the retraction too
 //
-// This is finding F5 of the runtime measurement. Both halves of an `online`
-// item are written only on a transition, so neither is repaired by a later
+// Both halves of an `online` item are written only on a transition, so neither is repaired by a later
 // publish the way a state is: a lost `false` leaves every entity of a dead
 // device showing its last value until something else flips the item, which
 // for a crash that suppresses the broker's last will is never — and a lost

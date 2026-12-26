@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CDP-aware siren tile. The CDP exposes turn_on / turn_off; the
   capabilities map tells us which axes (acoustic / optical / volume /

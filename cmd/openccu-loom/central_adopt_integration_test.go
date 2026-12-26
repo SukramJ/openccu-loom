@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build integration
 
@@ -137,7 +137,7 @@ func eventuallyAdoptTestGoroutineDelta(baseline int, total time.Duration) int {
 }
 
 // TestCentralOrchestratorAdoptsAndRemovesSecondCentralWithoutRestart is the
-// PR3 headline proof: central A comes up the normal boot-time way (New +
+// end-to-end proof: central A comes up the normal boot-time way (New +
 // Register + StartAll + WireCentrals, exactly as central.Bootstrap +
 // daemon.go do), then central B is adopted purely at RUNTIME through
 // [centralOrchestrator.adoptCentral] — the same call the REST
@@ -217,7 +217,7 @@ func TestCentralOrchestratorAdoptsAndRemovesSecondCentralWithoutRestart(t *testi
 	// wiring deps only need `reg` for this scenario — every other field
 	// wireCentralNorthbound reads is nil-guarded (MQTT, health tracker, ...).
 	orch := newCentralOrchestrator(reg, mgr, southboundWiringDeps{reg: reg, logger: logger}, cfg, logger, "",
-		nil, nil, nil, nil, nil, nil, nil)
+		nil, nil, nil, nil, nil)
 	if orch == nil {
 		t.Fatal("newCentralOrchestrator returned nil (bringUp manager was nil)")
 	}

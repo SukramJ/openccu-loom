@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmenum
 
@@ -9,7 +9,7 @@ package hmenum
 // older snapshot frozen by a connection outage, or whether the data
 // point has never been observed at all.
 //
-// See ADR 0018 for the full lifecycle.
+// See ADR 0019 for the full lifecycle.
 type ValueSource string
 
 // Lifecycle states a wire-side data point can be in.

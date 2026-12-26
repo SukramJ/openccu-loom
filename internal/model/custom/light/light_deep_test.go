@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package light
 
@@ -509,7 +509,8 @@ func TestRGBWLightModeDispatch(t *testing.T) {
 	}
 }
 
-// mode-conditional RGBW capability predicates.
+// TestRGBWLightCapabilityPredicates verifies the mode-conditional RGBW
+// capability predicates.
 //
 // HasHsColor == HasColor — both true for RGB/RGBW only.
 // HasColorTemperature — true for TunableWhite/RGBW only.
@@ -726,11 +727,7 @@ func TestRGBWLightCurrentHsColorReturnsValuesInRGBMode(t *testing.T) {
 	}
 }
 
-// --- helpers used by new tests ---
-
-// newIntegerRig is used in TestRGBWLightModeDispatch which needs a channel
-// that carries the mode sensor. The actual helper above builds that inline.
-// The unused import guard for hmtypes is satisfied by existing usages above.
+// Keeps the hmtypes import in use.
 var _ = hmtypes.DataPointKey{}
 
 // newGroupLevelDP creates a read-only (sensor) group-level Float DP. The DP
@@ -771,7 +768,7 @@ func newGroupLevelDPWithParam(t *testing.T, address string, param hmenum.Paramet
 	})
 }
 
-// --- PR #3166 regression tests: LEVEL_REAL / effectiveLevel stabilisation ---
+// --- LEVEL_REAL / effectiveLevel stabilisation ---
 
 // TestDimmerBrightnessUsesGroupLevelWhenBound verifies that on RF dimmers
 // (group-level parameter is LEVEL_REAL) Brightness() and IsOn() read from the
@@ -779,7 +776,7 @@ func newGroupLevelDPWithParam(t *testing.T, address string, param hmenum.Paramet
 //
 // HmIP dimmers (group-level parameter is LEVEL on a different channel) take
 // the action-channel path — see [TestDimmerHmIPUsesActionChannel] for the
-// matching #3181 regression test.
+// matching test.
 func TestDimmerBrightnessUsesGroupLevelWhenBound(t *testing.T) {
 	t.Parallel()
 
@@ -864,7 +861,7 @@ func TestDimmerHmIPUsesActionChannel(t *testing.T) {
 
 // TestDimmerBrightnessFallsBackToLevelWithoutGroupLevel verifies that when no
 // group-level DP has been bound, Brightness() reads from the action-channel
-// LEVEL as before the fix.
+// LEVEL.
 func TestDimmerBrightnessFallsBackToLevelWithoutGroupLevel(t *testing.T) {
 	t.Parallel()
 
@@ -965,7 +962,7 @@ func TestDimmerIsStateChangeUsesEffectiveLevel(t *testing.T) {
 // flipping `IsOn` back to true after the user clicked off.
 //
 // Scenario uses a LEVEL_REAL state mirror so the RF dimmer path is active
-// (HmIP dimmers use the action channel directly — see #3181).
+// (HmIP dimmers use the action channel directly).
 func TestDimmerIntermediateLevelDuringRamp(t *testing.T) {
 	t.Parallel()
 
@@ -1003,7 +1000,7 @@ func TestDimmerIntermediateLevelDuringRamp(t *testing.T) {
 
 	// CCU echoes an intermediate ramp value on the action channel. The
 	// group-level (state channel) still reports 0.75 — this is the window
-	// where the bug used to flip `IsOn` back to true.
+	// in which `IsOn` must not flip back to true.
 	level.OnEvent(0.745)
 	if on, ok := l.IsOn(); !ok || on {
 		t.Fatalf("after intermediate echo 0.745: IsOn()=(%v, %v) want (false, true)", on, ok)
@@ -1062,7 +1059,7 @@ func TestDimmerIntermediateLevelDuringRamp(t *testing.T) {
 // With LEVEL_REAL = 0.0 (off) and action LEVEL = 0.7 (a stale ramp echo
 // before LEVEL_REAL caught up), IsOn must return false.
 //
-// On HmIP dimmers the action channel wins regardless — see #3181.
+// On HmIP dimmers the action channel wins regardless.
 func TestDimmerIsOnUsesEffectiveLevel(t *testing.T) {
 	t.Parallel()
 

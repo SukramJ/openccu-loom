@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package middleware
 
@@ -79,9 +79,8 @@ func traceFromHeader(header string) (traceID, spanID, parentSpanID string) {
 
 // SetCentralName replaces (or installs) the [hmreqctx.RequestContext] in
 // r.Context() with CentralName set, so downstream slog records carry the
-// central scope. [CentralFromURL] is its caller once the URL parameter is
-// resolved; it stays exported because it is the only way to install the
-// scope on a request that reached the handler some other way, and it
+// central scope. [CentralFromURL] calls it once the URL parameter is
+// resolved, and [DeviceCentral] for a request bound to one CCU. It
 // rebuilds the whole request context when [ReqContext] never ran rather
 // than dropping the scope silently.
 func SetCentralName(r *http.Request, name string) *http.Request {
@@ -103,10 +102,10 @@ func SetCentralName(r *http.Request, name string) *http.Request {
 }
 
 // CentralFromURL reads the central-scoping URL parameter, calls
-// [SetCentralName] with it, and returns the enriched request. Both
-// spellings the router uses are accepted (`{central}` on the CCU-host
-// and diagnostics routes, `{central_name}` on any route that spells it
-// out); a request carrying neither is returned unchanged.
+// [SetCentralName] with it, and returns the enriched request. Two
+// spellings are accepted: `{central}`, which the CCU-host and diagnostics
+// routes use, and `{central_name}`, which no route uses today. A request
+// carrying neither is returned unchanged.
 func CentralFromURL(r *http.Request) *http.Request {
 	for _, param := range [...]string{"central", "central_name"} {
 		if name := chi.URLParam(r, param); name != "" {

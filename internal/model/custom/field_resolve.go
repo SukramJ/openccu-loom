@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package custom
 
@@ -30,7 +30,7 @@ import (
 // exactly the data point whose visibility the materializer forced:
 //
 //  1. `Fields` — the primary channel's own field map (→ ch),
-//  2. `ChannelFields[AnyChannelOffset]` — Python's `None` key (→ ch),
+//  2. `ChannelFields[AnyChannelOffset]` — fields of any channel (→ ch),
 //  3. `ChannelFields[n]` — rebased to absolute channel numbers,
 //  4. `FixedChannelFields[n]` — already absolute.
 //

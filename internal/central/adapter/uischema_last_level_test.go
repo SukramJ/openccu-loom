@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -61,5 +61,28 @@ func TestLastLevelComesFromTheSpecialValueNotFromMax(t *testing.T) {
 	}
 	if before == p.HasLastValue {
 		t.Errorf("declaring SPECIAL OLD_LEVEL changed nothing (%v -> %v)", before, p.HasLastValue)
+	}
+}
+
+// TestLastLevelComesFromTheListFormOfTheSpecialValue pins that the list of
+// {"ID", "VALUE"} members counts like the object keyed by the id: a device
+// whose description carries it offers the last known level too.
+func TestLastLevelComesFromTheListFormOfTheSpecialValue(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		special string
+		want    bool
+	}{
+		"list with the member":    {`[{"ID": "NOT_USED", "VALUE": 25.5}, {"ID": "OLD_LEVEL", "VALUE": 1.005}]`, true},
+		"list without the member": {`[{"ID": "NOT_USED", "VALUE": 25.5}]`, false},
+		"object with the member":  {`{"OLD_LEVEL": 1.005}`, true},
+		"empty list":              {`[]`, false},
+		"none":                    {``, false},
+	} {
+		p := &hmapi.UISchemaParameter{Name: "SHORT_COND_VALUE_LO", Type: "FLOAT", Unit: "100%", Max: json.RawMessage("1.0")}
+		enrichLinkParameter(p, json.RawMessage(tc.special), "en")
+		if p.HasLastValue != tc.want {
+			t.Errorf("%s: HasLastValue = %v, want %v", name, p.HasLastValue, tc.want)
+		}
 	}
 }

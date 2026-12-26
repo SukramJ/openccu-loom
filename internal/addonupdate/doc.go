@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package addonupdate implements the CCU add-on self-update feature
 // described in ADR 0057: a daemon-driven check/download/verify/install

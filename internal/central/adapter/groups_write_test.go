@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Tests for GroupsDomain's write surface (Create / Update / Delete / Types /
 // SuitableMembers) and writerFor's capability gate, in groups_write.go.
@@ -81,7 +81,7 @@ type fakeGroupWriterOps struct {
 
 	metadataCalls []string
 
-	// GR04 recording. regaIDs maps a member address→ReGa id; nil synthesizes
+	// Operate-only recording. regaIDs maps a member address→ReGa id; nil synthesizes
 	// "rega-<address>" so the post-save operate-only flag still runs.
 	regaIDs     map[string]string
 	operateOnly map[string]bool
@@ -457,7 +457,7 @@ func TestGroupsDomainWriterForUnsupportedBackend(t *testing.T) {
 	}
 }
 
-// TestGroupsDomainCreateAppliesOperateOnly verifies the GR04 post-save side
+// TestGroupsDomainCreateAppliesOperateOnly verifies the post-save side
 // effect: every member device gets the group's forbid_single_operation flag
 // applied (Device.setOperateGroupOnly), deduplicated per device. The group's
 // own virtual device is intentionally NOT renamed post-save (the CCU labels it
@@ -479,7 +479,7 @@ func TestGroupsDomainCreateAppliesOperateOnly(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	// GR04: each member device gets operate-only = the group flag.
+	// Each member device gets operate-only = the group flag.
 	for _, dev := range []string{"000AAA0000001", "000BBB0000002"} {
 		if !fb.operateOnly["rega-"+dev] {
 			t.Errorf("operateOnly[rega-%s] = false, want true", dev)

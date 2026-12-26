@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package wiring lets the composition root declare its wiring as data
 // while it performs it, so that "is X wired" becomes a question a test
@@ -9,8 +9,7 @@
 // carelessly. It is that almost nothing about it is decidable: the
 // guards that exist match a setter's *name* and so answer "yes, some
 // function called something with that name exists" for a seam whose
-// collaborator never arrives, or arrives too late. Every audit round
-// has found fresh instances of that one class.
+// collaborator never arrives, or arrives too late.
 //
 // A declared seam has no such gap. It is a value in a ledger the
 // running daemon carries, so a test asks the daemon what it wired
@@ -19,9 +18,9 @@
 // its entry with it.
 //
 // This package deliberately starts with one seam class: the per-central
-// registry observer ([OnCentral]). It is the class CLAUDE.md's second
-// wiring rule names, it spans the composition root and four north-bound
-// packages, and every one of its call sites has the same shape, so
+// registry observer ([PhasePerCentral]). It is the class CLAUDE.md's second
+// wiring rule names, it spans the composition root, the central adapter and
+// several north-bound packages, and every one of its call sites has the same shape, so
 // "declared" and "attached" can be compared exactly. Later phases widen
 // the ledger to setter and struct-field seams; the shape of [Seam] is
 // chosen with that in mind.
@@ -107,7 +106,7 @@ const (
 // consequence is a seam nobody needs, and the sentence is what a
 // reader of a failing guard needs first.
 //
-// loom:reachable:reason="constructed as a composite literal at all eighteen OnRegisterDeclared call sites across cmd/ and five internal/ packages, and returned by Manifest.Seams; a type reached only through literals, which the analyzer's heuristic does not follow"
+// loom:reachable:reason="constructed as a composite literal at the OnRegisterDeclared call sites across cmd/ and internal/, and returned by Manifest.Seams; a type reached only through literals, which the analyzer's heuristic does not follow"
 type Seam struct {
 	// Name is the stable identifier, in `<subsystem>.<what>` form —
 	// e.g. "history.recorder". It is what a guard names and what the

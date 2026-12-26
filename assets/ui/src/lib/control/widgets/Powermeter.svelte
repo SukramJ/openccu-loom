@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CONTROL widget for the POWERMETER / POWERMETER_IEC / POWERMETER_IGL
   / POWERMETER_PSM families. Read-only — all slots are sensor

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { api, ApiError, friendlyError } from "$lib/api/client";
 import { t } from "$lib/i18n";
 import { toastStore } from "./toast.svelte";
@@ -170,8 +173,7 @@ function createAlarmPanelStore() {
         changed = true;
       }
     }
-    // Reassign only when nothing else already mutated a proxied member,
-    // so the getter consumers re-run their $derived blocks.
+    // A new object makes every reader of the `countdowns` getter re-run.
     if (changed) countdowns = { ...countdowns };
   }
 
@@ -278,7 +280,7 @@ function createAlarmPanelStore() {
 
   // Control verbs. Each swallows failure into a toast and returns a
   // success flag — the UI must never be blocked by an alarm action, and
-  // silence/disarm in particular are single-tap safety paths (S3/S6).
+  // silence/disarm in particular are single-tap safety paths.
   async function arm(
     id: string,
     req: AlarmArmRequest,
@@ -301,8 +303,9 @@ function createAlarmPanelStore() {
     }
   }
 
-  // Silence never carries a SPA-collected code — the Overview never
-  // prompts for one (S3). The optional param exists only for callers
+  // Silence never carries a SPA-collected code: silencing is never gated
+  // (notes/concepts/alarm-concept.md, invariant S3), so the Overview does
+  // not prompt for one. The optional param exists only for callers
   // wiring a per-surface silence policy; the human panel leaves it unset.
   async function silence(id: string, code?: string): Promise<boolean> {
     try {

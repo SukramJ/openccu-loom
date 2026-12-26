@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -15,7 +15,7 @@ import (
 // a double that models only one of them pins the wrong number:
 //
 //   - The BROKER sends one copy of the message per matching subscription.
-//     MQTT 3.1.1 §4.7.3 / 5.0 §3.3.4 permit it and Mosquitto and EMQX both
+//     MQTT 3.1.1 §3.3.5 / 5.0 §3.3.4 permit it and Mosquitto and EMQX both
 //     do it; it was measured against Mosquitto 2.1.2 on v3.1.1 and v5 alike.
 //   - The CLIENT then re-matches every arriving copy against its whole local
 //     filter list and calls EVERY matching handler, without correlating a
@@ -174,17 +174,15 @@ const classBBase = "openccu-loom"
 // seven-segment branch: `values` and `master` pass, and `default:` drops with
 // a debug line.
 //
-// Before this test that guard had no coverage at all (finding **F2**). The
-// sibling class A — the six-segment `week_profile` overlap, guarded by
-// `reservedLegacyParamSegments` — has
+// This test is what covers that guard. The sibling class A — the six-segment
+// `week_profile` overlap, guarded by `reservedLegacyParamSegments` — has
 // TestWeekProfileCommandDoesNotAlsoIssueADataPointWrite, and the class-A
 // guard's own doc comment says class B "gets the same protection for free".
 // That is true of the mechanism and was false of the coverage: `combined` and
 // `schedule` were exercised only through `NoopClient.DeliverInbound(filter,
 // topic, …)`, which delivers through ONE named filter and therefore cannot
-// observe a second dispatch by construction. Nine of the eleven
-// double-matched command topics in this repository's discovery goldens are
-// class B.
+// observe a second dispatch by construction. Nine of the eleven double-matched
+// command topics in this repository's discovery goldens are class B.
 //
 // Pinned rows that are defects:
 //

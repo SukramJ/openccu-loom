@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmlog
 
@@ -19,9 +19,8 @@ import (
 // descendant carries an explicit override of its own.
 //
 // Overrides may carry a TTL. An expired override is treated as absent
-// by [Resolve] and removed lazily on the next [Sweep] call; a daemon
-// background job is expected to invoke [Sweep] periodically (every
-// 30 s is enough — TTL semantics are coarse on purpose).
+// by [Resolve] and removed by the next [Sweep] call, which nothing in
+// the daemon makes periodically.
 //
 // Concurrency: the registry is safe for concurrent use. The hot path
 // is [Resolve], called once per log record via a [Leveler]; it holds

@@ -1,4 +1,6 @@
 !# name: create_backup_status.fn
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !#
 !# This script checks the status of a backup started by create_backup_start.fn.
 !# Returns:

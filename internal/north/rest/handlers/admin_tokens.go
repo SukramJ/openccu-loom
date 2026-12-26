@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -18,7 +18,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/store/sqlite"
 )
 
-// TokenAdminService is the DI surface for the /api/v1/admin/auth/tokens
+// TokenAdminService is the DI surface for the /api/v1/auth/tokens/v2
 // endpoints. The router wires a [*sqlite.TokenStore] underneath.
 type TokenAdminService interface {
 	// Create generates a new bearer token. The plaintext token is
@@ -44,7 +44,7 @@ type TokenSocketRevoker interface {
 	CloseByToken(fingerprint string) int
 }
 
-// createTokenRequest is the body of POST /admin/auth/tokens.
+// createTokenRequest is the body of POST /auth/tokens/v2.
 // ExpiresInDays, when set and positive, bounds the token's lifetime; a
 // nil or non-positive value creates a token that never expires.
 type createTokenRequest struct {
@@ -72,7 +72,7 @@ type createTokenResponse struct {
 	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
 }
 
-// tokenListEntry is one element of the GET /admin/auth/tokens response.
+// tokenListEntry is one element of the GET /auth/tokens/v2 response.
 // Plaintext secrets are never included.
 type tokenListEntry struct {
 	Fingerprint string     `json:"fingerprint"`
@@ -83,7 +83,7 @@ type tokenListEntry struct {
 	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
 }
 
-// CreateTokenAdmin handles POST /admin/auth/tokens. It generates a fresh
+// CreateTokenAdmin handles POST /auth/tokens/v2. It generates a fresh
 // bearer token and returns the plaintext value exactly once. The
 // operator must copy the token immediately — the daemon cannot recover
 // it from disk.
@@ -150,7 +150,7 @@ func CreateTokenAdmin(svc TokenAdminService, rec audit.Recorder) http.HandlerFun
 	}
 }
 
-// DeleteTokenAdmin handles DELETE /admin/auth/tokens/{fingerprint}.
+// DeleteTokenAdmin handles DELETE /auth/tokens/v2/{fingerprint}.
 // Returns 404 when the fingerprint is unknown. On success the sockets the
 // token opened are closed too, so the revocation reaches the command
 // plane and not just REST (see [TokenSocketRevoker]).
@@ -187,7 +187,7 @@ func DeleteTokenAdmin(svc TokenAdminService, rec audit.Recorder, sockets TokenSo
 	}
 }
 
-// ListTokensV2 handles GET /admin/auth/tokens. Returns every token
+// ListTokensV2 handles GET /auth/tokens/v2. Returns every token
 // sorted by subject. Plaintext secrets are never included.
 func ListTokensV2(svc TokenAdminService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

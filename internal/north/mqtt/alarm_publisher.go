@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -273,9 +273,7 @@ func (p *AlarmMQTTPublisher) PublishFailedToArm(zoneID, zoneName string, mode hm
 		ZoneID:   zoneID,
 		ZoneName: name,
 		Mode:     string(mode),
-		// Display names, matching the TRIGGER event. Before this the
-		// two events disagreed: TRIGGER carried names, FAILED_TO_ARM
-		// carried opaque sensor row IDs.
+		// Display names, matching the TRIGGER event.
 		OpenSensors: alarmSourceNames(refs),
 		Sources:     alarmSourcePayloads(refs),
 	})
@@ -708,7 +706,7 @@ func (p *AlarmMQTTPublisher) zoneCodePolicy(ctx context.Context, zoneID string) 
 	return p.svc.EffectiveCodePolicy(ctx, zoneID)
 }
 
-// modesFromReadiness extracts the configured protection modes of an zone
+// modesFromReadiness extracts the configured protection modes of a zone
 // from its per-mode readiness map (the engine computes readiness for
 // exactly the configured modes). Order is irrelevant — the discovery
 // builder re-orders features canonically.
@@ -741,9 +739,9 @@ func (b *Bridge) PublishAlarmDiscovery(ctx context.Context, item DiscoveryItem) 
 	if !item.OK || !b.cfg.HADiscoveryEnabled {
 		return nil
 	}
-	// The alarm plane is daemon-level, not per-central — areas span
-	// centrals rather than the other way around (notes/concepts/alarm-concept.md
-	// §14) — so there is no central to label a publish_errors increment with.
+	// The alarm plane is daemon-level, not per-central — zones span centrals
+	// rather than the other way around (notes/concepts/alarm-concept.md §14)
+	// — so there is no central to label a publish_errors increment with.
 	return b.publishDiscovery(ctx, "", item.Component, item.NodeID, item.ObjectID, item.Payload)
 }
 
@@ -771,13 +769,9 @@ func (b *Bridge) RetractAlarmDiscovery(ctx context.Context, component, nodeID, o
 // Assistant present and permanently unknown — declared and published have
 // to stay the same set.
 //
-// The bookkeeping is the same defect the Security & Safety plane carried
-// until it was routed through named bridge publishers: this function
-// wrote straight to the client, so its retained topics never entered
-// `rawTopics` — no sweep and no device-removal retraction could reach
-// them — and its publishes appeared in neither `messages_sent` nor
-// `publish_errors`. An alarm surface is the last plane whose publishes an
-// operator should have to take on trust.
+// Routing through the bridge publisher is what puts the topic into the
+// retained-topic index, where the sweeps and the device-removal retraction
+// find it, and the publish into `messages_sent` / `publish_errors`.
 func (b *Bridge) PublishAlarmState(ctx context.Context, topic string, val any) error {
 	return b.publishRuntimeStatus(ctx, "", topic, val, nil)
 }
@@ -786,11 +780,10 @@ func (b *Bridge) PublishAlarmState(ctx context.Context, topic string, val any) e
 // item (`val` true/false). Not gated on the raw plane, for the same reason
 // as [Bridge.PublishAlarmState]: the discovery payload names this topic.
 //
-// QoS 1, not the state QoS, and that was already so: availability is the
-// one topic whose loss the next publish cannot repair, because the plane
-// writes it only on a flip. [Bridge.PublishAvailability] and
-// [Bridge.PublishSecurityAvailability] pin the same guarantee — the three
-// availability topics of one daemon must not have three different ones.
+// QoS 1, not the state QoS: availability is the one topic whose loss the next
+// publish cannot repair, because the plane writes it only on a flip.
+// [Bridge.PublishAvailability] and [Bridge.PublishSecurityAvailability] pin
+// the same guarantee.
 //
 // It records the topic and counts the publish for the reason spelled out
 // on [Bridge.PublishAlarmState].
@@ -802,9 +795,8 @@ func (b *Bridge) PublishAlarmAvailability(ctx context.Context, topic string, onl
 	}
 	// Both indexes, deliberately. The availability publisher's own map is
 	// what its retraction and its sweep walk; `rawTopics` is what this
-	// daemon's device-removal and retained-orphan passes walk, and #797 put
-	// this topic there on purpose. Dropping either would give one of the two
-	// a blind spot.
+	// daemon's device-removal and retained-orphan passes walk. Dropping
+	// either would give one of the two a blind spot.
 	b.rememberRawTopic(topic)
 	if sent {
 		b.incMessagesSent("")
@@ -815,14 +807,10 @@ func (b *Bridge) PublishAlarmAvailability(ctx context.Context, topic string, onl
 // RetractAlarmAvailability clears a retained alarm availability topic and
 // drops it from both indexes.
 //
-// Separate from [Bridge.RetractAlarmTopic] because the two go out at
-// different levels now, and that is finding F5: the publish pinned QoS 1
-// while the retraction used the state QoS, which is 0. A lost `offline` is
-// bad, and a lost retraction is worse — it leaves a retained `online`
-// standing for a zone that no longer exists, which Home Assistant reads on
-// every restart and keeps permanently available. Routing it through the
-// availability publisher means one stated level covers both halves and they
-// cannot drift apart again. See [newAvailabilityPublisher].
+// Separate from [Bridge.RetractAlarmTopic] because availability goes out at
+// QoS 1: a lost retraction leaves a retained `online` standing for a zone
+// that no longer exists, which Home Assistant reads on every restart and
+// keeps permanently available. See [newAvailabilityPublisher].
 func (b *Bridge) RetractAlarmAvailability(ctx context.Context, topic string) error {
 	if err := b.retractOnline(ctx, topic); err != nil {
 		b.incPublishErrors("")

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
 // CDP-aware widget dispatch. Each kind string returned by the backend
 // (`internal/model/custom/cdpkind`) maps to a Svelte widget that knows
 // how to drive that kind of device through the

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CONTROL widget for the DIMMER family (CCU CONTROL prefixes DIMMER
   and DIMMER_REAL). Composes a ControlTile with a state-coloured

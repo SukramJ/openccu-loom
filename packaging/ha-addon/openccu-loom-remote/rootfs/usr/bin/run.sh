@@ -1,4 +1,7 @@
 #!/command/with-contenv bashio
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
+#
 # shellcheck shell=bash
 # Entrypoint for the OpenCCU-Loom Remote ingress proxy inside the HA add-on.
 # The proxy reads /data/options.json itself (instances, log_level); only the

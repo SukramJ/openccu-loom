@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -58,8 +58,7 @@ const updateLatestVersionTemplate = "{{ value_json.val.latest_firmware }}"
 // updateJSONAttributesTemplate republishes the whole firmware document as
 // entity attributes, so an operator can inspect all four fields
 // (firmware, latest_firmware, in_progress, firmware_update_state) from the
-// entity rather than from the broker. It is [hamodel.Description]
-// vocabulary since go-hamqtt v0.24.0.
+// entity rather than from the broker.
 const updateJSONAttributesTemplate = hadiscovery.StatusAttributesTemplate
 
 // updateDocumentTemplate hands Home Assistant's update platform the status
@@ -90,7 +89,8 @@ type updateEntity struct {
 // does not carry.
 //
 // All four are platform `update`'s own vocabulary —
-// latest_version_topic, latest_version_template and title — and belong in
+// latest_version_topic, latest_version_template, title and
+// display_precision — and belong in
 // the platform's typed [hadiscovery.UpdateFields] rather than in a
 // description that says what an entity is. `display_precision` is update's
 // own spelling too: the model's Precision projects to
@@ -168,9 +168,10 @@ func (c updateDiscoveryContext) Availability(dev *hamodel.Device, e hamodel.Enti
 }
 
 // UniqueID implements [hadiscovery.Context] with the id this daemon
-// already publishes. It carries no central: a real device's address is
-// globally unique, and scoping it would re-key every firmware-update
-// entity on every fleet at once.
+// already publishes. It carries no central for a hardware address, which is
+// globally unique: scoping it would re-key every firmware-update entity on
+// every fleet at once. Only an address that repeats across CCUs carries the
+// central's serial (see [DefaultDiscoveryBuilder.scopedUniqueID]).
 func (c updateDiscoveryContext) UniqueID(*hamodel.Device, hamodel.Entity) string {
 	return c.uniqueID
 }
@@ -275,9 +276,8 @@ func (d *DefaultDiscoveryBuilder) BuildUpdateDiscovery(centralName string, ev Up
 		Layout: updateTopicLayout{d: d, ev: ev, central: centralName},
 		Lang:   d.Locale,
 		// The description's own template wins over the encoding, so
-		// this only decides what an unset one would have produced. It
-		// is set for the same reason it is set on the other planes:
-		// this daemon's state topics carry no envelope.
+		// this decides nothing on this plane; it only says what an unset
+		// template would have produced.
 		Enc:        hadiscovery.RawEncoding,
 		Translator: d.tr,
 		uniqueID:   uniqueID,
@@ -322,14 +322,17 @@ func (b *Bridge) DescribeUpdateDiscovery(centralName string, ev UpdateEvent) Dis
 	return b.describeItem(func(d *DefaultDiscoveryBuilder) DiscoveryItem { return d.BuildUpdateDiscovery(centralName, ev) })
 }
 
-// PublishUpdateState publishes the firmware-state JSON to the per-device
-// retained update state topic.
+// PublishUpdateState publishes the firmware document to the per-device
+// retained update state topic, as the `val` of its status object. The
+// document's fields:
 //
-// { "firmware":              "<installed>", "latest_firmware":
-// "<target>", "in_progress":           <bool>, "firmware_update_state":
-// "<state-string>" }
+//   - firmware: the installed version
+//   - latest_firmware: the target version
+//   - in_progress: whether an update runs
+//   - firmware_update_state: the CCU's state string
 //
-// No-ops when the raw plane is disabled or state is nil.
+// A nil state is published as an empty document. No-op when the raw plane is
+// disabled.
 func (b *Bridge) PublishUpdateState(ctx context.Context, centralName, iface, address string, state payload.StatePayload) error {
 	if !b.cfg.RawEnabled {
 		return nil

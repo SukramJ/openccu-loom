@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -388,7 +388,53 @@ func TestDiscoveryFallbackWithoutDeviceObject(t *testing.T) {
 	}
 }
 
-// ── L1 — ConfigPayload passthrough for min_temp ────────────────────────────
+// TestDiscoverySensorWithTheCCUPercentUnitIsAMeasurement verifies that the
+// attribute rules see the unit the payload publishes. The CCU spells a
+// percentage "100%"; a parameter without a rule of its own (LEVEL_REAL) takes
+// its state class from the rule for the unit "%".
+func TestDiscoverySensorWithTheCCUPercentUnitIsAMeasurement(t *testing.T) {
+	db := NewDefaultDiscoveryBuilder(NewTopicBuilder("gh"), "ccu")
+	_, _, _, buf, ok := db.Build(Event{
+		Interface: "BidCos-RF", DeviceAddress: "000A", ChannelNo: 1, Parameter: "LEVEL_REAL",
+		Category: hmenum.DataPointCategorySensor, Model: "HM-LC-Dim1T-FM",
+		Descriptor: &pload.GenericConfig{Unit: "100%", Type: hmenum.ParameterTypeFloat},
+	})
+	if !ok {
+		t.Fatal("build")
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(buf, &payload); err != nil {
+		t.Fatalf("payload: %v", err)
+	}
+	if payload["unit_of_measurement"] != "%" || payload["state_class"] != "measurement" {
+		t.Fatalf("unit_of_measurement=%v state_class=%v, want %% and measurement", payload["unit_of_measurement"], payload["state_class"])
+	}
+}
+
+// TestDiscoverySwitchedSocketIsAnOutlet verifies the device class a plug's
+// switch is published with, against the class of any other switch.
+func TestDiscoverySwitchedSocketIsAnOutlet(t *testing.T) {
+	db := NewDefaultDiscoveryBuilder(NewTopicBuilder("gh"), "ccu")
+	for model, want := range map[string]string{"HmIP-PS": "outlet", "HmIP-BSM": "switch"} {
+		_, _, _, buf, ok := db.Build(Event{
+			Interface: "HmIP-RF", DeviceAddress: "000A", ChannelNo: 3,
+			Parameter: "STATE", Category: hmenum.DataPointCategorySwitch, Model: model,
+			Writable: true,
+		})
+		if !ok {
+			t.Fatalf("%s: build", model)
+		}
+		var payload map[string]any
+		if err := json.Unmarshal(buf, &payload); err != nil {
+			t.Fatalf("%s: payload: %v", model, err)
+		}
+		if payload["device_class"] != want {
+			t.Errorf("%s: device_class=%v, want %s", model, payload["device_class"], want)
+		}
+	}
+}
+
+// ── ConfigPayload passthrough for min_temp ────────────────────────────
 //
 // After ADR 0008 step B, the _OFF_TEMPERATURE floor logic (4.5 → 5.0) moved
 // to the model layer (internal/model/custom/climate.go). The bridge now
@@ -452,7 +498,7 @@ func TestClimateMinTempFromConfigPayload(t *testing.T) {
 	}
 }
 
-// ── L2 — temp_step from builder body ───────────────────────────────────────
+// ── temp_step from builder body ───────────────────────────────────────
 //
 // After ADR 0010, temp_step comes from the HADiscoveryPayload builder body.
 // The model layer provides the step value; the aggregator passes it verbatim.
@@ -530,7 +576,7 @@ func TestClimateStepAbsentWhenNotInConfigPayload(t *testing.T) {
 	}
 }
 
-// ── L6 — multiplier in MQTT Discovery ──────────────────────────────────────
+// ── multiplier in MQTT Discovery ──────────────────────────────────────
 //
 // When ev.Channel implements channelMultiplierReader and returns a non-trivial
 // multiplier (≠ 1.0), applyMultiplierSensor / applyMultiplierNumber must patch
@@ -764,7 +810,7 @@ func TestSensorMultiplierAbsentWhenTrivial(t *testing.T) {
 	}
 }
 
-// ── H1 ─────────────────────────────────────────────────────────────────────
+// ── climate modes ─────────────────────────────────────────────────────────────────────
 
 // TestClimateModesInPayload pins the full Build path: modes appear in the
 // payload and the state/command templates are present. The builder owns
@@ -835,7 +881,7 @@ func TestClimateModesInPayload(t *testing.T) {
 	}
 }
 
-// ── H2 ─────────────────────────────────────────────────────────────────────
+// ── lock state tokens ─────────────────────────────────────────────────────────────────────
 
 // TestLockStateTokensAreHALifecycleStrings pins the contract that
 // state_locked/state_unlocked/state_jammed/state_unlocking are HA
@@ -970,7 +1016,7 @@ func TestButtonLockAggregateGetsAResolvedName(t *testing.T) {
 	}
 }
 
-// ── H3 ─────────────────────────────────────────────────────────────────────
+// ── light effect list ─────────────────────────────────────────────────────────────────────
 
 // TestLightEffectListPresentWhenEFFECTParameter pins that effect_list is
 // included in the Discovery payload when the model builder includes it.
@@ -1067,7 +1113,7 @@ func TestLightNoEffectListWhenBuilderOmitsIt(t *testing.T) {
 	}
 }
 
-// ── H4 ─────────────────────────────────────────────────────────────────────
+// ── siren capabilities ─────────────────────────────────────────────────────────────────────
 
 // TestSirenCapabilitiesDefaultsInPayload verifies that support_duration
 // and support_volume_set pass through from the builder body.
@@ -1178,7 +1224,7 @@ func TestSirenNoAvailableTonesWhenBuilderOmitsIt(t *testing.T) {
 	}
 }
 
-// ── H5 ─────────────────────────────────────────────────────────────────────
+// ── hub device block ─────────────────────────────────────────────────────────────────────
 
 // TestHubDeviceBlockStaticFallback verifies that hubDeviceBlock
 // produces a valid block with static defaults when HubInfo is zero.
@@ -1328,56 +1374,7 @@ func TestSensorForceUpdateNoExpireAfter(t *testing.T) {
 	}
 }
 
-// ─── H-029 options field for ENUM sensors ───────────────────────────────────
-
-// fakeEnumChannel implements channelEnumValuesReader as well as
-// ChannelInspector so the sensor builder can read the value list.
-type fakeEnumChannel struct {
-	fakeChannelInspector
-	valueList []string
-}
-
-func (f *fakeEnumChannel) ParameterValueList(_ string) []string {
-	return f.valueList
-}
-
-func TestSensorEnumOptions_H029(t *testing.T) {
-	t.Parallel()
-
-	channel := &fakeEnumChannel{
-		params: map[string]struct{}{
-			"ENUM_PARAM": {},
-		},
-		valueList: []string{"A", "B", "C"},
-	}
-
-	// Build a sensor that resolves to device_class=enum to trigger options.
-	ev := Event{
-		Central:       "ccu-01",
-		Interface:     "HmIP-RF",
-		DeviceAddress: "0001ABCD",
-		ChannelNo:     1,
-		Parameter:     "ENUM_PARAM",
-		Channel:       channel,
-	}
-	// classifyComponent does not classify ENUM_PARAM → skip if no sensor.
-	// Use OPERATING_VOLTAGE_LEVEL which resolves to battery (no enum).
-	// Instead: override device_class by building with a generic sensor param
-	// then injecting the enum options via channel. We test the options branch
-	// directly by constructing an event with device_class="enum" via the
-	// entity descriptions override table.
-	// Test the channelEnumValuesReader interface is used when device_class=enum.
-	_ = ev // suppress unused warning; we test the interface directly below.
-
-	// Direct test of channelEnumValuesReader type assertion in sensor branch.
-	var r channelEnumValuesReader = channel
-	vals := r.ParameterValueList("ENUM_PARAM")
-	if len(vals) != 3 || vals[0] != "A" {
-		t.Fatalf("ParameterValueList: got %v want [A B C]", vals)
-	}
-}
-
-// ─── H-038 displayChannelName excludes device name ──────────────────────────
+// ─── displayChannelName excludes device name ──────────────────────────
 
 // displayChannelName MUST NOT include the device name — HA's MQTT
 // integration prepends device.name to entity name automatically when
@@ -1421,7 +1418,7 @@ func TestDisplayChannelName_H038(t *testing.T) {
 	}
 }
 
-// ─── H-037 InstallModeState interface_id field ────────────────────────────
+// ─── InstallModeState interface_id field ────────────────────────────
 
 // (Tested via the REST handler DTO — just verify the field exists and
 // round-trips through JSON.)
@@ -1435,12 +1432,12 @@ func TestInstallModeStateDTOHasInterfaceID_H037(t *testing.T) {
 	_ = strings.ToLower("interface_id") // sanity placeholder
 }
 
-// ── H-009 ──────────────────────────────────────────────────────────────────
+// ── valve reports_position ──────────────────────────────────────────────────────────────────
 // Valve reports_position must default to false.
 // After ADR 0008 step B, Source-mode is required; reports_position comes
 // from Source.Config() (default false when absent).
 
-// TestValveReportsPositionDefaultFalse pins H-009: a valve builder that
+// TestValveReportsPositionDefaultFalse pins that a valve builder that
 // sets reports_position=false passes it through the aggregator unchanged.
 // ADR 0010: reports_position belongs to the model layer; the bridge passes
 // it verbatim.
@@ -1501,10 +1498,10 @@ func TestValveReportsPositionTrueWhenBuilderSetsIt(t *testing.T) {
 	}
 }
 
-// ── H-012 ──────────────────────────────────────────────────────────────────
+// ── sysvar entity_category ──────────────────────────────────────────────────────────────────
 // Sysvar entity_category must only be "config" for writable LIST (Select).
 
-// TestSysvarWritableSelectGetsConfigCategory pins H-012: writable LIST
+// TestSysvarWritableSelectGetsConfigCategory pins that writable LIST
 // sysvars receive entity_category="config".
 func TestSysvarWritableSelectGetsConfigCategory(t *testing.T) {
 	t.Parallel()
@@ -1529,7 +1526,7 @@ func TestSysvarWritableSelectGetsConfigCategory(t *testing.T) {
 	}
 }
 
-// TestSysvarReadOnlySensorHasNoCategory pins H-012: read-only sensor
+// TestSysvarReadOnlySensorHasNoCategory pins that read-only sensor
 // sysvars must NOT receive entity_category.
 func TestSysvarReadOnlySensorHasNoCategory(t *testing.T) {
 	t.Parallel()
@@ -1551,7 +1548,7 @@ func TestSysvarReadOnlySensorHasNoCategory(t *testing.T) {
 	}
 }
 
-// TestSysvarReadOnlyListSensorHasNoCategory pins H-012: read-only LIST
+// TestSysvarReadOnlyListSensorHasNoCategory pins that read-only LIST
 // sysvars surface as sensor/enum without entity_category.
 func TestSysvarReadOnlyListSensorHasNoCategory(t *testing.T) {
 	t.Parallel()
@@ -1574,10 +1571,10 @@ func TestSysvarReadOnlyListSensorHasNoCategory(t *testing.T) {
 	}
 }
 
-// ── H-015 ──────────────────────────────────────────────────────────────────
+// ── SUBMIT and INHIBIT ──────────────────────────────────────────────────────────────────
 // SUBMIT → Button, INHIBIT → Switch.
 
-// TestSubmitClassifiedAsButton pins H-015: SUBMIT (DataPointCategoryButton)
+// TestSubmitClassifiedAsButton pins that SUBMIT (DataPointCategoryButton)
 // maps to HAComponentButton via componentFromCategory.
 func TestSubmitClassifiedAsButton(t *testing.T) {
 	t.Parallel()
@@ -1590,7 +1587,7 @@ func TestSubmitClassifiedAsButton(t *testing.T) {
 	}
 }
 
-// TestInhibitClassifiedAsSwitch pins H-015: INHIBIT (DataPointCategorySwitch)
+// TestInhibitClassifiedAsSwitch pins that INHIBIT (DataPointCategorySwitch)
 // maps to HAComponentSwitch via componentFromCategory.
 func TestInhibitClassifiedAsSwitch(t *testing.T) {
 	t.Parallel()
@@ -1603,11 +1600,11 @@ func TestInhibitClassifiedAsSwitch(t *testing.T) {
 	}
 }
 
-// ── H-016 ──────────────────────────────────────────────────────────────────
+// ── cover device_class ──────────────────────────────────────────────────────────────────
 // The model layer (Blind.HADiscoveryPayload) owns device_class.
 // The aggregator passes it through verbatim. ADR 0010.
 
-// TestCoverDeviceClassPassedThrough pins H-016: device_class="blind" set by
+// TestCoverDeviceClassPassedThrough pins that device_class="blind" set by
 // the model builder passes through the aggregator unchanged.
 func TestCoverDeviceClassPassedThrough(t *testing.T) {
 	t.Parallel()
@@ -1662,7 +1659,7 @@ func TestCoverWithoutDeviceClassInBuilderBody(t *testing.T) {
 	}
 }
 
-// ── H-016 rule table ────────────────────────────────────────────────────────
+// ── cover rule table ────────────────────────────────────────────────────────
 // LookupCoverRule still drives model-layer builders — keep table test.
 
 // TestCoverRuleTableHmIPBBLIsBlind pins that the coverDescriptionsByDevice
@@ -1679,11 +1676,11 @@ func TestCoverRuleTableHmIPBBLIsBlind(t *testing.T) {
 	}
 }
 
-// ── H-017 ──────────────────────────────────────────────────────────────────
+// ── siren enabled_by_default ──────────────────────────────────────────────────────────────────
 // The model layer (Siren.HADiscoveryPayload) owns enabled_by_default.
 // The aggregator passes it through verbatim. ADR 0010.
 
-// TestSirenEnabledByDefaultPassedThrough pins H-017: enabled_by_default=false
+// TestSirenEnabledByDefaultPassedThrough pins that enabled_by_default=false
 // set by the model builder passes through the aggregator unchanged.
 func TestSirenEnabledByDefaultPassedThrough(t *testing.T) {
 	t.Parallel()
@@ -1729,11 +1726,11 @@ func TestSirenRuleTableHmIPSWSDDisabledByDefault(t *testing.T) {
 	}
 }
 
-// ── H-018 ──────────────────────────────────────────────────────────────────
+// ── text display enabled_by_default ──────────────────────────────────────────────────────────────────
 // The model layer (TextDisplay.HADiscoveryPayload) owns enabled_by_default.
 // The aggregator passes it through verbatim. ADR 0010.
 
-// TestTextDisplayEnabledByDefaultNotFalse pins H-018: a text display builder
+// TestTextDisplayEnabledByDefaultNotFalse pins that a text display builder
 // that sets enabled_by_default=true passes it through the aggregator unchanged.
 func TestTextDisplayEnabledByDefaultNotFalse(t *testing.T) {
 	t.Parallel()
@@ -1762,7 +1759,7 @@ func TestTextDisplayEnabledByDefaultNotFalse(t *testing.T) {
 	}
 }
 
-// ── H-019 ──────────────────────────────────────────────────────────────────
+// ── binary-sensor rules ──────────────────────────────────────────────────────────────────
 // 4 missing binary-sensor entries: DEW_POINT_ALARM, EMERGENCY_OPERATION,
 // ERROR_JAMMED, LOWBAT_SENSOR.
 
@@ -1783,7 +1780,7 @@ func TestBinarySensorMissingEntriesH019(t *testing.T) {
 			t.Parallel()
 			desc, ok := LookupBinarySensorRule("", tc.param)
 			if !ok {
-				t.Fatalf("LookupBinarySensorRule(%q) returned ok=false; entry is missing from rule table (H-019)", tc.param)
+				t.Fatalf("LookupBinarySensorRule(%q) returned ok=false; entry is missing from rule table", tc.param)
 			}
 			if desc.Key != tc.wantKey {
 				t.Errorf("Key=%q want %q", desc.Key, tc.wantKey)
@@ -1798,12 +1795,12 @@ func TestBinarySensorMissingEntriesH019(t *testing.T) {
 	}
 }
 
-// ── H-021 ──────────────────────────────────────────────────────────────────
+// ── brightness scale ──────────────────────────────────────────────────────────────────
 // brightness_scale must be 255 (HA native range), not 100.
 // The model layer (Light.HADiscoveryPayload) owns these fields.
 // The aggregator passes them through verbatim. ADR 0010.
 
-// TestLightBrightnessScale255 pins H-021: brightness_scale=255 set by
+// TestLightBrightnessScale255 pins that brightness_scale=255 set by
 // the model builder passes through the aggregator unchanged.
 func TestLightBrightnessScale255(t *testing.T) {
 	t.Parallel()
@@ -1869,10 +1866,10 @@ func TestLightBrightnessTemplates255(t *testing.T) {
 			continue
 		}
 		if !containsStr(tpl, "255") {
-			t.Errorf("%s=%q does not contain 255; scale mismatch (H-021)", field, tpl)
+			t.Errorf("%s=%q does not contain 255; scale mismatch", field, tpl)
 		}
 		if containsStr(tpl, "/ 100") || containsStr(tpl, "* 100") {
-			t.Errorf("%s=%q still references 100; should use 255 (H-021)", field, tpl)
+			t.Errorf("%s=%q still references 100; should use 255", field, tpl)
 		}
 	}
 }

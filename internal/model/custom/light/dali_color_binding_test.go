@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package light
 
@@ -33,11 +33,11 @@ func putWritableIntegerDP(ch *device.Channel, param hmenum.Parameter) *generic.I
 
 // newIPDRGDALIDevice builds a HmIP-DRG-DALI channel through the real
 // registry: LEVEL, HUE and SATURATION, matching the IPDRGDALI schema's
-// Fields map — both colour axes are Bare-mapped onto the light's own
-// channel, and the wire fleet carries them (UNIVERSAL_LIGHT_RECEIVER
-// reports HUE and SATURATION on every DALI channel, contradicting the
-// package's own "DALI does not carry RGB" assumption — see the reference
-// CustomDpIpDrgDaliLight, which binds the same pair).
+// Fields map. Both colour axes are Bare-mapped onto the light's own channel,
+// and the device has them there: all 48 UNIVERSAL_LIGHT_RECEIVER channels of
+// godevccu's HmIP-DRG-DALI description declare HUE and SATURATION. The
+// reference binds the same pair (model/custom/light.py,
+// CustomDpIpDrgDaliLight).
 func newIPDRGDALIDevice(t *testing.T) (*DRGDaliLight, *device.Channel) {
 	t.Helper()
 	dev := device.New(device.Config{
@@ -77,9 +77,8 @@ func newIPDRGDALIDevice(t *testing.T) (*DRGDaliLight, *device.Channel) {
 
 // TestDRGDaliLightBindsHueAndSaturation is the regression guard for
 // FieldHue / FieldSaturation on the IPDRGDALI schema: the profile maps both
-// directly onto the light's own channel, HmIP-DRG-DALI carries HUE and
-// SATURATION on every channel, and DRGDaliLight held no pointer to either —
-// it composed only ColorTempLight, on the assumption DALI has no RGB axis.
+// directly onto the light's own channel, so DRGDaliLight has to hold a
+// pointer to each beside the colour temperature it gets from ColorTempLight.
 func TestDRGDaliLightBindsHueAndSaturation(t *testing.T) {
 	t.Parallel()
 	dali, ch := newIPDRGDALIDevice(t)

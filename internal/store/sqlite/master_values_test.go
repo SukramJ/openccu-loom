@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -179,29 +179,6 @@ func TestMasterValues_MultiCentral_Isolated(t *testing.T) {
 	}
 }
 
-// TestMasterValues_DeleteChannel verifies that DeleteChannel removes the
-// cached values for a channel so that a subsequent LoadChannel returns ok=false.
-func TestMasterValues_DeleteChannel(t *testing.T) {
-	t.Parallel()
-	s := freshMasterValuesStore(t)
-	ctx := context.Background()
-
-	if err := s.SaveChannel(ctx, "ccu1", "HmIP-RF", "DEL:0", map[string]any{"X": 1}); err != nil {
-		t.Fatalf("SaveChannel: %v", err)
-	}
-	if err := s.DeleteChannel(ctx, "ccu1", "HmIP-RF", "DEL:0"); err != nil {
-		t.Fatalf("DeleteChannel: %v", err)
-	}
-
-	_, ok, err := s.LoadChannel(ctx, "ccu1", "HmIP-RF", "DEL:0")
-	if err != nil {
-		t.Fatalf("LoadChannel after delete: %v", err)
-	}
-	if ok {
-		t.Error("LoadChannel after DeleteChannel: ok = true, want false")
-	}
-}
-
 // TestMasterValues_DeleteDevice_RemovesAllChannels verifies that DeleteDevice
 // removes all channels for the given device while leaving other devices intact.
 func TestMasterValues_DeleteDevice_RemovesAllChannels(t *testing.T) {
@@ -291,9 +268,6 @@ func TestMasterValues_NilStore_NoOps(t *testing.T) {
 	}
 	if err := s.SaveParameter(ctx, "c", "i", "ch:0", "K", 1); err != nil {
 		t.Errorf("nil SaveParameter: %v", err)
-	}
-	if err := s.DeleteChannel(ctx, "c", "i", "ch:0"); err != nil {
-		t.Errorf("nil DeleteChannel: %v", err)
 	}
 	if err := s.DeleteDevice(ctx, "c", "i", "dev"); err != nil {
 		t.Errorf("nil DeleteDevice: %v", err)

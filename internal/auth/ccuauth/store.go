@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package ccuauth provides an [auth.UserStore] that validates logins
 // against a CCU's own user database and maps the CCU permission level

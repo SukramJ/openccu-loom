@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build chiptool
 
@@ -26,8 +26,8 @@ const ChipToolBinaryEnv = "OPENCCU_LOOM_CHIPTOOL_BIN"
 const DaemonBinaryEnv = "OPENCCU_LOOM_CHIPTOOL_DAEMON"
 
 // RequireChipTool skips the test when chip-tool is not reachable.
-// Returns the resolved absolute path on success so tests can pass
-// it into [Run].
+// Returns the resolved path on success so tests can pass it to
+// [NewController].
 func RequireChipTool(t *testing.T) string {
 	t.Helper()
 	if p := os.Getenv(ChipToolBinaryEnv); p != "" {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package light
 
@@ -32,8 +32,7 @@ const permanentlyOn = "PERMANENTLY_ON"
 // only members of valueList are ever returned.
 //
 // 0, a negative duration, and anything beyond the longest declared entry yield
-// PERMANENTLY_ON. An empty or unparsable valueList falls back to
-// [defaultOnTimeList].
+// PERMANENTLY_ON. An empty valueList falls back to [defaultOnTimeList].
 func ConvertFlashTimeToOnTimeList(flashTimeMS int, valueList []string) string {
 	list := valueList
 	if len(list) == 0 {
@@ -126,11 +125,12 @@ type LedOnConfig struct {
 	// Repetitions is the flash cycle count:
 	// 0 → NO_REPETITION (default)
 	// -1 → INFINITE_REPETITIONS
-	// 1..18 → REPETITIONS_NNN
-	// Values outside -1..18 are treated as 0.
+	// 1..14 → REPETITIONS_NNN
+	// Any other value fails the command, see [custom.RepetitionsLabel].
 	Repetitions int
-	// FlashTimeMS is the flash duration in ms. ≤0 or >5000 →
-	// PERMANENTLY_ON.
+	// FlashTimeMS is the flash duration in ms, mapped onto the device's
+	// own list by [ConvertFlashTimeToOnTimeList]. ≤0, or longer than the
+	// longest entry → PERMANENTLY_ON.
 	FlashTimeMS int
 }
 
@@ -319,7 +319,7 @@ func (l *SoundPlayerLED) AvailableOnTimes() []string {
 }
 
 // AvailableRepetitions returns the labels of accepted REPETITIONS
-// values (e.g. "NO_REP", "REPETITIONS_2", "REPETITIONS_5", "INFINITE").
+// values (e.g. "NO_REPETITION", "REPETITIONS_001", "INFINITE_REPETITIONS").
 func (l *SoundPlayerLED) AvailableRepetitions() []string {
 	return append([]string(nil), l.availableRepetitions...)
 }
@@ -328,8 +328,7 @@ func (l *SoundPlayerLED) AvailableRepetitions() []string {
 // in a single put_paramset so the timer that may still be running is
 // cleared atomically with the colour change. The HmIP-MP3P LED channel
 // describes its on-time as DURATION_VALUE/DURATION_UNIT (it carries no
-// ON_TIME), mirroring CustomDpSoundPlayerLed's CombinedTimerField in
-// light.py.
+// ON_TIME).
 func (l *SoundPlayerLED) TurnOff(ctx context.Context, w custom.Writer, addr string, priority hmenum.CommandPriority) error {
 	return l.turnOff(ctx, nil, w, addr, priority)
 }
@@ -364,8 +363,7 @@ func (l *SoundPlayerLED) turnOff(ctx context.Context, transition *time.Duration,
 
 // withSoundLEDTimers stages the LED channel's two timers into params in
 // the value/unit shape the HmIP-MP3P declares: DURATION_VALUE/DURATION_UNIT
-// for the on-time and RAMP_TIME_VALUE/RAMP_TIME_UNIT for the ramp
-// (CustomDpSoundPlayerLed in light.py binds the same four fields). Both
+// for the on-time and RAMP_TIME_VALUE/RAMP_TIME_UNIT for the ramp. Both
 // are always sent, even at 0 — a zero resets a timer still running on
 // the device, while a missing key leaves it active. Each pair is encoded
 // in the units its own unit parameter declares.
@@ -377,9 +375,8 @@ func (l *SoundPlayerLED) withSoundLEDTimers(params map[hmenum.Parameter]any, onT
 }
 
 // withSoundLEDOnTime stages only the on-time pair. TurnOff sends it with
-// LEVEL=0 and COLOR=BLACK and nothing else — the shape the reference's
-// turn_off (light.py CustomDpSoundPlayerLed) puts on the wire; a ramp on
-// the way off is not part of it.
+// LEVEL=0 and COLOR=BLACK, and with the ramp pair only when the command
+// names a transition.
 func (l *SoundPlayerLED) withSoundLEDOnTime(params map[hmenum.Parameter]any, onTimeSecs float64) map[hmenum.Parameter]any {
 	onValue, onUnit := l.onTimeUnits.Encode(secondsDuration(onTimeSecs))
 	params[hmenum.ParameterDurationValue] = onValue
@@ -389,18 +386,17 @@ func (l *SoundPlayerLED) withSoundLEDOnTime(params map[hmenum.Parameter]any, onT
 
 // TurnOn turns on the LED with optional colour, brightness, flash
 // timing, and repetitions. The parameters are bundled into a single
-// atomic put_paramset when the writer supports it — mirrors
-// turn_on (light.py:839-880).
+// atomic put_paramset when the writer supports it.
 //
 // Parameter resolution:
-// - LEVEL: cfg.Brightness/255.0, or 1.0 when Brightness==0.
-// - COLOR: resolved from cfg.HSColor via [HSToFixedColor], or
-// kept as current color (defaulting to WHITE if unset/black).
-// - ON_TIME_LIST_1: [ConvertFlashTimeToOnTimeList](cfg.FlashTimeMS).
-// - REPETITIONS: [custom.RepetitionsLabel](cfg.Repetitions).
-// - RAMP_TIME: cfg.RampTime seconds.
-// - ON_TIME: cfg.OnTime seconds (or deferred timer via
-// [Light.SetTimerOnTime]).
+//   - LEVEL: cfg.Brightness/255.0, or 1.0 when Brightness==0.
+//   - COLOR: resolved from cfg.HSColor via [HSToFixedColor], or
+//     kept as current color (defaulting to WHITE if unset/black).
+//   - ON_TIME_LIST_1: [ConvertFlashTimeToOnTimeList](cfg.FlashTimeMS).
+//   - REPETITIONS: [custom.RepetitionsLabel](cfg.Repetitions).
+//   - RAMP_TIME_VALUE / RAMP_TIME_UNIT: cfg.RampTime seconds.
+//   - DURATION_VALUE / DURATION_UNIT: the timer staged through
+//     [Light.SetTimerOnTime] when there is one, else cfg.OnTime seconds.
 func (l *SoundPlayerLED) TurnOn(ctx context.Context, cfg LedOnConfig, w custom.Writer, addr string, priority hmenum.CommandPriority) error {
 	if w == nil {
 		return errors.New("soundplayer-led: writer required")
@@ -483,7 +479,7 @@ func (l *SoundPlayerLED) currentColorOrWhite() FixedColor {
 // Flash emits one or more flashes. `colour` selects the LED colour,
 // `onTimeIdx` indexes into [AvailableOnTimes] (0 = shortest, last =
 // PERMANENTLY_ON), `repIdx` indexes into [AvailableRepetitions]
-// (0 = NO_REP, last = INFINITE).
+// (0 = NO_REPETITION, last = INFINITE_REPETITIONS).
 func (l *SoundPlayerLED) Flash(ctx context.Context, c FixedColor, onTimeIdx, repIdx int, w custom.Writer, addr string, priority hmenum.CommandPriority) error {
 	ctx = custom.EnsureContext(ctx)
 	if onTimeIdx < 0 || onTimeIdx >= len(l.availableOnTimes) {

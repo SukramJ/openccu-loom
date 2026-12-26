@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package coordinators
 
@@ -13,9 +13,8 @@ import (
 )
 
 // BenchmarkCacheGetParallel measures the read-only fast path under
-// contention. Audit R7: with the previous Lock-based Get every reader
-// queued behind every other reader; now the path is RLock + atomic
-// counter, so concurrent reads scale.
+// contention. The path is RLock + atomic counter, so concurrent reads scale;
+// under an exclusive lock every reader would queue behind every other.
 //
 // Run with `go test -bench BenchmarkCacheGet -benchtime=2s -cpu 1,4,8`
 // against the pre-fix HEAD to compare.

@@ -6,8 +6,8 @@
 > models from the identical wire data.
 >
 > Requirement context: second stage of the cross-stack verification
-> — the wire data itself is verified (`script/datasource_diff.py`,
-> 94,344 parameter keys with no drift); this stage checks whether
+> — both stacks read the same wire data from one godevccu catalogue
+> (ADR 0038); this stage checks whether
 > the adapter / pipeline layer produces the same models. See also `notes/parity/by_design.md` for the catalogue of accepted divergences.
 
 ---

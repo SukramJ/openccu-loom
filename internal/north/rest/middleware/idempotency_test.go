@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package middleware
 
@@ -352,6 +352,51 @@ func TestIdempotency_DifferentUsersSameKeyDontLeak(t *testing.T) {
 	}
 }
 
+// TestIdempotency_QueryIsPartOfTheRequest pins that the same key sent for
+// another central runs, while a retry of the same URL replays.
+func TestIdempotency_QueryIsPartOfTheRequest(t *testing.T) {
+	t.Parallel()
+
+	handler := Idempotency()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(r.URL.Query().Get("central")))
+	}))
+	for _, c := range []struct {
+		central string
+		replay  bool
+	}{{"alpha", false}, {"beta", false}, {"alpha", true}} {
+		req := httptest.NewRequest(http.MethodPost, "/api/programs/1/execute?central="+c.central, http.NoBody)
+		req.Header.Set("Idempotency-Key", "k")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if got := rec.Body.String(); got != c.central {
+			t.Errorf("central %s was served the response of %s", c.central, got)
+		}
+		if got := rec.Header().Get("Idempotent-Replay") == "true"; got != c.replay {
+			t.Errorf("central %s: replay = %v, want %v", c.central, got, c.replay)
+		}
+	}
+}
+
+// TestIdempotency_SpacesDoNotJoinSubjectAndKey pins that a blank in a user
+// name and one in the Idempotency-Key cannot make two callers share a slot.
+func TestIdempotency_SpacesDoNotJoinSubjectAndKey(t *testing.T) {
+	t.Parallel()
+
+	handler := Idempotency()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id, _ := auth.IdentityFrom(r.Context())
+		_, _ = w.Write([]byte(id.Subject))
+	}))
+	for _, c := range []struct{ subject, key string }{{"ada", "lovelace 1"}, {"ada lovelace", "1"}} {
+		req := httptest.NewRequest(http.MethodPost, "/api/devices", http.NoBody)
+		req.Header.Set("Idempotency-Key", c.key)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req.WithContext(auth.ContextWithIdentity(req.Context(), auth.Identity{Subject: c.subject})))
+		if got := rec.Body.String(); got != c.subject {
+			t.Errorf("%q was served the response of %q", c.subject, got)
+		}
+	}
+}
+
 // TestIdempotency_ConcurrentSameKeyRejectsInFlightDuplicate covers
 // the in-flight race: two concurrent requests for the same key must
 // not both reach the handler. The second arrival (while the first is
@@ -597,5 +642,27 @@ func TestIdempotency_CredentialResponseIsNotCached(t *testing.T) {
 	}
 	if got := second.Result().Cookies(); len(got) != 1 || got[0].Value != "sid-2" {
 		t.Fatalf("second response cookies = %v, want its own freshly minted session", got)
+	}
+}
+
+// TestIdempotency_NoStoreResponseIsNotCached pins that a response its handler
+// marked no-store is not kept, whatever else the header says, while other
+// cache directives do not cost a client its replay.
+func TestIdempotency_NoStoreResponseIsNotCached(t *testing.T) {
+	t.Parallel()
+	for value, kept := range map[string]bool{
+		"no-store": false, "private, No-Store": false, "no-cache": true, "": true,
+	} {
+		cache := newIdempotencyCache()
+		handler := idempotencyMiddleware(cache)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if value != "" {
+				w.Header().Set("Cache-Control", value)
+			}
+			w.WriteHeader(http.StatusAccepted)
+		}))
+		handler.ServeHTTP(httptest.NewRecorder(), idempotencyKeyRequest("key"))
+		if got := len(cache.items) == 1; got != kept {
+			t.Errorf("Cache-Control %q: kept = %v, want %v", value, got, kept)
+		}
 	}
 }

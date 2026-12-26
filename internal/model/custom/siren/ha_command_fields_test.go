@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package siren
 
 import (
 	"context"
+	"errors"
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/SukramJ/openccu-loom/internal/model/custom"
+	"github.com/SukramJ/openccu-loom/internal/payload"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -83,6 +87,113 @@ func TestSoundPlayerTurnOnAcceptsTheFieldNamesHomeAssistantSends(t *testing.T) {
 	}
 	if got := lastStringWrite(rec, hmenum.ParameterSoundfile); got != "SOUNDFILE_002" {
 		t.Errorf("soundfile on the wire = %q, want %q", got, "SOUNDFILE_002")
+	}
+}
+
+// TestTurnOnHandlerReadsTheSwitchingDirection covers the one command topic
+// Home Assistant has for a siren: both directions arrive at the turn_on
+// handler, as `{"state": …}` from its MQTT platform and under `value` from a
+// bare payload. An "off" the handler does not recognise makes the device
+// sound, so a state it cannot read is refused and writes nothing.
+func TestTurnOnHandlerReadsTheSwitchingDirection(t *testing.T) {
+	t.Parallel()
+
+	const (
+		on      = "on"
+		off     = "off"
+		refused = "refused"
+	)
+	cases := []struct {
+		name   string
+		params map[string]any
+		want   string
+	}{
+		{"state on", map[string]any{"state": "on"}, on},
+		{"state on, another case", map[string]any{"state": "ON"}, on},
+		{"state off", map[string]any{"state": "off"}, off},
+		{"state off, another case", map[string]any{"state": "OFF"}, off},
+		{"state off beside a tone", map[string]any{"state": "off", "tone": "TONE"}, off},
+		{"bare on", map[string]any{"value": "on"}, on},
+		{"bare off", map[string]any{"value": "off"}, off},
+		{"no direction at all", nil, on},
+		{"unknown state", map[string]any{"state": "INTRUSION_ALARM_OFF"}, refused},
+		{"empty state", map[string]any{"state": ""}, refused},
+		{"boolean state", map[string]any{"state": false}, refused},
+		{"null state", map[string]any{"state": nil}, refused},
+	}
+	devices := []struct {
+		name string
+		// invoke builds the device, sends it params and returns what it wrote.
+		invoke func(t *testing.T, params map[string]any) ([]call, error)
+		// tone replaces the TONE placeholder; isOff tells an off write apart.
+		tone  string
+		isOff func(calls []call) bool
+	}{
+		{
+			name: "Siren", tone: "FREQUENCY_RISING",
+			invoke: func(t *testing.T, params map[string]any) ([]call, error) {
+				t.Helper()
+				rec := &stubWriter{}
+				s, _ := newWireRig(t, rec, custom.SirenCapabilities{SupportsAcoustic: true})
+				// The tone the siren repeats when nothing names another one:
+				// without it an unread "off" would write the silencing default
+				// and look like the off direction.
+				if err := s.Invoke(context.Background(), "turn_on",
+					map[string]any{"tone": "FREQUENCY_FALLING"}, hmenum.CommandPriorityHigh); err != nil {
+					t.Fatalf("seed turn_on: %v", err)
+				}
+				resetStubWriter(rec)
+				err := s.Invoke(context.Background(), "turn_on", params, hmenum.CommandPriorityHigh)
+				return rec.calls, err
+			},
+			isOff: func(calls []call) bool {
+				return slices.ContainsFunc(calls, func(c call) bool {
+					return c.param == hmenum.ParameterAcousticAlarmSelection && c.value == acousticDisableLabel
+				})
+			},
+		},
+		{
+			name: "SoundPlayer", tone: "SOUNDFILE_002",
+			invoke: func(t *testing.T, params map[string]any) ([]call, error) {
+				t.Helper()
+				sp, rec := newSoundPlayerRig(t)
+				err := sp.Invoke(context.Background(), "turn_on", params, hmenum.CommandPriorityHigh)
+				return rec.calls, err
+			},
+			isOff: func(calls []call) bool {
+				return slices.ContainsFunc(calls, func(c call) bool {
+					return c.param == hmenum.ParameterLevel && c.value == float64(0)
+				})
+			},
+		},
+	}
+	for _, dev := range devices {
+		for _, tc := range cases {
+			t.Run(dev.name+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
+				params := maps.Clone(tc.params)
+				if _, ok := params["tone"]; ok {
+					params["tone"] = dev.tone
+				}
+				calls, err := dev.invoke(t, params)
+				if tc.want == refused {
+					if !errors.Is(err, payload.ErrServiceInvalidParam) || len(calls) != 0 {
+						t.Errorf("params %v: error %v and writes %v, want ErrServiceInvalidParam and no write",
+							tc.params, err, calls)
+					}
+					return
+				}
+				if err != nil {
+					t.Fatalf("params %v: %v", tc.params, err)
+				}
+				if len(calls) == 0 {
+					t.Fatalf("params %v wrote nothing", tc.params)
+				}
+				if got := dev.isOff(calls); got != (tc.want == off) {
+					t.Errorf("params %v wrote %v, want the %s direction", tc.params, calls, tc.want)
+				}
+			})
+		}
 	}
 }
 

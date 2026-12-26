@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 /**
  * The host seam: everything the editor would otherwise take from the page.
  *

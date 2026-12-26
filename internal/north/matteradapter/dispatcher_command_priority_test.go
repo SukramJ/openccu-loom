@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package matteradapter_test
 
@@ -172,19 +172,16 @@ var controllerSubject = contract.Subject{AuthMode: datatype.AuthModeCASE, Fabric
 // TestMatterCommandsReachTheWriterAtHighPriority pins the southbound
 // urgency of a Matter-driven command all the way to the CCU writer.
 //
-// The value used to travel as an argument on ClusterServer.MatterWrite /
-// MatterInvoke, hard-coded to High at the two dispatcher call sites and
-// forwarded untouched by every implementation. It is now a constant
-// named inside each cluster server instead, which keeps pkg/contract
-// free of host imports — and moves the value out of sight of any test
-// that merely passes it in.
+// The value is a constant named inside each cluster server, not an argument
+// of the go-fabric contract, so no test passes it in and only the writer
+// shows it.
 //
 // Nothing between the cluster server and the command queue branches on
 // the priority, so a regression here is silent: the bridge keeps
 // working, its writes simply queue at the wrong urgency. Worse,
-// [hmenum.CommandPriorityCritical] is the ZERO value, so the likely
-// regression — a dropped assignment, an unset variable — escalates every
-// bridged command rather than degrading it.
+// [hmenum.CommandPriorityCritical] is the ZERO value, so a dropped
+// assignment or an unset variable escalates every bridged command rather
+// than degrading it.
 func TestMatterCommandsReachTheWriterAtHighPriority(t *testing.T) {
 	ctx := context.Background()
 

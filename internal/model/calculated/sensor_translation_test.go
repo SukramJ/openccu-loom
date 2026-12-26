@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
-// Package calculated tests Translation() promotion from generic.Sensor[float64]
-// and OperatingVoltageLevelSensor.AdditionalInformation().
+// Tests for Translation() as promoted from generic.Sensor[float64] and for
+// OperatingVoltageLevelSensor.AdditionalInformation().
+
 package calculated
 
 import (
@@ -14,10 +15,8 @@ import (
 
 // TestCalcSensorTranslationPromoted verifies that Translation() is
 // accessible on every calculated sensor struct via promotion from the
-// Embedded *generic.Sensor[float64]. This mirrors
-// CalculatedDataPoint.translation DelegatedProperty
-// (calculated/data_point.py:131) which delegates to
-// ccu_translations.get_parameter_translation.
+// embedded *generic.Sensor[float64]. The reference model's calculated data
+// points have the same property.
 //
 // In Go, Translation() is supplied by generic.DataPoint[float64].Spec.
 // Calculated sensors are constructed with no CCU translation catalogue
@@ -77,8 +76,7 @@ func TestCalcSensorTranslationIndependentOfTranslationKey(t *testing.T) {
 // TestAdditionalInformationNilWithNoBattery verifies that
 // AdditionalInformation returns nil when no battery config has been
 // resolved (i.e. the sensor has not been subscribed against a channel
-// with a known model string). Mirrors Python's `if self._battery_data
-// is not None` guard (operating_voltage_level.py:106).
+// with a known model string).
 func TestAdditionalInformationNilWithNoBattery(t *testing.T) {
 	t.Parallel()
 	s := NewOperatingVoltageLevelSensor()
@@ -89,8 +87,8 @@ func TestAdditionalInformationNilWithNoBattery(t *testing.T) {
 
 // TestAdditionalInformationMapKeysAndTypes verifies that
 // AdditionalInformation returns the expected map keys with the correct
-// types once a battery config is wired. Key names exactly match
-// Py:22–26)
+// types once a battery config is wired. The key names are those of the
+// reference model (operating_voltage_level.py):
 //
 //	"Battery Qty" → int
 //	"Battery Type" → string

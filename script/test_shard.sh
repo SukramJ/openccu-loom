@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 #
 # test_shard.sh — print the Go packages that belong to one CI test shard.
 #
@@ -18,9 +18,8 @@
 # the union of the shards equivalent to a single `go test ./...`.
 #
 # Round-robin rather than contiguous blocks: the package names are sorted, so
-# contiguous blocks would pile the alphabetically adjacent heavyweights —
-# internal/north/matter/* alone is a third of the tree — onto one runner while
-# another idles.
+# contiguous blocks would pile alphabetically adjacent heavyweights onto one
+# runner while another idles.
 #
 # Race-exempt packages are subtracted from the shards and printed by
 # `--exempt` instead. They still run in CI, just without -race, because the

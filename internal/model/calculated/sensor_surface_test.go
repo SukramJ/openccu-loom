@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
-// Package calculated tests the DataPoint surface methods (Default, Max, Min,
+// Tests for the DataPoint surface methods (Default, Max, Min,
 // Multiplier, Service, Values, DataPointNamePostfix, HasDataPoints, IsStatusValid,
 // TranslationKey, ModifiedAt, RefreshedAt, IsStateChange, ParamsetKey,
 // LoadDataPointValue) across all calculated sensor types.
+
 package calculated
 
 import (
@@ -43,11 +44,11 @@ type stubDataPointKeyDP struct {
 func (s *stubDataPointKeyDP) DataPointKey() hmtypes.DataPointKey { return s.key }
 
 // ---------------------------------------------------------------------------
-// DewPoint — P2 surface
+// DewPoint — surface
 // ---------------------------------------------------------------------------
 
-// TestDewPointSensorP2Methods verifies P2 surface on DewPointSensor.
-func TestDewPointSensorP2Methods(t *testing.T) {
+// TestDewPointSensorAccessors verifies the surface of DewPointSensor.
+func TestDewPointSensorAccessors(t *testing.T) {
 	s := NewDewPointSensor()
 
 	if s.Default() != nil {
@@ -105,8 +106,8 @@ func TestCalculatedTranslationKeyLowercases(t *testing.T) {
 	}
 }
 
-// TestApparentTemperatureSensorP2Methods spot-checks a second sensor type.
-func TestApparentTemperatureSensorP2Methods(t *testing.T) {
+// TestApparentTemperatureSensorTranslationKeyAndDefaults spot-checks a second sensor type.
+func TestApparentTemperatureSensorTranslationKeyAndDefaults(t *testing.T) {
 	s := NewApparentTemperatureSensor()
 
 	if s.Default() != nil {
@@ -124,8 +125,8 @@ func TestApparentTemperatureSensorP2Methods(t *testing.T) {
 	}
 }
 
-// TestOperatingVoltageLevelSensorP2Methods spot-checks OVL sensor.
-func TestOperatingVoltageLevelSensorP2Methods(t *testing.T) {
+// TestOperatingVoltageLevelSensorTranslationKeyAndDefaults spot-checks OVL sensor.
+func TestOperatingVoltageLevelSensorTranslationKeyAndDefaults(t *testing.T) {
 	s := NewOperatingVoltageLevelSensor()
 	if s.Multiplier() != 1.0 {
 		t.Errorf("Multiplier()=%v, want 1.0", s.Multiplier())
@@ -139,8 +140,8 @@ func TestOperatingVoltageLevelSensorP2Methods(t *testing.T) {
 	}
 }
 
-// TestDerivedBinarySensorP2Methods spot-checks DerivedBinarySensor.
-func TestDerivedBinarySensorP2Methods(t *testing.T) {
+// TestDerivedBinarySensorTranslationKeyAndDefaults spot-checks DerivedBinarySensor.
+func TestDerivedBinarySensorTranslationKeyAndDefaults(t *testing.T) {
 	s := NewDerivedBinarySensor(
 		hmenum.CalculatedParameterWindowOpen,
 		[]string{"OPEN"},
@@ -185,10 +186,10 @@ func TestCalculatedSensorsParamsetKey(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// DewPointSpread — full P2 surface
+// DewPointSpread — accessors
 // ---------------------------------------------------------------------------
 
-func TestDewPointSpreadSensorP2Full(t *testing.T) {
+func TestDewPointSpreadSensorAccessors(t *testing.T) {
 	s := NewDewPointSpreadSensor()
 
 	if s.Default() != nil {
@@ -234,10 +235,10 @@ func TestDewPointSpreadSensorP2Full(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// FrostPoint — full P2 surface
+// FrostPoint — accessors
 // ---------------------------------------------------------------------------
 
-func TestFrostPointSensorP2Full(t *testing.T) {
+func TestFrostPointSensorAccessors(t *testing.T) {
 	s := NewFrostPointSensor()
 
 	if s.Default() != nil {
@@ -283,10 +284,10 @@ func TestFrostPointSensorP2Full(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// VaporConcentration — full P2 surface
+// VaporConcentration — accessors
 // ---------------------------------------------------------------------------
 
-func TestVaporConcentrationSensorP2Full(t *testing.T) {
+func TestVaporConcentrationSensorAccessors(t *testing.T) {
 	s := NewVaporConcentrationSensor()
 
 	if s.Default() != nil {
@@ -332,10 +333,10 @@ func TestVaporConcentrationSensorP2Full(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Enthalpy — full P2 surface
+// Enthalpy — accessors
 // ---------------------------------------------------------------------------
 
-func TestEnthalpySensorP2Full(t *testing.T) {
+func TestEnthalpySensorAccessors(t *testing.T) {
 	s := NewEnthalpySensor()
 
 	if s.Default() != nil {
@@ -381,10 +382,10 @@ func TestEnthalpySensorP2Full(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ApparentTemperature — remaining P2 surface
+// ApparentTemperature — accessors
 // ---------------------------------------------------------------------------
 
-func TestApparentTemperatureSensorP2Remaining(t *testing.T) {
+func TestApparentTemperatureSensorAccessorsWithoutSources(t *testing.T) {
 	s := NewApparentTemperatureSensor()
 
 	if s.Default() != nil {
@@ -420,10 +421,10 @@ func TestApparentTemperatureSensorP2Remaining(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// OperatingVoltageLevel — remaining P2 surface
+// OperatingVoltageLevel — accessors
 // ---------------------------------------------------------------------------
 
-func TestOperatingVoltageLevelSensorP2Remaining(t *testing.T) {
+func TestOperatingVoltageLevelSensorAccessorsWithoutSources(t *testing.T) {
 	s := NewOperatingVoltageLevelSensor()
 
 	if s.Default() != nil {
@@ -459,10 +460,10 @@ func TestOperatingVoltageLevelSensorP2Remaining(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// DerivedBinarySensor — remaining P2 surface
+// DerivedBinarySensor — accessors
 // ---------------------------------------------------------------------------
 
-func TestDerivedBinarySensorP2Remaining(t *testing.T) {
+func TestDerivedBinarySensorAccessorsWithoutSources(t *testing.T) {
 	s := NewDerivedBinarySensor(hmenum.CalculatedParameterWindowOpen, []string{"OPEN"}, nil)
 
 	if s.Default() != nil {
@@ -727,9 +728,8 @@ func TestSourceSinkSourceParametersSkipsSourcesWithoutAKey(t *testing.T) {
 // TestApparentTemperatureSourceParametersMatchSubscribe is the falsification
 // case: ApparentTemperatureSensor.Subscribe wires temperature, humidity AND
 // WIND_SPEED (internal/model/calculated/subscribe.go). A REST projection
-// derived from the parameter name alone (the pre-fix dependsOnForKey
-// mapping) never listed WIND_SPEED for APPARENT_TEMPERATURE — this test
-// would have failed against that mapping.
+// derived from the parameter name alone cannot list WIND_SPEED for
+// APPARENT_TEMPERATURE.
 func TestApparentTemperatureSourceParametersMatchSubscribe(t *testing.T) {
 	d := device.New(device.Config{InterfaceID: "HmIP-RF", Address: "CALCSRC01"})
 	ch := d.AddChannel("CALCSRC01:1", 1, "WEATHER_TRANSCEIVER", hmenum.ParamsetKeyValues)

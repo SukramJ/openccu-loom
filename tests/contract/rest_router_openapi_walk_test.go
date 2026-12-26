@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package contract
 
@@ -68,6 +68,8 @@ func (nopMinter) MintPairedToken(context.Context, string, auth.Role) (token, fin
 	return "", "", nil
 }
 
+func (nopMinter) RevokePairedToken(context.Context, string, string) error { return nil }
+
 type fakeSBOMSource struct{}
 
 func (fakeSBOMSource) SBOMArchive() ([]byte, bool) {
@@ -80,11 +82,9 @@ func (fakeSBOMSource) SBOMArchive() ([]byte, bool) {
 
 type fakeSelfPasswordService struct{}
 
-func (fakeSelfPasswordService) AuthenticateBasic(context.Context, string, string) (auth.Identity, error) {
-	return auth.Identity{}, nil
+func (fakeSelfPasswordService) ChangePassword(context.Context, string, string, string) error {
+	return nil
 }
-
-func (fakeSelfPasswordService) Put(context.Context, string, string, auth.Role) error { return nil }
 
 type fakePreferencesService struct{}
 
@@ -551,11 +551,13 @@ func (fakeConfigAdminService) DeleteSection(context.Context, configstore.Section
 
 type fakeUserAdminService struct{}
 
-func (fakeUserAdminService) Put(context.Context, string, string, auth.Role) error { return nil }
-func (fakeUserAdminService) SetRole(context.Context, string, auth.Role) error     { return nil }
-func (fakeUserAdminService) Delete(context.Context, string) error                 { return nil }
-func (fakeUserAdminService) List(context.Context) ([]sqlite.UserRow, error)       { return nil, nil }
-func (fakeUserAdminService) Count(context.Context) (int, error)                   { return 0, nil }
+func (fakeUserAdminService) Create(context.Context, string, string, auth.Role) error { return nil }
+func (fakeUserAdminService) Update(context.Context, string, sqlite.UserChange) (auth.Role, error) {
+	return "", nil
+}
+func (fakeUserAdminService) Delete(context.Context, string) error           { return nil }
+func (fakeUserAdminService) List(context.Context) ([]sqlite.UserRow, error) { return nil, nil }
+func (fakeUserAdminService) Count(context.Context) (int, error)             { return 0, nil }
 
 type fakeTokenAdminService struct{}
 
@@ -707,7 +709,7 @@ func fullyWiredRouterDeps() rest.Deps {
 		StartedAt:               time.Now(),
 		SBOM:                    fakeSBOMSource{},
 		Warnings:                warnings.New(nil, nil, nil, nil),
-		Pairing:                 &pairing.Manager{Minter: nopMinter{}},
+		Pairing:                 pairing.NewManager(pairing.Config{Tokens: nopMinter{}}),
 		Config:                  fakeConfigReader{},
 		SelfPassword:            fakeSelfPasswordService{},
 		Preferences:             fakePreferencesService{},

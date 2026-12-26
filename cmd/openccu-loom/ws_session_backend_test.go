@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -12,7 +12,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// stubWsDeviceQuery is a minimal wsDeviceQuery stand-in for L-A6-07 tests.
+// stubWsDeviceQuery is a minimal wsDeviceQuery stand-in for the session-open tests.
 // It returns fixed description and value maps or a configurable error.
 type stubWsDeviceQuery struct {
 	descs  map[string]any
@@ -34,7 +34,7 @@ func (q *stubWsDeviceQuery) GetParamset(_ context.Context, _ configui.SessionKey
 	return q.values, nil
 }
 
-// TestWsSessionBackendOpenDelegatesCorrectly verifies L-A6-07: Open calls
+// TestWsSessionBackendOpenDelegatesCorrectly verifies that Open calls
 // GetParamsetDescription and GetParamset from the device-query path and
 // returns both results without error.
 func TestWsSessionBackendOpenDelegatesCorrectly(t *testing.T) {

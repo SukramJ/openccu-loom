@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package config
 
@@ -9,8 +9,8 @@ import (
 	"strings"
 )
 
-// FieldClass describes how a config field is exposed to the SPA's
-// Settings surface and to the Wave-C config-write endpoints.
+// FieldClass describes how a config field is exposed to the SPA's Settings
+// surface and to the REST config endpoints.
 type FieldClass string
 
 const (
@@ -24,11 +24,9 @@ const (
 	// logging subsystem overrides.
 	FieldExpert FieldClass = "expert"
 
-	// FieldSecret marks fields whose value the daemon never
-	// persists in YAML or DB. The SPA shows a placeholder + an
-	// env-variable-name resolver; rotation goes via env or a
-	// dedicated secret-store. Examples: CCU passwords, OIDC
-	// client_secret, MQTT password, TLS private keys.
+	// FieldSecret marks credential fields: sealed at rest in the database
+	// (see internal/configstore) and masked as `***` by GET /api/v1/config.
+	// Examples: CCU passwords, the OIDC client_secret, the MQTT password.
 	FieldSecret FieldClass = "secret"
 )
 
@@ -147,10 +145,9 @@ func derefType(t reflect.Type) reflect.Type {
 	return t
 }
 
-// isOpaqueStruct returns true for struct types we treat as leaves —
-// types whose internals are not part of the operator-facing schema.
-// Currently only time.Duration falls into this bucket; everything
-// else under our own config tree is recursed into.
+// isOpaqueStruct returns true for struct types we treat as leaves — types
+// whose internals are not part of the operator-facing schema: every type of
+// package time. Everything else under our own config tree is recursed into.
 func isOpaqueStruct(t reflect.Type) bool {
 	return t.PkgPath() == "time"
 }

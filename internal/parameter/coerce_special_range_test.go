@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package parameter_test
 
@@ -19,9 +19,9 @@ import (
 // and both must let a declared SPECIAL sentinel bypass MIN/MAX — the same rule
 // the runtime read path (internal/model/generic bounds) applies. The reference
 // accepts a declared special where the plain MIN/MAX check would reject it
-// (model/generic/number.py _prepare_number_for_sending) and the CCU server
-// keeps declared specials unclamped (the reference CCU simulator ccu.py
-// _clamp_numeric_value); a value that is neither in range nor a declared
+// (model/generic/number.py _prepare_number_for_sending) and the simulated
+// CCU keeps declared specials unclamped (godevccu internal/ccu/
+// rpcfunctions.go, clampNumeric); a value that is neither in range nor a declared
 // special is rejected on both paths.
 
 func floatDesc(t *testing.T, lo, hi float64, special string) hmproto.ParameterData {

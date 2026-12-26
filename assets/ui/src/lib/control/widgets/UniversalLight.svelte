@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CONTROL widget for the UNIVERSAL_LIGHT_RECEIVER family — HmIP-RGBW
   and HmIP-DRG-DALI 48-channel DALI bus. The richest light surface in
@@ -153,6 +155,8 @@
         <span class="text-xs text-[var(--ha-secondary-text-color)]">{t("light.color_temp")}</span>
         <ControlColorTempSlider
           value={kelvin}
+          min={typeof ctDP?.min === "number" ? ctDP.min : undefined}
+          max={typeof ctDP?.max === "number" ? ctDP.max : undefined}
           disabled={!(ctDP?.operations.write)}
           label={t("light.color_temp")}
           onChange={(v) => onSetSlot("COLOR_TEMPERATURE", v)}

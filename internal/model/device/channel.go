@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package device
 
@@ -82,7 +82,7 @@ const ChannelNumberDevice = -1
 //   - mu (sync.RWMutex) — guards all data-point maps (valuePoints,
 //     masterPoints), the writer/refresher pointers, calculatedDPs,
 //     customDP, genericEvents, eventGroups, weekProfile,
-//     masterRefreshHook, centralName, typeTranslation, groupNo, and the
+//     masterRefreshHook, centralName, groupNo, and the
 //     operator-assigned identity (name, rooms, functions, iseID).
 //   - linkPeersMu (sync.RWMutex) — guards linkPeers only. Kept
 //     separate from mu so topology updates do not stall concurrent
@@ -146,19 +146,14 @@ type Channel struct {
 	// [Channel.AssignGroupNumber].
 	groupNo int
 
-	// typeTranslation is the CCU/OCCU translation for the channel type (e.g.
-	// "Heizungsregler Transceiver" for HEATING_CLIMATECONTROL_TRANSCEIVER). Set
-	// by the ingest pipeline from the CCU translations catalogue. Guarded by mu.
-	typeTranslation string
-
 	// linkPeerSourceCategories holds the DP-category strings that describe what
-	// this channel can act as a source for in a central link. Set by the ingest
-	// pipeline.
+	// this channel can act as a source for in a central link. No
+	// production code sets it.
 	linkPeerSourceCategories []string
 
 	// linkPeerTargetCategories holds the DP-category strings that describe what
-	// this channel can act as a target for in a central link. Set by the ingest
-	// pipeline.
+	// this channel can act as a target for in a central link. No
+	// production code sets it.
 	linkPeerTargetCategories []string
 
 	// linkSourceRoles / linkTargetRoles hold the raw CCU LINK_SOURCE_ROLES /
@@ -170,7 +165,7 @@ type Channel struct {
 	linkTargetRoles []string
 
 	// operatorHidden / operatorLocked are daemon-owned per-channel overrides
-	// (G12) applied by the ingest pipeline from the persistent channel_flags
+	// applied by the ingest pipeline from the persistent channel_flags
 	// overlay: hidden drops the channel from operation lists / MQTT discovery /
 	// Matter exposure, locked blocks control writes (VALUES paramset) while
 	// leaving reads intact. Guarded by mu.
@@ -269,15 +264,16 @@ func (c *Channel) Sibling(no int) *Channel {
 	return nil
 }
 
-// Remove tears down the channel's live resources in the same order as the
-// Python Channel.remove() method (model/device.py):
+// Remove tears down the channel's live resources in this order:
 //
-// 1. Close event groups and release their source subscriptions.
-// 2. Fire removal notifications on every generic event source.
-// 3. Unsubscribe and clear every calculated DP.
-// 4. Clear the custom DP binding and run its unsubscribe hook.
-// 5. Collect VALUES and MASTER DPs for removal notifications, then clear them.
-// 6. Clear link-peer change handlers to release subscriber closures.
+//  1. Close event groups and release their source subscriptions.
+//  2. Detach every generic event source.
+//  3. Unsubscribe and clear every calculated DP.
+//  4. Clear the custom DP binding and run its unsubscribe hook.
+//  5. Detach the VALUES and MASTER DPs.
+//  6. Clear link-peer change handlers to release subscriber closures.
+//  7. Outside the lock, fire the removal notifications of the detached
+//     event sources and data points.
 //
 // After Remove returns the channel must not be used again. Callers are
 // responsible for removing the channel from the parent device's channel map
@@ -354,8 +350,7 @@ func (c *Channel) Remove() {
 
 // RemoveDataPoint removes a single generic data point (VALUES or MASTER) from
 // the channel. If the DP implements a NotifyRemoved() hook it is called after
-// removal. This is the Go counterpart to Channel._remove_data_point
-// (model/device.py) for the single-parameter case.
+// removal. No production code calls it.
 func (c *Channel) RemoveDataPoint(p hmenum.Parameter, paramsetKey hmenum.ParamsetKey) ParameterDataPoint {
 	c.mu.Lock()
 	var dp ParameterDataPoint
@@ -478,10 +473,9 @@ func (c *Channel) HasMasterParameter(name string) bool {
 }
 
 // HasDeviceMasterParameter reports whether the device-root channel exposes a
-// MASTER-paramset data point with the given parameter name. Mirrors the
-// reference channel.device.get_generic_data_point(channel_address=device.address,
-// paramset_key=MASTER, …) lookup used by OperatingVoltageLevel's BATTERY_STATE
-// branch.
+// MASTER-paramset data point with the given parameter name. The
+// OperatingVoltageLevel relevance check reads it for the devices whose
+// LOW_BAT_LIMIT sits on the device root (internal/model/calculated/voltage_data.go).
 func (c *Channel) HasDeviceMasterParameter(name string) bool {
 	if c.device == nil {
 		return false
@@ -558,9 +552,7 @@ func (c *Channel) ParameterNames() []string {
 // VALUES-paramset parameter, parsed as float64. The third return value is
 // true when both bounds were present and parseable.
 //
-// Used by the MQTT climate discovery builder to derive the HA `min_temp` /
-// `max_temp` values from the SET_POINT_TEMPERATURE descriptor instead of
-// hardcoding 4.5 / 30.5.
+// No production code calls it.
 func (c *Channel) ParameterFloatRange(name string) (lo, hi float64, ok bool) {
 	if c == nil {
 		return 0, 0, false
@@ -604,7 +596,7 @@ func (c *Channel) MasterParameterIntRange(name string) (lo, hi int, ok bool) {
 // dataPointMultiplierReader is an internal adapter the Multiplier
 // helper uses to fish a per-DP scaling factor out of a DataPoint
 // without forcing every consumer to re-import generic. Every
-// `*generic.DataPoint[T]` satisfies it (`unit_cleanup.go:180`).
+// `*generic.DataPoint[T]` satisfies it.
 type dataPointMultiplierReader interface {
 	Multiplier() float64
 }
@@ -635,10 +627,7 @@ func (c *Channel) ParameterMultiplier(name string) (float64, bool) {
 // ParameterFloatValue returns the most recently observed value of the
 // named VALUES-paramset parameter, coerced to float64. The second
 // return value is true when the parameter exists, has been observed
-// at least once, and the raw value is numeric. Used by the climate
-// discovery builder to read the operator-configured
-// TEMPERATURE_MINIMUM / TEMPERATURE_MAXIMUM bounds — these override
-// the SET_POINT_TEMPERATURE descriptor range when set.
+// at least once, and the raw value is numeric. No production code calls it.
 func (c *Channel) ParameterFloatValue(name string) (float64, bool) {
 	if c == nil {
 		return 0, false
@@ -666,10 +655,8 @@ func (c *Channel) ParameterFloatValue(name string) (float64, bool) {
 	return 0, false
 }
 
-// parseRawFloat decodes a json.RawMessage as float64. Mirrors the
-// `parseFloat` helper in [generic/bounds.go] — duplicated here to
-// avoid an import cycle (device→generic would inverse the existing
-// generic→device dependency).
+// parseRawFloat decodes a json.RawMessage as float64. It does the same as the
+// unexported parseFloat in the generic package.
 func parseRawFloat(raw json.RawMessage) (float64, bool) {
 	if len(raw) == 0 {
 		return 0, false
@@ -712,11 +699,12 @@ func (c *Channel) IsParameterInMultipleChannels(parameter string) bool {
 // custom-DP variant to expose and which VALUES parameters the visibility gate
 // must hide.
 //
-// Resolution order matches the Python fallback chain in
-// `Channel.get_generic_data_point` (no paramset_key argument): 1. VALUES
-// paramset — some firmware variants surface the mode live; if it carries an
-// observed string we return it. 2. MASTER paramset — the canonical home of
-// CHANNEL_OPERATION_MODE on standard CCU paramset descriptions.
+// Resolution order:
+//
+//  1. The VALUES paramset — some firmware variants surface the mode live; an
+//     observed string there wins.
+//  2. The MASTER paramset — the usual home of CHANNEL_OPERATION_MODE in the CCU
+//     paramset descriptions.
 //
 // Returning the empty string is the "no observation yet" signal callers that
 // need to gate visibility skip the gating step in that case.
@@ -735,12 +723,9 @@ func (c *Channel) OperationMode() string {
 // value into a string. CCU firmwares disagree on the wire format —
 // some send the enum label ("KEY_BEHAVIOR"), some the enum index
 // (1). The latter is resolved through the descriptor's VALUE_LIST so
-// callers always see the canonical label. Mirrors the Python
-// reference implementation's `channel.operation_mode` which routes
-// the observed value through `data_point.value`. Returns the empty
-// string when no value has been observed yet — the Python reference
-// implementation does not fall back to the descriptor's DEFAULT here,
-// and neither do we.
+// callers always see the canonical label. Returns the empty string when
+// no value has been observed yet; the descriptor's DEFAULT is not used as
+// a substitute.
 func readChannelOperationModeFrom(dp ParameterDataPoint) string {
 	if dp == nil {
 		return ""
@@ -791,9 +776,8 @@ func (c *Channel) IsCustomDPPrimaryChannel() bool {
 		return false
 	}
 	// Channels outside any group (group number 0) but carrying a
-	// custom-DP are still treated as primary — Python's
-	// `is_only_primary_channel` would flag them the same way (single
-	// CDP, no group structure).
+	// custom-DP are treated as primary: with no group structure there is
+	// nothing they could be secondary to.
 	groupNo := c.GroupNumber()
 	if groupNo == 0 {
 		return true
@@ -803,10 +787,9 @@ func (c *Channel) IsCustomDPPrimaryChannel() bool {
 
 // IsCustomDPSecondaryChannel reports whether this channel hosts a
 // custom data point AND is a secondary channel of its group (not the
-// group master). Used by the HA-Discovery name builder to apply the
-// `vch<N>` suffix and `enabled_by_default: false` flag — mirroring
-// `support.py::get_custom_data_point_name` (model/support.py:466)
-// and `data_point.py::EnabledByDefault` (model/data_point.py:399).
+// group master). The name builders give such a channel the `vch<N>`
+// suffix, MQTT discovery publishes it with `enabled_by_default: false`,
+// and the Matter assembler skips it unless secondary channels are exposed.
 func (c *Channel) IsCustomDPSecondaryChannel() bool {
 	if c == nil || c.CustomDataPoint() == nil {
 		return false
@@ -818,10 +801,8 @@ func (c *Channel) IsCustomDPSecondaryChannel() bool {
 // haComponentProvider is the narrow contract every custom-DP that
 // participates in HA-Discovery satisfies via its
 // `payload.HAEntity.HAComponent` method ("climate" / "cover"
-// "lock" / "light" / "switch" / "siren" / "valve" / …). Defined
-// here as a private interface so the [device] package stays free
-// of an import on `payload` (which would create a cycle through
-// the `custom` family).
+// "lock" / "light" / "switch" / "siren" / "valve" / …). It names only the
+// one method [Channel.HasSinglePrimaryCustomDP] needs.
 type haComponentProvider interface {
 	HAComponent() string
 }
@@ -867,10 +848,10 @@ func (c *Channel) IgnoreMultipleChannelsForName() bool {
 // Returns false when the channel has no parent device, no
 // custom-DP, or its custom-DP does not expose HAComponent().
 //
-// Two planes read it, not one: the MQTT discovery name builder, and
-// [BuildCustomDataPointName] (namedata.go), whose production caller is
-// the REST custom-data-points handler. A change here moves entity names
-// on both.
+// [BuildCustomDataPointName] (namedata.go) is its only production caller, and
+// two planes build their names there: MQTT discovery through
+// [Channel.CustomDPDisplayName], and the REST custom-data-points handler. A
+// change here moves entity names on both.
 //
 // The `target == ""` branch below is unreachable today — every profile
 // registered in internal/model/custom returns a non-empty component —
@@ -1032,8 +1013,7 @@ func (c *Channel) SubDeviceName() string {
 }
 
 // isNumericString reports whether s consists exclusively of ASCII digits and
-// is non-empty. Mirrors Python's `str.isnumeric()` for the common case
-// (CCU channel names are pure ASCII).
+// is non-empty.
 func isNumericString(s string) bool {
 	if s == "" {
 		return false
@@ -1072,8 +1052,8 @@ func (c *Channel) GroupMaster() *Channel {
 
 // Room returns the single assigned room name, falling back to the group
 // master's room when this channel itself has none. Returns the empty string
-// when no unique room can be resolved (multi-room assignments yield empty per
-// Python parity).
+// when no unique room can be resolved; a multi-room assignment counts as
+// unresolved.
 func (c *Channel) Room() string {
 	if rooms := c.Rooms(); len(rooms) == 1 {
 		return rooms[0]
@@ -1198,25 +1178,21 @@ func (c *Channel) IsScheduleChannel() bool {
 }
 
 // GetEvents returns every generic event source attached to the channel.
-//
-// return tuple(self._generic_events.values())
 func (c *Channel) GetEvents() []AttachableEvent {
 	return c.GenericEvents()
 }
 
 // configChangedDP is an optional interface implemented by data points that
-// need to react when the channel's device configuration is reloaded. This
-// covers generic DPs, generic events, calculated DPs, combined DPs, and
-// custom DPs — all of which Python's Channel.on_config_changed iterates.
+// need to react when the channel's device configuration is reloaded: generic
+// DPs, generic events, calculated DPs, combined DPs, and custom DPs.
 type configChangedDP interface {
 	OnConfigChanged(ctx context.Context) error
 }
 
-// OnConfigChanged re-binds all derived data points and events after a
-// device configuration reload. It is the Go counterpart to Python's
-// Channel.on_config_changed (model/device.py):
+// OnConfigChanged tells the channel's derived data points and events about a
+// device configuration reload. Its only caller is [Device.ReloadDeviceConfig].
 //
-//  1. Re-reads the MASTER paramset description via Channel.Refresh.
+//  1. Re-reads the MASTER paramset values via Channel.Refresh.
 //  2. Fires NotifyLinkPeerChanged for the [Channel.OnLinkPeerChanged]
 //     subscribers.
 //  3. Calls OnConfigChanged on every generic DP, generic event,
@@ -1229,7 +1205,7 @@ type configChangedDP interface {
 // Returns the first non-nil error; callers should log it but may continue
 // reloading remaining channels.
 func (c *Channel) OnConfigChanged(ctx context.Context) error {
-	// Step 1: reload MASTER paramset description.
+	// Step 1: re-read the MASTER paramset values.
 	if err := c.Refresh(ctx, hmenum.ParamsetKeyMaster); err != nil {
 		if !errors.Is(err, ErrNoChannelRefresher) {
 			return err
@@ -1289,9 +1265,6 @@ func (c *Channel) OnConfigChanged(ctx context.Context) error {
 //
 // centralName scopes the resulting group UniqueIDs; pass an empty string in
 // tests that do not require multi-CCU scoping.
-//
-// Mirrors Channel.finalize_init (model/device.py) which calls
-// event_group.finalize_init() for each event group after all registrations.
 func (c *Channel) FinalizeInit(centralName string) {
 	c.BuildEventGroups(centralName)
 }
@@ -1320,8 +1293,6 @@ func (c *Channel) EventSources(k modevent.Kind) []hmenum.Parameter {
 // EventGroups returns every event group built for this channel, sorted by kind.
 // Returns nil when no generic events have been attached or
 // [BuildEventGroups] has not been called yet.
-//
-// event_groups: Final = DelegatedProperty[dict[...ChannelEventGroup]](device.py:1093).
 func (c *Channel) EventGroups() []*modevent.Group {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -1351,8 +1322,7 @@ func (c *Channel) EventGroupForKind(k modevent.Kind) *modevent.Group {
 // filters.
 //
 // eventKind: when non-empty only sources whose EventKind() equals eventKind
-// are included. This mirrors the `event_type` parameter of
-// Channel.get_events (device.py:1302).
+// are included.
 //
 // registered: when non-nil only sources whose IsRegistered() matches
 // *registered are included.
@@ -1377,9 +1347,7 @@ func (c *Channel) GetFilteredEvents(eventKind string, registered *bool) []Attach
 // channel that match the optional category, excludeNoCreate, and registered
 // filters.
 //
-// This mirrors Channel.get_data_points(*, category=None, exclude_no_create=True,
-// registered=None) (device.py:1277) — a per-channel counterpart to
-// Device.GetDataPoints.
+// It is the per-channel counterpart of [Device.GetDataPoints].
 func (c *Channel) GetChannelDataPoints(category hmenum.DataPointCategory, excludeNoCreate bool, registered *bool) []AttachableDataPoint {
 	var all []AttachableDataPoint
 	if cdp := c.CustomDataPoint(); cdp != nil {
@@ -1404,10 +1372,7 @@ func (c *Channel) GetGenericDataPoint(p hmenum.Parameter) ParameterDataPoint {
 // GetGenericDataPointByStatePath returns the first VALUES-paramset data point
 // whose StatePath() equals path. Returns nil when no match is found.
 //
-// Mirrors the state_path branch in Channel.get_generic_data_point
-// (model/device.py) which looks up via _state_path_to_dpk. The Go
-// implementation performs a linear scan because no dedicated path→key map is
-// maintained at the channel level.
+// It scans linearly because the channel keeps no path-to-key map.
 func (c *Channel) GetGenericDataPointByStatePath(path string) ParameterDataPoint {
 	if path == "" {
 		return nil
@@ -1442,31 +1407,6 @@ func (c *Channel) NameData() naming.NameData {
 		return naming.EmptyNameData
 	}
 	return BuildDataPointName(c, "", "")
-}
-
-// ─── TypeTranslation ──────────────────────────────────────────────────
-
-// TypeTranslation returns the CCU/OCCU human-readable translation of the
-// channel type, e.g. "Heizungsregler Transceiver" for
-// HEATING_CLIMATECONTROL_TRANSCEIVER. Falls back to [Channel.Type] when no
-// translation has been loaded.
-func (c *Channel) TypeTranslation() string {
-	c.mu.RLock()
-	t := c.typeTranslation
-	c.mu.RUnlock()
-	if t == "" {
-		return c.Type
-	}
-	return t
-}
-
-// SetTypeTranslation records the CCU-translations label for this
-// channel's type. Nothing in production calls it, so
-// [Channel.TypeTranslation] returns the raw type.
-func (c *Channel) SetTypeTranslation(t string) {
-	c.mu.Lock()
-	c.typeTranslation = t
-	c.mu.Unlock()
 }
 
 // ─── LinkPeerSourceCategories ────────────────────────────────────────
@@ -1586,7 +1526,7 @@ func (c *Channel) SetLinkRoles(source, target []string) {
 	c.mu.Unlock()
 }
 
-// SetOperatorFlags records the daemon-owned per-channel overrides (G12).
+// SetOperatorFlags records the daemon-owned per-channel overrides.
 // Called by the ingest pipeline from the persistent channel_flags overlay
 // and by the REST/WS handler after an operator change.
 func (c *Channel) SetOperatorFlags(hidden, locked bool) {
@@ -1600,7 +1540,7 @@ func (c *Channel) SetOperatorFlags(hidden, locked bool) {
 }
 
 // IsHidden reports whether an operator has hidden this channel from the
-// operation lists / MQTT / Matter surfaces (G12).
+// operation lists / MQTT / Matter surfaces.
 func (c *Channel) IsHidden() bool {
 	if c == nil {
 		return false
@@ -1611,7 +1551,7 @@ func (c *Channel) IsHidden() bool {
 }
 
 // IsLocked reports whether an operator has locked this channel against
-// control writes (G12).
+// control writes.
 func (c *Channel) IsLocked() bool {
 	if c == nil {
 		return false

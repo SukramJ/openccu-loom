@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -41,7 +41,7 @@ func recordingHubStep(calls *[]string, err error) func(context.Context) error {
 
 func TestRecoveryLoadDataReseedsItsInterfaceInFullAfterTheHubRefresh(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	p := NewDevicePipeline(f.unit)
 	ch := f.dev.Channel("DEV002:0")
 	if ch == nil {
@@ -79,7 +79,7 @@ func TestRecoveryLoadDataReseedsItsInterfaceInFullAfterTheHubRefresh(t *testing.
 
 func TestRecoveryLoadDataWithoutSeederStillRefreshesTheHub(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	var calls []string
 	step := newRecoveryLoadData(recordingHubStep(&calls, nil), NewDevicePipeline(f.unit), hmenum.InterfaceHmIPRF, nil, nil)
 	if err := step(context.Background()); err != nil {
@@ -94,7 +94,7 @@ func TestRecoveryLoadDataWithoutSeederStillRefreshesTheHub(t *testing.T) {
 // not fail the DATA_LOADING stage.
 func TestRecoveryLoadDataReseedFailureDoesNotFailTheStage(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	var calls []string
 	seeder := &recordingSeeder{calls: &calls, err: errors.New("rega down")}
 	step := newRecoveryLoadData(recordingHubStep(&calls, nil), NewDevicePipeline(f.unit), hmenum.InterfaceHmIPRF, seeder, slog.New(slog.DiscardHandler))
@@ -110,7 +110,7 @@ func TestRecoveryLoadDataReseedFailureDoesNotFailTheStage(t *testing.T) {
 // runs: the devices need re-measuring whatever the hub metadata did.
 func TestRecoveryLoadDataPassesTheHubResultThroughAndStillReseeds(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	var calls []string
 	hubErr := errors.New("hub failed")
 	seeder := &recordingSeeder{calls: &calls}

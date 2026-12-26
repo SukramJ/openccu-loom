@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -39,7 +39,7 @@ type matterNodeAttachment func(*node.Node) (detach func())
 // the node that runs now and the reconciler on its Aggregator. go-fabric's
 // node is single-use — Node.FactoryReset removes the fabrics, stops the node
 // and erases its store, and the host brings a new node up on the erased
-// store (go-fabric node/factory_reset.go:42-49) — so Erase builds that new node, and
+// store (see the comment of Node.FactoryReset) — so Erase builds that new node, and
 // everything that reads the node reads it here: the reconciler's callers,
 // the status and health readers, the stop, and the attachments, which move
 // to the new node with it. The node pages follow it through a
@@ -122,6 +122,17 @@ func (rt *matterRuntime) Retire(ctx context.Context, centralName string) error {
 	return rt.gen.reconciler.Retire(ctx, centralName)
 }
 
+// Withdraw takes a disabled central's devices off the node and keeps their
+// endpoint numbers (matteradapter.Reconciler.Withdraw).
+func (rt *matterRuntime) Withdraw(ctx context.Context, centralName string) error {
+	rt.mu.RLock()
+	defer rt.mu.RUnlock()
+	if rt.erasing {
+		return nil
+	}
+	return rt.gen.reconciler.Withdraw(ctx, centralName)
+}
+
 // QueueForget queues a device the CCU deleted, so the next sync frees its
 // numbers (matteradapter.Reconciler.QueueForget).
 func (rt *matterRuntime) QueueForget(centralName, address string) {
@@ -166,14 +177,13 @@ func (rt *matterRuntime) attach(a matterNodeAttachment) {
 // (matterBootReason). What the daemon keeps of its own survives: the
 // exposure selection, the root serial and the node label it applied.
 //
-// A reset go-fabric does not complete is returned and changes nothing
-// here: the old node stays the pages' source, and the next erase finishes
-// the reset (go-fabric node/factory_reset.go:51-55). A reset whose only failure is
-// the scrub of the database file removed every row; the new node starts,
-// the page warns, and the next boot runs the scrub (runPendingScrub). A
-// new node that does not start is returned too; the pages keep the stopped
-// node, as go-fabric-ui's NodeSwitch contract has it, and the next erase
-// tries again.
+// A reset go-fabric does not complete is returned and changes nothing here: the
+// old node stays the pages' source, and the next erase finishes the reset (see
+// the comment of go-fabric Node.FactoryReset). A reset whose only failure is
+// the scrub of the database file removed every row; the new node starts, the
+// page warns, and the next boot runs the scrub (runPendingScrub). A new node
+// that does not start is returned too; the pages keep the stopped node, as
+// go-fabric-ui's NodeSwitch contract has it, and the next erase tries again.
 func (rt *matterRuntime) Erase(ctx context.Context) error {
 	rt.eraseMu.Lock()
 	defer rt.eraseMu.Unlock()
@@ -195,9 +205,8 @@ func (rt *matterRuntime) Erase(ctx context.Context) error {
 		if !errors.Is(err, node.ErrScrubIncomplete) {
 			return fmt.Errorf("matter erase: %w", err)
 		}
-		// The scrub follows a committed erase (go-fabric
-		// node/factory_reset.go:127-139): the rows are gone, only their
-		// bytes may remain.
+		// The scrub follows a committed erase (Node.eraseStores in go-fabric):
+		// the rows are gone, only their bytes may remain.
 		rt.scrubPending(ctx, err)
 	}
 

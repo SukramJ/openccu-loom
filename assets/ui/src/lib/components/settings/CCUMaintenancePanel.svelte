@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { centralFeatureReason, featureName } from "$lib/features";
   import { onMount } from "svelte";
@@ -15,10 +17,9 @@
   import { t } from "$lib/i18n";
 
   // CCU maintenance panel. Lists every configured CCU and — for admins —
-  // exposes host-level maintenance actions per central. Today that is a
-  // reboot (POST /system/ccu/{central}/reboot, which runs the reboot_ccu
-  // ReGa script on the CCU); the row's action area is the landing place
-  // for further CCU maintenance actions as they land.
+  // exposes host-level maintenance per central: reboot, safe mode, recovery
+  // mode, power-off and the astro reference position. A central is offered
+  // only what its feature map reports.
 
   let entries = $state<SystemCCUEntry[]>([]);
   let loading = $state(true);

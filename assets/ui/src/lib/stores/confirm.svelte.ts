@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Singleton state for the global confirm dialog. Component scripts
 // can't host module-shared $state, so the rune object lives here and
 // the ConfirmDialog component renders against it.

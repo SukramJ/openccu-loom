@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -71,8 +70,8 @@ func SilenceWarning(svc WarningsPort) http.HandlerFunc {
 			return
 		}
 		var req silenceRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			problem.Write(w, http.StatusBadRequest,
+		if err := DecodeJSON(r, &req); err != nil {
+			problem.Write(w, DecodeJSONStatus(err),
 				problem.New(problem.TypeValidation, r, "Invalid body", err.Error()))
 			return
 		}

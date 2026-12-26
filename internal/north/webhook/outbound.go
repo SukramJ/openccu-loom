@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package webhook implements the outbound webhook bridge: a north-bound
 // adapter that subscribes to every registered central's event bus and POSTs
@@ -86,7 +86,7 @@ type Outbound struct {
 	wg             sync.WaitGroup
 
 	dropped atomic.Int64 // deliveries discarded because the queue was full
-	failed  atomic.Int64 // deliveries that exhausted all retries
+	failed  atomic.Int64 // deliveries the endpoint refused or that exhausted all retries
 }
 
 // delivery is one pending POST: the event tag (for the X-OpenCCU-Event
@@ -373,28 +373,10 @@ func (o *Outbound) Stop(_ context.Context) error {
 	return nil
 }
 
-// Healthy implements bridge.HealthReporter. The bridge is always "up" once
-// started: an unreachable receiver is the receiver's problem, and reporting it
-// as a daemon fault would turn every operator's misconfigured endpoint into a
-// red overall health state. The running dropped/failed counters are returned in
-// detail, but no current surface renders them: bridge.Registry.Health
-// aggregates only the detail of reporters that report *not* healthy, and has no
-// production consumer of its own today. Delivery trouble therefore reaches an
-// operator through the log — webhook.outbound.queue_overflow on the first drop,
-// webhook.outbound.delivery_failed per exhausted delivery — not through a
-// health surface. The counters also stay readable directly via Dropped/Failed.
-func (o *Outbound) Healthy() (ok bool, detail string) {
-	dropped, failed := o.dropped.Load(), o.failed.Load()
-	if dropped == 0 && failed == 0 {
-		return true, ""
-	}
-	return true, fmt.Sprintf("dropped=%d failed=%d", dropped, failed)
-}
-
 // Dropped returns the number of deliveries discarded due to a full queue.
 func (o *Outbound) Dropped() int64 { return o.dropped.Load() }
 
-// Failed returns the number of deliveries that exhausted all retries.
+// Failed returns the number of deliveries the endpoint refused or that exhausted all retries.
 func (o *Outbound) Failed() int64 { return o.failed.Load() }
 
 // ---- event handlers (run on the bus goroutine — must not block) ----
@@ -644,9 +626,9 @@ func (o *Outbound) worker(queue chan delivery) {
 }
 
 // deliver POSTs one payload, retrying on error/5xx per the backoff schedule.
-// A 2xx/3xx/4xx (non-5xx) response ends the attempt loop: 4xx is a client
-// error the retry would not fix. Final failure increments the failed counter
-// and logs; it never panics or blocks indefinitely.
+// Any other refusal ends the attempts at once, because the same request would
+// be refused again. A delivery the endpoint did not take increments the failed
+// counter and is logged; deliver never panics or blocks indefinitely.
 func (o *Outbound) deliver(d delivery) {
 	attempts := len(o.backoff) + 1
 	for attempt := range attempts {
@@ -656,25 +638,23 @@ func (o *Outbound) deliver(d delivery) {
 			}
 		}
 		retry, err := o.post(d)
-		if err == nil && !retry {
+		if err == nil {
 			return
 		}
-		if attempt == attempts-1 {
+		if !retry || attempt == attempts-1 {
 			o.failed.Add(1)
-			reason := "5xx response"
-			if err != nil {
-				reason = err.Error()
-			}
 			o.logger.Warn("webhook.outbound.delivery_failed",
 				slog.String("event", d.event),
-				slog.String("reason", reason),
-				slog.Int("attempts", attempts))
+				slog.String("reason", err.Error()),
+				slog.Int("attempts", attempt+1))
+			return
 		}
 	}
 }
 
-// post performs a single signed POST. retry is true when the caller should
-// retry (transport error or 5xx); err carries a transport error.
+// post performs a single signed POST. A nil error means the endpoint took
+// the event, which only a 2xx says; retry reports whether another attempt can
+// help (transport error or 5xx).
 func (o *Outbound) post(d delivery) (retry bool, err error) {
 	req, err := http.NewRequestWithContext(o.baseCtx, http.MethodPost, o.cfg.URL, bytes.NewReader(d.body))
 	if err != nil {
@@ -691,8 +671,8 @@ func (o *Outbound) post(d delivery) (retry bool, err error) {
 		return true, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode >= 500 {
-		return true, nil
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return resp.StatusCode >= 500, fmt.Errorf("endpoint answered %d", resp.StatusCode)
 	}
 	return false, nil
 }

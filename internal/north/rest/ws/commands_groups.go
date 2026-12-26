@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
 
@@ -13,9 +13,9 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/north/rest/handlers"
 )
 
-// Heating-group administration WS commands (GR02). They mirror the REST
-// group-admin surface and share its implementation via handlers.GroupsWriter
-// (the same cmd-level adapter backs both transports). Role-gating lives in
+// Heating-group administration WS commands. They mirror the REST group-admin
+// surface and share its implementation via handlers.GroupsWriter (the same
+// cmd-level adapter backs both transports). Role-gating lives in
 // writeCommandRoles / readOnlyCommands: create/update/delete are admin,
 // types/suitable_members are reads.
 

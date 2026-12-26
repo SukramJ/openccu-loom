@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package valve
 
@@ -12,12 +12,11 @@ import (
 )
 
 // init registers the [Constructor] for the IPIrrigationValve profile
-// on the process-wide [custom.DefaultRegistry]. D.12.
+// on the process-wide [custom.DefaultRegistry].
 //
-// The constructor delegates to [NewIrrigation] and passes the
-// channel's installed writer (via [device.Channel.Writer]). A nil
-// writer is valid at construction time — the field may be set later
-// once the pipeline wires the channel.
+// The constructor delegates to [NewIrrigation], which composes the
+// channel's own STATE data point; the outbound writer is the one that data
+// point already carries.
 //
 // *Irrigation satisfies [device.AttachableDataPoint] via its embedded
 // *generic.Switch (which carries DataPointKey() backed by
@@ -43,16 +42,16 @@ func init() {
 // corresponding STATE data point onto the valve via
 // [Irrigation.SetGroupState].
 //
-// The companion parameter's wire shape differs by model — read-only
-// ([*generic.BinarySensor]) on most, writable ([*generic.Switch]) on a
-// few — so both are tried before giving up on that channel.
+// The companion parameter resolves to a [*generic.BinarySensor] when the
+// descriptor declares it read-only, as the captured ELV-SH-WSM does, and to a
+// [*generic.Switch] when it is writable. Both are tried before giving up on
+// that channel.
 func applyGroupState(v *Irrigation, ch *device.Channel, rebased custom.RebasedChannelGroupConfig) {
 	if v == nil || ch == nil || ch.Device() == nil {
 		return
 	}
-	// One resolver for the group field: it reads the group-wide block before
-	// the per-channel ones, which this profile did not do (see
-	// custom.ResolveGroupFieldSlot).
+	// The resolver reads the group-wide block before the per-channel ones
+	// (see custom.ResolveGroupFieldSlot).
 	param, groupCh, ok := custom.ResolveGroupFieldSlot(ch, rebased, hmenum.FieldGroupState)
 	if !ok {
 		return

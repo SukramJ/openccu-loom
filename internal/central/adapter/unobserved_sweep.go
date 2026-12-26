@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -14,17 +14,18 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmtypes"
 )
 
-// UnobservedSweep is the [coordinators.UnobservedSweepRunner] implementation
-// that walks every device of every central registered in [central.Registry]
-// and triggers a [device.Device.LoadValue] for each DP that is still
-// unobserved AND on the bootstrap whitelist (RELEVANT_INIT_PARAMETERS on
-// Channel 0 + readable events).
+// UnobservedSweep walks every device of every central registered in
+// [central.Registry] and triggers a [device.Device.LoadValue] for each data
+// point that has no observed value yet; see [UnobservedSweep.sweepDevice] for
+// which ones it covers. The daemon runs it through
+// [StartUnobservedSweepLoop]. It also satisfies
+// [coordinators.UnobservedSweepRunner], which no production code sets on the
+// reconciler.
 //
-// Hot-path-safe: the sweep deliberately skips DPs that are already observed,
-// so a second call seconds after a successful boot degenerates into a no-op
-// map walk. CCU calls only happen for genuine stragglers — channels that the
-// CCU did not include in `fetch_all_device_data` and that have not received a
-// push event yet.
+// The sweep skips data points that are already observed, so a second call
+// after a successful boot is a no-op map walk. CCU calls only happen for
+// stragglers: values that `fetch_all_device_data` did not include and that no
+// push event has delivered yet.
 type UnobservedSweep struct {
 	registry *central.Registry
 	logger   *slog.Logger
@@ -55,8 +56,8 @@ func (s *UnobservedSweep) SweepUnobserved(ctx context.Context) (loaded, errored 
 	return loaded, errored
 }
 
-// sweepCentral walks a single central. Pulled out so callers (tests,
-// REST/UI manual triggers) can scope to one Unit.
+// sweepCentral walks a single central, for [UnobservedSweep.SweepUnobserved]
+// and [UnobservedSweep.SweepUnobservedForCentral].
 func (s *UnobservedSweep) sweepCentral(ctx context.Context, unit *central.Unit) (loaded, errored int) {
 	for _, d := range unit.ModelRegistry.List() {
 		l, e := s.sweepDevice(ctx, d)
@@ -69,26 +70,14 @@ func (s *UnobservedSweep) sweepCentral(ctx context.Context, unit *central.Unit) 
 // sweepDevice walks one device's unobserved DPs and tries
 // [device.Device.LoadValue] for each. The sweep covers:
 //
-//  1. Channel-0 RELEVANT_INIT_PARAMETERS — UNREACH /
-//     STICKY_UN_REACH / CONFIG_PENDING. Bootstrap whitelist; same
+//  1. [hmenum.RelevantInitParameters] on channel 0 (UNREACH, STICKY_UNREACH,
+//     CONFIG_PENDING).
+//  2. Readable events on every channel.
+//  3. Every visible readable data point on every channel. A battery device
+//     that was asleep or unreachable at boot gets its values here, so its
+//     entities leave `unavailable` without waiting for a push event.
 //
-// Set as `init_base_data_points`.
-//  2. Readable events on every channel — buttons / impulse / device-
-//
-// Error events. Same set as `init_readable_events`.
-//  3. **Every visible readable VALUES-paramset DP on every channel.**
-//     Battery devices that miss `fetch_all_device_data` at boot
-//     (asleep, temporarily unreachable) eventually get loaded by
-//     this third pass on a Reconciler tick, so the operator's HA
-//     entities transition from `unavailable` to a real value
-//
-// Without needing a CCU push event.
-//
-//	`Channel.load_values` which loads every readable DP on demand.
-//
-// Hot-path-safe: every step skips DPs that are already observed, so
-// a second call seconds after a successful boot is a no-op map walk.
-// CCU calls only happen for genuine stragglers.
+// Every step skips DPs that are already observed.
 func (s *UnobservedSweep) sweepDevice(ctx context.Context, d *device.Device) (loaded, errored int) {
 	if d == nil {
 		return 0, 0
@@ -127,11 +116,8 @@ func (s *UnobservedSweep) sweepDevice(ctx context.Context, d *device.Device) (lo
 			errored += e
 		}
 	}
-	// All visible readable VALUES-paramset DPs that have no observed
-	// value yet. The two earlier passes are subsets of this superset
-	// (channel-0 init + readable events); the visibility-skip and
-	// observed-skip below short-circuit the duplicate work in O(1)
-	// each.
+	// All visible readable data points that have no observed value yet. What
+	// the two passes above loaded is skipped by the observed check.
 	for _, ch := range d.Channels() {
 		for _, dp := range ch.DataPoints() {
 			if _, observed := dp.RawValue(); observed {
@@ -148,22 +134,17 @@ func (s *UnobservedSweep) sweepDevice(ctx context.Context, d *device.Device) (lo
 	return loaded, errored
 }
 
-// isLoadableValueDP reports whether the bridge should attempt a
-// LoadValue on the DP during the broad-coverage sweep.
+// isLoadableValueDP reports whether the sweep should attempt a LoadValue on
+// the DP. Two gates:
 //
-// Gates:
-//   - Visible flag — DPs the model has marked NoCreate (ignored
-//     parameters, suppression passes) are skipped so the sweep does
-//     not wake battery devices for entities that won't be exposed.
-//   - Readable operations bit — write-only DPs (PRESS_*, ACTION,
+//   - Visibility: DPs the model has marked NoCreate (ignored parameters,
+//     suppression passes) are skipped, so the sweep does not wake battery
+//     devices for entities that won't be exposed.
+//   - The READ bit in OPERATIONS: write-only DPs (ACTION, COMMAND triggers)
+//     cannot answer a getValue call.
 //
-// COMMAND triggers) cannot answer a getValue call
-//
-//	gates the same way via `is_readable`.
-//
-// Compile-time: the Visible / ParameterData methods are promoted by
-// every generic-DP implementation; the type assertion fallback path
-// is only hit by test fixtures that bypass the construction wiring.
+// The generic data points implement both methods; a DP without them passes,
+// which only test fixtures rely on.
 func isLoadableValueDP(dp interface {
 	RawValue() (any, bool)
 	Parameter() hmenum.Parameter

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -98,14 +98,12 @@ func (s *MQTTCommandSink) canonicalChannelAddress(centralName, channelAddress st
 //
 // The channel is resolved in the central's model first, so the command
 // travels through [device.Channel.Writer] — the writer that enforces the
-// operator channel lock. Writing straight through the raw value writer let
-// an MQTT VALUES command switch a channel the operator had locked, while
-// REST, WS and the SPA all refused it.
+// operator channel lock, which the raw value writer does not know.
 //
 // A channel the model does not know (an address that never materialised as a
-// device, an unregistered central) falls back to the raw writer, which is the
-// behaviour every such command had before: no model entry means no lock to
-// enforce, and the write is the CCU's to accept or reject.
+// device, an unregistered central) falls back to the raw writer: no model
+// entry means no lock to enforce, and the write is the CCU's to accept or
+// reject.
 func (s *MQTTCommandSink) SetValue(
 	ctx context.Context, centralName, interfaceID, channelAddress string,
 	parameter hmenum.Parameter, value any, priority hmenum.CommandPriority,
@@ -186,18 +184,14 @@ func (s *MQTTCommandSink) resolveChannel(
 // in the central's model registry and writes a single MASTER-paramset
 // parameter via [device.Channel.Set] with [hmenum.ParamsetKeyMaster].
 //
-// This is the canonical single-MASTER-param write path — the same
-// Channel.Set route that PutParamset uses for batch MASTER writes —
-// so MQTT and REST share identical wire behaviour.
+// The REST batch write (PutParamset) goes through [device.Channel.SetMany],
+// which validates against the same descriptors.
 //
 // channelAddress is the full "<device>:<channel>" form as extracted
 // from the MQTT topic (e.g. "0001ABCD:1"). When interfaceID is
-// non-empty the resolved device must belong to that interface; if more
-// than one device with the same address exists across interfaces (a
-// degenerate multi-CCU edge case is not possible within one central,
-// but the guard is cheap) the call returns a clear error instead of
-// silently picking the first. Returns a descriptive error when the
-// central, device, channel, or parameter cannot be resolved.
+// non-empty the resolved device must belong to that interface, otherwise
+// the call fails. Returns a descriptive error when the central, device,
+// channel, or parameter cannot be resolved.
 func (s *MQTTCommandSink) SetMasterValue(
 	ctx context.Context, centralName, interfaceID, channelAddress string,
 	parameter hmenum.Parameter, value any, priority hmenum.CommandPriority,
@@ -212,10 +206,10 @@ func (s *MQTTCommandSink) SetMasterValue(
 		return fmt.Errorf("mqtt_sink: parameter %q not in MASTER paramset of %s", parameter, channelAddress)
 	}
 	// Coerce against the MASTER descriptor and validate — the same
-	// descriptor-aware path the REST PUT /value handler takes. The previous
-	// hmtypes.NewParamValue guess was descriptor-blind (a whole-number "21"
-	// for a FLOAT became int64(21)) and Channel.Set was called without
-	// Validate, so no MIN/MAX/enum check ran on the configuration write.
+	// descriptor-aware path the REST PUT /value handler takes. A conversion
+	// without the descriptor would turn a whole-number "21" for a FLOAT into
+	// an integer, and without Validate no MIN/MAX/enum check would run on the
+	// configuration write.
 	pv, err := paramcoerce.Coerce(mp.ParameterData(), value)
 	if err != nil {
 		return fmt.Errorf("mqtt_sink: coerce %q on %s: %w", parameter, channelAddress, err)
@@ -286,12 +280,10 @@ func (s *MQTTCommandSink) SetProgramEnabled(ctx context.Context, centralName, id
 // "mqtt:custom-dp:invoke" for the audit log.
 //
 // The `centralName` the topic carried scopes the resolution, exactly as it
-// does for [MQTTCommandSink.InvokeChannelService]. It is not decorative: a
-// device address repeats across CCUs, and an unscoped registry walk stops at
-// the first central holding the address — the alphabetically first one — so a
-// command published under one CCU's topic was refused when that central's copy
-// carried no such data point, and dispatched to the wrong physical
-// installation when it did.
+// does for [MQTTCommandSink.InvokeChannelService]. A device address can
+// repeat across CCUs, and an unscoped registry walk stops at the first
+// central holding it, so a command published under one CCU's topic could
+// reach another installation.
 func (s *MQTTCommandSink) InvokeCustomDP(
 	ctx context.Context,
 	centralName string,
@@ -499,5 +491,6 @@ func (s *MQTTCommandSink) ActivateInstallMode(ctx context.Context, centralName, 
 	return fmt.Errorf("mqtt_sink: no install-mode interface %q on %s", interfaceID, centralName)
 }
 
-// errNoWriter is re-exported as ErrNoWriter via devices.go.
+// ErrNoWriter, which [MQTTCommandSink.SetValue] returns, is declared in
+// devices.go.
 var _ = errors.New

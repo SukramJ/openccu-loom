@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package generic
 
@@ -53,7 +53,7 @@ func TestSensorMeasurementClassIlluminanceFamily(t *testing.T) {
 	}
 }
 
-// TestSensorMeasurementClassPressure → 0x0403 (P2).
+// TestSensorMeasurementClassPressure → 0x0403.
 func TestSensorMeasurementClassPressure(t *testing.T) {
 	s := NewFloatSensor(baseCfg(hmenum.ParameterAirPressure, hmenum.ParameterTypeFloat, hmenum.OperationsRead|hmenum.OperationsEvent))
 	if got := s.MatterMeasurementClass(); got != interfaces.MatterMeasurementPressure {
@@ -371,7 +371,7 @@ func TestBinarySensor_OnMatterValueChanged_NilCallbackSafe(t *testing.T) {
 	b.OnEvent(true) // must not panic with no subscriber
 }
 
-// --- Confirmed-only semantics (N01 regression tripwire) ---
+// --- Confirmed-only semantics ---
 //
 // These tests lock the invariant that OnMatterValueChanged subscribes
 // on the confirmed-update slot, not on the regular OnUpdate slot —

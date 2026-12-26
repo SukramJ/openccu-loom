@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, ApiError, friendlyError } from "$lib/api/client";
@@ -30,11 +32,13 @@
 
   // Catalogue of Homematic interfaces the daemon knows how to talk
   // to. Default ports mirror pkg/hmenum/ports.go (DetectionPorts +
-  // DefaultBINRPCPort). The CCU dialog renders one row per entry as
-  // a checkbox + optional per-interface port override.
+  // DefaultBINRPCPort); the daemon takes the TLS port when the central
+  // speaks TLS. CUxD has no TLS variant. The CCU dialog renders
+  // one row per entry as a checkbox + optional per-interface port override.
   type InterfaceSlot = {
     name: string;
     defaultPort: number;
+    tlsPort?: number;
     rpcType: "xmlrpc" | "binrpc";
   };
 
@@ -46,10 +50,10 @@
   // they are NOT a separate transport. Listing it here would
   // duplicate the same port and confuse operators.
   const INTERFACE_CATALOGUE: InterfaceSlot[] = [
-    { name: "HmIP-RF", defaultPort: 2010, rpcType: "xmlrpc" },
-    { name: "BidCos-RF", defaultPort: 2001, rpcType: "xmlrpc" },
-    { name: "BidCos-Wired", defaultPort: 2000, rpcType: "xmlrpc" },
-    { name: "VirtualDevices", defaultPort: 9292, rpcType: "xmlrpc" },
+    { name: "HmIP-RF", defaultPort: 2010, tlsPort: 42010, rpcType: "xmlrpc" },
+    { name: "BidCos-RF", defaultPort: 2001, tlsPort: 42001, rpcType: "xmlrpc" },
+    { name: "BidCos-Wired", defaultPort: 2000, tlsPort: 42000, rpcType: "xmlrpc" },
+    { name: "VirtualDevices", defaultPort: 9292, tlsPort: 49292, rpcType: "xmlrpc" },
     { name: "CUxD", defaultPort: 8701, rpcType: "binrpc" },
   ];
 
@@ -93,8 +97,9 @@
   // Markers a system variable may carry. HAHM is sysvar-only: it makes the
   // variable writable, and a program has no value to write — so the program
   // list below deliberately omits it. MQTT is omitted from both: it steers
-  // an MQTT hand-off the reference stack needs and this daemon does not,
-  // since its own bridge publishes every hub entity regardless.
+  // an MQTT hand-off the Home Assistant integration has and this daemon
+  // does not need, since its own bridge publishes every hub entity
+  // regardless.
   const SYSVAR_MARKERS: DescriptionMarker[] = ["HAHM", "HX", "INTERNAL"];
   const PROGRAM_MARKERS: DescriptionMarker[] = ["HX", "INTERNAL"];
   const NS_PER_SEC = 1_000_000_000;
@@ -294,9 +299,10 @@
   // Derived: the catalogue names whose checkbox is currently
   // checked. Drives the "Primary interface" dropdown so operators
   // cannot accidentally pick an unselected one.
-  const selectedNames = $derived(
-    INTERFACE_CATALOGUE.filter((_, i) => fInterfaces[i]?.checked).map((s) => s.name),
-  );
+  const selectedNames = $derived([
+    ...INTERFACE_CATALOGUE.filter((_, i) => fInterfaces[i]?.checked).map((s) => s.name),
+    ...storedExtras().map((s) => s.name),
+  ]);
 
   // A box being added proposes the interfaces it offers: exactly those
   // catalogue rows are ticked, a name the catalogue does not know is
@@ -438,46 +444,55 @@
     fBehavior = behaviorFromRow(row.behavior);
     showBehavior = false;
     // Re-build per-interface form rows by aligning the incoming
-    // row.interfaces against the catalogue. Catalogue order wins;
-    // unknown interface names from the server are appended below
-    // the catalogue so we never silently drop data we cannot
-    // render in the standard list.
+    // row.interfaces against the catalogue, in catalogue order. An
+    // interface name the catalogue does not know has no row here;
+    // buildInterfaces carries it over from the stored central. A stored
+    // port is shown even where it equals the plain default: with TLS on,
+    // leaving it out would move the interface to the TLS port.
     const incoming = new Map(row.interfaces.map((i) => [i.name, i]));
     fInterfaces = INTERFACE_CATALOGUE.map((slot) => {
       const found = incoming.get(slot.name);
       if (!found) return { checked: false, portOverride: "" };
       return {
         checked: true,
-        portOverride:
-          found.port && found.port !== slot.defaultPort
-            ? String(found.port)
-            : "",
+        portOverride: found.port ? String(found.port) : "",
       };
     });
     modalError = null;
     showModal = true;
   }
 
+  // Stored interfaces the form has no row for: an operator's own name in
+  // the configuration, or the Logic add-on of an openccu-lite box. They
+  // belong to the system the central was stored for, so they stay only
+  // while the edit keeps that system type.
+  function storedExtras(): InterfaceSpec[] {
+    if (!editOriginal || (editOriginal.system_type === "openccu-lite") !== fIsLite) return [];
+    const known = new Set(INTERFACE_CATALOGUE.map((s) => s.name));
+    return editOriginal.interfaces.filter((i) => !known.has(i.name));
+  }
+
+  // The whole list replaces the stored one, so a field the form does not
+  // show (remote_path, rpc_type) is taken over from the stored entry.
   function buildInterfaces(): InterfaceSpec[] {
+    const stored = new Map((editOriginal?.interfaces ?? []).map((i) => [i.name, i]));
     const out: InterfaceSpec[] = [];
     for (let i = 0; i < INTERFACE_CATALOGUE.length; i += 1) {
       const row = fInterfaces[i];
       if (!row?.checked) continue;
       const slot = INTERFACE_CATALOGUE[i];
       if (fIsLite && slot.rpcType === "binrpc") continue;
-      const spec: InterfaceSpec = { name: slot.name };
       if (fIsLite) {
-        out.push(spec);
+        out.push({ name: slot.name });
         continue;
       }
-      const trimmed = row.portOverride.trim();
-      if (trimmed !== "") {
-        const port = Number.parseInt(trimmed, 10);
-        if (Number.isFinite(port) && port > 0) spec.port = port;
-      }
+      const spec: InterfaceSpec = { ...stored.get(slot.name), name: slot.name };
+      const port = parsePort(row.portOverride);
+      if (port) spec.port = port;
+      else delete spec.port;
       out.push(spec);
     }
-    return out;
+    return [...out, ...storedExtras()];
   }
 
   // A central name is a path segment of the callback URL the daemon
@@ -494,12 +509,7 @@
   }
 
   function buildRow(): CentralRow {
-    const jsonRpcTrimmed = fJsonRpcPort.trim();
-    let jsonRpcPort: number | undefined;
-    if (jsonRpcTrimmed !== "") {
-      const n = Number.parseInt(jsonRpcTrimmed, 10);
-      if (Number.isFinite(n) && n > 0) jsonRpcPort = n;
-    }
+    const jsonRpcPort = parsePort(fJsonRpcPort) ?? undefined;
     if (fIsLite) {
       return {
         name: fName,
@@ -511,17 +521,15 @@
         json_rpc_port: jsonRpcPort,
         tls: fOnboarding.tls || undefined,
         tls_fingerprint: fOnboarding.tls ? fOnboarding.tlsFingerprint || undefined : undefined,
-        // Only a typed token or an approved pairing is sent; leaving both
-        // out keeps the stored token, so the "***" mask never goes back.
+        // Only a typed token or an approved pairing is sent. Leaving both
+        // out keeps the stored source, be it a token, a variable or a file:
+        // the "***" mask never goes back, and a stored variable or file is
+        // not sent either, or the daemon would keep it over the new token
+        // or refuse the two together.
         ...(() => {
           const c = liteCredential(fOnboarding);
           return { api_token_plain: c.api_token, pairing_id: c.pairing_id };
         })(),
-        api_token_env: editOriginal?.api_token_env || undefined,
-        // A file-sourced token (the add-on auto-onboarding, a container
-        // secret) is a stored fact this form never edits: pass it
-        // through, or a save here would strip the central's credential.
-        api_token_file: editOriginal?.api_token_file || undefined,
         primary_interface: fPrimaryInterface || undefined,
         interfaces: buildInterfaces(),
         behavior: buildBehavior(fBehavior),
@@ -564,6 +572,20 @@
     };
   }
 
+  /** The typed port, undefined for an empty field, null for anything that
+   *  is not a port. */
+  function parsePort(text: string): number | undefined | null {
+    const trimmed = text.trim();
+    if (trimmed === "") return undefined;
+    const port = /^\d+$/.test(trimmed) ? Number(trimmed) : 0;
+    return port >= 1 && port <= 65535 ? port : null;
+  }
+
+  function hasInvalidPort(): boolean {
+    if (parsePort(fJsonRpcPort) === null) return true;
+    return !fIsLite && fInterfaces.some((r) => r.checked && parsePort(r.portOverride) === null);
+  }
+
   async function saveModal() {
     if (!CENTRAL_NAME_RE.test(fName)) {
       modalError = t("centrals.error.invalid_name");
@@ -571,6 +593,10 @@
     }
     if (buildInterfaces().length === 0) {
       modalError = t("centrals.error.no_interface");
+      return;
+    }
+    if (hasInvalidPort()) {
+      modalError = t("centrals.error.invalid_port");
       return;
     }
     if (fIsLite && !liteReady(fOnboarding, fTokenStored)) {
@@ -746,7 +772,7 @@
           <span class="font-mono text-xs text-[var(--ha-secondary-text-color)]">{c.host}</span>
         {:else if col.key === "status"}
           <Badge variant={c.enabled ? "success" : "muted"}>
-            {c.enabled ? t("settings.enabled") : t("common.disable")}
+            {c.enabled ? t("settings.enabled") : t("settings.disabled")}
           </Badge>
         {:else if col.key === "actions"}
           <div class="flex justify-end gap-1">
@@ -777,7 +803,6 @@
   {/if}
 </div>
 
-<!-- Add / Edit modal -->
 <CentralLiteMoveDialog
   open={liteMoveCentral !== ""}
   central={liteMoveCentral}
@@ -787,6 +812,7 @@
   }}
 />
 
+<!-- Add / Edit modal -->
 {#if showModal}
   <div
     class="modal-safe-pad fixed inset-0 z-50 flex items-center justify-center"
@@ -894,7 +920,7 @@
                   pattern="[0-9]*"
                   bind:value={fInterfaces[i].portOverride}
                   disabled={!fInterfaces[i].checked}
-                  placeholder={String(slot.defaultPort)}
+                  placeholder={String((fTls && slot.tlsPort) || slot.defaultPort)}
                   class="h-7 w-24 rounded border border-slate-300 px-2 text-xs disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900"
                 />
               </label>

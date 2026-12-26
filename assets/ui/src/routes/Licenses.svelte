@@ -1,8 +1,11 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Licenses / SBOM (#/licenses). Renders the CycloneDX 1.6 software bill of
   materials the release build embeds (GET /api/v1/sbom): the Go module
-  graph of the daemon plus the npm dependency tree of this Config UI, with
-  license identifiers. A development build carries no SBOM and answers
+  graph of the daemon plus the npm dependency tree of this Config UI. The
+  npm entries carry license identifiers; the Go modules are listed without
+  one. A development build carries no SBOM and answers
   404 — that is a property of the build, not an error state, so it renders
   as EmptyState rather than ErrorState (see api.getSBOM in
   $lib/api/client.ts).
@@ -134,7 +137,7 @@
         </p>
         <dl class="kv-grid mt-2 gap-x-4 gap-y-1 text-sm" style="--kv-label: 6rem">
           <dt class="text-slate-500 dark:text-slate-400">{t("licenses.field.license")}</dt>
-          <dd class="text-slate-700 dark:text-slate-300">MIT</dd>
+          <dd class="text-slate-700 dark:text-slate-300">Apache-2.0</dd>
           <dt class="text-slate-500 dark:text-slate-400">{t("licenses.field.author")}</dt>
           <dd class="text-slate-700 dark:text-slate-300">SukramJ</dd>
         </dl>

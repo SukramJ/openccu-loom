@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package light
 
@@ -200,9 +200,8 @@ func TestColorLightHASchemaJSON(t *testing.T) {
 		t.Errorf("supported_color_modes = %v, want [hs]", modes)
 	}
 	// `hs` is deliberately absent. Home Assistant's json light schema
-	// declares no such key — colour support is announced through
-	// supported_color_modes alone — so the daemon's old `hs: true` was
-	// dropped on receipt and never reached anything.
+	// declares no such key: colour support is announced through
+	// supported_color_modes alone, and an unknown key is dropped on receipt.
 	if _, present := body["hs"]; present {
 		t.Error("hs is not a key the json light schema declares")
 	}
@@ -293,8 +292,9 @@ func TestColorTempLightMinMaxMireds(t *testing.T) {
 	}
 }
 
-// TestColorTempLightMinMaxMireds_FallbackWhenZeroKelvin verifies Python
-// constant fallback (153/500) when kelvin limits are zero.
+// TestColorTempLightMinMaxMireds_FallbackWhenZeroKelvin verifies the
+// fallback to 153 and 500 mireds when the kelvin limits are zero. The
+// reference has the same two constants (model/custom/light.py).
 func TestColorTempLightMinMaxMireds_FallbackWhenZeroKelvin(t *testing.T) {
 	t.Parallel()
 	l := &ColorTempLight{} // zero MinKelvin/MaxKelvin

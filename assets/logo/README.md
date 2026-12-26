@@ -1,140 +1,49 @@
-# OpenCCU-Loom — Logo-Assets
+# OpenCCU-Loom logo files
 
-Finales Markenset. Alle Dateien bestehen ausschließlich aus geometrischen
-Grundformen (Hexagone, Linien, Pfade, Rechtecke) und enthalten kein
-Material Dritter — sie verletzen keine Urheberrechte oder eingetragenen
-Marken (insbesondere nicht eQ-3 / HomeMatic, Matter, MQTT, Go-Gopher).
+The mark shows a loom: four horizontal strands held together by one vertical
+band. The wordmark puts "OpenCCU-Loom" beside it. All files are SVG drawings;
+the PNG files under `png/` are rendered from them.
 
-## Markenpalette
+## Files
 
-| Rolle      | Hex       | Verwendung                                                          |
-| ---------- | --------- | ------------------------------------------------------------------- |
-| Primär     | `#1E40AF` | Korpus, Daemon-Symbol, Wortteil „go"                                |
-| Akzent     | `#14B8A6` | Bridges/Verbindungen, Tür, Wortteil „homematic", interaktive Highlights |
-| Hintergrund hell | `#FFFFFF` | Negativ-Elemente innerhalb gefüllter Hexagone                   |
+| File | Content |
+| --- | --- |
+| `mark-loom.svg` | mark in colour, for light backgrounds |
+| `mark-loom-mono.svg` | mark in one dark colour |
+| `mark-loom-inverse.svg` | mark for dark backgrounds |
+| `wordmark.svg` | mark and lettering in colour, for light backgrounds |
+| `wordmark-mono.svg` | the same in one dark colour |
+| `wordmark-inverse.svg` | the same for dark backgrounds |
+| `favicon.svg` | mark on a light rounded square, for small sizes |
+| `overview.svg` | overview drawing |
+| `manifest.webmanifest` | web app manifest: name, colours, icons |
 
-Bewusst gewählt: kräftiges Indigoblau (Stabilität, Daemon) plus Teal
-(Verbindung/Bridge). Keine Anlehnung an eQ-3-Orange und kein Go-Cyan —
-damit klar abgegrenzt von beiden Referenzwelten.
+The lettering is live `<text>` with the font stack
+`Inter, system-ui, sans-serif`. It therefore depends on the fonts of the
+machine that shows it, also when the PNG files are rendered.
 
-## Inventar
+## Colours
 
-| Datei                          | Zweck                                                |
-| ------------------------------ | ---------------------------------------------------- |
-| `mark-hexhome.svg`             | Bildmarke, Farb-Variante (helle Hintergründe)        |
-| `mark-hexhome-mono.svg`        | Bildmarke, einfarbig via `currentColor` (Druck, Dark/Light-neutral) |
-| `mark-hexhome-inverse.svg`     | Bildmarke für dunkle Hintergründe (weiße Outlines, Teal-Tür) |
-| `wordmark.svg`                 | Volle Wortmarke, Farb-Variante                       |
-| `wordmark-mono.svg`            | Wortmarke, einfarbig via `currentColor`              |
-| `wordmark-inverse.svg`         | Wortmarke für dunkle Hintergründe                    |
-| `favicon.svg`                  | Vereinfachte Bildmarke (kein Tür-Detail, kräftigere Linien) für 16/32 px |
+| Role | Light background | Dark background |
+| --- | --- | --- |
+| Strands, "OpenCCU" | `#475569` | `#FFFFFF` |
+| Band, "-Loom" | `#0F766E` | `#2DD4BF` |
+| Single-colour variants | `#0F172A` | |
 
-## Bildmarke: Hexhome
+## Changing a file
 
-Gefülltes Hexagon mit weißer Haus-Silhouette und Teal-Tür. Konzeptionell:
-HomeMatic / Heimautomatisierung in einem architekturellen Rahmen
-(Hexagon = Ports-and-Adapters-Architektur + Waben-Assoziation).
+This directory is the source. Two places hold copies that are committed too:
 
-Die `mono`-Variante nutzt `currentColor`, sodass CSS- oder
-`color`-Attribut die Farbe bestimmt — ideal für eingebettetes Inline-SVG
-in der SPA, das Tailwind-`text-*`-Klassen folgt.
-
-## Wortmarke
-
-Kompaktes Hexhome-Icon links, zweifarbige Wortmarke `go` (Primär) +
-`homematic` (Akzent). Schrift: **Inter Bold (OFL)**, beim
-Generierungsschritt direkt als Vektor-`<path>` eingebettet — die
-gerenderte Wortmarke ist also vom installierten System-Font
-unabhängig (PDF-Export, GitHub-README, Druck).
-
-Regenerieren bei Änderung an Wortlaut / Größe / Positionierung:
+| Copy | Used by |
+| --- | --- |
+| `assets/ui/public/` | the web interface, served under `/app/` |
+| `internal/north/ui/assets/logo/` | the pages rendered by the server, served under `/ui/assets/logo/` |
 
 ```sh
-# einmalig: opentype.js + @fontsource/inter in der SPA installieren
-cd assets/ui && npm install --save-dev opentype.js @fontsource/inter && cd -
-
-# Pfad-Regeneration:
-make assets-wordmark-paths     # schreibt wordmark{,-mono,-inverse}.svg neu
-make assets-sync               # spiegelt anschließend in beide Senken
+brew install librsvg   # once, for the PNG files
+make assets-sync       # renders the PNG files and updates both copies
 ```
 
-Das Skript liegt unter `script/wordmark_to_paths.mjs` und lädt
-`Inter-Bold` aus `assets/ui/node_modules/@fontsource/inter/files/`.
+## Licence
 
-## Einsatz
-
-| Kontext                            | Datei                              |
-| ---------------------------------- | ---------------------------------- |
-| Favicon, PWA-Icon, Browser-Tab     | `favicon.svg`                      |
-| App-Icon (Android, iOS, Desktop)   | `mark-hexhome.svg`                 |
-| SPA-Topbar, Login-Header           | `wordmark.svg` (hell) / `wordmark-inverse.svg` (dunkel) |
-| README-Header, Dokumenten-Titel    | `wordmark.svg`                     |
-| HTMX-Bootstrap-Seiten (`/about`)   | `wordmark.svg`                     |
-| Print / SW-Druck / E-Mail-Footer   | `wordmark-mono.svg`                |
-| Avatar (GitHub, OG-Image)          | `mark-hexhome.svg`                 |
-
-### SPA-Einbindung
-
-Inline-SVG via Vite-Raw-Import — so greifen Tailwind-Farbklassen auf
-`currentColor`:
-
-```svelte
-<script lang="ts">
-  import LogoMark from '$lib/assets/logo/mark-hexhome-mono.svg?raw';
-</script>
-
-<span class="text-brand-primary dark:text-white inline-block w-8 h-8">
-  {@html LogoMark}
-</span>
-```
-
-### Favicon-Einbindung
-
-In `assets/ui/index.html` (oder dem entsprechenden Bootstrap-Template):
-
-```html
-<link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
-<link rel="apple-touch-icon" href="/static/icon-192.png" />
-```
-
-`favicon.svg` ist die Quelle; daraus werden 16/32/48/192/512 px PNGs
-abgeleitet (siehe „PNG-Export" unten).
-
-## Distribution & Sync
-
-`assets/logo/` ist **Single Source of Truth**. Aus diesem Verzeichnis
-werden zwei Senken gespeist:
-
-| Senke                             | Verwendung                                                    |
-| --------------------------------- | ------------------------------------------------------------- |
-| `assets/ui/public/`               | Vite kopiert nach `internal/north/ui/spa_dist/` (`/app/` im Browser) |
-| `internal/north/ui/assets/logo/`  | HTMX-Bootstrap via `//go:embed`, ausgeliefert unter `/ui/assets/logo/` |
-
-Reproduzierbarer Sync per Makefile (benötigt `librsvg` für PNG-Export):
-
-```sh
-brew install librsvg   # einmalig
-make assets-sync       # regeneriert PNGs + spiegelt alles in beide Senken
-```
-
-Was `make assets-sync` macht:
-
-1. `assets-logo-png` regeneriert alle PNGs unter `assets/logo/png/`:
-   - `favicon-{16,32,48,64,192,512}.png` (aus `favicon.svg`)
-   - `apple-touch-icon-180.png` (aus `favicon.svg`)
-   - `mark-hexhome-{256,512}.png` (aus `mark-hexhome.svg`)
-   - `wordmark-{400,1200}.png` (aus `wordmark.svg`)
-2. Spiegelt die benötigten Dateien (SVGs + PNGs + Manifest) in beide
-   Senken. Senken sind versionskontrolliert — der Sync ist also nur bei
-   Änderungen am Quellverzeichnis nötig.
-
-## Web-Manifest
-
-`manifest.webmanifest` definiert den PWA-Hülle (Name, Theme-Color,
-Icons). Wird in der SPA über `<link rel="manifest" href="/app/manifest.webmanifest">`
-referenziert.
-
-## Lizenz
-
-Die Logo-Dateien stehen — wie der gesamte OpenCCU-Loom-Quellcode —
-unter MIT.
+Apache-2.0, like the source code of OpenCCU-Loom.

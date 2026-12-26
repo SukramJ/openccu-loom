@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package combined
 
@@ -26,15 +26,15 @@ const ParameterDuration hmenum.Parameter = "DURATION"
 // timerValueMaxPerUnit is DURATION_VALUE's maximum as an INTEGER count in
 // whichever unit DURATION_UNIT names — not a number of seconds. The HmIP
 // paramset descriptions declare it alike on every channel that carries it
-// (all 94 occurrences in the descriptor corpus): INTEGER, default 0, min 0,
-// max 16343, paired with a DURATION_UNIT ENUM that starts S, M, H (some
+// (every occurrence in the descriptor corpus): INTEGER, default 0, min 0,
+// max 16343, paired with a DURATION_UNIT ENUM that starts S, M, H (most
 // channels add 10MS after H).
 //
 // It is therefore also the threshold at which the encoder promotes to the next
 // coarser unit — a count above it has no representation in the current one.
 // The promotion itself lives in [custom.DurationUnits.Encode]; this constant is
 // kept only to express the seconds ceiling in [Timer.Max], and
-// TestHmSchTimerMaxIsAReachableSecondsCeiling re-derives it from that encoder
+// TestTimerMaxIsAReachableSecondsCeiling re-derives it from that encoder
 // rather than trusting the two copies to stay equal.
 const timerValueMaxPerUnit = 16343
 
@@ -142,7 +142,7 @@ func (t *Timer) Subscribe(ch *device.Channel) func() {
 	t.units = units
 	t.mu.Unlock()
 	// Capture the value parameter's default at subscribe time so Default()
-	// can return it. The default is stored as seconds using hmenum.TimerUnitSeconds.
+	// can return it. The count is taken as seconds.
 	if dp, ok := any(ch.Parameter(t.ValueParameter)).(timerDefaultProvider); ok {
 		if def := dp.Default(); def != nil {
 			if f, fok := toFloat64(def); fok {
@@ -359,16 +359,10 @@ func (t *Timer) LoadDataPointValue(loader func(channelAddress, parameter string)
 
 // SendDefault sends the default value for the timer. The default is
 // determined by calling defaultFn for the value and unit parameters.
-// If defaultFn returns (0, false) the parameter is skipped.
+// A parameter for which defaultFn returns ok == false is skipped.
 //
-// Sends unit default first, then value default. In Go the caller
-// supplies a ctx + writer via the Timer's [Writer] field; this
-// convenience method uses the already-configured Writer.
-//
-// If a non-nil collector is passed, the writes are queued into it
-// Instead of being executed immediately (mirrors
-// `CallParameterCollector` pattern). In the current Go implementation
-// the collector is represented by a simple accumulator callback.
+// The unit default is written first, then the value default, each as its own
+// write through the Timer's Writer.
 func (t *Timer) SendDefault(
 	ctx context.Context,
 	defaultFn func(parameter string) (float64, bool),

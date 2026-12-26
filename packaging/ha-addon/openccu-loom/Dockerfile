@@ -1,9 +1,10 @@
 # check=skip=InvalidDefaultArgInFrom
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The openccu-loom Authors.
+#
 # (BuildKit can't see that BUILD_FROM / OPENCCU_LOOM_IMAGE / BUILD_VERSION are
 # always supplied as --build-args by the HA builder and script/build_ha_addon.sh;
 # the FROM lines are never actually empty. Silences the static-analysis warning.)
-# SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
 #
 # Strategy: copy the pre-built static binary and the OpenAPI spec directly
 # from the upstream release image (ghcr.io/sukramj/openccu-loom:<version>)
@@ -28,6 +29,8 @@ FROM ${BUILD_FROM}
 
 COPY --from=upstream /app/openccu-loom /usr/bin/openccu-loom
 COPY --from=upstream /app/assets/openapi.yaml /usr/share/openccu-loom/assets/openapi.yaml
+COPY --from=upstream /app/LICENSE /app/NOTICE /app/THIRD-PARTY-NOTICES.md /usr/share/doc/openccu-loom/
+COPY --from=upstream /app/licenses /usr/share/doc/openccu-loom/licenses/
 
 COPY rootfs /
 

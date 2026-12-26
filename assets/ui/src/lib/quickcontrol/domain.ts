@@ -1,8 +1,12 @@
-// Shared domain heuristics for the Übersicht tab. Both
-// QuickControlTab (actors) and SensorChannelList (read-only telemetry)
-// route their per-channel rendering decisions through these helpers
-// so a single source of truth exists. Mirrors the channel-type
-// classification on the backend's `adapter/schedules.go`.
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
+// Shared channel-type heuristics for the Übersicht tab. CdpTilesPanel,
+// ChannelTiles and ChannelStatusBadge route their per-channel rendering
+// decisions through these helpers. The switch, light, cover, lock and
+// valve prefixes are close to the daemon's schedule-domain table
+// (domainFromActorType in internal/central/adapter/schedules.go), which
+// knows neither climate nor siren.
 
 export type Domain =
   | "switch"
@@ -48,10 +52,8 @@ export function detectDomain(type: string | undefined): Domain {
 }
 
 /**
- * The CCU parameter the QuickControl widget would write when the
- * user interacts. Used to check `operations.write` on the relevant
- * data point — channels whose operative param is read-only or absent
- * are routed to the read-only sensor pane instead.
+ * The CCU parameter a control of the domain writes when the user
+ * interacts.
  */
 export function operativeParameter(d: Exclude<Domain, null>): string {
   switch (d) {
@@ -86,20 +88,6 @@ export function isOverviewExcluded(args: {
 }
 
 /**
- * True for CCU channel types that only emit events / read-only state and
- * never accept a setValue write. The Übersicht panel renders these as a
- * dense status-badge stripe instead of a full control tile — they should
- * not occupy the same vertical space as a switch / dimmer / blind.
- *
- * The catch covers every observable sensor channel: the obvious
- * `*_TRANSMITTER` / `*_TRANSCEIVER` suffixes, plus pure read-only sensor
- * types that don't carry the suffix (SHUTTER_CONTACT, SMOKE_DETECTOR,
- * various WEATHER / CLIMATE inputs). Anything that doesn't classify as an
- * actor domain (`detectDomain`) falls into the same bucket — the rule of
- * thumb is "if the user can't write to it, it doesn't deserve a full
- * tile".
- */
-/**
  * Virtual-remote models — the CCU-internal 50-key pseudo devices whose
  * press parameters are real, clickable actions. Mirrors the daemon's
  * device-model classification so the device detail renders the key grid
@@ -111,6 +99,14 @@ export function isVirtualRemoteModel(model: string | undefined): boolean {
   return VIRTUAL_REMOTE_MODELS.has((model ?? "").trim());
 }
 
+/**
+ * True for the channel types the Übersicht panel renders as a dense
+ * status-badge stripe instead of a full control tile: the
+ * `*_TRANSMITTER` / `*_TRANSCEIVER` suffixes, the sensor types listed in
+ * STATUS_CHANNEL_TYPES, and every type that classifies as no actor domain
+ * (`detectDomain`). The type name decides; whether a parameter of the
+ * channel is writable is not looked at.
+ */
 export function isStatusOnlyChannelType(type: string | undefined): boolean {
   const t = (type ?? "").toUpperCase();
   if (!t) return false;
@@ -151,11 +147,9 @@ const STATUS_CHANNEL_TYPES = new Set([
 ]);
 
 /**
- * Returns the value-keys to show inline on a collapsed status badge for
- * the given channel. Priority order: TEMPERATURE + HUMIDITY (climate
- * sensors), STATE (binary contacts / smoke), LEVEL, ILLUMINATION, then
- * the first observed value as a fallback. Caps at two values so the
- * badge row stays scannable.
+ * The parameters a collapsed status badge shows inline, in order of
+ * priority. ChannelStatusBadge takes the first two that are observed and
+ * falls back to the first observed value when none of them is.
  */
 export const STATUS_HEADLINE_KEYS = [
   "ACTUAL_TEMPERATURE",

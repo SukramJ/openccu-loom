@@ -68,7 +68,8 @@ Matter access without HA.
 - **Language**: Go 1.27+ · module `github.com/SukramJ/openccu-loom`
 - **License**: Apache-2.0 (source, ADR 0085; 0.91.0 and earlier stay MIT);
   contributions come under `CLA.md`. The binary aggregates openccu-data
-  extracts under the eQ-3 HomeMatic Software License (non-commercial) — ADR 0003.
+  extracts under the eQ-3 HomeMatic Software License 2.0
+  (`licenses/HMSL-2.0.txt`) — ADR 0003.
 - **Deployment**: one static binary (`CGO_ENABLED=0`) + Docker
   (linux/amd64, arm64). No 32-bit targets. No CGo.
 - **Persistence**: SQLite (`modernc.org/sqlite`, pure Go) + filesystem.
@@ -103,7 +104,7 @@ Non-negotiable. Each one is followed by the guard that enforces it, or by
 ### Licensing and build
 
 - **License header** on every Go file:
-  `// SPDX-License-Identifier: Apache-2.0` + `// Copyright (C) 2026 SukramJ.`
+  `// SPDX-License-Identifier: Apache-2.0` + `// Copyright (C) 2026 The openccu-loom Authors.`
   No stray GPL / Apache / BSD headers in `pkg/` or `internal/`; vendored code
   keeps its upstream notice plus a modification line.
 - **No CGo.** `CGO_ENABLED=0` at all times. If you think you need it (crypto,

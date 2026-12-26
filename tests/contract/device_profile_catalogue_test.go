@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // device_profile_catalogue_test.go holds the invariants of the
 // hand-maintained device-profile catalogue (ADR 0063).

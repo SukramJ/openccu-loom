@@ -1,12 +1,13 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   NumericActionFeature — duration / value-typed write-only DPs (ON_TIME,
-  BOOST_TIME_PERIOD, …). Wizard decision Q4: inline expand to a free
-  number input + Send button (min/max from the DP descriptor). No
-  preset pills.
+  BOOST_TIME_PERIOD, …). Expands inline to a free number input + Send
+  button; there are no preset pills.
 
   Render-states:
     collapsed: a single pill "[⏱ <label>]" that expands on click
-    expanded:  "[__value__] <unit> [Send]" + min/max hint
+    expanded:  "[__value__] <unit> [Send]"
   After Send: success pulse on the Send button (same pattern as
   ActionButton), then collapse back to the pill.
 -->
@@ -32,9 +33,9 @@
   let phase = $state<Phase>("idle");
   let entered = $state("");
 
-  // Descriptor min/max — surfaced through a future API extension; for
-  // now the input accepts any number and the daemon validates on
-  // write. Display "min/max" hint when known.
+  // A data-point summary carries no descriptor min/max, so the input
+  // accepts any number, the daemon validates on write, and the range hint
+  // in the markup stays hidden.
   const min = $derived<number | undefined>(undefined);
   const max = $derived<number | undefined>(undefined);
   const unit = $derived(dp.unit ?? "");

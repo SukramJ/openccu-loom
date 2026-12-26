@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -34,7 +34,7 @@ const (
 	auditRetentionDays = 90
 	// auditPurgeEveryNAppends is how many inserts pass between purges.
 	// The table can therefore exceed the retention window by at most
-	// this many rows before it is trimmed again.
+	// this many inserts before it is trimmed again.
 	auditPurgeEveryNAppends = 256
 	// maxAuditListRows caps the number of rows returned by List when the
 	// caller passes limit <= 0 ("all"). A multi-year install can
@@ -136,8 +136,8 @@ VALUES (
 // without loading it all into memory. Device is matched as a
 // case-insensitive prefix; Since/Until bound the timestamp; Limit/Offset
 // page the result. Limit <= 0 (or above the cap) clamps to
-// maxAuditListRows. Action-substring and CCU filters stay in the handler
-// because they are not first-class SQL columns.
+// maxAuditListRows. The handler applies the action-substring filter and the
+// CCU filter, which also has to place rows stored without a central.
 func (s *AuditStore) Query(ctx context.Context, q audit.Query) ([]audit.Entry, error) {
 	if s == nil || s.db == nil {
 		return nil, nil

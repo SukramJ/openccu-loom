@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -387,11 +387,6 @@ func (b *EventBridge) subscribeUnit(u *central.Unit) []func() {
 		bus.Subscribe(func(e hmevent.DeviceCreatedEvent) {
 			b.enqueueDurable(func(jobCtx context.Context) { b.onDeviceCreated(jobCtx, u, e) })
 		}),
-		// A rename or room/function change updates the live model but
-		// touches no wire value, so it rides no DataPointValueChangedEvent —
-		// without this the HA-Discovery device name / suggested_area kept
-		// whatever [publishDeviceSnapshot] last observed until a broker
-		// reconnect or daemon restart re-walked the whole model.
 		// The release is the first moment a fully-built device may be
 		// published. Nothing on the wire changed and the creation event
 		// fired long ago, so without this the device stays invisible to
@@ -399,6 +394,11 @@ func (b *EventBridge) subscribeUnit(u *central.Unit) []func() {
 		bus.Subscribe(func(e hmevent.DeviceReleasedEvent) {
 			b.enqueueDurable(func(jobCtx context.Context) { b.onDeviceReleased(jobCtx, u, e) })
 		}),
+		// A rename or room/function change updates the live model but
+		// touches no wire value, so it rides no DataPointValueChangedEvent —
+		// without this the HA-Discovery device name / suggested_area kept
+		// whatever [publishDeviceSnapshot] last observed until a broker
+		// reconnect or daemon restart re-walked the whole model.
 		bus.Subscribe(func(e hmevent.DeviceMetadataChangedEvent) {
 			b.publishDeviceMetadataChangedWS(u.Name(), e)
 			b.enqueueDurable(func(jobCtx context.Context) { b.onDeviceMetadataChanged(jobCtx, u, e) })
@@ -820,7 +820,7 @@ func (b *EventBridge) retractRemovedDevice(ctx context.Context, bridge *mqtt.Bri
 // model and publishes the current observed VALUES-paramset value of
 // every data point through the same fan-out path as a live
 // CCU-driven change. Without this call the broker only receives
-// retained topics for parameters that change after daemon start
+// retained topics for parameters that change after daemon start, and
 // HA Discovery configs are never emitted for devices whose values
 // happen to be stable, so HA's MQTT integration never picks them
 // up.
@@ -832,10 +832,10 @@ func (b *EventBridge) retractRemovedDevice(ctx context.Context, bridge *mqtt.Bri
 // MQTT side (retained topic with the same payload is a no-op for
 // most brokers).
 //
-// MASTER-paramset values ARE published on this pass (ADR 0011 phase 1c):
-// they are seeded once via OnWireValue and generate no value-change bus
-// events, so the snapshot synthesises them onto
-// `channels/<ch>/master/<param>/state`. The volume is bounded by which
+// MASTER-paramset values are published on this pass too: the seed applies
+// them before the data points are bridged to the bus, so it raises no
+// value-change event, and the snapshot writes them onto
+// `<ch>/master/<param>`. The volume is bounded by which
 // MASTER parameters became data points at all during hydration (the
 // week-profile slot filter is the largest such cut) and by the
 // southbound-ready gate in [EventBridge.publishCentralSnapshot] —
@@ -1056,7 +1056,7 @@ func (b *EventBridge) publishDeviceSnapshot(ctx context.Context, centralName str
 	online := d.Available()
 	b.markAvailability(ctx, centralName, ifaceID, d.Address, online)
 
-	// ADR 0011 phase 1c — device info + diagnostics topics.
+	// Device info + diagnostics topics (ADR 0011).
 	// Both are retained one-shot snapshots; the info topic
 	// re-publishes when the model gains channels or
 	// firmware-tracker fields update.
@@ -1070,14 +1070,11 @@ func (b *EventBridge) publishDeviceSnapshot(ctx context.Context, centralName str
 		for _, dp := range ch.DataPoints() {
 			b.registerAndLoadDP(ctx, centralName, ifaceID, d, ch, channelNo, dp, hmenum.ParamsetKeyValues)
 		}
-		// ADR 0011 phase 1c — also publish MASTER paramset.
-		// MASTER values are seeded once via OnWireValue and
-		// don't generate normal value-change bus events; the
-		// initial-snapshot pass synthesises them so the
-		// `channels/<ch>/master/<param>/state` topics actually
-		// contain something. Subsequent MASTER edits flow
-		// through the configuration coordinator's regular
-		// bus events so the runtime case is covered.
+		// The MASTER paramset (ADR 0011). Its seed runs before the
+		// data points are bridged to the bus and raises no value-change
+		// event, so this pass writes the `<ch>/master/<param>` topics for
+		// the first time. Later changes come from the data point's own
+		// bridge, see [bridgeMasterDataPointToBus].
 		for _, dp := range ch.MasterDataPoints() {
 			b.registerAndLoadDP(ctx, centralName, ifaceID, d, ch, channelNo, dp, hmenum.ParamsetKeyMaster)
 		}
@@ -1089,7 +1086,7 @@ func (b *EventBridge) publishDeviceSnapshot(ctx context.Context, centralName str
 		//
 		// Observed calc-DPs (DEW_POINT, ENTHALPY — always
 		// computable from the channel's temperature/humidity)
-		// take the happy path through onValueChangedKind. Calc
+		// are published through publishSnapshotValue. Calc
 		// binary_sensors (SMOKE_ALARM, INTRUSION_ALARM,
 		// WINDOW_OPEN) start unobserved — they only compute a
 		// value once the underlying alarm fires — yet the
@@ -1130,17 +1127,14 @@ func (b *EventBridge) publishDeviceSnapshot(ctx context.Context, centralName str
 		// initial state, then subscribe to live profile-pointer changes.
 		b.publishWeekProfileSnapshot(ctx, centralName, ifaceID, d, ch)
 
-		// Zeitplan sensor — device-level HA `sensor` carrying the
+		// Schedule sensor — device-level HA `sensor` carrying the
 		// active-entry count + rich schedule attributes
 		// (schedule_type, max_entries, available_target_channels,
 		// schedule_enabled, schedule_data).
 		b.publishScheduleEntitySnapshot(ctx, centralName, ifaceID, d, ch)
 
 		// Combined DPs (Timer, HSColor, LevelCombined, …): publish
-		// one HA-Discovery entity per attached combined DP for
-		// visible CombinedTimerField surfaces. Currently only the
-		// Timer surface is wired; HSColor / LevelCombined remain
-		// attachable scaffolding.
+		// one HA-Discovery entity per visible attached combined DP.
 		b.publishCombinedDPSnapshot(ctx, centralName, ifaceID, d, ch)
 
 		// Press-event entity discovery — emit the HA `event`
@@ -1509,7 +1503,7 @@ func (b *EventBridge) onValueChanged(centralName string, e hmevent.DataPointValu
 // the dispatch goroutine because the hub's per-client enqueue is already
 // bounded and non-blocking (drop-on-full closes the slow client). The MQTT
 // publish is handed to the per-broker fan-out worker so a slow / half-open
-// broker never blocks bus dispatch — the finding this method exists to fix.
+// broker never blocks bus dispatch.
 //
 // When the bridge has no MQTT wiring there is nothing to fan out. When the
 // fan-out worker is not running (a unit test that drives a handler without
@@ -1569,16 +1563,11 @@ func (b *EventBridge) refreshDeviceAvailabilityFor(ctx context.Context, centralN
 	b.refreshDeviceAvailability(ctx, centralName, inferInterface(e.Key), deviceAddr, e.Key.Parameter)
 }
 
-// onValueChangedKind is the envelope-kind-aware variant. Callers in
-// the initial-snapshot loop pass [ws.KindInitial]; the source-token
-// re-emit path passes [ws.KindRefresh]; the regular bus subscription
-// flows through [onValueChanged] which defaults to [ws.KindChange].
-//
-// This is the SYNCHRONOUS composition used by the boot-time snapshot
-// path, which runs off the bus dispatch goroutine and needs the broker
-// publish to complete inline. The live bus subscriptions do NOT call
-// this — they go through [EventBridge.dispatchLive], which runs the WS
-// side inline and hands the MQTT side to the fan-out worker.
+// onValueChangedKind publishes one value change to every sink inline, with
+// the envelope kind the caller names. Only tests call it: the boot snapshot
+// goes through [EventBridge.publishSnapshotValue], and the live bus
+// subscriptions through [EventBridge.dispatchLive], which runs the WS side
+// inline and hands the MQTT side to the fan-out worker.
 func (b *EventBridge) onValueChangedKind(ctx context.Context, centralName string, envKind hmenum.WSEnvelopeKind, e hmevent.DataPointValueChangedEvent) {
 	b.publishValueChangedWS(centralName, envKind, e)
 	b.publishValueChangedSinks(ctx, centralName, envKind, e)
@@ -1725,7 +1714,7 @@ func (b *EventBridge) publishValueChangedWS(centralName string, envKind hmenum.W
 // in its body may block on the broker (a QoS1 publish waits for a PUBACK up to
 // the transport's AckTimeout), so on the live path it runs on the fan-out
 // worker rather than the bus dispatch goroutine. The boot-time snapshot path
-// calls it inline via [onValueChangedKind].
+// calls it inline via [EventBridge.publishSnapshotValue].
 //
 // Device availability is NOT refreshed here — it is a sibling step in
 // [EventBridge.publishValueChangedSinks], because this function drops
@@ -1753,7 +1742,7 @@ func (b *EventBridge) publishValueChangedMQTT(ctx context.Context, centralName s
 	}
 	// Discovery has TWO independent gates:
 	//
-	// 1. **Aggregate channel-level discovery** (climate / cover
+	// 1. **Aggregate channel-level discovery** (climate / cover /
 	// lock / light / siren / valve …): fires whenever the
 	// channel carries a Custom-DP (`ev.Source != nil`),
 	// regardless of the triggering DP's own visibility.
@@ -1765,12 +1754,11 @@ func (b *EventBridge) publishValueChangedMQTT(ctx context.Context, centralName s
 	// all. The bridge's `declared` dedup keeps repeat events
 	// on the same channel from re-publishing the aggregate.
 	//
-	// 2. **Per-DP discovery** (sensor / binary_sensor / select
+	// 2. **Per-DP discovery** (sensor / binary_sensor / select /
 	// number …): fires only when the DP itself is
-	// discovery-eligible (Visible() == true via CDPVisible
-	// DataPoint usage). NoCreate-suppressed DPs skip this
-	// publish; their slot state still emits below so the
-	// custom-DP HA-Discovery's `temperature_state_topic` etc.
+	// discovery-eligible (its Visible() is true). NoCreate-suppressed
+	// DPs skip this publish; their slot state still emits below so
+	// the custom-DP HA-Discovery's `temperature_state_topic` etc.
 	// references resolve to live values.
 	channelEntity, own := announcedEvents(ev, discoveryEligible, true)
 	if channelEntity != nil {
@@ -1797,7 +1785,7 @@ func (b *EventBridge) publishValueChangedMQTT(ctx context.Context, centralName s
 
 	// Press-event aggregation: when the channel has at least one PRESS_*
 	// parameter, publish a non-retained per-channel aggregate event
-	// to `<base>/<central>/<iface>/<addr>/<ch>/event`. HA's event
+	// to `<base>/status/<central>/<iface>/<addr>/<ch>/event`. HA's event
 	// entity (one per channel) reads `value_json.event_type` from
 	// this topic.
 	//
@@ -1816,8 +1804,8 @@ func (b *EventBridge) publishValueChangedMQTT(ctx context.Context, centralName s
 		b.publishChannelEventState(ctx, centralName, iface, deviceAddr, channelNo, ev.Model, e.Key.Parameter, ev.Channel)
 	}
 
-	// ADR 0011 phase 1b — additionally publish the per-DP slot
-	// topic (`channels/<ch>/values/<param>/state`) with the
+	// Additionally publish the per-DP slot topic (ADR 0011;
+	// `<ch>/values/<param>`) with the
 	// canonical JSON wrapper. Always runs — slot state is the
 	// raw plane that HA-Discovery references via
 	// `temperature_state_topic`, `current_position_topic`,
@@ -1832,14 +1820,14 @@ func (b *EventBridge) publishValueChangedMQTT(ctx context.Context, centralName s
 		b.republishBaseForStatusPair(ctx, centralName, iface, deviceAddr, channelNo, e.Key.Parameter, ch)
 	}
 
-	// ADR 0011 phase 1c — when the channel carries a custom-DP,
-	// publish its derived-field aggregate to
-	// `channels/<ch>/custom/<kind>/state` so HA's discovery (which
-	// references this slot for hvac_mode / preset_mode / action
-	// lock_state / …) sees the latest derived view. The config
-	// companion (channels/<ch>/custom/<kind>/config) carries the
-	// static capability set — modes / preset_modes / min_temp
-	// max_temp / supports_tilt / available_tones / etc. The config
+	// When the channel carries a custom-DP, publish its derived-field
+	// aggregate (ADR 0011) to the status item
+	// `<ch>/custom/<kind>` so HA's discovery (which
+	// references this slot for hvac_mode / preset_mode / action /
+	// lock_state / …) sees the latest derived view. The descriptor
+	// companion (`<base>/meta/…/<ch>/custom/<kind>`) carries the
+	// static capability set — modes / preset_modes / min_temp /
+	// max_temp / supports_tilt / available_tones / etc. It
 	// re-publishes on every value change so DiscoveryDynamic
 	// (mode-aware Profiles, capability-conditional modes) gets
 	// reflected; the bridge diff-gates the broker traffic.
@@ -1921,8 +1909,8 @@ func (b *EventBridge) refreshDeviceAvailability(ctx context.Context, centralName
 // [EventBridge.onValueChanged] so the boot-time
 // [EventBridge.PublishInitialSnapshot] can build the same Event for
 // unobserved-and-unloadable DPs and route it through
-// [Bridge.PublishDiscoveryOnly] — the openccu-loom.
-// discovery even when the value did not load).
+// [Bridge.PublishDiscoveryOnly], which announces the entity even when no
+// value was loaded.
 //
 // Returns ok=false when the GLOBAL visibility filter (operator
 // `ignoredParameters` / `hiddenParameters` / un-ignore overrides)
@@ -1932,7 +1920,7 @@ func (b *EventBridge) refreshDeviceAvailability(ctx context.Context, centralName
 // The third boolean `discoveryEligible` reports whether the DP
 // should additionally surface as a HA-Discovery entity. NoCreate
 // DPs (per-DP `Visible() == false`) — like the SuppressUndefinedGenericDataPoints
-// pass marks for HmIP-BWTH ch1's `SET_POINT_TEMPERATURE`
+// pass marks for HmIP-BWTH ch1's `SET_POINT_TEMPERATURE` /
 // `SET_POINT_MODE` / `ACTIVE_PROFILE` — return `discoveryEligible
 // == false` but still publish their slot/custom-DP state.
 //
@@ -1977,7 +1965,7 @@ func (b *EventBridge) buildPublishEventWhy( //nolint:gocognit,gocyclo,funlen // 
 	if ch != nil {
 		channelType = ch.Type
 	}
-	// Global visibility filter — operator's ignoredParameters
+	// Global visibility filter — operator's ignoredParameters /
 	// hiddenParameters / un-ignore overrides. Skip everything. The query
 	// must carry the event's REAL paramset key: MASTER visibility is a
 	// default-deny whitelist, and asking with VALUES instead reported
@@ -2032,10 +2020,8 @@ func (b *EventBridge) buildPublishEventWhy( //nolint:gocognit,gocyclo,funlen // 
 			}
 		}
 	}
-	// Build the canonical name quadruple (mirrors
-	// `get_data_point_name_data`) so HA receives the same name HA
-	// users get from the Python integration. Cached NameData first
-	// (Task #30 hot path); fall back to the
+	// Build the canonical name quadruple, so the entity carries the name
+	// the reference stack gives it. Cached NameData first; fall back to the
 	// BuildDataPointName factory.
 	var (
 		label        string
@@ -2203,9 +2189,8 @@ func (b *EventBridge) buildPublishEventWhy( //nolint:gocognit,gocyclo,funlen // 
 // MASTER → `…/master/<param>`. Calculated DPs flow through a
 // separate path because they don't ride the VALUES bus.
 //
-// Best-effort: errors are swallowed at debug level — the legacy
-// publish path is still authoritative until the aggregate publish is
-// retired.
+// Best-effort: a failed publish during a snapshot pass is recorded by
+// [notePublish]; on the live path it is dropped.
 func (b *EventBridge) publishSlotState(
 	ctx context.Context,
 	centralName, iface, deviceAddr string,
@@ -2252,7 +2237,7 @@ func (b *EventBridge) publishSlotState(
 
 	notePublish(ctx, bridge.PublishSlotState(ctx, centralName, iface, slot, state))
 
-	// ADR 0011: every DP also gets a `/config` companion carrying the
+	// ADR 0011: every DP also gets a `<base>/meta/…` companion carrying the
 	// descriptor (min/max/value_list/unit/multiplier/usage). Diff-gated
 	// in the bridge — identical bytes don't reach the broker. The
 	// typed [payload.ConfigPayload] flows through as-is; the bridge
@@ -2435,8 +2420,7 @@ func lookupDPSource(
 	}
 }
 
-// publishDeviceInfo composes the umfangreich device-info JSON
-// (mirrors, model_id
+// publishDeviceInfo composes the device-info JSON (model, model_id,
 // sw_version, manufacturer, rooms, functions, channels, …) and
 // publishes it to the per-device retained `<addr>/info` topic.
 //
@@ -2638,8 +2622,8 @@ func (b *EventBridge) publishCustomDPConfig(
 // calculated/derived data point on the channel (DEW_POINT,
 // DEW_POINT_SPREAD, ENTHALPY, OPERATING_VOLTAGE_LEVEL, …) rather
 // than a wire VALUES parameter. Used by [publishSlotState] to route
-// the publish to `calculated/<name>/state` instead of
-// `values/<param>/state`.
+// the publish to `calculated/<name>` instead of
+// `values/<param>`.
 func isCalculatedParameter(ch *device.Channel, parameter string) bool {
 	if ch == nil {
 		return false
@@ -2656,7 +2640,7 @@ func isCalculatedParameter(ch *device.Channel, parameter string) bool {
 // [datapoint.BaseDataPointFields] satisfies via promotion — it is the
 // hot-path read for the cached presentation surface installed by
 // `device_pipeline.go` at construction time. Used in
-// [EventBridge.onValueChanged] (Task #30) to skip the
+// [EventBridge.buildPublishEvent] to skip the
 // per-event `device.BuildDataPointName` recompute when the cache is
 // populated.
 type nameDataProvider interface {
@@ -2666,7 +2650,7 @@ type nameDataProvider interface {
 // datapointNameDataOf returns the cached [naming.NameData] when dp
 // satisfies [nameDataProvider]. The boolean signals whether the type
 // assertion succeeded — a false here drives the eventbridge fallback
-// to the legacy [device.BuildDataPointName] factory.
+// to the [device.BuildDataPointName] factory.
 func datapointNameDataOf(dp any) (naming.NameData, bool) {
 	if p, ok := dp.(nameDataProvider); ok {
 		return p.NameData(), true
@@ -2995,7 +2979,7 @@ func customDPStatePayload(dp device.AttachableDataPoint) (map[string]any, bool) 
 // channel, and the profile schema says so. Every Custom-DP fan-out on
 // this path keys on the *event's* channel, so without this resolution a
 // setpoint change updates the model and reaches no aggregate surface at
-// all: the SPA tile and the MQTT `custom/<kind>/state` slot both keep the
+// all: the SPA tile and the MQTT `custom/<kind>` slot both keep the
 // previous value until some unrelated parameter on the primary channel
 // happens to change.
 //
@@ -3173,15 +3157,13 @@ func (b *EventBridge) publishWeekProfileSnapshot(
 
 	_, channelNo := parseChannel(ch.Address)
 
-	// HA-Discovery for the week-profile pointer is intentionally
-	// Suppressed
-	// week-profile selector as its own HA entity — the Climate
+	// The week-profile pointer gets no HA entity of its own — the Climate
 	// entity carries the active profile via the
 	// `current_schedule_profile` / `device_active_profile_index`
 	// attributes (see climate.payload `extra_state_attributes`).
 	// The state topic is still useful internally (REST snapshots,
-	// retain-cleanup baselines), so we keep PublishWeekProfileState
-	// active; only the HA-Discovery `select` is dropped.
+	// retain-cleanup baselines), so only the HA-Discovery `select` is
+	// left out.
 	notePublish(ctx, bridge.PublishWeekProfileState(ctx, centralName, iface, d.Address, channelNo, wp.CurrentProfile()))
 	// Eagerly load the climate schedule so Custom-DP `StatePayload`'s
 	// `schedule_data` field surfaces P1..P6 per-day periods on the
@@ -3200,9 +3182,9 @@ func (b *EventBridge) publishWeekProfileSnapshot(
 	// Best-effort: a load failure leaves the field absent (the
 	// climate `json_attributes_template`'s `default(none, true)`
 	// guard renders it as `null`); the next config-changed hook
-	// refreshes it. Only Climate-type week profiles carry a
-	// schedule; switch-type week profiles are loaded via their
-	// own ChannelSwitch path on the schedule_switch DP.
+	// refreshes it. Only Climate-type week profiles are loaded here;
+	// the switch-type ones are loaded by
+	// [EventBridge.publishScheduleEntitySnapshot].
 	if cp := wp.Climate(); cp != nil {
 		// Re-publish the custom-DP state whenever the climate
 		// schedule changes (Load + Save both publish() through the
@@ -3231,7 +3213,7 @@ func (b *EventBridge) publishWeekProfileSnapshot(
 		// cancelled request must not abort the warm-up fetch. Skipped once
 		// the bridge is tearing down (see beginBackgroundLoad).
 		if b.beginBackgroundLoad() {
-			SafeGo("eventbridge.climate_schedule_load", func() { //nolint:contextcheck // background goroutine bounded by b.lifetimeCtx; Stop() cancels and drains; see #20
+			SafeGo("eventbridge.climate_schedule_load", func() { //nolint:contextcheck // background goroutine bounded by b.lifetimeCtx; Stop() cancels and drains
 				defer b.goroutineWG.Done()
 				loadCtx, cancel := context.WithTimeout(b.lifetimeCtx, 30*time.Second)
 				defer cancel()
@@ -3241,7 +3223,7 @@ func (b *EventBridge) publishWeekProfileSnapshot(
 	}
 
 	// Wire live updates: when the profile pointer changes (via CCU push
-	// → subscribeProfilePointer → SyncProfilePointer → OnChange), we
+	// → subscribeProfilePointer → SyncProfilePointerFor → OnChange), we
 	// re-publish the state so HA tracks the active profile in real time.
 	//
 	// Capture loop-local copies that are safe to close over.
@@ -3380,12 +3362,7 @@ func (b *EventBridge) publishUpdateSnapshot(
 	})
 }
 
-// publishCombinedDPSnapshot publishes HA-Discovery entities for every
-// combined DP attached to ch. Visible CombinedTimerField surfaces are
-// exposed as their own HA entity (separate from the wrapping custom
-// DP), with the underlying wire DPs staying NoCreate-suppressed.
-//
-// publishScheduleEntitySnapshot emits the device-level Zeitplan HA
+// publishScheduleEntitySnapshot emits the device-level schedule HA
 // `sensor` entity for a channel that carries a [weekprofile.ProfileDataPoint].
 // The sensor's native state is the count of active schedule entries; the
 // rich schedule structure (schedule_type, max_entries,
@@ -3426,14 +3403,14 @@ func (b *EventBridge) publishScheduleEntitySnapshot(
 	if sp := wp.Simple(); sp != nil {
 		capturedSP := sp
 		if b.beginBackgroundLoad() {
-			SafeGo("eventbridge.simple_schedule_load", func() { //nolint:contextcheck // background goroutine bounded by b.lifetimeCtx; Stop() cancels and drains; see #20
+			SafeGo("eventbridge.simple_schedule_load", func() { //nolint:contextcheck // background goroutine bounded by b.lifetimeCtx; Stop() cancels and drains
 				defer b.goroutineWG.Done()
 				loadCtx, cancel := context.WithTimeout(b.lifetimeCtx, 30*time.Second)
 				defer cancel()
 				_, _ = capturedSP.Load(loadCtx)
 			})
 		}
-		// Re-publish the Zeitplan attrs whenever the Simple schedule
+		// Re-publish the schedule attrs whenever the Simple schedule
 		// changes (Load + Save both fire OnChange). Captured locals
 		// avoid the loop-closure pitfall.
 		capCentral := centralName
@@ -3722,7 +3699,7 @@ func (b *EventBridge) scheduleDomainForChannel(address string, channelNo int) st
 }
 
 // publishScheduleEntityPayload publishes the current state + attrs JSON
-// for a Zeitplan sensor. Split out so both the initial-snapshot path and
+// for a schedule sensor. Split out so both the initial-snapshot path and
 // the live OnChange callback share it.
 func (b *EventBridge) publishScheduleEntityPayload(
 	ctx context.Context,

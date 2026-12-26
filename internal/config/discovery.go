@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package config
 
@@ -44,8 +44,8 @@ func SearchPaths() []string {
 }
 
 // DiscoverConfigPath returns the first existing, regular file from
-// [ConfigSearchPaths], or "" when none of them exists. Callers use the
-// empty result to fall back to [Default].
+// [SearchPaths], or "" when none of them exists. Callers use the empty result
+// to fall back to [DefaultWithEnv].
 func DiscoverConfigPath() string {
 	for _, p := range SearchPaths() {
 		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {

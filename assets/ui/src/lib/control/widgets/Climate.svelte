@@ -1,12 +1,16 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CONTROL widget covering both Climate families the CCU exposes:
   - HEATING_CONTROL_HMIP: HmIP thermostats (HmIP-BWTH/WTH/eTRV-E and
-    floor / chamber thermostats). CONTROL_MODE is a writable integer
-    enum: 0=AUTO, 1=MANU, 2=AWAY. BOOST_MODE / FROST_PROTECTION
-    surface as bool toggles, BOOST optionally with BOOST_TIME.
+    floor / chamber thermostats). CONTROL_MODE is a write-only integer:
+    0=AUTO, 1=MANU, 2=AWAY; the device reports its mode in
+    SETPOINT_MODE. BOOST_MODE / FROST_PROTECTION surface as bool
+    toggles.
   - HEATING_CONTROL: classic RF thermostats (HM-CC-RT-DN, HM-TC-IT-…).
     CONTROL_MODE is read-only — the mode is changed by firing the
-    matching ACTION slot (AUTO / BOOST / COMFORT / LOWERING / MANU).
+    matching ACTION slot; the widget offers AUTO / BOOST / COMFORT /
+    LOWERING.
 
   The widget reads its slot inventory and chooses the appropriate
   control surface; HmIP and RF can therefore share the same tile
@@ -63,11 +67,15 @@
   );
   const currentTemp = $derived(tempDP?.value);
   const currentHumidity = $derived(humidityDP?.value);
-  const modeValue = $derived(modeDP?.value);
+  // HmIP takes the mode on CONTROL_MODE, which is write-only, and reports
+  // the one in effect in SETPOINT_MODE. Until that has been reported no
+  // mode is known, and none is shown as active.
+  const reportedModeDP = $derived(isRf ? modeDP : resolved.slots.SETPOINT_MODE);
+  const modeValue = $derived(reportedModeDP?.observed ? reportedModeDP.value : undefined);
 
-  // HmIP CONTROL_MODE is an INTEGER without VALUE_LIST on the wire
-  // (the CCU just ships the raw enum index). The label map mirrors
-  // aiohomematic's `_ModeHmIP` (climate.py:76-81).
+  // HmIP CONTROL_MODE is an INTEGER without VALUE_LIST on the wire, so
+  // the labels are named here. The numbers are those of aiohomematic's
+  // `_ModeHmIP` (model/custom/climate.py).
   const HMIP_MODES = $derived([
     { value: 0, label: t("climate.mode.auto") },
     { value: 1, label: t("climate.mode.manual") },
@@ -157,7 +165,7 @@
     {#if !isRf && modeDP && modeDP.operations.write}
       <!-- HmIP mode picker — writes CONTROL_MODE directly. -->
       <HvacModesFeature
-        value={typeof modeValue === "number" || typeof modeValue === "string" ? modeValue : 0}
+        value={typeof modeValue === "number" || typeof modeValue === "string" ? modeValue : undefined}
         options={HMIP_MODES}
         color={tileColor}
         onChange={(v) => onSetSlot("CONTROL_MODE", v)}

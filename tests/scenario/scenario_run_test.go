@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package scenario replays the Matter behaviour corpus under
 // notes/parity/matter/scenarios against a live go-fabric bridge.

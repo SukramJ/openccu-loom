@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -92,7 +92,7 @@ func TestCCUHubSessionWithoutRunnerOffersNoSeederOrRestorer(t *testing.T) {
 // whoever delivers them, and the depth reaches the seeder.
 func TestReseedAppliesAnySeederAndFiltersEdgeTriggers(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	p := NewDevicePipeline(f.unit)
 	ch := f.dev.Channel("DEV002:0")
 	if ch == nil {
@@ -142,7 +142,7 @@ func TestReseedAppliesAnySeederAndFiltersEdgeTriggers(t *testing.T) {
 // count as valid.
 func TestReseedDoesNotMoveTheRefreshedTimestamp(t *testing.T) {
 	t.Parallel()
-	f := buildBoost7Fixture(t)
+	f := buildDeviceFixture(t)
 	p := NewDevicePipeline(f.unit)
 	ch := f.dev.Channel("DEV002:0")
 	if ch == nil {

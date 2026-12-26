@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -16,8 +16,8 @@ import (
 
 // xmlRPCValueToOrdered converts a decoded value.Value into the
 // order-preserving [orderedjson] model. Unlike [xmlRPCValueToGo] it keeps
-// struct member order, which the device-definition export needs to reproduce
-// the Python reference's byte-for-byte wire-ordered output. BIN-RPC shares the
+// struct member order, which the device-definition export
+// (internal/model/device/definitionexport) writes as it arrived. BIN-RPC shares the
 // value.Value hierarchy, so the same converter serves both transports.
 //
 // Scalars map to the narrowest type the [orderedjson] encoder formats like

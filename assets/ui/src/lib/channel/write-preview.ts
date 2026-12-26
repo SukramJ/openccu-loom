@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import type { UISchema, UISchemaParameter } from "$lib/api/types";
 import { formatDisplayValue } from "$lib/parameter/display-value";
 

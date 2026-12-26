@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -21,10 +21,9 @@ type AlarmZoneRow struct {
 	// Slug is the stable, human-readable external identifier. It is
 	// derived from the name once and then frozen: it reaches consumer
 	// entity ids and MQTT topics, so letting it follow a rename would
-	// orphan every entity of that zone on every rename. That it is the
-	// slug and not the UUID which arrives there is measured, not
-	// assumed — TestSecurityZoneTopicsCarryTheStoredSlug drives a row
-	// written through this store all the way to the published topics.
+	// orphan every entity of that zone on every rename.
+	// TestSecurityZoneTopicsCarryTheStoredSlug drives a row written
+	// through this store all the way to the published topics.
 	//
 	// Empty on read means a row written before the column existed; the
 	// caller derives one rather than falling back to the UUID, which is

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -21,9 +21,9 @@ type comTester interface {
 }
 
 // TestDeviceCommunication runs the CCU's per-device communication /
-// function test: the interface process sends a radio test frame to the
-// device and awaits its ACK. Gated to the radio interfaces (HmIP-RF,
-// BidCos-RF, BidCos-Wired); VirtualDevices and CUxD answer
+// function test: the backend starts it in ReGa and polls until the device's
+// time of the last completed test advances. Gated to HmIP-RF, BidCos-RF and
+// BidCos-Wired; VirtualDevices and CUxD answer
 // [backends.ErrUnsupported] before any wire call. Multi-CCU safe via the
 // registry scan.
 func (a *DeviceAdminDomain) TestDeviceCommunication(ctx context.Context, address string) (hmapi.CommunicationTestResult, error) {

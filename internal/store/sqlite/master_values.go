@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -149,24 +149,6 @@ func (s *MasterValuesStore) SaveParameter(
     `, centralName, interfaceID, channelAddress, parameterName, string(raw))
 	if err != nil {
 		return fmt.Errorf("master_values.SaveParameter: %w", err)
-	}
-	return nil
-}
-
-// DeleteChannel removes all cached MASTER values for the channel. Used
-// when a channel disappears from the device profile (rare).
-func (s *MasterValuesStore) DeleteChannel(
-	ctx context.Context, centralName, interfaceID, channelAddress string,
-) error {
-	if s == nil || s.db == nil {
-		return nil
-	}
-	_, err := s.db.ExecContext(ctx, `
-        DELETE FROM master_values
-         WHERE central_name = ? AND interface_id = ? AND channel_address = ?
-    `, centralName, interfaceID, channelAddress)
-	if err != nil {
-		return fmt.Errorf("master_values.DeleteChannel: %w", err)
 	}
 	return nil
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hub
 
@@ -42,8 +42,7 @@ type Update struct {
 	callbacks           []func(UpdateInfo)
 	// installMonitor, when wired via [SetInstallMonitor], is launched by
 	// [Install] after a successful trigger to watch the firmware version and
-	// clear inProgress once the update completes. Mirrors install()
-	// spawning _monitor_update_progress (model/hub/update.py:127,175).
+	// clear inProgress once the update completes.
 	installMonitor func()
 }
 
@@ -66,10 +65,10 @@ func (u *Update) InProgress() bool {
 
 // Install triggers the firmware update via the wired [FirmwareUpdater], then
 // launches the wired install monitor (see [SetInstallMonitor]) to clear the
-// in-progress flag once the CCU finishes installing and reboots. Mirrors
-// HmUpdate.install (model/hub/update.py:127): snapshot the
-// current version, trigger, flag in-progress, spawn the progress monitor.
-// With no monitor wired the flag must be cleared by the caller.
+// in-progress flag once the CCU finishes installing and reboots. The
+// current version is recorded before the trigger, as the baseline the
+// monitor compares with. With no monitor wired the flag must be cleared by
+// the caller.
 func (u *Update) Install(ctx context.Context) error {
 	fw := u.firmwareUpdater()
 	if fw == nil {
@@ -125,10 +124,7 @@ func (u *Update) installMonitorFn() func() {
 // SetInProgress sets the in-progress flag and fires update callbacks.
 // Both production callers are methods on [Update] itself,
 // [Update.Install] and [Update.MonitorProgress]; nothing outside the
-// struct sets the flag today, contrary to what this comment used to
-// claim. Mirrors the in-progress flag
-// Management in _monitor_update_progress
-// (hub/update.py:175-225).
+// struct sets the flag.
 func (u *Update) SetInProgress(v bool) {
 	u.mu.Lock()
 	u.inProgress = v
@@ -190,9 +186,7 @@ var ErrUpdateAlreadyInProgress = errors.New("update: install already in progress
 // VersionBeforeUpdate returns the firmware version that was current when
 // Install was last called, together with a boolean that is false when no
 // version snapshot was taken yet. [Update.Install] takes that snapshot
-// itself, so no caller has to: the instruction to call
-// SetVersionBeforeUpdate first, which this comment used to carry, named
-// a step no code performs.
+// itself, so no caller has to.
 func (u *Update) VersionBeforeUpdate() (string, bool) {
 	u.mu.RLock()
 	defer u.mu.RUnlock()
@@ -204,9 +198,8 @@ func (u *Update) VersionBeforeUpdate() (string, bool) {
 //
 // Its only production caller is [Update.Install], which takes the
 // snapshot immediately before triggering the firmware update. No
-// coordinator calls it — one that did would overwrite the snapshot
-// Install is about to take — although this comment used to say a
-// coordinator should.
+// coordinator calls it, nor should one: Install would overwrite what it
+// stored.
 func (u *Update) SetVersionBeforeUpdate(version string) {
 	u.mu.Lock()
 	u.versionBeforeUpdate = version
@@ -215,7 +208,7 @@ func (u *Update) SetVersionBeforeUpdate(version string) {
 }
 
 // clearVersionBeforeUpdate resets the "before" snapshot once monitoring is
-// done, mirroring `_version_before_update = None` (model/hub/update.py).
+// done.
 func (u *Update) clearVersionBeforeUpdate() {
 	u.mu.Lock()
 	u.versionBeforeUpdate = ""
@@ -228,11 +221,9 @@ func (u *Update) clearVersionBeforeUpdate() {
 // (interval × maxPoll) passes, or ctx is cancelled. It waits `interval`
 // before each poll and tolerates poll errors — the CCU is unreachable while
 // it reboots, so polling continues until the deadline. The caller supplies a
-// pollFn that fetches the current firmware version from the CCU. Mirrors
-// _monitor_update_progress (model/hub/update.py:175-222):
-// sleep-first, break on version change, always clear in-progress on exit.
+// pollFn that fetches the current firmware version from the CCU.
 func (u *Update) MonitorProgress(ctx context.Context, pollFn func(ctx context.Context) (string, error), interval time.Duration, maxPoll int) {
-	// Always clear the flag + baseline on exit (mirrors the Python `finally`).
+	// Always clear the flag + baseline on exit.
 	defer func() {
 		u.SetInProgress(false)
 		u.clearVersionBeforeUpdate()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package hmevent defines the domain events the daemon publishes on
 // its internal EventBus. The bus is generic — each event type is a

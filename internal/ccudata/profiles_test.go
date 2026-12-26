@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ccudata
 
@@ -92,86 +92,5 @@ func TestProfileStoreResolveNotFound(t *testing.T) {
 	_, ok := s.Resolve("unknown")
 	if ok {
 		t.Fatal("Resolve unknown key should return false")
-	}
-}
-
-// TestProfileStoreResolvedProfileNotFound exercises the "receiver not
-// found" branch.
-func TestProfileStoreResolvedProfileNotFound(t *testing.T) {
-	s := &ProfileStore{
-		Receivers: map[string]json.RawMessage{},
-		Aliases:   map[string]string{},
-	}
-	_, ok := s.ResolvedProfile("UNKNOWN", 1, "de")
-	if ok {
-		t.Fatal("ResolvedProfile unknown receiver should return false")
-	}
-}
-
-// TestProfileStoreResolvedProfileIDNotFound exercises the "id not in
-// profiles" branch.
-func TestProfileStoreResolvedProfileIDNotFound(t *testing.T) {
-	profileJSON, _ := json.Marshal(map[string]any{
-		"RCVTYPE": map[string]any{
-			"profiles": []any{
-				map[string]any{
-					"id":          1,
-					"name":        map[string]string{"en": "Auto"},
-					"description": map[string]string{"en": "Automatic mode"},
-				},
-			},
-		},
-	})
-	s := &ProfileStore{
-		Receivers: map[string]json.RawMessage{"RCVTYPE": profileJSON},
-		Aliases:   map[string]string{},
-	}
-	_, ok := s.ResolvedProfile("RCVTYPE", 99, "de")
-	if ok {
-		t.Fatal("ResolvedProfile with unknown id should return false")
-	}
-}
-
-// TestProfileStoreResolvedProfileEnFallback exercises the locale → "en"
-// fallback in name and the "Profile N" fallback when neither locale nor
-// "en" has a name.
-func TestProfileStoreResolvedProfileEnFallback(t *testing.T) {
-	profileJSON, _ := json.Marshal(map[string]any{
-		"RCVTYPE": map[string]any{
-			"profiles": []any{
-				map[string]any{
-					"id":          2,
-					"name":        map[string]string{"en": "Manual"},
-					"description": map[string]string{},
-				},
-				map[string]any{
-					"id":          3,
-					"name":        map[string]string{},
-					"description": map[string]string{},
-				},
-			},
-		},
-	})
-	s := &ProfileStore{
-		Receivers: map[string]json.RawMessage{"RCVTYPE": profileJSON},
-		Aliases:   map[string]string{},
-	}
-
-	// id=2: locale "de" absent → falls back to "en" name.
-	rp, ok := s.ResolvedProfile("RCVTYPE", 2, "de")
-	if !ok {
-		t.Fatal("ResolvedProfile id=2 should succeed")
-	}
-	if rp.Name != "Manual" {
-		t.Fatalf("ResolvedProfile en-fallback name = %q, want Manual", rp.Name)
-	}
-
-	// id=3: neither locale nor "en" → "Profile 3".
-	rp, ok = s.ResolvedProfile("RCVTYPE", 3, "de")
-	if !ok {
-		t.Fatal("ResolvedProfile id=3 should succeed")
-	}
-	if rp.Name != "Profile 3" {
-		t.Fatalf("ResolvedProfile default name = %q, want 'Profile 3'", rp.Name)
 	}
 }

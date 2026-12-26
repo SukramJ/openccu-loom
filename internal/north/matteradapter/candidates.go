@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package matteradapter
 
@@ -20,12 +20,10 @@ import (
 // Candidate identifies one row in the allowlist UI list. The
 // 5-tuple matches [matterendpoint.SourceKey].
 //
-// `ChannelType` carries the OCCU channel-type token (e.g.
-// `"HEATING_CLIMATECONTROL_TRANSCEIVER"`). The REST handler hands it
-// to a [ccudata.Translations]-backed labeler so the SPA can render
-// channel-specific parameter labels (`POWER` on
-// `ENERGIE_METER_TRANSMITTER` resolves differently from the bare
-// parameter table).
+// `ChannelType` carries the CCU's channel-type token (e.g.
+// `"HEATING_CLIMATECONTROL_TRANSCEIVER"`). [ExposureProvider] hands it to
+// its [ChannelTypedParameterLabeler], because a parameter's label can depend
+// on the channel type.
 //
 // loom:reachable:reason="returned by CollectCandidates and consumed by the exposure provider behind the Matter node pages (NewExposureProvider, wired in cmd/openccu-loom/daemon_matter.go); a method-less data struct that the reachability analyzer's type heuristic (which marks a type reachable only via its methods) cannot see used"
 type Candidate struct {
@@ -37,7 +35,8 @@ type Candidate struct {
 
 // CollectCandidates walks every channel of every device on a central
 // and returns one Candidate per (channel, dp_kind, dp_key) the model
-// layer carries. Used by `/api/v1/matter/exposable`.
+// layer carries. The selection page of the Matter node reads it
+// ([ExposureProviderConfig].Candidates).
 //
 // The walk lives here rather than beside the classifier because it is
 // entirely host vocabulary — devices, channels, usage marks — while the
@@ -88,7 +87,7 @@ func (a *Assembler) CollectCandidates(ctx context.Context, centralName string, d
 }
 
 func (a *Assembler) collectChannelCandidates(ctx context.Context, centralName string, dev *device.Device, ch *device.Channel, exposeSecondary bool, out *[]Candidate) {
-	// Operator-hidden channels (G12) are dropped from Matter exposure
+	// Operator-hidden channels are dropped from Matter exposure
 	// entirely, mirroring the operation-list hide on the REST/SPA surface.
 	if ch.IsHidden() {
 		return
@@ -118,9 +117,9 @@ func (a *Assembler) collectChannelCandidates(ctx context.Context, centralName st
 		// A structurally-incomplete device — e.g. a custom light whose LEVEL
 		// data point never materialised, leaving a nil embedded pointer that
 		// a promoted accessor (Name / MatterClusterServers) dereferences —
-		// must not crash the whole exposable enumeration. Isolate each
-		// candidate: recover, log, and skip the broken one so every healthy
-		// device still surfaces on GET /matter/exposable and in the bridge.
+		// must not crash the whole enumeration. Isolate each candidate:
+		// recover, log, and skip the broken one so every healthy device
+		// still surfaces on the selection page.
 		defer func() {
 			if r := recover(); r != nil {
 				slog.Warn("matter.eligibility.candidate_skipped",

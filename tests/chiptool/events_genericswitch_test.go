@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from connectedhomeip, Copyright 2020-2026 Project CHIP Authors, Apache-2.0.
 
 //go:build chiptool
 
@@ -7,25 +7,24 @@ package chiptool
 
 import (
 	"context"
-	"sort"
-	"strings"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/SukramJ/openccu-loom/tests/chiptool/harness"
 )
 
-// TestSendReceive_GenericSwitch is the vertical slice for the GenericSwitch
-// (Switch, 0x003B) cluster — HmIP button/action DPs surfaced through a button
-// channel (HmIP-BSM ch1/2). It diverges from every other row in the send/
-// receive matrix in two ways:
+// TestSendReceive_GenericSwitch covers the GenericSwitch (Switch, 0x003B)
+// cluster — HmIP button/action DPs surfaced through a button channel
+// (HmIP-BSM ch1/2). It differs from every other row of
+// notes/contributor/chiptool-send-receive-matrix.md in two ways:
 //
-//   - It is EVENT-driven, not attribute-driven. A button press has no persisted
-//     attribute to read back (CurrentPosition is a spec-mandated constant 0 for
-//     a momentary switch), so the read-reflection AwaitProactiveReport path
-//     cannot observe it. The RECEIVE cells instead drive a PERSISTENT chip-tool
-//     interactive event listener (Controller.SubscribeEventInteractiveAndAwait):
-//     the single-command subscribe-event is a one-shot Subscribe-Init that exits
+//   - It is EVENT-driven, not attribute-driven. A button press leaves no
+//     value to read back once the button is released, so the
+//     read-reflection AwaitProactiveReport path cannot observe it. The
+//     RECEIVE cells instead drive a PERSISTENT chip-tool interactive event
+//     listener (Controller.SubscribeEventInteractiveAndAwait): the single-command subscribe-event is a one-shot Subscribe-Init that exits
 //     before an event fired afterwards arrives, so the subscription must live in
 //     an interactive session across the injected press.
 //   - The button channel's GenericSwitch endpoint is beyond the shared bridge's
@@ -58,49 +57,29 @@ func TestSendReceive_GenericSwitch(t *testing.T) {
 	if !harness.PairingSuccess(out) {
 		t.Fatalf("pairing did not report success:\n%s", out)
 	}
-	// [Bridge.ResolveCCUAddress] reads through b.SharedCtl.
-	b.SharedCtl = ctl
-
-	// Find the lowest-ID GenericSwitch (0x003B) endpoint via one wildcard
-	// server-list read (per-EP reads accumulate CASE sessions).
+	// Find every GenericSwitch (0x003B) endpoint via one wildcard server-list
+	// read (per-EP reads accumulate CASE sessions).
 	slOut, err := ctl.ReadAttr(ctx, t, "descriptor", "server-list", 0xFFFF)
 	if err != nil {
 		t.Fatalf("wildcard server-list: %v", err)
 	}
 	perEP := harness.ServerListIDsPerEndpoint(slOut)
-	eps := make([]uint16, 0, len(perEP))
-	for ep := range perEP {
-		eps = append(eps, ep)
-	}
-	sort.Slice(eps, func(i, j int) bool { return eps[i] < eps[j] })
-	var ep uint16
-	found := false
-	for _, e := range eps {
-		if harness.HasCluster(perEP[e], 0x003B) {
-			ep = e
-			found = true
-			break
+	var eps []uint16
+	for ep, clusters := range perEP {
+		if harness.HasCluster(clusters, 0x003B) {
+			eps = append(eps, ep)
 		}
 	}
-	if !found {
-		t.Skip("no GenericSwitch (0x003B) endpoint materialised for HmIP-BSM's button channel")
-	}
-
-	// All PRESS_* DPs of one physical button (channel) consolidate into ONE
-	// GenericSwitch endpoint driven by a shared press-cycle state machine, so
-	// fire the DP the resolver maps to THIS endpoint (no preferDPKeys) — any
-	// press parameter of the group feeds the same cluster, and the
-	// InitialPress event emits on the endpoint we subscribed to.
-	address, dpKey, ok := b.ResolveCCUAddress(ctx, t, ep, 0x003B)
-	if !ok {
-		t.Fatalf("could not resolve CCU address for GenericSwitch endpoint %d", ep)
+	slices.Sort(eps)
+	if len(eps) == 0 {
+		t.Fatal("no GenericSwitch (0x003B) endpoint for HmIP-BSM's button channels")
 	}
 
 	// SEND — negative: Switch (0x003B) is server-to-client only. Every attribute
-	// is read-only per Matter §1.13; the bridge rejects the write with a
-	// "read-only" error, mapped to IM StatusUnsupportedWrite (0x88).
+	// is read-only (Matter Application Clusters §1.13.5); the bridge answers
+	// the write with UNSUPPORTED_WRITE (0x88).
 	t.Run("send/current-position-rejected", func(t *testing.T) {
-		out, _ := ctl.WriteAttr(ctx, t, "switch", "current-position", "1", ep)
+		out, _ := ctl.WriteAttr(ctx, t, "switch", "current-position", "1", eps[0])
 		status, ok := harness.WriteStatus(out)
 		if !ok {
 			t.Fatalf("could not parse write status from output:\n%s", out)
@@ -110,28 +89,38 @@ func TestSendReceive_GenericSwitch(t *testing.T) {
 		}
 	})
 
-	// RECEIVE — a simulated press must reach the controller as a proactive
-	// InitialPress event on this endpoint. model/generic/button.go's
-	// WireMatterSwitchHandler fires FireInitialPress for BOTH short and long
-	// presses, so firing this endpoint's own DP always drives InitialPress
-	// regardless of which press type backs it. The persistent interactive
-	// listener subscribes, fires the press only after the subscription is live,
-	// and scans the live event stream — exercising the full CCU→event-emitter→
-	// subscription→controller path the one-shot subscribe-event cannot.
-	t.Run("receive/initial-press", func(t *testing.T) {
-		out, err := ctl.SubscribeEventInteractiveAndAwait(ctx, t, "switch", "initial-press", ep, 0, 90,
-			func() error { return b.CCU.FireDeviceEvent(address, dpKey, true) },
-			func(out string) bool {
-				// chip-tool's DataModelLogger has no friendly name for the Switch
-				// cluster's InitialPress event (0x003B:0x01) in the pinned build,
-				// so it logs the event by cluster/event ID rather than by name.
-				// Match that path — its arrival proves the CCU press drove a
-				// proactive event report to the subscription.
-				return strings.Contains(out, "cluster 0x0000_003B, event: 0x0000_0001")
-			},
-			30*time.Second)
-		if err != nil {
-			t.Fatalf("await proactive InitialPress event: %v\n%s", err, out)
+	// RECEIVE — a simulated press must reach the controller as an InitialPress
+	// event on the endpoint of the button that was pressed. HmIP-BSM has two
+	// buttons, so each endpoint is driven through its own channel. The press
+	// parameters of one channel share one endpoint, and each of them starts a
+	// press cycle, which begins with InitialPress (model/generic/button.go,
+	// ButtonGroup).
+	exposures := b.FetchExposable(t)
+	for _, ep := range eps {
+		src, ok := b.EndpointSource(ctx, t, ep)
+		if !ok {
+			t.Fatalf("no source channel for GenericSwitch endpoint %d", ep)
 		}
-	})
+		var keys []string
+		for _, it := range exposures {
+			if it.Enabled && it.DeviceAddress == src.DeviceAddress && it.ChannelNo == src.ChannelNo &&
+				harness.HasCluster(it.Clusters, 0x003B) {
+				keys = append(keys, it.DPKey)
+			}
+		}
+		if len(keys) == 0 {
+			t.Fatalf("no press parameter exposed on %s (endpoint %d)", src.Address(), ep)
+		}
+		for _, key := range keys {
+			t.Run(fmt.Sprintf("receive/initial-press/%s/%s", src.Address(), key), func(t *testing.T) {
+				out, err := ctl.SubscribeEventInteractiveAndAwait(ctx, t, "switch", "initial-press", ep, 0, 90,
+					func() error { return b.CCU.FireDeviceEvent(src.Address(), key, true) },
+					func(out string) bool { return harness.EventReceived(out, ep, 0x003B, 0x01) },
+					30*time.Second)
+				if err != nil {
+					t.Fatalf("await InitialPress on endpoint %d: %v\n%s", ep, err, out)
+				}
+			})
+		}
+	}
 }

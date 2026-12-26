@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package schedule
 
@@ -44,15 +44,12 @@ type Condition string
 // Condition values, in the order of the CCU's `<NN>_WP_CONDITION`
 // integer (0..7).
 //
-// The names come from the option list the CCU's own editor renders —
-// `arOptions` in `WebUI/www/config/easymodes/js/HmIPWeeklyProgram.js` —
-// so a condition means here what it means on the device. Six of them
-// used to say something else: condition 2 was called "astro before
-// fixed" where the device selects the *fixed* time if it falls before
-// the astro one, and 6/7 were called "between" and "or" where the device
-// picks the earlier or the later of the two. The REST schedules domain
-// had them right, so the two halves of the daemon named the same rule
-// differently.
+// The meanings are those of the options the CCU's own editor offers for
+// the integer
+// (../OpenCCU-Base/src/webui/www/config/easymodes/js/HmIPWeeklyProgram.js:1001-1010),
+// so a condition means here what it means on the device: 2 selects the
+// fixed time if it falls before the astro one, 6 and 7 pick the earlier
+// or the later of the two.
 const (
 	ConditionFixedTime            Condition = "fixed_time"
 	ConditionAstro                Condition = "astro"
@@ -152,11 +149,11 @@ type SimpleEntry struct {
 //
 // The CCU holds no constant for this: its weekly-program editor reads
 // ASTRO_OFFSET_MIN / ASTRO_OFFSET_MAX out of the paramset description and
-// clamps its input to them, so the accepted range is whatever the channel
+// clamps its input to them (HmIPWeeklyProgram.js:1128-1134), so the accepted range is whatever the channel
 // declares — every model in the descriptor corpus declares INTEGER MIN -128
 // MAX 127. This ±12 h bound describes nothing about a device; it is this
-// project's long-standing conservative limit, kept so a channel whose
-// descriptor has not been loaded is no less protected than it used to be.
+// project's own conservative limit for a channel whose descriptor has not
+// been loaded.
 //
 // It is declared here rather than beside the encoder because both the domain
 // validator and the raw converter's undeclared-range fallback state it, and
@@ -350,8 +347,6 @@ func (e *SimpleEntry) ValidateFor(category hmenum.DataPointCategory) error {
 // For [hmenum.DataPointCategoryLock] the entry includes door_lock mode
 // and lock_autorelock_end action so the round-trip through
 // ValidateFor passes without extra editing.
-//
-// Mirrors `WeekProfileDataPoint.empty_schedule_entry` in week_profile.py.
 func EmptySimpleEntry(category hmenum.DataPointCategory) SimpleEntry {
 	base := SimpleEntry{
 		Weekdays:       []Weekday{WeekdayMonday},
@@ -373,9 +368,9 @@ func EmptySimpleEntry(category hmenum.DataPointCategory) SimpleEntry {
 // dimmer, universal-light, switch, blind or servo channel, 69 on the
 // models its web UI special-cases (HmIP-MP3P, HmIPW-WRC6(-A),
 // HmIP-WRC6-230, water switches, HmIP-BSL on firmware 2.x). See
-// `_getMaxEntries` in the CCU's own
-// `WebUI/www/config/easymodes/js/HmIPWeeklyProgram.js`, which edits
-// every one of them.
+// `_getMaxEntries` in the CCU's weekly-program editor
+// (../OpenCCU-Base/src/webui/www/config/easymodes/js/HmIPWeeklyProgram.js:3413-3434),
+// which edits every one of them.
 //
 // A given device may declare fewer, and that is the real bound: what a
 // channel's MASTER paramset does not contain cannot be written to it.

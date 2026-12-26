@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import FeatureGate from "$lib/components/ui/FeatureGate.svelte";
   import { onMount } from "svelte";
@@ -14,6 +16,7 @@
   import Select from "$lib/components/ui/Select.svelte";
   import Switch from "$lib/components/ui/Switch.svelte";
   import PageShell from "$lib/components/ui/PageShell.svelte";
+  import { withStoredChoice } from "$lib/stored-filter";
   import { t } from "$lib/i18n";
   import { loadLS, saveLS } from "$lib/utils";
   import { toastStore } from "$lib/stores/toast.svelte";
@@ -34,9 +37,11 @@
   let loadError = $state<string | null>(null);
   let centralFilter = $state(loadLS("programs:central"));
   $effect(() => saveLS("programs:central", centralFilter));
-  // showInternal reveals CCU-internal (Tmp_*, prgEnergyCounter_*) programs,
-  // mirroring the CCU WebUI's "show system programs" footer toggle. Off by
-  // default; the choice is persisted locally like the central filter.
+  // showInternal reveals the programs the CCU marks as internal (Tmp_*,
+  // prgEnergyCounter_*). The CCU WebUI offers the same choice in the footer
+  // of its program list and keeps it for the session
+  // (OpenCCU-Base/src/webui/rega/www/pages/tabs/admin/views/programlist.htm:115-120);
+  // here it is off by default and persisted locally like the central filter.
   let showInternal = $state(loadLS("programs:show_internal") === "1");
   $effect(() => saveLS("programs:show_internal", showInternal ? "1" : "0"));
   let runningId = $state<string | null>(null);
@@ -211,13 +216,13 @@
         />
         <span>{t("programs.show_internal")}</span>
       </label>
-      {#if centrals.length > 1}
+      {#if centrals.length > 1 || centralFilter}
         <Select
           class="w-auto"
           bind:value={centralFilter}
           options={[
             { value: "", label: t("common.all_ccus") },
-            ...centrals.map((c) => ({ value: c, label: c })),
+            ...withStoredChoice(centrals, centralFilter).map((c) => ({ value: c, label: c })),
           ]}
         />
       {/if}

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Shared wall clock for relative times ("3 minutes ago"). One interval serves
 // every mounted view; it runs while at least one view uses it. The live
 // frames move the timestamps themselves; this only keeps the distance to

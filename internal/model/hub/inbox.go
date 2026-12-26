@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hub
 
@@ -15,26 +15,25 @@ import (
 
 // InboxDevice is one pending pairing candidate reported by the CCU.
 // The primary key for deduplication is Address.
-// DeviceID, Name, and Interface mirror the Python InboxDeviceData fields
-// (const.py:2100-2108). Model, Serial, and Manufacturer are Go-side
-// extensions that carry additional CCU-reported metadata.
+// Serial and Manufacturer carry further metadata where the source of the
+// entry reports it.
 type InboxDevice struct {
-	// DeviceID is the CCU-internal device identifier (device_id).
+	// DeviceID is the CCU-internal device identifier.
 	DeviceID string
 	// Address is the RF/wired address of the pending device.
 	Address string
 	// Name is the operator-assigned or default device name.
 	Name string
-	// Model holds the CCU device type string (maps to device_type).
+	// Model holds the CCU device type string.
 	Model string
 	// Interface is the CCU interface through which the device was detected.
 	Interface string
-	// Serial is the device serial number (Go extension, not in Python model).
+	// Serial is the device serial number.
 	Serial string
-	// Manufacturer is the declared manufacturer string (Go extension).
+	// Manufacturer is the declared manufacturer string.
 	Manufacturer string
-	// FirstSeen is a Unix-second timestamp set by the coordinator on
-	// first detection (Go extension, not in Python model).
+	// FirstSeen is the Unix-second timestamp of the first detection. The
+	// [Inbox] stamps it when an address enters one of its sets without one.
 	FirstSeen int64
 	// AwaitingRelease marks an entry that is already accepted and fully
 	// materialised — it has its CCU ise_id, its channels and its data
@@ -65,15 +64,14 @@ type InboxDevice struct {
 // wizard's middle state, delivered through [Inbox.SetAwaitingRelease]).
 // The third is derived rather than owned: it is rebuilt from the model
 // registry on every publish, which is why [Inbox.Remove] does not touch
-// it — a delete there would be reverted by the next sweep. Both mean the same thing to an
-// operator — "this device is waiting for you" — so they share one
+// it — a delete there would be reverted by the next sweep. All three mean
+// the same thing to an operator — "this device is waiting for you" — so they share one
 // aggregate and therefore one REST/WS/MQTT surface. The UI reads
 // `Count()` / `List()` to surface pairing candidates.
 //
-// Inbox embeds [datapoint.BaseDataPointFields] mirroring
-// (hub/inbox.py:31). The promoted lifecycle / timestamp methods are
-// thereby activated. Multi-CCU callers MUST use
-// [NewInboxWithCentral].
+// Inbox embeds [datapoint.BaseDataPointFields], which gives it the
+// lifecycle and timestamp methods of a data point. Multi-CCU callers MUST
+// use [NewInboxWithCentral].
 type Inbox struct {
 	datapoint.BaseDataPointFields
 
@@ -132,7 +130,7 @@ func (i *Inbox) Observed() bool {
 	return i.observed
 }
 
-// List returns the pending devices of both sources, sorted by address.
+// List returns the pending devices of all three sources, sorted by address.
 func (i *Inbox) List() []InboxDevice {
 	i.mu.RLock()
 	defer i.mu.RUnlock()
@@ -268,7 +266,7 @@ func (i *Inbox) SetPendingCreation(devices []InboxDevice) {
 	})
 }
 
-// swap applies a mutation to one of the two source sets under the lock
+// swap applies a mutation to one of the source sets under the lock
 // and notifies subscribers with the merged snapshot when it reported a
 // change. Handlers run outside the lock so a subscriber may read back.
 func (i *Inbox) swap(mutate func() bool) {

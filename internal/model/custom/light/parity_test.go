@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Parity tests for the Light custom data point. Each test function maps to
 // one semantic from the Python reference and uses the table-driven style
@@ -42,9 +42,9 @@ func newParityLightRig(t *testing.T, address string, w Writer, caps custom.Light
 	return l, level
 }
 
-// TestParityBrightnessZeroBeforeTurnOn verifies that brightness returns 0
+// TestBrightnessZeroBeforeTurnOn verifies that brightness returns 0
 // before any TurnOn call. Mirrors test_cedimmer → "brightness == 0".
-func TestParityBrightnessZeroBeforeTurnOn(t *testing.T) {
+func TestBrightnessZeroBeforeTurnOn(t *testing.T) {
 	t.Parallel()
 
 	l, _ := newParityLightRig(t, "VCU1399816:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
@@ -55,10 +55,10 @@ func TestParityBrightnessZeroBeforeTurnOn(t *testing.T) {
 	_ = b
 }
 
-// TestParityTurnOnSetsFull verifies that TurnOn without prior level
+// TestTurnOnSetsFull verifies that TurnOn without prior level
 // sets LEVEL=1.0 (full brightness). Mirrors test_cedimmer → "turn_on() →
 // LEVEL=1.0 and brightness==255".
-func TestParityTurnOnSetsFull(t *testing.T) {
+func TestTurnOnSetsFull(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}
@@ -71,10 +71,10 @@ func TestParityTurnOnSetsFull(t *testing.T) {
 	}
 }
 
-// TestParityTurnOnWithBrightness28 verifies brightness=28 maps correctly to
+// TestTurnOnWithBrightness28 verifies brightness=28 maps correctly to
 // LEVEL ≈ 0.1098. Mirrors test_cedimmer → "turn_on(brightness=28) →
 // LEVEL=0.10980392156862745".
-func TestParityTurnOnWithBrightness28(t *testing.T) {
+func TestTurnOnWithBrightness28(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}
@@ -88,9 +88,9 @@ func TestParityTurnOnWithBrightness28(t *testing.T) {
 	}
 }
 
-// TestParityTurnOffSetsZero verifies TurnOff writes LEVEL=0.
+// TestTurnOffSetsZero verifies TurnOff writes LEVEL=0.
 // Mirrors test_cedimmer → "turn_off() → LEVEL=0".
-func TestParityTurnOffSetsZero(t *testing.T) {
+func TestTurnOffSetsZero(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}
@@ -103,10 +103,11 @@ func TestParityTurnOffSetsZero(t *testing.T) {
 	}
 }
 
-// TestParityLastLevelRestoredOnTurnOn verifies that after the CCU reports a
+// TestLastLevelRestoredOnTurnOn verifies that after the CCU reports a
 // non-zero level, a subsequent TurnOn restores that level instead of going
-// to 1.0. Mirrors test_cedimmer → last_non_default_value behaviour.
-func TestParityLastLevelRestoredOnTurnOn(t *testing.T) {
+// to 1.0. test_cedimmer shows the same: its turn_on without a brightness
+// repeats the last one.
+func TestLastLevelRestoredOnTurnOn(t *testing.T) {
 	t.Parallel()
 
 	w := &stubWriter{}
@@ -129,10 +130,10 @@ func TestParityLastLevelRestoredOnTurnOn(t *testing.T) {
 	}
 }
 
-// TestParityAtomicOnTimePutParamset verifies that TurnOnWith(OnTime) bundles
+// TestAtomicOnTimePutParamset verifies that TurnOnWith(OnTime) bundles
 // LEVEL + ON_TIME + RAMP_TIME into a single put_paramset. Mirrors
 // test_cedimmer → "turn_on(on_time=…, ramp_time=…, brightness=…)".
-func TestParityAtomicOnTimePutParamset(t *testing.T) {
+func TestAtomicOnTimePutParamset(t *testing.T) {
 	t.Parallel()
 
 	w := &putWriter{}
@@ -159,10 +160,11 @@ func TestParityAtomicOnTimePutParamset(t *testing.T) {
 	}
 }
 
-// TestParityTurnOffWithRampAtomicPutParamset verifies that TurnOffWithRamp
-// bundles RAMP_TIME + LEVEL=0 + ON_TIME=TimerNotUsed atomically. Mirrors
-// test_cedimmer → "turn_off(ramp_time=6)".
-func TestParityTurnOffWithRampAtomicPutParamset(t *testing.T) {
+// TestTurnOffWithRampAtomicPutParamset verifies that TurnOffWithRamp
+// bundles RAMP_TIME + LEVEL=0 + ON_TIME=TimerNotUsed atomically. test_cedimmer
+// has the same turn_off(ramp_time=6.0) case with RAMP_TIME and LEVEL alone;
+// ON_TIME is this daemon's addition.
+func TestTurnOffWithRampAtomicPutParamset(t *testing.T) {
 	t.Parallel()
 
 	w := &putWriter{}
@@ -185,9 +187,9 @@ func TestParityTurnOffWithRampAtomicPutParamset(t *testing.T) {
 	}
 }
 
-// TestParityNonDimmableRejectsIntermediateLevel verifies that a non-dimmable
+// TestNonDimmableRejectsIntermediateLevel verifies that a non-dimmable
 // light rejects a level between 0 and 1.
-func TestParityNonDimmableRejectsIntermediateLevel(t *testing.T) {
+func TestNonDimmableRejectsIntermediateLevel(t *testing.T) {
 	t.Parallel()
 
 	l, _ := newParityLightRig(t, "HM-LC-Sw:1", &stubWriter{}, custom.LightCapabilities{})
@@ -196,9 +198,9 @@ func TestParityNonDimmableRejectsIntermediateLevel(t *testing.T) {
 	}
 }
 
-// TestParityColorTempKelvinRange verifies that the color temp Kelvin helper
+// TestColorTempKelvinRange verifies that the color temp Kelvin helper
 // function (SetKelvin on ColorTempLight) clamps and writes the correct value.
-func TestParityColorTempKelvinRange(t *testing.T) {
+func TestColorTempKelvinRange(t *testing.T) {
 	t.Parallel()
 
 	d := device.New(device.Config{InterfaceID: "HmIP-RF", Address: "VCU0000122"})
@@ -260,9 +262,9 @@ func TestParityColorTempKelvinRange(t *testing.T) {
 	}
 }
 
-// TestParityBrightnessPctScale verifies that BrightnessPct maps the 0-255
+// TestBrightnessPctScale verifies that BrightnessPct maps the 0-255
 // scale correctly. Mirrors test_cedimmer → "brightness_pct == 100 at full".
-func TestParityBrightnessPctScale(t *testing.T) {
+func TestBrightnessPctScale(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -290,10 +292,10 @@ func TestParityBrightnessPctScale(t *testing.T) {
 	}
 }
 
-// TestParitySetTimerThenTurnOnConsumesTimer verifies the deferred-timer path
+// TestSetTimerThenTurnOnConsumesTimer verifies the deferred-timer path
 // for lights. Mirrors test_cedimmer → "set_timer_on_time + turn_on →
 // put_paramset, second turn_on does NOT produce another put".
-func TestParitySetTimerThenTurnOnConsumesTimer(t *testing.T) {
+func TestSetTimerThenTurnOnConsumesTimer(t *testing.T) {
 	t.Parallel()
 
 	w := &putWriter{}
@@ -315,9 +317,10 @@ func TestParitySetTimerThenTurnOnConsumesTimer(t *testing.T) {
 	}
 }
 
-// TestParityColorSetHueSaturation verifies that SetColor writes both HUE and
-// SATURATION as separate parameters. Mirrors test_cedimereffect → set_color.
-func TestParityColorSetHueSaturation(t *testing.T) {
+// TestColorSetHueSaturation verifies that SetColor writes both HUE and
+// SATURATION as separate parameters. Mirrors the hs_color turn_on of
+// test_cecolordimmereffect.
+func TestColorSetHueSaturation(t *testing.T) {
 	t.Parallel()
 
 	w := &multiWriter{}
@@ -378,34 +381,13 @@ func TestParityColorSetHueSaturation(t *testing.T) {
 	}
 }
 
-// TestParityGroupBrightnessBeforeObservation verifies that GroupBrightness
+// TestGroupBrightnessBeforeObservation verifies that GroupBrightness
 // returns ok=false before any group-level value is observed.
-func TestParityGroupBrightnessBeforeObservation(t *testing.T) {
+func TestGroupBrightnessBeforeObservation(t *testing.T) {
 	t.Parallel()
 
 	l, _ := newParityLightRig(t, "VCU1399816:4", &stubWriter{}, custom.LightCapabilities{Dimmable: true})
 	if _, ok := l.GroupBrightness(); ok {
 		t.Error("GroupBrightness() must return ok=false when no group-level DP installed")
-	}
-}
-
-// TestParityHasColorTemperatureCapability verifies the capability flags.
-// Mirrors test_cedimmer → "has_color_temperature is False" for plain dimmers.
-func TestParityHasColorTemperatureCapability(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		caps     custom.LightCapabilities
-		wantCTmp bool
-	}{
-		{custom.LightCapabilities{Dimmable: true}, false},
-		{custom.LightCapabilities{Dimmable: true, SupportsColorTemp: true}, true},
-	}
-	for _, tc := range cases {
-		l, _ := newParityLightRig(t, "VCU1399816:4", &stubWriter{}, tc.caps)
-		if l.Capabilities.SupportsColorTemp != tc.wantCTmp {
-			t.Errorf("caps=%+v: SupportsColorTemp=%v, want %v",
-				tc.caps, l.Capabilities.SupportsColorTemp, tc.wantCTmp)
-		}
 	}
 }

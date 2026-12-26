@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hub
 
@@ -47,17 +47,16 @@ type SysvarWriter interface {
 //
 //   - BidCos-RF: rfd truncates anything above INSTALL_MODE_MAX_TIME = 600 s
 //     (../OpenCCU-Base/src/rfd/RFManager.h:562, applied in both
-//     RFManager::SetInstallMode overloads at RFManager.cpp:582-583 and
-//     :601-602). There is no lower bound; a duration of 0 does not become a
+//     RFManager::SetInstallMode overloads at RFManager.cpp:583-584 and
+//     :602-603). There is no lower bound; a duration of 0 does not become a
 //     default, it takes the else branch and turns install mode OFF.
-//   - HmIP-RF: the HmIP server uses the value verbatim as the inclusion
-//     timer and applies no bound.
+//   - HmIP-RF: whether the HmIP server bounds the value is unverified.
 //   - BidCos-Wired: hs485d implements no setInstallMode at all.
 //   - CUxD, VirtualDevices, HmIP-Wired: unverified; no source read.
 //
-// So a request of 3600 s really opens a one-hour window on HmIP-RF and is
-// silently ten minutes on BidCos-RF. A surface that reports the requested
-// duration back to the operator is reporting BidCos-RF wrong above 600 s.
+// So a request of 3600 s is silently ten minutes on BidCos-RF. A surface
+// that reports the requested duration back to the operator is reporting
+// BidCos-RF wrong above 600 s.
 type InstallModeWriter interface {
 	SetInstallMode(ctx context.Context, interfaceID string, enabled bool, duration time.Duration) error
 }

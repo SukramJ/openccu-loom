@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package metrics
 
@@ -45,10 +45,10 @@ type Counter struct{ m *Metric }
 // Gauge is a read/write float.
 type Gauge struct{ m *Metric }
 
-// Inc adds 1. Panics on overflow only in absurd edge cases.
+// Inc adds 1. The value wraps on uint64 overflow.
 func (c *Counter) Inc() { c.m.value.Add(1) }
 
-// Add adds delta (must be non-negative).
+// Add adds delta.
 func (c *Counter) Add(delta uint64) { c.m.value.Add(delta) }
 
 // Value returns the current count.

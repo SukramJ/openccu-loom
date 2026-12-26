@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -14,12 +14,12 @@ import (
 // per-interface ports. The serial follows its own, lower bar
 // ([hideCCUSerial]).
 //
-// The rule is one policy applied in one place. [maskCentralRow] has narrowed
-// `/centrals` for non-admins since the role model landed, but the same values
-// were reachable through three sibling projections that never narrowed
-// anything: the sanitized config snapshot, the CCU system report, and the
-// LAN discovery list. Narrowing one door while three stand open is not a
-// policy, it is an accident of which handler someone remembered.
+// The rule has one definition because the values leave the daemon through
+// several projections: the sanitized config snapshot and the CCU system report
+// ask this function, [maskCentralRow] applies the same role test to
+// `/centrals`, and the LAN discovery list is served to admins only. A
+// projection that carries one of the values and does not narrow it opens the
+// policy for all of them.
 //
 // Why admin and not operator: an operator drives devices, an admin owns the
 // deployment. Knowing which host answers on which port is deployment

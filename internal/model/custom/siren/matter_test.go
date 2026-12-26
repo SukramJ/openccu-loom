@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package siren
 
@@ -429,8 +429,6 @@ func TestSmokeSirenCOStateNotServedWithoutCOFeature(t *testing.T) {
 	}
 }
 
-// TestSmokeSirenInvokeRejectsUnknownCommand: a command the cluster does not
-// define is refused rather than silently accepted.
 // TestSmokeSirenInvokeRejectsUnknownCommand pins that the smoke detector
 // accepts no command: HM-SWSD exposes no self-test over the wire, so the
 // source implements no alarm.SelfTester, SelfTestRequest stays out of

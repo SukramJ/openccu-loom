@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
-// Tests for parity-audit item L-7015: paramset.copy WS-command.
-// Generic paramset-to-paramset mirror — reads a paramset from the
-// source channel and writes it to the target channel.
+// Tests for the paramset.copy WS command. Generic paramset-to-paramset mirror —
+// reads a paramset from the source channel and writes it to the target channel.
 // Mirrors Python ws_copy_paramset (websocket_api.py:916).
 package ws
 
@@ -260,7 +259,7 @@ func TestExtendedCommandsStubEveryOptionalProviderCommandWhenUnwired(t *testing.
 
 func TestParamsetCopy_RegistersWhenReaderAndWriterPresent(t *testing.T) {
 	// Regression guard: paramset.copy must be registered when both
-	// ParamsetReader and ParamsetWriter are wired (L-7015 audit).
+	// ParamsetReader and ParamsetWriter are wired.
 	rw := &stubParamsetReaderWriter{readValues: map[string]any{"X": 1}}
 	r := NewRouter()
 	RegisterExtendedCommands(r, ExtendedCommandsConfig{

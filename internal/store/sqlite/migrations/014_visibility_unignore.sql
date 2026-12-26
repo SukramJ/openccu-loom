@@ -1,15 +1,16 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- +goose StatementBegin
 
 -- visibility_unignore stores per-central un-ignore patterns that promote
 -- otherwise-hidden parameters into the visible data-point surface. The
--- pattern format follows the aiohomematic convention
--- MODEL:CHANNEL:PARAMETER, with `*` wildcards for MODEL and CHANNEL.
+-- pattern is a bare PARAMETER name or the qualified form
+-- PARAMETER:PARAMSET@MODEL:CHANNEL.
 --
 -- Partitioning by central_name follows ADR 0002 (multi-CCU first-class):
--- two centrals wired into the same daemon hold independent un-ignore
--- lists, so a parameter promoted on CCU A stays hidden on CCU B unless
--- explicitly promoted there too.
+-- every central keeps its own list. The daemon loads the union of all lists
+-- into one decider, so a pattern stored for CCU A also applies to CCU B.
 --
 -- This table is the runtime source of truth. config.yaml seeds the list
 -- once (when the table is empty for a given central_name); subsequent

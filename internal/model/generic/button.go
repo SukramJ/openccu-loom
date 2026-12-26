@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -114,9 +114,9 @@ type PressEventSource interface {
 // switch whose gesture is narrated as an ordered event sequence:
 // InitialPress → ShortRelease for a short press, InitialPress →
 // LongPress → LongRelease for a hold. Mirrors matter.js
-// packages/node/src/behaviors/switch/SwitchServer.ts
-// (#handleSwitchPositionChange + #handleLongPress), which derives that
-// sequence from ONE currentPosition stream per switch. Materialising
+// packages/node/src/behaviors/switch/SwitchServer.ts (#decidePosition +
+// #handleLongPress), which derives that sequence from ONE currentPosition
+// stream per switch. Materialising
 // one cluster per PRESS_* parameter would split a single gesture
 // across unrelated endpoints — every LongRelease orphaned by
 // construction, no cluster ever emitting the full sequence — so the
@@ -202,7 +202,7 @@ func (g *ButtonGroup) MatterSwitchPositions() uint8 { return 2 }
 // go-fabric's switchserver.GenericSwitchSource. True when any member carries a
 // long-press variant, flipping the cluster's MSL feature on. Feature
 // conformance per matter.js
-// packages/model/src/standard/elements/Switch.element.ts: MSL requires
+// packages/model/src/standard/elements/switch.element.ts: MSL requires
 // "[MS & (MSR | AS)]" — the bridge's MS+MSR base satisfies it.
 func (g *ButtonGroup) MatterSwitchSupportsLongPress() bool {
 	return g != nil && g.supportsLong
@@ -254,10 +254,9 @@ func (g *ButtonGroup) MatterSwitchCurrentPosition() uint8 {
 //	                                the hold started with PRESS_CONT or
 //	                                the press-start events were lost.
 //
-// Sequence contract per matter.js SwitchServer.ts: ShortRelease fires
-// only when no LongPress was generated since the previous InitialPress;
-// LongRelease fires only after a LongPress (#handleSwitchPositionChange,
-// the shortRelease/longRelease branches). The synthesis on release keeps
+// Sequence contract, as in matter.js SwitchServer.ts (#decidePosition): a
+// press ends in exactly one release event — LongRelease when LongPress was
+// reported for it, ShortRelease otherwise. The synthesis on release keeps
 // that contract even when the CCU never delivered the press-start frame.
 func (g *ButtonGroup) WireMatterSwitchHandler(h MatterSwitchEventEmitter) func() {
 	if g == nil || h == nil {
@@ -323,11 +322,10 @@ func (g *ButtonGroup) dispatchPress(ctx context.Context, param hmenum.Parameter,
 		case pressEventInitial:
 			_ = h.FireInitialPress(ctx, switchPressedPosition)
 		case pressEventShortRelease:
-			// PreviousPosition is the position BEFORE the release —
-			// the pressed position. Mirrors matter.js SwitchServer.ts
-			// shortRelease/longRelease emits, which carry
-			// `previousPosition: this.internal.previouslyReportedPosition`
-			// (1 at release time).
+			// PreviousPosition is the position BEFORE the release — the
+			// pressed position, 1. matter.js SwitchServer.ts
+			// #decidePosition does the same: its release events carry the
+			// position reported before the change.
 			_ = h.FireShortRelease(ctx, switchPressedPosition)
 		case pressEventLongPress:
 			_ = h.FireLongPress(ctx, switchPressedPosition)

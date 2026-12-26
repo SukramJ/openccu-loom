@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package combined
 
@@ -15,7 +15,7 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// P1-5: WeekProfile is the combined data point for thermostat schedules
+// WeekProfile is the combined data point for thermostat schedules
 // — it bundles the underlying ClimateProfile, exposes an atomic Set, and
 // fans out OnUpdate to subscribers.
 

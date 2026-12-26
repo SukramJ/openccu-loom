@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -107,7 +107,7 @@ func withOptimisticDisabled() func(*Spec) {
 	return func(c *Spec) { c.OptimisticDisabled = true }
 }
 
-// sendBoolWith wraps the typed setter so tests don't need to import
+// sendBool wraps the typed setter so tests don't need to import
 // the bool-specialised file.
 func sendBool(t *testing.T, dp *DataPoint[bool], v bool) error {
 	t.Helper()
@@ -199,7 +199,7 @@ func TestOptimisticBurstConfirmsDrainCounter(t *testing.T) {
 }
 
 func TestOptimisticBurstSkipDrainsWithSingleConfirm(t *testing.T) {
-	// Issue #3049 anchor: three sends of the same value collapse to
+	// Three sends of the same value collapse to
 	// one pending-send via burst-skip, so a single CCU confirm
 	// drains the tracker — no spurious rollback after timeout.
 	w := &optWriter{}
@@ -448,8 +448,8 @@ func TestOptimisticUpdateSubscriberSeesOptimisticThenConfirm(t *testing.T) {
 		t.Fatalf("optimistic transition = %v, want {false true}", transitions[0])
 	}
 	if transitions[1] != [2]bool{false, true} {
-		// CCU confirms with same value — old=false because confirmedValue still
-		// reflected the rescue anchor before this call.
+		// CCU confirms with same value — old=false because the confirmed
+		// value was still the one from before the send.
 		t.Fatalf("confirm transition = %v, want {false true}", transitions[1])
 	}
 }

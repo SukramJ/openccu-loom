@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package safety classifies device data points into the Security &
 // Safety hazard/fault taxonomy ([hmenum.SecurityClass]).

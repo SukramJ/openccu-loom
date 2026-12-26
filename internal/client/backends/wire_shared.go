@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Shared wire-call logic for the Operations methods that are identical
 // (modulo the underlying [Caller] and the backend name used in error

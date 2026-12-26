@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package client
 
@@ -8,7 +8,7 @@ import (
 )
 
 // Compile-time guarantee that *InterfaceClient satisfies the universal
-// Source contract. ADR 0007 step 8 — top-level service.
+// Source contract. ADR 0007.
 //
 // The write-half is provided by the embedded [payload.ServiceRegistry]
 // in the [InterfaceClient] struct; service methods (e.g. `ping`,

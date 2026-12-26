@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package measurements
 
@@ -20,14 +20,20 @@ func newOverlay(t *testing.T, include, exclude []string) (*RecordingOverrides, *
 	return NewRecordingOverrides(os, include, exclude), os
 }
 
-func TestOverrides_DecideNilSafe(t *testing.T) {
+// decide returns the recording verdict for one data point: its override when
+// one exists, the given policy verdict otherwise.
+func decide(o *RecordingOverrides, central, iface, channel, parameter string, policyAllow bool) bool {
+	if record, ok := o.lookup(central, iface, channel, parameter); ok {
+		return record
+	}
+	return policyAllow
+}
+
+func TestOverrides_LookupNilSafe(t *testing.T) {
 	t.Parallel()
 	var o *RecordingOverrides
-	if !o.Decide("c", "i", "ch", "p", true) {
-		t.Error("nil overlay must return the policy decision unchanged (true)")
-	}
-	if o.Decide("c", "i", "ch", "p", false) {
-		t.Error("nil overlay must return the policy decision unchanged (false)")
+	if _, ok := o.lookup("c", "i", "ch", "p"); ok {
+		t.Error("a nil overlay must hold no override")
 	}
 }
 
@@ -47,9 +53,9 @@ func TestOverrides_EffectiveAndPrecedence(t *testing.T) {
 	if rec, src := o.Effective("c", "i", "ch", "TEMPERATURE"); rec || src != "override" {
 		t.Errorf("after force-off: got (%v,%q), want (false,override)", rec, src)
 	}
-	// Decide honours the override over the policy.
-	if o.Decide("c", "i", "ch", "TEMPERATURE", true) {
-		t.Error("Decide must return the override (false) over the policy (true)")
+	// The override wins over the policy.
+	if decide(o, "c", "i", "ch", "TEMPERATURE", true) {
+		t.Error("decide must return the override (false) over the policy (true)")
 	}
 	// Clear → back to policy.
 	if err := o.Clear(ctx, "c", "i", "ch", "TEMPERATURE"); err != nil {
@@ -70,7 +76,7 @@ func TestOverrides_LoadPopulatesFromStore(t *testing.T) {
 	if err := o.Load(ctx); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if o.Decide("c", "i", "ch", "P", true) {
+	if decide(o, "c", "i", "ch", "P", true) {
 		t.Error("Load must surface the persisted force-off override")
 	}
 }
@@ -88,7 +94,7 @@ func TestOverrides_DeleteCentralNilSafe(t *testing.T) {
 // TestOverrides_DeleteCentralDropsOnlyThatCentralsOverrides pins the fix for
 // a removed-and-re-adopted central serving stale overrides: DeleteCentral
 // must clear every key for the given central from the in-memory overlay —
-// which Decide/Effective consult on the hot path — while leaving every
+// which the forwarder and Effective consult on the hot path — while leaving every
 // other central's overrides untouched.
 func TestOverrides_DeleteCentralDropsOnlyThatCentralsOverrides(t *testing.T) {
 	t.Parallel()
@@ -109,17 +115,17 @@ func TestOverrides_DeleteCentralDropsOnlyThatCentralsOverrides(t *testing.T) {
 		t.Errorf("DeleteCentral(haus) removed %d keys, want 2", n)
 	}
 
-	// The removed central's overrides are gone: Decide falls back to the
+	// The removed central's overrides are gone: the decision falls back to the
 	// policy argument instead of returning the stale forced verdict.
-	if !o.Decide("haus", "i", "ch", "TEMPERATURE", true) {
-		t.Error("haus override survived DeleteCentral: Decide still returns the forced false")
+	if !decide(o, "haus", "i", "ch", "TEMPERATURE", true) {
+		t.Error("haus override survived DeleteCentral: the decision is still the forced false")
 	}
-	if o.Decide("haus", "i", "ch2", "STATE", false) {
-		t.Error("haus override survived DeleteCentral: Decide still returns the forced true")
+	if decide(o, "haus", "i", "ch2", "STATE", false) {
+		t.Error("haus override survived DeleteCentral: the decision is still the forced true")
 	}
 
 	// A different central's override must be untouched.
-	if o.Decide("other", "i", "ch", "TEMPERATURE", true) {
+	if decide(o, "other", "i", "ch", "TEMPERATURE", true) {
 		t.Error("DeleteCentral(haus) must not remove an unrelated central's override")
 	}
 

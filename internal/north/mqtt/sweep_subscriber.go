@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -11,7 +11,7 @@ import (
 )
 
 // SweepSubscriber is the subscribe-only client the bridge's retained-store
-// sweeps ride on, and the reason they no longer ride the command plane's.
+// sweeps ride on, separate from the command plane's.
 //
 // # Why a second connection
 //
@@ -20,7 +20,7 @@ import (
 // the discovery passes — and every one of those overlaps the command plane's
 // filters. Two overlapping filters on ONE client is not a cosmetic
 // duplication: a broker sends one copy of a PUBLISH per matching
-// subscription (MQTT 3.1.1 §4.7.3 / 5.0 §3.3.4), and go-mqtt's
+// subscription (MQTT 3.1.1 §3.3.5 / 5.0 §3.3.4), and go-mqtt's
 // `TCPClient.dispatch` then re-matches each arriving copy against its whole
 // local filter list, so both handlers run for both copies. The command
 // handler therefore executes the inbound write TWICE for the length of every
@@ -54,12 +54,13 @@ import (
 // The client is opened on the first subscription and closed again when the
 // last one goes away, so the extra connection exists only while a sweep does.
 // It is also dropped whenever an UNSUBSCRIBE fails, which is the structural
-// half of the other defect here: go-mqtt returns early from `Unsubscribe` on
-// `ErrNotConnected` or an ack timeout WITHOUT removing the local
-// registration, and `replaySubscriptions` then re-installs that filter on
-// every reconnect for the rest of the process. Tearing the connection down
-// and building a fresh client for the next sweep is what makes a failed
-// teardown recoverable rather than permanent and silent.
+// half of the other defect here. go-mqtt drops the local registration when the
+// UNSUBSCRIBE got no answer (no connection, ack timeout), so the filter is not
+// subscribed again on a reconnect; the broker, however, may still hold it on
+// the live connection. When the broker refuses the UNSUBSCRIBE, go-mqtt keeps
+// the registration and re-subscribes the filter on every reconnect. Tearing
+// the connection down and building a fresh client for the next sweep ends the
+// subscription in every one of these cases.
 //
 // The bridge serialises its sweeps behind one slot, so the reference count
 // this keeps is 0 or 1 in practice; it is a count rather than a flag so a
@@ -139,10 +140,10 @@ func (s *SweepSubscriber) Unsubscribe(ctx context.Context, filter string) error 
 		s.active--
 	}
 	if err != nil {
-		// go-mqtt keeps the local registration on a failed UNSUBSCRIBE and
-		// replays it on every reconnect. Drop the whole client so the next
-		// sweep starts from an empty filter set instead of inheriting this
-		// one for the life of the process.
+		// The broker may still hold the filter, and when it refused the
+		// UNSUBSCRIBE go-mqtt also replays it on every reconnect. Drop the
+		// whole client so the next sweep starts from an empty filter set
+		// instead of inheriting this one for the life of the process.
 		s.logger.Warn("mqtt.sweep.unsubscribe_failed",
 			slog.String("filter", filter),
 			slog.String("effect", "dropping the sweep connection so the filter cannot be replayed"),

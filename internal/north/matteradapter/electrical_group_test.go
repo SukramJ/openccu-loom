@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package matteradapter_test
 
@@ -46,8 +46,8 @@ func meteringPlugFloat(ch *device.Channel, p hmenum.Parameter) {
 
 // buildMeteringPlug returns a HmIP-PSM-shaped device: the switch actor on one
 // channel, the five electrical parameters on another. The split is what makes
-// this device the right witness — the electrical clusters used to be attached
-// cross-channel onto the switch's endpoint.
+// this device the right witness: electrical clusters attached to the switch's
+// endpoint across channels would show here.
 func buildMeteringPlug(t *testing.T) *device.Device {
 	t.Helper()
 	dev := device.New(device.Config{
@@ -109,7 +109,7 @@ func assembleTopology(t *testing.T, dev *device.Device) *endpoint.Topology {
 // ElectricalSensor endpoint carrying the three clusters that device type
 // specifies.
 //
-// Two failures this catches, both of which shipped before it existed:
+// Two failures this catches:
 //
 //   - The electrical clusters mounted on the OnOffPlugInUnit endpoint, which
 //     the Device Library does not specify for 0x010A in any role.
@@ -169,7 +169,7 @@ func TestMeteringPlugProjectsOneElectricalSensorEndpoint(t *testing.T) {
 // ServerList against the reading state: a Matter endpoint's cluster set is
 // quasi-static, so deciding it from whether a value has arrived yet would have
 // ElectricalEnergyMeasurement appear mid-session, after controllers cached the
-// list. The first draft of the consolidation had exactly that bug.
+// list.
 func TestElectricalSensorClusterSetDoesNotDependOnReportedValues(t *testing.T) {
 	dev := buildMeteringPlug(t)
 
@@ -247,12 +247,11 @@ func clusterIDSet(ep *endpoint.Endpoint) map[datatype.ClusterID]bool {
 // endpoints instead of spawning an endpoint for it.
 //
 // A battery has no device type of its own. Letting the LOWBAT data point
-// materialise as a measurement endpoint produced one whose
-// Descriptor.DeviceTypeList was [BridgedNode] alone — no primary type, which
-// Apple files under its "Other" fallback. BridgedNode (0x0013) is the
-// secondary device type every bridged endpoint carries and it specifies
-// PowerSource as a server cluster, so mounting it on a function endpoint is
-// both conformant and what a bridge is supposed to do with power-source info.
+// materialise as a measurement endpoint produces one whose
+// Descriptor.DeviceTypeList is [BridgedNode] alone, with no primary type.
+// BridgedNode (0x0013) is the secondary device type every bridged endpoint
+// carries and it specifies PowerSource as a server cluster, so a function
+// endpoint is a conformant place for it.
 func TestBatteryRidesOnADeviceEndpointRatherThanItsOwn(t *testing.T) {
 	dev := buildMeteringPlug(t)
 	// LOWBAT sits on the maintenance channel, as it does on a real device.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { apiBase } from "$lib/api/base";
 import { connectEvents } from "$lib/api/ws";
 import type { Host, HostRequest, HostResponse } from "./host";

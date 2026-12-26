@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -16,25 +16,27 @@ import (
 // stay wired to their heating-activity peer channels after a reconnect or
 // after a link-topology change.
 //
-// After a successful recovery the CCU re-delivers current state; the Climate
-// can only derive its "activity" field (heating/idle) from LEVEL or STATE
-// pushes from linked valve/switch channels. If those subscriptions are lost
-// (or were never wired because the link peers were added after initial
-// startup) the activity view goes stale. This wiring closes that gap.
+// A Climate can derive its activity (heating/idle) from the LEVEL or STATE
+// values of its linked valve or switch channels. Without a subscription to them (the link peers were
+// added after startup, or their channels were rebuilt) the activity goes
+// stale.
 //
 // Trigger points:
 //
-// - [hmevent.RecoveryCompletedEvent] with Result == Success or Partial:
-// re-subscribe every Climate whose host device lives on the recovered
-// interface. - [hmevent.LinkPeerChangedEvent]: re-subscribe the Climate on
-// the channel named by the event's Address field (if it carries one).
+//   - [hmevent.RecoveryCompletedEvent] with Result == Success or Partial:
+//     re-subscribe every Climate whose host device lives on the recovered
+//     interface.
+//   - [hmevent.LinkPeerChangedEvent]: re-subscribe the Climate on the
+//     channel named by the event's Address field (if it carries one).
 //
-// For each trigger the function: 1. Locates the [device.Channel] that hosts a
-// [*climate.Climate] custom DP. 2. Resolves the peer channel addresses to
-// [*device.Channel] objects via the model registry. 3. Calls
-// [climate.Climate.RefreshLinkPeerActivitySources] with the peer set and
-// stores the returned closer so the previous subscriptions are torn down
-// atomically.
+// For each trigger the function
+//
+//  1. locates the [device.Channel] that hosts a [*climate.Climate] custom DP,
+//  2. resolves the peer channel addresses to [*device.Channel] objects via
+//     the model registry,
+//  3. drops the previous peer subscriptions, calls
+//     [climate.Climate.RefreshLinkPeerActivitySources] with the peer set and
+//     stores the returned closer.
 //
 // Returns a closer that drops both bus subscriptions. Safe to call on daemon
 // shutdown — it does not touch the Climate's own peer closers.
@@ -51,10 +53,7 @@ func WireClimateLinkPeerRefresh(unit *central.Unit) func() {
 
 	// resolveChannel locates *device.Channel by channel address. The model
 	// registry is keyed by device address, so the channel suffix comes off
-	// first — through [deviceAddressOf], the spelling this package already
-	// had. The inline copy that used to stand here differed from it on an
-	// address whose device part is empty, which reaches the same nil either
-	// way but is one more place for the grammar to drift.
+	// first, through [deviceAddressOf].
 	resolveChannel := func(channelAddr string) *device.Channel {
 		d, ok := unit.ModelRegistry.Get(deviceAddressOf(channelAddr))
 		if !ok {
@@ -104,12 +103,10 @@ func WireClimateLinkPeerRefresh(unit *central.Unit) func() {
 					continue
 				}
 				// Use cached peer addresses so the Climate can immediately
-				// re-wire activity subscriptions without waiting for the CCU
-				// to re-deliver a topology push (P3 optimisation). When the
-				// cache is empty (first boot or peers not yet observed) we
-				// pass nil, which causes Climate to drop any stale
-				// subscriptions and wait for incoming value pushes — safe
-				// because the CCU always delivers current state on reconnect.
+				// re-wire activity subscriptions without a new link query.
+				// When the cache is empty (peers not yet observed) the
+				// Climate drops its previous subscriptions and has none until
+				// a LinkPeerChangedEvent names its peers.
 				refreshForChannel(ch, ch.LinkPeers())
 			}
 		}

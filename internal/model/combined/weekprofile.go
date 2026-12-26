@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package combined
 
@@ -15,28 +15,20 @@ import (
 )
 
 // weekProfileKeyName is the canonical key segment used by
-// [WeekProfile]'s promoted [datapoint.BaseDataPointFields.UniqueID].
-// Mirrors the `COMBINED/WEEKPROFILE` family identifier.
-// stable, family-prefixed token regardless of whether the underlying
-// `WEEK_PROFILE` paramset entry has any synonym variant on a specific
-// model.
+// [WeekProfile]'s promoted [datapoint.BaseDataPointFields.UniqueID]. It does
+// not depend on the parameter the schedule is written to.
 const weekProfileKeyName = "COMBINED/WEEKPROFILE"
 
 // WeekProfile is the combined data point for a thermostat's weekly
-// Schedule. It mirrors
-// `model/combined.CombinedWeekProfile`: a thin wrapper over the per-
-// channel `weekprofile.ClimateProfile` that exposes a write-side
-// `Set` aliased to a single CCU paramset patch.
+// schedule: a thin wrapper over the per-channel [weekprofile.ClimateProfile].
 //
-// Reads stay split across the underlying ClimatePeriod data points;
-// the wrapper publishes one composite-update event per CCU-side change
-// so a consumer can subscribe to "schedule changed" instead of tracking
-// each profile slot individually. The daemon builds none; see
-// [NewWeekProfile].
+// It calls its OnUpdate handlers once per profile reload or save, so a
+// consumer can subscribe to "schedule changed" instead of tracking each
+// profile slot individually. The daemon builds none; see [NewWeekProfile].
 //
-// Writes are atomic: Set serializes the schedule and hands it to the
-// configured Writer in one call. Mirrors the
-// `combinedParam = WEEK_PROFILE` semantics.
+// Set saves through the profile. Only a WeekProfile built without one hands
+// the schedule to the configured Writer, as one value of
+// CombinedWriteParameter.
 //
 // WeekProfile embeds [datapoint.BaseDataPointFields] so
 // the canonical [datapoint.BaseDataPointFields.UniqueID] /
@@ -114,14 +106,8 @@ func NewCombinedWeekProfile(
 		CombinedWriteParameter: combinedParam,
 		profile:                profile,
 	}
-	// Default-NoCreate
-	// takes `visible: bool = False` and the `_get_data_point_usage`
-	// override returns `NO_CREATE` unless explicitly enabled
-	// (combined/data_point.py:261-265). openccu-loom's
-	// BaseDataPointFields has no _visible field, so we pin the same
-	// behaviour by force-marking NoCreate at construction time —
-	// callers that want the WeekProfile surfaced as a regular DP
-	// must explicitly call SetForcedUsage(CDPVisible) (or DataPoint).
+	// Hidden unless asked for: a caller that wants the WeekProfile surfaced
+	// as a regular DP calls SetForcedUsage with a visible usage.
 	wp.SetForcedUsage(hmenum.DataPointUsageNoCreate)
 	if profile != nil {
 		wp.unsub = profile.OnChange(func(_, next *schedule.Climate) {
@@ -169,9 +155,9 @@ func (w *WeekProfile) observe(next *schedule.Climate) {
 	}
 }
 
-// Set serialises the schedule and writes it to the CCU as a single
-// atomic command. The Writer + CombinedWriteParameter combination
-// determines which paramset entry receives the payload.
+// Set saves the schedule through the underlying profile, or, without one,
+// hands it to the Writer as the value of CombinedWriteParameter. A Writer has
+// to be configured in both cases.
 func (w *WeekProfile) Set(
 	ctx context.Context,
 	s *schedule.Climate,
@@ -207,15 +193,14 @@ func (w *WeekProfile) IsRefreshed() bool {
 // the custom.AggregateDataPoint contract.
 func (w *WeekProfile) StateUncertain() bool { return false }
 
-// IsReadable returns false. WeekProfile is a write-only combined DP
-// (_operations = Operations.WRITE).
+// IsReadable returns false: there is no wire parameter to read.
 func (w *WeekProfile) IsReadable() bool { return false }
 
-// IsWritable returns true. WeekProfile is a write-only combined DP.
+// IsWritable returns true; [WeekProfile.Set] is the write.
 func (w *WeekProfile) IsWritable() bool { return true }
 
-// Signature returns the stable cross-stack identifier in the format
-// "week_profile/{model}/WEEK_PROFILE".
+// Signature returns "week_profile//{CombinedWriteParameter}", with
+// WEEK_PROFILE for an empty one.
 func (w *WeekProfile) Signature() string {
 	param := string(w.CombinedWriteParameter)
 	if param == "" {

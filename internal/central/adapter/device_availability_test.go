@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -12,7 +12,7 @@ import (
 )
 
 // TestWireDeviceAvailabilityForcesUnavailableOnDisconnect pins the
-// audit L-A4-01 fix: when a ClientStateChangedEvent reports a non-
+// forced-unavailable rule: when a ClientStateChangedEvent reports a non-
 // connected state, every device on the affected interface gets its
 // forced-availability flipped to ForcedDeviceAvailabilityForceFalse.
 func TestWireDeviceAvailabilityForcesUnavailableOnDisconnect(t *testing.T) {

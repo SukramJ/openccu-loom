@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package climate
 
@@ -191,16 +191,15 @@ func TestClimateStatePayloadAlwaysCarriesHvacModeActionPreset(t *testing.T) {
 		t.Errorf("preset_mode default = %q, want %q", state.PresetMode, ProfileNone)
 	}
 	// When hvac_mode is "off" (either observed or defaulted), action must
-	// Also be "off" — mirrors py:492. Before the
-	// first push event the default mode is ModeOff, so the default action
+	// also be "off". Before the first push event the default mode is ModeOff, so the default action
 	// must be ActivityOff, not ActivityIdle.
 	if state.Action != string(ActivityOff) {
 		t.Errorf("action default = %q, want %q (mode=off implies action=off)", state.Action, ActivityOff)
 	}
 }
 
-// TestClimateStatePayloadActivityOff pins the
-// (climate.py:492): when hvac_mode is "off", action MUST be "off".
+// TestClimateStatePayloadActivityOff pins the rule that an hvac_mode of "off"
+// makes the action "off" too.
 // This covers three cases:
 // 1. Mode explicitly set to ModeOff — action must be ActivityOff.
 // 2. Mode set to non-off with activity heating — action must be ActivityHeating.

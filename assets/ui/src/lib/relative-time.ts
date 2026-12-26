@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Relative-time rendering for "last refreshed" style timestamps.
 //
 // The daemon marshals Go's zero time as 0001-01-01T00:00:00Z for a device

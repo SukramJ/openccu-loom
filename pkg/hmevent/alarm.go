@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmevent
 
@@ -66,11 +66,13 @@ func (AlarmNotificationEvent) Type() EventType { return EventTypeAlarmNotificati
 
 // AlarmDuressEvent is the silent fan-out of a duress-code use
 // (notes/concepts/alarm-concept.md §11). A duress code disarms (or arms /
-// silences) normally with no visible UI difference; this event carries
-// the alarm to notification targets (MQTT event topic + webhook) out of
-// band. The WebSocket surface deliberately does NOT broadcast it — a
-// watcher on the panel screen must not learn that duress fired — and the
-// SPA never renders it. The visible journal entry is written Hidden.
+// silences) normally with no visible UI difference; this event carries the
+// alarm out of band to the webhook and to the security domain, which applies
+// the duress-visibility setting ([hmenum.DuressVisibility]). The alarm plane's
+// MQTT event topic does not carry it, and the alarm WebSocket surface
+// deliberately does NOT broadcast it — a watcher on the panel screen must not
+// learn that duress fired — and the SPA never renders it. The visible journal
+// entry is written Hidden.
 type AlarmDuressEvent struct {
 	Base
 	// ZoneID identifies the alarm zone.
@@ -124,7 +126,7 @@ type AlarmCodesChangedEvent struct {
 func (AlarmCodesChangedEvent) Type() EventType { return EventTypeAlarmCodesChanged }
 
 // AlarmPanelChangedEvent fires when the alarm-control-panel entity
-// projection of an zone (or of the aggregate master panel) changes:
+// projection of a zone (or of the aggregate master panel) changes:
 // its HA state token, availability, or identity. REST, WebSocket, and
 // MQTT surfaces render this one projection.
 type AlarmPanelChangedEvent struct {
@@ -221,8 +223,9 @@ type AlarmStateChangedEvent struct {
 	// account, keypad identity, or an engine-internal actor such as
 	// "engine:restore"). Empty when unattributed.
 	ChangedBy string
-	// Source names the surface the action came from (rest, ws, mqtt,
-	// hmcli, keypad, engine).
+	// Source names the surface the action came from: rest-operator,
+	// ws-operator, mqtt, mcp, keypad, remote, sysvar, schedule or engine,
+	// the last also with a suffix such as engine:auto_rearm.
 	Source string
 	// IncidentID references the active incident, 0 when none.
 	IncidentID int64
@@ -231,7 +234,7 @@ type AlarmStateChangedEvent struct {
 // Type implements Event.
 func (AlarmStateChangedEvent) Type() EventType { return EventTypeAlarmStateChanged }
 
-// AlarmTriggeredEvent fires when an zone enters `triggered` and an
+// AlarmTriggeredEvent fires when a zone enters `triggered` and an
 // incident is opened (or re-adopted after a restart / reconnect).
 type AlarmTriggeredEvent struct {
 	Base
@@ -290,7 +293,7 @@ type AlarmModeReadiness struct {
 }
 
 // AlarmReadinessChangedEvent fires when the ready-to-arm computation
-// of an zone changes for at least one mode (notes/concepts/alarm-concept.md
+// of a zone changes for at least one mode (notes/concepts/alarm-concept.md
 // §6.3). Consumers get the full per-mode map, not a delta.
 type AlarmReadinessChangedEvent struct {
 	Base

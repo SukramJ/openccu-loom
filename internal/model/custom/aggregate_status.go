@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package custom
 
@@ -99,8 +99,8 @@ func (a AggregateView) IsStatusValid() bool {
 }
 
 // SubDataPointKeys returns the wire identifiers of every non-nil
-// sub-DP. Used by REST diagnostic endpoints to expose the underlying
-// parameter list without copying every slot's full state.
+// sub-DP. The custom-DP state payloads carry them, and the event bridge finds
+// the custom data point a wire parameter belongs to by them.
 func (a AggregateView) SubDataPointKeys() []hmtypes.DataPointKey {
 	out := make([]hmtypes.DataPointKey, 0, len(a.slots))
 	for _, s := range a.slots {
@@ -115,10 +115,7 @@ func (a AggregateView) SubDataPointKeys() []hmtypes.DataPointKey {
 // HasAnyKey reports whether at least one of the given keys is present among
 // the aggregate's sub-DPs.
 //
-// This mirrors custom/data_point.py:183
-// `has_data_point_key(data_point_key) → bool` which performs a fast set
-// membership check over `data_point_keys`. The Go variant accepts a slice so
-// callers can test multiple keys in a single call.
+// It takes a slice so a caller can test several keys in a single call.
 func (a AggregateView) HasAnyKey(keys []hmtypes.DataPointKey) bool {
 	for _, s := range a.slots {
 		if s == nil {

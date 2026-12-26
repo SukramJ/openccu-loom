@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -24,15 +24,13 @@ import (
 //
 // Thirty seconds, and the number is chosen against both of its costs.
 //
-// The load cost: the probe is one GET against lighttpd, answered by the
-// OCCU boot page's own readiness CGI — the same endpoint the CCU's WebUI
-// polls in a JS loop at a far tighter cadence while the box is booting, and
-// the same one this daemon's bring-up gate already hits every three seconds
-// while it waits. One request per CCU per thirty seconds is roughly 2 880 a
-// day, which is an order of magnitude below the sysvar and program refresh
-// traffic this daemon already puts on the same web server, and it does no
-// radio work at all. A CCU2 serves it out of lighttpd without touching the
-// BidCoS stack.
+// The load cost: the probe is one GET of the readiness CGI ([checkRegaPath]).
+// The WebUI's own error page polls the same CGI every three seconds while
+// the box is booting (../OpenCCU-Base/src/webui/www/error/error-503.html:20,
+// 58-80), and so does this daemon's bring-up gate while it waits. One request
+// per CCU per thirty seconds is 2 880 a day, as many as the system-variable
+// refresh alone makes at its default interval, and the CGI runs one line of
+// ReGa script that writes a constant: no radio work.
 //
 // The staleness cost: this is the interval over which a hung ReGa keeps
 // every sysvar, program and system score of that CCU showing its last value
@@ -41,8 +39,8 @@ const regaLivenessInterval = 30 * time.Second
 
 // regaLivenessProbeTimeout bounds one probe.
 //
-// Short on purpose: the endpoint is a static-ish CGI, and a CCU that needs
-// more than five seconds to answer it is not a CCU whose ReGa is serving
+// Short on purpose: the CGI only has ReGa write a constant, and a CCU that
+// needs more than five seconds for that is not one whose ReGa is serving
 // normally. It is also well inside [regaLivenessInterval], so a probe can
 // never still be in flight when the next tick arrives.
 const regaLivenessProbeTimeout = 5 * time.Second
@@ -52,11 +50,11 @@ const regaLivenessProbeTimeout = 5 * time.Second
 //
 // This is the distinction between a negative answer and a failure to get
 // one, and the two are not the same evidence. A CCU that ANSWERS with
-// something other than "OK" has told us ReGa is not serving — that is the
-// exact signal the OCCU boot splash reads, and it is acted on at once. A
-// probe that does not complete at all is ambiguous: the CCU may be gone,
-// but it may equally be a momentarily saturated lighttpd, a duty-cycle
-// burst, or a DNS hiccup on the daemon's side. Acting on the first one
+// something other than "OK" has told us ReGa is not serving — the same test
+// the WebUI's error page makes — and it is acted on at once. A probe that
+// does not complete at all is ambiguous: the CCU may be gone, but it may
+// equally be a momentarily saturated web server or a DNS hiccup on the
+// daemon's side. Acting on the first one
 // would let a single transient grey out every hub entity of a healthy CCU,
 // and — because the same transient tends to hit every CCU on a shared
 // network at once — grey out the whole fleet together.
@@ -65,11 +63,10 @@ const regaLivenessProbeTimeout = 5 * time.Second
 // ninety seconds of a CCU consistently not answering its own web server
 // before its ReGa-scoped entities are marked stale, and the gate's own
 // fifteen-second dwell sits on top of that. That is the case the
-// connectivity probe provably cannot see: `Interface.listInterfaces`
-// erroring changes no tracker entry (coordinators/reconciler.go:214-216),
-// so before this signal existed a CCU that had stopped answering entirely
-// still folded to `online`. Ninety seconds of silence is evidence; five is
-// noise.
+// connectivity probe cannot see: when `Interface.listInterfaces` fails, the
+// reconciler returns before it touches any interface's state
+// (coordinators.Reconciler.reconcileConnectivity), so on that probe alone a
+// CCU that has stopped answering entirely keeps folding to `online`.
 const regaLivenessFailureThreshold = 3
 
 // systemProbeResult is one probe's verdict. The four cases are deliberately
@@ -134,8 +131,8 @@ type regaLivenessEntry struct {
 	// evidence and a single answer in the middle breaks it.
 	failures int
 	// unsupported latches once the CCU has told us the endpoint cannot be
-	// asked. The poller stops, and the state returns to unknown so the gate
-	// behaves exactly as it did before this signal existed.
+	// asked. The poll ends on that outcome ([runLivenessPoll]), and the state
+	// returns to unknown, so the gate decides on the interface states alone.
 	unsupported bool
 }
 

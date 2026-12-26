@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // schedule_coerce_test.go covers coerceInt, coerceFloat,
 // scheduleToMap, splitChannelAddress, ScheduleQueryAdapter nil guards,

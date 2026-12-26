@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mcp
 
@@ -271,9 +271,7 @@ func sortByClass(in []securityClassSummary) {
 }
 
 // countdownKind reports the timer kind only when it is one the countdown
-// contract admits (exit_delay / entry_delay). The engine owns that question;
-// this plane used to pass any kind through, so a zone in pre-alarm or trigger
-// reported a countdown kind no client declares.
+// contract admits (exit_delay / entry_delay). The engine owns that question.
 func countdownKind(kind string) string {
 	if !engine.IsCountdownTimerKind(kind) {
 		return ""

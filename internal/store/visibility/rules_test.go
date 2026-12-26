@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package visibility
 
@@ -405,13 +405,13 @@ func TestClimateMasterParameters(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// TestVisibilityRulesAlignedWithAiohomematic — structural cross-check
+// Static rule maps — minimum sizes and spot checks
 // ---------------------------------------------------------------------------
 
-// TestVisibilityRulesAlignedWithAiohomematic asserts that all static rule
-// maps have at least the minimum sizes documented in the Python reference
+// TestVisibilityRulesMinimumSizes asserts that all static rule
+// maps have at least the minimum sizes stated here
 // and spot-checks key values that are unlikely to change.
-func TestVisibilityRulesAlignedWithAiohomematic(t *testing.T) {
+func TestVisibilityRulesMinimumSizes(t *testing.T) {
 	t.Parallel()
 
 	t.Run("ignoredParameters_count", func(t *testing.T) {

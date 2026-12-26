@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
 import (
 	"context"
+	gosql "database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -39,8 +40,8 @@ var errCentralNotLive = errors.New("central_adopt: central not live-managed")
 
 // centralHandle is what [centralOrchestrator] tracks for one live-adopted
 // central: the config it was adopted with (purge needs the interface list),
-// the north-bound closers [wireCentralNorthbound] returned, and the Matter
-// per-central unwire (nil when the bridge is disabled).
+// the north-bound closers [wireCentralNorthbound] returned, and what a
+// teardown has to release.
 type centralHandle struct {
 	cc      config.CentralConfig
 	avail   func()
@@ -71,6 +72,11 @@ const (
 	// same name in the same lifecycle-locked flow, so a domain releases only
 	// what the next adopt rebuilds and keeps what is stored under the name.
 	teardownRestart
+	// teardownDisable is a switch-off: the central leaves every surface as
+	// in a removal, but what is stored under its name stays for the day it
+	// is enabled again. The per-central domains let it go as in a removal,
+	// see [centralOrchestrator.disableCentral].
+	teardownDisable
 )
 
 // centralOrchestrator is the live-CCU-adopt composition seam: it drives one
@@ -96,9 +102,7 @@ type centralOrchestrator struct {
 
 	valuesCacheStore    *sqlite.ValuesCacheStore
 	masterValuesStore   *sqlite.MasterValuesStore
-	recordingStore      *sqlite.RecordingOverrideStore
 	recordingOverrides  *measurements.RecordingOverrides
-	channelFlagsStore   *sqlite.ChannelFlagsStore
 	channelFlagsOverlay *channelflags.Overlay
 
 	mu      sync.Mutex
@@ -123,7 +127,7 @@ type centralOrchestrator struct {
 	// matterExposureStore is the Matter exposure allowlist (matter_exposures
 	// table). Set via [centralOrchestrator.setMatterExposureStore] after the
 	// Matter runtime is stood up; nil while the bridge is disabled or never
-	// came up. purgeCentralState uses it to drop a removed central's
+	// came up. removeCentral uses it to drop a removed central's
 	// allowlist rows, which otherwise survive the removal and inflate
 	// the enabled count of GET /api/v1/node/status for endpoints that can
 	// no longer exist.
@@ -136,6 +140,11 @@ type centralOrchestrator struct {
 	// disabled. Only removeCentral calls it: a daemon shutdown stops every
 	// central too, and their numbers must survive it.
 	matterRetire func(ctx context.Context, centralName string) error
+	// matterWithdraw takes a disabled central's devices off the Matter node
+	// and keeps their endpoint numbers. Set via
+	// [centralOrchestrator.setMatterCentralWithdrawer]; nil while the
+	// bridge is disabled.
+	matterWithdraw func(ctx context.Context, centralName string) error
 	// matterForget queues a device whose Matter endpoint numbers the next
 	// sync frees. Set via [centralOrchestrator.setMatterDeviceForgetter]
 	// after the Matter runtime is stood up; nil while the bridge is
@@ -422,6 +431,18 @@ func (o *centralOrchestrator) setMatterPartitionRetirer(retire func(ctx context.
 	o.mu.Unlock()
 }
 
+// setMatterCentralWithdrawer installs the withdrawal of a disabled central's
+// devices from the Matter node. Nil-safe / idempotent, mirroring
+// [centralOrchestrator.setMatterPartitionRetirer].
+func (o *centralOrchestrator) setMatterCentralWithdrawer(withdraw func(ctx context.Context, centralName string) error) {
+	if o == nil {
+		return
+	}
+	o.mu.Lock()
+	o.matterWithdraw = withdraw
+	o.mu.Unlock()
+}
+
 // setMatterDeviceForgetter installs the Matter reconciler's forget of a
 // device. Nil-safe / idempotent, mirroring
 // [centralOrchestrator.setMatterPartitionRetirer].
@@ -473,9 +494,7 @@ func newCentralOrchestrator(
 	instanceName string,
 	valuesCacheStore *sqlite.ValuesCacheStore,
 	masterValuesStore *sqlite.MasterValuesStore,
-	recordingStore *sqlite.RecordingOverrideStore,
 	recordingOverrides *measurements.RecordingOverrides,
-	channelFlagsStore *sqlite.ChannelFlagsStore,
 	channelFlagsOverlay *channelflags.Overlay,
 	reports diagnosis.ReportSink,
 ) *centralOrchestrator {
@@ -491,9 +510,7 @@ func newCentralOrchestrator(
 		instanceName:        instanceName,
 		valuesCacheStore:    valuesCacheStore,
 		masterValuesStore:   masterValuesStore,
-		recordingStore:      recordingStore,
 		recordingOverrides:  recordingOverrides,
-		channelFlagsStore:   channelFlagsStore,
 		channelFlagsOverlay: channelFlagsOverlay,
 		reports:             reports,
 		handles:             make(map[string]*centralHandle),
@@ -687,20 +704,19 @@ func (o *centralOrchestrator) adoptCentralLocked(ctx context.Context, cc config.
 // It tears a boot-time central down too: liveness is decided by the shared
 // registry, not by whether this orchestrator happened to adopt the central.
 // Returns [errCentralNotLive] only when the name is live nowhere — the caller
-// decides whether that is fatal.
+// decides whether that is fatal. The stored state is deleted then as well: a
+// disabled central is not live and still has all of it.
 func (o *centralOrchestrator) removeCentral(ctx context.Context, name string) error {
 	lock := o.lifecycleLock(name)
 	lock.Lock()
 	defer lock.Unlock()
 
-	h, err := o.teardownCentralLocked(name, teardownRemove, nil) //nolint:contextcheck // the teardown runs to completion regardless of the caller's ctx; its hub retract publishes on the fan-out worker's own context
-	if err != nil {
+	_, err := o.teardownCentralLocked(name, teardownRemove, nil) //nolint:contextcheck // the teardown runs to completion regardless of the caller's ctx; its hub retract publishes on the fan-out worker's own context
+	if err != nil && !errors.Is(err, errCentralNotLive) {
 		return err
 	}
 
-	purgeCentralState(ctx, o.valuesCacheStore, o.masterValuesStore, o.recordingStore,
-		o.recordingOverrides, o.sbDeps.visibilityUnIgnoreStore, o.channelFlagsStore, o.channelFlagsOverlay,
-		h.cc, o.logger)
+	purgeCentralState(ctx, o.sbDeps.db, o.recordingOverrides, o.channelFlagsOverlay, name, o.logger)
 	if o.matterExposureStore != nil {
 		if err := o.matterExposureStore.DeleteForCentral(ctx, name); err != nil {
 			o.logger.Warn("central.remove.purge_matter_exposures",
@@ -716,7 +732,42 @@ func (o *centralOrchestrator) removeCentral(ctx context.Context, name string) er
 				slog.String("central", name), slog.String("err", err.Error()))
 		}
 	}
+	if err != nil {
+		return err
+	}
 	o.logger.Info("central.remove.live", slog.String("central", name))
+	return nil
+}
+
+// disableCentral takes a live central down and keeps what is stored under
+// its name, so that enabling it brings everything back: channel flags,
+// un-ignore patterns, recording overrides, cached values, Matter exposures
+// and endpoint numbers. It differs from restartCentral in what the outside
+// sees: nothing comes back by itself, so MQTT and Matter drop the central's
+// devices at once instead of holding them.
+//
+// The security domain closes the central's open faults as for a removal. A
+// CCU that is switched off reports nothing, so nothing could end them; the
+// ones that still stand are raised again once it is enabled.
+//
+// Returns [errCentralNotLive] when the name is live nowhere.
+func (o *centralOrchestrator) disableCentral(ctx context.Context, name string) error {
+	lock := o.lifecycleLock(name)
+	lock.Lock()
+	defer lock.Unlock()
+
+	if _, err := o.teardownCentralLocked(name, teardownDisable, nil); err != nil { //nolint:contextcheck // as in removeCentral
+		return err
+	}
+	o.mu.Lock()
+	withdraw := o.matterWithdraw
+	o.mu.Unlock()
+	if withdraw != nil {
+		if err := withdraw(ctx, name); err != nil {
+			o.logger.Warn("central.disable.withdraw_matter",
+				slog.String("central", name), slog.String("err", err.Error()))
+		}
+	}
 	return nil
 }
 
@@ -841,8 +892,8 @@ func (o *centralOrchestrator) purgeDroppedInterfaceState(ctx context.Context, pr
 	}
 }
 
-// teardownCentralLocked is the teardown removeCentral and restartCentral
-// share, run with the central's lifecycle lock held: it drops the handle,
+// teardownCentralLocked is the teardown removeCentral, disableCentral and
+// restartCentral share, run with the central's lifecycle lock held: it drops the handle,
 // drains southbound, runs the per-central unwires in mode, retracts the hub
 // plane (holds it, for a restart), evicts the model, stops the unit and detaches the event bridge — in
 // the order removeCentral documents. It returns the handle, whose
@@ -853,7 +904,8 @@ func (o *centralOrchestrator) purgeDroppedInterfaceState(ctx context.Context, pr
 // through [evictModel] for a removal and [evictModelForRestart] for a
 // restart, and a restart opens a new model generation first and holds the
 // hub plane, so the MQTT planes defer their retractions until the restarted
-// model is complete. The unwires run in mode, and of what they release only the
+// model is complete. A switch-off is a removal whose eviction leaves the
+// stored rows alone. The unwires run in mode, and of what they release only the
 // security domain's removal detach deletes anything stored: it closes the
 // central's open faults, which its restart detach keeps. Every other stored
 // row is purged by the caller.
@@ -881,8 +933,8 @@ func (o *centralOrchestrator) teardownCentralLocked(name string, mode teardownMo
 		// deletion real.
 		//
 		// Fall back to the registry, which is the authority on liveness, and
-		// recover the interface list from the boot config so purgeCentralState
-		// still has something to purge. The per-central subscriptions ride the
+		// recover the interface list from the boot config, which a restart
+		// compares with the new one. The per-central subscriptions ride the
 		// unit's EventBus and are dropped by Unit.Stop.
 		if h = o.bootHandle(name); h == nil {
 			return nil, fmt.Errorf("%w: %s", errCentralNotLive, name)
@@ -890,8 +942,12 @@ func (o *centralOrchestrator) teardownCentralLocked(name string, mode teardownMo
 	}
 
 	evict := evictModel
-	if mode == teardownRestart {
+	switch mode {
+	case teardownRestart:
 		evict = func(u *central.Unit) { h.droppedDevices = evictModelForRestart(u, droppedInterfaces(h.cc, next)) }
+	case teardownDisable:
+		evict = func(u *central.Unit) { evictModelForRestart(u, nil) }
+	case teardownRemove:
 	}
 
 	// Snapshot the interface list for the connectivity retract BEFORE
@@ -986,8 +1042,8 @@ func (o *centralOrchestrator) teardownCentralLocked(name string, mode teardownMo
 // path registered. It returns nil when the name is not registered, which is
 // the only case that genuinely deserves [errCentralNotLive].
 //
-// The handle carries the boot config's interface list (what purgeCentralState
-// needs), the event-bridge detach — keyed by name and therefore reachable
+// The handle carries the boot config's interface list (what a restart
+// compares with the new one), the event-bridge detach — keyed by name and therefore reachable
 // without an adopt-time closure — and the same per-central domain teardown an
 // adopted central gets.
 //
@@ -1066,21 +1122,20 @@ func evictModel(u *central.Unit) {
 	evictDevices(u, func(d *device.Device) bool { return u.RemoveDevice(d.Address) })
 }
 
-// evictModelForRestart is [evictModel] for a central that comes straight back
-// under the same name: each removal carries ModelTeardown, so the north-bound
+// evictModelForRestart is [evictModel] for a central that comes back under
+// the same name, at once or when it is enabled again: each removal carries ModelTeardown, so the north-bound
 // planes still react to it while the per-device evictors of stored
 // state stand down — the restarted central re-pulls the same devices and the
 // operator's settings for them must still apply.
 //
 // The exception is a device on an interface in dropped: the new
 // configuration cannot re-pull it, so it is removed as by [evictModel], and
-// every per-device evictor deletes what is stored for it — its channel
-// flags, recording overrides, VALUES/MASTER cache rows and Matter exposure.
-// Kept, those would describe a device that exists nowhere, and the Matter
-// exposure would go on counting in the node status. The Matter exposure is
-// the one no evictor deletes (the Matter forget frees the endpoint numbers
-// only), so [centralOrchestrator.purgeDroppedInterfaceState] deletes it for
-// the returned addresses.
+// the per-device evictors delete what is stored for it — its channel flags,
+// recording overrides and VALUES/MASTER cache rows. Its Matter exposure has
+// no evictor (the Matter forget frees the endpoint numbers only), so
+// [centralOrchestrator.purgeDroppedInterfaceState] deletes that row for the
+// returned addresses. Kept, all of these would describe a device that exists
+// nowhere, and the exposure would go on counting in the node status.
 //
 // It returns the addresses of the devices it removed that way.
 func evictModelForRestart(u *central.Unit, dropped map[hmenum.Interface]bool) (removed []string) {
@@ -1132,89 +1187,43 @@ func evictDevices(u *central.Unit, remove func(d *device.Device) bool) {
 	}
 }
 
-// purgeCentralState deletes every derived SQLite row keyed to a removed
-// central: per-interface VALUES/MASTER cache rows,
-// the recording overrides, the visibility un-ignore patterns and the
-// channel-flags overlay (hidden/locked overrides) — plus its in-memory
-// mirror. Without the last two, a central re-adopted under the same name
-// (or a different CCU later given that name) has the previous incarnation's
-// un-ignore patterns silently revived by the [central.Registry.OnRegister]
-// observer that replays whatever SQLite still holds, and keeps the old
-// hidden/locked channel overrides forever (the overlay is hydrated once at
-// boot and never purged per central). The `centrals` row itself is
-// deliberately NOT deleted here — the REST decorator's Delete calls the
-// underlying [handlers.CentralAdminService] (persistence) right after this
-// returns, so deleting it here would race / double-delete against that call.
+// purgeCentralState deletes what the daemon stored for a removed central
+// ([sqlite.DeleteCentralState]) and drops its entries from the in-memory
+// overlays. Without it a central adopted again under the name — or another
+// CCU later given that name — starts with the previous one's rows: un-ignore
+// patterns, hidden and locked channels, cached values, held-back devices.
+//
+// The overlays are loaded once at boot and read on the hot paths, so the
+// delete in the database alone does not reach them before the next start.
+//
+// The `centrals` row itself is not deleted here: the REST decorator's Delete
+// calls the underlying [handlers.CentralAdminService] right after this
+// returns.
 func purgeCentralState(
 	ctx context.Context,
-	valuesCacheStore *sqlite.ValuesCacheStore,
-	masterValuesStore *sqlite.MasterValuesStore,
-	recordingStore *sqlite.RecordingOverrideStore,
+	db *gosql.DB,
 	recordingOverrides *measurements.RecordingOverrides,
-	visibilityUnIgnoreStore *sqlite.VisibilityUnIgnoreStore,
-	channelFlagsStore *sqlite.ChannelFlagsStore,
 	channelFlagsOverlay *channelflags.Overlay,
-	cc config.CentralConfig,
+	name string,
 	logger *slog.Logger,
 ) {
-	for _, ifc := range cc.Interfaces {
-		// The cached rows are keyed by the canonical `<central>-<interface>`
-		// wire id the device pipeline stamps onto its devices, while the
-		// config names the interface bare — deleting under the bare name is
-		// an exact-match DELETE that matches nothing.
-		wireIface := cachereset.StoreInterfaceID(cc.Name, ifc.Name)
-		if valuesCacheStore != nil {
-			if _, err := valuesCacheStore.DeleteForInterface(ctx, cc.Name, wireIface); err != nil {
-				logger.Warn("central.remove.purge_values_cache",
-					slog.String("central", cc.Name), slog.String("interface", wireIface), slog.String("err", err.Error()))
-			}
-		}
-		if masterValuesStore != nil {
-			if _, err := masterValuesStore.DeleteForInterface(ctx, cc.Name, wireIface); err != nil {
-				logger.Warn("central.remove.purge_master_values",
-					slog.String("central", cc.Name), slog.String("interface", wireIface), slog.String("err", err.Error()))
-			}
-		}
+	if n, err := sqlite.DeleteCentralState(ctx, name, db); err != nil {
+		logger.Warn("central.remove.purge_state",
+			slog.String("central", name), slog.String("err", err.Error()))
+	} else {
+		logger.Info("central.remove.purge_state",
+			slog.String("central", name), slog.Int64("rows", n))
 	}
-	if recordingStore != nil {
-		if err := recordingStore.DeleteForCentral(ctx, cc.Name); err != nil {
-			logger.Warn("central.remove.purge_recording_overrides",
-				slog.String("central", cc.Name), slog.String("err", err.Error()))
-		}
-	}
-	// The durable delete above does not reach the in-memory overlay the
-	// forwarder consults on every value-changed event: RecordingOverrides is
-	// loaded once at wire time, so without this a central removed and
-	// re-adopted under the same name keeps serving the stale "never record"
-	// verdict from rows the store no longer has, until the daemon restarts.
-	if n := recordingOverrides.DeleteCentral(cc.Name); n > 0 {
+	if n := recordingOverrides.DeleteCentral(name); n > 0 {
 		logger.Info("central.remove.purge_recording_overrides_overlay",
-			slog.String("central", cc.Name), slog.Int("count", n))
+			slog.String("central", name), slog.Int("count", n))
 	}
-	if visibilityUnIgnoreStore != nil {
-		if err := visibilityUnIgnoreStore.DeleteForCentral(ctx, cc.Name); err != nil {
-			logger.Warn("central.remove.purge_visibility_unignore",
-				slog.String("central", cc.Name), slog.String("err", err.Error()))
-		}
-	}
-	if channelFlagsStore != nil {
-		if err := channelFlagsStore.DeleteForCentral(ctx, cc.Name); err != nil {
-			logger.Warn("central.remove.purge_channel_flags",
-				slog.String("central", cc.Name), slog.String("err", err.Error()))
-		}
-	}
-	// Replace(central, nil) drops the whole per-central sub-map from the
-	// overlay the ingest and control-write hot paths read — without this
-	// the durable delete above is invisible until restart, and a central
-	// removed and re-adopted under the same name comes back with its old
-	// channels silently hidden/locked from the previous incarnation's
-	// operator overrides.
-	channelFlagsOverlay.Replace(cc.Name, nil)
+	channelFlagsOverlay.Replace(name, nil)
 }
 
 // liveCentralAdmin wraps a persisted [handlers.CentralAdminService] (the
 // *sqlite.CentralsStore the router mounts by default) so POST/PUT/DELETE
-// /admin/centrals also drive [centralOrchestrator] — the REST injection
+// /api/v1/centrals also drive [centralOrchestrator] — the REST injection
 // seam for live CCU adopt. Get/List pass through unchanged.
 type liveCentralAdmin struct {
 	store  handlers.CentralAdminService
@@ -1242,9 +1251,8 @@ func (l *liveCentralAdmin) List(ctx context.Context) ([]sqlite.CentralRow, error
 
 // Put persists row (create or full-replace update) then reconciles the live
 // state: a newly-enabled row that is not yet registered gets adopted; a
-// disabled row that IS currently registered gets torn down (mirroring
-// Delete's live-then-persisted order, just with the persist happening
-// first here since the row itself is not removed); an edit to a row that
+// disabled row that IS currently registered gets torn down, keeping
+// everything stored under its name for when it is enabled again; an edit to a row that
 // stays enabled AND already registered restarts the central on the new
 // configuration when it changes how the central is reached
 // ([centralConfigNeedsRestart]), keeping everything stored under its name,
@@ -1268,7 +1276,7 @@ func (l *liveCentralAdmin) Put(ctx context.Context, row sqlite.CentralRow) error
 		if !live {
 			return nil
 		}
-		if err := l.orch.removeCentral(ctx, row.Name); err != nil && !errors.Is(err, errCentralNotLive) {
+		if err := l.orch.disableCentral(ctx, row.Name); err != nil && !errors.Is(err, errCentralNotLive) {
 			l.logger.Error("central.disable.failed", slog.String("central", row.Name), slog.String("err", err.Error()))
 			return err
 		}
@@ -1326,8 +1334,8 @@ func centralConfigNeedsRestart(prev, next sqlite.CentralRow) bool {
 // Delete tears the central down live BEFORE removing the persisted row, so a
 // failed live teardown leaves the row in place for a retry rather than
 // forgetting about a central whose southbound may still be wired. A name
-// that was never live-adopted ([errCentralNotLive]) is tolerated — the row
-// still needs deleting.
+// that is not live ([errCentralNotLive]), such as a disabled central, is
+// tolerated: its stored state is deleted all the same, and so is the row.
 func (l *liveCentralAdmin) Delete(ctx context.Context, name string) error {
 	if err := l.orch.removeCentral(ctx, name); err != nil && !errors.Is(err, errCentralNotLive) {
 		l.logger.Error("central.remove.failed", slog.String("central", name), slog.String("err", err.Error()))

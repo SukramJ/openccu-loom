@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package scenario
 
@@ -56,11 +56,11 @@ func TestTransportNoiseSkipsStandaloneAcks(t *testing.T) {
 	}
 }
 
-// TestTransportNoiseSkipsRetransmissions is the dataversion regression:
-// MRP re-ships an unacknowledged message, and a peer that does not drop
-// the duplicate hands a step the message it already consumed. The
-// scenario then compared a DataVersion against itself and read the
-// equality as a monotonicity violation in the bridge.
+// TestTransportNoiseSkipsRetransmissions pins the second: MRP re-ships an
+// unacknowledged message, and a peer that does not drop the duplicate hands
+// a step the message it already consumed. A scenario that compares two
+// DataVersions would then compare one with itself and read the equality as a
+// monotonicity violation in the bridge.
 func TestTransportNoiseSkipsRetransmissions(t *testing.T) {
 	t.Parallel()
 	h := newFilterHarness()

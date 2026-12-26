@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -35,12 +35,8 @@ import (
 // Returns a teardown that removes every subscription. It is a safe no-op when
 // there is nothing to wire.
 //
-// The subscription rides the registry observer because a boot walk saw only
-// the centrals present at boot: a CCU adopted at runtime got no subscription
-// at all, so a program run on it left neither an audit row nor a log line —
-// the record built to answer "did we send that second execution?" was silently
-// empty for precisely the central the operator was asking about, while it
-// worked for its neighbours.
+// The subscription rides the registry observer, so a CCU adopted at runtime
+// is recorded like one present at boot.
 func wireProgramExecuteAudit(
 	reg *central.Registry, rec audit.Recorder, logger *slog.Logger,
 ) (teardown func()) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -497,9 +497,6 @@ func TestValuesCache_NilStore_NoOps(t *testing.T) {
 	}
 	if err := s.DeleteDevice(ctx, "c", "i", "dev"); err != nil {
 		t.Errorf("nil DeleteDevice: %v", err)
-	}
-	if err := s.DeleteChannel(ctx, "c", "i", "ch:0"); err != nil {
-		t.Errorf("nil DeleteChannel: %v", err)
 	}
 	if err := s.DeleteAll(ctx); err != nil {
 		t.Errorf("nil DeleteAll: %v", err)

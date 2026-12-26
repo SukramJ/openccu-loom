@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package registry
 
@@ -60,9 +60,7 @@ func (r *ModelRegistry) List() []*device.Device {
 // result is deterministic when more than one device could match. Returns
 // (nil, nil, false) when text matches no channel.
 //
-// Mirrors the Python reference's `central/device_registry.py:187-203`
-// (DeviceRegistry.identify_channel): the per-device decision is delegated to
-// [device.Device.IdentifyChannel].
+// The per-device decision is delegated to [device.Device.IdentifyChannel].
 func (r *ModelRegistry) IdentifyChannel(text string) (*device.Device, *device.Channel, bool) {
 	if text == "" {
 		return nil, nil, false

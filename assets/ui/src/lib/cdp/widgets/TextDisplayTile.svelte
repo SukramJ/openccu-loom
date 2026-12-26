@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CDP-aware text-display tile (HmIP wall-display Row N text). Has a
   single-row text input + write button; the row id, icon, and colour

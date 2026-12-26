@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // payload_timestamp_layout_test.go — pins the fixed-width timestamp spelling
 // of the client state payload. Lives in the `client` package so it can stamp

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // weekprofile_deep_test.go covers the Profile[T] generic wrapper and the
 // underlying schedule model (Climate / Simple) in depth. It is
@@ -8,13 +8,13 @@
 //
 // Tests are grouped:
 //
-// Cluster A — Profile construction and basic lifecycle
-// Cluster B — OnChange subscription mechanics
-// Cluster C — Concurrent safety
-// Cluster D — ClimateProfile / ClimateWeekday / ClimatePeriod semantics
-// Cluster E — Simple schedule semantics
-// Cluster F — Cross-day / multi-profile Climate
-// Cluster G — Edge-cases and boundary values
+// Profile construction and basic lifecycle
+// OnChange subscription mechanics
+// Concurrent safety
+// ClimateProfile / ClimateWeekday / ClimatePeriod semantics
+// Simple schedule semantics
+// Cross-day / multi-profile Climate
+// Edge-cases and boundary values
 
 package weekprofile_test
 
@@ -105,7 +105,7 @@ func minutesToHHMM(m int) string {
 }
 
 // ---------------------------------------------------------------------------
-// Cluster A — Profile construction and basic lifecycle
+// Profile construction and basic lifecycle
 // ---------------------------------------------------------------------------
 
 // TestProfileCurrentBeforeLoadReturnsErrNotLoaded asserts that calling
@@ -292,7 +292,7 @@ func TestProfileLoadThenSaveSequencePreservesOrder(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Cluster B — OnChange subscription mechanics
+// OnChange subscription mechanics
 // ---------------------------------------------------------------------------
 
 // TestOnChangeCallbackReceivesPrevAndNext verifies the prev/next arguments
@@ -394,7 +394,7 @@ func TestOnChangeUnsubscribeIsIdempotent(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Cluster C — Concurrent safety
+// Concurrent safety
 // ---------------------------------------------------------------------------
 
 // TestProfileConcurrentReadIsSafe fans out many goroutines reading Current()
@@ -454,7 +454,7 @@ func TestProfileConcurrentOnChangeSafe(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Cluster D — ClimateProfile / ClimateWeekday / ClimatePeriod semantics
+// ClimateProfile / ClimateWeekday / ClimatePeriod semantics
 // ---------------------------------------------------------------------------
 
 // TestClimatePeriod24HourEndTimeIsAccepted asserts that "24:00" is a valid
@@ -676,11 +676,11 @@ func TestClimateProfilePutOverwritesExistingDay(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Cluster E — Simple schedule semantics
+// Simple schedule semantics
 // ---------------------------------------------------------------------------
 
-// TestSimpleScheduleSlotRangeEnforced asserts that slots outside 1..24 are
-// rejected.
+// TestSimpleScheduleSlotRangeEnforced asserts that slots outside
+// 1..SimpleMaxSlot are rejected.
 func TestSimpleScheduleSlotRangeEnforced(t *testing.T) {
 	t.Parallel()
 
@@ -699,9 +699,8 @@ func TestSimpleScheduleSlotRangeEnforced(t *testing.T) {
 	if err := s.Put(1, e); err != nil {
 		t.Fatalf("slot 1 must be accepted: %v", err)
 	}
-	// 25 used to be the first rejected slot. The CCU declares up to 75 on
-	// a switch/dimmer/blind channel and edits all of them, so every slot
-	// in that range has to be storable.
+	// The CCU declares up to 75 slots on a switch/dimmer/blind channel and
+	// edits all of them, so a slot above 24 has to be storable.
 	if err := s.Put(25, e); err != nil {
 		t.Fatalf("slot 25 must be accepted: %v", err)
 	}
@@ -844,7 +843,7 @@ func TestSimpleEntryAstroOffsetRangEnforced(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Cluster F — Cross-day / multi-profile Climate
+// Cross-day / multi-profile Climate
 // ---------------------------------------------------------------------------
 
 // TestClimateMultipleProfileKeys verifies that Climate can hold up to 6
@@ -909,7 +908,7 @@ func TestClimateProfileValidateAllDays(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Cluster G — Edge-cases and boundary values
+// Edge-cases and boundary values
 // ---------------------------------------------------------------------------
 
 // TestClimateProfileRoundtripViaProfile exercises the ClimateProfile round-

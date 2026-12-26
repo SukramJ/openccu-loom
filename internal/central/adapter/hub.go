@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -21,7 +21,8 @@ func NewHubAdapter(r *central.Registry) *HubAdapter {
 }
 
 // Hub returns the first central's hub, or nil when no central is
-// registered yet. Retained for back-compat; prefer Hubs/HubFor.
+// registered yet. The REST hub handlers fall back to it when a request
+// resolves no hub by name; every other caller names the central (Hubs, HubFor).
 func (a *HubAdapter) Hub() *hub.Hub {
 	if a.registry == nil {
 		return nil

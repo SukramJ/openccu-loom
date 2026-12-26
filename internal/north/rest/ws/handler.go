@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
 
 import (
 	"bufio"
 	"context"
-	"crypto/sha1" //nolint:gosec // required by RFC 6455 handshake; see #20
+	"crypto/sha1" //nolint:gosec // required by RFC 6455 handshake
 	"encoding/base64"
 	"log/slog"
 	"net/http"
@@ -29,18 +29,17 @@ type handlerConfig struct {
 
 // WithOcculiteRevalidate makes every connection authenticated through a
 // box-shell session (ADR 0079) or a box token (ADR 0080) re-ask the box
-// periodically, closing the
-// socket once fn answers false. fn is handed the role the socket holds, so a
-// session the box has since demoted can be refused too. Such an identity carries no expiry, and
-// nothing else re-resolves an established socket, so without it a session
-// logged out on the box would keep its command plane for as long as the TCP
-// connection lives.
+// periodically, closing the socket once fn answers false. fn is handed the
+// role the socket holds, so a session the box has since demoted can be
+// refused too. Such an identity carries no expiry, and nothing else
+// re-resolves an established socket, so without it a session logged out on
+// the box would keep its command plane for as long as the TCP connection
+// lives.
 //
 // fn answers one question: does the session still authenticate, with that
-// role? It owns
-// the policy for inconclusive answers — a transport hiccup should read as
-// true, because closing on it would make availability hinge on the box's
-// loopback. A nil fn leaves connections unchecked.
+// role? It owns the policy for inconclusive answers — a transport hiccup
+// should read as true, because closing on it would make availability hinge
+// on the box's loopback. A nil fn leaves connections unchecked.
 func WithOcculiteRevalidate(fn func(ctx context.Context, sessionID string, role auth.Role) bool) HandlerOption {
 	return func(hc *handlerConfig) { hc.occuliteRevalidate = fn }
 }
@@ -192,8 +191,7 @@ func Handler(hub *Hub, logger *slog.Logger, allowedOrigins []string, opts ...Han
 				c.occuliteInterval = hc.occuliteInterval
 			}
 		}
-		hub.register(c)
-		defer hub.deregister(c)
+		defer hub.admit(r.Context(), c)()
 		c.sendHello()
 
 		go c.watchCredentialExpiry() //nolint:contextcheck // the watch outlives the hijacked upgrade request; the connection's lifetime is the closed channel, and each revalidation probe bounds itself
@@ -251,7 +249,7 @@ func hasBearerAuthHeader(r *http.Request) bool {
 }
 
 func acceptKey(key string) string {
-	h := sha1.New() //nolint:gosec // required by RFC 6455; see #20
+	h := sha1.New() //nolint:gosec // required by RFC 6455
 	_, _ = h.Write([]byte(key))
 	_, _ = h.Write([]byte(handshakeMagic))
 	return base64.StdEncoding.EncodeToString(h.Sum(nil))

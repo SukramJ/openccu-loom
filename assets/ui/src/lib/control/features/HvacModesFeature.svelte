@@ -1,5 +1,7 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
-  Mirrors HA frontend's hui-climate-hvac-modes-card-feature
+  Counterpart of HA frontend's hui-climate-hvac-modes-card-feature
   (frontend/src/panels/lovelace/card-features/hui-climate-hvac-modes-card-feature.ts,
   Apache-2.0). Segmented button-group for the CONTROL_MODE / mode
   enum slot. Each option is rendered as a button; the active mode
@@ -17,8 +19,8 @@
   };
 
   type Props = {
-    /** Currently selected option's `value`. */
-    value: number | string;
+    /** Currently selected option's `value`; undefined while unknown. */
+    value: number | string | undefined;
     options: Option[];
     color: string;
     disabled?: boolean;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package visibility_test
 
@@ -75,7 +75,7 @@ func TestEventSourceGatedByChannelOperationMode(t *testing.T) {
 // TestEventSourceAllowedByChannelOperationMode verifies that a
 // PRESS_SHORT event source is NOT gated to NoCreate when the channel
 // runs in KEY_BEHAVIOR (PRESS_SHORT is in the allowed set for that
-// mode). Mirrors the same tri-state logic — M6 positive case.
+// mode). Mirrors the same tri-state logic, positive case.
 func TestEventSourceAllowedByChannelOperationMode(t *testing.T) {
 	t.Parallel()
 
@@ -99,7 +99,6 @@ func TestEventSourceAllowedByChannelOperationMode(t *testing.T) {
 // TestEventSourceUnaffectedWhenNoOperationMode verifies that an event
 // source's Usage remains Event when no CHANNEL_OPERATION_MODE has been
 // observed — the default EVENT usage applies in that nil branch.
-// M6 nil-tri-state case.
 func TestEventSourceUnaffectedWhenNoOperationMode(t *testing.T) {
 	t.Parallel()
 

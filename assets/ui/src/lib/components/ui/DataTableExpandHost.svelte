@@ -1,10 +1,12 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts" generics="Row extends { id: string }">
   import type { DataColumn } from "./data-table";
   import DataTable from "./DataTable.svelte";
 
   // Test host for DataTable's `expand` snippet. A snippet cannot be passed
   // through testing-library's plain props object, so the cases render this
-  // wrapper instead — the same reason ChannelPanel's link tests use a host.
+  // wrapper instead, as the grouping cases do with DataTableGroupHost.
   let {
     rows,
     columns,

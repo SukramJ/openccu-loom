@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // The CCU diagnostic reports (ADR 0098): the issue title, the issue URL and
 // the file a report is saved as. Everything that leaves the page for a
 // public tracker is the public variant, in which the daemon has replaced

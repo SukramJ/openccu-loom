@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // White-box tests for internal/client unexported functions:
 // isUnsupported, valuesMatch, toFloat64, MetricsCircuitState half-open
@@ -375,7 +375,7 @@ func (b *orchBackendStub) CreateSystemVariableFloat(context.Context, string, flo
 	return nil, nil
 }
 
-func (b *orchBackendStub) DetermineParameter(context.Context, string, string) (any, error) {
+func (b *orchBackendStub) DetermineParameter(context.Context, string, hmenum.ParamsetKey, string) (any, error) {
 	return nil, nil
 }
 func (b *orchBackendStub) GetInstallMode(context.Context) (int, error) { return 0, nil }

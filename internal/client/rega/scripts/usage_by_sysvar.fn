@@ -1,4 +1,6 @@
 !# openccu-loom — usage_by_sysvar
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors. Portions derived from OpenCCU-Base (src/webui), Apache-2.0.
 !# Params: ##name##  (target sysvar name)
 !# Output: [{"id":"<program-id>","name":"<uri-encoded>","active":<true|false>}...]
 !#

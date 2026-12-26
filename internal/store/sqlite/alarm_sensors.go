@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -154,7 +154,7 @@ func scanAlarmSensorRow(sc scannable) (AlarmSensorRow, error) {
 	return row, nil
 }
 
-// ReplaceByZone atomically replaces the sensor set of an zone: the
+// ReplaceByZone atomically replaces the sensor set of a zone: the
 // delete and every insert run in one transaction, so a mid-write
 // failure can never persist a partial set (the alarm engine would
 // otherwise silently reload a truncated configuration).

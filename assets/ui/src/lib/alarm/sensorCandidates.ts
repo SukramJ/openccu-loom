@@ -1,15 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { makeTextMatcher } from "$lib/utils";
 import type { AlarmOutputCandidate, AlarmSensorType, DeviceSummary } from "$lib/api/types";
 import { matchesNodeFilter } from "$lib/taxonomy/tree";
 
-// Add-sensor assist for AlarmSensors.svelte's device picker (docs/alarm-
-// concept.md §12.2 / §6.1): which devices are surfaced by default, and
-// which channel/parameter/type a picked device pre-fills. Extracted so
-// the picker's guessing logic is unit-testable independent of the view.
-// The search/filter/sort helpers below back both the wizard's sensor
-// picker (step 2) and its output-candidate picker (step 3, docs/alarm-
-// concept.md §12.3) — kept here, shape-agnostic where possible, so they
-// stay testable without a component harness.
+// Add-sensor assist for the device pickers of AlarmSensors.svelte and the
+// setup wizard (notes/concepts/alarm-concept.md §12.2 / §6.1): which
+// devices are surfaced by default, and which channel/parameter/type a
+// picked device pre-fills. A module of its own so the guessing logic is
+// unit-testable independent of the views. The search/filter/sort helpers
+// below back the wizard's sensor picker (step 2) and its output-candidate
+// picker (step 3, notes/concepts/alarm-concept.md §12.3).
 
 /** Minimal device shape the guessing/filtering helpers below read from. */
 type DeviceLike = Pick<DeviceSummary, "model" | "model_label" | "name">;
@@ -114,7 +116,7 @@ export type CandidateOptions = {
  * Build the add-sensor device candidate list: security filter (unless
  * showAll), optional room/function/area narrowing, then free-text search
  * over name/address/model/model_label/rooms/functions, capped at `limit`.
- * Mirrors AlarmSensors.svelte's picker pipeline exactly.
+ * Used by the picker of AlarmSensors.svelte and by the wizard's step 2.
  */
 export function buildCandidates(
   devices: DeviceSummary[],

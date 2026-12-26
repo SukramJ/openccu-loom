@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
 //
 // DP role classification for the sensor + actor tile.
 // Pure functions; the tile component consumes the outputs and renders
 // each role with the matching primitive (icon, pill, button, …).
 //
-// Role rules — see notes/concepts/ui/auto-tile-concept.md §"DP roles":
+// Role rules, as classifyDP below applies them:
 //
 //   primary           — first read+event DP, selected by primary.ts
-//   secondary         — read+event only, not the primary
+//   secondary         — not writable, not the primary
 //   toggle            — read+write, type bool
-//   numeric           — read+write, type number-ish (INTEGER/FLOAT/ENUM with min/max)
-//   action            — write only, no value (TYPE=ACTION / unspecified)
-//   action_with_value — write only, value-typed (number / float / string)
+//   numeric           — read+write, every type other than bool (INTEGER, FLOAT, ENUM, …)
+//   action            — write only, type ACTION or BOOL, or no type given
+//   action_with_value — write only, every other type
 
 import type { DataPointSummary } from "$lib/api/types";
 import { t } from "$lib/i18n";
@@ -119,24 +120,6 @@ export function formatPrimaryValue(
 }
 
 /**
- * Compact secondary-readout label, e.g. "124 lx" or "21.3 °C".
- * Numbers without a unit fall back to the parameter label so the user
- * sees what the value is for.
- */
-export function formatSecondaryValue(dp: DataPointSummary): string {
-  const v = dp.value;
-  if (v === null || v === undefined) return "—";
-  const enumLabel = enumValueLabel(dp);
-  if (enumLabel !== undefined) return enumLabel;
-  if (typeof v === "boolean") return v ? "✓" : "✗";
-  if (typeof v === "number") {
-    const num = formatNumber(v, dp);
-    return dp.unit ? `${num} ${dp.unit}` : num;
-  }
-  return String(v);
-}
-
-/**
  * Resolve an ENUM-typed DP's wire value to its `value_list` token
  * (`CLOSED`, `PARTY-MODE`, …). A read-only ENUM is published as the raw
  * numeric index, so any caller that switches on the token has to map the
@@ -225,8 +208,9 @@ function formatNumber(n: number, dp: DataPointSummary): string {
  */
 export function dpLabel(dp: DataPointSummary): string {
   // A curated set of generic parameter names is localised client-side:
-  // the data-point list endpoint resolves labels without a locale, so
-  // names like STATE come through title-cased English ("State"). The
+  // the daemon resolves `parameter_label` in its own configured locale, not
+  // in the language chosen in the UI, and title-cases a name that has no
+  // translation (STATE becomes "State"). The
   // catalogue (`datapoint.<NAME>`) only carries safe, channel-agnostic
   // names; everything else keeps the server's parameter_label.
   const key = "datapoint." + dp.parameter.toUpperCase();

@@ -1,15 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
-
-// daemon_coverage5_test.go — targeted coverage for remaining gaps:
-//   - buildOpenAPIValidator: success path (valid spec file)
-//   - autodetectCallbackHost: Dial failure path (invalid host)
-//   - wireIncidentRecorder: nil Cache guard
-//   - wireSessionRecorderPersistence: nil Recorder guard
-//   - buildCaseAdapter: nil store → ephemeral path
-//   - buildBackupAdapter: un-creatable directory → Warn path
 
 import (
 	"context"

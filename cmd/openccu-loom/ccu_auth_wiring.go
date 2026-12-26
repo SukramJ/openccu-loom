@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -61,6 +61,38 @@ func buildCCUAuthStore(cfg *config.Config, reg *central.Registry, centrals *sqli
 		slog.Bool("primary", ccuAuthPrimary(cc)),
 		slog.Int("min_user_level", cc.MinUserLevel))
 	return store
+}
+
+// configFileUsers is the config file's user map as a way in beside a working
+// user database. It answers only while the database holds no admin.
+//
+// The map is loaded with the admin role on every boot. As an unconditional
+// fallback it let an account that was deleted, demoted or given a new
+// password in the web interface sign in again, as admin, with the password
+// still written in the file. The database holds an admin from the moment the
+// file's users are taken over (see [seedLegacyAuthFromConfig]) and never
+// gives up its last one, so the file is a way in only where nobody could
+// have been deleted: when the takeover itself failed, or when somebody with
+// access to the host emptied the table.
+//
+// The state is read per login. An unreadable database refuses, as the
+// database store in front of it does.
+type configFileUsers struct {
+	database interface {
+		HasAdmin(ctx context.Context) (bool, error)
+	}
+	file auth.UserStore
+}
+
+// AuthenticateBasic implements [auth.UserStore].
+func (c configFileUsers) AuthenticateBasic(ctx context.Context, username, password string) (auth.Identity, error) {
+	switch has, err := c.database.HasAdmin(ctx); {
+	case err != nil:
+		return auth.Identity{}, err
+	case has:
+		return auth.Identity{}, auth.ErrUnauthenticated
+	}
+	return c.file.AuthenticateBasic(ctx, username, password)
 }
 
 // loginChainWithCCU builds the login chain (ADR 0043). When primary is

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
-// Package netutil holds small network-introspection helpers shared by
-// the daemon's mDNS advertisers (client auto-discovery and the Matter
-// bridge). Both publish A/AAAA records and must agree on which host
-// interfaces carry addresses that LAN peers can actually route to.
+// Package netutil holds the interface-name rule of the daemon's mDNS
+// advertiser (internal/north/discovery/mdns): which host interfaces carry
+// addresses that LAN peers can actually route to. The Matter bridge's
+// advertiser lives in go-fabric with a copy of the rule;
+// TestVirtualInterfaceNameAgreesWithGoFabric compares the two.
 package netutil
 
 import "strings"

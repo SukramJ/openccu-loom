@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -397,8 +397,8 @@ func readEvents(ctx context.Context, conn *websocket.Conn, writeMu *sync.Mutex, 
 		}
 
 		// Respond to server-side application-level ping ("op":"ping").
-		// gorilla handles the WebSocket protocol-level ping/pong automatically
-		// via its default PongHandler, so only the JSON-layer heartbeat needs
+		// gorilla answers a protocol-level ping itself, through its default
+		// PingHandler while this loop reads, so only the JSON-layer heartbeat needs
 		// explicit handling here.
 		if msg.Op == "ping" {
 			pong, _ := json.Marshal(eventsPongMsg{Op: "pong"})

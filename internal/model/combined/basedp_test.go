@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package combined
 
@@ -136,12 +136,11 @@ func TestCombinedWeekProfileUniqueID(t *testing.T) {
 	}
 }
 
-// TestCombinedWeekProfileSatisfiesBaseDataPoint exercises the
-// promotion at runtime, not just at compile time. After PR-30 the
-// constructor force-marks NoCreate so Visible / EnabledByDefault
-// Default to false (mirrors
-// CombinedDataPoint(visible=False) default — week profiles are
-// internal-only DPs unless explicitly opted in).
+// TestCombinedWeekProfileSatisfiesBaseDataPoint exercises the promotion at
+// runtime, not just at compile time. The constructor force-marks NoCreate so
+// Visible / EnabledByDefault Default to false (mirrors
+// CombinedDataPoint(visible=False) default — week profiles are internal-only
+// DPs unless explicitly opted in).
 func TestCombinedWeekProfileSatisfiesBaseDataPoint(t *testing.T) {
 	t.Parallel()
 	saver := &stubSaver{}
@@ -198,7 +197,7 @@ func TestCombinedSetForcedUsage(t *testing.T) {
 		wp := NewCombinedWeekProfile(
 			"ccu-prod", "0001ABCD:1", &fakeWriter{}, nil, "WEEK_PROFILE",
 		)
-		// After PR-30 WeekProfile defaults to NoCreate (mirrors
+		// WeekProfile defaults to NoCreate.
 		if wp.Visible() {
 			t.Fatal("WeekProfile must default to Visible() = false (NoCreate)")
 		}
@@ -352,7 +351,7 @@ func TestCombinedConcurrentAfterMigration(t *testing.T) {
 	}
 }
 
-// TestLevelCombinedSatisfiesBaseDataPoint pins the V4 fix from PR-32:
+// TestLevelCombinedSatisfiesBaseDataPoint pins that
 // [LevelCombined] embeds [datapoint.BaseDataPointFields] and the
 // constructor force-marks NoCreate so the combined DP does not
 // surface as a top-level entity (it is consumed internally by

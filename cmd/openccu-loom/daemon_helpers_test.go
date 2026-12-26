@@ -1,23 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
-
-// daemon_coverage9_test.go — low-hanging coverage wins (Welle HH):
-//   - splitListenPort: valid IPv4, IPv6, port-only, port 65535, port 0,
-//     out-of-range port, non-numeric port, unix socket path, empty string
-//   - buildRateLimitConfig: disabled (nil) and enabled (non-nil) paths
-//   - runtimeCapabilityDetector: HasMQTTDiscovery, HasMatterBridge, HasOIDC
-//   - newLoggerStack / newFullLoggerStack: valid, with overrides, invalid override
-//   - systemCCUAdapter.List + interfaceNames: nil fields, empty centrals,
-//     central absent from registry, central present in registry
-//   - wireValuesCacheStore: nil cfg, disabled-by-config, bad DataDir
-//   - newValuesCacheHandlerAdapter: nil store, non-nil store
-//   - valuesCacheHandlerAdapter.DeleteAll / DeleteDevice / Stats / Metrics
-//   - newDeviceLookupAdapter: nil reg, non-nil reg
-//   - deviceLookupAdapter.LocateDevice: nil receiver, empty registry,
-//     registry with central but no matching device
-//   - caseResumptionStoreAdapter.GetByID: nil manager
 
 import (
 	"bytes"

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -63,7 +63,7 @@ var _ AlarmPanel = (*alarm.Service)(nil)
 // marks it as a strongly-authenticated operator session, which the
 // engine's code policy recognises as a break-glass surface that bypasses
 // a required arm/disarm/silence code while still surfacing duress
-// (notes/concepts/alarm-concept.md §11, S6). Every /alarm write route is
+// (notes/concepts/alarm-concept.md §2 and §11). Every /alarm write route is
 // operator-gated, so a reaching call is always an operator session.
 const alarmSourceREST = "rest-operator"
 
@@ -74,9 +74,6 @@ const (
 	alarmJournalMaxLimit     = 5000
 )
 
-// Countdown kinds echoed on GET /alarm/state. The values are wire-stable
-// and match the engine's exit/entry timer kinds; the trigger-time timer
-// is never surfaced as a countdown.
 // alarmStateResponse is the envelope of GET /alarm/state.
 type alarmStateResponse struct {
 	Zones []hmapi.AlarmZoneStatus `json:"zones"`
@@ -112,7 +109,7 @@ func GetAlarmZoneReadiness(p AlarmPanel) http.HandlerFunc {
 	}
 }
 
-// ArmAlarmZone arms an zone into the requested mode, mapping a
+// ArmAlarmZone arms a zone into the requested mode, mapping a
 // not-ready refusal to a 409 whose problem detail carries the blocking
 // sensor ids.
 func ArmAlarmZone(p AlarmPanel, rec audit.Recorder) http.HandlerFunc {
@@ -169,9 +166,9 @@ func ArmAlarmZone(p AlarmPanel, rec audit.Recorder) http.HandlerFunc {
 	}
 }
 
-// DisarmAlarmZone returns an zone to disarmed. The optional body carries
+// DisarmAlarmZone returns a zone to disarmed. The optional body carries
 // a disarm code (notes/concepts/alarm-concept.md §11); an absent body disarms
-// code-free, which the operator-session source is permitted to do (S6).
+// code-free, which the operator-session source is permitted to do.
 func DisarmAlarmZone(p AlarmPanel, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
@@ -190,8 +187,8 @@ func DisarmAlarmZone(p AlarmPanel, rec audit.Recorder) http.HandlerFunc {
 
 // SilenceAlarmZone silences the active incident of one zone without
 // disarming it. The optional body carries a silence code for surfaces
-// whose per-surface policy requires one (silence is code-free by default
-// per S3).
+// whose per-surface policy requires one (silence is code-free by default,
+// because silencing is never gated).
 func SilenceAlarmZone(p AlarmPanel, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
@@ -375,7 +372,7 @@ func StartAlarmWalkTest(p AlarmPanel, rec audit.Recorder) http.HandlerFunc {
 	}
 }
 
-// StopAlarmWalkTest ends the running walk-test session of an zone.
+// StopAlarmWalkTest ends the running walk-test session of a zone.
 func StopAlarmWalkTest(p AlarmPanel, rec audit.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
@@ -398,7 +395,7 @@ func StopAlarmWalkTest(p AlarmPanel, rec audit.Recorder) http.HandlerFunc {
 	}
 }
 
-// GetAlarmWalkTestStatus renders the live status of an zone's walk-test
+// GetAlarmWalkTestStatus renders the live status of a zone's walk-test
 // session.
 func GetAlarmWalkTestStatus(p AlarmPanel) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -486,18 +483,14 @@ func alarmZoneStatus(p AlarmPanel, snap engine.ZoneSnapshot) hmapi.AlarmZoneStat
 // missing it degrades to the remaining value rather than a misleading zero.
 func alarmCountdown(snap engine.ZoneSnapshot) *hmapi.AlarmCountdown {
 	kind := snap.TimerKind
-	// The engine owns which kinds are a user-facing countdown; this handler
-	// used to restate the two tokens, and the WS and MCP planes restated
-	// neither, so the same DTO carried kinds its contract does not admit.
+	// The engine owns which kinds are a user-facing countdown.
 	if !engine.IsCountdownTimerKind(kind) {
 		return nil
 	}
 	remaining := durationSeconds(snap.TimerRemaining)
-	// The total is the engine's, not this handler's to re-derive. It used to
-	// be read back from the zone config, which gets an entry delay wrong
-	// whenever a sensor carries a per-sensor override: the engine arms
-	// ModeConfig.entryDelay(sensor), the config says EntryDelaySeconds, and
-	// the progress bar drawn from the difference runs at the wrong rate.
+	// The total is the engine's, not re-derived from the zone config: a
+	// sensor may override the entry delay, and the engine arms
+	// ModeConfig.entryDelay(sensor).
 	total := max(durationSeconds(snap.TimerTotal), remaining)
 	return &hmapi.AlarmCountdown{Kind: kind, RemainingS: remaining, TotalS: total}
 }

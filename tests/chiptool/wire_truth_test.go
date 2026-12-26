@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 //go:build chiptool
 
@@ -147,8 +147,7 @@ func TestMatterWireTruth_RootClusterRevisionsMatchSchema(t *testing.T) {
 // reads Descriptor.ServerList on EP0 and asserts every cluster ID
 // from rootMandatoryClusters is advertised. A missing entry here
 // means the bridge silently dropped a cluster the schema pin
-// declares mandatory — the exact INVENTORY-DERIVATION-DRIFT class
-// the L9 audit asked the wire-truth lane to find.
+// declares mandatory.
 func TestMatterWireTruth_RootDescriptorServerListMatchesMandatorySet(t *testing.T) {
 	b := requireBridge(t)
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package orderedjson
 
@@ -16,8 +16,8 @@ const indentUnit = "  "
 // `OPT_INDENT_2 | OPT_NON_STR_KEYS`: two-space indentation, ": " after
 // each key, "," between members, compact "{}"/"[]" for empty containers,
 // no HTML escaping, raw UTF-8 for non-ASCII, orjson's float repr, and no
-// trailing newline. The byte stream is intended to match the Python reference's
-// export so the result is corpus-compatible with godevccu.
+// trailing newline. The byte stream is meant to match the Python reference's
+// device-definition export, so that an exported file fits a godevccu corpus.
 func Marshal(v any) ([]byte, error) {
 	e := &encoder{}
 	if err := e.encode(v, 0); err != nil {
@@ -144,8 +144,7 @@ const hexDigits = "0123456789abcdef"
 // only `"`, `\`, and the C0 control range (0x00–0x1F) are escaped — the
 // latter as \b \t \n \f \r where defined, otherwise \u00XX. Forward slash,
 // DEL (0x7F), U+2028/U+2029 and all other non-ASCII bytes are passed through
-// verbatim as UTF-8. This matches orjson (which never HTML-escapes and never
-// \u-escapes non-ASCII) byte-for-byte.
+// verbatim as UTF-8.
 func (e *encoder) appendString(s string) {
 	e.buf = append(e.buf, '"')
 	start := 0
@@ -183,7 +182,9 @@ func (e *encoder) appendString(s string) {
 	e.buf = append(e.buf, '"')
 }
 
-// formatFloat renders f the way orjson does (Rust ryū shortest-round-trip):
+// formatFloat renders f the way orjson does, in the shortest digits that
+// round-trip. testdata/float_golden.tsv holds orjson 3.11's output for the
+// cases below:
 //   - integral magnitudes carry a ".0" suffix (1.0, 255.0, 1000000000000000.0);
 //   - fixed notation is used when the leading significant digit sits at decimal
 //     exponent e ∈ [-5, 15], scientific notation otherwise;

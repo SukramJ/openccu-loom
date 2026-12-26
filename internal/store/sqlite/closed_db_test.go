@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // closed_db_test.go exercises error-return branches in every store type by
 // calling store methods against a closed *sql.DB. The pattern is:

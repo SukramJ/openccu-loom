@@ -1,11 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // The @thingfabric/fabric-ui context for the Matter area, one per SPA session.
 //
 // The Matter pages (status, pairing, fabrics, selection, endpoints,
-// surface, diagnostics) come from the package and read this context; the Matter
+// surface, diagnostics, topology) come from the package and read this context; the Matter
 // route provides it above them. It is a module singleton rather than a
 // per-mount object because the navigation gates outside the route (the
-// sidebar, the navigation-views editor, the landing-page picker) ask the
-// same node store whether the bridge is enabled — one status, one source.
+// sidebar, the navigation-views editor, the landing-page picker) and the
+// reports page ask the same node store whether the bridge is enabled — one status, one source.
 //
 // Everything host-specific is wired here: the session-aware fetch with the
 // CSRF header, the Ingress-aware API root, loom's catalogues layered over
@@ -22,7 +25,7 @@ import { prefs } from "./preferences.svelte";
 import { toastStore } from "./toast.svelte";
 
 /**
- * The hrefs of the seven Matter pages under loom's hash router, and the
+ * The hrefs of the Matter pages under loom's hash router, and the
  * prefix of one endpoint's page, which the endpoints page links each
  * endpoint to with its number appended.
  */

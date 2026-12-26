@@ -1,11 +1,13 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CONTROL widget for the BUTTON / BTN_SHORT_ONLY families. Buttons
   emit transient events (SHORT, LONG) — the DP's value bumps
   momentarily and resets. The widget surfaces this as a "last
   press" indicator with a relative timestamp and, when a press slot
   is writable (virtual remotes, writable BidCos keys), renders
-  short / long press buttons that perform the single boolean write
-  the CCU WebUI's own key control issues per click.
+  short / long press buttons. A click is one write to the slot, as on
+  the CCU WebUI's own key control.
 -->
 <script lang="ts">
   import { onMount } from "svelte";

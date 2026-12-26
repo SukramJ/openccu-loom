@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build integration
 
@@ -83,9 +83,9 @@ func (r *commandChainRig) recordSet(address, valueKey string, value any) {
 // injectEcho mirrors the production CCU→callback path: after godevccu
 // applies a SetValue it would push the confirmed value back over the
 // XML-RPC callback, which (a) feeds the model DP via OnWireValue
-// (internal/central/adapter/callback_handlers.go:259) and (b) makes the
+// (adapter.CallbackHandlers.Event) and (b) makes the
 // EventCoordinator publish a DataPointValueChangedEvent onto the central
-// bus (internal/central/coordinators/event.go:175). Both hops run here so
+// bus (EventCoordinator.HandleRawEventAt). Both hops run here so
 // the wired EventBridge re-publishes the confirmed value onto the raw-plane
 // state topic exactly as it would on a real echo.
 func (r *commandChainRig) injectEcho(address, valueKey string, value any) {

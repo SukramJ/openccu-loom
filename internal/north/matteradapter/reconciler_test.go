@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package matteradapter_test
 
@@ -223,6 +223,34 @@ func TestReconcilerForgetsAStoredKeyItDoesNotHold(t *testing.T) {
 	}
 	if n, _, ok := s.served("SW0000061"); !ok || n == deleted {
 		t.Fatalf("the device paired again is endpoint %d (served=%v), want a fresh number, not %d", n, ok, deleted)
+	}
+}
+
+// TestReconcilerWithdrawsACentral pins Withdraw: the central's devices leave
+// the topology, another central's stay, and a device described again comes
+// back under its old number.
+func TestReconcilerWithdrawsACentral(t *testing.T) {
+	t.Parallel()
+	s := newReconcilerSite(t)
+	stays := matteradapter.DeviceSnapshot{CentralName: "stays", Devices: []*device.Device{switchDevice("SW0000031", "Stays")}}
+	off := matteradapter.DeviceSnapshot{CentralName: "off", Devices: []*device.Device{switchDevice("SW0000041", "Off")}}
+	s.sync(t, stays, off)
+	number, _, ok := s.served("SW0000041")
+	if !ok {
+		t.Fatal("the central to withdraw is not served")
+	}
+	if err := s.rec.Withdraw(s.ctx, "off"); err != nil {
+		t.Fatalf("Withdraw: %v", err)
+	}
+	if _, _, ok := s.served("SW0000041"); ok {
+		t.Fatal("the withdrawn central's device is still served")
+	}
+	if _, _, ok := s.served("SW0000031"); !ok {
+		t.Fatal("withdrawing one central dropped another central's device")
+	}
+	s.sync(t, stays, off)
+	if n, _, ok := s.served("SW0000041"); !ok || n != number {
+		t.Fatalf("after the switch-on the device is endpoint %d (served=%v), want its old number %d", n, ok, number)
 	}
 }
 

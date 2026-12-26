@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- Copyright (C) 2026 SukramJ.
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 
 -- matter_host_identity holds what the daemon itself states about its Matter

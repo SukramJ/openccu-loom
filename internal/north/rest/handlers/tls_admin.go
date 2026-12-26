@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -20,8 +20,14 @@ type TLSCertService interface {
 	SaveAndReload(certPEM, keyPEM []byte) error
 }
 
-// maxCertBytes caps an uploaded PEM blob.
-const maxCertBytes = 1 << 20 // 1 MiB
+const (
+	// maxCertBytes caps an uploaded PEM blob.
+	maxCertBytes = 1 << 20 // 1 MiB
+	// maxCertFormBytes caps the whole form: both parts plus the multipart
+	// framing. The limit of ParseMultipartForm is only where a part moves
+	// from memory to a temporary file.
+	maxCertFormBytes = 2*maxCertBytes + 64<<10
+)
 
 // UploadTLSCertificate handles POST /admin/tls/certificate. The request
 // is multipart/form-data with `cert` and `key` file (or text) parts,
@@ -33,8 +39,9 @@ func UploadTLSCertificate(svc TLSCertService, rec audit.Recorder) http.HandlerFu
 				problem.New(problem.TypeServiceUnready, r, "TLS not enabled", "set north.rest.tls_cert_file/tls_key_file to enable"))
 			return
 		}
-		if err := r.ParseMultipartForm(2 * maxCertBytes); err != nil {
-			problem.Write(w, http.StatusBadRequest,
+		r.Body = http.MaxBytesReader(w, r.Body, maxCertFormBytes)
+		if err := r.ParseMultipartForm(maxCertFormBytes); err != nil {
+			problem.Write(w, DecodeJSONStatus(err),
 				problem.New(problem.TypeBadRequest, r, "Invalid multipart form", err.Error()))
 			return
 		}

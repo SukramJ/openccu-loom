@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // The room and function catalogues the first-time configuration of an
 // accepted device picks from. One instance per surface: the new-devices

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package device
 
@@ -320,35 +320,6 @@ func TestChannelNameDataNilSafe(t *testing.T) {
 	var c *Channel
 	if nd := c.NameData(); !nd.IsZero() {
 		t.Fatal("NameData() on nil Channel must return zero NameData")
-	}
-}
-
-// ─── Channel.TypeTranslation ─────────────────────────────────────────
-
-// TestChannelTypeTranslationFallsBackToType verifies that before SetTypeTranslation
-// is called, TypeTranslation() returns the channel Type.
-func TestChannelTypeTranslationFallsBackToType(t *testing.T) {
-	t.Parallel()
-
-	d := New(Config{Address: "0001ABCD", Model: "HmIP-SW2", Name: "Test"})
-	ch := d.AddChannel("0001ABCD:1", 1, "SWITCH_TRANSMITTER", "VALUES")
-
-	if got := ch.TypeTranslation(); got != "SWITCH_TRANSMITTER" {
-		t.Fatalf("TypeTranslation() without set = %q, want %q", got, "SWITCH_TRANSMITTER")
-	}
-}
-
-// TestChannelTypeTranslationAfterSet verifies that SetTypeTranslation changes
-// the returned value.
-func TestChannelTypeTranslationAfterSet(t *testing.T) {
-	t.Parallel()
-
-	d := New(Config{Address: "0001ABCD", Model: "HmIP-SW2", Name: "Test"})
-	ch := d.AddChannel("0001ABCD:1", 1, "SWITCH_TRANSMITTER", "VALUES")
-	ch.SetTypeTranslation("Schalter Transceiver")
-
-	if got := ch.TypeTranslation(); got != "Schalter Transceiver" {
-		t.Fatalf("TypeTranslation() after set = %q, want %q", got, "Schalter Transceiver")
 	}
 }
 

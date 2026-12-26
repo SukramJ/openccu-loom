@@ -1,4 +1,6 @@
 !# openccu-loom — get_program_descriptions
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors. Portions derived from OpenCCU-Base (src/webui), Apache-2.0.
 !# Output: [{"id":"<program-id>","description":"<uri-encoded info>",
 !#          "condition_summary":"<uri-encoded>","activity_summary":"<uri-encoded>",
 !#          "last_execute_seconds":<unix-seconds>,"is_copy":<true|false>}...]

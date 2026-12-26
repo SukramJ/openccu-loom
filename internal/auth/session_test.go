@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package auth
 
@@ -613,5 +613,40 @@ func TestSessionMiddlewareResolvesWhenUnauthenticated(t *testing.T) {
 	}
 	if got.Scheme != SchemeSession {
 		t.Errorf("scheme=%q, want session", got.Scheme)
+	}
+}
+
+// slowSavePersist lets something happen between a session entering the store
+// and its row being written.
+type slowSavePersist struct {
+	*fakeSessionPersist
+	beforeSave func()
+}
+
+func (p *slowSavePersist) SaveSession(ctx context.Context, sess *Session) error {
+	if f := p.beforeSave; f != nil {
+		p.beforeSave = nil
+		f()
+	}
+	return p.fakeSessionPersist.SaveSession(ctx, sess)
+}
+
+// TestRevocationDuringSaveLeavesNoRow revokes a session whose row is about to
+// be written. The revocation finds no row to delete, and the late one would
+// bring the session back with the next boot.
+func TestRevocationDuringSaveLeavesNoRow(t *testing.T) {
+	t.Parallel()
+	persist := &slowSavePersist{fakeSessionPersist: newFakePersist()}
+	s, err := NewPersistentSessionStoreWithOptions(persist, discardLogger(), SessionStoreOptions{})
+	if err != nil {
+		t.Fatalf("store: %v", err)
+	}
+	persist.beforeSave = func() { s.RevokeBySubject("markus") }
+	sess, err := s.Issue(Identity{Subject: "markus", Scheme: SchemeBasic})
+	if err != nil {
+		t.Fatalf("issue: %v", err)
+	}
+	if persist.savedByID(sess.ID) != nil {
+		t.Error("the revoked session is still stored")
 	}
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -59,8 +59,8 @@ func TestSupervisor_StartDisabled_NoStack(t *testing.T) {
 	if s.Wiring().Bridge() != nil {
 		t.Fatal("Wiring().Bridge() must be nil when MQTT is disabled, so publishes are dropped")
 	}
-	if s.CurrentClient() != nil {
-		t.Fatal("CurrentClient() must be nil when MQTT is disabled")
+	if currentClient(s) != nil {
+		t.Fatal("currentClient() must be nil when MQTT is disabled")
 	}
 }
 
@@ -75,14 +75,14 @@ func TestSupervisor_StartEnabled_NoopClient_HasWiring(t *testing.T) {
 	if s.Wiring() == nil {
 		t.Fatal("Wiring() must be non-nil after Start with MQTT enabled")
 	}
-	if s.CurrentClient() == nil {
-		t.Fatal("CurrentClient() must be non-nil after Start")
+	if currentClient(s) == nil {
+		t.Fatal("currentClient() must be non-nil after Start")
 	}
-	if _, ok := s.CurrentClient().(*mqtt.NoopClient); !ok {
-		t.Fatalf("expected *mqtt.NoopClient, got %T", s.CurrentClient())
+	if _, ok := currentClient(s).(*mqtt.NoopClient); !ok {
+		t.Fatalf("expected *mqtt.NoopClient, got %T", currentClient(s))
 	}
-	if s.CurrentBridge() == nil {
-		t.Fatal("CurrentBridge() must be non-nil after Start")
+	if currentBridge(s) == nil {
+		t.Fatal("currentBridge() must be non-nil after Start")
 	}
 }
 
@@ -219,9 +219,9 @@ func TestSupervisor_Swap_DisabledToEnabled(t *testing.T) {
 	if s.Wiring() != bound {
 		t.Fatal("Swap handed out a different Wiring; every consumer still holds the boot-time pointer")
 	}
-	client, ok := s.CurrentClient().(*mqtt.NoopClient)
+	client, ok := currentClient(s).(*mqtt.NoopClient)
 	if !ok {
-		t.Fatalf("expected *mqtt.NoopClient after swap, got %T", s.CurrentClient())
+		t.Fatalf("expected *mqtt.NoopClient after swap, got %T", currentClient(s))
 	}
 
 	// A hub aggregate is the smallest real consumer payload: it addresses its
@@ -251,8 +251,8 @@ func TestSupervisor_Swap_EnabledToDisabled(t *testing.T) {
 		t.Fatalf("Swap to disabled: %v", err)
 	}
 
-	if s.CurrentClient() != nil {
-		t.Fatal("CurrentClient() must be nil after swap to disabled")
+	if currentClient(s) != nil {
+		t.Fatal("currentClient() must be nil after swap to disabled")
 	}
 	// The stable Wiring pointer survives across swaps.
 	if s.Wiring() == nil {
@@ -557,7 +557,7 @@ func waitForCond(t *testing.T, d time.Duration, cond func() bool) {
 }
 
 // TestSupervisorRecoveredLifecycleSurvivesTheRetryGoroutineReturn pins the fix
-// for the boot-recovery context bug: retryInitialConnect used to rebuild the
+// for the boot-recovery context bug: retryConnect used to rebuild the
 // stack on retryCtx, whose deferred cancel() fires the instant the one-shot
 // retry goroutine returns — cancelling the context the recovered lifecycle's
 // whole reconnect loop runs on. The first broker drop after a late boot connect
@@ -566,7 +566,7 @@ func waitForCond(t *testing.T, d time.Duration, cond func() bool) {
 // The recovered lifecycle must run on the daemon-lifetime context instead, so
 // it is still live after the retry goroutine returns AND still reconnects on a
 // later drop. The swapFn seam lets the recovered lifecycle be observed without a
-// real broker; production wires it to Swap.
+// real broker; production wires it to swapLocked.
 func TestSupervisorRecoveredLifecycleSurvivesTheRetryGoroutineReturn(t *testing.T) {
 	t.Parallel()
 	daemonCtx, cancelDaemon := context.WithCancel(context.Background())
@@ -600,7 +600,7 @@ func TestSupervisorRecoveredLifecycleSurvivesTheRetryGoroutineReturn(t *testing.
 		}
 	})
 
-	s.retryInitialConnect(daemonCtx, mqttCfg(true))
+	s.retryConnect(daemonCtx, mqttCfg(true))
 
 	var recoveredCtx context.Context
 	select {
@@ -610,11 +610,11 @@ func TestSupervisorRecoveredLifecycleSurvivesTheRetryGoroutineReturn(t *testing.
 	}
 
 	// Wait until the retry goroutine has returned: its defer cancels retryCtx and
-	// clears retryCancel. A lifecycle bound to retryCtx dies exactly here.
+	// clears s.retry. A lifecycle bound to retryCtx dies exactly here.
 	waitForCond(t, 5*time.Second, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return s.retryCancel == nil
+		return s.retry == nil
 	})
 
 	if err := recoveredCtx.Err(); err != nil {
@@ -741,13 +741,13 @@ const testBrokerCloseTimeout = 15 * time.Second
 //
 // mochi-mqtt v2.7.9 recursively read-locks Clients.RWMutex on its teardown
 // path: Server.Close -> Listeners.CloseAll -> Net.Close ->
-// Server.closeListenerClients -> Clients.GetByListener takes Clients.RLock
-// (clients.go:92) and then calls Clients.Len (clients.go:78), which RLocks the
-// same mutex again. Go's sync.RWMutex forbids that — a pending writer blocks
-// new readers — so a CONNECT that is inside Server.attachClient at that moment
-// queues Clients.Delete as a writer between the two RLocks, and both goroutines
-// park forever. The supervisor tests reconnect against this broker by design,
-// which is exactly the traffic that lands a CONNECT in that window.
+// Server.closeListenerClients -> Clients.GetByListener takes Clients.RLock and
+// then calls Clients.Len, which RLocks the same mutex again. Go's sync.RWMutex
+// forbids that — a pending writer blocks new readers — so a CONNECT that is
+// inside Server.attachClient at that moment queues Clients.Delete as a writer
+// between the two RLocks, and both goroutines park forever. The supervisor
+// tests reconnect against this broker by design, which is exactly the traffic
+// that lands a CONNECT in that window.
 //
 // Unfixed upstream as of v2.7.9, and not reachable from production code —
 // mochi is a test-only dependency. Left unguarded it presents as "whichever
@@ -906,9 +906,9 @@ func TestSupervisorConnectHooksRunOnALiveContextAfterAReloadRequest(t *testing.T
 }
 
 // TestSwapNeverRunsTwoCommandSubscriberGenerationsAtOnce pins the ordering
-// finding 7 found inverted.
+// of a swap: the old stack is down before the new subscribers are built.
 //
-// The swap built the new subscriber set and only then tore the old stack
+// The swap once built the new subscriber set and only then tore the old stack
 // down, so both generations held command subscriptions on their own live
 // connections while the build ran — and the broker delivers an inbound write
 // to both. The teardown-first path above it is guarded on a matching,
@@ -986,7 +986,7 @@ func TestSupervisor_BrokerURLWithCredentialsKeepsTheBridgeOff(t *testing.T) {
 	if err := s.Start(ctx, withCreds); err != nil {
 		t.Fatalf("Start returned %v; a refused broker URL must not fail the daemon", err)
 	}
-	if s.CurrentClient() != nil || s.Wiring() == nil || s.Wiring().Bridge() != nil {
+	if currentClient(s) != nil || s.Wiring() == nil || s.Wiring().Bridge() != nil {
 		t.Fatal("a stack was built for a broker URL with credentials")
 	}
 	out := logs.String()
@@ -1004,7 +1004,7 @@ func TestSupervisor_BrokerURLWithCredentialsKeepsTheBridgeOff(t *testing.T) {
 	if err := running.Swap(ctx, withCreds); err != nil {
 		t.Fatalf("Swap to a refused URL: %v", err)
 	}
-	if running.CurrentClient() != nil || running.Wiring().Bridge() != nil {
+	if currentClient(running) != nil || running.Wiring().Bridge() != nil {
 		t.Error("the running stack survived a reload to a broker URL with credentials")
 	}
 }
@@ -1074,4 +1074,26 @@ func TestSupervisor_RefusedBrokerURLLogsAgainAfterADisableOrAnAcceptedConfig(t *
 		}
 		s.Shutdown(ctx)
 	}
+}
+
+// currentClient returns the client of the active stack, or nil when no stack
+// is built.
+func currentClient(s *mqttSupervisor) mqtt.Client {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current == nil {
+		return nil
+	}
+	return s.current.client
+}
+
+// currentBridge returns the bridge of the active stack, or nil when no stack
+// is built.
+func currentBridge(s *mqttSupervisor) *mqtt.Bridge {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current == nil {
+		return nil
+	}
+	return s.current.bridge
 }

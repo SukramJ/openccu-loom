@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
 
@@ -50,26 +50,10 @@ type SessionBackend interface {
 	PutParamset(ctx context.Context, key configui.SessionKey, changes map[string]any) error
 }
 
-// ConstraintProvider supplies the easymode cross-validation constraints for a
-// channel/paramset pair. Used by the `config.session.save` handler to run
-// [configui.Session.ValidateChanges] before writing to the CCU.
-//
-// The concrete implementation reads the schema from the UI-schema builder;
-// tests supply a stub or nil (nil means "no constraints" — the save path
-// remains unblocked).
-//
-// ensures Easymode cross-validation constraints are passed to
-// ValidateChanges() at save time, not just at form-render time.
-type ConstraintProvider interface {
-	// Constraints returns the cross-validation constraints for key.
-	// An empty/nil slice means "no constraints" — valid by definition.
-	Constraints(ctx context.Context, key configui.SessionKey) ([]configui.CrossValidationConstraint, error)
-}
-
 // DeviceQuery is the read-only surface the `devices.*` and
-// `paramset.*` commands consume. The central adapter wires a concrete
-// implementation against `internal/central/coordinators/configuration`
-// + `model_registry`; tests supply a stub.
+// `paramset.*` commands consume. The daemon's implementation reads the
+// devices from adapter.DevicesAdapter and the paramsets through
+// adapter.ParamsetsDomain; tests supply a stub.
 type DeviceQuery interface {
 	// ListDevices returns one summary entry per registered device,
 	// sorted alphabetically by address. Each entry MUST be JSON-
@@ -86,11 +70,13 @@ type DeviceQuery interface {
 	GetParamset(ctx context.Context, key configui.SessionKey) (map[string]any, error)
 }
 
-// LinkQuery is the contract the `links.*` commands consume. Wires
-// against the central's link coordinator at runtime.
+// LinkQuery is the contract the `links.*` commands consume. The daemon
+// serves the link topology from adapter.LinksDomain and the LINK paramsets
+// from adapter.ParamsetsDomain.
 type LinkQuery interface {
-	// ListLinks returns every direct link a device participates in,
-	// sender-first then receiver, both as channel addresses.
+	// ListLinks returns every direct link a device participates in, as
+	// sender or as receiver, each (sender, receiver) pair once, in the
+	// order of the device's channels.
 	ListLinks(ctx context.Context, deviceAddress string) ([]map[string]any, error)
 	// ListAllLinks aggregates every direct link across all centrals (or a
 	// single central when non-empty). Each link carries its owning
@@ -102,13 +88,13 @@ type LinkQuery interface {
 	SetLinkInfo(ctx context.Context, sender, receiver, name, description string) error
 	// RemoveLink deletes an existing link.
 	RemoveLink(ctx context.Context, sender, receiver string) error
-	// LinkableChannels reports the channels eligible to be linked
-	// against deviceAddress (typically receivers for the device's
-	// senders).
+	// LinkableChannels reports the channels of the other devices on
+	// deviceAddress's interface as link candidates. The command names no
+	// role, so the list is not narrowed to senders or receivers.
 	LinkableChannels(ctx context.Context, deviceAddress string) ([]map[string]any, error)
 	// GetLinkParamset reads the LINK paramset on channelAddress keyed by
-	// peerAddress. Mirrors Python `ws_get_link_paramset`
-	// (websocket_api.py, `config/get_link_paramset`).
+	// peerAddress. The integration offers the read as a service
+	// (`get_link_paramset`, services.py), not as a WebSocket command.
 	GetLinkParamset(ctx context.Context, channelAddress, peerAddress string) (map[string]any, error)
 	// PutLinkParamset writes values to the LINK paramset on channelAddress
 	// keyed by peerAddress. Mirrors Python `ws_put_link_paramset`
@@ -283,7 +269,7 @@ type InboxAcceptOptions struct {
 }
 
 // BackupsService is the minimal contract the `backups.trigger` command
-// needs: the create-and-download counterpart to the Rega-script-based
+// needs: the create-and-download counterpart to the ReGa-script-based
 // [CentralHub.TriggerBackup]/[CentralHub.BackupStatus] pair (mirrors the
 // REST `POST /backups` endpoint's `central_name` body field).
 type BackupsService interface {
@@ -293,30 +279,26 @@ type BackupsService interface {
 }
 
 // DeviceReloader is the write surface for `config.reload_device_config`
-// and `ccu.reload_device_config`. Both Python commands call
-// `device.reload_device_config()` which re-pulls the device's parameter
-// descriptions from the CCU and recreates any missing channels/DPs.
-// Mirrors Python `ws_reload_device_config` (websocket_api.py) and
-// `ws_panel_reload_device_config` (websocket_api.py).
+// and `ccu.reload_device_config`. Counterpart of the integration's
+// `ws_reload_device_config` (websocket_api.py).
 type DeviceReloader interface {
-	// ReloadDeviceConfig re-fetches the device description and recreates
-	// missing devices/channels from the CCU. Corresponds to
-	// DeviceCoordinator.RefreshDeviceDescriptionsAndCreateMissingDevices
-	// scoped to a single device address.
+	// ReloadDeviceConfig re-fetches the device's descriptions from the CCU
+	// into the description registries and re-reads its link peers. The
+	// daemon's implementation (adapter.DeviceReloaderAdapter) creates no
+	// channel and no data point in the model.
 	ReloadDeviceConfig(ctx context.Context, deviceAddress string) error
 }
 
 // ChannelReloader is the write surface for `config.reload_channel_config`
 // and `ccu.reload_channel_config`. Both commands re-pull a single channel's
-// paramset descriptions (VALUES/MASTER/LINK) from the CCU and re-materialise
-// missing data points; MASTER values reach the data points through the
-// channel's own master-refresh path, not through this call.
-// Mirrors Channel.reload_channel_config (model/device.py →
-// on_config_changed).
+// paramset descriptions (VALUES/MASTER/LINK) from the CCU. The reference's
+// Channel.reload_channel_config (model/device.py) goes further: it also
+// reloads the link peers and the channel's data points.
 type ChannelReloader interface {
-	// ReloadChannelConfig re-pulls the channel's paramset descriptions
-	// and creates whatever data points the model is missing. channelAddress
-	// is the "DDDDDDDDDD:n" form.
+	// ReloadChannelConfig re-pulls the channel's paramset descriptions into
+	// the description registries. It reads no MASTER value, and the daemon's
+	// implementation (adapter.DeviceReloaderAdapter) creates no data point.
+	// channelAddress is the "DDDDDDDDDD:n" form.
 	ReloadChannelConfig(ctx context.Context, channelAddress string) error
 }
 
@@ -341,8 +323,8 @@ type DefaultCommandsConfig struct {
 	// download backup command. Nil skips the command; the legacy
 	// `backup.trigger`/`backup.status` pair (backed by Hub) is unaffected.
 	Backups BackupsService
-	// DefinitionExport backs `devices.export_definition` (an the Python reference-
-	// compatible device-definition zip). Nil skips the command.
+	// DefinitionExport backs `devices.export_definition` (a device-definition
+	// zip in the Python reference's format). Nil skips the command.
 	DefinitionExport DefinitionExporter
 	// DeviceReloader backs `config.reload_device_config` and
 	// `ccu.reload_device_config`.
@@ -350,10 +332,6 @@ type DefaultCommandsConfig struct {
 	// ChannelReloader backs `config.reload_channel_config` and
 	// `ccu.reload_channel_config`.
 	ChannelReloader ChannelReloader
-	// Constraints backs the cross-validation pass in
-	// `config.session.save`. When nil the save handler
-	// skips cross-validation (backwards-compatible).
-	Constraints ConstraintProvider
 	// ChangeLog receives one entry per successful paramset save via
 	// `config.session.save`. The entry carries the before/after diff so
 	// the SPA can render a change history. When nil the save path
@@ -432,27 +410,25 @@ func RegisterDefaultCommands(router *Router, cfg DefaultCommandsConfig) {
 		router.Register("config.session.changes", sessionChangesHandler(cfg.Sessions))
 		if cfg.SessionBackend != nil {
 			router.Register("config.session.open", sessionOpenHandler(cfg.Sessions, cfg.SessionBackend))
-			router.Register("config.session.save", sessionSaveHandler(cfg.Sessions, cfg.SessionBackend, cfg.Constraints, cfg.ChangeLog))
+			router.Register("config.session.save", sessionSaveHandler(cfg.Sessions, cfg.SessionBackend, cfg.ChangeLog))
 		}
 	}
 
 	if cfg.DeviceReloader != nil {
-		// config.reload_device_config — re-pull device description
-		// from the CCU and recreate missing channels/DPs. Mirrors Python
+		// config.reload_device_config — re-pull the device's descriptions
+		// from the CCU. Counterpart of the integration's
 		// `ws_reload_device_config` (websocket_api.py).
 		router.Register("config.reload_device_config", reloadDeviceConfigHandler(cfg.DeviceReloader))
-		// ccu.reload_device_config — panel variant with the same
-		// domain action. Mirrors Python `ws_panel_reload_device_config`
-		// (websocket_api.py).
+		// ccu.reload_device_config — a second name for the same domain
+		// action.
 		router.Register("ccu.reload_device_config", reloadDeviceConfigHandler(cfg.DeviceReloader))
 	}
 
 	if cfg.ChannelReloader != nil {
 		// config.reload_channel_config — re-pull one channel's paramset
-		// descriptions + MASTER values and refresh its data points.
-		// Mirrors Channel.reload_channel_config (model/device.py).
+		// descriptions.
 		router.Register("config.reload_channel_config", reloadChannelConfigHandler(cfg.ChannelReloader))
-		// ccu.reload_channel_config — panel variant with the same domain
+		// ccu.reload_channel_config — a second name for the same domain
 		// action.
 		router.Register("ccu.reload_channel_config", reloadChannelConfigHandler(cfg.ChannelReloader))
 	}
@@ -925,10 +901,8 @@ var installModeKnownInterfaces = []hmenum.Interface{
 // id every other part of the WS surface publishes for the same argument
 // name ("<central>-HmIP-RF" — devices.list, ccu.get_signal_quality, the
 // hub.*.connectivity.* broadcast topic; see pkg/hmtypes.WireInterfaceID)
-// and returns the bare form the registry expects. install_mode.enable/
-// disable are the one place in the command surface where interface_id
-// means the bare form, so a client that reused the composite id it read
-// elsewhere would otherwise be rejected with "not registered".
+// and returns the bare form the registry expects, so a client that reuses
+// the composite id it read elsewhere is not rejected with "not registered".
 func normalizeInstallModeInterfaceID(raw string) string {
 	for _, known := range installModeKnownInterfaces {
 		if raw == string(known) {
@@ -1036,7 +1010,7 @@ func installModeSearchHandler(q HubQuery) CommandHandler {
 		if central == "" {
 			central = args.Central
 		}
-		found, err := q.SearchWiredDevices(ctx, args.InterfaceID, central)
+		found, err := q.SearchWiredDevices(ctx, normalizeInstallModeInterfaceID(args.InterfaceID), central)
 		if err != nil {
 			return nil, commandErr(CommandErrorInternal, "search_devices: ", err)
 		}
@@ -1074,7 +1048,7 @@ func backupTriggerHandler(q HubQuery) CommandHandler {
 }
 
 // backupsTriggerArgs is the required shape for `backups.trigger`. The
-// central is mandatory here, where the Rega-script `backup.trigger` still
+// central is mandatory here, where the ReGa-script `backup.trigger` still
 // accepts the single-central convenience default — see [BackupsService].
 type backupsTriggerArgs struct {
 	CentralName string `json:"central_name"`
@@ -1332,7 +1306,6 @@ type linkPutParamsetArgs struct {
 }
 
 // linksGetParamsetHandler implements `links.get_paramset`.
-// Mirrors Python `ws_get_link_paramset` (websocket_api.py).
 // Input: {address, peer_address}.
 // Output: {values: {...}}.
 func linksGetParamsetHandler(q LinkQuery) CommandHandler {
@@ -1716,11 +1689,10 @@ func sessionOpenHandler(store *configui.SessionStore, backend SessionBackend) Co
 		if err != nil {
 			return nil, commandErr(CommandErrorInternal, "open: ", err)
 		}
-		// Sessions are stored without typed descriptions at the WS layer (the ws
-		// layer stays decoupled from the wire protocol). The opaque descriptions
-		// map is forwarded to the client so the frontend can render parameter
-		// constraints (Min/Max/ValueList/Unit) without a second round-trip.
-		store.Put(key, configui.NewSession(nil, initial))
+		// The session holds values only. The descriptions go to the client, which
+		// renders the parameter constraints (Min/Max/ValueList/Unit) from them
+		// without a second round-trip.
+		store.Put(key, configui.NewSession(initial))
 		return map[string]any{
 			"central_name":    args.CentralName,
 			"channel_address": args.ChannelAddress,
@@ -1731,7 +1703,7 @@ func sessionOpenHandler(store *configui.SessionStore, backend SessionBackend) Co
 	}
 }
 
-// sessionMutateArgs is the common shape for set / undo / redo
+// sessionMutateArgs is the common shape for set / undo / redo /
 // discard / save / changes — the key tuple plus optional fields.
 type sessionMutateArgs struct {
 	CentralName    string `json:"central_name"`
@@ -1851,20 +1823,18 @@ func sessionChangesHandler(store *configui.SessionStore) CommandHandler {
 	}
 }
 
-// sessionSaveHandler implements `config.session.save`.
-// Validates the current changes against cross-validation constraints
-// before writing to the CCU. When cp is nil the validation
-// step is skipped (backwards-compatible; no regression for callers
-// that do not wire a ConstraintProvider).
+// sessionSaveHandler implements `config.session.save`: it writes the
+// session's changes to the CCU as they are. Bounds, types and rules between
+// parameters are the client's to check.
 //
 // When cl is non-nil, a [audit.ChangeEntry] is appended to the log after a
 // successful write. The entry carries the before/after diff so the SPA
-// can render a change history. Session key is used as the sessionID so
-// entries are scoped per-channel-address per-paramset.
+// can render a change history. The central, the channel address and the
+// paramset key form the log's session id, so entries are kept per paramset.
 //
 // Request: { "central_name": str, "channel_address": str, "paramset_key": str }
-// Response: { "saved": bool, "applied": map } or validation_error.
-func sessionSaveHandler(store *configui.SessionStore, backend SessionBackend, cp ConstraintProvider, cl *audit.ChangeLog) CommandHandler {
+// Response: { "saved": bool, "applied": map }.
+func sessionSaveHandler(store *configui.SessionStore, backend SessionBackend, cl *audit.ChangeLog) CommandHandler {
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var args sessionMutateArgs
 		if err := decodeOrEmpty(raw, &args); err != nil {
@@ -1883,26 +1853,6 @@ func sessionSaveHandler(store *configui.SessionStore, backend SessionBackend, cp
 		changes := s.Changes()
 		if len(changes) == 0 {
 			return map[string]any{"saved": false, "reason": "nothing to save"}, nil
-		}
-		// Run cross-validation constraints before writing to the CCU.
-		// Only cross-parameter rules are evaluated here; per-parameter
-		// validation (bounds, types, enum membership) is the UI's
-		// responsibility and is not repeated at save time.
-		//
-		// A nil ConstraintProvider means "no constraints" — the save path
-		// proceeds unblocked (backwards-compatible).
-		if cp != nil {
-			constraints, err := cp.Constraints(ctx, key)
-			if err != nil {
-				return nil, commandErr(CommandErrorInternal, "constraints: ", err)
-			}
-			if issues := s.ValidateCrossConstraints(constraints); len(issues) > 0 {
-				msgs := make([]string, 0, len(issues))
-				for _, iss := range issues {
-					msgs = append(msgs, iss.Parameter+": "+iss.Reason)
-				}
-				return nil, NewCommandError("validation_error", "validation failed: "+joinStrings(msgs, "; "))
-			}
 		}
 		if err := backend.PutParamset(ctx, key, changes); err != nil {
 			return nil, commandErr(CommandErrorInternal, "put_paramset: ", err)
@@ -1925,19 +1875,6 @@ func sessionSaveHandler(store *configui.SessionStore, backend SessionBackend, cp
 	}
 }
 
-// joinStrings joins strings with a separator — avoids importing strings
-// just for this one call site.
-func joinStrings(ss []string, sep string) string {
-	var out strings.Builder
-	for i, s := range ss {
-		if i > 0 {
-			out.WriteString(sep)
-		}
-		out.WriteString(s)
-	}
-	return out.String()
-}
-
 func sessionStateMap(s *configui.Session) map[string]any {
 	return map[string]any{
 		"dirty":    s.IsDirty(),
@@ -1948,10 +1885,8 @@ func sessionStateMap(s *configui.Session) map[string]any {
 
 // reloadDeviceConfigHandler implements `config.reload_device_config` and
 // `ccu.reload_device_config` (both share the same domain action).
-// Re-pulls the device description from the CCU and recreates missing
-// channels and data points.
-// Mirrors Python `ws_reload_device_config` (websocket_api.py) and
-// `ws_panel_reload_device_config` (websocket_api.py).
+// Re-pulls the device's descriptions and link peers from the CCU; see
+// [DeviceReloader] for what it does not do.
 //
 // Request: { "device_address": str }
 // Response: { "success": true, "device_address": str }
@@ -1975,10 +1910,8 @@ func reloadDeviceConfigHandler(r DeviceReloader) CommandHandler {
 
 // reloadChannelConfigHandler implements `config.reload_channel_config` and
 // `ccu.reload_channel_config` (both share the same domain action). Re-pulls a
-// single channel's paramset descriptions (VALUES/MASTER/LINK) and MASTER
-// values from the CCU, then refreshes the channel's data points.
-// Mirrors Channel.reload_channel_config (model/device.py →
-// on_config_changed).
+// single channel's paramset descriptions (VALUES/MASTER/LINK) from the CCU;
+// see [ChannelReloader] for what it does not do.
 //
 // Request: { "channel_address": str } (alias: { "address": str })
 // Response: { "success": true, "channel_address": str }

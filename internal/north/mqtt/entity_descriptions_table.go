@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 //
 // The Home Assistant entity-description table behind the MQTT discovery
 // plane. [HARegistryDescriptionLookup] returns the canonical description
@@ -11,11 +11,10 @@
 // applies against the live value.
 //
 // This table is maintained here, by hand, like every other device-facing
-// catalogue in this repository (ADR 0063). It is not generated, and the
-// wire semantics behind each rule are recorded in
-// notes/reference/ha-entity-description-table.md rather than in this file
-// — ADR 0067 draws the line this table sits on, and the repository's
-// comment rules keep provenance out of Go comments.
+// catalogue in this repository (ADR 0063); it is not generated. Where its
+// rules come from, and which upstream rules it leaves out and why, is in
+// notes/reference/ha-entity-description-table.md. ADR 0067 decides that the
+// MQTT plane has such a projection and the REST/WS surface has none.
 
 package mqtt
 
@@ -60,12 +59,8 @@ type HARegistryDescriptionRule struct {
 // Home Assistant attribute fields the discovery body reads.
 //
 // It deliberately ignores Key, TranslationKey, Options, NameSource and
-// Multiplier. Before the three description types were collapsed, this call
-// site compared against an empty MqttEntityDescription — a shape that had
-// only these seven fields, because descToMqtt dropped the rest. An entry
-// carrying nothing but a Key therefore counted as empty and the override
-// block was skipped. Checking every field of the unified type would silently
-// change that, so the comparison keeps the old surface.
+// Multiplier: the override block it guards writes none of them, so an entry
+// that carries nothing but a Key overrides nothing.
 func (d HARegistryDescription) HasHAOverrides() bool {
 	return d.DeviceClass != "" || d.StateClass != "" || d.UnitOfMeasurement != "" ||
 		d.EntityCategory != "" || d.Icon != "" ||

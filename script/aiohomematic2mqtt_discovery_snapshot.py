@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The openccu-loom Authors.
 #
 # aiohomematic2mqtt_discovery_snapshot.py — produces the
 # aiohomematic2mqtt side of the cross-stack HA-Discovery snapshot diff.
@@ -18,8 +18,9 @@
 #   python3 script/aiohomematic2mqtt_discovery_snapshot.py
 #
 # The script must be run from the openccu-loom repository root. It
-# auto-re-execs into an aiohomematic venv when one is found and the
-# system Python lacks `openccu_data` (mirrors aiohomematic_snapshot.py).
+# auto-re-execs into the aiohomematic2mqtt venv when one is found and the
+# system Python lacks `paho` or `openccu_data`, and adds the aiohomematic venv's
+# site-packages to sys.path (see the bootstrap below).
 
 from __future__ import annotations
 
@@ -86,11 +87,11 @@ _ensure_venv()
 _GITHUB_ROOT = Path(__file__).resolve().parents[2]
 
 # Augment sys.path so `openccu_data` (only present in the aiohomematic
-# venv) and the source-tree variants of the four sibling repos become
+# venv) and the source trees of aiohomematic and aiohomematic2mqtt become
 # importable inside whichever venv we landed in.
 for _root in (
-    Path.home() / "Documents" / "GitHub" / "aiohomematic" / ".venv",
-    Path.home() / "Documents" / "GitHub" / "aiohomematic" / "venv",
+    _GITHUB_ROOT / "aiohomematic" / ".venv",
+    _GITHUB_ROOT / "aiohomematic" / "venv",
 ):
     if _root.is_dir():
         for _candidate in (_root / "lib").glob("python*/site-packages"):

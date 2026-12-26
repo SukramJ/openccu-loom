@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, ApiError, friendlyError } from "$lib/api/client";
@@ -20,12 +22,12 @@
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import ErrorState from "$lib/components/ui/ErrorState.svelte";
 
-  // Alarm codes editor (docs/alarm-concept.md §11). Codes are security
+  // Alarm codes editor (notes/concepts/alarm-concept.md §11). Codes are security
   // material: the daemon never returns the argon2id hash or the cleartext
   // PIN, so this view treats the PIN as write-only (blank keeps the stored
-  // hash on edit) and surfaces the whole list only to operators — a 403 is
-  // an "operator required" state, a 503 means the code subsystem is not
-  // wired. The duress toggle carries an explicit warning: a duress PIN
+  // hash on edit). The code routes need the operator role: a 403 shows as a
+  // load error, a 503 (the code subsystem is not wired) as an explanation.
+  // The duress toggle carries an explicit warning: a duress PIN
   // disarms normally but fires a silent alarm, so it must never be handed
   // out casually.
 

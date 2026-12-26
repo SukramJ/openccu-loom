@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // Runed store for the daemon build/runtime info (`GET /api/v1/info`).
 // Loaded lazily and kept for the session: the sidebar shows the
 // version line from it, the About route re-fetches for a fresh

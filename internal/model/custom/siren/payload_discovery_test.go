@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package siren
 
@@ -217,9 +217,9 @@ func TestSoundPlayerHADiscoveryPayload_WithoutTopicsStillDescribes(t *testing.T)
 }
 
 // TestSoundPlayerHADiscoveryPayload_Component pins that SoundPlayer is
-// Advertised as a HA "siren" entity — it mirrors
-// CustomDpSoundPlayer which is a subclass of CustomDpSiren
-// (siren.py:272-418) and is thus the correct MQTT platform mapping.
+// advertised as a HA "siren" entity, as the reference model's
+// CustomDpSoundPlayer is a siren too (it derives from BaseCustomDpSiren,
+// siren.py).
 func TestSoundPlayerHADiscoveryPayload_Component(t *testing.T) {
 	t.Parallel()
 	sp := NewSoundPlayer(SoundPlayerConfig{})

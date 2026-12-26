@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package ssdp implements active SSDP (UPnP) discovery of Homematic /
 // OpenCCU central units on the local network. It periodically multicasts an
@@ -8,8 +8,9 @@
 // adopt or ignore them.
 //
 // The field-extraction rules (manufacturer filter, friendlyName → name,
-// modelDescription → serial) follow the established CCU discovery conventions;
-// provenance and the scope decision live in docs/adr/0046-ssdp-ccu-discovery.md.
+// modelDescription → serial) follow the discovery of the Home Assistant
+// integration; what was taken from it and what differs is in
+// docs/adr/0046-ssdp-ccu-discovery.md.
 package ssdp
 
 import (
@@ -129,11 +130,12 @@ func discoveredSystemType(manufacturer, modelName string) string {
 // ("OpenCCU"); we also accept classic eQ-3 CCUs so a real CCU2/CCU3 is found,
 // matching this project's "OpenCCU + classic" discovery scope (ADR 0046).
 //
-// "openccu" alone covers a current central: OpenCCU patches the UPnP resource
-// to MANUFACTURER = MODEL_NAME = "OpenCCU"
-// (buildroot-external/patches/occu/0001-OpenCCU.patch). The unpatched OCCU
-// base sets a "HomeMatic Central …" title instead, so the "homematic" needle
-// is what still finds an installation predating that patch.
+// "openccu" alone covers a current central: its description names OpenCCU as
+// manufacturer and as model
+// (../OpenCCU-Base/src/webui/www/upnp/basic_dev.cgi). eQ-3's own firmware
+// names "EQ3" as manufacturer and "HomeMatic Central" as model (occu,
+// WebUI/www/upnp/basic_dev.cgi:44-48), which the "eq3" and "homematic"
+// needles find.
 func isCentralManufacturer(manufacturer, modelName, friendlyName string) bool {
 	hay := strings.ToLower(manufacturer + " " + modelName + " " + friendlyName)
 	for _, needle := range []string{"openccu", "eq-3", "eq3", "homematic"} {
@@ -144,8 +146,8 @@ func isCentralManufacturer(manufacturer, modelName, friendlyName string) bool {
 	return false
 }
 
-// centralName strips the manufacturer prefix from the friendlyName, as the
-// reference instance-name handling does. "OpenCCU - Hausanlage" → "Hausanlage";
+// centralName strips the manufacturer prefix from the friendlyName:
+// "OpenCCU - Hausanlage" → "Hausanlage";
 // "HomeMatic Central - 0001ABC" keeps its (less friendly) tail. Falls back to
 // the manufacturer, then a generic "CCU".
 func centralName(friendlyName, manufacturer string) string {
@@ -174,7 +176,7 @@ func centralName(friendlyName, manufacturer string) string {
 // serialFrom derives the stable unique id. The UDN
 // (`uuid:upnp-BasicDevice-1_0-<SERIAL>`) carries the full hardware serial and
 // is preferred; otherwise it falls back to the last 10 characters of the
-// modelDescription, the established discovery convention.
+// modelDescription, where the CCU repeats the serial (ADR 0046, Identity).
 func serialFrom(udn, modelDescription string) string {
 	if udn != "" {
 		s := strings.TrimSpace(udn)

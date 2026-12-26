@@ -1,8 +1,10 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- +goose StatementBegin
 
 -- alarm_codes: alarm-system user codes and hardware-identity bindings
--- (docs/alarm-concept.md §11). kind distinguishes a typed PIN ("pin",
+-- (notes/concepts/alarm-concept.md §11). kind distinguishes a typed PIN ("pin",
 -- argon2id-hashed in hash) from two hardware-binding kinds that carry
 -- no secret of their own: "keypad_slot" maps a WKP on-device user slot
 -- (binding_json: central/device_address/slot/arm_mode/area_id) and

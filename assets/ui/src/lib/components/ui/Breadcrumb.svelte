@@ -1,11 +1,14 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   import Icon from "./Icon.svelte";
   import { t } from "$lib/i18n";
 
   // Lightweight breadcrumb. Each entry is either a hash href or a
-  // terminal label (the current page). Mirrors
-  // homematicip-local-frontend/components/breadcrumb.ts but rendered
-  // with our HA semantic tokens.
+  // terminal label (the current page). Behaves like the config panel's
+  // breadcrumb in homematicip-local-frontend
+  // (packages/config-panel/src/components/breadcrumb.ts), rendered with
+  // our HA semantic tokens.
 
   export type Crumb = {
     label: string;

@@ -397,12 +397,15 @@ The **binary distribution** additionally ships CCU metadata archives
 sourced from [openccu-data](https://github.com/SukramJ/openccu-data) via
 the versioned [go-openccu-data](https://github.com/SukramJ/go-openccu-data)
 module ([ADR 0053](./docs/adr/0053-go-openccu-data-module.md)). Those
-archives are governed by the **eQ-3 HomeMatic Software License** — free
-for private and non-commercial use; commercial redistribution requires
-written permission from eQ-3 AG. See
+archives are governed by the **eQ-3 HomeMatic Software License 2.0**
+([text](./licenses/HMSL-2.0.txt), in German). Whoever passes a copy on binds
+the recipient to it and leaves its text in place; a changed version is
+published with its source, free of charge, under the same license; and the
+software is not extended to run hardware of eQ-3's competitors. The text
+decides. See
 [the module's `NOTICE.md`](https://github.com/SukramJ/go-openccu-data/blob/main/NOTICE.md)
-and [ADR 0003](./docs/adr/0003-embed-occu-extracts.md). Operators with
-commercial use-cases can point `cfg.CCUData.{translations_path,easymode_path}`
+and [ADR 0003](./docs/adr/0003-embed-occu-extracts.md). Operators who
+do not want these terms can point `cfg.CCUData.{translations_path,easymode_path}`
 at self-licensed equivalents — the daemon degrades gracefully.
 
 Third-party prior art and module dependencies with their licenses and
@@ -420,7 +423,7 @@ With particular thanks:
   catalogue, by **SukramJ** and **Daniel Perna**; plus
   [aiohomematic-config](https://github.com/SukramJ/aiohomematic-config)
   (MIT) for the form-schema, grouping and label logic in the Config UI.
-- [pydevccu](https://github.com/danielperna84/pydevccu) (MIT, Daniel
+- [pydevccu](https://github.com/SukramJ/pydevccu) (MIT, Daniel
   Perna & SukramJ, retired) — the CCU simulator that
   [godevccu](https://github.com/SukramJ/godevccu) started as a Go port of.
 - [matter.js](https://github.com/matter-js/matter.js) (Apache-2.0) —

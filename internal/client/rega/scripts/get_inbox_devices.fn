@@ -1,4 +1,6 @@
 !# name: get_inbox_devices.fn
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !#
 !# This script returns all devices in the CCU inbox (not yet configured).
 !# These are newly paired devices that haven't been set up yet.

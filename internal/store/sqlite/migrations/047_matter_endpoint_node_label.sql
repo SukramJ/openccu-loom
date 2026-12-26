@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- A controller may rename a bridged endpoint by writing its
 -- BridgedDeviceBasicInformation NodeLabel. The label belongs to the

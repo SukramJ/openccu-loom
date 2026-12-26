@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <script lang="ts">
   // Reusable multi-select combobox for room / function assignment. Selected
   // entries render as removable chips; a search input filters the existing

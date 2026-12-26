@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package oidc
 
@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -23,7 +24,7 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// discovery.go gaps
+// Discovery
 // ---------------------------------------------------------------------------
 
 // TestDiscoverNon200 exercises the non-200 status branch in Discover.
@@ -120,7 +121,7 @@ func TestIsLoopbackHostVariants(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// jwks.go gaps
+// Key set and token verification
 // ---------------------------------------------------------------------------
 
 // TestJWKSCacheRefreshInvalidURL exercises the NewRequestWithContext error
@@ -301,7 +302,7 @@ func TestJWKSRefreshInvalidJSON(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// client.go gaps
+// Client: construction, exchange, identity
 // ---------------------------------------------------------------------------
 
 // TestNewMissingRequiredFields exercises the validation branch in New.
@@ -397,8 +398,7 @@ func TestIdentityFromAdminRole(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// pkce.go gaps: NewPKCEPair success is already covered; this exercises the
-// Challenge field to confirm the S256 hash is correct.
+// PKCE: the challenge is the S256 hash of the verifier.
 // ---------------------------------------------------------------------------
 
 // TestPKCEPairChallengeIsS256OfVerifier verifies the S256 relationship.
@@ -539,7 +539,8 @@ func TestExchangeInvalidJSON(t *testing.T) {
 	}
 }
 
-// Ensure ErrJWKSUnreachable wrapping is preserved.
+// TestJWKSRefreshEmptyURL pins that a refresh without a URL reports
+// ErrJWKSUnreachable.
 func TestJWKSRefreshEmptyURL(t *testing.T) {
 	cache := NewJWKSCache("", nil)
 	err := cache.refresh(context.Background())
@@ -548,8 +549,9 @@ func TestJWKSRefreshEmptyURL(t *testing.T) {
 	}
 }
 
-// TestNewNilHTTPClientFallback exercises the nil httpClient branch in New.
-func TestNewNilHTTPClientFallback(t *testing.T) {
+// TestNewFillsRoleClaimAndScopeDefaults calls New without RoleClaim and
+// Scopes. The nil client is TestNewNilHTTPClientUsesBoundedClient.
+func TestNewFillsRoleClaimAndScopeDefaults(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/.well-known/openid-configuration" {
 			issuer := "http://" + r.Host
@@ -559,14 +561,6 @@ func TestNewNilHTTPClientFallback(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	// We can't actually use the default http.Client here because it won't
-	// reach the test server. Instead we confirm that nil is rejected-early
-	// only when fields are missing, and accept nil with a valid issuer by
-	// wiring the issuer to something that returns a proper discovery doc.
-	// Since the default client will 404 for our test server address from
-	// outside, skip if the network is unavailable — the branch is
-	// structurally exercised by the non-nil client path.
-	// This test primarily exercises the RoleClaim/Scopes defaults.
 	c, err := New(context.Background(), Config{
 		Issuer:      srv.URL,
 		ClientID:    "openccu-loom",
@@ -575,8 +569,11 @@ func TestNewNilHTTPClientFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new with srv client: %v", err)
 	}
-	if c == nil {
-		t.Fatal("expected non-nil client")
+	if c.cfg.RoleClaim != "role" {
+		t.Errorf("RoleClaim = %q, want role", c.cfg.RoleClaim)
+	}
+	if want := []string{"openid", "profile", "email"}; !slices.Equal(c.cfg.Scopes, want) {
+		t.Errorf("Scopes = %v, want %v", c.cfg.Scopes, want)
 	}
 }
 
@@ -848,5 +845,5 @@ func TestAudienceUnmarshalJSONEdgeCases(t *testing.T) {
 	}
 }
 
-// Ensure JSON is generated without import issues.
+// Keeps the encoding/json import in use.
 var _ = json.Marshal

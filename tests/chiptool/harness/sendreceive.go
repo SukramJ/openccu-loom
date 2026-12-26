@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 //go:build chiptool
 
@@ -77,8 +77,8 @@ func AwaitProactiveReport(
 //   - "receive" — RecvInject fires a simulated device-originated push
 //     via [MockCCU.FireDeviceEvent]; RecvAssert then blocks on
 //     [Controller.SubscribeAndAwait] (or
-//     [Controller.SubscribeEventAndAwait]) until the report reaches
-//     chip-tool.
+//     [Controller.SubscribeEventAndAwait]) until chip-tool's priming
+//     report shows the change.
 //
 // Either direction may be left nil to skip that cell — a read-only
 // measurement cluster has no SEND direction, a write-only command has

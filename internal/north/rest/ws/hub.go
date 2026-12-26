@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
 
 import (
+	"context"
 	"crypto/rand"
 	"strings"
 	"sync"
@@ -68,9 +69,8 @@ const defaultReplayCapacity = 1024
 //	← {"op":"result", "id":"req-1", "data":{...}}
 //	← {"op":"result", "id":"req-1", "error":{"code":"...","message":"..."}}
 //
-// Mirrors Home Assistant's `async_register_command` pattern that
-// Consumes — each command is registered once at
-// daemon boot and dispatched per inbound frame.
+// Each command is registered once at daemon boot and dispatched per inbound
+// frame.
 //
 // Sequence + replay (ADR 0022): the hub assigns a monotonic Seq to
 // every published Event and retains the most recent
@@ -88,7 +88,10 @@ const defaultReplayCapacity = 1024
 type Hub struct {
 	mu      sync.RWMutex
 	clients map[*client]struct{}
-	router  *Router
+	// responses are the long-lived HTTP responses that end with the
+	// credential they were opened with, see [Hub.BindResponse].
+	responses map[*boundResponse]struct{}
+	router    *Router
 
 	// epoch names this hub's lifetime. Set once in [NewHub], never
 	// written afterwards, so it is read without a lock.
@@ -111,7 +114,7 @@ type Hub struct {
 	tokensMu sync.RWMutex
 	tokens   auth.TokenStore
 
-	// releaseChecker answers "has this device finished onboarding" for the
+	// releaseCheck answers "has this device finished onboarding" for the
 	// per-connection released-only filter. Nil means every device counts
 	// as released, which is the correct fallback: withholding on a
 	// missing checker would silently blank a subscriber's whole stream.
@@ -132,11 +135,9 @@ type Hub struct {
 //
 // It carries the same `replay_lost` frame a too-old `since` cursor gets:
 // both mean "the stream cannot get you to the current state, take a
-// snapshot". The boot snapshot uses it in place of the per-data-point
-// broadcast it used to emit — on a 1000-device installation that walk
-// produced tens of thousands of frames, every one of them delivered to
-// every "*" subscriber, which is how a daemon restart used to overrun
-// each connected session's queue.
+// snapshot". The boot snapshot uses it instead of one broadcast per data
+// point, which would overrun the queue of every "*" subscriber on a large
+// installation.
 func (h *Hub) SignalResync() int {
 	h.resyncSignals.Add(1)
 	h.mu.RLock()
@@ -189,8 +190,77 @@ func (h *Hub) ResyncSignals() uint64 {
 	return h.resyncSignals.Load()
 }
 
-// CloseBySubject tears down every open connection authenticated as
-// subject and reports how many it closed.
+// admit registers c and closes it when ctx ends, which the router ties to the
+// credential of the upgrade (see [Hub.BindResponse]). The returned function
+// undoes both.
+//
+// A revocation closes the connections the hub knows. The context covers what
+// that cannot reach: a revocation that ran after the credential was resolved
+// and before the registration, and the end of the one session the connection
+// was opened with.
+//
+// A connection that has taken another credential in-band no longer depends on
+// the first one and stays.
+func (h *Hub) admit(ctx context.Context, c *client) (leave func()) {
+	opened := c.Identity()
+	h.register(c)
+	closeIfUnchanged := func() {
+		if c.Identity() == opened {
+			c.close()
+		}
+	}
+	if ctx.Err() != nil {
+		closeIfUnchanged()
+	}
+	stop := context.AfterFunc(ctx, closeIfUnchanged)
+	return func() {
+		stop()
+		h.deregister(c)
+	}
+}
+
+// boundResponse is one HTTP response [Hub.BindResponse] watches.
+type boundResponse struct {
+	id     auth.Identity
+	cancel context.CancelFunc
+}
+
+// BindResponse ties a long-lived HTTP response to the credential it was
+// opened with. The returned context ends when that credential is revoked —
+// by the same calls that close the principal's WebSocket connections — or
+// expires. The hub knows principals and tokens, not sessions: what ends one
+// session alone, its idle timeout included, is the router's to add (see
+// [auth.SessionStore.WaitEnded]). release stops the watch and must be called when the response is
+// done.
+//
+// A response such as the log tail authenticates once, when it is opened. It
+// then outlives a logout, a role change and the deletion of the account for
+// as long as the client keeps reading.
+func (h *Hub) BindResponse(ctx context.Context, id auth.Identity) (bound context.Context, release func()) {
+	var cancel context.CancelFunc
+	if id.ExpiresAt.IsZero() {
+		bound, cancel = context.WithCancel(ctx)
+	} else {
+		bound, cancel = context.WithDeadline(ctx, id.ExpiresAt)
+	}
+	r := &boundResponse{id: id, cancel: cancel}
+	h.mu.Lock()
+	if h.responses == nil {
+		h.responses = make(map[*boundResponse]struct{})
+	}
+	h.responses[r] = struct{}{}
+	h.mu.Unlock()
+	return bound, func() {
+		h.mu.Lock()
+		delete(h.responses, r)
+		h.mu.Unlock()
+		cancel()
+	}
+}
+
+// CloseBySubject tears down every open connection of the local account
+// subject and reports how many it closed. Like the two calls below it ends
+// the responses bound by [Hub.BindResponse] too, which it does not count.
 //
 // A connection captures its identity once, at the upgrade, and the
 // command router gates every later write on that snapshot — for as long
@@ -205,29 +275,50 @@ func (h *Hub) ResyncSignals() uint64 {
 // client reconnects and the upgrade re-runs the full auth chain, which
 // is the authority on what the principal may still do.
 //
-// Federated principals are NOT skipped here, unlike in
-// [auth.SessionStore.RevokeBySubject]. Revoking a session takes a
-// credential away, which a local account change must never do to a
-// principal an external provider owns; closing a socket only forces that
-// re-authentication to happen now, and a principal whose credential is
-// still valid reconnects immediately. Skipping them meant an explicit
-// logout left the federated principal's command plane running under its
-// connect-time role — the one case where the socket must go.
+// Connections of a federated principal of the same name stay open, as their
+// sessions do in [auth.SessionStore.RevokeBySubject]: they belong to somebody
+// else, and a change to the local account changes nothing about them. Their
+// own logout goes through [Hub.CloseFederated].
 func (h *Hub) CloseBySubject(subject string) int {
 	subject = auth.CanonicalSubject(subject)
 	if subject == "" {
 		return 0
 	}
+	return h.closeMatching(func(id auth.Identity) bool {
+		return !id.Scheme.Federated() && auth.CanonicalSubject(id.Subject) == subject
+	})
+}
+
+// CloseFederated tears down every open connection of the principal that
+// scheme's provider knows as subject, and reports how many it closed.
+// Without it a logout would leave that principal's command plane running
+// under its connect-time role. The subject is compared exactly, as in
+// [auth.SessionStore.RevokeFederated].
+func (h *Hub) CloseFederated(scheme auth.Scheme, subject string) int {
+	if subject == "" || !scheme.Federated() {
+		return 0
+	}
+	return h.closeMatching(func(id auth.Identity) bool {
+		return id.Scheme == scheme && id.Subject == subject
+	})
+}
+
+func (h *Hub) closeMatching(match func(auth.Identity) bool) int {
 	h.mu.RLock()
 	targets := make([]*client, 0, len(h.clients))
 	for c := range h.clients {
 		if c.isClosed() {
 			continue
 		}
-		if auth.CanonicalSubject(c.Identity().Subject) != subject {
+		if !match(c.Identity()) {
 			continue
 		}
 		targets = append(targets, c)
+	}
+	for r := range h.responses {
+		if match(r.id) {
+			r.cancel()
+		}
 	}
 	h.mu.RUnlock()
 
@@ -257,26 +348,9 @@ func (h *Hub) CloseByToken(fingerprint string) int {
 	if fingerprint == "" {
 		return 0
 	}
-	h.mu.RLock()
-	targets := make([]*client, 0, len(h.clients))
-	for c := range h.clients {
-		if c.isClosed() {
-			continue
-		}
-		id := c.Identity()
-		if id.Scheme != auth.SchemeBearer || id.TokenID != fingerprint {
-			continue
-		}
-		targets = append(targets, c)
-	}
-	h.mu.RUnlock()
-
-	// close() deregisters, which takes h.mu for writing — hence the two
-	// phases, mirroring [Hub.CloseBySubject].
-	for _, c := range targets {
-		c.close()
-	}
-	return len(targets)
+	return h.closeMatching(func(id auth.Identity) bool {
+		return id.Scheme == auth.SchemeBearer && id.TokenID == fingerprint
+	})
 }
 
 // SetTokenStore wires the bearer-token resolver the in-band reauth

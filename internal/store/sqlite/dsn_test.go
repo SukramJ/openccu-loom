@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package sqlite
 
@@ -33,10 +33,10 @@ func TestFileDSN_EnablesForeignKeysRaw(t *testing.T) {
 	}
 }
 
-// TestOpen_ForeignKeysOnEveryPooledConnection is the regression guard for the
-// audit finding: foreign_keys is a per-connection setting, so priming a single
-// pooled connection via applyPragmas left the other ~15 connections with FK
-// OFF, silently no-oping ON DELETE CASCADE. Holding several connections open at
+// TestOpen_ForeignKeysOnEveryPooledConnection pins that
+// foreign_keys, a per-connection setting, reaches every connection. Priming a
+// single pooled connection via applyPragmas leaves the other ~15 with FK OFF,
+// silently no-oping ON DELETE CASCADE. Holding several connections open at
 // once forces the pool to hand out distinct physical connections; every one of
 // them — not just the primed one — must report foreign_keys=1.
 func TestOpen_ForeignKeysOnEveryPooledConnection(t *testing.T) {
@@ -76,10 +76,9 @@ func TestOpen_ForeignKeysOnEveryPooledConnection(t *testing.T) {
 	}
 }
 
-// TestOpen_TuningPragmasOnEveryPooledConnection is the regression guard for
-// the audit finding covering the other three connection-scoped pragmas:
-// synchronous, cache_size and temp_store were only ever applied through
-// applyPragmas' single ExecContext call, which primes one pooled connection
+// TestOpen_TuningPragmasOnEveryPooledConnection covers the other three
+// connection-scoped pragmas: synchronous, cache_size and temp_store. A single
+// ExecContext call, as applyPragmas makes it, primes one pooled connection
 // and leaves the rest on SQLite's compiled defaults (synchronous=FULL, a
 // 2 MB cache, file-backed temp storage) instead of the SPECIFICATION §13.2
 // tuning. Holding several connections open at once forces the pool to hand

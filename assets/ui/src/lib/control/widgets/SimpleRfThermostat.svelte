@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Multi-family widget for the CCU "simple RF thermostat" channel
   shape (HM-CC-TC channel 2 / CLIMATECONTROL_REGULATOR): one

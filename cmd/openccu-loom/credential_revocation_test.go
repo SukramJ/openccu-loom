@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package main
 
@@ -23,6 +23,23 @@ import (
 // own tests, and this pin only needs a registered connection.
 func dialUpgradedWS(t *testing.T, server *httptest.Server) net.Conn {
 	t.Helper()
+	return dialUpgradedWSAt(t, server, "/events", "")
+}
+
+// dialUpgradedWSAt is [dialUpgradedWS] against a path of the caller's choice,
+// signed in with the session cookie sid unless that is empty.
+func dialUpgradedWSAt(t *testing.T, server *httptest.Server, path, sid string) net.Conn {
+	t.Helper()
+	if sid == "" {
+		return dialUpgradedWSWith(t, server, path, "")
+	}
+	return dialUpgradedWSWith(t, server, path, "Cookie: "+auth.SessionCookieName+"="+sid+"\r\n")
+}
+
+// dialUpgradedWSWith is [dialUpgradedWS] against a path of the caller's
+// choice, with headers added verbatim to the handshake.
+func dialUpgradedWSWith(t *testing.T, server *httptest.Server, path, headers string) net.Conn {
+	t.Helper()
 	wsURL, err := url.Parse(server.URL)
 	if err != nil {
 		t.Fatalf("parse server URL: %v", err)
@@ -37,11 +54,12 @@ func dialUpgradedWS(t *testing.T, server *httptest.Server) net.Conn {
 	if _, err := rand.Read(raw); err != nil {
 		t.Fatalf("key: %v", err)
 	}
-	req := "GET /events HTTP/1.1\r\n" +
+	req := "GET " + path + " HTTP/1.1\r\n" +
 		"Host: " + wsURL.Host + "\r\n" +
 		"Upgrade: websocket\r\n" +
 		"Connection: Upgrade\r\n" +
 		"Sec-WebSocket-Key: " + base64.StdEncoding.EncodeToString(raw) + "\r\n" +
+		headers +
 		"Sec-WebSocket-Version: 13\r\n\r\n"
 	if _, err := conn.Write([]byte(req)); err != nil {
 		t.Fatalf("write handshake: %v", err)

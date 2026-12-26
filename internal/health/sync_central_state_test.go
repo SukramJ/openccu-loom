@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package health
 
@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// ---- L-A5-38: SyncCentralState ----
+// ---- SyncCentralState ----
 
 func TestSyncCentralStateNilFnIsNoOp(t *testing.T) {
 	tr := NewTracker()

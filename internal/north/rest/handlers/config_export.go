@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -35,7 +35,7 @@ type ConfigExportService interface {
 
 // ChannelInfoReader resolves the device/channel metadata needed to
 // populate the non-paramset fields of an [configui.ExportedConfiguration].
-// Implemented by the central adapter's DeviceIndex.
+// *adapter.DevicesAdapter satisfies it.
 type ChannelInfoReader interface {
 	// ChannelMeta returns (deviceAddress, model, channelType, centralName)
 	// for the given channelAddress, and false when the channel is unknown.
@@ -150,7 +150,7 @@ func ImportChannelConfig(svc ConfigExportService, locks *EditSessions) http.Hand
 		// multi-GB POST would pin a goroutine allocating unbounded heap.
 		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBodyBytes))
 		if err != nil {
-			problem.Write(w, http.StatusBadRequest,
+			problem.Write(w, DecodeJSONStatus(err),
 				problem.New(problem.TypeBadRequest, r, "Cannot read request body", err.Error()))
 			return
 		}

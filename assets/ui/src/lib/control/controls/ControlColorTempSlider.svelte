@@ -1,14 +1,18 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
-  Mirrors HA frontend's color-temp mode of ha-color-picker
-  (frontend/src/components/ha-color-picker.ts, Apache-2.0). The
+  Counterpart of HA frontend's light-color-temp-picker
+  (frontend/src/dialogs/more-info/components/lights/light-color-temp-picker.ts,
+  Apache-2.0), which is a control slider over a kelvin gradient. The
   track shows a warm-to-cool kelvin gradient; the thumb picks the
   colour temperature.
 -->
 <script lang="ts">
   type Props = {
     value: number;
-    /** Kelvin range bounds. CCU DUAL_WHITE devices typically
-     *  expose 2000–6500 K. */
+    /** Kelvin range bounds. The defaults are ours; a CCU channel may
+     *  span more — UNIVERSAL_LIGHT_RECEIVER.COLOR_TEMPERATURE is
+     *  described as 1000–10200 K. */
     min?: number;
     max?: number;
     step?: number;

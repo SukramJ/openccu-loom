@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package diagnostics owns the runtime artefacts the operator-facing
 // diagnostics endpoints produce — currently the bounded-duration log
@@ -37,8 +37,7 @@ import (
 // Sentinel errors returned by the manager.
 var (
 	// ErrCaptureBusy is returned when [Manager.Start] is called while
-	// another capture is still running. The MVP allows at most one
-	// active capture at a time.
+	// another capture is still running: one capture at a time.
 	ErrCaptureBusy = errors.New("diagnostics: a capture is already in progress")
 	// ErrCaptureNotFound is returned when the supplied capture ID
 	// does not match any known capture (active or archived).
@@ -96,7 +95,9 @@ type StartOptions struct {
 	// text: an operator reading their own archive needs them to make sense
 	// of the trace.
 	//
-	// Defaults to true; set explicitly to false for local debugging.
+	// The zero value is false. [Manager.Start] anonymises regardless when
+	// Triggered is empty; the REST handler and the startup capture config
+	// default the field to true before they call it.
 	Anonymise bool
 	// Triggered carries an operator subject for the audit trail.
 	Triggered string
@@ -286,8 +287,7 @@ func (m *Manager) Stop(id string) (Summary, error) {
 
 // Sweep transitions any expired active capture to "expired" and
 // drops archives older than [ArchiveRetention]. It runs off the
-// capture's own expiry timer and on every [Manager.Start]; callers may
-// also drive it from a scheduler tick.
+// capture's own expiry timer and on every [Manager.Start].
 func (m *Manager) Sweep() {
 	m.mu.Lock()
 	defer m.mu.Unlock()

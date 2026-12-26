@@ -1,13 +1,11 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- +goose StatementBegin
 
 -- matter_diagnostics persists the GeneralDiagnostics counters that
 -- need to survive daemon restarts: RebootCount + accumulated
--- TotalOperationalHours from prior process lifetimes. The cluster
--- (`internal/north/matter/cluster/core/general_diagnostics.go`) seeds
--- these via SetPersistedCounters during boot, then the daemon updates
--- the row on shutdown so the next boot sees a fresh RebootCount and
--- the running TotalOperationalHours total.
+-- TotalOperationalHours from prior process lifetimes.
 --
 -- Single-row table (id=1 invariant): there is exactly one bridge per
 -- daemon, the diagnostics counters are global, no fabric- or

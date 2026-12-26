@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mcp
 
@@ -586,6 +586,12 @@ func registerListFunctions(s *mcpsdk.Server, d Deps) {
 
 // --- channels ---------------------------------------------------------
 
+// ChannelTypeLabeler resolves the localised label of a channel type. An
+// untranslated type answers with the type itself.
+type ChannelTypeLabeler interface {
+	ChannelTypeLabel(channelType string) string
+}
+
 type channelSummary struct {
 	Address     string `json:"address"`
 	Number      int    `json:"number"`
@@ -628,11 +634,15 @@ func registerListChannels(s *mcpsdk.Server, d Deps) {
 		out.Found = true
 		out.Central = d.Devices.CentralOf(dev.Address)
 		for _, ch := range dev.Channels() {
+			typeLabel := ""
+			if d.ChannelTypes != nil {
+				typeLabel = d.ChannelTypes.ChannelTypeLabel(ch.Type)
+			}
 			out.Channels = append(out.Channels, channelSummary{
 				Address:     ch.Address,
 				Number:      ch.Number,
 				Type:        ch.Type,
-				TypeLabel:   ch.TypeTranslation(),
+				TypeLabel:   typeLabel,
 				Name:        ch.Name(),
 				Room:        ch.Room(),
 				ParamsetKey: string(ch.ParamsetIn),
@@ -663,7 +673,7 @@ type channelScheduleSummary struct {
 	CurrentProfile    string   `json:"current_profile,omitempty"`
 	MinTemp           float64  `json:"min_temp,omitempty"`
 	MaxTemp           float64  `json:"max_temp,omitempty"`
-	// ScheduleEnabled maps a schedule-domain key to whether the weekly
+	// ScheduleEnabled maps a target-channel key ("1_1") to whether the weekly
 	// program currently drives that channel (vs. manual/hold override).
 	ScheduleEnabled map[string]bool `json:"schedule_enabled,omitempty"`
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Command openccu-loom-remote is the OpenCCU-Loom Remote ingress proxy:
 // it surfaces one or more remote OpenCCU-Loom instances through a single

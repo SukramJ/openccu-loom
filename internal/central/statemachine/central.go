@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
-// Package statemachine implements the central and client state
-// machines described in SPECIFICATION §11 / §10.
+// Package statemachine implements the state machine of a central.
 //
-// Both machines enforce the same two invariants:
-// - Transitions are validated against a fixed graph; invalid
-// transitions return [ErrInvalidTransition].
-// - Every transition emits a typed event on an optional [events.Bus]
-// so the rest of the daemon can react.
+// It enforces two invariants:
+//   - Transitions are validated against a fixed graph; invalid
+//     transitions return [ErrInvalidTransition].
+//   - Every transition emits a typed event on an optional [events.Bus]
+//     so the rest of the daemon can react.
 package statemachine
 
 import (
@@ -39,13 +38,12 @@ type CentralTransition struct {
 // entries are discarded when the buffer overflows.
 const DefaultHistorySize = 100
 
-// ErrInvalidTransition is returned by [*Central.TransitionTo] and
-// [*Client.TransitionTo] when the requested target is not reachable
-// from the current state.
+// ErrInvalidTransition is returned by [Central.TransitionTo] when the
+// requested target is not reachable from the current state.
 var ErrInvalidTransition = errors.New("statemachine: invalid transition")
 
 // centralTransitions enumerates every valid transition of the central
-// state machine. Keep in sync with SPECIFICATION §11.6.
+// state machine.
 var centralTransitions = map[hmenum.CentralState]map[hmenum.CentralState]struct{}{
 	hmenum.CentralStateStarting: {
 		hmenum.CentralStateInitializing: {},
@@ -86,7 +84,7 @@ var centralTransitions = map[hmenum.CentralState]map[hmenum.CentralState]struct{
 		hmenum.CentralStateRecovering: {},
 		// FAILED is recoverable, not terminal (only STOPPED is). When every
 		// interface reconnects outside an active recovery — e.g. the
-		// clients' own reconnect path, in_recovery=false — evaluate_central_state
+		// clients' own reconnect path — the central's state evaluation
 		// computes RUNNING/DEGRADED directly. Without these edges that
 		// transition is silently rejected and the central is trapped in FAILED
 		// (permanent /health 503, endless futile failed→running heartbeats)
@@ -112,18 +110,15 @@ type Central struct {
 	// reason for each.
 	degraded map[string]hmenum.FailureReason
 	// failureInterface is the interface_id that triggered the most
-	// recent transition into FAILED / DEGRADED. Mirrors
-	// `_failure_interface_id` (state_machine.py:168).
+	// recent transition into FAILED / DEGRADED.
 	failureInterface string
 	// failureMsg is a human-readable message set alongside failure
-	// transitions. Mirrors `_failure_message` (state_machine.py).
+	// transitions.
 	failureMsg string
 	// lastChange records the timestamp of the latest transition.
-	// Mirrors `_last_state_change` (state_machine.py:170).
 	lastChange time.Time
-	// history is a bounded ring buffer of past transitions. Mirrors
-	// `_state_history` (state_machine.py:172). Newer entries replace
-	// the oldest once [HistorySize] is exceeded.
+	// history is a bounded ring buffer of past transitions. Newer entries
+	// replace the oldest once [DefaultHistorySize] is reached.
 	history     []CentralTransition
 	historyCap  int
 	historyHead int
@@ -150,8 +145,8 @@ func (c *Central) State() hmenum.CentralState {
 	return c.cur
 }
 
-// FailureReason returns the reason recorded on the last transition into
-// a FAILED / DEGRADED state.
+// FailureReason returns the reason recorded on the last transition,
+// whatever its target.
 func (c *Central) FailureReason() hmenum.FailureReason {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -175,8 +170,8 @@ func WithFailureInterface(id string) CentralTransitionOption {
 
 // WithDegradedInterfaces replaces the degraded-interface map atomically
 // during the transition. Each entry maps interface_id → failure reason.
-// Passing a nil map is allowed; it clears the set on DEGRADED transitions
-// when no specific interfaces are provided.
+// A nil map leaves the current set unchanged; an empty, non-nil map clears
+// it.
 func WithDegradedInterfaces(m map[string]hmenum.FailureReason) CentralTransitionOption {
 	return func(c *centralTransitionCfg) { c.degradedInterfaces = m }
 }
@@ -252,9 +247,8 @@ func (c *Central) TransitionTo(target hmenum.CentralState, reason hmenum.Failure
 
 // ForceTransitionTo forces a state transition without validation against the
 // allowed transitions in [centralTransitions]. Identical to [TransitionTo]
-// but records `Forced: true` in the history entry.
-//
-// RUNNING → STOPPED without a STOPPING intermediate) is required.
+// but records `Forced: true` in the history entry. Only tests call it, to
+// put the machine into a state directly.
 //
 // The history entry is marked with [CentralTransition.Forced] = true so that
 // the audit log and tests can identify forced transitions.
@@ -353,8 +347,8 @@ func (c *Central) DegradedInterfaces() map[string]hmenum.FailureReason {
 }
 
 // FailureInterfaceID returns the interface_id that triggered the most
-// recent FAILED / DEGRADED transition, or "" when no failure has been
-// recorded yet.
+// recent FAILED / DEGRADED transition, or "" when none is recorded: before
+// the first failure, and again after a transition to RUNNING.
 func (c *Central) FailureInterfaceID() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()

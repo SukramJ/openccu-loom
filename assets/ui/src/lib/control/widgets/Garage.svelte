@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   CONTROL widget for the DOOR_RECEIVER family (HmIP-MOD-HO, HmIP-MOD-TM).
   Different shape from the regular cover/blind: no LEVEL slider, two
@@ -5,10 +7,10 @@
   reports back. The CCU enums include sentinels (NOP, POSITION_UNKNOWN)
   that aren't user-facing.
 
-  Layout mirrors HA frontend's cover-card with action buttons
+  Action buttons as in HA frontend's cover open/close card feature
   (frontend/src/panels/lovelace/card-features/hui-cover-open-close-card-feature.ts,
-  Apache-2.0), extended with a "Lüften" (ventilation) press for the
-  HmIP garage door's PARTIAL_OPEN command.
+  Apache-2.0), extended with a ventilation button for the HmIP garage
+  door's PARTIAL_OPEN command.
 -->
 <script lang="ts">
   import type { ResolvedChannel } from "../resolver";

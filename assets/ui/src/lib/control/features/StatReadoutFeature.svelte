@@ -1,12 +1,10 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!--
   Compact read-only stat row for a single measurement slot
   (TEMPERATURE, HUMIDITY, POWER, VOLTAGE, CURRENT, …). Two-column
   grid: label / formatted-value-with-unit. Multiple StatReadouts
   inside a tile align via the parent grid.
-
-  Inspired by HA's badges-row pattern in
-  frontend/src/panels/lovelace/cards/tile/badges/tile-badge*.ts
-  (Apache-2.0).
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package parameter_test
 
@@ -16,10 +16,10 @@ import (
 //
 // Coerce is the REST write boundary, so this decides what a client posting
 // {"value": ""} sends to a device. The CCU's own value library rejects the
-// empty string in both textual boolean readers — boolFromXml takes the
-// decimal tokens 0 and 1 and fails when strtol consumed nothing
-// (../OpenCCU-Base/src/libXmlRpc/src/XmlRpcValue.cpp:425-437), boolFromText
-// takes exactly "true" and "false" (:470-488) — so reading it as false turns
+// empty string in both textual boolean readers — the XML one takes the
+// decimal tokens 0 and 1
+// (../OpenCCU-Base/src/libXmlRpc/src/XmlRpcValue.cpp:462-473), the plain-text
+// one exactly "true" and "false" (:507-523) — so reading it as false turns
 // an input the CCU would have refused into a confirmed switch-off.
 func TestEmptyStringIsNotABooleanOnTheWriteBoundary(t *testing.T) {
 	t.Parallel()

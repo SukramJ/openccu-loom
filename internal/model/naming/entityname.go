@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package naming
 
@@ -14,7 +14,7 @@ import (
 //
 // This is the single source of truth shared by the MQTT discovery
 // builder and the REST data-point handler so both emit identical
-// names. The resolution order mirrors HA-native integrations:
+// names. The resolution order:
 //
 //  1. labelOmitted → ("", true): the parameter is flagged "primary" in
 //     the embedded translation_custom catalogue (translation key
@@ -53,9 +53,9 @@ func ComposedEntityName(nd NameData, labelOmitted bool, parameter string) (name 
 	return name, omitted
 }
 
-// TitleCaseParameter mirrors Python's `str.title().replace("_", " ")`
-// for HM parameter names: each underscore-delimited segment becomes
-// title-cased and joined with spaces.
+// TitleCaseParameter renders an HM parameter name for display: each
+// underscore-delimited segment is lower-cased with a capital first letter,
+// and the segments are joined with spaces.
 //
 //	"RSSI_DEVICE"           → "Rssi Device"
 //	"SET_POINT_TEMPERATURE" → "Set Point Temperature"

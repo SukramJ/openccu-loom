@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -40,7 +40,7 @@ func registryWithEventBus(t *testing.T) (*central.Registry, *central.Unit) {
 	return reg, unit
 }
 
-// nowMS returns a time.Time truncated to millisecond precision.
+// nowMSForEvict returns a time.Time truncated to millisecond precision.
 func nowMSForEvict() time.Time {
 	return time.UnixMilli(time.Now().UnixMilli())
 }
@@ -64,7 +64,7 @@ func saveRowsForDevice(
 	}
 }
 
-// rowCount returns the number of cache rows matching (central, interface,
+// rowCountForDevice returns the number of cache rows matching (central, interface,
 // deviceAddress prefix).
 func rowCountForDevice(t *testing.T, store *sqlite.ValuesCacheStore, centralName, interfaceID, deviceAddress string) int {
 	t.Helper()

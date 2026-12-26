@@ -1,7 +1,9 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (C) 2026 The openccu-loom Authors.
 -- +goose Up
 -- +goose StatementBegin
 
--- Alarm-engine core tables (docs/alarm-concept.md §14). Relational alarm
+-- Alarm-engine core tables (notes/concepts/alarm-concept.md §14). Relational alarm
 -- data (areas/sensors/outputs) is first-class domain data managed via
 -- REST/UI, not config-file material. Timestamps across all alarm tables
 -- are integer unix epoch milliseconds ("_ms" suffix) — the integer-epoch

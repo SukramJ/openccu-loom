@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package hmenum
 
@@ -27,32 +27,33 @@ func (s DeviceFirmwareState) String() string { return string(s) }
 
 // IsFirmwareUpdateInProgress reports whether the state represents an
 // HmIP-RF firmware update that is actively running.
+//
+// LIVE_DELIVER_FIRMWARE_IMAGE is the running update of an access point: the
+// CCU's device-firmware overview shows it as being carried out
+// (../OpenCCU-Base/src/webui/www/config/ic_deviceFirmwareOverview.cgi:189-191)
+// and its update dialog waits for that state to end
+// (../OpenCCU-Base/src/webui/www/config/ic_ifacecmd.cgi:406-411).
+//
+// For DO_UPDATE_PENDING the CCU's pages disagree. The device page and the update
+// dialog show it as running (ic_deviceparameters.cgi:1374-1377,
+// ic_ifacecmd.cgi:518-520), the overview offers the Update button
+// (ic_deviceFirmwareOverview.cgi:162-166). It counts as running here.
 func (s DeviceFirmwareState) IsFirmwareUpdateInProgress() bool {
-	return s == DeviceFirmwareStateDoUpdatePending || s == DeviceFirmwareStatePerformingUpdate
+	return s == DeviceFirmwareStateDoUpdatePending ||
+		s == DeviceFirmwareStatePerformingUpdate ||
+		s == DeviceFirmwareStateLiveDeliverFirmwareImage
 }
 
 // IsFirmwareUpdateReady reports whether an update can be started now.
 //
-// This is the CCU's own install precondition:
-//
-//	installable = updateState == READY_FOR_UPDATE
-//	           || liveServerUpdateState == NEW_FIRMWARE_AVAILABLE
-//	           || liveServerUpdateState == DELIVER_FIRMWARE_IMAGE
-//
-// The live-server states reach the legacy XML-RPC wire carrying a "LIVE_"
-// prefix, and the CCU's device-firmware overview renders its Update button for
-// LIVE_NEW_FIRMWARE_AVAILABLE. Both were missing here, so an access point with
-// an installable update reported its current version as the latest one and the
-// update stayed hidden.
-//
-// DO_UPDATE_PENDING and PERFORMING_UPDATE were in this set and are not
-// installable — an install is already running. They answer
-// [DeviceFirmwareState.IsFirmwareUpdateInProgress] instead, which every
-// consumer that needs to know about an in-flight install already asks.
+// READY_FOR_UPDATE and LIVE_NEW_FIRMWARE_AVAILABLE are states for which the
+// CCU's device-firmware overview offers its Update button
+// (../OpenCCU-Base/src/webui/www/config/ic_deviceFirmwareOverview.cgi:162-187);
+// the LIVE_ states are those of an access point. The states of a running install
+// are not in the set, see [DeviceFirmwareState.IsFirmwareUpdateInProgress].
 func (s DeviceFirmwareState) IsFirmwareUpdateReady() bool {
 	return s == DeviceFirmwareStateReadyForUpdate ||
-		s == DeviceFirmwareStateLiveNewFirmwareAvailable ||
-		s == DeviceFirmwareStateLiveDeliverFirmwareImage
+		s == DeviceFirmwareStateLiveNewFirmwareAvailable
 }
 
 // DeviceUpdateStatus is the daemon-derived, client-facing firmware-update
@@ -184,30 +185,32 @@ const (
 func (s SourceOfDeviceCreation) String() string { return string(s) }
 
 // DeviceLifecycleSubtype discriminates the sub-types carried by a
-// DeviceLifecycleEvent. Closes
+// DeviceLifecycleEvent. The daemon publishes AVAILABILITY_CHANGED only: the
+// publisher of DELAYED (EventCoordinator.EmitDevicesDelayedEvent) has no
+// caller, and the other three have no publisher.
 type DeviceLifecycleSubtype string
 
 // DeviceLifecycleSubtype values.
 const (
-	// DeviceLifecycleSubtypeCreated fires when a new device is first
-	// discovered. Equivalent to DeviceCreatedEvent.
+	// DeviceLifecycleSubtypeCreated names the discovery of a new
+	// device, which DeviceCreatedEvent announces.
 	DeviceLifecycleSubtypeCreated DeviceLifecycleSubtype = "CREATED"
 
-	// DeviceLifecycleSubtypeDelayed fires when device creation is
-	// deferred because the device description has not yet been received
-	// from the CCU. No standalone Go equivalent previously existed.
+	// DeviceLifecycleSubtypeDelayed names a device whose creation has
+	// started and is not finished, for example because the operator has yet
+	// to accept it.
 	DeviceLifecycleSubtypeDelayed DeviceLifecycleSubtype = "DELAYED"
 
-	// DeviceLifecycleSubtypeUpdated fires when an existing device's
-	// metadata (firmware, name, …) is updated.
+	// DeviceLifecycleSubtypeUpdated names a change of an existing
+	// device's metadata (firmware, name, …).
 	DeviceLifecycleSubtypeUpdated DeviceLifecycleSubtype = "UPDATED"
 
-	// DeviceLifecycleSubtypeRemoved fires when the CCU removes a device.
-	// Equivalent to DeviceRemovedEvent.
+	// DeviceLifecycleSubtypeRemoved names the removal of a device,
+	// which DeviceRemovedEvent announces.
 	DeviceLifecycleSubtypeRemoved DeviceLifecycleSubtype = "REMOVED"
 
 	// DeviceLifecycleSubtypeAvailabilityChanged fires when a device's
-	// reachability flips. No standalone Go equivalent previously existed.
+	// reachability flips.
 	DeviceLifecycleSubtypeAvailabilityChanged DeviceLifecycleSubtype = "AVAILABILITY_CHANGED"
 )
 

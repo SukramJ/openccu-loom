@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -19,9 +19,9 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 )
 
-// GroupsWriter is the write facade for heating-group administration
-// (GR02). It is backed by the target central's heating-group port. On a
-// CCU that is the jpages proxy — create runs the two-step GET create →
+// GroupsWriter is the write facade for heating-group administration. It
+// is backed by the target central's heating-group port. On a CCU that is
+// the jpages proxy — create runs the two-step GET create →
 // POST save flow and confirms completion by re-reading the roster;
 // edit/delete map onto save/delete (docs/adr/0055-groups-jpages-proxy.md).
 // On an openccu-lite system it is the box's groups API.

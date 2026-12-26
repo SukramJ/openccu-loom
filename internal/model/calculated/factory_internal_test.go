@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package calculated tests factory.go and climate.go internal branches:
 // nil channel guard, DerivedBinary channel/parameter mismatch paths,

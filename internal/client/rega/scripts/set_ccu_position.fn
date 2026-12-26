@@ -1,4 +1,6 @@
 !# openccu-loom — set_ccu_position
+!# SPDX-License-Identifier: Apache-2.0
+!# Copyright (C) 2026 The openccu-loom Authors.
 !# Params: ##longitude## (decimal degrees, -180..180),
 !#         ##latitude##  (decimal degrees, -90..90)
 !# Output: {"longitude":<deg>,"latitude":<deg>}

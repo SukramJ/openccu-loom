@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 import { api, ApiError } from "$lib/api/client";
 import { t } from "$lib/i18n";
 import { onResync, subscribe } from "./events.svelte";
@@ -67,7 +70,7 @@ function createDeviceStore() {
     }
   }
 
-  // Two live inputs:
+  // Three live inputs:
   //
   //  - `device.availability_changed` patches one device in place, so the
   //    availability column and the available/unavailable filter follow a

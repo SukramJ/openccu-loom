@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package siren implements the siren custom data point. The
 // per-channel state DPs (ACOUSTIC_ALARM_ACTIVE / SELECTION,
@@ -163,11 +163,12 @@ func New(cfg Config) *Siren {
 // DisableAcousticLabel names the acoustic selection that silences this
 // siren, and whether the device declares one at all.
 //
-// It is the value any write that must not start a tone has to carry:
-// an ASIR takes tone, pattern and duration in one atomic VALUES
-// paramset and ignores partial writes, so leaving the acoustic half
-// out of an optical-only write does not keep it quiet — it re-sends
-// whatever the device selected last.
+// It is the value any write that must not start a tone has to carry.
+// An ASIR takes tone, pattern and duration as one VALUES paramset; partial
+// writes are widely reported to be ignored, or to re-run the previous
+// pattern (notes/reference/alarm-assumptions.md, not verified live), so
+// leaving the acoustic half out of an optical-only write is no way to keep
+// it quiet.
 //
 // The resolution order is the one [sirenSelectionDefaultString]
 // documents: the declared DEFAULT first, the VALUE_LIST head only as
@@ -231,7 +232,7 @@ func (s *Siren) AvailableTones() []string {
 }
 
 // AvailableLights returns the labels of optical-alarm selections this
-// siren accepts (e.g. "DISABLE_OPTICAL_SIGNAL", "BLINKING_RED").
+// siren accepts (e.g. "DISABLE_OPTICAL_SIGNAL", "FLASHING_BOTH_REPEATING").
 func (s *Siren) AvailableLights() []string {
 	if s.availableLights == nil {
 		return nil
@@ -291,8 +292,6 @@ func (s *Siren) IsActive() (active, observed bool) {
 // IsStateChange reports whether turning the siren on or off constitutes a
 // state change relative to the last observed state. Returns true when the
 // siren has not yet been observed (first command always goes through).
-// Mirrors the CustomDataPoint.is_state_change pattern where state_uncertain
-// always returns true.
 func (s *Siren) IsStateChange(turnOn bool) bool {
 	active, observed := s.IsActive()
 	if !observed {
@@ -309,7 +308,8 @@ var ErrInvalidTone = errors.New("siren: tone not in available tones list")
 // list. Returns nil when the list is empty (no capability restriction)
 // or when tone is found. Returns [ErrInvalidTone] otherwise.
 //
-// Called by TurnOn before dispatching the wire write so an invalid tone
+// TurnOn calls it on [OnConfig.AcousticTone] when that is set together with
+// an AcousticSelection, before dispatching the wire write, so an invalid tone
 // label is rejected locally rather than triggering a CCU fault.
 func (s *Siren) ValidateTone(tone string) error {
 	if len(s.availableTones) == 0 {
@@ -325,10 +325,10 @@ func (s *Siren) ValidateTone(tone string) error {
 
 // TurnOn fires both channels according to cfg. When AcousticSelection or
 // OpticalSelection is nil, the current device value or declared default for
-// the corresponding alarm-selection DP is used as a fallback — matching the
-// reference pattern where every TurnOn sends a concrete selection string. The
-// DURATION pair is included when cfg.Duration > 0; when 0 and the device
-// has a declared duration default, that default is sent instead.
+// the corresponding alarm-selection DP is used as a fallback, so every
+// TurnOn sends a concrete selection string. The DURATION pair is included
+// when cfg.Duration > 0; when it is 0 the device's declared duration default
+// is sent instead.
 //
 // Acoustic + optical + duration parameters are batched through one PutParamset
 // when the underlying writer supports it.
@@ -400,8 +400,7 @@ func (s *Siren) TurnOn(ctx context.Context, cfg OnConfig, priority hmenum.Comman
 	// selection-less TurnOn on a never-commanded siren resolves to the
 	// declared DISABLE_* default, so the device stays silent and sends no
 	// event, and a local stamp would report a silent siren as on until the
-	// next command. The reference derives is_on from those sensors alone
-	// (siren.py CustomDpIpSiren.is_on / turn_on).
+	// next command.
 	if s.Capabilities.SupportsAcoustic {
 		if sel, ok := params[hmenum.ParameterAcousticAlarmSelection].(string); ok {
 			recordSelection(s.acousticIdx, sel)
@@ -416,9 +415,9 @@ func (s *Siren) TurnOn(ctx context.Context, cfg OnConfig, priority hmenum.Comman
 }
 
 // TurnOff silences both channels. Sends the declared default for each
-// alarm-selection parameter and, when duration is supported, also sends the
-// default DURATION pair — matching the reference pattern that always flushes
-// defaults to clear any previously set timer. Atomic where possible.
+// alarm-selection parameter and, when duration is supported, the default
+// DURATION pair with it, which clears any previously set timer. Atomic where
+// possible.
 //
 // A [generic.CallParameterCollector] is attached to ctx for
 // forward-compatible batching.
@@ -454,8 +453,7 @@ func (s *Siren) TurnOff(ctx context.Context, priority hmenum.CommandPriority) (e
 	// The ACOUSTIC/OPTICAL_ALARM_ACTIVE sensors are the device's report,
 	// never stamped here: a siren that fails to silence would otherwise
 	// read as off while it keeps sounding — the one state the alarm
-	// engine's stop-verify exists to catch. The reference never writes
-	// them either (siren.py turn_off sends the paramset and nothing else).
+	// engine's stop-verify exists to catch.
 	if s.Capabilities.SupportsAcoustic {
 		recordSelection(s.acousticIdx, sirenSelectionDefaultString(s.acousticIdx))
 	}
@@ -470,7 +468,7 @@ type OnConfig struct {
 	Duration time.Duration
 	// AcousticSelection is the string label of the desired tone
 	// (e.g. "FREQUENCY_RISING", "FREQUENCY_FALLING"). The label is sent
-	// directly to the CCU as a DpActionSelect string value.
+	// directly to the CCU.
 	// Use [Siren.AvailableTones] to enumerate valid labels.
 	AcousticSelection *string
 	// AcousticTone is kept for API compatibility with callers that prefer
@@ -480,7 +478,7 @@ type OnConfig struct {
 	// Empty means no secondary validation.
 	AcousticTone string
 	// OpticalSelection is the string label of the desired optical signal
-	// (e.g. "BLINKING_RED"). See AcousticSelection.
+	// (e.g. "FLASHING_BOTH_REPEATING"). See AcousticSelection.
 	OpticalSelection *string
 }
 
@@ -506,10 +504,11 @@ func recordSelection(dp *generic.ActionSelect, label string) {
 }
 
 // sirenSelectionDefaultString returns the effective disable-label for the
-// given alarm-selection data point. Resolution order:
+// given alarm-selection data point, as [generic.ActionSelect.DefaultLabel]
+// resolves it:
 //  1. Declared DEFAULT from the CCU paramset description.
-//  2. First entry in the VALUE_LIST — on real HmIP-ASIR hardware this is
-//     conventionally the "disable" label (e.g. "DISABLE_ACOUSTIC_SIGNAL").
+//  2. First entry in the VALUE_LIST — the "disable" label on every
+//     HmIP-ASIR variant (e.g. "DISABLE_ACOUSTIC_SIGNAL").
 //  3. Empty string as last resort (e.g. no VALUE_LIST, no default).
 func sirenSelectionDefaultString(dp *generic.ActionSelect) string {
 	if dp == nil {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package rest
 
@@ -1135,6 +1135,8 @@ func (r *recordingSessionRevoker) RevokeBySubject(subject string) int {
 }
 
 func (r *recordingSessionRevoker) RevokeBySubjectExcept(string, string) int { return 0 }
+
+func (r *recordingSessionRevoker) RevokeFederated(auth.Scheme, string) int { return 0 }
 
 // TestRouter_Logout_ClosesSocketsBySubject pins defect-2's wiring: the router
 // hands the socket-aware SessionRevoker to the logout handler, so an explicit

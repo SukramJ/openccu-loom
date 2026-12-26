@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package datapoint
 
@@ -16,8 +16,7 @@ import (
 )
 
 // BaseDataPoint is the common parent contract for every data point
-// Family in the daemon. It mirrors
-// (model/data_point.py:520) — the identity / visibility / enablement
+// family in the daemon — the identity / visibility / enablement
 // surface every DP exposes regardless of whether its underlying value
 // originates from an XML-RPC parameter, a system variable, a program,
 // a calculated formula, a combined aggregate, a week-profile or a
@@ -72,13 +71,11 @@ type EventPublisher interface {
 // callers MUST pass the per-Unit name so two CCUs cannot
 // produce colliding identifiers.
 //
-// Foundation timestamps: [modifiedAt] and [refreshedAt] mirror
-// _modified_at /._refreshed_at
-// (model/data_point.py:262-265). Hub, Combined, Calculated, and
-// WeekProfile DPs inherit [MarkModified] / [MarkRefreshed]
-// [ModifiedAt] / [RefreshedAt] / [ModifiedRecently] / [RefreshedRecently]
-// via promotion. [generic.DataPoint[T]] carries its own shadowing
-// versions of these methods so its behaviour is unchanged.
+// Foundation timestamps: [modifiedAt] and [refreshedAt] hold the last change
+// and the last observation. Hub, combined and week-profile data points use
+// [MarkModified] / [MarkRefreshed] / [ModifiedAt] / [RefreshedAt] /
+// [ModifiedRecently] / [RefreshedRecently] via promotion.
+// [generic.DataPoint[T]] keeps its own timestamps and shadows the readers.
 type BaseDataPointFields struct {
 	centralName string
 	address     string
@@ -95,10 +92,7 @@ type BaseDataPointFields struct {
 	modifiedAt           time.Time
 	refreshedAt          time.Time
 
-	// unconfirmed timestamp slots. These.
-	// `_unconfirmed_refreshed_at` slots declared in
-	// CallbackDataPoint.__slots__ (model/data_point.py:233-234).
-	// They are updated only by optimistic / write_unconfirmed_value
+	// unconfirmed timestamp slots. They are written only by the optimistic
 	// paths and are reset when a CCU-confirmed value arrives.
 	// [ModifiedAt] and [RefreshedAt] blend the confirmed and unconfirmed
 	// slots, returning the more recent of the two.
@@ -132,10 +126,8 @@ type BaseDataPointFields struct {
 	// fields). Lazy-allocated — nil until the first write.
 	unconfirmedLastValueSend map[hmtypes.DataPointKey]any
 
-	// Cached presentation surface. These fields mirror
-	// `_data_point_name_data`, `_path_data`, and
-	// `_is_in_multiple_channels` slots in BaseDataPoint
-	// (model/data_point.py:534/228/537). They are written once during
+	// Cached presentation surface: the resolved name, the topic paths and
+	// whether the parameter exists on several channels. They are
 	// the DP construction phase via the Set* helpers below and read
 	// many times thereafter (every MQTT event, every REST list
 	// rendering). Setting them after the DP is shared with concurrent
@@ -146,8 +138,7 @@ type BaseDataPointFields struct {
 	isInMultipleChannels bool
 }
 
-// PublishedEventWindow matches
-// used for `published_event_recently` (model/data_point.py:373).
+// publishedEventWindow is the span the *Recently predicates treat as recent.
 const publishedEventWindow = 500 * time.Millisecond
 
 // NewBaseDataPointFields constructs a [BaseDataPointFields].
@@ -178,8 +169,6 @@ func NewBaseDataPointFields(centralName, address, keyName string) BaseDataPointF
 // suffix is appended so MQTT discovery distinguishes the read-only sensor
 // entity from the original Number/Switch entity the same wire parameter would
 // otherwise produce.
-//
-// return f"{base_unique_id}_{DataPointCategory.SENSOR}"
 //
 // The format is deliberately simple and ASCII-safe so it passes through MQTT
 // topic segments, REST URL paths, and SQL primary keys without escaping.
@@ -301,8 +290,7 @@ const ForcedSensorSuffix = "_sensor"
 // layer instead of letting them fail downstream on the CCU.
 //
 // The call is idempotent: a second invocation is a no-op when the flag is
-// already set. This mirrors the guard in force_to_sensor
-// (model/data_point.py:1088) that returns early when category == SENSOR.
+// already set.
 func (b *BaseDataPointFields) MarkForcedSensor() {
 	b.mu.Lock()
 	already := b.forcedSensor
@@ -312,8 +300,8 @@ func (b *BaseDataPointFields) MarkForcedSensor() {
 }
 
 // IsForcedSensor reports whether [MarkForcedSensor] has been called.
-// Used by `*generic.DataPoint[T].IsWritable` to deny writes that the
-// upstream `_SWITCH_DP_TO_SENSOR` map declares non-writable.
+// Used by `*generic.DataPoint[T].IsWritable` to deny writes to a parameter the
+// forced-sensor table (generic.IsForceSensorParameter) lists for the model.
 func (b *BaseDataPointFields) IsForcedSensor() bool {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
@@ -362,10 +350,10 @@ func (b *BaseDataPointFields) SetPublisher(p EventPublisher) {
 }
 
 // SetAvailabilityProvider installs the func that [Available] delegates to.
-// Typically wired to the owning Device's Available() during DP construction
-// so every DP correctly reflects the device's reachability without holding a
-// hard back-reference to the device. Pass nil to restore the "always
-// available" default.
+// The device pipeline installs the owning device's Available on every VALUES
+// and MASTER data point and on the week profile, so they reflect the device's
+// reachability without holding a back-reference to it. Pass nil to restore the
+// "always available" default.
 func (b *BaseDataPointFields) SetAvailabilityProvider(fn func() bool) {
 	b.mu.Lock()
 	b.availabilityProvider = fn
@@ -374,9 +362,8 @@ func (b *BaseDataPointFields) SetAvailabilityProvider(fn func() bool) {
 
 // Available reports whether the data point's owning device is currently
 // reachable. When no [SetAvailabilityProvider] has been called, the DP is
-// considered always available (returns true). Concrete DP families (hub DPs,
-// combined DPs, generic DPs) all inherit this implementation via embedding;
-// each is wired to its device's availability during construction.
+// considered always available (returns true) — which is the case for the hub
+// and combined data points, for which nothing installs a provider.
 func (b *BaseDataPointFields) Available() bool {
 	b.mu.RLock()
 	fn := b.availabilityProvider
@@ -410,9 +397,6 @@ func (b *BaseDataPointFields) PublishUpdate(ctx context.Context, value any) {
 
 // PublishDataPointUpdatedEvent publishes a value-changed notification
 // that includes the previous (old) and next (new) values in the payload.
-// This is the implementation — it mirrors
-// `publish_data_point_updated_event(old_value=, new_value=)` method
-// (model/data_point.py:430-458).
 //
 // The base-layer implementation routes through the installed
 // [EventPublisher] using a structured [UpdatedPayload]. No data-point
@@ -460,9 +444,6 @@ func (b *BaseDataPointFields) PublishedEventAt() time.Time {
 
 // PublishedEventRecently reports whether [PublishUpdate] dispatched to a
 // non-nil publisher within the last 500 ms.
-//
-// return self.published_event_at is not None and (datetime.now() -
-// self.published_event_at).total_seconds() < 0.5
 func (b *BaseDataPointFields) PublishedEventRecently() bool {
 	b.mu.RLock()
 	t := b.publishedEventAt
@@ -509,8 +490,8 @@ func (b *BaseDataPointFields) IsRegistered() bool {
 // setter paths for hub/combined/calculated/weekprofile DPs) invoke this when
 // the upstream value changes.
 //
-// Note: [generic.DataPoint[T]] carries its own `modifiedAt` field and shadows
-// this method — generic DPs are unaffected.
+// Note: [generic.DataPoint[T]] reads its own `modifiedAt` field, so this slot
+// does not affect generic data points.
 func (b *BaseDataPointFields) MarkModified(t time.Time) {
 	b.mu.Lock()
 	b.modifiedAt = t
@@ -521,8 +502,8 @@ func (b *BaseDataPointFields) MarkModified(t time.Time) {
 // this when a new value is received from the CCU regardless of whether the
 // value itself changed.
 //
-// Note: [generic.DataPoint[T]] carries its own `refreshedAt` field and
-// shadows this method — generic DPs are unaffected.
+// Note: [generic.DataPoint[T]] reads its own `refreshedAt` field, so this slot
+// does not affect generic data points.
 func (b *BaseDataPointFields) MarkRefreshed(t time.Time) {
 	b.mu.Lock()
 	b.refreshedAt = t
@@ -531,11 +512,7 @@ func (b *BaseDataPointFields) MarkRefreshed(t time.Time) {
 
 // ModifiedAt returns the timestamp of the most recent [MarkModified]
 // call, blended with the unconfirmed modified timestamp — the later of
-// the two is returned. This implements the blend rule:
-//
-//	if self._unconfirmed_modified_at > self._modified_at:
-//	 return self._unconfirmed_modified_at
-//	return self._modified_at
+// the two is returned.
 //
 // Returns the zero [time.Time] when the data point has never been
 // modified by either path.
@@ -554,11 +531,7 @@ func (b *BaseDataPointFields) ModifiedAt() time.Time {
 
 // RefreshedAt returns the timestamp of the most recent [MarkRefreshed]
 // call, blended with the unconfirmed refreshed timestamp — the later of
-// the two is returned. This implements the blend rule:
-//
-//	if self._unconfirmed_refreshed_at > self._refreshed_at:
-//	 return self._unconfirmed_refreshed_at
-//	return self._refreshed_at
+// the two is returned.
 //
 // Returns the zero [time.Time] when the data point has never been
 // refreshed by either path.
@@ -578,10 +551,7 @@ func (b *BaseDataPointFields) RefreshedAt() time.Time {
 // ─── Unconfirmed timestamp slots ───────────────────────────────
 
 // MarkUnconfirmedModified sets the unconfirmed modified timestamp. This is
-// invoked by the write_unconfirmed_value path when the value changes.
-//
-// Note: [generic.DataPoint[T]] shadows this via its own WriteUnconfirmedValue
-// implementation that calls the base layer.
+// invoked by [generic.DataPoint.WriteUnconfirmedValue] when the value changes.
 func (b *BaseDataPointFields) MarkUnconfirmedModified(t time.Time) {
 	b.mu.Lock()
 	b.unconfirmedModifiedAt = t
@@ -629,8 +599,6 @@ func (b *BaseDataPointFields) UnconfirmedRefreshedAt() time.Time {
 // ModifiedRecently reports whether [MarkModified] was called within the last
 // 500 ms. Returns false when [ModifiedAt] is the zero value (never modified).
 //
-// return (datetime.now() - self._modified_at).total_seconds() < 0.5
-//
 // Note: [generic.DataPoint[T]] shadows this with its own implementation.
 func (b *BaseDataPointFields) ModifiedRecently() bool {
 	b.mu.RLock()
@@ -646,8 +614,6 @@ func (b *BaseDataPointFields) ModifiedRecently() bool {
 // last 500 ms. Returns false when [RefreshedAt] is the zero value (never
 // refreshed).
 //
-// return (datetime.now() - self._refreshed_at).total_seconds() < 0.5
-//
 // Note: [generic.DataPoint[T]] shadows this with its own implementation.
 func (b *BaseDataPointFields) RefreshedRecently() bool {
 	b.mu.RLock()
@@ -662,24 +628,21 @@ func (b *BaseDataPointFields) RefreshedRecently() bool {
 // IsRefreshed reports whether the data point has received at least one value
 // from the CCU.
 //
-// return self._refreshed_at > INIT_DATETIME
-//
 // Note: [generic.DataPoint[T]] shadows this with its own implementation
-// because it carries an independent `refreshedAt` field. Hub, Combined,
-// Calculated, and WeekProfile DPs inherit this implementation via promotion.
+// because it carries an independent `refreshedAt` field. Hub, combined and
+// week-profile data points inherit this implementation via promotion.
 func (b *BaseDataPointFields) IsRefreshed() bool {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	return !b.refreshedAt.IsZero()
 }
 
-// ─── Cluster 1 — Cached presentation surface ────────────────────────────────
+// ─── Cached presentation surface ────────────────────────────────
 //
 // The Set* helpers install the cached name, path, and multi-channel
 // flag once during DP construction. They are NOT safe to call after
-// the DP has been published to subscribers — there is no lock around
-// The read accessors because every counterpart is
-// `Final` (immutable post-init).
+// the DP has been published to subscribers: neither they nor the read
+// accessors take the lock.
 
 // SetNameData installs the cached name quadruple. Construction-phase setter;
 // not safe under concurrent reads.

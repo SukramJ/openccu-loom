@@ -86,6 +86,15 @@ north:
         bob: "another-password"
 ```
 
+The `users` map sets the accounts up: while the database holds no admin,
+the daemon takes the users of the file over into it as admins at start.
+From then on the database decides, and accounts are managed under
+**Settings**. A user or a password changed in the file afterwards has no
+effect; the daemon names every such entry in the log at each start
+(`auth.config_users.ignored`). A password may be given as a bcrypt hash.
+If nobody can sign in any more, see
+[Authentication lockout](troubleshooting.md#authentication-lockout).
+
 The `users` map is a secret-classed config field, so its values are
 encrypted at rest (see the [security guide](../SECURITY.md)). Clients
 send `Authorization: Basic <base64(user:pass)>`; the realm advertised on
@@ -102,7 +111,10 @@ SPA's core login mechanism and has no config gate.
 - Lifetime: 12 hours (server-side TTL; expired sessions are evicted on
   read).
 - Logout (`POST /api/v1/auth/logout`) revokes the
-  session and clears the cookie.
+  session, the other sessions of the same principal and their live
+  connections, and clears the cookie. Called with an API token it ends
+  only the session whose cookie is sent along; a token is ended by
+  revoking it.
 - The `Secure` flag is set when the daemon is told it sits behind TLS —
   pair this with `north.rest.csrf_secure: true` behind an HTTPS proxy.
 
@@ -126,6 +138,12 @@ north:
     auth:
       bearer_enabled: true
 ```
+
+Tokens are created under **Settings → API tokens**. Those under
+`north.rest.auth.tokens` in the config file are taken over into the
+database once, at the first start with an empty token table. A token
+deleted later, or added to the file later, is refused; the log names it by
+its fingerprint at each start (`auth.config_tokens.ignored`).
 
 ### Pairing instead of pasting
 
@@ -309,9 +327,12 @@ Mechanics:
 break-glass path: when `primary` is true (the default once CCU login
 is enabled), the CCU store is tried first but any failure — wrong
 credentials *or* the CCU being unreachable — is mapped to
-"unauthenticated", so the chain falls through to local SQLite users
-and, ultimately, the in-memory store. A CCU outage therefore blocks
-only CCU-backed logins, never local admins. Set `primary: false` to
+"unauthenticated", so the chain falls through to the local users in the
+database. A CCU outage therefore blocks only CCU-backed logins, never
+local admins. The users in the config file are taken over into the
+database once; after that the file admits them only while the database
+holds no admin (see
+[Authentication lockout](troubleshooting.md#authentication-lockout)). Set `primary: false` to
 flip the order (local users tried first, CCU last).
 
 **Enabled by default in the CCU add-on.** `enabled` is tri-state: left

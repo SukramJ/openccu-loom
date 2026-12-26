@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The openccu-loom Authors.
+
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, cleanup, waitFor, screen, fireEvent, within } from "@testing-library/svelte";
@@ -29,6 +32,9 @@ const mockCreateFunction = vi.fn();
 
 // A fleet that offers every feature: these cases are not about feature
 // gating, and the real store would pull in the auth store.
+const auth = vi.hoisted(() => ({ identity: { role: "admin" } }));
+vi.mock("$lib/stores/auth.svelte", () => ({ authStore: auth }));
+
 vi.mock("$lib/stores/centrals.svelte", () => ({
   centralStore: {
     items: [],
@@ -158,14 +164,15 @@ function setStoreActive(active: boolean) {
 const ONE_DEVICE = [{ address: "0009ABCD", model: "HmIP-STH", central: "" }];
 
 // A BidCos-RF device is the only inbox interface that offers the
-// "replace existing device" action (isReplaceable in Inbox.svelte) — HmIP
-// throws NotImplementedException on the CCU side.
+// "replace existing device" action (isReplaceable in Inbox.svelte) — the
+// HmIP interface refuses the call.
 const REPLACEABLE_DEVICE = [
   { address: "0009ABCD", model: "HM-Sec-SC", central: "", interface: "BidCos-RF" },
 ];
 
 beforeEach(() => {
   vi.clearAllMocks();
+  auth.identity.role = "admin";
   mockListInbox.mockResolvedValue(ONE_DEVICE);
   mockListRooms.mockResolvedValue([{ name: "Kitchen" }, { name: "Living Room" }]);
   mockListFunctions.mockResolvedValue([{ name: "Lights" }, { name: "Heating" }]);
@@ -232,7 +239,7 @@ async function pickFromCombo(comboId: string, option: string) {
 // Dialog state → accept-config payload
 // ---------------------------------------------------------------------------
 // Inbox.svelte builds the accept body itself (confirmAccept) — this is the
-// one piece of new G10 logic that has no Go-side counterpart, so it is
+// one piece of the accept flow that has no Go-side counterpart, so it is
 // worth locking in at the component level.
 
 describe("Inbox — accept dialog config payload", () => {
@@ -394,6 +401,16 @@ describe("Inbox — replace workflow", () => {
     mockListInbox.mockResolvedValue([
       { address: "0009ABCD", model: "HmIP-STH", central: "", interface: "HmIP-RF" },
     ]);
+    render(Inbox);
+    await waitFor(() => {
+      expect(screen.getByText("inbox.accept")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("inbox.replace.button")).toBeNull();
+  });
+
+  it("hides the replace action from an operator, whom the daemon refuses it", async () => {
+    auth.identity.role = "operator";
+    mockListInbox.mockResolvedValue(REPLACEABLE_DEVICE);
     render(Inbox);
     await waitFor(() => {
       expect(screen.getByText("inbox.accept")).toBeInTheDocument();
@@ -585,7 +602,7 @@ describe("Inbox — accept and release", () => {
   });
 });
 
-describe("Inbox — GR05 group assignment on accept", () => {
+describe("Inbox — group assignment on accept", () => {
   it("adds the accepted device's assignable channel to the chosen group", async () => {
     mockGetGroups.mockResolvedValue([
       {
@@ -746,7 +763,7 @@ describe("Inbox — accept dialog keyboard handling", () => {
 // left is publishing it to the ecosystems. Offering "accept" for it would ask
 // the operator to accept a device that is already accepted, and the two states
 // must not read the same — which is why the German label for the pending state
-// moved from "Wartet auf Freigabe" to "Wartet auf Übernahme" in this change.
+// is "Wartet auf Übernahme" and not "Wartet auf Freigabe".
 // ---------------------------------------------------------------------------
 
 describe("Inbox — awaiting release", () => {

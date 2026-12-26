@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package handlers
 
@@ -24,9 +24,8 @@ type DeviceConfigRestorePort interface {
 }
 
 // RestoreDeviceConfig serves `POST /devices/{addr}/config/restore`: it
-// asks the CCU to re-transmit every channel's stored MASTER paramset
-// plus the device's link peerings — the recovery path after a device
-// factory reset. The transfer runs asynchronously on the radio, so the
+// asks the CCU to send the stored configuration to the device again — the
+// recovery path after a factory reset. The transfer runs on the radio, so the
 // endpoint returns 202; the SPA watches the CONFIG_PENDING badge for
 // progress. Interfaces without the capability (everything except BidCos-RF,
 // see hmenum.InterfacesSupportingConfigRestore) answer 422.

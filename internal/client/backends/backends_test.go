@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package backends
 
@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"sync/atomic"
 	"testing"
 
@@ -686,7 +687,7 @@ func TestCcuBackendGetParamsetDescriptionMapsStructs(t *testing.T) {
 func TestCcuBackendDetermineParameter(t *testing.T) {
 	x := &fakeCaller{reply: float64(21.5)}
 	b := NewCcuBackend(x, nil)
-	got, err := b.DetermineParameter(context.Background(), "VCU1234567:1", "SET_POINT_TEMPERATURE")
+	got, err := b.DetermineParameter(context.Background(), "VCU1234567:1", hmenum.ParamsetKeyMaster, "SET_POINT_TEMPERATURE")
 	if err != nil {
 		t.Fatalf("DetermineParameter: %v", err)
 	}
@@ -698,11 +699,32 @@ func TestCcuBackendDetermineParameter(t *testing.T) {
 	}
 }
 
+// TestDetermineParameterSendsAddressKeyAndParameter verifies the argument list
+// the BidCos-RF daemon accepts: address, paramset key, parameter. It answers
+// any other count with a fault (OpenCCU-Base src/rfd/XmlRpcMethods.cpp:262-263).
+func TestDetermineParameterSendsAddressKeyAndParameter(t *testing.T) {
+	t.Parallel()
+	for name, build := range map[string]func(*fakeCaller) ParamsetOps{
+		"ccu":      func(x *fakeCaller) ParamsetOps { return NewCcuBackend(x, nil) },
+		"lite":     func(x *fakeCaller) ParamsetOps { return NewLiteBackend(hmenum.InterfaceBidCosRF, x) },
+		"homegear": func(x *fakeCaller) ParamsetOps { return NewHomegearBackend(x) },
+	} {
+		x := &fakeCaller{}
+		if _, err := build(x).DetermineParameter(context.Background(), "LEQ0000001:1", hmenum.ParamsetKeyMaster, "LOAD_ERROR_CALIB"); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		want := []any{"determineParameter", []any{"LEQ0000001:1", "MASTER", "LOAD_ERROR_CALIB"}}
+		if got := x.lastArg.Load(); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s sent %v, want %v", name, got, want)
+		}
+	}
+}
+
 // TestCcuBackendDetermineParameterNotWired verifies ErrNotWired is returned
 // when the XML caller is nil.
 func TestCcuBackendDetermineParameterNotWired(t *testing.T) {
 	b := NewCcuBackend(nil, nil)
-	_, err := b.DetermineParameter(context.Background(), "VCU:1", "STATE")
+	_, err := b.DetermineParameter(context.Background(), "VCU:1", hmenum.ParamsetKeyMaster, "STATE")
 	if !errors.Is(err, ErrNotWired) {
 		t.Fatalf("expected ErrNotWired; got %v", err)
 	}
@@ -712,7 +734,7 @@ func TestCcuBackendDetermineParameterNotWired(t *testing.T) {
 // ErrUnsupported for DetermineParameter ( — CUxD has no such method).
 func TestCuxdBackendDetermineParameterUnsupported(t *testing.T) {
 	b := NewCuxdBackend(nil)
-	_, err := b.DetermineParameter(context.Background(), "VCU:1", "STATE")
+	_, err := b.DetermineParameter(context.Background(), "VCU:1", hmenum.ParamsetKeyMaster, "STATE")
 	if !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("expected ErrUnsupported; got %v", err)
 	}

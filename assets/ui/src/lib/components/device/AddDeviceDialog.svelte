@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. Portions derived from shadcn-svelte, Copyright 2023 Hunter Johnston, 2023 CokaKoala, 2023 shadcn, MIT. -->
 <script lang="ts">
   import { untrack } from "svelte";
   import { api } from "$lib/api/client";
@@ -146,7 +148,7 @@
     ),
   );
   const awaitingRelease = $derived(inbox.filter((d) => d.awaiting_release));
-  const nothingJoined = $derived(
+  const windowStayedEmpty = $derived(
     windowEnded &&
       !installModeStore.active &&
       arrived.length === 0 &&
@@ -350,12 +352,12 @@
     {/if}
   </section>
 
-  {#if nothingJoined}
+  {#if windowStayedEmpty}
     <div
       class="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
       role="note"
     >
-      {t("add_device.nothing_joined")}
+      {t("add_device.window_empty")}
     </div>
   {/if}
 

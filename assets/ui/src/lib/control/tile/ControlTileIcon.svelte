@@ -1,9 +1,12 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. Portions derived from Home Assistant frontend, Copyright The Home Assistant Authors, Apache-2.0. -->
 <!--
   Mirrors HA frontend's ha-tile-icon
-  (frontend/src/components/tile/ha-tile-icon.ts, Apache-2.0). 40 px
-  circle; background is the tile colour at 12 % opacity when active,
-  divider-color when neutral. Glyph (an icon, emoji, or letter) is
-  passed via the default snippet.
+  (frontend/src/components/tile/ha-tile-icon.ts, Apache-2.0): a round
+  icon tinted with the tile colour. 40 px circle; the background is the
+  tile colour at 20 % when active, the secondary text colour at 12 %
+  otherwise. Glyph (an icon, emoji, or letter) is passed via the
+  default snippet.
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";

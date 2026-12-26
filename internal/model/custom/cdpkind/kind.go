@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 // Package cdpkind resolves a stable, user-facing kind string for any
 // custom data point — `light`, `light_color`, `cover_blind`,
@@ -26,9 +26,8 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 )
 
-// Kind names exported as constants so callers (REST handlers, tests,
-// future MQTT discovery enrichers) can reference them symbolically
-// rather than re-declare string literals.
+// Kind names, exported so callers can reference them symbolically rather than
+// re-declare string literals.
 const (
 	KindUnknown = ""
 
@@ -123,12 +122,12 @@ func CapabilityFlags() []string {
 }
 
 // Of returns the stable kind string for dp, or KindUnknown when dp
-// is not a known Custom-DP type. The order in the type-switch is
-// most-specific-first: subtypes of Light precede *light.Light itself.
+// is not a known Custom-DP type. Every case names a concrete pointer type, so
+// an embedded *light.Light never matches in place of its outer type and the
+// order of the cases does not matter.
 func Of(dp device.AttachableDataPoint) string {
 	switch v := dp.(type) {
 	// --- light variants ---
-	// Specific subtypes precede the bare *light.Light embedded base.
 	case *light.ColorLight:
 		return KindLightColor
 	case *light.ColorTempLight:
@@ -193,13 +192,12 @@ func Of(dp device.AttachableDataPoint) string {
 }
 
 // Capabilities returns a flat string→bool map describing which
-// optional features the custom-DP supports. Mirrors the categorical
-// Capability struct that lives on the DP itself; flattening to a map
+// optional features the custom-DP supports, read from the Capability
+// struct of its category; flattening to a map
 // keeps the REST DTO free of category-specific shapes.
 //
-// Returns an empty map when the DP does not embed a known
-// Capability struct (TextDisplay, Switch, Valve — no per-feature
-// flags worth exposing).
+// Returns an empty map for every type without a case below: TextDisplay,
+// Switch, AccessPermission, the valves, SmokeSiren and SoundPlayer.
 func Capabilities(dp device.AttachableDataPoint) map[string]bool {
 	switch v := dp.(type) {
 	case *light.ColorLight:
@@ -211,8 +209,7 @@ func Capabilities(dp device.AttachableDataPoint) map[string]bool {
 	case *light.RGBWLight:
 		// The HmIP-RGBW family advertises colour / colour-temp / effect support
 		// per the current DEVICE_OPERATION_MODE (RGB/RGBW → hs, TUNABLE_WHITE →
-		// colour temp, every non-PWM mode → effects), mirroring the reference
-		// CustomDpIpRGBWLight.has_* mode gating. The static profile flags only
+		// colour temp, every non-PWM mode → effects). The static profile flags only
 		// carry the mode-independent dimmable/transition pair, so the three
 		// mode-gated flags overwrite their static counterparts — building on
 		// lightCaps keeps the light flag set defined in exactly one place.

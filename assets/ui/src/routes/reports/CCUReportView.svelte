@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The openccu-loom Authors. -->
 <!-- One CCU diagnostic report (ADR 0098), as the operator reads it: the
      diagnosis on top (summary, guided steps, who acts, evidence), then the
      probes' findings, the context, the timeline, and the calls and the log

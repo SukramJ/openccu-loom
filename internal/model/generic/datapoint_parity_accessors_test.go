@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package generic
 
@@ -304,7 +304,3 @@ func TestEnabledByChannelOperationModeFalse(t *testing.T) {
 		t.Fatal("EnabledByChannelOperationMode() enabled = true, want false")
 	}
 }
-
-// ─── Device / Channel — IseID ────────────────────────────────────────────────
-// (Device and Channel IseID tests live in device package; here we just verify
-// the Config fields compile and flow through to the struct correctly.)

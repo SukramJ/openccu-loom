@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package ws
 
@@ -38,7 +38,7 @@ const overflowDropFraction = 2
 // that. Additions past the cap are dropped.
 const maxTopicsPerClient = 1024
 
-// pingInterval is the server-side heartbeat cadence (§16.3: 30s).
+// pingInterval is the server-side heartbeat cadence.
 const pingInterval = 30 * time.Second
 
 // occuliteRevalidateInterval is how often an occulite-authenticated socket
@@ -1091,11 +1091,9 @@ func (c *client) handleCommand(msg inboundMessage) {
 	c.enqueueCtrl(opText, buf)
 }
 
-// commandTimeout caps how long a single command may run. Mirrors the
-// rough ceiling Home Assistant applies (10 s) — most CCU operations
-// finish in <1 s; anything slower likely warrants async progress
-// reporting via a separate event topic instead of blocking the
-// connection. The commands in [commandBudgets] are the exceptions
+// commandTimeout caps how long a single command may run. Anything
+// slower warrants progress reporting on an event topic instead of
+// blocking the connection. The commands in [commandBudgets] are the exceptions
 // whose duration is set by the CCU, not by the daemon.
 const commandTimeout = 10 * time.Second
 

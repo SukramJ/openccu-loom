@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { RxMode } from "$lib/api/types";

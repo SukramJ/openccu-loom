@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package mqtt
 
@@ -19,16 +19,11 @@ import (
 // newDiscoveryRuntime builds the shared publisher runtime this bridge keeps
 // its retained discovery state in.
 //
-// The runtime owns what used to be `b.declared` and `b.announced`: the
-// hash-dedup gate, the claim taken before a publish reaches the broker, the
-// birth replay and the orphan sweep. ADR 0070 put it in the shared module
-// precisely so the six consumers stop each keeping their own copy of those
-// four maps and the ordering rules around them.
-//
-// What stays on this side is what is not policy: the per-central metric
-// labels, the validity counter, the bundle batching and the ownership
-// predicate the sweep is scoped by. Those are this daemon's, and the runtime
-// takes a callback or a parameter for each rather than a guess.
+// The runtime owns the hash-dedup gate, the claim taken before a publish
+// reaches the broker, the birth replay and the orphan sweep (ADR 0070). What
+// stays on this side is the per-central metric labels, the validity counter,
+// the bundle batching and the ownership predicate the sweep is scoped by; the
+// runtime takes a callback or a parameter for each.
 func newDiscoveryRuntime(b *Bridge, logger *slog.Logger) *hapublisher.Runtime {
 	return hapublisher.New(hagomqtt.Split(b.client, lateSubscriber{b: b}), discoveryRuntimeConfig(b, logger))
 }
@@ -40,12 +35,12 @@ func newDiscoveryRuntime(b *Bridge, logger *slog.Logger) *hapublisher.Runtime {
 func discoveryRuntimeConfig(b *Bridge, logger *slog.Logger) hapublisher.Config {
 	return hapublisher.Config{
 		Prefix: naming.DiscoveryTopicPrefix,
-		// The daemon's own availability topic, in the daemon's own tree —
-		// the one the Last Will clears and every discovery payload's
-		// `availability` entry names. Handing it to the runtime is what
-		// makes [hapublisher.Runtime.Will] describe the will the composition
-		// root actually configures; TestDiscoveryRuntimeWillMatchesLWT pins
-		// the two together.
+		// The daemon's own availability topic, in the daemon's own tree — the
+		// one the Last Will clears and every discovery payload's
+		// `availability` entry names. Handing it to the runtime is what makes
+		// [hapublisher.Runtime.Will] describe the will the composition root
+		// actually configures; TestConfiguredLastWillMatchesTheBridgePolicy
+		// pins the two together.
 		StatusTopic: b.topics.Connected(),
 		// …and the layout is what makes that literal checkable rather than
 		// free-form. [hapublisher.New] compares the two and panics at the
@@ -69,13 +64,14 @@ func discoveryRuntimeConfig(b *Bridge, logger *slog.Logger) hapublisher.Config {
 		// Containment publishes the document Home Assistant would accept
 		// instead of the one rendered: a component it refuses — no
 		// `platform`, an unsupported one, no `unique_id` — is withheld and
-		// the rest of the device still arrives. Without it one such
-		// component costs the whole device, because a missing platform or
-		// unique_id refuses the document as a whole
-		// (homeassistant/components/mqtt/schemas.py:194-227,
-		// discovery.py:304-313), and a component that fails its own
-		// platform schema would be refused by Home Assistant anyway
-		// (mqtt/entity.py:324-347), so withholding it loses nothing.
+		// the rest of the device still arrives. Without it one such component
+		// costs the whole device, because a missing platform or unique_id
+		// refuses the document as a whole (DEVICE_DISCOVERY_SCHEMA in
+		// homeassistant/components/mqtt/schemas.py, applied by
+		// _parse_device_payload in discovery.py), and a component that fails
+		// its own platform schema would be refused by Home Assistant anyway
+		// (async_setup_entity_entry_helper in mqtt/entity.py), so withholding
+		// it loses nothing.
 		//
 		// StripWarnings stays false. A strippable finding is a key Home
 		// Assistant removes on receipt (the discovery schemas run with
@@ -148,8 +144,8 @@ func (l bridgeStatusLayout) Maintenance(item ...string) string {
 	return NewTopicBuilder(l.base).Maintenance(item...)
 }
 
-// lateSubscriber resolves the bridge's subscribe-capable client at call time
-// rather than at construction.
+// lateSubscriber is the subscribe side of the shared runtime. It resolves the
+// bridge's subscribe clients at call time rather than at construction.
 //
 // [hagomqtt.Split] wants the publisher and the subscriber up front, and this
 // bridge has only the first of them when [NewBridge] runs: production wires
@@ -159,13 +155,23 @@ func (l bridgeStatusLayout) Maintenance(item ...string) string {
 // happens to satisfy [Client], which is how the tests and the no-broker
 // wiring reach it — in the one place that already decides it.
 //
-// It resolves [Bridge.subscribeClient] and NOT [Bridge.cleanupSubscriber]:
-// the one subscription that goes through here is the Home Assistant birth
-// watch, which has to outlive every sweep window. The sweep connection is
-// torn down when a window closes and dropped outright when an UNSUBSCRIBE
-// fails, so a birth watch on it would end silently and Home Assistant
-// restarts would stop replaying discovery.
+// The runtime subscribes for two reasons and each has its own client. The Home
+// Assistant birth watch has to outlive every sweep window, so it stays on
+// [Bridge.subscribeClient]: the sweep connection is torn down when a window
+// closes and dropped outright when an UNSUBSCRIBE fails, so a birth watch on
+// it would end silently and Home Assistant restarts would stop replaying
+// discovery. Every other filter is the snapshot of a discovery sweep
+// ([hapublisher.Runtime.Sweep]) and goes to [Bridge.cleanupSubscriber], as
+// the bridge's own sweeps do.
 type lateSubscriber struct{ b *Bridge }
+
+// clientFor returns the client filter is subscribed on.
+func (s lateSubscriber) clientFor(filter string) (Subscriber, bool) {
+	if filter == s.b.BirthTopic() {
+		return s.b.subscribeClient()
+	}
+	return s.b.cleanupSubscriber()
+}
 
 // Subscribe implements [Subscriber].
 func (s lateSubscriber) Subscribe(
@@ -175,7 +181,7 @@ func (s lateSubscriber) Subscribe(
 	handler MessageHandler,
 	opts ...SubscribeOption,
 ) (SubscribeResult, error) {
-	sub, ok := s.b.subscribeClient()
+	sub, ok := s.clientFor(filter)
 	if !ok {
 		return SubscribeResult{}, errCleanupClientLacksSubscribe
 	}
@@ -184,7 +190,7 @@ func (s lateSubscriber) Subscribe(
 
 // Unsubscribe implements [Subscriber].
 func (s lateSubscriber) Unsubscribe(ctx context.Context, filter string) error {
-	sub, ok := s.b.subscribeClient()
+	sub, ok := s.clientFor(filter)
 	if !ok {
 		return errCleanupClientLacksSubscribe
 	}
@@ -198,12 +204,9 @@ func (s lateSubscriber) Unsubscribe(ctx context.Context, filter string) error {
 // It is returned as data because a will belongs to CONNECT, and CONNECT
 // happens before a bridge exists — the composition root builds the client
 // first. So this is not what configures the will; it is what the will is
-// checked against (TestConfiguredLastWillMatchesTheBridgePolicy), which is
-// the half that actually failed in the family. Two reference bridges
-// configure a will whose topic no published entity references, so the broker
-// dutifully writes "offline" on a hard crash and every entity stays
-// available forever, showing its last value. A will nobody reads is
-// indistinguishable from no will at all.
+// checked against (TestConfiguredLastWillMatchesTheBridgePolicy). A will
+// whose topic no published entity references is indistinguishable from no
+// will at all.
 //
 // The QoS the runtime reports is deliberately not carried into the returned
 // value: this daemon has always connected with the will at the CONNECT

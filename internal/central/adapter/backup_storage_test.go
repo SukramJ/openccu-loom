@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The openccu-loom Authors.
 
 package adapter
 
@@ -1201,7 +1201,7 @@ func newMultiCentralRegistryForBackupTest(t *testing.T, names ...string) *centra
 }
 
 // TestBackupAdapterRestoreTargetsOwningCentralNotAnyOther is the core
-// multi-CCU regression guard for B2: with two registered centrals and a
+// multi-CCU regression guard: with two registered centrals and a
 // per-central restorer wired for each, restoring a backup owned by the
 // second central must invoke only that central's restorer — never the
 // first one's. Before this fix, [BackupAdapter] held a single global
