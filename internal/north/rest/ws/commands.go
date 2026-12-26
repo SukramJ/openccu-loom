@@ -117,6 +117,7 @@ var writeCommandRoles = map[string]auth.Role{
 	"links.remove":                        auth.RoleOperator,
 	"links.set_info":                      auth.RoleOperator,
 	"paramset.copy":                       auth.RoleOperator,
+	"paramset.determine":                  auth.RoleOperator, // starts a calibration run on the device
 	"paramset.put":                        auth.RoleOperator,
 	"programs.execute":                    auth.RoleOperator,
 	"schedules.active_profile.set":        auth.RoleOperator,
@@ -208,7 +209,6 @@ var readOnlyCommands = map[string]struct{}{
 	"links.list":                  {},
 	"links.list_all":              {},
 	"paramset.description":        {},
-	"paramset.determine":          {},
 	"paramset.form_schema":        {},
 	"paramset.get":                {},
 	"programs.list":               {},

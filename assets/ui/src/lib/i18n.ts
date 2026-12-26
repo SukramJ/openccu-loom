@@ -3239,10 +3239,10 @@ const EN: Catalog = {
   "parameter.unknown_type": "Unknown type: {type}",
   "parameter.execute": "Run",
   "parameter.custom": "Custom value",
-  // "Determine" button: reads the parameter's current value from the
-  // device (OPERATIONS 0x08) and stages it into the editor.
+  // "Determine" button: the device determines the parameter itself
+  // (OPERATIONS 0x08); the value is staged into the editor.
   "parameter.determine": "Determine",
-  "parameter.determine.tooltip": "Read the current value from the device",
+  "parameter.determine.tooltip": "Let the device determine the value. This may start a calibration.",
   "parameter.determine.done": "Determined {name} from the device",
   "parameter.determine.failed": "Determine failed",
   "parameter.determine.unsupported":
@@ -7683,7 +7683,7 @@ const DE: Catalog = {
   "parameter.execute": "Ausführen",
   "parameter.custom": "Benutzerdefiniert",
   "parameter.determine": "Bestimmen",
-  "parameter.determine.tooltip": "Aktuellen Wert vom Gerät bestimmen",
+  "parameter.determine.tooltip": "Das Gerät den Wert bestimmen lassen. Das kann eine Kalibrierung starten.",
   "parameter.determine.done": "{name} vom Gerät bestimmt",
   "parameter.determine.failed": "Bestimmen fehlgeschlagen",
   "parameter.determine.unsupported":

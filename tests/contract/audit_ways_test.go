@@ -194,8 +194,7 @@ var auditedRESTWays = map[string]auditedWay{
 	"POST /webhook/value":                                                {exempt: "plain operation of a device by a data-point value"},
 }
 
-// auditedWSWays classifies every role-gated WebSocket command, and
-// paramset.determine, which starts a calibration run without a role.
+// auditedWSWays classifies every role-gated WebSocket command.
 var auditedWSWays = map[string]auditedWay{
 	"addon_update.check":                  {exempt: "reads the CCU again and changes nothing on it"},
 	"addon_update.install":                {action: audit.ActionAddonUpdateInstall},

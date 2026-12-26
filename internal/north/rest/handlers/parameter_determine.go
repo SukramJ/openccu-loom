@@ -16,7 +16,7 @@ import (
 type ParameterDeterminer = interfaces.ParameterDeterminer
 
 // determineRequest is the body of a determine request: the single
-// parameter whose live value should be read from the device.
+// parameter the device should establish itself.
 type determineRequest struct {
 	Parameter string `json:"parameter"`
 }
@@ -30,11 +30,12 @@ type determineResponse struct {
 // DetermineParameter serves
 // `POST /devices/{addr}/channels/{no}/paramsets/{key}/determine`.
 //
-// It reads the current live value of one parameter straight from the
-// device via the CCU's determineParameter operation (the MASTER editor's
-// "Determine" button). This is a read — no edit-lock token is required —
-// but it does trigger a device round-trip, so the caller names the
-// parameter in the request body:
+// It has the device establish one parameter itself through the CCU's
+// determineParameter operation (the MASTER editor's "Determine" button), for
+// example the load calibration of a dimmer. That is a run on the device and
+// not a read, so the router asks for the operator role. It sends no value, so
+// no edit-lock token is required. The caller names the parameter in the
+// request body:
 //
 //	{ "parameter": "TEMPERATURE" }
 //

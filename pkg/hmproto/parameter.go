@@ -82,7 +82,8 @@ func (p *ParameterData) IsWritable() bool { return p.Operations.IsWritable() }
 func (p *ParameterData) IsEvent() bool { return p.Operations.IsEvent() }
 
 // IsDeterminable reports whether OPERATIONS has the DETERMINE bit set —
-// the parameter's live value can be read on demand via determineParameter.
+// the device can establish the parameter itself on demand, via
+// determineParameter.
 func (p *ParameterData) IsDeterminable() bool { return p.Operations.IsDeterminable() }
 
 // IsVisible reports whether FLAGS has the VISIBLE bit set.

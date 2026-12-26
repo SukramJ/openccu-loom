@@ -93,7 +93,8 @@ type LinkProfilesProvider interface {
 	ApplyLinkProfile(ctx context.Context, receiverChannelAddress, senderChannelAddress string, profileID int) (int, error)
 }
 
-// ParameterDeterminer is the write/read surface for `paramset.determine`.
+// ParameterDeterminer backs `paramset.determine`: the device establishes one
+// parameter itself, which can be a calibration run.
 // Mirrors Python `ws_determine_parameter` (websocket_api.py) which
 // calls `device.client.determine_parameter`.
 type ParameterDeterminer interface {
@@ -473,7 +474,7 @@ func linksApplyProfileHandler(p LinkProfilesProvider, locks EditLockVerifier) Co
 }
 
 // paramsetDetermineHandler implements `paramset.determine`.
-// Auto-detects a parameter value from the device via determine_parameter.
+// The device establishes one parameter itself, which can be a calibration run.
 // Mirrors Python `ws_determine_parameter` (websocket_api.py).
 //
 // Request: { "interface_id": str, "channel_address": str, "parameter_id": str }

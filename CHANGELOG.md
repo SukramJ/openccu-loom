@@ -292,6 +292,11 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   resets of the Matter bridge, silenced warnings, ignored systems, diagnostic
   reports, calibration runs and taken-over edit sessions. What is recorded and
   what is not is described under "Audit log" in the authentication guide.
+- **"Determine" in the device settings needs the operator role.** It can start
+  a calibration on the device, and a viewer could do that until now, also with
+  `POST /devices/{addr}/channels/{no}/paramsets/{key}/determine` and the
+  WebSocket command `paramset.determine`. The Config UI hides the button for a
+  viewer.
 - **Before upgrading, make sure you know an admin password that is stored in
   the database.** Users and API tokens in the config file
   (`north.rest.auth.users`, `north.rest.auth.tokens`) used to work next to

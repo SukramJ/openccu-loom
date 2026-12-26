@@ -37,7 +37,7 @@ func TestEveryRESTChangeIsAudited(t *testing.T) {
 
 func TestEveryWSChangeIsAudited(t *testing.T) {
 	t.Parallel()
-	checkWays(t, append(ws.WriteCommands(), "paramset.determine"), auditedWSWays, "auditedWSWays")
+	checkWays(t, ws.WriteCommands(), auditedWSWays, "auditedWSWays")
 }
 
 func TestEveryMCPChangeIsAudited(t *testing.T) {

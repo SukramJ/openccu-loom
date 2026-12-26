@@ -395,7 +395,7 @@ Live config section read / write / delete + schema introspection
 
 | Method | Path | Summary | Access |
 |---|---|---|---|
-| POST | `/devices/{addr}/channels/{no}/paramsets/{key}/determine` | Read one parameter's live value from the device | viewer |
+| POST | `/devices/{addr}/channels/{no}/paramsets/{key}/determine` | Have the device establish one parameter itself | operator |
 | GET | `/devices/{addr}/paramsets/{key}` |  | viewer |
 | PUT | `/devices/{addr}/paramsets/{key}` | Write a paramset atomically (one wire call) | operator |
 | GET | `/devices/{addr}/paramsets/{key}/apply-targets` | Channels a MASTER paramset may be applied to | viewer |

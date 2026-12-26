@@ -580,10 +580,10 @@ export const api = {
       `/devices/${encodeURIComponent(channelAddress)}/paramsets/${paramset}`,
     );
   },
-  // Read one parameter's current live value straight from the device
-  // (the MASTER editor's "Determine" button). A read, so no edit-lock
-  // token — but it triggers a device round-trip. Returns the device's
-  // value; the caller stages it into the editor's working copy so dirty
+  // Have the device determine one parameter itself (the MASTER editor's
+  // "Determine" button). It may start a calibration run, so it needs the
+  // operator role; it sends no value, so it takes no edit-lock token.
+  // Returns the value the CCU answered with; the caller stages it into the editor's working copy so dirty
   // tracking / undo keep working. Mirrors the WS `paramset.determine`
   // command, which the SPA cannot call (its WS channel is event-only).
   determineParameter(

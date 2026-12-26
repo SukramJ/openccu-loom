@@ -39,6 +39,8 @@ var roleGateWriteCommands = []struct {
 	{"paramset.put", `{"channel_address":"ABC0001:1","paramset_key":"VALUES","values":{"STATE":true}}`, auth.RoleOperator},
 	{"sysvars.set", `{"name":"PartyMode","value":true}`, auth.RoleOperator},
 	{"device.rename", `{"address":"ABC0001","name":"Test"}`, auth.RoleOperator},
+	// Named like a read, but the device starts a calibration run.
+	{"paramset.determine", `{"interface_id":"BidCos-RF","channel_address":"ABC0001:1","parameter_id":"LOAD_ERROR_CALIB"}`, auth.RoleOperator},
 	{"backup.trigger", `{}`, auth.RoleAdmin},
 	{"backups.trigger", `{"central_name":"alpha"}`, auth.RoleAdmin},
 	{"ccu.cache_clear", `{}`, auth.RoleAdmin},
@@ -70,7 +72,7 @@ func newRoleGateRouter() *Router {
 		Paramsets:    &stubParamsetWriter{},
 		CacheClearer: &stubCacheClearer{},
 	})
-	RegisterMissingCommands(r, MissingCommandsConfig{RSSIInfo: &stubRSSI{}})
+	RegisterMissingCommands(r, MissingCommandsConfig{RSSIInfo: &stubRSSI{}, ParameterDeterminer: &stubParameterDeterminer{}})
 	return r
 }
 

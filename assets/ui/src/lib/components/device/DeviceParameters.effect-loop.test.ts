@@ -9,6 +9,7 @@ import type { ChannelSummary, DeviceDetail, UISchema } from "$lib/api/types";
 
 const { mockUiSchema } = vi.hoisted(() => ({ mockUiSchema: vi.fn() }));
 
+vi.mock("$lib/stores/auth.svelte", () => ({ authStore: { identity: null } }));
 vi.mock("$lib/api/client", () => ({
   api: {
     uiSchema: (...a: unknown[]) => mockUiSchema(...a),

@@ -27,6 +27,7 @@ const {
   mockPutParamset: vi.fn(),
 }));
 
+vi.mock("$lib/stores/auth.svelte", () => ({ authStore: { identity: null } }));
 vi.mock("$lib/api/client", () => ({
   api: {
     uiSchema: (...args: unknown[]) => mockUiSchema(...args),

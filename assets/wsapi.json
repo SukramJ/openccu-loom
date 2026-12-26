@@ -1062,7 +1062,7 @@
   },
   {
    "category": "paramsets",
-   "description": "Auto-detect a parameter value from the device via determine_parameter.",
+   "description": "Have the device establish one parameter itself through the CCU's determineParameter operation, for example the load calibration of a dimmer. This starts a run on the device, so it needs the operator role. value is null when the CCU answers without one; read the paramset again in that case.",
    "name": "paramset.determine",
    "args": {
     "interface_id": "string",

@@ -129,8 +129,8 @@ type Deps struct {
 	ConfigRepair handlers.DeviceConfigRepairService
 	// ParameterDeterminer backs
 	// POST /devices/{addr}/channels/{no}/paramsets/{key}/determine — the
-	// MASTER editor's "Determine" button, which reads one parameter's live
-	// value straight from the device. Nil disables the route (404); shares
+	// MASTER editor's "Determine" button, which has the device establish one
+	// parameter itself (a calibration run) and needs the operator role. Nil disables the route (404); shares
 	// the domain call with the WS `paramset.determine` command.
 	ParameterDeterminer handlers.ParameterDeterminer
 	// WebhookInboundEnabled mounts the inbound webhook routes
@@ -984,10 +984,11 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 					handlers.PutWeekProfileChannelLock(d.Devices, d.AuditRecorder))
 			}
 			if d.ParameterDeterminer != nil {
-				// Read one parameter's live value from the device (the MASTER
-				// editor's "Determine" button). A read, so no edit-lock token —
-				// but it triggers a device round-trip all the same.
-				pr.With(dc).Post("/devices/{addr}/channels/{no}/paramsets/{key}/determine",
+				// Have the device establish one parameter itself (the MASTER
+				// editor's "Determine" button). It starts a calibration run,
+				// so it takes the role of a paramset write; it sends no value,
+				// so it takes no edit-lock token.
+				pr.With(op, dc).Post("/devices/{addr}/channels/{no}/paramsets/{key}/determine",
 					handlers.DetermineParameter(d.ParameterDeterminer))
 			}
 			if d.UISchema != nil {
