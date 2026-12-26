@@ -221,8 +221,9 @@ func (e *Engine) publishSourcesChanged(a *zone, t *track, causeKind string) {
 //
 // resumed tells an incident the engine found open, when it started or when
 // the zone was repaired, from one that began since. Starting can open one: an
-// entry delay that ran out while the daemon was down, or a door found open. Its trigger event was sent
-// before the listener was there, so take is the first to hear of it.
+// entry delay that ran out while the daemon was down, or a door found open.
+// Its trigger event was sent before the listener was there, so take is the
+// first to hear of it.
 func (e *Engine) OpenIncidents(take func(ev hmevent.AlarmTriggeredEvent, resumed bool)) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
