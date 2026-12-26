@@ -48,6 +48,7 @@ type apiSurface struct {
 // field stop meaning what my client assumed", asked by someone reading an old
 // integration years later.
 var valueSemanticsChanges = []string{
+	"21.19.0 GET and POST /install-mode/interfaces, POST /devices/{addr}/install-mode and the WS install-mode commands: vocabulary — BidCos-Wired has no pairing window, so the list leaves it out, and asking for one on it or for one of its devices answers 422 (WS `bad_request`) and names the bus search, where the list had an entry for it and the daemon passed the request on to the CCU. A client reads from InterfaceState.pairing which interface is searched. List entries, statuses and error codes are not part of the surface this guard diffs, so no diff sees it",
 	"21.18.0 POST /devices/{addr}/channels/{no}/paramsets/{key}/determine and WS paramset.determine: meaning — it can start a calibration run on the device, so it needs the operator role; a viewer, who could call it before, gets 403. `value` is null when the CCU answers without one",
 	"21.17.0 AlarmZoneStatus.incident / AlarmStateChangedPayload.incident_id: meaning — an intrusion and a hazard or panic incident run beside each other, the intrusion is the one named, and the id can change while the zone stays `triggered`. Same key, same type, so no diff sees it",
 	"21.17.0 SecurityClassState.active for the class `panic`: meaning — it is active as long as the panic incident that is shown runs, with or without a source, where it followed the data point of the panic sensor",

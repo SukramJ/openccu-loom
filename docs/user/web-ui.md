@@ -38,7 +38,7 @@ The app is organised into views. The main ones, and the everyday tasks they cove
 |------|-------------------|
 | **Alarm system** | The built-in alarm system: arming, zones, sensors and sirens. See the [Alarm and Security & Safety guide](../alarm-user-guide.md). |
 | **Security & Safety** | Smoke, water, tamper and power reporting with its fault state — always on, whether or not the alarm system is configured. See [Security & Safety](../alarm-user-guide.md#12-security-safety). |
-| **Devices** | Browse all devices across your CCUs, drill into channels and parameters. **Add device** starts pairing: pick the interface, open the pairing window, and accept and name a device as it joins. |
+| **Devices** | Browse all devices across your CCUs, drill into channels and parameters. **Add device** starts pairing: pick the interface, open the pairing window (on the wired bus: search it), and accept and name a device as it joins. |
 | **Device detail** | Inspect one device, read and change its data points, and configure it. |
 | **Fleet** | Fleet-wide view across every configured CCU. |
 | **Radio & battery** | Review per-device radio signal strength (RSSI), battery level and reachability. |
@@ -96,6 +96,8 @@ If you are unsure what "device", "channel", and "data point" mean, read [Core co
 ## Adding devices
 
 Pair a new device with **Add device** in the **Devices** view: pick the interface, open the pairing window, and put the device into pairing mode.
+
+A wired device (`BidCos-Wired`) has no pairing mode. Connect it to the bus, pick the `BidCos-Wired` interface and choose **Search wired bus**; the devices the search finds appear in the list. Home Assistant has a button for the same search on the CCU's device card when it is connected over MQTT.
 
 A newly paired device is not handed to your other systems straight away. OpenCCU-Loom holds it in two steps, which you find in the add-device dialog and in the **New devices** view. The view is offered on every system — a CCU, an OpenCCU and an openccu-lite box alike; on a CCU it also lists the devices waiting in the CCU's own inbox.
 

@@ -3,10 +3,9 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { api, ApiError } from "$lib/api/client";
-  import type { InstallModeInterfaceEntry } from "$lib/api/types";
   import Button from "$lib/components/ui/Button.svelte";
   import Select from "$lib/components/ui/Select.svelte";
-  import { installModeStore } from "$lib/stores/installMode.svelte";
+  import { installModeStore, type PairingChoice } from "$lib/stores/installMode.svelte";
   import { centralStore } from "$lib/stores/centrals.svelte";
   import {
     isValidHmIPKeyInput,
@@ -19,8 +18,9 @@
   // The controls that start pairing, structured by what applies to the
   // chosen interface: first the interface, then for a radio one primary
   // "start pairing" action with the countdown and the targeted variants
-  // (by serial, HmIP SGTIN + key) folded away as secondary options; for the
-  // wired bus a bus search instead of a pairing window.
+  // (by serial, HmIP SGTIN + key) folded away as secondary options; for a
+  // bus that is searched a search instead of a pairing window. Which of the
+  // two applies is what the daemon reports for the interface.
   //
   // The host owns the install-mode poll (installModeStore.ensurePoll /
   // release) for as long as it shows these controls; this component only
@@ -37,15 +37,15 @@
 
   // An interface is identified by its central and its name: two centrals
   // can both report HmIP-RF.
-  function keyOf(e: InstallModeInterfaceEntry): string {
-    return `${e.central ?? ""}/${e.interface}`;
+  function keyOf(e: PairingChoice): string {
+    return `${e.central}/${e.interface}`;
   }
 
   const multiCentral = $derived(
-    new Set(installModeStore.interfaces.map((e) => e.central ?? "")).size > 1,
+    new Set(installModeStore.choices.map((e) => e.central)).size > 1,
   );
 
-  function labelOf(e: InstallModeInterfaceEntry): string {
+  function labelOf(e: PairingChoice): string {
     const base = multiCentral && e.central ? `${e.interface} · ${e.central}` : e.interface;
     return e.active ? `${base} ●` : base;
   }
@@ -54,20 +54,20 @@
   // Keep the selection valid: default to the first interface once the list
   // loads, and recover if the selected interface disappears.
   $effect(() => {
-    const list = installModeStore.interfaces;
+    const list = installModeStore.choices;
     if (list.length === 0) return;
     if (!list.some((i) => keyOf(i) === selectedKey)) {
       selectedKey = keyOf(list[0]);
     }
   });
   const scopeEntry = $derived(
-    installModeStore.interfaces.find((i) => keyOf(i) === selectedKey),
+    installModeStore.choices.find((i) => keyOf(i) === selectedKey),
   );
   const selectedInterface = $derived(scopeEntry?.interface ?? "");
   const scopeActive = $derived(scopeEntry?.active ?? false);
   const scopeRemaining = $derived(scopeEntry?.seconds ?? null);
   const selectedIsHmIP = $derived(selectedInterface.startsWith("HmIP"));
-  const selectedIsWired = $derived(selectedInterface === "BidCos-Wired");
+  const selectedIsSearched = $derived(scopeEntry?.pairing === "search");
   // Address-targeted pairing (by serial) binds the CCU's install mode to one
   // device address. The API contract states HmIP radios have no such
   // pairing on the CCU side and names SGTIN + key as the HmIP way, so the
@@ -196,7 +196,7 @@
     "border-red-400 bg-red-50 text-red-900 dark:border-red-700 dark:bg-red-950 dark:text-red-200";
 </script>
 
-{#if installModeStore.interfaces.length > 1}
+{#if installModeStore.choices.length > 1}
   <div class="mb-4 flex flex-wrap items-center gap-2">
     <span class="text-xs text-[var(--ha-secondary-text-color)]">
       {t("add_device.interface_label")}
@@ -205,7 +205,7 @@
       class="w-auto"
       bind:value={selectedKey}
       ariaLabel={t("add_device.interface_label")}
-      options={installModeStore.interfaces.map((e) => ({
+      options={installModeStore.choices.map((e) => ({
         value: keyOf(e),
         label: labelOf(e),
       }))}
@@ -213,12 +213,12 @@
   </div>
 {/if}
 
-{#if installModeStore.interfaces.length === 0}
+{#if installModeStore.choices.length === 0}
   <p class="mb-4 text-sm text-[var(--ha-secondary-text-color)]">
     {t("add_device.no_interfaces")}
   </p>
-{:else if selectedIsWired}
-  <!-- BidCos-Wired: scan the bus for new devices (no pairing window). -->
+{:else if selectedIsSearched}
+  <!-- BidCos-Wired: search the bus for new devices (no pairing window). -->
   <div class="mb-4 flex flex-wrap items-center gap-2">
     <Button
       type="button"

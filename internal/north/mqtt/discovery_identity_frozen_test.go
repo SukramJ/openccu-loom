@@ -167,6 +167,12 @@ func TestDiscoveryIdentityUnchangedByTopicConvention(t *testing.T) {
 			t.Errorf("%s: decode: %v", file, err)
 			continue
 		}
+		if file == "discovery_golden_hub.json" {
+			// Entities added since have no earlier identity to keep.
+			for name := range hubGoldenAddedSinceTheGate {
+				delete(golden, name)
+			}
+		}
 		if len(golden) != len(want) {
 			t.Errorf("%s: %d cases now, %d before the topic move — a case was added or dropped", file, len(golden), len(want))
 		}

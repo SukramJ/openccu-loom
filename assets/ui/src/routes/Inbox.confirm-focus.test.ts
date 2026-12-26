@@ -94,7 +94,7 @@ vi.mock("$lib/stores/installMode.svelte", () => ({
   installModeStore: {
     active: false,
     remainingSeconds: null,
-    interfaces: [],
+    choices: [],
     busy: false,
     banner: null,
     refresh: vi.fn(),

@@ -358,6 +358,8 @@ func validateInstallModeRequest(req InstallModeInterfaceRequest) string {
 	switch {
 	case req.Interface == "":
 		return "interface is required"
+	case errors.Is(hub.RequirePairingWindow(req.Interface), hub.ErrPairingBySearch):
+		return hub.RequirePairingWindow(req.Interface).Error()
 	case req.Seconds < 0:
 		return "seconds must be >= 0"
 	case (req.SGTIN != "") != (req.Key != ""):

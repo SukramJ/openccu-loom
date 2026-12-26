@@ -51,7 +51,8 @@ type SysvarWriter interface {
 //     :602-603). There is no lower bound; a duration of 0 does not become a
 //     default, it takes the else branch and turns install mode OFF.
 //   - HmIP-RF: whether the HmIP server bounds the value is unverified.
-//   - BidCos-Wired: hs485d implements no setInstallMode at all.
+//   - BidCos-Wired: hs485d implements no setInstallMode at all, so the
+//     interface gets no install-mode data point ([RequirePairingWindow]).
 //   - CUxD, VirtualDevices, HmIP-Wired: unverified; no source read.
 //
 // So a request of 3600 s is silently ten minutes on BidCos-RF. A surface

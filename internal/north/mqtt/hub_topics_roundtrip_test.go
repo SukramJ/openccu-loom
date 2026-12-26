@@ -73,6 +73,7 @@ func TestHubPlaneTopicsRoundTrip(t *testing.T) {
 		db.BuildInboxDiscovery(central),
 		db.BuildInstallModeSensorDiscovery(central, "HmIP-RF"),
 		db.BuildInstallModeButtonDiscovery(central, "HmIP-RF"),
+		db.BuildDeviceSearchButtonDiscovery(central, "BidCos-Wired"),
 		db.BuildConnectivityDiscovery(central, "HmIP-RF"),
 		db.BuildDaemonStatusDiscovery(central),
 		db.BuildSystemHealthDiscovery(central),

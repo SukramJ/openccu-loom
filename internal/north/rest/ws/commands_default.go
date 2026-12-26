@@ -14,6 +14,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/configui"
 	"github.com/SukramJ/openccu-loom/internal/health"
+	hubmodel "github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/internal/model/weekprofile"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -948,11 +949,14 @@ func installModeEnableHandler(q HubQuery) CommandHandler {
 		if (args.SGTIN != "") != (args.Key != "") {
 			return nil, NewCommandError(CommandErrorBadRequest, "sgtin and key must be supplied together")
 		}
+		ifaceID := normalizeInstallModeInterfaceID(args.InterfaceID)
+		if err := hubmodel.RequirePairingWindow(ifaceID); err != nil {
+			return nil, NewCommandError(CommandErrorBadRequest, err.Error())
+		}
 		h, err := centralHub(q, args.CentralName)
 		if err != nil {
 			return nil, err
 		}
-		ifaceID := normalizeInstallModeInterfaceID(args.InterfaceID)
 		if args.SGTIN != "" {
 			if err := h.EnableInstallModeLocal(ctx, ifaceID, args.DurationSeconds, args.SGTIN, args.Key); err != nil {
 				return nil, commandErr(CommandErrorInternal, "enable_install_mode_local: ", err)
@@ -975,11 +979,15 @@ func installModeDisableHandler(q HubQuery) CommandHandler {
 		if args.InterfaceID == "" {
 			return nil, NewCommandError(CommandErrorBadRequest, "interface_id required")
 		}
+		ifaceID := normalizeInstallModeInterfaceID(args.InterfaceID)
+		if err := hubmodel.RequirePairingWindow(ifaceID); err != nil {
+			return nil, NewCommandError(CommandErrorBadRequest, err.Error())
+		}
 		h, err := centralHub(q, args.CentralName)
 		if err != nil {
 			return nil, err
 		}
-		if err := h.DisableInstallMode(ctx, normalizeInstallModeInterfaceID(args.InterfaceID)); err != nil {
+		if err := h.DisableInstallMode(ctx, ifaceID); err != nil {
 			return nil, commandErr(CommandErrorInternal, "disable_install_mode: ", err)
 		}
 		return map[string]any{"enabled": false, "interface_id": args.InterfaceID}, nil

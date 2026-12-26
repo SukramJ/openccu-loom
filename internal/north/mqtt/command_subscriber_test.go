@@ -528,6 +528,17 @@ func (f *fakeInstallModeSink) ActivateInstallMode(_ context.Context, centralName
 	return nil
 }
 
+type fakeDeviceSearchSink struct {
+	calls          atomic.Int32
+	central, iface string
+}
+
+func (f *fakeDeviceSearchSink) StartDeviceSearch(_ context.Context, centralName, interfaceID string) error {
+	f.calls.Add(1)
+	f.central, f.iface = centralName, interfaceID
+	return nil
+}
+
 func TestCommandSubscriberInstallModePressTopic(t *testing.T) {
 	t.Parallel()
 	noop := NewNoopClient()

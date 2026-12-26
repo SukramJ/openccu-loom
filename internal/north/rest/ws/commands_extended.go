@@ -14,6 +14,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/central/cachereset"
 	"github.com/SukramJ/openccu-loom/internal/configui"
+	hubmodel "github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/handlers"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
@@ -758,6 +759,9 @@ func deviceInstallModeHandler(d DeviceWriter) CommandHandler {
 			p.Duration = 60
 		}
 		if err := d.SetInstallMode(ctx, p.Address, p.Duration); err != nil {
+			if errors.Is(err, hubmodel.ErrPairingBySearch) {
+				return nil, NewCommandError(CommandErrorBadRequest, "device.install_mode: "+err.Error())
+			}
 			return nil, fmt.Errorf("device.install_mode: %w", err)
 		}
 		return map[string]any{"address": p.Address, "duration_seconds": p.Duration}, nil

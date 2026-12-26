@@ -1886,6 +1886,19 @@
       ]
     },
     {
+      "name": "PairingMethod",
+      "values": [
+        {
+          "go_name": "PairingMethodSearch",
+          "wire_value": "search"
+        },
+        {
+          "go_name": "PairingMethodWindow",
+          "wire_value": "window"
+        }
+      ]
+    },
+    {
       "name": "Parameter",
       "values": [
         {

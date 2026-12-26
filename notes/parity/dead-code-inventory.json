@@ -1,14 +1,14 @@
 {
-  "generated": "e0a721ec4",
-  "head": "e0a721ec4",
+  "generated": "cba0f8a18",
+  "head": "cba0f8a18",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 6214,
-    "reachable": 4212,
+    "total_exported": 6223,
+    "reachable": 4221,
     "whitelisted": 1948,
     "unreachable": 54
   },
@@ -450,14 +450,14 @@
       "package": "pkg/hmenum",
       "identifier": "InterfacesRequiringPeriodicRefresh",
       "file": "pkg/hmenum/interface.go",
-      "line": 189,
+      "line": 220,
       "kind": "var"
     },
     {
       "package": "pkg/hmenum",
       "identifier": "LinkableInterfaces",
       "file": "pkg/hmenum/interface.go",
-      "line": 201,
+      "line": 232,
       "kind": "var"
     },
     {
@@ -10001,7 +10001,7 @@
       "identifier": "AddonUpdater",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 229
+      "line": 230
     },
     {
       "package": "internal/north/rest/ws",
@@ -10113,14 +10113,14 @@
       "identifier": "BackupsService",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_default.go",
-      "line": 275
+      "line": 276
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CacheClearer",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 198
+      "line": 199
     },
     {
       "package": "internal/north/rest/ws",
@@ -10148,21 +10148,21 @@
       "identifier": "CentralHub",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_default.go",
-      "line": 194
+      "line": 195
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CentralInfo",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 131
+      "line": 132
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "CentralLinksManager",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 160
+      "line": 161
     },
     {
       "package": "internal/north/rest/ws",
@@ -10197,21 +10197,21 @@
       "identifier": "ChangeHistoryClearer",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 220
+      "line": 221
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "ChangeHistoryQuery",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 124
+      "line": 125
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "ChannelReloader",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_default.go",
-      "line": 297
+      "line": 298
     },
     {
       "package": "internal/north/rest/ws",
@@ -10393,7 +10393,7 @@
       "identifier": "DefaultCommandsConfig",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_default.go",
-      "line": 309
+      "line": 310
     },
     {
       "package": "internal/north/rest/ws",
@@ -10456,7 +10456,7 @@
       "identifier": "DeviceQuery",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_default.go",
-      "line": 57
+      "line": 58
     },
     {
       "package": "internal/north/rest/ws",
@@ -10484,7 +10484,7 @@
       "identifier": "DeviceReloader",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_default.go",
-      "line": 284
+      "line": 285
     },
     {
       "package": "internal/north/rest/ws",
@@ -10505,7 +10505,7 @@
       "identifier": "DeviceStatisticsQuery",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 206
+      "line": 207
     },
     {
       "package": "internal/north/rest/ws",
@@ -10533,7 +10533,7 @@
       "identifier": "DeviceWriter",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 31
+      "line": 32
     },
     {
       "package": "internal/north/rest/ws",
@@ -10554,21 +10554,21 @@
       "identifier": "EditLockVerifier",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 117
+      "line": 118
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "ErrCentralRequired",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_default.go",
-      "line": 148
+      "line": 149
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "ErrCentralUnknown",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_default.go",
-      "line": 152
+      "line": 153
     },
     {
       "package": "internal/north/rest/ws",
@@ -10582,14 +10582,14 @@
       "identifier": "ExtendedCommandsConfig",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 253
+      "line": 254
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "ExtendedHub",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 142
+      "line": 143
     },
     {
       "package": "internal/north/rest/ws",
@@ -10603,14 +10603,14 @@
       "identifier": "FirmwareRefresher",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 213
+      "line": 214
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "GroupsQuery",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 1049
+      "line": 1053
     },
     {
       "package": "internal/north/rest/ws",
@@ -10631,7 +10631,7 @@
       "identifier": "HealthSnapshotProvider",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_default.go",
-      "line": 26
+      "line": 27
     },
     {
       "package": "internal/north/rest/ws",
@@ -10687,7 +10687,7 @@
       "identifier": "HubQuery",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_default.go",
-      "line": 160
+      "line": 161
     },
     {
       "package": "internal/north/rest/ws",
@@ -10701,7 +10701,7 @@
       "identifier": "InboxAcceptOptions",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_default.go",
-      "line": 264
+      "line": 265
     },
     {
       "package": "internal/north/rest/ws",
@@ -10764,7 +10764,7 @@
       "identifier": "LinkQuery",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_default.go",
-      "line": 76
+      "line": 77
     },
     {
       "package": "internal/north/rest/ws",
@@ -10897,14 +10897,14 @@
       "identifier": "ParamsetReader",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 104
+      "line": 105
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "ParamsetWriter",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 78
+      "line": 79
     },
     {
       "package": "internal/north/rest/ws",
@@ -10953,14 +10953,14 @@
       "identifier": "RegisterDefaultCommands",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_default.go",
-      "line": 360
+      "line": 361
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "RegisterExtendedCommands",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 333
+      "line": 334
     },
     {
       "package": "internal/north/rest/ws",
@@ -11023,7 +11023,7 @@
       "identifier": "ScheduleQuery",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_default.go",
-      "line": 111
+      "line": 112
     },
     {
       "package": "internal/north/rest/ws",
@@ -11079,14 +11079,14 @@
       "identifier": "SessionBackend",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_default.go",
-      "line": 44
+      "line": 45
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "SessionRecorder",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 175
+      "line": 176
     },
     {
       "package": "internal/north/rest/ws",
@@ -11149,14 +11149,14 @@
       "identifier": "ThrottleStats",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 189
+      "line": 190
     },
     {
       "package": "internal/north/rest/ws",
       "identifier": "UISchemaQuery",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_extended.go",
-      "line": 240
+      "line": 241
     },
     {
       "package": "internal/north/rest/ws",

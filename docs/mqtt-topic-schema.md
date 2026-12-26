@@ -216,7 +216,8 @@ below.
 | Week-profile select | `<name>/set/<central>/<iface>/<addr>/<ch>/week_profile` |
 | Schedule channel switch | `<name>/set/<central>/<iface>/<addr>/<ch>/schedule/switch/<key>` |
 | Custom-DP operation (action) | `<name>/set/<central>/devices/<addr>/cdps/<cdp>/<op>` |
-| Per-interface install mode | `<name>/set/<central>/hub/install_mode/<iface>` |
+| Per-interface install mode (HmIP-RF, BidCos-RF) | `<name>/set/<central>/hub/install_mode/<iface>` |
+| Bus search for new devices (BidCos-Wired, action) | `<name>/set/<central>/hub/device_search/<iface>` |
 | Add-on self-update install † | `<name>/set/system/addon_update` |
 | Alarm zone panel command † | `<name>/set/alarm/<zone>/panel` |
 
@@ -224,7 +225,13 @@ Go builder methods: `TopicBuilder.ParameterCommand`,
 `TopicBuilder.CustomDPServiceMethod`, `TopicBuilder.CombinedCommand`,
 `TopicBuilder.WeekProfileCommand`, `TopicBuilder.ScheduleSwitchCommand`,
 `TopicBuilder.CustomDPInvoke`, `TopicBuilder.AddonUpdateCommand`;
-`naming.MQTTHubInstallModeCommand`.
+`naming.MQTTHubInstallModeCommand`, `naming.MQTTHubDeviceSearchCommand`.
+
+BidCos-Wired has no pairing window: a press on its `install_mode` item is
+refused and logged. A press on `device_search` starts one search of the wired
+bus and returns at once; a press while it runs does nothing, and what the search
+finds appears in the inbox. Up to 0.123.0 the daemon declared install-mode
+entities for BidCos-Wired; it now clears their retained topics at start.
 
 The daemon consumes every row above through `+`-wildcard filters below
 `<name>/set/` (`CommandSubscriber.routes`), not through a per-topic builder
@@ -370,7 +377,7 @@ What the discovery payloads read:
 | Program trigger (run once, action) | `<name>/set/<central>/hub/programs/<id>/trigger` |
 | Program execute availability | `<name>/status/<central>/hub/programs/<id>/execute_available` |
 | Interface connectivity | `<name>/status/<central>/hub/connectivity/<iface>` |
-| Per-interface install-mode countdown | `<name>/status/<central>/hub/install_mode/<iface>` |
+| Per-interface install-mode countdown (HmIP-RF, BidCos-RF) | `<name>/status/<central>/hub/install_mode/<iface>` |
 | CCU firmware-update state | `<name>/status/<central>/hub/update` |
 | Alarm-message aggregate | `<name>/status/<central>/hub/alarm_messages` |
 | Service-message aggregate | `<name>/status/<central>/hub/service_messages` |
@@ -465,7 +472,7 @@ Go builder methods: `TopicBuilder.SystemStatus`, `TopicBuilder.HubStatus`,
 `TopicBuilder.HubSystemHealthScore`, `TopicBuilder.HubConnectionLatency`,
 `TopicBuilder.HubLastEventAge`, `TopicBuilder.HubUpdate`,
 `TopicBuilder.AddonUpdateState`.
-The sysvar/program/connectivity/install-mode/aggregate items are built by
+The sysvar/program/connectivity/install-mode/device-search/aggregate items are built by
 `internal/model/naming` free functions rather than `TopicBuilder` methods:
 `naming.MQTTHubSysvarState`, `naming.MQTTHubSysvarCommand`,
 `naming.MQTTHubProgramState`, `naming.MQTTHubProgramSet`,

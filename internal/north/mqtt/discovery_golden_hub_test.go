@@ -289,13 +289,15 @@ func hubGoldenSingletonCases(db *DefaultDiscoveryBuilder) []hubGoldenCase {
 		{"install-mode/button-hmip", db.BuildInstallModeButtonDiscovery(hubGoldenCentral, "HmIP-RF")},
 		{"install-mode/sensor-bidcos", db.BuildInstallModeSensorDiscovery(hubGoldenCentral, "BidCos-RF")},
 		{"install-mode/button-bidcos", db.BuildInstallModeButtonDiscovery(hubGoldenCentral, "BidCos-RF")},
-		// The default arm of that table. BidCos-Wired is a real pairing-
-		// capable interface with no short label, so it must slug to its own
-		// slot instead of falling into the "bidcos" bucket — if it ever did,
-		// the two interfaces would share one retained config topic and one
-		// unique_id, and only the payload published last would survive.
+		// The default arm of that table. BidCos-Wired has no pairing window
+		// and is no longer declared, but versions up to 0.123.0 declared both
+		// entities, and the publisher rebuilds them to clear exactly their
+		// retained configs: a changed topic here would leave the old entities
+		// in Home Assistant.
 		{"install-mode/sensor-bidcos-wired", db.BuildInstallModeSensorDiscovery(hubGoldenCentral, "BidCos-Wired")},
 		{"install-mode/button-bidcos-wired", db.BuildInstallModeButtonDiscovery(hubGoldenCentral, "BidCos-Wired")},
+
+		{"device-search/button-bidcos-wired", db.BuildDeviceSearchButtonDiscovery(hubGoldenCentral, "BidCos-Wired")},
 
 		{"connectivity/hmip", db.BuildConnectivityDiscovery(hubGoldenCentral, "HmIP-RF")},
 		{"connectivity/bidcos", db.BuildConnectivityDiscovery(hubGoldenCentral, "BidCos-RF")},

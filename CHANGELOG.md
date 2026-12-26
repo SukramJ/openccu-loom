@@ -8,6 +8,30 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **BidCos-Wired: a bus search instead of a pairing window.** The pairing
+  window never opened anything on the wired bus, because its daemon on the CCU
+  has no such call. New wired devices are found with a search. What changes for
+  you:
+  - **Home Assistant (MQTT) has a new button *Search for new devices
+    (BidCos-Wired)*.** It searches the bus once in the background; pressing it
+    again during a search does nothing. What the search finds appears in the
+    inbox.
+  - **Two Home Assistant entities go away**: the button *Activate Install Mode
+    BidCos-Wired* and the sensor *Install Mode BidCos-Wired duration*. The
+    daemon removes them at start. Change automations that use them.
+  - **REST, WebSocket and MQTT refuse the pairing window** for BidCos-Wired and
+    its devices and name the search: REST answers 422, WebSocket `bad_request`,
+    and MQTT logs a warning. `GET /install-mode/interfaces` no longer lists the
+    interface.
+  - The MQTT topic of the search is
+    `<name>/set/<central>/hub/device_search/BidCos-Wired`.
+- **`GET /interfaces` names how a new device joins** each interface:
+  `pairing` is `window` or `search`, and absent when no device can be paired
+  on it. The add-device dialog uses it, so it also offers the search on a CCU
+  whose only interface is BidCos-Wired. The MCP tool `list_interfaces` carries
+  it too.
+- REST API 21.19.0: `GET /interfaces` with `pairing`, and the refusal of the
+  pairing window for BidCos-Wired.
 - **go-fabric v0.47.0 → v0.48.0.** A controller's write of an access
   control entry whose fabric index is no number is refused; the index was
   replaced before. The schema snapshot and the store schema are unchanged.

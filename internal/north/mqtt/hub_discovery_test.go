@@ -6,6 +6,8 @@ package mqtt
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -572,7 +574,9 @@ func TestInstallModeSuffixBidcos(t *testing.T) {
 }
 
 // TestInstallModeDiscoveryIsDistinctPerPairingInterface pins that every
-// interface that can open a pairing window gets its own entity.
+// interface gets its own entity, BidCos-Wired included: its entities are
+// only built to clear what versions up to 0.123.0 declared, and a shared slot
+// would clear the live ones of BidCos-RF.
 //
 // The state and command topics are built per interface, but the entity
 // identity (discovery topic + unique_id) used to be derived from a
@@ -587,7 +591,7 @@ func TestInstallModeDiscoveryIsDistinctPerPairingInterface(t *testing.T) {
 	type coords struct{ component, node, object string }
 	seenCoords := map[coords]string{}
 	seenIDs := map[string]string{}
-	for iface := range hmenum.InterfacesSupportingInstallMode {
+	for _, iface := range append(slices.Collect(maps.Keys(hmenum.InterfacesSupportingInstallMode)), hmenum.InterfaceBidCosWired) {
 		for _, item := range []DiscoveryItem{
 			db.BuildInstallModeSensorDiscovery("ccu-01", string(iface)),
 			db.BuildInstallModeButtonDiscovery("ccu-01", string(iface)),
@@ -606,6 +610,35 @@ func TestInstallModeDiscoveryIsDistinctPerPairingInterface(t *testing.T) {
 			}
 			seenIDs[uid] = string(iface)
 		}
+	}
+}
+
+// TestDeviceSearchButtonDiscovery pins the button's shape and that two
+// centrals get two unique ids: the wired interface has the same name on both.
+func TestDeviceSearchButtonDiscovery(t *testing.T) {
+	t.Parallel()
+	db := newHubBuilder()
+	db.SetHubInfoFor("ccu-02", HubInfo{Serial: "3014F711A000AAAA"})
+	ids := map[any]bool{}
+	for _, name := range []string{"ccu-01", "ccu-02"} {
+		item := db.BuildDeviceSearchButtonDiscovery(name, "BidCos-Wired")
+		if !item.OK || item.Component != "button" {
+			t.Fatalf("%s: OK=%v component=%q, want a button", name, item.OK, item.Component)
+		}
+		body := jsonMap(t, item)
+		if got, want := body["name"], "Search for new devices (BidCos-Wired)"; got != want {
+			t.Errorf("name = %v, want %q", got, want)
+		}
+		if body["entity_category"] != "config" || body["payload_press"] != "PRESS" {
+			t.Errorf("entity_category=%v payload_press=%v", body["entity_category"], body["payload_press"])
+		}
+		ids[body["unique_id"]] = true
+	}
+	if len(ids) != 2 {
+		t.Errorf("unique ids %v, want one per central", ids)
+	}
+	if db.BuildDeviceSearchButtonDiscovery("ccu-01", "").OK {
+		t.Error("an empty interface must build nothing")
 	}
 }
 

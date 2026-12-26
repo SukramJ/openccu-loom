@@ -95,6 +95,7 @@ type commandPlaneSinks struct {
 	cmb    *fakeCombinedDPSink
 	sched  *fakeScheduleSwitchSink
 	im     *fakeInstallModeSink
+	ds     *fakeDeviceSearchSink
 	alarm  *fakeAlarmSink
 	addon  *fakeAddonUpdateSink
 }
@@ -110,6 +111,7 @@ func startCommandPlane(t *testing.T, base string) (*NoopClient, *CommandSubscrib
 		cmb:    &fakeCombinedDPSink{},
 		sched:  &fakeScheduleSwitchSink{},
 		im:     &fakeInstallModeSink{},
+		ds:     &fakeDeviceSearchSink{},
 		alarm:  &fakeAlarmSink{},
 		addon:  &fakeAddonUpdateSink{},
 	}
@@ -120,6 +122,7 @@ func startCommandPlane(t *testing.T, base string) (*NoopClient, *CommandSubscrib
 		WithCombinedDPSink(sinks.cmb).
 		WithScheduleSwitchSink(sinks.sched).
 		WithInstallModeSink(sinks.im).
+		WithDeviceSearchSink(sinks.ds).
 		WithAlarmSink(sinks.alarm).
 		WithAddonUpdateSink(sinks.addon)
 	if err := sub.Start(context.Background()); err != nil {
@@ -281,6 +284,23 @@ func TestCommandSubscriberParsesEveryShapeRelativeToTheTopicBase(t *testing.T) {
 				}
 				if s.im.last.iface != iface {
 					t.Fatalf("last=%+v", s.im.last)
+				}
+			},
+		},
+		{
+			name:   "device search",
+			filter: "/set/+/hub/device_search/+",
+			topic: func(b *TopicBuilder) string {
+				return naming.MQTTHubDeviceSearchCommand(b.Base, central, "BidCos-Wired")
+			},
+			body: []byte("PRESS"),
+			want: func(t *testing.T, s *commandPlaneSinks) {
+				t.Helper()
+				if n := s.ds.calls.Load(); n != 1 {
+					t.Fatalf("StartDeviceSearch calls=%d, want 1", n)
+				}
+				if s.ds.central != central || s.ds.iface != "BidCos-Wired" {
+					t.Fatalf("central=%q iface=%q", s.ds.central, s.ds.iface)
 				}
 			},
 		},

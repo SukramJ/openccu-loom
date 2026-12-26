@@ -2,7 +2,10 @@
 // Copyright (C) 2026 The openccu-loom Authors.
 
 import { api, ApiError } from "$lib/api/client";
-import type { InstallModeInterfaceEntry } from "$lib/api/types";
+import type {
+  InstallModeInterfaceEntry,
+  InterfaceInfo,
+} from "$lib/api/types";
 import { t } from "$lib/i18n";
 
 // Scope of a teach-in request. `interface` is required — install mode on
@@ -17,10 +20,42 @@ export type InstallScope = {
   deviceAddress?: string;
 };
 
+// PairingChoice is one interface a new device can join, and how: by a
+// pairing window or by a search of the bus. The countdown fields are those of
+// the pairing window, so a searched bus is always idle.
+export type PairingChoice = {
+  central: string;
+  interface: string;
+  pairing: NonNullable<InterfaceInfo["pairing"]>;
+  active: boolean;
+  seconds: number;
+};
+
 function createInstallModeStore() {
   let active = $state(false);
   let remainingSeconds = $state<number | null>(null);
   let interfaces = $state<InstallModeInterfaceEntry[]>([]);
+  // What can be paired on at all comes from the interfaces themselves: the
+  // install-mode list has only those with a pairing window.
+  let known = $state<InterfaceInfo[]>([]);
+  const choices = $derived.by<PairingChoice[]>(() =>
+    known.flatMap((i) => {
+      if (!i.pairing) return [];
+      const central = i.central_id ?? "";
+      const window = interfaces.find(
+        (w) => w.interface === i.interface && (w.central ?? "") === central,
+      );
+      return [
+        {
+          central,
+          interface: i.interface,
+          pairing: i.pairing,
+          active: window?.active ?? false,
+          seconds: window?.seconds ?? 0,
+        },
+      ];
+    }),
+  );
   let busy = $state(false);
   let banner = $state<string | null>(null);
   let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -39,11 +74,13 @@ function createInstallModeStore() {
   }
 
   async function refresh() {
-    try {
-      interfaces = await api.listInstallModeInterfaces();
-    } catch {
-      interfaces = [];
-    }
+    const [windows, all] = await Promise.allSettled([
+      api.listInstallModeInterfaces(),
+      api.listInterfaces(),
+    ]);
+    interfaces = windows.status === "fulfilled" ? windows.value : [];
+    // A daemon without a single interface answers null.
+    known = all.status === "fulfilled" ? (all.value ?? []) : [];
     recomputeAggregate();
   }
 
@@ -81,7 +118,7 @@ function createInstallModeStore() {
       recomputeAggregate();
       // With several centrals the interface name alone does not say which
       // CCU the banner is about.
-      const multiCentral = new Set(interfaces.map((i) => i.central ?? "")).size > 1;
+      const multiCentral = new Set(choices.map((i) => i.central)).size > 1;
       const iface = multiCentral && central ? `${scope.interface} · ${central}` : scope.interface;
       banner = next
         ? t("inbox.install_mode_banner_iface_on", { iface, seconds: 60 })
@@ -117,6 +154,9 @@ function createInstallModeStore() {
     },
     get interfaces() {
       return interfaces;
+    },
+    get choices() {
+      return choices;
     },
     get busy() {
       return busy;

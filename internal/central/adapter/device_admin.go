@@ -584,11 +584,16 @@ func (a *DeviceAdminDomain) InterfaceDutyCycle(ctx context.Context, address stri
 // install-mode data point at all. hmenum documents the set as a property of
 // the backend setInstallMode call itself, so the per-device path is in scope
 // for it: VirtualDevices aggregates groups and has no radio, and CUxD's
-// backend answers ErrUnsupported after a pointless round trip.
+// backend answers ErrUnsupported after a pointless round trip. For a wired
+// device the error also carries [hub.ErrPairingBySearch], which names the
+// bus search.
 func (a *DeviceAdminDomain) SetInstallMode(ctx context.Context, address string, durationSecs int) error {
 	backend, dev, u, err := a.resolveWithDevice(ctx, address)
 	if err != nil {
 		return err
+	}
+	if err := hub.RequirePairingWindow(string(dev.Interface)); err != nil {
+		return fmt.Errorf("%w: %w", err, backends.ErrUnsupported)
 	}
 	if !dev.Interface.SupportsInstallMode() {
 		return fmt.Errorf("set install mode: interface %s: %w", dev.Interface, backends.ErrUnsupported)

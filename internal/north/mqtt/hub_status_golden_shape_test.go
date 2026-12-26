@@ -213,12 +213,27 @@ func unscopedHubTopic(t *testing.T, name, topic string) string {
 	return strings.Join(parts, "/")
 }
 
+// hubGoldenAddedSinceTheGate names the entities that did not exist before the
+// gate, nor before the move to the current topic grammar
+// (TestDiscoveryIdentityUnchangedByTopicConvention), so they have no earlier
+// payload or identity to compare with. An entity an
+// installation already had must never be listed here.
+var hubGoldenAddedSinceTheGate = map[string]bool{
+	"device-search/button-bidcos-wired": true,
+}
+
 // TestHubGoldenChangedOnlyInAvailability strips `availability` from every
 // pinned hub payload and requires the remainder to hash to what it hashed to
 // before the gate was added.
 func TestHubGoldenChangedOnlyInAvailability(t *testing.T) {
 	t.Parallel()
 	golden := renderedHubEntries(t)
+	for name := range hubGoldenAddedSinceTheGate {
+		if _, ok := golden[name]; !ok {
+			t.Errorf("%s: listed as added since the gate but not rendered", name)
+		}
+		delete(golden, name)
+	}
 
 	if len(golden) != len(hubGoldenPreCCUGateDigests) {
 		t.Fatalf("pinned %d hub payloads, %d pre-gate digests: an entity was added or removed, "+

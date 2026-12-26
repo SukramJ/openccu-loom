@@ -5,6 +5,7 @@ package adapter
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -170,8 +171,8 @@ func (p *HubMQTTPublisher) Flush() {
 }
 
 // RetractCentral clears every retained hub-plane discovery config the publisher
-// declared for u's central — programs, sysvars, install-mode, connectivity,
-// alarm/service messages, the system-health / last-event-age / connection-latency
+// declared for u's central — programs, sysvars, install-mode, device search,
+// connectivity, alarm/service messages, the system-health / last-event-age / connection-latency
 // sensors, the inbox and the hub update entity — by re-publishing each with an
 // empty payload. It is the whole-central counterpart to the per-entity OnRemoved
 // retract hooks in wireOne*.
@@ -188,11 +189,11 @@ func (p *HubMQTTPublisher) Flush() {
 // they carry the same unique_ids the declare side published.
 //
 // connectivityInterfaces is the central's interface list for the
-// connectivity binary_sensor retract. It must be captured by the caller
+// connectivity binary_sensor and the device-search button retract. It must be captured by the caller
 // BEFORE BringUpManager.RemoveCentral runs: that call drains and removes
 // every entry from u.Clients as part of its own teardown, so reading
 // u.Clients.List() here — after that call already ran — sees an empty
-// registry and silently skips every connectivity retract. Pass nil to fall
+// registry and silently skips every one of those retracts. Pass nil to fall
 // back to reading u.Clients.List() live (only correct when the caller is
 // certain the client registry has not been torn down yet).
 func (p *HubMQTTPublisher) RetractCentral(u *central.Unit, connectivityInterfaces []hmenum.Interface) {
@@ -527,6 +528,9 @@ func (p *HubMQTTPublisher) wireOneCentral(ctx context.Context, u *central.Unit) 
 	// --- InstallMode (per interface, via EventBus) ---
 	p.wireInstallMode(ctx, u, centralName, hubModel, disco, b)
 
+	// --- Device search (per interface without a pairing window) ---
+	p.publish(func() { p.declareDeviceSearch(ctx, u, centralName, disco, b) })
+
 	// --- Connectivity (via EventBus) ---
 	// Per-interface reachability changes arrive as ConnectivityChangedEvent
 	// from the reconciler and from the callback-driven push path. The
@@ -850,6 +854,40 @@ func (p *HubMQTTPublisher) wireInstallMode(
 			}
 		})
 	}))
+}
+
+// declareDeviceSearch publishes the search button of every interface whose
+// devices are found with a bus search, and clears what versions up to 0.123.0
+// left retained for it: they offered a pairing window on BidCos-Wired, with a
+// button and a countdown sensor in Home Assistant and a countdown topic on the
+// raw plane, which no daemon answers any more. The items name exactly the
+// topics of that interface of this central, and clearing an empty topic is
+// harmless, so nothing has to be read from the broker first. It runs on the
+// fan-out worker.
+func (p *HubMQTTPublisher) declareDeviceSearch(
+	ctx context.Context,
+	u *central.Unit,
+	centralName string,
+	disco *mqtt.DefaultDiscoveryBuilder,
+	b *mqtt.Bridge,
+) {
+	for _, iface := range registeredInterfaces(u) {
+		if !iface.SupportsDeviceSearch() {
+			continue
+		}
+		name := string(iface)
+		if err := errors.Join(
+			b.RetractRetiredHubDiscovery(ctx, disco.BuildInstallModeSensorDiscovery(centralName, name)),
+			b.RetractRetiredHubDiscovery(ctx, disco.BuildInstallModeButtonDiscovery(centralName, name)),
+			b.RetractInstallMode(ctx, centralName, name),
+		); err != nil {
+			p.logger.Warn("mqtt.retract_install_mode",
+				slog.String("central", centralName),
+				slog.String("interface", name),
+				slog.String("err", err.Error()))
+		}
+		_ = b.PublishHubDiscovery(ctx, disco.BuildDeviceSearchButtonDiscovery(centralName, name))
+	}
 }
 
 // seedConnectivityDiscovery publishes the connectivity binary_sensor

@@ -698,7 +698,8 @@ func MQTTHubProgramState(base, centralName, id string) string {
 // MQTTHubInstallModeForInterface is the per-interface install-mode
 // countdown status item `<base>/status/<central>/hub/install_mode/<iface>`.
 // Each interface (HmIP-RF, BidCos-RF) opens its own pairing window, so
-// there is one item per interface and no central-wide aggregate.
+// there is one item per interface and no central-wide aggregate. BidCos-Wired
+// has none, see [MQTTHubDeviceSearchCommand].
 func MQTTHubInstallModeForInterface(base, centralName, iface string) string {
 	return StatusTopic(base, centralItem(centralName, "hub", "install_mode", TopicSafe(iface))...)
 }
@@ -709,6 +710,15 @@ func MQTTHubInstallModeForInterface(base, centralName, iface string) string {
 // install-mode activation for the named interface.
 func MQTTHubInstallModeCommand(base, centralName, iface string) string {
 	return SetTopic(base, centralItem(centralName, "hub", "install_mode", TopicSafe(iface))...)
+}
+
+// MQTTHubDeviceSearchCommand is the per-interface bus-search item
+// `<base>/set/<central>/hub/device_search/<iface>`. HA's button publishes
+// "PRESS" here and the command subscriber starts a search for new devices on
+// the named interface. It has no status twin: a search has no countdown, and
+// what it finds appears in the inbox.
+func MQTTHubDeviceSearchCommand(base, centralName, iface string) string {
+	return SetTopic(base, centralItem(centralName, "hub", "device_search", TopicSafe(iface))...)
 }
 
 // MQTTHubAlarmMessages is the alarm-messages status item

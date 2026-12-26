@@ -47,6 +47,7 @@
   "discovery.duration": "Zeitdauer",
   "discovery.energy_counter_feed_in_total": "Energiezähler Einspeisung Gesamt",
   "discovery.energy_counter_total": "Energiezähler Gesamt",
+  "discovery.device_search": "Nach neuen Geräten suchen ({iface})",
   "discovery.entity_name.button_lock": "Bediensperre",
   "discovery.firmware": "Firmware",
   "discovery.last_seen": "Zuletzt gesehen",

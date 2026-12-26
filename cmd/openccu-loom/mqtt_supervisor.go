@@ -1011,6 +1011,10 @@ func makeMQTTSubscriberBuilder(
 	auditRec audit.Recorder,
 	logger *slog.Logger,
 ) SubscriberBuilder {
+	// Built here and not per stack: the runner knows which bus is being
+	// searched, and a broker swap must not let a second search start.
+	deviceSearch := adapter.NewDeviceSearchRunner(lifecycleCtx,
+		adapter.NewDeviceAdminDomain(reg, valueWriter).SetAuditRecorder(auditRec), logger)
 	return func(ctx context.Context, client mqtt.Client, bridge *mqtt.Bridge) (func(), error) {
 		sub, ok := client.(mqtt.Subscriber)
 		if !ok {
@@ -1042,6 +1046,7 @@ func makeMQTTSubscriberBuilder(
 			WithCombinedDPSink(sink).
 			WithScheduleSwitchSink(sink).
 			WithInstallModeSink(sink).
+			WithDeviceSearchSink(deviceSearch).
 			// The `<central>` topic segment is TopicSafe-escaped on the
 			// way out; the registry is what turns it back into the
 			// configured name every sink is keyed on.

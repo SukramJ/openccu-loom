@@ -9,6 +9,7 @@ package adapter
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -98,6 +99,11 @@ func TestMQTTCommandSinkActivateInstallModeUnknownInterface(t *testing.T) {
 	s := NewMQTTCommandSink(reg, &fakeWriter{})
 	if err := s.ActivateInstallMode(context.Background(), "ccu-01", "BidCos-RF", 0); err == nil {
 		t.Fatal("expected error for unknown install-mode interface")
+	}
+	// The wired bus has no pairing window; the error the subscriber logs
+	// names the search that finds its devices.
+	if err := s.ActivateInstallMode(context.Background(), "ccu-01", "BidCos-Wired", 0); !errors.Is(err, hub.ErrPairingBySearch) {
+		t.Fatalf("BidCos-Wired: err = %v, want hub.ErrPairingBySearch", err)
 	}
 }
 

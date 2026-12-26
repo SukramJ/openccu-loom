@@ -27,9 +27,9 @@ type testInterfaceIndex struct {
 
 func (ti *testInterfaceIndex) Interfaces() []InterfaceState { return ti.ifaces }
 func (ti *testInterfaceIndex) Interface(id string) (InterfaceState, bool) {
-	for _, i := range ti.ifaces {
-		if i.ID == id {
-			return i, true
+	for n := range ti.ifaces {
+		if ti.ifaces[n].ID == id {
+			return ti.ifaces[n], true
 		}
 	}
 	return InterfaceState{}, false

@@ -54,14 +54,15 @@ func (i Interface) SupportsFirmwareUpdates() bool {
 }
 
 // SupportsInstallMode reports whether pairing/install mode can be opened
-// on this interface: HmIP-RF, BidCos-RF and BidCos-Wired. VirtualDevices
-// (aggregated groups, no radio) and CUxD (synchronous, returns
-// ErrUnsupported) do not qualify. HmIP-Wired has no own interface — it rides
-// the HmIP-RF service, so it is covered transitively.
+// on this interface: HmIP-RF and BidCos-RF. VirtualDevices (aggregated
+// groups, no radio) and CUxD (synchronous, returns ErrUnsupported) do not
+// qualify. HmIP-Wired has no own interface — it rides the HmIP-RF service,
+// so it is covered transitively.
 //
-// BidCos-Wired is in the set although hs485d registers no setInstallMode
-// method (../OpenCCU-Base/src/hs485d/XmlRpcMethods.cpp); wired devices are
-// found with the bus scan, see [Interface.SupportsDeviceSearch].
+// BidCos-Wired does not qualify either: hs485d registers searchDevices and
+// no setInstallMode (../OpenCCU-Base/src/hs485d/XmlRpcMethods.cpp:66-71), so
+// wired devices are found with the bus scan, see
+// [Interface.SupportsDeviceSearch].
 func (i Interface) SupportsInstallMode() bool {
 	_, ok := InterfacesSupportingInstallMode[i]
 	return ok
@@ -106,6 +107,36 @@ func (i Interface) SupportsReplace() bool {
 func (i Interface) SupportsDeviceSearch() bool {
 	_, ok := InterfacesSupportingDeviceSearch[i]
 	return ok
+}
+
+// PairingMethod names how a new device joins an interface. The values are
+// public wire strings: `GET /interfaces` reports them.
+type PairingMethod string
+
+const (
+	// PairingMethodWindow opens a pairing window for a time; the device
+	// announces itself ([Interface.SupportsInstallMode]).
+	PairingMethodWindow PairingMethod = "window"
+	// PairingMethodSearch searches the bus once, which answers with what
+	// it found ([Interface.SupportsDeviceSearch]).
+	PairingMethodSearch PairingMethod = "search"
+)
+
+// String returns the wire representation.
+func (m PairingMethod) String() string { return string(m) }
+
+// PairingMethod derives how a new device joins this interface from the two
+// capability sets, which never overlap. It is empty for an interface no
+// device can be paired on (VirtualDevices, CUxD).
+func (i Interface) PairingMethod() PairingMethod {
+	switch {
+	case i.SupportsInstallMode():
+		return PairingMethodWindow
+	case i.SupportsDeviceSearch():
+		return PairingMethodSearch
+	default:
+		return ""
+	}
 }
 
 // SupportsCommunicationTest reports whether the CCU's per-device
@@ -202,12 +233,12 @@ var (
 
 	// InterfacesSupportingInstallMode lists the interfaces on which a
 	// pairing/install-mode window can be opened. VirtualDevices and CUxD
-	// cannot pair new physical devices; on BidCos-Wired the call is
-	// unsupported by hs485d, see [Interface.SupportsInstallMode].
+	// cannot pair new physical devices; BidCos-Wired finds them with a bus
+	// scan instead, see [InterfacesSupportingDeviceSearch]. The two sets
+	// never overlap.
 	InterfacesSupportingInstallMode = map[Interface]struct{}{
-		InterfaceBidCosRF:    {},
-		InterfaceBidCosWired: {},
-		InterfaceHmIPRF:      {},
+		InterfaceBidCosRF: {},
+		InterfaceHmIPRF:   {},
 	}
 
 	// InterfacesSupportingConfigRestore lists the interfaces on which the

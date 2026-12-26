@@ -329,6 +329,7 @@ func TestRouteWildcardArityGuardDropsAMisboundRoute(t *testing.T) {
 		"program":        sub.handleProgram,
 		"program_enable": sub.handleProgramEnable,
 		"install_mode":   sub.handleInstallMode,
+		"device_search":  sub.handleDeviceSearch,
 		"service_method": sub.handleServiceMethod,
 		"alarm":          sub.handleAlarmCommand,
 		"week_profile":   sub.handleWeekProfile,

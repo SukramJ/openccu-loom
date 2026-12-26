@@ -49,6 +49,7 @@ func (a *InterfacesAdapter) Interfaces() []hmapi.InterfaceState {
 				Interface: string(e.Interface),
 				CentralID: u.Name(),
 				Host:      e.Host,
+				Pairing:   e.Interface.PairingMethod().String(),
 			}
 			// Surface per-interface radio utilisation for BidCos interfaces
 			// from the HubCoordinator's listBidcosInterfaces poll cache.
@@ -74,9 +75,10 @@ func (a *InterfacesAdapter) Interfaces() []hmapi.InterfaceState {
 
 // Interface returns the state for id, searching every central.
 func (a *InterfacesAdapter) Interface(id string) (hmapi.InterfaceState, bool) {
-	for _, s := range a.Interfaces() {
-		if s.ID == id {
-			return s, true
+	all := a.Interfaces()
+	for n := range all {
+		if all[n].ID == id {
+			return all[n], true
 		}
 	}
 	return hmapi.InterfaceState{}, false

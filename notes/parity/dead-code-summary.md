@@ -1,14 +1,14 @@
 # Dead-Code Summary
 
-Generated: e0a721ec4
-HEAD: e0a721ec4
+Generated: cba0f8a18
+HEAD: cba0f8a18
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6214 |
-| Reachable | 4212 |
+| Total Exported | 6223 |
+| Reachable | 4221 |
 | Whitelisted | 1948 |
 | **Unreachable** | **54** |
 

@@ -14,6 +14,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/model/device"
+	"github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/internal/north/mqtt"
 	paramcoerce "github.com/SukramJ/openccu-loom/internal/parameter"
 	"github.com/SukramJ/openccu-loom/internal/payload"
@@ -486,8 +487,13 @@ func (s *MQTTCommandSink) SetCombinedValue(
 // pairing/install mode on the named interface's install-mode data point.
 // seconds <= 0 selects the model's default pairing window (60s). Mirrors
 // the REST `POST /install-mode/interfaces` activation path so both
-// surfaces share the same backend behaviour.
+// surfaces share the same backend behaviour. An interface whose devices are
+// found with the bus search is refused with [hub.ErrPairingBySearch]; the
+// command subscriber logs it.
 func (s *MQTTCommandSink) ActivateInstallMode(ctx context.Context, centralName, interfaceID string, seconds int) error {
+	if err := hub.RequirePairingWindow(interfaceID); err != nil {
+		return fmt.Errorf("mqtt_sink: %w", err)
+	}
 	c, ok := s.registry.Get(centralName)
 	if !ok {
 		return fmt.Errorf("mqtt_sink: unknown central %q", centralName)

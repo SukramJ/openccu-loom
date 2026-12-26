@@ -96,6 +96,18 @@ func TestInstallModeInterfaces(t *testing.T) {
 		t.Fatalf("missing interface: status = %d, want 422", rr.Code)
 	}
 
+	// POST for the wired bus → 422 naming the search, in both directions.
+	for _, body := range []string{
+		`{"interface":"BidCos-Wired","active":true}`, `{"interface":"BidCos-Wired","active":false}`,
+	} {
+		rr = httptest.NewRecorder()
+		PostInstallModeInterface(idx)(rr, httptest.NewRequest(http.MethodPost, "/install-mode/interfaces",
+			strings.NewReader(body)))
+		if rr.Code != 422 || !strings.Contains(rr.Body.String(), "bus search") {
+			t.Fatalf("%s: status = %d, body %s; want 422 naming the bus search", body, rr.Code, rr.Body)
+		}
+	}
+
 	// POST for an unknown interface → 404.
 	rr = httptest.NewRecorder()
 	PostInstallModeInterface(idx)(rr, httptest.NewRequest(http.MethodPost, "/install-mode/interfaces",

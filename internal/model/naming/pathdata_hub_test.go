@@ -136,6 +136,15 @@ func TestMQTTHubInstallModeCommand(t *testing.T) {
 	}
 }
 
+func TestMQTTHubDeviceSearchCommand(t *testing.T) {
+	t.Parallel()
+	got := MQTTHubDeviceSearchCommand(testBase, testCentral, "BidCos-Wired")
+	want := "openccu-loom/set/ccu1/hub/device_search/BidCos-Wired"
+	if got != want {
+		t.Errorf("MQTTHubDeviceSearchCommand = %q, want %q", got, want)
+	}
+}
+
 func TestMQTTHubAlarmMessages(t *testing.T) {
 	t.Parallel()
 	got := MQTTHubAlarmMessages(testBase, testCentral)

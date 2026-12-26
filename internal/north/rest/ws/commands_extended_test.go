@@ -14,6 +14,7 @@ import (
 
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/configui"
+	hubmodel "github.com/SukramJ/openccu-loom/internal/model/hub"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
 	"github.com/SukramJ/openccu-loom/pkg/interfaces"
@@ -26,6 +27,7 @@ type stubDevices struct {
 	renamedChannels  map[string]string
 	lastInclude      bool
 	installModes     map[string]int
+	installModeErr   error
 	channelRooms     map[string][]string
 	channelFunctions map[string][]string
 	restoredConfigs  map[string]bool
@@ -66,6 +68,9 @@ func (s *stubDevices) RenameChannel(_ context.Context, deviceAddr string, channe
 }
 
 func (s *stubDevices) SetInstallMode(_ context.Context, address string, dur int) error {
+	if s.installModeErr != nil {
+		return s.installModeErr
+	}
 	if s.installModes == nil {
 		s.installModes = map[string]int{}
 	}
@@ -466,6 +471,14 @@ func TestExtendedDeviceInstallMode(t *testing.T) {
 	dispatch(t, r, "device.install_mode", map[string]any{"address": "DEF0002"})
 	if devs.installModes["DEF0002"] != 60 {
 		t.Fatalf("default duration should be 60, got %d", devs.installModes["DEF0002"])
+	}
+	// A device on the wired bus is the caller's mistake, and the answer names
+	// the search that finds its devices.
+	devs.installModeErr = hubmodel.RequirePairingWindow("BidCos-Wired")
+	raw, _ := json.Marshal(map[string]any{"address": "HMW0003"})
+	res := r.Dispatch(opCtx(), "device.install_mode", raw)
+	if res.Error == nil || res.Error.Code != CommandErrorBadRequest || !strings.Contains(res.Error.Message, "bus search") {
+		t.Fatalf("wired device: error = %+v, want bad_request naming the bus search", res.Error)
 	}
 }
 

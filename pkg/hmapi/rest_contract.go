@@ -274,6 +274,11 @@ type InterfaceState struct {
 	CentralID string `json:"central_id,omitempty"`
 	Host      string `json:"host,omitempty"`
 	Note      string `json:"note,omitempty"`
+	// Pairing says how a new device joins the interface (pkg/hmenum
+	// PairingMethod): by a pairing window (`window`,
+	// POST /install-mode/interfaces) or by the bus search (`search`,
+	// POST /install-mode/search). Absent when no device can be paired on it.
+	Pairing string `json:"pairing,omitempty"`
 	// DutyCycle is the interface's transmit duty cycle in percent (0..100)
 	// for BidCos radio interfaces, sourced from the CCU's
 	// listBidcosInterfaces poll. Nil (absent) when unknown or when the
