@@ -6,6 +6,8 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.124.0] - 2026-12-26
+
 ### Changed
 
 - **BidCos-Wired: a bus search instead of a pairing window.** The pairing

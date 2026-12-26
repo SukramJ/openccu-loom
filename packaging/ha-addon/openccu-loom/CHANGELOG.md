@@ -1,5 +1,59 @@
 # Changelog — OpenCCU-Loom HA Add-on
 
+## 0.124.0
+
+**Before the update**
+
+- **Take a backup, and make sure you know an admin password that is stored
+  in the database.** Users and API tokens in the config file are taken over
+  into the database once and no longer work next to it. If you changed a
+  password only in the file later, the one in the database counts. The log
+  names every ignored entry.
+- **Check automations that use your alarm panel or pair wired devices.** The
+  points below name what changes for Home Assistant.
+
+**Alarm**
+
+- **A burglary during a smoke, water or panic alarm raises an alarm of its
+  own.** Before, it was only written to the journal. The zone stays armed
+  during a smoke alarm: disarm before you open a window.
+- **A silent panic is silent.** It switches on no siren and no light, and by
+  default the alarm panel does not show it. An automation that waits for
+  `triggered` no longer runs for it; use the Security event entity or the
+  webhook.
+- **Changing the mode of an armed zone needs the code**, as disarming does.
+  Home Assistant does not ask for one unless *Require code to arm* is on:
+  the change is refused, so disarm first or switch that option on. A CCU
+  system variable can change the mode only with *Allow disarm and mode
+  change via variable*.
+- **Sirens and Home Assistant**: turning a siren off turns it off, a
+  pre-alarm sounds on the chirp outputs, and a zone with a code can be armed.
+- A panic button works more than once, and a zone or a sensor whose stored
+  configuration cannot be read shows as a fault.
+
+**Devices**
+
+- **New wired BidCos devices are found with a bus search.** Home Assistant
+  gets the button *Search for new devices (BidCos-Wired)*; the install-mode
+  button and sensor of that interface go away.
+- **Locks and door openers without a device profile** no longer show and send
+  the opposite, and more control tiles show the actual state.
+- **HmIP-DRG-DALI**: the switches of the schedules show their state, and
+  channels 33 to 48 can be switched. HM-CC-RT-DN and HM-TC-IT-WM-W-EU have a
+  battery level.
+- "Reload from CCU" adds missing devices.
+
+**Security**
+
+- **The audit log records logins, failed logins and every change that
+  lasts**, wherever it came from.
+- **A login inside a URL of the settings is no longer shown**, neither in the
+  settings and the redacted export nor in the log.
+- "Determine" in the device settings needs the operator role.
+- Client pairing has tighter limits and refuses requests from web pages.
+
+The full list is in the changelog of the project.
+
 ## 0.123.0
 
 - **Take a backup before this update if you use the Matter bridge.** The
