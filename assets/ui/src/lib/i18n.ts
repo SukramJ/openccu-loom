@@ -281,7 +281,7 @@ const EN: Catalog = {
     "A switch or dimmer actuator as alarm light: on at trigger, off at silence or disarm.",
   "alarm.output_class.chirp": "Chirp",
   "alarm.output_class.chirp.hint":
-    "Short confirmation tones only: arm/disarm squawks, countdown ticks and the door chime — never the loud alarm.",
+    "Short confirmation tones only: arm/disarm squawks, countdown ticks, the pre-alarm and the door chime — never the loud alarm.",
   "alarm.output_class.notification": "Notification",
   "alarm.output_class.notification.hint":
     "Emits a deliberate notification event (MQTT, WebSocket, webhook) when the zone alarms — one-shot at fire time, never cancelled by silence. Each plane can be toggled per output.",
@@ -602,12 +602,12 @@ const EN: Catalog = {
   "alarm.codes.validity.open": "No limit",
   // Chirp tone labels (notes/concepts/alarm-concept.md §15 row 23). The driver
   // reads three tone labels: arm squawk, disarm squawk, and the tick
-  // tone (countdown ticks, entry warning, and the door chime).
+  // tone (countdown ticks, entry warning, pre-alarm, and the door chime).
   "alarm.outputs.chirp_arm_tone": "Arm chirp tone",
   "alarm.outputs.chirp_disarm_tone": "Disarm chirp tone",
   "alarm.outputs.chirp_tick_tone": "Tick & chime tone",
   "alarm.outputs.chirp_tick_tone.hint":
-    "Used for countdown ticks, entry warnings and the door chime. An empty tone label skips that chirp kind on this output.",
+    "Used for countdown ticks, entry warnings, the start of a pre-alarm and the door chime. An empty tone label skips that chirp kind on this output.",
   // PIN pad (notes/concepts/alarm-concept.md §12.1).
   "alarm.pinpad.arm_title": "Enter code to arm — {mode}",
   "alarm.pinpad.backspace": "Backspace",
@@ -4629,7 +4629,7 @@ const DE: Catalog = {
     "Ein Schalt- oder Dimmaktor als Alarm-Licht: an bei Auslösung, aus bei Stummschalten oder Unscharfschalten.",
   "alarm.output_class.chirp": "Signalton",
   "alarm.output_class.chirp.hint":
-    "Nur kurze Quittungstöne: Scharf-/Unscharf-Bestätigung, Countdown-Ticks und Türgong — nie der laute Alarm.",
+    "Nur kurze Quittungstöne: Scharf-/Unscharf-Bestätigung, Countdown-Ticks, Voralarm und Türgong — nie der laute Alarm.",
   "alarm.output_class.notification": "Benachrichtigung",
   "alarm.output_class.notification.hint":
     "Sendet bei Alarm ein gezieltes Benachrichtigungs-Ereignis (MQTT, WebSocket, Webhook) — einmalig beim Auslösen, wird durch Stummschalten nie abgebrochen. Jeder Kanal ist pro Ausgang schaltbar.",
@@ -4972,12 +4972,12 @@ const DE: Catalog = {
   "alarm.codes.validity.open": "Unbegrenzt",
   // Chirp tone labels (notes/concepts/alarm-concept.md §15 row 23). The driver
   // reads three tone labels: arm squawk, disarm squawk, and the tick
-  // tone (countdown ticks, entry warning, and the door chime).
+  // tone (countdown ticks, entry warning, pre-alarm, and the door chime).
   "alarm.outputs.chirp_arm_tone": "Quittungston Scharf",
   "alarm.outputs.chirp_disarm_tone": "Quittungston Unscharf",
   "alarm.outputs.chirp_tick_tone": "Tick- & Türgong-Ton",
   "alarm.outputs.chirp_tick_tone.hint":
-    "Für Countdown-Ticks, Eintrittswarnung und Türgong. Ein leerer Ton-Bezeichner überspringt diese Ton-Art auf diesem Ausgang.",
+    "Für Countdown-Ticks, Eintrittswarnung, den Beginn eines Voralarms und den Türgong. Ein leerer Ton-Bezeichner überspringt diese Ton-Art auf diesem Ausgang.",
   // PIN pad (notes/concepts/alarm-concept.md §12.1).
   "alarm.pinpad.arm_title": "Code zum Scharfschalten eingeben — {mode}",
   "alarm.pinpad.backspace": "Rücktaste",

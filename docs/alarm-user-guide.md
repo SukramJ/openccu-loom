@@ -177,7 +177,7 @@ not the device type — decides which safety rules apply.
 | **Smoke-detector sounder** | Enrolled smoke detectors double as intrusion sounders | Costs detector battery, usually sounds the whole smoke-detector group, no live test fire. Best assigned to full protection only. |
 | **Optical siren** | The optical channel of a siren | Signals without noise; may run longer than the acoustic cap. |
 | **Alarm light** | Any switch/dimmer actuator | On at trigger, off at silence or disarm. |
-| **Chirp** | Short confirmation tones | Arm/disarm squawks, countdown ticks, door chime — never the loud alarm. |
+| **Chirp** | Short confirmation tones | Arm/disarm squawks, countdown ticks, pre-alarm, door chime — never the loud alarm. |
 | **Notification** | MQTT / WebSocket / webhook event | One-shot at fire time, for every mode it's enrolled in — including silent policies; never cancelled by silence. Toggle the MQTT and webhook delivery planes independently per output (both on by default). Push delivery to a phone is your notification tooling's job — Loom guarantees the event. |
 | **Sysvar mirror** | A CCU system variable mirroring the alarm state | Two variable targets: a managed value-list variable Loom creates and keeps in sync, or an existing ALARM-type variable you already own — Loom then only writes `true`/`false` to it and never changes its type or creates it. |
 
@@ -199,8 +199,8 @@ activations hard-capped at 600 s), an *Outdoor* marker (so policies can
 exclude outdoor sirens), and *Shared with CCU programs* (Loom then never
 auto-stops that output while the zone is disarmed). Chirp outputs carry
 three tone labels — arm squawk, disarm squawk, and the tick tone used
-for countdown ticks, entry warnings and the door chime; an empty label
-skips that chirp kind on the output. Notification outputs instead carry
+for countdown ticks, entry warnings, the start of a pre-alarm and the
+door chime; an empty label skips that chirp kind on the output. Notification outputs instead carry
 the *Notify via MQTT* / *Notify via webhook* toggles; sysvar-mirror
 outputs carry the variable name and, for the managed variant only,
 *Allow disarm* (the existing-variable target never accepts inbound
@@ -251,8 +251,9 @@ this policy: no siren, no optical signal and no alarm light.
 
 Per mode: a quiet pre-alarm phase before full escalation. For the
 configured number of seconds only chirp, notification and light outputs
-fire; then the full output policy escalates. Silencing during the
-pre-alarm cancels the escalation. `0` disables it.
+fire; then the full output policy escalates. Chirp outputs sound once, at
+the start, with their tick tone; in a silent mode they stay quiet.
+Silencing during the pre-alarm cancels the escalation. `0` disables it.
 
 ### Post-trigger & auto re-arm
 

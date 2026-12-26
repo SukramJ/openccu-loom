@@ -162,3 +162,51 @@ func TestChirp_MP3OutputPlaysSoundfileInsteadOfSiren(t *testing.T) {
 		}
 	})
 }
+
+// TestChirp_PreAlarmSoundsOnItsChirpOutputs starts a pre-alarm and expects
+// one tone on every chirp output that takes part in it: the resident has to
+// hear it before the sirens go off. It sounds right after a countdown tick
+// as well, and gives way to an alarm that is already sounding.
+func TestChirp_PreAlarmSoundsOnItsChirpOutputs(t *testing.T) {
+	tone := OutputConfig{ChirpTickTone: "EVENT"}
+	for _, tc := range []struct {
+		name   string
+		cfg    OutputConfig
+		opts   engine.FireOptions
+		before func(h *harness)
+		want   int
+	}{
+		{name: "sounds", cfg: tone, opts: engine.FireOptions{PreAlarm: true}, want: 1},
+		{name: "right after a countdown tick", cfg: tone, opts: engine.FireOptions{PreAlarm: true}, before: func(h *harness) {
+			_ = h.mgr.Chirp(h.ctx, "eg", engine.ChirpRequest{Kind: engine.ChirpEntryWarning, Remaining: 2 * time.Second})
+			h.advance(time.Second)
+		}, want: 2},
+		{name: "no tone set", cfg: OutputConfig{ChirpArmTone: "EVENT"}, opts: engine.FireOptions{PreAlarm: true}},
+		{name: "output of another mode", cfg: OutputConfig{ChirpTickTone: "EVENT", Modes: []hmenum.AlarmMode{hmenum.AlarmModePerimeter}}, opts: engine.FireOptions{PreAlarm: true}},
+		{name: "silent mode", cfg: tone, opts: engine.FireOptions{PreAlarm: true, Policy: engine.OutputPolicy{Silent: true}}},
+		{name: "silent panic", cfg: tone, opts: engine.FireOptions{PreAlarm: true, NotifyOnly: true}},
+		{name: "full alarm", cfg: tone, opts: engine.FireOptions{}},
+		{name: "another alarm sounding", cfg: tone, opts: engine.FireOptions{PreAlarm: true}, before: func(h *harness) {
+			h.seedOutputs(outputRow("siren", hmenum.AlarmOutputClassAcousticSiren, OutputConfig{DurationSeconds: 60}))
+			if err := h.mgr.FireCycle(h.ctx, "eg", newIncident(1, hmenum.AlarmModeFull), engine.FireOptions{}); err != nil {
+				t.Fatalf("FireCycle: %v", err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newHarness(t)
+				h.seedOutputs(outputRow("chirp", hmenum.AlarmOutputClassChirp, tc.cfg))
+				if tc.before != nil {
+					tc.before(h)
+				}
+				if err := h.mgr.FireCycle(h.ctx, "eg", newIncident(2, hmenum.AlarmModeFull), tc.opts); err != nil {
+					t.Fatalf("FireCycle: %v", err)
+				}
+				if n := h.siren("chirp").turnOnCount(); n != tc.want {
+					t.Errorf("tones = %d, want %d", n, tc.want)
+				}
+			})
+		})
+	}
+}

@@ -154,8 +154,8 @@ type ModeConfig struct {
 	TriggerSeconds int `json:"trigger_time_s,omitempty"`
 	// PreAlarmSeconds runs a pre-alarm phase before the full trigger
 	// (notes/concepts/alarm-concept.md §15 row 21): the incident opens and only
-	// the notification and alarm-light outputs fire for this long, then
-	// the full policy escalates. 0 disables. A silence during the
+	// the chirp, notification and alarm-light outputs fire for this long,
+	// then the full policy escalates. 0 disables. A silence during the
 	// pre-alarm phase cancels the full escalation.
 	PreAlarmSeconds int `json:"pre_alarm_s,omitempty"`
 	// MaxRetriggerCycles is the number of additional output cycles

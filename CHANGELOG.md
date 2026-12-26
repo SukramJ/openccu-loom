@@ -84,6 +84,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stops, and the repaired zone resumes the state it was in. A running zone kept
   its protection before as well, but its panel lost the modes and the code
   requirement, and its schedules stopped.
+- **A pre-alarm sounds on the chirp outputs.** It stayed quiet, although the
+  guide and the settings promise a tone. It uses the tick tone, once, and not
+  in a silent mode; an output without a tick tone stays quiet.
 - **A refused arm keeps the automatic re-arm.** Trying to arm with an open
   window dropped it without a word, and the zone stayed disarmed.
 - A disarmed zone no longer shows as ready to arm while the CCU of its sensors

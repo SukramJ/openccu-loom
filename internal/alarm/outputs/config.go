@@ -63,7 +63,8 @@ type OutputConfig struct {
 	// nil selects the device's last level.
 	Level *float64 `json:"level,omitempty"`
 	// Chirp tone labels per kind (ASIR confirmation-tone value-list
-	// labels). Empty labels skip that kind on this output.
+	// labels). Empty labels skip that kind on this output. The tick tone
+	// also announces a pre-alarm and serves as the door chime.
 	ChirpArmTone    string `json:"chirp_arm_tone,omitempty"`
 	ChirpDisarmTone string `json:"chirp_disarm_tone,omitempty"`
 	ChirpTickTone   string `json:"chirp_tick_tone,omitempty"`

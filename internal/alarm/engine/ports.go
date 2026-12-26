@@ -64,7 +64,7 @@ type FireOptions struct {
 	// Restored marks a restore-driven re-fire after a restart.
 	Restored bool
 	// PreAlarm restricts the cycle to the pre-alarm output classes
-	// (notification + light) — the first phase of a two-phase
+	// (chirp + notification + light) — the first phase of a two-phase
 	// trigger. The driver filters by it; the full policy escalates when
 	// the pre-alarm timer elapses.
 	PreAlarm bool
@@ -105,6 +105,10 @@ const (
 	ChirpEntryWarning ChirpKind = "entry_warning"
 	// ChirpChime is the door-chime-while-disarmed tone.
 	ChirpChime ChirpKind = "chime"
+	// ChirpPreAlarm announces that the sirens are about to go off. The
+	// engine does not request it: it belongs to the output cycle that
+	// starts the pre-alarm (see FireOptions.PreAlarm).
+	ChirpPreAlarm ChirpKind = "pre_alarm"
 )
 
 // ChirpRequest carries one chirp emission to the driver layer.

@@ -280,8 +280,8 @@ func (m *Manager) FireCycle(ctx context.Context, zoneID string, incident sqlites
 				})
 			}
 		case hmenum.AlarmOutputClassSysvarMirror, hmenum.AlarmOutputClassChirp:
-			// The sysvar mirror is state-driven, chirps have their
-			// own path.
+			// The sysvar mirror is state-driven, and chirps come
+			// after the loop.
 		}
 		if err == nil {
 			continue
@@ -292,6 +292,10 @@ func (m *Manager) FireCycle(ctx context.Context, zoneID string, incident sqlites
 			m.outputFailed(ctx, zoneID, "output_fire_failed", member.row.ID, incident.ID, err)
 			errs = append(errs, fmt.Errorf("output %s: %w", member.row.ID, err))
 		}
+	}
+	// Last, so that its write does not hold up the lights and notifications.
+	if opts.PreAlarm {
+		m.chirpOn(ctx, zoneID, eligible, engine.ChirpPreAlarm)
 	}
 	return errors.Join(errs...)
 }
@@ -665,9 +669,7 @@ func degradedClass(class hmenum.AlarmOutputClass) bool {
 
 // preAlarmClass reports whether the class belongs to the pre-alarm
 // phase (chirp + notification + light, plus the state-driven sysvar
-// mirror so the mirrored state stays consistent). A chirp output is
-// admitted but sounds nothing here: an output cycle does not emit chirps,
-// only [Manager.Chirp] does.
+// mirror so the mirrored state stays consistent).
 //
 // Every siren class is excluded on purpose. The pre-alarm window exists
 // so a resident can silence a false alarm before the sirens sound; a

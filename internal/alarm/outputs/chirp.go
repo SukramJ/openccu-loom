@@ -25,8 +25,21 @@ const chirpDuration = time.Second
 // chirp radio budget must never compete with a stop. A steady alarm
 // light has no such bound and does not suppress chirps.
 func (m *Manager) Chirp(ctx context.Context, zoneID string, req engine.ChirpRequest) error {
+	if isTick(req.Kind) && !tickDue(req.Remaining) {
+		return nil
+	}
 	m.mu.Lock()
 	instances := append([]*instance(nil), m.byZone[zoneID]...)
+	m.mu.Unlock()
+	m.chirpOn(ctx, zoneID, instances, req.Kind)
+	return nil
+}
+
+// chirpOn plays one chirp on every chirp output among instances. The tone
+// that announces a pre-alarm is exempt from the rate limit: it comes once per
+// incident, and a countdown tick just before it must not swallow it.
+func (m *Manager) chirpOn(ctx context.Context, zoneID string, instances []*instance, kind engine.ChirpKind) {
+	m.mu.Lock()
 	zoneBusy := false
 	for _, act := range m.active {
 		if act.zoneID == zoneID {
@@ -36,10 +49,7 @@ func (m *Manager) Chirp(ctx context.Context, zoneID string, req engine.ChirpRequ
 	}
 	m.mu.Unlock()
 	if zoneBusy {
-		return nil
-	}
-	if isTick(req.Kind) && !tickDue(req.Remaining) {
-		return nil
+		return
 	}
 	now := time.Now()
 	for _, inst := range instances {
@@ -48,7 +58,7 @@ func (m *Manager) Chirp(ctx context.Context, zoneID string, req engine.ChirpRequ
 		}
 		m.mu.Lock()
 		last := m.lastChirp[inst.row.ID]
-		tooSoon := now.Sub(last) < chirpMinGap
+		tooSoon := now.Sub(last) < chirpMinGap && kind != engine.ChirpPreAlarm
 		if !tooSoon {
 			m.lastChirp[inst.row.ID] = now
 		}
@@ -56,11 +66,10 @@ func (m *Manager) Chirp(ctx context.Context, zoneID string, req engine.ChirpRequ
 		if tooSoon {
 			continue
 		}
-		if err := m.emitChirp(ctx, inst, req.Kind); err != nil {
+		if err := m.emitChirp(ctx, inst, kind); err != nil {
 			m.log.Debug("alarm chirp emission failed", "output", inst.row.ID, "error", err)
 		}
 	}
-	return nil
 }
 
 // emitChirp plays one chirp on one output: an ASIR confirmation tone
@@ -105,7 +114,7 @@ func (m *Manager) chirpTone(inst *instance, kind engine.ChirpKind) string {
 		return inst.cfg.ChirpArmTone
 	case engine.ChirpDisarmSquawk:
 		return inst.cfg.ChirpDisarmTone
-	case engine.ChirpCountdownTick, engine.ChirpEntryWarning, engine.ChirpChime:
+	case engine.ChirpCountdownTick, engine.ChirpEntryWarning, engine.ChirpChime, engine.ChirpPreAlarm:
 		return inst.cfg.ChirpTickTone
 	default:
 		return ""

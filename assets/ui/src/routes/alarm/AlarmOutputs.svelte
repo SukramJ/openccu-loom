@@ -74,7 +74,7 @@
     level: boolean;
     // chirpTones exposes the three chirp tone labels the driver reads:
     // arm squawk, disarm squawk, and tick (countdown ticks, entry
-    // warning, and the door chime all use the tick tone).
+    // warning, pre-alarm, and the door chime all use the tick tone).
     chirpTones: boolean;
   };
   const CAPS: Record<AlarmOutputClass, Caps> = {
