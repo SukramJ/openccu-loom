@@ -21,7 +21,7 @@ import (
 // is not a signal anyone is watching three weeks later, and the whole point
 // of /health is that something polls it.
 var bridgeServicesWithoutHealthComponent = map[string]string{
-	"rest": "its verdict cannot travel. rest.Service reports unhealthy only while the REST surface is not serving, which is also the state in which /health cannot be fetched — see the note on bridge.Registry.Health, which has no caller for the same reason",
+	"rest": "its verdict cannot travel: it would be unhealthy only while the REST surface is not serving, which is also the state in which /health cannot be fetched",
 
 	"webhook": "still open. webhook.Outbound carries dropped/failed counters and no health component, so an endpoint that stops accepting deliveries is visible only in the log. Not closed here, because deciding what counts as unhealthy for a fire-and-forget sender is a product question",
 }

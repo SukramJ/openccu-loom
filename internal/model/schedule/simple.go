@@ -101,10 +101,9 @@ const LockActionLock = LockActionAutoRelockStart
 // LockPermission is the permission when LockMode == user_permission.
 type LockPermission string
 
-// LockPermission values. The string forms mirror the adapter labels
-// used by HA / MQTT discovery — "granted" / "not_granted" — so the
-// north-bound publisher and the schedule decoder agree on the wire
-// string without a translation step.
+// LockPermission values. The string forms are the ones the schedule API
+// carries, so the adapters and the Config UI's schedule editor use them
+// without a translation step.
 const (
 	LockPermissionAllowed LockPermission = "granted"
 	LockPermissionDenied  LockPermission = "not_granted"

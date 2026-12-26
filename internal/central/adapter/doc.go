@@ -43,8 +43,8 @@
 //     custom_dp_dispatcher, combined_bridge, bound_writer,
 //     pending_devices, pending_device_persistence, device_communication.
 //   - Device administration: device_replace, device_search, device_team,
-//     install_mode, firmware_domain, rssi_domain, rssi_matrix — the DeviceAdminDomain
-//     surface and its siblings.
+//     device_search_runner, install_mode, firmware_domain, rssi_domain,
+//     rssi_matrix — the DeviceAdminDomain surface and its siblings.
 //   - Groups & rooms: groups, groups_write, room_function_admin,
 //     taxonomy_admin.
 //   - Direct links: central_links, links, link_resolver, link_profile,

@@ -737,9 +737,9 @@ func (s *Sysvar) WriteUnconfirmedValue(v hmtypes.ParamValue) {
 	s.markUncertain()
 }
 
-// ResetUnconfirmedValue clears the optimistic unconfirmed value slot. Called
-// by [OnValue] automatically; also available for callers that want to cancel
-// a pending optimistic write.
+// ResetUnconfirmedValue clears the optimistic unconfirmed value slot, for a
+// caller that wants to cancel a pending optimistic write. A confirmed value
+// clears the slot by itself; nothing in the daemon calls this today.
 func (s *Sysvar) ResetUnconfirmedValue() {
 	s.mu.Lock()
 	s.unconfirmedValue = nil

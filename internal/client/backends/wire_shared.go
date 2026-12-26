@@ -8,7 +8,9 @@
 // GetValue are shared by CcuBackend, CuxdBackend, HomegearBackend and
 // LiteBackend; GetLinks, GetLinkPeers, GetLinkParamsetDescription,
 // GetLinkParamset, PutLinkParamset and GetDeviceDescription are shared by
-// CcuBackend, HomegearBackend and LiteBackend. Each backend method is a thin wrapper around the
+// CcuBackend, HomegearBackend and LiteBackend; ListReplaceableDevices and
+// the calls that answer with an array of structs are shared by CcuBackend
+// and LiteBackend. Each backend method is a thin wrapper around the
 // corresponding helper here so the wire-decoding logic exists exactly
 // once.
 

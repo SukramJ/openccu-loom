@@ -32,7 +32,7 @@ var wiringFuncsWithoutSeam = map[string]string{
 	"wireDescriptorStores":          "constructs a value and returns it; the caller decides where it goes, so there is no handover here to declare",
 	"wireHubDiscoveryOnReady":       "installs the attach for a seam its caller declares one level up (wireHubReadyRestart, seam mqtt.hub_ready_restart); it subscribes and debounces, and declares nothing of its own",
 	"wireMasterValuesStore":         "constructs a value and returns it; the caller decides where it goes, so there is no handover here to declare",
-	"wireMatterNodeEvents":          "subscribes the WebSocket hub to go-fabric-ui's event source and observes the node for its fabric and window transitions through fabricui.NodeObservers, which go-fabric-ui registers for its own SSE streams alone; the seam is the node page family's, declared by the module, and both registrations are one call each with nothing of their own to attach",
+	"wireMatterNodeEvents":          "subscribes the WebSocket hub to go-fabric-ui's event source and observes the node through fabricui.ObserveNode, because go-fabric-ui itself observes it for its own SSE streams alone; the seam is the node page family's, declared by the module, and both registrations are one call each with nothing of their own to attach",
 	"wireMatterReassembleOnReady":   "composes several attaches rather than being one; the ones with a constraint declare it themselves, at the call that makes them",
 	"wireMatterRuntime":             "composes several attaches rather than being one; the ones with a constraint declare it themselves, at the call that makes them",
 	"wireMeasurementForwarder":      "starts a collaborator that declares its own seam through OnRegisterDeclared (measurements.forwarder), so the entry exists one level down",
@@ -48,7 +48,7 @@ var wiringFuncsWithoutSeam = map[string]string{
 	"wireDevicesCreatedGates":       "installs the attach for the seam its caller declares; a second declaration would collide on the name",
 	"wireValuesCacheStore":          "constructs a value and returns it; the caller decides where it goes, so there is no handover here to declare",
 	"wireVisibilityUnIgnoreStore":   "constructs a value and returns it; the caller decides where it goes, so there is no handover here to declare",
-	"wireWSCommands":                "hands over logging context (logger, central name), not a collaborator whose absence stops a feature",
+	"wireWSCommands":                "registers every WebSocket command on the hub it is handed, once, at boot; which providers it gets is decided by its caller, and a missing one answers not_implemented",
 }
 
 // TestEveryWiringFunctionDeclaresOrExplainsItself is the guard that makes

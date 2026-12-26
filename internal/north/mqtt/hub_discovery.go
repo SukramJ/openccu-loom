@@ -21,8 +21,10 @@ import (
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
-// Hub-entity discovery — sysvars, programs, alarm/service messages,
-// install-mode, per-interface connectivity. Each maps to a single HA
+// Hub-entity discovery — sysvars, programs, alarm/service messages, the
+// inbox, install-mode and device search, per-interface connectivity, the
+// daemon's status, the health and link metrics, and the hub firmware
+// update. Each maps to a single HA
 // entity rooted on a synthetic device that represents the central itself.
 // The device block uses the stable identifier `openccu-loom_central_<name>`,
 // so HA groups every hub entity under one card. A sysvar or program linked

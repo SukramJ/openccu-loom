@@ -442,7 +442,7 @@ func (c *CommandSubscriber) currentRouter() *hapublisher.CommandRouter {
 // reaches is dead production surface the dead-code ratchet would carry.
 //
 // It must be false here, and [CommandSubscriber.Start] refuses to put
-// anything on the wire when it is not. This plane's ten filters are pairwise
+// anything on the wire when it is not. This plane's filters are pairwise
 // disjoint, so there is nothing to attribute and every subscription goes out
 // exactly as it did before the router existed — No Local, no identifier.
 //
