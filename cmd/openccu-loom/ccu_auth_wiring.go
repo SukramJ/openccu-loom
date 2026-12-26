@@ -95,6 +95,28 @@ func (c configFileUsers) AuthenticateBasic(ctx context.Context, username, passwo
 	return c.file.AuthenticateBasic(ctx, username, password)
 }
 
+// accountLookup returns how the login log asks whether an account exists: in
+// the database, or among the config file's users. A CCU account cannot be
+// asked for without its password, so a failed login of one counts as unknown,
+// as it does when the database cannot be read.
+func accountLookup(database *sqlitestore.UserStore, file *auth.MemoryUserStore, logger *slog.Logger) func(context.Context, string) (string, bool) {
+	return func(ctx context.Context, name string) (string, bool) {
+		if database != nil {
+			account, ok, err := database.Has(ctx, name)
+			if err != nil {
+				logger.Warn("audit.login.account_lookup", slog.String("err", err.Error()))
+			}
+			if ok {
+				return account, true
+			}
+		}
+		if file == nil {
+			return "", false
+		}
+		return file.Has(name)
+	}
+}
+
 // loginChainWithCCU builds the login chain (ADR 0043). When primary is
 // true the CCU is tried first (local users are the break-glass
 // fallback); when false the local stores come first and the CCU last.

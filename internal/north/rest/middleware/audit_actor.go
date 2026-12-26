@@ -73,6 +73,32 @@ func AuditActor(logger *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
+// AuditVisits records the logins of the accounts that have no session here
+// and are known from every request anew: HTTP Basic, the Home Assistant
+// ingress and the shell of an openccu-lite box. One visit is one login, not
+// one request; [audit.LoginLog.Seen] tells them apart. Tokens are left out:
+// they belong to a program, and their creation is recorded.
+//
+// It must run after the global identity resolver.
+func AuditVisits(logins *audit.LoginLog) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if id, ok := auth.IdentityFrom(r.Context()); ok {
+				switch id.Scheme {
+				case auth.SchemeBasic:
+					logins.Seen(r.Context(), id.Subject, audit.LoginBasic)
+				case auth.SchemeIngress:
+					logins.Seen(r.Context(), id.Subject, audit.LoginIngress)
+				case auth.SchemeOcculite:
+					logins.Seen(r.Context(), id.Subject, audit.LoginBox)
+				case auth.SchemeSession, auth.SchemeOIDC, auth.SchemeBearer, auth.SchemeOcculiteToken:
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 // invalidOnBehalfOf names what is wrong with v, or returns "" for a value the
 // change log may store. An empty value is wrong too: a relay that sends the
 // header has someone to name.

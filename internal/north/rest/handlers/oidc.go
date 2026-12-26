@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/internal/auth/oidc"
 )
@@ -178,15 +179,21 @@ func OIDCCallback(d *OIDCDeps) http.HandlerFunc {
 			http.Error(w, "OIDC not configured", http.StatusServiceUnavailable)
 			return
 		}
+		// Every refusal is one failed login, always without a name: until the
+		// ID token holds, nobody has said who this is.
+		refuse := func(ctx context.Context, reason string) {
+			d.Auth.Logins.Failed(ctx, "", audit.LoginOIDC)
+			oidcRedirectError(w, r, reason, d.SPARedirectURL)
+		}
 		q := r.URL.Query()
 		if q.Get("error") != "" {
-			oidcRedirectError(w, r, q.Get("error"), d.SPARedirectURL)
+			refuse(r.Context(), q.Get("error"))
 			return
 		}
 		code := q.Get("code")
 		state := q.Get("state")
 		if code == "" || state == "" {
-			oidcRedirectError(w, r, "missing_code", d.SPARedirectURL)
+			refuse(r.Context(), "missing_code")
 			return
 		}
 		// Bind the callback to the browser that started the flow: the state
@@ -196,12 +203,12 @@ func OIDCCallback(d *OIDCDeps) http.HandlerFunc {
 		clearOIDCStateCookie(w)
 		cookie, cerr := r.Cookie(oidcStateCookieName)
 		if cerr != nil || cookie.Value == "" || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(state)) != 1 {
-			oidcRedirectError(w, r, "bad_state", d.SPARedirectURL)
+			refuse(r.Context(), "bad_state")
 			return
 		}
 		verifier, nonce, ok := d.consumeState(state)
 		if !ok {
-			oidcRedirectError(w, r, "bad_state", d.SPARedirectURL)
+			refuse(r.Context(), "bad_state")
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
@@ -211,7 +218,7 @@ func OIDCCallback(d *OIDCDeps) http.HandlerFunc {
 			if d.Logger != nil {
 				d.Logger.Warn("oidc.exchange", slog.String("err", err.Error()))
 			}
-			oidcRedirectError(w, r, "exchange_failed", d.SPARedirectURL)
+			refuse(r.Context(), "exchange_failed")
 			return
 		}
 		claims, err := d.Client.VerifyIDToken(ctx, tokens.IDToken, nonce)
@@ -219,7 +226,7 @@ func OIDCCallback(d *OIDCDeps) http.HandlerFunc {
 			if d.Logger != nil {
 				d.Logger.Warn("oidc.id_token_invalid", slog.String("err", err.Error()))
 			}
-			oidcRedirectError(w, r, "id_token_invalid", d.SPARedirectURL)
+			refuse(r.Context(), "id_token_invalid")
 			return
 		}
 		identity := d.Client.IdentityFrom(claims)
@@ -229,6 +236,7 @@ func OIDCCallback(d *OIDCDeps) http.HandlerFunc {
 			http.Error(w, "OIDC session issue failed", http.StatusInternalServerError)
 			return
 		}
+		d.Auth.Logins.Succeeded(r.Context(), sess.Identity.Subject, audit.LoginOIDC)
 		auth.WriteSessionCookie(w, sess, d.Auth.Secure)
 		target := d.SPARedirectURL
 		if target == "" {

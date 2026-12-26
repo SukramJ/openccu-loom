@@ -388,7 +388,19 @@ func wireREST(ctx context.Context, d restWiringDeps) restWiring {
 	case d.auditBuf != nil:
 		auditRec = d.auditBuf
 	}
+	// One log for every way in, so a sweep over the form and HTTP Basic is
+	// gathered by the same rule. Without a recorder nothing is kept.
+	var logins *audit.LoginLog
+	if auditRec != nil {
+		logins = audit.NewLoginLog(auditRec, accountLookup(d.sqUsers, d.users, logger))
+		if authMw != nil {
+			authMw.BasicFailed = func(ctx context.Context, username string) {
+				logins.Failed(ctx, username, audit.LoginBasic)
+			}
+		}
+	}
 	restAuth := &handlers.AuthDeps{
+		Logins:        logins,
 		Users:         d.users,
 		Sessions:      d.sessions,
 		Tokens:        d.tokens,

@@ -33,6 +33,10 @@ type Middleware struct {
 	// middleware resolves credentials for — including routes that need no
 	// credential at all. Nil leaves the verification unthrottled.
 	BasicThrottle BasicAuthThrottle
+	// BasicFailed, when set, is told the name of every HTTP Basic credential
+	// that was checked and refused. The name is what the caller sent, so it
+	// can be anything, a password included.
+	BasicFailed func(ctx context.Context, username string)
 }
 
 // NewMiddleware constructs a Middleware for the given stores. Either
@@ -146,6 +150,8 @@ func (m *Middleware) resolve(r *http.Request) (id Identity, ok, throttled, basic
 			// the caller's doing, so the token goes back.
 			refund()
 			return Identity{}, false, throttled, false
+		} else if m.BasicFailed != nil {
+			m.BasicFailed(r.Context(), user)
 		}
 	}
 	return Identity{}, false, throttled, false

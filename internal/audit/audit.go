@@ -385,6 +385,12 @@ const (
 	// next reads go to the CCU, so it explains a burst of radio traffic
 	// that has no other cause in the trail.
 	ActionCacheClear Action = "cache_clear"
+
+	// The logins, written by [LoginLog] only. ActionLoginFailed names an
+	// account only if it exists, and one entry can stand for many attempts.
+	ActionLogin       Action = "login"
+	ActionLoginFailed Action = "login_failed"
+	ActionLogout      Action = "logout"
 )
 
 // Entry is one recorded change. The producer (adapter / handler) fills it;

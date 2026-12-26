@@ -656,6 +656,9 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 	// After the identity resolver, before any handler: every change-log row a
 	// request writes names its principal and the X-On-Behalf-Of assertion.
 	r.Use(middleware.AuditActor(d.Logger))
+	if d.Auth != nil && d.Auth.Logins != nil {
+		r.Use(middleware.AuditVisits(d.Auth.Logins))
+	}
 	if d.Idempotent {
 		// Mounted after AuthResolve so the cache key can incorporate the
 		// resolved identity (see middleware.Idempotency doc comment) —
