@@ -779,7 +779,7 @@ func daemonServeWithDeps(ctx context.Context, cfg *config.Config, stdout, _ io.W
 	availClosers = append(availClosers, matterAvailClosers...)
 	centralLinksDomain := adapter.NewCentralLinksDomain(reg, valueWriter)
 	definitionExportDomain := adapter.NewDefinitionExportDomain(reg)
-	deviceAdminDomain := adapter.NewDeviceAdminDomain(reg, valueWriter)
+	deviceAdminDomain := adapter.NewDeviceAdminDomain(reg, valueWriter).SetAuditRecorder(auditRec)
 	ccuMaintenanceDomain := adapter.NewCCUMaintenanceDomain(reg)
 	groupsDomain := adapter.NewGroupsDomain(reg)
 	dpWriterAdapter := adapter.NewDataPointWriterAdapter(reg, valueWriter)

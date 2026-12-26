@@ -28,7 +28,7 @@ func TestUnsupportedActionAnswers422(t *testing.T) {
 		params  map[string]string
 	}{
 		"reboot":       {PostCCUReboot(&fakeCCURebooter{err: unsupported}, nil), map[string]string{"central": "home"}},
-		"install mode": {PostDeviceInstallMode(&fakeInstallMode{err: unsupported}, nil), map[string]string{"addr": "DEV001"}},
+		"install mode": {PostDeviceInstallMode(&fakeInstallMode{err: unsupported}), map[string]string{"addr": "DEV001"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

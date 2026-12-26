@@ -130,8 +130,9 @@ func TestRSSIMatrixToolsProjectAndFilter(t *testing.T) {
 	}
 }
 
-// TestAssignRFInterfaceToolRecordsAudit pins the call and the audit row.
-func TestAssignRFInterfaceToolRecordsAudit(t *testing.T) {
+// TestAssignRFInterfaceToolCallsTheDomain pins the call; the domain records
+// it, so the tool writes no row of its own.
+func TestAssignRFInterfaceToolCallsTheDomain(t *testing.T) {
 	a := &fakeRFAssigner{}
 	buf := audit.NewBuffer(4)
 	cs := serveMCPAs(t, auth.Identity{Subject: "admin", Role: auth.RoleAdmin, Scheme: auth.SchemeBasic},
@@ -145,10 +146,8 @@ func TestAssignRFInterfaceToolRecordsAudit(t *testing.T) {
 	if len(a.calls) != 1 || a.calls[0] != "ADDR001->GW2/roaming" {
 		t.Fatalf("calls = %v", a.calls)
 	}
-	rows := buf.List(4)
-	if len(rows) != 1 || rows[0].User != "admin" || rows[0].DeviceAddress != "ADDR001" ||
-		rows[0].Action != audit.ActionDeviceRFInterfaceAssign {
-		t.Fatalf("audit rows = %+v", rows)
+	if rows := buf.List(4); len(rows) != 0 {
+		t.Fatalf("the tool recorded what the domain records: %+v", rows)
 	}
 	if res := callTool(t, cs, "assign_rf_interface", map[string]any{"address": "ADDR001"}); !res.IsError {
 		t.Error("a missing interface_address was accepted")

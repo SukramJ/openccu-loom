@@ -10,7 +10,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
@@ -69,7 +68,7 @@ func GetDeviceReplaceCandidates(svc DeviceReplacePort) http.HandlerFunc {
 // audit-logged — the old device is unpaired, so the write is
 // irreversible like DELETE /devices/{addr}. Returns 202; the radio
 // config transfer to the new device continues CCU-side afterwards.
-func PostDeviceReplace(svc DeviceReplacePort, rec audit.Recorder) http.HandlerFunc {
+func PostDeviceReplace(svc DeviceReplacePort) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -109,14 +108,6 @@ func PostDeviceReplace(svc DeviceReplacePort, rec audit.Recorder) http.HandlerFu
 		if err := svc.ReplaceDevice(r.Context(), body.Central, body.OldAddress, newAddr); err != nil {
 			writeReplaceError(w, r, err, "Replace failed")
 			return
-		}
-		if rec != nil {
-			audit.RecordFrom(r.Context(), rec, audit.Entry{
-				User:          identityFromCtx(r.Context()),
-				Action:        audit.ActionDeviceReplace,
-				DeviceAddress: body.OldAddress,
-				Note:          "replaced by " + newAddr,
-			})
 		}
 		JSON(w, http.StatusAccepted, map[string]any{
 			"status":      "replacing",

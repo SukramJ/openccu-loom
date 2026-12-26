@@ -15,7 +15,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/central/coordinators"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
@@ -293,38 +292,38 @@ func TestDeviceAdminHandlers_UnknownDevice_Return404(t *testing.T) {
 		handler http.Handler
 	}{
 		{"delete", http.MethodDelete, "", dev, DeleteDevice(&stubDeviceAdmin{unpairErr: notFound})},
-		{"patch rename", http.MethodPatch, `{"name":"x"}`, dev, PatchDevice(&stubDeviceAdmin{renameErr: notFound}, nil)},
-		{"patch rooms", http.MethodPatch, `{"rooms":["Flur"]}`, dev, PatchDevice(&stubDeviceAdmin{setRoomsErr: notFound}, nil)},
+		{"patch rename", http.MethodPatch, `{"name":"x"}`, dev, PatchDevice(&stubDeviceAdmin{renameErr: notFound})},
+		{"patch rooms", http.MethodPatch, `{"rooms":["Flur"]}`, dev, PatchDevice(&stubDeviceAdmin{setRoomsErr: notFound})},
 		{
 			"patch functions", http.MethodPatch, `{"functions":["Licht"]}`, dev,
-			PatchDevice(&stubDeviceAdmin{setFunctionsErr: notFound}, nil),
+			PatchDevice(&stubDeviceAdmin{setFunctionsErr: notFound}),
 		},
 		{
 			"patch channel rename", http.MethodPatch, `{"name":"x"}`, channel,
-			PatchChannel(&stubDeviceAdmin{renameChannelErr: notFound}, nil),
+			PatchChannel(&stubDeviceAdmin{renameChannelErr: notFound}),
 		},
 		{
 			"patch channel rooms", http.MethodPatch, `{"rooms":["Flur"]}`, channel,
-			PatchChannel(&stubDeviceAdmin{setRoomsErr: notFound}, nil),
+			PatchChannel(&stubDeviceAdmin{setRoomsErr: notFound}),
 		},
 		{"firmware update", http.MethodPost, "", dev, UpdateDeviceFirmware(&stubDeviceAdmin{updateFWErr: notFound})},
-		{"config restore", http.MethodPost, "", dev, RestoreDeviceConfig(&stubDeviceAdmin{restoreErr: notFound}, nil)},
-		{"config cache clear", http.MethodPost, "", dev, ClearDeviceConfigCache(&stubDeviceAdmin{clearCacheErr: notFound}, nil)},
+		{"config restore", http.MethodPost, "", dev, RestoreDeviceConfig(&stubDeviceAdmin{restoreErr: notFound})},
+		{"config cache clear", http.MethodPost, "", dev, ClearDeviceConfigCache(&stubDeviceAdmin{clearCacheErr: notFound})},
 		{
 			"rf interface", http.MethodPost, `{"interface_address":"GW1","roaming":false}`, dev,
-			AssignRFInterface(&stubRFAssign{err: notFound}, nil),
+			AssignRFInterface(&stubRFAssign{err: notFound}),
 		},
-		{"install mode", http.MethodPost, `{"seconds":60}`, dev, PostDeviceInstallMode(&fakeInstallMode{err: notFound}, nil)},
+		{"install mode", http.MethodPost, `{"seconds":60}`, dev, PostDeviceInstallMode(&fakeInstallMode{err: notFound})},
 		{
 			"communication test", http.MethodPost, "", dev,
-			TestDeviceCommunication(&stubCommunicationTestPort{err: notFound}, nil),
+			TestDeviceCommunication(&stubCommunicationTestPort{err: notFound}),
 		},
 		{"team candidates", http.MethodGet, "", channel, GetDeviceTeamCandidates(&stubDeviceTeam{candErr: notFound})},
-		{"set team", http.MethodPut, `{"team":""}`, channel, SetDeviceChannelTeam(&stubDeviceTeam{setErr: notFound}, nil)},
+		{"set team", http.MethodPut, `{"team":""}`, channel, SetDeviceChannelTeam(&stubDeviceTeam{setErr: notFound})},
 		{
 			"replace (old device)", http.MethodPost, `{"old_address":"OLD001"}`,
 			map[string]string{"addr": "NEW001"},
-			PostDeviceReplace(&stubDeviceReplacer{replaceErr: notFound}, nil),
+			PostDeviceReplace(&stubDeviceReplacer{replaceErr: notFound}),
 		},
 	}
 	for _, tc := range cases {
@@ -373,7 +372,7 @@ func TestPatchDevice_RenameHappyPath(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001"}))
 	w := httptest.NewRecorder()
-	PatchDevice(admin, nil).ServeHTTP(w, req)
+	PatchDevice(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
@@ -389,7 +388,7 @@ func TestPatchDevice_AdminNil_Returns503(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001"}))
 	w := httptest.NewRecorder()
-	PatchDevice(nil, nil).ServeHTTP(w, req)
+	PatchDevice(nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d", w.Code)
@@ -403,7 +402,7 @@ func TestPatchDevice_NoFields_Returns422(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001"}))
 	w := httptest.NewRecorder()
-	PatchDevice(admin, nil).ServeHTTP(w, req)
+	PatchDevice(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422, got %d", w.Code)
@@ -416,7 +415,7 @@ func TestPatchDevice_InvalidJSON_Returns400(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader("NOT JSON"))
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001"}))
 	w := httptest.NewRecorder()
-	PatchDevice(admin, nil).ServeHTTP(w, req)
+	PatchDevice(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d", w.Code)
@@ -430,7 +429,7 @@ func TestPatchDevice_SetRoomsHappyPath(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001"}))
 	w := httptest.NewRecorder()
-	PatchDevice(admin, nil).ServeHTTP(w, req)
+	PatchDevice(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
@@ -839,7 +838,7 @@ func TestPatchDevice_RenameError_Returns502(t *testing.T) {
 		strings.NewReader(`{"name":"NewName"}`))
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "0001:0"}))
 	w := httptest.NewRecorder()
-	PatchDevice(admin, nil).ServeHTTP(w, req)
+	PatchDevice(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502, got %d body=%s", w.Code, w.Body.String())
@@ -855,7 +854,7 @@ func TestPatchDevice_RenameToAnUnstorableName_Returns422(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{"name":" "}`))
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "0001:0"}))
 	w := httptest.NewRecorder()
-	PatchDevice(admin, nil).ServeHTTP(w, req)
+	PatchDevice(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422, got %d body=%s", w.Code, w.Body.String())
@@ -869,7 +868,7 @@ func TestPatchDevice_SetRoomsError_Returns502(t *testing.T) {
 		strings.NewReader(`{"rooms":["Living Room"]}`))
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "0001:0"}))
 	w := httptest.NewRecorder()
-	PatchDevice(admin, nil).ServeHTTP(w, req)
+	PatchDevice(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502, got %d body=%s", w.Code, w.Body.String())
@@ -883,7 +882,7 @@ func TestPatchDevice_SetFunctionsHappyPath_Returns202(t *testing.T) {
 		strings.NewReader(`{"functions":["Lights"]}`))
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "0001:0"}))
 	w := httptest.NewRecorder()
-	PatchDevice(admin, nil).ServeHTTP(w, req)
+	PatchDevice(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
@@ -897,7 +896,7 @@ func TestPatchDevice_SetFunctionsError_Returns502(t *testing.T) {
 		strings.NewReader(`{"functions":["Lights"]}`))
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "0001:0"}))
 	w := httptest.NewRecorder()
-	PatchDevice(admin, nil).ServeHTTP(w, req)
+	PatchDevice(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502, got %d body=%s", w.Code, w.Body.String())
@@ -911,7 +910,7 @@ func TestPatchDevice_RenameIncludeChannels_ForwardsFlag(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001"}))
 	w := httptest.NewRecorder()
-	PatchDevice(admin, nil).ServeHTTP(w, req)
+	PatchDevice(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
@@ -928,7 +927,7 @@ func TestPatchDevice_RenameDefaultsIncludeChannelsFalse(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001"}))
 	w := httptest.NewRecorder()
-	PatchDevice(admin, nil).ServeHTTP(w, req)
+	PatchDevice(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
@@ -945,7 +944,7 @@ func TestPatchDevice_RenameUnsupported_Returns422(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001"}))
 	w := httptest.NewRecorder()
-	PatchDevice(admin, nil).ServeHTTP(w, req)
+	PatchDevice(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422, got %d body=%s", w.Code, w.Body.String())
@@ -959,7 +958,7 @@ func TestPatchChannel_HappyPath(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001", "no": "3"}))
 	w := httptest.NewRecorder()
-	PatchChannel(admin, nil).ServeHTTP(w, req)
+	PatchChannel(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
@@ -974,7 +973,7 @@ func TestPatchChannel_NilAdmin_Returns503(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{"name":"x"}`))
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001", "no": "3"}))
 	w := httptest.NewRecorder()
-	PatchChannel(nil, nil).ServeHTTP(w, req)
+	PatchChannel(nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d", w.Code)
@@ -987,7 +986,7 @@ func TestPatchChannel_NoName_Returns422(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{}`))
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001", "no": "3"}))
 	w := httptest.NewRecorder()
-	PatchChannel(admin, nil).ServeHTTP(w, req)
+	PatchChannel(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422, got %d", w.Code)
@@ -1000,7 +999,7 @@ func TestPatchChannel_InvalidChannelNo_Returns400(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{"name":"x"}`))
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001", "no": "abc"}))
 	w := httptest.NewRecorder()
-	PatchChannel(admin, nil).ServeHTTP(w, req)
+	PatchChannel(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d", w.Code)
@@ -1017,7 +1016,7 @@ func TestPatchChannel_NegativeChannelNo_Returns400(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{"name":"x"}`))
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001", "no": "-1"}))
 	w := httptest.NewRecorder()
-	PatchChannel(admin, nil).ServeHTTP(w, req)
+	PatchChannel(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d body=%s", w.Code, w.Body.String())
@@ -1033,7 +1032,7 @@ func TestPatchChannel_Unsupported_Returns422(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{"name":"x"}`))
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001", "no": "3"}))
 	w := httptest.NewRecorder()
-	PatchChannel(admin, nil).ServeHTTP(w, req)
+	PatchChannel(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422, got %d", w.Code)
@@ -1046,7 +1045,7 @@ func TestPatchChannel_Error_Returns502(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{"name":"x"}`))
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001", "no": "3"}))
 	w := httptest.NewRecorder()
-	PatchChannel(admin, nil).ServeHTTP(w, req)
+	PatchChannel(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502, got %d", w.Code)
@@ -1062,7 +1061,7 @@ func TestPatchChannel_SetChannelRoomsHappyPath(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001", "no": "2"}))
 	w := httptest.NewRecorder()
-	PatchChannel(admin, nil).ServeHTTP(w, req)
+	PatchChannel(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
@@ -1082,7 +1081,7 @@ func TestPatchChannel_SetChannelFunctionsHappyPath(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001", "no": "2"}))
 	w := httptest.NewRecorder()
-	PatchChannel(admin, nil).ServeHTTP(w, req)
+	PatchChannel(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
@@ -1106,7 +1105,7 @@ func TestPatchChannel_NameAndRoomsCombined(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001", "no": "2"}))
 	w := httptest.NewRecorder()
-	PatchChannel(admin, nil).ServeHTTP(w, req)
+	PatchChannel(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
@@ -1131,7 +1130,7 @@ func TestPatchChannel_ExplicitEmptyRoomsArray_ForwardsNonNilEmptySlice(t *testin
 	req := httptest.NewRequest(http.MethodPatch, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001", "no": "2"}))
 	w := httptest.NewRecorder()
-	PatchChannel(admin, nil).ServeHTTP(w, req)
+	PatchChannel(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
@@ -1154,7 +1153,7 @@ func TestPatchChannel_AllFieldsOmitted_Returns422(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{}`))
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001", "no": "2"}))
 	w := httptest.NewRecorder()
-	PatchChannel(admin, nil).ServeHTTP(w, req)
+	PatchChannel(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422, got %d body=%s", w.Code, w.Body.String())
@@ -1175,7 +1174,7 @@ func TestPatchChannel_RoomsErrorChannelNotFound_Returns404(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001", "no": "9"}))
 	w := httptest.NewRecorder()
-	PatchChannel(admin, nil).ServeHTTP(w, req)
+	PatchChannel(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d body=%s", w.Code, w.Body.String())
@@ -1193,92 +1192,10 @@ func TestPatchChannel_RoomsErrorGeneric_Returns502(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001", "no": "2"}))
 	w := httptest.NewRecorder()
-	PatchChannel(admin, nil).ServeHTTP(w, req)
+	PatchChannel(admin).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502, got %d body=%s", w.Code, w.Body.String())
-	}
-}
-
-// --- Audit recording for room/function assignment ---
-//
-// captureRecorder is defined in admin_mqtt_reload_test.go and reused here.
-
-// TestPatchChannel_RoomsAudit_RecordsAssignmentEntry verifies a successful
-// channel-level room assignment records exactly one audit entry tagged
-// audit.ActionDeviceAssignment against the "<addr>:<no>" channel address.
-func TestPatchChannel_RoomsAudit_RecordsAssignmentEntry(t *testing.T) {
-	t.Parallel()
-	admin := &stubDeviceAdmin{}
-	rec := &captureRecorder{}
-	body := strings.NewReader(`{"rooms":["Living Room"]}`)
-	req := httptest.NewRequest(http.MethodPatch, "/", body)
-	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001", "no": "2"}))
-	w := httptest.NewRecorder()
-	PatchChannel(admin, rec).ServeHTTP(w, req)
-
-	if w.Code != http.StatusAccepted {
-		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
-	}
-	if len(rec.entries) != 1 {
-		t.Fatalf("expected exactly 1 audit entry, got %d: %+v", len(rec.entries), rec.entries)
-	}
-	e := rec.entries[0]
-	if e.Action != audit.ActionDeviceAssignment {
-		t.Errorf("expected action=%q, got %q", audit.ActionDeviceAssignment, e.Action)
-	}
-	if e.DeviceAddress != "DEV001:2" {
-		t.Errorf("expected device_address=%q, got %q", "DEV001:2", e.DeviceAddress)
-	}
-}
-
-// TestPatchChannel_NameOnly_RecordsNoAuditEntry verifies a rename-only
-// channel patch records nothing — the name change is already observable
-// through the device model itself.
-func TestPatchChannel_NameOnly_RecordsNoAuditEntry(t *testing.T) {
-	t.Parallel()
-	admin := &stubDeviceAdmin{}
-	rec := &captureRecorder{}
-	body := strings.NewReader(`{"name":"Kitchen Light"}`)
-	req := httptest.NewRequest(http.MethodPatch, "/", body)
-	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001", "no": "2"}))
-	w := httptest.NewRecorder()
-	PatchChannel(admin, rec).ServeHTTP(w, req)
-
-	if w.Code != http.StatusAccepted {
-		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
-	}
-	if len(rec.entries) != 0 {
-		t.Fatalf("expected no audit entry for a rename-only patch, got %+v", rec.entries)
-	}
-}
-
-// TestPatchDevice_RoomsAudit_RecordsAssignmentEntry verifies the
-// device-level twin of TestPatchChannel_RoomsAudit_RecordsAssignmentEntry:
-// a successful device-level room assignment records one audit entry
-// against the bare device address.
-func TestPatchDevice_RoomsAudit_RecordsAssignmentEntry(t *testing.T) {
-	t.Parallel()
-	admin := &stubDeviceAdmin{}
-	rec := &captureRecorder{}
-	body := strings.NewReader(`{"rooms":["Living Room"]}`)
-	req := httptest.NewRequest(http.MethodPatch, "/", body)
-	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001"}))
-	w := httptest.NewRecorder()
-	PatchDevice(admin, rec).ServeHTTP(w, req)
-
-	if w.Code != http.StatusAccepted {
-		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
-	}
-	if len(rec.entries) != 1 {
-		t.Fatalf("expected exactly 1 audit entry, got %d: %+v", len(rec.entries), rec.entries)
-	}
-	e := rec.entries[0]
-	if e.Action != audit.ActionDeviceAssignment {
-		t.Errorf("expected action=%q, got %q", audit.ActionDeviceAssignment, e.Action)
-	}
-	if e.DeviceAddress != "DEV001" {
-		t.Errorf("expected device_address=%q, got %q", "DEV001", e.DeviceAddress)
 	}
 }
 
@@ -1354,35 +1271,6 @@ func TestRefreshFirmwareData_HappyPath_Returns204(t *testing.T) {
 	}
 }
 
-// TestPatchDevice_RoomsAppliedFunctionsFailed_AuditsWhatLanded pins the
-// audit trail for a half-applied patch: rooms and functions are separate
-// CCU calls, so a rooms write that succeeded before a functions failure
-// is live on the CCU and must appear in the change log.
-func TestPatchDevice_RoomsAppliedFunctionsFailed_AuditsWhatLanded(t *testing.T) {
-	t.Parallel()
-	admin := &stubDeviceAdmin{setFunctionsErr: errors.New("functions fail")}
-	rec := &captureRecorder{}
-	req := httptest.NewRequest(http.MethodPatch, "/",
-		strings.NewReader(`{"rooms":["Living Room"],"functions":["Lights"]}`))
-	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001"}))
-	w := httptest.NewRecorder()
-	PatchDevice(admin, rec).ServeHTTP(w, req)
-
-	if w.Code != http.StatusBadGateway {
-		t.Fatalf("expected 502, got %d body=%s", w.Code, w.Body.String())
-	}
-	if len(rec.entries) != 1 {
-		t.Fatalf("audit entries=%d, want 1 for the room assignment that reached the CCU", len(rec.entries))
-	}
-	note := rec.entries[0].Note
-	if !strings.Contains(note, "rooms=") || strings.Contains(note, "functions=") {
-		t.Fatalf("audit note=%q, want only the rooms that landed", note)
-	}
-	if !strings.Contains(note, "partial") {
-		t.Errorf("audit note=%q, want it marked partial", note)
-	}
-}
-
 // pathAssigningAdmin is a stubDeviceAdmin that also assigns by path.
 type pathAssigningAdmin struct {
 	stubDeviceAdmin
@@ -1405,8 +1293,8 @@ func TestRoomPathsWinOverRoomNamesInPatch(t *testing.T) {
 		handler   func(*pathAssigningAdmin) http.Handler
 		address   string
 	}{
-		{"device", "/api/v1/devices/ADDR", func(a *pathAssigningAdmin) http.Handler { return PatchDevice(a, nil) }, "ADDR"},
-		{"channel", "/api/v1/devices/ADDR/channels/2", func(a *pathAssigningAdmin) http.Handler { return PatchChannel(a, nil) }, "ADDR:2"},
+		{"device", "/api/v1/devices/ADDR", func(a *pathAssigningAdmin) http.Handler { return PatchDevice(a) }, "ADDR"},
+		{"channel", "/api/v1/devices/ADDR/channels/2", func(a *pathAssigningAdmin) http.Handler { return PatchChannel(a) }, "ADDR:2"},
 	} {
 		admin := &pathAssigningAdmin{}
 		req := httptest.NewRequest(http.MethodPatch, tc.url,

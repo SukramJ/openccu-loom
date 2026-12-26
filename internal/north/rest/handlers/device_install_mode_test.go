@@ -33,7 +33,7 @@ func TestPostDeviceInstallMode_ExplicitSeconds_Returns202(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001"}))
 	w := httptest.NewRecorder()
-	PostDeviceInstallMode(svc, nil).ServeHTTP(w, req)
+	PostDeviceInstallMode(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
@@ -54,7 +54,7 @@ func TestPostDeviceInstallMode_OmittedSeconds_DefaultsTo60(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV002"}))
 	w := httptest.NewRecorder()
-	PostDeviceInstallMode(svc, nil).ServeHTTP(w, req)
+	PostDeviceInstallMode(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
@@ -71,7 +71,7 @@ func TestPostDeviceInstallMode_ZeroSeconds_DefaultsTo60(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV003"}))
 	w := httptest.NewRecorder()
-	PostDeviceInstallMode(svc, nil).ServeHTTP(w, req)
+	PostDeviceInstallMode(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())
@@ -87,7 +87,7 @@ func TestPostDeviceInstallMode_MissingAddr_Returns400(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": ""}))
 	w := httptest.NewRecorder()
-	PostDeviceInstallMode(svc, nil).ServeHTTP(w, req)
+	PostDeviceInstallMode(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d body=%s", w.Code, w.Body.String())
@@ -99,7 +99,7 @@ func TestPostDeviceInstallMode_NilService_Returns503(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001"}))
 	w := httptest.NewRecorder()
-	PostDeviceInstallMode(nil, nil).ServeHTTP(w, req)
+	PostDeviceInstallMode(nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d body=%s", w.Code, w.Body.String())
@@ -113,7 +113,7 @@ func TestPostDeviceInstallMode_ServiceError_Returns502(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", body)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001"}))
 	w := httptest.NewRecorder()
-	PostDeviceInstallMode(svc, nil).ServeHTTP(w, req)
+	PostDeviceInstallMode(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502, got %d body=%s", w.Code, w.Body.String())
@@ -126,7 +126,7 @@ func TestPostDeviceInstallMode_InvalidJSON_Returns400(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("NOT JSON"))
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV001"}))
 	w := httptest.NewRecorder()
-	PostDeviceInstallMode(svc, nil).ServeHTTP(w, req)
+	PostDeviceInstallMode(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d body=%s", w.Code, w.Body.String())
@@ -142,7 +142,7 @@ func TestPostDeviceInstallMode_NoBody_DefaultsTo60(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "DEV002"}))
 	w := httptest.NewRecorder()
-	PostDeviceInstallMode(svc, nil).ServeHTTP(w, req)
+	PostDeviceInstallMode(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d body=%s", w.Code, w.Body.String())

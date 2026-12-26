@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/central"
 	"github.com/SukramJ/openccu-loom/internal/client"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
@@ -30,11 +32,30 @@ import (
 type DeviceAdminDomain struct {
 	registry *central.Registry
 	writer   *client.ValueWriter
+	audit    audit.Recorder
 }
 
 // NewDeviceAdminDomain wires the live adapter.
 func NewDeviceAdminDomain(r *central.Registry, w *client.ValueWriter) *DeviceAdminDomain {
 	return &DeviceAdminDomain{registry: r, writer: w}
+}
+
+// SetAuditRecorder wires the audit sink. Every change this domain makes on a
+// system is recorded here, after it succeeded, so REST, WebSocket and MCP
+// callers all leave the same single entry. Returns the receiver so call
+// sites can chain.
+func (a *DeviceAdminDomain) SetAuditRecorder(rec audit.Recorder) *DeviceAdminDomain {
+	a.audit = rec
+	return a
+}
+
+// record writes one entry for a change that reached the central called
+// centralName. address is the device or channel the change was made on.
+func (a *DeviceAdminDomain) record(ctx context.Context, centralName string, action audit.Action, address, note string) {
+	audit.RecordFrom(ctx, a.audit, audit.Entry{
+		Action: action, Central: centralName, DeviceAddress: address,
+		Note: audit.SourceNote(ctx, note),
+	})
 }
 
 // ErrNoDeviceBackend bubbles when the CCU backend cannot be resolved: the
@@ -49,16 +70,19 @@ var ErrNoDeviceBackend = errors.New("device-admin: no backend for device")
 // Returns the backend so callers can issue XML-RPC operations
 // against the device's interface.
 func (a *DeviceAdminDomain) resolve(ctx context.Context, deviceAddress string) (backends.Operations, error) {
-	backend, _, err := a.resolveWithDevice(ctx, deviceAddress)
+	backend, _, _, err := a.resolveWithDevice(ctx, deviceAddress)
 	return backend, err
 }
 
 // resolveWithDevice is [DeviceAdminDomain.resolve] plus the model device the
 // backend was resolved for, so an operation can consult the interface's own
-// capability set before it puts a call on the wire.
-func (a *DeviceAdminDomain) resolveWithDevice(ctx context.Context, deviceAddress string) (backends.Operations, *device.Device, error) {
+// capability set before it puts a call on the wire, and the central that
+// owns it.
+//
+//nolint:gocritic // unnamedResult: the four distinct types say what they are
+func (a *DeviceAdminDomain) resolveWithDevice(ctx context.Context, deviceAddress string) (backends.Operations, *device.Device, *central.Unit, error) {
 	if a.registry == nil || a.writer == nil {
-		return nil, nil, ErrNoDeviceBackend
+		return nil, nil, nil, ErrNoDeviceBackend
 	}
 	for _, u := range a.registry.Scoped(ctx) {
 		dev, ok := u.ModelRegistry.Get(deviceAddress)
@@ -67,11 +91,11 @@ func (a *DeviceAdminDomain) resolveWithDevice(ctx context.Context, deviceAddress
 		}
 		backend, ok := a.writer.Backend(u.Name(), hmtypes.ParseWireInterfaceID(dev.InterfaceID))
 		if !ok {
-			return nil, nil, fmt.Errorf("%w: %s/%s", ErrNoDeviceBackend, u.Name(), dev.InterfaceID)
+			return nil, nil, nil, fmt.Errorf("%w: %s/%s", ErrNoDeviceBackend, u.Name(), dev.InterfaceID)
 		}
-		return backend, dev, nil
+		return backend, dev, u, nil
 	}
-	return nil, nil, fmt.Errorf("%w: %s", interfaces.ErrDeviceNotFound, deviceAddress)
+	return nil, nil, nil, fmt.Errorf("%w: %s", interfaces.ErrDeviceNotFound, deviceAddress)
 }
 
 // UnpairDevice asks the CCU to unpair the device. Maps to the CCU's
@@ -129,6 +153,7 @@ func (a *DeviceAdminDomain) UnpairDevice(ctx context.Context, address string, re
 			u.DescRegistry.Delete(iface, ch.Address)
 			u.ParamsetReg.DeleteChannel(iface, ch.Address)
 		}
+		a.record(ctx, u.Name(), audit.ActionDeviceDelete, address, fmt.Sprintf("reset=%t force=%t", reset, force))
 		return nil
 	}
 	return fmt.Errorf("%w: %s", interfaces.ErrDeviceNotFound, address)
@@ -147,7 +172,11 @@ func (a *DeviceAdminDomain) RenameDevice(ctx context.Context, address, name stri
 		if _, ok := u.ModelRegistry.Get(address); !ok {
 			continue
 		}
-		return u.RenameDeviceWithChannels(ctx, address, name, includeChannels)
+		if err := u.RenameDeviceWithChannels(ctx, address, name, includeChannels); err != nil {
+			return err
+		}
+		a.record(ctx, u.Name(), audit.ActionDeviceRename, address, fmt.Sprintf("name=%q include_channels=%t", name, includeChannels))
+		return nil
 	}
 	return fmt.Errorf("%w: %s", interfaces.ErrDeviceNotFound, address)
 }
@@ -165,7 +194,11 @@ func (a *DeviceAdminDomain) RenameChannel(ctx context.Context, deviceAddr string
 		if _, ok := u.ModelRegistry.Get(deviceAddr); !ok {
 			continue
 		}
-		return u.RenameChannel(ctx, channelAddress, name)
+		if err := u.RenameChannel(ctx, channelAddress, name); err != nil {
+			return err
+		}
+		a.record(ctx, u.Name(), audit.ActionDeviceRename, channelAddress, fmt.Sprintf("name=%q", name))
+		return nil
 	}
 	return fmt.Errorf("%w: %s", interfaces.ErrDeviceNotFound, deviceAddr)
 }
@@ -267,6 +300,7 @@ func (a *DeviceAdminDomain) ReleaseDevice(ctx context.Context, address string) e
 	}
 	for _, u := range a.registry.Scoped(ctx) {
 		if ReleaseDevice(ctx, u, address) {
+			a.record(ctx, u.Name(), audit.ActionDeviceRelease, address, "")
 			return nil
 		}
 	}
@@ -290,7 +324,8 @@ func (a *DeviceAdminDomain) ReleaseDevice(ctx context.Context, address string) e
 // rooms / functions writes address it on the CCU directly. A
 // materialisation failure is the error that surfaces, because the device
 // stays parked and retryable; a configuration failure alone is wrapped
-// so the caller can tell the device WAS accepted.
+// so the caller can tell the device WAS accepted — and it is recorded as
+// accepted, the entry naming the configuration that did not land.
 func (a *DeviceAdminDomain) finishAccept(
 	ctx context.Context, u *central.Unit, address string, opts interfaces.AcceptInboxOptions,
 ) error {
@@ -299,10 +334,30 @@ func (a *DeviceAdminDomain) finishAccept(
 	if acceptErr != nil {
 		return acceptErr
 	}
+	note := acceptNote(opts)
+	if configErr != nil {
+		note += " (partial: the initial configuration did not fully apply)"
+	}
+	a.record(ctx, u.Name(), audit.ActionDeviceAccept, address, strings.TrimSpace(note))
 	if configErr != nil {
 		return fmt.Errorf("%w: %w", interfaces.ErrAcceptConfigIncomplete, configErr)
 	}
 	return nil
+}
+
+// acceptNote names the first-time configuration an accept carried.
+func acceptNote(opts interfaces.AcceptInboxOptions) string {
+	var parts []string
+	if opts.Name != "" {
+		parts = append(parts, fmt.Sprintf("name=%q", opts.Name))
+	}
+	if opts.Rooms != nil {
+		parts = append(parts, fmt.Sprintf("rooms=%v", opts.Rooms))
+	}
+	if opts.Functions != nil {
+		parts = append(parts, fmt.Sprintf("functions=%v", opts.Functions))
+	}
+	return strings.Join(parts, " ")
 }
 
 // applyInitialConfig runs the optional first-time configuration steps
@@ -372,14 +427,18 @@ func applyInitialConfig(
 // op does — a VirtualDevices device otherwise reached the CCU's XML-RPC
 // updateFirmware for an aggregated group with no radio behind it.
 func (a *DeviceAdminDomain) UpdateFirmware(ctx context.Context, address string) error {
-	backend, dev, err := a.resolveWithDevice(ctx, address)
+	backend, dev, u, err := a.resolveWithDevice(ctx, address)
 	if err != nil {
 		return err
 	}
 	if !dev.Interface.SupportsFirmwareUpdates() {
 		return fmt.Errorf("update firmware: interface %s: %w", dev.Interface, backends.ErrUnsupported)
 	}
-	return backend.UpdateFirmware(ctx, address)
+	if err := backend.UpdateFirmware(ctx, address); err != nil {
+		return err
+	}
+	a.record(ctx, u.Name(), audit.ActionDeviceFirmwareUpdate, address, "")
+	return nil
 }
 
 // RestoreDeviceConfig re-transmits the centrally stored configuration
@@ -404,7 +463,11 @@ func (a *DeviceAdminDomain) RestoreDeviceConfig(ctx context.Context, address str
 		if !ok {
 			return fmt.Errorf("%w: %s/%s", ErrNoDeviceBackend, u.Name(), dev.InterfaceID)
 		}
-		return backend.RestoreConfigToDevice(ctx, address)
+		if err := backend.RestoreConfigToDevice(ctx, address); err != nil {
+			return err
+		}
+		a.record(ctx, u.Name(), audit.ActionDeviceConfigRestore, address, "restore stored config to device")
+		return nil
 	}
 	return fmt.Errorf("%w: %s", interfaces.ErrDeviceNotFound, address)
 }
@@ -431,7 +494,11 @@ func (a *DeviceAdminDomain) ClearConfigCache(ctx context.Context, address string
 		if !ok {
 			return fmt.Errorf("%w: %s/%s", ErrNoDeviceBackend, u.Name(), dev.InterfaceID)
 		}
-		return backend.ClearConfigCache(ctx, address)
+		if err := backend.ClearConfigCache(ctx, address); err != nil {
+			return err
+		}
+		a.record(ctx, u.Name(), audit.ActionDeviceConfigCacheClear, address, "")
+		return nil
 	}
 	return fmt.Errorf("%w: %s", interfaces.ErrDeviceNotFound, address)
 }
@@ -459,7 +526,12 @@ func (a *DeviceAdminDomain) AssignRFInterface(ctx context.Context, address, inte
 		if !ok {
 			return fmt.Errorf("%w: %s/%s", ErrNoDeviceBackend, u.Name(), dev.InterfaceID)
 		}
-		return backend.SetBidcosInterface(ctx, address, interfaceAddress, roaming)
+		if err := backend.SetBidcosInterface(ctx, address, interfaceAddress, roaming); err != nil {
+			return err
+		}
+		a.record(ctx, u.Name(), audit.ActionDeviceRFInterfaceAssign, address,
+			"interface "+interfaceAddress+", roaming "+strconv.FormatBool(roaming))
+		return nil
 	}
 	return fmt.Errorf("%w: %s", interfaces.ErrDeviceNotFound, address)
 }
@@ -514,14 +586,18 @@ func (a *DeviceAdminDomain) InterfaceDutyCycle(ctx context.Context, address stri
 // for it: VirtualDevices aggregates groups and has no radio, and CUxD's
 // backend answers ErrUnsupported after a pointless round trip.
 func (a *DeviceAdminDomain) SetInstallMode(ctx context.Context, address string, durationSecs int) error {
-	backend, dev, err := a.resolveWithDevice(ctx, address)
+	backend, dev, u, err := a.resolveWithDevice(ctx, address)
 	if err != nil {
 		return err
 	}
 	if !dev.Interface.SupportsInstallMode() {
 		return fmt.Errorf("set install mode: interface %s: %w", dev.Interface, backends.ErrUnsupported)
 	}
-	return backend.SetInstallMode(ctx, true, durationSecs, installModeNormal, address)
+	if err := backend.SetInstallMode(ctx, true, durationSecs, installModeNormal, address); err != nil {
+		return err
+	}
+	a.record(ctx, u.Name(), audit.ActionDeviceInstallMode, address, "targeted pairing window")
+	return nil
 }
 
 // SetRooms replaces the device's room assignments via the central's
@@ -545,6 +621,7 @@ func (a *DeviceAdminDomain) SetRooms(
 		}
 		dev.SetRooms(rooms)
 		u.PublishDeviceMetadataChanged(dev)
+		a.record(ctx, u.Name(), audit.ActionDeviceAssignment, address, fmt.Sprintf("rooms=%v", rooms))
 		return nil
 	}
 	return fmt.Errorf("%w: %s", interfaces.ErrDeviceNotFound, address)
@@ -571,6 +648,7 @@ func (a *DeviceAdminDomain) SetFunctions(
 		}
 		dev.SetFunctions(functions)
 		u.PublishDeviceMetadataChanged(dev)
+		a.record(ctx, u.Name(), audit.ActionDeviceAssignment, address, fmt.Sprintf("functions=%v", functions))
 		return nil
 	}
 	return fmt.Errorf("%w: %s", interfaces.ErrDeviceNotFound, address)
@@ -587,7 +665,7 @@ func (a *DeviceAdminDomain) SetFunctions(
 func (a *DeviceAdminDomain) SetChannelRooms(
 	ctx context.Context, deviceAddr string, channelNo int, rooms []string,
 ) error {
-	return a.setChannelAssignment(ctx, deviceAddr, channelNo,
+	return a.setChannelAssignment(ctx, deviceAddr, channelNo, fmt.Sprintf("rooms=%v", rooms),
 		func(ctx context.Context, u *central.Unit, channelAddress string) error {
 			return u.HubModel.SetDeviceRoomsRemote(ctx, channelAddress, rooms)
 		},
@@ -602,7 +680,7 @@ func (a *DeviceAdminDomain) SetChannelRooms(
 func (a *DeviceAdminDomain) SetChannelFunctions(
 	ctx context.Context, deviceAddr string, channelNo int, functions []string,
 ) error {
-	return a.setChannelAssignment(ctx, deviceAddr, channelNo,
+	return a.setChannelAssignment(ctx, deviceAddr, channelNo, fmt.Sprintf("functions=%v", functions),
 		func(ctx context.Context, u *central.Unit, channelAddress string) error {
 			return u.HubModel.SetDeviceFunctionsRemote(ctx, channelAddress, functions)
 		},
@@ -615,9 +693,9 @@ func (a *DeviceAdminDomain) SetChannelFunctions(
 // setChannelAssignment locates the owning central + channel, dispatches
 // the CCU write and, on success, stamps the live model so reads stay
 // coherent until the next periodic assignment refresh reconciles with
-// the CCU.
+// the CCU. note is what the audit entry says was assigned.
 func (a *DeviceAdminDomain) setChannelAssignment(
-	ctx context.Context, deviceAddr string, channelNo int,
+	ctx context.Context, deviceAddr string, channelNo int, note string,
 	write func(ctx context.Context, u *central.Unit, channelAddress string) error,
 	stamp func(dev *device.Device, ch *device.Channel),
 ) error {
@@ -642,6 +720,7 @@ func (a *DeviceAdminDomain) setChannelAssignment(
 		}
 		stamp(dev, ch)
 		u.PublishDeviceMetadataChanged(dev)
+		a.record(ctx, u.Name(), audit.ActionDeviceAssignment, channelAddress, note)
 		return nil
 	}
 	return fmt.Errorf("%w: %s", interfaces.ErrDeviceNotFound, deviceAddr)
@@ -698,8 +777,13 @@ func (a *DeviceAdminDomain) SetTaxonomyPaths(ctx context.Context, address, enum 
 			return fmt.Errorf("%w: hub not wired for %s", ErrNoDeviceBackend, u.Name())
 		}
 		if handled, err := u.HubModel.SetTaxonomyRefsRemote(ctx, address, e, refs); handled {
-			return err
+			if err != nil {
+				return err
+			}
+			a.record(ctx, u.Name(), audit.ActionDeviceAssignment, address, fmt.Sprintf("%ss=%v", enum, paths))
+			return nil
 		}
+		// The name path below records the assignment.
 		names, err := flatNames(u, refs)
 		if err != nil {
 			return err

@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/auth"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 	"github.com/SukramJ/openccu-loom/pkg/hmerr"
@@ -539,8 +540,11 @@ func (r *Router) Dispatch(ctx context.Context, command string, args json.RawMess
 }
 
 // enrichContext returns ctx with a [hmreqctx.RequestContext] installed
-// under the WS-boundary tag. The request id is taken over from a
-// caller-supplied RequestContext and stays empty without one.
+// under the WS-boundary tag and the connection's subject as the change
+// log's actor ([audit.WithActor]): a command runs on a detached context the
+// REST middleware never saw, so a change a domain records for it would carry
+// no user. The request id is taken over from a caller-supplied
+// RequestContext and stays empty without one.
 func (r *Router) enrichContext(ctx context.Context, command string, start time.Time) context.Context {
 	rid := hmreqctx.RequestIDFromContext(ctx)
 	rc := hmreqctx.RequestContext{
@@ -549,6 +553,11 @@ func (r *Router) enrichContext(ctx context.Context, command string, start time.T
 		Surface:     hmenum.SurfaceWebSocket,
 		StartedAt:   start,
 		CentralName: r.centralName,
+	}
+	if id, ok := auth.IdentityFrom(ctx); ok && id.Subject != "" {
+		if _, set := audit.ActorFrom(ctx); !set {
+			ctx = audit.WithActor(ctx, audit.Actor{User: id.Subject})
+		}
 	}
 	return hmreqctx.WithRequestContext(ctx, rc)
 }

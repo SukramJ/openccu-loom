@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 )
@@ -39,11 +38,9 @@ func (s *stubCommunicationTestPort) TestDeviceCommunication(ctx context.Context,
 	return s.result, nil
 }
 
-// TestDeviceCommunicationTest_HappyPath_Returns200AndRecordsAudit verifies
-// a successful test returns 200 with the CommunicationTestResult body and
-// records exactly one audit entry tagged
-// audit.ActionDeviceCommunicationTest against the device address.
-func TestDeviceCommunicationTest_HappyPath_Returns200AndRecordsAudit(t *testing.T) {
+// TestDeviceCommunicationTest_HappyPath_Returns200 verifies
+// a successful test returns 200 with the CommunicationTestResult body.
+func TestDeviceCommunicationTest_HappyPath_Returns200(t *testing.T) {
 	t.Parallel()
 	started := time.Date(2026, 7, 22, 10, 0, 0, 0, time.UTC)
 	completed := started.Add(3 * time.Second)
@@ -53,11 +50,10 @@ func TestDeviceCommunicationTest_HappyPath_Returns200AndRecordsAudit(t *testing.
 		CompletedAt: completed,
 		DurationMs:  3000,
 	}}
-	rec := &captureRecorder{}
 	req := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "0001ABCD"}))
 	w := httptest.NewRecorder()
-	TestDeviceCommunication(svc, rec).ServeHTTP(w, req)
+	TestDeviceCommunication(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d body=%s", w.Code, w.Body.String())
@@ -75,16 +71,6 @@ func TestDeviceCommunicationTest_HappyPath_Returns200AndRecordsAudit(t *testing.
 	if svc.lastAddress != "0001ABCD" {
 		t.Fatalf("expected lastAddress=0001ABCD, got %q", svc.lastAddress)
 	}
-	if len(rec.entries) != 1 {
-		t.Fatalf("expected exactly 1 audit entry, got %d: %+v", len(rec.entries), rec.entries)
-	}
-	e := rec.entries[0]
-	if e.Action != audit.ActionDeviceCommunicationTest {
-		t.Errorf("expected action=%q, got %q", audit.ActionDeviceCommunicationTest, e.Action)
-	}
-	if e.DeviceAddress != "0001ABCD" {
-		t.Errorf("expected device_address=%q, got %q", "0001ABCD", e.DeviceAddress)
-	}
 }
 
 // TestDeviceCommunicationTest_Unsupported_Returns422 verifies an interface
@@ -96,7 +82,7 @@ func TestDeviceCommunicationTest_Unsupported_Returns422(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "0001ABCD"}))
 	w := httptest.NewRecorder()
-	TestDeviceCommunication(svc, nil).ServeHTTP(w, req)
+	TestDeviceCommunication(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422, got %d body=%s", w.Code, w.Body.String())
@@ -112,7 +98,7 @@ func TestDeviceCommunicationTest_ServiceError_Returns502(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "0001ABCD"}))
 	w := httptest.NewRecorder()
-	TestDeviceCommunication(svc, nil).ServeHTTP(w, req)
+	TestDeviceCommunication(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502, got %d body=%s", w.Code, w.Body.String())
@@ -132,7 +118,7 @@ func TestDeviceCommunicationTest_PollBudgetElapsed_Returns200TimedOut(t *testing
 	req := httptest.NewRequest(http.MethodPost, "/", http.NoBody).WithContext(ctx)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "0001ABCD"}))
 	w := httptest.NewRecorder()
-	TestDeviceCommunication(svc, nil).ServeHTTP(w, req)
+	TestDeviceCommunication(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d body=%s", w.Code, w.Body.String())
@@ -160,7 +146,7 @@ func TestDeviceCommunicationTest_RequestCanceled_Returns502(t *testing.T) {
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "0001ABCD"}))
 	cancel()
 	w := httptest.NewRecorder()
-	TestDeviceCommunication(svc, nil).ServeHTTP(w, req)
+	TestDeviceCommunication(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502, got %d body=%s", w.Code, w.Body.String())
@@ -175,7 +161,7 @@ func TestDeviceCommunicationTest_NilService_Returns503(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": "0001ABCD"}))
 	w := httptest.NewRecorder()
-	TestDeviceCommunication(nil, nil).ServeHTTP(w, req)
+	TestDeviceCommunication(nil).ServeHTTP(w, req)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d body=%s", w.Code, w.Body.String())
@@ -191,7 +177,7 @@ func TestDeviceCommunicationTest_MissingAddr_Returns400(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", http.NoBody)
 	req = req.WithContext(chiContext(req, map[string]string{"addr": ""}))
 	w := httptest.NewRecorder()
-	TestDeviceCommunication(svc, nil).ServeHTTP(w, req)
+	TestDeviceCommunication(svc).ServeHTTP(w, req)
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d body=%s", w.Code, w.Body.String())

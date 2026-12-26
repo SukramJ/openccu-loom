@@ -1053,14 +1053,14 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			}
 			if d.DeviceAdmin != nil {
 				pr.With(admin, dc).Delete("/devices/{addr}", handlers.DeleteDevice(d.DeviceAdmin))
-				pr.With(op, dc).Patch("/devices/{addr}", handlers.PatchDevice(d.DeviceAdmin, d.AuditRecorder))
-				pr.With(op, dc).Patch("/devices/{addr}/channels/{no}", handlers.PatchChannel(d.DeviceAdmin, d.AuditRecorder))
+				pr.With(op, dc).Patch("/devices/{addr}", handlers.PatchDevice(d.DeviceAdmin))
+				pr.With(op, dc).Patch("/devices/{addr}/channels/{no}", handlers.PatchChannel(d.DeviceAdmin))
 				pr.With(op, dc).Post("/devices/{addr}/accept", handlers.AcceptInboxDevice(d.DeviceAdmin))
 				pr.With(op, dc).Post("/devices/{addr}/release", handlers.ReleaseDevice(d.DeviceAdmin))
 				pr.With(op, dc).Post("/devices/{addr}/firmware/update", handlers.UpdateDeviceFirmware(d.DeviceAdmin))
-				pr.With(admin, dc).Post("/devices/{addr}/config/restore", handlers.RestoreDeviceConfig(d.DeviceAdmin, d.AuditRecorder))
-				pr.With(admin, dc).Post("/devices/{addr}/config/cache-clear", handlers.ClearDeviceConfigCache(d.DeviceAdmin, d.AuditRecorder))
-				pr.With(admin, dc).Post("/devices/{addr}/rf-interface", handlers.AssignRFInterface(d.DeviceAdmin, d.AuditRecorder))
+				pr.With(admin, dc).Post("/devices/{addr}/config/restore", handlers.RestoreDeviceConfig(d.DeviceAdmin))
+				pr.With(admin, dc).Post("/devices/{addr}/config/cache-clear", handlers.ClearDeviceConfigCache(d.DeviceAdmin))
+				pr.With(admin, dc).Post("/devices/{addr}/rf-interface", handlers.AssignRFInterface(d.DeviceAdmin))
 			}
 			// Mounted on its own dep, not DeviceAdmin: the handler answers
 			// 503 for a nil service, and gating it on an unrelated facade
@@ -1068,20 +1068,20 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 			pr.With(admin, dc).Post("/devices/{addr}/config/repair", handlers.RepairDeviceConfig(d.ConfigRepair))
 			if d.DeviceReplacer != nil {
 				pr.With(dc).Get("/devices/{addr}/replace-candidates", handlers.GetDeviceReplaceCandidates(d.DeviceReplacer))
-				pr.With(admin, dc).Post("/devices/{addr}/replace", handlers.PostDeviceReplace(d.DeviceReplacer, d.AuditRecorder))
+				pr.With(admin, dc).Post("/devices/{addr}/replace", handlers.PostDeviceReplace(d.DeviceReplacer))
 			}
 			if d.DeviceCommunicationTest != nil {
-				pr.With(op, dc).Post("/devices/{addr}/test", handlers.TestDeviceCommunication(d.DeviceCommunicationTest, d.AuditRecorder))
+				pr.With(op, dc).Post("/devices/{addr}/test", handlers.TestDeviceCommunication(d.DeviceCommunicationTest))
 			}
 			if d.DeviceTeam != nil {
 				pr.With(dc).Get("/devices/{addr}/channels/{no}/team-candidates", handlers.GetDeviceTeamCandidates(d.DeviceTeam))
-				pr.With(op, dc).Put("/devices/{addr}/channels/{no}/team", handlers.SetDeviceChannelTeam(d.DeviceTeam, d.AuditRecorder))
+				pr.With(op, dc).Put("/devices/{addr}/channels/{no}/team", handlers.SetDeviceChannelTeam(d.DeviceTeam))
 			}
 			if d.FirmwareRefresher != nil {
 				pr.With(op).Post("/devices/firmware/refresh", handlers.RefreshFirmwareData(d.FirmwareRefresher))
 			}
 			if d.DeviceInstallMode != nil {
-				pr.With(op, dc).Post("/devices/{addr}/install-mode", handlers.PostDeviceInstallMode(d.DeviceInstallMode, d.AuditRecorder))
+				pr.With(op, dc).Post("/devices/{addr}/install-mode", handlers.PostDeviceInstallMode(d.DeviceInstallMode))
 			}
 			// Always mounted (admin): when TLS is not configured the
 			// handler returns the documented 503 "TLS not enabled" via its
@@ -1418,7 +1418,7 @@ func NewRouter(d Deps) *chi.Mux { //nolint:gocognit,gocyclo,funlen // compositio
 				pr.Get("/system/metrics", handlers.GetHubMetrics(d.Hub))
 				pr.Get("/install-mode/interfaces", handlers.GetInstallModeInterfaces(d.Hub))
 				pr.With(op).Post("/install-mode/interfaces", handlers.PostInstallModeInterface(d.Hub, d.AuditRecorder))
-				pr.With(op).Post("/install-mode/search", handlers.PostInstallModeSearch(d.InstallModeSearch, d.AuditRecorder))
+				pr.With(op).Post("/install-mode/search", handlers.PostInstallModeSearch(d.InstallModeSearch))
 			}
 			if d.Interfaces != nil {
 				pr.Get("/interfaces", handlers.ListInterfaces(d.Interfaces))

@@ -53,6 +53,28 @@ const (
 	// SGTIN; the device key is credential material and never recorded.
 	ActionInstallModeLocal Action = "install_mode_local"
 
+	// ActionDeviceDelete records a device removed from a system. The
+	// Entry's DeviceAddress carries the device; the Note whether it was
+	// reset and whether the removal was forced.
+	ActionDeviceDelete Action = "device_delete"
+
+	// ActionDeviceAccept records a device taken out of the inbox. The
+	// Entry's DeviceAddress carries the device; the Note the first-time
+	// configuration (name, rooms, functions) that came with it.
+	ActionDeviceAccept Action = "device_accept"
+
+	// ActionDeviceRelease records the end of a device's onboarding: the
+	// daemon publishes it from then on.
+	ActionDeviceRelease Action = "device_release"
+
+	// ActionDeviceRename records a new name for a device or a channel.
+	// The Entry's DeviceAddress carries the device or channel address.
+	ActionDeviceRename Action = "device_rename"
+
+	// ActionDeviceFirmwareUpdate records a firmware update ordered for
+	// one device.
+	ActionDeviceFirmwareUpdate Action = "device_firmware_update"
+
 	// ActionDeviceConfigRestore records a re-transmit of the centrally
 	// stored configuration to a device after a factory reset. The
 	// Entry's DeviceAddress carries the target.

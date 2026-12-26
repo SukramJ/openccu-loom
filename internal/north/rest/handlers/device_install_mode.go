@@ -11,7 +11,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/SukramJ/openccu-loom/internal/audit"
 	"github.com/SukramJ/openccu-loom/internal/client/backends"
 	"github.com/SukramJ/openccu-loom/internal/north/rest/problem"
 )
@@ -33,7 +32,7 @@ type deviceInstallModeRequest struct {
 
 // PostDeviceInstallMode opens a targeted pairing window for one device.
 // This is the REST counterpart of the WS `device.install_mode` command.
-func PostDeviceInstallMode(svc DeviceInstallModePort, rec audit.Recorder) http.HandlerFunc {
+func PostDeviceInstallMode(svc DeviceInstallModePort) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if svc == nil {
 			problem.Write(w, http.StatusServiceUnavailable,
@@ -69,14 +68,6 @@ func PostDeviceInstallMode(svc DeviceInstallModePort, rec audit.Recorder) http.H
 			}
 			writeServerError(w, r, http.StatusBadGateway, problem.TypeUpstreamUnavailable, "Install mode write failed", err)
 			return
-		}
-		if rec != nil {
-			audit.RecordFrom(r.Context(), rec, audit.Entry{
-				User:          identityFromCtx(r.Context()),
-				Action:        audit.ActionDeviceInstallMode,
-				DeviceAddress: addr,
-				Note:          "targeted pairing window",
-			})
 		}
 		w.WriteHeader(http.StatusAccepted)
 	}
