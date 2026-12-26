@@ -35,7 +35,6 @@ var channelAddressHandRolledBuilders = map[string]string{
 	"internal/north/mqtt/discovery_press_button.go": "BuildPressButton: unique-id segment for a press-button channel",
 	"internal/north/mqtt/discovery_week_profile.go": "BuildWeekProfileDiscovery: week-profile channel address",
 	"internal/north/rest/handlers/device_admin.go":  "PatchChannel stamps the audit record; it range-checks the ordinal first",
-	"internal/north/rest/handlers/device_team.go":   "SetDeviceChannelTeam stamps the audit record",
 	"internal/north/rest/handlers/schedules.go":     "PostCopyProfile: schedule copy source address",
 	"internal/north/rest/handlers/values_batch.go":  "ValuesBatch: batch query channel address",
 	"internal/north/rest/ws/device_trigger.go":      "DeviceTriggerSubscriber.StartCentral: trigger fan-out channel address",

@@ -6,6 +6,7 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -129,5 +130,31 @@ func TestSetupIsRecordedWithoutItsSecrets(t *testing.T) {
 	Setup(svc)(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/api/v1/setup", strings.NewReader(body)))
 	if n := buf.Len(); n != 1 {
 		t.Errorf("%d entries after a refused setup, want 1", n)
+	}
+}
+
+type acceptingCert struct{}
+
+func (acceptingCert) SaveAndReload(_, _ []byte) error { return nil }
+
+func TestCertificateUploadIsRecordedWithoutTheKey(t *testing.T) {
+	t.Parallel()
+	var body strings.Builder
+	form := multipart.NewWriter(&body)
+	for _, part := range []string{"cert", "key"} {
+		if err := form.WriteField(part, "secret-"+part); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	buf := audit.NewBuffer(4)
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body.String()))
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	UploadTLSCertificate(acceptingCert{}, buf)(httptest.NewRecorder(), req)
+	rows := buf.List(4)
+	if len(rows) != 1 || rows[0].Action != audit.ActionTLSCertUpload || strings.Contains(fmt.Sprintf("%+v", rows[0]), "secret") {
+		t.Errorf("entries = %+v, want one tls_cert_upload without the key", rows)
 	}
 }

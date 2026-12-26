@@ -18,6 +18,7 @@ import (
 	"github.com/SukramJ/openccu-loom/internal/model/device"
 	"github.com/SukramJ/openccu-loom/internal/model/group"
 	"github.com/SukramJ/openccu-loom/internal/model/taxonomy"
+	"github.com/SukramJ/openccu-loom/pkg/hmapi"
 	"github.com/SukramJ/openccu-loom/pkg/hmenum"
 )
 
@@ -274,4 +275,50 @@ func TestParameterDetermineIsRecorded(t *testing.T) {
 	wantOneEntry(t, buf, audit.Entry{
 		Action: audit.ActionParameterDetermine, Central: "c1", DeviceAddress: "DEV:1", Parameter: "CALIB", User: "anna", Note: "source=rest",
 	})
+}
+
+// TestLinkAndScheduleWritesAreRecorded covers the four writes every surface
+// reaches through these domains.
+func TestLinkAndScheduleWritesAreRecorded(t *testing.T) {
+	t.Parallel()
+	ctx := auditContext(hmenum.SurfaceREST)
+
+	buf := audit.NewBuffer(4)
+	links := buildLinksFixtureWithBackend(t, "c1", "LINKDEV01", &linksBackend{}).SetAuditRecorder(buf)
+	if err := links.RemoveLink(ctx, "LINKDEV01:2", "PEER:1"); err != nil {
+		t.Fatal(err)
+	}
+	wantOneEntry(t, buf, audit.Entry{Action: audit.ActionLinkRemove, Central: "c1", DeviceAddress: "LINKDEV01", ChannelNo: 2, Peer: "PEER:1", User: "anna"})
+
+	buf = audit.NewBuffer(4)
+	reg, w := buildLinkCoercionFixture(t, &linkCoercionFakeBackend{})
+	if _, err := NewParamsetsDomain(reg, w).SetAuditRecorder(buf).PutLinkParamset(ctx, "LNK0001:4", "PEER0001:1", linkParamsetTestValues()); err != nil {
+		t.Fatal(err)
+	}
+	if rows := buf.List(4); len(rows) != 1 || rows[0].Action != audit.ActionLinkParamsetWrite || rows[0].Peer != "PEER0001:1" || len(rows[0].Changes) != 4 {
+		t.Errorf("entries = %+v, want one link_paramset_write with four changes", rows)
+	}
+
+	reg = newRegistryForBackupTest(t)
+	dev := device.New(device.Config{Address: "THERMO01", Model: "HM-CC-RT-DN", Interface: hmenum.InterfaceHmIPRF, InterfaceID: "HmIP-RF"})
+	dev.AddChannel("THERMO01:1", 1, "CLIMATECONTROL_RT_TRANSCEIVER", hmenum.ParamsetKeyMaster)
+	reg.List()[0].ModelRegistry.Put(dev)
+	w = client.NewValueWriter()
+	w.Register("c1", "HmIP-RF", &paramsetFakeOps{})
+	buf = audit.NewBuffer(4)
+	schedules := NewSchedulesDomain(reg, w).SetAuditRecorder(buf)
+	if err := schedules.SetActiveProfile(ctx, "THERMO01", 1, "P2"); err != nil {
+		t.Fatal(err)
+	}
+	wantOneEntry(t, buf, audit.Entry{Action: audit.ActionActiveProfile, Central: "c1", DeviceAddress: "THERMO01", ChannelNo: 1, User: "anna", Note: "P2"})
+
+	buf = audit.NewBuffer(4)
+	schedules.SetAuditRecorder(buf)
+	if _, err := schedules.PutClimateSchedule(ctx, "THERMO01", 1, &hmapi.ClimateSchedule{
+		Kind: "simple", Domain: "switch",
+		SimpleEntries: []hmapi.SimpleScheduleEntry{{SlotNo: 1, Weekdays: []string{"MONDAY"}, Time: "08:00", Level: 1}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	wantOneEntry(t, buf, audit.Entry{Action: audit.ActionScheduleWrite, Central: "c1", DeviceAddress: "THERMO01", ChannelNo: 1, User: "anna", Note: "simple"})
 }

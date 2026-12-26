@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -439,6 +441,15 @@ func (r *Router) Commands() []string {
 		out = append(out, name)
 	}
 	return out
+}
+
+// WriteCommands returns the names of the role-gated commands. The change-log
+// guard under tests/contract walks them, so a new one cannot be added without
+// deciding what the change log keeps of it.
+//
+// loom:reachable:reason="walked by the change-log guard in tests/contract"
+func WriteCommands() []string {
+	return slices.Sorted(maps.Keys(writeCommandRoles))
 }
 
 // Dispatch invokes the handler bound to command and packages the
