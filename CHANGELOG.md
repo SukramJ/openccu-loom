@@ -8,6 +8,9 @@ and adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **go-fabric v0.47.0 → v0.48.0.** A controller's write of an access
+  control entry whose fabric index is no number is refused; the index was
+  replaced before. The schema snapshot and the store schema are unchanged.
 - **Client pairing: tighter limits.** An address has at most three requests
   pending at a time, besides the five in all. The hourly budget and the
   pending limit count an IPv6 /64 as one address. A client has to reveal its
