@@ -1,15 +1,15 @@
 {
-  "generated": "1970edfd3",
-  "head": "1970edfd3",
+  "generated": "e0a721ec4",
+  "head": "e0a721ec4",
   "entry_points": [
     "cmd/hmcli/main.go",
     "cmd/openccu-loom-remote/main.go",
     "cmd/openccu-loom/main.go"
   ],
   "summary": {
-    "total_exported": 6212,
+    "total_exported": 6214,
     "reachable": 4148,
-    "whitelisted": 1946,
+    "whitelisted": 1948,
     "unreachable": 118
   },
   "by_package": [
@@ -1552,6 +1552,13 @@
     },
     {
       "package": "internal/config",
+      "identifier": "BrokerURLIsRedacted",
+      "reason": "auto-whitelist:pattern=generic-model-helper",
+      "file": "internal/config/config.go",
+      "line": 3158
+    },
+    {
+      "package": "internal/config",
       "identifier": "BrokerURLParseError",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
@@ -1744,7 +1751,7 @@
       "identifier": "ErrMQTTBrokerURLCredentials",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
-      "line": 3124
+      "line": 3168
     },
     {
       "package": "internal/config",
@@ -2109,6 +2116,13 @@
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "internal/config/config.go",
       "line": 1535
+    },
+    {
+      "package": "internal/config",
+      "identifier": "RedactBrokerURL",
+      "reason": "auto-whitelist:pattern=generic-model-helper",
+      "file": "internal/config/config.go",
+      "line": 3137
     },
     {
       "package": "internal/config",
@@ -6651,7 +6665,7 @@
       "identifier": "DeleteConfigSection",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/admin_config.go",
-      "line": 817
+      "line": 862
     },
     {
       "package": "internal/north/rest/handlers",
@@ -6756,7 +6770,7 @@
       "identifier": "DetermineParameter",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/parameter_determine.go",
-      "line": 44
+      "line": 45
     },
     {
       "package": "internal/north/rest/handlers",
@@ -7351,7 +7365,7 @@
       "identifier": "GetConfigSection",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/admin_config.go",
-      "line": 589
+      "line": 624
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8289,7 +8303,7 @@
       "identifier": "ListWarnings",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/warnings.go",
-      "line": 31
+      "line": 32
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8443,7 +8457,7 @@
       "identifier": "Me",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/auth.go",
-      "line": 424
+      "line": 425
     },
     {
       "package": "internal/north/rest/handlers",
@@ -8821,7 +8835,7 @@
       "identifier": "PutConfigSection",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/admin_config.go",
-      "line": 666
+      "line": 701
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9234,7 +9248,7 @@
       "identifier": "SectionApplier",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/admin_config.go",
-      "line": 643
+      "line": 678
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9360,7 +9374,7 @@
       "identifier": "SilenceWarning",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/warnings.go",
-      "line": 63
+      "line": 64
     },
     {
       "package": "internal/north/rest/handlers",
@@ -9990,7 +10004,7 @@
       "identifier": "UnsilenceWarning",
       "reason": "auto-whitelist:pattern=rest-handler-pkg",
       "file": "internal/north/rest/handlers/warnings.go",
-      "line": 96
+      "line": 97
     },
     {
       "package": "internal/north/rest/handlers",
@@ -11278,7 +11292,7 @@
       "identifier": "MissingCommandsConfig",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_missing.go",
-      "line": 121
+      "line": 122
     },
     {
       "package": "internal/north/rest/ws",
@@ -11390,7 +11404,7 @@
       "identifier": "ParameterDeterminer",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_missing.go",
-      "line": 99
+      "line": 100
     },
     {
       "package": "internal/north/rest/ws",
@@ -11467,7 +11481,7 @@
       "identifier": "RegisterMissingCommands",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_missing.go",
-      "line": 152
+      "line": 153
     },
     {
       "package": "internal/north/rest/ws",
@@ -11663,7 +11677,7 @@
       "identifier": "UserPermissionsProvider",
       "reason": "auto-whitelist:pattern=ws-command-pkg",
       "file": "internal/north/rest/ws/commands_missing.go",
-      "line": 109
+      "line": 110
     },
     {
       "package": "internal/north/rest/ws",
@@ -13763,7 +13777,7 @@
       "identifier": "Paramset",
       "reason": "auto-whitelist:pattern=generic-model-helper",
       "file": "pkg/hmproto/parameter.go",
-      "line": 100
+      "line": 101
     },
     {
       "package": "pkg/hmtypes",

@@ -1,15 +1,15 @@
 # Dead-Code Summary
 
-Generated: 1970edfd3
-HEAD: 1970edfd3
+Generated: e0a721ec4
+HEAD: e0a721ec4
 
 ## Overview
 
 | Metric | Count |
 |---|---|
-| Total Exported | 6212 |
+| Total Exported | 6214 |
 | Reachable | 4212 |
-| Whitelisted | 1946 |
+| Whitelisted | 1948 |
 | **Unreachable** | **54** |
 
 ## What these numbers cannot see
