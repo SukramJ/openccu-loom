@@ -6,7 +6,7 @@
   `internal/observability/tracing.go`,
   `internal/config/config.go` (`NorthREST`),
   the analysis item Area 9 [W7]/[P3] in
-  `notes/audits/architecture-analysis-2026-06-15.md`
+  [`notes/audits/architecture-analysis-2026-06-15.md`](https://github.com/SukramJ/openccu-loom/blob/7dcfa385494154598f2c0f0a784fa8b3da09f520/notes/audits/architecture-analysis-2026-06-15.md)
 
 ## Context
 

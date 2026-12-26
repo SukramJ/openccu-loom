@@ -27,7 +27,9 @@ import (
 // The openccu-lite wire contract, pinned against the production client
 // (go-hmrpc's occulited package) driving the MIT fake box
 // (godevccu's pkg/litefake). Every fact comes from the condensed contract
-// in notes/plans/openccu-lite-backend.md, Appendix A. Each test also runs
+// in Appendix A of
+// https://github.com/SukramJ/openccu-loom/blob/7dcfa385494154598f2c0f0a784fa8b3da09f520/notes/plans/openccu-lite-backend.md.
+// Each test also runs
 // with the fake deviating from the pinned fact and asserts that the
 // client notices; without that run a green test would only prove that
 // the fake agrees with itself.

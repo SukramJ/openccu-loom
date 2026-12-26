@@ -9,26 +9,12 @@ is still open, blocked, or a recorded decision *not* to do something.
 Accepted items link to a detailed, transferable implementation plan
 alongside this file where one exists.
 
-**This is the canonical forward-looking plan.** Two neighbouring backlogs
-cover a different scope and are not alternatives to this one:
-[`doc-backlog.md`](../doc-backlog.md) tracks documentation gaps only, and
-[`../audits/deep-audit-backlog.md`](../audits/deep-audit-backlog.md) carries
-the findings of the subsystem deep-audit passes. When in doubt about what is
-still open, trust this file plus `CHANGELOG.md`.
-
-**Round 5 of the full-codebase audit has its own strategy document.**
-[`round-5-audit-strategy.md`](./round-5-audit-strategy.md) records why a fifth
-instance sweep is not the plan — the density data, the six measures that
-replace it, and the metrics that say whether it worked.
+**This is the canonical forward-looking plan.** The neighbouring
+[`doc-backlog.md`](../doc-backlog.md) tracks documentation gaps only and is
+not an alternative to this one. When in doubt about what is still open, trust
+this file plus `CHANGELOG.md`.
 
 ## Open development items
-
-- **Round 6 of the audit programme** —
-  [`round-6-audit-strategy.md`](./round-6-audit-strategy.md), proposed. Audits
-  what everyone trusts rather than searching the code again: the 191 exemption
-  entries across sixteen ledgers, the contract surfaces followed downstream to a
-  generated consumer, the identifiers whose names claim completeness, and the
-  guards round 5 added.
 
 ### Composition root
 
@@ -182,21 +168,6 @@ replace it, and the metrics that say whether it worked.
   [`by_design.md`](../parity/by_design.md), "Follow-up" (release 0.89.0, in
   preparation).
 
-### Device model
-
-- **Custom-DP fields still bound by a fixed parameter name.** A custom data
-  point resolves the wire fields it composes by a constant parameter on its own
-  channel, while the device profile's channel-group schema states both the
-  parameter and the channel per device family. 0.64.0 moved the climate family
-  onto the schema; three further families are confirmed broken by the same
-  mechanism, each measured against the device descriptions a real CCU sends:
-  HM-LC-JaX materialises without its slat axis (`LEVEL_SLATS`, not `LEVEL_2`),
-  HmIP-DLD never reports a jammed motor (`ERROR_JAMMED` sits on the channel
-  before the lock), and HmIP locks never report a direction (`ACTIVITY_STATE`,
-  not `DIRECTION`). *Effort: M. Priority: medium — each is a feature that is
-  silently absent, not a crash.*
-  *Plan: [`notes/plans/custom-dp-profile-schema-binding.md`](custom-dp-profile-schema-binding.md).*
-
 ### REST API
 
 - **Two pagination envelopes across list endpoints.** `/devices` returns
@@ -324,7 +295,7 @@ reason — so they are not re-proposed without new information:
   is the one remaining hardening; it is not scheduled. The order-sensitive
   hooks that stayed named on `centralOrchestrator` are a decision, not a
   leftover — see
-  [`central-registry-observer.md`](central-registry-observer.md) and
+  [`central-registry-observer.md`](https://github.com/SukramJ/openccu-loom/blob/7dcfa385494154598f2c0f0a784fa8b3da09f520/notes/plans/central-registry-observer.md) and
   [`CLAUDE.md`](../../CLAUDE.md) §"Walking the central registry once is
   walking it at boot".
 - **Issuer-scoped identity for federated logins (`iss` + `sub`).** Deferred —
@@ -336,7 +307,7 @@ reason — so they are not re-proposed without new information:
   with that migration; the residual it would also close — an API token carries
   no scheme, so a token minted for a federated subject is purged with a local
   account of the same name — is recorded in
-  [`oidc-subject-canonicalisation.md`](oidc-subject-canonicalisation.md).
+  [`oidc-subject-canonicalisation.md`](https://github.com/SukramJ/openccu-loom/blob/7dcfa385494154598f2c0f0a784fa8b3da09f520/notes/plans/oidc-subject-canonicalisation.md).
 
 ## Depth-parity execution plan (aiohomematic)
 

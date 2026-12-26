@@ -1,6 +1,6 @@
 {
  "_source": "Read-only capture, 2026-09-07. Device HmIP-DLP 005325A98B2611 on CCU 172.18.4.29 (HmIP-RF). ui_schema rows come from the daemon (GET /api/v1/devices/{addr}/channels/{n}/ui-schema?paramset=MASTER&locale=..&expert=true); paramset_description from the CCU's JSON-RPC Interface.getParamsetDescription(paramsetKey=MASTER).",
- "_purpose": "Fixture for the value-label regression: the daemon labels index 3 of every CHANNEL_OPERATION_MODE below as 'RGB'. See notes/plans/device-config-tables.md, cut 2.",
+ "_purpose": "Fixture for the value-label regression: the daemon labels index 3 of every CHANNEL_OPERATION_MODE below as 'RGB'. See https://github.com/SukramJ/openccu-loom/blob/7dcfa385494154598f2c0f0a784fa8b3da09f520/notes/plans/device-config-tables.md, cut 2.",
  "device": {
   "address": "005325A98B2611",
   "model": "HmIP-DLP",

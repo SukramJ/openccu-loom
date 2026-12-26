@@ -9,7 +9,7 @@
   `snapshot-diff`), `script/model_snapshot_diff.py`,
   `script/model_snapshot_drift_check.py`,
   the analysis item Area 9 [W6]/[P2] in
-  `notes/audits/architecture-analysis-2026-06-15.md`
+  [`notes/audits/architecture-analysis-2026-06-15.md`](https://github.com/SukramJ/openccu-loom/blob/7dcfa385494154598f2c0f0a784fa8b3da09f520/notes/audits/architecture-analysis-2026-06-15.md)
 
 ## Context
 
